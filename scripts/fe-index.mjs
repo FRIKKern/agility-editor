@@ -18,8 +18,15 @@ function clean(title) {
 }
 const git = (...a) => execFileSync('git', ['-C', fe, ...a], { encoding: 'utf8' }).trim();
 const sha = git('rev-parse', 'HEAD');
+// Paths: an allowlist, not a denylist. Editor modules under app/src (not the recorded page data) and the scripts the
+// blueprint's port list names. Anything else, including tooling that reads the captured fixtures, stays out.
+const PORTABLE = new Set(['scripts/lib/case-files.mjs', 'scripts/ci-checks.mjs', 'scripts/check-app-modules.mjs',
+  'scripts/check-names.mjs', 'scripts/lib/trace.mjs', 'scripts/check-items.mjs', 'scripts/check-fresh.mjs',
+  'scripts/check-claims.mjs', 'scripts/ci-count.mjs', 'scripts/replay.mjs', 'scripts/box-diff.mjs',
+  'scripts/lib/trace-model.mjs', 'scripts/lib/chrome.mjs', 'scripts/lib/cpu-throttle.mjs', 'scripts/lib/cdp-run.mjs',
+  'scripts/serve.mjs', 'scripts/lib/keys-reach.mjs']);
 const paths = git('ls-tree', '-r', '--name-only', 'HEAD', '--', 'app/src', 'scripts').split('\n')
-  .filter((p) => /\.(m?js)$/.test(p) && !/(^|\/)demo-data\.js$|oracle|capture|extract-fixtures|corpus|lib\/parse\.mjs$|sites/.test(p));
+  .filter((p) => (/^app\/src\/[^/]+\.js$/.test(p) && !/demo-data\.js$/.test(p)) || PORTABLE.has(p));
 const items = JSON.parse(readFileSync(join(fe, 'parity/items.json'), 'utf8'))
   .map(({ id, title, area, milestone, status }) => ({ id, title: clean(title), area, milestone, status }));
 const ids = (dir, re) => (existsSync(join(fe, dir)) ? readdirSync(join(fe, dir)).map((f) => f.match(re)?.[1]).filter(Boolean).sort() : []);

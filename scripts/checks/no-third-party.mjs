@@ -11,25 +11,26 @@ const j = (...p) => p.join('');
 export const PATTERNS = [
   [new RegExp(j('y', 'ui_', '\\d')), 'a recorded editor id'],
   [new RegExp(j('\\b', 's', 'qs-')), 'a captured class name'],
-  [new RegExp(j('square', 'space', '\\.com'), 'i'), 'a recorded site host'],
+  [new RegExp(j('square', 'space', '[\\w.-]*\\.(com|net)'), 'i'), 'a recorded site or image host'],
   [new RegExp(j('data-', 'rte-', 'preserve')), 'captured editor markup'],
   [new RegExp(j('\\.fe-', 'block-')), 'captured section CSS'],
 ];
+const BINARY = /\.(png|jpe?g|gif|webp|ico|woff2?|ttf|otf|pdf|zip|tgz|gz)$/i;
 export const thirdParty = (text) => PATTERNS.filter(([re]) => re.test(text)).map(([, what]) => what);
 
 export default {
   name: 'no-third-party',
   budgetMs: 10000,
-  plantExpect: [/a recorded editor id/, /a captured class name/],
+  plantExpect: [/a recorded editor id/, /a captured class name/, /in the file name/, /plant\/inner\.html/, /utf16\.txt/, /an image host|image host/],
   run(root) {
     const failures = [];
     let inputs = 0;
     for (const f of files(root, { plants: true })) {
       for (const [re, what] of PATTERNS) if (re.test(f)) failures.push(`${f}: ${what} in the file name`);
-      const buf = readFileSync(join(root, f));
-      if (buf.subarray(0, 8192).includes(0)) continue;
+      if (BINARY.test(f)) continue;
       inputs++;
-      const text = buf.toString('utf8');
+      // latin1 with NULs dropped reads UTF-8 and UTF-16 text alike for these ASCII patterns
+      const text = readFileSync(join(root, f)).toString('latin1').replace(/\0/g, '');
       for (const [re, what] of PATTERNS) if (re.test(text)) failures.push(`${f}: ${what} (${re.source})`);
     }
     return { inputs, failures };

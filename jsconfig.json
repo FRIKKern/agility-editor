@@ -9,8 +9,18 @@
     "strict": false,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "types": []
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src/**/*.js", "src/**/*.mjs", "scripts/**/*.mjs", "judge/**/*.mjs", "feel/**/*.mjs"],
-  "exclude": ["scripts/checks/*/plant/**"]
+  "include": [
+    "src/**/*.js",
+    "src/**/*.mjs",
+    "scripts/**/*.mjs",
+    "judge/**/*.mjs",
+    "feel/**/*.mjs"
+  ],
+  "exclude": [
+    "scripts/checks/*/plant/**"
+  ]
 }

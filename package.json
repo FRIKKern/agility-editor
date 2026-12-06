@@ -5,13 +5,16 @@
   "license": "Apache-2.0",
   "description": "A page editor whose pages ship with their proof. Working name.",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "check": "node scripts/check.mjs",
     "test": "node --test",
     "typecheck": "tsc -p jsconfig.json"
   },
   "devDependencies": {
+    "@types/node": "22.10.2",
     "typescript": "5.6.3"
   }
 }
