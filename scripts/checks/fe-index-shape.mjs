@@ -3,6 +3,7 @@
 // fails, so Fluid Editor's descriptions (which can repeat the studied product's labels) never come back.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { PORTABLE, AREAS } from '../lib/fe-portable.mjs';
 
 const KEYS = ['decisions', 'items', 'journeys', 'paths', 'repo', 'sha', 'traces'];
 const ITEM = ['area', 'id', 'status'];
@@ -14,12 +15,20 @@ const same = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
 export default {
   name: 'fe-index-shape',
   budgetMs: 2000,
-  plantExpect: [/has keys .* want/, /item B1 has keys/, /item C1: area/, /item D1: status/, /traces: not an id/],
+  plantExpect: [/^fe\/index.json has keys/, /item B1 has keys/, /item C1: area/, /item D1: status/, /traces: not an id/,
+    /paths: not one of the portable files/, /not written as fe-index writes it/],
   run(root) {
     const file = join(root, 'fe/index.json');
     if (!existsSync(file)) return { inputs: 0, failures: [] };
-    const index = JSON.parse(readFileSync(file, 'utf8'));
+    const text = readFileSync(file, 'utf8');
+    const index = JSON.parse(text);
     const failures = [];
+    // The text must be exactly what fe-index.mjs writes, so a duplicated key cannot hide words the parser drops.
+    const exact = text === JSON.stringify(index, null, 1) + '\n';
+    if (!exact) failures.push('fe/index.json is not written as fe-index writes it');
+    for (const p of index.paths ?? []) {
+      if (!PORTABLE.has(p)) failures.push(`paths: not one of the portable files: ${p}`);
+    }
     const keys = Object.keys(index).sort();
     if (!same(keys, KEYS)) failures.push(`fe/index.json has keys ${keys.join(', ')}; want ${KEYS.join(', ')}`);
     if (index.repo !== 'FRIKKern/fluid-editor') failures.push('repo: not FRIKKern/fluid-editor');
@@ -33,8 +42,7 @@ export default {
       const ik = Object.keys(it).sort();
       if (!same(ik, ITEM)) failures.push(`item ${it.id} has keys ${ik.join(', ')}; want ${ITEM.join(', ')}`);
       if (!/^[A-Z]\d{1,2}$/.test(it.id ?? '')) failures.push(`item ${it.id}: id is not an item id`);
-      const area = /^[A-Za-z][A-Za-z ,&-]{1,39}$/.test(it.area ?? '');
-      if (!area) failures.push(`item ${it.id}: area is not a short area name`);
+      if (!AREAS.has(it.area)) failures.push(`item ${it.id}: area ${JSON.stringify(it.area)} is not a known area`);
       const known = ['done', 'done-known-miss', 'partial'].includes(it.status);
       if (!known) failures.push(`item ${it.id}: status ${it.status}`);
     }
