@@ -4,7 +4,10 @@ on:
     paths: ['src/**']
 jobs:
   build:
-    runs-on: [self-hosted]
+    runs-on:
+      - self-hosted
     steps:
       - uses: actions/checkout@v4
-      - run: echo ${{ github.head_ref }}
+      - run: |
+          echo start
+          echo ${{ github.head_ref }}
