@@ -17,4 +17,4 @@ Agility's promise is that nothing reaches readers without proof. The reports we 
 - let an agent's proposal open a one-way door;
 - run author-supplied HTML or script with the editor's origin.
 
-Barkpark's own server has its own security policy in the [Barkpark repository](https://github.com/FRIKKern/barkpark).
+If you find a problem in Barkpark itself while working here, you may report it privately here too, and we will pass it on.

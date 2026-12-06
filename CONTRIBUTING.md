@@ -8,6 +8,15 @@ pick a task ─► write the check first ─► plant its defect: the check must
     merged ◄── a separate reviewer reads the diff and the proof ◄── PR with proof ◄┘
 ```
 
+## Words we use
+
+- **Law:** a numbered rule for how the editor must behave or look, with a metric, a threshold, a check and a planted defect.
+- **Judge:** the separate grader that renders a page and decides whether it may publish. It returns a **proof bundle** for one exact revision.
+- **Publish wall:** the fail-closed gate in Barkpark's core that refuses to publish without that proof.
+- **Journey:** a task a person does in the editor, from start to finish, signed off by someone who did not build it.
+- **Seams:** the four shapes other work depends on (the layout format, the edit operations, the proof bundle and the editor's embed contract). They change only by adding.
+- **Known-miss row:** a written, measured exception that lets a number drop on purpose, with its size.
+
 ## The verification core
 
 Five rules hold every change, from a typo fix to the judge itself.
@@ -29,8 +38,9 @@ An empty input must fail too. A check that passes on zero cases is treated as br
 - **One idea per pull request.** Small changes are reviewed well; large ones are skimmed.
 - **Proof in the body.** Fill in the template: what changed, what proves it, the plant you ran, and what is still not proven.
 - **Honest numbers.** If a number got worse, say so in the title. A number that drops does not merge unless a known-miss row with its measured size goes in with it.
-- **Predictions first.** When you measure something new, commit your prediction before the run. Report the result even when the prediction was wrong; the deriver kill-test on the front page is the example.
-- **A fresh reviewer.** Every pull request is reviewed by someone who did not write it, human or agent, before it merges. CI runs the fast, crucial checks; the slow suites run on main and are fixed forward.
+- **Predictions first.** When you measure something new, commit your prediction before the run. Report the result even when the prediction was wrong. The first kill-test is the example: we predicted our phone-layout deriver would beat a plain stack, the stack won, and that result is what we publish.
+- **A fresh reviewer.** Every pull request is reviewed by someone who did not write it, human or agent, before it merges.
+- **CI only for what is crucial.** As checks arrive, pull requests will run only the fast, crucial ones; slow suites will run on main and be fixed forward.
 
 ## For coding agents
 
