@@ -6,7 +6,7 @@
 Agility is the page and website editor for [Barkpark](https://github.com/FRIKKern/barkpark), the open-source CMS you run yourself: one typed block contract and a tactile canvas for it. A block carries its content and its meaning, the section around it owns where it sits, and nothing reaches readers until the proof is clean. Three things matter most:
 
 1. **[Proof before publish](#why-agility).** Every rule is a law with a check and a *planted defect*, and a check that cannot fail on its plant does not merge. The first judge must catch all 10 of its seeded faults before it guards a real page.
-2. **[One block, every surface](#why-agility).** A block lowers to a kernel of 12 element types that a page, a Paper, an email, print and the terminal can all draw; a signed *loss ledger* says what a surface loses.
+2. **[One block, every surface](#why-agility).** A block lowers to a kernel of 12 element types that a page, a Paper and, later, an email, print and the terminal can all draw; a signed *loss ledger* says what a surface loses.
 3. **[Feel you can measure](#why-agility).** Drag, keys and undo are graded against recorded gestures. Fluid Editor, whose proven code Agility reuses, passes 1 of the 5 feel laws we measured: it is the floor, not the bar.
 
 > [!NOTE]
@@ -51,13 +51,13 @@ Fluid Engine feels good under the hand, but its rows have fixed heights, so a lo
 ## Agility and the alternatives
 | | **Agility** (planned) | **Squarespace Fluid Engine** | **Sanity + Portable Text** |
 |---|---|---|---|
-| **Layout** | Grid per frame; rows grow with content | Grid with fixed rows; content can clip | Left to your front end |
+| **Layout** | Grid per frame; rows grow with content | Grid with fixed rows; content can clip or overlap | Left to your front end |
 | **Phone layout** | Pinned; a derived suggestion you accept | A separate phone grid, by hand or a stack | Left to your front end |
 | **Portable content** | One contract, 12 kernel types, a loss ledger | Tied to Squarespace pages | Portable Text, the strongest today |
-| **Checked before publish** | A separate judge and a fail-closed wall | No layout proof | Validation rules on fields |
+| **Checked before publish** | A separate judge and a fail-closed wall | No layout proof | Validation rules on fields and documents |
 | **Where it runs** | Your Barkpark server | Squarespace's platform | Sanity's hosted Content Lake |
 
-**Honest trade-offs.** Squarespace and Sanity are mature and widely used; Agility has no editor yet, and every "planned" cell is a promise. Our first measured bet went against us. Proof costs time on publish, which is why it has a budget. You run Barkpark yourself, so updates and backups are yours.
+**Honest trade-offs.** Squarespace and Sanity are mature and widely used; Agility has no editor yet, and every "planned" cell is a promise. Our first measured bet went against us. Proof costs time on publish; the plan budgets it at under 60 s per page, and an early kill-test times it. You run Barkpark yourself, so updates and backups are yours.
 
 ## How it works
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/architecture-dark.svg"><img src="docs/brand/architecture-light.svg" width="768" alt="Architecture. Authors use the bp-agility canvas; agents send typed ops only. Both send the same Patch ops to a Barkpark draft. On save or publish request the judge, a separate service with a headless browser, returns a proof bundle. The publish wall in Barkpark's core is fail-closed and needs proof for that exact revision. The compiler turns the published page into per-section CSS for web, email, print, the terminal and text."></picture>
