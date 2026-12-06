@@ -13,6 +13,7 @@ const load = (name) => loadSnapshot(join(here, 'mutations', name, 'snapshot.json
 // A small shape check for the part of JSON Schema the bundle schema uses:
 // type, enum, required, properties, additionalProperties, items.
 function shapeErrors(value, s, path = '$') {
+  if ('const' in s && value !== s.const) return [`${path}: ${JSON.stringify(value)} is not ${JSON.stringify(s.const)}`];
   if (s.enum && !s.enum.includes(value)) return [`${path}: ${JSON.stringify(value)} is not one of ${s.enum.join('|')}`];
   const kind = Array.isArray(value) ? 'array'
     : value === null ? 'null'
@@ -25,6 +26,8 @@ function shapeErrors(value, s, path = '$') {
   const errors = [];
   if (kind === 'array' && s.items) value.forEach((v, i) => errors.push(...shapeErrors(v, s.items, `${path}[${i}]`)));
   if (kind === 'object') {
+    const when = s.if && shapeErrors(value, { ...s.if, type: 'object' }, path).length === 0;
+    if (when && s.then) errors.push(...shapeErrors(value, { ...s.then, type: 'object' }, path));
     for (const key of s.required ?? []) if (!(key in value)) errors.push(`${path}: missing ${key}`);
     for (const [key, v] of Object.entries(value)) {
       const sub = s.properties?.[key] ?? s.additionalProperties;
@@ -112,4 +115,35 @@ test('every law has its seeded fault, and a mutation must extend clean', async (
     assert.ok(problems.some((p) => /overlap: no seeded fault/.test(p)), problems.join('; '));
     assert.ok(problems.some((p) => /contrast: a mutation must extend clean/.test(p)), problems.join('; '));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('an accepted law must name the human who accepted it', () => {
+  const bundle = /** @type {any} */ (judge(load('clean')));
+  bundle.laws[0] = { ...bundle.laws[0], status: 'accepted' };
+  assert.match(shapeErrors(bundle, schema).join(), /missing accepted_by/);
+  bundle.laws[0] = { ...bundle.laws[0], accepted_by: 'site owner' };
+  assert.deepEqual(shapeErrors(bundle, schema), []);
+});
+
+test('missing measurements are never a pass', () => {
+  const failed = (s) => judge(s).laws.filter((l) => l.status === 'fail').map((l) => l.id);
+  const cases = {
+    'a block never measured': (s) => {
+      s.blocks.push({ id: 'ghost', kind: 'text', text: 'x', section: 'hero' });
+      s.reading_order.push('ghost');
+    },
+    'no colour pairs': (s) => { s.colors = []; },
+    'a text box without content size': (s) => { delete s.frames.phone['320'].boxes[0].content_h; },
+    'a focal image without a crop': (s) => { delete s.frames.phone['320'].boxes[1].crop; },
+    'a negative width': (s) => { s.frames.phone['320'].boxes[0].w = -5; },
+  };
+  for (const [name, edit] of Object.entries(cases)) {
+    const s = load('clean'); edit(s);
+    assert.ok(failed(s).includes('incomplete'), `${name}: ${failed(s).join(', ')}`);
+  }
+  const zwsp = load('clean'); zwsp.blocks[3].text = '\u200b';
+  assert.deepEqual(failed(zwsp), ['empty-heading']);
+  const notDecorative = load('clean');
+  notDecorative.blocks[1] = { ...notDecorative.blocks[1], alt: '', decorative: 'no' };
+  assert.deepEqual(failed(notDecorative), ['missing-alt']);
 });

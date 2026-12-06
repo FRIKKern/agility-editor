@@ -45,6 +45,7 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   const count = Object.fromEntries(LAWS.map((id) => [id, 0]));
   const boxes = {};
   let narrowSeen = false;
+  const seen = new Set();
 
   for (const [frame, widths] of Object.entries(snapshot.frames)) {
     boxes[frame] = {};
@@ -56,9 +57,13 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
       else if (m.scroll_w > Number(width)) count['horizontal-scroll'] += 1;
       if (!Array.isArray(m.boxes) || !m.boxes.length || !m.sections) count.incomplete += 1;
       (m.boxes ?? []).forEach((box, i) => {
-        const measured = ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(box[k]));
+        const measured = ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(box[k])) && box.w >= 0 && box.h >= 0;
         if (!measured || !blocks.has(box.block)) count.incomplete += 1;
+        seen.add(box.block);
         const block = blocks.get(box.block) ?? {};
+        const texty = block.kind === 'heading' || block.kind === 'text';
+        if (texty && !(Number.isFinite(box.content_w) && Number.isFinite(box.content_h))) count.incomplete += 1;
+        if (block.focal && !box.crop) count.incomplete += 1;
         if (box.content_w > box.w || box.content_h > box.h) count['clipped-text'] += 1;
         const section = m.sections?.[block.section];
         if (!section || !contains(section, box)) count['box-outside-section'] += 1;
@@ -69,6 +74,9 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
       });
     }
   }
+  // A block never measured in any frame, or a page with no colour pairs, was not judged: incomplete.
+  for (const b of snapshot.blocks) if (!seen.has(b.id)) count.incomplete += 1;
+  if (!(snapshot.colors ?? []).length) count.incomplete += 1;
   // No 320 px measurement means the narrow law was never checked: that fails.
   if (!narrowSeen) count['horizontal-scroll'] += 1;
 
@@ -77,11 +85,12 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   for (const h of headings) {
     if (!Number.isInteger(h.level) || h.level < 1 || h.level > 6) { count.incomplete += 1; continue; }
     if (h.level > previous + 1) count['skipped-heading-level'] += 1;
-    if (!String(h.text ?? '').trim()) count['empty-heading'] += 1;
+    if (!/[\p{L}\p{N}]/u.test(String(h.text ?? ''))) count['empty-heading'] += 1;
     previous = h.level;
   }
   for (const b of snapshot.blocks) {
-    if (b.kind === 'image' && !b.decorative && !String(b.alt ?? '').trim()) count['missing-alt'] += 1;
+    const hasAlt = /[\p{L}\p{N}]/u.test(String(b.alt ?? ''));
+    if (b.kind === 'image' && b.decorative !== true && !hasAlt) count['missing-alt'] += 1;
   }
   const reading = snapshot.reading_order ?? [];
   const order = snapshot.blocks.map((b) => b.id);
@@ -140,13 +149,15 @@ export function checkMutations(dir) {
   for (const law of LAWS) if (!names.includes(law)) problems.push(`${law}: no seeded fault for this law`);
   for (const name of names) {
     if (name !== 'clean' && !LAWS.includes(name)) problems.push(`${name}: not a law`);
+    const file = join(dir, name, 'snapshot.json');
+    if (!existsSync(file)) { problems.push(`${name}: no snapshot.json`); continue; }
     if (name !== 'clean') {
-      const raw = JSON.parse(readFileSync(join(dir, name, 'snapshot.json'), 'utf8'));
-      if (raw.extends !== '../clean/snapshot.json' || !Object.keys(raw.set ?? {}).length) {
-        problems.push(`${name}: a mutation must extend clean and set only its fault`);
+      const raw = JSON.parse(readFileSync(file, 'utf8'));
+      if (raw.extends !== '../clean/snapshot.json' || Object.keys(raw.set ?? {}).length !== 1) {
+        problems.push(`${name}: a mutation must extend clean and set exactly one path, its fault`);
       }
     }
-    const bundle = judge(loadSnapshot(join(dir, name, 'snapshot.json')));
+    const bundle = judge(loadSnapshot(file));
     const failed = bundle.laws.filter((l) => l.status === 'fail').map((l) => l.id);
     const held = name === 'clean' ? bundle.status === 'pass' : failed.join() === name;
     if (!held) problems.push(`${name}: failed [${failed.join(', ')}]`);
