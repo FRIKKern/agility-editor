@@ -8,18 +8,19 @@ export default {
   budgetMs: 2000,
   emptyOk: 'no owner correction has been recorded in this repository yet',
   plantExpect: [/names no check/, /no check or law called no-such-check/, /no check or law called \.\.\/lib\/js-code/,
-    /an escaped pipe/],
+    /2026-12-08: .* names no check/, /2026-12-09: .* names no check/],
   run(root) {
     const file = join(root, 'feel/CORRECTIONS.md');
     if (!existsSync(file)) return { inputs: 0, failures: ['feel/CORRECTIONS.md is missing'] };
     const lawsFile = join(root, 'feel/laws.json');
     const laws = new Set(existsSync(lawsFile) ? JSON.parse(readFileSync(lawsFile, 'utf8')).map((l) => l.id) : []);
-    // Every line of the table after its header and divider is a row, with or without its leading pipe; cells split
-    // on unescaped pipes only.
+    // Every table line in the file after the first header is a row (blank lines and later tables included), with or
+    // without its leading pipe; header and divider lines are skipped; cells split on unescaped pipes only.
     const lines = readFileSync(file, 'utf8').split('\n');
     const head = lines.findIndex((l) => /^\|?\s*Date\s*\|/.test(l));
-    const rows = [];
-    for (let i = head + 2; head >= 0 && i < lines.length && lines[i].includes('|'); i++) rows.push(lines[i]);
+    if (head < 0) return { inputs: 0, failures: ['feel/CORRECTIONS.md has no | Date | Correction | Check | table'] };
+    const rows = lines.slice(head + 1)
+      .filter((l) => l.includes('|') && !/^\|?\s*Date\s*\|/.test(l) && !/^\|?[\s|:-]+\|?\s*$/.test(l));
     const failures = [];
     for (const row of rows) {
       const cells = row.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split(/(?<!\\)\|/).map((c) => c.trim());
