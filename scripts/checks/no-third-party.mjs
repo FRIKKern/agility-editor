@@ -21,7 +21,8 @@ export const thirdParty = (text) => PATTERNS.filter(([re]) => re.test(text)).map
 export default {
   name: 'no-third-party',
   budgetMs: 10000,
-  plantExpect: [/a recorded editor id/, /a captured class name/, /in the file name/, /plant\/inner\.html/, /utf16\.txt/, /an image host|image host/],
+  plantExpect: [/a recorded editor id/, /a captured class name/, /in the file name/, /plant\/inner\.html/, /utf16\.txt/,
+    /image host/],
   run(root) {
     const failures = [];
     let inputs = 0;
