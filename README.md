@@ -1,4 +1,4 @@
-<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/agility-dark.svg"><img src="docs/brand/agility-light.svg" width="766" alt="Agility Editor"></picture></h1>
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/agility-dark.svg"><img src="docs/brand/agility-light.svg" width="751" alt="Agility Editor"></picture></h1>
 <p><sub>a <a href="https://github.com/FRIKKern/barkpark">Barkpark</a> project</sub></p>
 
 **A page editor whose pages ship with their proof. Other page builders publish whatever the canvas shows you; Agility will not publish a page until a judge that did not build it has shown the page holds at every width, on every surface, under hostile content.**
