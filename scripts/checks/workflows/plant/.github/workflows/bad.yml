@@ -10,3 +10,12 @@ jobs:
       - run: |
           echo start
           echo ${{ github.head_ref }}
+  call:
+    uses: ./.github/workflows/run.yml
+    with:
+      run: echo ${{ github.event.pull_request.title }}
+  slow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - run: echo slow

@@ -42,6 +42,12 @@ const bad = {
   'no permissions block': [wf({ perms: '' }), /no top-level permissions block/],
   'a job with no timeout': [wf({ timeout: '' }), /no timeout-minutes/],
   'a tag-pinned action': [wf().replace(SHA, 'v4'), /not pinned/],
+  'a github value passed to a reusable workflow': [wf({ extra: '  call:\n    uses: ./.github/workflows/run.yml\n    with:\n      run: echo ${{ github.event.pull_request.title }}\n' }), /with\.run: the expression/],
+  'a timeout over 15 minutes': [wf({ timeout: '    timeout-minutes: 60\n' }), /over the 15-minute cap/],
+  'an item that is itself a sequence': [wf({ steps: '      - - x\n' }), /unsupported YAML/],
+  'a nested mapping written on one line': [wf({ steps: '      - run: a: b\n' }), /unsupported YAML/],
+  'a complex key': [wf({ steps: '      - run: ? b\n' }), /unsupported YAML/],
+  'a wide sequence indent': [wf({ steps: '      -   run: x\n' }), /unsupported YAML/],
   'a quoted on key': [wf().replace('\non:', "\n'on':"), /unsupported YAML/],
 };
 for (const [name, [text, re]] of Object.entries(bad))

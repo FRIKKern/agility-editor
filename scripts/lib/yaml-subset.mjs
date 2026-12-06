@@ -22,7 +22,7 @@ function scalar(raw, n) {
     const inner = v.slice(1, -1).trim();
     return inner ? inner.split(',').map((x) => scalar(x, n)) : [];
   }
-  if (!PLAIN.test(v)) throw new Error(`line ${n}: unsupported scalar ${JSON.stringify(v.slice(0, 40))}`);
+  if (!PLAIN.test(v) || /^[?-] |^[?-]$|: |:$/.test(v)) throw new Error(`line ${n}: unsupported scalar ${JSON.stringify(v.slice(0, 40))}`);
   return v;
 }
 
@@ -77,7 +77,8 @@ export function parse(text) {
       if (i >= lines.length || lines[i].ind < ind) return out;
       const { s, n } = lines[i];
       if (lines[i].ind !== ind || !s.slice(ind).startsWith('-')) return out;
-      const rest = s.slice(ind + 1).replace(/^ /, '');
+      if (!/^- \S|^-$/.test(s.slice(ind))) throw new Error(`line ${n}: a sequence item is "- " and one value`);
+      const rest = s.slice(ind + 2);
       if (KEY.test(rest)) {          // "- key: v" opens a mapping at ind + 2
         lines[i] = { s: ' '.repeat(ind + 2) + rest, n, ind: ind + 2 };
         out.push(map(ind + 2));

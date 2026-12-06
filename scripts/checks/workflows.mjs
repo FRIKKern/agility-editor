@@ -42,11 +42,14 @@ export function lint(text) {
       if (!(JOB_PERMS[k] || []).includes(v)) out.push(`job ${name}: permission ${k}: ${v} is not allowed`);
     if (job.uses) {
       if (!String(job.uses).startsWith('./.github/workflows/')) out.push(`job ${name}: only local reusable workflows`);
-      for (const [k, v] of Object.entries(job.with || {})) exprs(v, `job ${name} with.${k}`, []);
+      for (const [k, v] of Object.entries(job.with || {})) exprs(v, `job ${name} with.${k}`, out);
       continue;
     }
     if (!RUNNERS.has(job['runs-on'])) out.push(`job ${name}: runs-on ${JSON.stringify(job['runs-on'])} is not a GitHub-hosted image`);
-    if (!job['timeout-minutes']) out.push(`job ${name} has no timeout-minutes`);
+    const t = job['timeout-minutes'];
+    if (!t) out.push(`job ${name} has no timeout-minutes`);
+    else if (!(/^\d+$/.test(t) && +t <= 15) && !/^\$\{\{\s*inputs\.minutes\s*\}\}$/.test(t))
+      out.push(`job ${name}: timeout-minutes ${t} is over the 15-minute cap`);
     for (const [si, step] of (Array.isArray(job.steps) ? job.steps : []).entries()) {
       if (!step || typeof step !== 'object') { out.push(`job ${name} step ${si + 1} is not a mapping`); continue; }
       if (step.uses && !String(step.uses).startsWith('./') && !/@[0-9a-f]{40}$/.test(step.uses))
@@ -62,7 +65,7 @@ export default {
   name: 'workflows',
   budgetMs: 2000,
   plantExpect: [/is not a GitHub-hosted image/, /is not pinned by a full commit sha/, /a paths filter/,
-    /may reach a script/, /has no timeout-minutes/, /unsupported YAML/, /no top-level permissions block/],
+    /may reach a script/, /has no timeout-minutes/, /over the 15-minute cap/, /with\.run: the expression/, /unsupported YAML/, /no top-level permissions block/],
   run(root) {
     const dir = join(root, '.github/workflows');
     const files = existsSync(dir) ? readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)) : [];
