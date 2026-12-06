@@ -1,0 +1,25 @@
+{
+ "moves": [
+  {
+   "name": "one-down",
+   "d": 40,
+   "pitch": 34,
+   "gap": 10,
+   "rows": 1
+  },
+  {
+   "name": "under-half",
+   "d": 12,
+   "pitch": 34,
+   "gap": 10,
+   "rows": 0
+  },
+  {
+   "name": "two-up",
+   "d": -75,
+   "pitch": 34,
+   "gap": 10,
+   "rows": -2
+  }
+ ]
+}

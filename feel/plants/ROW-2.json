@@ -1,0 +1,12 @@
+{
+ "expect": "the rule says 0",
+ "moves": [
+  {
+   "name": "too-eager",
+   "d": 12,
+   "pitch": 34,
+   "gap": 10,
+   "rows": 1
+  }
+ ]
+}

@@ -9,6 +9,8 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
+import { GEOMETRY } from "./checks/geometry.mjs";
+import { PAGE } from "./checks/page.mjs";
 
 const FIELDS = ["id", "source", "statement", "metric", "threshold", "check", "plant", "signer"];
 
@@ -96,6 +98,9 @@ export const CHECKS = {
     );
   },
 };
+
+// Laws 7-12: the grid laws restated from Fluid Editor's fitted rules, and Agility's own page laws.
+Object.assign(CHECKS, GEOMETRY, PAGE);
 
 function run(law, file) {
   try {

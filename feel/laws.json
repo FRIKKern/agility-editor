@@ -28,5 +28,11 @@
     "statement": "Entering and leaving text edit moves no glyph or box.",
     "metric": "boxes whose x, y, w or h differ between before, editing and after",
     "threshold": 0,
-    "plant": "a box that moves 1 px down on entering text edit" }
+    "plant": "a box that moves 1 px down on entering text edit" },
+  {"id": "SNAP-2", "source": "FE:G1", "check": "snap-nearest", "signer": "unsigned", "statement": "A dragged edge lands on the measured grid line nearest the pointer, gutter tracks included.", "metric": "cases where the landed line is more than half a pixel farther from the pointer than the nearest line", "threshold": 0, "plant": "an edge that lands one column past the nearest line"},
+  {"id": "ROW-1", "source": "FE:R1", "check": "rows-uniform", "signer": "unsigned", "statement": "Starting a drag or keyboard move normalizes the section: every row takes the same pitch.", "metric": "drags whose rows differ by more than half a pixel after normalizing", "threshold": 0, "plant": "a stretched row that survives normalization"},
+  {"id": "ROW-2", "source": "FE:R3", "check": "rows-from-pixels", "signer": "unsigned", "statement": "A vertical drag of d pixels moves sign(d) times max(0, round((|d| - gap/2) / pitch)) rows, past the last row too.", "metric": "moves whose row count differs from the rule", "threshold": 0, "plant": "a drag just under half a row that still moves one row"},
+  {"id": "SCROLL-1", "source": "FE:G7", "check": "scroll-at-edges", "signer": "unsigned", "threshold": {"edge_px": 40}, "statement": "During a drag the canvas scrolls only while the pointer is within the edge zone of the viewport, and always then.", "metric": "samples that scroll outside the zone or stay still inside it", "plant": "a scroll with the pointer in the middle of the viewport"},
+  {"id": "STRESS-1", "source": "agility", "check": "stress-holds", "signer": "unsigned", "statement": "Under +40% text, a 3x heading, right-to-left, 200% zoom and a missing image: nothing clips, nothing unpinned overlaps, nothing scrolls sideways.", "metric": "stress cases with a clipped box, an unpinned overlap or sideways scroll", "threshold": 0, "plant": "a heading clipped by 12 px under the 3x heading case"},
+  {"id": "MOTION-1", "source": "agility", "check": "reduced-motion-still", "signer": "unsigned", "statement": "Under reduced motion nothing animates: every sampled frame shows the start or the end, never a value between.", "metric": "frames in motion under reduced motion", "threshold": 0, "plant": "a fade that still runs under reduced motion"}
 ]

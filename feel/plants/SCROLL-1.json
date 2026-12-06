@@ -1,0 +1,11 @@
+{
+ "expect": "scrolled with the pointer",
+ "samples": [
+  {
+   "name": "middle-scroll",
+   "pointer_y": 400,
+   "viewport_h": 800,
+   "scrolled": true
+  }
+ ]
+}

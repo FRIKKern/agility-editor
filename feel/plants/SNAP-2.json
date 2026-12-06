@@ -1,0 +1,18 @@
+{
+ "expect": "px away, nearest is",
+ "cases": [
+  {
+   "name": "one-past",
+   "lines": [
+    0,
+    40,
+    80,
+    120,
+    160,
+    200
+   ],
+   "pointer_x": 95,
+   "landed": 5
+  }
+ ]
+}
