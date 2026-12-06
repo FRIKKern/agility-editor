@@ -1,6 +1,7 @@
 // Every Fluid Editor parity item has exactly one coverage row: covered by a law that exists here, planned for a
 // milestone as a named law or module (an accepted limit: a planned row does not expire yet, and a covered row is
-// trusted to name the law that really enforces it), out of scope with a reason, or waiting for Fluid Editor (its partial items).
+// trusted to name the law that really enforces it), out of scope with a reason, or waiting for Fluid Editor
+// (its partial items).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readCoverage } from '../lib/coverage.mjs';
