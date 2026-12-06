@@ -1,1 +1,1 @@
-{ "sha": "0123456789abcdef0123456789abcdef01234567", "paths": [], "items": [{ "id": "G1" }], "traces": [], "decisions": [], "journeys": [] }
+{ "sha": "0123456789abcdef0123456789abcdef01234567", "paths": [], "items": [{ "id": "G1" }], "traces": [], "decisions": [], "journeys": ["J01"] }
