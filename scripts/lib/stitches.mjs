@@ -1,36 +1,34 @@
 // Pixel art for generated pictures, as rows of stitches ('#' ink, 'o' the rose tongue, '.' none), and the one
-// function that turns rows into SVG path data. The dog is Maske from the README mark (docs/brand/agility-*.svg);
+// function that turns rows into SVG path data. The dog and hurdle are the README mark's (docs/brand/agility-*.svg);
 // the letters are the knitted BARKPARK system: 9 rows tall, 2-column verticals, 1-row horizontals.
 
-const BODY = [
-  '..............##..........',
-  '...............###........',
-  '..###...........######....',
-  '.#...#..........##.####...',
-  '.#..##..........########..',
-  '..##.#.........######o....',
-  '.....###############......',
-  '....################......',
-  '...#################......',
-  '...#################......',
-  '...#######....#####.......',
+/** Maske clearing a hurdle: front legs reaching, hind legs trailing, the back lifted. 30 x 13 stitches. */
+export const DOG = [
+  '......###..............#.#....',
+  '.....#...#.............###....',
+  '.....#..##............#####...',
+  '......##.#............##.###..',
+  '.........##########...#######.',
+  '........####################..',
+  '.......###################.o..',
+  '......###################.....',
+  '...#####################......',
+  '.##.########......########....',
+  '..###................###.###..',
+  '.##....................##..##.',
+  '........................##....',
 ];
 
-/** The gallop in two frames: stretched (legs reaching out) and gathered (legs under the body). 26 x 16 stitches. */
-export const DOG = {
-  stretched: [...BODY,
-    '..######.......######.....',
-    '.##..##..........#####....',
-    '##..##.............##.##..',
-    '#..##...............##.###',
-    '...#.................#....'],
-  gathered: [...BODY,
-    '...#####.......#####......',
-    '....##.##.....##.##.......',
-    '.....##.##...##.##........',
-    '......##.##.##.##.........',
-    '..........................'],
-};
+/** The agility hurdle: two wing posts and a bar, 16 x 7 stitches; under the dog, 5 columns in and 11 rows down. */
+export const HURDLE = [
+  '.###........###.',
+  '..#..........#..',
+  '..#..........#..',
+  '..############..',
+  '..#..........#..',
+  '..#..........#..',
+  '.###........###.',
+];
 
 /** Letters and numerals in the knitted system. */
 export const GLYPHS = {

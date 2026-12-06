@@ -32,7 +32,7 @@ test('states and counts are counted from the data', () => {
     assert.equal(r.current, 1);
     const svg = roadmap(dir);
     assert.match(svg, /<desc id="d">1 of 3 milestones done\. M1, Second, is moving: 1 of 2 criteria met; waiting on X/);
-    assert.match(svg, />waiting on X</);
+    assert.match(svg, />waits on X</);
     assert.match(svg, /M2 not started/);
     assert.equal((svg.match(/class="pulse|class="r pulse/g) ?? []).length, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }

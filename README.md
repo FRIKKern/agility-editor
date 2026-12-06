@@ -1,4 +1,4 @@
-<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/agility-dark.svg"><img src="docs/brand/agility-light.svg" width="751" alt="Agility Editor"></picture></h1>
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/agility-dark.svg"><img src="docs/brand/agility-light.svg" width="772" alt="Agility Editor"></picture></h1>
 <p><sub>a <a href="https://github.com/FRIKKern/barkpark">Barkpark</a> project</sub></p>
 <p><img src="docs/brand/roadmap.svg" width="768" alt="Agility roadmap: milestones M0 to M6, how many of each one's criteria are met, and the galloping dog at the milestone now moving. Drawn from docs/roadmap.json."></p>
 
@@ -77,4 +77,4 @@ docs/     journeys, seams, decisions; laws, checks and scoreboard generated
 ## Working on Agility
 People and coding agents work the same way: a reviewed pull request with its proof attached, reviewed by someone who did not write it. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security problems as [SECURITY.md](SECURITY.md) says. There is no quick start yet, because nothing runs; when the canvas does, this section gets an agent prompt and manual steps.
 
-**Licence and art.** [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Code ported from [Fluid Editor](https://github.com/FRIKKern/fluid-editor) comes under the same licence; its third-party captures are excluded. The mark is Barkpark's house art: Maske the dog from [`docs/readme/banner-paper.svg`](https://github.com/FRIKKern/barkpark/blob/main/docs/readme/banner-paper.svg), redrawn mid-gallop with ears back, and the name in BARKPARK's knitted letters (B, A, R, K and P cut unchanged, the rest drawn on the same grid); the one rose stitch is the tongue.
+**Licence and art.** [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Code ported from [Fluid Editor](https://github.com/FRIKKern/fluid-editor) comes under the same licence; its third-party captures are excluded. The mark is Barkpark's house art: Maske the dog from [`docs/readme/banner-paper.svg`](https://github.com/FRIKKern/barkpark/blob/main/docs/readme/banner-paper.svg), redrawn clearing an agility hurdle, and the name in BARKPARK's knitted letters (B, A, R, K and P cut unchanged, the rest drawn on the same grid); the one rose stitch is the tongue.

@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DOG, TICK, stitches, word } from './lib/stitches.mjs';
+import { DOG, HURDLE, TICK, stitches, word } from './lib/stitches.mjs';
 
 export const DATA = 'docs/roadmap.json';
 export const PICTURE = 'docs/brand/roadmap.svg';
@@ -75,7 +75,7 @@ export function summary(r) {
   }
   const later = ms.filter((m) => m.state === 'not started').map((m) => m.id);
   if (later.length) parts.push(`${later.length === 1 ? later[0] : `${later[0]} to ${later.at(-1)}`} not started.`);
-  if (current >= 0) parts.push(`The dog runs at ${ms[current].id}.`);
+  if (current >= 0) parts.push(`The dog jumps a hurdle at ${ms[current].id}.`);
   return parts.join(' ');
 }
 
@@ -109,7 +109,7 @@ function card(m, i) {
   if (rings) out.push(`<path class="f" fill-rule="evenodd" d="${rings}"/>`);
   out.push(`<text x="${x0 + 12}" y="${y0 + 122}" font-size="13" class="s">${m.met} of ${m.total} met</text>`);
   if (m.waits.length) out.push(`<text x="${x0 + 12}" y="${y0 + 139}" font-size="13" class="s">`
-    + `waiting on ${esc([...new Set(m.waits.map((c) => c.waits))].join(', '))}</text>`);
+    + `waits on ${esc([...new Set(m.waits.map((c) => c.waits))].join(', '))}</text>`);
   return out.join('');
 }
 
@@ -133,15 +133,16 @@ function track(m, i) {
   return (d ? `<path class="i" d="${d}"/>` : '') + (f ? `<path class="f" d="${f}"/>` : '');
 }
 
-/** The dog at the current milestone, its nose as far along the track as the criteria are met. */
+/** The dog at the current milestone, clearing a hurdle that stands on the track as far along as the criteria are met.
+ * Two frames: over the bar, and a stitch higher. */
 function dog(r) {
   if (r.current < 0) return '';
-  const m = r.milestones[r.current], s = 3, w = DOG.stretched[0].length * s, hgt = DOG.stretched.length * s;
+  const m = r.milestones[r.current], s = 3, w = DOG[0].length * s;
   const nose = x(r.current) + 17 + Math.round(((STEP - 34) * m.met) / (m.total || 1));
-  const left = Math.min(W - 8 - w, Math.max(8, nose - w)), top = TRACK - 6 - hgt;
-  const frame = (rows, dy, cls) => `<g class="${cls}"><path class="i" d="${stitches(rows, left, top + dy, s)}"/>`
-    + `<path class="r" d="${stitches(rows, left, top + dy, s, 'o')}"/></g>`;
-  return frame(DOG.stretched, 0, 'fa') + frame(DOG.gathered, -s, 'fb');
+  const left = Math.min(W - 8 - w, Math.max(8, nose - w)), top = TRACK - 2 - 18 * s;
+  const frame = (dy, cls) => `<g class="${cls}"><path class="i" d="${stitches(DOG, left, top + dy, s)}"/>`
+    + `<path class="r" d="${stitches(DOG, left, top + dy, s, 'o')}"/></g>`;
+  return `<path class="i" d="${stitches(HURDLE, left + 5 * s, top + 11 * s, s)}"/>` + frame(0, 'fa') + frame(-s, 'fb');
 }
 
 /** The picture. @param {string} root */
