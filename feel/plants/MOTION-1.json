@@ -1,0 +1,20 @@
+{
+ "expect": "frames in motion under reduced motion",
+ "transitions": [
+  {
+   "name": "fade",
+   "reduced_motion": true,
+   "frames": [
+    {
+     "progress": 0
+    },
+    {
+     "progress": 0.4
+    },
+    {
+     "progress": 1
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "drags": [
+  {
+   "name": "steady",
+   "samples": [
+    {
+     "pointer_x": 200,
+     "pointer_y": 300,
+     "block_x": 180,
+     "block_y": 290
+    },
+    {
+     "pointer_x": 210,
+     "pointer_y": 305,
+     "block_x": 190,
+     "block_y": 295
+    },
+    {
+     "pointer_x": 220,
+     "pointer_y": 310,
+     "block_x": 200,
+     "block_y": 300
+    },
+    {
+     "pointer_x": 230,
+     "pointer_y": 315,
+     "block_x": 210,
+     "block_y": 305
+    },
+    {
+     "pointer_x": 240,
+     "pointer_y": 320,
+     "block_x": 220,
+     "block_y": 310
+    },
+    {
+     "pointer_x": 250,
+     "pointer_y": 325,
+     "block_x": 230,
+     "block_y": 315
+    }
+   ]
+  }
+ ]
+}

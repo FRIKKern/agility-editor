@@ -1,0 +1,14 @@
+{
+ "expect": "rows differ by",
+ "drags": [
+  {
+   "name": "stretched",
+   "rows_after_normalize": [
+    32,
+    32,
+    48,
+    32
+   ]
+  }
+ ]
+}
