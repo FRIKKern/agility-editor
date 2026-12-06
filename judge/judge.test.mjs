@@ -133,6 +133,9 @@ test('missing measurements are never a pass', () => {
       s.reading_order.push('ghost');
     },
     'no colour pairs': (s) => { s.colors = []; },
+    'a block missing from one frame only': (s) => {
+      s.frames.phone['320'].boxes = s.frames.phone['320'].boxes.filter((b) => b.block !== 'more');
+    },
     'a text box without content size': (s) => { delete s.frames.phone['320'].boxes[0].content_h; },
     'a focal image without a crop': (s) => { delete s.frames.phone['320'].boxes[1].crop; },
     'a negative width': (s) => { s.frames.phone['320'].boxes[0].w = -5; },

@@ -45,7 +45,6 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   const count = Object.fromEntries(LAWS.map((id) => [id, 0]));
   const boxes = {};
   let narrowSeen = false;
-  const seen = new Set();
 
   for (const [frame, widths] of Object.entries(snapshot.frames)) {
     boxes[frame] = {};
@@ -56,10 +55,11 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
       if (!Number.isFinite(m.scroll_w)) count.incomplete += 1;
       else if (m.scroll_w > Number(width)) count['horizontal-scroll'] += 1;
       if (!Array.isArray(m.boxes) || !m.boxes.length || !m.sections) count.incomplete += 1;
+      const here = new Set((m.boxes ?? []).map((b) => b.block));
+      for (const b of snapshot.blocks) if (!here.has(b.id)) count.incomplete += 1;
       (m.boxes ?? []).forEach((box, i) => {
         const measured = ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(box[k])) && box.w >= 0 && box.h >= 0;
         if (!measured || !blocks.has(box.block)) count.incomplete += 1;
-        seen.add(box.block);
         const block = blocks.get(box.block) ?? {};
         const texty = block.kind === 'heading' || block.kind === 'text';
         if (texty && !(Number.isFinite(box.content_w) && Number.isFinite(box.content_h))) count.incomplete += 1;
@@ -74,8 +74,8 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
       });
     }
   }
-  // A block never measured in any frame, or a page with no colour pairs, was not judged: incomplete.
-  for (const b of snapshot.blocks) if (!seen.has(b.id)) count.incomplete += 1;
+  // A page with no colour pairs was not judged: incomplete. (Every block must have a box in every frame and width,
+  // checked per measurement above.)
   if (!(snapshot.colors ?? []).length) count.incomplete += 1;
   // No 320 px measurement means the narrow law was never checked: that fails.
   if (!narrowSeen) count['horizontal-scroll'] += 1;
