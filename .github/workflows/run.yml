@@ -1,0 +1,33 @@
+# One job of the CI list, called by pr.yml and main.yml. GitHub-hosted runners only.
+name: run
+on:
+  workflow_call:
+    inputs:
+      name:
+        type: string
+        required: true
+      run:
+        type: string
+        required: true
+      minutes:
+        type: number
+        required: true
+permissions:
+  contents: read
+jobs:
+  run:
+    name: ${{ inputs.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.minutes }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: ${{ inputs.name }}
+        run: ${{ inputs.run }}
+        timeout-minutes: ${{ inputs.minutes }}

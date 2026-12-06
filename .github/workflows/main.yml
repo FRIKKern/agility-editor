@@ -1,0 +1,54 @@
+# main: plan reads the job list from scripts/ci-list.mjs, run.yml runs each job, and gate is the one required check.
+# No workflow-level paths filter: gate must report on every change. GitHub-hosted runners only.
+name: main
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: main
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      judge: ${{ steps.plan.outputs.judge }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - id: plan
+        run: node scripts/ci-list.mjs plan
+  run:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/run.yml
+    with:
+      name: ${{ matrix.name }}
+      run: ${{ matrix.run }}
+      minutes: ${{ matrix.minutes }}
+  gate:
+    if: always()
+    needs: [plan, run]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: every job passed
+        env:
+          PLAN: ${{ needs.plan.result }}
+          RUN: ${{ needs.run.result }}
+        run: |
+          echo "plan=$PLAN run=$RUN"
+          test "$PLAN" = success && test "$RUN" = success
