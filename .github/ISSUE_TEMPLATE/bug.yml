@@ -1,0 +1,23 @@
+name: Something is wrong
+description: A bug, a broken check, or a number that does not hold up.
+body:
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did
+      description: Steps, the commit, and the command or page.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: What you saw, with proof
+      description: Output, a screenshot, a trace or a failing check. Leave out names, hostnames and local paths.
+    validations:
+      required: true
