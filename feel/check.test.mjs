@@ -80,3 +80,41 @@ test("a missing plant fails its law", () =>
     rmSync(join(root, "plants", "UNDO-1.json"));
     assert.deepEqual(failing(root), ["UNDO-1"]);
   }));
+
+// Empty or partial recordings never pass, and a plant counts only for the defect it names.
+import { CHECKS } from "./check.mjs";
+const law = (id) => laws.find((l) => l.id === id);
+
+test("a gesture missing its undo or redo state is a defect, not a pass", () => {
+  const g = { name: "g", before: { a: 1 }, after: { a: 2 } };
+  const d = CHECKS["one-undo-step"]({ gestures: [g] });
+  assert.match(d.join(), /no undo, redo recorded/);
+});
+
+test("gestures without states cannot satisfy KEY-1", () => {
+  const gestures = [{ name: "p", input: "pointer" }, { name: "k", input: "keyboard" }];
+  assert.throws(() => CHECKS["keyboard-twin"]({ gestures }), /no before or after/);
+});
+
+test("a frame presented before its input is an error, and LAT needs its CPU throttle", () => {
+  const ev = (input_frame, present_frame) => ({ input_frame, present_frame });
+  const lat = law("LAT-1");
+  const early = { cpu_throttle: 4, gestures: [{ events: [ev(3, 2)] }] };
+  assert.throws(() => CHECKS["frames-missed"](early, lat), /before its input/);
+  const slow = { cpu_throttle: 1, gestures: [{ events: [ev(0, 1)] }] };
+  assert.match(CHECKS["frames-missed"](slow, lat).join(), /cpu_throttle 1/);
+});
+
+test("SEAM-1 refuses boxes without coordinates", () => {
+  const t = { name: "t", before: [{ id: "a" }], editing: [{ id: "a" }], after: [{ id: "a" }] };
+  assert.throws(() => CHECKS["seam-still"]({ transitions: [t] }), /without id, x, y, w and h/);
+});
+
+test("a plant that fails for another reason than its expect does not count", () => inCopy((root) => {
+  const f = join(root, "plants", "UNDO-1.json");
+  const plant = JSON.parse(readFileSync(f, "utf8"));
+  plant.expect = "redo does not return";
+  writeFileSync(f, JSON.stringify(plant));
+  assert.deepEqual(failing(root), ["UNDO-1"]);
+  assert.match(checkAll(root).find((v) => v.id === "UNDO-1").reasons.join(), /not with its expected defect/);
+}));

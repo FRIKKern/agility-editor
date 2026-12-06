@@ -24,11 +24,15 @@ function list(data, key) {
 // Each check returns the defects it found; [] means the data holds the law.
 export const CHECKS = {
   "frames-missed"(data, law) {
+    if (data.cpu_throttle !== law.cpu_throttle) {
+      return [`recorded at cpu_throttle ${data.cpu_throttle}, the law needs ${law.cpu_throttle}`];
+    }
     return list(data, "gestures").flatMap((g, i) => {
       const missed = list(g, "events").map((e) => {
         if (!Number.isInteger(e.input_frame) || !Number.isInteger(e.present_frame)) {
           throw new Error(`gesture ${i}: event without integer input_frame/present_frame`);
         }
+        if (e.present_frame <= e.input_frame) throw new Error(`gesture ${i}: a frame presented before its input`);
         return Math.max(0, e.present_frame - e.input_frame - 1);
       });
       missed.sort((a, b) => a - b);
@@ -41,6 +45,8 @@ export const CHECKS = {
   "one-undo-step"(data) {
     return list(data, "gestures").flatMap((g, i) => {
       const name = g.name ?? i;
+      const absent = ["before", "after", "undo", "redo"].filter((k) => g[k] === undefined);
+      if (absent.length) return [`gesture ${name}: no ${absent.join(", ")} recorded`];
       if (same(g.before, g.after)) return [`gesture ${name}: before equals after, nothing to undo`];
       const out = [];
       if (!same(g.undo, g.before)) out.push(`gesture ${name}: one undo does not return to before`);
@@ -50,6 +56,8 @@ export const CHECKS = {
   },
   "keyboard-twin"(data) {
     const gs = list(data, "gestures");
+    const bare = gs.filter((g) => g.before === undefined || g.after === undefined);
+    if (bare.length) throw new Error(`gesture ${bare[0].name ?? "?"}: no before or after recorded`);
     const keys = gs.filter((g) => g.input === "keyboard");
     const pointers = gs.filter((g) => g.input === "pointer");
     if (pointers.length === 0) throw new Error("no pointer gestures recorded");
@@ -68,6 +76,14 @@ export const CHECKS = {
     );
   },
   "seam-still"(data) {
+    const box = (b) => typeof b?.id === "string" && ["x", "y", "w", "h"].every((k) => Number.isFinite(b[k]));
+    for (const t of list(data, "transitions")) {
+      for (const phase of ["before", "editing", "after"]) {
+        if (!list(t, phase).every(box)) {
+          throw new Error(`transition ${t.name ?? "?"}: a ${phase} box without id, x, y, w and h`);
+        }
+      }
+    }
     return list(data, "transitions").flatMap((t, i) =>
       list(t, "before").flatMap((b) =>
         ["editing", "after"]
@@ -83,7 +99,8 @@ export const CHECKS = {
 
 function run(law, file) {
   try {
-    return { defects: CHECKS[law.check](JSON.parse(readFileSync(file, "utf8")), law) };
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    return { data, defects: CHECKS[law.check](data, law) };
   } catch (e) {
     return { error: e.message };
   }
@@ -117,6 +134,12 @@ export function checkAll(root) {
     // A crash is not a catch: the plant must be readable data the check rejects.
     if (r.error) reasons.push(`plants/${id}.json: ${r.error}`);
     else if (r.defects.length === 0) reasons.push(`plants/${id}.json: check passes its own plant`);
+    else if (typeof r.data.expect !== "string" || !r.data.expect) {
+      reasons.push(`plants/${id}.json: no expect (the defect it plants)`);
+    }
+    else if (!r.defects.some((d) => d.includes(r.data.expect))) {
+      reasons.push(`plants/${id}.json: fails, but not with its expected defect "${r.data.expect}"`);
+    }
     return { id, ok: reasons.length === 0, reasons };
   });
 }

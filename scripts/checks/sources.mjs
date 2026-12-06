@@ -18,6 +18,7 @@ export default {
     for (const law of laws) {
       const s = law.source;
       if (!s) failures.push(`${law.id}: has no source`);
+      else if (typeof s !== 'string') failures.push(`${law.id}: its source is not a string`);
       else if (s !== 'agility' && !(s.startsWith('FE:') && ids.has(s.slice(3))))
         failures.push(`${law.id}: ${s} is not in fe/index.json`);
     }
