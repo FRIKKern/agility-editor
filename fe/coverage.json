@@ -38,19 +38,20 @@
    "id": "H7",
    "state": "planned",
    "milestone": "M2",
-   "as": "fe-replay of the 23 traces with real input (owner decision)"
+   "as": "fe-replay of FE's 23 replayable traces with real input (owner decision)"
   },
   {
    "id": "H8",
    "state": "planned",
    "milestone": "M1",
-   "as": "coverage check and generated docs/COVERAGE.md"
+   "as": "docs/COVERAGE.md counts per state and per area"
   },
   {
    "id": "H9",
-   "state": "planned",
-   "milestone": "M1",
-   "as": "no-third-party check keeps recordings out of the repo"
+   "state": "covered",
+   "by": [
+    "no-third-party"
+   ]
   },
   {
    "id": "O1",
@@ -157,7 +158,7 @@
   {
    "id": "P3",
    "state": "waiting-fe",
-   "milestone": "M2"
+   "milestone": "M3"
   },
   {
    "id": "P4",
@@ -220,7 +221,7 @@
   {
    "id": "T6",
    "state": "out-of-scope",
-   "reason": "Squarespace's shape catalogue is its own; not part of Agility's kernel"
+   "reason": "Squarespace's shape catalogue is out; a generic shape block may come via the M5 type contracts"
   },
   {
    "id": "T7",
@@ -255,7 +256,7 @@
   {
    "id": "T12",
    "state": "waiting-fe",
-   "milestone": "M2"
+   "milestone": "M5"
   },
   {
    "id": "T13",
@@ -272,7 +273,7 @@
   {
    "id": "T15",
    "state": "waiting-fe",
-   "milestone": "M2"
+   "milestone": "M5"
   },
   {
    "id": "G1",
@@ -489,7 +490,7 @@
   {
    "id": "Z5",
    "state": "out-of-scope",
-   "reason": "FE's internal editor layering numbers; Agility's overlay stacks its own way"
+   "reason": "The oracle's own layering numbers, read and copied by FE; Agility's overlay stacks its own way"
   },
   {
    "id": "L1",
@@ -606,7 +607,7 @@
   {
    "id": "U10",
    "state": "waiting-fe",
-   "milestone": "M2"
+   "milestone": "M4"
   },
   {
    "id": "U11",
@@ -658,7 +659,7 @@
   {
    "id": "A2",
    "state": "waiting-fe",
-   "milestone": "M2"
+   "milestone": "M3"
   },
   {
    "id": "A3",

@@ -10,8 +10,8 @@ export default {
   run(root) {
     const failures = [];
     let inputs = 0;
-    for (const [path, make] of Object.entries(DOCS)) {
-      if (!existsSync(join(root, 'fe/index.json'))) continue;
+    for (const [path, { inputs: needs, make }] of Object.entries(DOCS)) {
+      if (!needs.every((n) => existsSync(join(root, n)))) continue;
       inputs++;
       const file = join(root, path);
       if (!existsSync(file)) failures.push(`${path}: missing (run node scripts/gen.mjs)`);

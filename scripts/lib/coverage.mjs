@@ -1,13 +1,18 @@
 // Reads fe/coverage.json against fe/index.json and the repo's laws. One function, shared by the coverage check and
 // the COVERAGE.md generator, so the page and the gate never disagree.
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const STATES = ['covered', 'planned', 'out-of-scope', 'waiting-fe'];
+// Fluid Editor's statuses: done-known-miss is done with a named, measured miss (its decision 0008).
+const DONE = new Set(['done', 'done-known-miss']), PARTIAL = new Set(['partial']);
 const MILESTONE = /^M[1-6]$/;
 
+// What a coverage row may be covered by: a feel law, a judge law, or a check in scripts/checks/.
 function lawIds(root) {
   const ids = new Set();
+  const checks = join(root, 'scripts/checks');
+  if (existsSync(checks)) for (const f of readdirSync(checks)) if (f.endsWith('.mjs')) ids.add(f.slice(0, -4));
   const feel = join(root, 'feel/laws.json');
   if (existsSync(feel)) for (const l of JSON.parse(readFileSync(feel, 'utf8'))) ids.add(l.id);
   const judge = join(root, 'judge/judge.mjs');
@@ -38,14 +43,15 @@ export function readCoverage(root) {
     if (!item) { problems.push(`${r.id}: not an item in fe/index.json`); continue; }
     if (seen.has(r.id)) problems.push(`${r.id}: listed twice`);
     seen.add(r.id);
-    const done = item.status === 'done';
+    if (!DONE.has(item.status) && !PARTIAL.has(item.status)) problems.push(`${r.id}: unknown status ${item.status}`);
+    const done = DONE.has(item.status);
     if (!STATES.includes(r.state)) problems.push(`${r.id}: state ${r.state} is not one of ${STATES.join(', ')}`);
-    if (!done && r.state !== 'waiting-fe') problems.push(`${r.id}: partial in Fluid Editor, so waiting-fe`);
-    if (done && r.state === 'waiting-fe') problems.push(`${r.id}: done in Fluid Editor, cannot wait for it`);
+    if (!done && r.state !== 'waiting-fe') problems.push(`${r.id}: ${item.status} in Fluid Editor, so waiting-fe`);
+    if (done && r.state === 'waiting-fe') problems.push(`${r.id}: ${item.status} in Fluid Editor, cannot wait for it`);
     if (r.state === 'covered') {
       if (!Array.isArray(r.by) || !r.by.length) problems.push(`${r.id}: covered by nothing`);
       for (const id of r.by ?? []) {
-        if (!laws.has(id)) problems.push(`${r.id}: covered by ${id}, which is not a law here`);
+        if (!laws.has(id)) problems.push(`${r.id}: covered by ${id}, which is not a law or check here`);
       }
     }
     if ((r.state === 'planned' || r.state === 'waiting-fe') && !MILESTONE.test(r.milestone ?? '')) {

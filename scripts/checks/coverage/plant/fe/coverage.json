@@ -1,5 +1,71 @@
-{ "fe_sha": "0123456789abcdef0123456789abcdef01234567", "rows": [
-  { "id": "A1", "state": "covered", "by": ["NOPE-1"] },
-  { "id": "B1", "state": "waiting-fe", "milestone": "M2" },
-  { "id": "C1", "state": "out-of-scope", "reason": "short" },
-  { "id": "D1", "state": "planned", "milestone": "M1", "as": "a module" } ] }
+{
+ "fe_sha": "fedcba9876543210fedcba9876543210fedcba98",
+ "rows": [
+  {
+   "id": "A1",
+   "state": "covered",
+   "by": [
+    "NOPE-1"
+   ]
+  },
+  {
+   "id": "B1",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "C1",
+   "state": "out-of-scope",
+   "reason": "short"
+  },
+  {
+   "id": "D1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "a module"
+  },
+  {
+   "id": "F1",
+   "state": "done-ish"
+  },
+  {
+   "id": "F1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "twice"
+  },
+  {
+   "id": "Z9",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "not an item"
+  },
+  {
+   "id": "G1",
+   "state": "planned",
+   "as": "no milestone"
+  },
+  {
+   "id": "H1",
+   "state": "planned",
+   "milestone": "M1"
+  },
+  {
+   "id": "I1",
+   "state": "covered",
+   "by": []
+  },
+  {
+   "id": "J1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "a done-known-miss item is done"
+  },
+  {
+   "id": "K1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "unknown status"
+  }
+ ]
+}
