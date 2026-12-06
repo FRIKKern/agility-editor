@@ -144,7 +144,7 @@ that may only go down.
 
 ---
 
-## Seam 5: the chrome contract agents drive (frozen)
+## Seam 5: the chrome contract agents drive
 
 Owner direction, 2026-12-06: the editor is built on UI SDK, through BarkUI, so agents can use it as well as people
 can. Decision page: `docs/decisions/0007-ui-sdk-is-the-agent-contract.md`. It builds on BarkUI's decisions 0001 ("UI
@@ -159,24 +159,38 @@ SDK's own names are the contract") and 0005 ("UI SDK sits behind a seam, at a pi
    - the state attributes UI SDK sets: `data-disabled`, `data-pending`, `data-checked`, `data-selected`,
      `data-open`, `data-pressed`, `data-highlighted`, `data-invalid`, `data-orientation`;
    - the real accessible role and accessible name each element exposes.
-   With these, an agent can find, operate and check every control by name and state, with no screenshots and no
-   guessing. It operates a control with real input (pointer or keys, the same events a person makes), never by
-   calling into the element.
+   BarkUI parts are light-DOM wrappers: `<ui-button><button data-slot="button">`. The host carries attributes such
+   as `disabled`, and UI SDK sets the `data-*` states on the slot element inside it. With these, an agent can find,
+   operate and check every control by name and state, with no screenshots and no guessing. It operates a control with
+   real input (pointer or keys, the same events a person makes), never by calling into the element. The element's
+   host methods in seam 4 (`apply`, `undo`, `proof`) are for the app that embeds it, not an agent handle.
 3. **Tests and the judge use the same handle.** Journeys, the judge and any agent address chrome as role plus `ui-*`
    name plus state. None of them depends on a CSS class, a DOM path or a pixel position. A change to the look can
    never break a journey, and a journey that passes is a journey an agent can run.
-4. **A check holds it.** `chrome-elements` fails when interactive markup in `src/` is anything but a BarkUI `ui-*`
-   element with an accessible name:
-   - a bare `<div onclick>`, or an element given `role="button"`;
-   - a native `<button>`, `<input>`, `<select>` or `<textarea>` in chrome markup;
-   - a `ui-*` control with no `aria-label`, no `aria-labelledby` and no text.
-   Its plant has each of these. The judge checks the rendered page the same way in M1, reading the accessibility
-   tree rather than the source.
+4. **A check holds it.** `chrome-elements` reads the chrome source (`src/chrome`, `src/element`; the canvas may keep
+   native elements of its own, such as a hidden text box for typing) and fails on:
+   - an `onclick` handler, or an element given `role="button"`;
+   - a native `button`, `input`, `select` or `textarea` that is not a UI SDK slot inside a `ui-*` part, or one made
+     with `createElement`;
+   - an interactive `ui-*` part with no accessible name: no `aria-label` or `aria-labelledby` on the host or inside
+     it, no text, and no `ui-field-label` in its field.
+   Its plant has each of these, and a test shows real BarkUI markup passing. Chrome reacts to a `ui-button` press
+   through the slot's native `click`, as BarkUI's own parts do. Parts that have their own events (`openchange`,
+   `itemselect`) use those. The judge checks the rendered page the same way in M1, reading the accessibility tree
+   rather than the source.
 5. **Content edits are the smaller half.** The page's content is a Barkpark document of type `page`, edited on
-   `drafts.<id>` through Barkpark's own SDK and CLI (`@barkpark/core` `applyDocOp`, `bp doc op`), fenced on `_rev`.
-   This is the same library Barkdown's agents use, and there is no agent API of our own. One agent edit is one
-   attributed step, with Barkdown's revision-checked Undo (its D28): the Undo is refused when a person has edited
-   since, and offered as a restore instead. Agents never publish.
+   `drafts.<id>` through the same `@barkpark/core` and `bp` that Barkdown's agents use, on the document-ops route
+   (`applyDocOp`, `bp doc op`; Papers use the paper-ops route of the same library), fenced on `_rev`. There is no
+   agent API of our own. One agent edit is one attributed step (the revision records its actor). Its Undo is
+   revision-checked, as in Barkdown's D28: it is refused when a person has edited since. Agility adds one thing
+   Barkdown does not: the refused step may be offered as a restore of the revision before it. That restore is
+   fenced on the current revision and shows first what the person's later edit would lose.
+   Dependencies this rests on, not yet provided by the SDK:
+   - (a) A token scope that cannot publish, or the seam 3 wall enforced on the server. Today a write token can
+     publish, so "agents never publish" needs one of the two before M1.
+   - (b) One named token per agent, because the actor label is the token's name. `listen` frames carry no actor,
+     so the canvas reads the label from `doc history` until `listen` gains one.
+   - (c) A published `@barkpark/barkui`; until then, the tarball (decision 0002).
 
 Held by: `chrome-elements` (every CI run) and the M1 done-when below.
 
@@ -184,8 +198,9 @@ Held by: `chrome-elements` (every CI run) and the M1 done-when below.
 does four things:
 1. finds the frame switch by role and `ui-segmented-control` name, and turns it to `compact`, confirming
    `data-checked` on that option;
-2. finds the Publish request `ui-button` and reads its `data-disabled` while the proof is not clean;
-3. edits the hero heading through `@barkpark/core`, and the canvas shows the edit as exactly one undoable step;
+2. finds the Publish request `ui-button` and reads its button slot's `data-disabled` while the proof is not clean;
+3. edits the hero heading through `@barkpark/core`, and the canvas shows the edit as exactly one undoable step,
+   labelled with the agent;
 4. checks, through the same handles, that Cmd+Z returned the hero.
 
 ## Open items
