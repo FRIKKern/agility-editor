@@ -1,16 +1,18 @@
 // Every ported file names its Fluid Editor source: a first-lines header "// Ported from fluid-editor@<sha> <path>",
-// where the sha is fe/index.json's pinned sha and the path is one of its paths, and NOTICE lists that path.
+// where the sha is fe/index.json's pinned sha and the path is one of its paths. NOTICE carries the one clause that
+// covers every ported file, so a port never edits NOTICE (a lead-only file).
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { files } from '../lib/files.mjs';
 
+const CLAUSE = /Ported from Fluid Editor \(https:\/\/github\.com\/FRIKKern\/fluid-editor, Apache-2\.0\)/;
 const HEADER = /^\/\/ Ported from fluid-editor@([0-9a-f]{7,40}) (\S+)/m;
 
 export default {
   name: 'provenance',
   budgetMs: 5000,
-  emptyOk: 'nothing is ported until fluid-editor carries its licence; the first port lands in a later PR',
-  plantExpect: [/is not a path in fe\/index.json/, /but fe\/index.json is pinned at/, /a malformed port header/, /NOTICE does not list/],
+  plantExpect: [/is not a path in fe\/index.json/, /but fe\/index.json is pinned at/, /a malformed port header/,
+    /NOTICE has no Fluid Editor clause/],
   run(root) {
     const failures = [];
     const indexFile = join(root, 'fe/index.json');
@@ -31,8 +33,8 @@ export default {
       inputs++;
       if (!index.sha?.startsWith(m[1])) failures.push(`${f}: ported from ${m[1]}, but fe/index.json is pinned at ${index.sha}`);
       if (!paths.has(m[2])) failures.push(`${f}: ${m[2]} is not a path in fe/index.json`);
-      if (!notice.includes(m[2])) failures.push(`${f}: NOTICE does not list ${m[2]}`);
     }
+    if (inputs && !CLAUSE.test(notice)) failures.push('NOTICE has no Fluid Editor clause covering ported files');
     return { inputs, failures };
   },
 };

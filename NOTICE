@@ -4,5 +4,5 @@ Copyright 2026 the Barkpark authors
 Agility Editor is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Ported from Fluid Editor (https://github.com/FRIKKern/fluid-editor, Apache-2.0), at the commit pinned in fe/index.json.
-Each ported file starts with a header naming its source path:
-- scripts/lib/case-files.mjs
+Each ported file starts with a header naming its source path and that commit:
+  // Ported from fluid-editor@<sha> <path>
