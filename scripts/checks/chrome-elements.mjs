@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { files } from '../lib/files.mjs';
 import { srcEmpty } from '../lib/ratchet.mjs';
 
-const NATIVE_TAG = /<(button|input|select|textarea)\b([^>]*)>/gi;
+const NATIVE_TAG = /<(button|input|select|textarea)\b([^>]*)>/gi; // [^>] spans lines, so split tags are read whole
 const NATIVE_MADE = /createElement\(\s*['"`](button|input|select|textarea)['"`]/i;
 const ONCLICK = /\bonclick\s*=|\.onclick\s*=/i;
 const ROLE = /role\s*=\s*\\?['"]button|setAttribute\(\s*['"`]role['"`]\s*,\s*['"`]button/i;
@@ -24,14 +24,20 @@ const NAMED = /aria-label(?:ledby)?\s*=\s*\\?['"][^'"]+/;
 
 export function lint(text, f) {
   const out = [];
+  // a native tag split across lines is read whole: its line is where it opens
+  const at0 = (index) => `${f}:${text.slice(0, index).split('\n').length}`;
+  for (const m of text.matchAll(NATIVE_TAG)) {
+    const before = text.slice(0, m.index); // inside an open ui-* part: more ui-* tags opened than closed before it
+    const inside = (before.match(/<ui-[a-z-]+\b/g) ?? []).length > (before.match(/<\/ui-[a-z-]+\s*>/g) ?? []).length;
+    const where = at0(m.index);
+    if (!/data-slot\s*=/.test(m[2])) out.push(`${where}: a native ${m[1]} that is not a UI SDK slot in a ui-* part`);
+    else if (!inside) out.push(`${where}: a native ${m[1]} slot that is not inside a ui-* part`);
+  }
   text.split('\n').forEach((l, i) => {
     const at = `${f}:${i + 1}`;
     if (ONCLICK.test(l)) out.push(`${at}: an onclick handler; use a BarkUI ui-* part`);
     if (ROLE.test(l)) out.push(`${at}: an element given role="button"; use ui-button`);
     if (NATIVE_MADE.test(l)) out.push(`${at}: a native control made by createElement; use a BarkUI ui-* part`);
-    for (const m of l.matchAll(NATIVE_TAG)) {
-      if (!/data-slot\s*=/.test(m[2])) out.push(`${at}: a native ${m[1]} that is not a UI SDK slot inside a ui-* part`);
-    }
   });
   for (const m of text.matchAll(PART)) {
     const field = text.slice(Math.max(0, m.index - 400), m.index).match(/<ui-field-label\b[^>]*>\s*[^<\s]/);
@@ -46,7 +52,7 @@ export default {
   budgetMs: 5000,
   emptyOk: 'src/ does not exist before the first model and geometry ports land',
   plantExpect: [/an onclick handler/, /role="button"/, /not a UI SDK slot/, /made by createElement/,
-    /ui-button has no accessible name/],
+    /ui-button has no accessible name/, /slot that is not inside a ui-\* part/, /bad\.mjs:5: a native button/],
   run(root) {
     const all = files(root).filter((p) => p.startsWith('src/') && /\.(m?js|html)$/.test(p));
     const list = all.filter((p) => /^src\/(chrome|element)\//.test(p));

@@ -2,7 +2,9 @@
 export const markup = `
   <div onclick="publish()">Publish</div>
   <span role="button">Undo</span>
-  <button type="button">Save</button>
+  <button
+    type="button">Save</button>
+  <div><input data-slot="input"></div>
   <ui-button><button data-slot="button" type="button"></button></ui-button>
 `;
 export const made = () => document.createElement('input');
