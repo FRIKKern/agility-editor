@@ -74,8 +74,8 @@ export const GEOMETRY = {
         throw new Error(`drag ${d.name ?? i}: a sample without pointer and block positions`);
       }
       if (samples.length < 2) throw new Error(`drag ${d.name ?? i}: fewer than two samples`);
-      const last = samples[samples.length - 1];
-      if (last.pointer_x === samples[0].pointer_x && last.pointer_y === samples[0].pointer_y) {
+      const still = samples.every((s) => s.pointer_x === samples[0].pointer_x && s.pointer_y === samples[0].pointer_y);
+      if (still) {
         throw new Error(`drag ${d.name ?? i}: the pointer never moved`);
       }
       const [s0] = samples, dx = s0.block_x - s0.pointer_x, dy = s0.block_y - s0.pointer_y;
