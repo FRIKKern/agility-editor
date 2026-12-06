@@ -2,6 +2,31 @@
  "expect": "h1 is clipped",
  "cases": [
   {
+   "name": "text+40%",
+   "viewport_w": 320,
+   "scroll_w": 320,
+   "boxes": [
+    {
+     "id": "h1",
+     "x": 16,
+     "y": 16,
+     "w": 288,
+     "h": 80,
+     "content_w": 280,
+     "content_h": 76
+    },
+    {
+     "id": "p1",
+     "x": 16,
+     "y": 104,
+     "w": 288,
+     "h": 120,
+     "content_w": 288,
+     "content_h": 110
+    }
+   ]
+  },
+  {
    "name": "heading-3x",
    "viewport_w": 320,
    "scroll_w": 320,
@@ -14,6 +39,81 @@
      "h": 80,
      "content_w": 280,
      "content_h": 92
+    },
+    {
+     "id": "p1",
+     "x": 16,
+     "y": 104,
+     "w": 288,
+     "h": 120,
+     "content_w": 288,
+     "content_h": 110
+    }
+   ]
+  },
+  {
+   "name": "rtl",
+   "viewport_w": 320,
+   "scroll_w": 320,
+   "boxes": [
+    {
+     "id": "h1",
+     "x": 16,
+     "y": 16,
+     "w": 288,
+     "h": 80,
+     "content_w": 280,
+     "content_h": 76
+    },
+    {
+     "id": "p1",
+     "x": 16,
+     "y": 104,
+     "w": 288,
+     "h": 120,
+     "content_w": 288,
+     "content_h": 110
+    }
+   ]
+  },
+  {
+   "name": "zoom-200",
+   "viewport_w": 320,
+   "scroll_w": 320,
+   "boxes": [
+    {
+     "id": "h1",
+     "x": 16,
+     "y": 16,
+     "w": 288,
+     "h": 80,
+     "content_w": 280,
+     "content_h": 76
+    },
+    {
+     "id": "p1",
+     "x": 16,
+     "y": 104,
+     "w": 288,
+     "h": 120,
+     "content_w": 288,
+     "content_h": 110
+    }
+   ]
+  },
+  {
+   "name": "missing-image",
+   "viewport_w": 320,
+   "scroll_w": 320,
+   "boxes": [
+    {
+     "id": "h1",
+     "x": 16,
+     "y": 16,
+     "w": 288,
+     "h": 80,
+     "content_w": 280,
+     "content_h": 76
     },
     {
      "id": "p1",
