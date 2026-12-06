@@ -38,828 +38,592 @@
  "items": [
   {
    "id": "H1",
-   "title": "CSS round trip check,",
    "area": "Harness and oracle",
-   "milestone": "M0",
    "status": "done"
   },
   {
    "id": "H2",
-   "title": "Fixture capture tool: URL list in, section CSS, markup, URL, date and sha256 out",
    "area": "Harness and oracle",
-   "milestone": "M0",
    "status": "done"
   },
   {
    "id": "H3",
-   "title": "Corpus of at least 300 sections from at least 30 public sites",
    "area": "Harness and oracle",
-   "milestone": "M0",
    "status": "done"
   },
   {
    "id": "H4",
-   "title": "Box diff: load an oracle page and our render, compare every rect",
    "area": "Harness and oracle",
-   "milestone": "M0",
    "status": "done"
   },
   {
    "id": "H5",
-   "title": "Trace format,: before state, gesture, after state, oracle URL, date",
    "area": "Harness and oracle",
-   "milestone": "M0",
    "status": "done"
   },
   {
    "id": "H6",
-   "title": "Trace recorder through cmux on the trial site",
    "area": "Harness and oracle",
-   "milestone": "M0",
    "status": "done"
   },
   {
    "id": "H7",
-   "title": "Trace replay in our editor through cmux",
    "area": "Harness and oracle",
-   "milestone": "M0",
    "status": "done"
   },
   {
    "id": "H8",
-   "title": "Status report: prints counts per area and milestone",
    "area": "Harness and oracle",
-   "milestone": "M0",
    "status": "done"
   },
   {
    "id": "H9",
-   "title": "Git repo with fixtures and traces kept out of history",
    "area": "Harness and oracle",
-   "milestone": "M0",
    "status": "done"
   },
   {
    "id": "O1",
-   "title": "Build the 8 demo sections on the trial site, page",
    "area": "Harness and oracle",
-   "milestone": "M1",
    "status": "done"
   },
   {
    "id": "O2",
-   "title": "Capture the 8 sections as fixtures, both layouts",
    "area": "Harness and oracle",
-   "milestone": "M1",
    "status": "done"
   },
   {
    "id": "O3",
-   "title": "Match the oracle fonts, type sizes and button sizing in app/src/site.css",
    "area": "Harness and oracle",
-   "milestone": "M1",
    "status": "done"
   },
   {
    "id": "C1",
-   "title": "26 tracks, 24 or 8 content columns plus 2 gutter tracks",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C2",
-   "title": "from site max width and gap",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C3",
-   "title": "Row minimum: container width times 0.0215 on desktop, 24px on phones",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C4",
-   "title": "Gap subtracted from the outer gutter",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C5",
-   "title": "Mobile-first CSS, switch at",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C6",
-   "title": "start and end lines and z-index per layout",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C7",
-   "title": "and per layout",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C8",
-   "title": "",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C9",
-   "title": "Inset content width: CSS emitted, no setting yet",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C10",
-   "title": "Content of the block inside each block rule",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C11",
-   "title": "Other per-block CSS for other block types and settings",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C12",
-   "title": "Sticky blocks: position sticky with a top, center or bottom anchor and an offset, desktop only",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "C13",
-   "title": "Separate row gap and column gap; the column gap sets the gutter and cell width",
    "area": "Published grid CSS",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "P1",
-   "title": "Site variables for the trial site",
    "area": "Page and site context",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "P2",
-   "title": "Section wrapper styles",
    "area": "Page and site context",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "P3",
-   "title": "Section height settings and padding",
    "area": "Page and site context",
-   "milestone": "M2",
    "status": "partial"
   },
   {
    "id": "P4",
-   "title": "Section content width, full or inset",
    "area": "Page and site context",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "P5",
-   "title": "Section alignment, color themes, background image and video, dividers",
    "area": "Page and site context",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "P6",
-   "title": "Fonts and type scale, including how sizes follow viewport width",
    "area": "Page and site context",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "P7",
-   "title": "Header and footer",
    "area": "Page and site context",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "P8",
-   "title": "Site header content in a centred max-width container",
    "area": "Page and site context",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "T1",
-   "title": "Wrapper chain",
    "area": "Block types",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "T2",
-   "title": "on the right block types",
    "area": "Block types",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "T3",
-   "title": "Text block",
    "area": "Block types",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "T4",
-   "title": "Image block: fit, fill, crop, focal point, stretched",
    "area": "Block types",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "T5",
-   "title": "Button block: sizes, styles, stretch",
    "area": "Block types",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "T6",
-   "title": "Shape block and the Squarespace shape set",
    "area": "Block types",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "T7",
-   "title": "Video block",
    "area": "Block types",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "T8",
-   "title": "Gallery block",
    "area": "Block types",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "T9",
-   "title": "Form block",
    "area": "Block types",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "T10",
-   "title": "Embed and code blocks",
    "area": "Block types",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "T11",
-   "title": "Line, map and social links blocks",
    "area": "Block types",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "T12",
-   "title": "Remaining block types from the add-block menu",
    "area": "Block types",
-   "milestone": "M5",
    "status": "partial"
   },
   {
    "id": "T13",
-   "title": "Default and minimum size per block type",
    "area": "Block types",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "T14",
-   "title": "Which types keep an aspect ratio and which follow content",
    "area": "Block types",
-   "milestone": "M2",
    "status": "done"
   },
   {
    "id": "T15",
-   "title": "Block design: background, blur, opacity, transforms (Edit > Design)",
    "area": "Block types",
-   "milestone": "M5",
    "status": "partial"
   },
   {
    "id": "G1",
-   "title": "Snap to measured column lines, gutter tracks included",
    "area": "Geometry and snapping",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "G2",
-   "title": "Uniform row pitch after normalization",
    "area": "Geometry and snapping",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "G3",
-   "title": "Grab offset kept during a drag",
    "area": "Geometry and snapping",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "G4",
-   "title": "Snap threshold and dead zone",
    "area": "Geometry and snapping",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "G5",
-   "title": "Snap to other blocks' edges and centers, and",
    "area": "Geometry and snapping",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "G6",
-   "title": "Alignment guide lines",
    "area": "Geometry and snapping",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "G7",
-   "title": "Auto-scroll near the top and bottom edge during a drag",
    "area": "Geometry and snapping",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "G8",
-   "title": "Editor zoom or scaled preview",
    "area": "Geometry and snapping",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X1",
-   "title": "Move threshold before a drag starts, 4px in the prototype",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X2",
-   "title": "How the block follows the pointer and how the target shows",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "partial"
   },
   {
    "id": "X3",
-   "title": "Original-position outline during a drag",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X4",
-   "title": "What happens to nearby blocks,",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X5",
-   "title": "Resize from 8 handles with the opposite edge fixed",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X6",
-   "title": "Which handles each block type shows",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X7",
-   "title": "Shift and Alt modifiers",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X8",
-   "title": "Multi-select and group move",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "partial"
   },
   {
    "id": "X9",
-   "title": "Dragging a block into another section",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X10",
-   "title": "Locked blocks,",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X11",
-   "title": "Touch and pen input",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X13",
-   "title": "Marquee selection: drag over an empty area to select the blocks inside",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "X12",
-   "title": "Esc cancels, one gesture is one undo step",
    "area": "Gestures",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "R1",
-   "title": "Normalize at the start of a drag or keyboard move",
    "area": "Row stretch",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "R2",
-   "title": "Whether normalization also runs on select, resize or edit start",
    "area": "Row stretch",
-   "milestone": "M4",
    "status": "partial"
   },
   {
    "id": "R3",
-   "title": "Exact pixel to grid conversion",
    "area": "Row stretch",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "R4",
-   "title": "Whether the row count shrinks after normalization or a drag",
    "area": "Row stretch",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "R5",
-   "title": "Behaviour when viewport width or a font change stretches rows",
    "area": "Row stretch",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "E1",
-   "title": "How editing starts: double-click or click on a selected block",
    "area": "Text editing",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "E2",
-   "title": "End row grows while typing",
    "area": "Text editing",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "E3",
-   "title": "Whether the block shrinks when text is deleted",
    "area": "Text editing",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "E4",
-   "title": "Text toolbar: styles, bold, italic, links, alignment, color, size",
    "area": "Text editing",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "E5",
-   "title": "Paste handling and HTML cleanup",
    "area": "Text editing",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "E6",
-   "title": "Whether a desktop text edit changes the phone layout's height",
    "area": "Text editing",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "Z1",
-   "title": "Overlap allowed",
    "area": "Overlap and layers",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "Z2",
-   "title": "How Bring forward and Send backward change z",
    "area": "Overlap and layers",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "Z3",
-   "title": "Bring to front and Send to back",
    "area": "Overlap and layers",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "Z4",
-   "title": "Selecting a block covered by another",
    "area": "Overlap and layers",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "Z5",
-   "title": "Editor layer z-index of about 10000 + z and 100000 + z",
    "area": "Overlap and layers",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "L1",
-   "title": "Separate area and z per block, row count per layout",
    "area": "Phone layout",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "L2",
-   "title": "Shared content",
    "area": "Phone layout",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "L3",
-   "title": "Where a new block lands on phones",
    "area": "Phone layout",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "L4",
-   "title": "Whether phone edits survive later desktop edits",
    "area": "Phone layout",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "L5",
-   "title": "Hiding a block on one layout",
    "area": "Phone layout",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "L6",
-   "title": "Phone-only overrides such as font size",
    "area": "Phone layout",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "L7",
-   "title": "Behaviour between 600 and 767px",
    "area": "Phone layout",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "L8",
-   "title": "Phone layout edits on demo section 7, traced and replayed",
    "area": "Phone layout",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "S1",
-   "title": "Row count per layout, and whether it is the only per-layout section setting",
    "area": "Section settings and Stacks",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "S2",
-   "title": "Spacing values allowed",
    "area": "Section settings and Stacks",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "S3",
-   "title": "Stacks: grouped blocks with their own order and spacing",
    "area": "Section settings and Stacks",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "S4",
-   "title": "Section bottom handle: remove empty rows after a block moves back up",
    "area": "Section settings and Stacks",
-   "milestone": "M4",
    "status": "done"
   },
   {
    "id": "U1",
-   "title": "Grid overlay only during a gesture",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "U2",
-   "title": "Grid look: SVG pattern,,, radius 3",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "U3",
-   "title": "Hover and selection outlines, handles, label pill",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "U4",
-   "title": "Block toolbar: edit, design, duplicate, delete, layers",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "U5",
-   "title": "Add block menu and default placement",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "U6",
-   "title": "Top bar: Save, Exit, undo, redo, device toggle, preview",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "U9",
-   "title": "Section toolbar on hover and the floating Edit Section panel",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done-known-miss"
   },
   {
    "id": "U10",
-   "title": "Section actions: Add Section, Duplicate, Move Up and Down, Remove, Save Section, View Layouts",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "partial"
   },
   {
    "id": "U11",
-   "title": "Block right-click menu",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "U7",
-   "title": "Animation timings,",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "Y1",
-   "title": "One undo step per gesture; normalization is not undone and does not mark the page changed",
    "area": "History, save and publish",
-   "milestone": "M6",
    "status": "done"
   },
   {
    "id": "Y2",
-   "title": "Undo grouping while typing",
    "area": "History, save and publish",
-   "milestone": "M6",
    "status": "partial"
   },
   {
    "id": "Y3",
-   "title": "Save versus publish, drafts, revision conflicts",
    "area": "History, save and publish",
-   "milestone": "M6",
    "status": "done"
   },
   {
    "id": "Y4",
-   "title": "Copy and paste between sections and pages",
    "area": "History, save and publish",
-   "milestone": "M6",
    "status": "done"
   },
   {
    "id": "Y5",
-   "title": "Published page has no layout JavaScript",
    "area": "History, save and publish",
-   "milestone": "M6",
    "status": "done"
   },
   {
    "id": "A1",
-   "title": "ARIA roles grid and gridcell",
    "area": "Accessibility and order",
-   "milestone": "M6",
    "status": "done"
   },
   {
    "id": "A2",
-   "title": "DOM order of blocks",
    "area": "Accessibility and order",
-   "milestone": "M6",
    "status": "partial"
   },
   {
    "id": "A3",
-   "title": "Keyboard: Tab order, arrow moves, resize with keys",
    "area": "Accessibility and order",
-   "milestone": "M6",
    "status": "done"
   },
   {
    "id": "U12",
-   "title": "Site Styles panel from the top bar",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "U13",
-   "title": "Move the block Edit panel by dragging",
    "area": "Editor chrome",
-   "milestone": "M5",
    "status": "done"
   },
   {
    "id": "E7",
-   "title": "Link editor for buttons and text",
    "area": "Text editing",
-   "milestone": "M5",
    "status": "done"
   }
  ],

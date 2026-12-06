@@ -1,10 +1,10 @@
-// Writes fe/index.json from a fluid-editor checkout: the pinned sha, its code paths, and the ids, titles, areas
-// and states of its parity items, plus the ids of its traces, decisions and journeys. Ids only: no recorded content.
+// Writes fe/index.json from a fluid-editor checkout: the pinned sha, its portable code paths, and the id, area and
+// status of each parity item, plus the ids of its traces, decisions and journeys. No titles or other free text: an
+// item's words live in Fluid Editor, and fe-index-shape keeps it that way.
 //   node scripts/fe-index.mjs <fluid-editor checkout> [--out fe/index.json]
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { thirdParty } from './checks/no-third-party.mjs';
 
 const fe = process.argv[2];
 if (!fe || !existsSync(join(fe, 'parity/items.json'))) {
@@ -12,15 +12,6 @@ if (!fe || !existsSync(join(fe, 'parity/items.json'))) {
   process.exit(2);
 }
 const out = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : 'fe/index.json';
-// A title keeps its words only: every code span (selectors, attributes, file names) and every colour value goes, and
-// a title with anything recorded left is withheld.
-function clean(title) {
-  const t = String(title || '').replace(/`[^`]*`/g, '').replace(/#[0-9a-fA-F]{3,8}\b/g, '')
-    .replace(/"[^"]*"/g, '').replace(/\(\s*\)/g, '')
-    .replace(/\s+([,.;:])/g, '$1').replace(/\s+/g, ' ').trim();
-  const recorded = thirdParty(t).length || /\bdata-[a-z-]+|\bis-[a-z]+-[a-z-]+/.test(t);
-  return recorded ? '(title withheld: it names recorded material)' : t;
-}
 const git = (...a) => execFileSync('git', ['-C', fe, ...a], { encoding: 'utf8' }).trim();
 const sha = git('rev-parse', 'HEAD');
 // Paths: an allowlist of exactly the files the blueprint's port list names (section 8), nothing else. Fluid Editor's
@@ -41,7 +32,7 @@ const missing = [...PORTABLE].filter((p) => !tracked.has(p));
 if (missing.length) { console.error(`fe-index: not in fluid-editor at HEAD: ${missing.join(', ')}`); process.exit(1); }
 const paths = [...PORTABLE].sort();
 const items = JSON.parse(readFileSync(join(fe, 'parity/items.json'), 'utf8'))
-  .map(({ id, title, area, milestone, status }) => ({ id, title: clean(title), area, milestone, status }));
+  .map(({ id, area, status }) => ({ id, area, status }));
 const ids = (dir, re) => (existsSync(join(fe, dir))
   ? readdirSync(join(fe, dir)).map((f) => f.match(re)?.[1]).filter(Boolean).sort()
   : []);
