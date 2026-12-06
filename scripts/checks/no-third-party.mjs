@@ -1,5 +1,6 @@
 // No third-party material: no recorded editor ids, no captured site markup or class names, no hosts of the site
-// Fluid Editor was recorded on. Every file is read except binaries. The patterns are assembled here so this file
+// Fluid Editor was recorded on. Every file and file name is read, plants included (they build forbidden text at run
+// time), except binaries. The patterns are assembled here so this file
 // does not match itself.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,7 +24,8 @@ export default {
   run(root) {
     const failures = [];
     let inputs = 0;
-    for (const f of files(root)) {
+    for (const f of files(root, { plants: true })) {
+      for (const [re, what] of PATTERNS) if (re.test(f)) failures.push(`${f}: ${what} in the file name`);
       const buf = readFileSync(join(root, f));
       if (buf.subarray(0, 8192).includes(0)) continue;
       inputs++;
