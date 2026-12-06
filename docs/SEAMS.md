@@ -1,7 +1,7 @@
-# The five seams (draft, for review before M1)
+# The five seams
 
-Status: **draft, 2026-12-06.** Nothing here is frozen until the lead signs it. After that, a change to a seam is a
-new minor version that only adds; a field is never renamed or re-meant. Each seam names the check that holds it.
+Status: **v1, signed by the lead 2026-12-06.** Frozen and additive-only: a change to a seam is a new minor version
+that only adds; a field is never renamed or re-meant. Each seam names the check that holds it.
 
 Working name: "Agility" is a working name until a trademark check.
 
@@ -37,7 +37,9 @@ Rules that are part of the seam:
    track). `cols + 1` is the last column line. A full-bleed block is a frame-level concern added later (additive).
 2. Rows are minimums: compiled to `minmax(row, auto)`. Content pushes rows; it never clips.
 3. Exactly one frame has `ref: true`. A frame with `places` is **pinned** and always wins. A frame with no `places`
-   is **derived** from the reference plus relations. Default for a new compact frame: see "M0 number" below.
+   is **derived** from the reference plus relations. Default (set by the lead at v1, from the M0 number below): a new
+   compact frame starts **pinned**, its places filled from the derived suggestion, and the author edits it. The owner
+   may change the cut-offs later; that changes the default, not the schema.
 4. A place keyed by an id that is not a child is a Validate finding, not a silent drop. A child with no place in a
    pinned frame is stacked after the placed ones in block order.
 5. `focal` is per frame (media arrangement belongs to arrangement).
@@ -51,7 +53,8 @@ Rules that are part of the seam:
 layouts (the M0 scoreboard): box agreement **56.7%** for the tuned deriver on the held-out split, **59.9%** for a plain
 "stack full width in reading order" baseline. Both sit in the plan's 50-80 band, so the recommendation is:
 **derived frames are a suggestion; a new compact frame starts pinned from the suggestion and the author edits it.**
-Relations stay author-stated repair rules. The owner sets the cut-offs; this is the input.
+Relations stay author-stated repair rules. The lead set this as the M0 default at v1 (rule 3); the owner may change
+the cut-offs later.
 
 Held by: `place_layout_spec_test.exs` (step 1), `place_goldens_test.exs` (step 2: 10 goldens, today's reader stacks
 them, a 1.19-shaped patch batch keeps the layout).
@@ -115,6 +118,9 @@ Rules:
 4. Boxes are measured in a real headless browser for pixel surfaces only; other surfaces carry outline, reading
    order and completeness only.
 
+5. `contrast[].fg` and `contrast[].bg` hold measured colour values. That is fine: a bundle is evidence of what was
+   painted, not chrome, so the `no-colour` check stays scoped to `src/` and never reads bundles or the judge.
+
 Held by: the judge's mutation suite (ten seeded faults; an empty folder fails).
 
 ## Seam 4: the element's embed contract
@@ -129,7 +135,8 @@ touched.
 
 - **Attributes:** `doc-id` (always edited as `drafts.<id>`), `dataset`, `frame` (`wide|compact`), `skin`, `scheme`
   (`light|dark|system`), `contract` (the host's expected contract; a newer element serves older contracts' events),
-  `readonly`.
+  `readonly`. `skin` takes the names of BarkUI's final theme set (its theme overhaul waits on the owner's choice).
+  Adding a skin is additive; renaming or removing one is not.
 - **Events (CustomEvent, `detail` is JSON):** `bp-agility:ready {contract}`, `bp-agility:select {ids}`,
   `bp-agility:ops {ops, rev}` (seam 2 ops, after the server accepted them), `bp-agility:proof {bundle}` (seam 3),
   `bp-agility:error {code, message}`.
@@ -196,7 +203,7 @@ SDK's own names are the contract") and 0005 ("UI SDK sits behind a seam, at a pi
 Held by: `chrome-elements` (every CI run) and the M1 done-when below.
 
 **M1 done-when (added for this seam):** an agent, given only the open canvas and this contract (no screenshot),
-does four things:
+does five things:
 1. finds the frame switch by role and `ui-segmented-control` name, and turns it to `compact`, confirming
    `data-checked` on that option;
 2. finds the Publish request `ui-button` and reads its button slot's `data-disabled` while the proof is not clean;
@@ -208,5 +215,5 @@ does four things:
 
 ## Open items
 
-1. The lead signs or amends each seam before M1 fans out. After signing, changes are additive minor versions only.
-2. Rule 3 of seam 1 follows the M0 number (pins first, derived as a suggestion); the owner sets the cut-offs.
+1. Signed as v1 by the lead, 2026-12-06. M1 fans out once Barkpark's `place` spec step lands.
+2. Rule 3 of seam 1: pins first, derived as a suggestion, set at v1; the owner may change the cut-offs.
