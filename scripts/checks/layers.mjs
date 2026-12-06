@@ -9,13 +9,16 @@ import { codeFiles, LAYERS, PURE, layerOf, srcEmpty } from '../lib/ratchet.mjs';
 const FROM = String.raw`^\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]`;
 const BARE = String.raw`^\s*import\s*['"]([^'"]+)['"]`, DYNAMIC = String.raw`import\(\s*['"\`]([^'"\`$]+)['"\`]`;
 const IMPORT = new RegExp(`${FROM}|${BARE}|${DYNAMIC}`, 'gm');
+// A dynamic import must name its module as one string literal, so the layer it reaches can be read.
+const LOOSE_IMPORT = /\bimport\s*\(\s*(?!(['"`])[^'"`$]*\1\s*\))/;
 const DOM = /\b(?:document|window|navigator|globalThis\s*\??\.\s*document)\s*\??\./;
 
 export default {
   name: 'layers',
   budgetMs: 5000,
   emptyOk: 'src/ does not exist before the first model and geometry ports land',
-  plantExpect: [/imports .* a layer to its right/, /touches document, window or navigator/, /is not in a layer folder/],
+  plantExpect: [/a dynamic import whose module is not a string literal/, /imports .* a layer to its right/,
+    /touches document, window or navigator/, /is not in a layer folder/],
   run(root) {
     const list = codeFiles(root, ['src']);
     const failures = [];
@@ -30,6 +33,9 @@ export default {
         if (target && target !== '?' && LAYERS.indexOf(target) > LAYERS.indexOf(layer))
           failures.push(`${f}: imports ${spec}, a layer to its right (${layer} -> ${target})`);
       }
+      text.split('\n').forEach((l, i) => {
+        if (LOOSE_IMPORT.test(l)) failures.push(`${f}:${i + 1}: a dynamic import whose module is not a string literal`);
+      });
       if (PURE.has(layer) && DOM.test(text.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')))
         failures.push(`${f}: touches document, window or navigator in the pure layer ${layer}`);
     }
