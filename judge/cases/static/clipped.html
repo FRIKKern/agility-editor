@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- A synthetic page that fails only clipped-text: its heading text is taller than its box (measure.test.mjs). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clipped case</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; color: #1a1a1a; background: #ffffff; }
+  section { padding: 16px; }
+  .hero { background: #1a1a1a; color: #ffffff; }
+  h1 { margin: 0 0 16px; font-size: 32px; line-height: 1.25; height: 40px; overflow: hidden; }
+  h2 { margin: 0; font-size: 24px; line-height: 1.25; }
+  p { margin: 0 0 16px; }
+  img { display: block; width: 100%; height: 160px; }
+</style>
+</head>
+<body>
+  <section class="hero" data-section="hero">
+    <h1 data-block="title">Spring list: six new books, each one read twice, with notes on where to start, what
+      to skip and which one to give a friend who says they never finish a book</h1>
+    <img data-block="cover" alt="Six book covers on a table">
+  </section>
+  <section data-section="body">
+    <p data-block="intro">Six new books this spring.</p>
+    <h2 data-block="more">Read more</h2>
+  </section>
+</body>
+</html>
