@@ -142,7 +142,7 @@ function dog(r) {
   const left = Math.min(W - 8 - w, Math.max(8, nose - w)), top = TRACK - 2 - 18 * s;
   const frame = (dy, cls) => `<g class="${cls}"><path class="i" d="${stitches(DOG, left, top + dy, s)}"/>`
     + `<path class="r" d="${stitches(DOG, left, top + dy, s, 'o')}"/></g>`;
-  return `<path class="i" d="${stitches(HURDLE, left + 5 * s, top + 11 * s, s)}"/>` + frame(0, 'fa') + frame(-s, 'fb');
+  return `<path class="i" d="${stitches(HURDLE, left + 3 * s, top + 11 * s, s)}"/>` + frame(0, 'fa') + frame(-s, 'fb');
 }
 
 /** The picture. @param {string} root */
