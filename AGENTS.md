@@ -16,8 +16,8 @@
 3. An empty input fails. A check that may legitimately read nothing declares `emptyOk` with its reason.
 4. No third-party material: no recorded ids, captured markup or CSS, traces or findings from Fluid Editor's oracle.
    Cite them by id (`FE:T0009`). `no-third-party` enforces this.
-5. A file ported from Fluid Editor starts with `// Ported from fluid-editor@<sha> <path>`, the path is in
-   `fe/index.json`, and `NOTICE` lists it. `provenance` enforces this.
+5. A file ported from Fluid Editor starts with `// Ported from fluid-editor@<sha> <path>` and the path is in
+   `fe/index.json`. NOTICE's one clause covers every port; never edit NOTICE. `provenance` enforces this.
 6. Pins only: exact versions or hashed tarballs (`pins`).
 7. The judge is graded separately: a PR does not touch both `judge/` and `src/`.
 8. Never commit a result file. Counts are recomputed in CI; browser results live in proof bundles.

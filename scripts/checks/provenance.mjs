@@ -11,7 +11,6 @@ const HEADER = /^\/\/ Ported from fluid-editor@([0-9a-f]{7,40}) (\S+)/m;
 export default {
   name: 'provenance',
   budgetMs: 5000,
-  emptyOk: 'nothing is ported until fluid-editor carries its licence; the first port lands in a later PR',
   plantExpect: [/is not a path in fe\/index.json/, /but fe\/index.json is pinned at/, /a malformed port header/,
     /NOTICE has no Fluid Editor clause/],
   run(root) {
