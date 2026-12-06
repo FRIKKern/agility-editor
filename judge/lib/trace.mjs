@@ -1,5 +1,6 @@
 // Ported from fluid-editor@7ad69c00e85dc80323fa14896e551b712e2c337e scripts/lib/trace.mjs
-// Adapted: only diffStates, the end-state comparison; the recorder's trace validation stays in Fluid Editor.
+// Adapted: only diffStates, the end-state comparison (the recorder's trace validation stays in Fluid Editor); the
+// last two messages say "replayed section" and "the replay" instead of naming Fluid Editor's trace.
 //
 // The end-state comparison for a replayed gesture: the same rows, the same blocks, and the same area and z for every
 // block. A block only `got` has is a diff too: a gesture that leaves a stray copy is not the wanted end state. So is a

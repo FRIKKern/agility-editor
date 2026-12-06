@@ -14,7 +14,9 @@
     "status": { "enum": ["pass", "fail"] },
     "laws": { "type": "array", "items": {
       "type": "object", "additionalProperties": false, "required": ["id", "status", "measured", "threshold"],
-      "properties": { "id": { "type": "string" }, "status": { "enum": ["pass", "fail", "accepted"] }, "measured": { "type": "number" }, "threshold": { "type": "number" } }
+      "properties": { "id": { "type": "string" }, "status": { "enum": ["pass", "fail", "accepted"] }, "measured": { "type": "number" }, "threshold": { "type": "number" },
+        "accepted_by": { "type": "string", "minLength": 1, "description": "the named human who accepted this fault; never an agent" } },
+      "if": { "properties": { "status": { "const": "accepted" } } }, "then": { "required": ["accepted_by"] }
     } },
     "boxes": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": "array", "items": {
       "type": "object", "additionalProperties": false, "required": ["block", "x", "y", "w", "h"],

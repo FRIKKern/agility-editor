@@ -13,13 +13,19 @@ import { pathToFileURL } from 'node:url';
 export const JUDGE_VERSION = '0.1.0';
 export const LAWS = [
   'clipped-text', 'overlap', 'horizontal-scroll', 'skipped-heading-level', 'contrast',
-  'focal-outside-crop', 'missing-alt', 'empty-heading', 'reading-order', 'box-outside-section',
+  'focal-outside-crop', 'missing-alt', 'empty-heading', 'reading-order', 'box-outside-section', 'incomplete',
 ];
 const NARROW = 320;
 
 const channel = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+// Only #rgb and #rrggbb are read; anything else is not a colour the judge can grade (law incomplete).
+export function hexColour(value) {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(value ?? ''));
+  if (!m) return null;
+  return m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
+}
 const luminance = (hex) => {
-  const n = parseInt(hex.replace('#', ''), 16);
+  const n = parseInt(hexColour(hex), 16);
   return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
 };
 // WCAG 2 contrast ratio of two #rrggbb colours.
@@ -43,18 +49,21 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   for (const [frame, widths] of Object.entries(snapshot.frames)) {
     boxes[frame] = {};
     for (const [width, m] of Object.entries(widths)) {
-      boxes[frame][width] = m.boxes.map(({ block, x, y, w, h }) => ({ block, x, y, w, h }));
-      if (Number(width) === NARROW) {
-        narrowSeen = true;
-        if (m.scroll_w > NARROW) count['horizontal-scroll'] += 1;
-      }
-      m.boxes.forEach((box, i) => {
+      boxes[frame][width] = (m.boxes ?? []).map(({ block, x, y, w, h }) => ({ block, x, y, w, h }));
+      if (Number(width) === NARROW) narrowSeen = true;
+      // Sideways scroll at any measured width fails, not only at the narrow one.
+      if (!Number.isFinite(m.scroll_w)) count.incomplete += 1;
+      else if (m.scroll_w > Number(width)) count['horizontal-scroll'] += 1;
+      if (!Array.isArray(m.boxes) || !m.boxes.length || !m.sections) count.incomplete += 1;
+      (m.boxes ?? []).forEach((box, i) => {
+        const measured = ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(box[k]));
+        if (!measured || !blocks.has(box.block)) count.incomplete += 1;
         const block = blocks.get(box.block) ?? {};
         if (box.content_w > box.w || box.content_h > box.h) count['clipped-text'] += 1;
-        const section = m.sections[block.section];
+        const section = m.sections?.[block.section];
         if (!section || !contains(section, box)) count['box-outside-section'] += 1;
         if (block.focal && box.crop && !inside(block.focal, box.crop)) count['focal-outside-crop'] += 1;
-        for (const other of m.boxes.slice(i + 1)) {
+        for (const other of (m.boxes ?? []).slice(i + 1)) {
           if (!pinned(box.block, other.block) && overlaps(box, other)) count.overlap += 1;
         }
       });
@@ -66,6 +75,7 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   const headings = snapshot.blocks.filter((b) => b.kind === 'heading');
   let previous = 0;
   for (const h of headings) {
+    if (!Number.isInteger(h.level) || h.level < 1 || h.level > 6) { count.incomplete += 1; continue; }
     if (h.level > previous + 1) count['skipped-heading-level'] += 1;
     if (!String(h.text ?? '').trim()) count['empty-heading'] += 1;
     previous = h.level;
@@ -77,11 +87,13 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   const order = snapshot.blocks.map((b) => b.id);
   if (reading.length !== order.length || reading.some((id, i) => id !== order[i])) count['reading-order'] += 1;
 
-  const contrast = (snapshot.colors ?? []).map(({ fg, bg, where, large }) => {
+  // The owner's bar is AAA: 7:1 for text, 4.5:1 for large text, unless a pair names its own (higher) bar.
+  const contrast = (snapshot.colors ?? []).flatMap(({ fg, bg, where, large, min: own }) => {
+    if (!hexColour(fg) || !hexColour(bg)) { count.incomplete += 1; return []; }
     const ratio = contrastRatio(fg, bg);
-    const min = large ? 3 : 4.5;
+    const min = Math.max(own ?? 0, large ? 4.5 : 7);
     if (ratio < min) count.contrast += 1;
-    return { fg, bg, ratio: Math.round(ratio * 100) / 100, min, where };
+    return [{ fg, bg, ratio: Math.round(ratio * 100) / 100, min, where: String(where ?? '') }];
   });
 
   const laws = LAWS.map((id) => ({ id, status: count[id] ? 'fail' : 'pass', measured: count[id], threshold: 0 }));
@@ -93,7 +105,8 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
     status: laws.some((l) => l.status === 'fail') ? 'fail' : 'pass',
     laws,
     boxes,
-    outline: headings.map((h) => ({ level: h.level, text: String(h.text ?? '').trim() })),
+    outline: headings.filter((h) => Number.isInteger(h.level))
+      .map((h) => ({ level: h.level, text: String(h.text ?? '').trim() })),
     reading_order: reading,
     contrast,
     stress: snapshot.stress ?? [],
@@ -124,7 +137,15 @@ export function checkMutations(dir) {
   const problems = [];
   if (!names.includes('clean')) problems.push('no clean/ snapshot');
   if (!names.some((n) => n !== 'clean')) problems.push('no mutations');
+  for (const law of LAWS) if (!names.includes(law)) problems.push(`${law}: no seeded fault for this law`);
   for (const name of names) {
+    if (name !== 'clean' && !LAWS.includes(name)) problems.push(`${name}: not a law`);
+    if (name !== 'clean') {
+      const raw = JSON.parse(readFileSync(join(dir, name, 'snapshot.json'), 'utf8'));
+      if (raw.extends !== '../clean/snapshot.json' || !Object.keys(raw.set ?? {}).length) {
+        problems.push(`${name}: a mutation must extend clean and set only its fault`);
+      }
+    }
     const bundle = judge(loadSnapshot(join(dir, name, 'snapshot.json')));
     const failed = bundle.laws.filter((l) => l.status === 'fail').map((l) => l.id);
     const held = name === 'clean' ? bundle.status === 'pass' : failed.join() === name;
