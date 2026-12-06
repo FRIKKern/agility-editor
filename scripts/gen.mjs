@@ -5,6 +5,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readCoverage, STATES } from './lib/coverage.mjs';
+import { roadmap, DATA, PICTURE } from './roadmap.mjs';
 
 const cell = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 
@@ -45,7 +46,10 @@ function coverage(root) {
 }
 
 // Each doc: the inputs it needs (all must exist for it to be made and checked) and how to make it.
-export const DOCS = { 'docs/COVERAGE.md': { inputs: ['fe/index.json', 'fe/coverage.json'], make: coverage } };
+export const DOCS = {
+  'docs/COVERAGE.md': { inputs: ['fe/index.json', 'fe/coverage.json'], make: coverage },
+  [PICTURE]: { inputs: [DATA], make: roadmap },
+};
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = fileURLToPath(new URL('..', import.meta.url));

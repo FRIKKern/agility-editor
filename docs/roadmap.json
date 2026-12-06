@@ -1,0 +1,50 @@
+{
+  "about": "Agility's milestones and their done-when criteria, from the proposal. A criterion is met only with proof: a file in this repo. waits names what it is waiting on outside this repo. scripts/roadmap.mjs draws docs/brand/roadmap.svg from this file.",
+  "milestones": [
+    { "id": "M0", "name": "Three numbers and a contract", "criteria": [
+      { "text": "The deriver's agreement with the human phone layouts is published", "met": true, "proof": "docs/brand/deriver-kill-test-light.svg" },
+      { "text": "Fluid Editor's own feel scorecard is measured", "met": true, "proof": "README.md" },
+      { "text": "BarkUI's AAA failures are listed per skin", "met": true, "proof": "README.md" },
+      { "text": "place is in Barkpark's spec through gen_spec with 10 goldens", "met": false, "waits": "Barkpark" },
+      { "text": "12 laws each fail on their planted defect", "met": true, "proof": "feel/laws.json" },
+      { "text": "An empty corpus fails", "met": true, "proof": "scripts/check.mjs" }
+    ] },
+    { "id": "M1", "name": "One real page", "criteria": [
+      { "text": "A page draft with heading, paragraph, figure and action is editable, pins only", "met": false },
+      { "text": "All chrome is BarkUI", "met": false },
+      { "text": "LAT-1, UNDO-1, KEY-1 and SEAM-1 are green on that page", "met": false },
+      { "text": "The judge's first version blocks all ten seeded faults", "met": false },
+      { "text": "The live page equals the canvas within 1px at 5 widths", "met": false }
+    ] },
+    { "id": "M2", "name": "Hands", "criteria": [
+      { "text": "25 Fluid Editor traces replay", "met": false },
+      { "text": "All Fluid Engine sections import and pass the box law", "met": false },
+      { "text": "Multi-select, group move and typing undo have owner-signed captures", "met": false },
+      { "text": "The Agility journeys are signed by someone other than the builder", "met": false }
+    ] },
+    { "id": "M3", "name": "Holds", "criteria": [
+      { "text": "STRESS-1, TYPE-1 and A11Y-1 are green on the corpus", "met": false },
+      { "text": "Derived frames ship at the default the M0 number chose", "met": false },
+      { "text": "Focal points hold in every frame", "met": false },
+      { "text": "Site styles refuse failing pairs", "met": false }
+    ] },
+    { "id": "M4", "name": "The site", "criteria": [
+      { "text": "The site type, global sections, redirects and sitemap ship", "met": false },
+      { "text": "PERF-1 is green on the live URL", "met": false },
+      { "text": "website-starter builds from pages in Next and Astro", "met": false },
+      { "text": "GROQ returns a documented page shape", "met": false }
+    ] },
+    { "id": "M5", "name": "Universal", "criteria": [
+      { "text": "Contracts exist for the 30 most-used types with signed loss ledgers", "met": false },
+      { "text": "The heatmap has no host-paint pass and no by-construction row", "met": false },
+      { "text": "Every stored version of every golden migrates", "met": false },
+      { "text": "The 3 look-alike readers are deleted", "met": false }
+    ] },
+    { "id": "M6", "name": "Many hands", "criteria": [
+      { "text": "Two-client traces converge", "met": false },
+      { "text": "No merge stores an invalid document", "met": false },
+      { "text": "On a fixed set of briefs zero invariant-breaking proposals reach a human", "met": false },
+      { "text": "Declarative third-party compositions pass admission", "met": false }
+    ] }
+  ]
+}
