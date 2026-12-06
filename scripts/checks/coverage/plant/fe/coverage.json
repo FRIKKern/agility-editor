@@ -1,0 +1,5 @@
+{ "fe_sha": "0123456789abcdef0123456789abcdef01234567", "rows": [
+  { "id": "A1", "state": "covered", "by": ["NOPE-1"] },
+  { "id": "B1", "state": "waiting-fe", "milestone": "M2" },
+  { "id": "C1", "state": "out-of-scope", "reason": "short" },
+  { "id": "D1", "state": "planned", "milestone": "M1", "as": "a module" } ] }

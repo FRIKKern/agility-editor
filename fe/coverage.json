@@ -1,0 +1,687 @@
+{
+ "fe_sha": "7ad69c00e85dc80323fa14896e551b712e2c337e",
+ "rows": [
+  {
+   "id": "H1",
+   "state": "out-of-scope",
+   "reason": "Checks Squarespace's published CSS format; Agility pins its own compiler twins by goldens"
+  },
+  {
+   "id": "H2",
+   "state": "out-of-scope",
+   "reason": "Oracle harness that captures third-party pages; Agility's corpus is synthetic or signed"
+  },
+  {
+   "id": "H3",
+   "state": "out-of-scope",
+   "reason": "A corpus of third-party sites is never copied; Agility uses synthetic and signed cases"
+  },
+  {
+   "id": "H4",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "judge/box-diff.mjs, the Fluid bridge box law within 1px"
+  },
+  {
+   "id": "H5",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "judge/lib/trace.mjs trace schema"
+  },
+  {
+   "id": "H6",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "feel/signed capture recorder over CDP, not the oracle site"
+  },
+  {
+   "id": "H7",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "fe-replay of the 23 traces with real input (owner decision)"
+  },
+  {
+   "id": "H8",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "coverage check and generated docs/COVERAGE.md"
+  },
+  {
+   "id": "H9",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "no-third-party check keeps recordings out of the repo"
+  },
+  {
+   "id": "O1",
+   "state": "out-of-scope",
+   "reason": "Builds demo sections on the Squarespace oracle site; Agility has no oracle site"
+  },
+  {
+   "id": "O2",
+   "state": "out-of-scope",
+   "reason": "Captures oracle sections as fixtures; third-party fixtures are never copied"
+  },
+  {
+   "id": "O3",
+   "state": "out-of-scope",
+   "reason": "Matches the oracle's fonts and sizes; Agility type comes from site skin tokens"
+  },
+  {
+   "id": "C1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "place frames: wide 24 columns, compact 8, gutters in the compiler"
+  },
+  {
+   "id": "C2",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "compiler cell width from skin max-width and gap tokens"
+  },
+  {
+   "id": "C3",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "grid.row token compiled to a content-sized row minimum"
+  },
+  {
+   "id": "C4",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "compiler gutter math, pinned by spec goldens"
+  },
+  {
+   "id": "C5",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "compiler: compact frame first, wide at the frame boundary"
+  },
+  {
+   "id": "C6",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "place op: area and z per frame"
+  },
+  {
+   "id": "C7",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "per-frame alignment in the compiler, held by the Fluid box law"
+  },
+  {
+   "id": "C8",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "STRESS-1: no clip and no sideways scroll at narrow widths"
+  },
+  {
+   "id": "C9",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "section variant inset, needed by Fluid import"
+  },
+  {
+   "id": "C10",
+   "state": "out-of-scope",
+   "reason": "Squarespace's per-block rule layout; Agility emits its own per-section CSS"
+  },
+  {
+   "id": "C11",
+   "state": "planned",
+   "milestone": "M5",
+   "as": "per-type rendering in block contracts"
+  },
+  {
+   "id": "C12",
+   "state": "planned",
+   "milestone": "M5",
+   "as": "sticky place option, wide frame only"
+  },
+  {
+   "id": "C13",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "separate grid.row and grid.gap tokens"
+  },
+  {
+   "id": "P1",
+   "state": "out-of-scope",
+   "reason": "Site variables of the Squarespace trial site; Agility reads its own skin tokens"
+  },
+  {
+   "id": "P2",
+   "state": "out-of-scope",
+   "reason": "Squarespace's section wrapper markup and styles are not copied"
+  },
+  {
+   "id": "P3",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "P4",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "section variant wide or inset"
+  },
+  {
+   "id": "P5",
+   "state": "planned",
+   "milestone": "M4",
+   "as": "skin themes and section backgrounds, text on token plates"
+  },
+  {
+   "id": "P6",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "TYPE-1 and the skin's fluid type scale"
+  },
+  {
+   "id": "P7",
+   "state": "planned",
+   "milestone": "M4",
+   "as": "global regions: synced header and footer sections"
+  },
+  {
+   "id": "P8",
+   "state": "planned",
+   "milestone": "M4",
+   "as": "header region in a skin max-width container"
+  },
+  {
+   "id": "T1",
+   "state": "out-of-scope",
+   "reason": "Squarespace's block wrapper markup; Agility renders through its kernel"
+  },
+  {
+   "id": "T2",
+   "state": "out-of-scope",
+   "reason": "Squarespace's alignment wrapper markup; Agility renders through its kernel"
+  },
+  {
+   "id": "T3",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "heading and paragraph block contracts"
+  },
+  {
+   "id": "T4",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "figure contract: fit, crop, focal per frame"
+  },
+  {
+   "id": "T5",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "action block contract: sizes and styles as tokens"
+  },
+  {
+   "id": "T6",
+   "state": "out-of-scope",
+   "reason": "Squarespace's shape catalogue is its own; not part of Agility's kernel"
+  },
+  {
+   "id": "T7",
+   "state": "planned",
+   "milestone": "M5",
+   "as": "video via the embed contract"
+  },
+  {
+   "id": "T8",
+   "state": "planned",
+   "milestone": "M5",
+   "as": "gallery block contract with a signed loss ledger"
+  },
+  {
+   "id": "T9",
+   "state": "planned",
+   "milestone": "M5",
+   "as": "form contract; sending is gated like publish"
+  },
+  {
+   "id": "T10",
+   "state": "planned",
+   "milestone": "M5",
+   "as": "embed and code kernel contracts"
+  },
+  {
+   "id": "T11",
+   "state": "planned",
+   "milestone": "M5",
+   "as": "rule, map and social contracts"
+  },
+  {
+   "id": "T12",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "T13",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "type contract intrinsic: default and minimum size"
+  },
+  {
+   "id": "T14",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "type contract intrinsic: kept aspect ratio"
+  },
+  {
+   "id": "T15",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "G1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "SNAP-2 column snap, src/geometry/snap.js"
+  },
+  {
+   "id": "G2",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "ROW-1 row stretch, src/geometry/rows.js"
+  },
+  {
+   "id": "G3",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "grab offset in src/core/gesture drag"
+  },
+  {
+   "id": "G4",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "SNAP-2 threshold and dead zone"
+  },
+  {
+   "id": "G5",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "SNAP-3 block edge and centre snap, align relation"
+  },
+  {
+   "id": "G6",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "overlay guide lines, stitched align relation"
+  },
+  {
+   "id": "G7",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "auto-scroll in src/core/gesture"
+  },
+  {
+   "id": "G8",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "frame strip: scaled compact preview"
+  },
+  {
+   "id": "X1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "drag start threshold in src/core/gesture"
+  },
+  {
+   "id": "X2",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "X3",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "overlay: original-position outline"
+  },
+  {
+   "id": "X4",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "overlay: nearby-block hint"
+  },
+  {
+   "id": "X5",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "8-handle resize, opposite edge fixed (resize-mirror port)"
+  },
+  {
+   "id": "X6",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "type contract affordances: handles per type"
+  },
+  {
+   "id": "X7",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "modifiers via drag-axis, resize-ratio and drag-copy ports"
+  },
+  {
+   "id": "X8",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "X9",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "drag-across port: move op between sections"
+  },
+  {
+   "id": "X10",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "locked blocks refuse place ops"
+  },
+  {
+   "id": "X11",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "touch and pen journeys"
+  },
+  {
+   "id": "X13",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "marquee select into multi-select"
+  },
+  {
+   "id": "X12",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "ESC-1 cancel restores before; UNDO-1 holds the undo half"
+  },
+  {
+   "id": "R1",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "ROW-1 normalize at drag or key move start"
+  },
+  {
+   "id": "R2",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "R3",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "src/geometry/place-area.js pixel to grid"
+  },
+  {
+   "id": "R4",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "ROW-1 row count after normalize and drop"
+  },
+  {
+   "id": "R5",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "STRESS-1 on content-sized rows"
+  },
+  {
+   "id": "E1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "edit entry mounting bp-paper-editor in place"
+  },
+  {
+   "id": "E2",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "content-sized rows grow while typing"
+  },
+  {
+   "id": "E3",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "rows shrink back to the pinned minimum"
+  },
+  {
+   "id": "E4",
+   "state": "out-of-scope",
+   "reason": "Text formatting belongs to bp-paper-editor; Agility adds no text editor or toolbar"
+  },
+  {
+   "id": "E5",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "typing journey: paste on 16 samples"
+  },
+  {
+   "id": "E6",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "rows content-sized per frame, checked by STRESS-1"
+  },
+  {
+   "id": "Z1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "overlap allowed only between pinned places"
+  },
+  {
+   "id": "Z2",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "z step commands as place ops"
+  },
+  {
+   "id": "Z3",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "z front and back commands as place ops"
+  },
+  {
+   "id": "Z4",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "canvas hit test reaches covered blocks"
+  },
+  {
+   "id": "Z5",
+   "state": "out-of-scope",
+   "reason": "FE's internal editor layering numbers; Agility's overlay stacks its own way"
+  },
+  {
+   "id": "L1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "frames: area and z per block, rows per frame"
+  },
+  {
+   "id": "L2",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "model: content once on the block, places on the section"
+  },
+  {
+   "id": "L3",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "deriver suggests the compact place of a new block"
+  },
+  {
+   "id": "L4",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "pinned frames win over derived ones"
+  },
+  {
+   "id": "L5",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "per-frame hidden place"
+  },
+  {
+   "id": "L6",
+   "state": "out-of-scope",
+   "reason": "Per-frame appearance values; Agility resolves type from skin tokens"
+  },
+  {
+   "id": "L7",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "judge sweep at frame boundaries plus and minus 1px"
+  },
+  {
+   "id": "L8",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "compact frame traces in feel/corpus"
+  },
+  {
+   "id": "S1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "rows per frame on the section layout"
+  },
+  {
+   "id": "S2",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "spacing scale tokens in the site skin"
+  },
+  {
+   "id": "S3",
+   "state": "planned",
+   "milestone": "M5",
+   "as": "grouped blocks through type contract slots"
+  },
+  {
+   "id": "S4",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "trim empty rows (tidy-section port)"
+  },
+  {
+   "id": "U1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "overlay: stitched grid only during a gesture"
+  },
+  {
+   "id": "U2",
+   "state": "out-of-scope",
+   "reason": "Squarespace's grid look; Agility draws BarkUI stitched lines from tokens"
+  },
+  {
+   "id": "U3",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "BarkUI knit selection, handles and label; STATE-1"
+  },
+  {
+   "id": "U4",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "BarkUI block toolbar"
+  },
+  {
+   "id": "U5",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "add-block command with derived default place"
+  },
+  {
+   "id": "U6",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "BarkUI top bar: save, undo, redo, frame toggle, preview"
+  },
+  {
+   "id": "U9",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "BarkUI section toolbar and panel"
+  },
+  {
+   "id": "U10",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "U11",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "block context menu with a Cmd+K twin"
+  },
+  {
+   "id": "U7",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "MOTION-1 token curve"
+  },
+  {
+   "id": "Y1",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "UNDO-1 plus a case: normalization is not undone"
+  },
+  {
+   "id": "Y2",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "Y3",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "Barkpark drafts, rev fence and the publish wall"
+  },
+  {
+   "id": "Y4",
+   "state": "planned",
+   "milestone": "M5",
+   "as": "copy a block across sections and pages, re-skinned"
+  },
+  {
+   "id": "Y5",
+   "state": "planned",
+   "milestone": "M4",
+   "as": "PERF-1 zero script on the published page"
+  },
+  {
+   "id": "A1",
+   "state": "planned",
+   "milestone": "M2",
+   "as": "canvas ARIA grid (grid-aria port)"
+  },
+  {
+   "id": "A2",
+   "state": "waiting-fe",
+   "milestone": "M2"
+  },
+  {
+   "id": "A3",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "KEY-1 on the real canvas: Tab order, arrows, resize keys"
+  },
+  {
+   "id": "U12",
+   "state": "planned",
+   "milestone": "M3",
+   "as": "site styles panel refusing failing pairs"
+  },
+  {
+   "id": "U13",
+   "state": "out-of-scope",
+   "reason": "Squarespace's draggable panel chrome; BarkUI panels follow their own layout"
+  },
+  {
+   "id": "E7",
+   "state": "planned",
+   "milestone": "M1",
+   "as": "action contract link field; text links stay in the paper editor"
+  }
+ ]
+}

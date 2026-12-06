@@ -1,0 +1,3 @@
+{ "sha": "0123456789abcdef0123456789abcdef01234567", "paths": [], "traces": [], "decisions": [], "journeys": [],
+  "items": [{ "id": "A1", "status": "done" }, { "id": "B1", "status": "done" }, { "id": "C1", "status": "done" },
+    { "id": "D1", "status": "partial" }, { "id": "E1", "status": "done" }] }
