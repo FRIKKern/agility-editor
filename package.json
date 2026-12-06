@@ -16,5 +16,8 @@
   "devDependencies": {
     "@types/node": "22.10.2",
     "typescript": "5.6.3"
+  },
+  "dependencies": {
+    "@barkpark/barkui": "https://github.com/FRIKKern/barkpark/releases/download/barkui-v0.0.1/barkpark-barkui-0.0.1.tgz"
   }
 }
