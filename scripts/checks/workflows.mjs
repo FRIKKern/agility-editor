@@ -7,6 +7,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const j = (...p) => p.join('');
+/** @type {[RegExp, string][]} */
 const BANNED = [[new RegExp(j('pull_request', '_target')), 'pull_request_target'], [/\bworkflow_run\b/, 'a workflow_run trigger'],
   [/self-hosted/, 'a self-hosted runner'], [/^\s+paths(-ignore)?\s*:/m, 'a paths filter']];
 
