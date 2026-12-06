@@ -1,6 +1,6 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/barkpark-dark.svg"><img src="docs/brand/barkpark-light.svg" width="480" alt="Barkpark house art: Maske, the sitting knitted spitz with one rose stitch of tongue, beside the knitted BARKPARK name"></picture>
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/agility-dark.svg"><img src="docs/brand/agility-light.svg" width="766" alt="Agility Editor"></picture></h1>
+<p><sub>a <a href="https://github.com/FRIKKern/barkpark">Barkpark</a> project</sub></p>
 
-# Agility
 **A page editor whose pages ship with their proof. Other page builders publish whatever the canvas shows you; Agility will not publish a page until a judge that did not build it has shown the page holds at every width, on every surface, under hostile content.**
 
 Agility is the page and website editor for [Barkpark](https://github.com/FRIKKern/barkpark), the open-source CMS you run yourself: one typed block contract and a tactile canvas for it. A block carries its content and its meaning, the section around it owns where it sits, and nothing reaches readers until the proof is clean. Three things matter most:
@@ -77,4 +77,4 @@ docs/     journeys, seams, decisions; laws, checks and scoreboard generated
 ## Working on Agility
 People and coding agents work the same way: a reviewed pull request with its proof attached, reviewed by someone who did not write it. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security problems as [SECURITY.md](SECURITY.md) says. There is no quick start yet, because nothing runs; when the canvas does, this section gets an agent prompt and manual steps.
 
-**Licence and art.** [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Code ported from [Fluid Editor](https://github.com/FRIKKern/fluid-editor) comes under the same licence; its third-party captures are excluded. Maske the dog and the knitted BARKPARK name are Barkpark's house art, cut unchanged from [`docs/readme/banner-paper.svg`](https://github.com/FRIKKern/barkpark/blob/main/docs/readme/banner-paper.svg); the one rose stitch is the tongue.
+**Licence and art.** [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Code ported from [Fluid Editor](https://github.com/FRIKKern/fluid-editor) comes under the same licence; its third-party captures are excluded. The mark is Barkpark's house art: Maske the dog from [`docs/readme/banner-paper.svg`](https://github.com/FRIKKern/barkpark/blob/main/docs/readme/banner-paper.svg), redrawn mid-gallop with ears back, and the name in BARKPARK's knitted letters (B, A, R, K and P cut unchanged, the rest drawn on the same grid); the one rose stitch is the tongue.
