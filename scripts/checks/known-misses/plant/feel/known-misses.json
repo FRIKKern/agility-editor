@@ -1,0 +1,6 @@
+[
+  { "id": "m1", "law": "UNDO-1", "size": { "value": 2 }, "kind": "frozen", "expires": "2000-01-01",
+    "reason": "a plant: no unit and long expired" },
+  { "id": "m2", "law": "NOPE-1", "size": { "value": 1, "unit": "row" }, "kind": "someday", "expires": "2999-01-01",
+    "reason": "a plant: unknown law and kind, far expiry" }
+]
