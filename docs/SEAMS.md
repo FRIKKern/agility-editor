@@ -1,0 +1,149 @@
+# The four seams (draft, for review before M1)
+
+Status: **draft, 2026-12-06.** Nothing here is frozen until the lead signs it. After that, a change to a seam is a
+new minor version that only adds; a field is never renamed or re-meant. Each seam names the check that holds it.
+
+Working name: "Agility" is a working name until a trademark check.
+
+Rulings applied: placement lives on the section; derived frames are suggestions and pins are the truth (the M0
+number); agents never publish.
+
+---
+
+## Seam 1: the `place` layout (on the section)
+
+Owner: the PortableDoc spec in Barkpark (`Spec.Fields`, generated `blocks.schema.json`).
+
+```jsonc
+{ "type": "section", "id": "s1", "role": "banner", "variant": "wide",
+  "layout": {
+    "mode": "place",                                   // old readers: grid/1 -> nil -> stack, block order
+    "grid": { "row": "token:row.m", "gap": "token:gap.m" },   // token names, never values
+    "frames": {
+      "wide":    { "cols": 24, "ref": true,
+                   "places": { "h1":  { "area": [1,2,5,16], "z": 1 },
+                               "img": { "area": [1,14,12,25], "z": 0, "focal": [0.4,0.3] } } },
+      "compact": { "cols": 8,
+                   "pin": { "by": "owner", "reason": "image first on phones" },
+                   "places": { "img": { "area": [1,1,6,9] }, "h1": { "area": [6,1,9,9] } } } },
+    "relations": [ { "rel": "lead",  "block": "h1" },
+                   { "rel": "align", "edge": "top", "blocks": ["h1","img"] } ] },
+  "blocks": [ /* children; their order IS the reading order */ ] }
+```
+
+Rules that are part of the seam:
+
+1. `area` is `[rowStart, colStart, rowEnd, colEnd]`, CSS grid lines, 1-based, content columns only (no gutter
+   track). `cols + 1` is the last column line. A full-bleed block is a frame-level concern added later (additive).
+2. Rows are minimums: compiled to `minmax(row, auto)`. Content pushes rows; it never clips.
+3. Exactly one frame has `ref: true`. A frame with `places` is **pinned** and always wins. A frame with no `places`
+   is **derived** from the reference plus relations. Default for a new compact frame: see "M0 number" below.
+4. A place keyed by an id that is not a child is a Validate finding, not a silent drop. A child with no place in a
+   pinned frame is stacked after the placed ones in block order.
+5. `focal` is per frame (media arrangement belongs to arrangement).
+6. Frame names now: `wide`, `compact`. Reserved: `page` (print), `mail`, `cell` (terminal).
+7. Relation vocabulary v1: `lead` (one block), `align` (2+ blocks, edge `top|bottom|left|right`). The system never
+   infers a relation silently; it may only offer one for the author to accept.
+8. Block order equals reading order on every surface. Moving a box never reorders children unless the author says so
+   (a `move-block` op).
+
+**M0 number for rule 3 (risk 1).** The kill-test scored a compact-from-wide deriver against the human phone
+layouts (the M0 scoreboard): box agreement **56.7%** for the tuned deriver on the held-out split, **59.9%** for a plain
+"stack full width in reading order" baseline. Both sit in the plan's 50-80 band, so the recommendation is:
+**derived frames are a suggestion; a new compact frame starts pinned from the suggestion and the author edits it.**
+Relations stay author-stated repair rules. The owner sets the cut-offs; this is the input.
+
+Held by: `place_layout_spec_test.exs` (step 1), `place_goldens_test.exs` (step 2: 10 goldens, today's reader stacks
+them, a 1.19-shaped patch batch keeps the layout).
+
+## Seam 2: the op verbs
+
+Owner: Barkpark's pure `Patch` (`api/lib/barkpark/portable_doc/patch.ex`). Hands, keys and agents send the same ops.
+
+Existing nine, unchanged (goldens in `goldens/ops/`): `append-block`, `insert-after`, `move-block`, `patch-block`,
+`patch-card-body`, `patch-table-cells`, `patch-table-structure`, `remove-block`, `replace-block`.
+
+Five new (the plan's four plus `unrelate`, so a relation can be taken back), each carrying `ifRev`:
+
+```jsonc
+{ "op": "place",      "section": "s1", "frame": "compact", "id": "h1", "area": [6,1,9,9], "z": 2, "ifRev": "7" }
+{ "op": "relate",     "section": "s1", "relation": { "rel": "align", "edge": "top", "blocks": ["h1","img"] }, "ifRev": "7" }
+{ "op": "unrelate",   "section": "s1", "index": 1, "ifRev": "7" }
+{ "op": "pin-frame",  "section": "s1", "frame": "compact", "pin": { "by": "owner", "reason": "…" } | null, "ifRev": "7" }
+{ "op": "turn-into",  "id": "b9", "type": "cards", "map": { "title": "slots.title" }, "drops": ["subtitle"], "ifRev": "7" }
+```
+
+Rules:
+
+1. `place` writes one place in one frame. It pins that frame if it was derived (the derived boxes are written as
+   places first, in the same op, so nothing jumps).
+2. `pin-frame` with `pin: null` unpins: places are removed and the frame is derived again.
+3. `turn-into` must list `drops` (the loss ledger) before it applies; an op whose `drops` disagrees with what the
+   type contract would drop is refused. It is one undo step.
+4. Ops on arrangement commute per (frame, block); text merges with `text_rebase.ex`. A losing arrangement op is kept
+   as a one-click restore, never silently dropped.
+5. Agents may send ops only to `drafts.<id>`. No op publishes. Publish is a door (seam 3), never an op.
+6. One user gesture is one op batch and one undo step (law UNDO-1).
+
+Held by: one golden per new verb in `goldens/ops/` (M1, first canvas task), and law UNDO-1 / KEY-1.
+
+## Seam 3: the proof bundle
+
+Owner: the judge (`judge/` in this repository). Read by the publish wall in core.
+
+```jsonc
+{ "doc_id": "page-home", "rev": "8f3a…", "judge_version": "0.1.0", "judged_at": "2026-12-06T14:00:00Z",
+  "status": "pass" | "fail",
+  "laws":    [ { "id": "STRESS-1", "status": "pass" | "fail" | "accepted", "measured": 0, "threshold": 0,
+                 "accepted_by": "<named human, only when accepted>" } ],
+  "boxes":   { "wide": { "1280": [ { "block": "h1", "x": 0, "y": 0, "w": 0, "h": 0 } ] } },
+  "outline": [ { "level": 1, "text": "Home" } ],
+  "reading_order": [ "h1", "img" ],
+  "contrast": [ { "fg": "#…", "bg": "#…", "ratio": 7.4, "min": 7, "where": "h1 over img plate" } ],
+  "stress":  [ { "case": "text+40%", "status": "pass" } ],
+  "diffs":   [ { "frame": "wide", "width": 1280, "changed_px": 0 } ] }
+```
+
+Rules:
+
+1. A bundle proves **one exact `rev`**. The publish wall (core, beside `AuthoringWall`, fail-closed) refuses a
+   publish whose rev has no bundle with `status: pass`, or only `accepted` laws accepted by a named human.
+2. `accepted` always names a human; an agent can never accept a fault.
+3. The judge is built and changed by a different slot from the deriver and compiler, and must catch every seeded
+   fault in `mutations/` (ten in M0). An empty mutation folder fails.
+4. Boxes are measured in a real headless browser for pixel surfaces only; other surfaces carry outline, reading
+   order and completeness only.
+
+Held by: the judge's mutation suite (ten seeded faults; an empty folder fails).
+
+## Seam 4: the element's embed contract
+
+Owner: this repository (`element/`), served by Barkpark under `/v1/embed/agility` from M1. The frozen `bp-paper-*` names and `/v1/embed/canvas` are not
+touched.
+
+```html
+<bp-agility doc-id="page-home" dataset="production" frame="wide" skin="neutral" scheme="light"
+            contract="0.1" readonly></bp-agility>
+```
+
+- **Attributes:** `doc-id` (always edited as `drafts.<id>`), `dataset`, `frame` (`wide|compact`), `skin`, `scheme`
+  (`light|dark|system`), `contract` (the host's expected contract; a newer element serves older contracts' events),
+  `readonly`.
+- **Events (CustomEvent, `detail` is JSON):** `bp-agility:ready {contract}`, `bp-agility:select {ids}`,
+  `bp-agility:ops {ops, rev}` (seam 2 ops, after the server accepted them), `bp-agility:proof {bundle}` (seam 3),
+  `bp-agility:error {code, message}`.
+- **Methods:** `apply(ops)`, `undo()`, `redo()`, `proof()` (asks the judge for the current rev; returns the bundle),
+  `focusBlock(id)`.
+- **Never:** the element never publishes, never stores HTML, never paints the host's own frontend (`host-paint` is
+  not a pass). Text editing mounts `<bp-paper-editor>` in place; the element adds no text editor and no renderer.
+- **Chrome** is BarkUI parts only; colour comes from tokens, never values.
+
+Held by: an embed-contract test in M1 (events and methods per contract version), and the editor/renderer count check
+that may only go down.
+
+---
+
+## Open items
+
+1. The lead signs or amends each seam before M1 fans out. After signing, changes are additive minor versions only.
+2. Rule 3 of seam 1 follows the M0 number (pins first, derived as a suggestion); the owner sets the cut-offs.
