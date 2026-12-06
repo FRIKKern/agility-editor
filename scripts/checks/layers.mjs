@@ -4,17 +4,17 @@
 // window or navigator. Until src/ has code this check reads nothing, which is allowed.
 import { readFileSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
-import { codeFiles, LAYERS, PURE, layerOf } from '../lib/ratchet.mjs';
+import { codeFiles, LAYERS, PURE, layerOf, srcEmpty } from '../lib/ratchet.mjs';
 
 const FROM = String.raw`^\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]`;
-const BARE = String.raw`^\s*import\s*['"]([^'"]+)['"]`, DYNAMIC = String.raw`import\(\s*['"]([^'"]+)['"]`;
+const BARE = String.raw`^\s*import\s*['"]([^'"]+)['"]`, DYNAMIC = String.raw`import\(\s*['"\`]([^'"\`$]+)['"\`]`;
 const IMPORT = new RegExp(`${FROM}|${BARE}|${DYNAMIC}`, 'gm');
-const DOM = /\b(document|window|navigator)\s*\./;
+const DOM = /\b(?:document|window|navigator|globalThis\s*\??\.\s*document)\s*\??\./;
 
 export default {
   name: 'layers',
   budgetMs: 5000,
-  emptyOk: 'src/ holds no code before the first model and geometry ports land',
+  emptyOk: 'src/ does not exist before the first model and geometry ports land',
   plantExpect: [/imports .* a layer to its right/, /touches document, window or navigator/, /is not in a layer folder/],
   run(root) {
     const list = codeFiles(root, ['src']);
@@ -33,6 +33,7 @@ export default {
       if (PURE.has(layer) && DOM.test(text.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')))
         failures.push(`${f}: touches document, window or navigator in the pure layer ${layer}`);
     }
+    failures.push(...srcEmpty(root, list));
     return { inputs: list.length, failures };
   },
 };

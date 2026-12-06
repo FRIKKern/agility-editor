@@ -16,9 +16,10 @@ const JOB_PERMS = { contents: ['read'], actions: ['read'], pages: ['write'], 'id
 const SAFE_EXPR = /^\s*(inputs|matrix)\.[A-Za-z_][\w-]*\s*$/;
 
 function exprs(text, where, out) {
-  for (const m of String(text).matchAll(/\$\{\{([\s\S]*?)\}\}/g))
+  for (const m of String(text).matchAll(/\$\{\{([\s\S]*?)\}\}/g)) {
     if (SAFE_EXPR.test(m[1])) continue;
     out.push(`${where}: the expression \${{${m[1]}}} may reach a script (pass it through env)`);
+  }
 }
 
 export function lint(text) {

@@ -3,14 +3,17 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { files } from '../lib/files.mjs';
-import { ratchet } from '../lib/ratchet.mjs';
+import { ratchet, srcEmpty } from '../lib/ratchet.mjs';
 
 const ONLY = 'src/chrome/layout.css';
+// Styles made at run time count as a stylesheet too.
+const STYLE = new RegExp([String.raw`<style[\s>]`, String.raw`createElement\(\s*['"\`]style['"\`]`,
+  String.raw`new\s+CSSStyleSheet`, 'adoptedStyleSheets', String.raw`insertRule\s*\(`].join('|'), 'i');
 
 export default {
   name: 'css-bytes',
   budgetMs: 5000,
-  emptyOk: 'src/ holds no code or CSS before the chrome lands',
+  emptyOk: 'src/ does not exist before the first model and geometry ports land',
   plantExpect: [/a stylesheet other than/, /bytes, over/],
   run(root) {
     const r = ratchet(root);
@@ -19,11 +22,12 @@ export default {
     const failures = [];
     for (const f of list) {
       if (f.endsWith('.css') && f !== ONLY) failures.push(`${f}: a stylesheet other than ${ONLY}`);
-      if (/\.(m?js|html)$/.test(f) && /<style[\s>]/i.test(readFileSync(join(root, f), 'utf8')))
+      if (/\.(m?js|html)$/.test(f) && STYLE.test(readFileSync(join(root, f), 'utf8')))
         failures.push(`${f}: a stylesheet other than ${ONLY} (a <style> element)`);
       if (f === ONLY && statSync(join(root, f)).size > r.cssBytes)
         failures.push(`${f}: ${statSync(join(root, f)).size} bytes, over ${r.cssBytes}`);
     }
+    failures.push(...srcEmpty(root, list));
     return { inputs: list.length, failures };
   },
 };

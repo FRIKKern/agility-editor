@@ -21,3 +21,8 @@ export const layerOf = (p) => {
   const layer = p.split('/')[1];
   return LAYERS.includes(layer) ? layer : '?';
 };
+
+/** A src/-only check reads nothing only while src/ does not exist; an existing but empty src/ is a failure. */
+export function srcEmpty(root, list) {
+  return !list.length && existsSync(join(root, 'src')) ? ['src/ exists but holds nothing this check reads'] : [];
+}
