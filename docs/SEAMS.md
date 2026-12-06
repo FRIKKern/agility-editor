@@ -1,4 +1,4 @@
-# The four seams (draft, for review before M1)
+# The five seams (draft, for review before M1)
 
 Status: **draft, 2026-12-06.** Nothing here is frozen until the lead signs it. After that, a change to a seam is a
 new minor version that only adds; a field is never renamed or re-meant. Each seam names the check that holds it.
@@ -82,7 +82,8 @@ Rules:
    type contract would drop is refused. It is one undo step.
 4. Ops on arrangement commute per (frame, block); text merges with `text_rebase.ex`. A losing arrangement op is kept
    as a one-click restore, never silently dropped.
-5. Agents may send ops only to `drafts.<id>`. No op publishes. Publish is a door (seam 3), never an op.
+5. Agents may send ops only to `drafts.<id>`, through Barkpark's SDK and CLI (seam 5). No op publishes. Publish is a
+   door (seam 3), never an op.
 6. One user gesture is one op batch and one undo step (law UNDO-1).
 
 Held by: one golden per new verb in `goldens/ops/` (M1, first canvas task), and law UNDO-1 / KEY-1.
@@ -142,6 +143,46 @@ Held by: an embed-contract test in M1 (events and methods per contract version),
 that may only go down.
 
 ---
+
+## Seam 5: the agent door (frozen)
+
+Owner decision, 2026-12-06: Agility is edited by agents through the same Barkpark SDK and CLI library Barkdown's
+agents already use. There is no Agility-specific agent API. Decision page: `docs/decisions/0007-agents-use-the-barkpark-sdk.md`.
+
+1. **One door.** An agent reaches a page only through Barkpark's own clients:
+   - the `bp` CLI: `bp doc get`, `bp doc query`, `bp doc op`, `bp doc field-ops`, `bp doc history`,
+     `bp doc restore-revision`;
+   - `@barkpark/core`: `applyDocOp(config, 'page', id, op, ifRev)`, the `patch(...).ifMatch(...)` and `transaction`
+     mutations, and the `listen` stream;
+   - the PortableDoc MCP tools.
+   This repository adds no route, no tool and no element method for agents. A page is a Barkpark document of type
+   `page`, edited as `drafts.<id>`, so GROQ, drafts, history and `listen` work unchanged.
+2. **One op language.** Every Agility edit, from a hand, a key or an agent, is a PortableDoc op from seam 2 (the nine
+   existing verbs plus `place`, `relate`, `unrelate`, `pin-frame`, `turn-into`). Each is sent as a document op on the
+   draft (`POST /v1/data/doc/:dataset/page/:id/ops`, `bp doc op`) fenced on the current `_rev`. A stale `ifRev` is a
+   412 `precondition_failed`, and nothing is written. The new verbs land in Barkpark's `Patch`, not here, so the same
+   route carries them for every client. An agent that edits a Paper's blocks in Barkdown edits a page's blocks the
+   same way, with the same verbs and the same fence.
+3. **One step, attributed and revertible.** Barkdown's guarded agent Undo carries over (its decision D28: direct
+   edits, then a revision-checked Undo):
+   - One agent call is one op batch. That is one revision, and one step in the canvas history, labelled with the
+     agent that made it (the revision's actor).
+   - The canvas sees the step through `listen`. It never polls, and it never receives the agent's change any other
+     way.
+   - Undo of an agent step is guarded. It applies the inverse ops only while the draft's `_rev` still equals the
+     revision the agent wrote. If a person has edited since, the Undo is refused, and the step is offered as a
+     restore of the revision before it (`bp doc restore-revision`), shown as a diff first. Later human work is never
+     silently overwritten.
+4. **Never a door.** Agent ops touch drafts only. Publishing goes through the wall (seam 3) and needs a named human.
+   No SDK call an agent can make opens it.
+
+Held by: the M1 done-when below, as an end-to-end test on a real Barkpark. Also a check (M1) that this repository
+defines no agent-facing route, MCP tool or element method.
+
+**M1 done-when (added for this seam):** an agent edits the hero heading of Barkpark's home page through
+`@barkpark/core` (`applyDocOp` on `drafts.page-home`). The open canvas shows the edit as exactly one undoable step
+labelled with the agent. Cmd+Z returns the hero to its before state. After a person types in the hero, the agent
+step's Undo is refused and offered as a restore instead.
 
 ## Open items
 
