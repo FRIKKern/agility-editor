@@ -8,7 +8,8 @@ const ev = { input_frame: 0, present_frame: 1 };
 
 test("LAT needs a law throttle of 4 or more", () => {
   const law = { threshold: lat.threshold };
-  assert.throws(() => CHECKS["frames-missed"]({ cpu_throttle: 1, gestures: [{ events: [ev] }] }, law), /cpu_throttle of 4/);
+  const data = { cpu_throttle: 1, gestures: [{ events: [ev] }] };
+  assert.throws(() => CHECKS["frames-missed"](data, law), /cpu_throttle of 4/);
 });
 
 test("KEY-1 refuses an input that is neither pointer nor keyboard", () => {
