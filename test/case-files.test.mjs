@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runCaseFiles } from '../scripts/lib/case-files.mjs';
 
-function cases(files, fn) {
+async function cases(files, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'cases-'));
   try {
     mkdirSync(join(dir, 's'));
     for (const [n, body] of Object.entries(files)) writeFileSync(join(dir, 's', n), body);
-    return fn(pathToFileURL(dir + '/'));
+    return await fn(pathToFileURL(dir + '/'));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
