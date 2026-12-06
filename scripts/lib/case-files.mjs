@@ -19,7 +19,9 @@ export async function runCaseFiles(suite, helpers, base = new URL('../../judge/c
   const names = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.mjs')).sort() : [];
   for (const name of names) {
     const mod = await import(new URL(name, dir).href);
-    if (typeof mod.default !== 'function') throw new Error(`judge/cases/${suite}/${name}: its default export is not a function`);
+    if (typeof mod.default !== 'function') {
+      throw new Error(`judge/cases/${suite}/${name}: its default export is not a function`);
+    }
     await mod.default(helpers);
   }
   return names.length;

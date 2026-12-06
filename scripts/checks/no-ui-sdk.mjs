@@ -1,0 +1,21 @@
+// UI SDK is reached only through BarkUI (decision 0002): no file outside node_modules imports its packages. The editor
+// imports @barkpark/barkui instead.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { files } from '../lib/files.mjs';
+
+const UI_SDK = new RegExp(['@ui', '-sdk/'].join(''));
+
+export default {
+  name: 'no-ui-sdk',
+  budgetMs: 5000,
+  plantExpect: [/imports UI SDK directly/],
+  run(root) {
+    const list = files(root).filter((p) => /\.(m?js|css|html|json)$/.test(p) && !/^package(-lock)?\.json$/.test(p));
+    const failures = [];
+    for (const f of list) {
+      if (UI_SDK.test(readFileSync(join(root, f), 'utf8'))) failures.push(`${f}: imports UI SDK directly`);
+    }
+    return { inputs: list.length, failures };
+  },
+};
