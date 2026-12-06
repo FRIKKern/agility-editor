@@ -82,8 +82,8 @@ Rules:
    type contract would drop is refused. It is one undo step.
 4. Ops on arrangement commute per (frame, block); text merges with `text_rebase.ex`. A losing arrangement op is kept
    as a one-click restore, never silently dropped.
-5. Agents may send ops only to `drafts.<id>`, through Barkpark's SDK and CLI (seam 5). No op publishes. Publish is a
-   door (seam 3), never an op.
+5. Agents may send ops only to `drafts.<id>`, through Barkpark's SDK and CLI (seam 5, point 5). No op publishes.
+   Publish is a door (seam 3), never an op.
 6. One user gesture is one op batch and one undo step (law UNDO-1).
 
 Held by: one golden per new verb in `goldens/ops/` (M1, first canvas task), and law UNDO-1 / KEY-1.
@@ -144,45 +144,49 @@ that may only go down.
 
 ---
 
-## Seam 5: the agent door (frozen)
+## Seam 5: the chrome contract agents drive (frozen)
 
-Owner decision, 2026-12-06: Agility is edited by agents through the same Barkpark SDK and CLI library Barkdown's
-agents already use. There is no Agility-specific agent API. Decision page: `docs/decisions/0007-agents-use-the-barkpark-sdk.md`.
+Owner direction, 2026-12-06: the editor is built on UI SDK, through BarkUI, so agents can use it as well as people
+can. Decision page: `docs/decisions/0007-ui-sdk-is-the-agent-contract.md`. It builds on BarkUI's decisions 0001 ("UI
+SDK's own names are the contract") and 0005 ("UI SDK sits behind a seam, at a pinned version").
 
-1. **One door.** An agent reaches a page only through Barkpark's own clients:
-   - the `bp` CLI: `bp doc get`, `bp doc query`, `bp doc op`, `bp doc field-ops`, `bp doc history`,
-     `bp doc restore-revision`;
-   - `@barkpark/core`: `applyDocOp(config, 'page', id, op, ifRev)`, the `patch(...).ifMatch(...)` and `transaction`
-     mutations, and the `listen` stream;
-   - the PortableDoc MCP tools.
-   This repository adds no route, no tool and no element method for agents. A page is a Barkpark document of type
-   `page`, edited as `drafts.<id>`, so GROQ, drafts, history and `listen` work unchanged.
-2. **One op language.** Every Agility edit, from a hand, a key or an agent, is a PortableDoc op from seam 2 (the nine
-   existing verbs plus `place`, `relate`, `unrelate`, `pin-frame`, `turn-into`). Each is sent as a document op on the
-   draft (`POST /v1/data/doc/:dataset/page/:id/ops`, `bp doc op`) fenced on the current `_rev`. A stale `ifRev` is a
-   412 `precondition_failed`, and nothing is written. The new verbs land in Barkpark's `Patch`, not here, so the same
-   route carries them for every client. An agent that edits a Paper's blocks in Barkdown edits a page's blocks the
-   same way, with the same verbs and the same fence.
-3. **One step, attributed and revertible.** Barkdown's guarded agent Undo carries over (its decision D28: direct
-   edits, then a revision-checked Undo):
-   - One agent call is one op batch. That is one revision, and one step in the canvas history, labelled with the
-     agent that made it (the revision's actor).
-   - The canvas sees the step through `listen`. It never polls, and it never receives the agent's change any other
-     way.
-   - Undo of an agent step is guarded. It applies the inverse ops only while the draft's `_rev` still equals the
-     revision the agent wrote. If a person has edited since, the Undo is refused, and the step is offered as a
-     restore of the revision before it (`bp doc restore-revision`), shown as a diff first. Later human work is never
-     silently overwritten.
-4. **Never a door.** Agent ops touch drafts only. Publishing goes through the wall (seam 3) and needs a named human.
-   No SDK call an agent can make opens it.
+1. **The whole chrome is UI SDK elements, through BarkUI.** Every control is one of BarkUI's parts: `ui-button`,
+   `ui-menu`, `ui-select`, `ui-segmented-control`, `ui-tabs`, `ui-dialog`, `ui-toolbar`, `ui-switch`, `ui-slider` and
+   the rest. Each is imported from `@barkpark/barkui` only, never from UI SDK directly (`no-ui-sdk`) and never
+   rebuilt by hand.
+2. **Their names, states and roles are the contract.** An agent reads and drives the chrome by:
+   - the element's stable `ui-*` name and UI SDK's `data-slot` part names;
+   - the state attributes UI SDK sets: `data-disabled`, `data-pending`, `data-checked`, `data-selected`,
+     `data-open`, `data-pressed`, `data-highlighted`, `data-invalid`, `data-orientation`;
+   - the real accessible role and accessible name each element exposes.
+   With these, an agent can find, operate and check every control by name and state, with no screenshots and no
+   guessing. It operates a control with real input (pointer or keys, the same events a person makes), never by
+   calling into the element.
+3. **Tests and the judge use the same handle.** Journeys, the judge and any agent address chrome as role plus `ui-*`
+   name plus state. None of them depends on a CSS class, a DOM path or a pixel position. A change to the look can
+   never break a journey, and a journey that passes is a journey an agent can run.
+4. **A check holds it.** `chrome-elements` fails when interactive markup in `src/` is anything but a BarkUI `ui-*`
+   element with an accessible name:
+   - a bare `<div onclick>`, or an element given `role="button"`;
+   - a native `<button>`, `<input>`, `<select>` or `<textarea>` in chrome markup;
+   - a `ui-*` control with no `aria-label`, no `aria-labelledby` and no text.
+   Its plant has each of these. The judge checks the rendered page the same way in M1, reading the accessibility
+   tree rather than the source.
+5. **Content edits are the smaller half.** The page's content is a Barkpark document of type `page`, edited on
+   `drafts.<id>` through Barkpark's own SDK and CLI (`@barkpark/core` `applyDocOp`, `bp doc op`), fenced on `_rev`.
+   This is the same library Barkdown's agents use, and there is no agent API of our own. One agent edit is one
+   attributed step, with Barkdown's revision-checked Undo (its D28): the Undo is refused when a person has edited
+   since, and offered as a restore instead. Agents never publish.
 
-Held by: the M1 done-when below, as an end-to-end test on a real Barkpark. Also a check (M1) that this repository
-defines no agent-facing route, MCP tool or element method.
+Held by: `chrome-elements` (every CI run) and the M1 done-when below.
 
-**M1 done-when (added for this seam):** an agent edits the hero heading of Barkpark's home page through
-`@barkpark/core` (`applyDocOp` on `drafts.page-home`). The open canvas shows the edit as exactly one undoable step
-labelled with the agent. Cmd+Z returns the hero to its before state. After a person types in the hero, the agent
-step's Undo is refused and offered as a restore instead.
+**M1 done-when (added for this seam):** an agent, given only the open canvas and this contract (no screenshot),
+does four things:
+1. finds the frame switch by role and `ui-segmented-control` name, and turns it to `compact`, confirming
+   `data-checked` on that option;
+2. finds the Publish request `ui-button` and reads its `data-disabled` while the proof is not clean;
+3. edits the hero heading through `@barkpark/core`, and the canvas shows the edit as exactly one undoable step;
+4. checks, through the same handles, that Cmd+Z returned the hero.
 
 ## Open items
 
