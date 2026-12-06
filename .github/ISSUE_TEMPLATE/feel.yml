@@ -1,0 +1,21 @@
+name: Something feels off
+description: A drag, a key, an undo or a layout that feels wrong. A good feel report can become a law.
+body:
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did
+    validations:
+      required: true
+  - type: textarea
+    id: felt
+    attributes:
+      label: What felt wrong
+      description: Where your hand or eye expected something else. A screen recording helps most.
+    validations:
+      required: true
+  - type: textarea
+    id: compare
+    attributes:
+      label: Where it feels right
+      description: An editor that gets this right, if you know one, so it can be measured.

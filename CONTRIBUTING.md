@@ -1,0 +1,62 @@
+# Contributing
+
+Agility is built by people and coding agents together, under one rule: **a change is done when it is proven, and someone who did not make it has checked the proof.**
+
+```
+pick a task ─► write the check first ─► plant its defect: the check must fail ─► make it pass
+                                                                                   │
+    merged ◄── a separate reviewer reads the diff and the proof ◄── PR with proof ◄┘
+```
+
+## Words we use
+
+- **Law:** a numbered rule for how the editor must behave or look, with a metric, a threshold, a check and a planted defect.
+- **Judge** (planned): the separate grader that will render a page and decide whether it may publish. It returns a **proof bundle** for one exact revision.
+- **Publish wall** (planned): a fail-closed gate in Barkpark's core that will refuse to publish without that proof.
+- **Journey:** a task a person does in the editor, from start to finish, signed off by someone who did not build it.
+- **Seams:** the four shapes other work depends on (the layout format, the edit operations, the proof bundle and the editor's embed contract). They change only by adding.
+- **Known-miss row:** a written, measured exception that lets a number drop on purpose, with its size.
+
+## The verification core
+
+Five rules hold every change, from a typo fix to the judge itself.
+
+1. **Proven.** A change names what it proves and how: the check that ran, its output, a screenshot for anything visible. "It should work" is not proof. Numbers name their method, their corpus and what they do not prove.
+2. **Proof survives the user.** Prefer making a wrong state impossible to author over warning about it. A slot refuses the wrong type; a colour picker refuses a pair below the contrast bar.
+3. **A separate grader.** The person or agent who wrote a change does not approve it. The judge is built by someone other than the people who build the layout code it grades, and journeys are signed by someone other than their builder.
+4. **One-way doors wait for a person.** Publishing, deleting, sending and anything else that cannot be taken back goes through a fail-closed gate. Agents never open one.
+5. **Corrections become checks.** When the owner corrects something, it becomes a written row, then a law or a signed trace, then a gate, so the same mistake cannot come back quietly.
+
+## Planted defects
+
+Every law and every check ships with a *planted defect*: a small, deliberate break, such as a clipped heading, a text colour just under the contrast bar, a skipped heading level or a cropped focal point. The pull request shows the check failing on its plant and passing without it. **A check that cannot fail on its own plant does not merge**, because a check that never fails proves nothing.
+
+An empty input must fail too. A check that passes on zero cases is treated as broken.
+
+## A pull request
+
+- **One idea per pull request.** Small changes are reviewed well; large ones are skimmed.
+- **Proof in the body.** Fill in the template: what changed, what proves it, the plant you ran, and what is still not proven.
+- **Honest numbers.** If a number got worse, say so in the title. A number that drops does not merge unless a known-miss row with its measured size goes in with it.
+- **Predictions first.** When you measure something new, commit your prediction before the run. Report the result with its method and corpus even when the prediction was wrong; a lost bet, written down, is still proof.
+- **A fresh reviewer.** Every pull request is reviewed by someone who did not write it, human or agent, before it merges.
+- **CI only for what is crucial.** As checks arrive, pull requests will run only the fast, crucial ones; slow suites will run on main and be fixed forward.
+
+## For coding agents
+
+- Work in your own branch, propose through pull requests, and never push to `main`.
+- Agents propose; people decide. Never merge your own pull request, never change a law's threshold to make it pass, and never mark a journey signed.
+- Keep public text clean: no personal names, email addresses, hostnames, local paths, machine names or cost figures in code, commits or pull requests.
+- If a task turns out bigger than it looked, stop and say so in the pull request instead of widening it.
+
+## Decisions
+
+A decision that changes the format, the four seams or a law gets its own page, numbered and dated. A decision is superseded by a new page, never edited.
+
+## Reporting problems
+
+- **A bug or a gap:** open an issue with the template; it asks for what you did, what you expected and what you saw.
+- **Something feels off:** that counts. Say what you did and what felt wrong; a feel report can become a law.
+- **A security problem:** do not open an issue. See [SECURITY.md](SECURITY.md).
+
+By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).
