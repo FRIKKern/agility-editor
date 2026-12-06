@@ -22,7 +22,9 @@ function scalar(raw, n) {
     const inner = v.slice(1, -1).trim();
     return inner ? inner.split(',').map((x) => scalar(x, n)) : [];
   }
-  if (!PLAIN.test(v) || /^[?-] |^[?-]$|: |:$/.test(v)) throw new Error(`line ${n}: unsupported scalar ${JSON.stringify(v.slice(0, 40))}`);
+  if (!PLAIN.test(v) || /^[?-] |^[?-]$|: |:$/.test(v)) {
+    throw new Error(`line ${n}: unsupported scalar ${JSON.stringify(v.slice(0, 40))}`);
+  }
   return v;
 }
 
@@ -54,7 +56,9 @@ export function parse(text) {
     const v = scalar(rest, n);
     i++;
     skip();
-    if (i < lines.length && lines[i].ind > ind) throw new Error(`line ${lines[i].n}: a plain scalar may not continue on the next line`);
+    if (i < lines.length && lines[i].ind > ind) {
+      throw new Error(`line ${lines[i].n}: a plain scalar may not continue on the next line`);
+    }
     return v;
   }
   function map(ind) {

@@ -26,12 +26,16 @@ async function plantRoot(name) {
 
 function contract(check) {
   const bad = [];
-  if (!check || typeof check.run !== 'function' || !check.name) bad.push('not a check: needs a default { name, budgetMs, plantExpect, run }');
+  if (!check || typeof check.run !== 'function' || !check.name) {
+    bad.push('not a check: needs a default { name, budgetMs, plantExpect, run }');
+  }
   else {
     if (!(check.budgetMs > 0)) bad.push('budgetMs is missing');
-    if (!Array.isArray(check.plantExpect) || !check.plantExpect.length || !check.plantExpect.every((r) => r instanceof RegExp))
+    const expect = check.plantExpect;
+    if (!Array.isArray(expect) || !expect.length || !expect.every((r) => r instanceof RegExp))
       bad.push('plantExpect must list the failures its plant is meant to produce (RegExps)');
-    if ('emptyOk' in check && !(typeof check.emptyOk === 'string' && check.emptyOk.length >= 10)) bad.push('emptyOk must be a reason');
+    const reason = typeof check.emptyOk === 'string' && check.emptyOk.length >= 10;
+    if ('emptyOk' in check && !reason) bad.push('emptyOk must be a reason');
   }
   return bad;
 }
@@ -45,7 +49,9 @@ async function runOne(file) {
   if (out.length) return { name: check?.name || file, out, ms: 0, inputs: 0, empty: false };
   const real = await check.run(root);
   out.push(...real.failures);
-  if (!real.inputs && !check.emptyOk) out.push('read nothing: an empty input fails (declare emptyOk with a reason if it is legitimately empty)');
+  if (!real.inputs && !check.emptyOk) {
+    out.push('read nothing: an empty input fails (declare emptyOk with a reason if it is legitimately empty)');
+  }
   const plant = await plantRoot(check.name);
   if (!plant) out.push(`no plant: add scripts/checks/${check.name}/plant/`);
   else {
@@ -68,7 +74,8 @@ async function withTimeout(file) {
   const limit = 3 * (check?.budgetMs > 0 ? check.budgetMs : 10000);
   let timer;
   const stop = new Promise((resolve) => {
-    timer = setTimeout(() => resolve({ name: check?.name || file, out: [`stopped after ${limit} ms (three times its budget)`], ms: limit, inputs: 0, empty: false }), limit);
+    const out = [`stopped after ${limit} ms (three times its budget)`];
+    timer = setTimeout(() => resolve({ name: check?.name || file, out, ms: limit, inputs: 0, empty: false }), limit);
   });
   try { return await Promise.race([runOne(file), stop]); } finally { clearTimeout(timer); }
 }
@@ -81,7 +88,8 @@ if (want.length && picked.length !== want.length) {
   process.exit(1);
 }
 if (!picked.length) { console.error('FAIL no checks found: an empty corpus fails'); process.exit(1); }
-const results = await Promise.all(picked.map((f) => withTimeout(f).catch((e) => ({ name: f, out: [`threw: ${e.message}`], ms: 0, inputs: 0, empty: false }))));
+const threw = (f, e) => ({ name: f, out: [`threw: ${e.message}`], ms: 0, inputs: 0, empty: false });
+const results = await Promise.all(picked.map((f) => withTimeout(f).catch((e) => threw(f, e))));
 let bad = 0;
 for (const r of results) {
   if (r.out.length) { bad++; for (const o of r.out) console.error(`FAIL ${r.name}: ${o}`); }
