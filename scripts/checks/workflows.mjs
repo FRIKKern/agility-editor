@@ -17,7 +17,8 @@ const SAFE_EXPR = /^\s*(inputs|matrix)\.[A-Za-z_][\w-]*\s*$/;
 
 function exprs(text, where, out) {
   for (const m of String(text).matchAll(/\$\{\{([\s\S]*?)\}\}/g))
-    if (!SAFE_EXPR.test(m[1])) out.push(`${where}: the expression \${{${m[1]}}} may reach a script (pass it through env)`);
+    if (SAFE_EXPR.test(m[1])) continue;
+    out.push(`${where}: the expression \${{${m[1]}}} may reach a script (pass it through env)`);
 }
 
 export function lint(text) {
@@ -29,11 +30,16 @@ export function lint(text) {
   if (!on || typeof on !== 'object' || Array.isArray(on)) out.push('`on:` must be a block mapping of triggers');
   else for (const [t, cfg] of Object.entries(on)) {
     if (!TRIGGERS.has(t)) out.push(`trigger ${t} is not allowed`);
-    if (cfg && typeof cfg === 'object' && ('paths' in cfg || 'paths-ignore' in cfg)) out.push(`a paths filter under ${t}`);
+    const filtered = cfg && typeof cfg === 'object' && ('paths' in cfg || 'paths-ignore' in cfg);
+    if (filtered) out.push(`a paths filter under ${t}`);
   }
   const perms = doc.permissions;
   if (!perms || typeof perms !== 'object') out.push('no top-level permissions block');
-  else for (const [k, v] of Object.entries(perms)) if (!['read', 'none'].includes(v)) out.push(`top-level permission ${k}: ${v}`);
+  else {
+    for (const [k, v] of Object.entries(perms)) {
+      if (!['read', 'none'].includes(v)) out.push(`top-level permission ${k}: ${v}`);
+    }
+  }
   const jobs = doc.jobs;
   if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs)) return [...out, 'no jobs mapping'];
   for (const [name, job] of Object.entries(jobs)) {
@@ -45,7 +51,8 @@ export function lint(text) {
       for (const [k, v] of Object.entries(job.with || {})) exprs(v, `job ${name} with.${k}`, out);
       continue;
     }
-    if (!RUNNERS.has(job['runs-on'])) out.push(`job ${name}: runs-on ${JSON.stringify(job['runs-on'])} is not a GitHub-hosted image`);
+    const on = JSON.stringify(job['runs-on']);
+    if (!RUNNERS.has(job['runs-on'])) out.push(`job ${name}: runs-on ${on} is not a GitHub-hosted image`);
     const t = job['timeout-minutes'];
     if (!t) out.push(`job ${name} has no timeout-minutes`);
     else if (!(/^\d+$/.test(t) && +t <= 15) && !/^\$\{\{\s*inputs\.minutes\s*\}\}$/.test(t))
@@ -65,7 +72,8 @@ export default {
   name: 'workflows',
   budgetMs: 2000,
   plantExpect: [/is not a GitHub-hosted image/, /is not pinned by a full commit sha/, /a paths filter/,
-    /may reach a script/, /has no timeout-minutes/, /over the 15-minute cap/, /with\.run: the expression/, /unsupported YAML/, /no top-level permissions block/],
+    /may reach a script/, /has no timeout-minutes/, /over the 15-minute cap/, /with\.run: the expression/,
+    /unsupported YAML/, /no top-level permissions block/],
   run(root) {
     const dir = join(root, '.github/workflows');
     const files = existsSync(dir) ? readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)) : [];

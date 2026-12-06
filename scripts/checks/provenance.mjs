@@ -27,11 +27,16 @@ export default {
       const head = readFileSync(join(root, f), 'utf8').split('\n').slice(0, 5).join('\n');
       const m = head.match(HEADER);
       if (!m) {
-        if (/^\/\/ Ported from/m.test(head)) { inputs++; failures.push(`${f}: a malformed port header (want "// Ported from fluid-editor@<sha> <path>")`); }
+        if (/^\/\/ Ported from/m.test(head)) {
+          inputs++;
+          failures.push(`${f}: a malformed port header (want "// Ported from fluid-editor@<sha> <path>")`);
+        }
         continue;
       }
       inputs++;
-      if (!index.sha?.startsWith(m[1])) failures.push(`${f}: ported from ${m[1]}, but fe/index.json is pinned at ${index.sha}`);
+      if (!index.sha?.startsWith(m[1])) {
+        failures.push(`${f}: ported from ${m[1]}, but fe/index.json is pinned at ${index.sha}`);
+      }
       if (!paths.has(m[2])) failures.push(`${f}: ${m[2]} is not a path in fe/index.json`);
     }
     if (inputs && !CLAUSE.test(notice)) failures.push('NOTICE has no Fluid Editor clause covering ported files');

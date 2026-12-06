@@ -1,0 +1,38 @@
+// The editor's layers import leftwards only:
+//   model <- ops <- history <- geometry <- core <- canvas <- chrome <- element.
+// A file under src/ must sit in one of those folders, and the pure layers (model to core) never touch document,
+// window or navigator. Until src/ has code this check reads nothing, which is allowed.
+import { readFileSync } from 'node:fs';
+import { join, dirname, normalize } from 'node:path';
+import { codeFiles, LAYERS, PURE, layerOf } from '../lib/ratchet.mjs';
+
+const FROM = String.raw`^\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]`;
+const BARE = String.raw`^\s*import\s*['"]([^'"]+)['"]`, DYNAMIC = String.raw`import\(\s*['"]([^'"]+)['"]`;
+const IMPORT = new RegExp(`${FROM}|${BARE}|${DYNAMIC}`, 'gm');
+const DOM = /\b(document|window|navigator)\s*\./;
+
+export default {
+  name: 'layers',
+  budgetMs: 5000,
+  emptyOk: 'src/ holds no code before the first model and geometry ports land',
+  plantExpect: [/imports .* a layer to its right/, /touches document, window or navigator/, /is not in a layer folder/],
+  run(root) {
+    const list = codeFiles(root, ['src']);
+    const failures = [];
+    for (const f of list) {
+      const layer = layerOf(f);
+      if (layer === '?') { failures.push(`${f}: is not in a layer folder (${LAYERS.join(', ')})`); continue; }
+      const text = readFileSync(join(root, f), 'utf8');
+      for (const m of text.matchAll(IMPORT)) {
+        const spec = m[1] || m[2] || m[3];
+        if (!spec.startsWith('.')) continue;
+        const target = layerOf(normalize(join(dirname(f), spec)));
+        if (target && target !== '?' && LAYERS.indexOf(target) > LAYERS.indexOf(layer))
+          failures.push(`${f}: imports ${spec}, a layer to its right (${layer} -> ${target})`);
+      }
+      if (PURE.has(layer) && DOM.test(text.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')))
+        failures.push(`${f}: touches document, window or navigator in the pure layer ${layer}`);
+    }
+    return { inputs: list.length, failures };
+  },
+};
