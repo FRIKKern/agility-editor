@@ -38,6 +38,8 @@ export default {
         if (typeof v !== 'string' || !re.test(v)) failures.push(`${k}: not an id or path: ${v}`);
       }
     }
+    const ids = (index.items ?? []).map((it) => it.id);
+    for (const id of new Set(ids.filter((x, k) => ids.indexOf(x) !== k))) failures.push(`item ${id} is listed twice`);
     for (const it of index.items ?? []) {
       const ik = Object.keys(it).sort();
       if (!same(ik, ITEM)) failures.push(`item ${it.id} has keys ${ik.join(', ')}; want ${ITEM.join(', ')}`);
