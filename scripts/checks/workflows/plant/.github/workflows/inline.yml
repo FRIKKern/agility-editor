@@ -1,7 +1,2 @@
 name: inline
 'on': { workflow_run: { workflows: [x] } }
-jobs:
-    deep:
-        runs-on: ubuntu-24.04
-        steps:
-            - run: echo hi

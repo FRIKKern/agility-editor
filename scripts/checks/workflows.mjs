@@ -1,59 +1,68 @@
-// CI stays safe and complete. Only one YAML style is accepted, so a regex can read it without a parser: block style,
-// `on:` as a bare key, jobs indented exactly 2 spaces. Rules: GitHub-hosted runners only (no "self-hosted" anywhere),
-// never pull_request_target or workflow_run, every outside action pinned by a full commit sha, no paths filter
-// anywhere, no ${{ github.* }} expression in a run: line or block script (pass it through env), and every job
-// that runs on a runner has its own timeout-minutes.
+// CI stays safe and complete. Each workflow is parsed with scripts/lib/yaml-subset.mjs, which accepts one plain YAML
+// style and refuses everything else (flow mappings, escapes, quoted keys, anchors, folded scalars), so no spelling
+// can hide a key. Then, on the parsed tree:
+//   triggers only pull_request, push, workflow_call or workflow_dispatch, with no paths filter;
+//   a top-level permissions block with read or none only (a job may add only the reads and writes allowed below);
+//   every job runs on ubuntu-24.04 (a GitHub-hosted image) with its own timeout-minutes, or calls a local workflow;
+//   every outside action is pinned by a full commit sha;
+//   a ${{ }} expression in a run script or a `with:` value may only read inputs.<name> or matrix.<name>.
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from '../lib/yaml-subset.mjs';
 
-const j = (...p) => p.join('');
-/** @type {[RegExp, string][]} */
-const BANNED = [[new RegExp(j('pull_request', '_target')), 'pull_request_target'], [/\bworkflow_run\b/, 'a workflow_run trigger'],
-  [/self-hosted/, 'a self-hosted runner'], [/^\s+paths(-ignore)?\s*:/m, 'a paths filter']];
+const TRIGGERS = new Set(['pull_request', 'push', 'workflow_call', 'workflow_dispatch']);
+const RUNNERS = new Set(['ubuntu-24.04']);
+const JOB_PERMS = { contents: ['read'], actions: ['read'], pages: ['write'], 'id-token': ['write'] };
+const SAFE_EXPR = /^\s*(inputs|matrix)\.[A-Za-z_][\w-]*\s*$/;
+
+function exprs(text, where, out) {
+  for (const m of String(text).matchAll(/\$\{\{([\s\S]*?)\}\}/g))
+    if (!SAFE_EXPR.test(m[1])) out.push(`${where}: the expression \${{${m[1]}}} may reach a script (pass it through env)`);
+}
 
 export function lint(text) {
   const out = [];
-  const lines = text.split('\n');
-  for (const [re, what] of BANNED) if (re.test(text)) out.push(what);
-  if (!/^on:\s*$/m.test(text)) out.push('`on:` must be a bare block key (no inline or quoted form)');
-  for (const m of text.matchAll(/uses:\s*['"]?([^\s#'"]+)/g)) {
-    if (m[1].startsWith('./')) continue;
-    if (!/@[0-9a-f]{40}$/.test(m[1])) out.push(`${m[1]} is not pinned by a full commit sha`);
+  let doc;
+  try { doc = parse(text); } catch (e) { return [`unsupported YAML: ${e.message}`]; }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return ['not a workflow mapping'];
+  const on = doc.on;
+  if (!on || typeof on !== 'object' || Array.isArray(on)) out.push('`on:` must be a block mapping of triggers');
+  else for (const [t, cfg] of Object.entries(on)) {
+    if (!TRIGGERS.has(t)) out.push(`trigger ${t} is not allowed`);
+    if (cfg && typeof cfg === 'object' && ('paths' in cfg || 'paths-ignore' in cfg)) out.push(`a paths filter under ${t}`);
   }
-  let script = -1; // indentation of the run: key whose block script we are inside, or -1
-  lines.forEach((l, i) => {
-    const indent = l.match(/^ */)[0].length;
-    if (script >= 0 && l.trim() && indent <= script) script = -1;
-    const run = l.match(/^( *)(- )?run:\s*(.*)$/);
-    const inScript = script >= 0 || Boolean(run);
-    if (run && /^[|>]/.test(run[3])) script = run[1].length + (run[2] ? 2 : 0);
-    if (inScript && /\$\{\{\s*github\./.test(l)) out.push(`line ${i + 1}: a github expression in a run script (pass it through env)`);
-  });
-  const start = lines.findIndex((l) => /^jobs:\s*$/.test(l));
-  if (start < 0) { out.push('no jobs: block'); return out; }
-  const body = lines.slice(start + 1);
-  const firstKey = body.find((l) => l.trim() && !l.trim().startsWith('#'));
-  if (!firstKey || !/^ {2}[\w-]+:\s*$/.test(firstKey)) out.push('jobs must be indented exactly 2 spaces, block style');
-  let job = null, jobLines = [];
-  const close = () => {
-    if (!job) return;
-    const b = jobLines.join('\n');
-    if (/^ {4}runs-on:/m.test(b) && !/^ {4}timeout-minutes:/m.test(b)) out.push(`job ${job} has no timeout-minutes`);
-  };
-  for (const l of body) {
-    if (/^\S/.test(l)) break;
-    const m = l.match(/^ {2}([\w-]+):\s*$/);
-    if (m) { close(); job = m[1]; jobLines = []; } else jobLines.push(l);
+  const perms = doc.permissions;
+  if (!perms || typeof perms !== 'object') out.push('no top-level permissions block');
+  else for (const [k, v] of Object.entries(perms)) if (!['read', 'none'].includes(v)) out.push(`top-level permission ${k}: ${v}`);
+  const jobs = doc.jobs;
+  if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs)) return [...out, 'no jobs mapping'];
+  for (const [name, job] of Object.entries(jobs)) {
+    if (!job || typeof job !== 'object') { out.push(`job ${name} is not a mapping`); continue; }
+    for (const [k, v] of Object.entries(job.permissions || {}))
+      if (!(JOB_PERMS[k] || []).includes(v)) out.push(`job ${name}: permission ${k}: ${v} is not allowed`);
+    if (job.uses) {
+      if (!String(job.uses).startsWith('./.github/workflows/')) out.push(`job ${name}: only local reusable workflows`);
+      for (const [k, v] of Object.entries(job.with || {})) exprs(v, `job ${name} with.${k}`, []);
+      continue;
+    }
+    if (!RUNNERS.has(job['runs-on'])) out.push(`job ${name}: runs-on ${JSON.stringify(job['runs-on'])} is not a GitHub-hosted image`);
+    if (!job['timeout-minutes']) out.push(`job ${name} has no timeout-minutes`);
+    for (const [si, step] of (Array.isArray(job.steps) ? job.steps : []).entries()) {
+      if (!step || typeof step !== 'object') { out.push(`job ${name} step ${si + 1} is not a mapping`); continue; }
+      if (step.uses && !String(step.uses).startsWith('./') && !/@[0-9a-f]{40}$/.test(step.uses))
+        out.push(`${step.uses} is not pinned by a full commit sha`);
+      if (step.run !== undefined) exprs(step.run, `job ${name} step ${si + 1} run`, out);
+      for (const [k, v] of Object.entries(step.with || {})) exprs(v, `job ${name} step ${si + 1} with.${k}`, out);
+    }
   }
-  close();
   return out;
 }
 
 export default {
   name: 'workflows',
   budgetMs: 2000,
-  plantExpect: [/a self-hosted runner/, /is not pinned by a full commit sha/, /a paths filter/, /a github expression in a run script/,
-    /has no timeout-minutes/, /`on:` must be a bare block key/, /a workflow_run trigger/, /indented exactly 2 spaces/],
+  plantExpect: [/is not a GitHub-hosted image/, /is not pinned by a full commit sha/, /a paths filter/,
+    /may reach a script/, /has no timeout-minutes/, /unsupported YAML/, /no top-level permissions block/],
   run(root) {
     const dir = join(root, '.github/workflows');
     const files = existsSync(dir) ? readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)) : [];

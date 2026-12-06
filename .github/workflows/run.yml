@@ -3,9 +3,15 @@ name: run
 on:
   workflow_call:
     inputs:
-      name: { type: string, required: true }
-      run: { type: string, required: true }
-      minutes: { type: number, required: true }
+      name:
+        type: string
+        required: true
+      run:
+        type: string
+        required: true
+      minutes:
+        type: number
+        required: true
 permissions:
   contents: read
 jobs:
