@@ -186,10 +186,11 @@ SDK's own names are the contract") and 0005 ("UI SDK sits behind a seam, at a pi
    Barkdown does not: the refused step may be offered as a restore of the revision before it. That restore is
    fenced on the current revision and shows first what the person's later edit would lose.
    Dependencies this rests on, not yet provided by the SDK:
-   - (a) A token scope that cannot publish, or the seam 3 wall enforced on the server. Today a write token can
-     publish, so "agents never publish" needs one of the two before M1.
-   - (b) One named token per agent, because the actor label is the token's name. `listen` frames carry no actor,
-     so the canvas reads the label from `doc history` until `listen` gains one.
+   - (a) A separate publish scope, enforced on every publish path, with no publish by default for write tokens
+     (a Barkpark security task the lead is filing). Today a write token can publish, so "agents never publish"
+     depends on it.
+   - (b) One named token per agent, because the actor label is the token's name. `listen` frames carry no actor
+     yet (a Barkpark feature task the lead is filing); until then the canvas reads the label from `doc history`.
    - (c) A published `@barkpark/barkui`; until then, the tarball (decision 0002).
 
 Held by: `chrome-elements` (every CI run) and the M1 done-when below.
@@ -202,6 +203,8 @@ does four things:
 3. edits the hero heading through `@barkpark/core`, and the canvas shows the edit as exactly one undoable step,
    labelled with the agent;
 4. checks, through the same handles, that Cmd+Z returned the hero.
+5. tries to publish with its own plain agent token, and is refused (this step lands with dependency (a), the
+   separate publish scope the lead is adding to Barkpark).
 
 ## Open items
 
