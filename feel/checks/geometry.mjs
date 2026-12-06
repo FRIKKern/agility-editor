@@ -13,20 +13,26 @@ const num = (v, what) => {
 
 export const GEOMETRY = {
   // A dragged edge steps to the next grid line only once the pointer has passed the middle of the track it crosses
-  // plus the gap (the outer tracks one pixel narrower), never beyond the bounds lo..hi. Recomputed from the grid.
+  // plus the gap (an outer track's half is its width less the gap plus one pixel, halved), never beyond lo..hi.
+  // Recomputed from the grid.
   "snap-step"(data) {
     return list(data, "grids").flatMap((g, gi) => {
       const cs = list(g, "col_start").map((x) => num(x, `grid ${gi} col_start`));
       const ce = list(g, "col_end").map((x) => num(x, `grid ${gi} col_end`));
       const cg = num(g.gap, `grid ${gi} gap`);
       const n = cs.length;
-      if (ce.length !== n || cg < 0 || cs.some((x, i) => ce[i] <= x || (i && x < ce[i - 1]))) {
+      // tracks ascend and the declared gap is the space between them
+      const bad = (x, i) => ce[i] <= x || (i && Math.abs(x - ce[i - 1] - cg) > 0.5);
+      if (ce.length !== n || cg < 0 || cs.some(bad)) {
         throw new Error(`grid ${gi}: tracks are not ascending, positive and gapped`);
       }
       const at = (l) => (l <= n ? cs[l - 1] : ce[n - 1] + cg);
       const half = (t) => (t === 1 || t === n ? (ce[t - 1] - cs[t - 1] - cg + 1) / 2 : (ce[t - 1] - cs[t - 1]) / 2);
       return list(g, "cases").flatMap((c, i) => {
         const [line, d, lo, hi] = [c.line, c.d, c.lo, c.hi].map((v) => num(v, `grid ${gi} case ${i}`));
+        if (![line, lo, hi, c.landed].every(Number.isInteger)) {
+          throw new Error(`grid ${gi} case ${i}: a line is not whole`);
+        }
         if (!(lo >= 1 && hi <= n + 1 && lo <= line && line <= hi)) {
           throw new Error(`grid ${gi} case ${i}: line outside lo..hi`);
         }
@@ -66,6 +72,11 @@ export const GEOMETRY = {
       const samples = list(d, "samples");
       if (!samples.every((s) => ["pointer_x", "pointer_y", "block_x", "block_y"].every((k) => Number.isFinite(s[k])))) {
         throw new Error(`drag ${d.name ?? i}: a sample without pointer and block positions`);
+      }
+      if (samples.length < 2) throw new Error(`drag ${d.name ?? i}: fewer than two samples`);
+      const last = samples[samples.length - 1];
+      if (last.pointer_x === samples[0].pointer_x && last.pointer_y === samples[0].pointer_y) {
+        throw new Error(`drag ${d.name ?? i}: the pointer never moved`);
       }
       const [s0] = samples, dx = s0.block_x - s0.pointer_x, dy = s0.block_y - s0.pointer_y;
       const moved = (s) => Math.abs(s.block_x - s.pointer_x - dx) > 1 || Math.abs(s.block_y - s.pointer_y - dy) > 1;

@@ -51,6 +51,8 @@ export function readCoverage(root) {
     if (r.state === 'covered') {
       if (!Array.isArray(r.by) || !r.by.length) problems.push(`${r.id}: covered by nothing`);
       for (const id of r.by ?? []) {
+        const self = ['coverage', 'docs-gen'].includes(id);
+        if (self) problems.push(`${r.id}: covered by ${id}, which only checks this map`);
         if (!laws.has(id)) problems.push(`${r.id}: covered by ${id}, which is not a law or check here`);
       }
     }

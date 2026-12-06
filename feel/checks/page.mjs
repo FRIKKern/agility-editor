@@ -41,6 +41,7 @@ export const PAGE = {
     return list(data, "transitions").flatMap((t, i) => {
       if (t.reduced_motion !== true) throw new Error(`transition ${t.name ?? i}: not recorded under reduced motion`);
       const frames = list(t, "frames");
+      if (frames.length < 2) throw new Error(`transition ${t.name ?? i}: fewer than two frames sampled`);
       if (!frames.every((f) => Number.isFinite(f.progress))) {
         throw new Error(`transition ${t.name ?? i}: a frame without progress`);
       }
