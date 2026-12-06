@@ -1,0 +1,121 @@
+// A section's `place` layout, validated as docs/SEAMS.md seam 1 (v1, signed) states it. Pure: findings, never throws.
+// Areas are [rowStart, colStart, rowEnd, colEnd] on grid lines, 1-based, ends exclusive; cols + 1 is the last line.
+
+/** @typedef {import('./types.js').Finding} Finding */
+
+const FRAMES = new Set(['wide', 'compact']);
+const RESERVED = new Set(['page', 'mail', 'cell']);
+const EDGES = new Set(['top', 'bottom', 'left', 'right']);
+const TOKEN = /^token:[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/;
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isWhole = (v) => Number.isInteger(v) && v >= 1;
+
+/**
+ * A frame with `places` is pinned and always wins; one without is derived (seam 1 rule 3).
+ * @param {{ places?: unknown }} frame
+ */
+export function isPinned(frame) {
+  return isObject(frame?.places);
+}
+
+/**
+ * The reading order: block order, on every surface (seam 1 rule 8).
+ * @param {{ blocks?: { id: string }[] }} section
+ * @returns {string[]}
+ */
+export function readingOrder(section) {
+  return (section?.blocks ?? []).map((b) => b.id);
+}
+
+/**
+ * Every way the section's place layout breaks seam 1, in a stable order. An empty list means it holds. It takes any
+ * value, since it is what tells a stored section from a `Section`.
+ * @param {any} section
+ * @returns {Finding[]}
+ */
+export function validateSection(section) {
+  /** @type {Finding[]} */
+  const out = [];
+  const add = (code, path, message) => out.push({ code, path, message });
+  if (!isObject(section)) return add('section', '', 'a section is an object'), out;
+  if (section.type !== 'section') add('section-type', 'type', 'type is "section"');
+  if (!Array.isArray(section.blocks)) add('blocks', 'blocks', 'blocks is a list');
+  const ids = new Set(readingOrder(section));
+  const layout = section.layout;
+  if (!isObject(layout)) return add('layout', 'layout', 'layout is an object'), out;
+  if (layout.mode !== 'place') add('mode', 'layout.mode', 'mode is "place"');
+  grid(layout.grid, add);
+  frames(layout.frames, ids, add);
+  relations(layout.relations, ids, add);
+  return out;
+}
+
+function grid(g, add) {
+  if (!isObject(g)) return add('grid', 'layout.grid', 'grid has row and gap');
+  for (const key of ['row', 'gap'])
+    if (typeof g[key] !== 'string' || !TOKEN.test(g[key]))
+      add('grid-token', `layout.grid.${key}`, `${key} is a token name such as "token:${key}.m", never a value`);
+}
+
+function frames(all, ids, add) {
+  if (!isObject(all)) return add('frames', 'layout.frames', 'frames is an object keyed by frame name');
+  const names = Object.keys(all);
+  const refs = names.filter((n) => all[n]?.ref === true);
+  if (refs.length !== 1) add('ref', 'layout.frames', `exactly one frame has ref: true, found ${refs.length}`);
+  for (const name of names) {
+    const at = `layout.frames.${name}`, f = all[name];
+    if (RESERVED.has(name)) add('frame-reserved', at, `${name} is a reserved frame name, not in use in v1`);
+    else if (!FRAMES.has(name)) add('frame-name', at, `${name} is not a frame name (wide, compact)`);
+    if (!isObject(f)) { add('frame', at, 'a frame is an object'); continue; }
+    if (!isWhole(f.cols)) add('cols', `${at}.cols`, 'cols is an integer >= 1');
+    if ('ref' in f && typeof f.ref !== 'boolean') add('ref', `${at}.ref`, 'ref is true or false');
+    if ('pin' in f && !(isObject(f.pin) && typeof f.pin.by === 'string' && typeof f.pin.reason === 'string'))
+      add('pin', `${at}.pin`, 'pin is { by, reason }');
+    if ('places' in f && !isObject(f.places)) {
+      add('places', `${at}.places`, 'places is keyed by block id');
+      continue;
+    }
+    for (const [id, p] of Object.entries(f.places ?? {})) place(p, id, f.cols, ids, `${at}.places.${id}`, add);
+  }
+}
+
+function place(p, id, cols, ids, at, add) {
+  if (!ids.has(id)) add('place-orphan', at, `${id} is not a child of this section`);
+  if (!isObject(p)) return add('place', at, 'a place is { area, z?, focal? }');
+  const a = p.area;
+  if (!Array.isArray(a) || a.length !== 4 || !a.every(isWhole))
+    add('area', `${at}.area`, 'area is 4 integers >= 1: [rowStart, colStart, rowEnd, colEnd]');
+  else {
+    const [r0, c0, r1, c1] = a;
+    if (r0 >= r1) add('area-rows', `${at}.area`, `rowStart ${r0} is not before rowEnd ${r1}`);
+    if (c0 >= c1) add('area-cols', `${at}.area`, `colStart ${c0} is not before colEnd ${c1}`);
+    if (isWhole(cols) && c1 > cols + 1)
+      add('area-width', `${at}.area`, `colEnd ${c1} is past the last line ${cols + 1}`);
+  }
+  if ('z' in p && !Number.isInteger(p.z)) add('z', `${at}.z`, 'z is an integer');
+  if ('focal' in p) {
+    const f = p.focal;
+    if (!Array.isArray(f) || f.length !== 2 || !f.every((v) => typeof v === 'number' && v >= 0 && v <= 1))
+      add('focal', `${at}.focal`, 'focal is [x, y], each in 0..1');
+  }
+}
+
+function relations(list, ids, add) {
+  if (!Array.isArray(list)) return add('relations', 'layout.relations', 'relations is a list');
+  list.forEach((r, k) => {
+    const at = `layout.relations.${k}`;
+    if (!isObject(r)) return add('relation', at, 'a relation is an object');
+    const child = (id, path) => {
+      if (typeof id !== 'string' || !ids.has(id)) add('relation-block', path, `${id} is not a child of this section`);
+    };
+    if (r.rel === 'lead') {
+      if (typeof r.block !== 'string') add('lead', at, 'lead names one block');
+      else child(r.block, `${at}.block`);
+    } else if (r.rel === 'align') {
+      if (!Array.isArray(r.blocks) || r.blocks.length < 2) add('align-blocks', `${at}.blocks`, 'align names 2+ blocks');
+      else r.blocks.forEach((id, j) => child(id, `${at}.blocks.${j}`));
+      if (!EDGES.has(r.edge)) add('align-edge', `${at}.edge`, 'align has an edge: top, bottom, left or right');
+    } else add('rel', `${at}.rel`, `${r.rel} is not in the v1 vocabulary (lead, align)`);
+  });
+}
