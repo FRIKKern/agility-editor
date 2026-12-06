@@ -109,7 +109,7 @@ function card(m, i) {
   if (rings) out.push(`<path class="f" fill-rule="evenodd" d="${rings}"/>`);
   out.push(`<text x="${x0 + 12}" y="${y0 + 122}" font-size="13" class="s">${m.met} of ${m.total} met</text>`);
   if (m.waits.length) out.push(`<text x="${x0 + 12}" y="${y0 + 139}" font-size="13" class="s">`
-    + `${m.waits.length} waits: ${esc(m.waits[0].waits)}</text>`);
+    + `waiting on ${esc([...new Set(m.waits.map((c) => c.waits))].join(', '))}</text>`);
   return out.join('');
 }
 
@@ -138,7 +138,7 @@ function dog(r) {
   if (r.current < 0) return '';
   const m = r.milestones[r.current], s = 3, w = DOG.stretched[0].length * s, hgt = DOG.stretched.length * s;
   const nose = x(r.current) + 17 + Math.round(((STEP - 34) * m.met) / (m.total || 1));
-  const left = Math.max(8, nose - w), top = TRACK - 6 - hgt;
+  const left = Math.min(W - 8 - w, Math.max(8, nose - w)), top = TRACK - 6 - hgt;
   const frame = (rows, dy, cls) => `<g class="${cls}"><path class="i" d="${stitches(rows, left, top + dy, s)}"/>`
     + `<path class="r" d="${stitches(rows, left, top + dy, s, 'o')}"/></g>`;
   return frame(DOG.stretched, 0, 'fa') + frame(DOG.gathered, -s, 'fb');
