@@ -11,8 +11,9 @@ export function code(text) {
       out += '\n';
     } else if (c === '/' && next === '*') {
       const end = text.indexOf('*/', i + 2);
-      i = end < 0 ? text.length : end + 1;
-      out += ' ';
+      const stop = end < 0 ? text.length : end + 2;
+      out += ' ' + text.slice(i, stop).replace(/[^\n]/g, ''); // keep the comment's line breaks
+      i = stop - 1;
     } else {
       if (c === "'" || c === '"' || c === '`') quote = c;
       out += c;
