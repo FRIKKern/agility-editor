@@ -9,6 +9,8 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
+import { GEOMETRY } from "./checks/geometry.mjs";
+import { PAGE } from "./checks/page.mjs";
 
 const FIELDS = ["id", "source", "statement", "metric", "threshold", "check", "plant", "signer"];
 
@@ -24,6 +26,9 @@ function list(data, key) {
 // Each check returns the defects it found; [] means the data holds the law.
 export const CHECKS = {
   "frames-missed"(data, law) {
+    if (!Number.isInteger(law.cpu_throttle) || law.cpu_throttle < 4) {
+      throw new Error("the law has no cpu_throttle of 4 or more");
+    }
     if (data.cpu_throttle !== law.cpu_throttle) {
       return [`recorded at cpu_throttle ${data.cpu_throttle}, the law needs ${law.cpu_throttle}`];
     }
@@ -58,6 +63,8 @@ export const CHECKS = {
     const gs = list(data, "gestures");
     const bare = gs.filter((g) => g.before === undefined || g.after === undefined);
     if (bare.length) throw new Error(`gesture ${bare[0].name ?? "?"}: no before or after recorded`);
+    const odd = gs.find((g) => g.input !== "keyboard" && g.input !== "pointer");
+    if (odd) throw new Error(`gesture ${odd.name ?? "?"}: input ${odd.input} is neither pointer nor keyboard`);
     const keys = gs.filter((g) => g.input === "keyboard");
     const pointers = gs.filter((g) => g.input === "pointer");
     if (pointers.length === 0) throw new Error("no pointer gestures recorded");
@@ -82,6 +89,8 @@ export const CHECKS = {
         if (!list(t, phase).every(box)) {
           throw new Error(`transition ${t.name ?? "?"}: a ${phase} box without id, x, y, w and h`);
         }
+        const ids = list(t, phase).map((b) => b.id);
+        if (new Set(ids).size !== ids.length) throw new Error(`transition ${t.name ?? "?"}: a ${phase} box id repeats`);
       }
     }
     return list(data, "transitions").flatMap((t, i) =>
@@ -96,6 +105,9 @@ export const CHECKS = {
     );
   },
 };
+
+// Laws 7-12: the grid laws restated from Fluid Editor's fitted rules, and Agility's own page laws.
+Object.assign(CHECKS, GEOMETRY, PAGE);
 
 function run(law, file) {
   try {

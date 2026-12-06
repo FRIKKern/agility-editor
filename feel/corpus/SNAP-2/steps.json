@@ -1,0 +1,85 @@
+{
+ "grids": [
+  {
+   "col_start": [
+    100,
+    150,
+    200,
+    250,
+    300,
+    350,
+    400,
+    450
+   ],
+   "col_end": [
+    140,
+    190,
+    240,
+    290,
+    340,
+    390,
+    440,
+    490
+   ],
+   "gap": 10,
+   "cases": [
+    {
+     "name": "inside",
+     "line": 3,
+     "d": 10,
+     "lo": 1,
+     "hi": 9,
+     "landed": 3
+    },
+    {
+     "name": "past-half",
+     "line": 3,
+     "d": 40,
+     "lo": 1,
+     "hi": 9,
+     "landed": 4
+    },
+    {
+     "name": "short-of-next",
+     "line": 3,
+     "d": 60,
+     "lo": 1,
+     "hi": 9,
+     "landed": 4
+    },
+    {
+     "name": "back-one",
+     "line": 3,
+     "d": -35,
+     "lo": 1,
+     "hi": 9,
+     "landed": 2
+    },
+    {
+     "name": "back-two",
+     "line": 5,
+     "d": -80,
+     "lo": 1,
+     "hi": 9,
+     "landed": 3
+    },
+    {
+     "name": "clamped-hi",
+     "line": 2,
+     "d": 200,
+     "lo": 1,
+     "hi": 4,
+     "landed": 4
+    },
+    {
+     "name": "past-last",
+     "line": 8,
+     "d": 500,
+     "lo": 1,
+     "hi": 9,
+     "landed": 9
+    }
+   ]
+  }
+ ]
+}

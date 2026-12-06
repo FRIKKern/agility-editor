@@ -1,0 +1,21 @@
+{
+ "drags": [
+  {
+   "name": "hero",
+   "rows_after_normalize": [
+    32,
+    32,
+    32,
+    32.4
+   ]
+  },
+  {
+   "name": "cards",
+   "rows_after_normalize": [
+    24,
+    24,
+    24
+   ]
+  }
+ ]
+}

@@ -19,6 +19,8 @@ export default {
     const lines = readFileSync(file, 'utf8').split('\n');
     const head = lines.findIndex((l) => /^\|?\s*Date\s*\|/.test(l));
     if (head < 0) return { inputs: 0, failures: ['feel/CORRECTIONS.md has no | Date | Correction | Check | table'] };
+    const early = lines.slice(0, head).filter((l) => l.includes('|'));
+    if (early.length) return { inputs: 0, failures: ['feel/CORRECTIONS.md has table rows above its header'] };
     const rows = lines.slice(head + 1)
       .filter((l) => l.includes('|') && !/^\|?\s*Date\s*\|/.test(l) && !/^\|?[\s|:-]+\|?\s*$/.test(l));
     const failures = [];
