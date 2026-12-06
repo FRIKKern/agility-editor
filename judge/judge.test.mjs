@@ -94,8 +94,7 @@ test('a fault in a slightly different form still fails', async () => {
   const justUnder = base(); justUnder.colors[0] = { fg: '#5a5a5a', bg: '#ffffff', where: 'intro' }; // 6.9:1
   assert.deepEqual(failed(justUnder), ['contrast']);
   const wide = base();
-  const [frame] = Object.keys(wide.frames); const [width] = Object.keys(wide.frames[frame]).filter((w) => w !== '320');
-  wide.frames[frame][width].scroll_w = Number(width) + 1;
+  wide.frames.desktop['1280'].scroll_w = 1281; // sideways scroll at a wide width, not only at 320
   assert.deepEqual(failed(wide), ['horizontal-scroll']);
 });
 
