@@ -8,13 +8,16 @@ import { srcEmpty } from '../lib/ratchet.mjs';
 const WRITES = new RegExp([
   String.raw`\.(?:inner|outer)HTML\s*\+?=(?!=)`, String.raw`\??\.insertAdjacentHTML\s*\(`,
   String.raw`\b(?:setHTMLUnsafe|parseHTMLUnsafe|createContextualFragment)\s*\(`, String.raw`\.write(?:ln)?\s*\(`,
+  // the names themselves, so computed access (el['innerHTML']) and Reflect.set(el, 'outerHTML', ...) are caught too
+  String.raw`\b(?:inner|outer)HTML\b`, String.raw`\binsertAdjacentHTML\b`,
 ].join('|'));
 
 export default {
   name: 'no-innerhtml',
   budgetMs: 5000,
   emptyOk: 'src/ does not exist before the first model and geometry ports land',
-  plantExpect: [/writes an HTML string/],
+  plantExpect: [/paint\.mjs:1: writes an HTML string/, /computed\.mjs:1: writes an HTML string/,
+    /computed\.mjs:2: writes an HTML string/],
   run(root) {
     const list = files(root).filter((p) => p.startsWith('src/') && /\.m?js$/.test(p));
     const failures = [];
