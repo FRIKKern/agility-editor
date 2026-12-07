@@ -1,5 +1,4 @@
-// Pure state controller for <bp-agility>: manages section, effective frame, selection, keyboard lift,
-// history (src/history), arrangement ops (src/ops), and seam 4 acceptance/revision tracking.
+// Pure state controller for <bp-agility>: section, frame, selection, keyboard lift, history, ops, and seam 4 rev.
 
 import { validateSection } from '../model/place.js';
 import { applyOp } from '../ops/place.js';
@@ -17,8 +16,8 @@ const MODS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
 /**
  * Creates the editor state controller.
  * @param {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
- *   onRender: () => void, onSyncChrome: () => void, onSyncSelection: () => void,
- *   onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host
+ *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
+ *   onSyncSelection: () => void, onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host
  */
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
@@ -28,7 +27,6 @@ export function createController(host) {
   /** @type {any[] | null} */ let capture = null;
   /** @type {((ops: any[], ifRev: string) => any) | null} */ let accept = null;
   let rev = DEFAULT_REV;
-  // One in-flight acceptance request by identity: only its owner may clear it.
   /** @type {object | null} */ let pendingReq = null;
   /** @type {(() => void) | null} */ let onAbortPending = null;
   let epoch = 0, selGen = 0, lastEmittedSel = '';
@@ -60,12 +58,12 @@ export function createController(host) {
   const selObj = () => (section && selected.length ? { section: section.id, ids: [...selected] } : null);
   const needsAccept = () => Boolean(host.requiresAccept?.());
 
-  /** Renders and optionally focuses the selected block; returns false if a host listener changed section. */
   function syncView(/** @type {number} */ reqEpoch, /** @type {boolean} */ refocus) {
     const startSelGen = selGen;
+    const wantFocus = refocus && (!host.hasFocus || host.hasFocus());
     host.onRender();
     if (reqEpoch !== epoch) return false;
-    if (refocus && selGen === startSelGen) {
+    if (wantFocus && selGen === startSelGen && (!host.canFocus || host.canFocus())) {
       host.onFocusSelected();
       if (reqEpoch !== epoch) return false;
     }
@@ -99,7 +97,9 @@ export function createController(host) {
     selected = [...ids];
     history.select(selObj());
     host.onSyncSelection();
-    if (changed && reqEpoch === epoch) emitHost('select', { ids: [...selected] });
+    if (!changed || reqEpoch !== epoch) return;
+    const nextSel = [...selected], mySelGen = selGen;
+    settle(reqEpoch, (post) => { post('select', { ids: nextSel }, () => selGen === mySelGen); });
   }
 
   function cancelLift() {
@@ -238,7 +238,7 @@ export function createController(host) {
       if (!section || !section.blocks.some((b) => b.id === id)) return false;
       const startEpoch = epoch;
       setSelection([id]);
-      if (epoch === startEpoch) host.onFocusSelected();
+      if (epoch === startEpoch && selected[0] === id) host.onFocusSelected();
       return true;
     },
     handleKey(

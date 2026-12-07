@@ -1,7 +1,5 @@
-// <bp-agility>: the Agility Editor custom element (seam 4, the single renderer allowed by ratchet.json).
-// Draws a section's blocks positioned by the effective frame's places, selects on pointer press or Tab focus with
-// BarkUI's knit outline, moves via src/core/keys, src/ops and src/history, emits bp-agility:ops { ops, rev } after
-// acceptance, and renders chrome solely with BarkUI parts (ui-segmented-control frame switch, ui-button Undo).
+// <bp-agility>: Agility Editor custom element (seam 4, single renderer). Renders blocks by frame places, selects on
+// pointer/Tab with BarkUI knit outline, moves via keys/ops/history, emits bp-agility:ops, and uses BarkUI chrome.
 
 import { deepActiveElement, renderCanvas, syncSelection } from '../canvas/grid.js';
 import { createChromeBar } from '../chrome/bar.js';
@@ -17,13 +15,9 @@ export class BpAgility extends HTMLElement {
 
   #mounted = false;
   #readySent = false;
-  /** Nesting depth of #render(): a nested render must not end the outer render's focus guard. */
   #renderDepth = 0;
-  /** Monotonic render generation: an outer render skips post-render work once a nested render superseded it. */
   #renderGen = 0;
-  /** Preserves focus-restoration intent across nested synchronous repaints started from blur listeners. */
   #restoreFocus = false;
-  /** Bumped on external focusBlock() calls so post-dropLift handlers do not clobber listener-directed focus. */
   #focusGen = 0;
   /** @type {ReturnType<typeof createChromeBar> | null} */ #chrome = null;
   /** @type {HTMLElement | null} */ #canvas = null;
@@ -35,6 +29,8 @@ export class BpAgility extends HTMLElement {
       getFrame: () => this.frame,
       isReadOnly: () => this.readOnly,
       requiresAccept: () => Boolean(this.getAttribute('doc-id') || this.getAttribute('dataset')),
+      hasFocus: () => this.#hasEditorFocus(),
+      canFocus: () => this.#canFocus(true),
       onRender: () => { if (this.#mounted) this.#render(); },
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
@@ -167,7 +163,7 @@ export class BpAgility extends HTMLElement {
       if (gen !== this.#renderGen) return;
       if (this.#restoreFocus) {
         this.#restoreFocus = false;
-        if (this.#canFocusCanvas()) this.#focusSelected();
+        if (this.#canFocus()) this.#focusSelected();
       }
     } finally {
       this.#renderDepth -= 1;
@@ -175,10 +171,18 @@ export class BpAgility extends HTMLElement {
     }
   }
 
-  #canFocusCanvas() {
-    const cur = deepActiveElement(this.#canvas);
-    return !cur || cur === this.ownerDocument.body
-      || cur === this.ownerDocument.documentElement || Boolean(this.#canvas?.contains(cur));
+  #hasEditorFocus() {
+    if (!this.isConnected) return false;
+    const root = /** @type {any} */ (this.getRootNode?.() ?? this.ownerDocument);
+    const active = root?.activeElement ?? null;
+    return Boolean(active instanceof Node && this.contains(active));
+  }
+
+  #canFocus(editor = false) {
+    if (!this.isConnected) return false;
+    const cur = deepActiveElement(this.#canvas ?? this);
+    if (!cur || cur === this.ownerDocument.body || cur === this.ownerDocument.documentElement) return true;
+    return editor ? this.#hasEditorFocus() : Boolean(this.#canvas?.contains(cur));
   }
 
   #focusSelected() {
@@ -216,10 +220,10 @@ export class BpAgility extends HTMLElement {
       const beforeEpoch = this.#ctrl.epoch, beforeSel = this.#ctrl.selGen, beforeFocus = this.#focusGen;
       this.#ctrl.dropLift(false);
       if (this.#ctrl.epoch !== beforeEpoch || this.#ctrl.selGen !== beforeSel
-        || this.#focusGen !== beforeFocus || !this.#ctrl.hasBlock(id) || !this.#canFocusCanvas()) return;
+        || this.#focusGen !== beforeFocus || !this.#ctrl.hasBlock(id) || !this.#canFocus()) return;
       this.#ctrl.setSelection([id]);
       if (this.#ctrl.epoch === beforeEpoch && this.#ctrl.selected[0] === id
-        && this.#focusGen === beforeFocus && this.#canFocusCanvas()) this.#focusSelected();
+        && this.#focusGen === beforeFocus && this.#canFocus()) this.#focusSelected();
       return;
     }
     this.#ctrl.setSelection([id]);
@@ -245,7 +249,7 @@ export class BpAgility extends HTMLElement {
     if (this.#ctrl.lifted()) {
       this.#ctrl.dropLift(false);
       if (this.#ctrl.epoch !== beforeEpoch || this.#ctrl.selGen !== beforeSel
-        || this.#focusGen !== beforeFocus || !this.#canFocusCanvas()) {
+        || this.#focusGen !== beforeFocus || !this.#canFocus()) {
         ev.preventDefault();
         return;
       }
@@ -253,7 +257,7 @@ export class BpAgility extends HTMLElement {
     if (target && this.#ctrl.hasBlock(target)) {
       this.#ctrl.setSelection([target]);
       const cur = deepActiveElement(this.#canvas);
-      const movedOut = cur !== beforeActive && !this.#canFocusCanvas();
+      const movedOut = cur !== beforeActive && !this.#canFocus();
       if (this.#ctrl.epoch === beforeEpoch && this.#ctrl.selected[0] === target
         && this.#focusGen === beforeFocus && !movedOut) this.#focusSelected();
       else if (this.#ctrl.selected[0] !== target || movedOut) ev.preventDefault();
