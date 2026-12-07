@@ -1,7 +1,7 @@
-// <bp-agility>: Agility Editor custom element (seam 4, single renderer). Renders blocks by frame places, selects on
-// pointer/Tab with BarkUI knit outline, moves via keys/ops/history, emits bp-agility:ops, and uses BarkUI chrome.
-
-import { deepActiveElement, renderCanvas, syncSelection } from '../canvas/grid.js';
+import {
+  canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget, syncSelection,
+} from '../canvas/grid.js';
+import { createPointer } from '../canvas/pointer.js';
 import { createChromeBar } from '../chrome/bar.js';
 import { createController } from './controller.js';
 
@@ -21,10 +21,11 @@ export class BpAgility extends HTMLElement {
   #readySent = false;
   #renderDepth = 0;
   #renderGen = 0;
-  #restoreFocus = false;
+  /** @type {Element | null} */ #restoreFocus = null;
   #focusGen = 0;
   /** @type {ReturnType<typeof createChromeBar> | null} */ #chrome = null;
   /** @type {HTMLElement | null} */ #canvas = null;
+  /** @type {ReturnType<typeof createPointer> | null} */ #pointer = null;
   /** @type {ReturnType<typeof createController>} */ #ctrl;
 
   constructor() {
@@ -33,7 +34,7 @@ export class BpAgility extends HTMLElement {
       getFrame: () => this.frame,
       isReadOnly: () => this.readOnly,
       requiresAccept: () => Boolean(this.getAttribute('doc-id') || this.getAttribute('dataset')),
-      hasFocus: () => this.#hasCanvasFocus(),
+      hasFocus: () => hasCanvasFocus(this.#canvas),
       canFocus: () => this.#canFocus(),
       onRender: () => { if (this.#mounted) this.#render(); },
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
@@ -53,6 +54,10 @@ export class BpAgility extends HTMLElement {
       });
       this.#canvas = doc.createElement('div');
       this.#canvas.dataset.slot = 'agility-canvas';
+      this.#pointer = createPointer(this.#canvas, {
+        context: this.#ctrl.pointerContext,
+        commit: (op, label) => this.#ctrl.apply(op, label),
+      });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
       this.#canvas.addEventListener('focusin', this.#onFocusIn);
       this.#canvas.addEventListener('focusout', this.#onFocusOut);
@@ -65,7 +70,10 @@ export class BpAgility extends HTMLElement {
     if (!this.#readySent) { this.#readySent = true; this.#emit('ready', { contract: this.contract }); }
   }
 
-  disconnectedCallback() { this.#readySent = false; }
+  disconnectedCallback() {
+    this.#pointer?.cancel();
+    this.#readySent = false;
+  }
 
   attributeChangedCallback(
     /** @type {string} */ name,
@@ -131,6 +139,7 @@ export class BpAgility extends HTMLElement {
   }
 
   #syncChrome() {
+    this.#pointer?.check();
     if (!this.#chrome) return;
     this.#chrome.sync({
       frame: this.#ctrl.activeFrame(),
@@ -142,6 +151,7 @@ export class BpAgility extends HTMLElement {
   }
 
   #syncSelection() {
+    this.#pointer?.check();
     if (!this.#canvas) return;
     syncSelection(this.#canvas, {
       selected: this.#ctrl.selected,
@@ -152,9 +162,10 @@ export class BpAgility extends HTMLElement {
 
   #render() {
     if (!this.#canvas) return;
+    this.#pointer?.cancel();
     const gen = ++this.#renderGen;
     const active = deepActiveElement(this.#canvas);
-    if (active && this.#canvas.contains(active)) this.#restoreFocus = true;
+    if (active && this.#canvas.contains(active)) this.#restoreFocus = active;
     this.#renderDepth += 1;
     try {
       const painted = renderCanvas(this.#canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
@@ -165,50 +176,32 @@ export class BpAgility extends HTMLElement {
       this.#syncSelection();
       this.#syncChrome();
       if (gen !== this.#renderGen) return;
-      if (this.#restoreFocus) {
-        this.#restoreFocus = false;
-        if (this.#canFocus()) this.#focusSelected();
-      }
+      const restore = this.#restoreFocus;
+      this.#restoreFocus = null;
+      if (restore && this.#canFocus()) this.#focusSelected(restore);
     } finally {
       this.#renderDepth -= 1;
-      if (this.#renderDepth === 0) this.#restoreFocus = false;
+      if (this.#renderDepth === 0) this.#restoreFocus = null;
     }
   }
 
-  #hasCanvasFocus() {
-    if (!this.isConnected || !this.#canvas) return false;
-    const active = deepActiveElement(this.#canvas);
-    return Boolean(active && this.#canvas.contains(active));
-  }
+  #canFocus() { return canFocusCanvas(this.#canvas); }
 
-  #canFocus() {
-    if (!this.isConnected || !this.#canvas) return false;
-    const cur = deepActiveElement(this.#canvas);
-    return !cur || cur === this.ownerDocument.body
-      || cur === this.ownerDocument.documentElement || this.#canvas.contains(cur);
-  }
-
-  #focusSelected() {
+  #focusSelected(/** @type {Element | null} */ prev = null) {
     const ids = this.#ctrl.selected;
     if (!this.#canvas || !ids.length) return;
-    const node = this.#canvas.querySelector(`[data-block-id="${CSS.escape(ids[0])}"]`);
-    if (!isElem(node) || typeof /** @type {any} */ (node).focus !== 'function') return;
+    const node = selectionFocusTarget(this.#canvas, ids[0], this.readOnly ? null : prev);
+    if (typeof node?.focus !== 'function') return;
     const beforeGen = this.#renderGen;
-    /** @type {HTMLElement} */ (node).focus({ preventScroll: true });
+    node.focus({ preventScroll: true });
     if (beforeGen !== this.#renderGen) return;
     const liveId = this.#liveBlockId(deepActiveElement(this.#canvas));
     if (liveId && this.#ctrl.selected[0] !== liveId) this.#ctrl.setSelection([liveId]);
   }
 
-  /**
-   * The block id for an event target only when the target sits in a block that is currently rendered: connected,
-   * inside this canvas, and present in the active section. A block detached by a nested render yields null.
-   * @param {EventTarget | null} target @returns {string | null}
-   */
+  /** @param {EventTarget | null} target @returns {string | null} */
   #liveBlockId(target) {
-    const block = isElem(target) ? target.closest('[data-slot="agility-block"]') : null;
-    if (!block || !block.isConnected || !this.#canvas?.contains(block)) return null;
-    const id = block.getAttribute('data-block-id');
+    const id = liveBlock(this.#canvas, target)?.dataset.blockId;
     return id && this.#ctrl.hasBlock(id) ? id : null;
   }
 
@@ -240,8 +233,8 @@ export class BpAgility extends HTMLElement {
     this.#ctrl.dropLift(false);
   };
 
-  #onPointerDown = (/** @type {Event} */ ev) => {
-    if (this.#renderDepth) return;
+  #onPointerDown = (/** @type {PointerEvent} */ ev) => {
+    if (this.#renderDepth || !ev.isPrimary) return;
     if (!isNode(ev.target) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) {
       ev.preventDefault();
       return;
@@ -262,15 +255,20 @@ export class BpAgility extends HTMLElement {
       const cur = deepActiveElement(this.#canvas);
       const movedOut = cur !== beforeActive && !this.#canFocus();
       if (this.#ctrl.epoch === beforeEpoch && this.#ctrl.selected[0] === target
-        && this.#focusGen === beforeFocus && !movedOut) this.#focusSelected();
-      else if (this.#ctrl.selected[0] !== target || movedOut) ev.preventDefault();
+        && this.#focusGen === beforeFocus && !movedOut) {
+        this.#focusSelected();
+        if (this.#ctrl.epoch === beforeEpoch && this.#focusGen === beforeFocus && hasCanvasFocus(this.#canvas)) {
+          this.#pointer?.start(ev, target);
+        }
+      } else if (this.#ctrl.selected[0] !== target || movedOut) ev.preventDefault();
     } else this.#ctrl.setSelection([]);
   };
 
   #onKeyDown = (/** @type {KeyboardEvent} */ ev) => {
-    if (!isNode(ev.target) || !ev.target.isConnected || !this.contains(ev.target)) return;
+    if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !this.contains(ev.target)) return;
     if (isElem(ev.target) && ev.target.closest('[data-slot="agility-bar"]')) return;
     if (ev.target !== this && !this.#canvas?.contains(ev.target)) return;
+    if (ev.key === 'Escape' && this.#pointer?.cancel()) { ev.preventDefault(); return; }
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
       ev.preventDefault();
       if (ev.shiftKey) this.redo();
