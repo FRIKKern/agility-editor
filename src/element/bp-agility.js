@@ -275,6 +275,8 @@ export class BpAgility extends HTMLElement {
       else this.undo();
       return;
     }
+    if (ev.key === ' ' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey
+      && isElem(ev.target) && ev.target.closest('[data-resize]')) { ev.preventDefault(); return; }
     if (this.#ctrl.handleKey(ev)) ev.preventDefault();
   };
 

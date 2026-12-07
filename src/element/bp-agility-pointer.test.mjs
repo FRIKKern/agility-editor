@@ -6,7 +6,7 @@ import { openTab, startServer } from './chrome-harness.mjs';
 
 const HERO = '[data-block-id="hero"]';
 const FIGURE = '[data-block-id="figure"]';
-const WIDTH = '[role="slider"][aria-label="Figure width"]';
+const WIDTH = '[data-resize="e"][role="slider"][aria-label="Figure width"]';
 const UNDO = 'ui-button [data-slot="button"]';
 const SECTION = {
   type: 'section', id: 's',
@@ -161,12 +161,17 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assert.equal(redone.events.length, 3);
   });
 
-  test('F2 focuses the width slider, arrows resize it, and Escape returns to the block', async () => {
+  test('F2 opens the width slider, Space keeps focus, arrows resize, and Escape returns to the block', async () => {
     await mount();
     await tab.click(FIGURE);
     await tab.key('F2');
     const focus = () => tab.evaluate(`document.activeElement.getAttribute('aria-label')`);
     assert.equal(await focus(), 'Figure width');
+    await tab.key(' ', 'Space');
+    // Let Chrome update focus after paint.
+    await tab.evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    assert.equal(await focus(), 'Figure width');
+    assert.equal((await snap()).sliderVisible, true);
     await tab.key('ArrowRight');
     assert.equal(await focus(), 'Figure width');
     await tab.key('ArrowUp');
