@@ -96,6 +96,26 @@ function buildBlockContent(
   return body;
 }
 
+/** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
+function appendResizeHandles(node, label, { area: [, c0, , c1] }, cols) {
+  node.dataset.arrangeable = '';
+  const shortcuts = 'Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown';
+  node.setAttribute('aria-keyshortcuts', cols > 1 ? `F2 ${shortcuts}` : shortcuts);
+  for (const edge of cols === 1 ? ['s'] : ['e', 's', 'se']) {
+    const handle = node.ownerDocument.createElement('span');
+    handle.dataset.resize = edge;
+    if (edge === 'e') {
+      handle.tabIndex = -1;
+      handle.setAttribute('role', 'slider');
+      handle.setAttribute('aria-label', `${label} width`);
+      handle.setAttribute('aria-valuemin', '1');
+      handle.setAttribute('aria-valuemax', String(cols + 1 - c0));
+      handle.setAttribute('aria-valuenow', String(c1 - c0));
+    } else handle.setAttribute('aria-hidden', 'true');
+    node.append(handle);
+  }
+}
+
 /** Monotonic render generation per canvas, so a render superseded by a nested one never commits stale DOM. */
 const renderGen = new WeakMap();
 
@@ -105,6 +125,30 @@ export function deepActiveElement(/** @type {Node} */ node) {
   let cur = root?.activeElement ?? node.ownerDocument?.activeElement ?? null;
   while (cur?.shadowRoot?.activeElement) cur = cur.shadowRoot.activeElement;
   return cur && cur.nodeType === 1 ? /** @type {Element} */ (cur) : null;
+}
+
+export function hasCanvasFocus(/** @type {HTMLElement | null} */ canvas) {
+  return Boolean(canvas?.isConnected && canvas.contains(deepActiveElement(canvas)));
+}
+
+export function canFocusCanvas(/** @type {HTMLElement | null} */ canvas) {
+  if (!canvas?.isConnected) return false;
+  const cur = deepActiveElement(canvas), doc = canvas.ownerDocument;
+  return !cur || cur === doc.body || cur === doc.documentElement || canvas.contains(cur);
+}
+
+/** @param {HTMLElement | null} canvas @param {EventTarget | null} target */
+export function liveBlock(canvas, target) {
+  const block = /** @type {HTMLElement | null} */ (/** @type {Element | null} */ (target)
+    ?.closest?.('[data-slot="agility-block"]'));
+  return block?.isConnected && canvas?.contains(block) ? block : null;
+}
+
+/** @param {HTMLElement} canvas @param {string} id @param {Element | null} previous */
+export function selectionFocusTarget(canvas, id, previous) {
+  const block = canvas.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
+  const width = previous?.matches('[data-resize="e"]') && previous.parentElement?.getAttribute('data-block-id') === id;
+  return /** @type {HTMLElement | null} */ (width ? block?.querySelector('[data-resize="e"]') ?? block : block);
 }
 
 /** Removes only the snapshotted old children one by one, aborting immediately if a nested render ran. */
@@ -165,13 +209,15 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     node.dataset.blockId = block.id;
     node.dataset.area = area.join(',');
     node.setAttribute('role', 'group');
-    node.setAttribute('aria-label', blockLabel(block));
+    const label = blockLabel(block);
+    node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '0');
     node.style.gridRow = `${area[0]} / ${area[2]}`;
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
     applyBlockState(node, sel.has(block.id), !!lifted && lifted.frame === active && lifted.id === block.id);
     node.append(buildBlockContent(doc, block, place));
+    if (place) appendResizeHandles(node, label, place, cols);
     nodes.push(node);
   }
   if (!clearOld(canvas, gen)) return false;
