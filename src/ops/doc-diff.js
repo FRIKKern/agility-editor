@@ -1,13 +1,11 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 import { isPinned } from '../model/place.js';
 
-/** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {import('../model/types.js').PlaceLayout} PlaceLayout */
-/** @typedef {import('../model/binding.js').DocSchema} DocSchema */
-/** @typedef {import('../model/binding.js').FieldBinding} FieldBinding */
+/** @import { Block, PlaceLayout } from '../model/types.js' */
+/** @import { DocSchema, FieldBinding } from '../model/binding.js' */
 /** @typedef {Block & { blocks?: DiffBlock[], layout?: Partial<PlaceLayout>, binding?: FieldBinding }} DiffBlock */
 /** @typedef {Partial<DiffBlock> & { sections?: DiffBlock[], section?: DiffBlock, schema?: DocSchema,
- *   doc?: Record<string, unknown> }} DocSnapshot */
+ *   doc?: Record<string, unknown> }} Snapshot */
 /** @typedef {'block-content' | 'block-added' | 'block-removed' | 'placement' | 'frame-settings' | 'field-schema'
  *   | 'field-binding' | 'field-value' | 'author-intent'} ChangeKind */
 /** @typedef {{ kind: ChangeKind, blockId?: string, sectionId?: string, frame?: string, field?: string,
@@ -17,6 +15,11 @@ import { isPinned } from '../model/place.js';
  *   | 'edit-vs-delete'} ConflictKind */
 /** @typedef {{ kind: ConflictKind, left: Change, right: Change }} Conflict */
 /** @typedef {Map<string, { target: Target, value: unknown }>} Slots */
+/** @typedef {Map<string, Change>} Ledger */
+
+const envelopeKeys = new Set([
+  'id', 'type', 'blocks', 'sections', 'section', 'layout', 'schema', 'doc', 'binding', 'intent', 'authorIntent',
+]);
 
 /** @param {Target} target */
 const key = ({ kind, blockId, sectionId, frame, field, property }) =>
@@ -24,6 +27,10 @@ const key = ({ kind, blockId, sectionId, frame, field, property }) =>
 
 /** @param {string} a @param {string} b */
 const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+
+/** @param {string} property @param {string} [blockId] @returns {Target} */
+const intentAt = (property, blockId) =>
+  ({ kind: 'author-intent', ...(blockId !== undefined && { blockId }), property });
 
 /** @param {unknown} a @param {unknown} b */
 function equal(a, b) {
@@ -35,17 +42,16 @@ function equal(a, b) {
     && keys.every((name) => Object.hasOwn(b, name) && equal(a[name], b[name]));
 }
 
-/** Copy JSON values with stable object key order so the ledger is detached and serializes consistently. */
+/** Detach JSON values and sort their object keys. */
 function copy(/** @type {unknown} */ value) {
   if (Array.isArray(value)) return value.map(copy);
   if (isRecord(value)) return Object.fromEntries(Object.keys(value).sort().map((name) => [name, copy(value[name])]));
   return value;
 }
 
-/** @param {DocSnapshot} snapshot */
-function index(snapshot) {
+/** @param {Snapshot} snapshot @param {Set<string>} fields */
+function index(snapshot, fields) {
   /** @type {Slots} */ const slots = new Map();
-  /** @type {Set<string>} */ const fields = new Set();
   /** @param {Target} target @param {unknown} value */
   function put(target, value) {
     if (value !== undefined) slots.set(key(target), { target, value });
@@ -53,8 +59,7 @@ function index(snapshot) {
 
   /** @param {DiffBlock[]} blocks @param {string} [parent] */
   function children(blocks, parent) {
-    put({ kind: 'author-intent', ...(parent !== undefined && { blockId: parent }), property: 'reading-order' },
-      blocks.map(({ id }) => id));
+    put(intentAt('reading-order', parent), blocks.map(({ id }) => id));
     for (const block of blocks) visit(block, parent);
   }
 
@@ -63,15 +68,15 @@ function index(snapshot) {
     const { id: blockId, blocks, binding, intent, authorIntent, layout, ...content } = block;
     put({ kind: 'block-content', blockId }, content);
     put({ kind: 'field-binding', blockId }, binding);
-    put({ kind: 'author-intent', blockId, property: 'intent' }, intent);
-    put({ kind: 'author-intent', blockId, property: 'authorIntent' }, authorIntent);
-    put({ kind: 'author-intent', blockId, property: 'parent' }, parent ?? null);
+    put(intentAt('intent', blockId), intent);
+    put(intentAt('authorIntent', blockId), authorIntent);
+    put(intentAt('parent', blockId), parent ?? null);
     if (fieldPath(binding?.field)) fields.add(binding.field);
     if (blocks) children(blocks, blockId);
     if (!layout) return;
     const { frames, relations, ...settings } = layout;
-    put({ kind: 'author-intent', blockId, property: 'layout' }, settings);
-    put({ kind: 'author-intent', blockId, property: 'relations' }, relations);
+    put(intentAt('layout', blockId), settings);
+    put(intentAt('relations', blockId), relations);
     for (const [frame, entry] of Object.entries(frames ?? {})) {
       const { places, pin, ...config } = entry;
       put({ kind: 'frame-settings', sectionId: blockId, frame }, { ...config, pinned: isPinned(entry) });
@@ -83,8 +88,8 @@ function index(snapshot) {
 
   if (snapshot.type === 'section' && typeof snapshot.id === 'string') visit(/** @type {DiffBlock} */ (snapshot));
   else {
-    put({ kind: 'author-intent', property: 'intent' }, snapshot.intent);
-    put({ kind: 'author-intent', property: 'authorIntent' }, snapshot.authorIntent);
+    put(intentAt('intent'), snapshot.intent);
+    put(intentAt('authorIntent'), snapshot.authorIntent);
     children(snapshot.sections ?? snapshot.blocks ?? (snapshot.section ? [snapshot.section] : []));
   }
   put({ kind: 'field-schema', property: 'type' }, snapshot.schema?.type);
@@ -93,25 +98,27 @@ function index(snapshot) {
     put({ kind: 'field-schema', field }, schemaField);
     if (fieldPath(field)) fields.add(field);
   }
-  return { slots, fields, put, values: snapshot.doc ?? snapshot };
+  return { slots, put, snapshot };
 }
 
-/** @param {DocSnapshot[]} snapshots */
+/** @param {Snapshot[]} snapshots */
 function indexes(...snapshots) {
-  const indexed = snapshots.map(index);
-  const fields = new Set(indexed.flatMap(({ fields }) => [...fields]));
-  for (const { put, values } of indexed) {
+  /** @type {Set<string>} */ const fields = new Set();
+  const indexed = snapshots.map((snapshot) => index(snapshot, fields));
+  for (const { put, snapshot } of indexed) {
     for (const field of fields) {
-      const value = fieldPath(field).reduce((record, name) => {
+      const path = fieldPath(field);
+      if (snapshot.doc == null && envelopeKeys.has(path[0])) continue;
+      const value = path.reduce((record, name) => {
         return isRecord(record) ? Object.getOwnPropertyDescriptor(record, name)?.value : undefined;
-      }, /** @type {unknown} */ (values));
+      }, /** @type {unknown} */ (snapshot.doc ?? snapshot));
       put({ kind: 'field-value', field }, value);
     }
   }
   return indexed.map(({ slots }) => slots);
 }
 
-/** Compare the relative reading order of siblings that remain; insertions and removals have their own entries.
+/** Project both orders onto their shared siblings.
  * @param {unknown} before @param {unknown} after
  */
 function sharedOrder(before, after) {
@@ -122,7 +129,7 @@ function sharedOrder(before, after) {
 
 /** @param {Slots} before @param {Slots} after */
 function changes(before, after) {
-  /** @type {Map<string, Change>} */ const changed = new Map();
+  /** @type {Ledger} */ const changed = new Map();
   for (const [id, { target }] of new Map([...before, ...after])) {
     let prior = before.get(id)?.value;
     let next = after.get(id)?.value;
@@ -133,7 +140,7 @@ function changes(before, after) {
     if (target.kind === 'block-content' && (prior === undefined || next === undefined)) {
       const removed = next === undefined;
       entry.kind = removed ? 'block-removed' : 'block-added';
-      const parent = key({ kind: 'author-intent', blockId: target.blockId, property: 'parent' });
+      const parent = key(intentAt('parent', target.blockId));
       const sectionId = (removed ? before : after).get(parent)?.value;
       if (typeof sectionId === 'string') entry.sectionId = sectionId;
     }
@@ -142,22 +149,27 @@ function changes(before, after) {
   return changed;
 }
 
-/**
- * Compare JSON snapshots of a section, a document with blocks or sections, or a binding state with section/doc/schema.
- * Entries sort by kind and target IDs. Undefined marks absence. Returned values are detached.
- * @param {DocSnapshot} beforeDoc @param {DocSnapshot} afterDoc @returns {Change[]}
+/** Diff section, document or binding snapshots. Undefined marks absence.
+ * @param {Snapshot} beforeDoc @param {Snapshot} afterDoc @returns {Change[]}
  */
 export function diffDocs(beforeDoc, afterDoc) {
   const [before, after] = indexes(beforeDoc, afterDoc);
   return [...changes(before, after).values()].sort((a, b) => order(key(a), key(b))).map((entry) => copy(entry));
 }
 
-/** @param {Change} change @param {Map<string, Change>} other @returns {Change | undefined} */
+/** @param {Change} change @param {Ledger} other */
 function deletionFor(change, other) {
-  if (change.after === undefined) return;
-  const { sectionId, frame } = change;
-  const parent = change.property === 'parent' && typeof change.after === 'string' ? change.after : sectionId;
-  for (const blockId of [change.blockId, parent]) {
+  const { after, property, sectionId, frame } = change;
+  if (after === undefined) return;
+  const blocks = [change.blockId, sectionId, property === 'parent' ? after : undefined];
+  if (property === 'relations' && Array.isArray(after)) {
+    for (const relation of after) {
+      if (relation?.rel === 'lead') blocks.push(relation.block);
+      if (relation?.rel === 'align' && Array.isArray(relation.blocks)) blocks.push(...relation.blocks);
+    }
+  }
+  for (const blockId of blocks) {
+    if (typeof blockId !== 'string') continue;
     const block = other.get(key({ kind: 'block-content', blockId }));
     if (block?.kind === 'block-removed') return block;
   }
@@ -165,14 +177,14 @@ function deletionFor(change, other) {
     const settings = other.get(key({ kind: 'frame-settings', sectionId, frame }));
     if (settings && settings.after === undefined) return settings;
   }
-  const field = change.kind === 'field-binding' && isRecord(change.after) ? change.after.field : change.field;
+  const field = change.kind === 'field-binding' && isRecord(after) ? after.field : change.field;
   if (typeof field === 'string') {
     const schema = other.get(key({ kind: 'field-schema', field }));
     if (schema && schema.after === undefined) return schema;
   }
 }
 
-/** @param {Change} change @returns {ConflictKind} */
+/** @param {Change} change */
 function conflictKind(change) {
   if (change.kind.startsWith('field-')) return 'same-field-binding-divergence';
   return change.frame === undefined ? 'same-block-content' : 'same-frame-placement-overlap';
@@ -187,42 +199,42 @@ function overlaps(first, second) {
   return Boolean(a && b && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]);
 }
 
-/** @param {Map<string, Change>} ledger */
-function movesByFrame(ledger) {
-  /** @type {Map<string, Change[]>} */ const frames = new Map();
-  for (const move of ledger.values()) {
-    if (move.kind !== 'placement' || !area(move.after) || equal(area(move.before), area(move.after))) continue;
-    const frame = JSON.stringify([move.sectionId, move.frame]);
-    if (!frames.has(frame)) frames.set(frame, []);
-    frames.get(frame).push(move);
-  }
-  return frames;
-}
-
-/** @param {Slots} left @param {Slots} right @param {Map<string, Change>} leftEdits
- * @param {Map<string, Change>} rightEdits @param {Conflict[]} conflicts
+/** @param {Slots} left @param {Slots} right @param {Ledger} leftEdits
+ * @param {Ledger} rightEdits @param {Conflict[]} conflicts
  */
 function addOverlaps(left, right, leftEdits, rightEdits, conflicts) {
-  const rightFrames = movesByFrame(rightEdits);
-  for (const [frame, moves] of movesByFrame(leftEdits)) {
-    for (const lhs of moves) {
-      for (const rhs of rightFrames.get(frame) ?? []) {
-        if (lhs.blockId === rhs.blockId || !overlaps(lhs.after, rhs.after)) continue;
-        // A conflict here needs an overlap introduced by combining the edits.
-        if (overlaps(lhs.after, left.get(key(rhs))?.value) || overlaps(right.get(key(lhs))?.value, rhs.after)) continue;
-        conflicts.push({ kind: 'same-frame-placement-overlap', left: lhs, right: rhs });
-      }
+  const moved = (/** @type {Ledger} */ edits) => [...edits.values()]
+    .filter(({ kind, before, after }) => kind === 'placement' && area(after) && !equal(area(before), area(after)));
+  const frameOf = (/** @type {Change} */ move) => JSON.stringify([move.sectionId, move.frame]);
+  /** @type {Map<string, Change[]>} */ const frames = new Map();
+  for (const move of moved(rightEdits)) {
+    const frame = frameOf(move);
+    const group = frames.get(frame) ?? [];
+    group.push(move);
+    frames.set(frame, group);
+  }
+  for (const lhs of moved(leftEdits)) {
+    for (const rhs of frames.get(frameOf(lhs)) ?? []) {
+      if (lhs.blockId === rhs.blockId || !overlaps(lhs.after, rhs.after)) continue;
+      if (overlaps(lhs.after, left.get(key(rhs))?.value) || overlaps(right.get(key(lhs))?.value, rhs.after)) continue;
+      conflicts.push({ kind: 'same-frame-placement-overlap', left: lhs, right: rhs });
     }
   }
 }
 
-/** @param {Change} a @param {Change} b */
-const converges = (a, b) => equal(a.after, b.after) && (a.kind !== 'block-added' || a.sectionId === b.sectionId);
+/** @param {Change} a @param {Change} b @param {Slots} left @param {Slots} right */
+function converges(a, b, left, right) {
+  if (!equal(a.after, b.after)) return false;
+  if (a.kind !== 'block-added') return true;
+  if (a.sectionId !== b.sectionId) return false;
+  const id = key(intentAt('reading-order', a.sectionId));
+  const [beforeLeft, beforeRight] = sharedOrder(left.get(id)?.value, right.get(id)?.value)
+    .map((ids) => ids.slice(0, ids.indexOf(a.blockId)).sort());
+  return equal(beforeLeft, beforeRight);
+}
 
-/**
- * Compare two branches against a shared base. Conflicts carry the ledger entry from each side.
- * Equal outcomes converge. Placements are scoped to section, frame and block.
- * @param {DocSnapshot} baseDoc @param {DocSnapshot} leftDoc @param {DocSnapshot} rightDoc
+/** Compare branches against a shared base. Conflicts carry both ledger entries.
+ * @param {Snapshot} baseDoc @param {Snapshot} leftDoc @param {Snapshot} rightDoc
  * @returns {{ mergeable: boolean, conflicts: Conflict[] }}
  */
 export function detectConcurrentConflicts(baseDoc, leftDoc, rightDoc) {
@@ -230,20 +242,15 @@ export function detectConcurrentConflicts(baseDoc, leftDoc, rightDoc) {
   const leftEdits = changes(base, left), rightEdits = changes(base, right);
   /** @type {Conflict[]} */ const conflicts = [];
 
-  for (const [id, lhs] of leftEdits) {
-    const rhs = rightEdits.get(id);
-    if (rhs && converges(lhs, rhs)) continue;
-    const deleted = deletionFor(lhs, rightEdits);
-    if (deleted) conflicts.push({ kind: 'edit-vs-delete', left: lhs, right: deleted });
-    else if (rhs && !deletionFor(rhs, leftEdits)) {
+  for (const id of new Set([...leftEdits.keys(), ...rightEdits.keys()])) {
+    const lhs = leftEdits.get(id), rhs = rightEdits.get(id);
+    const deletedLeft = rhs && deletionFor(rhs, leftEdits);
+    const deletedRight = lhs && deletionFor(lhs, rightEdits);
+    if (deletedLeft) conflicts.push({ kind: 'edit-vs-delete', left: deletedLeft, right: rhs });
+    if (deletedRight) conflicts.push({ kind: 'edit-vs-delete', left: lhs, right: deletedRight });
+    if (lhs && rhs && !deletedLeft && !deletedRight && !converges(lhs, rhs, left, right)) {
       conflicts.push({ kind: conflictKind(lhs), left: lhs, right: rhs });
     }
-  }
-  for (const [id, rhs] of rightEdits) {
-    const lhs = leftEdits.get(id);
-    if (lhs && converges(lhs, rhs)) continue;
-    const deleted = deletionFor(rhs, leftEdits);
-    if (deleted) conflicts.push({ kind: 'edit-vs-delete', left: deleted, right: rhs });
   }
   addOverlaps(left, right, leftEdits, rightEdits, conflicts);
   conflicts.sort((a, b) => order(key(a.left), key(b.left)) || order(key(a.right), key(b.right)));

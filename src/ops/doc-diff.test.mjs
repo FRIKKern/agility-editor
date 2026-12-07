@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { detectConcurrentConflicts, diffDocs } from './doc-diff.js';
+import { detectConcurrentConflicts as compare, diffDocs } from './doc-diff.js';
 
 const field = (name) => ({ name, type: /** @type {const} */ ('string'), title: name });
 const block = (id, text = id) => ({ id, type: 'heading', text });
@@ -26,13 +26,18 @@ function draft() {
   };
 }
 
+function branches() {
+  const base = draft();
+  return [base, structuredClone(base), structuredClone(base)];
+}
+
 /** @param {ReturnType<typeof draft>} state @param {string} id @param {string} name */
 function bind(state, id, name) {
   state.section.blocks = state.section.blocks.map((entry) =>
     entry.id === id ? { ...entry, binding: { field: name } } : entry);
 }
 
-test('reports sorted changes to blocks, frames, schema, bindings, values and author intent', () => {
+test('sorts semantic changes by kind and target', () => {
   const base = draft();
   const next = structuredClone(base);
   next.section.blocks = [block('b', 'Revised'), block('a'), block('d')];
@@ -59,7 +64,7 @@ test('reports sorted changes to blocks, frames, schema, bindings, values and aut
     ['reading-order', 'relations']);
 });
 
-test('tracks nested sections, frame settings, pin rationale and explicit intent', () => {
+test('tracks nested frame settings, pin reasons and intent', () => {
   const base = { blocks: [draft().section], authorIntent: { pacing: 'steady' } };
   const section = structuredClone(base.blocks[0]);
   section.layout.frames.compact = {
@@ -76,27 +81,23 @@ test('tracks nested sections, frame settings, pin rationale and explicit intent'
 });
 
 test('disjoint content, binding and placement edits can merge', () => {
-  const base = draft();
-  const left = structuredClone(base);
-  const right = structuredClone(base);
+  const [base, left, right] = branches();
   left.section.blocks[0].text = 'Chosen title';
   left.section.layout.frames.wide.places.a = box([1, 2, 3, 5]);
   bind(right, 'a', 'primary');
   right.section.blocks[1].text = 'Chosen subtitle';
   right.section.layout.frames.wide.places.b = box([1, 5, 3, 9]);
-  assert.deepEqual(detectConcurrentConflicts(base, left, right), { mergeable: true, conflicts: [] });
+  assert.deepEqual(compare(base, left, right), { mergeable: true, conflicts: [] });
 });
 
-test('different content and binding edits name the exact block and both proposals', () => {
-  const base = draft();
-  const left = structuredClone(base);
-  const right = structuredClone(base);
+test('divergent edits report both proposals', () => {
+  const [base, left, right] = branches();
   left.section.blocks[0].text = 'First title';
   right.section.blocks[0].text = 'Second title';
   bind(left, 'a', 'primary');
   bind(right, 'a', 'secondary');
 
-  const { mergeable, conflicts } = detectConcurrentConflicts(base, left, right);
+  const { mergeable, conflicts } = compare(base, left, right);
   assert.equal(mergeable, false);
   assert.deepEqual(conflicts.map(({ kind, left, right }) => [kind, left.blockId, right.blockId]), [
     ['same-block-content', 'a', 'a'], ['same-field-binding-divergence', 'a', 'a'],
@@ -106,57 +107,57 @@ test('different content and binding edits name the exact block and both proposal
 });
 
 test('block deletion conflicts with a binding or placement edit on either side', () => {
-  const base = draft();
-  const deleted = structuredClone(base);
-  const edited = structuredClone(base);
+  const [base, deleted, edited] = branches();
   deleted.section.blocks.shift();
-  delete deleted.section.layout.frames.wide.places.a;
-  delete deleted.section.layout.frames.compact.places.a;
+  for (const { places } of Object.values(deleted.section.layout.frames)) delete places.a;
   bind(edited, 'a', 'primary');
   edited.section.layout.frames.wide.places.a = box([1, 2, 3, 5]);
 
-  const { conflicts } = detectConcurrentConflicts(base, deleted, edited);
-  assert.equal(conflicts.length, 2);
-  for (const conflict of conflicts) {
-    assert.equal(conflict.kind, 'edit-vs-delete');
-    assert.equal(conflict.left.kind, 'block-removed');
-    assert.equal(conflict.left.blockId, 'a');
-    assert.equal(conflict.right.blockId, 'a');
-  }
-  const reversed = detectConcurrentConflicts(base, edited, deleted).conflicts;
-  assert.equal(reversed.length, conflicts.length);
-  for (const { kind, left, right } of conflicts) assert.deepEqual(
-    reversed.find((entry) => entry.left.kind === right.kind), { kind, left: right, right: left },
-  );
+  const { conflicts } = compare(base, deleted, edited);
+  assert.deepEqual(conflicts.map(({ kind, left, right }) => [kind, left.kind, left.blockId, right.blockId]), [
+    ['edit-vs-delete', 'block-removed', 'a', 'a'], ['edit-vs-delete', 'block-removed', 'a', 'a'],
+  ]);
+  assert.deepEqual(compare(base, edited, deleted).conflicts,
+    conflicts.map(({ kind, left, right }) => ({ kind, left: right, right: left })));
 });
 
-test('a new binding to a deleted field conflicts while bindings on different blocks can share a field', () => {
-  const base = draft();
-  const left = structuredClone(base);
-  const right = structuredClone(base);
+test('deletion conflicts with a newly added lead or align targeting that block', () => {
+  const [base, edited, deleted] = branches();
+  deleted.section.blocks.splice(1, 1);
+  for (const { places } of Object.values(deleted.section.layout.frames)) delete places.b;
+
+  for (const relation of [{ rel: 'lead', block: 'b' }, { rel: 'align', edge: 'left', blocks: ['a', 'b'] }]) {
+    edited.section.layout.relations = [relation];
+    const { mergeable, conflicts } = compare(base, edited, deleted);
+    assert.equal(mergeable, false);
+    assert.deepEqual(conflicts.map(({ kind, left, right }) => [kind, left.property, right.kind, right.blockId]),
+      [['edit-vs-delete', 'relations', 'block-removed', 'b']]);
+  }
+});
+
+test('a binding conflicts with field deletion', () => {
+  const [base, left, right] = branches();
   bind(left, 'a', 'primary');
   bind(right, 'b', 'primary');
-  assert.equal(detectConcurrentConflicts(base, left, right).mergeable, true);
+  assert.equal(compare(base, left, right).mergeable, true);
 
   const deleted = structuredClone(base);
   deleted.schema.fields = deleted.schema.fields.filter(({ name }) => name !== 'primary');
-  const result = detectConcurrentConflicts(base, left, deleted);
+  const result = compare(base, left, deleted);
   assert.equal(result.mergeable, false);
   assert.deepEqual(result.conflicts.map(({ kind, left, right }) => [kind, left.blockId, right.field]),
     [['edit-vs-delete', 'a', 'primary']]);
 });
 
 test('field schemas and bound values compare by exact field path', () => {
-  const base = draft();
-  const left = structuredClone(base);
-  const right = structuredClone(base);
+  const [base, left, right] = branches();
   left.schema.fields[1].title = 'Primary title';
   right.schema.fields[2].title = 'Secondary title';
-  assert.equal(detectConcurrentConflicts(base, left, right).mergeable, true);
+  assert.equal(compare(base, left, right).mergeable, true);
   right.schema.fields[1].title = 'Also primary';
   left.doc.copy.title = 'First value';
   right.doc.copy.title = 'Second value';
-  assert.deepEqual(detectConcurrentConflicts(base, left, right).conflicts.map(({ kind, left }) => [
+  assert.deepEqual(compare(base, left, right).conflicts.map(({ kind, left }) => [
     kind, left.kind, left.field,
   ]), [
     ['same-field-binding-divergence', 'field-schema', 'primary'],
@@ -164,67 +165,79 @@ test('field schemas and bound values compare by exact field path', () => {
   ]);
 });
 
-test('an insertion conflicts with deletion of its parent or a different parent for the same new ID', () => {
+test('envelope keys supply field values only from explicit document data', () => {
+  const { section, schema } = draft();
+  schema.fields = ['type', 'blocks', 'layout.mode', 'section.id', 'schema.type', 'copy.title'].map(field);
+  const values = (snapshot) => diffDocs({}, snapshot).filter(({ kind }) => kind === 'field-value');
+  assert.deepEqual(values({ ...section, schema }), []);
+  assert.deepEqual(values({ section, schema }), []);
+  assert.equal(values({ section, schema, copy: { title: 'Inline' } })[0]?.field, 'copy.title');
+  assert.deepEqual(values({ ...section, schema, doc: { type: 'Stored' } }).map(({ after }) => after), ['Stored']);
+});
+
+test('insertions conflict with parent deletion or divergence', () => {
   const base = { blocks: [draft().section, { ...draft().section, id: 'footer', blocks: [] }] };
   const left = structuredClone(base);
   const right = structuredClone(base);
   left.blocks[1].blocks.push(block('new'));
   right.blocks.pop();
-  const [deleted] = detectConcurrentConflicts(base, left, right).conflicts;
+  const [deleted] = compare(base, left, right).conflicts;
   assert.deepEqual([deleted.kind, deleted.left.blockId, deleted.left.sectionId, deleted.right.blockId],
     ['edit-vs-delete', 'new', 'footer', 'footer']);
 
   right.blocks = structuredClone(base.blocks);
   right.blocks[0].blocks.push(block('new'));
-  const [diverged] = detectConcurrentConflicts(base, left, right).conflicts;
+  const [diverged] = compare(base, left, right).conflicts;
   assert.deepEqual([diverged.kind, diverged.left.sectionId, diverged.right.sectionId],
     ['same-block-content', 'footer', 'hero']);
 });
 
-test('reports an overlap introduced by combining different blocks in the same section and frame', () => {
-  const base = draft();
-  const left = structuredClone(base);
-  const right = structuredClone(base);
+test('equal additions conflict when their order relative to shared siblings differs', () => {
+  const [a, b, added, other] = ['a', 'b', 'new', 'other'].map((id) => block(id));
+  const base = { blocks: [a, b] }, left = { blocks: [a, added, b] };
+  const result = compare(base, left, { blocks: [a, b, added] });
+  assert.equal(result.mergeable, false);
+  assert.deepEqual(result.conflicts.map(({ left, right }) => [left.blockId, right.blockId]), [['new', 'new']]);
+  assert.equal(compare(base, left, { blocks: [other, a, added, b] }).mergeable, true);
+});
+
+test('reports overlaps introduced in the same section and frame', () => {
+  const [base, left, right] = branches();
   left.section.layout.frames.wide.places.a = box([1, 3, 3, 7]);
   right.section.layout.frames.wide.places.b = box([1, 6, 3, 10]);
-  const { conflicts } = detectConcurrentConflicts(base, left, right);
+  const { conflicts } = compare(base, left, right);
   assert.deepEqual(conflicts.map(({ kind, left, right }) => [
     kind, left.sectionId, left.frame, left.blockId, right.sectionId, right.frame, right.blockId,
   ]), [['same-frame-placement-overlap', 'hero', 'wide', 'a', 'hero', 'wide', 'b']]);
 
   const otherFrame = structuredClone(base);
   otherFrame.section.layout.frames.compact.places.b = box([1, 6, 3, 9]);
-  assert.equal(detectConcurrentConflicts(base, left, otherFrame).mergeable, true);
+  assert.equal(compare(base, left, otherFrame).mergeable, true);
 });
 
-test('divergent writes to one placement conflict and existing overlaps can converge', () => {
-  const base = draft();
-  const left = structuredClone(base);
-  const right = structuredClone(base);
+test('placement divergence conflicts and existing overlaps can converge', () => {
+  const [base, left, right] = branches();
   left.section.layout.frames.wide.places.a = box([1, 2, 3, 5]);
   right.section.layout.frames.wide.places.a = box([5, 1, 7, 4]);
-  assert.equal(detectConcurrentConflicts(base, left, right).conflicts[0]?.kind, 'same-frame-placement-overlap');
+  assert.equal(compare(base, left, right).conflicts[0]?.kind, 'same-frame-placement-overlap');
 
   left.section.layout.frames.wide.places.a = box([1, 6, 3, 10]);
   right.section.layout.frames.wide.places.a = left.section.layout.frames.wide.places.a;
   right.section.layout.frames.wide.places.b = box([1, 7, 3, 11]);
-  assert.equal(detectConcurrentConflicts(base, left, right).mergeable, true);
+  assert.equal(compare(base, left, right).mergeable, true);
 });
 
-test('identical changes, including equal additions and deletions, converge across object key order', () => {
-  const base = draft();
-  const left = structuredClone(base);
-  const right = structuredClone(base);
+test('identical additions, deletions and bindings converge', () => {
+  const [base, left, right] = branches();
   left.section.blocks = [left.section.blocks[0], { id: 'd', type: 'heading', text: 'Added' }];
   right.section.blocks = [right.section.blocks[0], { text: 'Added', type: 'heading', id: 'd' }];
   bind(left, 'a', 'primary');
   bind(right, 'a', 'primary');
-  for (const branch of [left, right]) {
-    delete branch.section.layout.frames.wide.places.b;
-    delete branch.section.layout.frames.compact.places.b;
+  for (const { section } of [left, right]) {
+    for (const { places } of Object.values(section.layout.frames)) delete places.b;
   }
   assert.deepEqual(diffDocs(left, right), []);
-  assert.deepEqual(detectConcurrentConflicts(base, left, right), { mergeable: true, conflicts: [] });
+  assert.deepEqual(compare(base, left, right), { mergeable: true, conflicts: [] });
 });
 
 /** @template T @param {T} value @returns {T} */
@@ -246,7 +259,7 @@ test('accepts frozen inputs and returns detached ledger and conflict values', ()
   freeze(right);
 
   const [entry] = diffDocs(base, left);
-  const [conflict] = detectConcurrentConflicts(base, left, right).conflicts;
+  const [conflict] = compare(base, left, right).conflicts;
   assert.notEqual(entry.after, left.section.layout.frames.wide.places.a);
   assert.notEqual(conflict.left.before, base.section.layout.frames.wide.places.a);
   assert.notEqual(conflict.right.after, right.section.layout.frames.wide.places.a);
