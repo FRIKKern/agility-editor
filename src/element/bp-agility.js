@@ -3,7 +3,7 @@
 // BarkUI's knit outline, moves via src/core/keys, src/ops and src/history, emits bp-agility:ops { ops, rev } after
 // acceptance, and renders chrome solely with BarkUI parts (ui-segmented-control frame switch, ui-button Undo).
 
-import { renderCanvas, syncSelection } from '../canvas/grid.js';
+import { deepActiveElement, renderCanvas, syncSelection } from '../canvas/grid.js';
 import { createChromeBar } from '../chrome/bar.js';
 import { createController } from './controller.js';
 
@@ -147,8 +147,8 @@ export class BpAgility extends HTMLElement {
   #render() {
     if (!this.#canvas) return;
     const gen = ++this.#renderGen;
-    const active = this.ownerDocument.activeElement;
-    if (active instanceof Node && this.#canvas.contains(active)) this.#restoreFocus = true;
+    const active = deepActiveElement(this.#canvas);
+    if (active && this.#canvas.contains(active)) this.#restoreFocus = true;
     this.#renderDepth += 1;
     try {
       const painted = renderCanvas(this.#canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
@@ -161,7 +161,7 @@ export class BpAgility extends HTMLElement {
       if (gen !== this.#renderGen) return;
       if (this.#restoreFocus) {
         this.#restoreFocus = false;
-        const cur = this.ownerDocument.activeElement;
+        const cur = deepActiveElement(this.#canvas);
         const canRestore = !cur || cur === this.ownerDocument.body
           || cur === this.ownerDocument.documentElement || this.#canvas.contains(cur);
         if (canRestore) this.#focusSelected();
@@ -180,7 +180,7 @@ export class BpAgility extends HTMLElement {
     const beforeGen = this.#renderGen;
     node.focus({ preventScroll: true });
     if (beforeGen !== this.#renderGen) return;
-    const liveId = this.#liveBlockId(this.ownerDocument.activeElement);
+    const liveId = this.#liveBlockId(deepActiveElement(this.#canvas));
     if (liveId && this.#ctrl.selected[0] !== liveId) this.#ctrl.setSelection([liveId]);
   }
 
@@ -198,7 +198,9 @@ export class BpAgility extends HTMLElement {
 
   #onFocusIn = (/** @type {Event} */ ev) => {
     if (this.#renderDepth) return;
-    const id = this.#liveBlockId(ev.target);
+    if (!(ev.target instanceof Node) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) return;
+    const active = deepActiveElement(this.#canvas);
+    const id = active && this.#canvas.contains(active) ? this.#liveBlockId(active) : null;
     if (!id) return;
     const lifted = this.#ctrl.lifted();
     if (lifted && lifted.id !== id) {
@@ -214,6 +216,7 @@ export class BpAgility extends HTMLElement {
 
   #onFocusOut = (/** @type {FocusEvent} */ ev) => {
     if (this.#renderDepth || !this.#ctrl.lifted()) return;
+    if (!(ev.target instanceof Node) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) return;
     const next = ev.relatedTarget instanceof Node ? ev.relatedTarget : null;
     if (next && this.#canvas?.contains(next)) return;
     this.#ctrl.dropLift(false);
@@ -236,7 +239,9 @@ export class BpAgility extends HTMLElement {
   };
 
   #onKeyDown = (/** @type {KeyboardEvent} */ ev) => {
+    if (!(ev.target instanceof Node) || !ev.target.isConnected || !this.contains(ev.target)) return;
     if (ev.target instanceof Element && ev.target.closest('[data-slot="agility-bar"]')) return;
+    if (ev.target !== this && !this.#canvas?.contains(ev.target)) return;
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
       ev.preventDefault();
       if (ev.shiftKey) this.redo();

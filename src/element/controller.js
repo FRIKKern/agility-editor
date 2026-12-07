@@ -31,9 +31,14 @@ export function createController(host) {
   // One in-flight acceptance request by identity: only its owner may clear it.
   /** @type {object | null} */ let pendingReq = null;
   /** @type {(() => void) | null} */ let onAbortPending = null;
-  let epoch = 0, selGen = 0;
+  let epoch = 0, selGen = 0, lastEmittedSel = '';
+  const selKey = (/** @type {string[]} */ ids) => ids.join('\0');
   const busy = () => pendingReq !== null;
-  const settle = createOutbox((name, detail) => host.onEmit(name, detail), () => epoch);
+  const emitHost = (/** @type {string} */ name, /** @type {any} */ detail) => {
+    if (name === 'select' && Array.isArray(detail?.ids)) lastEmittedSel = selKey(detail.ids);
+    host.onEmit(name, detail);
+  };
+  const settle = createOutbox(emitHost, () => epoch);
 
   /** @type {(sec: Section, op: ArrangeOp) => { section: Section, inverse: ArrangeOp }} */
   const apply = (sec, op) => {
@@ -45,7 +50,7 @@ export function createController(host) {
   let keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
 
   const reset = () => {
-    epoch += 1; selGen += 1;
+    epoch += 1; selGen += 1; lastEmittedSel = '';
     history = createStack({ apply });
     keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
     liftedOps = []; liftBefore = null; pendingReq = null; onAbortPending = null;
@@ -57,9 +62,10 @@ export function createController(host) {
 
   /** Renders and optionally focuses the selected block; returns false if a host listener changed section. */
   function syncView(/** @type {number} */ reqEpoch, /** @type {boolean} */ refocus) {
+    const startSelGen = selGen;
     host.onRender();
     if (reqEpoch !== epoch) return false;
-    if (refocus) {
+    if (refocus && selGen === startSelGen) {
       host.onFocusSelected();
       if (reqEpoch !== epoch) return false;
     }
@@ -94,7 +100,7 @@ export function createController(host) {
     selected = [...ids];
     history.select(selObj());
     host.onSyncSelection();
-    if (changed && reqEpoch === epoch) host.onEmit('select', { ids: [...selected] });
+    if (changed && reqEpoch === epoch) emitHost('select', { ids: [...selected] });
   }
 
   function cancelLift() {
@@ -147,7 +153,7 @@ export function createController(host) {
     dropLift();
     if (busy() || !section || epoch !== startEpoch || host.isReadOnly()) return false;
     const reqEpoch = epoch;
-    const prev = section, prevSel = [...selected], captured = [];
+    const prev = section, captured = [];
     capture = captured;
     let res;
     try {
@@ -163,10 +169,13 @@ export function createController(host) {
     return submit(ops, (post, nextRev) => {
       section = res.section;
       rev = nextRev;
-      if (res.selection !== undefined) selected = res.selection ? [...res.selection.ids] : [];
-      const nextSel = [...selected], beforeSyncSelGen = selGen;
+      if (res.selection !== undefined) {
+        selected = res.selection ? [...res.selection.ids] : [];
+        selGen += 1;
+      }
+      const nextSel = [...selected], mySelGen = selGen;
       if (!syncView(reqEpoch, true)) return;
-      if (selGen === beforeSyncSelGen && nextSel.join(',') !== prevSel.join(',')) post('select', { ids: nextSel });
+      if (selGen === mySelGen && selKey(nextSel) !== lastEmittedSel) post('select', { ids: nextSel });
       if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       restoreHistory();

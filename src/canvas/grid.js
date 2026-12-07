@@ -99,13 +99,31 @@ function buildBlockContent(
 /** Monotonic render generation per canvas, so a render superseded by a nested one never commits stale DOM. */
 const renderGen = new WeakMap();
 
+/** Deepest activeElement in `node`'s root (walking open ShadowRoots), or null. */
+export function deepActiveElement(/** @type {Node} */ node) {
+  const root = /** @type {any} */ (node.getRootNode?.() ?? node.ownerDocument);
+  let cur = root?.activeElement ?? node.ownerDocument?.activeElement ?? null;
+  while (cur?.shadowRoot?.activeElement) cur = cur.shadowRoot.activeElement;
+  return cur instanceof Element ? cur : null;
+}
+
+/** Removes only the snapshotted old children one by one, aborting immediately if a nested render ran. */
+function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) {
+  for (const child of [...canvas.childNodes]) {
+    if (renderGen.get(canvas) !== gen) return false;
+    if (child.parentNode === canvas) child.remove();
+    if (renderGen.get(canvas) !== gen) return false;
+  }
+  return renderGen.get(canvas) === gen;
+}
+
 /**
  * Renders `section` into `canvas` for the effective frame of `frameName`, keeping DOM order equal to block reading
  * order (seam 1 rule 8) and stacking unplaced blocks after placed ones (seam 1 rule 4).
  *
- * Removing a focused block dispatches focusout synchronously, and a listener may re-render the canvas (for example
- * by assigning a new section). Focus is therefore released first, and if a nested render ran meanwhile this call
- * returns false without touching the canvas, leaving the newer paint in place.
+ * Releases focus from any focused descendant (walking ShadowRoots, bounded by node identity so acyclic chains of
+ * any length finish and cyclic chains terminate) and removes old children incrementally, aborting immediately if a
+ * nested render supersedes `gen` so stale DOM never overwrites a newer paint.
  * @param {HTMLElement} canvas @param {Section | null} section @param {string} frameName
  * @param {{ selected: string[], lifted: { frame: string, id: string } | null }} state
  * @returns {boolean} true when this render committed, false when a nested render superseded it
@@ -113,28 +131,24 @@ const renderGen = new WeakMap();
 export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
   const gen = (renderGen.get(canvas) ?? 0) + 1;
   renderGen.set(canvas, gen);
-  // Release focus from every descendant before mutating the canvas: a blur listener may focus another block whose
-  // own blur replaces the section, so loop until focus leaves the canvas and abort if a nested render ran.
-  for (let i = 0; i < 16; i++) {
-    const focused = canvas.ownerDocument.activeElement;
-    if (!focused || focused === canvas || !canvas.contains(focused) || !('blur' in focused)) break;
-    /** @type {HTMLElement} */ (focused).blur();
+  const blurred = new Set();
+  while (true) {
+    const focused = deepActiveElement(canvas);
+    if (!focused || focused === canvas || !canvas.contains(focused) || blurred.has(focused)) break;
+    blurred.add(focused);
+    if ('blur' in focused) /** @type {HTMLElement} */ (focused).blur();
     if (renderGen.get(canvas) !== gen) return false;
   }
   if (renderGen.get(canvas) !== gen) return false;
   if (!section) {
-    canvas.replaceChildren();
-    if (renderGen.get(canvas) !== gen) return false;
+    if (!clearOld(canvas, gen)) return false;
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
     return true;
   }
   const active = effectiveFrame(section, frameName);
   const frame = section.layout?.frames?.[active];
-  if (!frame) {
-    canvas.replaceChildren();
-    return renderGen.get(canvas) === gen;
-  }
+  if (!frame) return clearOld(canvas, gen);
   const cols = frame.cols;
   const places = resolvePlaces(section, active);
   let nextRow = 1;
@@ -160,13 +174,13 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     node.append(buildBlockContent(doc, block, place));
     nodes.push(node);
   }
-  if (renderGen.get(canvas) !== gen) return false;
+  if (!clearOld(canvas, gen)) return false;
   canvas.dataset.frame = active;
   canvas.dataset.cols = String(cols);
   canvas.style.setProperty('--agility-cols', String(cols));
   canvas.style.setProperty('--agility-row', tokenVar(section.layout?.grid?.row, 'row-m'));
   canvas.style.setProperty('--agility-gap', tokenVar(section.layout?.grid?.gap, 'gap-m'));
-  canvas.replaceChildren(...nodes);
+  canvas.append(...nodes);
   return renderGen.get(canvas) === gen;
 }
 
