@@ -21,12 +21,14 @@ test('evaluates emitted mail HTML with either surface alias', () => {
   const nodes = mail.chunks.flatMap(({ nodes }) => nodes);
   const output = open + renderMailHtml(nodes, { expectedSpec: mail.ledger }) + close;
   const result = evaluateMailMatrix({ html: output, surface: 'email' });
-  assert.equal(result.surface, 'mail');
+  assert.equal(result.surface, 'email');
   assert.equal(result.ok, true);
   assert.deepEqual(result.blockers, []);
   assert.deepEqual(result.warnings, []);
   assert.deepEqual(result.clients.map(({ client }) => client), clientIds);
-  assert.deepEqual(evaluateMailMatrix({ html: output, surface: 'mail' }), result);
+  const aliasResult = evaluateMailMatrix({ html: output, surface: 'mail' });
+  assert.equal(aliasResult.surface, 'email');
+  assert.deepEqual(aliasResult, result);
   assert.deepEqual(evaluateMailMatrix({ html: output }), result);
 });
 
@@ -123,6 +125,20 @@ test('checks Apple Mail dark-token setup when requested and advises inline defau
   assert.match(result.warnings[1].recommendation, /Inline resolved defaults/);
 });
 
+test('paired Apple Mail dark tokens leave only fallback warnings', () => {
+  const ink = ['#', 'eee'].join('');
+  const paper = ['#', '222'].join('');
+  const styleTag = 'style';
+  const head = `<meta name="color-scheme" content="light dark"><${styleTag}>` +
+    `:root { --bark-ink: ${ink}; --ui-paper: ${paper}; }` +
+    '@media (prefers-color-scheme: dark) { p { color: var(--bark-ink); background-color: var(--ui-paper); } }' +
+    `</${styleTag}>`;
+  const result = evaluateMailMatrix({ html: head + html, features: ['dark-mode-token-switching'] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(diagnosticKeys(result.warnings),
+    clientIds.slice(1).map((client) => [client, 'mail-feature-fallback', 'features[0]']));
+});
+
 test('Gmail accepts the exact clip limit and blocks one extra UTF-8 byte on both clients', () => {
   assert.equal(GMAIL_CLIP_LIMIT_BYTES, 102_400);
   const prefix = html.replace('News', '猫🐕');
@@ -184,5 +200,27 @@ test('rejects malformed checkpoints and undeclared feature names with source pat
     ['all', 'mail-feature', 'blocks[3].features[0]'],
     ['all', 'mail-html', 'html'],
     ...gmailIds.map((client) => [client, 'gmail-clip', 'html']),
+  ]);
+});
+
+test('rejects checkpoint and list accessors without calling them', () => {
+  const getter = { get() { assert.fail('getter called'); } };
+  const check = (input, findings) => {
+    const { blockers } = evaluateMailMatrix(input);
+    assert.deepEqual(diagnosticKeys(blockers), findings.map(([code, path]) => ['all', code, path]));
+  };
+  check(Object.defineProperty({ html }, 'surface', getter), [['mail-surface', 'surface']]);
+  check(Object.defineProperties({}, { features: getter, blocks: getter, html: getter }), [
+    ['mail-feature-list', 'features'], ['mail-block-list', 'blocks'], ['mail-html', 'html'],
+  ]);
+
+  const slots = { 0: getter, entries: getter };
+  const features = Object.defineProperties([], slots);
+  const blocks = Object.defineProperties([
+    null, Object.defineProperty({}, 'id', getter), Object.defineProperty({ id: 'hero' }, 'features', getter),
+  ], slots);
+  check({ html, features, blocks }, [
+    ['mail-feature', 'features[0]'], ['mail-block-id', 'blocks[0]'],
+    ['mail-block-id', 'blocks[1]'], ['mail-feature-list', 'blocks[2].features'],
   ]);
 });

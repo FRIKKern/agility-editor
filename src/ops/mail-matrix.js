@@ -53,6 +53,14 @@ const FEATURES = {
 /** @typedef {(code: string, path: string, message: string) => void} Blocker */
 
 const featureNames = /** @type {Feature[]} */ (Object.keys(FEATURES));
+const ACCESSOR = Symbol('accessor');
+
+/** @param {object} record @param {string | number} key @returns {unknown} */
+function ownValue(record, key) {
+  const slot = Object.getOwnPropertyDescriptor(record, key);
+  if (!slot) return undefined;
+  return Object.hasOwn(slot, 'value') ? slot.value : ACCESSOR;
+}
 
 /** @param {unknown} features @param {string} path @param {Blocker} block @param {string} [blockId]
  * @returns {FeatureUse[]}
@@ -65,7 +73,8 @@ function collectFeatures(features, path, block, blockId) {
   }
   /** @type {Set<Feature>} */ const seen = new Set();
   /** @type {FeatureUse[]} */ const uses = [];
-  for (const [index, feature] of features.entries()) {
+  for (let index = 0; index < features.length; index++) {
+    const feature = ownValue(features, index);
     const at = `${path}[${index}]`;
     if (typeof feature !== 'string' || !Object.hasOwn(FEATURES, feature)) {
       block('mail-feature', at, 'Unknown email feature.');
@@ -88,14 +97,17 @@ function collectBlockFeatures(blocks, block) {
   }
   const ids = new Set();
   /** @type {FeatureUse[]} */ const uses = [];
-  for (const [index, entry] of blocks.entries()) {
+  for (let index = 0; index < blocks.length; index++) {
     const path = `blocks[${index}]`;
-    if (!isDataRecord(entry) || typeof entry.id !== 'string' || !entry.id.trim() || ids.has(entry.id)) {
+    const entry = ownValue(blocks, index);
+    const record = isDataRecord(entry) ? entry : null;
+    const id = record && ownValue(record, 'id');
+    if (!record || typeof id !== 'string' || !id.trim() || ids.has(id)) {
       block('mail-block-id', path, 'Each email block needs a unique ID.');
       continue;
     }
-    ids.add(entry.id);
-    for (const use of collectFeatures(entry.features, `${path}.features`, block, entry.id)) uses.push(use);
+    ids.add(id);
+    for (const use of collectFeatures(ownValue(record, 'features'), `${path}.features`, block, id)) uses.push(use);
   }
   return uses;
 }
@@ -131,20 +143,22 @@ export function evaluateMailMatrix(input) {
     blockers.push({ client: 'all', code, path, message });
   };
   const limits = { stackWidthLimitPx: MAIL_STACK_WIDTH_PX };
-  if (!isDataRecord(input)) {
+  const checkpoint = isDataRecord(input) ? input : null;
+  const surface = checkpoint && ownValue(checkpoint, 'surface');
+  if (!checkpoint) {
     block('mail-matrix-input', 'input', 'Expected a Stage 1 email checkpoint record.');
-  } else if (input.surface !== undefined && input.surface !== 'mail' && input.surface !== 'email') {
+  } else if (surface !== undefined && surface !== 'mail' && surface !== 'email') {
     block('mail-surface', 'surface', 'Expected the email surface.');
   }
-  if (blockers.length || !isDataRecord(input)) {
+  if (!checkpoint || blockers.length) {
     return { ok: false, surface: null, ...limits, gmail: null, clients: [], blockers, warnings };
   }
 
   const uses = [
-    ...collectFeatures(input.features, 'features', block),
-    ...collectBlockFeatures(input.blocks, block),
+    ...collectFeatures(ownValue(checkpoint, 'features'), 'features', block),
+    ...collectBlockFeatures(ownValue(checkpoint, 'blocks'), block),
   ];
-  const { gmail, findings } = analyzeMailCompatibility(input.html);
+  const { gmail, findings } = analyzeMailCompatibility(ownValue(checkpoint, 'html'));
   for (const { client, ...finding } of findings) {
     const recommendation = compatibilityRecommendations[finding.code];
     if (client === 'gmail') {
@@ -171,6 +185,6 @@ export function evaluateMailMatrix(input) {
       });
     }
   }
-  return { ok: blockers.length === 0, surface: /** @type {const} */ ('mail'), ...limits, gmail, clients,
+  return { ok: blockers.length === 0, surface: /** @type {const} */ ('email'), ...limits, gmail, clients,
     blockers, warnings };
 }
