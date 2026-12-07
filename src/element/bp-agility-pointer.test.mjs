@@ -77,7 +77,9 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
 
   const mouse = (type, p, tracks = 0, modifiers = 0, buttons = 1) => tab.send('Input.dispatchMouseEvent', {
     type, x: p.x + p.pitch * tracks, y: p.y, modifiers, buttons: type === 'mouseReleased' ? 0 : buttons,
-    ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }),
+    // Chromium checks the move's button field when deciding whether to release mouse capture.
+    button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
+    ...(type === 'mouseMoved' ? {} : { clickCount: 1 }),
   });
   const press = async (selector) => {
     const p = await origin(selector);
