@@ -1,0 +1,122 @@
+// Headless Chrome fixture that loads the browser parts and styles declared by the pinned BarkUI package.
+import { once } from 'node:events';
+import { readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { chromeUp, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+
+const ROOT = resolve(import.meta.dirname, '../..');
+const BARKUI = '/node_modules/@barkpark/barkui';
+const requirePart = createRequire(`${ROOT}${BARKUI}/package.json`);
+
+function markup(parts) {
+  const modules = new Set();
+  const styles = new Set([`${BARKUI}/tokens.css`, `${BARKUI}/css/base.css`, '/src/chrome/layout.css']);
+  for (const part of parts) {
+    const manifest = JSON.parse(readFileSync(`${ROOT}${BARKUI}/parts/${part}/part.json`, 'utf8'));
+    styles.add(`${BARKUI}/parts/${part}/part.css`);
+    for (const spec of manifest.imports) {
+      const owner = spec.slice(0, spec.lastIndexOf('/'));
+      const name = spec.slice(spec.lastIndexOf('/') + 1);
+      const pkg = dirname(requirePart.resolve(`${owner}/package.json`)).slice(ROOT.length);
+      modules.add(`${pkg}/browser/web/${name}.js`);
+      styles.add(`${pkg}/browser/web.css`);
+    }
+  }
+  return [
+    '<!doctype html><meta charset="utf-8">',
+    ...[...styles].map((href) => `<link rel="stylesheet" href="${href}">`),
+    ...[...modules].map((src) => `<script type="module" src="${src}"></script>`),
+    '<main></main>',
+  ].join('\n');
+}
+
+/** @param {import('node:test').TestContext} t @param {string[]} parts */
+export async function openChrome(t, parts) {
+  const html = markup(parts);
+  const server = createServer((req, res) => {
+    if (req.url === '/') {
+      res.setHeader('content-type', 'text/html; charset=utf-8');
+      return res.end(html);
+    }
+    const path = new URL(req.url, 'http://localhost').pathname;
+    const asset = /^(?:\/node_modules\/|\/src\/chrome\/)[\w@./-]+\.(js|css)$/.exec(path);
+    if (asset) {
+      try {
+        const body = readFileSync(ROOT + path);
+        res.setHeader('content-type', asset[1] === 'js' ? 'text/javascript' : 'text/css');
+        return res.end(body);
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
+    }
+    res.writeHead(404).end();
+  });
+  t.after(() => server.close());
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = /** @type {import('node:net').AddressInfo} */ (server.address());
+
+  const port = 18300 + process.pid % 3000;
+  if (await chromeUp(port)) throw new Error(`Chrome port ${port} is already in use`);
+  const pid = await startChrome(port, { waitMs: 25000 });
+  t.after(async () => {
+    try { process.kill(-pid, 'SIGTERM'); } catch { /* Chrome has exited */ }
+    for (let i = 0; i < 30 && await chromeUp(port); i++) await new Promise((done) => setTimeout(done, 30));
+    rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
+  });
+  const [target] = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  t.after(() => ws.close());
+  await once(ws, 'open');
+
+  let sequence = 0;
+  /** @param {string} method @param {Record<string, unknown>} [params] */
+  function send(method, params = {}) {
+    const id = ++sequence;
+    return new Promise((done, fail) => {
+      const timer = setTimeout(() => {
+        ws.removeEventListener('message', receive);
+        fail(new Error(`${method} timed out`));
+      }, 10000);
+      function receive(event) {
+        const message = JSON.parse(event.data);
+        if (message.id !== id) return;
+        ws.removeEventListener('message', receive);
+        clearTimeout(timer);
+        if (message.error) fail(new Error(message.error.message));
+        else done(message.result);
+      }
+      ws.addEventListener('message', receive);
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  /** @param {string} expression */
+  async function evaluate(expression) {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', {
+      expression, awaitPromise: true, returnByValue: true,
+    });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  }
+
+  /** @param {string} selector */
+  async function click(selector) {
+    const [x, y] = await evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) throw new Error('Missing element');
+      el.scrollIntoView({ block: 'nearest' });
+      const { x, y, width, height } = el.getBoundingClientRect();
+      if (!width || !height) throw new Error('Hidden element');
+      return [x + width / 2, y + height / 2];
+    })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  }
+
+  await send('Page.enable');
+  await send('Page.navigate', { url: `http://127.0.0.1:${address.port}/` });
+  return { evaluate, click, send };
+}

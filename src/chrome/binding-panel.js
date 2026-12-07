@@ -1,0 +1,198 @@
+import { createChromeButton } from './button.js';
+
+const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+const NAME_REQUIRED = 'Enter a field name.';
+
+// Fixed BarkUI slot markup. Document and schema values enter through DOM properties.
+const MARKUP = `
+<section data-slot="agility-binding-panel" aria-label="Field binding" hidden>
+  <p data-slot="agility-current-binding" aria-live="polite"></p>
+  <ui-field data-slot="field">
+    <ui-field-label data-slot="field-label">Document field</ui-field-label>
+    <ui-select data-slot="select" aria-label="Document field" disabled>
+      <ui-select-trigger>
+        <button data-slot="select-trigger" type="button" aria-label="Document field">
+          <ui-select-value placeholder="Choose a field"></ui-select-value>
+        </button>
+      </ui-select-trigger>
+    </ui-select>
+  </ui-field>
+  <div data-slot="agility-binding-actions"></div>
+  <div data-slot="agility-field-creation" role="group" aria-label="New document field">
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Field name</ui-field-label>
+      <ui-input data-slot="input">
+        <input data-slot="input" aria-label="Field name" required>
+      </ui-input>
+      <ui-field-error data-slot="field-error">${NAME_REQUIRED}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Field title</ui-field-label>
+      <ui-input data-slot="input">
+        <input data-slot="input" aria-label="Field title" required>
+      </ui-input>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Field type</ui-field-label>
+      <ui-select data-slot="select" aria-label="Field type" disabled>
+        <ui-select-trigger>
+          <button data-slot="select-trigger" type="button" aria-label="Field type">
+            <ui-select-value placeholder="Choose a type"></ui-select-value>
+          </button>
+        </ui-select-trigger>
+      </ui-select>
+    </ui-field>
+  </div>
+</section>`;
+
+/** @typedef {{ value: string, label: string }} Option */
+/**
+ * @typedef {HTMLElement & {
+ *   items: Option[], value: string | null, close?: () => void, api?: { close: () => void }
+ * }} SelectPart
+ */
+/** @typedef {{ name: string, title?: string, type: string }} Field */
+/** @typedef {{ id: string, label: string, binding?: string | null, compatibleTypes: string[] }} Block */
+/** @typedef {{ block: Block | null, fields?: Field[], readOnly?: boolean }} BindingState */
+/** @typedef {{ name: string, title: string, type: string, bindBlockId: string }} FieldRequest */
+
+/**
+ * @param {SelectPart} select
+ * @param {Option[]} options
+ * @param {string | null} value
+ * @param {boolean} locked
+ * @param {boolean} changedBlock
+ */
+function syncSelect(select, options, value, locked, changedBlock) {
+  const disabled = locked || options.length === 0;
+  if (disabled || changedBlock) {
+    if (select.close) select.close();
+    else select.api?.close();
+  }
+  const previous = select.items;
+  const changed = previous?.length !== options.length || options.some(({ value, label }, i) =>
+    value !== previous[i].value || label !== previous[i].label);
+  if (changed) select.items = options;
+  if (select.value !== value) {
+    // BarkUI's select ignores value changes while disabled.
+    select.removeAttribute('disabled');
+    select.value = value;
+  }
+  select.toggleAttribute('disabled', disabled);
+}
+
+/**
+ * Builds a controlled inspector. The host supplies schema compatibility and applies requests through callbacks.
+ * @param {Document} doc
+ * @param {{
+ *   onBind: (blockId: string, fieldName: string) => void,
+ *   onUnbind: (blockId: string) => void,
+ *   onCreateField: (request: FieldRequest) => void,
+ * }} options
+ */
+export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
+  const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
+  const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
+  const summary = panel.querySelector('[data-slot="agility-current-binding"]');
+  const [fieldSelect, typeSelect] = /** @type {NodeListOf<SelectPart>} */ (panel.querySelectorAll('ui-select'));
+  const [nameInput, titleInput] = panel.querySelectorAll('input');
+  const nameField = nameInput.closest('ui-field');
+  const nameError = nameField.querySelector('ui-field-error');
+  const creation = panel.querySelector('[data-slot="agility-field-creation"]');
+
+  /** @type {Block | null} */ let block = null;
+  let locked = true;
+  let fieldNames = new Set();
+  let compatibleNames = new Set();
+  let compatibleTypes = new Set();
+  /** @type {string | null} */ let submittedName = null;
+
+  function canBind() {
+    return !locked && compatibleNames.has(fieldSelect.value) && fieldSelect.value !== block.binding;
+  }
+
+  /** @param {string} name */
+  function fieldNameIssue(name) {
+    if (Boolean(name) && fieldNames.has(name)) return 'A field with this name already exists.';
+    if (!name) return NAME_REQUIRED;
+    if (!FIELD_NAME.test(name)) return 'Start with a letter and use only letters, numbers, or underscores.';
+    return '';
+  }
+
+  function newField() {
+    if (locked || !compatibleTypes.has(typeSelect.value)) return null;
+    const name = nameInput.value.trim();
+    const title = titleInput.value.trim();
+    if (!title || fieldNameIssue(name)) return null;
+    return { name, title, type: typeSelect.value, bindBlockId: block.id };
+  }
+
+  const bind = createChromeButton(doc, 'Bind field', () => {
+    if (canBind()) onBind(block.id, fieldSelect.value);
+  });
+  const unbind = createChromeButton(doc, 'Unbind field', () => {
+    if (!locked && block.binding) onUnbind(block.id);
+  });
+  const create = createChromeButton(doc, 'Create and bind field', () => {
+    const request = newField();
+    if (!request) return;
+    submittedName = request.name;
+    onCreateField(request);
+  });
+  panel.querySelector('[data-slot="agility-binding-actions"]').append(bind.host, unbind.host);
+  creation.append(create.host);
+
+  function syncActions() {
+    bind.setDisabled(!canBind());
+    unbind.setDisabled(locked || !block.binding);
+    create.setDisabled(!newField());
+    const issue = fieldNameIssue(nameInput.value.trim());
+    const message = issue || NAME_REQUIRED;
+    if (nameError.textContent !== message) nameError.textContent = message;
+    nameField.toggleAttribute('invalid', !nameInput.disabled && Boolean(nameInput.value && issue));
+  }
+
+  // BarkUI reports a select change before committing its value.
+  fieldSelect.addEventListener('valuechange', () => queueMicrotask(syncActions));
+  typeSelect.addEventListener('valuechange', () => queueMicrotask(syncActions));
+  nameInput.addEventListener('input', syncActions);
+  titleInput.addEventListener('input', syncActions);
+
+  /** @param {BindingState} state */
+  function sync({ block: next, fields = [], readOnly = false }) {
+    const changedBlock = next?.id !== block?.id;
+    const changedBinding = (next?.binding || null) !== (block?.binding || null);
+    block = next;
+    locked = readOnly || !block;
+    panel.hidden = !block;
+    const description = block
+      ? `${block.label} ↔ ${block.binding ? `doc.${block.binding}` : 'Unbound'}`
+      : '';
+    if (summary.textContent !== description) summary.textContent = description;
+
+    fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));
+    compatibleTypes = new Set(block?.compatibleTypes ?? []);
+    const fieldsForBlock = fields.filter(({ name, type }) => fieldNames.has(name) && compatibleTypes.has(type));
+    compatibleNames = new Set(fieldsForBlock.map(({ name }) => name));
+    const field = changedBlock || changedBinding ? block?.binding : fieldSelect.value;
+    const type = changedBlock ? null : typeSelect.value;
+
+    syncSelect(fieldSelect, fieldsForBlock.map(({ name, title }) => ({
+      value: name, label: title || name,
+    })), compatibleNames.has(field) ? field : null, locked, changedBlock);
+    syncSelect(typeSelect, [...compatibleTypes].map((value) => ({ value, label: value })),
+      compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null, locked, changedBlock);
+
+    const created = submittedName && fieldNames.has(submittedName);
+    if (changedBlock || (created && nameInput.value.trim() === submittedName)) {
+      nameInput.value = '';
+      titleInput.value = '';
+    }
+    if (changedBlock || created) submittedName = null;
+    nameInput.disabled = locked || !compatibleTypes.size;
+    titleInput.disabled = nameInput.disabled;
+    syncActions();
+  }
+
+  return { panel, sync };
+}

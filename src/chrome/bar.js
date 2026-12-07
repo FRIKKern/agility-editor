@@ -1,5 +1,6 @@
-// Editor chrome bar built solely from BarkUI parts (seam 5): a ui-segmented-control frame switch (wide | compact)
-// and a ui-button Undo inside a ui-toolbar. No native controls made directly, no HTML strings, no colour literals.
+// Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
+
+import { createChromeButton } from './button.js';
 
 const FRAMES = [
   ['wide', 'Wide'],
@@ -7,22 +8,46 @@ const FRAMES = [
 ];
 
 /**
+ * @typedef {object} BarOptions
+ * @property {string} frame
+ * @property {(frame: string) => void} onFrame
+ * @property {() => void} onUndo
+ * @property {() => void} [onRedo]
+ * @property {() => void} [onPublishRequest]
+ */
+
+/**
+ * @typedef {object} BarState
+ * @property {string} frame
+ * @property {string[]} [frames]
+ * @property {boolean} canUndo
+ * @property {string} undoTitle
+ * @property {boolean} readOnly
+ * @property {boolean} [canRedo]
+ * @property {string} [redoTitle]
+ * @property {boolean} [proofClean]
+ */
+
+/**
  * Builds the chrome bar and wires BarkUI part events.
  * @param {Document} doc
- * @param {{ frame: string, onFrame: (frame: string) => void, onUndo: () => void }} opts
+ * @param {BarOptions} opts
  */
-export function createChromeBar(doc, { frame, onFrame, onUndo }) {
+export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublishRequest }) {
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-bar';
 
   const frameControl = doc.createElement('ui-segmented-control');
+  frameControl.dataset.slot = 'segmented-control';
   frameControl.setAttribute('aria-label', 'Frame');
   frameControl.setAttribute('value', frame);
   const indicator = doc.createElement('ui-segmented-control-indicator');
+  indicator.dataset.slot = 'segmented-control-indicator';
   frameControl.append(indicator);
   /** @type {Map<string, HTMLElement>} */ const frameItems = new Map();
   for (const [value, label] of FRAMES) {
     const item = doc.createElement('ui-segmented-control-item');
+    item.dataset.slot = 'segmented-control-item';
     item.setAttribute('value', value);
     item.textContent = label;
     frameControl.append(item);
@@ -34,28 +59,19 @@ export function createChromeBar(doc, { frame, onFrame, onUndo }) {
   });
 
   const toolbar = doc.createElement('ui-toolbar');
+  toolbar.dataset.slot = 'toolbar';
   toolbar.setAttribute('aria-label', 'Edit');
-  const undoHost = doc.createElement('ui-button');
-  undoHost.setAttribute('disabled', '');
-  const undoSlot = doc.createElement('span');
-  undoSlot.dataset.slot = 'button';
-  undoSlot.textContent = 'Undo';
-  undoHost.append(undoSlot);
-  toolbar.append(undoHost);
-
-  // Seam 5: chrome reacts to a ui-button press through its slot's native click.
-  undoSlot.addEventListener('click', () => {
-    if (undoHost.hasAttribute('disabled') || undoSlot.hasAttribute('data-disabled')) return;
-    onUndo();
-  });
-
-  bar.append(frameControl, toolbar);
+  const undo = createChromeButton(doc, 'Undo', onUndo);
+  const redo = createChromeButton(doc, 'Redo', () => onRedo?.());
+  const publish = createChromeButton(doc, 'Publish request', () => onPublishRequest?.());
+  toolbar.append(undo.host, redo.host);
+  bar.append(frameControl, toolbar, publish.host);
 
   /**
    * Synchronizes the chrome parts with the editor's current state.
-   * @param {{ frame: string, frames?: string[], canUndo: boolean, undoTitle: string, readOnly: boolean }} state
+   * @param {BarState} state
    */
-  function sync({ frame: nextFrame, frames, canUndo, undoTitle, readOnly }) {
+  function sync({ frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle, proofClean }) {
     const avail = Array.isArray(frames) && frames.length ? new Set(frames) : null;
     for (const [value, item] of frameItems) {
       const missing = avail ? !avail.has(value) : false;
@@ -67,12 +83,12 @@ export function createChromeBar(doc, { frame, onFrame, onUndo }) {
     const ctrl = /** @type {any} */ (frameControl);
     if ('value' in ctrl && ctrl.value !== nextFrame) ctrl.value = nextFrame;
 
-    const disabled = readOnly || !canUndo;
-    undoHost.toggleAttribute('disabled', disabled);
-    const btn = /** @type {any} */ (undoHost);
-    if ('disabled' in btn && btn.disabled !== disabled) btn.disabled = disabled;
-    undoSlot.title = undoTitle || 'Undo';
+    undo.setDisabled(readOnly || !canUndo);
+    undo.slot.title = undoTitle || 'Undo';
+    redo.setDisabled(readOnly || !canRedo || !onRedo);
+    redo.slot.title = redoTitle || 'Redo';
+    publish.setDisabled(readOnly || !proofClean || !onPublishRequest);
   }
 
-  return { bar, frameControl, toolbar, undoHost, undoSlot, sync };
+  return { bar, frameControl, toolbar, undoHost: undo.host, undoSlot: undo.slot, sync };
 }
