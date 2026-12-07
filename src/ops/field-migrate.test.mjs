@@ -85,6 +85,29 @@ test('merge rewrites all sources and coalesces duplicate intent references', () 
   roundTrip(doc, surfaces, result);
 });
 
+/** @type {Parameters<typeof applyFieldMigration>[2][]} */
+const mailMigrations = [
+  { op: 'splitField', from: 'label', into: ['group', 'entry'], separator: ' / ' },
+  { op: 'mergeFields', from: ['label', 'edition'], to: 'caption', separator: ' / ' },
+];
+
+for (const migration of mailMigrations) {
+  test(`${migration.op} replaces projected field metadata`, () => {
+    const section = { ...web, blocks: [block('label'), block('edition')] };
+    const schema = { type: 'page', fields: [
+      { ...field('label'), required: true, constraints: { minLength: 3 }, default: 'Draft', key: 'storedLabel' },
+      { ...field('edition'), required: false, constraints: { maxLength: 8 }, default: 'First', key: 'storedEdition' },
+    ] };
+    const doc = { ...section, schema, fields: { label: 'Daily / Draft', edition: 'Second' } };
+    const surfaces = { mail: transformWebToMail(section, { doc: doc.fields, schema }) };
+    const result = applyFieldMigration(doc, surfaces, migration);
+    const migrated = { ...section, blocks: result.doc.blocks };
+    const context = { doc: result.doc.fields, schema: result.doc.schema };
+    assert.deepEqual(verifyMailIntegrity(migrated, result.surfaces.mail, context), { ok: true, findings: [] });
+    roundTrip(doc, surfaces, result);
+  });
+}
+
 test('explicit merge precedence records the discarded value and keeps it available to undo', () => {
   const doc = { fields: { chosen: false, earlier: { text: 'Draft' } } };
   const surfaces = { tui: { blocks: [block('chosen', 'toggle')] } };
@@ -112,6 +135,17 @@ test('coerce reports value and default conversions, loss, and an updated mode', 
   assert.deepEqual(result.plan.warnings.map(w => w.field), ['count']);
   assert.deepEqual(planFieldMigration(result.doc, result.surfaces, migration).unchanged, ['count (default)', 'count']);
   roundTrip(doc, surfaces, result);
+});
+
+test('numeric coercion refuses overflow in stored values and schema defaults', () => {
+  const migration = /** @type {const} */ ({ op: 'coerceFieldType', field: 'count', to: 'number' });
+  const doc = { fields: { count: '1e309' } };
+  assert.throws(() => planFieldMigration(doc, {}, migration), refused('field-coercion'));
+  const schema = { type: 'page', fields: [{ ...field('count'), default: '-1e309' }] };
+  const withDefault = { fields: { count: '42' }, schema };
+  assert.throws(() => applyFieldMigration(withDefault, {}, migration), refused('field-coercion'));
+  const finite = { fields: { count: String(Number.MAX_VALUE) } };
+  assert.equal(applyFieldMigration(finite, {}, migration).doc.fields.count, Number.MAX_VALUE);
 });
 
 test('refusals leave every supplied surface and the document untouched', () => {
