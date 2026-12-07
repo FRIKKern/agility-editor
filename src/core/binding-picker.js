@@ -1,13 +1,12 @@
-import { acceptsFieldValue, bindingFinding, fieldPath, projectBlock, resolveBlockValue } from '../model/binding.js';
-import { BLOCK_CONTRACTS } from '../model/contracts.js';
+import { acceptsFieldValue, fieldPath, projectBlock, resolveBlockValue } from '../model/binding.js';
 import { applyBindingOp } from '../ops/binding.js';
+import { availableFieldName, bindingSlot, fieldSlug } from './field-suggest.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').DocValues} DocValues */
 /** @typedef {import('../model/binding.js').FieldBinding} Binding */
 /** @typedef {NonNullable<Binding['mode']>} Mode */
 /** @typedef {import('../model/binding.js').FieldSchema} Field */
-/** @typedef {Field['type']} FieldType */
 /** @typedef {import('../ops/binding.js').BindingState} BindingState */
 /** @typedef {import('../ops/binding.js').BindingOp} BindingOp */
 /** @typedef {ReturnType<typeof applyBindingOp>['inverse']} Inverse */
@@ -20,95 +19,40 @@ import { applyBindingOp } from '../ops/binding.js';
 /** @typedef {{ block: Block, value: unknown, source: 'field' | 'fallback' | 'local', issue: 'binding-value' | null }}
  *   Preview */
 
-/** @typedef {{ title: string, types: FieldType[], hints: string[], legacyModes?: Mode[] }} Profile */
-/** @type {Profile} */
-const prose = { title: 'Body', types: ['text', 'portableDoc', 'string'], hints: ['body', 'copy', 'description'] };
-/** @type {Profile} */
-const link = { title: 'Link', types: ['url'], hints: ['link', 'url', 'destination', 'href'], legacyModes: ['link'] };
-/** @type {Profile} */
-const media = { title: 'Image', types: ['image'], hints: ['image', 'photo', 'cover', 'media'] };
-
-/** @type {Map<string, Profile>} */
-const profiles = new Map([
-  ['heading', { title: 'Title', types: ['string', 'text'], hints: ['title', 'heading', 'headline'] }],
-  ['paragraph', prose],
-  ['text', { ...prose, legacyModes: ['text', 'rich'] }],
-  ['rich-text', { ...prose, legacyModes: ['rich'] }],
-  ['quote', { ...prose, title: 'Quote', hints: ['quote', ...prose.hints] }],
-  ['callout', { ...prose, title: 'Callout', hints: ['callout', ...prose.hints] }],
-  ['action', link], ['link', link], ['button', link],
-  ['figure', media], ['image', media],
-  ['toggle', { title: 'Enabled', types: ['boolean'], hints: ['enabled', 'active'], legacyModes: ['value'] }],
-  ['counter', { title: 'Count', types: ['number'], hints: ['count', 'total'], legacyModes: ['value'] }],
-]);
-
-/** @param {Block} block @returns {FieldType[]} */
-function typeOrder(block) {
-  const types = profiles.get(block.type)?.types ?? [];
-  return types.includes('portableDoc') && acceptsFieldValue('portableDoc', block.content)
-    ? ['portableDoc', ...types.filter((type) => type !== 'portableDoc')]
-    : types;
-}
-
-/** @param {Block} block @param {Field} field */
-function modeFor(block, field) {
-  const modes = Object.hasOwn(BLOCK_CONTRACTS, block.type)
-    ? BLOCK_CONTRACTS[block.type].bindingModes
-    : profiles.get(block.type)?.legacyModes ?? [];
-  const schema = { type: '', fields: [field] };
-  return /** @type {readonly Mode[]} */ (modes).find((mode) =>
-    !bindingFinding({ ...block, binding: { field: field.name, mode } }, schema, 'binding'));
-}
-
-/** @param {string} value */
-function slug(value) {
-  return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-}
-
-/** @param {Field} field @param {string} label @param {Profile} profile */
-function affinity(field, label, profile) {
-  const leaf = slug(field.name.split('.').at(-1));
-  const title = typeof field.title === 'string' ? slug(field.title) : '';
-  if (label && (label === leaf || label === title || label === slug(field.name))) return 2;
+/** @param {Field} field @param {string} label @param {string[]} hints */
+function affinity(field, label, hints) {
+  const leaf = fieldSlug(field.name.split('.').at(-1));
+  const title = typeof field.title === 'string' ? fieldSlug(field.title) : '';
+  if (label && (label === leaf || label === title || label === fieldSlug(field.name))) return 2;
   const words = [...leaf.split('_'), ...title.split('_')];
-  return profile.hints.some((hint) => words.includes(hint)) ? 1 : 0;
-}
-
-/** @param {string} title @param {Profile} profile @param {BindingState} state */
-function availableSlug(title, profile, { doc, schema }) {
-  const taken = new Set([...Object.getOwnPropertyNames(doc), ...schema.fields.map(({ name }) => fieldPath(name)?.[0])]);
-  let base = slug(title);
-  if (/^[0-9]/.test(base)) base = `field_${base}`;
-  if (!fieldPath(base)) base = slug(profile.title);
-  let name = base;
-  for (let suffix = 2; taken.has(name); suffix++) name = `${base}_${suffix}`;
-  return name;
+  return hints.some((hint) => words.includes(hint)) ? 1 : 0;
 }
 
 /** @param {BindingState} state @param {Block} block @returns {Candidate[]} */
 function candidates(state, block) {
-  const profile = profiles.get(block.type);
-  if (!profile) return [];
-  const types = typeOrder(block);
+  const slot = bindingSlot(block);
+  if (!slot) return [];
+  const { types, hints } = slot;
   const label = typeof block.label === 'string' ? block.label.trim() : '';
-  const key = slug(label);
+  const key = fieldSlug(label);
   const seen = new Set();
   const rows = state.schema.fields.flatMap((field) => {
     if (seen.has(field.name)) return [];
     seen.add(field.name);
-    const mode = modeFor(block, field);
+    const mode = slot.modeFor(field);
     const order = types.indexOf(field.type);
     if (!mode || order < 0) return [];
     return [{ kind: /** @type {const} */ ('field'), field: { ...field }, mode, order,
-      affinity: affinity(field, key, profile) }];
+      affinity: affinity(field, key, hints) }];
   });
   rows.sort((a, b) => b.affinity - a.affinity || a.order - b.order || (a.field.name < b.field.name ? -1 : 1));
   /** @type {Candidate[]} */
   const result = rows.map(({ kind, field, mode }) => ({ kind, field, mode }));
-  const title = label || profile.title;
-  const name = availableSlug(title, profile, state);
-  const type = types.find((type) => modeFor(block, { name, title, type }));
+  const title = label || slot.title;
+  const taken = new Set(Object.getOwnPropertyNames(state.doc));
+  for (const { name } of state.schema.fields) taken.add(fieldPath(name)?.[0]);
+  const name = availableFieldName(title, slot.title, taken);
+  const type = types.find((type) => slot.modeFor({ name, title, type }));
   if (type) result.push({ kind: 'new', label: '+ New field', field: { name, type, title } });
   return result;
 }
@@ -121,7 +65,7 @@ function previewBlock(block, doc, field) {
   const values = invalid ? {} : doc;
   // Use the contract's display slot even before a field is attached (for example, an action's href).
   const local = !binding && field
-    ? { ...block, binding: { field: field.name, mode: modeFor(block, field) } } : block;
+    ? { ...block, binding: { field: field.name, mode: bindingSlot(block)?.modeFor(field) } } : block;
   const source = !invalid && live !== undefined
     ? 'field' : typeof binding?.fallback === 'string' ? 'fallback' : 'local';
   return {
@@ -135,7 +79,7 @@ function previewBlock(block, doc, field) {
 /** @param {Block} block @param {Field} [field] */
 function currentAttachment(block, field) {
   if (!block.binding || block.binding.mode !== undefined || !field) return block;
-  const mode = modeFor(block, field);
+  const mode = bindingSlot(block)?.modeFor(field);
   return mode ? { ...block, binding: { ...block.binding, mode } } : block;
 }
 
