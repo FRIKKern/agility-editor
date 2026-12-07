@@ -2,79 +2,115 @@
 <p><sub>a <a href="https://github.com/FRIKKern/barkpark">Barkpark</a> project</sub></p>
 <p><img src="docs/brand/roadmap.svg" width="768" alt="Agility roadmap: milestones M0 to M6, how many of each one's criteria are met, and the dog jumping at the milestone now moving. Drawn from docs/roadmap.json."></p>
 
-**A page editor whose pages ship with their proof. Other page builders publish whatever the canvas shows you; Agility will not publish a page until a judge that did not build it has shown the page holds at every width, on every surface, under hostile content.**
+**One Universal Block, authored natively as Web, that transcends surfaces gracefully — backed by proof before publish and elevated with taste.**
 
-Agility is the page and website editor for [Barkpark](https://github.com/FRIKKern/barkpark), the open-source CMS you run yourself: one typed block contract and a tactile canvas for it. A block carries its content and its meaning, the section around it owns where it sits, and nothing reaches readers until the proof is clean. Three things matter most:
+Agility Editor is the heart of [Barkpark](https://github.com/FRIKKern/barkpark), the open-source CMS you run yourself. Authors build in true **1:1 WYSIWYG** on a tactile Web canvas, bind any visual element straight to a document field (`Heading ↔ doc.title`), and create new fields on the document type right from the canvas. Because the core is headless and placement lives on the section rather than inside the block, shaping the shell slightly differently turns the exact same engine into a page builder, an email composer, a terminal editor, or a **Word-like document workspace**.
 
-1. **[Proof before publish](#why-agility).** Every rule is a law with a check and a *planted defect*, and a check that cannot fail on its plant does not merge. The first judge must catch all 10 of its seeded faults before it guards a real page.
-2. **[One block, every surface](#why-agility).** A block lowers to a kernel of 12 element types that a page, a Paper and, later, an email, print and the terminal can all draw; a signed *loss ledger* says what a surface loses.
-3. **[Feel you can measure](#why-agility).** Drag, keys and undo are graded against recorded gestures. Fluid Editor, whose proven code Agility reuses, passes 1 of the 5 feel laws we measured: it is the floor, not the bar.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/surface-decree-dark.svg"><img src="docs/brand/surface-decree-light.svg" width="768" alt="The Surface Decree: Universal Block authored natively as Web in Agility Editor, landing first on a Stage 1 Safe Checkpoint structured in art and logical reader order, then elevated through Stage 2 Creative Endeavour into Tier 1 (Web, Email, TUI) and Tier 2 (Markdown with selective SVGs, PDF/Print, Word, EPUB)."></picture>
 
-> [!NOTE]
-> **The editor does not run yet.** The repository is new: what exists is the plan, the first checks with CI on every pull request, and three numbers measured in week one (M0). "Agility" is a working name, and a trademark check comes before any release. Licensed under [Apache-2.0](LICENSE).
+Four principles guide everything here ([ADR 0008](docs/decisions/0008-universal-block-and-graceful-surface-translation.md)):
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/deriver-kill-test-dark.svg"><img src="docs/brand/deriver-kill-test-light.svg" width="768" alt="Can the phone layout be derived from the wide one? Box agreement with the human phone layout on the held-out half of 370 Fluid Engine sections: B0, the plain stack baseline, 59.9 percent; D2, the tuned deriver, 56.7; D1, designed first, 53.5; D3, 51.5. Every deriver lost to the baseline. All four sit in the 50 to 80 percent band, where derived frames are only a suggestion."></picture>
+1. **[Universal Block, two focused tiers](#one-block-graceful-surfaces).** **Tier 1 (now):** **Web · Email · TUI** (Vercel `tui` + `@barkpark/tui-kit`). **Tier 2 (next):** **Markdown** (hybrid native `.md` + selective crisp SVGs) · **PDF / Print** · **Word (DOCX)** · **EPUB**. Zero esoteric format bloat.
+2. **[Safe Checkpoint before Creative Endeavour](#safe-checkpoint-before-creative-endeavour).** Every surface adaptation lands first on a reversible, guaranteed-decent checkpoint structured in both **art** and **sophisticated logical order for a reader**. From there, humans and agents iterate side-by-side with visual inspection — pursuing real 1:1 craft across **aspect-ratio kin**, and letting taste beat dogma whenever a literal flourish would feel awkward on a medium.
+3. **[Proof before publish](#proof-and-feel).** Every rule is a law with a check and a *planted defect*. A separate judge grades the page across five widths and hostile content before Barkpark's fail-closed publish wall opens.
+4. **[Feel you can measure](#proof-and-feel).** Drag, resize, keyboard navigation, and undo are tested against recorded gesture laws, building on the proven interaction mechanics ported from [Fluid Editor](https://github.com/FRIKKern/fluid-editor).
 
-<sub><b>Our first kill-test, and we lost it.</b> Before writing editor code we asked whether a phone layout can be derived from the desktop one.</sub><br><sub><b>How we measured.</b> Four derivers against the phone layouts people made by hand in 370 Fluid Engine sections (1,477 blocks, 56 sites). A block agrees when both column edges are within one column of the human box and it keeps its place in reading order. The metric was written before the run; the test half was read once and never tuned on.</sub><br>
-<sub><b>Predicted, then measured.</b> We predicted about 55% for the designed deriver and 45% for the baseline. The plain stack won, 59.9% against 56.7% for our tuned deriver, which had won on the tuning half: overfitting. Part of "human" is Squarespace's own untouched stack, so true agreement is likely lower.</sub><br><sub><b>The decision.</b> Pins stay the truth; a derived phone frame is only a suggestion, and a future deriver must beat the stack on this half first.</sub><br><sub>Measured 6 December 2026 on fluid-editor <code>7cc8811</code> and checked by a separate reviewer. The measurement scripts move into <code>judge/</code>, and the scoreboard becomes generated, in the next pull requests.</sub>
+**Contents:** [Surfaces](#one-block-graceful-surfaces) · [Safe Checkpoint → Taste](#safe-checkpoint-before-creative-endeavour) · [Proof & Feel](#proof-and-feel) · [What is live on `main`](#what-is-live-on-main) · [Budgets & Comparison](#budgets) · [Architecture & Quick Start](#how-it-works)
 
-**Contents:** [Why Agility](#why-agility) · [Status](#what-works-today-and-what-does-not-yet) · [Budgets](#budgets) · [Alternatives](#agility-and-the-alternatives) · [How it works](#how-it-works) · [Working on Agility, licence and art](#working-on-agility)
+---
 
-## Why Agility
-Fluid Engine feels good under the hand, but its rows have fixed heights, so a longer heading or a translation can clip or overlap. Structured content tools keep content portable but leave layout to each front end. None of them proves a page before it goes live.
+## One block, graceful surfaces
 
-- **A judge that did not build the page** renders it in a real browser with real input and returns a *proof bundle* for one exact revision, after stressing it: 40% longer text, a heading three times as long, right-to-left, 200% zoom, a missing image. A fail-closed wall in Barkpark's core refuses to publish without it: a wall, not a plugin hook, because Barkpark's hooks can be dropped and swallow errors.
-- **Agents propose, people publish.** A drag, a keystroke and an AI proposal are the same typed ops on a draft, graded by the same judge. A fault is ink and pattern with a plain sentence, and only a named person can accept it.
-- **Four planes, four owners.** Content and meaning travel with the block; where it sits stays with its section, per frame; appearance is token names, resolved again wherever it lands.
-- **Proven code, reused.** Agility ports Fluid Editor's solved parts and its method under the same licence. Fluid Editor's recordings of Squarespace and other third-party captures are cited by id, never copied.
+Traditional editors trap you in a false choice: pixel-locked page builders that break the moment content leaves the browser, or rigid structured forms that make visual design painful. Agility splits content into **four clean planes** — content and meaning travel with the block, arrangement belongs to the section frame, and appearance resolves from design tokens on arrival.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/universal-block-dark.svg"><img src="docs/brand/universal-block-light.svg" width="768" alt="The universal block. A section owns arrangement, per frame, and it never travels. The block holds content and meaning, which travel, and appearance as token names. Lifted out, it lands in a page, a Paper, an email, print and the terminal. A loss ledger, signed by someone other than its author, says what a surface loses."></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/universal-block-dark.svg"><img src="docs/brand/universal-block-light.svg" width="768" alt="The universal block: a section owns arrangement per frame, while content, meaning, bindings and token names travel cleanly to every surface."></picture>
 
-## What works today, and what does not yet
-| Part | Status |
-|---|---|
-| The plan, the four seams (layout, ops, proof bundle, embed contract) | **Written**; seams [drafted](docs/SEAMS.md), not yet signed |
-| M0 numbers: deriver 59.9% vs 56.7%; Fluid Editor 1 of 5 feel laws; 2,045 of 3,408 colour pairs below AAA | **Measured**, each checked by a separate reviewer |
-| Checks with planted defects, CI on every pull request; the laws, the judge and its 10 seeded faults | **Partly**: the check runner and CI run today; the laws and the judge are the next pull requests |
-| The canvas, `<bp-agility>` | **Not yet**: milestone M1, Barkpark's own home page edited and published through the wall |
-| **Out by design** | No pixel positions inside a block · no silent layout inference · no agent publishing · no red for faults, only ink and pattern · no build step |
+| Tier | Surfaces | Role |
+| :--- | :--- | :--- |
+| **Tier 1 (focus now)** | **Web · Email · TUI** | Canonical 1:1 WYSIWYG authoring on Web, client-safe hybrid Email, and live 1:1 terminal editing over Vercel `tui` + `@barkpark/tui-kit`. |
+| **Tier 2 (next)** | **Markdown (+SVG) · PDF / Print · Word (DOCX) · EPUB** | Readable native `.md` paired with selective crisp SVGs for visual moments (never an all-SVG wall), print typography, editable office docs, and reflowable books. |
+| **Aspect-ratio kinship** | **Wide** (`Web ↔ TUI`) · **Sheet** (`Email ↔ MD ↔ PDF/Word`) · **Compact** (`Phone ↔ Narrow TUI ↔ EPUB`) | Surfaces with alike geometry share behavioural principles and learn directly from one another instead of reinventing isolated converters. |
+
+## Safe Checkpoint before Creative Endeavour
+
+Translating a Web-authored Universal Block to another surface happens in **two explicit stages** so every output is both dependable and genuinely expressive:
+
+- **Stage 1 — Safe Checkpoint (guardrails):** deterministic transforms always produce a shippable, reversible anchor structured simultaneously in **art** (rhythm, spacing, focal balance, contrast) and **sophisticated logical order for a reader** (clean heading outline, reading sequence, intact `element ↔ doc.field` bindings).
+- **Stage 2 — Creative Endeavour (translate with taste):** anchored safely at Stage 1, humans and agents run an **iterative side-by-side visual inspection loop** — rendering the target surface beside the canonical Web source, critiquing honestly, and refining until the two feel truly 1:1 (or spiritually 1:1 when the medium differs). **Taste beats dogma:** if a literal translation would look awkward on a surface, omit that non-essential flourish cleanly or reinterpret it in a charming medium-native way (such as crisp TrueColor half-block art in TUI, or selective light/dark SVGs embedded alongside clean prose in Markdown).
+
+## Proof and feel
+
+- **A judge that did not build the page** verifies every publish revision across five widths (`360–1440px`) and hostile stress conditions (40% longer copy, 3× headings, RTL, 200% zoom, missing images) before Barkpark's fail-closed publish wall opens.
+- **Hands and agents speak one op language.** A pointer drag, a keyboard move, a schema field binding, and an AI edit are all typed, reversible `Patch` ops fenced on revision. Agents propose and refine; named people publish ([ADR 0007](docs/decisions/0007-ui-sdk-is-the-agent-contract.md)).
+- **Evidence before assumptions.** Early on we ran a kill-test on 370 real sections (1,477 blocks) to see if phone layouts could be silently guessed from desktop layouts: the plain stack beat tuned heuristics (`59.9%` vs `56.7%`). That single measurement gave Agility one of its strongest rules — **author pins stay the truth, and derived frames are honest suggestions you can accept or refine.**
+
+<details>
+<summary>View the M0 deriver kill-test chart and methodology</summary>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/deriver-kill-test-dark.svg"><img src="docs/brand/deriver-kill-test-light.svg" width="768" alt="Deriver kill-test on 370 Fluid Engine sections: plain stack baseline B0 59.9%, tuned D2 56.7%, D1 53.5%, D3 51.5%."></picture>
+
+<sub>Measured 6 December 2026 on `fluid-editor@7cc8811` and verified by an independent reviewer. Pins stay canonical; derived compact layouts are suggestions unless a future deriver beats the baseline on the held-out set.</sub>
+</details>
+
+## What is live on `main`
+
+Agility is moving quickly in small, independently reviewed pull requests — all eight layered modules under `src/` are already on `main`:
+
+| Capability | Status on `main` |
+| :--- | :--- |
+| **Headless Universal Block core** (`model`, `ops`, `history`, `geometry`, `core`) | **Live** — atomic history batches, coalesced typing undo, reversible `turn-into`, attributed agent edits, responsive frames, focal crop, `STRESS-1` checker, relation planning |
+| **1:1 Document Field Bindings** (`element ↔ doc.field` + dynamic schema ops) | **Live** — reversible field binding ops + BarkUI inspector controls |
+| **Web Canvas & Chrome** (`<bp-agility>`, pointer move & resize, BarkUI controls) | **Live** — pointer drag-to-move, edge resize handles, multi-select, BarkUI redo & publish request controls |
+| **Independent Judge & Planted-Defect Checks** (`judge/`, `scripts/check.mjs`) | **Live** — 23 fast checks (each proven to fail its own planted defect), 12 feel laws, 5-width 1px canvas-vs-live parity, 10-fault mutation suite |
+| **Tier-1 Surface Expansion & Live Publish Wall** (TUI 1:1 parity, Email, Taste Layer 2, Barkpark wall) | **In active build** (M1 → M2) |
 
 ## Budgets
-| Budget | Target | Checked today |
-|---|---|---|
-| Undo | one step per gesture | Not yet. Fluid Editor: 23 of 23 recorded gestures |
-| Drag and typing latency, 4x CPU | frames missed per gesture, set with its plant | Not yet. Fluid Editor: p95 1.43 and 1.84 frames |
-| Text contrast in chrome and default skins | 7:1 (AAA); non-text 3:1 | Not yet. BarkUI's current themes: 2,045 of 3,408 pairs fail |
-| Checks on a pull request | fast checks under 60 s, no browser; the judge under 5 min on 4 shards | Partly: CI runs the fast checks on every pull request; no judge yet |
-| Publish proof | under 60 s per page, cached per section | Not yet; a planned early kill-test will time it |
-| Published page | zero script by default; layout shift ≤ 0.02 | Not yet |
 
-## Agility and the alternatives
-| | **Agility** (planned) | **Squarespace Fluid Engine** | **Sanity + Portable Text** |
-|---|---|---|---|
-| **Layout** | Grid per frame; rows grow with content | Grid with fixed rows; content can clip or overlap | Left to your front end |
-| **Phone layout** | Pinned; a derived suggestion you accept | A separate phone grid, by hand or a stack | Left to your front end |
-| **Portable content** | One contract, 12 kernel types, a loss ledger | Tied to Squarespace pages | Portable Text, the strongest today |
-| **Checked before publish** | A separate judge and a fail-closed wall | No layout proof | Validation rules on fields and documents |
-| **Where it runs** | Your Barkpark server | Squarespace's platform | Sanity's hosted Content Lake |
+| Budget | Target | Current state |
+| :--- | :--- | :--- |
+| **Undo** | One atomic step per gesture or coalesced typing burst | Pure core & batch history live; browser gesture capture in M1 |
+| **Drag & typing latency (4× CPU)** | Measured against planted latency laws (`LAT-1`, `LAT-2`) | Laws & planted defects live in `feel/`; capture verification in M1 |
+| **Contrast (chrome & default skins)** | 7:1 text (AAA); 3:1 non-text | Judge colour-pair verification live; BarkUI token upgrades active |
+| **PR verification** | Fast checks `< 60 s` (no browser); judge `< 5 min` | Fast check suite runs all 23 checks in `< 2 s` on every PR |
+| **Published page** | Zero script by default; layout shift `≤ 0.02` | Enforced by the Barkpark publish wall & compiler (M1/M2) |
 
-**Honest trade-offs.** Squarespace and Sanity are mature and widely used; Agility has no editor yet, and every "planned" cell is a promise. Our first measured bet went against us. Proof costs time on publish, so it has its own budget above. You run Barkpark yourself, so updates and backups are yours.
+### Agility and the alternatives
+
+| | **Agility** | **Squarespace Fluid Engine** | **Sanity + Portable Text** |
+| :--- | :--- | :--- | :--- |
+| **Authoring feel** | 1:1 WYSIWYG grid per frame; rows grow cleanly with content | Fixed-row grid; long text can clip or overlap | Form-first; visual layout left to each front end |
+| **Live document schema** | Bind canvas elements to fields & add new fields inline | Closed page model | Strong typed schema, decoupled from visual canvas |
+| **Multi-surface craft** | Universal Block → Safe Checkpoint → Visual Taste Loop (`3+4` tiers) | Web-only on Squarespace | Portable Text (strong model; no visual surface adaptation) |
+| **Pre-publish proof** | Independent judge + fail-closed publish wall | No layout proof | Field validation only |
+| **Ownership** | Open-source ([Apache-2.0](LICENSE)), self-hosted on Barkpark | Hosted SaaS | Hosted Content Lake |
+
+**Honest trade-offs.** Squarespace and Sanity are battle-tested in production today; Agility is actively advancing through M1 toward Barkpark's own live home page. Proof adds a bounded check step before publish, and self-hosting Barkpark means you own your infrastructure and backups. "Agility" is a working name pending trademark clearance before public release.
 
 ## How it works
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/architecture-dark.svg"><img src="docs/brand/architecture-light.svg" width="768" alt="Architecture. Authors use the bp-agility canvas; agents send typed ops only. Both send the same Patch ops to a Barkpark draft. On save or publish request the judge, a separate service with a headless browser, returns a proof bundle. The publish wall in Barkpark's core is fail-closed and needs proof for that exact revision. The compiler turns the published page into per-section CSS for web, email, print, the terminal and text."></picture>
 
-The canvas and ops live in `src/`, the judge in `judge/`, the laws in `feel/`; drafts, the publish wall and the compiler are Barkpark's. The folders arrive pull request by pull request:
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/architecture-dark.svg"><img src="docs/brand/architecture-light.svg" width="768" alt="Architecture: bp-agility canvas and agents send typed Patch ops to a Barkpark draft; an independent judge returns a proof bundle; the fail-closed publish wall releases clean revisions to Web, Email, TUI, and Tier 2 surfaces."></picture>
+
+Zero build step. Imports inside `src/` flow strictly leftwards, and `judge/` is graded independently from `src/`:
+
 ```
-src/      the editor, no build; imports only go leftwards:
+src/      the editor, pure ES modules (imports go leftwards only):
           model ← ops ← history ← geometry ← core ← canvas ← chrome ← element
-feel/     the laws, one planted defect each; signed captures; corrections
-judge/    the separate grader: real-input replay, box diff, 10 seeded faults
-fe/       Fluid Editor ids at a pinned commit, so laws cite their source
-scripts/  check.mjs: every check in parallel, one file each, each with a plant
-docs/     journeys, seams, decisions; laws, checks and scoreboard generated
+feel/     the 12 feel laws, planted defects, corpus, and signed captures
+judge/    independent grader: 5-width 1px parity, 10-fault mutation suite
+fe/       Fluid Editor provenance ids at a pinned commit
+scripts/  check.mjs: 23 parallel checks, every check verified against its plant
+docs/     decisions (ADR 0001–0008), journeys, seams, and generated scoreboard
 ```
 
-## Working on Agility
-People and coding agents work the same way: a reviewed pull request with its proof attached, reviewed by someone who did not write it. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security problems as [SECURITY.md](SECURITY.md) says. There is no quick start yet, because nothing runs; when the canvas does, this section gets an agent prompt and manual steps.
+### Quick start
 
-**Licence and art.** [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Code ported from [Fluid Editor](https://github.com/FRIKKern/fluid-editor) comes under the same licence; its third-party captures are excluded. The mark is Barkpark's house art: Maske the dog from [`docs/readme/banner-paper.svg`](https://github.com/FRIKKern/barkpark/blob/main/docs/readme/banner-paper.svg), redrawn leaping an agility jump, and the name in BARKPARK's knitted letters (B, A, R, K and P cut unchanged, the rest drawn on the same grid); the one rose stitch is the tongue.
+Requires Node `>= 22`. Run the full planted-defect check suite and test runner:
+
+```sh
+node scripts/check.mjs
+node --test
+```
+
+People and coding agents contribute through the same standard: one focused behaviour per PR, green checks and tests, and an independent review ([CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md)).
+
+**Licence and art.** [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Proven pure modules ported from [Fluid Editor](https://github.com/FRIKKern/fluid-editor) carry the same licence; third-party captures are never copied. The mark is Barkpark's house art: Maske the dog leaping an agility jump in BARKPARK's knitted letters, with the single rose stitch for the tongue.
