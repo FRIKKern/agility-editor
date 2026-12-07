@@ -100,3 +100,20 @@ bp-agility [data-slot="agility-block"] img {
     box-shadow: none;
   }
 }
+
+[data-slot="agility-binding-panel"]:not([hidden]),
+[data-slot="agility-field-creation"] {
+  display: grid;
+  gap: var(--agility-gap-s, calc(var(--ui-spacing, 0.25rem) * 2));
+  justify-items: start;
+}
+
+[data-slot="agility-current-binding"] {
+  margin: 0;
+}
+
+[data-slot="agility-binding-actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--agility-gap-s, calc(var(--ui-spacing, 0.25rem) * 2));
+}
