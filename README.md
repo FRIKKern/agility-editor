@@ -62,6 +62,7 @@ npm test
 [Contributing guide](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/park-dark.svg"><img src="docs/brand/park-light.svg" width="768" alt="Kyoto Sakura Garden with Mount Fuji, a five-story pagoda, sakura trees, and Seigaiha waves"></picture></p>
+
 ---
 
 Agility Editor is part of [Barkpark](https://github.com/FRIKKern/barkpark), an open-source content management system you can host yourself. The [house mark](docs/brand/mark.svg) shows Maske in motion. The knitted wordmark catches him mid-leap, with a single rose stitch for his tongue.
