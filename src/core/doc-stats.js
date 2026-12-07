@@ -63,28 +63,29 @@ function cardOf(data) {
   return { copy, media, links: [action.href] };
 }
 
-/** @param {Block} block @param {unknown} live */
-function contentOf(block, live) {
+/** @param {Block} block @param {Block} view */
+function contentOf(block, view) {
+  const live = view !== block ? view.content : undefined;
   if (MEDIA.has(block.type)) {
-    const media = mediaOf(block);
+    const media = mediaOf(view);
     return { copy: [media.caption], media: [media], links: [] };
   }
   if (LINKS.has(block.type)) {
     return { copy: [plainText(block.label ?? block.text ?? block.content)], media: [], links: [live ?? block.href] };
   }
   if (block.type === 'cards' || block.type === 'card') {
-    const items = Array.isArray(block.items) ? block.items.map(record) : [block];
+    const items = Array.isArray(view.items) ? view.items.map(record) : [view];
     const cards = items.map(cardOf);
     return {
       copy: cards.flatMap(({ copy }) => copy), media: cards.flatMap(({ media }) => media),
       links: cards.flatMap(({ links }) => links),
     };
   }
-  const slots = record(block.slots);
-  const label = block.type === 'heading' ? block.label : undefined;
-  const copy = [plainText(live ?? block.heading ?? block.text ?? block.content ?? slots.body ?? label)];
-  if (block.type === 'quote') copy.push(plainText(block.attribution));
-  if (block.type === 'callout') copy.unshift(plainText(block.title));
+  const slots = record(view.slots);
+  const label = block.type === 'heading' ? view.label : undefined;
+  const copy = [plainText(live ?? view.heading ?? view.text ?? view.content ?? slots.body ?? label)];
+  if (block.type === 'quote') copy.push(plainText(view.attribution));
+  if (block.type === 'callout') copy.unshift(plainText(view.title));
   return { copy, media: [], links: [] };
 }
 
@@ -127,7 +128,7 @@ export function reportDocStats(source, { doc = {}, schema, wordsPerMinute = 200,
   if (!Number.isSafeInteger(tuiColumns) || tuiColumns < 1)
     throw new RangeError('tuiColumns must be a positive integer');
   const lists = source.sections?.map(({ blocks }) => blocks) ?? [source.blocks ?? []];
-  const declared = new Set(schema?.fields.filter(({ name, type }) => fieldPath(name) && isFieldType(type))
+  const declared = new Set(schema?.fields?.filter(({ name, type }) => fieldPath(name) && isFieldType(type))
     .map(({ name }) => name));
   const bound = new Set();
   const web = { words: 0, graphemes: 0, readingMinutes: 0, blocks: 0, headings: 0, media: 0,
@@ -155,7 +156,7 @@ export function reportDocStats(source, { doc = {}, schema, wordsPerMinute = 200,
         web.fields.boundBlocks++;
       }
       const view = valid ? projectBlock(block, doc) : block;
-      const { copy, media, links } = contentOf(view, view !== block ? view.content : undefined);
+      const { copy, media, links } = contentOf(block, view);
 
       web.blocks++;
       if (block.type === 'heading') web.headings++;

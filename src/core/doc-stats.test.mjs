@@ -68,6 +68,30 @@ test('field plant includes duplicate, incompatible, undeclared and unused field 
   assert.equal(reportDocStats(input, { doc: cleared, schema }).web.words, 7);
 });
 
+test('URL-bound buttons and links keep their authored copy and count each destination once', () => {
+  /** @type {import('../model/binding.js').DocSchema} */
+  const schema = { type: 'page', fields: [{ name: 'target', type: 'url', title: 'Target' }] };
+  const binding = { field: 'target' };
+  const source = { blocks: [
+    { id: 'b1', type: 'button', binding, href: '/local', content: 'Read more' },
+    { id: 'l1', type: 'link', binding, href: '/local', content: [{ text: 'Details' }] },
+  ] };
+  const options = { schema, tuiColumns: 5 };
+  const short = reportDocStats(source, { ...options, doc: { target: '/a' } });
+  const long = reportDocStats(source, { ...options, doc: { target: '/a?search=é&scope=all' } });
+  assert.deepEqual([long.web.words, long.web.graphemes, long.tui.estimatedRows], [3, 16, 8]);
+  const escapedSuffixBytes = Buffer.byteLength('?search=é&amp;scope=all');
+  assert.equal(long.mail.estimatedHtmlBytes - short.mail.estimatedHtmlBytes, 2 * escapedSuffixBytes);
+});
+
+test('schemas without fields have zero coverage and keep authored copy', () => {
+  const schema = /** @type {import('../model/binding.js').DocSchema} */ ({ type: 'page' });
+  const source = { blocks: [{ ...paragraph('Local'), binding: { field: 'title' } }] };
+  const { web } = reportDocStats(source, { schema, doc: { title: 'Ignore this' } });
+  assert.deepEqual(web.fields, { declared: 0, bound: 0, boundBlocks: 0, coverageRatio: 0 });
+  assert.equal(web.words, 1);
+});
+
 test('Mail HTML weight plant needs escaped UTF-8 bytes for both copy and attributes', () => {
   const plain = reportDocStats({ blocks: [paragraph('xxxx')] });
   const escaped = reportDocStats({ blocks: [paragraph('é&<"')] });
