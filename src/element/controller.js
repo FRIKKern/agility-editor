@@ -1,5 +1,3 @@
-// Pure state controller for <bp-agility>: section, frame, selection, keyboard lift, history, ops, and seam 4 rev.
-
 import { validateSection } from '../model/place.js';
 import { applyOp } from '../ops/place.js';
 import { createStack } from '../history/stack.js';
@@ -45,12 +43,13 @@ export function createController(host) {
     return res;
   };
   let history = createStack({ apply });
-  let keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
+  const makeKeys = () => createKeyLift({ history, apply, boxes: resolvePlaces });
+  let keys = makeKeys();
 
   const reset = () => {
     epoch += 1; selGen += 1; lastEmittedSel = '';
     history = createStack({ apply });
-    keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
+    keys = makeKeys();
     liftedOps = []; liftBefore = null; pendingReq = null; onAbortPending = null;
   };
 
@@ -71,7 +70,7 @@ export function createController(host) {
   }
 
   /**
-   * Submits `ops` as the single pending request; callbacks run inside an outbox settlement while the token is live.
+   * Submit one pending request and settle only while its token is live.
    * @param {any[]} ops @param {(post: import('./commit.js').PostEvent, nextRev: string) => void} onAccepted
    * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected
    */
@@ -187,6 +186,10 @@ export function createController(host) {
   return {
     get section() { return section ? structuredClone(section) : null; },
     get rawSection() { return section; },
+    pointerContext(/** @type {string} */ id) {
+      if (!section || selected[0] !== id || busy() || keys.lifted() || host.isReadOnly()) return null;
+      return { section, frame: activeFrame(), epoch };
+    },
     get selected() { return [...selected]; },
     get rev() { return rev; },
     set rev(v) { rev = typeof v === 'string' && v ? v : DEFAULT_REV; },
@@ -220,7 +223,7 @@ export function createController(host) {
       rev = typeof value._rev === 'string' && value._rev ? value._rev : DEFAULT_REV;
       reset(); host.onRender();
     },
-    apply(/** @type {ArrangeOp | ArrangeOp[]} */ ops) {
+    apply(/** @type {ArrangeOp | ArrangeOp[]} */ ops, label = 'Edit') {
       if (!section || busy()) return false;
       const refuseRo = () => (host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' }), false);
       if (host.isReadOnly()) return refuseRo();
@@ -230,7 +233,7 @@ export function createController(host) {
       dropLift();
       if (busy() || !section || epoch !== startEpoch) return false;
       if (host.isReadOnly()) return refuseRo();
-      return commitForward(section, 'Edit', list, false);
+      return commitForward(section, label, list, false);
     },
     undo: () => takeHistory('undo'),
     redo: () => takeHistory('redo'),

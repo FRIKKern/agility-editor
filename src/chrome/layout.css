@@ -1,16 +1,17 @@
 /* Agility Editor layout and canvas selection outline. Look and colour come from BarkUI tokens only. */
 
 bp-agility {
-  --agility-row-s: calc(var(--ui-spacing, 0.25rem) * 8);
-  --agility-row-m: calc(var(--ui-spacing, 0.25rem) * 12);
-  --agility-row-l: calc(var(--ui-spacing, 0.25rem) * 16);
-  --agility-gap-s: calc(var(--ui-spacing, 0.25rem) * 2);
-  --agility-gap-m: calc(var(--ui-spacing, 0.25rem) * 4);
-  --agility-gap-l: calc(var(--ui-spacing, 0.25rem) * 6);
+  --agility-unit: var(--ui-spacing, 0.25rem);
+  --agility-row-s: calc(var(--agility-unit) * 8);
+  --agility-row-m: calc(var(--agility-unit) * 12);
+  --agility-row-l: calc(var(--agility-unit) * 16);
+  --agility-gap-s: calc(var(--agility-unit) * 2);
+  --agility-gap-m: calc(var(--agility-unit) * 4);
+  --agility-gap-l: calc(var(--agility-unit) * 6);
   display: flex;
   flex-direction: column;
-  gap: calc(var(--ui-spacing, 0.25rem) * 3);
-  padding: calc(var(--ui-spacing, 0.25rem) * 3);
+  gap: calc(var(--agility-unit) * 3);
+  padding: calc(var(--agility-unit) * 3);
   background-color: var(--ui-background);
   color: var(--ui-foreground);
   font-family: var(--ui-font-sans);
@@ -25,6 +26,8 @@ bp-agility > [data-slot="agility-bar"] {
 }
 
 bp-agility [data-slot="agility-canvas"] {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: repeat(var(--agility-cols, 24), minmax(0, 1fr));
   grid-auto-rows: minmax(var(--agility-row, var(--agility-row-m)), auto);
@@ -48,28 +51,17 @@ bp-agility [data-slot="agility-block"] {
 bp-agility [data-slot="agility-block"][aria-selected="true"] {
   border-color: var(--ui-ring-border);
   --bark-corner-edge: var(--ui-ring-border);
+  --corner: var(--bark-corner, 4px);
+  --step: var(--bark-corner-step, 2px);
   border-radius: 0;
   clip-path: polygon(
-    0 var(--bark-corner, 4px),
-    var(--bark-corner-step, 2px) var(--bark-corner, 4px),
-    var(--bark-corner-step, 2px) var(--bark-corner-step, 2px),
-    var(--bark-corner, 4px) var(--bark-corner-step, 2px),
-    var(--bark-corner, 4px) 0,
-    calc(100% - var(--bark-corner, 4px)) 0,
-    calc(100% - var(--bark-corner, 4px)) var(--bark-corner-step, 2px),
-    calc(100% - var(--bark-corner-step, 2px)) var(--bark-corner-step, 2px),
-    calc(100% - var(--bark-corner-step, 2px)) var(--bark-corner, 4px),
-    100% var(--bark-corner, 4px),
-    100% calc(100% - var(--bark-corner, 4px)),
-    calc(100% - var(--bark-corner-step, 2px)) calc(100% - var(--bark-corner, 4px)),
-    calc(100% - var(--bark-corner-step, 2px)) calc(100% - var(--bark-corner-step, 2px)),
-    calc(100% - var(--bark-corner, 4px)) calc(100% - var(--bark-corner-step, 2px)),
-    calc(100% - var(--bark-corner, 4px)) 100%,
-    var(--bark-corner, 4px) 100%,
-    var(--bark-corner, 4px) calc(100% - var(--bark-corner-step, 2px)),
-    var(--bark-corner-step, 2px) calc(100% - var(--bark-corner-step, 2px)),
-    var(--bark-corner-step, 2px) calc(100% - var(--bark-corner, 4px)),
-    0 calc(100% - var(--bark-corner, 4px))
+    0 var(--corner), var(--step) var(--corner), var(--step) var(--step), var(--corner) var(--step), var(--corner) 0,
+    calc(100% - var(--corner)) 0, calc(100% - var(--corner)) var(--step),
+    calc(100% - var(--step)) var(--step), calc(100% - var(--step)) var(--corner), 100% var(--corner),
+    100% calc(100% - var(--corner)), calc(100% - var(--step)) calc(100% - var(--corner)),
+    calc(100% - var(--step)) calc(100% - var(--step)), calc(100% - var(--corner)) calc(100% - var(--step)),
+    calc(100% - var(--corner)) 100%, var(--corner) 100%, var(--corner) calc(100% - var(--step)),
+    var(--step) calc(100% - var(--step)), var(--step) calc(100% - var(--corner)), 0 calc(100% - var(--corner))
   );
   box-shadow:
     inset 0 0 0 2px var(--ui-ring-border),
@@ -81,17 +73,45 @@ bp-agility [data-slot="agility-block"][aria-grabbed="true"] {
 }
 
 bp-agility [data-slot="agility-block"] > :first-child {
-  margin-block-start: 0;
-}
-
-bp-agility [data-slot="agility-block"] > :last-child {
-  margin-block-end: 0;
+  margin-block: 0;
 }
 
 bp-agility [data-slot="agility-block"] img {
   display: block;
   max-width: 100%;
   height: auto;
+}
+
+bp-agility:not([data-readonly]) [data-arrangeable] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+bp-agility [data-resize] {
+  display: none;
+  position: absolute;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--ui-background);
+  background: var(--ui-ring-border);
+}
+
+bp-agility:not([data-readonly]) [data-selected]:not([aria-grabbed]) > [data-resize] {
+  display: block;
+}
+
+bp-agility [data-resize="e"] { right: 0; top: calc(50% - 7px); cursor: ew-resize; }
+bp-agility [data-resize="s"] { bottom: 0; left: calc(50% - 7px); cursor: ns-resize; }
+bp-agility [data-resize="se"] { right: 3px; bottom: 3px; cursor: nwse-resize; }
+
+bp-agility [data-slot="agility-ghost"] {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 2147483647;
+  border: 2px dashed var(--ui-ring-border);
 }
 
 @media (forced-colors: active) {
