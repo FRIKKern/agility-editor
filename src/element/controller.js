@@ -6,7 +6,7 @@ import { applyOp } from '../ops/place.js';
 import { createStack } from '../history/stack.js';
 import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
 import { availableFrames, effectiveFrame, resolvePlaces } from '../canvas/grid.js';
-import { acceptBatch, collapseLiftOps, dryRunOps, errorDetail, tagOps } from './commit.js';
+import { acceptBatch, collapseLiftOps, createOutbox, dryRunOps, errorDetail, tagOps } from './commit.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../ops/place.js').ArrangeOp} ArrangeOp */
@@ -28,8 +28,12 @@ export function createController(host) {
   /** @type {any[] | null} */ let capture = null;
   /** @type {((ops: any[], ifRev: string) => any) | null} */ let accept = null;
   let rev = DEFAULT_REV;
-  let pending = false;
+  // The one in-flight acceptance request, by identity: only the request that set it may clear it, so an outer
+  // settlement finishing after a listener started a nested request never clears the nested request's token.
+  /** @type {object | null} */ let pendingReq = null;
   let epoch = 0;
+  const busy = () => pendingReq !== null;
+  const settle = createOutbox((name, detail) => host.onEmit(name, detail), () => epoch);
 
   /** @type {(sec: Section, op: ArrangeOp) => { section: Section, inverse: ArrangeOp }} */
   const apply = (sec, op) => {
@@ -46,7 +50,7 @@ export function createController(host) {
     keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
     liftedOps = [];
     liftBefore = null;
-    pending = false;
+    pendingReq = null;
   };
 
   const activeFrame = () => effectiveFrame(section, host.getFrame());
@@ -62,6 +66,27 @@ export function createController(host) {
       if (reqEpoch !== epoch) return false;
     }
     return true;
+  }
+
+  /**
+   * Submits `ops` fenced on the current rev as the one pending request. Each callback runs only while this request
+   * still owns the token in the same epoch, inside an outbox settlement whose events it posts via `post`.
+   * @param {any[]} ops @param {(post: (n: string, d: object) => void, nextRev: string) => void} onAccepted
+   * @param {(post: (n: string, d: object) => void, err: unknown) => void} onRejected
+   */
+  function submit(ops, onAccepted, onRejected) {
+    const reqEpoch = epoch, req = {};
+    pendingReq = req;
+    const live = () => reqEpoch === epoch && pendingReq === req;
+    const run = (/** @type {(post: any, arg: any) => void} */ body) => (/** @type {any} */ arg) => {
+      if (!live()) return;
+      pendingReq = null;
+      settle(reqEpoch, (post) => body(post, arg));
+    };
+    const st = acceptBatch(accept, ops, rev, { requireAccept: needsAccept() }, run(onAccepted), run(onRejected));
+    if (!st.pending && pendingReq === req) pendingReq = null;
+    else if (live()) host.onSyncChrome();
+    return st.ok;
   }
 
   function setSelection(/** @type {string[]} */ ids) {
@@ -88,6 +113,7 @@ export function createController(host) {
     /** @type {ArrangeOp[]} */ rawOps,
     /** @type {boolean} */ refocus,
   ) {
+    if (busy()) return false; // one request in flight at a time: never overwrite a live token
     const snapshotOps = structuredClone(rawOps);
     try { dryRunOps(base, snapshotOps); } catch (err) {
       host.onEmit('error', errorDetail(err, 'apply-failed'));
@@ -96,28 +122,14 @@ export function createController(host) {
     const reqEpoch = epoch;
     const sel = selObj();
     const ops = tagOps(snapshotOps, base.id, rev);
-    pending = true;
-    const st = acceptBatch(
-      accept, ops, rev, { requireAccept: needsAccept() },
-      (nextRev) => {
-        if (reqEpoch !== epoch) return;
-        pending = false;
-        section = history.gesture(base, label, snapshotOps, { before: sel, after: sel }).section;
-        rev = nextRev;
-        if (!syncView(reqEpoch, refocus)) return;
-        host.onEmit('ops', { ops: structuredClone(ops), rev: nextRev });
-      },
-      (err) => {
-        if (reqEpoch !== epoch) return;
-        pending = false;
-        section = base;
-        if (!syncView(reqEpoch, refocus)) return;
-        host.onEmit('error', errorDetail(err, 'rejected'));
-      },
-    );
-    if (!st.pending && reqEpoch === epoch) pending = false;
-    else if (reqEpoch === epoch) host.onSyncChrome();
-    return st.ok;
+    return submit(ops, (post, nextRev) => {
+      section = history.gesture(base, label, snapshotOps, { before: sel, after: sel }).section;
+      rev = nextRev;
+      if (syncView(reqEpoch, refocus)) post('ops', { ops: structuredClone(ops), rev: nextRev });
+    }, (post, err) => {
+      section = base;
+      if (syncView(reqEpoch, refocus)) post('error', errorDetail(err, 'rejected'));
+    });
   }
 
   function dropLift(refocus = false) {
@@ -132,10 +144,12 @@ export function createController(host) {
   }
 
   function takeHistory(/** @type {'undo' | 'redo'} */ side) {
-    if (!section || host.isReadOnly() || pending) return false;
+    if (!section || host.isReadOnly() || busy()) return false;
     const startEpoch = epoch;
     dropLift();
-    if (pending || !section || epoch !== startEpoch) return false;
+    // dropLift() may have settled synchronously and run host listeners that swapped the section, started a
+    // request, or turned the editor readonly: recheck all three before touching history.
+    if (busy() || !section || epoch !== startEpoch || host.isReadOnly()) return false;
     const reqEpoch = epoch;
     const prev = section, prevSel = [...selected], captured = [];
     capture = captured;
@@ -145,38 +159,21 @@ export function createController(host) {
     } finally { capture = null; }
     if (!res) return false;
     const ops = tagOps(captured, prev.id, rev);
-    pending = true;
-    const st = acceptBatch(
-      accept, ops, rev, { requireAccept: needsAccept() },
-      (nextRev) => {
-        if (reqEpoch !== epoch) return;
-        pending = false;
-        section = res.section;
-        rev = nextRev;
-        if (res.selection !== undefined) selected = res.selection ? [...res.selection.ids] : [];
-        const nextSel = [...selected];
-        const selChanged = nextSel.join(',') !== prevSel.join(',');
-        if (!syncView(reqEpoch, true)) return;
-        if (selChanged) {
-          host.onEmit('select', { ids: nextSel });
-          if (reqEpoch !== epoch) return;
-        }
-        if (ops.length) host.onEmit('ops', { ops: structuredClone(ops), rev: nextRev });
-      },
-      (err) => {
-        if (reqEpoch !== epoch) return;
-        pending = false;
-        if (side === 'undo') history.redo(res.section);
-        else history.undo(res.section);
-        section = prev;
-        selected = prevSel;
-        if (!syncView(reqEpoch, true)) return;
-        host.onEmit('error', errorDetail(err, 'rejected'));
-      },
-    );
-    if (!st.pending && reqEpoch === epoch) pending = false;
-    else if (reqEpoch === epoch) host.onSyncChrome();
-    return st.ok;
+    return submit(ops, (post, nextRev) => {
+      section = res.section;
+      rev = nextRev;
+      if (res.selection !== undefined) selected = res.selection ? [...res.selection.ids] : [];
+      const nextSel = [...selected];
+      if (!syncView(reqEpoch, true)) return;
+      if (nextSel.join(',') !== prevSel.join(',')) post('select', { ids: nextSel });
+      if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev });
+    }, (post, err) => {
+      if (side === 'undo') history.redo(res.section);
+      else history.undo(res.section);
+      section = prev;
+      selected = prevSel;
+      if (syncView(reqEpoch, true)) post('error', errorDetail(err, 'rejected'));
+    });
   }
 
   return {
@@ -188,10 +185,11 @@ export function createController(host) {
     get accept() { return accept; },
     set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
     get epoch() { return epoch; },
+    hasBlock: (/** @type {string} */ id) => Boolean(section?.blocks?.some((b) => b.id === id)),
     activeFrame,
     availableFrames: () => availableFrames(section),
     lifted: () => keys.lifted(),
-    canUndo: () => !pending && history.steps('undo').length > 0,
+    canUndo: () => !busy() && history.steps('undo').length > 0,
     undoTitle: () => history.title('undo'),
     setSelection,
     cancelLift,
@@ -214,7 +212,7 @@ export function createController(host) {
       host.onRender();
     },
     apply(/** @type {ArrangeOp | ArrangeOp[]} */ ops) {
-      if (!section || pending) return false;
+      if (!section || busy()) return false;
       if (host.isReadOnly()) {
         host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' });
         return false;
@@ -223,7 +221,12 @@ export function createController(host) {
       if (!list.length) return false;
       const startEpoch = epoch;
       dropLift();
-      if (pending || !section || epoch !== startEpoch) return false;
+      // dropLift() may have settled synchronously and run host listeners: recheck section, request and readonly.
+      if (busy() || !section || epoch !== startEpoch) return false;
+      if (host.isReadOnly()) {
+        host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' });
+        return false;
+      }
       return commitForward(section, 'Edit', list, false);
     },
     undo: () => takeHistory('undo'),
@@ -238,7 +241,7 @@ export function createController(host) {
     handleKey(
       /** @type {{ key: string, shiftKey?: boolean, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean }} */ ev,
     ) {
-      if (!section || host.isReadOnly() || pending || !selected.length) return false;
+      if (!section || host.isReadOnly() || busy() || !selected.length) return false;
       const target = { frame: activeFrame(), id: selected[0] };
       const lifted = keys.lifted();
       const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;

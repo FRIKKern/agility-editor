@@ -50,6 +50,40 @@ export function collapseLiftOps(/** @type {any[]} */ ops) {
 }
 
 /**
+ * Creates a settlement outbox. `settle(epoch, body)` reserves a slot when a settlement starts; `body` updates state
+ * and renders, then posts its events into the slot. Slots reach `emit` in reservation order once the outermost
+ * settlement ends, so a request settling inside another one's render or focus never emits its { ops, rev } ahead
+ * of the outer batch. An event is dropped once the section epoch it was posted under has moved on.
+ * @param {(name: string, detail: object) => void} emit @param {() => number} currentEpoch
+ * @returns {(epoch: number, body: (post: (name: string, detail: object) => void) => void) => void}
+ */
+export function createOutbox(emit, currentEpoch) {
+  /** @type {{ epoch: number, events: [string, object][] }[]} */ const slots = [];
+  let depth = 0, flushing = false;
+  const flush = () => {
+    if (flushing) return;
+    flushing = true;
+    try {
+      for (let slot = slots.shift(); slot; slot = slots.shift()) {
+        for (const [name, detail] of slot.events) {
+          if (slot.epoch !== currentEpoch()) break;
+          emit(name, detail);
+        }
+      }
+    } finally { flushing = false; }
+  };
+  return (epoch, body) => {
+    /** @type {{ epoch: number, events: [string, object][] }} */ const slot = { epoch, events: [] };
+    slots.push(slot);
+    depth += 1;
+    try { body((name, detail) => { slot.events.push([name, detail]); }); } finally {
+      depth -= 1;
+      if (depth === 0) flush();
+    }
+  };
+}
+
+/**
  * Runs acceptance for `ops` fenced on `ifRev`. When `requireAccept` is true (element bound to a doc-id or dataset)
  * and no acceptor is attached, refuses without fabricating a revision or emitting bp-agility:ops.
  * @param {((ops: any[], ifRev: string) => any) | null} accept

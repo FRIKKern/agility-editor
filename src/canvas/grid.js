@@ -96,22 +96,38 @@ function buildBlockContent(
   return body;
 }
 
+/** Monotonic render generation per canvas, so a render superseded by a nested one never commits stale DOM. */
+const renderGen = new WeakMap();
+
 /**
  * Renders `section` into `canvas` for the effective frame of `frameName`, keeping DOM order equal to block reading
  * order (seam 1 rule 8) and stacking unplaced blocks after placed ones (seam 1 rule 4).
+ *
+ * Removing a focused block dispatches focusout synchronously, and a listener may re-render the canvas (for example
+ * by assigning a new section). Focus is therefore released first, and if a nested render ran meanwhile this call
+ * returns false without touching the canvas, leaving the newer paint in place.
  * @param {HTMLElement} canvas @param {Section | null} section @param {string} frameName
  * @param {{ selected: string[], lifted: { frame: string, id: string } | null }} state
+ * @returns {boolean} true when this render committed, false when a nested render superseded it
  */
 export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
+  const gen = (renderGen.get(canvas) ?? 0) + 1;
+  renderGen.set(canvas, gen);
+  const focused = canvas.ownerDocument.activeElement;
+  if (focused && focused !== canvas && canvas.contains(focused) && 'blur' in focused) {
+    /** @type {HTMLElement} */ (focused).blur();
+  }
+  if (renderGen.get(canvas) !== gen) return false;
   canvas.replaceChildren();
+  if (renderGen.get(canvas) !== gen) return false;
   if (!section) {
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
-    return;
+    return true;
   }
   const active = effectiveFrame(section, frameName);
   const frame = section.layout?.frames?.[active];
-  if (!frame) return;
+  if (!frame) return true;
   const cols = frame.cols;
   canvas.dataset.frame = active;
   canvas.dataset.cols = String(cols);
@@ -141,6 +157,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     node.append(buildBlockContent(doc, block, place));
     canvas.append(node);
   }
+  return true;
 }
 
 /** Updates selection and lifted ARIA/data attributes on already-rendered blocks in place. */

@@ -17,7 +17,10 @@ export class BpAgility extends HTMLElement {
 
   #mounted = false;
   #readySent = false;
-  #rendering = false;
+  /** Nesting depth of #render(): a nested render must not end the outer render's focus guard. */
+  #renderDepth = 0;
+  /** Monotonic render generation: an outer render skips post-render work once a nested render superseded it. */
+  #renderGen = 0;
   /** @type {ReturnType<typeof createChromeBar> | null} */ #chrome = null;
   /** @type {HTMLElement | null} */ #canvas = null;
   /** @type {ReturnType<typeof createController>} */ #ctrl;
@@ -138,18 +141,21 @@ export class BpAgility extends HTMLElement {
 
   #render() {
     if (!this.#canvas) return;
+    const gen = ++this.#renderGen;
     const active = this.ownerDocument.activeElement;
     const hadFocus = active instanceof Node && this.#canvas.contains(active);
-    this.#rendering = true;
+    this.#renderDepth += 1;
     try {
-      renderCanvas(this.#canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
+      const painted = renderCanvas(this.#canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
         selected: this.#ctrl.selected,
         lifted: this.#ctrl.lifted(),
       });
+      if (!painted || gen !== this.#renderGen) return;
       this.#syncChrome();
+      if (gen !== this.#renderGen) return;
       if (hadFocus) this.#focusSelected();
     } finally {
-      this.#rendering = false;
+      this.#renderDepth -= 1;
     }
   }
 
@@ -160,16 +166,27 @@ export class BpAgility extends HTMLElement {
     if (node instanceof HTMLElement) node.focus({ preventScroll: true });
   }
 
+  /**
+   * The block id for an event target only when the target sits in a block that is currently rendered: connected,
+   * inside this canvas, and present in the active section. A block detached by a nested render yields null.
+   * @param {EventTarget | null} target @returns {string | null}
+   */
+  #liveBlockId(target) {
+    const block = target instanceof Element ? target.closest('[data-slot="agility-block"]') : null;
+    if (!block || !block.isConnected || !this.#canvas?.contains(block)) return null;
+    const id = block.getAttribute('data-block-id');
+    return id && this.#ctrl.hasBlock(id) ? id : null;
+  }
+
   #onFocusIn = (/** @type {Event} */ ev) => {
-    if (this.#rendering) return;
-    const block = ev.target instanceof Element ? ev.target.closest('[data-slot="agility-block"]') : null;
-    const id = block?.getAttribute('data-block-id');
+    if (this.#renderDepth) return;
+    const id = this.#liveBlockId(ev.target);
     if (!id) return;
     const lifted = this.#ctrl.lifted();
     if (lifted && lifted.id !== id) {
       const beforeEpoch = this.#ctrl.epoch;
       this.#ctrl.dropLift(false);
-      if (this.#ctrl.epoch !== beforeEpoch) return;
+      if (this.#ctrl.epoch !== beforeEpoch || !this.#ctrl.hasBlock(id)) return;
       this.#ctrl.setSelection([id]);
       if (this.#ctrl.epoch === beforeEpoch) this.#focusSelected();
       return;
@@ -178,20 +195,20 @@ export class BpAgility extends HTMLElement {
   };
 
   #onFocusOut = (/** @type {FocusEvent} */ ev) => {
-    if (this.#rendering || !this.#ctrl.lifted()) return;
+    if (this.#renderDepth || !this.#ctrl.lifted()) return;
     const next = ev.relatedTarget instanceof Node ? ev.relatedTarget : null;
     if (next && this.#canvas?.contains(next)) return;
     this.#ctrl.dropLift(false);
   };
 
   #onPointerDown = (/** @type {Event} */ ev) => {
-    const target = ev.target instanceof Element ? ev.target.closest('[data-slot="agility-block"]') : null;
+    if (this.#renderDepth) return;
+    const target = this.#liveBlockId(ev.target);
     const beforeEpoch = this.#ctrl.epoch;
     this.#ctrl.dropLift(false);
     if (this.#ctrl.epoch !== beforeEpoch) return;
-    const id = target?.getAttribute('data-block-id');
-    if (id) {
-      this.#ctrl.setSelection([id]);
+    if (target && this.#ctrl.hasBlock(target)) {
+      this.#ctrl.setSelection([target]);
       if (this.#ctrl.epoch === beforeEpoch) this.#focusSelected();
     } else this.#ctrl.setSelection([]);
   };
