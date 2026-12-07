@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createTestApp } from 'tui';
+import { createKeyReader, createTestApp } from 'tui';
 import { createEditor } from './app.js';
 import { localBindings } from './bindings.js';
 import { demoOptions, demoSection } from './demo.js';
@@ -11,11 +11,14 @@ function setup(columns = 160, rows = 48, options = {}) {
   const editor = createEditor(demoSection, { ...demoOptions, ...options });
   const app = createTestApp({ ...editor, columns, rows });
   return {
-    app, snapshot: editor.snapshot,
+    app, keys: editor.keys, snapshot: editor.snapshot,
     click(/** @type {string} */ label) {
       const p = app.find(label);
       assert.ok(p, label);
       app.click(p.x, p.y);
+    },
+    report(/** @type {number} */ code, /** @type {number} */ col, /** @type {number} */ row, end = 'M') {
+      app.input(`\x1b[<${code};${col + 1};${row + 1}${end}`);
     },
     area(frame = 'wide') { return editor.snapshot().section.layout.frames[frame].places?.title?.area; },
     status() { return app.screen().at(-3); },
@@ -64,9 +67,8 @@ test('arrow edits share undo and redo and keep breakpoint changes out of history
 });
 
 test('pointer previews are reversible, drags commit once and selection handles resize', () => {
-  const { app, area, status } = setup();
+  const { app, area, report, status } = setup();
   const { x, y } = app.find('The ridge trail');
-  const report = (code, col, row, end = 'M') => app.input(`\x1b[<${code};${col + 1};${row + 1}${end}`);
   report(0, x, y);
   report(32, x + 5, y + 1);
   report(32, x + 10, y + 2);
@@ -91,6 +93,36 @@ test('pointer previews are reversible, drags commit once and selection handles r
   app.press('ctrl+z');
   assert.deepEqual(area(), [1, 1, 5, 15]);
 });
+
+/** @type {Record<string, (rig: ReturnType<typeof setup>, x: number, y: number) => void>} */
+const dragCancels = {
+  Tab: ({ app }) => app.press('tab'),
+  wheel: ({ app }, x, y) => app.wheel(x, y, 'down'),
+  'wheel outside the canvas': ({ app }) => app.wheel(0, 0, 'up'),
+  'inspector click': ({ app, report }) => {
+    const { x, y } = app.find('Choose field');
+    report(0, x, y);
+  },
+  'inspector shortcut': ({ app }) => app.press('n'),
+};
+
+for (const [action, cancel] of Object.entries(dragCancels)) {
+  test(`${action} cancels a canvas drag before release`, () => {
+    const rig = setup(100, 32);
+    const { app, report, snapshot, status } = rig;
+    const before = snapshot();
+    const { x, y } = app.find('The ridge trail');
+    report(0, x, y);
+    report(32, x + 10, y + 2);
+    assert.match(status(), /Parity: preview/);
+    cancel(rig, x, y);
+    assert.match(status(), /Parity: shared geometry/);
+    report(32, x + 15, y + 3);
+    report(0, x + 15, y + 3, 'm');
+    assert.deepEqual(snapshot(), before);
+    assert.match(status(), /Undo 0/);
+  });
+}
 
 test('clicks and tab select in reading order, and changing terminal size keeps selection', () => {
   const { app, click, status } = setup();
@@ -135,6 +167,33 @@ test('field picker and new field flow exchange reversible binding ops with the a
   assert.deepEqual(snapshot(), next);
   assert.deepEqual(seen, ['bind-field', 'add-doc-field', 'restore-local-fields', 'restore-local-fields']);
 });
+
+for (const [open, title] of [['b', 'Choose'], ['n', 'New field name']]) {
+  test(`${open} inspector keeps canvas, history, and quit keys inside the panel`, () => {
+    let quits = 0;
+    const { app, keys, snapshot, status } = setup(100, 32, { quit: () => { quits++; } });
+    app.press('right');
+    app.press('shift+down');
+    app.press('ctrl+z');
+    assert.match(status(), /Undo 1.*Redo 1/);
+    app.press(open);
+    assert.ok(app.find(title));
+    const before = snapshot();
+    const statusBefore = status();
+    for (const key of ['up', 'down', 'shift+up', 'shift+down', 'left', 'right', 'shift+left', 'shift+right',
+      'tab', 'shift+tab', 'pageup', 'pagedown', 'ctrl+z', 'ctrl+y', 'ctrl+shift+z', 'q']) {
+      app.press(key);
+      assert.deepEqual(snapshot(), before, key);
+      assert.equal(status(), statusBefore, key);
+      assert.ok(app.find(title), key);
+    }
+    assert.equal(quits, 0);
+    assert.equal(keys(createKeyReader().read('\x03')[0], app.frame), false);
+    app.press('escape');
+    app.press('q');
+    assert.equal(quits, 1);
+  });
+}
 
 test('invalid or duplicate field names leave the document and history unchanged', () => {
   const { app, snapshot, status } = setup(100, 32);

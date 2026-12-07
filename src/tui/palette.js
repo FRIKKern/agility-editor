@@ -1,4 +1,3 @@
-// The token source can be replaced here when Barkpark publishes its terminal token adapter.
 import { terminalToken } from './tokens.js';
 
 /** @param {'light' | 'dark'} [scheme] */

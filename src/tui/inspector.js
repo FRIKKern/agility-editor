@@ -1,4 +1,4 @@
-import { createTextEditing, paint, text, truncate, widthOf } from 'tui';
+import { createTextEditing, matchesShortcut, paint, text, truncate, widthOf } from 'tui';
 import { blockText, fieldTypes, newField } from './bindings.js';
 import { styleOf } from './palette.js';
 import { bindingField, fieldLabel } from './project.js';
@@ -42,10 +42,9 @@ export function createInspector(commit) {
         else if (key.name === 'enter' && key.alone) submit(block);
         else {
           const edited = editing.edit(draft, key);
-          if (!edited) return false;
-          draft = edited;
+          if (edited) draft = edited;
         }
-        return true;
+        return !matchesShortcut(key, 'ctrl+c');
       }
       if (!key.ctrl && !key.alt && key.name === 'char' && key.text === 'n') return openNew(), true;
       if (panel === 'element') {
@@ -59,8 +58,8 @@ export function createInspector(commit) {
       else if (key.name === 'enter' && key.alone) {
         if (fields[index]) connect(block.id, fields[index].name);
         else openNew();
-      } else return false;
-      return true;
+      }
+      return !matchesShortcut(key, 'ctrl+c');
     },
     /** @param {number} x @param {number} y */
     click(x, y) {

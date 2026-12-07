@@ -55,6 +55,7 @@ export function createEditor(section, options = {}) {
   const active = () => resolveFrame(state.section, width);
 
   function select(/** @type {string | null} */ id, show = true) {
+    pointer = null;
     if (id !== selected) inspector.close();
     selected = id;
     history.select(selection());
@@ -108,6 +109,7 @@ export function createEditor(section, options = {}) {
   function mouse(key) {
     const event = key.mouse;
     const { action, button, x, y } = event;
+    const dragging = pointer !== null;
     if (pointer && action === 'release') {
       if (button !== 'left' && button !== 'none') return false;
       pointer.update({ ...event, shift: key.shift, alt: key.alt });
@@ -125,25 +127,32 @@ export function createEditor(section, options = {}) {
     const { raster, origin, projection } = canvas;
     const localX = x - origin.x, localY = y - origin.y;
     const inSheet = localX >= 0 && localX < raster.width && localY >= 0 && localY < raster.height;
-    if (inSheet && (action === 'scroll-up' || action === 'scroll-down')) {
+    if (action.startsWith('scroll-')) {
+      pointer = null;
+      if (!inSheet || (action !== 'scroll-up' && action !== 'scroll-down')) return dragging;
       scroll += action === 'scroll-up' ? -3 : 3;
       return true;
     }
     if (action !== 'press' || button !== 'left') return false;
+    pointer = null;
     const preset = y === 2 && presets.find(({ left, right }) => x >= left && x < right);
     if (preset) return switchWidth(preset.width), true;
     if (inspector.click(x, y)) return true;
-    if (!inSheet) return false;
+    if (!inSheet) return dragging;
     const hit = hitTest(raster, localX, localY);
     select(hit?.box.block.id ?? null, false);
     if (hit?.box.placed) pointer = startPointer(state.section, active(), projection, hit, event, origin);
     return true;
   }
 
-  /** @param {Key} key */
-  function keys(key) {
+  /** @param {Key} key @param {Frame} [frame] */
+  function keys(key, frame) {
     if (key.mouse) return mouse(key);
-    if (pointer && key.name === 'escape') return pointer = null, true;
+    if (pointer) {
+      pointer = null;
+      if (key.name === 'escape') return true;
+      frame?.redraw();
+    }
     const block = state.section.blocks.find(({ id }) => id === selected);
     if (inspector.key(key, state, block && binding.projectBlock(block, state.doc))) return true;
     if (matchesShortcut(key, 'q') && key.alone) return quit(), true;
@@ -153,7 +162,6 @@ export function createEditor(section, options = {}) {
     if (key.name === 'escape') return select(null), true;
     if (key.name === 'tab') return cycle(key.shift), true;
     if (key.name === 'pageup' || key.name === 'pagedown') {
-      pointer = null;
       const page = Math.max(1, (canvas?.raster.height ?? 1) - 1);
       scroll += key.name === 'pageup' ? -page : page;
       return true;
@@ -161,7 +169,6 @@ export function createEditor(section, options = {}) {
     if (key.name === 'char' && /^[1-5]$/.test(key.text)) return switchWidth(WIDTHS[Number(key.text) - 1]), true;
     const arrow = `Arrow${key.name[0].toUpperCase()}${key.name.slice(1)}`;
     if (!selected || !isArrow(arrow)) return false;
-    pointer = null;
     const resolved = active();
     const op = placeOpFor(state.section, { id: selected, frame: resolved.name }, { key: arrow, shiftKey: key.shift },
       () => resolved.places);
