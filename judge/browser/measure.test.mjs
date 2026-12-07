@@ -19,7 +19,7 @@ test('rgbHex reads opaque rgb as #rrggbb and keeps any other value for the judge
 const chrome = findChrome();
 const skip = chrome ? false : 'no Chrome found (set CHROME to a Chrome binary): the CI job with Chrome runs these';
 
-describe('static pages measured in headless Chrome at 320 and 1280 px', { skip }, () => {
+describe('static pages measured in headless Chrome at five widths', { skip }, () => {
   const port = 9300 + (process.pid % 600);
   let pid = null;
   /** @type {Record<string, any>} */
@@ -30,6 +30,7 @@ describe('static pages measured in headless Chrome at 320 and 1280 px', { skip }
     for (const name of ['clean', 'clipped']) {
       snapshots[name] = await measurePage(join(cases, `${name}.html`), { port, now: '2026-12-06T00:00:00Z' });
     }
+    snapshots.canvas = await measurePage(join(cases, 'clean.html'), { port });
   });
   after(async () => {
     if (!pid) return;
@@ -38,7 +39,7 @@ describe('static pages measured in headless Chrome at 320 and 1280 px', { skip }
     rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
   });
 
-  test('every block is measured at both widths, in DOM order, with its section, heading and alt', () => {
+  test('every block is measured at five widths, in DOM order, with its section, heading and alt', () => {
     const s = snapshots.clean;
     assert.deepEqual(s.reading_order, ['title', 'cover', 'intro', 'more']);
     assert.deepEqual(s.blocks.find((b) => b.id === 'title'),
@@ -54,15 +55,18 @@ describe('static pages measured in headless Chrome at 320 and 1280 px', { skip }
       JSON.stringify(s.colors));
   });
 
-  test('the clean page passes the judge', () => {
-    const bundle = judge(snapshots.clean);
+  test('the clean page passes the judge with a matching second capture', () => {
+    const bundle = judge({ ...snapshots.clean, canvas_frames: snapshots.canvas.frames });
     assert.deepEqual(failed(bundle), [], JSON.stringify(snapshots.clean.frames));
     assert.equal(bundle.status, 'pass');
+    assert.deepEqual(bundle.diffs, FRAMES.map(({ name, w }) => ({ frame: name, width: w, changed_px: 0 })));
   });
 
   test('the clipped page fails clipped-text and nothing else', () => {
-    const bundle = judge(snapshots.clipped);
+    const bundle = judge({ ...snapshots.clipped, canvas_frames: snapshots.canvas.frames });
     assert.deepEqual(failed(bundle), ['clipped-text'], JSON.stringify(snapshots.clipped.frames));
+    assert.equal(bundle.status, 'fail');
+    assert.deepEqual(bundle.diffs, FRAMES.map(({ name, w }) => ({ frame: name, width: w, changed_px: 0 })));
     const title = snapshots.clipped.frames.phone[320].boxes.find((b) => b.block === 'title');
     assert.ok(title.content_h > title.h, `title content ${title.content_h} in a box ${title.h} tall`);
   });

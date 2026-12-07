@@ -45,6 +45,53 @@ test('clean passes with a bundle that matches the schema', () => {
   assert.deepEqual(bundle.laws.map((l) => l.id), LAWS);
   assert.deepEqual(bundle.outline, [{ level: 1, text: 'Spring list' }, { level: 2, text: 'Read more' }]);
   assert.deepEqual(Object.keys(bundle.boxes.phone['320'][0]), ['block', 'x', 'y', 'w', 'h']);
+  assert.deepEqual(bundle.diffs, [
+    { frame: 'phone', width: 320, changed_px: 0 },
+    { frame: 'phone', width: 480, changed_px: 0 },
+    { frame: 'tablet', width: 768, changed_px: 0 },
+    { frame: 'desktop', width: 1280, changed_px: 0 },
+    { frame: 'desktop', width: 1440, changed_px: 0 },
+  ]);
+});
+
+test('five widths within one pixel pass and a planted two-pixel canvas drift fails', () => {
+  const snapshot = load('clean');
+  for (const widths of Object.values(snapshot.canvas_frames)) {
+    for (const { boxes } of Object.values(widths)) boxes[0].x += 1;
+  }
+  snapshot.canvas_frames.phone[480].boxes[0].x -= 0.5;
+  snapshot.diffs = [{ frame: 'tablet', width: 768, changed_px: 0 }];
+
+  const withinTolerance = judge(snapshot);
+  assert.equal(withinTolerance.status, 'pass');
+  assert.deepEqual(withinTolerance.diffs.map(({ changed_px }) => changed_px), [1, 0.5, 1, 1, 1]);
+  assert.deepEqual(shapeErrors(withinTolerance, schema), []);
+
+  snapshot.canvas_frames.tablet[768].boxes[0].x += 1;
+  const drift = judge(snapshot);
+  assert.equal(drift.status, 'fail');
+  assert.ok(drift.laws.every(({ status }) => status === 'pass'));
+  assert.deepEqual(drift.diffs[2], { frame: 'tablet', width: 768, changed_px: 2 });
+  assert.deepEqual(shapeErrors(drift, schema), []);
+});
+
+test('the bundle fails when either surface lacks the required parity measurements', () => {
+  const cases = [
+    (s) => { delete s.canvas_frames.tablet[768]; },
+    (s) => { delete s.frames.tablet[768]; },
+    (s) => { delete s.canvas_frames.tablet; delete s.frames.tablet; },
+    (s) => { delete s.canvas_frames; },
+    (s) => { s.frames = {}; s.canvas_frames = {}; },
+  ];
+  for (const edit of cases) {
+    const snapshot = load('clean');
+    edit(snapshot);
+    const bundle = judge(snapshot);
+    assert.equal(bundle.status, 'fail');
+    assert.ok(bundle.laws.some(({ id, status }) => id === 'incomplete' && status === 'fail'));
+    assert.ok(bundle.diffs.length < 5);
+    assert.deepEqual(shapeErrors(bundle, schema), []);
+  }
 });
 
 test('the shape check refuses a bundle that breaks the schema', () => {
@@ -82,6 +129,7 @@ for (const law of LAWS) {
 
 test('the mutations folder holds clean plus one snapshot per law, and every one holds', () => {
   const { names, problems } = checkMutations(join(here, 'mutations'));
+  assert.ok(names.filter((name) => name !== 'clean').length >= 11);
   assert.deepEqual(names, ['clean', ...LAWS].sort());
   assert.deepEqual(problems, []);
 });

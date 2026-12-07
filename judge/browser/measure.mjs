@@ -10,7 +10,13 @@ import { basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openPage } from './cdp.mjs';
 
-export const FRAMES = [{ name: 'phone', w: 320, h: 640 }, { name: 'desktop', w: 1280, h: 800 }];
+export const FRAMES = [
+  { name: 'phone', w: 320, h: 640 },
+  { name: 'phone', w: 480, h: 720 },
+  { name: 'tablet', w: 768, h: 800 },
+  { name: 'desktop', w: 1280, h: 800 },
+  { name: 'desktop', w: 1440, h: 900 },
+];
 
 // Runs in the page. Text and heading content sizes are the box plus any overflow (scroll size past client size), so
 // a block whose content fits reads exactly its box, never a pixel over from rounding.
