@@ -28,10 +28,10 @@ export function createController(host) {
   /** @type {any[] | null} */ let capture = null;
   /** @type {((ops: any[], ifRev: string) => any) | null} */ let accept = null;
   let rev = DEFAULT_REV;
-  // The one in-flight acceptance request, by identity: only the request that set it may clear it, so an outer
-  // settlement finishing after a listener started a nested request never clears the nested request's token.
+  // One in-flight acceptance request by identity: only its owner may clear it.
   /** @type {object | null} */ let pendingReq = null;
-  let epoch = 0;
+  /** @type {(() => void) | null} */ let onAbortPending = null;
+  let epoch = 0, selGen = 0;
   const busy = () => pendingReq !== null;
   const settle = createOutbox((name, detail) => host.onEmit(name, detail), () => epoch);
 
@@ -45,12 +45,10 @@ export function createController(host) {
   let keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
 
   const reset = () => {
-    epoch += 1;
+    epoch += 1; selGen += 1;
     history = createStack({ apply });
     keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
-    liftedOps = [];
-    liftBefore = null;
-    pendingReq = null;
+    liftedOps = []; liftBefore = null; pendingReq = null; onAbortPending = null;
   };
 
   const activeFrame = () => effectiveFrame(section, host.getFrame());
@@ -74,17 +72,17 @@ export function createController(host) {
    * @param {any[]} ops @param {(post: (n: string, d: object) => void, nextRev: string) => void} onAccepted
    * @param {(post: (n: string, d: object) => void, err: unknown) => void} onRejected
    */
-  function submit(ops, onAccepted, onRejected) {
+  function submit(ops, onAccepted, onRejected, onAbort = null) {
     const reqEpoch = epoch, req = {};
-    pendingReq = req;
+    pendingReq = req; onAbortPending = onAbort;
     const live = () => reqEpoch === epoch && pendingReq === req;
     const run = (/** @type {(post: any, arg: any) => void} */ body) => (/** @type {any} */ arg) => {
       if (!live()) return;
-      pendingReq = null;
+      pendingReq = null; onAbortPending = null;
       settle(reqEpoch, (post) => body(post, arg));
     };
     const st = acceptBatch(accept, ops, rev, { requireAccept: needsAccept() }, run(onAccepted), run(onRejected));
-    if (!st.pending && pendingReq === req) pendingReq = null;
+    if (!st.pending && pendingReq === req) { pendingReq = null; onAbortPending = null; }
     else if (live()) host.onSyncChrome();
     return st.ok;
   }
@@ -92,6 +90,7 @@ export function createController(host) {
   function setSelection(/** @type {string[]} */ ids) {
     const reqEpoch = epoch;
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
+    if (changed) selGen += 1;
     selected = [...ids];
     history.select(selObj());
     host.onSyncSelection();
@@ -102,8 +101,7 @@ export function createController(host) {
     const lifted = keys.lifted();
     if (!lifted || !section) return false;
     section = keys.press(section, lifted, { key: 'Escape' }).section;
-    liftedOps = [];
-    liftBefore = null;
+    liftedOps = []; liftBefore = null;
     return true;
   }
 
@@ -147,8 +145,6 @@ export function createController(host) {
     if (!section || host.isReadOnly() || busy()) return false;
     const startEpoch = epoch;
     dropLift();
-    // dropLift() may have settled synchronously and run host listeners that swapped the section, started a
-    // request, or turned the editor readonly: recheck all three before touching history.
     if (busy() || !section || epoch !== startEpoch || host.isReadOnly()) return false;
     const reqEpoch = epoch;
     const prev = section, prevSel = [...selected], captured = [];
@@ -159,21 +155,24 @@ export function createController(host) {
     } finally { capture = null; }
     if (!res) return false;
     const ops = tagOps(captured, prev.id, rev);
+    const restoreHistory = () => {
+      if (side === 'undo') history.redo(res.section);
+      else history.undo(res.section);
+      history.select(selObj());
+    };
     return submit(ops, (post, nextRev) => {
       section = res.section;
       rev = nextRev;
       if (res.selection !== undefined) selected = res.selection ? [...res.selection.ids] : [];
-      const nextSel = [...selected];
+      const nextSel = [...selected], beforeSyncSelGen = selGen;
       if (!syncView(reqEpoch, true)) return;
-      if (nextSel.join(',') !== prevSel.join(',')) post('select', { ids: nextSel });
+      if (selGen === beforeSyncSelGen && nextSel.join(',') !== prevSel.join(',')) post('select', { ids: nextSel });
       if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
-      if (side === 'undo') history.redo(res.section);
-      else history.undo(res.section);
+      restoreHistory();
       section = prev;
-      selected = prevSel;
-      if (syncView(reqEpoch, true)) post('error', errorDetail(err, 'rejected'));
-    });
+      if (syncView(reqEpoch, false)) post('error', errorDetail(err, 'rejected'));
+    }, restoreHistory);
   }
 
   return {
@@ -194,39 +193,33 @@ export function createController(host) {
     setSelection,
     cancelLift,
     dropLift,
+    rebind() {
+      epoch += 1; pendingReq = null;
+      const abort = onAbortPending; onAbortPending = null;
+      abort?.();
+      return cancelLift();
+    },
     setSection(/** @type {Section | null} */ value) {
       if (value === null || value === undefined) {
-        section = null;
-        selected = [];
-        rev = DEFAULT_REV;
-        reset();
-        host.onRender();
+        section = null; selected = []; rev = DEFAULT_REV; reset(); host.onRender();
         return;
       }
       const findings = validateSection(value);
       if (findings.length) { host.onEmit('error', { code: 'invalid-section', message: findings[0].message }); return; }
-      section = structuredClone(value);
-      selected = [];
+      section = structuredClone(value); selected = [];
       rev = typeof value._rev === 'string' && value._rev ? value._rev : DEFAULT_REV;
-      reset();
-      host.onRender();
+      reset(); host.onRender();
     },
     apply(/** @type {ArrangeOp | ArrangeOp[]} */ ops) {
       if (!section || busy()) return false;
-      if (host.isReadOnly()) {
-        host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' });
-        return false;
-      }
+      const refuseRo = () => (host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' }), false);
+      if (host.isReadOnly()) return refuseRo();
       const list = Array.isArray(ops) ? ops : [ops];
       if (!list.length) return false;
       const startEpoch = epoch;
       dropLift();
-      // dropLift() may have settled synchronously and run host listeners: recheck section, request and readonly.
       if (busy() || !section || epoch !== startEpoch) return false;
-      if (host.isReadOnly()) {
-        host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' });
-        return false;
-      }
+      if (host.isReadOnly()) return refuseRo();
       return commitForward(section, 'Edit', list, false);
     },
     undo: () => takeHistory('undo'),

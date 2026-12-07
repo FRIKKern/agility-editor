@@ -117,3 +117,40 @@ test('readonly set by a bp-agility:ops listener during dropLift stops the outer 
     assert.deepEqual(errors, mode === 'apply' ? ['readonly'] : [], mode);
   }
 });
+
+test('rebind invalidates pending apply and restores history for aborted pending undo', async () => {
+  const { ctrl, events } = makeReentrant();
+  ctrl.handleKey({ key: 'ArrowRight' });
+  events.length = 0;
+
+  /** @type {(v: any) => void} */ let finishUndo = () => {};
+  ctrl.accept = () => new Promise((r) => { finishUndo = r; });
+  assert.equal(ctrl.undo(), true);
+  assert.equal(ctrl.canUndo(), false);
+
+  ctrl.rebind();
+  assert.equal(ctrl.canUndo(), true, 'aborted undo must restore its history entry');
+  finishUndo({ rev: 'stale-old-doc-rev' });
+  await flush();
+
+  assert.equal(ctrl.rev, '1');
+  assert.deepEqual(ctrl.section.layout.frames.wide.places.h1.area, [1, 3, 5, 17]);
+  assert.equal(events.filter((e) => e.name === 'ops').length, 0);
+});
+
+test('rejected deferred undo preserves selection made while pending', async () => {
+  const { ctrl, events } = makeReentrant();
+  ctrl.handleKey({ key: 'ArrowRight' });
+  events.length = 0;
+
+  /** @type {(e: any) => void} */ let fail = () => {};
+  ctrl.accept = () => new Promise((_, rej) => { fail = rej; });
+  assert.equal(ctrl.undo(), true);
+  ctrl.setSelection(['img']);
+  fail(new Error('conflict'));
+  await flush();
+
+  assert.deepEqual(ctrl.selected, ['img']);
+  assert.equal(ctrl.canUndo(), true);
+  assert.deepEqual(events.filter((e) => e.name === 'error').map((e) => e.detail.code), ['rejected']);
+});

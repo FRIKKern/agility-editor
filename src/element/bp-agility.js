@@ -21,6 +21,8 @@ export class BpAgility extends HTMLElement {
   #renderDepth = 0;
   /** Monotonic render generation: an outer render skips post-render work once a nested render superseded it. */
   #renderGen = 0;
+  /** Preserves focus-restoration intent across nested synchronous repaints started from blur listeners. */
+  #restoreFocus = false;
   /** @type {ReturnType<typeof createChromeBar> | null} */ #chrome = null;
   /** @type {HTMLElement | null} */ #canvas = null;
   /** @type {ReturnType<typeof createController>} */ #ctrl;
@@ -70,7 +72,10 @@ export class BpAgility extends HTMLElement {
   ) {
     if (oldVal === newVal) return;
     let rerender = name === 'frame';
-    if ((name === 'readonly' && this.readOnly) || name === 'frame') rerender = this.#ctrl.cancelLift() || rerender;
+    if (name === 'doc-id' || name === 'dataset') rerender = this.#ctrl.rebind() || rerender;
+    else if ((name === 'readonly' && this.readOnly) || name === 'frame') {
+      rerender = this.#ctrl.cancelLift() || rerender;
+    }
     this.#syncHostAttrs();
     if (!this.#mounted) return;
     if (rerender) this.#render();
@@ -143,7 +148,7 @@ export class BpAgility extends HTMLElement {
     if (!this.#canvas) return;
     const gen = ++this.#renderGen;
     const active = this.ownerDocument.activeElement;
-    const hadFocus = active instanceof Node && this.#canvas.contains(active);
+    if (active instanceof Node && this.#canvas.contains(active)) this.#restoreFocus = true;
     this.#renderDepth += 1;
     try {
       const painted = renderCanvas(this.#canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
@@ -151,11 +156,19 @@ export class BpAgility extends HTMLElement {
         lifted: this.#ctrl.lifted(),
       });
       if (!painted || gen !== this.#renderGen) return;
+      this.#syncSelection();
       this.#syncChrome();
       if (gen !== this.#renderGen) return;
-      if (hadFocus) this.#focusSelected();
+      if (this.#restoreFocus) {
+        this.#restoreFocus = false;
+        const cur = this.ownerDocument.activeElement;
+        const canRestore = !cur || cur === this.ownerDocument.body
+          || cur === this.ownerDocument.documentElement || this.#canvas.contains(cur);
+        if (canRestore) this.#focusSelected();
+      }
     } finally {
       this.#renderDepth -= 1;
+      if (this.#renderDepth === 0) this.#restoreFocus = false;
     }
   }
 
@@ -163,7 +176,12 @@ export class BpAgility extends HTMLElement {
     const ids = this.#ctrl.selected;
     if (!this.#canvas || !ids.length) return;
     const node = this.#canvas.querySelector(`[data-block-id="${CSS.escape(ids[0])}"]`);
-    if (node instanceof HTMLElement) node.focus({ preventScroll: true });
+    if (!(node instanceof HTMLElement)) return;
+    const beforeGen = this.#renderGen;
+    node.focus({ preventScroll: true });
+    if (beforeGen !== this.#renderGen) return;
+    const liveId = this.#liveBlockId(this.ownerDocument.activeElement);
+    if (liveId && this.#ctrl.selected[0] !== liveId) this.#ctrl.setSelection([liveId]);
   }
 
   /**
@@ -203,6 +221,10 @@ export class BpAgility extends HTMLElement {
 
   #onPointerDown = (/** @type {Event} */ ev) => {
     if (this.#renderDepth) return;
+    if (!(ev.target instanceof Node) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) {
+      ev.preventDefault();
+      return;
+    }
     const target = this.#liveBlockId(ev.target);
     const beforeEpoch = this.#ctrl.epoch;
     this.#ctrl.dropLift(false);

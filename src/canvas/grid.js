@@ -113,32 +113,35 @@ const renderGen = new WeakMap();
 export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
   const gen = (renderGen.get(canvas) ?? 0) + 1;
   renderGen.set(canvas, gen);
-  const focused = canvas.ownerDocument.activeElement;
-  if (focused && focused !== canvas && canvas.contains(focused) && 'blur' in focused) {
+  // Release focus from every descendant before mutating the canvas: a blur listener may focus another block whose
+  // own blur replaces the section, so loop until focus leaves the canvas and abort if a nested render ran.
+  for (let i = 0; i < 16; i++) {
+    const focused = canvas.ownerDocument.activeElement;
+    if (!focused || focused === canvas || !canvas.contains(focused) || !('blur' in focused)) break;
     /** @type {HTMLElement} */ (focused).blur();
+    if (renderGen.get(canvas) !== gen) return false;
   }
   if (renderGen.get(canvas) !== gen) return false;
-  canvas.replaceChildren();
-  if (renderGen.get(canvas) !== gen) return false;
   if (!section) {
+    canvas.replaceChildren();
+    if (renderGen.get(canvas) !== gen) return false;
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
     return true;
   }
   const active = effectiveFrame(section, frameName);
   const frame = section.layout?.frames?.[active];
-  if (!frame) return true;
+  if (!frame) {
+    canvas.replaceChildren();
+    return renderGen.get(canvas) === gen;
+  }
   const cols = frame.cols;
-  canvas.dataset.frame = active;
-  canvas.dataset.cols = String(cols);
-  canvas.style.setProperty('--agility-cols', String(cols));
-  canvas.style.setProperty('--agility-row', tokenVar(section.layout?.grid?.row, 'row-m'));
-  canvas.style.setProperty('--agility-gap', tokenVar(section.layout?.grid?.gap, 'gap-m'));
   const places = resolvePlaces(section, active);
   let nextRow = 1;
   for (const p of Object.values(places)) if (Array.isArray(p?.area)) nextRow = Math.max(nextRow, p.area[2]);
   const doc = canvas.ownerDocument;
   const sel = new Set(selected);
+  const nodes = [];
   for (const block of section.blocks ?? []) {
     const place = places[block.id];
     const area = place?.area ?? [nextRow, 1, nextRow + 1, cols + 1];
@@ -155,9 +158,16 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
     applyBlockState(node, sel.has(block.id), !!lifted && lifted.frame === active && lifted.id === block.id);
     node.append(buildBlockContent(doc, block, place));
-    canvas.append(node);
+    nodes.push(node);
   }
-  return true;
+  if (renderGen.get(canvas) !== gen) return false;
+  canvas.dataset.frame = active;
+  canvas.dataset.cols = String(cols);
+  canvas.style.setProperty('--agility-cols', String(cols));
+  canvas.style.setProperty('--agility-row', tokenVar(section.layout?.grid?.row, 'row-m'));
+  canvas.style.setProperty('--agility-gap', tokenVar(section.layout?.grid?.gap, 'gap-m'));
+  canvas.replaceChildren(...nodes);
+  return renderGen.get(canvas) === gen;
 }
 
 /** Updates selection and lifted ARIA/data attributes on already-rendered blocks in place. */
