@@ -13,7 +13,7 @@ export function codeFiles(root, scope) {
   return files(root).filter((p) => scope.includes(p.split('/')[0]) && /\.m?js$/.test(p));
 }
 
-export const LAYERS = ['model', 'ops', 'history', 'geometry', 'core', 'canvas', 'chrome', 'element'];
+export const LAYERS = ['model', 'ops', 'history', 'geometry', 'core', 'canvas', 'chrome', 'element', 'tui'];
 export const PURE = new Set(['model', 'ops', 'history', 'geometry', 'core']);
 /** The layer of a path under src/, or null. */
 export const layerOf = (p) => {

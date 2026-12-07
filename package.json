@@ -11,6 +11,7 @@
   "scripts": {
     "check": "node scripts/check.mjs",
     "test": "node --test",
+    "tui": "node src/tui/main.js",
     "typecheck": "tsc -p jsconfig.json"
   },
   "devDependencies": {
@@ -18,6 +19,7 @@
     "typescript": "5.6.3"
   },
   "dependencies": {
-    "@barkpark/barkui": "https://github.com/FRIKKern/barkpark/releases/download/barkui-v0.0.1/barkpark-barkui-0.0.1.tgz"
+    "@barkpark/barkui": "https://github.com/FRIKKern/barkpark/releases/download/barkui-v0.0.1/barkpark-barkui-0.0.1.tgz",
+    "tui": "0.2.1"
   }
 }
