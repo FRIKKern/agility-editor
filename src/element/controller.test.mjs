@@ -162,6 +162,58 @@ test('apply() deep-snapshots ops so caller mutations while pending cannot diverg
   assert.deepEqual(events.filter((e) => e.name === 'ops')[0].detail.ops[0].area, [1, 3, 5, 17]);
 });
 
+test('re-entrant setSection during focus or bp-agility:select aborts stale ops emission', async () => {
+  /** @type {{ name: string, detail: any }[]} */ const events = [];
+  let swapOnFocus = false, swapOnSelect = false;
+  /** @type {ReturnType<typeof createController>} */ let ctrl;
+  ctrl = createController({
+    getFrame: () => 'wide',
+    isReadOnly: () => false,
+    onRender: () => {},
+    onSyncChrome: () => {},
+    onSyncSelection: () => {},
+    onFocusSelected: () => { if (swapOnFocus) { swapOnFocus = false; ctrl.setSection(SECTION_TWO); } },
+    onEmit: (name, detail) => {
+      events.push({ name, detail });
+      if (name === 'select' && swapOnSelect) { swapOnSelect = false; ctrl.setSection(SECTION_TWO); }
+    },
+  });
+
+  // Scenario 1: focus listener replaces section to s2 when async edit resolves -> no s1/s2-rev ops emitted.
+  ctrl.setSection(TWO_FRAME);
+  ctrl.setSelection(['h1']);
+  /** @type {(v: any) => void} */ let finish = () => {};
+  ctrl.accept = () => new Promise((r) => { finish = r; });
+  ctrl.handleKey({ key: 'ArrowRight' });
+  swapOnFocus = true;
+  finish({ rev: 's1-accepted' });
+  await flush();
+  assert.equal(ctrl.section.id, 's2');
+  assert.equal(ctrl.rev, '20');
+  assert.equal(events.filter((e) => e.name === 'ops').length, 0);
+
+  // Scenario 2: async undo & redo where bp-agility:select listener replaces section to s2.
+  for (const mode of ['undo', 'redo']) {
+    events.length = 0;
+    ctrl.accept = null;
+    ctrl.setSection(TWO_FRAME);
+    ctrl.setSelection(['h1']);
+    ctrl.handleKey({ key: 'ArrowRight' });
+    if (mode === 'redo') ctrl.undo();
+    ctrl.setSelection(['img']);
+    events.length = 0;
+    /** @type {(v: any) => void} */ let settle = () => {};
+    ctrl.accept = () => new Promise((r) => { settle = r; });
+    if (mode === 'undo') ctrl.undo(); else ctrl.redo();
+    swapOnSelect = true;
+    settle({ rev: `s1-${mode}` });
+    await flush();
+    assert.equal(ctrl.section.id, 's2', mode);
+    assert.equal(ctrl.rev, '20', mode);
+    assert.equal(events.filter((e) => e.name === 'ops').length, 0, `${mode} must not emit stale ops`);
+  }
+});
+
 test('readonly cancels pending lift, Tab does not bypass dropLift, and wide-only stays consistent', () => {
   const { ctrl, events, setReadOnly } = makeHarness();
   ctrl.setSection(TWO_FRAME);

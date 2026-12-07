@@ -167,9 +167,11 @@ export class BpAgility extends HTMLElement {
     if (!id) return;
     const lifted = this.#ctrl.lifted();
     if (lifted && lifted.id !== id) {
+      const beforeEpoch = this.#ctrl.epoch;
       this.#ctrl.dropLift(false);
+      if (this.#ctrl.epoch !== beforeEpoch) return;
       this.#ctrl.setSelection([id]);
-      this.#focusSelected();
+      if (this.#ctrl.epoch === beforeEpoch) this.#focusSelected();
       return;
     }
     this.#ctrl.setSelection([id]);
@@ -184,11 +186,13 @@ export class BpAgility extends HTMLElement {
 
   #onPointerDown = (/** @type {Event} */ ev) => {
     const target = ev.target instanceof Element ? ev.target.closest('[data-slot="agility-block"]') : null;
+    const beforeEpoch = this.#ctrl.epoch;
     this.#ctrl.dropLift(false);
+    if (this.#ctrl.epoch !== beforeEpoch) return;
     const id = target?.getAttribute('data-block-id');
     if (id) {
       this.#ctrl.setSelection([id]);
-      this.#focusSelected();
+      if (this.#ctrl.epoch === beforeEpoch) this.#focusSelected();
     } else this.#ctrl.setSelection([]);
   };
 

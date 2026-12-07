@@ -206,4 +206,55 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
     assert.equal(afterAcceptor.ops[0].rev, 'server-2');
     assert.equal(afterAcceptor.ops[0].ops[0].ifRev, 'server-original');
   });
+
+  test('re-entrant section swap in focusin during async accept emits no s1/s2-rev ops batch', async () => {
+    await mount();
+    await tab.click('[data-block-id="h1"]');
+    const res = await tab.evaluate(`(async () => {
+      const { el, events } = window.__edge;
+      let finish;
+      el.accept = () => new Promise((r) => { finish = r; });
+      el.apply({ op: 'place', frame: 'wide', id: 'h1', area: [1, 3, 5, 17] });
+      el.addEventListener('focusin', () => { el.section = ${JSON.stringify(S2)}; }, { once: true });
+      finish({ rev: 's1-accepted' });
+      await new Promise((r) => setTimeout(r, 20));
+      return {
+        sectionId: el.section.id, rev: el.rev,
+        ops: events.filter((e) => e.name === 'ops').map((e) => e.detail),
+      };
+    })()`);
+
+    assert.equal(res.sectionId, 's2');
+    assert.equal(res.rev, 's2-rev');
+    assert.equal(res.ops.length, 0);
+  });
+
+  test('re-entrant section swap in bp-agility:select during async undo/redo emits no stale ops', async () => {
+    for (const mode of ['undo', 'redo']) {
+      await mount({ frame: 'wide' }, { ...S1, _rev: '0' });
+      await tab.click('[data-block-id="h1"]');
+      await tab.key('ArrowRight');
+      if (mode === 'redo') await tab.evaluate(`window.__edge.el.undo()`);
+      await tab.click('[data-block-id="img"]');
+
+      const res = await tab.evaluate(`(async () => {
+        const { el, events } = window.__edge;
+        events.length = 0;
+        let finish;
+        el.accept = () => new Promise((r) => { finish = r; });
+        el.addEventListener('bp-agility:select', () => { el.section = ${JSON.stringify(S2)}; }, { once: true });
+        el[${JSON.stringify(mode)}]();
+        finish({ rev: 's1-${mode}-rev' });
+        await new Promise((r) => setTimeout(r, 20));
+        return {
+          sectionId: el.section.id, rev: el.rev,
+          ops: events.filter((e) => e.name === 'ops').map((e) => e.detail),
+        };
+      })()`);
+
+      assert.equal(res.sectionId, 's2', mode);
+      assert.equal(res.rev, 's2-rev', mode);
+      assert.equal(res.ops.length, 0, `${mode} must not emit stale s1/s2-rev ops`);
+    }
+  });
 });

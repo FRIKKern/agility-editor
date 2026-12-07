@@ -53,12 +53,24 @@ export function createController(host) {
   const selObj = () => (section && selected.length ? { section: section.id, ids: [...selected] } : null);
   const needsAccept = () => Boolean(host.requiresAccept?.());
 
+  /** Renders and optionally focuses the selected block; returns false if a host listener changed section. */
+  function syncView(/** @type {number} */ reqEpoch, /** @type {boolean} */ refocus) {
+    host.onRender();
+    if (reqEpoch !== epoch) return false;
+    if (refocus) {
+      host.onFocusSelected();
+      if (reqEpoch !== epoch) return false;
+    }
+    return true;
+  }
+
   function setSelection(/** @type {string[]} */ ids) {
+    const reqEpoch = epoch;
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
     selected = [...ids];
     history.select(selObj());
     host.onSyncSelection();
-    if (changed) host.onEmit('select', { ids: [...selected] });
+    if (changed && reqEpoch === epoch) host.onEmit('select', { ids: [...selected] });
   }
 
   function cancelLift() {
@@ -92,16 +104,14 @@ export function createController(host) {
         pending = false;
         section = history.gesture(base, label, snapshotOps, { before: sel, after: sel }).section;
         rev = nextRev;
-        host.onRender();
-        if (refocus) host.onFocusSelected();
-        host.onEmit('ops', { ops: structuredClone(ops), rev });
+        if (!syncView(reqEpoch, refocus)) return;
+        host.onEmit('ops', { ops: structuredClone(ops), rev: nextRev });
       },
       (err) => {
         if (reqEpoch !== epoch) return;
         pending = false;
         section = base;
-        host.onRender();
-        if (refocus) host.onFocusSelected();
+        if (!syncView(reqEpoch, refocus)) return;
         host.onEmit('error', errorDetail(err, 'rejected'));
       },
     );
@@ -113,21 +123,19 @@ export function createController(host) {
   function dropLift(refocus = false) {
     const lifted = keys.lifted();
     if (!lifted || !section) return;
+    const reqEpoch = epoch;
     const before = liftBefore ?? section;
     const ops = collapseLiftOps(liftedOps);
     cancelLift();
-    if (!ops.length || host.isReadOnly()) {
-      host.onRender();
-      if (refocus) host.onFocusSelected();
-      return;
-    }
+    if (!ops.length || host.isReadOnly()) { syncView(reqEpoch, refocus); return; }
     commitForward(before, `Moved ${lifted.id} by keyboard`, ops, refocus);
   }
 
   function takeHistory(/** @type {'undo' | 'redo'} */ side) {
     if (!section || host.isReadOnly() || pending) return false;
+    const startEpoch = epoch;
     dropLift();
-    if (pending) return false;
+    if (pending || !section || epoch !== startEpoch) return false;
     const reqEpoch = epoch;
     const prev = section, prevSel = [...selected], captured = [];
     capture = captured;
@@ -146,10 +154,14 @@ export function createController(host) {
         section = res.section;
         rev = nextRev;
         if (res.selection !== undefined) selected = res.selection ? [...res.selection.ids] : [];
-        host.onRender();
-        host.onFocusSelected();
-        if (selected.join(',') !== prevSel.join(',')) host.onEmit('select', { ids: [...selected] });
-        if (ops.length) host.onEmit('ops', { ops: structuredClone(ops), rev });
+        const nextSel = [...selected];
+        const selChanged = nextSel.join(',') !== prevSel.join(',');
+        if (!syncView(reqEpoch, true)) return;
+        if (selChanged) {
+          host.onEmit('select', { ids: nextSel });
+          if (reqEpoch !== epoch) return;
+        }
+        if (ops.length) host.onEmit('ops', { ops: structuredClone(ops), rev: nextRev });
       },
       (err) => {
         if (reqEpoch !== epoch) return;
@@ -158,8 +170,7 @@ export function createController(host) {
         else history.undo(res.section);
         section = prev;
         selected = prevSel;
-        host.onRender();
-        host.onFocusSelected();
+        if (!syncView(reqEpoch, true)) return;
         host.onEmit('error', errorDetail(err, 'rejected'));
       },
     );
@@ -176,6 +187,7 @@ export function createController(host) {
     set rev(v) { rev = typeof v === 'string' && v ? v : DEFAULT_REV; },
     get accept() { return accept; },
     set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
+    get epoch() { return epoch; },
     activeFrame,
     availableFrames: () => availableFrames(section),
     lifted: () => keys.lifted(),
@@ -209,15 +221,18 @@ export function createController(host) {
       }
       const list = Array.isArray(ops) ? ops : [ops];
       if (!list.length) return false;
+      const startEpoch = epoch;
       dropLift();
-      return pending ? false : commitForward(section, 'Edit', list, false);
+      if (pending || !section || epoch !== startEpoch) return false;
+      return commitForward(section, 'Edit', list, false);
     },
     undo: () => takeHistory('undo'),
     redo: () => takeHistory('redo'),
     focusBlock(/** @type {string} */ id) {
       if (!section || !section.blocks.some((b) => b.id === id)) return false;
+      const startEpoch = epoch;
       setSelection([id]);
-      host.onFocusSelected();
+      if (epoch === startEpoch) host.onFocusSelected();
       return true;
     },
     handleKey(
@@ -232,18 +247,18 @@ export function createController(host) {
         if (ev.key === 'Tab' || MODS.has(ev.key)) return false;
         if (plain && (ev.key === ' ' || ev.key === 'Enter')) { dropLift(true); return true; }
         if (plain && ev.key === 'Escape') {
+          const reqEpoch = epoch;
           cancelLift();
-          host.onRender();
-          host.onFocusSelected();
+          syncView(reqEpoch, true);
           return true;
         }
         if (arrow) {
+          const reqEpoch = epoch;
           const res = keys.press(section, target, ev);
           if (!res.handled) return false;
           section = res.section;
           if (res.op) liftedOps.push(structuredClone(res.op));
-          host.onRender();
-          host.onFocusSelected();
+          syncView(reqEpoch, true);
           return true;
         }
         dropLift(true);
