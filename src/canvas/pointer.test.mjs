@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createPointer, measureGrid } from './pointer.js';
+
+function setup() {
+  const handlers = new Map(), commits = [], ghosts = new Set();
+  const style = { gridTemplateColumns: '30px '.repeat(10), gridTemplateRows: '30px 30px 30px 30px',
+    borderLeftWidth: '3px', borderTopWidth: '2px', paddingLeft: '13px', paddingTop: '19px',
+    columnGap: '10px', rowGap: '10px' };
+  let top = 80, left = 30, capture;
+  const rect = () => ({ left, top });
+  const block = { isConnected: true, hasAttribute: () => true,
+    getBoundingClientRect: () => ({ left: left + 136, top: top + 61, width: 110, height: 110 }) };
+  const canvas = /** @type {any} */ ({
+    ownerDocument: {
+      defaultView: { getComputedStyle: () => style },
+      createElement: () => ({ dataset: {}, style: {}, setAttribute() {}, remove() { ghosts.delete(this); } }),
+    },
+    dataset: { cols: '10' }, getBoundingClientRect: rect,
+    contains: (node) => node === block, append: (ghost) => ghosts.add(ghost),
+    addEventListener: (name, listener) => handlers.set(name, listener),
+    setPointerCapture: (id) => { capture = id; }, hasPointerCapture: (id) => id === capture,
+    releasePointerCapture: () => { capture = undefined; },
+  });
+  /** @type {import('../model/types.js').Section} */
+  const section = { type: 'section', id: 's', blocks: [{ type: 'heading', id: 'hero' }],
+    layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [], frames: {
+      wide: { cols: 10, ref: true, places: { hero: { area: [2, 4, 5, 7] } } },
+    } } };
+  let context = { section, frame: 'wide', epoch: 1 };
+  const pointer = createPointer(canvas, { context: () => context, commit: (op, label) => commits.push({ op, label }) });
+  const event = (clientX, clientY, overrides = {}) => /** @type {any} */ ({
+    isPrimary: true, button: 0, pointerId: 4, clientX, clientY, defaultPrevented: false,
+    target: { closest: (selector) => selector === '[data-resize]' ? null : block },
+    preventDefault() { this.defaultPrevented = true; }, ...overrides,
+  });
+  const start = (edge = '', overrides = {}) => pointer.start(event(180, 160, {
+    target: { closest: (selector) => selector === '[data-resize]' ? { dataset: { resize: edge } } : block },
+    ...overrides,
+  }), 'hero');
+  const send = (name, dx, dy, overrides = {}) => handlers.get(name)(event(180 + dx, 160 + dy, overrides));
+  return { canvas, style, pointer, ghosts, commits, start, send, capture: () => capture,
+    scroll() { top -= 20; left -= 5; }, rebind() { context = { ...context, epoch: 2 }; }, lock() { context = null; } };
+}
+
+test('grid measurement reads CSS tracks, gaps, border, padding and current scroll position', () => {
+  const f = setup();
+  const measure = measureGrid(f.canvas);
+  assert.deepEqual(measure.grid.cols, Array(10).fill(30));
+  assert.deepEqual(measure.grid.colStart, [0, 40, 80, 120, 160, 200, 240, 280, 320, 360]);
+  assert.equal(measure.grid.pitch, 40);
+  const ev = { clientX: 166, clientY: 141, shiftKey: true, altKey: false };
+  assert.deepEqual(measure.point(ev), { x: 120, y: 40, shift: true, alt: false });
+  f.scroll();
+  assert.deepEqual(measure.point(ev), { x: 125, y: 60, shift: true, alt: false });
+  f.style.gridTemplateRows = 'none';
+  assert.equal(measureGrid(f.canvas), null);
+});
+
+test('a press waits for the threshold and tracks only its captured pointer', () => {
+  const f = setup();
+  f.start('', { isPrimary: false });
+  f.start('', { button: 2 });
+  assert.equal(f.capture(), undefined);
+  f.start();
+  assert.equal(f.capture(), 4);
+  f.send('pointermove', 3, 0);
+  f.send('pointermove', 40, 0, { pointerId: 7 });
+  f.send('pointerup', 40, 0, { pointerId: 7 });
+  assert.equal(f.ghosts.size, 0);
+  f.send('pointermove', 40, 0);
+  assert.equal(f.ghosts.size, 1);
+  assert.equal([...f.ghosts][0].style.left, '173px');
+  assert.equal(f.commits.length, 0);
+  f.send('pointerup', 80, 0);
+  assert.deepEqual(f.commits, [{ label: 'Moved hero',
+    op: { op: 'place', section: 's', frame: 'wide', id: 'hero', area: [2, 6, 5, 9] } }]);
+  assert.equal(f.ghosts.size, 0);
+  assert.equal(f.capture(), undefined);
+});
+
+test('an unsnapped drop and a drag back to the starting area both produce zero operations', () => {
+  const f = setup();
+  f.start();
+  f.send('pointerup', 2, 0);
+  f.start();
+  f.send('pointermove', 40, 0);
+  f.send('pointerup', 0, 0);
+  assert.equal(f.ghosts.size, 0);
+  assert.deepEqual(f.commits, []);
+});
+
+test('resize forwards Shift for corner ratio and Alt for live mirrored pulls', () => {
+  const f = setup();
+  f.start('se');
+  f.send('pointermove', 40, 0, { altKey: true });
+  assert.equal([...f.ghosts][0].style.width, '190px');
+  f.send('pointermove', 40, 0, { shiftKey: true });
+  assert.equal([...f.ghosts][0].style.width, '150px');
+  assert.equal([...f.ghosts][0].style.height, '150px');
+  f.send('pointerup', 40, 0, { shiftKey: true, altKey: true });
+  assert.deepEqual(f.commits, [{ label: 'Resized hero',
+    op: { op: 'place', section: 's', frame: 'wide', id: 'hero', area: [1, 3, 6, 8] } }]);
+});
+
+test('cancel, lost capture and controller invalidation release the pointer without a drop', () => {
+  const f = setup();
+  for (const cancel of [f.pointer.cancel, () => f.send('pointercancel', 40, 0),
+    () => f.send('lostpointercapture', 40, 0), () => { f.rebind(); f.pointer.check(); }]) {
+    f.start('e');
+    f.send('pointermove', 40, 0);
+    assert.equal(f.ghosts.size, 1);
+    cancel();
+    f.send('pointerup', 40, 0);
+    assert.equal(f.ghosts.size, 0);
+    assert.equal(f.capture(), undefined);
+  }
+  f.lock();
+  f.start('e');
+  assert.equal(f.capture(), undefined);
+  assert.deepEqual(f.commits, []);
+});
