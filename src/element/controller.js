@@ -12,11 +12,13 @@ import { acceptBatch, collapseLiftOps, dryRunOps, errorDetail, tagOps } from './
 /** @typedef {import('../ops/place.js').ArrangeOp} ArrangeOp */
 
 const DEFAULT_REV = '0';
+const MODS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
 
 /**
  * Creates the editor state controller.
- * @param {{ getFrame: () => string, isReadOnly: () => boolean, onRender: () => void, onSyncChrome: () => void,
- *   onSyncSelection: () => void, onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host
+ * @param {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
+ *   onRender: () => void, onSyncChrome: () => void, onSyncSelection: () => void,
+ *   onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host
  */
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
@@ -27,6 +29,7 @@ export function createController(host) {
   /** @type {((ops: any[], ifRev: string) => any) | null} */ let accept = null;
   let rev = DEFAULT_REV;
   let pending = false;
+  let epoch = 0;
 
   /** @type {(sec: Section, op: ArrangeOp) => { section: Section, inverse: ArrangeOp }} */
   const apply = (sec, op) => {
@@ -38,6 +41,7 @@ export function createController(host) {
   let keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
 
   const reset = () => {
+    epoch += 1;
     history = createStack({ apply });
     keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
     liftedOps = [];
@@ -47,6 +51,7 @@ export function createController(host) {
 
   const activeFrame = () => effectiveFrame(section, host.getFrame());
   const selObj = () => (section && selected.length ? { section: section.id, ids: [...selected] } : null);
+  const needsAccept = () => Boolean(host.requiresAccept?.());
 
   function setSelection(/** @type {string[]} */ ids) {
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
@@ -71,24 +76,28 @@ export function createController(host) {
     /** @type {ArrangeOp[]} */ rawOps,
     /** @type {boolean} */ refocus,
   ) {
-    try { dryRunOps(base, rawOps); } catch (err) {
+    const snapshotOps = structuredClone(rawOps);
+    try { dryRunOps(base, snapshotOps); } catch (err) {
       host.onEmit('error', errorDetail(err, 'apply-failed'));
       return false;
     }
+    const reqEpoch = epoch;
     const sel = selObj();
-    const ops = tagOps(rawOps, base.id, rev);
+    const ops = tagOps(snapshotOps, base.id, rev);
     pending = true;
     const st = acceptBatch(
-      accept, ops, rev,
+      accept, ops, rev, { requireAccept: needsAccept() },
       (nextRev) => {
+        if (reqEpoch !== epoch) return;
         pending = false;
-        section = history.gesture(base, label, rawOps, { before: sel, after: sel }).section;
+        section = history.gesture(base, label, snapshotOps, { before: sel, after: sel }).section;
         rev = nextRev;
         host.onRender();
         if (refocus) host.onFocusSelected();
-        host.onEmit('ops', { ops, rev });
+        host.onEmit('ops', { ops: structuredClone(ops), rev });
       },
       (err) => {
+        if (reqEpoch !== epoch) return;
         pending = false;
         section = base;
         host.onRender();
@@ -96,8 +105,8 @@ export function createController(host) {
         host.onEmit('error', errorDetail(err, 'rejected'));
       },
     );
-    if (!st.pending) pending = false;
-    else host.onSyncChrome();
+    if (!st.pending && reqEpoch === epoch) pending = false;
+    else if (reqEpoch === epoch) host.onSyncChrome();
     return st.ok;
   }
 
@@ -119,6 +128,7 @@ export function createController(host) {
     if (!section || host.isReadOnly() || pending) return false;
     dropLift();
     if (pending) return false;
+    const reqEpoch = epoch;
     const prev = section, prevSel = [...selected], captured = [];
     capture = captured;
     let res;
@@ -129,8 +139,9 @@ export function createController(host) {
     const ops = tagOps(captured, prev.id, rev);
     pending = true;
     const st = acceptBatch(
-      accept, ops, rev,
+      accept, ops, rev, { requireAccept: needsAccept() },
       (nextRev) => {
+        if (reqEpoch !== epoch) return;
         pending = false;
         section = res.section;
         rev = nextRev;
@@ -138,9 +149,10 @@ export function createController(host) {
         host.onRender();
         host.onFocusSelected();
         if (selected.join(',') !== prevSel.join(',')) host.onEmit('select', { ids: [...selected] });
-        if (ops.length) host.onEmit('ops', { ops, rev });
+        if (ops.length) host.onEmit('ops', { ops: structuredClone(ops), rev });
       },
       (err) => {
+        if (reqEpoch !== epoch) return;
         pending = false;
         if (side === 'undo') history.redo(res.section);
         else history.undo(res.section);
@@ -151,8 +163,8 @@ export function createController(host) {
         host.onEmit('error', errorDetail(err, 'rejected'));
       },
     );
-    if (!st.pending) pending = false;
-    else host.onSyncChrome();
+    if (!st.pending && reqEpoch === epoch) pending = false;
+    else if (reqEpoch === epoch) host.onSyncChrome();
     return st.ok;
   }
 
@@ -214,28 +226,44 @@ export function createController(host) {
       if (!section || host.isReadOnly() || pending || !selected.length) return false;
       const target = { frame: activeFrame(), id: selected[0] };
       const lifted = keys.lifted();
-      if (!lifted && isArrow(ev.key) && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+      const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
+      const arrow = isArrow(ev.key) && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
+      if (lifted) {
+        if (ev.key === 'Tab' || MODS.has(ev.key)) return false;
+        if (plain && (ev.key === ' ' || ev.key === 'Enter')) { dropLift(true); return true; }
+        if (plain && ev.key === 'Escape') {
+          cancelLift();
+          host.onRender();
+          host.onFocusSelected();
+          return true;
+        }
+        if (arrow) {
+          const res = keys.press(section, target, ev);
+          if (!res.handled) return false;
+          section = res.section;
+          if (res.op) liftedOps.push(structuredClone(res.op));
+          host.onRender();
+          host.onFocusSelected();
+          return true;
+        }
+        dropLift(true);
+        return false;
+      }
+      if (arrow) {
         const op = /** @type {ArrangeOp | null} */ (placeOpFor(section, target, ev, (sec, f) => resolvePlaces(sec, f)));
         if (op) commitForward(section, `${ev.shiftKey ? 'Resized' : 'Moved'} ${target.id}`, [op], true);
         return true;
       }
-      const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
-      if (lifted && plain && (ev.key === ' ' || ev.key === 'Enter')) { dropLift(true); return true; }
-      const before = section;
-      const res = keys.press(section, target, ev);
-      if (!res.handled) return false;
-      section = res.section;
-      if (res.signal === 'lift') {
+      if (plain && ev.key === ' ') {
+        const before = section;
+        const res = keys.press(section, target, ev);
+        if (!res.handled) return false;
         liftBefore = before;
         liftedOps = [];
         host.onSyncSelection();
         return true;
       }
-      if (res.signal === 'cancel') { liftedOps = []; liftBefore = null; }
-      else if (res.op) liftedOps.push(res.op);
-      host.onRender();
-      host.onFocusSelected();
-      return true;
+      return false;
     },
   };
 }

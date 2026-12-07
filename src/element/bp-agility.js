@@ -17,6 +17,7 @@ export class BpAgility extends HTMLElement {
 
   #mounted = false;
   #readySent = false;
+  #rendering = false;
   /** @type {ReturnType<typeof createChromeBar> | null} */ #chrome = null;
   /** @type {HTMLElement | null} */ #canvas = null;
   /** @type {ReturnType<typeof createController>} */ #ctrl;
@@ -26,6 +27,7 @@ export class BpAgility extends HTMLElement {
     this.#ctrl = createController({
       getFrame: () => this.frame,
       isReadOnly: () => this.readOnly,
+      requiresAccept: () => Boolean(this.getAttribute('doc-id') || this.getAttribute('dataset')),
       onRender: () => { if (this.#mounted) this.#render(); },
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
@@ -46,6 +48,7 @@ export class BpAgility extends HTMLElement {
       this.#canvas.dataset.slot = 'agility-canvas';
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
       this.#canvas.addEventListener('focusin', this.#onFocusIn);
+      this.#canvas.addEventListener('focusout', this.#onFocusOut);
       this.addEventListener('keydown', this.#onKeyDown);
       this.append(this.#chrome.bar, this.#canvas);
       this.#mounted = true;
@@ -135,11 +138,19 @@ export class BpAgility extends HTMLElement {
 
   #render() {
     if (!this.#canvas) return;
-    renderCanvas(this.#canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
-      selected: this.#ctrl.selected,
-      lifted: this.#ctrl.lifted(),
-    });
-    this.#syncChrome();
+    const active = this.ownerDocument.activeElement;
+    const hadFocus = active instanceof Node && this.#canvas.contains(active);
+    this.#rendering = true;
+    try {
+      renderCanvas(this.#canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
+        selected: this.#ctrl.selected,
+        lifted: this.#ctrl.lifted(),
+      });
+      this.#syncChrome();
+      if (hadFocus) this.#focusSelected();
+    } finally {
+      this.#rendering = false;
+    }
   }
 
   #focusSelected() {
@@ -150,21 +161,34 @@ export class BpAgility extends HTMLElement {
   }
 
   #onFocusIn = (/** @type {Event} */ ev) => {
+    if (this.#rendering) return;
     const block = ev.target instanceof Element ? ev.target.closest('[data-slot="agility-block"]') : null;
     const id = block?.getAttribute('data-block-id');
     if (!id) return;
     const lifted = this.#ctrl.lifted();
-    if (lifted && lifted.id !== id) this.#ctrl.dropLift();
+    if (lifted && lifted.id !== id) {
+      this.#ctrl.dropLift(false);
+      this.#ctrl.setSelection([id]);
+      this.#focusSelected();
+      return;
+    }
     this.#ctrl.setSelection([id]);
+  };
+
+  #onFocusOut = (/** @type {FocusEvent} */ ev) => {
+    if (this.#rendering || !this.#ctrl.lifted()) return;
+    const next = ev.relatedTarget instanceof Node ? ev.relatedTarget : null;
+    if (next && this.#canvas?.contains(next)) return;
+    this.#ctrl.dropLift(false);
   };
 
   #onPointerDown = (/** @type {Event} */ ev) => {
     const target = ev.target instanceof Element ? ev.target.closest('[data-slot="agility-block"]') : null;
-    this.#ctrl.dropLift();
+    this.#ctrl.dropLift(false);
     const id = target?.getAttribute('data-block-id');
     if (id) {
       this.#ctrl.setSelection([id]);
-      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+      this.#focusSelected();
     } else this.#ctrl.setSelection([]);
   };
 
