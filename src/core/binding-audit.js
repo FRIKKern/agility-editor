@@ -74,7 +74,7 @@ function references({ block, path }) {
   for (const [i, snapshot] of list(block.boundFields).entries()) {
     const { name, type } = snapshot?.field ?? {};
     const prior = refs.find((ref) => ref.field === name);
-    if (prior && prior.type === undefined) Object.assign(prior, { type, snapshot });
+    if (prior) Object.assign(prior, { type: prior.type === undefined ? type : prior.type, snapshot });
     else add({ field: name, type }, `${path}.boundFields[${i}]`, false, snapshot);
   }
   if (refs.length === 1) refs[0].role ??= role;
@@ -110,7 +110,8 @@ function fitsRef(block, ref, type) {
 function empty(value, type) {
   const copy = type === 'image' && isRecord(value) ? own(value, 'src') : value;
   const blocks = type === 'portableDoc' && own(value, 'blocks');
-  return value == null || (typeof copy === 'string' && !visible(copy)) || (Array.isArray(blocks) && !blocks.length);
+  return value == null || (Array.isArray(blocks) && !blocks.length)
+    || (['text', 'string', 'url', 'image'].includes(type) && typeof copy === 'string' && !visible(copy));
 }
 
 /** @returns {Action} */
@@ -169,7 +170,7 @@ function shadows(before, ref, after, next, value, type) {
 }
 
 /**
- * Audit block trees or native projections against full Stage 2 candidates.
+ * Audit binding health and Stage 2 drift.
  * @param {{doc: Values, schema: Schema, surfaces: Partial<Record<Surface, object>>,
  * overlays?: Partial<Record<Surface, object>>}} input
  * @returns {{ok: boolean, issues: Issue[]}}
