@@ -73,10 +73,9 @@ export function createController(host) {
   }
 
   /**
-   * Submits `ops` fenced on the current rev as the one pending request. Each callback runs only while this request
-   * still owns the token in the same epoch, inside an outbox settlement whose events it posts via `post`.
-   * @param {any[]} ops @param {(post: (n: string, d: object) => void, nextRev: string) => void} onAccepted
-   * @param {(post: (n: string, d: object) => void, err: unknown) => void} onRejected
+   * Submits `ops` as the single pending request; callbacks run inside an outbox settlement while the token is live.
+   * @param {any[]} ops @param {(post: import('./commit.js').PostEvent, nextRev: string) => void} onAccepted
+   * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected
    */
   function submit(ops, onAccepted, onRejected, onAbort = null) {
     const reqEpoch = epoch, req = {};
@@ -117,7 +116,7 @@ export function createController(host) {
     /** @type {ArrangeOp[]} */ rawOps,
     /** @type {boolean} */ refocus,
   ) {
-    if (busy()) return false; // one request in flight at a time: never overwrite a live token
+    if (busy()) return false;
     const snapshotOps = structuredClone(rawOps);
     try { dryRunOps(base, snapshotOps); } catch (err) {
       host.onEmit('error', errorDetail(err, 'apply-failed'));
@@ -175,7 +174,8 @@ export function createController(host) {
       }
       const nextSel = [...selected], mySelGen = selGen;
       if (!syncView(reqEpoch, true)) return;
-      if (selGen === mySelGen && selKey(nextSel) !== lastEmittedSel) post('select', { ids: nextSel });
+      const wantSelect = () => selGen === mySelGen && selKey(nextSel) !== lastEmittedSel;
+      if (wantSelect()) post('select', { ids: nextSel }, wantSelect);
       if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       restoreHistory();
@@ -193,6 +193,7 @@ export function createController(host) {
     get accept() { return accept; },
     set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
     get epoch() { return epoch; },
+    get selGen() { return selGen; },
     hasBlock: (/** @type {string} */ id) => Boolean(section?.blocks?.some((b) => b.id === id)),
     activeFrame,
     availableFrames: () => availableFrames(section),

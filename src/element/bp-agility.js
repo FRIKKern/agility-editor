@@ -23,6 +23,8 @@ export class BpAgility extends HTMLElement {
   #renderGen = 0;
   /** Preserves focus-restoration intent across nested synchronous repaints started from blur listeners. */
   #restoreFocus = false;
+  /** Bumped on external focusBlock() calls so post-dropLift handlers do not clobber listener-directed focus. */
+  #focusGen = 0;
   /** @type {ReturnType<typeof createChromeBar> | null} */ #chrome = null;
   /** @type {HTMLElement | null} */ #canvas = null;
   /** @type {ReturnType<typeof createController>} */ #ctrl;
@@ -109,7 +111,11 @@ export class BpAgility extends HTMLElement {
   apply(ops) { return this.#ctrl.apply(ops); }
   undo() { return this.#ctrl.undo(); }
   redo() { return this.#ctrl.redo(); }
-  focusBlock(/** @type {string} */ id) { return this.#ctrl.focusBlock(id); }
+  focusBlock(/** @type {string} */ id) {
+    if (!this.#ctrl.hasBlock(id)) return false;
+    this.#focusGen += 1;
+    return this.#ctrl.focusBlock(id);
+  }
 
   #setFrame(/** @type {string} */ next) {
     if (!next || next === this.frame) return;
@@ -161,15 +167,18 @@ export class BpAgility extends HTMLElement {
       if (gen !== this.#renderGen) return;
       if (this.#restoreFocus) {
         this.#restoreFocus = false;
-        const cur = deepActiveElement(this.#canvas);
-        const canRestore = !cur || cur === this.ownerDocument.body
-          || cur === this.ownerDocument.documentElement || this.#canvas.contains(cur);
-        if (canRestore) this.#focusSelected();
+        if (this.#canFocusCanvas()) this.#focusSelected();
       }
     } finally {
       this.#renderDepth -= 1;
       if (this.#renderDepth === 0) this.#restoreFocus = false;
     }
+  }
+
+  #canFocusCanvas() {
+    const cur = deepActiveElement(this.#canvas);
+    return !cur || cur === this.ownerDocument.body
+      || cur === this.ownerDocument.documentElement || Boolean(this.#canvas?.contains(cur));
   }
 
   #focusSelected() {
@@ -204,11 +213,13 @@ export class BpAgility extends HTMLElement {
     if (!id) return;
     const lifted = this.#ctrl.lifted();
     if (lifted && lifted.id !== id) {
-      const beforeEpoch = this.#ctrl.epoch;
+      const beforeEpoch = this.#ctrl.epoch, beforeSel = this.#ctrl.selGen, beforeFocus = this.#focusGen;
       this.#ctrl.dropLift(false);
-      if (this.#ctrl.epoch !== beforeEpoch || !this.#ctrl.hasBlock(id)) return;
+      if (this.#ctrl.epoch !== beforeEpoch || this.#ctrl.selGen !== beforeSel
+        || this.#focusGen !== beforeFocus || !this.#ctrl.hasBlock(id) || !this.#canFocusCanvas()) return;
       this.#ctrl.setSelection([id]);
-      if (this.#ctrl.epoch === beforeEpoch) this.#focusSelected();
+      if (this.#ctrl.epoch === beforeEpoch && this.#ctrl.selected[0] === id
+        && this.#focusGen === beforeFocus && this.#canFocusCanvas()) this.#focusSelected();
       return;
     }
     this.#ctrl.setSelection([id]);
@@ -229,12 +240,23 @@ export class BpAgility extends HTMLElement {
       return;
     }
     const target = this.#liveBlockId(ev.target);
-    const beforeEpoch = this.#ctrl.epoch;
-    this.#ctrl.dropLift(false);
-    if (this.#ctrl.epoch !== beforeEpoch) return;
+    const beforeActive = deepActiveElement(this.#canvas);
+    const beforeEpoch = this.#ctrl.epoch, beforeSel = this.#ctrl.selGen, beforeFocus = this.#focusGen;
+    if (this.#ctrl.lifted()) {
+      this.#ctrl.dropLift(false);
+      if (this.#ctrl.epoch !== beforeEpoch || this.#ctrl.selGen !== beforeSel
+        || this.#focusGen !== beforeFocus || !this.#canFocusCanvas()) {
+        ev.preventDefault();
+        return;
+      }
+    }
     if (target && this.#ctrl.hasBlock(target)) {
       this.#ctrl.setSelection([target]);
-      if (this.#ctrl.epoch === beforeEpoch) this.#focusSelected();
+      const cur = deepActiveElement(this.#canvas);
+      const movedOut = cur !== beforeActive && !this.#canFocusCanvas();
+      if (this.#ctrl.epoch === beforeEpoch && this.#ctrl.selected[0] === target
+        && this.#focusGen === beforeFocus && !movedOut) this.#focusSelected();
+      else if (this.#ctrl.selected[0] !== target || movedOut) ev.preventDefault();
     } else this.#ctrl.setSelection([]);
   };
 
