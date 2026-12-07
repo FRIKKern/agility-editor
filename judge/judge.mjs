@@ -37,6 +37,7 @@ export function contrastRatio(fg, bg) {
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 const contains = (r, b) => b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h;
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const isText = (b) => b.kind === 'heading' || b.kind === 'text';
 
 export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   const blocks = new Map(snapshot.blocks.map((b) => [b.id, b]));
@@ -61,8 +62,7 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
         const measured = ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(box[k])) && box.w >= 0 && box.h >= 0;
         if (!measured || !blocks.has(box.block)) count.incomplete += 1;
         const block = blocks.get(box.block) ?? {};
-        const texty = block.kind === 'heading' || block.kind === 'text';
-        if (texty && !(Number.isFinite(box.content_w) && Number.isFinite(box.content_h))) count.incomplete += 1;
+        if (isText(block) && !(Number.isFinite(box.content_w) && Number.isFinite(box.content_h))) count.incomplete += 1;
         if (block.focal && !box.crop) count.incomplete += 1;
         if (box.content_w > box.w || box.content_h > box.h) count['clipped-text'] += 1;
         const section = m.sections?.[block.section];
@@ -74,9 +74,11 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
       });
     }
   }
-  // A page with no colour pairs was not judged: incomplete. (Every block must have a box in every frame and width,
-  // checked per measurement above.)
-  if (!(snapshot.colors ?? []).length) count.incomplete += 1;
+  const colors = snapshot.colors ?? [];
+  const textBlocks = snapshot.blocks.filter(isText);
+  const colorBlocks = new Set(colors.map(({ where }) => where));
+  for (const block of textBlocks) if (!colorBlocks.has(block.id)) count.incomplete += 1;
+  if (!colors.length && !textBlocks.length) count.incomplete += 1;
   // No 320 px measurement means the narrow law was never checked: that fails.
   if (!narrowSeen) count['horizontal-scroll'] += 1;
 
@@ -97,7 +99,7 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   if (reading.length !== order.length || reading.some((id, i) => id !== order[i])) count['reading-order'] += 1;
 
   // The owner's bar is AAA: 7:1 for text, 4.5:1 for large text, unless a pair names its own (higher) bar.
-  const contrast = (snapshot.colors ?? []).flatMap(({ fg, bg, where, large, min: own }) => {
+  const contrast = colors.flatMap(({ fg, bg, where, large, min: own }) => {
     if (!hexColour(fg) || !hexColour(bg)) { count.incomplete += 1; return []; }
     const ratio = contrastRatio(fg, bg);
     const min = Math.max(own ?? 0, large ? 4.5 : 7);
@@ -123,6 +125,18 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   };
 }
 
+function snapshotField(snapshot, path) {
+  const keys = path.split('.');
+  const key = keys.pop();
+  // Dotted paths may address JSON array elements. Array length is outside the snapshot data.
+  const hasField = (node, field) => node !== null && typeof node === 'object'
+    && Object.prototype.propertyIsEnumerable.call(node, field);
+  const parent = keys.reduce((node, field) => hasField(node, field) ? node[field] : undefined, snapshot);
+  return hasField(parent, key) ? { parent, key } : null;
+}
+
+const isLeaf = (value) => value === null || ['string', 'number', 'boolean'].includes(typeof value);
+
 // A mutation file names its base snapshot ("extends") and the fields it sets
 // ("set", dotted paths), so the seeded fault is its only difference from clean.
 export function loadSnapshot(file) {
@@ -130,11 +144,9 @@ export function loadSnapshot(file) {
   if (!raw.extends) return raw;
   const snapshot = loadSnapshot(join(dirname(file), raw.extends));
   for (const [path, value] of Object.entries(raw.set ?? {})) {
-    const keys = path.split('.');
-    const last = keys.pop();
-    const parent = keys.reduce((node, key) => node[key], snapshot);
-    if (!(last in parent)) throw new Error(`${file}: ${path} is not in the base snapshot`);
-    parent[last] = value;
+    const field = snapshotField(snapshot, path);
+    if (!field) throw new Error(`${file}: ${path} is not in the base snapshot`);
+    field.parent[field.key] = value;
   }
   return { ...snapshot, doc_id: raw.doc_id ?? snapshot.doc_id };
 }
@@ -143,6 +155,8 @@ export function checkMutations(dir) {
   const names = existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
     : [];
+  const cleanFile = join(dir, 'clean', 'snapshot.json');
+  const clean = existsSync(cleanFile) ? loadSnapshot(cleanFile) : undefined;
   const problems = [];
   if (!names.includes('clean')) problems.push('no clean/ snapshot');
   if (!names.some((n) => n !== 'clean')) problems.push('no mutations');
@@ -153,11 +167,20 @@ export function checkMutations(dir) {
     if (!existsSync(file)) { problems.push(`${name}: no snapshot.json`); continue; }
     if (name !== 'clean') {
       const raw = JSON.parse(readFileSync(file, 'utf8'));
-      if (raw.extends !== '../clean/snapshot.json' || Object.keys(raw.set ?? {}).length !== 1) {
+      const paths = Object.keys(raw.set ?? {});
+      if (raw.extends !== '../clean/snapshot.json' || paths.length !== 1) {
         problems.push(`${name}: a mutation must extend clean and set exactly one path, its fault`);
+      } else {
+        const [path] = paths;
+        const field = snapshotField(clean, path);
+        const value = field?.parent[field.key];
+        if (!isLeaf(value) || !isLeaf(raw.set[path])) {
+          problems.push(`${name}: a mutation must set one leaf value`);
+          continue;
+        }
       }
     }
-    const bundle = judge(loadSnapshot(file));
+    const bundle = judge(name === 'clean' ? clean : loadSnapshot(file));
     const failed = bundle.laws.filter((l) => l.status === 'fail').map((l) => l.id);
     const held = name === 'clean' ? bundle.status === 'pass' : failed.join() === name;
     if (!held) problems.push(`${name}: failed [${failed.join(', ')}]`);
