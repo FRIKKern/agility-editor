@@ -172,10 +172,10 @@ function checkValue(type, constraints, value, report) {
 }
 
 /**
- * Validate stored doc.field values. Findings follow field, rule, then web/email/tui order.
- * A field's severity overrides blocking per surface and rule. Schema, type and unsafe links always block.
- * Optional values may be null or absent. Prefix and charset are literal, with charset matched by Unicode code point.
- * Bounds are inclusive. URL format accepts HTTP(S). URL fields also accept local, mailto and tel links.
+ * Findings follow field, rule, then web/email/tui order. Schema, type and unsafe links always block.
+ * Severity overrides apply per surface and rule. Optional fields accept null or absence.
+ * Inclusive bounds, literal prefixes and code point charsets.
+ * URL format accepts HTTP(S). URL fields also accept local, mailto and tel links.
  * @param {unknown} schema @param {unknown} values @returns {FieldDiagnostic[]}
  */
 export function validateFieldRules(schema, values) {
@@ -221,12 +221,14 @@ export function validateFieldRules(schema, values) {
       const code = rule.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
       add('field-' + code, at + suffix, message, policy, rule);
     };
-    if (value == null || (required && text(value) && !nonblank(value))) {
+    if (value == null) {
       if (required) report('required', 'Supply a value for this field.');
     } else if (!(type === 'url' ? text(value) : acceptsFieldValue(type, value))) {
       add('field-value', at, 'Use the declared field type.');
     } else if (type === 'url' && !safeLink(value)) {
       add('field-url', at, 'Supply a safe link target.');
+    } else if (required && (type === 'string' || type === 'text') && !nonblank(value)) {
+      report('required', 'Supply a value for this field.');
     } else {
       checkValue(type, { __proto__: null, ...constraints }, value, report);
     }
