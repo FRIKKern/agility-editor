@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -62,6 +62,15 @@ test('contrast is the WCAG ratio', () => {
   assert.equal(contrastRatio('#777777', '#777777'), 1);
 });
 
+test('each heading and text block needs a measured colour pair', () => {
+  for (const id of ['more', 'intro']) {
+    const snapshot = load('clean');
+    snapshot.colors = snapshot.colors.filter(({ where }) => where !== id);
+    const failed = judge(snapshot).laws.filter((law) => law.status === 'fail');
+    assert.deepEqual(failed, [{ id: 'incomplete', status: 'fail', measured: 1, threshold: 0 }], id);
+  }
+});
+
 for (const law of LAWS) {
   test(`mutation ${law} fails naming ${law} and nothing else`, () => {
     const bundle = judge(load(law));
@@ -75,6 +84,24 @@ test('the mutations folder holds clean plus one snapshot per law, and every one 
   const { names, problems } = checkMutations(join(here, 'mutations'));
   assert.deepEqual(names, ['clean', ...LAWS].sort());
   assert.deepEqual(problems, []);
+});
+
+test('mutations cannot replace an object or array in clean', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'page-judge-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  cpSync(join(here, 'mutations'), dir, { recursive: true });
+  const mutations = {
+    'focal-outside-crop': { 'blocks.1.focal': { x: 1, y: 0.4 } },
+    'reading-order': { reading_order: ['title', 'intro', 'cover', 'more'] },
+  };
+  for (const [name, set] of Object.entries(mutations)) {
+    const raw = { extends: '../clean/snapshot.json', set };
+    writeFileSync(join(dir, name, 'snapshot.json'), JSON.stringify(raw));
+  }
+  assert.deepEqual(checkMutations(dir).problems, [
+    'focal-outside-crop: a mutation must set one leaf value',
+    'reading-order: a mutation must set one leaf value',
+  ]);
 });
 
 test('an empty mutations folder exits 1', () => {
