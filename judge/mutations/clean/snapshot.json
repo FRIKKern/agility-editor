@@ -26,6 +26,32 @@
           { "block": "intro", "x": 16, "y": 316, "w": 288, "h": 60, "content_w": 280, "content_h": 48 },
           { "block": "more", "x": 16, "y": 392, "w": 288, "h": 40, "content_w": 120, "content_h": 32 }
         ]
+      },
+      "480": {
+        "viewport": { "w": 480, "h": 720 }, "scroll_w": 480,
+        "sections": {
+          "hero": { "x": 0, "y": 0, "w": 480, "h": 340 }, "body": { "x": 0, "y": 340, "w": 480, "h": 160 }
+        },
+        "boxes": [
+          { "block": "title", "x": 16, "y": 16, "w": 448, "h": 40, "content_w": 200, "content_h": 36 },
+          { "block": "cover", "x": 16, "y": 72, "w": 448, "h": 240, "crop": { "x": 0.1, "y": 0, "w": 0.8, "h": 1 } },
+          { "block": "intro", "x": 16, "y": 356, "w": 448, "h": 40, "content_w": 360, "content_h": 24 },
+          { "block": "more", "x": 16, "y": 412, "w": 448, "h": 40, "content_w": 120, "content_h": 32 }
+        ]
+      }
+    },
+    "tablet": {
+      "768": {
+        "viewport": { "w": 768, "h": 800 }, "scroll_w": 768,
+        "sections": {
+          "hero": { "x": 0, "y": 0, "w": 768, "h": 320 }, "body": { "x": 0, "y": 320, "w": 768, "h": 180 }
+        },
+        "boxes": [
+          { "block": "title", "x": 32, "y": 48, "w": 336, "h": 48, "content_w": 300, "content_h": 40 },
+          { "block": "cover", "x": 400, "y": 24, "w": 336, "h": 272, "crop": { "x": 0, "y": 0.1, "w": 1, "h": 0.8 } },
+          { "block": "intro", "x": 32, "y": 344, "w": 704, "h": 40, "content_w": 400, "content_h": 24 },
+          { "block": "more", "x": 32, "y": 408, "w": 704, "h": 40, "content_w": 120, "content_h": 32 }
+        ]
       }
     },
     "desktop": {
@@ -39,6 +65,66 @@
           { "block": "cover", "x": 656, "y": 32, "w": 560, "h": 336, "crop": { "x": 0, "y": 0.2, "w": 1, "h": 0.6 } },
           { "block": "intro", "x": 64, "y": 432, "w": 560, "h": 40, "content_w": 500, "content_h": 24 },
           { "block": "more", "x": 64, "y": 496, "w": 560, "h": 48, "content_w": 180, "content_h": 40 }
+        ]
+      },
+      "1440": {
+        "viewport": { "w": 1440, "h": 900 }, "scroll_w": 1440,
+        "sections": {
+          "hero": { "x": 0, "y": 0, "w": 1440, "h": 440 }, "body": { "x": 0, "y": 440, "w": 1440, "h": 200 }
+        },
+        "boxes": [
+          { "block": "title", "x": 64, "y": 64, "w": 640, "h": 64, "content_w": 400, "content_h": 56 },
+          { "block": "cover", "x": 736, "y": 32, "w": 640, "h": 376, "crop": { "x": 0, "y": 0.2, "w": 1, "h": 0.6 } },
+          { "block": "intro", "x": 64, "y": 472, "w": 640, "h": 40, "content_w": 500, "content_h": 24 },
+          { "block": "more", "x": 64, "y": 536, "w": 640, "h": 48, "content_w": 180, "content_h": 40 }
+        ]
+      }
+    }
+  },
+  "canvas_frames": {
+    "phone": {
+      "320": {
+        "boxes": [
+          { "block": "title", "x": 16, "y": 16, "w": 288, "h": 40 },
+          { "block": "cover", "x": 16, "y": 72, "w": 288, "h": 200 },
+          { "block": "intro", "x": 16, "y": 316, "w": 288, "h": 60 },
+          { "block": "more", "x": 16, "y": 392, "w": 288, "h": 40 }
+        ]
+      },
+      "480": {
+        "boxes": [
+          { "block": "title", "x": 16, "y": 16, "w": 448, "h": 40 },
+          { "block": "cover", "x": 16, "y": 72, "w": 448, "h": 240 },
+          { "block": "intro", "x": 16, "y": 356, "w": 448, "h": 40 },
+          { "block": "more", "x": 16, "y": 412, "w": 448, "h": 40 }
+        ]
+      }
+    },
+    "tablet": {
+      "768": {
+        "boxes": [
+          { "block": "title", "x": 32, "y": 48, "w": 336, "h": 48 },
+          { "block": "cover", "x": 400, "y": 24, "w": 336, "h": 272 },
+          { "block": "intro", "x": 32, "y": 344, "w": 704, "h": 40 },
+          { "block": "more", "x": 32, "y": 408, "w": 704, "h": 40 }
+        ]
+      }
+    },
+    "desktop": {
+      "1280": {
+        "boxes": [
+          { "block": "title", "x": 64, "y": 64, "w": 560, "h": 64 },
+          { "block": "cover", "x": 656, "y": 32, "w": 560, "h": 336 },
+          { "block": "intro", "x": 64, "y": 432, "w": 560, "h": 40 },
+          { "block": "more", "x": 64, "y": 496, "w": 560, "h": 48 }
+        ]
+      },
+      "1440": {
+        "boxes": [
+          { "block": "title", "x": 64, "y": 64, "w": 640, "h": 64 },
+          { "block": "cover", "x": 736, "y": 32, "w": 640, "h": 376 },
+          { "block": "intro", "x": 64, "y": 472, "w": 640, "h": 40 },
+          { "block": "more", "x": 64, "y": 536, "w": 640, "h": 48 }
         ]
       }
     }

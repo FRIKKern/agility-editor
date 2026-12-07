@@ -1,7 +1,8 @@
 // The page judge: a separate grader that proves a page holds before it may
 // publish. judge(snapshot) is pure: it reads a recorded measurement (boxes per
 // frame and width, content sizes, sections, headings, colour pairs; no browser)
-// and returns a proof bundle shaped by proof-bundle.schema.json.
+// and returns a proof bundle shaped by proof-bundle.schema.json. Live measurements
+// use frames. The matching canvas measurements use canvas_frames.
 //
 // CLI: node judge.mjs [mutations-dir] checks the seeded faults: clean/ must
 // pass, every other folder must fail exactly the law it is named after, and a
@@ -9,6 +10,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { verifyParity } from './lib/parity.mjs';
 
 export const JUDGE_VERSION = '0.1.0';
 export const LAWS = [
@@ -44,12 +46,15 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
   const pinnedTo = (a, b) => (blocks.get(a)?.pinned_with ?? []).includes(b);
   const pinned = (a, b) => pinnedTo(a, b) || pinnedTo(b, a);
   const count = Object.fromEntries(LAWS.map((id) => [id, 0]));
+  const parity = verifyParity(snapshot.canvas_frames, snapshot.frames);
+  if (!parity.complete) count.incomplete += 1;
   const boxes = {};
   let narrowSeen = false;
 
-  for (const [frame, widths] of Object.entries(snapshot.frames)) {
+  for (const [frame, widths] of Object.entries(snapshot.frames ?? {})) {
     boxes[frame] = {};
-    for (const [width, m] of Object.entries(widths)) {
+    for (const [width, m] of Object.entries(widths ?? {})) {
+      if (!m) continue;
       boxes[frame][width] = (m.boxes ?? []).map(({ block, x, y, w, h }) => ({ block, x, y, w, h }));
       if (Number(width) === NARROW) narrowSeen = true;
       // Sideways scroll at any measured width fails, not only at the narrow one.
@@ -113,7 +118,7 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
     rev: snapshot.rev,
     judge_version: JUDGE_VERSION,
     judged_at: now,
-    status: laws.some((l) => l.status === 'fail') ? 'fail' : 'pass',
+    status: parity.status === 'pass' && laws.every((l) => l.status === 'pass') ? 'pass' : 'fail',
     laws,
     boxes,
     outline: headings.filter((h) => Number.isInteger(h.level))
@@ -121,7 +126,7 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
     reading_order: reading,
     contrast,
     stress: snapshot.stress ?? [],
-    diffs: snapshot.diffs ?? [],
+    diffs: parity.diffs,
   };
 }
 
