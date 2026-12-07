@@ -1,119 +1,123 @@
-/* Agility Editor layout and canvas selection outline. Look and colour come from BarkUI tokens only. */
-
 bp-agility {
-  --agility-row-s: calc(var(--ui-spacing, 0.25rem) * 8);
-  --agility-row-m: calc(var(--ui-spacing, 0.25rem) * 12);
-  --agility-row-l: calc(var(--ui-spacing, 0.25rem) * 16);
-  --agility-gap-s: calc(var(--ui-spacing, 0.25rem) * 2);
-  --agility-gap-m: calc(var(--ui-spacing, 0.25rem) * 4);
-  --agility-gap-l: calc(var(--ui-spacing, 0.25rem) * 6);
+  --agility-unit: var(--ui-spacing, 0.25rem);
+  --agility-row-s: calc(var(--agility-unit)*8);
+  --agility-row-m: calc(var(--agility-unit)*12);
+  --agility-row-l: calc(var(--agility-unit)*16);
+  --agility-gap-s: calc(var(--agility-unit)*2);
+  --agility-gap-m: calc(var(--agility-unit)*4);
+  --agility-gap-l: calc(var(--agility-unit)*6);
   display: flex;
   flex-direction: column;
-  gap: calc(var(--ui-spacing, 0.25rem) * 3);
-  padding: calc(var(--ui-spacing, 0.25rem) * 3);
+  gap: calc(var(--agility-unit)*3);
+  padding: calc(var(--agility-unit)*3);
   background-color: var(--ui-background);
   color: var(--ui-foreground);
   font-family: var(--ui-font-sans);
 }
 
-bp-agility > [data-slot="agility-bar"] {
+bp-agility > [data-slot=agility-bar] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(var(--ui-spacing, 0.25rem) * 3);
+  gap: calc(var(--agility-unit)*3);
   flex-wrap: wrap;
 }
 
-bp-agility [data-slot="agility-canvas"] {
+bp-agility :is([data-slot=agility-canvas], [data-slot=agility-block]) {
+  position: relative;
+  border: 1px solid var(--ui-border);
+  background-color: var(--ui-background);
+}
+
+bp-agility [data-slot=agility-canvas] {
+  isolation: isolate;
   display: grid;
   grid-template-columns: repeat(var(--agility-cols, 24), minmax(0, 1fr));
   grid-auto-rows: minmax(var(--agility-row, var(--agility-row-m)), auto);
   gap: var(--agility-gap, var(--agility-gap-m));
-  padding: calc(var(--ui-spacing, 0.25rem) * 2);
-  border: 1px solid var(--ui-border);
-  background-color: var(--ui-background);
+  padding: var(--agility-gap-s);
 }
 
-bp-agility [data-slot="agility-block"] {
-  position: relative;
+bp-agility [data-slot=agility-block] {
   min-width: 0;
-  padding: calc(var(--ui-spacing, 0.25rem) * 3);
-  border: 1px solid var(--ui-border);
-  background-color: var(--ui-background);
+  padding: calc(var(--agility-unit)*3);
   color: var(--ui-foreground);
   outline: 2px solid transparent;
   cursor: pointer;
 }
 
-bp-agility [data-slot="agility-block"][aria-selected="true"] {
+bp-agility [data-slot=agility-block][aria-selected=true] {
   border-color: var(--ui-ring-border);
   --bark-corner-edge: var(--ui-ring-border);
+  --c: var(--bark-corner, 4px);
+  --s: var(--bark-corner-step, 2px);
+  --fc: calc(100% - var(--c));
+  --fs: calc(100% - var(--s));
   border-radius: 0;
   clip-path: polygon(
-    0 var(--bark-corner, 4px),
-    var(--bark-corner-step, 2px) var(--bark-corner, 4px),
-    var(--bark-corner-step, 2px) var(--bark-corner-step, 2px),
-    var(--bark-corner, 4px) var(--bark-corner-step, 2px),
-    var(--bark-corner, 4px) 0,
-    calc(100% - var(--bark-corner, 4px)) 0,
-    calc(100% - var(--bark-corner, 4px)) var(--bark-corner-step, 2px),
-    calc(100% - var(--bark-corner-step, 2px)) var(--bark-corner-step, 2px),
-    calc(100% - var(--bark-corner-step, 2px)) var(--bark-corner, 4px),
-    100% var(--bark-corner, 4px),
-    100% calc(100% - var(--bark-corner, 4px)),
-    calc(100% - var(--bark-corner-step, 2px)) calc(100% - var(--bark-corner, 4px)),
-    calc(100% - var(--bark-corner-step, 2px)) calc(100% - var(--bark-corner-step, 2px)),
-    calc(100% - var(--bark-corner, 4px)) calc(100% - var(--bark-corner-step, 2px)),
-    calc(100% - var(--bark-corner, 4px)) 100%,
-    var(--bark-corner, 4px) 100%,
-    var(--bark-corner, 4px) calc(100% - var(--bark-corner-step, 2px)),
-    var(--bark-corner-step, 2px) calc(100% - var(--bark-corner-step, 2px)),
-    var(--bark-corner-step, 2px) calc(100% - var(--bark-corner, 4px)),
-    0 calc(100% - var(--bark-corner, 4px))
+    0 var(--c), var(--s) var(--c), var(--s) var(--s), var(--c) var(--s), var(--c) 0,
+    var(--fc) 0, var(--fc) var(--s), var(--fs) var(--s), var(--fs) var(--c), 100% var(--c),
+    100% var(--fc), var(--fs) var(--fc), var(--fs) var(--fs), var(--fc) var(--fs), var(--fc) 100%,
+    var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
   );
-  box-shadow:
-    inset 0 0 0 2px var(--ui-ring-border),
-    inset 0 0 0 4px var(--ui-background);
-}
-
-bp-agility [data-slot="agility-block"][aria-grabbed="true"] {
-  background-color: var(--bark-selected);
-}
-
-bp-agility [data-slot="agility-block"] > :first-child {
-  margin-block-start: 0;
-}
-
-bp-agility [data-slot="agility-block"] > :last-child {
-  margin-block-end: 0;
-}
-
-bp-agility [data-slot="agility-block"] img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-}
-
-@media (forced-colors: active) {
-  bp-agility [data-slot="agility-block"][aria-selected="true"] {
+  box-shadow: inset 0 0 0 2px var(--ui-ring-border), inset 0 0 0 4px var(--ui-background);
+  @media (forced-colors: active) {
     clip-path: none;
     box-shadow: none;
   }
 }
 
-[data-slot="agility-binding-panel"]:not([hidden]),
-[data-slot="agility-field-creation"] {
+bp-agility [data-slot=agility-block][aria-grabbed=true] { background-color: var(--bark-selected); }
+
+bp-agility [data-slot=agility-block] > :first-child { margin-block: 0; }
+
+bp-agility [data-slot=agility-block] img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+bp-agility:not([data-readonly]) [data-arrangeable] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+bp-agility [data-resize] {
+  display: none;
+  position: absolute;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--ui-background);
+  background: var(--ui-ring-border);
+}
+
+bp-agility:not([data-readonly]) [data-selected]:not([aria-grabbed]) > [data-resize] { display: block; }
+
+bp-agility [data-resize=e] { right: 0; top: calc(50% - 7px); cursor: ew-resize; }
+bp-agility [data-resize=s] { bottom: 0; left: calc(50% - 7px); cursor: ns-resize; }
+bp-agility [data-resize=se] { right: 3px; bottom: 3px; cursor: nwse-resize; }
+
+bp-agility [data-slot=agility-ghost] {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 2147483647;
+  border: 2px dashed var(--ui-ring-border);
+}
+
+[data-slot=agility-binding-panel]:not([hidden]),
+[data-slot=agility-field-creation] {
   display: grid;
-  gap: var(--agility-gap-s, calc(var(--ui-spacing, 0.25rem) * 2));
+  gap: var(--agility-gap-s, calc(var(--ui-spacing, 0.25rem)*2));
   justify-items: start;
 }
 
-[data-slot="agility-current-binding"] {
-  margin: 0;
-}
+[data-slot=agility-current-binding] { margin: 0; }
 
-[data-slot="agility-binding-actions"] {
+[data-slot=agility-binding-actions] {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--agility-gap-s, calc(var(--ui-spacing, 0.25rem) * 2));
+  gap: var(--agility-gap-s, calc(var(--ui-spacing, 0.25rem)*2));
 }
