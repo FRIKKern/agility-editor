@@ -20,11 +20,13 @@ export function createChromeBar(doc, { frame, onFrame, onUndo }) {
   frameControl.setAttribute('value', frame);
   const indicator = doc.createElement('ui-segmented-control-indicator');
   frameControl.append(indicator);
+  /** @type {Map<string, HTMLElement>} */ const frameItems = new Map();
   for (const [value, label] of FRAMES) {
     const item = doc.createElement('ui-segmented-control-item');
     item.setAttribute('value', value);
     item.textContent = label;
     frameControl.append(item);
+    frameItems.set(value, item);
   }
   frameControl.addEventListener('valuechange', (ev) => {
     const next = /** @type {CustomEvent} */ (ev).detail?.value;
@@ -51,9 +53,16 @@ export function createChromeBar(doc, { frame, onFrame, onUndo }) {
 
   /**
    * Synchronizes the chrome parts with the editor's current state.
-   * @param {{ frame: string, canUndo: boolean, undoTitle: string, readOnly: boolean }} state
+   * @param {{ frame: string, frames?: string[], canUndo: boolean, undoTitle: string, readOnly: boolean }} state
    */
-  function sync({ frame: nextFrame, canUndo, undoTitle, readOnly }) {
+  function sync({ frame: nextFrame, frames, canUndo, undoTitle, readOnly }) {
+    const avail = Array.isArray(frames) && frames.length ? new Set(frames) : null;
+    for (const [value, item] of frameItems) {
+      const missing = avail ? !avail.has(value) : false;
+      item.toggleAttribute('disabled', missing);
+      const part = /** @type {any} */ (item);
+      if ('disabled' in part && part.disabled !== missing) part.disabled = missing;
+    }
     if (frameControl.getAttribute('value') !== nextFrame) frameControl.setAttribute('value', nextFrame);
     const ctrl = /** @type {any} */ (frameControl);
     if ('value' in ctrl && ctrl.value !== nextFrame) ctrl.value = nextFrame;

@@ -1,14 +1,11 @@
 // <bp-agility>: the Agility Editor custom element (seam 4, the single renderer allowed by ratchet.json).
-// Draws a section's blocks positioned by the active frame's places, selects blocks with BarkUI's knit outline,
-// moves selected blocks with arrow keys (and Space lift/drop) via src/core/keys, src/ops and src/history, and
-// renders chrome solely with BarkUI parts (ui-segmented-control frame switch, ui-button Undo).
+// Draws a section's blocks positioned by the effective frame's places, selects on pointer press or Tab focus with
+// BarkUI's knit outline, moves via src/core/keys, src/ops and src/history, emits bp-agility:ops { ops, rev } after
+// acceptance, and renders chrome solely with BarkUI parts (ui-segmented-control frame switch, ui-button Undo).
 
-import { validateSection } from '../model/place.js';
-import { applyOp, OpRefused } from '../ops/place.js';
-import { createStack } from '../history/stack.js';
-import { createKeyLift } from '../core/keys/lift.js';
-import { renderCanvas, resolvePlaces, syncSelection } from '../canvas/grid.js';
+import { renderCanvas, syncSelection } from '../canvas/grid.js';
 import { createChromeBar } from '../chrome/bar.js';
+import { createController } from './controller.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../ops/place.js').ArrangeOp} ArrangeOp */
@@ -18,59 +15,44 @@ const DEFAULTS = { contract: '0.1', frame: 'wide', skin: 'neutral', scheme: 'sys
 export class BpAgility extends HTMLElement {
   static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly'];
 
-  /** @type {Section | null} */ #section = null;
-  /** @type {string[]} */ #selected = [];
-  /** @type {any[]} */ #liftedOps = [];
-  /** @type {any[] | null} */ #capture = null;
   #mounted = false;
   #readySent = false;
   /** @type {ReturnType<typeof createChromeBar> | null} */ #chrome = null;
   /** @type {HTMLElement | null} */ #canvas = null;
-  /** @type {ReturnType<typeof createStack>} */ #history;
-  /** @type {ReturnType<typeof createKeyLift>} */ #keys;
+  /** @type {ReturnType<typeof createController>} */ #ctrl;
 
   constructor() {
     super();
-    this.#resetControllers();
-  }
-
-  #resetControllers() {
-    /** @type {(sec: Section, op: ArrangeOp) => { section: Section, inverse: ArrangeOp }} */
-    const apply = (sec, op) => {
-      const res = applyOp(sec, op);
-      if (this.#capture) this.#capture.push(op.section === undefined ? { ...op, section: sec.id } : op);
-      return res;
-    };
-    this.#history = createStack({ apply });
-    this.#keys = createKeyLift({
-      history: this.#history,
-      apply,
-      boxes: (sec, frame) => resolvePlaces(sec, frame),
+    this.#ctrl = createController({
+      getFrame: () => this.frame,
+      isReadOnly: () => this.readOnly,
+      onRender: () => { if (this.#mounted) this.#render(); },
+      onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
+      onSyncSelection: () => this.#syncSelection(),
+      onFocusSelected: () => this.#focusSelected(),
+      onEmit: (name, detail) => this.#emit(name, detail),
     });
-    this.#liftedOps = [];
   }
 
   connectedCallback() {
     if (!this.#mounted) {
       const doc = this.ownerDocument;
       this.#chrome = createChromeBar(doc, {
-        frame: this.frame,
+        frame: this.#ctrl.activeFrame(),
         onFrame: (next) => this.#setFrame(next),
         onUndo: () => { this.undo(); },
       });
       this.#canvas = doc.createElement('div');
       this.#canvas.dataset.slot = 'agility-canvas';
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
+      this.#canvas.addEventListener('focusin', this.#onFocusIn);
       this.addEventListener('keydown', this.#onKeyDown);
       this.append(this.#chrome.bar, this.#canvas);
       this.#mounted = true;
     }
     this.#syncHostAttrs();
     this.#render();
-    if (!this.#readySent) {
-      this.#readySent = true;
-      this.#emit('ready', { contract: this.contract });
-    }
+    if (!this.#readySent) { this.#readySent = true; this.#emit('ready', { contract: this.contract }); }
   }
 
   disconnectedCallback() { this.#readySent = false; }
@@ -81,10 +63,11 @@ export class BpAgility extends HTMLElement {
     /** @type {string | null} */ newVal,
   ) {
     if (oldVal === newVal) return;
-    if ((name === 'readonly' && this.readOnly) || name === 'frame') this.#dropLift();
+    let rerender = name === 'frame';
+    if ((name === 'readonly' && this.readOnly) || name === 'frame') rerender = this.#ctrl.cancelLift() || rerender;
     this.#syncHostAttrs();
     if (!this.#mounted) return;
-    if (name === 'frame') this.#render();
+    if (rerender) this.#render();
     else this.#syncChrome();
   }
 
@@ -100,92 +83,28 @@ export class BpAgility extends HTMLElement {
   set contract(v) { this.setAttribute('contract', v || DEFAULTS.contract); }
   get readOnly() { return this.hasAttribute('readonly'); }
   set readOnly(v) { this.toggleAttribute('readonly', Boolean(v)); }
-  get selected() { return [...this.#selected]; }
+  get rev() { return this.#ctrl.rev; }
+  set rev(v) { this.#ctrl.rev = v; }
+  get accept() { return this.#ctrl.accept; }
+  set accept(fn) { this.#ctrl.accept = fn; }
+  get selected() { return this.#ctrl.selected; }
 
   /** @returns {Section | null} */
-  get section() { return this.#section ? structuredClone(this.#section) : null; }
-
+  get section() { return this.#ctrl.section; }
   /** @param {Section | null} value */
-  set section(value) {
-    if (value === null || value === undefined) {
-      this.#section = null;
-      this.#selected = [];
-      this.#resetControllers();
-      if (this.#mounted) this.#render();
-      return;
-    }
-    const findings = validateSection(value);
-    if (findings.length) {
-      this.#emit('error', { code: 'invalid-section', message: findings[0].message });
-      return;
-    }
-    this.#section = structuredClone(value);
-    this.#selected = [];
-    this.#resetControllers();
-    if (this.#mounted) this.#render();
-  }
+  set section(value) { this.#ctrl.setSection(value); }
 
   /** @param {ArrangeOp | ArrangeOp[]} ops @returns {boolean} */
-  apply(ops) {
-    if (!this.#section) return false;
-    if (this.readOnly) {
-      this.#emit('error', { code: 'readonly', message: 'Editor is readonly' });
-      return false;
-    }
-    const list = Array.isArray(ops) ? ops : [ops];
-    if (!list.length) return false;
-    this.#dropLift();
-    const sel = this.#selectionObj();
-    const captured = [];
-    this.#capture = captured;
-    try {
-      this.#section = this.#history.gesture(this.#section, 'Edit', list, { before: sel, after: sel }).section;
-    } catch (err) {
-      const code = err instanceof OpRefused ? err.code : 'apply-failed';
-      this.#emit('error', { code, message: err instanceof Error ? err.message : String(err) });
-      return false;
-    } finally {
-      this.#capture = null;
-    }
-    this.#render();
-    this.#emit('ops', { ops: captured });
-    return true;
-  }
-
-  undo() { return this.#takeHistory('undo'); }
-  redo() { return this.#takeHistory('redo'); }
-
-  focusBlock(/** @type {string} */ id) {
-    if (!this.#section || !this.#section.blocks.some((b) => b.id === id)) return false;
-    this.#setSelection([id]);
-    this.#focusSelected();
-    return true;
-  }
-
-  #takeHistory(/** @type {'undo' | 'redo'} */ side) {
-    if (!this.#section || this.readOnly) return false;
-    this.#dropLift();
-    const captured = [];
-    this.#capture = captured;
-    let res;
-    try {
-      res = side === 'undo' ? this.#history.undo(this.#section) : this.#history.redo(this.#section);
-    } finally {
-      this.#capture = null;
-    }
-    if (!res) return false;
-    this.#section = res.section;
-    const prev = this.#selected.join(',');
-    if (res.selection !== undefined) this.#selected = res.selection ? [...res.selection.ids] : [];
-    this.#render();
-    this.#focusSelected();
-    if (this.#selected.join(',') !== prev) this.#emit('select', { ids: [...this.#selected] });
-    if (captured.length) this.#emit('ops', { ops: captured });
-    return true;
-  }
+  apply(ops) { return this.#ctrl.apply(ops); }
+  undo() { return this.#ctrl.undo(); }
+  redo() { return this.#ctrl.redo(); }
+  focusBlock(/** @type {string} */ id) { return this.#ctrl.focusBlock(id); }
 
   #setFrame(/** @type {string} */ next) {
-    if (next && next !== this.frame) this.setAttribute('frame', next);
+    if (!next || next === this.frame) return;
+    const avail = this.#ctrl.availableFrames();
+    if (avail.length && !avail.includes(next)) return;
+    this.setAttribute('frame', next);
   }
 
   #syncHostAttrs() {
@@ -197,62 +116,56 @@ export class BpAgility extends HTMLElement {
   #syncChrome() {
     if (!this.#chrome) return;
     this.#chrome.sync({
-      frame: this.frame,
-      canUndo: this.#history.steps('undo').length > 0,
-      undoTitle: this.#history.title('undo'),
+      frame: this.#ctrl.activeFrame(),
+      frames: this.#ctrl.availableFrames(),
+      canUndo: this.#ctrl.canUndo(),
+      undoTitle: this.#ctrl.undoTitle(),
       readOnly: this.readOnly,
+    });
+  }
+
+  #syncSelection() {
+    if (!this.#canvas) return;
+    syncSelection(this.#canvas, {
+      selected: this.#ctrl.selected,
+      lifted: this.#ctrl.lifted(),
+      frameName: this.#ctrl.activeFrame(),
     });
   }
 
   #render() {
     if (!this.#canvas) return;
-    renderCanvas(this.#canvas, this.#section, this.frame, { selected: this.#selected, lifted: this.#keys.lifted() });
+    renderCanvas(this.#canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
+      selected: this.#ctrl.selected,
+      lifted: this.#ctrl.lifted(),
+    });
     this.#syncChrome();
   }
 
-  #selectionObj() {
-    return this.#section && this.#selected.length ? { section: this.#section.id, ids: [...this.#selected] } : null;
-  }
-
-  #setSelection(/** @type {string[]} */ ids) {
-    const changed = ids.length !== this.#selected.length || ids.some((id, i) => id !== this.#selected[i]);
-    this.#selected = [...ids];
-    this.#history.select(this.#selectionObj());
-    if (this.#canvas) {
-      syncSelection(this.#canvas, { selected: this.#selected, lifted: this.#keys.lifted(), frameName: this.frame });
-    }
-    if (changed) this.#emit('select', { ids: [...this.#selected] });
-  }
-
   #focusSelected() {
-    if (!this.#canvas || !this.#selected.length) return;
-    const node = this.#canvas.querySelector(`[data-block-id="${CSS.escape(this.#selected[0])}"]`);
+    const ids = this.#ctrl.selected;
+    if (!this.#canvas || !ids.length) return;
+    const node = this.#canvas.querySelector(`[data-block-id="${CSS.escape(ids[0])}"]`);
     if (node instanceof HTMLElement) node.focus({ preventScroll: true });
   }
 
-  #dropLift() {
-    const step = this.#keys.drop();
-    const ops = this.#collapseLiftOps();
-    if (step && ops.length) this.#emit('ops', { ops });
-    if (step) this.#syncChrome();
-  }
-
-  #collapseLiftOps() {
-    if (!this.#liftedOps.length) return [];
-    const first = this.#liftedOps[0];
-    const last = this.#liftedOps[this.#liftedOps.length - 1];
-    this.#liftedOps = [];
-    return [first.derived ? { ...last, derived: first.derived } : last];
-  }
+  #onFocusIn = (/** @type {Event} */ ev) => {
+    const block = ev.target instanceof Element ? ev.target.closest('[data-slot="agility-block"]') : null;
+    const id = block?.getAttribute('data-block-id');
+    if (!id) return;
+    const lifted = this.#ctrl.lifted();
+    if (lifted && lifted.id !== id) this.#ctrl.dropLift();
+    this.#ctrl.setSelection([id]);
+  };
 
   #onPointerDown = (/** @type {Event} */ ev) => {
     const target = ev.target instanceof Element ? ev.target.closest('[data-slot="agility-block"]') : null;
-    this.#dropLift();
+    this.#ctrl.dropLift();
     const id = target?.getAttribute('data-block-id');
     if (id) {
-      this.#setSelection([id]);
+      this.#ctrl.setSelection([id]);
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-    } else this.#setSelection([]);
+    } else this.#ctrl.setSelection([]);
   };
 
   #onKeyDown = (/** @type {KeyboardEvent} */ ev) => {
@@ -263,30 +176,7 @@ export class BpAgility extends HTMLElement {
       else this.undo();
       return;
     }
-    if (!this.#section || this.readOnly || !this.#selected.length) return;
-    const res = this.#keys.press(this.#section, { frame: this.frame, id: this.#selected[0] }, ev);
-    if (!res.handled) return;
-    ev.preventDefault();
-    this.#section = res.section;
-    const op = res.op ? { ...res.op, section: this.#section.id } : null;
-    if (res.signal === 'lift') {
-      this.#liftedOps = [];
-      if (this.#canvas) {
-        syncSelection(this.#canvas, { selected: this.#selected, lifted: this.#keys.lifted(), frameName: this.frame });
-      }
-      return;
-    }
-    if (res.signal === 'cancel') { this.#liftedOps = []; this.#render(); this.#focusSelected(); return; }
-    if (this.#keys.lifted()) {
-      if (op) this.#liftedOps.push(op);
-      this.#render();
-      this.#focusSelected();
-      return;
-    }
-    const emitted = res.signal === 'drop' ? this.#collapseLiftOps() : (op ? [op] : []);
-    this.#render();
-    this.#focusSelected();
-    if (emitted.length) this.#emit('ops', { ops: emitted });
+    if (this.#ctrl.handleKey(ev)) ev.preventDefault();
   };
 
   #emit(/** @type {string} */ name, /** @type {object} */ detail) {

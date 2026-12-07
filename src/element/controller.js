@@ -1,0 +1,241 @@
+// Pure state controller for <bp-agility>: manages section, effective frame, selection, keyboard lift,
+// history (src/history), arrangement ops (src/ops), and seam 4 acceptance/revision tracking.
+
+import { validateSection } from '../model/place.js';
+import { applyOp } from '../ops/place.js';
+import { createStack } from '../history/stack.js';
+import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
+import { availableFrames, effectiveFrame, resolvePlaces } from '../canvas/grid.js';
+import { acceptBatch, collapseLiftOps, dryRunOps, errorDetail, tagOps } from './commit.js';
+
+/** @typedef {import('../model/types.js').Section} Section */
+/** @typedef {import('../ops/place.js').ArrangeOp} ArrangeOp */
+
+const DEFAULT_REV = '0';
+
+/**
+ * Creates the editor state controller.
+ * @param {{ getFrame: () => string, isReadOnly: () => boolean, onRender: () => void, onSyncChrome: () => void,
+ *   onSyncSelection: () => void, onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host
+ */
+export function createController(host) {
+  /** @type {Section | null} */ let section = null;
+  /** @type {Section | null} */ let liftBefore = null;
+  /** @type {string[]} */ let selected = [];
+  /** @type {any[]} */ let liftedOps = [];
+  /** @type {any[] | null} */ let capture = null;
+  /** @type {((ops: any[], ifRev: string) => any) | null} */ let accept = null;
+  let rev = DEFAULT_REV;
+  let pending = false;
+
+  /** @type {(sec: Section, op: ArrangeOp) => { section: Section, inverse: ArrangeOp }} */
+  const apply = (sec, op) => {
+    const res = applyOp(sec, op);
+    if (capture) capture.push(op.section === undefined ? { ...op, section: sec.id } : op);
+    return res;
+  };
+  let history = createStack({ apply });
+  let keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
+
+  const reset = () => {
+    history = createStack({ apply });
+    keys = createKeyLift({ history, apply, boxes: (sec, f) => resolvePlaces(sec, f) });
+    liftedOps = [];
+    liftBefore = null;
+    pending = false;
+  };
+
+  const activeFrame = () => effectiveFrame(section, host.getFrame());
+  const selObj = () => (section && selected.length ? { section: section.id, ids: [...selected] } : null);
+
+  function setSelection(/** @type {string[]} */ ids) {
+    const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
+    selected = [...ids];
+    history.select(selObj());
+    host.onSyncSelection();
+    if (changed) host.onEmit('select', { ids: [...selected] });
+  }
+
+  function cancelLift() {
+    const lifted = keys.lifted();
+    if (!lifted || !section) return false;
+    section = keys.press(section, lifted, { key: 'Escape' }).section;
+    liftedOps = [];
+    liftBefore = null;
+    return true;
+  }
+
+  function commitForward(
+    /** @type {Section} */ base,
+    /** @type {string} */ label,
+    /** @type {ArrangeOp[]} */ rawOps,
+    /** @type {boolean} */ refocus,
+  ) {
+    try { dryRunOps(base, rawOps); } catch (err) {
+      host.onEmit('error', errorDetail(err, 'apply-failed'));
+      return false;
+    }
+    const sel = selObj();
+    const ops = tagOps(rawOps, base.id, rev);
+    pending = true;
+    const st = acceptBatch(
+      accept, ops, rev,
+      (nextRev) => {
+        pending = false;
+        section = history.gesture(base, label, rawOps, { before: sel, after: sel }).section;
+        rev = nextRev;
+        host.onRender();
+        if (refocus) host.onFocusSelected();
+        host.onEmit('ops', { ops, rev });
+      },
+      (err) => {
+        pending = false;
+        section = base;
+        host.onRender();
+        if (refocus) host.onFocusSelected();
+        host.onEmit('error', errorDetail(err, 'rejected'));
+      },
+    );
+    if (!st.pending) pending = false;
+    else host.onSyncChrome();
+    return st.ok;
+  }
+
+  function dropLift(refocus = false) {
+    const lifted = keys.lifted();
+    if (!lifted || !section) return;
+    const before = liftBefore ?? section;
+    const ops = collapseLiftOps(liftedOps);
+    cancelLift();
+    if (!ops.length || host.isReadOnly()) {
+      host.onRender();
+      if (refocus) host.onFocusSelected();
+      return;
+    }
+    commitForward(before, `Moved ${lifted.id} by keyboard`, ops, refocus);
+  }
+
+  function takeHistory(/** @type {'undo' | 'redo'} */ side) {
+    if (!section || host.isReadOnly() || pending) return false;
+    dropLift();
+    if (pending) return false;
+    const prev = section, prevSel = [...selected], captured = [];
+    capture = captured;
+    let res;
+    try {
+      res = side === 'undo' ? history.undo(prev) : history.redo(prev);
+    } finally { capture = null; }
+    if (!res) return false;
+    const ops = tagOps(captured, prev.id, rev);
+    pending = true;
+    const st = acceptBatch(
+      accept, ops, rev,
+      (nextRev) => {
+        pending = false;
+        section = res.section;
+        rev = nextRev;
+        if (res.selection !== undefined) selected = res.selection ? [...res.selection.ids] : [];
+        host.onRender();
+        host.onFocusSelected();
+        if (selected.join(',') !== prevSel.join(',')) host.onEmit('select', { ids: [...selected] });
+        if (ops.length) host.onEmit('ops', { ops, rev });
+      },
+      (err) => {
+        pending = false;
+        if (side === 'undo') history.redo(res.section);
+        else history.undo(res.section);
+        section = prev;
+        selected = prevSel;
+        host.onRender();
+        host.onFocusSelected();
+        host.onEmit('error', errorDetail(err, 'rejected'));
+      },
+    );
+    if (!st.pending) pending = false;
+    else host.onSyncChrome();
+    return st.ok;
+  }
+
+  return {
+    get section() { return section ? structuredClone(section) : null; },
+    get rawSection() { return section; },
+    get selected() { return [...selected]; },
+    get rev() { return rev; },
+    set rev(v) { rev = typeof v === 'string' && v ? v : DEFAULT_REV; },
+    get accept() { return accept; },
+    set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
+    activeFrame,
+    availableFrames: () => availableFrames(section),
+    lifted: () => keys.lifted(),
+    canUndo: () => !pending && history.steps('undo').length > 0,
+    undoTitle: () => history.title('undo'),
+    setSelection,
+    cancelLift,
+    dropLift,
+    setSection(/** @type {Section | null} */ value) {
+      if (value === null || value === undefined) {
+        section = null;
+        selected = [];
+        rev = DEFAULT_REV;
+        reset();
+        host.onRender();
+        return;
+      }
+      const findings = validateSection(value);
+      if (findings.length) { host.onEmit('error', { code: 'invalid-section', message: findings[0].message }); return; }
+      section = structuredClone(value);
+      selected = [];
+      rev = typeof value._rev === 'string' && value._rev ? value._rev : DEFAULT_REV;
+      reset();
+      host.onRender();
+    },
+    apply(/** @type {ArrangeOp | ArrangeOp[]} */ ops) {
+      if (!section || pending) return false;
+      if (host.isReadOnly()) {
+        host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' });
+        return false;
+      }
+      const list = Array.isArray(ops) ? ops : [ops];
+      if (!list.length) return false;
+      dropLift();
+      return pending ? false : commitForward(section, 'Edit', list, false);
+    },
+    undo: () => takeHistory('undo'),
+    redo: () => takeHistory('redo'),
+    focusBlock(/** @type {string} */ id) {
+      if (!section || !section.blocks.some((b) => b.id === id)) return false;
+      setSelection([id]);
+      host.onFocusSelected();
+      return true;
+    },
+    handleKey(
+      /** @type {{ key: string, shiftKey?: boolean, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean }} */ ev,
+    ) {
+      if (!section || host.isReadOnly() || pending || !selected.length) return false;
+      const target = { frame: activeFrame(), id: selected[0] };
+      const lifted = keys.lifted();
+      if (!lifted && isArrow(ev.key) && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+        const op = /** @type {ArrangeOp | null} */ (placeOpFor(section, target, ev, (sec, f) => resolvePlaces(sec, f)));
+        if (op) commitForward(section, `${ev.shiftKey ? 'Resized' : 'Moved'} ${target.id}`, [op], true);
+        return true;
+      }
+      const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
+      if (lifted && plain && (ev.key === ' ' || ev.key === 'Enter')) { dropLift(true); return true; }
+      const before = section;
+      const res = keys.press(section, target, ev);
+      if (!res.handled) return false;
+      section = res.section;
+      if (res.signal === 'lift') {
+        liftBefore = before;
+        liftedOps = [];
+        host.onSyncSelection();
+        return true;
+      }
+      if (res.signal === 'cancel') { liftedOps = []; liftBefore = null; }
+      else if (res.op) liftedOps.push(res.op);
+      host.onRender();
+      host.onFocusSelected();
+      return true;
+    },
+  };
+}

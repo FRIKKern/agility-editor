@@ -17,15 +17,34 @@ export function tokenVar(/** @type {string | undefined} */ token, /** @type {str
   return `var(--bark-grid-${key}, var(--agility-${key}))`;
 }
 
+/** Frame names present on `section`. */
+export function availableFrames(/** @type {Section | null} */ section) {
+  return Object.keys(section?.layout?.frames ?? {});
+}
+
 /**
- * The places to draw for `frameName`: the frame's own pinned places, or derived boxes from the reference frame
- * (seam 1 rule 3).
+ * The effective frame name on `section`: `frameName` when present, else the `ref` frame, else the first frame.
+ * Rendering, chrome and placement ops all use this so a missing frame never splits view from edits.
+ * @param {Section | null} section @param {string} frameName @returns {string}
+ */
+export function effectiveFrame(section, frameName) {
+  const frames = section?.layout?.frames;
+  if (!frames) return frameName;
+  if (Object.hasOwn(frames, frameName)) return frameName;
+  const ref = Object.keys(frames).find((k) => frames[k]?.ref === true);
+  return ref ?? Object.keys(frames)[0] ?? frameName;
+}
+
+/**
+ * The places to draw for `frameName`: the effective frame's own pinned places, or derived boxes from the reference
+ * frame (seam 1 rule 3).
  * @param {Section | null} section @param {string} frameName @returns {Record<string, Place>}
  */
 export function resolvePlaces(section, frameName) {
   const frames = section?.layout?.frames;
   if (!frames) return {};
-  const frame = frames[frameName];
+  const active = effectiveFrame(section, frameName);
+  const frame = frames[active];
   if (!frame) return {};
   if (isPinned(frame)) return frame.places ?? {};
   const ref = Object.values(frames).find((f) => f?.ref === true);
@@ -78,8 +97,8 @@ function buildBlockContent(
 }
 
 /**
- * Renders `section` into `canvas` for `frameName`, keeping DOM order equal to block reading order (seam 1 rule 8)
- * and stacking unplaced blocks after placed ones (seam 1 rule 4).
+ * Renders `section` into `canvas` for the effective frame of `frameName`, keeping DOM order equal to block reading
+ * order (seam 1 rule 8) and stacking unplaced blocks after placed ones (seam 1 rule 4).
  * @param {HTMLElement} canvas @param {Section | null} section @param {string} frameName
  * @param {{ selected: string[], lifted: { frame: string, id: string } | null }} state
  */
@@ -90,16 +109,16 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     delete canvas.dataset.cols;
     return;
   }
-  const frames = section.layout?.frames ?? {};
-  const frame = frames[frameName] ?? Object.values(frames).find((f) => f?.ref === true) ?? Object.values(frames)[0];
+  const active = effectiveFrame(section, frameName);
+  const frame = section.layout?.frames?.[active];
   if (!frame) return;
   const cols = frame.cols;
-  canvas.dataset.frame = frameName;
+  canvas.dataset.frame = active;
   canvas.dataset.cols = String(cols);
   canvas.style.setProperty('--agility-cols', String(cols));
   canvas.style.setProperty('--agility-row', tokenVar(section.layout?.grid?.row, 'row-m'));
   canvas.style.setProperty('--agility-gap', tokenVar(section.layout?.grid?.gap, 'gap-m'));
-  const places = resolvePlaces(section, frameName);
+  const places = resolvePlaces(section, active);
   let nextRow = 1;
   for (const p of Object.values(places)) if (Array.isArray(p?.area)) nextRow = Math.max(nextRow, p.area[2]);
   const doc = canvas.ownerDocument;
@@ -118,7 +137,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     node.style.gridRow = `${area[0]} / ${area[2]}`;
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
-    applyBlockState(node, sel.has(block.id), !!lifted && lifted.frame === frameName && lifted.id === block.id);
+    applyBlockState(node, sel.has(block.id), !!lifted && lifted.frame === active && lifted.id === block.id);
     node.append(buildBlockContent(doc, block, place));
     canvas.append(node);
   }

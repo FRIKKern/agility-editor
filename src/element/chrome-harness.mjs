@@ -1,5 +1,5 @@
-// Headless Chrome test harness for <bp-agility>: serves src/, BarkUI CSS and BarkUI's web bundle over loopback
-// HTTP and drives one Chrome tab via CDP WebSocket with real pointer and keyboard input.
+// Headless Chrome test harness for <bp-agility>: loads chrome strictly through @barkpark/barkui's own tokens,
+// base CSS and parts/<name>/{part.css,part.json} manifests (seam 5), and drives one tab via CDP WebSocket.
 
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const BARKUI = join(ROOT, 'node_modules/@barkpark/barkui');
-
+const BARKUI_PARTS = ['button', 'segmented-control', 'toolbar'];
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -18,29 +18,63 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
 };
 
-function resolveWebBrowserDir() {
-  const pkg = JSON.parse(readFileSync(join(BARKUI, 'package.json'), 'utf8'));
-  const webPkg = Object.keys(pkg.dependencies ?? {}).find((k) => k.endsWith('/web'));
-  if (!webPkg) throw new Error('BarkUI package.json does not declare a /web dependency');
-  const req = createRequire(join(BARKUI, 'package.json'));
-  return join(dirname(req.resolve(`${webPkg}/package.json`)), 'browser');
+function findPkgRoot(filePath) {
+  let dir = dirname(filePath);
+  while (dir !== dirname(dir)) {
+    if (existsSync(join(dir, 'package.json'))) return dir;
+    dir = dirname(dir);
+  }
+  throw new Error(`no package.json above ${filePath}`);
 }
 
-const PAGE = [
-  '<!doctype html><meta charset="utf-8">',
-  '<link rel="stylesheet" href="/web/web.css">',
-  '<link rel="stylesheet" href="/barkui/tokens.css">',
-  '<link rel="stylesheet" href="/barkui/css/base.css">',
-  '<link rel="stylesheet" href="/barkui/parts/button/part.css">',
-  '<link rel="stylesheet" href="/barkui/parts/segmented-control/part.css">',
-  '<link rel="stylesheet" href="/barkui/parts/toolbar/part.css">',
-  '<link rel="stylesheet" href="/src/chrome/layout.css">',
-  '<script type="module" src="/web/web/button.js"></script>',
-  '<script type="module" src="/web/web/segmented-control.js"></script>',
-  '<script type="module" src="/web/web/toolbar.js"></script>',
-  '<script type="module" src="/src/element/bp-agility.js"></script>',
-  '<main id="mount"></main>',
-].join('\n');
+/** Reads @barkpark/barkui's part.json manifests and builds a browser import map + stylesheet list from them. */
+function loadBarkuiManifest(parts = BARKUI_PARTS) {
+  const req = createRequire(join(BARKUI, 'package.json'));
+  /** @type {Set<string>} */ const specs = new Set();
+  for (const part of parts) {
+    const manifest = JSON.parse(readFileSync(join(BARKUI, 'parts', part, 'part.json'), 'utf8'));
+    for (const spec of manifest.imports ?? []) specs.add(spec);
+  }
+  /** @type {Map<string, string>} */ const roots = new Map();
+  /** @type {Record<string, string>} */ const imports = {};
+  /** @type {string[]} */ const baseCss = [];
+  const registerPkg = (dir) => {
+    if (roots.has(dir)) return;
+    const mount = `/barkui/pkg/${roots.size}`;
+    roots.set(dir, mount);
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    const pick = (t) => (typeof t === 'string' ? t : t && typeof t === 'object' ? pick(t.default) : null);
+    for (const [sub, target] of Object.entries(pkg.exports ?? {})) {
+      const rel = pick(target);
+      if (!rel) continue;
+      const url = `${mount}/${rel.replace(/^\.\//, '')}`;
+      if (sub === './web.css') { baseCss.push(url); continue; }
+      if (!rel.endsWith('.js')) continue;
+      imports[sub === '.' ? pkg.name : `${pkg.name}/${sub.slice(2)}`] = url;
+    }
+    for (const [sub, target] of Object.entries(pkg.imports ?? {})) {
+      const rel = pick(target);
+      if (rel && rel.endsWith('.js')) imports[sub] = `${mount}/${rel.replace(/^\.\//, '')}`;
+    }
+    const localReq = createRequire(join(dir, 'package.json'));
+    for (const peer of Object.keys(pkg.peerDependencies ?? {})) {
+      registerPkg(dirname(localReq.resolve(`${peer}/package.json`)));
+    }
+  };
+  for (const spec of specs) registerPkg(findPkgRoot(req.resolve(spec)));
+  const css = [...baseCss, '/barkui/tokens.css', '/barkui/css/base.css',
+    ...parts.map((p) => `/barkui/parts/${p}/part.css`), '/src/chrome/layout.css'];
+  const boot = [...specs].map((s) => `import ${JSON.stringify(s)};`).join('\n');
+  const html = [
+    '<!doctype html><meta charset="utf-8">',
+    ...css.map((href) => `<link rel="stylesheet" href="${href}">`),
+    `<script type="importmap">${JSON.stringify({ imports })}</script>`,
+    '<script type="module" src="/barkui/boot.js"></script>',
+    '<script type="module" src="/src/element/bp-agility.js"></script>',
+    '<main id="mount"></main>',
+  ].join('\n');
+  return { html, boot, pkgDirs: [...roots.entries()] };
+}
 
 function safeFile(base, rel) {
   const target = resolve(base, '.' + rel);
@@ -48,30 +82,35 @@ function safeFile(base, rel) {
   return existsSync(target) ? target : null;
 }
 
-/** Starts a local HTTP server serving the editor page, src/, BarkUI CSS and BarkUI's web bundle. */
+/** Starts a loopback HTTP server serving the editor page, src/, and @barkpark/barkui assets. */
 export async function startServer() {
-  const webDir = resolveWebBrowserDir();
+  const { html, boot, pkgDirs } = loadBarkuiManifest();
   const server = createServer((req, res) => {
     const pathname = (req.url || '/').split('?')[0];
     if (pathname === '/' || pathname === '/index.html') {
       res.writeHead(200, { 'content-type': MIME['.html'] });
-      res.end(PAGE);
+      res.end(html);
+      return;
+    }
+    if (pathname === '/barkui/boot.js') {
+      res.writeHead(200, { 'content-type': MIME['.js'] });
+      res.end(boot);
       return;
     }
     let file = null;
     if (pathname.startsWith('/src/')) file = safeFile(join(ROOT, 'src'), pathname.slice(4));
-    else if (pathname.startsWith('/barkui/')) file = safeFile(BARKUI, pathname.slice(7));
-    else if (pathname.startsWith('/web/')) file = safeFile(webDir, pathname.slice(4));
+    else if (pathname.startsWith('/barkui/pkg/')) {
+      for (const [dir, mount] of pkgDirs) {
+        if (pathname.startsWith(`${mount}/`)) { file = safeFile(dir, pathname.slice(mount.length)); break; }
+      }
+    } else if (pathname.startsWith('/barkui/')) file = safeFile(BARKUI, pathname.slice(7));
     if (!file) { res.writeHead(404); res.end('Not found'); return; }
     res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
     res.end(readFileSync(file));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
   const addr = /** @type {import('node:net').AddressInfo} */ (server.address());
-  return {
-    url: `http://127.0.0.1:${addr.port}/`,
-    close: () => new Promise((r) => server.close(() => r(undefined))),
-  };
+  return { url: `http://127.0.0.1:${addr.port}/`, close: () => new Promise((r) => server.close(() => r(undefined))) };
 }
 
 /** Opens one tab on headless Chrome over CDP WebSocket with helpers for eval, real clicks and keys. */
