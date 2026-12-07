@@ -9,6 +9,10 @@ import { createController } from './controller.js';
 /** @typedef {import('../ops/place.js').ArrangeOp} ArrangeOp */
 
 const DEFAULTS = { contract: '0.1', frame: 'wide', skin: 'neutral', scheme: 'system' };
+/** @param {unknown} v @returns {v is Node} */
+const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
+/** @param {unknown} v @returns {v is Element} */
+const isElem = (v) => Boolean(v && typeof v === 'object' && /** @type {any} */ (v).nodeType === 1);
 
 export class BpAgility extends HTMLElement {
   static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly'];
@@ -29,8 +33,8 @@ export class BpAgility extends HTMLElement {
       getFrame: () => this.frame,
       isReadOnly: () => this.readOnly,
       requiresAccept: () => Boolean(this.getAttribute('doc-id') || this.getAttribute('dataset')),
-      hasFocus: () => this.#hasEditorFocus(),
-      canFocus: () => this.#canFocus(true),
+      hasFocus: () => this.#hasCanvasFocus(),
+      canFocus: () => this.#canFocus(),
       onRender: () => { if (this.#mounted) this.#render(); },
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
@@ -171,27 +175,26 @@ export class BpAgility extends HTMLElement {
     }
   }
 
-  #hasEditorFocus() {
-    if (!this.isConnected) return false;
-    const root = /** @type {any} */ (this.getRootNode?.() ?? this.ownerDocument);
-    const active = root?.activeElement ?? null;
-    return Boolean(active instanceof Node && this.contains(active));
+  #hasCanvasFocus() {
+    if (!this.isConnected || !this.#canvas) return false;
+    const active = deepActiveElement(this.#canvas);
+    return Boolean(active && this.#canvas.contains(active));
   }
 
-  #canFocus(editor = false) {
-    if (!this.isConnected) return false;
-    const cur = deepActiveElement(this.#canvas ?? this);
-    if (!cur || cur === this.ownerDocument.body || cur === this.ownerDocument.documentElement) return true;
-    return editor ? this.#hasEditorFocus() : Boolean(this.#canvas?.contains(cur));
+  #canFocus() {
+    if (!this.isConnected || !this.#canvas) return false;
+    const cur = deepActiveElement(this.#canvas);
+    return !cur || cur === this.ownerDocument.body
+      || cur === this.ownerDocument.documentElement || this.#canvas.contains(cur);
   }
 
   #focusSelected() {
     const ids = this.#ctrl.selected;
     if (!this.#canvas || !ids.length) return;
     const node = this.#canvas.querySelector(`[data-block-id="${CSS.escape(ids[0])}"]`);
-    if (!(node instanceof HTMLElement)) return;
+    if (!isElem(node) || typeof /** @type {any} */ (node).focus !== 'function') return;
     const beforeGen = this.#renderGen;
-    node.focus({ preventScroll: true });
+    /** @type {HTMLElement} */ (node).focus({ preventScroll: true });
     if (beforeGen !== this.#renderGen) return;
     const liveId = this.#liveBlockId(deepActiveElement(this.#canvas));
     if (liveId && this.#ctrl.selected[0] !== liveId) this.#ctrl.setSelection([liveId]);
@@ -203,7 +206,7 @@ export class BpAgility extends HTMLElement {
    * @param {EventTarget | null} target @returns {string | null}
    */
   #liveBlockId(target) {
-    const block = target instanceof Element ? target.closest('[data-slot="agility-block"]') : null;
+    const block = isElem(target) ? target.closest('[data-slot="agility-block"]') : null;
     if (!block || !block.isConnected || !this.#canvas?.contains(block)) return null;
     const id = block.getAttribute('data-block-id');
     return id && this.#ctrl.hasBlock(id) ? id : null;
@@ -211,7 +214,7 @@ export class BpAgility extends HTMLElement {
 
   #onFocusIn = (/** @type {Event} */ ev) => {
     if (this.#renderDepth) return;
-    if (!(ev.target instanceof Node) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) return;
+    if (!isNode(ev.target) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) return;
     const active = deepActiveElement(this.#canvas);
     const id = active && this.#canvas.contains(active) ? this.#liveBlockId(active) : null;
     if (!id) return;
@@ -231,15 +234,15 @@ export class BpAgility extends HTMLElement {
 
   #onFocusOut = (/** @type {FocusEvent} */ ev) => {
     if (this.#renderDepth || !this.#ctrl.lifted()) return;
-    if (!(ev.target instanceof Node) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) return;
-    const next = ev.relatedTarget instanceof Node ? ev.relatedTarget : null;
+    if (!isNode(ev.target) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) return;
+    const next = isNode(ev.relatedTarget) ? ev.relatedTarget : null;
     if (next && this.#canvas?.contains(next)) return;
     this.#ctrl.dropLift(false);
   };
 
   #onPointerDown = (/** @type {Event} */ ev) => {
     if (this.#renderDepth) return;
-    if (!(ev.target instanceof Node) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) {
+    if (!isNode(ev.target) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) {
       ev.preventDefault();
       return;
     }
@@ -265,8 +268,8 @@ export class BpAgility extends HTMLElement {
   };
 
   #onKeyDown = (/** @type {KeyboardEvent} */ ev) => {
-    if (!(ev.target instanceof Node) || !ev.target.isConnected || !this.contains(ev.target)) return;
-    if (ev.target instanceof Element && ev.target.closest('[data-slot="agility-bar"]')) return;
+    if (!isNode(ev.target) || !ev.target.isConnected || !this.contains(ev.target)) return;
+    if (isElem(ev.target) && ev.target.closest('[data-slot="agility-bar"]')) return;
     if (ev.target !== this && !this.#canvas?.contains(ev.target)) return;
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
       ev.preventDefault();
@@ -278,7 +281,8 @@ export class BpAgility extends HTMLElement {
   };
 
   #emit(/** @type {string} */ name, /** @type {object} */ detail) {
-    this.dispatchEvent(new CustomEvent(`bp-agility:${name}`, { bubbles: true, composed: true, detail }));
+    const EventCtor = this.ownerDocument?.defaultView?.CustomEvent ?? CustomEvent;
+    this.dispatchEvent(new EventCtor(`bp-agility:${name}`, { bubbles: true, composed: true, detail }));
   }
 }
 

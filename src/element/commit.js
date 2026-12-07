@@ -31,7 +31,7 @@ export function errorDetail(/** @type {unknown} */ err, /** @type {string} */ fa
   const e = /** @type {any} */ (err);
   return {
     code: typeof e?.code === 'string' ? e.code : fallbackCode,
-    message: err instanceof Error ? err.message : String(err),
+    message: typeof e?.message === 'string' ? e.message : String(err),
   };
 }
 

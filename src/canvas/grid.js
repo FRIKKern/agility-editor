@@ -104,7 +104,7 @@ export function deepActiveElement(/** @type {Node} */ node) {
   const root = /** @type {any} */ (node.getRootNode?.() ?? node.ownerDocument);
   let cur = root?.activeElement ?? node.ownerDocument?.activeElement ?? null;
   while (cur?.shadowRoot?.activeElement) cur = cur.shadowRoot.activeElement;
-  return cur instanceof Element ? cur : null;
+  return cur && cur.nodeType === 1 ? /** @type {Element} */ (cur) : null;
 }
 
 /** Removes only the snapshotted old children one by one, aborting immediately if a nested render ran. */
@@ -136,7 +136,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     const focused = deepActiveElement(canvas);
     if (!focused || focused === canvas || !canvas.contains(focused) || blurred.has(focused)) break;
     blurred.add(focused);
-    if ('blur' in focused) /** @type {HTMLElement} */ (focused).blur();
+    if (typeof /** @type {any} */ (focused).blur === 'function') /** @type {HTMLElement} */ (focused).blur();
     if (renderGen.get(canvas) !== gen) return false;
   }
   if (renderGen.get(canvas) !== gen) return false;
