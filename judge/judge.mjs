@@ -135,6 +135,8 @@ function snapshotField(snapshot, path) {
   return hasField(parent, key) ? { parent, key } : null;
 }
 
+const isLeaf = (value) => value === null || ['string', 'number', 'boolean'].includes(typeof value);
+
 // A mutation file names its base snapshot ("extends") and the fields it sets
 // ("set", dotted paths), so the seeded fault is its only difference from clean.
 export function loadSnapshot(file) {
@@ -169,9 +171,10 @@ export function checkMutations(dir) {
       if (raw.extends !== '../clean/snapshot.json' || paths.length !== 1) {
         problems.push(`${name}: a mutation must extend clean and set exactly one path, its fault`);
       } else {
-        const field = snapshotField(clean, paths[0]);
+        const [path] = paths;
+        const field = snapshotField(clean, path);
         const value = field?.parent[field.key];
-        if (value === undefined || (value !== null && typeof value === 'object')) {
+        if (!isLeaf(value) || !isLeaf(raw.set[path])) {
           problems.push(`${name}: a mutation must set one leaf value`);
           continue;
         }

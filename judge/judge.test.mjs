@@ -86,12 +86,14 @@ test('the mutations folder holds clean plus one snapshot per law, and every one 
   assert.deepEqual(problems, []);
 });
 
-test('mutations cannot replace an object or array in clean', (t) => {
+test('mutations require leaf values in clean and in the replacement', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'page-judge-'));
   t.after(() => rmSync(dir, { recursive: true }));
   cpSync(join(here, 'mutations'), dir, { recursive: true });
   const mutations = {
     'focal-outside-crop': { 'blocks.1.focal': { x: 1, y: 0.4 } },
+    incomplete: { 'blocks.3.level': { nested: [1, 2, 3] } },
+    'missing-alt': { 'blocks.1.alt': [] },
     'reading-order': { reading_order: ['title', 'intro', 'cover', 'more'] },
   };
   for (const [name, set] of Object.entries(mutations)) {
@@ -100,6 +102,8 @@ test('mutations cannot replace an object or array in clean', (t) => {
   }
   assert.deepEqual(checkMutations(dir).problems, [
     'focal-outside-crop: a mutation must set one leaf value',
+    'incomplete: a mutation must set one leaf value',
+    'missing-alt: a mutation must set one leaf value',
     'reading-order: a mutation must set one leaf value',
   ]);
 });
