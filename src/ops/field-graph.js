@@ -31,22 +31,23 @@ function snapshot(value, path) {
   return copyData(value, path, (at, message) => { throw new OpRefused('graph-data', `${at}: ${message}`); });
 }
 
-/** @param {Surfaces[Surface]} input @param {Surface} surface */
+/** @param {unknown} input */
 function roots(input, surface) {
-  if (input && 'blocks' in input && Array.isArray(input.blocks)) {
+  const data = isRecord(input) ? input : null;
+  if (Array.isArray(data?.blocks)) {
     const path = `${surface}.blocks`;
-    return snapshot(input.blocks, path).map((block, i) => ({ block, path: `${path}[${i}]` }));
+    return snapshot(data.blocks, path).map((block, i) => ({ block, path: `${path}[${i}]` }));
   }
-  if (input && surface === 'email' && 'chunks' in input) {
-    return input.chunks.flatMap(({ nodes }, chunk) => nodes.map((node, index) => {
+  if (surface === 'email' && Array.isArray(data?.chunks)) {
+    return data.chunks.flatMap(({ nodes }, chunk) => nodes.map((node, index) => {
       const path = `email.chunks[${chunk}].nodes[${index}]`;
       const { id, sourceType: type, intent, content, boundFields } = node;
       const block = { ...snapshot(content, path), id, type, intent: snapshot(intent ?? {}, path) };
       return { block, path, refs: boundFields.map(({ field }) => field.name) };
     }));
   }
-  if (input && surface === 'tui' && 'nodes' in input) {
-    return input.nodes.map(({ block }, index) => {
+  if (surface === 'tui' && Array.isArray(data?.nodes)) {
+    return data.nodes.map(({ block }, index) => {
       const path = `tui.nodes[${index}].block`;
       return { block: snapshot(block, path), path };
     });
@@ -54,15 +55,13 @@ function roots(input, surface) {
   throw new OpRefused('surface', `invalid ${surface} input`);
 }
 
-/**
- * Index stable IDs and exact paths. Mail references belong to their node.
- * @param {Schema} schema @param {Surfaces} [surfaces]
- */
+/** @param {Schema} schema @param {Surfaces} [surfaces] */
 export function buildFieldGraph(schema, surfaces = {}) {
   const errors = validateFieldSchema(schema);
   if (errors.length) throw new OpRefused(errors[0].code, errors[0].message, errors);
   /** @type {Map<string, Edge[]>} */
   const byField = new Map(schema.fields.map(({ name }) => [name, []]));
+  const declared = new Set(byField.keys());
   /** @type {Record<Surface, Map<string, Element>>} */
   const byElement = { web: new Map(), email: new Map(), tui: new Map() };
   /** @type {Finding[]} */ const findings = [];
@@ -75,7 +74,7 @@ export function buildFieldGraph(schema, surfaces = {}) {
     function visit(block, path, refs = []) {
       const id = block?.id;
       if (typeof id !== 'string' || !id.trim() || typeof block.type !== 'string' || elements.has(id))
-        throw new OpRefused('block-id', `${path} needs a type and unique ID`);
+        throw new OpRefused('block-id', `invalid or duplicate block at ${path}`);
       /** @type {Edge[]} */ const edges = [];
       elements.set(id, { block, path, edges });
       const problem = bindingFinding(block, schema, `${path}.binding`);
@@ -88,7 +87,7 @@ export function buildFieldGraph(schema, surfaces = {}) {
       if (fieldPath(direct)) names.add(direct);
       for (const field of names) {
         if (!fieldPath(field)) {
-          findings.push(issue('binding-path', path, 'unsafe field reference'));
+          findings.push(issue('binding-path', path, 'unsafe reference'));
           continue;
         }
         const list = byField.get(field) ?? [];
@@ -102,7 +101,6 @@ export function buildFieldGraph(schema, surfaces = {}) {
 
     for (const { block, path, refs } of roots(input, surface)) visit(block, path, refs);
   }
-  const declared = new Set(schema.fields.map((field) => field.name));
   const orphanFields = [...declared].filter((name) => !byField.get(name).length);
   const danglingFields = [...byField.keys()].filter((name) => !declared.has(name));
   const conflicts = [...byField].flatMap(([field, edges]) => fanOut(field, idsOf(edges)));
@@ -127,9 +125,9 @@ function radiusOf(field, edges) {
 
 /** @param {Graph} graph @param {Extract<Change, { kind: 'promote' }>} change */
 function promote(graph, { id, surface, field }, doc) {
-  /** @type {Finding[]} */ const findings = [];
+  const findings = [];
   const origin = graph.byElement[surface]?.get(id);
-  if (!origin) throw new OpRefused('block-id', 'promotion needs a block');
+  if (!origin) throw new OpRefused('block-id', 'unknown block');
   let schema;
   try {
     const { blocks, ...block } = origin.block;
@@ -146,7 +144,7 @@ function promote(graph, { id, surface, field }, doc) {
     if (!entry) continue;
     const { block, path } = entry;
     const invalid = block.binding !== undefined
-      ? issue('create-field', path, 'block is already bound')
+      ? issue('create-field', path, 'block already bound')
       : schema && bindingFinding({ ...block, binding: { field: name } }, schema, `${path}.binding`);
     if (invalid && peer !== surface) findings.push(invalid);
     const at = { surface: peer, id, path };
@@ -159,8 +157,8 @@ function promote(graph, { id, surface, field }, doc) {
   return { kind: 'promote', from: null, to: name, schema: schema ?? null, radius, impacts, findings };
 }
 
-/** @param {Graph} graph @param {Edge[]} edges @param {Field} from */
-function typeDecisions(graph, edges, from, type) {
+/** @param {Graph} graph @param {Edge[]} edges @param {Field} from @param {Field} to */
+function typeDecisions(graph, edges, from, to) {
   const invalid = new Set();
   const blocks = edges.flatMap(({ direct, surface, id, path }) => {
     if (!direct) return [];
@@ -169,9 +167,10 @@ function typeDecisions(graph, edges, from, type) {
     invalid.add(path);
     return [];
   });
-  const { name, title } = from;
-  const schema = (type) => ({ type: graph.schema.type, fields: [{ name, title, type }] });
-  const { impacts } = diffFieldSchemas(schema(from.type), schema(type), blocks);
+  const schema = (/** @type {Field} */ { name, title, type, constraints }) => ({
+    type: graph.schema.type, fields: [{ name, title, type, ...(constraints && { constraints }) }],
+  });
+  const { impacts } = diffFieldSchemas(schema(from), schema(to), blocks);
   for (const { blockId, status } of impacts)
     if (status === 'needs-decision') invalid.add(blockId);
   return invalid;
@@ -196,21 +195,22 @@ function checkDestination(graph, name, doc, findings, moving = '') {
   if (graph.danglingFields.includes(name)) findings.push(issue('field-target-in-use', name, 'unresolved references'));
   if (moving && name.startsWith(`${moving}.`)) return;
   const { entry, blocked } = storedSlot(doc, name);
-  if (entry) findings.push(issue('field-value-exists', name, 'destination has a value'));
+  if (entry) findings.push(issue('field-value-exists', name, 'destination has data'));
   if (blocked) findings.push(issue('binding-path', name, 'destination must traverse records'));
 }
 
 /**
- * Dry-run one edit. Findings require a decision. Fan-out in the radius is advisory.
+ * Preview an edit. Findings require a decision. Fan-out is advisory.
  * @param {Graph} graph @param {Change} change @param {Record<string, unknown>} [doc]
  */
 export function planFieldCascade(graph, change, doc = {}) {
-  if (change.kind === 'promote') return promote(graph, change, doc);
-  /** @type {Finding[]} */ const findings = [];
+  const { kind } = change;
+  if (kind === 'promote') return promote(graph, change, doc);
+  const findings = [];
   const from = graph.schema.fields.find(({ name }) => name === change.field);
   if (!from) throw new OpRefused('binding-field', 'unknown field');
   let to;
-  switch (change.kind) {
+  switch (kind) {
     case 'rename':
       if (!fieldPath(change.to)) throw new OpRefused('field-name', 'unsafe destination path');
       to = { ...from, name: change.to };
@@ -226,28 +226,29 @@ export function planFieldCascade(graph, change, doc = {}) {
   const next = { ...graph.schema, fields: graph.schema.fields.flatMap((field) => field === from ? to ?? [] : field) };
   const errors = validateFieldSchema(next);
   findings.push(...errors);
-  const plan = { kind: change.kind, from: from.name, to: to?.name ?? null,
+  const plan = { kind, from: from.name, to: to?.name ?? null,
     schema: errors.length ? null : structuredClone(next), radius: fieldBlastRadius(graph, from.name), findings };
   if (to?.name === from.name && to.type === from.type) return { ...plan, impacts: [] };
   let incompatible;
-  if (change.kind === 'type-change') {
-    incompatible = typeDecisions(graph, plan.radius.edges, from, to.type);
+  if (kind === 'type-change') {
+    const invalidBounds = errors.some(({ code }) => code === 'field-constraints');
+    const target = invalidBounds ? { ...to, constraints: undefined } : to;
+    incompatible = typeDecisions(graph, plan.radius.edges, from, target);
     const { entry } = storedSlot(doc, from.name);
     if (entry?.value != null && !acceptsFieldValue(to.type, entry.value))
       findings.push(issue('binding-value', from.name, 'value needs migration'));
   }
-  const impacts = plan.radius.edges.map(({ field, token, direct, ...location }) => {
-    const { path } = location;
+  const impacts = plan.radius.edges.map(({ surface, id, path, direct }) => {
     /** @type {Action} */ let action;
-    if (change.kind === 'rename') action = 'retarget';
-    else if (change.kind === 'delete') {
+    if (kind === 'rename') action = 'retarget';
+    else if (kind === 'delete') {
       action = direct ? 'detach' : 'remove-reference';
       findings.push(issue('orphan-binding', path, 'resolve before deletion'));
     } else if (incompatible?.has(path)) {
       action = 'needs-decision';
       findings.push(issue('binding-type', path, 'binding needs migration'));
     } else action = direct ? 'retain' : 'refresh';
-    return { ...location, action };
+    return { surface, id, path, action };
   });
   return { ...plan, impacts };
 }
