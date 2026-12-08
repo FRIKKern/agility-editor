@@ -57,7 +57,8 @@ export class BpAgility extends HTMLElement {
       this.#canvas.dataset.slot = 'agility-canvas';
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
-        commit: (op, label) => this.#ctrl.apply(op, label),
+        commit: (ops, label) => this.#ctrl.apply(ops, label),
+        click: (id) => this.#ctrl.focusBlock(id),
       });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
       this.#canvas.addEventListener('focusin', this.#onFocusIn);
@@ -254,6 +255,11 @@ export class BpAgility extends HTMLElement {
     if (!target || !this.#ctrl.hasBlock(target)) { this.select([]); return; }
     const toggle = ev.button === 0 && ev.shiftKey && !/** @type {Element} */ (ev.target).closest('[data-resize]');
     const ids = this.#ctrl.selected;
+    if (!toggle && ids.length > 1 && this.#pointer?.start(ev, target)) {
+      this.#focusSelected();
+      if (!hasCanvasFocus(this.#canvas)) this.#pointer.cancel();
+      return;
+    }
     const expected = beforeSel + Number(toggle || ids.length !== 1 || ids[0] !== target);
     if (toggle) { ev.preventDefault(); this.#ctrl.toggleBlock(target); }
     else this.#ctrl.setSelection([target]);
