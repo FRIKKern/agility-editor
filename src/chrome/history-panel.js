@@ -35,6 +35,27 @@ function lossText({ path, current, restored }) {
   return `${field} changes from ${JSON.stringify(current) ?? '(absent)'} to ${JSON.stringify(restored) ?? '(absent)'}`;
 }
 
+/** @param {Document} doc @param {string} label @param {() => void} onPress */
+function createToolbarButton(doc, label, onPress) {
+  const host = doc.createElement('ui-toolbar-button');
+  host.setAttribute('aria-label', label);
+  const slot = doc.createElement('span');
+  slot.dataset.slot = 'toolbar-button';
+  slot.textContent = label;
+  host.append(slot);
+
+  /** @param {boolean} disabled */
+  function setDisabled(disabled) {
+    host.toggleAttribute('disabled', disabled);
+    slot.toggleAttribute('data-disabled', disabled);
+  }
+
+  slot.addEventListener('click', () => {
+    if (!host.hasAttribute('disabled')) onPress();
+  });
+  return { host, slot, setDisabled };
+}
+
 /**
  * Builds a standalone panel. Both stacks are nearest first, like history.steps().
  * A restore targets the revision after the selected edit, or before it when given a matching agent restore offer.
@@ -51,8 +72,8 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
   const toolbar = doc.createElement('ui-toolbar');
   toolbar.dataset.slot = 'toolbar';
   toolbar.setAttribute('aria-label', 'History actions');
-  const undo = createChromeButton(doc, 'Undo', () => onUndo?.());
-  const redo = createChromeButton(doc, 'Redo', () => onRedo?.());
+  const undo = createToolbarButton(doc, 'Undo', () => onUndo?.());
+  const redo = createToolbarButton(doc, 'Redo', () => onRedo?.());
   toolbar.append(undo.host, redo.host);
 
   const empty = doc.createElement('p');
