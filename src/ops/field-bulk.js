@@ -1,6 +1,6 @@
 import { acceptsFieldValue, fieldPath } from '../model/binding.js';
 import { isDataRecord } from '../model/intent.js';
-import { normalizeSurfaceId, TIER1_SURFACE_IDS } from '../model/surface-id.js';
+import { isTier1Surface, normalizeSurfaceId, TIER1_SURFACE_IDS } from '../model/surface-id.js';
 import { buildFieldGraph } from './field-graph.js';
 import { OpRefused } from './place.js';
 
@@ -31,8 +31,8 @@ function slot(owner, key) {
   return descriptor;
 }
 
-// Snapshot data without normalizing descriptors or values.
-function snapshot(value, active = new Set(), copies = new Map()) {
+// Preserve descriptors for rollback and freeze detached copies for public previews.
+function snapshot(value, freeze = false, active = new Set(), copies = new Map()) {
   if (value == null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
     return value;
   const list = Array.isArray(value);
@@ -47,10 +47,11 @@ function snapshot(value, active = new Set(), copies = new Map()) {
   active.add(value);
   for (const key of keys) {
     const entry = slot(value, key);
-    Object.defineProperty(copy, key, { ...entry, value: snapshot(entry.value, active, copies) });
+    Object.defineProperty(copy, key, { ...entry, value: snapshot(entry.value, freeze, active, copies) });
   }
   active.delete(value);
   copies.set(value, copy);
+  if (freeze) return Object.freeze(copy);
   return Object.isExtensible(value) ? copy : Object.preventExtensions(copy);
 }
 
@@ -121,6 +122,7 @@ function validateValue(field, value) {
 function bindingEdges(input, schema) {
   const surfaces = Object.create(null);
   for (const key of Reflect.ownKeys(record(input))) {
+    if (!isTier1Surface(key)) refuse('surface', `unsupported surface ${String(key)}`);
     const id = normalizeSurfaceId(key);
     if (Object.hasOwn(surfaces, id)) refuse('surface', 'a surface may occur only once');
     surfaces[id] = snapshot(slot(input, key).value);
@@ -188,7 +190,7 @@ export function planBulkFieldEdit(state, requested) {
   }
   const ordered = [...edits].sort((a, b) => order(a.field, b.field));
   const { changes, observations } = prepare(state, ordered);
-  const plan = Object.freeze({ changes: snapshot(changes) });
+  const plan = Object.freeze({ changes: snapshot(changes, true) });
   plans.set(plan, { edits: ordered, observations });
   return plan;
 }
@@ -201,9 +203,10 @@ export function applyBulkFieldEdit(state, plan) {
   if (!saved) refuse('field-plan', 'expected a bulk field plan');
   const { doc, entries, observations } = prepare(state, saved.edits);
   if (!same(observations, saved.observations)) refuse('stale', 'the field values, schema or targets changed');
-  const ledger = Object.freeze({ entries: snapshot(entries) });
+  const ledger = Object.freeze({ entries: snapshot(entries, true) });
   ledgers.set(ledger, entries);
-  return { state: entries.length ? write(state, ['doc'], { ...slot(state, 'doc'), value: doc }) : state, ledger };
+  const next = entries.length ? write(state, ['doc'], { ...slot(state, 'doc'), value: doc }) : state;
+  return Object.freeze({ state: next, ledger });
 }
 
 /** Restore touched slots in reverse order after checking their applied values. @template S @param {S} state
