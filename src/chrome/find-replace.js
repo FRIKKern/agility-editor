@@ -22,8 +22,9 @@ const MARKUP = `
 </section>`;
 
 /** @typedef {import('../core/doc-search.js').SearchDoc} SearchDoc */
-/** @typedef {import('../core/doc-search.js').Patch & { section?: string }} PatchOp */
+/** @typedef {import('../core/doc-search.js').Patch & { section?: string, ifRev?: string }} PatchOp */
 /** @typedef {import('../core/doc-search.js').BlockTree} BlockTree */
+/** @typedef {import('../core/doc-search.js').Match} Match */
 /** @typedef {{ id: string, label: string }} Result */
 /** @typedef {{ sectionId: string | undefined, rev: string | undefined }} ReplaceFence */
 
@@ -33,6 +34,31 @@ function* matchingBlocks(tree, ids) {
     if (ids.delete(block.id)) yield { id: block.id, label: `Select ${blockLabel(block)}` };
     if (Array.isArray(block.blocks)) yield* matchingBlocks({ blocks: block.blocks }, ids);
   }
+}
+
+/** @param {SearchDoc} doc @param {string} query @param {string} value @param {Match[]} matches */
+function planLocalReplace(doc, query, value, matches) {
+  if (!('section' in doc)) return { ...planReplaceAll(doc, query, value), skippedBound: false };
+  const original = new Map();
+  for (const field of doc.schema.fields) {
+    if (!original.has(field.name)) original.set(field.name, field);
+  }
+  const fields = doc.schema.fields.map((field) => ({ ...field, readonly: true }));
+  // A string field keeps the same search and fallback rules as a missing schema field.
+  for (const name of new Set(matches.map(({ fieldKey }) => fieldKey))) {
+    if (!original.has(name)) fields.push({ name, type: 'string', title: name, readonly: true });
+  }
+  const view = { ...doc, schema: { ...doc.schema, fields } };
+  const plan = planReplaceAll(view, query, value);
+  const isReadonly = ({ fieldKey }) => {
+    const field = original.get(fieldKey);
+    return field?.readonly === true || field?.readOnly === true;
+  };
+  return {
+    ...plan,
+    skippedReadonly: plan.skippedReadonly.filter(isReadonly),
+    skippedBound: plan.skippedReadonly.some((hit) => hit.match !== value && !isReadonly(hit)),
+  };
 }
 
 /**
@@ -52,8 +78,8 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
   /** @type {ReplaceFence} */ let fence = { sectionId: undefined, rev: undefined };
   /** @type {Set<string>} */ let selected = new Set();
   /** @type {(Result & { item: HTMLLIElement, slot: HTMLElement })[]} */ let rows = [];
+  /** @type {Match[]} */ let matches = [];
   let locked = false;
-  let count = 0;
 
   const replace = createChromeButton(doc, 'Replace all', () => {
     const plannedFor = fence;
@@ -64,8 +90,9 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
 
   function refreshReplace() {
     const plannedFor = fence;
-    const { sectionId } = plannedFor;
+    const { sectionId, rev } = plannedFor;
     const query = find.value;
+    const count = matches.length;
     let message = !query ? 'Enter text to find.' : count === 0 ? 'No matches.'
       : count === 1 ? '1 match.' : `${count} matches.`;
     const unavailable = count === 1 ? ' This match cannot be replaced.' : ' These matches cannot be replaced.';
@@ -76,12 +103,13 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
       message += unavailable;
     } else if (query && count) {
       try {
-        const plan = planReplaceAll(source, query, replacement.value);
+        const plan = planLocalReplace(source, query, replacement.value, matches);
         if (!plan.ok || plan.skippedReadonly.length) message += ' Read-only fields cannot be replaced.';
         if (plan.ok) {
-          ops = plan.batch.ops.filter((op) => op.op === 'patch-block')
-            .map((op) => sectionId === undefined ? op : { ...op, section: sectionId });
-          if (ops.length < plan.batch.ops.length) message += ' Bound fields cannot be replaced here.';
+          ops = plan.batch.ops.filter((op) => op.op === 'patch-block').map((op) => ({
+            ...op, ...(sectionId !== undefined && { section: sectionId }), ...(rev !== undefined && { ifRev: rev }),
+          }));
+          if (plan.skippedBound) message += ' Bound fields cannot be replaced here.';
         }
       } catch (error) {
         if (!(error instanceof OpRefused)) throw error;
@@ -95,8 +123,7 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
   }
 
   function refreshMatches() {
-    const matches = searchBlocks(source, find.value);
-    count = matches.length;
+    matches = searchBlocks(source, find.value);
     const ids = new Set(matches.map(({ blockId }) => blockId));
     const next = ids.size ? [...matchingBlocks(tree, ids)] : [];
     if (next.length !== rows.length || next.some(({ id, label }, i) => id !== rows[i].id || label !== rows[i].label)) {

@@ -114,23 +114,23 @@ function editorSection(id, _rev, blocks) {
   } };
 }
 
-// Run the editor in a separate CLI process.
-function applyInEditor(section, ops) {
+function applyInEditor(section, ops, external = false) {
   const controller = new URL('../element/controller.js', import.meta.url);
   const script = `
     import { readFileSync } from 'node:fs';
     import { createController } from ${JSON.stringify(controller.href)};
-    const { section, ops } = JSON.parse(readFileSync(0, 'utf8'));
+    const { section, ops, external } = JSON.parse(readFileSync(0, 'utf8'));
     const events = [], idle = () => {};
     const editor = createController({ getFrame: () => 'wide', isReadOnly: () => false,
       onRender: idle, onSyncChrome: idle, onSyncSelection: idle, onFocusSelected: idle,
       onEmit: (name, detail) => events.push({ name, detail }),
     });
     editor.setSection(section);
+    if (external) editor.accept = () => { events.push({ name: 'accept' }); return 'accepted'; };
     const applied = editor.apply(ops, 'Replace all');
     console.log(JSON.stringify({ applied, section: editor.section, events }));`;
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
-    input: JSON.stringify({ section, ops }), encoding: 'utf8',
+    input: JSON.stringify({ section, ops, external }), encoding: 'utf8',
   });
   assert.equal(run.status, 0, run.stderr || run.error?.message);
   return JSON.parse(run.stdout);
@@ -189,8 +189,8 @@ test('uses the latest document and matches literal text', () => {
   ui.sync({ doc, section, rev: 'r2' });
   ui.click();
   assert.deepEqual(ui.batches, [{ sectionId: 's1', rev: 'r2', ops: [
-    { op: 'patch-block', section: 's1', id: 'first', patch: { heading: '$& $& AAB' } },
-    { op: 'patch-block', section: 's1', id: 'last', patch: { text: 'End $&.' } },
+    { op: 'patch-block', section: 's1', ifRev: 'r2', id: 'first', patch: { heading: '$& $& AAB' } },
+    { op: 'patch-block', section: 's1', ifRev: 'r2', id: 'last', patch: { text: 'End $&.' } },
   ] }]);
 });
 
@@ -202,76 +202,72 @@ test('disables a no-op and allows deletion', () => {
   assert.equal(ui.disabled(), true);
   ui.edit('replace', '');
   ui.click();
-  assert.deepEqual(ui.batches[0].ops[0].patch, { text: 'Take trail.' });
+  assert.deepEqual(ui.batches[0].ops, [{ op: 'patch-block', id: 'one', patch: { text: 'Take trail.' } }]);
 });
 
-test('applies local patches through the editor when bound fields also match', () => {
+test('replaces local text alongside bound and read-only matches', () => {
   const ui = mount();
+  const bound = ' Bound fields cannot be replaced here.';
   const section = editorSection('s1', 'r1', [
-    { id: 'one', type: 'heading', binding: { field: 'title' } },
-    { id: 'two', type: 'paragraph', binding: { field: 'title' } },
-    { id: 'locked', type: 'paragraph', binding: { field: 'notice' } },
-    { id: 'local', type: 'paragraph', text: 'Trail map' },
+    { id: 'route', type: 'link', content: '/trail-fallback', binding: { field: 'route' } },
+    { id: 'locked', type: 'paragraph', text: 'Trail fallback', binding: { field: 'notice' } },
+    { id: 'local', type: 'paragraph', text: 'trail map' },
   ]);
   /** @type {import('../core/doc-search.js').BoundTree} */
   const doc = {
-    section, doc: { title: 'Trail title', notice: 'Trail notice', _rev: 'r1' },
+    section, doc: { route: '/trail-marker', notice: 'Trail notice', _rev: 'r1' },
     schema: { type: 'article', fields: [
-      { name: 'title', type: 'string', title: 'Title' },
+      { name: 'route', type: 'url', title: 'Route' },
       { name: 'notice', type: 'string', title: 'Notice', readOnly: true },
     ] },
   };
   ui.sync({ doc });
+  ui.edit('replace', 'two words');
+  ui.edit('find', 'marker');
+  assert.equal(ui.status.textContent, `1 match.${bound}`);
+  assert.deepEqual(ui.labels(), ['Select route']);
+  assert.equal(ui.disabled(), true);
   ui.edit('find', 'notice');
   assert.equal(ui.status.textContent, '1 match. Read-only fields cannot be replaced.');
   assert.equal(ui.disabled(), true);
   ui.edit('find', 'trail');
-  ui.edit('replace', 'Path');
-  assert.match(ui.status.textContent, /^4 matches\..*Bound fields cannot be replaced here\.$/);
+  assert.equal(ui.status.textContent, `3 matches. Read-only fields cannot be replaced.${bound}`);
   ui.click();
-  const patch = { op: 'patch-block', section: 's1', id: 'local', patch: { text: 'Path map' } };
+  const patch = { op: 'patch-block', section: 's1', ifRev: 'r1', id: 'local', patch: { text: 'two words map' } };
   assert.deepEqual(ui.batches, [{ sectionId: 's1', rev: 'r1', ops: [patch] }]);
   const result = applyInEditor(section, ui.batches[0].ops);
   assert.equal(result.applied, true);
-  assert.equal(result.section.blocks[3].text, 'Path map');
-  assert.deepEqual(result.events, [{ name: 'ops', detail: { ops: [{ ...patch, ifRev: 'r1' }], rev: 'r1.1' } }]);
+  assert.equal(result.section.blocks[2].text, 'two words map');
+  assert.deepEqual(result.events, [{ name: 'ops', detail: { ops: [patch], rev: 'r1.1' } }]);
 });
 
-test('keeps matches visible after a planning refusal', () => {
+test('skips a bound fallback when its field is absent from the schema', () => {
   const ui = mount();
   /** @type {import('../core/doc-search.js').BoundTree} */
   const doc = {
-    section: { blocks: [{ id: 'route', type: 'link', binding: { field: 'route' } }] },
-    doc: { route: '/trail' },
-    schema: { type: 'article', fields: [{ name: 'route', type: 'url', title: 'Route' }] },
+    section: { blocks: [{ id: 'title', type: 'heading', binding: { field: 'title', fallback: 'trail' } }] },
+    doc: {}, schema: { type: 'article', fields: [] },
   };
   ui.sync({ doc });
-  ui.edit('replace', 'two words');
   ui.edit('find', 'trail');
-  assert.equal(ui.status.textContent, '1 match. This match cannot be replaced.');
-  assert.deepEqual(ui.labels(), ['Select route']);
+  assert.equal(ui.status.textContent, '1 match. Bound fields cannot be replaced here.');
   assert.equal(ui.disabled(), true);
-  ui.sync({ doc: { ...doc, doc: { route: '/trail/trail' } } });
-  assert.equal(ui.status.textContent, '2 matches. These matches cannot be replaced.');
-  ui.edit('replace', 'route');
-  assert.equal(ui.status.textContent, '2 matches. Bound fields cannot be replaced here.');
 });
 
-test('rejects stale section patches even when the block ID matches', () => {
+test('rejects stale patches across sections and revisions', () => {
   const ui = mount();
   const a = editorSection('a', 'r1', [{ id: 'one', type: 'paragraph', text: 'Trail A' }]);
-  const b = editorSection('b', 'r2', [{ ...a.blocks[0], text: 'Trail B' }]);
   ui.sync({ section: a });
   ui.edit('find', 'trail');
   ui.click();
   const [batch] = ui.batches;
-  assert.equal(batch.sectionId, 'a');
-  assert.equal(batch.rev, 'r1');
-  ui.sync({ section: b });
-  const result = applyInEditor(b, batch.ops);
-  assert.equal(result.applied, false);
-  assert.deepEqual(result.section, b);
-  assert.equal(result.events[0].detail.code, 'section');
+  for (const [id, code] of [['b', 'section'], ['a', 'stale-rev']]) {
+    const latest = editorSection(id, 'r2', [{ ...a.blocks[0], text: 'Current text' }]);
+    const result = applyInEditor(latest, batch.ops, true);
+    assert.equal(result.applied, false);
+    assert.deepEqual(result.section, latest);
+    assert.deepEqual(result.events.map(({ name, detail }) => [name, detail.code]), [['error', code]]);
+  }
 });
 
 test('discards a batch if the revision changes during activation', () => {
