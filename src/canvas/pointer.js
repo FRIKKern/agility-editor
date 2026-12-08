@@ -78,8 +78,8 @@ function widthKey(ev, { section, frame }, block, commit) {
 /** @typedef {NonNullable<ReturnType<typeof measureGrid>>} Measurement */
 /** @typedef {{ offset: Box, ghost: HTMLElement | null }} Preview */
 /**
- * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State,
- *   measurement: Measurement, previews: Preview[], dragged: boolean }} Press
+ * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State | null,
+ *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit, click?: (id: string) => void }} host
  */
@@ -110,28 +110,35 @@ export function createPointer(canvas, host) {
     const source = /** @type {Element} */ (ev.target);
     const block = liveBlock(canvas, source);
     const context = host.context(id);
-    if (!context || !block?.hasAttribute('data-arrangeable')) return;
+    if (!context || !block) return;
     const dir = /** @type {HTMLElement | null} */ (source.closest(HANDLE))?.dataset.resize;
     const { section, frame, ids } = context;
-    if (dir && ids.length > 1) return;
-    const derived = derivedPlaces(section, frame);
-    const measurement = measureGrid(canvas);
-    if (!measurement) return;
-    const point = measurement.point(ev);
-    const state = dir ? startResize(section, frame, id, dir, point, measurement.grid, { derived }) : ids.length > 1
-      ? startGroupMove(section, frame, ids, point, measurement.grid, { derived })
-      : startMove(section, frame, id, point, measurement.grid, { derived });
-    if (!state) return;
-    const members = 'members' in state ? state.members : [{ id, ghost: state.ghost }];
-    const previews = [];
-    for (const member of members) {
-      const node = member.id === id ? block : selectionFocusTarget(canvas, member.id, null);
-      if (!node) return;
-      previews.push({ offset: measurement.offset(node, member.ghost), ghost: null });
+    const group = ids.length > 1;
+    if (dir && group) return;
+    const measurement = block.hasAttribute('data-arrangeable') ? measureGrid(canvas) : null;
+    /** @type {State | null} */ let state = null;
+    if (measurement) {
+      const { grid } = measurement, point = measurement.point(ev);
+      const derived = derivedPlaces(section, frame);
+      state = group ? startGroupMove(section, frame, ids, point, grid, { derived })
+        : dir ? startResize(section, frame, id, dir, point, grid, { derived })
+          : startMove(section, frame, id, point, grid, { derived });
     }
+    const previews = [];
+    if (state) {
+      const members = 'members' in state ? state.members : [{ id, ghost: state.ghost }];
+      for (const member of members) {
+        const node = member.id === id ? block : selectionFocusTarget(canvas, member.id, null);
+        if (!node) { state = null; break; }
+        previews.push({ offset: measurement.offset(node, member.ghost), ghost: null });
+      }
+    }
+    // An immovable group still captures the press to tell a click from a drag.
+    if (!state && !group) return;
+    const origin = state ? { x: state.x0, y: state.y0 } : { x: ev.clientX, y: ev.clientY };
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
-    press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, dragged: false };
+    press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, dragged: false };
     ev.preventDefault();
     return true;
   }
@@ -139,10 +146,10 @@ export function createPointer(canvas, host) {
   function track(/** @type {PointerEvent} */ ev) {
     const active = current();
     if (!active || ev.pointerId !== active.id) return null;
-    const { state, measurement } = active;
-    const point = measurement.point(ev);
-    active.dragged ||= Math.hypot(point.x - state.x0, point.y - state.y0) >= THRESHOLD;
-    if (active.dragged) {
+    const { state, measurement, origin } = active;
+    const point = state ? measurement.point(ev) : { x: ev.clientX, y: ev.clientY };
+    active.dragged ||= Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
+    if (state && active.dragged) {
       active.state = 'members' in state ? updateGroupMove(state, point)
         : 'dir' in state ? updateResize(state, point) : updateMove(state, point);
     }
@@ -151,7 +158,7 @@ export function createPointer(canvas, host) {
 
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
-    if (!active?.dragged) return;
+    if (!active?.dragged || !active.state) return;
     const { state, previews } = active;
     const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
     previews.forEach((preview, i) => {
@@ -170,12 +177,16 @@ export function createPointer(canvas, host) {
     if (!active) return;
     const { state, dragged, blockId } = active;
     cancel();
+    if (!dragged) {
+      if (!state || 'members' in state) host.click?.(blockId);
+      return;
+    }
+    if (!state) return;
     if ('members' in state) {
-      if (!dragged) { host.click?.(blockId); return; }
       const ops = dropGroupOps(state);
       if (ops.length) host.commit(ops, 'Moved selected blocks');
     } else {
-      const op = dragged ? dropOp(state) : null;
+      const op = dropOp(state);
       if (op) host.commit(op, `${'dir' in state ? 'Resized' : 'Moved'} ${op.id}`);
     }
   });
