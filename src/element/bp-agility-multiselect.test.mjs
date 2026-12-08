@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { chromeUp, findChrome, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, findChrome, profileDir, startChrome, stopChrome } from '../../scripts/lib/chrome.mjs';
 import { openTab, startServer } from './chrome-harness.mjs';
 
 const CANVAS = '[data-slot="agility-canvas"]';
@@ -22,22 +22,6 @@ const SECTION = {
     } },
   } },
 };
-
-function signal(/** @type {number} */ pid, /** @type {NodeJS.Signals | 0} */ sig) {
-  try { process.kill(pid, sig); return true; } catch (err) {
-    if (err.code !== 'ESRCH') throw err;
-    return false;
-  }
-}
-
-async function stopChrome(/** @type {number} */ pid) {
-  for (const sig of /** @type {const} */ (['SIGTERM', 'SIGKILL'])) {
-    if (!signal(-pid, sig)) signal(pid, sig);
-    for (let i = 0; i < 40 && signal(pid, 0); i++) await pause(50);
-    if (!signal(pid, 0)) return;
-  }
-  throw new Error('Chrome did not exit');
-}
 
 /** @typedef {Awaited<ReturnType<typeof openTab>>} Tab */
 
