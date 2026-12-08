@@ -39,9 +39,9 @@ class TestNode extends EventTarget {
 
 const document = /** @type {Document} */ (/** @type {unknown} */ ({ createElement: (tag) => new TestNode(tag) }));
 
-function mount() {
+function mount(canSelect = true) {
   const selected = [];
-  const result = createHealthPanel(document, { onSelectBlock: (id) => selected.push(id) });
+  const result = createHealthPanel(document, canSelect ? { onSelectBlock: (id) => selected.push(id) } : {});
   const panel = /** @type {TestNode} */ (/** @type {unknown} */ (result.panel));
   const [summary, accessibility, links] = panel.children;
   return { panel, sync: result.sync, summary, accessibility, links, selected };
@@ -93,10 +93,10 @@ test('reports whole-page counts and clean findings across sections', () => {
   view.sync({ doc: { sections: [section, { id: 'details', blocks: [] }] }, section });
 
   assert.equal(view.summary.textContent, '201 words · 2 min read · 2 blocks');
-  assert.deepEqual(view.panel.descendants().filter(({ tagName }) => tagName === 'h2').map((node) => node.textContent),
-    ['Accessibility', 'Links']);
+  assert.equal(view.accessibility.getAttribute('aria-label'), 'Accessibility');
+  assert.equal(view.links.getAttribute('aria-label'), 'Links');
   assert.equal(view.accessibility.visibleText, 'AccessibilityNo accessibility issues found.');
-  assert.equal(view.links.visibleText, 'LinksAll links look valid.');
+  assert.equal(view.links.visibleText, 'LinksNo link issues found.');
   assert.deepEqual(buttons(view.panel), []);
 });
 
@@ -109,7 +109,7 @@ test('audits the surface tree and uses the authored section for labels and the s
   ] };
   for (const surface of ['web', 'mail', 'email', 'tui', 'unrecognized']) {
     view.sync({ doc: {}, section, surface, tree });
-    assert.equal(view.summary.textContent, '0 words · 0 min read · 1 block');
+    assert.equal(view.summary.textContent, '0 words · 1 block');
     assert.deepEqual(messages(view.accessibility), [
       'Provide a keyboard way to leave this view.',
       'Make this control reachable by keyboard.',
@@ -126,7 +126,7 @@ test('audits the surface tree and uses the authored section for labels and the s
   assert.ok(view.panel.descendants().every(({ tagName }) => !nativeControls.includes(tagName)));
 });
 
-test('explains link errors and warnings and resolves each to its own authored block', () => {
+test('explains link findings and finds their authored blocks', () => {
   const view = mount();
   const section = { blocks: [
     { id: 'first', type: 'heading', text: 'Overview', anchor: 'topic' },
@@ -151,7 +151,7 @@ test('explains link errors and warnings and resolves each to its own authored bl
   assert.equal(view.links.children[1].hidden, true);
 });
 
-test('resolves nested and inline link paths against the surface tree after blocks move', () => {
+test('scopes selection to active direct blocks in a reordered tree', () => {
   const view = mount();
   const copy = { id: 'copy', type: 'paragraph', text: 'Guide', content: [{
     text: 'Link', marks: [{ type: 'link', attrs: { href: '#absent' } }],
@@ -159,22 +159,24 @@ test('resolves nested and inline link paths against the surface tree after block
   const card = { id: 'card', type: 'card', title: 'Places', slots: {
     'details "link"': { type: 'button', href: '#absent' },
   } };
-  const section = { id: 'example', blocks: [copy, { id: 'wrap', type: 'section', blocks: [card] }] };
-  const tree = { sections: [{ ...section, blocks: [...section.blocks].reverse() }] };
-  view.sync({ doc: { sections: [section] }, tree });
-  assert.deepEqual(messages(view.links), ['This link has no anchor target.', 'This link has no anchor target.']);
+  const broken = { type: 'action', label: 'Go', href: '#absent', tabIndex: 0.5 };
+  const nested = { ...broken, id: 'nested' };
+  const wrap = { id: 'wrap', type: 'section', blocks: [nested] };
+  const section = { id: 'example', blocks: [copy, wrap, card] };
+  const other = { id: 'details', blocks: [{ ...broken, id: 'other' }, { ...broken, id: 'copy' }] };
+  const projected = { ...wrap, blocks: [nested, { ...broken, id: 'generated' }] };
+  const tree = { sections: [{ ...section, blocks: [card, projected, copy] }, other] };
+  view.sync({ doc: { sections: [other, section] }, section, tree });
+  assert.deepEqual(messages(view.accessibility), Array(4).fill('Use a whole number for tab order.'));
+  assert.deepEqual(names(view.accessibility), []);
+  assert.deepEqual(messages(view.links),
+    ['Use a unique name for this anchor.', ...Array(6).fill('This link has no anchor target.')]);
   assert.deepEqual(names(view.links), ['Select Places', 'Select Guide']);
   buttons(view.links).forEach(press);
   assert.deepEqual(view.selected, ['card', 'copy']);
-});
-
-test('shows projection-only findings without controls for blocks absent from the authored page', () => {
-  const view = mount();
-  const tree = [{ id: 'generated', type: 'action', label: 'Go', href: '#absent' }];
-  view.sync({ tree });
-  assert.equal(view.summary.textContent, '1 word · 1 min read · 1 block');
+  view.sync({ tree: [{ ...broken, id: 'generated' }] });
   assert.deepEqual(messages(view.links), ['This link has no anchor target.']);
-  assert.deepEqual(buttons(view.links), []);
+  assert.deepEqual(buttons(view.panel), []);
 });
 
 test('uses document field values and leaves unbound link findings without a block control', () => {
@@ -197,46 +199,64 @@ test('uses document field values and leaves unbound link findings without a bloc
   assert.deepEqual({ doc, section }, original);
 });
 
-test('keeps sparse block and section data renderable without inventing healthy findings', () => {
+test('reports findings for sparse block and section data', () => {
   const view = mount();
   view.sync({ doc: { sections: [null, {}, { blocks: null }, { blocks: [
     null, { id: 'notes', type: 'paragraph', text: 'Trail map', blocks: [null, {}] },
   ] }] }, section: {}, tree: null });
   assert.equal(view.summary.textContent, '2 words · 1 min read · 1 block');
   assert.deepEqual(messages(view.accessibility), Array(3).fill('Each block needs an id and a type.'));
-  assert.deepEqual(names(view.accessibility), ['Select Trail map', 'Select Trail map']);
-  assert.equal(view.links.visibleText, 'LinksAll links look valid.');
+  assert.deepEqual(names(view.accessibility), []);
 
   view.sync({ doc: { blocks: [] } });
-  assert.equal(view.summary.textContent, '0 words · 0 min read · 0 blocks');
+  assert.equal(view.summary.textContent, '0 words · 0 blocks');
   assert.deepEqual(messages(view.accessibility), ['Provide at least one block.']);
   assert.deepEqual(buttons(view.panel), []);
 });
 
-test('preserves unchanged controls and replaces findings and handlers when the page changes', () => {
+test('truncates labels and replaces controls when the block changes', () => {
   const view = mount();
-  const block = { id: 'old', type: 'image', label: '<img src=x>' };
-  view.sync({ doc: { blocks: [block] } });
+  const prefix = '<img src=x> '.padEnd(38, 'x');
+  const block = { id: 'old', type: 'image', label: `${prefix}👩‍💻 trail map` };
+  const show = (entry) => view.sync({ section: { blocks: [entry] } });
+  show(block);
   const oldButton = buttons(view.accessibility)[0];
-  assert.equal(oldButton.getAttribute('aria-label'), 'Select <img src=x>');
+  assert.equal(oldButton.getAttribute('aria-label'), `Select ${prefix}…`);
   assert.deepEqual(view.panel.descendants().filter(({ tagName }) => tagName === 'img'), []);
-  view.sync({ doc: { blocks: [{ ...block }] } });
+  show({ ...block });
   assert.equal(buttons(view.accessibility)[0], oldButton);
 
-  view.sync({ doc: { blocks: [{ ...block, id: 'new' }] } });
+  show({ ...block, id: 'new' });
   const [newButton] = buttons(view.accessibility);
   assert.notEqual(newButton, oldButton);
   press(newButton);
   assert.deepEqual(view.selected, ['new']);
-  view.sync({ doc: { blocks: [{ ...block, alt: 'A map of the nearby trail' }] } });
+  show({ ...block, alt: 'A map of the nearby trail' });
   assert.deepEqual(buttons(view.panel), []);
   assert.equal(view.accessibility.visibleText, 'AccessibilityNo accessibility issues found.');
 });
 
-test('selection is safe when the callback is omitted', () => {
-  const { panel, sync } = createHealthPanel(document, {});
-  sync({ section: { blocks: [{ type: 'figure', id: 'figure' }] } });
-  const root = /** @type {TestNode} */ (/** @type {unknown} */ (panel));
-  assert.deepEqual(names(root), ['Select figure']);
-  press(buttons(root)[0]);
+test('shows findings without selection controls when the callback is omitted', () => {
+  const { panel, sync, accessibility, links } = mount(false);
+  sync({ section: { blocks: [{ type: 'figure', id: 'figure', href: '#absent' }] } });
+  assert.equal(rows(accessibility).length, 1);
+  assert.equal(rows(links).length, 1);
+  assert.deepEqual(buttons(panel), []);
+});
+
+test('uses editorial language for heading, keyboard and field findings', () => {
+  const { sync, accessibility } = mount();
+  sync({ doc: { schema: { fields: [] } }, section: { blocks: [
+    { id: 'heading', type: 'heading', text: 'Guide', level: 9, binding: { field: 'missing' }, tabIndex: 1.5 },
+    { id: 'input', type: 'input', readonly: 'yes', required: 'yes', binding: { field: '-' } },
+  ] } });
+  assert.deepEqual(messages(accessibility), [
+    'This block uses a missing field. Choose an existing field.',
+    'Level must be 1 to 6.',
+    'Use a whole number for tab order.',
+    'Choose a valid field for this block.',
+    'Check whether people should be able to edit this field.',
+    'Check whether people need to fill in this field.',
+    'Give this form field a label.',
+  ]);
 });

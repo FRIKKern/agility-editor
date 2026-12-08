@@ -13,7 +13,8 @@ import { createChromeButton } from './button.js';
 /** @typedef {{ message: string, id?: string, label?: string }} Row */
 
 const NO_PAGE = 'No page loaded.';
-const PATH_PART = /\.?([a-zA-Z_][\w-]*)|\[(?:(\d+)|("(?:[^"\\]|\\.)*"))\]/g;
+const MAX_LABEL_LENGTH = 40;
+const GRAPHEMES = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
 /** @param {unknown} input */
 function asPage(input) {
@@ -42,54 +43,74 @@ function statsBlocks(blocks) {
     ? { ...block, blocks: statsBlocks(block.blocks) } : block);
 }
 
-/** @param {Map<string, Block>} index @param {unknown[]} blocks */
-function indexBlocks(index, blocks) {
+/** @param {Map<string, number>} counts @param {unknown[]} blocks */
+function countBlockIds(counts, blocks) {
   for (const block of blocks) {
     if (!isBlock(block)) continue;
-    index.set(block.id, block);
-    if (Array.isArray(block.blocks)) indexBlocks(index, block.blocks);
+    counts.set(block.id, (counts.get(block.id) ?? 0) + 1);
+    if (Array.isArray(block.blocks)) countBlockIds(counts, block.blocks);
   }
 }
 
-/** @param {unknown} value @param {string} key @returns {unknown} */
-function own(value, key) {
-  if (value !== null && typeof value === 'object') return Object.getOwnPropertyDescriptor(value, key)?.value;
+/** @param {Record} view @param {Record} section */
+function activeBlockList(view, section) {
+  if (Array.isArray(view.sections)) {
+    const index = view.sections.findIndex((part) => part === section
+      || (typeof section.id === 'string' && isRecord(part) && part.id === section.id));
+    const part = view.sections[index];
+    if (isRecord(part) && Array.isArray(part.blocks)) {
+      return { blocks: part.blocks, prefix: `sections[${index}].blocks[` };
+    }
+  } else if (Array.isArray(view.blocks)) {
+    if (view.type === 'section' && typeof view.id === 'string' && typeof section.id === 'string'
+      && view.id !== section.id) return;
+    return { blocks: view.blocks, prefix: 'blocks[' };
+  }
 }
 
-// Inline links and slot content can belong to an authored block higher up the finding's path.
-/** @param {Record} view @param {string} path @param {Map<string, Block>} blocks */
-function linkBlock(view, path, blocks) {
-  if (path.startsWith('doc.')) return;
-  /** @type {unknown} */ let node = view;
-  let block;
-  for (const [, name, index, quoted] of path.matchAll(PATH_PART)) {
-    const id = own(node, 'id');
-    if (typeof id === 'string') block = blocks.get(id) ?? block;
-    node = own(node, name ?? index ?? JSON.parse(quoted));
-  }
-  return block;
+/** @param {ReturnType<typeof activeBlockList>} source @param {string} path @param {Map<string, Block>} selectable */
+function linkBlock(source, path, selectable) {
+  if (!source || !path.startsWith(source.prefix)) return;
+  const match = /^(\d+)\]\.(.*)$/s.exec(path.slice(source.prefix.length));
+  // Inline and slot content belongs to the direct block. Its structural children have their own findings.
+  if (!match || /^(?:blocks|sections)\b/.test(match[2])) return;
+  const block = source.blocks[Number(match[1])];
+  if (isBlock(block)) return selectable.get(block.id);
 }
 
 /** @param {ReturnType<typeof auditUniversalA11y>['issues'][number]} issue */
 function accessibilityMessage({ code, message, blockId }) {
   switch (code) {
     case 'focus-trap': return `Provide a keyboard way to leave this ${blockId ? 'block' : 'view'}.`;
-    case 'invalid-tab-index': return 'Use an integer tab index.';
+    case 'invalid-tab-index': return 'Use a whole number for tab order.';
+    case 'invalid-heading-level': return 'Level must be 1 to 6.';
     case 'keyboard-unreachable': return 'Make this control reachable by keyboard.';
     case 'tab-order': return 'Make tab stops follow block reading order.';
+    case 'binding-path': return 'Choose a valid field for this block.';
+    case 'binding-field': return 'This block uses a missing field. Choose an existing field.';
+    case 'binding-readonly': return 'Check whether people should be able to edit this field.';
+    case 'binding-required': return 'Check whether people need to fill in this field.';
+    case 'unlabelled-bound-input': return 'Give this form field a label.';
     default: return message;
   }
 }
 
 /** @param {string} message @param {Block | undefined} block @returns {Row} */
 function findingRow(message, block) {
-  return block ? { message, id: block.id, label: `Select ${blockLabel(block)}` } : { message };
+  if (!block) return { message };
+  let label = blockLabel(block);
+  if (label.length > MAX_LABEL_LENGTH) {
+    const end = GRAPHEMES.segment(label).containing(MAX_LABEL_LENGTH - 1).index;
+    label = `${label.slice(0, end).trimEnd()}…`;
+  }
+  return { message, id: block.id, label: `Select ${label}` };
 }
 
 /** @param {Document} doc @param {string} title @param {string} emptyText
  * @param {((blockId: string) => void) | undefined} onSelectBlock */
 function createFindingsSection(doc, title, emptyText, onSelectBlock) {
   const section = doc.createElement('section');
+  section.setAttribute('aria-label', title);
   const heading = doc.createElement('h2');
   heading.textContent = title;
   const empty = doc.createElement('p');
@@ -111,8 +132,8 @@ function createFindingsSection(doc, title, emptyText, onSelectBlock) {
       const text = doc.createElement('span');
       text.textContent = message;
       item.append(text);
-      if (id && label) {
-        const button = createChromeButton(doc, label, () => onSelectBlock?.(id));
+      if (onSelectBlock && id && label) {
+        const button = createChromeButton(doc, label, () => onSelectBlock(id));
         button.setDisabled(false);
         item.append(button.host);
       }
@@ -136,7 +157,7 @@ export function createHealthPanel(doc, { onSelectBlock } = {}) {
   summary.dataset.slot = 'agility-health-summary';
   summary.setAttribute('aria-live', 'polite');
   const accessibility = createFindingsSection(doc, 'Accessibility', 'No accessibility issues found.', onSelectBlock);
-  const links = createFindingsSection(doc, 'Links', 'All links look valid.', onSelectBlock);
+  const links = createFindingsSection(doc, 'Links', 'No link issues found.', onSelectBlock);
   panel.append(summary, accessibility.section, links.section);
 
   /** @param {HealthState | null} [state] */
@@ -162,25 +183,35 @@ export function createHealthPanel(doc, { onSelectBlock } = {}) {
     const { web } = reportDocStats({ blocks: statsBlocks(blocksOf(page)) }, { doc: values, schema });
     const wordCount = `${web.words} ${web.words === 1 ? 'word' : 'words'}`;
     const blockCount = `${web.blocks} ${web.blocks === 1 ? 'block' : 'blocks'}`;
-    const text = `${wordCount} · ${Math.ceil(web.readingMinutes)} min read · ${blockCount}`;
+    const readingTime = web.words ? ` · ${Math.ceil(web.readingMinutes)} min read` : '';
+    const text = `${wordCount}${readingTime} · ${blockCount}`;
     if (summary.textContent !== text) summary.textContent = text;
 
-    /** @type {Map<string, Block>} */ const selectable = new Map();
-    indexBlocks(selectable, blocksOf(authored));
-    indexBlocks(selectable, blocksOf(activeSection));
-
     const view = projection ?? page;
+    const viewBlocks = blocksOf(view);
+    const directBlocks = onSelectBlock && Array.isArray(activeSection?.blocks)
+      ? activeSection.blocks.filter(isBlock) : [];
+    const selectable = new Map(directBlocks.map((block) => [block.id, block]));
+    const source = directBlocks.length ? activeBlockList(view, activeSection) : undefined;
+    const directIds = new Set(source?.blocks.filter(isBlock).map(({ id }) => id));
+    /** @type {Map<string, number>} */ const counts = new Map();
+    if (source) countBlockIds(counts, viewBlocks);
+
     const legacySurface = isTier1Surface(surface) ? toLegacySurfaceId(surface) : 'web';
-    const audit = auditUniversalA11y({ ...values, ...view, blocks: blocksOf(view) }, {
+    const audit = auditUniversalA11y({ ...values, ...view, blocks: viewBlocks }, {
       surface: legacySurface, schema,
     });
-    accessibility.sync(audit.issues.map((issue) =>
-      findingRow(accessibilityMessage(issue), selectable.get(issue.blockId))));
+    accessibility.sync(audit.issues.map((issue) => {
+      // The audit reports IDs alone. A reused ID cannot identify the finding's occurrence.
+      const id = issue.blockId;
+      const block = directIds.has(id) && counts.get(id) === 1 ? selectable.get(id) : undefined;
+      return findingRow(accessibilityMessage(issue), block);
+    }));
 
     const graph = extractLinkGraph(view, { doc: values, schema });
     links.sync(validateLinkGraph(graph).map(({ code, message, path }) => findingRow(
       code === 'duplicate-anchor' ? 'Use a unique name for this anchor.' : `${message}.`,
-      linkBlock(view, path, selectable),
+      linkBlock(source, path, selectable),
     )));
   }
 
