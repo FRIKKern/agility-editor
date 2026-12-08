@@ -10,8 +10,6 @@ import { openPage } from './cdp.mjs';
 import { rgbHex } from './measure.mjs';
 
 /** @typedef {import('../../src/model/types.js').Section} Section */
-/** @typedef {import('../../src/model/types.js').Block} Block */
-/** @typedef {Awaited<ReturnType<typeof openPage>>} Page */
 
 export const FIVE_WIDTHS = [
   { name: 'compact', w: 320, h: 640 },
@@ -26,7 +24,7 @@ const BLOCK = '[data-block-id]';
 /** @param {unknown} value */
 const htmlText = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 
-/** @param {Block} block */
+/** @param {import('../../src/model/types.js').Block} block */
 function liveContent(block) {
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' ? Math.min(6, Math.max(1, Math.round(block.level))) : 2;
@@ -118,8 +116,7 @@ async function barkStyles(url, timeoutMs) {
   return (await Promise.all(styles.map(([, path]) => read(path)))).join('\n');
 }
 
-// Runs in Chrome. Coordinates are relative to the section.
-/**
+/** Runs in Chrome.
  * @param {Window} view @param {string | null} frame @param {string} sectionId
  * @param {ReturnType<typeof resolvePlaces>} places
  */
@@ -145,7 +142,6 @@ async function readSurface(view, frame, sectionId, places) {
     blocks.push({ id, section: sectionId, kind: level ? 'heading' : image ? 'image' : 'text', ...(level && { level }),
       ...(image ? { alt: img?.alt ?? '', focal } : { text: text?.textContent.trim() ?? '' }) });
     const { x, y, width: w, height: h } = el.getBoundingClientRect();
-    // A decoded, uncropped image exposes its full source.
     const fullImage = img?.naturalWidth && img.naturalHeight && view.getComputedStyle(img).objectFit === 'fill';
     boxes.push({ block: id, x: x - origin.x, y: y - origin.y, w, h,
       content_w: w + Math.max(0, el.scrollWidth - el.clientWidth),
@@ -169,7 +165,7 @@ async function readSurface(view, frame, sectionId, places) {
   } };
 }
 
-/** @param {Page} page @param {Section} section @param {boolean} canvas */
+/** @param {Awaited<ReturnType<typeof openPage>>} page @param {Section} section @param {boolean} canvas */
 async function capture(page, section, canvas) {
   const frames = {}, blocks = [], colors = [];
   for (const { name, w, h } of FIVE_WIDTHS) {
@@ -210,7 +206,6 @@ export async function measureM1Parity({ port, section = createM1Page(), timeoutM
     const observed = [...live.blocks, ...canvas.blocks].map((list) => list.map(({ id }) => id));
     const expected = JSON.stringify(order);
     const mismatch = observed.find((ids) => JSON.stringify(ids) !== expected);
-    // Document focal metadata comes from the wide frame.
     const wide = new Map(live.blocks.at(-1).map((b) => [b.id, b]));
     const pairs = [...live.colors, ...canvas.colors].map(({ fg, bg, ...pair }) => ({ ...pair,
       fg: rgbHex(fg), bg: rgbHex(bg) }));
@@ -221,6 +216,15 @@ export async function measureM1Parity({ port, section = createM1Page(), timeoutM
     return { snapshot, bundle: judge(snapshot) };
   } finally {
     await (page ? page.close().finally(close) : close());
+  }
+}
+
+/** @param {number} pid @param {NodeJS.Signals} sig */
+function stopPid(pid, sig) {
+  for (const target of [-pid, pid]) {
+    try { return process.kill(target, sig); } catch (err) {
+      if (/** @type {NodeJS.ErrnoException} */ (err).code !== 'ESRCH') throw err;
+    }
   }
 }
 
@@ -235,9 +239,9 @@ export async function withM1Chrome(port, run) {
   } finally {
     try {
       if (pid) {
-        try { process.kill(-pid, 'SIGTERM'); } catch { process.kill(pid, 'SIGTERM'); }
+        stopPid(pid, 'SIGTERM');
         for (let i = 0; i < 50 && await chromeUp(port); i++) await pause(100);
-        if (await chromeUp(port)) process.kill(pid, 'SIGKILL');
+        if (await chromeUp(port)) stopPid(pid, 'SIGKILL');
       }
     } finally {
       rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
