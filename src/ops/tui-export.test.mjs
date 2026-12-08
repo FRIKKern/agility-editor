@@ -69,6 +69,12 @@ test('wraps terminal cells without splitting emoji, combining marks, flags or fu
   assert.equal(exportTuiPlainText(projection('界🇳🇴'), { cols: 2 }).text, '[c\nop\ny]\n界\n🇳🇴');
 });
 
+test('fits Hangul Jamo syllables in two cells', () => {
+  const text = '\u1100\u1161\u11a8\u1100\ud7b0\ud7cb';
+  const { text: output } = exportTuiPlainText(projection(text), { cols: 2 });
+  assert.equal(output, `[c\nop\ny]\n${text.slice(0, 3)}\n${text.slice(3)}`);
+});
+
 test('clips prose with a whole-cell ellipsis and wraps identity and field rows losslessly', () => {
   const input = { blocks: [{ id: 'opening', text: 'e\u0301👩🏽‍💻界x', binding: { field: 'title' } }],
     values: { title: 'A long title' } };
@@ -202,4 +208,14 @@ test('rejects empty input, invalid dimensions and unsafe or duplicate identities
   assert.equal(strip(next.text), first.text);
   assert.deepEqual(findings(first, next), ['reading-order']);
   assert.equal(verifyTuiExportParity({}, {}).ok, false);
+});
+
+test('rejects sparse lists, subclasses and dual roots', () => {
+  class Custom extends Array {}
+  const arrays = [[, 'hi'], Array(1_000_000), new Custom('hi'), Object.assign([, 'hi'], { extra: true })];
+  for (const text of arrays) {
+    assert.throws(() => exportTuiPlainText(projection(text)), /dense/);
+  }
+  const { blocks } = projection('Hi');
+  assert.throws(() => exportTuiStyledFrame({ sections: [{ blocks }], blocks }), /both sections and blocks/);
 });

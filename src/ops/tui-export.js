@@ -13,7 +13,7 @@ const graphemes = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const wide = /[\u1100-\u115f\u2329\u232a\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f]/u;
 const wideForms = /[\uff01-\uff60\uffe0-\uffe6\u{16fe0}-\u{18dff}\u{1aff0}-\u{1b2ff}\u{1f200}-\u{1f251}]/u;
 const ideographs = /[\u{20000}-\u{3fffd}]/u;
-const hidden = /[\p{Default_Ignorable_Code_Point}\p{Mark}]/u;
+const hidden = /[\p{Default_Ignorable_Code_Point}\p{Mark}\u1160-\u11ff\ud7b0-\ud7ff]/u;
 const unsafe = /[\p{Cc}\p{Bidi_Control}\p{Cs}\u2028\u2029]/gu;
 const osc = /(?:\x1b\]|\x9d)[\s\S]*?(?:\x07|\x1b\\|\x9c|$)/;
 const commands = /(?:\x1b[PX^_]|[\x90\x98\x9e\x9f])[\s\S]*?(?:\x1b\\|\x9c|$)/;
@@ -26,7 +26,7 @@ function clean(value) {
     .replace(unsafe, (char) => char === '\n' ? '\n' : '');
 }
 
-/** Fixed cell widths, with ambiguous glyphs occupying one cell. @param {string} glyph */
+/** Ambiguous glyphs occupy one cell. @param {string} glyph */
 function cells(glyph) {
   if (/\p{Emoji_Presentation}|\u20e3|\p{Emoji}\ufe0f/u.test(glyph)) return 2;
   let width = 0;
@@ -37,46 +37,43 @@ function cells(glyph) {
 }
 
 /** @param {string} text @param {number} cols @param {number | null} [limit] */
-function wrap(text, cols, limit = null) {
+function wrap(text, cols, limit) {
   const lines = [];
-  let line = '', used = 0;
+  let line = '', used = 0, ellipsisEnd = 0;
   for (const { segment } of graphemes.segment(text)) {
     const size = cells(segment);
     if (segment === '\n' || used + size > cols) {
-      if (lines.length + 1 === limit) {
-        let end = 0, room = cols - 1;
-        for (const { segment: part, index } of graphemes.segment(line)) {
-          room -= cells(part);
-          if (room < 0) break;
-          end = index + part.length;
-        }
-        return [...lines, line.slice(0, end) + '…'];
-      }
+      if (lines.length + 1 === limit) return [...lines, line.slice(0, ellipsisEnd) + '…'];
       lines.push(line);
       line = '';
       used = 0;
+      ellipsisEnd = 0;
     }
     if (segment === '\n' || !size) continue;
-    if (size > cols) throw new RangeError('A terminal grapheme exceeds the column budget');
+    if (size > cols) throw new RangeError('Grapheme exceeds the column budget');
     line += segment;
     used += size;
+    if (used < cols) ellipsisEnd = line.length;
   }
   lines.push(line);
   return lines;
 }
 
-/** @param {unknown} input @param {PropertyKey} key @returns {any} */
-function own(input, key) {
+/** @param {unknown} input @param {PropertyKey} key @param {boolean} [required] @returns {any} */
+function own(input, key, required = false) {
   if (input === null || typeof input !== 'object') return;
   const slot = Object.getOwnPropertyDescriptor(input, key);
-  if (slot && !Object.hasOwn(slot, 'value')) throw new TypeError('TUI export requires own data properties');
+  if (slot ? !Object.hasOwn(slot, 'value') : required) throw new TypeError('Expected dense own data');
   return slot?.value;
 }
 
 /** @param {unknown} input @returns {unknown[]} */
 function list(input) {
-  if (!Array.isArray(input)) throw new TypeError('TUI export requires an ordered list');
-  return Array.from({ length: own(input, 'length') }, (_, index) => own(input, index));
+  const length = own(input, 'length');
+  if (!Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype ||
+    !Number.isSafeInteger(length) || Reflect.ownKeys(input).length !== length + 1)
+    throw new TypeError('Expected dense plain arrays');
+  return Array.from({ length }, (_, index) => own(input, index, true));
 }
 
 /** @param {string} path @param {string} message @returns {never} */
@@ -84,7 +81,7 @@ function invalid(path, message) {
   throw new TypeError(`${path} ${message}`);
 }
 
-/** Stable typed field evidence with controls escaped even in metadata. @param {unknown} value */
+/** Canonical JSON with escaped controls. @param {unknown} value */
 function encode(value) {
   return JSON.stringify(copyData(value ?? null, 'value', invalid))
     .replace(unsafe, (char) => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
@@ -107,6 +104,8 @@ function copyText(value, ancestors = new Set()) {
 /** @param {unknown} source @param {Set<unknown>} [ancestors] @returns {unknown[]} */
 function leaves(source, ancestors = new Set()) {
   if (ancestors.has(source)) throw new TypeError('TUI blocks must be acyclic');
+  if (Object.hasOwn(Object(source), 'sections') && Object.hasOwn(Object(source), 'blocks'))
+    throw new TypeError('Input declares both sections and blocks');
   ancestors.add(source);
   const children = own(source, 'sections') ?? own(source, 'blocks');
   const rows = children === undefined ? [source] : list(children).flatMap((child) => leaves(child, ancestors));
@@ -118,7 +117,7 @@ function leaves(source, ancestors = new Set()) {
 function blockOf(node, values, focusId) {
   const block = own(node, 'block') ?? node;
   const id = own(node, 'id');
-  if (typeof id !== 'string') throw new TypeError('TUI blocks require string IDs');
+  if (typeof id !== 'string') throw new TypeError('Expected a string ID');
   const type = own(block, 'type');
   const binding = own(block, 'binding') ?? own(node, 'binding');
   const bound = own(binding, 'field') ?? own(node, 'fieldKey');
@@ -133,7 +132,7 @@ function blockOf(node, values, focusId) {
     own(block, 'caption') ?? own(block, 'alt') ?? own(node, 'title')));
   const fields = [...keys].map((field) => {
     const path = fieldPath(field);
-    if (!path || clean(field) !== field) throw new TypeError('TUI export requires a safe Document Field path');
+    if (!path || clean(field) !== field) throw new TypeError('Expected a safe field path');
     const value = path.reduce((parent, key) => Array.isArray(parent) ? undefined : own(parent, key), values);
     const resolved = field === bound ? (values === undefined ? content ?? own(block, 'href') : value) ??
       own(binding, 'fallback') : value;
@@ -145,28 +144,28 @@ function blockOf(node, values, focusId) {
 
 /** @param {Omit<Artifact, 'text'>} data */
 function render({ blocks, format, cols, maxLines }) {
-  if (!Number.isSafeInteger(cols) || cols < 2) throw new RangeError('Terminal cols must be an integer of at least 2');
+  if (!Number.isSafeInteger(cols) || cols < 2) throw new RangeError('cols must be an integer >= 2');
   if (maxLines !== null && (!Number.isSafeInteger(maxLines) || maxLines < 1))
-    throw new RangeError('Terminal maxLines must be a positive integer');
+    throw new RangeError('maxLines must be a positive integer');
   if ((format !== 'plain' && format !== 'sgr') || !Array.isArray(blocks) || !blocks.length)
-    throw new TypeError('A terminal export requires a format and at least one block');
+    throw new TypeError('Expected a format and at least one block');
   const ids = new Set();
   const rows = (value, sgr, limit = null) => wrap(value, cols, limit).map((line) =>
     line && format === 'sgr' && sgr ? `\x1b[${sgr}m${line}\x1b[0m` : line);
   return blocks.map(({ id, body, sgr, fields }) => {
     const key = JSON.parse(id);
     const name = typeof key === 'string' ? clean(key).replace(/\n/g, ' ').trim() : '';
-    if (!/[^\s\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(name) || ids.has(name) || encode(key) !== id ||
+    if (![...name].some((char) => char.trim() && !hidden.test(char)) || ids.has(name) || encode(key) !== id ||
       typeof body !== 'string' || clean(body) !== body || ![0, 1, 7].includes(sgr) || !Array.isArray(fields))
-      throw new TypeError('TUI blocks require unique visible IDs and printable copy');
+      throw new TypeError('Expected unique visible IDs and printable copy');
     ids.add(name);
     let previous = '';
     const bindings = fields.flatMap(({ field, value }) => {
       if (!fieldPath(field) || clean(field) !== field || field <= previous || typeof value !== 'string')
-        throw new TypeError('TUI fields require unique, ordered paths and encoded values');
+        throw new TypeError('Invalid or unordered field data');
       previous = field;
       const parsed = JSON.parse(value);
-      if (value !== encode(parsed)) throw new TypeError('TUI fields require canonical values');
+      if (value !== encode(parsed)) throw new TypeError('Expected canonical field values');
       const display = parsed === null ? '(unset)' : clean(copyText(parsed));
       return rows(`doc.${field} = ${display}`, 4);
     });
@@ -215,18 +214,18 @@ export function verifyTuiExportParity(checkpoint, candidate) {
     } catch (error) {
       if (!(error instanceof TypeError || error instanceof RangeError || error instanceof SyntaxError)) throw error;
     }
-    add('artifact', path, 'The terminal text must match its block and field record');
+    add('artifact', path, 'Invalid block record or mismatched text');
   };
   const safe = inspect(checkpoint, 'checkpoint');
   const next = inspect(candidate, 'candidate');
   if (safe && next) {
     const blocks = new Map(next.blocks.map((block) => [block.id, block]));
     if (safe.blocks.length !== next.blocks.length || safe.blocks.some(({ id }, i) => id !== next.blocks[i]?.id))
-      add('reading-order', 'candidate.blocks', 'The candidate must retain every block in reading order');
+      add('reading-order', 'candidate.blocks', 'Candidate changed the block sequence');
     for (const [i, { id, fields }] of safe.blocks.entries()) {
       const projected = blocks.get(id);
       if (projected && JSON.stringify(fields) !== JSON.stringify(projected.fields))
-        add('field-value', `checkpoint.blocks[${i}].fields`, 'The candidate changed field paths or values');
+        add('field-value', `checkpoint.blocks[${i}].fields`, 'Candidate changed field paths or values');
     }
   }
   return Object.freeze({ ok: findings.length === 0, findings: Object.freeze(findings) });
