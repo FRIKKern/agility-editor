@@ -192,8 +192,7 @@ export function createCommandPalette(doc, { onRunCommand }) {
 		if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
 		const {key, target} = e
 		if (key === 'Escape') {
-			if (!isOpen()) return
-			guardEscape()
+			if (!isOpen() || !guardEscape()) return
 			const el = /** @type {Element} */ (target)
 			const nested = /** @type {Dialog} */ (el.closest?.('ui-dialog'))
 			if (panel.contains(nested ?? null) && nested.api?.isOpen()) return
@@ -224,13 +223,10 @@ export function createCommandPalette(doc, { onRunCommand }) {
 			placement.recordOpen()
 			return queueMicrotask(syncAria)
 		}
+		// BarkUI resolves the portal after committing the open. Cancel invalid selectors before that commit.
+		if (!placement.canOpen()) return e.preventDefault()
 		placement.trackOpen(isOpen)
-		// openchange precedes the layer's creation. Cover synchronous keys from callers of the BarkUI API.
-		doc.addEventListener('keydown', guardEscape, true)
-		queueMicrotask(() => {
-			doc.removeEventListener('keydown', guardEscape, true)
-			syncAria()
-		})
+		queueMicrotask(syncAria)
 	})
 	root.addEventListener('openchangecomplete', syncAria)
 	panel.addEventListener('focusin', guardEscape, true)
