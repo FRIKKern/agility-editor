@@ -1,27 +1,16 @@
 import { blockLabel } from '../canvas/grid.js';
 import { isDataRecord } from '../model/intent.js';
+import { assemblePublishProof } from '../ops/publish-proof.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{
- *   code?: string, id?: string, message?: string, blockId?: string, severity?: string,
- *   status?: string, measured?: number, threshold?: number
- * }} Finding */
-/** @typedef {{ width?: number, changed_px?: number }} Diff */
-/** @typedef {{ diffs?: readonly Diff[], measuredWidths?: number, maxDriftPx?: number }} Parity */
-/** @typedef {{
- *   rev?: string | number, status?: string, eligible?: boolean,
- *   blockers?: readonly Finding[], findings?: readonly Finding[], laws?: readonly Finding[],
- *   warnings?: readonly Finding[], diffs?: readonly Diff[], parity?: Parity,
- *   surfaces?: { web?: { checkpoint?: { diffs?: readonly Diff[] } } }
- * }} Proof */
-/** @typedef {{
- *   section?: { blocks?: readonly Block[] }, rev?: string | number, docId?: string | number, bundle?: Proof,
+ *   section?: { blocks?: readonly Block[] }, rev?: string | number, docId?: string | number, bundle?: unknown,
  *   checking?: boolean, readOnly?: boolean
  * }} State */
 /** @typedef {{ onCheck?: () => void, onPublishRequest?: () => void, onSelectBlock?: (id: string) => void }} Options */
 
-const TARGET_WIDTHS = 5;
+const MIN_WIDTHS = 5;
 const MAX_DRIFT_PX = 1;
 
 /** @param {unknown} value @param {PropertyKey} key */
@@ -44,7 +33,6 @@ function rows(items) {
   }
 }
 
-/** @param {Proof} [bundle] */
 function collectFindings(bundle) {
   const blockers = rows(data(bundle, 'blockers'));
   const warnings = rows(data(bundle, 'warnings'));
@@ -59,12 +47,10 @@ function collectFindings(bundle) {
   return { blockers, warnings };
 }
 
-/** @param {number} width */
 const validWidth = (width) => Number.isSafeInteger(width) && width > 0;
-/** @param {number} drift */
 const validDrift = (drift) => Number.isFinite(drift) && drift >= 0;
 
-// Mirror the publish wall's judge evidence contract for the human action in this panel.
+// Match the publish wall's judge evidence contract.
 const text = (value) => typeof value === 'string';
 const named = (value) => text(value) && value.trim().length > 0;
 const identifier = (value) => named(value) || Number.isSafeInteger(value);
@@ -114,14 +100,14 @@ function completeParity(boxes, diffs) {
     pending.set(frame, new Set(widths));
     pairs += widths.length;
   }
-  return diffs.length === pairs && new Set(diffs.map(({ width }) => width)).size >= TARGET_WIDTHS
+  return diffs.length === pairs && new Set(diffs.map(({ width }) => width)).size >= MIN_WIDTHS
     && diffs.every(({ frame, width, changed_px }) =>
       changed_px <= MAX_DRIFT_PX && pending.get(frame)?.delete(String(width)));
 }
 
-function judgeReady(bundle, docId = data(bundle, 'doc_id')) {
+function judgeReady(bundle, docId) {
   try {
-    if (!judgeProof(bundle) || !identifier(docId) || String(docId) !== bundle.doc_id) return false;
+    if (!judgeProof(bundle) || String(docId) !== bundle.doc_id) return false;
     // Reject proxies after validating the data slots.
     structuredClone(bundle);
     const { status, laws, boxes, diffs } = bundle;
@@ -134,8 +120,29 @@ function judgeReady(bundle, docId = data(bundle, 'doc_id')) {
   }
 }
 
-/** @param {Proof} [bundle] */
-function parityReadout(bundle) {
+function snapshotReady(bundle, docId, drift) {
+  const payload = data(bundle, 'canonicalPayload');
+  if (!text(payload) || data(bundle, 'eligible') !== true || drift > MAX_DRIFT_PX) return false;
+  try {
+    if ('status' in bundle || 'doc_id' in bundle) return false;
+    const { docId: id, doc, schema } = JSON.parse(payload);
+    if (id !== String(docId) || (Object.hasOwn(bundle, 'docId') && data(bundle, 'docId') !== id)) return false;
+    const surfaces = data(bundle, 'surfaces');
+    const evidence = (key) => Object.fromEntries(['web', 'email', 'tui'].map((surface) =>
+      [surface, data(data(surfaces, surface), key)]));
+    const proof = assemblePublishProof({
+      docId: id, rev: data(bundle, 'rev'), doc, schema,
+      stage1: evidence('checkpoint'), stage2: evidence('overlay'),
+    });
+    if (proof.canonicalPayload !== payload || proof.stage !== data(bundle, 'stage')) return false;
+    const { count, maxDrift } = measureParity(proof);
+    return count >= MIN_WIDTHS && maxDrift <= MAX_DRIFT_PX;
+  } catch {
+    return false;
+  }
+}
+
+function measureParity(bundle) {
   const widths = new Set();
   let maxDrift = 0;
   const parity = data(bundle, 'parity');
@@ -149,23 +156,20 @@ function parityReadout(bundle) {
     maxDrift = Math.max(maxDrift, drift);
   }
 
-  let count = widths.size;
-  if (!count) {
-    const measuredWidths = data(parity, 'measuredWidths');
-    const maxDriftPx = data(parity, 'maxDriftPx');
-    if (!validDrift(maxDriftPx)) return '';
-    if (!validWidth(measuredWidths)) return `Parity: max drift ${maxDriftPx} px.`;
-    count = measuredWidths;
-    maxDrift = maxDriftPx;
-  }
-  const coverage = count < TARGET_WIDTHS ? `${count} of ${TARGET_WIDTHS}` : String(count);
+  return widths.size ? { count: widths.size, maxDrift } : {
+    count: data(parity, 'measuredWidths'), maxDrift: data(parity, 'maxDriftPx'),
+  };
+}
+
+function parityReadout({ count, maxDrift }) {
+  if (!validDrift(maxDrift)) return '';
+  if (!validWidth(count)) return `Parity: max drift ${maxDrift} px.`;
+  const coverage = count < MIN_WIDTHS ? `${count} of ${MIN_WIDTHS}` : count;
   return `Parity across ${coverage} widths (max drift ${maxDrift} px).`;
 }
 
-/** @param {unknown} value */
-const trimmed = (value) => typeof value === 'string' ? value.trim() : '';
+const trimmed = (value) => text(value) ? value.trim() : '';
 
-/** @param {Finding} finding */
 function findingText(finding) {
   const status = data(finding, 'status');
   let detail = trimmed(data(finding, 'message'));
@@ -195,13 +199,13 @@ function createFindingList(doc, slot, label, onSelectBlock) {
   group.append(heading, list);
   let previous = '';
 
-  /** @param {Finding[]} findings @param {Map<string, Block>} blocks */
+  /** @param {object[]} findings @param {Map<string, Block>} blocks */
   function sync(findings, blocks) {
     const entries = findings.map((finding) => {
       const block = blocks.get(data(finding, 'blockId'));
       return { text: findingText(finding), id: block?.id, label: block ? blockLabel(block) : undefined };
     });
-    // Preserve focus when the findings stay the same.
+    // Preserve focus on unchanged findings.
     const next = JSON.stringify(entries);
     if (next === previous) return;
     const items = entries.map(({ text, id, label }) => {
@@ -247,10 +251,9 @@ export function createProofPanel(doc, { onCheck, onPublishRequest, onSelectBlock
     const proofRev = data(bundle, 'rev');
     const hasRevisions = identifier(proofRev) && identifier(rev);
     const stale = hasRevisions && String(proofRev) !== String(rev);
-    const snapshotEligible = data(bundle, 'eligible') === true
-      && data(bundle, 'status') === undefined && data(bundle, 'doc_id') === undefined;
-    const proofClean = hasRevisions && !stale && blockers.length === 0
-      && (snapshotEligible || judgeReady(bundle, docId));
+    const measure = measureParity(bundle);
+    const proofClean = hasRevisions && !stale && identifier(docId) && !blockers.length
+      && (snapshotReady(bundle, docId, measure.maxDrift) || judgeReady(bundle, docId));
 
     let nextStatus = 'Blocked';
     if (checking) nextStatus = 'Checking…';
@@ -258,7 +261,7 @@ export function createProofPanel(doc, { onCheck, onPublishRequest, onSelectBlock
     else if (stale) nextStatus = 'Out of date';
     else if (proofClean) nextStatus = readOnly ? 'Proof passed (read-only)' : 'Ready to publish';
     if (status.textContent !== nextStatus) status.textContent = nextStatus;
-    const summary = parityReadout(bundle);
+    const summary = parityReadout(measure);
     if (parity.textContent !== summary) parity.textContent = summary;
     parity.hidden = !summary;
 
