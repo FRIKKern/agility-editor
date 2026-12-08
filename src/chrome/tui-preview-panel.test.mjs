@@ -9,6 +9,8 @@ class MockElement extends EventTarget {
   dataset = {};
   textContent = '';
   tabIndex = -1;
+  hidden = false;
+  title = '';
 
   constructor(tagName) {
     super();
@@ -102,6 +104,7 @@ function mount(onSelect) {
   const button = (name) => element.querySelector(`ui-button[aria-label="${name}"]`).firstElementChild;
   return {
     ...panel, element, root, pre, width, calls, button,
+    disabled: (name) => button(name).hasAttribute('data-disabled'),
     status: element.querySelector('p[role="status"]'),
     summary: element.querySelector('[data-slot="agility-tui-focus"]'),
     click: (name) => button(name).dispatchEvent(new Event('click')),
@@ -122,6 +125,28 @@ const paragraph = Object.freeze({ type: 'paragraph', id: 'intro', text: '<img sr
 const figure = Object.freeze({ type: 'figure', id: 'map', content: Object.freeze({ alt: 'A map of the trail' }) });
 const section = Object.freeze({ id: 'guide', blocks: Object.freeze([heading, paragraph, figure]) });
 
+test('labels the preview region, keyboard hint, width field, and navigation controls', () => {
+  const p = mount();
+  assert.equal(p.element.getAttribute('aria-label'), 'Terminal preview');
+  const field = p.element.querySelector('ui-field[data-slot="field"]');
+  assert.equal(p.width.parent, field);
+  assert.equal(p.width.getAttribute('aria-label'), 'Terminal width');
+  assert.equal(field.querySelector('ui-field-label[data-slot="field-label"]').textContent, 'Terminal width');
+  const description = field.querySelector('ui-field-description[data-slot="field-description"]');
+  assert.equal(description.textContent, 'Characters per line in the preview.');
+  assert.equal(p.pre.getAttribute('role'), 'region');
+  assert.equal(p.pre.getAttribute('aria-label'), 'Rendered terminal preview');
+  const hint = p.element.querySelector('p[data-slot="agility-tui-hint"]');
+  assert.equal(hint.getAttribute('id'), 'agility-tui-preview-hint');
+  assert.equal(p.pre.getAttribute('aria-describedby'), hint.getAttribute('id'));
+  assert.equal(hint.textContent, 'Use Tab or arrow keys in the preview to step through blocks.');
+  const navigation = p.element.querySelector('[data-slot="agility-tui-focus-actions"]');
+  assert.equal(navigation.getAttribute('role'), 'group');
+  assert.equal(navigation.getAttribute('aria-label'), 'Preview block navigation');
+  assert.equal(p.button('Previous block').title, 'Previous block (Shift+Tab or Up arrow)');
+  assert.equal(p.button('Next block').title, 'Next block (Tab or Down arrow)');
+});
+
 test('renders the selected width as text and keeps preview controls active in read-only state', () => {
   const p = mount();
   p.sync(Object.freeze({ section, selectedBlockId: 'intro', readOnly: true }));
@@ -129,7 +154,7 @@ test('renders the selected width as text and keeps preview controls active in re
   const options = p.width.querySelectorAll('ui-segmented-control-item');
   assert.deepEqual(options.map((item) => item.getAttribute('value')), ['80', '100', '120']);
   assert.equal(p.width.hasAttribute('disabled'), false);
-  assert.equal(p.button('Next focus').hasAttribute('data-disabled'), false);
+  assert.equal(p.disabled('Next block'), false);
   assert.equal(p.pre.tabIndex, 0);
   for (const width of ['80', '100', '120']) {
     p.columns(width);
@@ -143,9 +168,9 @@ test('renders the selected width as text and keeps preview controls active in re
   assert.match(frame, /\[field:intro\]/);
   assert.match(frame, /\[figure: A map of the trail\]/);
   assert.equal(p.pre.children.length, 0);
-  assert.equal(p.status.textContent, 'Focus links passed. The terminal frame passed.');
+  assert.equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
   assert.deepEqual(p.calls, []);
-  p.click('Next focus');
+  p.click('Next block');
   assert.equal(p.focused(), 'map');
   assert.deepEqual(p.calls, ['map']);
 });
@@ -154,22 +179,28 @@ test('follows terminal focus with buttons and keys and releases Tab at the ends'
   const p = mount();
   p.sync({ section });
   assert.equal(p.focused(), 'title');
-  assert.match(p.summary.textContent, /1 of 3.*Trail guide/);
+  assert.equal(p.summary.getAttribute('aria-atomic'), 'true');
+  assert.equal(p.summary.textContent, 'Focused: Trail guide (1 of 3)');
+  assert.equal(p.disabled('Previous block'), true);
+  assert.equal(p.disabled('Next block'), false);
   assert.equal(p.key('Tab', { shiftKey: true }), false);
   assert.equal(p.key('ArrowUp'), true);
-  p.click('Previous focus');
+  p.click('Previous block');
   assert.deepEqual(p.calls, []);
-  p.click('Next focus');
+  p.click('Next block');
   assert.equal(p.focused(), 'intro');
+  assert.equal(p.disabled('Previous block'), false);
   assert.equal(p.key('ArrowDown', { ctrlKey: true }), false);
   assert.equal(p.key('Tab'), true);
   assert.equal(p.focused(), 'map');
+  assert.equal(p.disabled('Next block'), true);
+  p.click('Next block');
   assert.equal(p.key('Tab'), false);
   assert.equal(p.focused(), 'map');
   assert.equal(p.key('Tab', { shiftKey: true }), true);
   assert.equal(p.key('ArrowUp'), true);
   assert.equal(p.key('ArrowDown'), true);
-  p.click('Previous focus');
+  p.click('Previous block');
   assert.equal(p.focused(), 'title');
   assert.deepEqual(p.calls, ['intro', 'map', 'intro', 'title', 'intro', 'title']);
 });
@@ -180,15 +211,15 @@ test('limits selections to attached direct blocks and accepts a synchronous sect
   const active = { id: 'other-section', blocks: [group, figure] };
   const p = mount(() => p.sync({ section: active, selectedBlockId: 'nested' }));
   p.sync({ section });
-  p.click('Next focus');
+  p.click('Next block');
   assert.equal(p.focused(), 'group');
   assert.doesNotMatch(p.pre.textContent, /data-block-id="nested"/);
   active.blocks = [group];
-  p.click('Next focus');
+  p.click('Next block');
   assert.deepEqual(p.calls, ['intro']);
   p.sync({ section: active });
   p.sync({ section });
-  const slot = p.button('Next focus');
+  const slot = p.button('Next block');
   p.element.remove();
   assert.equal(p.key('ArrowDown'), false);
   slot.dispatchEvent(new Event('click'));
@@ -199,42 +230,59 @@ test('limits selections to attached direct blocks and accepts a synchronous sect
   assert.equal(p.focused(), 'title');
 });
 
-test('keeps the live audit mounted for empty, sparse, and invalid preview data', () => {
+test('shows a single status message for empty and invalid previews and can render sparse data', () => {
   const p = mount();
   assert.equal(p.status.getAttribute('aria-live'), 'polite');
   assert.match(p.status.textContent, /Select a section/);
+  assert.equal(p.pre.hidden, true);
+  assert.equal(p.summary.hidden, true);
   p.sync({ section: {} });
   assert.match(p.status.textContent, /no blocks/);
   const block = Object.freeze({ type: 'heading', id: 't'.repeat(70) });
   const sparse = Object.freeze({ blocks: Object.freeze([, null, block, undefined]) });
   const focusLinks = Object.freeze({ [block.id]: Object.freeze({ next: block.id, previous: null }) });
   p.sync(Object.freeze({ section: sparse, focusLinks }));
-  assert.match(p.status.textContent, /focus flow needs review \(1 issue\)/);
-  assert.match(p.status.textContent, /frame could not be drawn/);
+  assert.equal(p.status.textContent, 'Keyboard order needs review (1 issue). Could not render the terminal preview.');
+  assert.equal(p.pre.hidden, false);
+  assert.equal(p.summary.hidden, false);
+  assert.equal(p.disabled('Previous block'), true);
+  assert.equal(p.disabled('Next block'), true);
   assert.equal(p.pre.textContent, '');
   p.columns('100');
   assert.equal(p.focused(), block.id);
-  assert.match(p.status.textContent, /terminal frame passed/);
+  assert.match(p.status.textContent, /Terminal layout looks good\./);
   assert.doesNotMatch(p.summary.textContent + p.pre.textContent + p.status.textContent, /undefined/);
   p.sync({ section: { blocks: [block, block] } });
-  assert.match(p.status.textContent, /could not be previewed/);
+  assert.equal(p.status.textContent, 'Could not build a terminal preview for this section.');
   assert.equal(p.element.querySelector('p[role="status"]'), p.status);
   p.sync(null);
   assert.equal(p.pre.textContent, '');
+  assert.equal(p.pre.hidden, true);
   assert.equal(p.pre.tabIndex, -1);
-  assert.equal(p.button('Next focus').hasAttribute('data-disabled'), true);
+  assert.equal(p.summary.textContent, '');
+  assert.equal(p.summary.hidden, true);
+  assert.equal(p.disabled('Next block'), true);
 });
 
-test('destroy is idempotent and leaves saved controls inert after reattachment', () => {
+test('destroy detaches before clearing announcements and leaves controls inert after reattachment', (t) => {
   const p = mount();
   p.sync({ section });
+  const remove = t.mock.method(p.element, 'remove', () => {
+    assert.equal(p.summary.textContent, 'Focused: Trail guide (1 of 3)');
+    assert.equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
+    MockElement.prototype.remove.call(p.element);
+  });
   p.destroy();
   p.destroy();
+  assert.equal(remove.mock.callCount(), 1);
+  remove.mock.restore();
   assert.equal(p.element.isConnected, false);
+  assert.equal(p.summary.textContent, '');
+  assert.equal(p.status.textContent, '');
   p.root.append(p.element);
   p.sync({ section });
   p.columns('120');
-  p.click('Next focus');
+  p.click('Next block');
   assert.equal(p.key('ArrowDown'), false);
   assert.deepEqual(p.calls, []);
   assert.equal(p.pre.textContent, '');

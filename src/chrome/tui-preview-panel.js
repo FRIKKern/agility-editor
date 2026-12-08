@@ -4,16 +4,23 @@ import { transformWebToTui } from '../ops/tui-transform.js';
 import { createChromeButton } from './button.js';
 
 const MARKUP = `
-<section data-slot="agility-tui-preview-panel" aria-label="Terminal surface preview">
-  <ui-segmented-control data-slot="segmented-control" aria-label="Terminal columns" value="80">
-    <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
-    <ui-segmented-control-item data-slot="segmented-control-item" value="80">80 columns</ui-segmented-control-item>
-    <ui-segmented-control-item data-slot="segmented-control-item" value="100">100 columns</ui-segmented-control-item>
-    <ui-segmented-control-item data-slot="segmented-control-item" value="120">120 columns</ui-segmented-control-item>
-  </ui-segmented-control>
-  <p data-slot="agility-tui-focus" aria-live="polite"></p>
-  <div data-slot="agility-tui-focus-actions" role="group" aria-label="Focus navigation"></div>
-  <pre data-slot="agility-tui-frame" tabindex="-1" aria-label="Terminal focus preview"></pre>
+<section data-slot="agility-tui-preview-panel" aria-label="Terminal preview">
+  <ui-field data-slot="field">
+    <ui-field-label data-slot="field-label">Terminal width</ui-field-label>
+    <ui-segmented-control data-slot="segmented-control" aria-label="Terminal width" value="80">
+      <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
+      <ui-segmented-control-item data-slot="segmented-control-item" value="80">80 columns</ui-segmented-control-item>
+      <ui-segmented-control-item data-slot="segmented-control-item" value="100">100 columns</ui-segmented-control-item>
+      <ui-segmented-control-item data-slot="segmented-control-item" value="120">120 columns</ui-segmented-control-item>
+    </ui-segmented-control>
+    <ui-field-description data-slot="field-description">Characters per line in the preview.</ui-field-description>
+  </ui-field>
+  <p data-slot="agility-tui-focus" aria-live="polite" aria-atomic="true"></p>
+  <div data-slot="agility-tui-focus-actions" role="group" aria-label="Preview block navigation"></div>
+  <p id="agility-tui-preview-hint"
+    data-slot="agility-tui-hint">Use Tab or arrow keys in the preview to step through blocks.</p>
+  <pre data-slot="agility-tui-frame" role="region" tabindex="-1" aria-label="Rendered terminal preview"
+    aria-describedby="agility-tui-preview-hint"></pre>
   <p data-slot="agility-tui-audit" role="status" aria-live="polite"></p>
 </section>`;
 
@@ -35,7 +42,7 @@ function writeText(node, text) {
 
 /** @param {string} subject @param {number} count */
 function auditSummary(subject, count) {
-  if (!count) return `${subject} passed.`;
+  if (!count) return `${subject} looks good.`;
   return `${subject} needs review (${count} ${count === 1 ? 'issue' : 'issues'}).`;
 }
 
@@ -65,7 +72,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
   const parsed = new Parser().parseFromString(MARKUP, 'text/html');
   const element = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const width = element.querySelector('ui-segmented-control');
-  const summary = element.querySelector('[data-slot="agility-tui-focus"]');
+  const summary = /** @type {HTMLElement} */ (element.querySelector('[data-slot="agility-tui-focus"]'));
   const pre = element.querySelector('pre');
   const status = element.querySelector('[role="status"]');
 
@@ -76,28 +83,27 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
   /** @type {ReturnType<typeof project> | null} */ let preview = null;
   /** @type {Focus | null} */ let focus = null;
 
-  const previous = createChromeButton(doc, 'Previous focus', () => {
+  const previous = createChromeButton(doc, 'Previous block', () => {
     if (element.contains(previous.slot)) move('ArrowUp');
   });
-  const next = createChromeButton(doc, 'Next focus', () => {
+  previous.slot.title = 'Previous block (Shift+Tab or Up arrow)';
+  const next = createChromeButton(doc, 'Next block', () => {
     if (element.contains(next.slot)) move('ArrowDown');
   });
+  next.slot.title = 'Next block (Tab or Down arrow)';
   element.querySelector('[data-slot="agility-tui-focus-actions"]').append(previous.host, next.host);
-
-  /** @param {boolean} enabled */
-  function setNavigation(enabled) {
-    previous.setDisabled(!enabled);
-    next.setDisabled(!enabled);
-    pre.tabIndex = enabled ? 0 : -1;
-  }
 
   /** @param {string} message */
   function clear(message) {
     preview = null;
     focus = null;
-    setNavigation(false);
+    previous.setDisabled(true);
+    next.setDisabled(true);
+    pre.tabIndex = -1;
+    pre.hidden = true;
+    summary.hidden = true;
     writeText(pre, '');
-    writeText(summary, 'No block in focus.');
+    writeText(summary, '');
     writeText(status, message);
   }
 
@@ -106,15 +112,20 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     const focusId = focus.blockId;
     const { title } = byId.get(focusId);
     const index = plan.focusOrder.indexOf(focusId) + 1;
-    writeText(summary, `Focused block ${index} of ${plan.focusOrder.length} · ${title}`);
-    const links = linkIssues ? auditSummary('The focus flow', linkIssues) : 'Focus links passed.';
+    previous.setDisabled(!plan.focusLinks[focusId].previous);
+    next.setDisabled(!plan.focusLinks[focusId].next);
+    pre.tabIndex = 0;
+    pre.hidden = false;
+    summary.hidden = false;
+    writeText(summary, `Focused: ${title} (${index} of ${plan.focusOrder.length})`);
+    const links = auditSummary('Keyboard order', linkIssues);
     let frame = '';
     let audit;
     try {
       frame = renderTuiFrame(panes, { cols, focusId });
-      audit = auditSummary('The terminal frame', validateTuiFrame(frame, cols, { blocks, focusId }).length);
+      audit = auditSummary('Terminal layout', validateTuiFrame(frame, cols, { blocks, focusId }).length);
     } catch {
-      audit = 'The terminal frame could not be drawn.';
+      audit = 'Could not render the terminal preview.';
     }
     writeText(pre, frame);
     writeText(status, `${links} ${audit}`);
@@ -130,12 +141,11 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     try {
       preview = project({ ...section, type: 'section', id: section.id ?? '', blocks }, options, state.focusLinks);
     } catch {
-      return clear('This section could not be previewed.');
+      return clear('Could not build a terminal preview for this section.');
     }
     const { plan } = preview;
     const from = preferredId !== null && preview.byId.has(preferredId) ? plan.focusLinks[preferredId].previous : null;
     focus = moveTuiFocus(plan, 'Tab', { blockId: from, scrollTop: focus?.scrollTop });
-    setNavigation(true);
     render();
   }
 
@@ -192,8 +202,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     state = null;
     width.removeEventListener('valuechange', onWidth);
     pre.removeEventListener('keydown', onKey);
-    clear('');
     element.remove();
+    clear('');
   }
 
   width.addEventListener('valuechange', onWidth);
