@@ -98,6 +98,13 @@ function targetId({ blockId, sectionId }) {
   return blockId ?? sectionId;
 }
 
+/** @param {string[]} labels */
+function countLabels(labels) {
+  /** @type {Map<string, number>} */ const counts = new Map();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return counts;
+}
+
 /** @param {Conflict} conflict */
 function conflictText({ kind, left, right }) {
   switch (kind) {
@@ -161,9 +168,8 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
   function appendButton(row, list, label, name, title, press, disabled = false) {
     const current = generation;
     const { host, slot, setDisabled } = createChromeButton(doc, label, () => {
-      if (current === generation && slot.parentNode === host && host.parentNode === row && row.parentNode === list) {
-        press();
-      }
+      if (destroyed || current !== generation || !panel.isConnected || !panel.contains(list)) return;
+      if (list.contains(row) && row.contains(host) && host.contains(slot)) press();
     });
     host.setAttribute('aria-label', name);
     slot.setAttribute('aria-label', name);
@@ -182,12 +188,12 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
     const directBlocks = new Map(presentBlocks(section?.blocks).map((block) => [block.id, block]));
 
     /** @param {HTMLElement} row @param {HTMLElement} list @param {string} id */
-    function appendSelect(row, list, id) {
+    function appendSelect(row, list, id, suffix = '') {
       const block = directBlocks.get(id);
       if (!onSelectBlock || !block) return;
       const label = editorialLabel(block);
       const name = label ? `Select block ${label}` : 'Select block';
-      appendButton(row, list, 'Select block', name, label || name, () => onSelectBlock(id));
+      appendButton(row, list, 'Select block', name + suffix, (label || name) + suffix, () => onSelectBlock(id));
     }
 
     let added = 0, removed = 0;
@@ -221,7 +227,6 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
         if (typeof title === 'string' && title.trim()) fieldTitles.set(name, title.trim().replace(/\s+/g, ' '));
       }
     }
-    /** @type {Map<string, number>} */ const contextCounts = new Map();
     const contexts = conflicts.map(({ kind, left: mine, right: incoming }, index) => {
       const targets = kind === 'edit-vs-delete' ? [mine.after === undefined ? mine : incoming] : [mine, incoming];
       const labels = targets.map((target) => {
@@ -230,24 +235,29 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
         const block = directBlocks.get(id);
         return base.labels.get(id) || left.labels.get(id) || right.labels.get(id) || (block && editorialLabel(block));
       });
-      const context = [...new Set(labels.filter(Boolean))].join(' and ') || `conflict ${index + 1}`;
-      contextCounts.set(context, (contextCounts.get(context) ?? 0) + 1);
-      return context;
+      const label = [...new Set(labels.filter(Boolean))].join(' and ') || `conflict ${index + 1}`;
+      return { label, field: targets[0].field };
     });
+    const labelCounts = countLabels(contexts.map(({ label }) => label));
+    const labels = contexts.map(({ label, field }) =>
+      field && labelCounts.get(label) > 1 ? `${label} (${field})` : label);
+    const contextCounts = countLabels(labels);
     const conflictRows = conflicts.map((conflict, index) => {
       const row = doc.createElement('li');
       const { list } = conflictsGroup;
-      let context = contexts[index];
+      let context = labels[index];
       if (contextCounts.get(context) > 1) {
-        // An editorial label can itself end with a conflict number.
+        // Avoid collisions with literal labels.
         while (contextCounts.has(context)) context += ` (conflict ${index + 1})`;
       }
+      const suffix = labels[index] !== contexts[index].label ? ` — ${context}` : '';
       row.textContent = `${conflictText(conflict)} — ${context}`;
-      for (const id of new Set([targetId(conflict.left), targetId(conflict.right)])) appendSelect(row, list, id);
-      appendButton(row, list, 'Keep mine', `Keep mine for ${context}`, disabledReason || 'Keep your version',
+      const ids = new Set([targetId(conflict.left), targetId(conflict.right)]);
+      for (const id of ids) appendSelect(row, list, id, suffix);
+      appendButton(row, list, 'Keep mine', `Keep mine for ${context}`, (disabledReason || 'Keep your version') + suffix,
         () => onResolveConflict?.(conflict, 'mine'), Boolean(disabledReason));
       appendButton(row, list, 'Use incoming', `Use incoming for ${context}`,
-        disabledReason || 'Use the incoming version', () => onResolveConflict?.(conflict, 'incoming'),
+        (disabledReason || 'Use the incoming version') + suffix, () => onResolveConflict?.(conflict, 'incoming'),
         Boolean(disabledReason));
       return row;
     });
