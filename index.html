@@ -110,13 +110,13 @@
   </main>
   <script type="module">
     import '/src/element/bp-agility.js';
+    import { blockLabel } from '/src/canvas/grid.js';
+    import { actionTextKey, isActionHref } from '/src/ops/patch-block.js';
     const byId = (id) => document.getElementById(id);
     const el = document.querySelector('bp-agility');
     const form = byId('content');
-    const fields = [...form.querySelectorAll('ui-field')].map((host) => ({
-      host,
-      key: host.dataset.key,
-      control: host.querySelector('input, textarea'),
+    const fields = Array.from(form.querySelectorAll('ui-field'), (host) => ({
+      host, key: host.dataset.key, control: host.querySelector('input, textarea'),
     }));
     const fieldKeys = {
       heading: ['heading', 'level'],
@@ -130,8 +130,10 @@
     let saving = false;
     let proofRun = 0;
 
-    const selectedBlock = () =>
-      el.selected.length === 1 && el.section?.blocks.find((block) => block.id === el.selected[0]);
+    const selectedBlock = () => el.selected.length === 1
+      && el.section?.blocks.find(({ id }) => id === el.selected[0]);
+    const fieldKey = (block, key) => key === 'label' ? actionTextKey(block) : key;
+    const fieldValue = (block, key) => key === 'label' ? blockLabel(block) : block[key] ?? (key === 'level' ? 2 : '');
 
     function syncControls() {
       const locked = !saved || saving;
@@ -157,16 +159,16 @@
       for (const field of fields) {
         const { key, host, control } = field;
         host.hidden = !keys.includes(key);
-        control.value = host.hidden ? '' : block[key] ?? (key === 'level' ? 2 : '');
+        control.value = host.hidden ? '' : fieldValue(block, fieldKey(block, key));
         fieldError(field, '');
       }
       syncControls();
     }
 
-    function showProof(state, summary = '', parity = '', warnings = '') {
-      for (const [key, text] of Object.entries({ state, summary, parity, warnings })) {
-        byId(`proof-${key}`).textContent = text;
-      }
+    function showProof(...values) {
+      ['state', 'summary', 'parity', 'warnings'].forEach((key, i) => {
+        byId(`proof-${key}`).textContent = values[i] ?? '';
+      });
     }
 
     function showBundle(bundle) {
@@ -174,10 +176,10 @@
       const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
         { changed_px: 0 });
       const maxPx = Number(worst.changed_px.toFixed(4));
-      let parity = '1px parity holds across all 5 widths.';
+      const drift = maxPx ? ` (max drift ${maxPx}px)` : '';
+      let parity = `1px parity holds across all 5 widths${drift}.`;
       if (widths < 5) parity = `1px parity incomplete: measured ${widths} of 5 widths.`;
       else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
-      else if (maxPx) parity = `1px parity holds across all 5 widths (max drift ${maxPx}px).`;
 
       if (bundle.status === 'pass') return showProof('Clean', 'Clean at 5 widths', parity);
       const warnings = bundle.laws.filter((law) => law.status === 'fail');
@@ -237,27 +239,22 @@
       const block = selectedBlock();
       if (!block) return;
       const set = {};
-      let errors = 0;
-      let firstInvalid;
+      let errors = 0, firstInvalid;
       for (const field of fields.filter(({ host }) => !host.hidden)) {
-        const { control, key, host } = field;
+        const { control, host } = field;
+        const key = fieldKey(block, field.key);
         const value = control.value.trim();
         let error = !value && control.required ? `${host.querySelector('ui-field-label').textContent} cannot be empty.`
           : '';
         if (key === 'level' && !/^[1-6]$/.test(value)) error = 'Level must be 1 to 6.';
-        if (key === 'href' && value) {
-          const allowed = /^(#|\/(?!\/))/.test(value) || /^https?:\/\/[^/]/i.test(value) && URL.canParse(value);
-          if (/\s/.test(value)) error = 'Link URL cannot contain spaces.';
-          else if (!allowed || /[\\\p{Cc}]/u.test(value))
-            error = 'Link URL must start with #, /, http://, or https://.';
-        }
+        if (key === 'href' && value && !isActionHref(value))
+          error = /\s/.test(value) ? 'Link URL cannot contain spaces.' : 'Enter a valid link URL.';
         fieldError(field, error);
         if (error) { errors += 1; firstInvalid ??= control; }
         const next = key === 'level' ? Number(value) : value;
-        if (next !== (block[key] ?? (key === 'level' ? 2 : ''))) set[key] = next;
+        if (next !== fieldValue(block, key)) set[key] = next;
       }
-      byId('form-error').textContent = errors > 1 ? 'Fix the marked fields before applying.'
-        : errors === 1 ? 'Fix the marked field before applying.' : '';
+      byId('form-error').textContent = errors ? `Fix the marked field${errors > 1 ? 's' : ''} before applying.` : '';
       if (firstInvalid) firstInvalid.focus();
       else if (Object.keys(set).length && el.apply({ op: 'patch-block', id: block.id, set })) el.focusBlock(block.id);
     });

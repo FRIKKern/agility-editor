@@ -76,6 +76,11 @@ function safeUrl(value, image) {
   return payload.length % 4 !== 1 && (!padding || (payload.length + padding.length) % 4 === 0);
 }
 
+export const isActionHref = (value) => safeUrl(value, false);
+
+/** @param {import('../model/types.js').Block} block */
+export const actionTextKey = (block) => typeof block.text === 'string' ? 'text' : 'label';
+
 /** @type {Record<string, Record<string, (value: any, block: any) => boolean>>} */
 const FIELDS = {
   heading: { heading: nonblank, level: (v) => Number.isInteger(v) && v >= 1 && v <= 6, label: nonblank },
@@ -86,7 +91,7 @@ const FIELDS = {
     src: (v) => safeUrl(v, true),
     label: nonblank,
   },
-  action: { label: nonblank, href: (v) => safeUrl(v, false) },
+  action: { label: nonblank, text: nonblank, href: isActionHref },
 };
 
 /** @param {unknown} op @returns {op is PatchBlockOp} */
