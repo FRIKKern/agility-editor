@@ -1,70 +1,64 @@
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/agility-dark.svg"><img src="docs/brand/agility-light.svg" width="768" alt="Agility Editor, a Barkpark project"></picture></h1>
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/roadmap-dark.svg"><img src="docs/brand/roadmap-light.svg" width="768" alt="Agility milestones. Maske sprints and jumps in 17 frames, with a still pose for reduced motion."></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/roadmap-dark.svg"><img src="docs/brand/roadmap-light.svg" width="768" alt="Agility Editor milestones. Maske sprints and jumps in 17 frames, with a still pose for reduced motion."></picture></p>
 
-**Agility Editor is an open-source visual editor for Barkpark. Design on a Web canvas and reuse the same content in email and in the terminal.**
+**True 1:1 visual editing for Barkpark — built as web, adapted with taste for email, terminal, Markdown, print, Word, and EPUB.**
 
-Three things matter most.
+Design on a real visual canvas — like Wix Studio / Editor X — where every element connects straight to your document. Drop a heading and bind it to `doc.title`, or add a new field to the document type right from the canvas. Shape the same engine slightly differently and it becomes an email composer, a terminal editor, or something like Word.
 
-1. Design for desktop and phone, and connect canvas blocks to reusable document fields. [What is live on `main`](#what-is-live-on-main)
-2. Start with a reversible layout for each format, then refine it for that format. [Safe Checkpoint before Creative Endeavour](#safe-checkpoint-before-creative-endeavour)
-3. Check the reading order, accessibility and layout before publishing. [Proof and feel](#proof-and-feel)
+1. **True 1:1 editing tied to real document fields.** Connect canvas elements directly to fields — or create new fields on the fly — and prove the rendered page matches the canvas before publishing.
+2. **Built as web, translated with taste.** Start from a safe automatic fallback that always reads cleanly, then inspect side-by-side and adapt each format so it stays 1:1 in spirit — dropping or reimagining anything that would look ridiculous in that medium.
+3. **Focused outputs, no format bloat.** **Web, Email, and Terminal** first — then **Markdown** (native `.md` with selective SVGs, never a whole file turned into an SVG), **PDF / Print, Word, and EPUB**.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/surface-decree-dark.svg"><img src="docs/brand/surface-decree-light.svg" width="768" alt="Surface Decree. Web authoring leads to Stage 1 Safe Checkpoint, then Stage 2 Creative Endeavour. Tier 1 covers Web, Email and TUI. Tier 2 covers Markdown with SVG, PDF and print, Word (DOCX) and EPUB."></picture>
+> [!NOTE]
+> **Honest status:** The `<bp-agility>` canvas, BarkUI controls, 12 feel laws, headless Chrome judge, and email/terminal converters are tested code on `main`. **There is no standalone page you can open and click around yet** — wiring up the first real editable page (`M1: One real page`) is next.
 
-## One block, graceful surfaces
+## Built as web, adapted with taste
 
-A Universal Block carries its content, meaning, field bindings and style token names. The section holds its layout for each screen size and keeps a reading order that travels with the content.
+Everything is authored once as web. Content, meaning, and field bindings live on the block; layout lives on the section per screen size. From there, every other format follows two simple rules:
 
-| Tier | Surfaces | Scope |
+- **Guardrails first (always a safe fallback).** Automatic conversion always produces a clean, readable layout with your reading order, visual hierarchy, and field bindings intact — so nothing breaks and you can always revert to it.
+- **Translate with taste (not blind conversion).** Humans and agents don't just trust the converter. They render the output beside the web original, inspect it visually, and refine it to fit its medium naturally — keeping the author's intention (1:1 in spirit), and leaving out or reinterpreting flourishes that don't make sense there (like crisp terminal art in TUI, or selective SVGs inside clean Markdown).
+- **Focused list of formats:**
+
+| Focus | Outputs | Notes |
 | :--- | :--- | :--- |
-| **Tier 1** | **Web · Email · TUI** | Web authoring, email previews and rendering, and a text-based terminal interface (TUI) projection. |
-| **Tier 2** | **Markdown (+SVG) · PDF / Print · Word (DOCX) · EPUB** | Planned outputs for readable Markdown with selected vector illustrations, paginated print, editable Word documents and reflowable books. |
-
-## Safe Checkpoint before Creative Endeavour
-
-1. **Stage 1 · Safe Checkpoint.** Build a repeatable, reversible layout that preserves reading order and field bindings. Use each format’s own layout rules for spacing, contrast and emphasis.
-2. **Stage 2 · Creative Endeavour.** Compare a candidate with the Web original and refine it for the target format. Keep the checkpoint available so an editor can go back. [Design decision](docs/decisions/0008-universal-block-and-graceful-surface-translation.md)
+| **Now** | **Web · Email · Terminal** | Canonical 1:1 web canvas, client-safe email HTML & inbox previews, and keyboard-driven terminal layouts. |
+| **Next** | **Markdown (+SVG) · PDF / Print · Word · EPUB** | Hybrid native `.md` + selective SVGs, paginated print, editable Word documents, and books. |
 
 ## What is live on `main`
 
-The Web canvas is embeddable. Email and terminal support, document flow and the other editor profiles are available as library modules. Tier 2 exports and Barkpark’s publish integration are planned.
+The web canvas is an embeddable component (`<bp-agility>`), and the email, terminal, field, and check modules are tested plain JavaScript (no build step). The standalone editable page and Barkpark's publish wall are next.
 
-| Capability | Available today |
+| Part | Available today |
 | :--- | :--- |
-| **Web canvas** | `<bp-agility>` supports wide and compact layouts, pointer and keyboard movement, edge resizing, selection, and undo. [Web component](src/element/bp-agility.js) |
-| **Email** | Convert Web sections to email HTML, plan desktop and mobile previews with inbox preview text, and flag client compatibility issues. [Email preview](src/core/mail-preview.js) · [Renderer](src/ops/mail-render.js) · [Compatibility](src/ops/mail-compat.js) |
-| **Terminal** | Project sections into terminal cells, plan reading order, keyboard focus and scrolling, and render text frames. Render TrueColor terminal art with a text fallback. [Projection](src/ops/tui-transform.js) · [Flow](src/core/tui-flow.js) · [Renderer](src/ops/tui-render.js) · [Terminal art](src/ops/tui-art.js) |
-| **Document fields** | Bind blocks to typed fields, infer types from sample values, validate with presets, and plan schema changes. Live sync applies an edit to the field and updates linked blocks. [Schema](src/ops/field-schema.js) · [Type inference](src/model/field-infer.js) · [Presets](src/model/field-presets.js) · [Live sync](src/core/field-live-sync.js) |
-| **Editor profiles** | Plan switches between page builder, email composer, terminal workspace and Word-style document profiles over the same content. The core can project a canvas section into document reading flow and back. [Profiles](src/core/shell-profile.js) · [Document flow](src/core/doc-flow.js) |
-| **Surface parity and accessibility** | Check email and terminal projections for content, reading order and field binding fidelity. Audit headings, accessible names, media descriptions and keyboard focus across Tier 1. [Surface parity](src/core/surface-parity.js) · [Accessibility audit](src/core/a11y-audit.js) |
-| **Stage 1 ↔ Stage 2** | Compare layout and reading order, validate email and terminal adaptations, and record reviewed revisions in a journal that can roll back to the checkpoint. [Compare](src/core/taste-compare.js) · [Translate](src/core/taste-translate.js) · [Journal](src/history/taste-journal.js) |
+| **Web canvas** | `<bp-agility>` supports wide and phone layouts, pointer drag & resize, keyboard moves, selection, and one-step undo. [Web component](src/element/bp-agility.js) |
+| **Live document fields** | Bind canvas blocks to typed fields, infer types from sample values, add fields, and keep linked blocks in sync on every edit. [Schema](src/ops/field-schema.js) · [Live sync](src/core/field-live-sync.js) |
+| **Email** | Converts web sections into client-safe email HTML, builds desktop/phone previews, and flags client quirks. [Preview](src/core/mail-preview.js) · [Renderer](src/ops/mail-render.js) · [Compatibility](src/ops/mail-compat.js) |
+| **Terminal** | Lays sections out into terminal cells with reading order, Tab/arrow focus, scrolling, and terminal art with text fallback. [Layout](src/ops/tui-transform.js) · [Focus](src/core/tui-flow.js) · [Renderer](src/ops/tui-render.js) · [Art](src/ops/tui-art.js) |
+| **Editor shapes & checks** | Core switches between page, email, terminal, and Word-like document flows over the same content — with layout, accessibility, and rollback checks. [Profiles](src/core/shell-profile.js) · [Checks](src/core/surface-parity.js) · [History](src/history/taste-journal.js) |
 
 ## Proof and feel
 
-- The independent judge checks measured layouts for overflow, contrast, reading order and differences between canvas and rendered output. Its mutation suite tests ten deliberate faults. [Judge](judge/judge.mjs)
-- The editor’s 12 feel laws cover details such as keyboard movement, undo and response time. The repository’s 23 fast checks each run against a deliberate defect to show they can catch it. [Feel laws](feel/laws.json) · [Verification guide](CONTRIBUTING.md#the-verification-core)
-- Saved layouts take priority. The editor offers derived layouts as suggestions the author can adjust. [Layout rules and compact-layout benchmark](docs/SEAMS.md#seam-1-the-place-layout-on-the-section)
+- **A judge that didn't build the page:** renders output in headless Chrome and checks overflow, contrast, reading order, and canvas-vs-page drift against 10 deliberate faults. [Judge](judge/judge.mjs)
+- **12 feel laws + 23 fast checks:** cover drag, resize, keys, undo, and latency. Every check runs against a planted defect to prove it catches bugs. [Feel laws](feel/laws.json) · [Verification](CONTRIBUTING.md#the-verification-core)
+- **Pins over silent magic:** our first phone-layout test showed a plain stack beat every smart auto-layout guesser (`59.9%` vs `56.7%`), so your pinned layout stays the truth and derived layouts are only suggestions. [Layout rules](docs/SEAMS.md#seam-1-the-place-layout-on-the-section)
 
-## How it works
+## Quick start
 
-The editor is written in JavaScript modules and has no build step. The Web component sits on a headless core that handles layout, edit operations and history. The embedding host supplies the draft and handles accepted edits. [Embed contract](docs/SEAMS.md#seam-4-the-elements-embed-contract)
-
-### Quick start
-
-With Node.js 22 or later, install the pinned dependencies and run the tests.
+Plain JavaScript modules with Node.js 22+ and no build step:
 
 ```sh
 npm ci
 npm test
 ```
 
-[Contributing guide](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/park-dark.svg"><img src="docs/brand/park-light.svg" width="768" alt="Kyoto Sakura Garden with Mount Fuji, a five-story pagoda, sakura trees, and Seigaiha waves"></picture></p>
 
 ---
 
-Agility Editor is part of [Barkpark](https://github.com/FRIKKern/barkpark), an open-source content management system you can host yourself. The [house mark](docs/brand/mark.svg) shows Maske in motion. The knitted wordmark catches him mid-leap, with a single rose stitch for his tongue.
+Agility Editor is part of [Barkpark](https://github.com/FRIKKern/barkpark), an open-source CMS you host yourself. The [house mark](docs/brand/mark.svg) shows Maske mid-leap in Barkpark's knitted letters, with a single rose stitch for his tongue.
 
 [Apache 2.0 licence](LICENSE) · [Attribution](NOTICE)
