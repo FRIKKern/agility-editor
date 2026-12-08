@@ -17,7 +17,9 @@ const section = {
 };
 const intro = { id: 'intro', type: 'heading', heading: 'Intro', anchor: 'chapter' };
 const jump = { id: 'jump', type: 'action', label: 'Read more', href: '#chapter' };
-const conflict = { id: 'story', type: 'section', blocks: [intro, { ...intro, id: 'second' }, jump] };
+const conflict = {
+  id: 'story', type: 'section', blocks: [intro, { ...intro, id: 'second' }, { ...jump, href: 'bad url' }],
+};
 
 test('BarkUI email preview panel', { skip }, async (t) => {
   const { evaluate, click, send } = await openChrome(t, ['button', 'segmented-control']);
@@ -86,9 +88,9 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     assert.deepEqual(await exportHtml(), [{ html, valid: true }]);
   });
 
-  await t.test('exports a heading anchor matching the section id and rejects duplicate targets', async () => {
+  await t.test('exports a section-id anchor and rejects conflicts with invalid URLs', async () => {
     await evaluate(`sync({ section: ${JSON.stringify(conflict)} })`);
-    assert.match(await copy('findings'), /multiple anchors/);
+    assert.match(await copy('findings'), /multiple targets.*allowed mail URL schemes/);
     assert.equal(await evaluate('q("pre").textContent'), '');
     assert.deepEqual(await exportHtml(), [{ html: '', valid: false }]);
 

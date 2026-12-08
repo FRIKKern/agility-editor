@@ -37,3 +37,33 @@ test('email preview reports a conflict for duplicate rendered heading anchors', 
     { blockId: 'jump', message: 'This link matches multiple anchors' },
   ]);
 });
+
+test('email preview detects heading anchors that collide in UTF-8', () => {
+  const { html, anchorConflict, findings } = inspect([
+    { ...intro, anchor: '\uD800' }, { ...intro, id: 'second', anchor: '\uFFFD' },
+  ]);
+  assert.equal(html, '');
+  assert.equal(anchorConflict, true);
+  assert.deepEqual(findings, [{ blockId: 'second', message: 'Anchor "\uFFFD" has multiple targets' }]);
+});
+
+test('email preview checks the hero action that appears in the HTML', () => {
+  const { html, anchorConflict, findings } = inspect([{
+    id: 'hero', type: 'hero', anchor: 'chapter', action: jump,
+    slots: { action: { ...jump, href: '#missing' } },
+  }]);
+  assert.match(html, /href="#chapter"/);
+  assert.doesNotMatch(html, /#missing/);
+  assert.equal(anchorConflict, false);
+  assert.deepEqual(findings, []);
+});
+
+test('email preview retains duplicate-anchor conflicts alongside invalid URLs', () => {
+  const { html, anchorConflict, findings } = inspect([intro, { ...intro, id: 'second' }, { ...jump, href: 'bad url' }]);
+  assert.equal(html, '');
+  assert.equal(anchorConflict, true);
+  assert.deepEqual(findings, [
+    { blockId: 'second', message: 'Anchor "chapter" has multiple targets' },
+    { blockId: 'jump', message: 'the URL is outside the allowed mail URL schemes' },
+  ]);
+});

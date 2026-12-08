@@ -1,3 +1,4 @@
+/// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -27,7 +28,7 @@ const CONTENT = new RegExp([
 ].join('|'), 'y');
 
 /** @param {string} value */
-export const escape = (value) => value.replace(/[<>&"'\r]/g, (char) => ENTITY[char]);
+export const escape = (value) => value.toWellFormed().replace(/[<>&"'\r]/g, (char) => ENTITY[char]);
 /** @param {string} value */
 const decode = (value) => value.replace(/&(?:lt|gt|amp|quot|#39|#13);/g, (entity) => CHAR.get(entity));
 /** @param {unknown} value @returns {value is string} */
@@ -77,32 +78,35 @@ function expectedEntries(spec) {
   if (!isRecord(spec) || !Array.isArray(spec.entries) || !spec.entries.length) return;
   const entries = new Map();
   for (const entry of spec.entries) {
-    if (!isRecord(entry) || !visible(entry.id) || entries.has(entry.id) || !Array.isArray(entry.boundFieldRefs)) return;
+    if (!isRecord(entry) || !visible(entry.id) || !Array.isArray(entry.boundFieldRefs)) return;
+    const id = entry.id.toWellFormed();
+    if (entries.has(id)) return;
     const refs = new Set(entry.boundFieldRefs);
     if ([...refs].some((ref) => !fieldPath(ref)) || refs.size !== entry.boundFieldRefs.length) return;
-    entries.set(entry.id, refs);
+    entries.set(id, refs);
   }
   return entries;
 }
 
-/** @param {string} code @param {string} path @param {string} message @returns {{ ok: boolean, findings: Finding[] }} */
-function invalid(code, path, message) {
-  return { ok: false, findings: [{ code, path, message }] };
-}
-
 /** Validate the renderer's allowed markup and, when supplied, the transform ledger's block order and field markers.
- * @param {unknown} html @param {MailSpec} [expectedSpec] @returns {{ ok: boolean, findings: Finding[] }}
+ * @param {unknown} input @param {MailSpec} [expectedSpec] @returns {{ ok: boolean, findings: Finding[] }}
  */
-export function validateMailHtml(html, expectedSpec) {
+export function validateMailHtml(input, expectedSpec) {
+  /** @type {Finding[]} */ const findings = [];
+  /** @param {string} code @param {string} path @param {string} message */
+  const invalid = (code, path, message) => {
+    findings.push({ code, path, message });
+    return { ok: false, findings };
+  };
   const malformed = () => invalid('mail-markup', 'html', 'expected a single-column Tier-1 mail table');
-  if (typeof html !== 'string' || !html.startsWith(OPEN) || !html.endsWith(CLOSE)) return malformed();
+  if (typeof input !== 'string' || !input.startsWith(OPEN) || !input.endsWith(CLOSE)) return malformed();
+  const html = input.toWellFormed();
   const expected = expectedSpec === undefined ? undefined : expectedEntries(expectedSpec);
   if (expectedSpec !== undefined && !expected) return invalid('mail-spec', 'entries', 'expected a mail ledger');
   const order = expected && [...expected.keys()];
   const seen = new Set();
   /** @type {Map<string, number>} */ const targets = new Map();
   /** @type {{ fragment: string, path: string }[]} */ const links = [];
-  /** @type {Finding[]} */ const findings = [];
   let strayName = false;
   let at = OPEN.length;
   while (at < html.length - CLOSE.length) {
@@ -137,9 +141,9 @@ export function validateMailHtml(html, expectedSpec) {
       if (src !== undefined && !visible(decode(alt)))
         return invalid('mail-alt', path, 'a figure needs nonempty alt text');
       const url = decode(href ?? src ?? '');
-      if ((href !== undefined || src !== undefined) && !safeUrl(url, href !== undefined))
-        return invalid('mail-url', path, 'the URL is outside the allowed mail URL schemes');
-      if (href !== undefined && url.startsWith('#')) links.push({ fragment: url.slice(1), path });
+      if ((href !== undefined || src !== undefined) && !safeUrl(url, href !== undefined)) {
+        findings.push({ code: 'mail-url', path, message: 'the URL is outside the allowed mail URL schemes' });
+      } else if (href !== undefined && url.startsWith('#')) links.push({ fragment: url.slice(1), path });
     }
     if (at === contentStart || !html.startsWith(END_ROW, at)) return malformed();
     at += END_ROW.length;

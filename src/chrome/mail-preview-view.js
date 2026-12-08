@@ -1,4 +1,3 @@
-import { extractLinkGraph, validateLinkGraph } from '../core/link-graph.js';
 import { planMailPreview } from '../core/mail-preview.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
@@ -82,7 +81,6 @@ export function inspectSection(section, context, blocks) {
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
   let anchorConflict = false;
-  let reportedBrokenLinks = false;
   try {
     ({ checkpoint } = planMailPreview(section, context));
     const { mail, preheader } = checkpoint;
@@ -101,7 +99,6 @@ export function inspectSection(section, context, blocks) {
         const row = /^rows\[(\d+)\]$/.exec(path);
         findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
         if (ANCHOR_CONFLICT_CODES.has(code)) anchorConflict = true;
-        if (code === 'broken-anchor') reportedBrokenLinks = true;
       }
     } else {
       const finding = error?.finding;
@@ -110,16 +107,6 @@ export function inspectSection(section, context, blocks) {
       const blockId = own(blockAt(finding?.path ?? '', blocks), 'id');
       findings.push({ message, blockId });
     }
-  }
-  let graph;
-  try { graph = extractLinkGraph(section, context); }
-  catch { graph = extractLinkGraph(section); }
-  const owners = new Map([...graph.links, ...graph.anchors].map(({ path, owner }) => [path, owner]));
-  for (const { code, message, path } of validateLinkGraph(graph)) {
-    // The renderer checks anchor conflicts against the targets that appear in the email.
-    if (ANCHOR_CONFLICT_CODES.has(code)) continue;
-    if (reportedBrokenLinks && code === 'broken-anchor') continue;
-    findings.push({ message, blockId: own(blockAt(owners.get(path) ?? '', blocks), 'id') });
   }
   return { checkpoint, html, findings, anchorConflict };
 }
