@@ -76,6 +76,14 @@ test('action edits follow the displayed text field and undo restores it', () => 
   }
 });
 
+test('a URL-only patch preserves the action text exactly', () => {
+  const start = createM1Page();
+  const action = start.blocks[3];
+  action.text = '  Read more  ';
+  const set = { href: '/details' };
+  roundTrip(start, raw(action.id, set), set, { href: action.href });
+});
+
 test('constructor detaches its set and dispatch composes patch-block with place', () => {
   const start = createM1Page();
   const set = { heading: 'Opening' };
@@ -111,7 +119,8 @@ test('refuses unsafe and malformed URLs', () => {
   const start = createM1Page();
   for (const value of ['javascript:run()', 'VbScRiPt:run', 'data:text/html,unsafe', 'java\tscript:run()',
     '//example.test/asset', '/\\example.test/asset', 'https:///example.test/', 'https://', 'https://[',
-    '/pa\u0000th', '/pa\u009fth', '/pa%0ath', '/a"b', '/return%0Ahere', '/two words', ' https://example.test/']) {
+    '/pa\u0000th', '/pa\u009fth', '/pa%0ath', '/a"b', '/return%0Ahere', '/two words', ' https://example.test/',
+    ' /trimmed ', '/boundary\t']) {
     assert.equal(isActionHref(value), false, value);
     for (const [id, field] of [['img', 'src'], ['a1', 'href']]) {
       assert.throws(() => applyBlockPatch(start, raw(id, { [field]: value })), OpRefused, value);

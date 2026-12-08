@@ -125,15 +125,15 @@
       image: ['alt', 'caption'],
       action: ['label', 'href'],
     };
-    const draftChanged = 'Draft changed since the last check. Run Check page again.';
+    const stale = 'Draft changed since the last check. Run Check page again.';
     let saved;
     let saving = false;
-    let proofRun = 0;
+    let runId = 0;
 
-    const selectedBlock = () => el.selected.length === 1
+    const selected = () => el.selected.length === 1
       && el.section?.blocks.find(({ id }) => id === el.selected[0]);
-    const fieldKey = (block, key) => key === 'label' ? actionTextKey(block) : key;
-    const fieldValue = (block, key) => key === 'label' ? blockLabel(block) : block[key] ?? (key === 'level' ? 2 : '');
+    const keyFor = (block, key) => key === 'label' ? actionTextKey(block) : key;
+    const valueOf = (block, key) => key === 'label' ? blockLabel(block) : block[key] ?? (key === 'level' ? 2 : '');
 
     function syncControls() {
       const locked = !saved || saving;
@@ -151,15 +151,16 @@
     }
 
     function syncInspector() {
-      const block = selectedBlock();
-      const keys = block && Object.hasOwn(fieldKeys, block.type) ? fieldKeys[block.type] : [];
-      form.hidden = keys.length === 0;
+      const block = selected();
+      const keys = Object.hasOwn(fieldKeys, block?.type) ? fieldKeys[block.type] : [];
+      form.hidden = !keys.length;
       byId('empty-selection').hidden = !form.hidden;
       byId('form-error').textContent = '';
       for (const field of fields) {
         const { key, host, control } = field;
         host.hidden = !keys.includes(key);
-        control.value = host.hidden ? '' : fieldValue(block, fieldKey(block, key));
+        control.value = host.hidden ? '' : valueOf(block, keyFor(block, key));
+        field.baseline = control.value;
         fieldError(field, '');
       }
       syncControls();
@@ -176,8 +177,7 @@
       const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
         { changed_px: 0 });
       const maxPx = Number(worst.changed_px.toFixed(4));
-      const drift = maxPx ? ` (max drift ${maxPx}px)` : '';
-      let parity = `1px parity holds across all 5 widths${drift}.`;
+      let parity = `1px parity holds across all 5 widths${maxPx ? ` (max drift ${maxPx}px)` : ''}.`;
       if (widths < 5) parity = `1px parity incomplete: measured ${widths} of 5 widths.`;
       else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
 
@@ -209,9 +209,9 @@
       saving = true;
       syncControls();
       byId('draft-error').textContent = '';
-      if (proofRun) {
-        proofRun += 1;
-        showProof('Unchecked', draftChanged);
+      if (runId) {
+        runId += 1;
+        showProof('Unchecked', stale);
       }
       try {
         const draft = section ? await api('/api/draft', {
@@ -236,14 +236,14 @@
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (!saved || saving) return;
-      const block = selectedBlock();
+      const block = selected();
       if (!block) return;
       const set = {};
       let errors = 0, firstInvalid;
       for (const field of fields.filter(({ host }) => !host.hidden)) {
         const { control, host } = field;
-        const key = fieldKey(block, field.key);
-        const value = control.value.trim();
+        const key = keyFor(block, field.key);
+        const value = key === 'href' ? control.value : control.value.trim();
         let error = !value && control.required ? `${host.querySelector('ui-field-label').textContent} cannot be empty.`
           : '';
         if (key === 'level' && !/^[1-6]$/.test(value)) error = 'Level must be 1 to 6.';
@@ -252,7 +252,7 @@
         fieldError(field, error);
         if (error) { errors += 1; firstInvalid ??= control; }
         const next = key === 'level' ? Number(value) : value;
-        if (next !== fieldValue(block, key)) set[key] = next;
+        if (control.value !== field.baseline && next !== valueOf(block, key)) set[key] = next;
       }
       byId('form-error').textContent = errors ? `Fix the marked field${errors > 1 ? 's' : ''} before applying.` : '';
       if (firstInvalid) firstInvalid.focus();
@@ -264,15 +264,15 @@
     });
     async function checkPage() {
       if (!saved || saving) return;
-      const run = ++proofRun;
+      const run = ++runId;
       showProof('Checking', 'Checking the page at 5 widths…');
       try {
         const { bundle } = await api('/api/proof', { method: 'POST' });
-        if (run !== proofRun) return;
+        if (run !== runId) return;
         if (String(bundle.rev) === saved.rev) showBundle(bundle);
-        else showProof('Unchecked', draftChanged);
+        else showProof('Unchecked', stale);
       } catch (error) {
-        if (run === proofRun) showProof('Blocked', error.message);
+        if (run === runId) showProof('Blocked', error.message);
       }
     }
     byId('check').addEventListener('action', (event) => event.detail.waitUntil(checkPage()));
