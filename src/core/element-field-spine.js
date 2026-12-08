@@ -1,6 +1,6 @@
 import { acceptsFieldValue, bindingFinding, fieldPath } from '../model/binding.js';
 import { isDataRecord } from '../model/intent.js';
-import { normalizeSurfaceId, TIER1_SURFACE_IDS } from '../model/surface-id.js';
+import { isTier1Surface, normalizeSurfaceId, TIER1_SURFACE_IDS } from '../model/surface-id.js';
 import { OpRefused } from '../ops/place.js';
 
 const MODE = { string: 'text', text: 'text', portableDoc: 'rich', image: 'media', url: 'link',
@@ -26,8 +26,8 @@ function copy(value, path, active = new Set()) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (Number.isFinite(value)) return value + 0;
   const list = Array.isArray(value);
-  const plain = list ? Object.getPrototypeOf(value) === Array.prototype : isDataRecord(value);
-  if (!plain || active.has(value) || Object.getOwnPropertySymbols(value).length) badData(path);
+  if (active.has(value) || (list ? Object.getPrototypeOf(value) !== Array.prototype : !isDataRecord(value))
+    || Object.getOwnPropertySymbols(value).length) badData(path);
   const names = Object.getOwnPropertyNames(value);
   if (list && (names.pop() !== 'length' || names.length !== own(value, 'length'))) badData(path);
   active.add(value);
@@ -42,6 +42,7 @@ function copy(value, path, active = new Set()) {
 
 const record = (value, path) => isDataRecord(value) ? value : badData(path);
 const list = (value, path) => Array.isArray(value) ? value : badData(path);
+const surfaceId = (id) => isTier1Surface(id) ? normalizeSurfaceId(id) : refuse('surface', 'surface');
 
 function fieldIndex(schema) {
   if (!fieldPath(own(schema, 'type'))) refuse('field-schema', 'schema.type');
@@ -81,9 +82,9 @@ function resolveFields(doc, fields) {
       value = read(from);
       active.delete(name);
     }
-    const empty = typeof value === 'string' ? !value.trim()
-      : type === 'portableDoc' && !own(own(value, 'blocks'), 'length');
-    if (value !== null && (!acceptsFieldValue(type, value) || (empty && own(field, 'required'))))
+    const empty = value === null || (typeof value === 'string' && !value.trim())
+      || (type === 'portableDoc' && !own(own(value, 'blocks'), 'length'));
+    if ((empty && own(field, 'required')) || (value !== null && !acceptsFieldValue(type, value)))
       refuse('binding-value', name);
     values.set(name, value);
     return value;
@@ -93,13 +94,13 @@ function resolveFields(doc, fields) {
 
 function rootSlot(type, mode) {
   if (mode === 'media' || ['image', 'figure', 'media', 'video', 'audio', 'embed'].includes(type)) return 'media';
-  if (mode === 'link' || ['action', 'link', 'button'].includes(type)) return 'action';
+  if (mode === 'link' || ['action', 'link', 'button', 'cta'].includes(type)) return 'action';
   if (type === 'heading' || type === 'hero') return 'title';
   return type === 'badge' ? 'badge' : 'body';
 }
 
 function routes(surfaces) {
-  const ids = keys(record(surfaces, 'surfaces')).map(normalizeSurfaceId);
+  const ids = keys(record(surfaces, 'surfaces')).map(surfaceId);
   if (new Set(ids).size !== ids.length) refuse('surface', 'email');
   const bindings = [];
   for (const surface of TIER1_SURFACE_IDS) {
@@ -134,7 +135,7 @@ function routes(surfaces) {
       }
       for (const field of refs) bindings.push(freeze({ ...at, slot: null, field }));
       for (const key of ['blocks', 'items']) {
-        const children = key === 'blocks' ? own(block, key) : own(slots, key) ?? own(block, key);
+        const children = (key === 'items' ? own(slots, key) : undefined) ?? own(block, key);
         if (children !== undefined) list(children, path).forEach((child, i) =>
           visit(child, `${path}.${key}[${i}]`, readOnly, key === 'items'));
       }
@@ -156,15 +157,13 @@ function routes(surfaces) {
 }
 
 function audit(doc, schema, fields, bindings) {
-  for (const route of bindings) {
-    const { slot, field, path } = route;
+  for (const { slot, field, path, binding, type, id } of bindings) {
     const expected = MODE[own(fieldAt(fields, field), 'type')];
     if (slot === null) continue;
-    const { binding, type, id } = route;
     const mode = own(binding, 'mode'), fallback = own(binding, 'fallback');
     if (fallback !== undefined && typeof fallback !== 'string') refuse('binding-fallback', path);
-    const invalid = type && bindingFinding({ type, id, binding: { field, mode, fallback } }, schema, path);
-    if (invalid || !SLOTS[slot].includes(expected) || (mode !== undefined && mode !== expected))
+    if (!SLOTS[slot].includes(expected) || (mode !== undefined && mode !== expected)
+      || (type && bindingFinding({ type, id, binding: { field, mode, fallback } }, schema, path)))
       refuse('binding-type', path);
   }
   const spine = freeze({ doc, schema, bindings, values: resolveFields(doc, fields) });
@@ -172,7 +171,7 @@ function audit(doc, schema, fields, bindings) {
   return spine;
 }
 
-/** Audit { doc, schema, surfaces }. Fields can alias via deriveFrom. */
+/** Audit document data, including field aliases. */
 export function buildElementFieldSpine(input) {
   const data = copy(input, 'spine');
   const doc = record(own(data, 'doc'), 'doc'), schema = own(data, 'schema');
@@ -190,20 +189,20 @@ function store(doc, /** @type {string[]} */ [key, ...rest], value) {
   return freeze({ ...doc, [key]: rest.length ? store(own(doc, key), rest, value) : value });
 }
 
-/** Plan a batch of field and Element edits with an optional replacement schema.
+/** Plan field and Element edits with an optional replacement schema.
  * @param {ReturnType<typeof buildElementFieldSpine>} spine @param {unknown} edits @param {unknown} [nextSchema]
  */
 export function planElementFieldPropagation(spine, edits, nextSchema) {
   const previous = snapshots.get(spine);
   if (!previous) badData('spine');
-  const { bindings, values } = spine;
-  const schema = nextSchema === undefined ? spine.schema : copy(nextSchema, 'schema');
-  const fields = nextSchema === undefined ? previous : fieldIndex(schema), pending = new Map();
+  const { bindings, values, schema: current } = spine;
+  const schema = nextSchema === undefined ? current : copy(nextSchema, 'schema');
+  const fields = schema === current ? previous : fieldIndex(schema), pending = new Map();
   for (const edit of list(copy(edits, 'edits'), 'edits')) {
     const kind = own(edit, 'kind');
     let name = own(edit, 'field');
     if (kind === 'element') {
-      const surface = normalizeSurfaceId(own(edit, 'surface'));
+      const surface = surfaceId(own(edit, 'surface'));
       const slot = own(edit, 'slot'), id = own(edit, 'id');
       const route = slot && bindings.find((b) => b.surface === surface && b.id === id && b.slot === slot);
       if (!route) refuse('binding-slot', 'edits');
