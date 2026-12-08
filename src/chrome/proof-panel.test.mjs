@@ -80,37 +80,35 @@ const section = { blocks: [
 ] };
 
 test('starts unchecked and disables actions while checking', () => {
-  const panel = mount();
-  assert.equal(panel.root.dataset.slot, 'agility-proof-panel');
-  assert.equal(panel.root.getAttribute('aria-label'), 'Page proof');
-  assert.equal(panel.slot('status').getAttribute('role'), 'status');
-  assert.equal(panel.status(), 'Unchecked');
-  panel.assertControl(check, true);
-  panel.press(check);
-  panel.press(publish);
+  const { root, slot, status, assertControl, press, sync, calls } = mount();
+  assert.equal(root.dataset.slot, 'agility-proof-panel');
+  assert.equal(root.getAttribute('aria-label'), 'Page proof');
+  assert.equal(slot('status').getAttribute('role'), 'status');
+  assert.equal(status(), 'Unchecked');
+  assertControl(check, true);
+  press(check);
+  press(publish);
 
-  panel.sync({ ...judgeScope, checking: true, bundle: pass });
-  assert.equal(panel.status(), 'Checking…');
-  panel.assertControl(check, false);
-  panel.assertControl(publish, false);
-  panel.press(check);
+  sync({ ...judgeScope, checking: true, bundle: pass });
+  assert.equal(status(), 'Checking…');
+  assertControl(check, false);
+  assertControl(publish, false);
+  press(check);
+  press(publish);
+  assert.deepEqual(calls, ['check']);
 
-  panel.press(publish);
-  assert.deepEqual(panel.calls, ['check']);
-
-  panel.sync({ ...judgeScope, bundle: pass });
-  panel.press(publish);
-  assert.deepEqual(panel.calls, ['check', 'publish']);
+  sync({ ...judgeScope, bundle: pass });
+  press(publish);
+  assert.deepEqual(calls, ['check', 'publish']);
 });
 
 test('requires the current revision', () => {
   const panel = mount();
-  const cases = [
+  for (const { status, ...state } of [
     { rev: '1', bundle: pass, status: 'Out of date' },
     { rev: '1', bundle: { rev: 0, eligible: false }, status: 'Out of date' },
     { bundle: pass, status: 'Blocked' },
-  ];
-  for (const { status, ...state } of cases) {
+  ]) {
     panel.sync(state);
     assert.equal(panel.status(), status);
     panel.assertControl(publish, false);
@@ -156,24 +154,25 @@ test('judge bundle readiness agrees with the publish wall', () => {
 });
 
 test('reports maximum judge drift across distinct widths', () => {
-  const panel = mount();
+  const { sync, slot } = mount();
+  const parity = slot('parity');
   const diffs = [320, 480, 768, 1024, 1280].map((width) => ({ frame: 'wide', width, changed_px: 0 }));
   diffs.push({ frame: 'compact', width: 480, changed_px: 0.75 });
-  panel.sync({ rev: 0, bundle: { ...pass, diffs } });
-  assert.equal(panel.slot('parity').textContent, 'Parity across 5 widths (max drift 0.75 px).');
+  sync({ rev: 0, bundle: { ...pass, diffs } });
+  assert.equal(parity.textContent, 'Parity across 5 widths (max drift 0.75 px).');
 
   const partial = [diffs[0], { width: 480, changed_px: 2 }, { width: 0, changed_px: 50 }, { width: 768 }];
-  panel.sync({ bundle: { parity: { diffs: partial } } });
-  assert.equal(panel.slot('parity').textContent, 'Parity across 2 of 5 widths (max drift 2 px).');
+  sync({ bundle: { parity: { diffs: partial } } });
+  assert.equal(parity.textContent, 'Parity across 2 of 5 widths (max drift 2 px).');
 
-  panel.sync({ bundle: { parity: { measuredWidths: 5, maxDriftPx: 0 } } });
-  assert.equal(panel.slot('parity').textContent, 'Parity across 5 widths (max drift 0 px).');
+  sync({ bundle: { parity: { measuredWidths: 5, maxDriftPx: 0 } } });
+  assert.equal(parity.textContent, 'Parity across 5 widths (max drift 0 px).');
 
-  panel.sync({ bundle: { parity: { maxDriftPx: 0.25 } } });
-  assert.equal(panel.slot('parity').textContent, 'Parity: max drift 0.25 px.');
+  sync({ bundle: { parity: { maxDriftPx: 0.25 } } });
+  assert.equal(parity.textContent, 'Parity: max drift 0.25 px.');
 
-  panel.sync();
-  assert.equal(panel.slot('parity').hidden, true);
+  sync();
+  assert.equal(parity.hidden, true);
 });
 
 test('groups findings and offers BarkUI selection for present blocks', () => {
@@ -221,68 +220,71 @@ test('groups findings and offers BarkUI selection for present blocks', () => {
   assert.equal(panel.control('Select trail-map'), undefined);
 });
 
-test('shows Web checkpoint parity and allows snapshots with warnings alone', () => {
-  const panel = mount();
+test('accepts snapshot warnings and blocks invalid parity', () => {
+  const { sync, status, assertControl, control, press, calls, slot, findings } = mount();
+  const parity = slot('parity');
   const scope = { docId: 'route', rev: 'current' };
   const checkpoint = { ...scope, status: 'pass' };
-  const proof = (changed_px, email = checkpoint) => assemblePublishProof({
+  const diffs = (changed_px) => pass.diffs.map((diff) => ({ ...diff, changed_px }));
+  const proof = (diffs, email = checkpoint) => assemblePublishProof({
     ...scope, doc: { fields: {} }, schema: { type: 'page', fields: [] },
-    stage1: {
-      web: { ...checkpoint, diffs: pass.diffs.map((diff) => ({ ...diff, changed_px })) }, email, tui: checkpoint,
-    },
+    stage1: { web: { ...checkpoint, diffs }, email, tui: checkpoint },
     stage2: { web: { status: 'pending' } },
   });
-  panel.sync({ ...scope, bundle: proof(1, null) });
-  assert.equal(panel.status(), 'Blocked');
-  assert.deepEqual(panel.findings('blockers'), ['proof-data — Expected a JSON data record']);
-  panel.press(publish);
+  sync({ ...scope, bundle: proof(diffs(1), null) });
+  assert.equal(status(), 'Blocked');
+  assert.deepEqual(findings('blockers'), ['proof-data — Expected a JSON data record']);
+  press(publish);
 
-  const ready = { ...scope, bundle: proof(1) };
-  panel.sync(ready);
-  assert.equal(panel.status(), 'Ready to publish');
-  assert.equal(panel.slot('parity').hidden, false);
-  assert.equal(panel.slot('parity').textContent, 'Parity across 5 widths (max drift 1 px).');
-  assert.equal(panel.slot('blockers').hidden, true);
-  assert.deepEqual(panel.findings('warnings'), ['taste-pending — Use the Safe Checkpoint for this surface']);
-  panel.press(publish);
+  const ready = { ...scope, bundle: proof(diffs(1)) };
+  sync(ready);
+  assert.equal(status(), 'Ready to publish');
+  assert.equal(parity.hidden, false);
+  assert.equal(parity.textContent, 'Parity across 5 widths (max drift 1 px).');
+  assert.equal(slot('blockers').hidden, true);
+  assert.deepEqual(findings('warnings'), ['taste-pending — Use the Safe Checkpoint for this surface']);
+  press(publish);
 
-  panel.sync({ ...ready, readOnly: true });
-  assert.equal(panel.status(), 'Proof passed (read-only)');
-  assert.equal(panel.control(publish).children[0].title, 'Unavailable in read-only mode');
-  panel.assertControl(publish, false);
-  panel.press(publish);
-  panel.press(check);
-  panel.sync(ready);
-  assert.equal(panel.control(publish).children[0].title, '');
+  sync({ ...ready, readOnly: true });
+  assert.equal(status(), 'Proof passed (read-only)');
+  const request = control(publish).children[0];
+  assert.equal(request.title, 'Unavailable in read-only mode');
+  assertControl(publish, false);
+  press(publish);
+  press(check);
+  sync(ready);
+  assert.equal(request.title, '');
   for (const change of [
     { bundle: { rev: scope.rev, eligible: true } },
     { docId: 'other' },
     { docId: undefined },
-    { bundle: proof(1.01) },
+    { bundle: proof(diffs(1.01)) },
+    { bundle: proof([...pass.diffs, { frame: 'compact', width: 375, changed_px: '1.01' }]) },
   ]) {
-    panel.sync({ ...ready, ...change });
-    panel.assertControl(publish, false);
-    panel.press(publish);
+    sync({ ...ready, ...change });
+    assertControl(publish, false);
+    press(publish);
   }
-  assert.deepEqual(panel.calls, ['publish', 'check']);
+  assert.equal(parity.textContent, 'Parity evidence is invalid.');
+  assert.deepEqual(calls, ['publish', 'check']);
 });
 
 test('handles sparse state and disables unhandled actions', () => {
-  const panel = mount({});
+  const { sync, findings, slot, status, assertControl, press, control } = mount({});
   const bundle = { rev: 0, eligible: true, warnings: [null, { blockId: 'title' }], blockers: [{ status: 'fail' }] };
-  panel.sync({ section, bundle, rev: 0 });
-  assert.deepEqual(panel.findings('warnings'), ['Needs review.']);
-  assert.deepEqual(panel.findings('blockers'), ['Check failed.']);
-  assert.equal(panel.slot('parity').hidden, true);
+  sync({ section, bundle, rev: 0 });
+  assert.deepEqual(findings('warnings'), ['Needs review.']);
+  assert.deepEqual(findings('blockers'), ['Check failed.']);
+  assert.equal(slot('parity').hidden, true);
 
-  assert.equal(panel.status(), 'Blocked');
+  assert.equal(status(), 'Blocked');
   for (const label of [check, publish, 'Select Route guide']) {
-    panel.assertControl(label, false);
-    panel.press(label);
+    assertControl(label, false);
+    press(label);
   }
 
-  panel.sync();
-  assert.equal(panel.status(), 'Unchecked');
-  assert.equal(panel.slot('warnings').hidden, true);
-  assert.equal(panel.control('Select Route guide'), undefined);
+  sync();
+  assert.equal(status(), 'Unchecked');
+  assert.equal(slot('warnings').hidden, true);
+  assert.equal(control('Select Route guide'), undefined);
 });
