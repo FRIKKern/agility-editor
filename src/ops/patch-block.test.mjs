@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
-import { applyBlockPatch, applySectionOp, isPatchBlockOp, patchBlockOp } from './patch-block.js';
+import {
+  actionTextKey, applyBlockPatch, applySectionOp, isActionHref, isPatchBlockOp, patchBlockOp,
+} from './patch-block.js';
 import { OpRefused } from './place.js';
 
 const raw = (id, set) => ({ op: 'patch-block', id, set });
@@ -62,6 +64,28 @@ test('undo preserves absent fields, own undefined values, and prior content valu
   assert.deepEqual(applyBlockPatch(next, inverse).section, start);
 });
 
+test('action edits follow the displayed text field and undo restores it', () => {
+  const start = createM1Page();
+  const action = start.blocks[3];
+  const cases = [[undefined, 'label'], [42, 'label'], ['', 'text'], ['Existing link text', 'text']];
+  for (const [text, key] of cases) {
+    action.text = text;
+    assert.equal(actionTextKey(action), key);
+    const set = { [key]: 'Read more' };
+    roundTrip(start, raw(action.id, set), set, { [key]: action[key] });
+  }
+});
+
+test('a URL-only patch preserves the action text exactly', () => {
+  const start = createM1Page();
+  const action = start.blocks[3];
+  const set = { href: '/details' };
+  for (const text of ['', '   ', '  Read more  ']) {
+    action.text = text;
+    roundTrip(start, raw(action.id, set), set, { href: action.href });
+  }
+});
+
 test('constructor detaches its set and dispatch composes patch-block with place', () => {
   const start = createM1Page();
   const set = { heading: 'Opening' };
@@ -85,18 +109,24 @@ test('accepts safe URL forms and permits empty alt for an explicitly decorative 
   for (const src of ['/study.png', 'https://example.test/study.png', 'http://example.test/study.png', png]) {
     assert.equal(applyBlockPatch(start, raw('img', { src })).section.blocks[2].src, src);
   }
-  for (const href of ['#details', '/details', 'http://example.test/', 'https://example.test/']) {
+  for (const href of ['#details', '/details', '/two%20words', 'http://example.test/', 'https://example.test/']) {
+    assert.equal(isActionHref(href), true);
     assert.equal(applyBlockPatch(start, raw('a1', { href })).section.blocks[3].href, href);
   }
   start.blocks[2].decorative = 'yes';
   roundTrip(start, raw('img', { alt: '' }), { alt: '' }, { alt: start.blocks[2].alt });
+  start.blocks[2].alt = '';
+  const caption = { caption: 'Updated caption' };
+  roundTrip(start, raw('img', caption), caption, { caption: start.blocks[2].caption });
 });
 
 test('refuses unsafe and malformed URLs', () => {
   const start = createM1Page();
   for (const value of ['javascript:run()', 'VbScRiPt:run', 'data:text/html,unsafe', 'java\tscript:run()',
     '//example.test/asset', '/\\example.test/asset', 'https:///example.test/', 'https://', 'https://[',
-    '/pa\u0000th', '/pa\u009fth', '/pa%0ath', ' https://example.test/']) {
+    '/pa\u0000th', '/pa\u009fth', '/pa%0ath', '/a"b', '/return%0Ahere', '/two words', ' https://example.test/',
+    ' /trimmed ', '/boundary\t']) {
+    assert.equal(isActionHref(value), false, value);
     for (const [id, field] of [['img', 'src'], ['a1', 'href']]) {
       assert.throws(() => applyBlockPatch(start, raw(id, { [field]: value })), OpRefused, value);
     }

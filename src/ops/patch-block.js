@@ -76,6 +76,11 @@ function safeUrl(value, image) {
   return payload.length % 4 !== 1 && (!padding || (payload.length + padding.length) % 4 === 0);
 }
 
+export const isActionHref = (value) => safeUrl(value, false);
+
+/** @param {import('../model/types.js').Block} block */
+export const actionTextKey = (block) => typeof block.text === 'string' ? 'text' : 'label';
+
 /** @type {Record<string, Record<string, (value: any, block: any) => boolean>>} */
 const FIELDS = {
   heading: { heading: nonblank, level: (v) => Number.isInteger(v) && v >= 1 && v <= 6, label: nonblank },
@@ -86,7 +91,7 @@ const FIELDS = {
     src: (v) => safeUrl(v, true),
     label: nonblank,
   },
-  action: { label: nonblank, href: (v) => safeUrl(v, false) },
+  action: { label: nonblank, text: nonblank, href: isActionHref },
 };
 
 /** @param {unknown} op @returns {op is PatchBlockOp} */
@@ -132,7 +137,8 @@ export function applyBlockPatch(section, op) {
   if (matches.length !== 1) throw new OpRefused('id', 'patch-block must name exactly one block in the section');
   const [block] = matches;
   const type = own(block, 'type');
-  if (typeof type !== 'string' || !Object.hasOwn(FIELDS, type))
+  const kind = type === 'image' ? 'figure' : type;
+  if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind))
     throw new OpRefused('type', 'patch-block does not support this block type');
 
   const key = (finding) => `${finding.code} ${finding.path}`;
@@ -144,8 +150,8 @@ export function applyBlockPatch(section, op) {
   /** @type {Restoration['slots']} */
   const slots = new Map();
   for (const [field, value] of changes) {
-    if (!Object.hasOwn(FIELDS[type], field)) throw new OpRefused('field', 'field is not editable on this block');
-    const check = FIELDS[type][field];
+    if (!Object.hasOwn(FIELDS[kind], field)) throw new OpRefused('field', 'field is not editable on this block');
+    const check = FIELDS[kind][field];
     const removable = field === 'label' && type !== 'action';
     if (!saved?.has(field) && !(removable && value === undefined) && !check(value, block))
       throw new OpRefused('value', `invalid value for ${field}`);

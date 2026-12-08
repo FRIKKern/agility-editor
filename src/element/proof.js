@@ -1,10 +1,11 @@
 import { applyReplaceOp } from '../core/doc-search.js';
 import { isDataRecord } from '../model/intent.js';
+import { applyBlockPatch } from '../ops/patch-block.js';
 import { applyOp, OpRefused } from '../ops/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../core/doc-search.js').Patch & { section?: string }} PatchOp */
-/** @typedef {import('../ops/place.js').ArrangeOp | PatchOp} EditorOp */
+/** @typedef {import('../ops/place.js').ArrangeOp | import('../ops/patch-block.js').PatchBlockOp | PatchOp} EditorOp */
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {{ docId: string, dataset: string, rev: string }} ProofScope */
 /** @typedef {(scope: ProofScope) => ProofBundle | null | Promise<ProofBundle | null>} ProofProvider */
@@ -12,6 +13,7 @@ import { applyOp, OpRefused } from '../ops/place.js';
 /** @param {Section} section @param {EditorOp} op @returns {{ section: Section, inverse: EditorOp }} */
 export function applyEditorOp(section, op) {
   if (op?.op !== 'patch-block') return applyOp(section, op);
+  if ('set' in op) return applyBlockPatch(section, op);
   if (op.section !== undefined && op.section !== section.id)
     throw new OpRefused('section', 'The patch names a different section');
   if (!isDataRecord(op.patch) || !Object.keys(op.patch).length
