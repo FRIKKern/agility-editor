@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { afterEach, describe, test } from 'node:test';
+import { chromeUp, findChrome, profileDir } from '../../scripts/lib/chrome.mjs';
+import { createM1Page } from '../../src/model/m1-page.js';
+import { runM2A11yProof } from './m2-a11y.mjs';
+
+describe('M2 accessibility proof in headless Chrome', { skip: !findChrome() }, () => {
+  const port = 28500 + (process.pid % 1000);
+
+  afterEach(async () => {
+    assert.equal(await chromeUp(port), false, 'Chrome must exit after each proof');
+    assert.equal(existsSync(profileDir(port)), false, 'Chrome must leave no profile');
+  });
+
+  test('the M1 page passes Seam 5, Tab order, heading outline and AAA canvas text contrast', async () => {
+    const proof = await runM2A11yProof({ port });
+    assert.equal(proof.ok, true, JSON.stringify(proof, null, 2));
+    assert.equal(proof.ax.ok, true);
+    assert.deepEqual(proof.ax.checks.map(({ role, name }) => [role, name]), [
+      ['radiogroup', 'Frame'], ['radio', 'Wide'], ['radio', 'Compact'],
+      ['toolbar', 'Edit'], ['button', 'Undo'], ['button', 'Redo'], ['button', 'Publish request'],
+      ['group', 'Hero'], ['group', 'Figure'], ['slider', 'Figure width'],
+    ]);
+    assert.deepEqual(proof.ax.checks.filter(({ state }) => state).map(({ name, state, actual }) =>
+      [name, state, actual]), [
+      ['Wide', 'checked', 'true'], ['Compact', 'checked', 'false'],
+      ['Publish request', 'disabled', true], ['Figure width', 'focused', true],
+    ]);
+    assert.equal(proof.keyboard.ok, true);
+    assert.deepEqual(proof.keyboard.stops, ['frame:wide', 'block:h1', 'block:p1', 'block:img', 'block:a1',
+      'after-editor']);
+    assert.equal(proof.keyboard.traps, 0);
+    assert.equal(proof.keyboard.bodyDrops, 0);
+    assert.equal(proof.keyboard.returnedFromSlider, true);
+    assert.deepEqual(proof.outline, { ok: true, headings: [{ level: 1, text: 'Welcome' }], skippedLevels: 0 });
+    assert.equal(proof.contrast.ok, true);
+    assert.deepEqual(proof.contrast.samples.map(({ block, min }) => [block, min]),
+      [['h1', 4.5], ['p1', 7], ['img', 7], ['a1', 7]]);
+    for (const { ratio, min, text } of proof.contrast.samples) assert.ok(ratio >= min, text);
+  });
+
+  test('an H3 after H1 fails the outline audit', async () => {
+    const section = createM1Page();
+    section.blocks.push({ type: 'heading', id: 'details', level: 3, heading: 'Details' });
+    const proof = await runM2A11yProof({ port, section });
+    assert.equal(proof.ok, false);
+    assert.deepEqual(proof.outline, {
+      ok: false, headings: [{ level: 1, text: 'Welcome' }, { level: 3, text: 'Details' }], skippedLevels: 1,
+    });
+    assert.ok(proof.ax.ok && proof.keyboard.ok && proof.contrast.ok, JSON.stringify(proof, null, 2));
+  });
+});
