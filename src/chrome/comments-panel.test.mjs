@@ -6,7 +6,7 @@ import { createCommentsPanel } from './comments-panel.js';
 class Element extends EventTarget {
   attributes = new Map();
   /** @type {Element[]} */ children = [];
-  /** @type {Element | null} */ parent = null;
+  /** @type {Element | null} */ parentNode = null;
   dataset = {};
   textContent = '';
   hidden = false;
@@ -20,7 +20,7 @@ class Element extends EventTarget {
 
   get disabled() { return this.hasAttribute('disabled'); }
   set disabled(value) { this.toggleAttribute('disabled', value); }
-  get isConnected() { return this.localName === 'body' || Boolean(this.parent?.isConnected); }
+  get isConnected() { return this.localName === 'body' || Boolean(this.parentNode?.isConnected); }
   setAttribute(name, value) { this.attributes.set(name, value); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   hasAttribute(name) { return this.attributes.has(name); }
@@ -29,11 +29,15 @@ class Element extends EventTarget {
     else this.attributes.delete(name);
   }
   append(/** @type {Element[]} */ ...children) {
-    for (const child of children) child.parent = this;
-    this.children.push(...children);
+    for (const child of children) {
+      const parent = child.parentNode;
+      parent?.children.splice(parent.children.indexOf(child), 1);
+      child.parentNode = this;
+      this.children.push(child);
+    }
   }
   replaceChildren(/** @type {Element[]} */ ...children) {
-    for (const child of this.children) child.parent = null;
+    for (const child of this.children) child.parentNode = null;
     this.children = [];
     this.append(...children);
   }
@@ -86,14 +90,12 @@ function mount(options = {}) {
   const ui = createCommentsPanel(doc, options);
   const panel = /** @type {Element} */ (/** @type {unknown} */ (ui.panel));
   new Element('body').append(panel);
-  const slot = (name) => panel.descendants.find((node) => node.dataset.slot === `agility-comments-${name}`);
-  const input = panel.querySelector('textarea'), control = panel.querySelector('ui-segmented-control');
-  const list = slot('list');
+  const [control, list, empty, field, post] = panel.children;
+  const input = field.querySelector('textarea');
   const row = (id) => list.children.find(({ dataset }) => dataset.commentId === id);
   return {
-    ...ui, panel, input, control, list, row, empty: slot('empty'),
-    addStatus: panel.querySelector('ui-field-description'),
-    post: panel.querySelector('ui-button'),
+    ...ui, panel, input, control, list, row, empty, field, post,
+    addStatus: field.querySelector('ui-field-description'),
     ids: () => list.children.map(({ dataset }) => dataset.commentId),
     labels: () => control.children.slice(1).map((item) => item.textContent),
     edit(value) {
@@ -126,8 +128,7 @@ test('builds the composer and defaults to Open', () => {
   const ui = mount();
   equal(ui.control.getAttribute('value'), 'open');
   deepEqual(ui.labels(), ['Open (0)', 'Resolved (0)', 'All (0)']);
-  const field = ui.panel.querySelector('ui-field');
-  equal(ui.addStatus.parent, field);
+  equal(ui.addStatus.parentNode, ui.field);
   equal(ui.addStatus.getAttribute('data-slot'), 'field-description');
   equal(ui.input.getAttribute('aria-describedby'), ui.addStatus.getAttribute('id'));
   equal(ui.input.getAttribute('placeholder'), 'Write a comment…');
@@ -247,50 +248,51 @@ test('shows plain text and links to attached direct blocks', () => {
   deepEqual(picks, [block.id, figure.id]);
 });
 
-test('guards row actions when moved, detached, replaced or destroyed', () => {
+test('keeps row actions in their live panel', () => {
   const calls = [];
   const record = (...args) => calls.push(args);
-  const ui = mount({ onToggleResolve: record, onSelectBlock: record });
-  const buttons = () => ui.list.descendants.filter(({ localName }) => localName === 'ui-button');
-  const state = { section, comments: [comment('first'), resolved], filter: /** @type {const} */ ('all') };
-  ui.sync(state);
-  const rows = [...ui.list.children], retained = buttons();
-  const body = ui.panel.parent;
-  ui.list.replaceChildren();
-  body.append(...rows);
-  retained.forEach(press);
-  body.replaceChildren();
-  ui.list.append(...rows);
-  retained.forEach(press);
-  deepEqual(calls, []);
-  body.append(ui.panel);
+  const { panel, list, row, sync, filter, destroy } = mount({ onToggleResolve: record, onSelectBlock: record });
+  const buttons = () => list.descendants.filter(({ localName }) => localName === 'ui-button');
+  const state = { section, comments: [comment('first'), resolved] };
+  sync(state);
+  filter('all');
+  const rows = [...list.children], retained = buttons();
+  const body = panel.parentNode, wrapper = new Element('li'), inner = mount();
+  list.append(wrapper);
+  wrapper.append(inner.panel);
+  for (const parent of [inner.list, body, list]) {
+    parent.append(...rows);
+    if (parent === list) body.replaceChildren();
+    retained.forEach(press);
+    deepEqual(calls, []);
+  }
+  body.append(panel);
+  equal(row('second').children[2].textContent, 'Resolved');
   for (const readOnly of [false, true]) {
-    if (readOnly) ui.sync({ ...state, section: { ...section, id: 'other' }, readOnly });
-    equal(ui.row('second').children[2].textContent, 'Resolved');
+    if (readOnly) sync({ ...state, readOnly });
     for (const [id, verb, author] of [['first', 'Resolve', 'Reviewer'], ['second', 'Reopen', 'Unknown author']]) {
       const title = readOnly ? 'This document is read-only. Comments cannot be changed.' : `${verb} this comment`;
-      const action = namedButton(ui.row(id), `${verb} comment by ${author}`, title);
+      const action = namedButton(row(id), `${verb} comment by ${author}`, title);
       assertDisabled(action, readOnly);
       press(action);
+      if (!readOnly) press(row(id).children.at(-1));
     }
   }
-  deepEqual(calls, [['first', true], ['second', false]]);
+  deepEqual(calls.splice(0), [['first', true], [heading.id], ['second', false], [heading.id]]);
   for (const host of retained) {
     equal(host.children[0].isConnected, false);
     assertDisabled(host);
-  }
-  ui.sync(state);
-  const current = buttons();
-  ui.list.append(...rows);
-  for (const host of retained) {
     host.disabled = false;
     host.children[0].toggleAttribute('data-disabled', false);
-    press(host);
   }
-  ui.destroy();
+  sync(state);
+  const current = buttons();
+  list.append(...rows);
+  retained.forEach(press);
+  destroy();
   for (const host of current) {
     assertDisabled(host);
     press(host);
   }
-  equal(calls.length, 2);
+  deepEqual(calls, []);
 });

@@ -82,7 +82,8 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
   const Parser = doc.defaultView?.DOMParser ?? DOMParser;
   const parsed = new Parser().parseFromString(COMPOSER, 'text/html');
   const field = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
-  const input = field.querySelector('textarea');
+  const textarea = field.querySelector('ui-textarea');
+  const input = textarea.querySelector('textarea');
   const addStatus = /** @type {HTMLElement} */ (field.querySelector('ui-field-description'));
   const descriptionId = `agility-comment-description-${++nextDescriptionId}`;
   addStatus.setAttribute('id', descriptionId);
@@ -109,8 +110,11 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
   panel.append(control, list, empty, field, post.host);
 
   function submitComment() {
+    if (destroyed || !panel.isConnected || post.host.parentNode !== panel) return;
+    if (post.slot.parentNode !== post.host || field.parentNode !== panel) return;
+    if (textarea.parentNode !== field || input.parentNode !== textarea) return;
     const text = input.value.trim();
-    if (destroyed || addIssue || !selected || !text) return;
+    if (addIssue || !selected || !text) return;
     const request = { blockId: selected.id, text, anchor: createCommentAnchor(selected) };
     input.value = '';
     syncPost();
@@ -136,8 +140,8 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
   function rowButton(row, label, name, onPress, mutates = false) {
     const gen = currentGen;
     const button = createChromeButton(doc, label, () => {
-      if (gen !== currentGen || destroyed || !panel.isConnected || !panel.contains(list)) return;
-      if (!list.contains(row) || !row.contains(button.host) || !button.host.contains(button.slot)) return;
+      if (gen !== currentGen || destroyed || !panel.isConnected || list.parentNode !== panel) return;
+      if (row.parentNode !== list || button.host.parentNode !== row || button.slot.parentNode !== button.host) return;
       if (!mutates || !readOnly) onPress();
     });
     button.host.setAttribute('aria-label', name);
@@ -213,8 +217,10 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     if (!event.repeat) submitComment();
   });
   control.addEventListener('valuechange', (event) => {
+    if (destroyed || !panel.isConnected || control.parentNode !== panel || event.target !== control) return;
     const value = /** @type {CustomEvent} */ (event).detail?.value;
-    if (!destroyed && isFilter(value) && value !== activeFilter) setFilter(value);
+    if (!isFilter(value) || value === activeFilter) return;
+    if (filterItems.some(({ value: key, item }) => key === value && item.parentNode === control)) setFilter(value);
   });
 
   /** @param {PanelState} state */
