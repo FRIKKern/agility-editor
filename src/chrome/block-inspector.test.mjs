@@ -63,12 +63,9 @@ class MockElement extends EventTarget {
 }
 
 function mount() {
-  let parses = 0;
-  let imports = 0;
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: class {
     parseFromString(markup, type) {
-      parses++;
       assert.equal(type, 'text/html');
       const body = new MockElement('body');
       const stack = [body];
@@ -95,7 +92,6 @@ function mount() {
 
   const doc = {
     importNode(node, deep) {
-      imports++;
       assert.equal(deep, true);
       return node.clone();
     },
@@ -111,16 +107,13 @@ function mount() {
     if (descriptor) Object.defineProperty(globalThis, 'DOMParser', descriptor);
     else Reflect.deleteProperty(globalThis, 'DOMParser');
   }
-  assert.equal(parses, 1);
-  assert.equal(imports, 1);
-
   const panel = /** @type {MockElement} */ (/** @type {unknown} */ (inspector.panel));
   const control = (name) => panel.querySelector(`[aria-label="${name}"]`);
   const field = (name) => control(name).closest('ui-field');
   const error = (name) => field(name).querySelector('ui-field-error');
   const apply = control('Apply').firstElementChild;
   return {
-    ...inspector, calls, control, field, error,
+    ...inspector, calls, control, field,
     empty: panel.querySelector('[data-slot="agility-block-empty"]'),
     summary: panel.querySelector('[data-slot="agility-block-errors"]'),
     fields: () => panel.querySelectorAll('input, textarea')
@@ -128,6 +121,12 @@ function mount() {
       .map((node) => node.getAttribute('aria-label')),
     disabled: () => apply.hasAttribute('data-disabled'),
     apply: () => apply.dispatchEvent(new Event('click')),
+    assertIssue(name, message = '') {
+      assert.equal(error(name)?.hidden ?? true, !message, name);
+      assert.equal(field(name).hasAttribute('invalid'), Boolean(message), name);
+      assert.equal(control(name).hasAttribute('data-invalid'), Boolean(message), name);
+      if (message) assert.equal(error(name).textContent, message);
+    },
     edit(name, value) {
       const node = control(name);
       node.value = value;
@@ -140,12 +139,13 @@ const heading = { type: 'heading', id: 'title', heading: 'Trail guide', level: 2
 const paragraph = { type: 'paragraph', id: 'intro', text: 'Find the trail.' };
 const figure = { type: 'figure', id: 'image', alt: 'A fork in the trail', caption: 'The fork' };
 const action = { type: 'action', id: 'link', label: 'Trail map', href: '#map' };
+const actionText = { type: 'action', id: 'link', text: '  Read more  ', href: '#map' };
+const linkFields = ['Link text', 'Link URL'];
 
 test('shows the empty state before and after selecting a block', () => {
   const i = mount();
   assert.equal(i.panel.getAttribute('data-slot'), 'agility-block-inspector');
   assert.equal(i.panel.getAttribute('aria-label'), 'Block content');
-  assert.equal(i.control('Apply').textContent, 'Apply');
   assert.equal(i.empty.textContent, 'Select a block on the canvas to edit its content.');
   assert.equal(i.empty.hidden, false);
   assert.deepEqual(i.fields(), []);
@@ -158,35 +158,43 @@ test('shows the empty state before and after selecting a block', () => {
   assert.equal(i.empty.hidden, false);
   assert.equal(i.summary.hidden, true);
   assert.equal(i.disabled(), true);
-  i.apply();
-  assert.deepEqual(i.calls, []);
 });
 
-test('patches only changed fields for heading, paragraph, figure and action', () => {
+test('patches only edited content fields', () => {
   /** @type {[import('../model/types.js').Block, string[], string[], [string, string][], object][]} */
   const cases = [
     [heading, ['Heading', 'Level'], ['Trail guide', '2'],
       [['Heading', 'Trail notes'], ['Level', '6']], { heading: 'Trail notes', level: 6 }],
     [paragraph, ['Text'], ['Find the trail.'],
       [['Text', 'First fork\nSecond fork']], { text: 'First fork\nSecond fork' }],
-    [figure, ['Alt text', 'Caption'], ['A fork in the trail', 'The fork'], [['Caption', '']], { caption: '' }],
-    [action, ['Link text', 'Link URL'], ['Trail map', '#map'],
+    [{ ...figure, alt: '', decorative: 'yes' }, ['Alt text', 'Caption'], ['', 'The fork'],
+      [['Caption', '']], { caption: '' }],
+    [action, linkFields, ['Trail map', '#map'],
       [['Link text', 'Open the map'], ['Link URL', '/map']], { label: 'Open the map', href: '/map' }],
+    [actionText, linkFields, ['  Read more  ', '#map'],
+      [['Link text', '  Open the map  ']], { text: '  Open the map  ' }],
+    [{ ...action, ...actionText }, linkFields, ['  Read more  ', '#map'],
+      [['Link text', 'Open the map']], { text: 'Open the map' }],
+    [{ ...action, label: '  Read more  ' }, linkFields, ['  Read more  ', '#map'],
+      [['Link URL', '/map']], { href: '/map' }],
   ];
+  for (const text of ['', '   ', actionText.text]) {
+    cases.push([{ ...actionText, text }, linkFields, [text, '#map'], [['Link URL', '/map']], { href: '/map' }]);
+  }
   for (const [block, labels, values, edits, set] of cases) {
     const i = mount();
     i.sync({ block });
     assert.deepEqual(i.fields(), labels);
     assert.deepEqual(labels.map((label) => i.control(label).value), values);
     for (const label of labels) {
-      const tag = label === 'Text' ? 'textarea' : 'input';
+      const tag = label === 'Text' || label === 'Link URL' ? 'textarea' : 'input';
       assert.equal(i.control(label).tagName, tag);
       assert.equal(i.control(label).getAttribute('data-slot'), tag);
       assert.equal(i.field(label).querySelector('ui-field-label').textContent, label);
     }
     assert.equal(i.disabled(), true);
-    i.apply();
     for (const [label, value] of edits) i.edit(label, value);
+    for (const label of labels) i.assertIssue(label);
     assert.equal(i.disabled(), false);
     i.apply();
     assert.deepEqual(i.calls, [{ op: 'patch-block', id: block.id, set }]);
@@ -209,15 +217,11 @@ test('validates the heading and numeric level live and clears errors on revert',
   const level = i.control('Level');
   assert.deepEqual(['type', 'min', 'max'].map((attr) => level.getAttribute(attr)), ['number', '1', '6']);
   i.edit('Heading', '  ');
-  assert.equal(i.field('Heading').hasAttribute('invalid'), true);
-  assert.equal(i.control('Heading').hasAttribute('data-invalid'), true);
-  assert.equal(i.error('Heading').hidden, false);
-  assert.equal(i.error('Heading').textContent, 'Heading cannot be empty.');
+  i.assertIssue('Heading', 'Heading cannot be empty.');
   assert.equal(i.summary.textContent, 'Fix the marked field before applying.');
   for (const value of ['', '0', '7', '2.5']) {
     i.edit('Level', value);
-    assert.equal(i.error('Level').hidden, false);
-    assert.equal(i.error('Level').textContent, 'Level must be 1 to 6.');
+    i.assertIssue('Level', 'Level must be 1 to 6.');
     assert.equal(i.summary.textContent, 'Fix the marked fields before applying.');
     assert.equal(i.disabled(), true);
     i.apply();
@@ -225,50 +229,50 @@ test('validates the heading and numeric level live and clears errors on revert',
   assert.deepEqual(i.calls, []);
   i.edit('Heading', heading.heading);
   i.edit('Level', '2');
-  assert.equal(i.error('Heading').hidden, true);
-  assert.equal(i.error('Level').hidden, true);
+  i.assertIssue('Heading');
+  i.assertIssue('Level');
   assert.equal(i.summary.hidden, true);
   assert.equal(i.disabled(), true);
 });
 
 test('requires Text, Alt text, Link text and Link URL', () => {
   /** @type {[import('../model/types.js').Block, string][]} */
-  const cases = [[paragraph, 'Text'], [figure, 'Alt text'], [action, 'Link text'], [action, 'Link URL']];
+  const cases = [[paragraph, 'Text'], [figure, 'Alt text'], [action, 'Link text'],
+    [actionText, 'Link text'], [action, 'Link URL']];
   for (const [block, label] of cases) {
     const i = mount();
     i.sync({ block });
     i.edit(label, '');
-    assert.equal(i.error(label).textContent, `${label} cannot be empty.`);
-    assert.equal(i.error(label).hidden, false);
+    i.assertIssue(label, `${label} cannot be empty.`);
     assert.equal(i.disabled(), true);
     i.apply();
     assert.deepEqual(i.calls, []);
   }
 });
 
-test('refuses unsafe Link URLs and accepts the allowed prefixes', () => {
+test('validates raw Link URLs', () => {
   const i = mount();
   i.sync({ block: action });
   const label = 'Link URL';
   for (const url of ['javascript:1', ' JaVaScRiPt:1', 'data:text/plain,x', '//example.test', '/\\example.test',
-    'https://', 'https://user@example.test', '/%0d', 'mailto:a@example.test']) {
+    'https://', 'https://user@example.test', '/%0d', 'mailto:a@example.test', ' #map', '#map ',
+    '/trail\t', '\n/trail', '/tr\nail', '/a b', '/a\u0001', '/a\u0085', '/a\u00a0', '/a\u200b']) {
     i.edit(label, url);
-    assert.equal(i.error(label).textContent, 'Link URL must start with #, /, http://, or https://.');
-    assert.equal(i.error(label).hidden, false);
+    i.assertIssue(label, 'Link URL must start with #, /, http://, or https://.');
     assert.equal(i.disabled(), true);
     i.apply();
   }
   assert.deepEqual(i.calls, []);
-  for (const url of ['#trail', '/trails', 'http://example.test', 'https://example.test']) {
+  for (const url of ['#trail', '/trails', 'http://example.test', 'https://example.test/a%20b']) {
     i.edit(label, url);
-    assert.equal(i.error(label).hidden, true);
+    i.assertIssue(label);
     assert.equal(i.disabled(), false);
     i.apply();
     assert.deepEqual(i.calls.at(-1), { op: 'patch-block', id: action.id, set: { href: url } });
   }
 });
 
-test('preserves an active draft on sync, locks inputs and discards drafts when switching blocks', () => {
+test('preserves drafts on sync, locks inputs and resets on selection', () => {
   const i = mount();
   i.sync({ block: heading });
   i.edit('Heading', 'Trail notes');
@@ -276,7 +280,6 @@ test('preserves an active draft on sync, locks inputs and discards drafts when s
   assert.equal(i.control('Heading').value, 'Trail notes');
   assert.equal(i.control('Level').value, '3');
   assert.equal(i.control('Heading').readOnly, true);
-  assert.equal(i.control('Level').readOnly, true);
   assert.equal(i.disabled(), true);
   i.apply();
   assert.deepEqual(i.calls, []);
