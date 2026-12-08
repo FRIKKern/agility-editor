@@ -39,8 +39,8 @@ function heading(value, level = 2) {
 }
 
 function urlAttribute(value) {
-  if (typeof value !== 'string') return refuse('mail-url', 'expected a URL string');
-  return escape(value);
+  // An empty attribute lets validation report a missing URL alongside anchor findings.
+  return typeof value === 'string' ? escape(value) : '';
 }
 
 /** @param {Data} media */

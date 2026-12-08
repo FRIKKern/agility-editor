@@ -12,7 +12,10 @@ export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
 const CHAR = new Map(Object.entries(ENTITY).map(([char, entity]) => [entity, char]));
-const ESCAPED = String.raw`(?:[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]|&(?:lt|gt|amp|quot|#39|#13);)*`;
+const ENTITIES = '&(?:lt|gt|amp|quot|#39|#13);';
+const ESCAPED = String.raw`(?:[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]|${ENTITIES})*`;
+// Let safeUrl reject invalid URL characters after the parser has recognized the token.
+const URL_VALUE = `(?:[^<>&"']|${ENTITIES})*`;
 // Match complete tokens in the allowlisted table grammar.
 const ID = `(?: id="${ESCAPED}")`;
 const NAME = `(?: name="${ESCAPED}")`;
@@ -23,9 +26,11 @@ const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${EL
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 const CONTENT = new RegExp([
   String.raw`<(?<tag>h[1-6]|p)${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
-  `<a(?: href="(?<href>${ESCAPED})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
-  `<img src="(?<src>${ESCAPED})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
+  `<a(?: href="(?<href>${URL_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
+  `<img src="(?<src>${URL_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
 ].join('|'), 'y');
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder('utf-8', { ignoreBOM: true });
 
 /** @param {string} value */
 export const escape = (value) => value.toWellFormed().replace(/[<>&"'\r]/g, (char) => ENTITY[char]);
@@ -66,11 +71,22 @@ function collectTargets(tag, targets, path, findings) {
   return strayName;
 }
 
-/** @param {Map<string, number>} targets @param {string} fragment */
-function targetCount(targets, fragment) {
-  const count = targets.get(fragment);
-  if (count !== undefined) return count;
-  try { return targets.get(decodeURIComponent(fragment)) ?? 0; } catch { return 0; }
+/** Percent-decode the UTF-8 bytes once, keeping malformed escapes literal. @param {string} fragment */
+function decodeFragment(fragment) {
+  const bytes = UTF8_ENCODER.encode(fragment);
+  let length = 0;
+  for (let index = 0; index < bytes.length; index++) {
+    let byte = bytes[index];
+    if (byte === 0x25 && index + 2 < bytes.length) {
+      const hex = String.fromCharCode(bytes[index + 1], bytes[index + 2]);
+      if (/^[0-9a-f]{2}$/i.test(hex)) {
+        byte = Number.parseInt(hex, 16);
+        index += 2;
+      }
+    }
+    bytes[length++] = byte;
+  }
+  return UTF8_DECODER.decode(bytes.subarray(0, length));
 }
 
 /** @param {unknown} spec */
@@ -152,7 +168,7 @@ export function validateMailHtml(input, expectedSpec) {
   if (expected && expected.size !== seen.size)
     return invalid('mail-block-id', 'entries', 'expected every block in the mail ledger');
   for (const { fragment, path } of links) {
-    const count = targetCount(targets, fragment);
+    const count = targets.get(fragment) ?? targets.get(decodeFragment(fragment)) ?? 0;
     if (count === 0)
       findings.push({ code: 'broken-anchor', path, message: 'This link has no anchor target' });
     else if (count > 1)

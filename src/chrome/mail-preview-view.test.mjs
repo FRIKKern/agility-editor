@@ -59,11 +59,19 @@ test('email preview checks the hero action that appears in the HTML', () => {
 });
 
 test('email preview retains duplicate-anchor conflicts alongside invalid URLs', () => {
-  const { html, anchorConflict, findings } = inspect([intro, { ...intro, id: 'second' }, { ...jump, href: 'bad url' }]);
-  assert.equal(html, '');
-  assert.equal(anchorConflict, true);
-  assert.deepEqual(findings, [
-    { blockId: 'second', message: 'Anchor "chapter" has multiple targets' },
-    { blockId: 'jump', message: 'the URL is outside the allowed mail URL schemes' },
-  ]);
+  const second = { ...intro, id: 'second' };
+  const duplicate = { blockId: 'second', message: 'Anchor "chapter" has multiple targets' };
+  const invalidUrl = { blockId: 'jump', message: 'the URL is outside the allowed mail URL schemes' };
+  for (const href of ['bad url', 'bad\u0000url', null]) {
+    const action = { ...jump, href };
+    for (const [blocks, expected] of [
+      [[action, intro, second], [invalidUrl, duplicate]],
+      [[intro, second, action], [duplicate, invalidUrl]],
+    ]) {
+      const { html, anchorConflict, findings } = inspect(blocks);
+      assert.equal(html, '');
+      assert.equal(anchorConflict, true);
+      assert.deepEqual(findings, expected);
+    }
+  }
 });

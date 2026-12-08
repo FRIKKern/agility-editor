@@ -45,3 +45,38 @@ test('invalid URLs and duplicate anchors are reported in either row order', () =
     ],
   });
 });
+
+test('control characters and missing URLs do not hide duplicate anchors', () => {
+  const first = heading('first', 'chapter');
+  const second = heading('second', 'chapter');
+  const unique = heading('second', 'unique');
+  for (const href of ['bad\u0000url', null]) {
+    for (const actionFirst of [true, false]) {
+      const rows = (link, lastHeading) => actionFirst ? [link, first, lastHeading] : [first, lastHeading, link];
+      const html = renderMailHtml(rows(action('/next'), unique))
+        .replace('id="unique"', 'id="chapter"').replace('href="/next"', `href="${href ?? ''}"`);
+      const expected = actionFirst ? ['mail-url', 'duplicate-anchor'] : ['duplicate-anchor', 'mail-url'];
+      assert.deepEqual(codes(html), expected);
+      assert.throws(() => renderMailHtml(rows(action(href), second)), (error) => {
+        assert.ok(error instanceof Error && 'findings' in error && Array.isArray(error.findings));
+        assert.deepEqual(error.findings.map(({ code }) => code), expected);
+        return true;
+      });
+    }
+  }
+});
+
+test('fragment decoding replaces invalid UTF-8 and keeps malformed percent escapes literal', () => {
+  for (const [fragment, anchor] of [['%FF', '\uFFFD'], ['%FF-café%zz', '\uFFFD-café%zz']]) {
+    const html = renderMailHtml([heading('first', anchor), action(`#${fragment}`)]);
+    assert.ok(html.includes(`href="#${fragment}"`));
+    assert.deepEqual(validateMailHtml(html), { ok: true, findings: [] });
+  }
+});
+
+test('fragment decoding preserves an encoded leading byte order mark', () => {
+  const html = renderMailHtml([heading('first', 'chapter'), action('#chapter')])
+    .replace('href="#chapter"', 'href="#%EF%BB%BFchapter"');
+  assert.deepEqual(codes(html), ['broken-anchor']);
+  assert.deepEqual(codes(html.replace('id="chapter"', 'id="\uFEFFchapter"')), []);
+});
