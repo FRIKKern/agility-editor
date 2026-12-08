@@ -128,15 +128,17 @@ function requirements({ block, at }, fields, report) {
     const binding = outer === undefined ? inner : outer;
     const field = own(binding, 'field'), declared = own(binding, 'mode'), backup = own(binding, 'fallback');
     const { mode, live, row } = fields.get(field) ?? EMPTY;
-    const literal = outer === undefined ? slot.value ?? slot.text ?? slot.content ?? slot.href ?? slot.src
-      : (name === 'action' ? blockHref : undefined) ?? resolveBlockValue(block, undefined);
+    const literal = outer === undefined
+      ? slot.value ?? (name === 'action' ? slot.href : undefined) ?? slot.text ?? slot.content ?? slot.href ?? slot.src
+      : (name === 'action' ? slot.href ?? blockHref : undefined) ?? resolveBlockValue(block, undefined);
     const value = live ?? backup ?? literal;
     if (binding !== undefined) {
       if (outer !== undefined && inner !== undefined) report('duplicate-binding', path);
       if (!fieldPath(field)) report('invalid-binding', path);
       else if (!mode) report('orphan-field', path);
       else if (SLOT_MODES.get(name)?.includes(mode) === false || (declared !== undefined && declared !== mode)
-        || (outer !== undefined && bindingFinding(block, { type, fields: [row] }, path))) report('binding-type', path);
+        || (outer !== undefined && bindingFinding(block, { type, fields: [row] }, path)?.code === 'binding-type'))
+        report('binding-type', path);
       if (backup !== undefined && typeof backup !== 'string') report('binding-fallback', path);
       if (value == null) report('binding-value', path);
     }
@@ -175,7 +177,7 @@ function checkBlock({ block, at }, expected, fields, surface, report) {
 /**
  * Audit { source: { doc_id, rev, blocks }, schema: { fields }, doc, surfaces }.
  * Captures supply { checkpoint: { doc_id, rev }, blocks } in emitted order. Slots record
- * observed { binding: { field, mode? }, value }, href and alt as applicable. TUI uses fallback for alt.
+ * { binding: { field, mode? }, value }, href and alt. TUI uses fallback for alt.
  * @param {unknown} bundle
  */
 export function verifySpineContract(bundle) {
