@@ -6,6 +6,7 @@
 // MacAppCodeSignClone off: each start otherwise leaves a full copy of Chrome in /var/folders when it is killed.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 
 const INSTALLED = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -26,6 +27,23 @@ export const chromeUp = async (port) => {
 export const profileDir = (port) => `/tmp/agility-editor-chrome-${port}`;
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function stopOwnedChrome(port, pid) {
+  try {
+    if (!pid) return;
+    const signal = (name) => {
+      try { process.kill(-pid, name); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    };
+    signal('SIGTERM');
+    for (let i = 0; i < 50; i++) {
+      try { process.kill(pid, 0); } catch (error) { if (error.code === 'ESRCH') return; throw error; }
+      await pause(100);
+    }
+    signal('SIGKILL');
+  } finally {
+    await rm(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
+  }
+}
 
 // Returns the Chrome's pid when this profile started it, so a run can stop its own Chrome. A start once took 35 s.
 // If it isn't up in time this call stops what it started and then throws: an error here never leaves a Chrome running.

@@ -12,7 +12,9 @@ import {
   assetDocument, escapeHtml, injectBarkui, loadBarkuiAssets, resolveAsset, safeActionHref,
   safePageUrl, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
-import { chromeUp, findChrome, profileDir, startChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+export { stopOwnedChrome } from './lib/chrome.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const PARTS = ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea'];
@@ -76,23 +78,6 @@ ${blocks}
   return assetDocument(body, { css: style, links });
 }
 
-export async function stopOwnedChrome(port, pid) {
-  try {
-    if (!pid) return;
-    const signal = (name) => {
-      try { process.kill(-pid, name); } catch (error) { if (error.code !== 'ESRCH') throw error; }
-    };
-    signal('SIGTERM');
-    for (let i = 0; i < 50; i++) {
-      try { process.kill(pid, 0); } catch (error) { if (error.code === 'ESRCH') return; throw error; }
-      await new Promise((done) => setTimeout(done, 100));
-    }
-    signal('SIGKILL');
-  } finally {
-    await rm(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
-  }
-}
-
 async function captureCanvases(origin, port, section) {
   const page = await openPage(port);
   try {
@@ -129,6 +114,17 @@ async function captureCanvases(origin, port, section) {
   } finally {
     await page.close();
   }
+}
+
+/** @param {Pick<import('../src/model/types.js').Section, 'id' | 'blocks'>} section */
+export function judgeLivePage(snapshot, section) {
+  const decorative = new Set(section.blocks
+    .filter((block) => block.decorative === true || block.decorative === 'yes')
+    .map((block) => block.id));
+  const blocks = snapshot.blocks.map((block) =>
+    block.kind === 'image' && block.section === section.id && decorative.has(block.id)
+      ? { ...block, decorative: true } : block);
+  return judge({ ...snapshot, blocks });
 }
 
 export async function prove(origin, { section, rev }, frames = FRAMES, port = undefined) {
@@ -169,7 +165,7 @@ export async function prove(origin, { section, rev }, frames = FRAMES, port = un
         (canvasFrames[name] ??= {})[w] = measured;
       }
     }
-    return { bundle: judge({ ...snapshot, rev, canvas_frames: canvasFrames }), liveUrl };
+    return { bundle: judgeLivePage({ ...snapshot, rev, canvas_frames: canvasFrames }, section), liveUrl };
   } finally {
     try {
       if (ownChrome) await stopOwnedChrome(port, pid);

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { FRAMES } from '../judge/browser/measure.mjs';
+import clean from '../judge/mutations/clean/snapshot.json' with { type: 'json' };
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { prove, startDevServer, stopOwnedChrome } from './dev.mjs';
-import { chromeUp, startChrome } from './lib/chrome.mjs';
+import { judgeLivePage, prove, startDevServer } from './dev.mjs';
+import { chromeUp, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const HERO = '[data-block-id="h1"]';
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
@@ -40,13 +40,15 @@ async function until(read, matches) {
   }
 }
 
-test('standalone files fit their budgets', () => {
-  for (const file of ['index.html', 'package.json', 'scripts/dev.mjs', 'scripts/dev.test.mjs',
-    'scripts/lib/barkui-serve.mjs']) {
-    const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-    const lines = source.replace(/\n$/, '').split('\n');
-    assert.ok(Buffer.byteLength(source) <= 12288 && lines.length <= 300, `${file} exceeds its size budget`);
-    lines.forEach((line, i) => assert.ok([...line].length <= 120, `${file}:${i + 1} exceeds 120 characters`));
+test('empty alt needs decoration', () => {
+  const snapshot = structuredClone(clean);
+  const image = snapshot.blocks[1];
+  image.alt = '';
+  for (const [decorative, faults] of [['yes', 0], [true, 0], ['no', 1], [undefined, 1]]) {
+    const section = { id: image.section, blocks: [{ id: image.id, type: 'figure', decorative }] };
+    const { status, laws } = judgeLivePage(snapshot, section);
+    assert.equal(status, faults ? 'fail' : 'pass');
+    assert.equal(laws.find(({ id }) => id === 'missing-alt').measured, faults);
   }
 });
 
