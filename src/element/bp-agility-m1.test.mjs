@@ -102,6 +102,30 @@ test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
     assert.equal(await evaluate(`${q(CANVAS)}.hasAttribute('data-section')`), false);
   });
 
+  await t.test('Shift-click adds a block and a keyboard move of both blocks takes one Undo', async () => {
+    await evaluate('mount()');
+    await tab.click(HERO);
+    const { x, y } = await evaluate(`(() => {
+      const r = q('[data-block-id="p1"]').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await tab.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, modifiers: 8 });
+    }
+    assert.deepEqual(await evaluate('el.selected'), ['h1', 'p1']);
+    await tab.key(' ', 'Space');
+    await tab.key('ArrowRight');
+    await tab.key('ArrowDown');
+    await tab.key('Enter');
+    assert.deepEqual(await evaluate('events.ops.map(({ ops }) => ops.map(({ id, area }) => [id, area]))'), [
+      [['h1', [2, 3, 5, 13]], ['p1', [5, 3, 8, 13]]],
+    ]);
+    await tab.click(undo);
+    assert.deepEqual(await evaluate('el.section'), await evaluate('createM1Page()'));
+    assert.deepEqual(await evaluate('el.selected'), ['h1', 'p1']);
+    assert.equal(await disabled(undo), true);
+  });
+
   await t.test('drags Hero, uses Undo and Redo, and switches frames by pointer', async () => {
     await evaluate('mount()');
     assert.equal(await disabled(undo), true);

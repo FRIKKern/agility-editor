@@ -1,8 +1,10 @@
 import { validateSection } from '../model/place.js';
 import { createStack } from '../history/stack.js';
-import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
-import { availableFrames, effectiveFrame, resolvePlaces } from '../canvas/grid.js';
-import { acceptBatch, collapseLiftOps, createOutbox, errorDetail, tagOps } from './commit.js';
+import { isArrow } from '../core/keys/lift.js';
+import { toggleSelection } from '../core/selection.js';
+import { availableFrames, effectiveFrame } from '../canvas/grid.js';
+import { acceptBatch, createOutbox, errorDetail, tagOps } from './commit.js';
+import { createKeyboardLift, moveByKey } from './keyboard.js';
 import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -16,9 +18,7 @@ const MODS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
  *   onSyncSelection: () => void, onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host */
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
-  /** @type {Section | null} */ let liftBefore = null;
   /** @type {string[]} */ let selected = [];
-  let liftedOps = [];
   /** @type {any[] | null} */ let capture = null;
   /** @type {((ops: any[], ifRev: string) => any) | null} */ let accept = null;
   let rev = editorRev();
@@ -40,15 +40,14 @@ export function createController(host) {
     return res;
   };
   let history = createStack({ apply });
-  const makeKeys = () => createKeyLift({ history, apply, boxes: resolvePlaces });
-  let keys = makeKeys();
+  let keys = createKeyboardLift();
 
   function reset() {
     epoch += 1; selGen += 1; lastEmittedSel = '';
     proof.clear();
     history = createStack({ apply });
-    keys = makeKeys();
-    liftedOps = []; liftBefore = null; pendingReq = null; onAbortPending = null;
+    keys = createKeyboardLift();
+    pendingReq = null; onAbortPending = null;
   }
 
   const activeFrame = () => effectiveFrame(section, host.getFrame());
@@ -85,19 +84,19 @@ export function createController(host) {
     const reqEpoch = epoch;
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
     if (changed) selGen += 1;
+    const mySelGen = selGen;
     selected = [...ids];
     history.select(selObj());
-    host.onSyncSelection();
-    if (!changed || reqEpoch !== epoch) return;
-    const nextSel = [...selected], mySelGen = selGen;
+    if (changed && cancelLift()) host.onRender();
+    else host.onSyncSelection();
+    if (!changed || reqEpoch !== epoch || mySelGen !== selGen) return;
+    const nextSel = [...selected];
     settle(reqEpoch, (post) => { post('select', { ids: nextSel }, () => selGen === mySelGen); });
   }
 
   function cancelLift() {
-    const lifted = keys.lifted();
-    if (!lifted || !section) return false;
-    section = keys.press(section, lifted, { key: 'Escape' }).section;
-    liftedOps = []; liftBefore = null;
+    if (!keys.lifted() || !section) return false;
+    section = keys.finish(section, false).base;
     return true;
   }
 
@@ -114,6 +113,7 @@ export function createController(host) {
     const ops = tagOps(snapshotOps, base.id, rev);
     return submit(ops, (post, nextRev) => {
       section = history.gesture(base, label, snapshotOps, { before: sel, after: sel }).section;
+      history.select(selObj());
       rev = nextRev;
       proof.clear();
       if (syncView(reqEpoch, refocus)) post('ops', { ops: structuredClone(ops), rev: nextRev });
@@ -124,14 +124,13 @@ export function createController(host) {
   }
 
   function dropLift(refocus = false) {
-    const lifted = keys.lifted();
-    if (!lifted || !section) return;
+    if (!keys.lifted() || !section) return;
     const reqEpoch = epoch;
-    const before = liftBefore ?? section;
-    const ops = collapseLiftOps(liftedOps);
-    cancelLift();
-    if (!ops.length || host.isReadOnly()) { syncView(reqEpoch, refocus); return; }
-    commitForward(before, `Moved ${lifted.id} by keyboard`, ops, refocus);
+    const writable = !host.isReadOnly();
+    const { base, ops, label } = keys.finish(section, writable);
+    section = base;
+    if (!ops.length) { syncView(reqEpoch, refocus); return; }
+    commitForward(base, label, ops, refocus);
   }
 
   function takeHistory(/** @type {'undo' | 'redo'} */ side) {
@@ -173,7 +172,9 @@ export function createController(host) {
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
     pointerContext(/** @type {string} */ id) {
-      if (!section || selected[0] !== id || busy() || keys.lifted() || host.isReadOnly()) return null;
+      if (!section || selected.length !== 1 || selected[0] !== id || busy() || keys.lifted() || host.isReadOnly()) {
+        return null;
+      }
       return { section, frame: activeFrame(), epoch };
     },
     get selected() { return [...selected]; },
@@ -197,6 +198,13 @@ export function createController(host) {
     isProofClean: () => Boolean(section && !busy() && !keys.lifted() && proof.isClean(rev)),
     proof,
     setSelection,
+    select(/** @type {string[]} */ ids) {
+      const wanted = new Set(ids);
+      setSelection(section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? []);
+    },
+    toggleBlock(/** @type {string} */ id) {
+      if (section) setSelection(toggleSelection(section, selected, id));
+    },
     cancelLift,
     dropLift,
     rebind() {
@@ -227,7 +235,9 @@ export function createController(host) {
     redo: () => takeHistory('redo'),
     focusBlock(/** @type {string} */ id) {
       if (!section || !section.blocks.some((b) => b.id === id)) return false;
-      const startEpoch = epoch;
+      const startEpoch = epoch, startSelGen = selGen;
+      if (selected.length !== 1 || selected[0] !== id) dropLift();
+      if (epoch !== startEpoch || selGen !== startSelGen) return true;
       setSelection([id]);
       if (epoch === startEpoch && selected[0] === id) host.onFocusSelected();
       return true;
@@ -236,7 +246,6 @@ export function createController(host) {
       /** @type {{ key: string, shiftKey?: boolean, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean }} */ ev,
     ) {
       if (!section || host.isReadOnly() || busy() || !selected.length) return false;
-      const target = { frame: activeFrame(), id: selected[0] };
       const lifted = keys.lifted();
       const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
       const arrow = isArrow(ev.key) && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
@@ -251,27 +260,19 @@ export function createController(host) {
         }
         if (arrow) {
           const reqEpoch = epoch;
-          const res = keys.press(section, target, ev);
-          if (!res.handled) return false;
-          section = res.section;
-          if (res.op) liftedOps.push(structuredClone(res.op));
-          syncView(reqEpoch, true);
+          const next = keys.nudge(section, ev);
+          if (next !== section) { section = next; syncView(reqEpoch, true); }
           return true;
         }
         dropLift(true);
         return false;
       }
       if (arrow) {
-        const op = /** @type {EditorOp} */ (placeOpFor(section, target, ev, resolvePlaces));
-        if (op) commitForward(section, `${ev.shiftKey ? 'Resized' : 'Moved'} ${target.id}`, [op], true);
+        const { ops, label } = moveByKey(section, activeFrame(), selected, ev);
+        if (ops.length) commitForward(section, label, ops, true);
         return true;
       }
-      if (plain && ev.key === ' ') {
-        const before = section;
-        const res = keys.press(section, target, ev);
-        if (!res.handled) return false;
-        liftBefore = before;
-        liftedOps = [];
+      if (plain && ev.key === ' ' && keys.begin(section, activeFrame(), selected, ev)) {
         host.onSyncSelection();
         if (proof.isClean(rev)) host.onSyncChrome();
         return true;
