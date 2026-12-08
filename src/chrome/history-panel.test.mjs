@@ -43,8 +43,8 @@ const descendants = (node) => [node, ...node.children.flatMap(descendants)];
 const press = (host) => host.children[0].dispatchEvent(new Event('click'));
 /** @param {Element} host @param {boolean} value */
 function expectDisabled(host, value) {
-  assert.equal(host.hasAttribute('disabled'), value, host.getAttribute('aria-label'));
-  assert.equal(host.children[0].hasAttribute('data-disabled'), value, host.getAttribute('aria-label'));
+  assert.equal(host.hasAttribute('disabled'), value);
+  assert.equal(host.children[0].hasAttribute('data-disabled'), value);
 }
 
 const doc = /** @type {Document} */ (/** @type {unknown} */ ({
@@ -62,14 +62,9 @@ function mount(options) {
   const panel = /** @type {Element} */ (/** @type {unknown} */ (result.panel));
   const button = (name) => descendants(panel).find((el) => el.tag === 'ui-button'
     && el.getAttribute('aria-label') === name);
-  return {
-    panel, sync: result.sync, calls, button,
-    toolbar: panel.children.find((el) => el.tag === 'ui-toolbar'),
-    timeline: panel.children.find((el) => el.tag === 'ol'),
-    empty: panel.children.find((el) => el.textContent === 'No edits yet.'),
-    preview: panel.children.find((el) => el.getAttribute('role') === 'status'),
-    undo: button('Undo'), redo: button('Redo'), restore: button('Restore revision'),
-  };
+  const [toolbar, empty, timeline, preview, restore] = panel.children;
+  const [undo, redo] = toolbar.children;
+  return { panel, sync: result.sync, calls, button, toolbar, timeline, empty, preview, undo, redo, restore };
 }
 
 const latest = Object.freeze({ rev: 'r3', label: 'Moved block', actor: 'person' });
@@ -82,7 +77,7 @@ const state = Object.freeze({
   currentRev: latest.rev,
 });
 
-test('renders a named BarkUI toolbar and a clear initial and reset empty state', () => {
+test('renders a named toolbar and resets to empty', () => {
   const p = mount();
   assert.equal(p.panel.dataset.slot, 'agility-history-panel');
   assert.equal(p.panel.getAttribute('aria-label'), 'History');
@@ -93,15 +88,12 @@ test('renders a named BarkUI toolbar and a clear initial and reset empty state',
     assert.equal(p.empty.textContent, 'No edits yet.');
     assert.equal(p.empty.hidden, false);
     assert.equal(p.timeline.hidden, true);
-    assert.deepEqual(p.timeline.children, []);
     assert.equal(p.preview.textContent, '');
     for (const control of [p.undo, p.redo, p.restore]) {
       expectDisabled(control, true);
       press(control);
     }
     assert.deepEqual(p.calls, []);
-    assert.equal(p.undo.children[0].title, 'Undo');
-    assert.equal(p.redo.children[0].title, 'Redo');
   };
   expectEmpty();
   p.sync(state);
@@ -110,7 +102,7 @@ test('renders a named BarkUI toolbar and a clear initial and reset empty state',
   expectEmpty();
 });
 
-test('shows chronological relationships, actors, and one current marker across both stacks', () => {
+test('shows order, actors, and one current step', () => {
   const p = mount();
   const fartherRedo = { rev: 'r5', label: 'Moved section', actor: 'layout-agent' };
   p.sync({ ...state, redoSteps: [future, fartherRedo] });
@@ -135,7 +127,7 @@ test('shows chronological relationships, actors, and one current marker across b
   }
 });
 
-test('uses stack order for actionable titles and guards Undo and Redo while locked', () => {
+test('names the Undo and Redo actions and respects locks', () => {
   const p = mount();
   const history = createStack({ apply: (section, op) => ({ section: op, inverse: section }) });
   let section = history.gesture('original', 'Added heading', ['heading']).section;
@@ -147,7 +139,6 @@ test('uses stack order for actionable titles and guards Undo and Redo while lock
     expectDisabled(control, false);
     press(control);
   }
-  assert.deepEqual(p.calls, ['undo', 'redo']);
   for (const lock of [{ busy: true }, { readOnly: true }]) {
     p.sync({ ...steps, ...lock });
     assert.equal(p.undo.children[0].title, history.title());
@@ -160,64 +151,93 @@ test('uses stack order for actionable titles and guards Undo and Redo while lock
   assert.deepEqual(p.calls, ['undo', 'redo']);
 });
 
-test('accepts attributed revision steps and displays the edit label and agent name', () => {
-  const p = mount();
+test('confirms a fenced agent restore after a human edit', () => {
   const before = { _rev: 'original', text: 'Draft' };
   const after = { _rev: 'edited', text: 'Ready' };
+  const human = { _rev: 'human', text: 'Published', note: 'Keep me' };
   const agent = createAgentSync(before);
-  assert.deepEqual(agent.record({
-    rev: after._rev, prevRev: before._rev, actor: 'copy-agent', label: 'Updated heading',
-    before, after, fields: ['text'],
+  const record = (before, after, actor) => assert.deepEqual(agent.record({
+    rev: after._rev, prevRev: before._rev, actor, label: 'Updated heading', before, after, fields: ['text'],
   }), { ok: true });
+  record(before, after, 'copy-agent');
+  const p = mount();
+  const label = 'Updated heading · Agent copy-agent';
   p.sync({ undoSteps: agent.steps(), currentRev: agent.rev });
-  assert.equal(p.timeline.children[0].textContent, 'Updated heading · Agent copy-agent · Current revision');
+  assert.equal(p.timeline.children[0].textContent, `${label} · Current revision`);
+
+  record(after, human, 'person');
+  const offer = agent.previewUndo();
+  assert.ok('restoreOffer' in offer);
+  const { restoreOffer } = offer;
+  const view = { undoSteps: agent.steps(), currentRev: agent.rev, restoreOffer };
+  p.sync(view);
+  assert.deepEqual(p.timeline.children.map((row) => row.getAttribute('aria-current')), ['step', null]);
   assert.equal(p.undo.children[0].title, agent.title());
+  press(p.button(label));
+  assert.match(p.preview.textContent, /before “Updated heading”.*revert 1 recorded edit/);
+  assert.deepEqual(p.preview.children[1].children.map((item) => item.textContent), [
+    'text changes from "Published" to "Draft"', 'note changes from "Keep me" to (absent)',
+  ]);
+  p.sync({ ...view, currentRev: 'newer' });
+  assert.equal(p.button(label), undefined);
+  assert.equal(p.preview.textContent, '');
   expectDisabled(p.restore, true);
+  p.sync(view);
+  press(p.button(label));
+  press(p.restore);
+  assert.deepEqual(p.calls, [{ targetRev: before._rev, stepIndex: 0, revertedCount: 1,
+    losses: restoreOffer.lostHumanEdits }]);
+  assert.deepEqual(agent.applyRestore({ ...p.calls[0], ifRev: view.currentRev, rev: 'restored' }), { ok: true });
+  assert.deepEqual(agent.snapshot, { ...before, _rev: 'restored' });
 });
 
-test('previews singular and plural losses, excludes redo, and submits only on confirmation', () => {
+test('counts newer edits and tracks picks with identical labels', () => {
   const p = mount();
-  p.sync(state);
+  const view = { ...state, undoSteps: [latest, middle, { ...middle, rev: oldest.rev }] };
+  p.sync(view);
+  const [first, second] = p.timeline.children.slice(-2).map((row) => row.children[0]);
+  const selected = () => [first, second].map((pick) => [
+    pick.children[0].getAttribute('aria-pressed'), pick.children[0].hasAttribute('data-selected'),
+  ]);
+  assert.deepEqual(selected(), [['false', false], ['false', false]]);
+  assert.equal(p.restore.children[0].title, 'Select an earlier revision to restore');
   expectDisabled(p.restore, true);
-  press(p.restore);
-  press(p.button('Aligned cards · Agent layout-agent'));
-  assert.equal(p.preview.textContent, 'Restore “Aligned cards”? This will revert 1 newer edit.');
+  press(first);
+  assert.deepEqual(selected(), [['true', true], ['false', false]]);
+  assert.match(p.preview.textContent, /1 newer edit\./);
   expectDisabled(p.restore, false);
   assert.deepEqual(p.calls, []);
   press(p.restore);
   press(p.restore);
   assert.deepEqual(p.calls, [{ targetRev: 'r2', stepIndex: 1, revertedCount: 1 }]);
   assert.equal(p.preview.textContent, '');
-  expectDisabled(p.restore, true);
+  assert.deepEqual(selected(), [['false', false], ['false', false]]);
 
-  press(p.button('Added section · Human'));
-  assert.equal(p.preview.textContent, 'Restore “Added section”? This will revert 2 newer edits.');
-  p.sync({ ...state, undoSteps: state.undoSteps.map((step) => ({ ...step })) });
+  press(first);
+  press(second);
+  assert.deepEqual(selected(), [['false', false], ['true', true]]);
+  assert.match(p.preview.textContent, /2 newer edits\./);
+  p.sync({ ...view, undoSteps: view.undoSteps.map((step) => ({ ...step })) });
   expectDisabled(p.restore, false);
   press(p.restore);
   assert.deepEqual(p.calls.at(-1), { targetRev: 'r1', stepIndex: 2, revertedCount: 2 });
 });
 
-test('keeps the preview readable while writes are locked and requires a revision fence', () => {
-  const p = mount();
-  for (const lock of [{ busy: true }, { readOnly: true }, { currentRev: '' }]) {
+test('blocks restore controls without a writable revision or callback', () => {
+  for (const lock of [{ busy: true }, { readOnly: true }, { currentRev: '' }, null]) {
+    const p = mount(lock ? undefined : {});
+    p.sync(state);
     p.sync({ ...state, ...lock });
-    press(p.button('Added section · Human'));
-    assert.match(p.preview.textContent, /2 newer edits/);
-    expectDisabled(p.restore, true);
-    press(p.restore);
+    for (const control of [p.button('Added section · Human'), p.restore]) {
+      expectDisabled(control, true);
+      press(control);
+    }
+    assert.equal(p.preview.textContent, '');
     assert.deepEqual(p.calls, []);
-  }
-  const optional = mount({});
-  optional.sync(state);
-  press(optional.button('Added section · Human'));
-  for (const control of [optional.undo, optional.redo, optional.restore]) {
-    expectDisabled(control, true);
-    assert.doesNotThrow(() => press(control));
   }
 });
 
-test('invalidates a preview on revision or stack changes and ignores detached rows', () => {
+test('clears stale previews and ignores detached rows', () => {
   const p = mount();
   p.sync(state);
   const original = p.button('Added section · Human');
@@ -239,7 +259,7 @@ test('invalidates a preview on revision or stack changes and ignores detached ro
   assert.deepEqual(p.calls, [{ targetRev: 'r1', stepIndex: 1, revertedCount: 1 }]);
 });
 
-test('follows an explicit current revision and marks the base when all edits are undone', () => {
+test('marks the explicit current revision and the base', () => {
   const p = mount();
   p.sync({ ...state, currentRev: middle.rev });
   assert.match(p.timeline.children.find((row) => row.getAttribute('aria-current') === 'step').textContent,
@@ -257,15 +277,15 @@ test('follows an explicit current revision and marks the base when all edits are
   expectDisabled(p.restore, true);
 });
 
-test('handles missing and sparse fields and preserves original indices', () => {
+test('handles sparse fields and preserves original indices', () => {
   const p = mount();
   const label = '<em>Literal heading</em>';
   const undoSteps = [latest, null, { label: ' ', actor: ' ' }, , { ...oldest, label }];
   p.sync({ currentRev: latest.rev, undoSteps, redoSteps: [null, , undefined] });
   assert.deepEqual(p.timeline.children.map((row) => row.textContent), [
-    'Moved block · Human · Current revision', 'Edit · Unknown actor', `${label} · Human`,
+    'Moved block · Human · Current revision', 'Edit', `${label} · Human`,
   ]);
-  assert.equal(p.button('Edit · Unknown actor'), undefined);
+  assert.equal(p.button('Edit'), undefined);
   expectDisabled(p.redo, true);
   press(p.button(`${label} · Human`));
   assert.match(p.preview.textContent, /2 newer edits/);

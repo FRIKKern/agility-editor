@@ -2,11 +2,13 @@ import { titleOf } from '../history/labels.js';
 import { PERSON } from '../history/stack.js';
 import { createChromeButton } from './button.js';
 
-/** @typedef {{ rev?: string, label?: string, editLabel?: string, actor?: string }} Step */
+/** @typedef {{ rev?: string, prevRev?: string, label?: string, editLabel?: string, actor?: string }} Step */
 /** @typedef {readonly (Step | null | undefined)[]} Steps */
+/** @typedef {import('../core/agent-sync.js').Loss} Loss */
+/** @typedef {import('../core/agent-sync.js').RestoreOffer} RestoreOffer */
 /** @typedef {{ undoSteps?: Steps, redoSteps?: Steps, currentRev?: string,
- *   busy?: boolean, readOnly?: boolean }} State */
-/** @typedef {{ targetRev: string, stepIndex: number, revertedCount: number }} Restore */
+ *   restoreOffer?: RestoreOffer, busy?: boolean, readOnly?: boolean }} State */
+/** @typedef {{ targetRev: string, stepIndex: number, revertedCount: number, losses?: Loss[] }} Restore */
 /** @typedef {{ onUndo?: () => void, onRedo?: () => void, onRestore?: (request: Restore) => void }} Options */
 
 /** @param {unknown} value */
@@ -20,15 +22,23 @@ function historyRows(steps) {
     const label = named(step.label);
     const editLabel = named(step.editLabel);
     return [{
-      stepIndex, rev: named(step.rev), label: editLabel || label || 'Edit',
+      stepIndex, rev: named(step.rev), prevRev: named(step.prevRev), label: editLabel || label || 'Edit',
       actionLabel: label || editLabel, actor: named(step.actor),
     }];
   });
 }
 
+/** @param {Loss} loss */
+function lossText({ path, current, restored }) {
+  const field = path.map((part, index) => typeof part === 'string' && /^[A-Za-z_$][\w$]*$/.test(part)
+    ? `${index ? '.' : ''}${part}` : `[${JSON.stringify(part)}]`).join('');
+  return `${field} changes from ${JSON.stringify(current) ?? '(absent)'} to ${JSON.stringify(restored) ?? '(absent)'}`;
+}
+
 /**
  * Builds a standalone panel. Both stacks are nearest first, like history.steps().
- * A restore targets the revision after the selected edit. Its index is in the supplied Undo stack.
+ * A restore targets the revision after the selected edit, or before it when given a matching agent restore offer.
+ * The index and reverted count refer to the supplied Undo history. An agent offer also reports human field losses.
  * The host sends the restore with currentRev as its write fence and syncs whenever that revision changes.
  * @param {Document} doc
  * @param {Options} [options]
@@ -51,8 +61,14 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
   timeline.setAttribute('aria-label', 'Edit history');
   const preview = doc.createElement('div');
   preview.setAttribute('role', 'status');
+  const summary = doc.createElement('span');
+  const lossList = doc.createElement('ul');
+  lossList.hidden = true;
+  preview.append(summary, lossList);
 
   /** @type {{ request: Restore, label: string } | null} */ let selected = null;
+  let shown = selected;
+  /** @type {Map<number, ReturnType<typeof createChromeButton>>} */ const picks = new Map();
   let locked = false;
   let head = '';
   let timelineKey = '';
@@ -61,33 +77,56 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
     const { request } = selected;
     selected = null;
     syncPreview();
-    onRestore?.(request);
+    onRestore?.(structuredClone(request));
   });
   panel.append(toolbar, empty, timeline, preview, restore.host);
 
   function syncPreview() {
-    const count = selected?.request.revertedCount ?? 0;
+    const disabled = locked || !head || !onRestore;
+    for (const [index, pick] of picks) {
+      const active = index === selected?.request.stepIndex;
+      pick.slot.setAttribute('aria-pressed', String(active));
+      pick.slot.toggleAttribute('data-selected', active);
+      pick.setDisabled(disabled);
+    }
+    restore.setDisabled(disabled || !selected);
+    restore.slot.title = selected ? 'Restore revision' : 'Select an earlier revision to restore';
+    if (shown === selected) return;
+    shown = selected;
+    const { revertedCount: count, losses } = selected?.request ?? {};
     const edits = count === 1 ? 'edit' : 'edits';
-    const message = selected ? `Restore “${selected.label}”? This will revert ${count} newer ${edits}.` : '';
-    if (preview.textContent !== message) preview.textContent = message;
-    restore.setDisabled(locked || !head || !onRestore || count === 0);
+    const label = selected?.label;
+    let message = '';
+    if (losses) {
+      message = `Restore the revision before “${label}”? This will revert ${count} recorded ${edits}. `;
+      message += losses.length ? 'Human changes that will be lost' : 'No human changes will be lost.';
+    } else if (selected) {
+      message = `Restore “${label}”? This will revert ${count} newer ${edits}.`;
+    }
+    summary.textContent = message;
+    lossList.replaceChildren(...(losses ?? []).map((loss) => {
+      const item = doc.createElement('li');
+      item.textContent = lossText(loss);
+      return item;
+    }));
+    lossList.hidden = !losses?.length;
   }
 
   /**
    * @param {ReturnType<typeof historyRows>[number]} step
-   * @param {{ current?: boolean, undone?: boolean, revertedCount?: number }} [state]
+   * @param {{ current?: boolean, undone?: boolean, request?: Restore }} [state]
    */
-  function rowFor(step, { current = false, undone = false, revertedCount = 0 } = {}) {
+  function rowFor(step, { current = false, undone = false, request } = {}) {
     const row = doc.createElement('li');
-    const actor = step.actor === PERSON ? 'Human' : step.actor ? `Agent ${step.actor}` : 'Unknown actor';
-    const label = `${step.label} · ${actor}`;
-    if (step.rev && revertedCount > 0) {
+    const actor = step.actor === PERSON ? 'Human' : step.actor ? `Agent ${step.actor}` : '';
+    const label = actor ? `${step.label} · ${actor}` : step.label;
+    if (request) {
       const pick = createChromeButton(doc, label, () => {
         if (!timeline.contains(row)) return;
-        selected = { label: step.label, request: { targetRev: step.rev, stepIndex: step.stepIndex, revertedCount } };
+        selected = { label: step.label, request };
         syncPreview();
       });
-      pick.setDisabled(false);
+      picks.set(step.stepIndex, pick);
       row.append(pick.host);
     } else {
       row.textContent = label;
@@ -102,7 +141,7 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
 
   /** @param {State} [state] */
   function sync(state) {
-    const { undoSteps, redoSteps, currentRev, busy, readOnly } = state ?? {};
+    const { undoSteps, redoSteps, currentRev, restoreOffer, busy, readOnly } = state ?? {};
     const applied = historyRows(undoSteps);
     const undone = historyRows(redoSteps);
     locked = Boolean(busy || readOnly);
@@ -113,21 +152,39 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
     undo.slot.title = titleOf('undo', applied[0]?.actionLabel ?? '');
     redo.slot.title = titleOf('redo', undone[0]?.actionLabel ?? '');
 
-    const key = JSON.stringify([head, applied, undone]);
+    const offer = head && restoreOffer?.ifRev === head && named(restoreOffer.targetRev)
+      && restoreOffer.targetRev !== head ? restoreOffer : undefined;
+    const key = JSON.stringify([head, applied, undone, offer]);
     if (key !== timelineKey) {
       // A preview is only valid for the history and revision the selection was made against.
       timelineKey = key;
       selected = null;
-      const current = Math.max(0, applied.findIndex((step) => step.rev && step.rev === head));
+      picks.clear();
+      let current = applied.findIndex((step) => head && step.rev === head);
+      if (current < 0 && applied.length && (!head || applied.every((step) => !step.rev))) current = 0;
+      const offerIndex = offer
+        ? applied.findIndex((step, index) => index > current && step.prevRev === offer.targetRev) : -1;
       const rows = undone.toReversed().map((step) => rowFor(step, { undone: true }));
-      if (!applied.length && undone.length) {
-        const base = doc.createElement('li');
-        base.setAttribute('aria-current', 'step');
-        base.textContent = 'Current revision';
-        rows.push(base);
+      if (current === -1 && (applied.length || undone.length)) {
+        const currentRow = doc.createElement('li');
+        currentRow.setAttribute('aria-current', 'step');
+        currentRow.textContent = 'Current revision';
+        rows.push(currentRow);
       }
-      rows.push(...applied.map((step, index) =>
-        rowFor(step, { current: index === current, revertedCount: index - current })));
+      rows.push(...applied.map((step, index) => {
+        const { rev, stepIndex } = step;
+        if (index === offerIndex) {
+          const request = {
+            targetRev: offer.targetRev, stepIndex, revertedCount: index - Math.max(current, 0) + 1,
+            losses: structuredClone(offer.lostHumanEdits),
+          };
+          return rowFor(step, { request });
+        }
+        if (current >= 0 && index > current && rev && (offerIndex < 0 || rev !== offer.targetRev)) {
+          return rowFor(step, { request: { targetRev: rev, stepIndex, revertedCount: index - current } });
+        }
+        return rowFor(step, { current: index === current });
+      }));
       timeline.replaceChildren(...rows);
       timeline.hidden = rows.length === 0;
       empty.hidden = rows.length > 0;
