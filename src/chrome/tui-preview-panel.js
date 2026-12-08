@@ -75,7 +75,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
   const hintId = `agility-tui-preview-hint-${++hintCount}`;
   const parsed = new Parser().parseFromString(panelMarkup(hintId), 'text/html');
   const element = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
-  const width = element.querySelector('ui-segmented-control');
+  const widthField = element.querySelector('ui-field');
+  const width = widthField.querySelector('ui-segmented-control');
   const summary = /** @type {HTMLElement} */ (element.querySelector('[data-slot="agility-tui-focus"]'));
   const actions = element.querySelector('[data-slot="agility-tui-focus-actions"]');
   const pre = element.querySelector('pre');
@@ -89,8 +90,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
   /** @type {Focus | null} */ let focus = null;
 
   /** @param {ReturnType<typeof createChromeButton>} button */
-  const ownsButton = (button) => element.isConnected && actions.contains(button.host) &&
-    button.host.contains(button.slot);
+  const ownsButton = (button) => !destroyed && element.isConnected && actions.parentNode === element &&
+    button.host.parentNode === actions && button.slot.parentNode === button.host;
   const previous = createChromeButton(doc, 'Previous block', () => {
     if (ownsButton(previous)) move('ArrowUp');
   });
@@ -176,7 +177,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
 
   /** @param {KeyboardEvent} event */
   function onKey(event) {
-    if (!element.contains(pre) || event.defaultPrevented || event.isComposing) return;
+    if (pre.parentNode !== element || event.defaultPrevented || event.isComposing) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const { key } = event;
     if (key === 'Tab') move(event.shiftKey ? 'Shift+Tab' : key, event);
@@ -186,7 +187,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
   /** @param {Event} event */
   function onWidth(event) {
     const value = /** @type {CustomEvent} */ (event).detail?.value;
-    if (destroyed || !element.isConnected || !element.contains(width)) return;
+    if (destroyed || !element.isConnected ||
+      widthField.parentNode !== element || width.parentNode !== widthField) return;
     if (value !== '80' && value !== '100' && value !== '120') return;
     if (Number(value) === cols) return;
     cols = Number(value);
