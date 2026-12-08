@@ -1,5 +1,6 @@
 import { planShellCommand, resolveShellCommands } from '../core/shell-commands.js'
 import { createChromeButton } from './button.js'
+import { ariaShortcut } from './command-shortcut.js'
 
 /** @import {Command, Context, Input, Intent, Profile, Surface} from '../core/shell-commands.js' */
 /** @typedef {Command & { intent?: Intent }} Selection */
@@ -36,39 +37,6 @@ aria-label="Filter commands" autocomplete="off" autocapitalize="none" spellcheck
 
 const explain = (reason) =>
 	`${REASONS[reason] ?? reason[0].toUpperCase() + reason.slice(1).replaceAll('-', ' ')}.`
-const ARIA_KEYS = new Map([
-	['ctrl', 'Control'], ['esc', 'Escape'],
-	['up', 'ArrowUp'], ['down', 'ArrowDown'], ['left', 'ArrowLeft'], ['right', 'ArrowRight'],
-])
-// Deflate data from https://www.w3.org/TR/uievents-key/.
-const bytes = Uint8Array.from(atob(`
-eNptVtty4jgQ/RV9QiCzH8Cd7ARC2QxTO2/CbkDBSC5JhvD3e1qSMZCpAumcduvWN2mwyd503Xgx2GQrcyErBkVBNfheKi0GVTWS
-ulSl9OTA6oPUzYmsK
-kA8/2dW1gcxqOv8onwBZK25jM1FR/ROOx9RpvaHBH/VYuA9NJpSmaGspC4oKt4Jkn6UODc0xvk474Nobfb7ip6EvAALprIkO7VG+zuekbSR5g120+hyYU
-pa0ldSWlvaVtQtFXk75cZUMED3NfJF4+meQ3soi6OrZUFiaPkompwLwzrKWjCHI8vKLZ7Ks7GK7d0KjL1IW7Z0bk7U4ox2ltyhpTmOVnTMm1qMZFWhgc9
-k6qamaBwwbMxfavdusPgIntVUhR0mjO2NKjbWqDKOYltigFdGJ7OPYLkYPyNTGTt9yahMsDezRDqR/n9UVeaS2OuwaijhH1C7JvwPb5yHnOqwIPwGryxI
-NwFbU3F/JsvL1RiFA0OE1cebTIxJlmgqgivG6oSjonN1Ja/5RdZiolwjJp9UeDHRJf+DaSZYw4qJlY4mZicmrpA1ickXzzz5ooIdO/lSXrRuCSZ5eaS9R
-9p/pK83mlGBNV+eeO+J9594Nx4etfTySHuPtP9IMVZpWXGEMyrFVOMXPD4zIepmJgTUDJlQT5V1PsJ32aKQGQGtLJ2VQfDMGoX5Qstfx/IaSavAgrnU+y
-YuDPgpW3SUx0bM4StHfm7MEbiqxVxtyWpUGSAr91LLG/gpvTwGAe9zfq3hrze9M2gchwI6L7XPiF0t/m3atX5iTAs+VUJpqp907fVC2xd80mVz2nI2lUp
-WEDS6OKCkVaqQHOy976J+EiGGSJfIkUQRprLwLtGFVO10C557hR1Sq7tonCoeJKuD0ZRwXnD65PJ8+5rXlq12IPJJ8pu2KdU7AXK8JcaWK2sKFBoDBaWP
-aJyHaG9ZSZ0pZBiKY4iHd7P/2O0E77mtOIzZrteAcpwUAKXBBmuGI8EmLqFYLDmmAo9VI8ApTHybkwUhuqJJZNNqsS06dPcBaWDakRldOIwDzo+q5hju5
-mXJw0K5p2cVSJ5UUCYDWps6FJtI+CQh9jt6S4AFeSkWqrCmZp+latgJ7m6JZ2G4Kp6FKLVsUi68exJLeVZ75MKbvsGwkZZ8NB2+bWlJF8Fat/s6sFshii
-U9yH4hYBAFO4UtL41uS+rSeLVL4S2QECEoPvSYTphRfNQo5iu5j4digD2vpLJK79E7rBc9tlJ6FXUAFuYcJclCDHkce5qbvCYqo3bLMkJh6Chrh3dJaDl
-A2xN3B11hEz62MW1EinvuEZ4ZNM0pbSEr3s1lKD3K/lXEyAoLBQujAhiR7YbXGk8JkZmT/FQiXw/jHQcQ98JpKfJC6mRWl+aOq9+eE6CmqoIdcZ3wzZOT
-9zCYE/lB4b2TA1fUHSQ3O98LbT+0r6H9IXiDXFysxSRwD+dxEoadtcvXuGVHB+L1UKmSMdqPKJLl9iryZuuVZ0HDlTS/nra4V2MXtrre4Pc6Dim+3gy4Q
-mg5kngDMeUkH5MrrArvgL+IFuorePSvX+DO9SaVHReSbb0ZoyrnZM+q4BWiqVMfngIaur1vkv6DxCHGe98kN535ePHWuycPX17vyY+WbGYDHhJrWXyKgC
-7JX4xlK8U7A+8HxNF6EwNjvckkPyxvp8nh1gqueMDD/J6NHljy1nqzJnjbeYsbaYAb3OwfZWO1Vx6XFYSKnzpruRXr8PjBNn8h3tHgRtac03iTbYDNLTA
-3Brsb8133Wx45kX/z7fCH4uWc+vau/mPMCZWIOy483MdN/g+hxoCx`), (ch) => ch.charCodeAt(0))
-const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))
-for (const key of (await new Response(stream).text()).split(' ')) ARIA_KEYS.set(key.toLowerCase(), key)
-
-function ariaShortcut(shortcut, chord) {
-	if (!shortcut) return ''
-	const raw = typeof chord === 'string' ? chord.split('+').pop().trim() : ''
-	const custom = /[A-Z]/.test(raw) && raw.toLowerCase()
-	return shortcut.split('+').map((key) =>
-		ARIA_KEYS.get(key) ?? (custom === key ? raw : key[0].toUpperCase() + key.slice(1))).join('+')
-}
 
 let paletteId = 0
 
@@ -76,7 +44,7 @@ let paletteId = 0
 export function createCommandPalette(doc, { onRunCommand }) {
 	const {body} = new (doc.defaultView?.DOMParser ?? DOMParser)().parseFromString(MARKUP, 'text/html')
 	const root = /** @type {Dialog} */ (doc.importNode(body.firstElementChild, true))
-	const panel = /** @type {HTMLElement} */ (root.children[1])
+	const [backdrop, panel] = /** @type {HTMLCollectionOf<HTMLElement>} */ (root.children)
 	const [, part, actions] = /** @type {HTMLCollectionOf<Element & {
 		value: string, query: string, filter: Function}>} */ (panel.children)
 	const [field, list, status] = part.children
@@ -92,9 +60,25 @@ export function createCommandPalette(doc, { onRunCommand }) {
 	dismiss.setDisabled(false)
 	root.prepend(host)
 	actions.append(dismiss.host)
-	const links = [[panel, root], [part, panel], [list, part], [field, part], [wrap, field], [box, wrap],
+	const links = [[part, panel], [list, part], [field, part], [wrap, field], [box, wrap],
 		[host, root], [slot, host], [actions, panel], [dismiss.host, actions], [dismiss.slot, dismiss.host]]
-	const live = () => root.isConnected && links.every(([child, parent]) => child.parentNode === parent)
+	/** @type {HTMLElement} */ let viewport
+	function ownsPanel() {
+		if (panel.parentNode === root) return true
+		if (!root.api || root.ownerDocument !== doc || !panel.isConnected) return false
+		const parent = panel.parentElement
+		const sheet = panel.getAttribute('data-presentation') === 'sheet'
+		const container = sheet ? parent?.parentNode : parent
+		if (container !== doc.body && !(sheet && container === root)) return false
+		// BarkUI leaves this placeholder until the content returns, including during the closing transition.
+		if (backdrop.parentNode !== container || ![...root.childNodes].some((node) =>
+			node.nodeType === node.COMMENT_NODE && node.nodeValue === 'ui-dialog content')) return false
+		if (!sheet) return true
+		if (!parent.matches('ui-dialog-viewport[data-slot="dialog-viewport"]')) return false
+		viewport ??= parent
+		return parent === viewport
+	}
+	const live = () => root.isConnected && ownsPanel() && links.every(([child, parent]) => child.parentNode === parent)
 	const isOpen = () => root.api?.isOpen() ?? root.hasAttribute('open')
 	const ready = () => live() && isOpen()
 	/** @type {Map<string, Row>} */ const rows = new Map()
@@ -103,7 +87,11 @@ export function createCommandPalette(doc, { onRunCommand }) {
 	const owned = (row) => row?.item.parentNode === list
 	const available = (row) => owned(row) && !row.item.hidden && row.command.enabled
 
-	const syncAria = () => slot.ariaExpanded = box.ariaExpanded = String(isOpen())
+	const syncAria = () => {
+		const open = isOpen()
+		if (open) ownsPanel()
+		slot.ariaExpanded = box.ariaExpanded = String(open)
+	}
 
 	function setOpen(open, focus = false) {
 		if (!live() || isOpen() === open) return
@@ -212,12 +200,14 @@ export function createCommandPalette(doc, { onRunCommand }) {
 		if (e.defaultPrevented || e.isComposing) return
 		const {key, target} = e
 		if (key === 'Escape') {
+			if (!isOpen()) return
 			const el = /** @type {Element} */ (target)
-			if (!isOpen() || el.closest?.('ui-dialog') !== root) return
-			const item = el.closest('ui-command-item')
+			const nested = /** @type {Dialog} */ (el.closest?.('ui-dialog'))
+			if (panel.contains(nested ?? null) && nested.api?.isOpen()) return
+			const item = el.closest?.('ui-command-item')
 			const belongs = item ? [...rows.values()].some((r) => r.item === item && owned(r))
 				: el === panel || el === list || el === box || dismiss.host.contains(el)
-			// BarkUI cancels Escape before closing.
+			// Capture before BarkUI's content and document listeners can cancel an unowned Escape.
 			if (!belongs || !live()) return e.stopPropagation()
 			e.preventDefault()
 			return close()
