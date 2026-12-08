@@ -12,13 +12,14 @@ import { createChromeButton } from './button.js';
 
 const MIN_WIDTHS = 5;
 const MAX_DRIFT_PX = 1;
+const hasOwn = Object.hasOwn;
 
 /** @param {unknown} value @param {PropertyKey} key */
 function data(value, key) {
   if (!value || typeof value !== 'object') return;
   try {
     const slot = Object.getOwnPropertyDescriptor(value, key);
-    if (slot?.enumerable && Object.hasOwn(slot, 'value')) return slot.value;
+    if (slot?.enumerable && hasOwn(slot, 'value')) return slot.value;
   } catch { return; }
 }
 
@@ -47,8 +48,9 @@ function collectFindings(bundle) {
   return { blockers, warnings };
 }
 
+const finite = Number.isFinite;
 const validWidth = (width) => Number.isSafeInteger(width) && width > 0;
-const validDrift = (drift) => Number.isFinite(drift) && drift >= 0;
+const validDrift = (drift) => finite(drift) && drift >= 0;
 
 const text = (value) => typeof value === 'string';
 const trimmed = (value) => text(value) ? value.trim() : '';
@@ -57,9 +59,9 @@ const identifier = (value) => named(value) || Number.isSafeInteger(value);
 const verdict = (value) => value === 'pass' || value === 'fail';
 
 const row = (required, optional = {}) => (value) => isDataRecord(value)
-  && Reflect.ownKeys(value).every((key) => Object.hasOwn(required, key) || Object.hasOwn(optional, key))
+  && Reflect.ownKeys(value).every((key) => hasOwn(required, key) || hasOwn(optional, key))
   && Object.entries(required).every(([key, check]) => check(data(value, key)))
-  && Object.entries(optional).every(([key, check]) => !Object.hasOwn(value, key) || check(data(value, key)));
+  && Object.entries(optional).every(([key, check]) => !hasOwn(value, key) || check(data(value, key)));
 const dictionary = (check) => (value) => isDataRecord(value)
   && Reflect.ownKeys(value).every((key) => typeof key === 'string' && check(data(value, key)));
 const list = (check) => (value) => {
@@ -71,19 +73,19 @@ const list = (check) => (value) => {
   return true;
 };
 
-const finite = Number.isFinite;
 const lawResult = row({ id: named, status: (value) => verdict(value) || value === 'accepted',
   measured: finite, threshold: finite }, { accepted_by: (value) => text(value) && value.length > 0 });
 const box = row({ block: named, x: finite, y: finite, w: validDrift, h: validDrift });
 const diffRows = (frame) => list(row({ frame, width: validWidth, changed_px: validDrift }));
 const snapshotDiffs = diffRows(named);
+const judgeDiffs = diffRows(text);
 const judgeProof = row({
   doc_id: named, rev: identifier, judge_version: named, judged_at: named, status: verdict,
   laws: list(lawResult), boxes: dictionary(dictionary(list(box))),
   outline: list(row({ level: Number.isInteger, text })), reading_order: list(text),
   contrast: list(row({ fg: text, bg: text, ratio: finite, min: finite, where: text })),
   stress: list(row({ case: text, status: verdict })),
-  diffs: diffRows(text),
+  diffs: judgeDiffs,
 });
 
 function humanName(value) {
@@ -95,9 +97,9 @@ function humanName(value) {
 function completeParity(boxes, diffs) {
   const pending = new Map();
   let pairs = 0;
-  for (const [frame, measurements] of Object.entries(boxes)) {
-    const widths = Object.keys(measurements);
-    if (!widths.length || Object.values(measurements).some((entries) =>
+  for (const [frame, byWidth] of Object.entries(boxes)) {
+    const widths = Object.keys(byWidth);
+    if (!widths.length || Object.values(byWidth).some((entries) =>
       !entries.length || new Set(entries.map(({ block }) => block)).size !== entries.length)) return false;
     pending.set(frame, new Set(widths));
     pairs += widths.length;
@@ -125,7 +127,7 @@ function snapshotReady(bundle, docId, drift) {
   try {
     if ('status' in bundle || 'doc_id' in bundle) return false;
     const { docId: id, doc, schema } = JSON.parse(payload);
-    if (id !== String(docId) || (Object.hasOwn(bundle, 'docId') && data(bundle, 'docId') !== id)) return false;
+    if (id !== String(docId) || (hasOwn(bundle, 'docId') && data(bundle, 'docId') !== id)) return false;
     const surfaces = data(bundle, 'surfaces');
     const stage = (key) => Object.fromEntries(['web', 'email', 'tui'].map((surface) =>
       [surface, data(data(surfaces, surface), key)]));
@@ -142,11 +144,14 @@ function measureParity(bundle) {
   const widths = new Set();
   let maxDrift = 0;
   const parity = data(bundle, 'parity');
-  const checkpoint = data(data(data(bundle, 'surfaces'), 'web'), 'checkpoint');
-  const sources = [data(bundle, 'diffs'), data(parity, 'diffs'), data(checkpoint, 'diffs')];
+  const sources = [
+    data(bundle, 'diffs'), data(parity, 'diffs'),
+    data(data(data(data(bundle, 'surfaces'), 'web'), 'checkpoint'), 'diffs'),
+  ];
   try {
     if (text(data(bundle, 'canonicalPayload'))
-      && sources.some((diffs) => diffs !== undefined && !snapshotDiffs(diffs))) return;
+      ? sources.some((diffs = []) => !snapshotDiffs(diffs))
+      : text(data(bundle, 'judge_version')) && !judgeDiffs(sources[0])) return;
   } catch { return; }
   for (const diff of sources.flatMap(rows)) {
     const width = data(diff, 'width');
@@ -174,7 +179,7 @@ function findingText(finding) {
   if (!detail && status === 'fail') {
     const measured = data(finding, 'measured');
     const threshold = data(finding, 'threshold');
-    detail = Number.isFinite(measured) && Number.isFinite(threshold)
+    detail = finite(measured) && finite(threshold)
       ? `Check failed (measured ${measured}, limit ${threshold}).`
       : 'Check failed.';
   }
@@ -247,10 +252,10 @@ export function createProofPanel(doc, { onCheck, onPublishRequest, onSelectBlock
   function sync({ section, rev, docId, bundle, checking, readOnly } = {}) {
     const { blockers, warnings } = collectFindings(bundle);
     const proofRev = data(bundle, 'rev');
-    const hasRevisions = identifier(proofRev) && identifier(rev);
-    const stale = hasRevisions && String(proofRev) !== String(rev);
+    const comparable = identifier(proofRev) && identifier(rev);
+    const stale = comparable && String(proofRev) !== String(rev);
     const measure = measureParity(bundle);
-    const proofClean = hasRevisions && !stale && identifier(docId) && !blockers.length
+    const proofClean = comparable && !stale && identifier(docId) && !blockers.length
       && (snapshotReady(bundle, docId, measure?.maxDrift) || judgeReady(bundle, docId));
 
     let nextStatus = 'Blocked';
