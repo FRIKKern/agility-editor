@@ -1,13 +1,17 @@
-/** @typedef {{el?: Element, active(): boolean, onEscape?: (event: KeyboardEvent) => void}} Layer */
+/** @typedef {{el?: Element, component?: string, active(): boolean,
+ * onEscape?: (event: KeyboardEvent) => void}} Layer */
+
+const barkLayers = () => /** @type {{stack: Layer[]} | undefined} */ (globalThis[Symbol.for('ui-sdk.layers@2')])?.stack
+const topBarkLayer = (panel, stack = barkLayers()) => stack?.findLast((entry) =>
+	entry.active() && (entry.el?.ownerDocument ?? document) === panel.ownerDocument)
 
 /** @param {Element} panel */
 export function delegateBarkEscape(panel) {
-	const stack = /** @type {{stack: Layer[]} | undefined} */ (globalThis[Symbol.for('ui-sdk.layers@2')])?.stack
+	const stack = barkLayers()
 	const layer = stack?.findLast(({ el }) => el === panel)
 	// The pinned BarkUI layer cancels Escape before emitting openchange. The palette handles its own Escape.
 	if (layer) layer.onEscape = undefined
-	const top = stack?.findLast((entry) =>
-		entry.active() && (entry.el?.ownerDocument ?? document) === panel.ownerDocument)
+	const top = topBarkLayer(panel, stack)
 	return !top || top === layer
 }
 
@@ -30,7 +34,7 @@ function resolveBarkPortal(root, selector) {
 }
 
 /** @typedef {{parent: Node, marker?: Node}} PartPlacement */
-/** @typedef {{panel: PartPlacement, backdrop: PartPlacement, sheet?: {parent: Node, selector: string}}} Placement */
+/** @typedef {{panel: PartPlacement, backdrop: PartPlacement, viewportParent?: Node}} Placement */
 
 const hasNode = (nodes, node) => Array.from(nodes).includes(node)
 const isMarker = (node, part) => node.nodeType === node.COMMENT_NODE && node.nodeValue === `ui-dialog ${part}`
@@ -89,46 +93,83 @@ export function barkDialogPlacement(root, panel, backdrop) {
 		const doc = root.ownerDocument
 		const Observer = doc.defaultView?.MutationObserver
 		if (!Observer) return
-		const openingSelector = contentSelector()
+		/** @type {WeakMap<Element, Node>} */ const childPlaceholders = new WeakMap()
 		const observer = new Observer(refresh)
 		for (const scope of portalScopes(root)) observer.observe(scope, { childList: true, subtree: true })
+		observer.observe(panel, { attributeFilter: ['container'] })
 		// A re-portal can rebind the BarkUI layer. Suppress its Escape before any target or bubble listeners run.
 		const guardEscape = (event) => { if (event.key === 'Escape') delegateBarkEscape(panel) }
 		doc.addEventListener('keydown', guardEscape, true)
+		doc.addEventListener('keydown', escapeChild)
 		readMoves = refresh
 		stopTracking = () => {
 			observer.disconnect()
 			doc.removeEventListener('keydown', guardEscape, true)
+			doc.removeEventListener('keydown', escapeChild)
 			readMoves = stopTracking = undefined
 		}
 		queueMicrotask(() => { if (readMoves === refresh) refresh() })
 
+		/** @param {KeyboardEvent} event */
+		function escapeChild(event) {
+			if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+			if (!isOpen() || !root.isConnected) return
+			const stack = barkLayers()
+			if (topBarkLayer(panel, stack)?.el !== panel) return
+			const path = event.composedPath()
+			const child = stack.findLast(({el, active}) => el && el !== panel && active() && path.includes(el))
+			if (child?.component !== 'dialog') return
+			const scope = /** @type {Document | ShadowRoot} */ (child.el.getRootNode())
+			if (!child.el.contains(scope.activeElement)) return
+			// BarkUI can push the palette above a child when it remounts. Keep Escape with the focused child.
+			refresh()
+			if (panel.contains(child.el) || panel.contains(childPlaceholders.get(child.el))) child.onEscape?.(event)
+		}
+
 		function refresh(records = observer.takeRecords()) {
 			if (!isOpen() || !root.isConnected) return stopTracking()
 			if (!records.length && placed) return
+			// A portaled child can lack a BarkUI parent layer when opened without a trigger.
+			for (const {addedNodes, removedNodes} of records) {
+				const content = Array.from(removedNodes).find((node) => node !== panel && node.localName === 'ui-dialog-content')
+				if (!content) continue
+				const marker = Array.from(addedNodes).find((node) => isMarker(node, 'content'))
+				if (marker) childPlaceholders.set(content, marker)
+			}
 			const content = barkPartPlacement(root, panel, 'content', records, placed?.panel)
 			const shade = barkPartPlacement(root, backdrop, 'backdrop', records, placed?.backdrop)
 			const viewport = /** @type {HTMLElement} */ (content.parent)
-			const sheet = hasSheet() && viewport.matches?.(viewportSelector)
-				? sheetPlacement(viewport, shade, records, openingSelector) : undefined
-			placed = { panel: content, backdrop: shade, sheet }
+			const viewportParent = hasSheet() && viewport.matches?.(viewportSelector)
+				? sheetParent(viewport, shade, records) : undefined
+			placed = { panel: content, backdrop: shade, viewportParent }
 		}
 	}
 
-	function sheetPlacement(viewport, shade, records, openingSelector) {
-		const additions = records.filter(({addedNodes}) => hasNode(addedNodes, viewport)).map(({target}) => target)
-		const previous = placed?.panel.parent === viewport ? placed.sheet : undefined
-		const current = previous ?? { parent: additions.shift() ?? viewport.parentNode, selector: openingSelector }
-		const configured = contentSelector()
-		// BarkUI moves the existing viewport without replacing the content marker. Verify its destination
-		// against the backdrop's move, or against a changed content selector for a content-only move.
-		if (configured === selector() && shade !== placed?.backdrop && additions.includes(shade.parent)) {
-			return { parent: shade.parent, selector: configured }
+	function sheetParent(viewport, shade, records) {
+		let parent = placed?.panel.parent === viewport ? placed.viewportParent : undefined
+		let overrideMove
+		let backdropMove = false
+		for (const [index, record] of records.entries()) {
+			if (hasNode(record.removedNodes, viewport)) parent ??= record.target
+			if (!hasNode(record.addedNodes, viewport)) continue
+			parent ??= record.target
+			backdropMove ||= record.target === shade.parent
+			// Changing the panel override moves the existing viewport synchronously, without a new content marker.
+			const removed = records[index - 1], changed = records[index - 2]
+			if (changed?.type === 'attributes' && changed.target === panel && hasNode(removed.removedNodes, viewport)) {
+				overrideMove = record.target
+			}
 		}
-		if (additions.length && configured !== current.selector && canOpen()) {
-			if (additions[0] === resolveBarkPortal(root, configured)) return { parent: additions[0], selector: configured }
+		const override = panel.getAttribute('container')
+		if (override === null && shade !== placed?.backdrop && backdropMove) return shade.parent
+		if (overrideMove && canOpen()) {
+			// On override removal, the backdrop records the inherited portal even when the root has no selector.
+			const rootSelector = selector()
+			const configured = override ?? rootSelector
+			const target = configured || rootSelector ? resolveBarkPortal(root, configured) : shade.parent
+			if (target === overrideMove && (override !== null || target === shade.parent)) return target
 		}
-		return current
+		return parent ?? viewport.parentNode
 	}
 
 	function owns(open, enhanced) {
@@ -141,7 +182,7 @@ export function barkDialogPlacement(root, panel, backdrop) {
 		const parent = panel.parentElement
 		if (placed) {
 			return ownsTracked(panel, placed.panel, 'content') && ownsTracked(backdrop, placed.backdrop, 'backdrop') &&
-				(!hasSheet() || (placed.sheet && parent?.parentNode === placed.sheet.parent && parent.matches(viewportSelector)))
+				(!hasSheet() || (parent?.parentNode === placed.viewportParent && parent.matches(viewportSelector)))
 		}
 		const container = resolveBarkPortal(root, contentSelector())
 		const backdropContainer = resolveBarkPortal(root, selector())

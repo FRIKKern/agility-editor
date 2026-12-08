@@ -1,6 +1,7 @@
 import { deepEqual, equal } from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { createBarkPaletteFixture } from '../../test-support/command-palette.mjs'
+import { createChromeButton } from './button.js'
 
 const { document, mount, close } = await createBarkPaletteFixture()
 after(close)
@@ -16,6 +17,12 @@ function overlay(t, id) {
 	return node
 }
 
+function openPalette(p, entry) {
+	if (entry === 'API') p.root.api.setOpen(true)
+	else p.trigger.click()
+	equal(p.isOpen(), true)
+}
+
 for (const mode of ['portal', 'sheet']) {
 	for (const entry of ['trigger', 'API']) {
 		test(`${entry} open keeps ${mode} controls working after BarkUI moves both parts`, async (t) => {
@@ -25,9 +32,7 @@ for (const mode of ['portal', 'sheet']) {
 			const openAndMove = async (afterMove) => {
 				p.root.setAttribute('container', '#overlay')
 				p.panel.removeAttribute('initial-focus')
-				if (entry === 'API') p.root.api.setOpen(true)
-				else p.trigger.click()
-				equal(p.isOpen(), true)
+				openPalette(p, entry)
 				await Promise.resolve()
 				const original = content()
 				equal(original.parentNode, first)
@@ -121,3 +126,127 @@ test('Escape yields to a non-modal child layer while the palette filter has focu
 	equal(p.escape(p.box), true)
 	equal(p.isOpen(), false)
 })
+
+for (const entry of ['trigger', 'API']) {
+	test(`${entry} open owns a sheet viewport through successive container overrides in one turn`, async (t) => {
+		const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta'), gamma = overlay(t, 'gamma')
+		const p = await mount(t, 'sheet', (root) => root.setAttribute('container', '#alpha'))
+		openPalette(p, entry)
+		if (entry === 'trigger') await Promise.resolve()
+		const viewport = p.panel.parentElement
+		equal(viewport.parentNode, alpha)
+		equal(p.backdrop.parentNode, alpha)
+		p.panel.setAttribute('container', '#beta')
+		equal(viewport.parentNode, beta)
+		p.panel.setAttribute('container', '#gamma')
+		equal(viewport.parentNode, gamma)
+		equal(p.backdrop.parentNode, alpha)
+		equal(p.escape(p.box), true)
+		equal(p.isOpen(), false)
+
+		openPalette(p, entry)
+		p.panel.setAttribute('container', '')
+		equal(viewport.parentNode, document.body)
+		equal(p.backdrop.parentNode, alpha)
+		equal(p.escape(p.box), true)
+		equal(p.isOpen(), false)
+	})
+
+	test(`${entry} open keeps sheet ownership when removing an override restores an inherited portal`, async (t) => {
+		const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta')
+		const outer = document.createElement('ui-dialog')
+		const content = document.createElement('ui-dialog-content')
+		outer.setAttribute('container', '#alpha')
+		outer.append(content)
+		document.body.append(outer)
+		t.after(() => outer.remove())
+		const p = await mount(t, 'sheet', (_, panel) => panel.setAttribute('container', '#beta'))
+		outer.api.setOpen(true)
+		content.append(p.root)
+		openPalette(p, entry)
+		await Promise.resolve()
+		const viewport = p.panel.parentElement
+		equal(viewport.parentNode, beta)
+		equal(p.backdrop.parentNode, alpha)
+		p.panel.removeAttribute('container')
+		equal(viewport.parentNode, alpha)
+		equal(p.escape(p.box), true)
+		equal(p.isOpen(), false)
+		equal(outer.api.isOpen(), true)
+	})
+
+	test(`${entry} open rejects a displaced sheet viewport before its backdrop remounts`, async (t) => {
+		const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta')
+		const p = await mount(t, 'sheet', (root) => root.setAttribute('container', '#alpha'))
+		openPalette(p, entry)
+		await Promise.resolve()
+		const viewport = p.panel.parentElement
+		p.root.setAttribute('container', '#beta')
+		equal(viewport.parentNode, alpha)
+		equal(p.backdrop.parentNode, alpha)
+		const replacement = beta.cloneNode(false)
+		beta.replaceWith(replacement)
+		t.after(() => replacement.remove())
+		replacement.append(viewport)
+		equal(p.key('Enter'), false)
+		equal(p.escape(p.box), false)
+		p.dismiss.click()
+		equal(p.isOpen(), true)
+		deepEqual(p.calls, [])
+	})
+
+	for (const mode of ['portal', 'sheet']) {
+		test(`${entry} open Escape reaches the focused child below a remounted ${mode} palette`, async (t) => {
+			const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta'), gamma = overlay(t, 'gamma')
+			const p = await mount(t, mode, (root) => root.setAttribute('container', '#alpha'))
+			openPalette(p, entry)
+			const child = document.createElement('ui-dialog')
+			const content = document.createElement('ui-dialog-content')
+			const {host, slot: button, setDisabled} = createChromeButton(document, 'Child action', () => {})
+			child.setAttribute('modal', 'false')
+			child.setAttribute('container', '#gamma')
+			setDisabled(false)
+			content.append(host)
+			child.append(content)
+			p.panel.append(child)
+			await Promise.resolve()
+			child.api.setOpen(true)
+			equal(topLayer()?.el, content)
+			equal(content.parentNode, gamma)
+			equal(p.backdrop.parentNode, alpha)
+			p.root.setAttribute('container', '#beta')
+			p.panel.setAttribute('initial-focus', 'auto')
+			equal(p.backdrop.parentNode, beta)
+			equal(topLayer()?.el, mode === 'portal' ? p.panel : content)
+
+			button.focus()
+			equal(document.activeElement, button)
+			if (mode === 'portal') {
+				const seen = []
+				p.row.addEventListener('keydown', (event) => seen.push(event.defaultPrevented))
+				p.panel.append(p.row)
+				equal(p.escape(p.kbd), false)
+				deepEqual(seen, [false])
+				p.list.append(p.row)
+
+				const above = document.createElement('ui-dialog')
+				const aboveContent = document.createElement('ui-dialog-content')
+				above.append(aboveContent)
+				document.body.append(above)
+				t.after(() => above.remove())
+				await Promise.resolve()
+				above.api.setOpen(true)
+				equal(topLayer()?.el, aboveContent)
+				equal(p.escape(button), true)
+				equal(above.api.isOpen(), false)
+				equal(child.api.isOpen(), true)
+				button.focus()
+			}
+			equal(p.escape(button), true)
+			equal(child.api.isOpen(), false)
+			equal(p.isOpen(), true)
+			equal(p.escape(p.box), true)
+			equal(p.isOpen(), false)
+		})
+	}
+}
