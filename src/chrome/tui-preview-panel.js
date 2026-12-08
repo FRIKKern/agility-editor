@@ -3,7 +3,10 @@ import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
 import { createChromeButton } from './button.js';
 
-const MARKUP = `
+let hintCount = 0;
+
+/** @param {string} hintId */
+const panelMarkup = (hintId) => `
 <section data-slot="agility-tui-preview-panel" aria-label="Terminal preview">
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Terminal width</ui-field-label>
@@ -17,10 +20,10 @@ const MARKUP = `
   </ui-field>
   <p data-slot="agility-tui-focus" aria-live="polite" aria-atomic="true"></p>
   <div data-slot="agility-tui-focus-actions" role="group" aria-label="Preview block navigation"></div>
-  <p id="agility-tui-preview-hint"
+  <p id="${hintId}"
     data-slot="agility-tui-hint">Use Tab or arrow keys in the preview to step through blocks.</p>
   <pre data-slot="agility-tui-frame" role="region" tabindex="-1" aria-label="Rendered terminal preview"
-    aria-describedby="agility-tui-preview-hint"></pre>
+    aria-describedby="${hintId}"></pre>
   <p data-slot="agility-tui-audit" role="status" aria-live="polite"></p>
 </section>`;
 
@@ -69,10 +72,12 @@ function project(section, options, links) {
  */
 export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
   const Parser = doc.defaultView?.DOMParser ?? DOMParser;
-  const parsed = new Parser().parseFromString(MARKUP, 'text/html');
+  const hintId = `agility-tui-preview-hint-${++hintCount}`;
+  const parsed = new Parser().parseFromString(panelMarkup(hintId), 'text/html');
   const element = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const width = element.querySelector('ui-segmented-control');
   const summary = /** @type {HTMLElement} */ (element.querySelector('[data-slot="agility-tui-focus"]'));
+  const actions = element.querySelector('[data-slot="agility-tui-focus-actions"]');
   const pre = element.querySelector('pre');
   const status = element.querySelector('[role="status"]');
 
@@ -83,15 +88,18 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
   /** @type {ReturnType<typeof project> | null} */ let preview = null;
   /** @type {Focus | null} */ let focus = null;
 
+  /** @param {ReturnType<typeof createChromeButton>} button */
+  const ownsButton = (button) => element.isConnected && actions.contains(button.host) &&
+    button.host.contains(button.slot);
   const previous = createChromeButton(doc, 'Previous block', () => {
-    if (element.contains(previous.slot)) move('ArrowUp');
+    if (ownsButton(previous)) move('ArrowUp');
   });
   previous.slot.title = 'Previous block (Shift+Tab or Up arrow)';
   const next = createChromeButton(doc, 'Next block', () => {
-    if (element.contains(next.slot)) move('ArrowDown');
+    if (ownsButton(next)) move('ArrowDown');
   });
   next.slot.title = 'Next block (Tab or Down arrow)';
-  element.querySelector('[data-slot="agility-tui-focus-actions"]').append(previous.host, next.host);
+  actions.append(previous.host, next.host);
 
   /** @param {string} message */
   function clear(message) {
@@ -114,19 +122,20 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     const index = plan.focusOrder.indexOf(focusId) + 1;
     previous.setDisabled(!plan.focusLinks[focusId].previous);
     next.setDisabled(!plan.focusLinks[focusId].next);
-    pre.tabIndex = 0;
-    pre.hidden = false;
     summary.hidden = false;
     writeText(summary, `Focused: ${title} (${index} of ${plan.focusOrder.length})`);
     const links = auditSummary('Keyboard order', linkIssues);
-    let frame = '';
+    let frame;
     let audit;
     try {
       frame = renderTuiFrame(panes, { cols, focusId });
       audit = auditSummary('Terminal layout', validateTuiFrame(frame, cols, { blocks, focusId }).length);
     } catch {
+      frame = '';
       audit = 'Could not render the terminal preview.';
     }
+    pre.hidden = frame === '';
+    pre.tabIndex = pre.hidden ? -1 : 0;
     writeText(pre, frame);
     writeText(status, `${links} ${audit}`);
   }

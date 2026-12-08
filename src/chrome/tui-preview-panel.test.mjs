@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, match, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
 
@@ -57,13 +57,13 @@ class MockElement extends EventTarget {
 
 class MockParser {
   parseFromString(markup, type) {
-    assert.equal(type, 'text/html');
+    equal(type, 'text/html');
     const body = new MockElement('body');
     const stack = [body];
     for (const token of markup.match(/<[^>]+>|[^<]+/g)) {
       const parent = stack.at(-1);
       if (token.startsWith('</')) {
-        assert.equal(stack.pop().tagName, token.slice(2, -1));
+        equal(stack.pop().tagName, token.slice(2, -1));
       } else if (token.startsWith('<')) {
         const [, tag, attrs] = /^<([\w-]+)([^>]*)>$/.exec(token);
         const node = new MockElement(tag);
@@ -74,22 +74,22 @@ class MockParser {
         parent.textContent += token;
       }
     }
-    assert.equal(stack.length, 1);
+    equal(stack.length, 1);
     return { body };
   }
 }
 
-function mount(onSelect) {
-  const root = new MockElement('document');
-  const doc = {
-    defaultView: { DOMParser: MockParser },
-    importNode(node, deep) {
-      assert.equal(deep, true);
-      node.remove();
-      return node;
-    },
-    createElement: (tag) => new MockElement(tag),
-  };
+function mount(onSelect, doc = {
+  root: new MockElement('document'),
+  defaultView: { DOMParser: MockParser },
+  importNode(node, deep) {
+    equal(deep, true);
+    node.remove();
+    return node;
+  },
+  createElement: (tag) => new MockElement(tag),
+}) {
+  const { root } = doc;
   const calls = [];
   const panel = createTuiPreviewPanel(/** @type {Document} */ (/** @type {unknown} */ (doc)), {
     onSelectBlock(id) {
@@ -103,7 +103,9 @@ function mount(onSelect) {
   const width = element.querySelector('ui-segmented-control');
   const button = (name) => element.querySelector(`ui-button[aria-label="${name}"]`).firstElementChild;
   return {
-    ...panel, element, root, pre, width, calls, button,
+    ...panel, doc, element, root, pre, width, calls, button,
+    actions: element.querySelector('[data-slot="agility-tui-focus-actions"]'),
+    hint: element.querySelector('p[data-slot="agility-tui-hint"]'),
     disabled: (name) => button(name).hasAttribute('data-disabled'),
     status: element.querySelector('p[role="status"]'),
     summary: element.querySelector('[data-slot="agility-tui-focus"]'),
@@ -127,163 +129,172 @@ const section = Object.freeze({ id: 'guide', blocks: Object.freeze([heading, par
 
 test('labels the preview region, keyboard hint, width field, and navigation controls', () => {
   const p = mount();
-  assert.equal(p.element.getAttribute('aria-label'), 'Terminal preview');
+  equal(p.element.getAttribute('aria-label'), 'Terminal preview');
   const field = p.element.querySelector('ui-field[data-slot="field"]');
-  assert.equal(p.width.parent, field);
-  assert.equal(p.width.getAttribute('aria-label'), 'Terminal width');
-  assert.equal(field.querySelector('ui-field-label[data-slot="field-label"]').textContent, 'Terminal width');
+  equal(p.width.parent, field);
+  equal(p.width.getAttribute('aria-label'), 'Terminal width');
+  equal(field.querySelector('ui-field-label[data-slot="field-label"]').textContent, 'Terminal width');
   const description = field.querySelector('ui-field-description[data-slot="field-description"]');
-  assert.equal(description.textContent, 'Characters per line in the preview.');
-  assert.equal(p.pre.getAttribute('role'), 'region');
-  assert.equal(p.pre.getAttribute('aria-label'), 'Rendered terminal preview');
-  const hint = p.element.querySelector('p[data-slot="agility-tui-hint"]');
-  assert.equal(hint.getAttribute('id'), 'agility-tui-preview-hint');
-  assert.equal(p.pre.getAttribute('aria-describedby'), hint.getAttribute('id'));
-  assert.equal(hint.textContent, 'Use Tab or arrow keys in the preview to step through blocks.');
-  const navigation = p.element.querySelector('[data-slot="agility-tui-focus-actions"]');
-  assert.equal(navigation.getAttribute('role'), 'group');
-  assert.equal(navigation.getAttribute('aria-label'), 'Preview block navigation');
-  assert.equal(p.button('Previous block').title, 'Previous block (Shift+Tab or Up arrow)');
-  assert.equal(p.button('Next block').title, 'Next block (Tab or Down arrow)');
+  equal(description.textContent, 'Characters per line in the preview.');
+  equal(p.pre.getAttribute('role'), 'region');
+  equal(p.pre.getAttribute('aria-label'), 'Rendered terminal preview');
+  const other = mount(undefined, p.doc);
+  const [id, otherId] = [p, other].map(({ pre }) => pre.getAttribute('aria-describedby'));
+  ok(id && otherId);
+  notEqual(id, otherId);
+  equal(p.root.querySelector(`[id="${id}"]`), p.hint);
+  equal(p.root.querySelector(`[id="${otherId}"]`), other.hint);
+  equal(p.hint.textContent, 'Use Tab or arrow keys in the preview to step through blocks.');
+  equal(p.actions.getAttribute('role'), 'group');
+  equal(p.actions.getAttribute('aria-label'), 'Preview block navigation');
+  equal(p.button('Previous block').title, 'Previous block (Shift+Tab or Up arrow)');
+  equal(p.button('Next block').title, 'Next block (Tab or Down arrow)');
 });
 
 test('renders the selected width as text and keeps preview controls active in read-only state', () => {
   const p = mount();
   p.sync(Object.freeze({ section, selectedBlockId: 'intro', readOnly: true }));
-  assert.equal(p.width.getAttribute('value'), '80');
+  equal(p.width.getAttribute('value'), '80');
   const options = p.width.querySelectorAll('ui-segmented-control-item');
-  assert.deepEqual(options.map((item) => item.getAttribute('value')), ['80', '100', '120']);
-  assert.equal(p.width.hasAttribute('disabled'), false);
-  assert.equal(p.disabled('Next block'), false);
-  assert.equal(p.pre.tabIndex, 0);
+  deepEqual(options.map((item) => item.getAttribute('value')), ['80', '100', '120']);
+  equal(p.width.hasAttribute('disabled'), false);
+  equal(p.disabled('Next block'), false);
+  equal(p.pre.tabIndex, 0);
   for (const width of ['80', '100', '120']) {
     p.columns(width);
-    assert.ok(p.pre.textContent.split('\n').every((line) => line.length === Number(width)));
-    assert.equal(p.focused(), 'intro');
+    ok(p.pre.textContent.split('\n').every((line) => line.length === Number(width)));
+    equal(p.focused(), 'intro');
   }
   const frame = p.pre.textContent;
   p.columns('90');
-  assert.equal(p.pre.textContent, frame);
-  assert.match(frame, /<img src=x> is literal text\./);
-  assert.match(frame, /\[field:intro\]/);
-  assert.match(frame, /\[figure: A map of the trail\]/);
-  assert.equal(p.pre.children.length, 0);
-  assert.equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
-  assert.deepEqual(p.calls, []);
+  equal(p.pre.textContent, frame);
+  match(frame, /<img src=x> is literal text\./);
+  match(frame, /\[field:intro\]/);
+  match(frame, /\[figure: A map of the trail\]/);
+  equal(p.pre.children.length, 0);
+  equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
+  deepEqual(p.calls, []);
   p.click('Next block');
-  assert.equal(p.focused(), 'map');
-  assert.deepEqual(p.calls, ['map']);
+  equal(p.focused(), 'map');
+  deepEqual(p.calls, ['map']);
 });
 
 test('follows terminal focus with buttons and keys and releases Tab at the ends', () => {
   const p = mount();
   p.sync({ section });
-  assert.equal(p.focused(), 'title');
-  assert.equal(p.summary.getAttribute('aria-atomic'), 'true');
-  assert.equal(p.summary.textContent, 'Focused: Trail guide (1 of 3)');
-  assert.equal(p.disabled('Previous block'), true);
-  assert.equal(p.disabled('Next block'), false);
-  assert.equal(p.key('Tab', { shiftKey: true }), false);
-  assert.equal(p.key('ArrowUp'), true);
+  equal(p.focused(), 'title');
+  equal(p.summary.getAttribute('aria-atomic'), 'true');
+  equal(p.summary.textContent, 'Focused: Trail guide (1 of 3)');
+  equal(p.disabled('Previous block'), true);
+  equal(p.disabled('Next block'), false);
+  equal(p.key('Tab', { shiftKey: true }), false);
+  equal(p.key('ArrowUp'), true);
   p.click('Previous block');
-  assert.deepEqual(p.calls, []);
+  deepEqual(p.calls, []);
   p.click('Next block');
-  assert.equal(p.focused(), 'intro');
-  assert.equal(p.disabled('Previous block'), false);
-  assert.equal(p.key('ArrowDown', { ctrlKey: true }), false);
-  assert.equal(p.key('Tab'), true);
-  assert.equal(p.focused(), 'map');
-  assert.equal(p.disabled('Next block'), true);
+  equal(p.focused(), 'intro');
+  equal(p.disabled('Previous block'), false);
+  equal(p.key('ArrowDown', { ctrlKey: true }), false);
+  equal(p.key('Tab'), true);
+  equal(p.focused(), 'map');
+  equal(p.disabled('Next block'), true);
   p.click('Next block');
-  assert.equal(p.key('Tab'), false);
-  assert.equal(p.focused(), 'map');
-  assert.equal(p.key('Tab', { shiftKey: true }), true);
-  assert.equal(p.key('ArrowUp'), true);
-  assert.equal(p.key('ArrowDown'), true);
+  equal(p.key('Tab'), false);
+  equal(p.focused(), 'map');
+  equal(p.key('Tab', { shiftKey: true }), true);
+  equal(p.key('ArrowUp'), true);
+  equal(p.key('ArrowDown'), true);
   p.click('Previous block');
-  assert.equal(p.focused(), 'title');
-  assert.deepEqual(p.calls, ['intro', 'map', 'intro', 'title', 'intro', 'title']);
+  equal(p.focused(), 'title');
+  deepEqual(p.calls, ['intro', 'map', 'intro', 'title', 'intro', 'title']);
 });
 
-test('limits selections to attached direct blocks and accepts a synchronous section change', () => {
-  const nested = { ...heading, id: 'nested' };
-  const group = { type: 'group', id: 'group', blocks: [nested] };
+test('limits selections to attached direct blocks and owned controls across synchronous changes', () => {
+  const group = { type: 'group', id: 'group', blocks: [{ ...heading, id: 'nested' }] };
   const active = { id: 'other-section', blocks: [group, figure] };
   const p = mount(() => p.sync({ section: active, selectedBlockId: 'nested' }));
   p.sync({ section });
   p.click('Next block');
-  assert.equal(p.focused(), 'group');
-  assert.doesNotMatch(p.pre.textContent, /data-block-id="nested"/);
+  equal(p.focused(), 'group');
+  doesNotMatch(p.pre.textContent, /data-block-id="nested"/);
   active.blocks = [group];
   p.click('Next block');
-  assert.deepEqual(p.calls, ['intro']);
+  deepEqual(p.calls, ['intro']);
   p.sync({ section: active });
   p.sync({ section });
   const slot = p.button('Next block');
+  const host = slot.parent;
+  equal(slot.hasAttribute('data-disabled'), false);
   p.element.remove();
-  assert.equal(p.key('ArrowDown'), false);
+  equal(p.key('ArrowDown'), false);
   slot.dispatchEvent(new Event('click'));
   p.root.append(p.element);
   slot.remove();
   slot.dispatchEvent(new Event('click'));
-  assert.deepEqual(p.calls, ['intro']);
-  assert.equal(p.focused(), 'title');
+  const inner = mount(undefined, p.doc);
+  p.element.append(inner.element);
+  inner.actions.append(slot);
+  slot.dispatchEvent(new Event('click'));
+  host.append(slot);
+  inner.actions.append(host);
+  slot.dispatchEvent(new Event('click'));
+  deepEqual(p.calls, ['intro']);
+  equal(p.focused(), 'title');
 });
 
 test('shows a single status message for empty and invalid previews and can render sparse data', () => {
   const p = mount();
-  assert.equal(p.status.getAttribute('aria-live'), 'polite');
-  assert.match(p.status.textContent, /Select a section/);
-  assert.equal(p.pre.hidden, true);
-  assert.equal(p.summary.hidden, true);
+  equal(p.status.getAttribute('aria-live'), 'polite');
+  match(p.status.textContent, /Select a section/);
+  equal(p.pre.hidden, true);
+  equal(p.summary.hidden, true);
   p.sync({ section: {} });
-  assert.match(p.status.textContent, /no blocks/);
+  match(p.status.textContent, /no blocks/);
+  p.sync({ section });
   const block = Object.freeze({ type: 'heading', id: 't'.repeat(70) });
   const sparse = Object.freeze({ blocks: Object.freeze([, null, block, undefined]) });
   const focusLinks = Object.freeze({ [block.id]: Object.freeze({ next: block.id, previous: null }) });
   p.sync(Object.freeze({ section: sparse, focusLinks }));
-  assert.equal(p.status.textContent, 'Keyboard order needs review (1 issue). Could not render the terminal preview.');
-  assert.equal(p.pre.hidden, false);
-  assert.equal(p.summary.hidden, false);
-  assert.equal(p.disabled('Previous block'), true);
-  assert.equal(p.disabled('Next block'), true);
-  assert.equal(p.pre.textContent, '');
+  equal(p.status.textContent, 'Keyboard order needs review (1 issue). Could not render the terminal preview.');
+  deepEqual([p.pre.hidden, p.pre.tabIndex], [true, -1]);
+  equal(p.summary.hidden, false);
+  equal(p.disabled('Previous block'), true);
+  equal(p.disabled('Next block'), true);
+  equal(p.pre.textContent, '');
   p.columns('100');
-  assert.equal(p.focused(), block.id);
-  assert.match(p.status.textContent, /Terminal layout looks good\./);
-  assert.doesNotMatch(p.summary.textContent + p.pre.textContent + p.status.textContent, /undefined/);
+  deepEqual([p.focused(), p.pre.hidden, p.pre.tabIndex], [block.id, false, 0]);
+  match(p.status.textContent, /Terminal layout looks good\./);
+  doesNotMatch(p.summary.textContent + p.pre.textContent + p.status.textContent, /undefined/);
   p.sync({ section: { blocks: [block, block] } });
-  assert.equal(p.status.textContent, 'Could not build a terminal preview for this section.');
-  assert.equal(p.element.querySelector('p[role="status"]'), p.status);
+  equal(p.status.textContent, 'Could not build a terminal preview for this section.');
+  equal(p.element.querySelector('p[role="status"]'), p.status);
   p.sync(null);
-  assert.equal(p.pre.textContent, '');
-  assert.equal(p.pre.hidden, true);
-  assert.equal(p.pre.tabIndex, -1);
-  assert.equal(p.summary.textContent, '');
-  assert.equal(p.summary.hidden, true);
-  assert.equal(p.disabled('Next block'), true);
+  deepEqual([p.pre.textContent, p.pre.hidden, p.pre.tabIndex], ['', true, -1]);
+  equal(p.summary.textContent, '');
+  equal(p.summary.hidden, true);
+  equal(p.disabled('Next block'), true);
 });
 
 test('destroy detaches before clearing announcements and leaves controls inert after reattachment', (t) => {
   const p = mount();
   p.sync({ section });
   const remove = t.mock.method(p.element, 'remove', () => {
-    assert.equal(p.summary.textContent, 'Focused: Trail guide (1 of 3)');
-    assert.equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
+    equal(p.summary.textContent, 'Focused: Trail guide (1 of 3)');
+    equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
     MockElement.prototype.remove.call(p.element);
   });
   p.destroy();
   p.destroy();
-  assert.equal(remove.mock.callCount(), 1);
+  equal(remove.mock.callCount(), 1);
   remove.mock.restore();
-  assert.equal(p.element.isConnected, false);
-  assert.equal(p.summary.textContent, '');
-  assert.equal(p.status.textContent, '');
+  equal(p.element.isConnected, false);
+  equal(p.summary.textContent, '');
+  equal(p.status.textContent, '');
   p.root.append(p.element);
   p.sync({ section });
   p.columns('120');
   p.click('Next block');
-  assert.equal(p.key('ArrowDown'), false);
-  assert.deepEqual(p.calls, []);
-  assert.equal(p.pre.textContent, '');
+  equal(p.key('ArrowDown'), false);
+  deepEqual(p.calls, []);
+  equal(p.pre.textContent, '');
 });
