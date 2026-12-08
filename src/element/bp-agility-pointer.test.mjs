@@ -16,8 +16,7 @@ const SECTION = {
     compact: { cols: 8, places: { hero: { area: [1, 1, 3, 7] }, figure: { area: [3, 1, 6, 8] } } },
   } },
 };
-const ORIGINAL_HERO = SECTION.layout.frames.wide.places.hero.area;
-const ORIGINAL_FIGURE = SECTION.layout.frames.wide.places.figure.area;
+const { places } = SECTION.layout.frames.wide;
 const skip = findChrome() ? false : 'no Chrome found (set CHROME): the CI job with Chrome runs these';
 
 describe('pointer arrangement in headless Chrome', { skip }, () => {
@@ -87,6 +86,11 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     await mouse('mousePressed', p);
     return p;
   };
+  const drag = async (selector) => {
+    const p = await press(selector);
+    await mouse('mouseMoved', p, 1);
+    return p;
+  };
   const assertUnwritten = ({ events, frames, undo, rev }) => {
     assert.deepEqual(events, []);
     assert.deepEqual(frames, SECTION.layout.frames);
@@ -101,8 +105,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assert.deepEqual(selected.selected, ['hero']);
     assert.equal(selected.ghost, null);
     assertUnwritten(selected);
-    const p = await press(HERO);
-    await mouse('mouseMoved', p, 1);
+    const p = await drag(HERO);
     const preview = await snap();
     assert.ok(Math.abs(preview.ghost.x - p.rect.x - p.pitch) < 0.1);
     assert.equal(preview.ghost.width, p.rect.width);
@@ -118,7 +121,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assert.equal(moved.undo, true);
     await tab.click(UNDO);
     const undone = await snap();
-    assert.deepEqual(undone.frames.wide.places.hero.area, ORIGINAL_HERO);
+    assert.deepEqual(undone.frames.wide.places.hero.area, places.hero.area);
     assert.equal(undone.undo, false);
   });
 
@@ -150,7 +153,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
       id: 'figure', area: [5, 4, 8, 10], ifRev: '0' }] }]);
     await tab.click(UNDO);
     const undone = await snap();
-    assert.deepEqual(undone.frames.wide.places.figure.area, ORIGINAL_FIGURE);
+    assert.deepEqual(undone.frames.wide.places.figure.area, places.figure.area);
     assert.equal(undone.undo, false);
     await tab.click(FIGURE);
     const key = { key: 'Z', code: 'KeyZ', modifiers: 10 }; // Ctrl+Shift
@@ -182,8 +185,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
 
   test('Escape aborts a captured mouse move and pointercancel aborts a touch resize', async () => {
     await mount();
-    const p = await press(HERO);
-    await mouse('mouseMoved', p, 1);
+    const p = await drag(HERO);
     assert.ok((await snap()).ghost);
     await tab.key('Escape');
     assert.equal((await snap()).ghost, null);
@@ -197,15 +199,20 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     await touch('touchMove', [{ x: s.x + s.pitch, y: s.y }]);
     assert.ok((await snap()).ghost);
     await touch('touchCancel', []);
-    const canceled = await snap();
+    // Chrome can acknowledge touchCancel before dispatching pointercancel.
+    const deadline = performance.now() + 250;
+    let canceled = await snap();
+    while (canceled.ghost && performance.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+      canceled = await snap();
+    }
     assert.equal(canceled.ghost, null);
     assertUnwritten(canceled);
   });
 
   test('readonly blocks new presses and enabling it mid-resize discards the preview', async () => {
     await mount(true);
-    const p = await press(HERO);
-    await mouse('mouseMoved', p, 1);
+    const p = await drag(HERO);
     assert.equal((await snap()).ghost, null);
     await mouse('mouseReleased', p, 1);
     await tab.click(FIGURE);
@@ -215,8 +222,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assertUnwritten(ro);
 
     await tab.evaluate('window.editor.el.readOnly = false');
-    const s = await press(WIDTH);
-    await mouse('mouseMoved', s, 1);
+    const s = await drag(WIDTH);
     assert.ok((await snap()).ghost);
     await tab.evaluate('window.editor.el.readOnly = true');
     const locked = await snap();
@@ -228,8 +234,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
 
   test('a frame change cancels a drag, and a reentrant frame change invalidates its press', async () => {
     await mount();
-    const p = await press(HERO);
-    await mouse('mouseMoved', p, 1);
+    const p = await drag(HERO);
     assert.ok((await snap()).ghost);
     await tab.evaluate('window.editor.el.frame = "compact"');
     assert.equal((await snap()).ghost, null);
@@ -240,8 +245,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     await tab.evaluate(`window.editor.el.addEventListener('bp-agility:select', () => {
       window.editor.el.frame = 'compact';
     }, { once: true })`);
-    const stale = await press(HERO);
-    await mouse('mouseMoved', stale, 1);
+    const stale = await drag(HERO);
     assert.equal((await snap()).ghost, null);
     await mouse('mouseReleased', stale, 1);
     const compact = await snap();
@@ -255,15 +259,13 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
       const { el } = window.editor;
       el.accept = () => new Promise((resolve) => { window.resolveDrop = resolve; });
     })()`);
-    const p = await press(HERO);
-    await mouse('mouseMoved', p, 1);
+    const p = await drag(HERO);
     await mouse('mouseReleased', p, 1);
     const pending = await snap();
     assert.equal(pending.ghost, null);
     assertUnwritten(pending);
 
-    const second = await press(FIGURE);
-    await mouse('mouseMoved', second, 1);
+    const second = await drag(FIGURE);
     assert.equal((await snap()).ghost, null);
     await mouse('mouseReleased', second, 1);
     await tab.evaluate('window.resolveDrop({ rev: "server-1" })');
@@ -271,6 +273,6 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assert.equal(accepted.events.length, 1);
     assert.equal(accepted.rev, 'server-1');
     assert.deepEqual(accepted.frames.wide.places.hero.area, [1, 3, 4, 7]);
-    assert.deepEqual(accepted.frames.wide.places.figure.area, ORIGINAL_FIGURE);
+    assert.deepEqual(accepted.frames.wide.places.figure.area, places.figure.area);
   });
 });
