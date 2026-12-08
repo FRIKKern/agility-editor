@@ -21,7 +21,7 @@ test('the five cases are deterministic, valid, frozen and independently detached
   const before = structuredClone(source);
   const originalObjects = objectsIn(source);
   const suite = buildStressSuite(source);
-  const modes = ['text+40%', 'heading-3x', 'rtl', 'zoom-200%', 'missing-image'];
+  const modes = ['text+40%', 'heading-3x', 'rtl', 'zoom-200', 'missing-image'];
   assert.deepEqual(STRESS_CASES, modes);
   assert.deepEqual(suite.map(({ stress }) => stress.mode), modes);
   assert.deepEqual(suite, buildStressSuite(source));
@@ -47,13 +47,14 @@ test('the five cases are deterministic, valid, frozen and independently detached
   assert.deepEqual(suite, buildStressSuite(source));
 });
 
-test('text+40% grows paragraphs, captions and actions by at least ceil(2n/5) characters', () => {
+test('text+40% grows headings, paragraphs, captions and actions by at least 40%', () => {
   const source = createM1Page();
   const [heading, paragraph, figure, action] = source.blocks;
   const result = buildStressSection(source, 'text+40%');
   const [newHeading, newParagraph, newFigure, newAction] = result.blocks;
   for (const [before, after] of [
-    [paragraph.text, newParagraph.text], [figure.caption, newFigure.caption], [action.label, newAction.label],
+    [heading.heading, newHeading.heading], [paragraph.text, newParagraph.text],
+    [figure.caption, newFigure.caption], [action.label, newAction.label],
   ]) {
     assert.ok(typeof before === 'string' && typeof after === 'string');
     const added = after.slice(before.length);
@@ -61,7 +62,7 @@ test('text+40% grows paragraphs, captions and actions by at least ceil(2n/5) cha
     assert.ok(added.length >= Math.ceil(2 * before.length / 5));
     assert.match(added, /^(?: [a-z]+)+$/);
   }
-  assert.deepEqual(newHeading, heading);
+  assert.deepEqual(newHeading, { ...heading, heading: newHeading.heading });
   assert.equal(newAction.href, action.href);
   assert.equal(newFigure.src, figure.src);
   assert.equal(newFigure.alt, figure.alt);
@@ -91,10 +92,10 @@ test('rtl sets the section direction and rewrites visible copy with Arabic text'
   assert.deepEqual(result.layout, source.layout);
 });
 
-test('zoom-200% doubles text scale, halving the effective viewport width', () => {
+test('zoom-200 doubles text scale, halving the effective viewport width', () => {
   const source = createM1Page();
-  const result = buildStressSection(source, 'zoom-200%');
-  assert.deepEqual(result.stress, { mode: 'zoom-200%', textScale: 2 });
+  const result = buildStressSection(source, 'zoom-200');
+  assert.deepEqual(result.stress, { mode: 'zoom-200', textScale: 2 });
   assert.equal(320 / result.stress.textScale, 160);
   assert.deepEqual(result.blocks, source.blocks);
   assert.deepEqual(result.layout, source.layout);
@@ -130,6 +131,7 @@ test('handles rich paragraphs, fallback headings and figures with child images i
   assert.ok(Object.isFrozen(copy.marks[0]));
   const expandedChild = /** @type {typeof child} */ (expanded.blocks[2].child);
   assert.ok(expandedChild.caption.length >= Math.ceil(7 * child.caption.length / 5));
+  assert.ok(String(expanded.blocks[0].text).length >= Math.ceil(7 * 'Résumé'.length / 5));
   assert.ok(String(tripled.blocks[0].text).length >= 3 * 'Résumé'.length);
   assert.match(String(rtl.blocks[0].text), /\p{Script=Arabic}/u);
   assert.deepEqual(zoom.layout.frames.compact, { cols: 8 });
@@ -140,7 +142,7 @@ test('handles rich paragraphs, fallback headings and figures with child images i
 
 test('refuses unknown modes and invalid sections', () => {
   const source = createM1Page();
-  for (const mode of ['zoom-200', '__proto__', undefined, { toString: () => 'rtl' }]) {
+  for (const mode of ['zoom-200%', '__proto__', undefined, { toString: () => 'rtl' }]) {
     assert.throws(() => buildStressSection(source, mode), RangeError);
   }
   assert.throws(() => buildStressSuite({}), TypeError);

@@ -7,7 +7,7 @@ import { validateSection } from '../../src/model/place.js';
 /** @typedef {typeof STRESS_CASES[number]} Mode */
 
 export const STRESS_CASES = Object.freeze(/** @type {const} */ ([
-  'text+40%', 'heading-3x', 'rtl', 'zoom-200%', 'missing-image',
+  'text+40%', 'heading-3x', 'rtl', 'zoom-200', 'missing-image',
 ]));
 
 const SAMPLE = ' sample words for wrapping';
@@ -147,7 +147,7 @@ function stressBlock(block, mode, rewrite) {
   }
 
   const fields = [];
-  if (heading && mode !== 'text+40%') {
+  if (heading) {
     fields.push('heading', 'text', 'content');
     if ((block.heading ?? block.text ?? block.content) == null) fields.push('label');
   }
@@ -187,9 +187,9 @@ export function buildStressSection(section, mode) {
   const [finding] = validateSection(data);
   if (finding) invalid(`${finding.code} at ${finding.path}`);
   const base = /** @type {Section} */ (/** @type {unknown} */ (data));
-  const stress = Object.freeze(name === 'zoom-200%' ? { mode: name, textScale: 2 } : { mode: name });
+  const stress = Object.freeze(name === 'zoom-200' ? { mode: name, textScale: 2 } : { mode: name });
   let blocks = /** @type {readonly Readonly<Block>[]} */ (base.blocks);
-  if (name !== 'zoom-200%') {
+  if (name !== 'zoom-200') {
     const rewrite = textRewriter(name);
     blocks = Object.freeze(base.blocks.map((block) => stressBlock(block, name, rewrite)));
   }
