@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,12 +11,29 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const run = (dir, ...args) => spawnSync(process.execPath, [join(dir, 'scripts/check.mjs'), ...args], {
   encoding: 'utf8', env: { ...process.env, AGILITY_ROOT: dir },
 });
-function copy(fn) {
+function withRoot(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'agility-runner-'));
-  try {
+  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+function copy(fn) {
+  return withRoot((dir) => {
     cpSync(root, dir, { recursive: true, filter: (s) => !s.includes('/.git') && !s.includes('node_modules') });
     return fn(dir);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+}
+
+function withChecks(modules, fn) {
+  return withRoot((dir) => {
+    const checks = join(dir, 'scripts/checks');
+    mkdirSync(checks, { recursive: true });
+    cpSync(join(root, 'scripts/check.mjs'), join(dir, 'scripts/check.mjs'));
+    for (const [name, source] of Object.entries(modules)) {
+      mkdirSync(join(checks, name, 'plant'), { recursive: true });
+      writeFileSync(join(checks, `${name}.mjs`), source);
+    }
+    return fn(dir);
+  });
 }
 
 test('every check passes on the tree and fails on its plant', () => {
@@ -111,3 +128,96 @@ test('a check that never finishes is stopped', () => copy((dir) => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /hang: stopped after 150 ms/);
 }));
+
+const next = `
+  export default {
+    name: 'next', budgetMs: 500, plantExpect: [/x/],
+    async run(root) {
+      if (root !== process.env.AGILITY_ROOT) return { inputs: 1, failures: ['x'] };
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return { inputs: 1, failures: [] };
+    },
+  };
+`;
+
+function assertFailureAndNext(r, message) {
+  assert.equal(r.status, 1, r.stderr + r.stdout);
+  assert.deepEqual(r.stderr.split('\n').filter((line) => line.startsWith('FAIL ')), [message]);
+  assert.match(r.stdout, /^ok   next \(1 inputs, \d+ ms\)$/m);
+  assert.match(r.stdout, /^check: 1 of 2 failed$/m);
+}
+
+const spin = `
+  const end = performance.now() + 6000;
+  while (performance.now() < end) {}
+`;
+for (const [label, runBody] of [
+  ['synchronous overrun', spin],
+  ['queued callback', `
+    setTimeout(() => {
+      writeFileSync(process.env.AGILITY_ROOT + '/late', 'ran');
+      ${spin}
+    }, 220);
+    return new Promise(() => {});
+  `],
+]) {
+  test(`a timed-out ${label} is terminated before the next check`, () => withChecks({
+    late: `
+      import { writeFileSync } from 'node:fs';
+      export default {
+        name: 'late', budgetMs: 50, plantExpect: [/x/],
+        run() {
+          writeFileSync(process.env.AGILITY_ROOT + '/started', 'ran');
+          ${runBody}
+          return { inputs: 1, failures: [] };
+        },
+      };
+    `,
+    next,
+  }, (dir) => {
+    const start = performance.now();
+    const r = run(dir);
+    const elapsed = performance.now() - start;
+    assertFailureAndNext(r, 'FAIL late: stopped after 150 ms (three times its budget)');
+    assert.ok(existsSync(join(dir, 'started')));
+    assert.ok(!existsSync(join(dir, 'late')));
+    assert.ok(elapsed < 4000, `both checks took ${elapsed} ms`);
+  }));
+}
+
+test('a timed-out plant setup leaves no temporary directory', () => withChecks({
+  generated: `
+    export default {
+      name: 'generated', budgetMs: 100, plantExpect: [/x/],
+      run: () => ({ inputs: 1, failures: [] }),
+    };
+  `,
+  next,
+}, (dir) => {
+  const marker = join(dir, 'plant-path');
+  writeFileSync(join(dir, 'scripts/checks/generated/plant/make.mjs'), `
+    import { writeFileSync } from 'node:fs';
+    export default (dir) => {
+      writeFileSync(${JSON.stringify(marker)}, dir);
+      return new Promise(() => {});
+    };
+  `);
+  const r = run(dir);
+  assertFailureAndNext(r, 'FAIL generated: stopped after 300 ms (three times its budget)');
+  assert.ok(!existsSync(readFileSync(marker, 'utf8')));
+}));
+
+test('a rejection without an Error is reported and the next check runs', () => withChecks({
+  bad: `
+    export default {
+      name: 'bad', budgetMs: 100, plantExpect: [/x/],
+      run: () => Promise.reject(null),
+    };
+  `,
+  next,
+}, (dir) => assertFailureAndNext(run(dir), 'FAIL bad.mjs: threw: null')));
+
+test('an unsettled top-level await is reported and the next check runs', () => withChecks({
+  bad: 'await new Promise(() => {});',
+  next,
+}, (dir) => assertFailureAndNext(run(dir), 'FAIL bad.mjs: worker exited with code 13 before reporting a result')));
