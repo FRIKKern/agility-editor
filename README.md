@@ -2,7 +2,7 @@
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/roadmap-dark.svg"><img src="docs/brand/roadmap-light.svg" width="768" alt="Agility Editor milestones. Maske sprints and jumps in 17 frames, with a still pose for reduced motion."></picture></p>
 
-**True 1:1 visual editing for Barkpark — built as web, adapted everywhere with taste.**
+**True 1:1 visual editing for Barkpark — built as web, adapted with taste for email, terminal, Markdown, print, Word, and EPUB.**
 
 Design on a real visual canvas — like Wix Studio / Editor X — where every element connects straight to your document. Drop a heading and bind it to `doc.title`, or add a new field to the document type right from the canvas. Shape the same engine slightly differently and it becomes an email composer, a terminal editor, or something like Word.
 
