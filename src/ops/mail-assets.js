@@ -27,6 +27,14 @@ const ENTITY = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#
 const pixels = (value) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 const escape = (value) => value.replace(/[&<>"'\t\n\r]/g, (char) => ENTITY[char]);
 
+/** @template T @param {T} value @returns {Readonly<T>} */
+function freezeData(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freezeData(child);
+  }
+  return Object.freeze(value);
+}
+
 /** @param {unknown} value @returns {AssetUrl | undefined} */
 function assetUrl(value) {
   if (typeof value !== 'string' || URL_UNSAFE.test(value)) return;
@@ -37,10 +45,13 @@ function assetUrl(value) {
     return;
   }
   const match = HTTP.exec(value);
-  if (match && !match[2].includes('@') && URL.canParse(value)) {
+  if (!match || match[2].includes('@')) return;
+  try {
+    const { hostname } = new URL(value);
     const transport = /** @type {'https' | 'http'} */ (match[1].toLowerCase());
-    return { transport, src: transport + value.slice(match[1].length) };
-  }
+    const port = /:\d*$/.exec(match[2])?.[0] ?? '';
+    return { transport, src: `${transport}://${hostname}${port}${value.slice(match[0].length)}` };
+  } catch { return; }
 }
 
 /** @param {unknown} value @param {string} path @param {Report} report @param {Transport} [transport] */
@@ -101,13 +112,42 @@ function resolveAsset(input, path, mode, report) {
   return { selected, ref };
 }
 
+/** @param {Record<string, PropertyDescriptor>} fields @param {string[]} optional */
+function omitUndefined(fields, optional) {
+  for (const key of optional) {
+    const field = fields[key];
+    if (field?.enumerable && Object.hasOwn(field, 'value') && field.value === undefined) delete fields[key];
+  }
+}
+
+/** Omit absent optionals using descriptors so the data validator still sees accessors and hidden fields.
+ * @param {unknown} input
+ */
+function normalizeRequest(input) {
+  if (!isDataRecord(input)) return input;
+  const fields = Object.getOwnPropertyDescriptors(input);
+  omitUndefined(fields, ['surface', 'mode']);
+  const assets = fields.assets;
+  if (assets?.enumerable && Object.hasOwn(assets, 'value') && Array.isArray(assets.value) &&
+    Object.getPrototypeOf(assets.value) === Array.prototype) {
+    const slots = Object.getOwnPropertyDescriptors(/** @type {object} */ (assets.value));
+    for (const slot of Object.values(slots)) {
+      if (!slot.enumerable || !Object.hasOwn(slot, 'value') || !isDataRecord(slot.value)) continue;
+      const asset = Object.getOwnPropertyDescriptors(slot.value);
+      omitUndefined(asset, ['alt', 'cid', 'decorative', 'https', 'pixelHeight', 'pixelWidth']);
+      slot.value = Object.create(null, asset);
+    }
+    assets.value = Object.defineProperties([], slots);
+  }
+  return Object.create(null, fields);
+}
+
 /** @param {unknown} input @param {Report} report @returns {{ mode: Mode, assets: unknown[] } | undefined} */
 function requestData(input, report) {
   const rejected = new TypeError('Expected plain email asset data');
   let request;
   try {
-    // Copy own data descriptors before reading the request or any of its nested asset fields.
-    request = copyData(input, 'input', (path, message) => {
+    request = input === undefined ? undefined : copyData(normalizeRequest(input), 'input', (path, message) => {
       report('mail-asset-data', path, message);
       throw rejected;
     });
@@ -164,12 +204,12 @@ export function planMailAssets(input) {
   }
 
   const surface = /** @type {const} */ ('email');
-  if (findings.length) return { ok: false, surface, findings, manifest: null, refs: [], outlookHead: '' };
+  if (findings.length) return freezeData({ ok: false, surface, findings, manifest: null, refs: [], outlookHead: '' });
   /** @type {Manifest} */ const manifest = {
     cid: [...cid.keys()].sort().map((contentId) => ({ contentId, source: cid.get(contentId) })),
     https: [...remote.https].sort(), http: [...remote.http].sort(),
   };
-  return { ok: true, surface, findings, manifest, refs, outlookHead: refs.length ? OUTLOOK_HEAD : '' };
+  return freezeData({ ok: true, surface, findings, manifest, refs, outlookHead: refs.length ? OUTLOOK_HEAD : '' });
 }
 
 /** @param {AssetRef} ref */
@@ -184,11 +224,11 @@ function attributes({ src, alt, width, height, dpi, pixelRatio }) {
  */
 export function rewriteMailAssetRefs(input) {
   const plan = planMailAssets(input);
-  return { ...plan, refs: plan.refs.map((ref) => ({ ...ref, attributes: attributes(ref) })) };
+  return freezeData({ ...plan, refs: plan.refs.map((ref) => ({ ...ref, attributes: attributes(ref) })) });
 }
 
 /** Audit the same source and delivery rules applied when planning or rewriting. @param {unknown} input */
 export function auditMailAssets(input) {
   const { ok, surface, findings } = planMailAssets(input);
-  return { ok, surface, findings };
+  return freezeData({ ok, surface, findings });
 }

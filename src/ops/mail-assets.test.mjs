@@ -7,16 +7,22 @@ const DETAIL = 'https://assets.example.invalid/detail.png';
 const asset = (overrides = {}) => ({ src: COVER, width: 240, height: 120, alt: 'A trail sign', ...overrides });
 const email = (...assets) => ({ assets });
 
-function codes(input) {
-  return auditMailAssets(input).findings.map(({ code }) => code);
+const codes = (input) => auditMailAssets(input).findings.map(({ code }) => code);
+
+function assertFrozen(value) {
+  assert.ok(Object.isFrozen(value));
+  if (value && typeof value === 'object') Object.values(value).forEach(assertFrozen);
 }
 
-test('all three operations accept both Email spellings and emit the canonical surface', () => {
+test('operations accept both Email spellings and return frozen results', () => {
+  const request = email(asset());
   for (const run of [planMailAssets, rewriteMailAssetRefs, auditMailAssets]) {
-    const request = email(asset());
-    assert.equal(run(request).surface, 'email');
+    const result = run(request);
+    assertFrozen(result);
+    assert.equal(result.surface, 'email');
     assert.deepEqual(run({ ...request, surface: 'mail' }), run({ ...request, surface: 'email' }));
     const failure = run({ ...request, surface: 'web' });
+    assertFrozen(failure);
     assert.equal(failure.ok, false);
     assert.equal(failure.surface, 'email');
     assert.deepEqual(failure.findings.map(({ code }) => code), ['mail-asset-surface']);
@@ -26,12 +32,13 @@ test('all three operations accept both Email spellings and emit the canonical su
   }
 });
 
-test('mixed manifests sort and deduplicate transports while references keep occurrence order', () => {
-  const http = 'http://assets.example.invalid/legacy.png';
+test('manifests sort and deduplicate while references keep occurrence order', () => {
+  const http = 'http://assets.example.invalid:80/Legacy.png';
   const assets = [asset({ src: DETAIL }), asset({ src: 'CID:map%40media.invalid' }),
-    asset({ src: http }), asset({ src: COVER.replace('https', 'HTTPS') }),
+    asset({ src: http.replace('assets', 'ASSETS') }), asset({ src: 'HTTPS://ASSETS.EXAMPLE.INVALID/cover.png' }),
     asset({ alt: 'A close view of the sign', width: 120, height: 60 }), asset({ src: 'cid:badge' })];
   const plan = planMailAssets(email(...assets));
+  assertFrozen(plan);
   assert.equal(plan.ok, true);
   assert.deepEqual(plan.manifest, {
     cid: [{ contentId: 'badge', source: 'cid:badge' },
@@ -45,7 +52,7 @@ test('mixed manifests sort and deduplicate transports while references keep occu
   assert.deepEqual(planMailAssets(email(...assets.toReversed())).manifest, plan.manifest);
 });
 
-test('CID delivery rewrites the source and keeps one attachment entry per Content-ID', () => {
+test('CID delivery rewrites URLs and deduplicates attachments', () => {
   const attached = Object.freeze(asset({ cid: 'cover@media.invalid' }));
   const direct = Object.freeze(asset({ src: 'cid:logo@media.invalid' }));
   const request = Object.freeze({ surface: 'mail', mode: 'cid', assets: Object.freeze([attached, attached, direct]) });
@@ -58,14 +65,11 @@ test('CID delivery rewrites the source and keeps one attachment entry per Conten
   assert.match(result.refs[0].attributes, /^src="cid:cover@media\.invalid"/);
   assert.equal(result.refs[0].source, COVER);
   assert.notStrictEqual(result.refs[0], result.refs[1]);
-  result.refs[0].alt = 'Edited result';
-  result.manifest.cid[0].source = DETAIL;
-  assert.equal(attached.src, COVER);
-  assert.equal(attached.alt, 'A trail sign');
-  assert.equal(rewriteMailAssetRefs(request).manifest.cid[0].source, COVER);
+  assertFrozen(result);
+  assert.deepEqual(attached, asset({ cid: 'cover@media.invalid' }));
 });
 
-test('HTTPS delivery selects declared HTTPS alternatives and keeps existing HTTPS sources', () => {
+test('HTTPS delivery uses alternatives and existing HTTPS sources', () => {
   const request = { mode: 'https', assets: [asset({ src: 'cid:detail', https: DETAIL }), asset()] };
   const result = rewriteMailAssetRefs(request);
   assert.equal(result.ok, true);
@@ -88,7 +92,7 @@ test('CID collisions block the entire plan and rewrite', () => {
   }
 });
 
-test('CSS and HTML dimensions match at 1x, 1.5x and 2x, with one Outlook DPI setting', () => {
+test('CSS and HTML sizes match across scales with one Outlook DPI setting', () => {
   const result = rewriteMailAssetRefs(email(asset(), asset({ pixelWidth: 360, pixelHeight: 180 }),
     asset({ pixelWidth: 480, pixelHeight: 240 })));
   assert.equal(result.ok, true);
@@ -127,32 +131,32 @@ test('alt text must be visible unless the media is explicitly decorative', () =>
     assert.deepEqual(codes(email(asset({ alt }))), ['mail-asset-alt']);
   }
   assert.deepEqual(codes(email({ ...unnamed, decorative: 'true' })), ['mail-asset-decorative', 'mail-asset-alt']);
-  const request = email({ ...unnamed, decorative: true }, asset({ decorative: true, alt: 'Redundant' }));
+  const request = email({ ...unnamed, decorative: true },
+    asset({ decorative: true, alt: undefined }), asset({ decorative: true }));
   const result = rewriteMailAssetRefs(request);
   assert.equal(result.ok, true);
   assert.ok(result.refs.every(({ alt, attributes }) => alt === '' && attributes.includes(' alt="" ')));
 });
 
-test('rewrite escapes raw attributes once and emits only the generated attributes', () => {
-  const src = `${COVER}?a=1&b='2'&c=&quot;`;
+test('rewrite emits generated attributes and escapes each value once', () => {
+  const src = `${COVER}?A=1&b='2'&c=&quot;`;
   const alt = `The "sign" & '<path>'\r\n\t`;
   const result = rewriteMailAssetRefs(email(asset({ src, alt, style: 'width:auto', onerror: 'ignore' })));
   assert.equal(result.ok, true);
   assert.equal(result.refs[0].src, src);
   assert.equal(result.refs[0].alt, alt);
   assert.equal(result.refs[0].attributes,
-    `src="${COVER}?a=1&amp;b=&#39;2&#39;&amp;c=&amp;quot;" ` +
+    `src="${COVER}?A=1&amp;b=&#39;2&#39;&amp;c=&amp;quot;" ` +
     'alt="The &quot;sign&quot; &amp; &#39;&lt;path&gt;&#39;&#13;&#10;&#9;" width="240" height="120" ' +
     'style="width:240px;height:120px;" data-dpi="96" data-pixel-ratio="1"');
 });
 
 test('the URL allowlist blocks other schemes, obfuscation and malformed references', () => {
-  for (const src of ['javascript:example', 'JaVaScRiPt:example', 'java\nscript:example', 'java&#115;cript:example',
-    'javascript&colon;example', 'data:image/png;base64,AA==', 'file:///asset.png', 'ftp://assets.example.invalid/asset',
-    'blob:https://assets.example.invalid/a', 'mailto:example', '//assets.example.invalid/a', '/asset.png',
-    ' https://assets.example.invalid/a', 'https:/assets.example.invalid/a', 'https:///assets.example.invalid/a',
-    'https://', 'https://[invalid]/a', 'https://assets.example.invalid:65536/a', 'https://a@assets.example.invalid/a',
-    'https://assets.example.invalid\\a', 'https://assets.example.invalid/a\r', 'cid:', 'cid:<logo>', 'cid:a?b',
+  for (const src of ['javascript:x', 'JaVaScRiPt:x', 'java\nscript:x', 'java&#115;cript:x',
+    'javascript&colon;x', 'data:image/png;base64,AA==', 'file:///a', 'ftp://x.invalid/a',
+    'blob:https://x.invalid/a', 'mailto:x', '//x.invalid/a', '/a', ' https://x.invalid/a',
+    'https:/x.invalid/a', 'https:///x.invalid/a', 'https://', 'https://[invalid]/a', 'https://x.invalid:65536/a',
+    'https://a@x.invalid/a', 'https://x.invalid\\a', 'https://x.invalid/a\r', 'cid:', 'cid:<logo>', 'cid:a?b',
     'cid:a%0A', 'cid:a%00', 'cid:a%ZZ', 'cid:a%2520b', 'cid:logo#fragment', 'cid:../../asset']) {
     const result = rewriteMailAssetRefs(email(asset({ src }), asset()));
     assert.equal(result.ok, false, JSON.stringify(src));
@@ -163,7 +167,7 @@ test('the URL allowlist blocks other schemes, obfuscation and malformed referenc
   }
 });
 
-test('unused alternatives and replaced original URLs also undergo the security audit', () => {
+test('audit checks unused alternatives and replaced URLs', () => {
   const request = email(asset({ https: 'http://assets.example.invalid/cover.png', cid: 'cid:<cover>' }));
   assert.deepEqual(auditMailAssets(request).findings.map(({ path }) => path),
     ['input.assets[0].cid', 'input.assets[0].https']);
@@ -173,7 +177,7 @@ test('unused alternatives and replaced original URLs also undergo the security a
     ['mail-asset-url']);
 });
 
-test('descriptor-safe reads reject accessors at every level without invoking them', () => {
+test('accessors at every level are rejected without invocation', () => {
   let calls = 0;
   const getter = { enumerable: true, get: () => { calls++; throw new Error('unexpected getter'); } };
   const list = [asset()];
@@ -196,11 +200,19 @@ test('descriptor-safe reads reject accessors at every level without invoking the
   assert.equal(calls, 0);
 });
 
-test('an empty asset list is valid and malformed requests fail closed', () => {
+test('undefined optional fields act like omitted fields', () => {
+  const media = asset({ cid: undefined, https: undefined, decorative: undefined,
+    pixelWidth: undefined, pixelHeight: undefined });
+  assert.deepEqual(planMailAssets({ ...email(media), mode: undefined, surface: undefined }),
+    planMailAssets(email(asset())));
+});
+
+test('empty lists pass and malformed requests fail closed', () => {
   const result = rewriteMailAssetRefs(email());
   assert.deepEqual(result, { ok: true, surface: 'email', findings: [], manifest: { cid: [], https: [], http: [] },
     refs: [], outlookHead: '' });
   assert.deepEqual(codes(null), ['mail-asset-input']);
+  assert.deepEqual(codes(undefined), ['mail-asset-input']);
   assert.deepEqual(codes({}), ['mail-asset-list']);
   assert.deepEqual(codes({ assets: {} }), ['mail-asset-list']);
   assert.deepEqual(codes({ mode: 'http', assets: [] }), ['mail-asset-mode']);
