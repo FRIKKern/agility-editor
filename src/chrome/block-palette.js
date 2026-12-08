@@ -108,8 +108,8 @@ export function createBlockPalette(doc, { onInsert }) {
   function sync({ section, frame, readOnly = false, doc: values = {}, schema = { type: 'page', fields: [] } } = {}) {
     target = section && !readOnly ? { section, doc: values, schema } : null;
     activeFrame = frame;
-    if (!section) availabilityMessage = 'Select a section to add blocks.';
-    else availabilityMessage = readOnly ? 'Read-only. Blocks cannot be added.' : '';
+    if (readOnly) availabilityMessage = 'Read-only. Blocks cannot be added.';
+    else availabilityMessage = section ? '' : 'Select a section to add blocks.';
     refresh();
   }
 

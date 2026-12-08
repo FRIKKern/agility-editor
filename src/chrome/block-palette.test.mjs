@@ -202,6 +202,18 @@ test('keeps filtering available and explains when Add actions are disabled', () 
   assert.equal(palette.plans.length, 1);
 });
 
+test('shows the read-only message and keeps filtering available without a section', () => {
+  const palette = mount();
+  palette.sync({ section: null, readOnly: true });
+  assert.equal(palette.status.textContent, 'Read-only. Blocks cannot be added.');
+  assert.equal(palette.input.disabled, false);
+  for (const id of templateIds) assert.equal(palette.button(id).hasAttribute('disabled'), true);
+
+  palette.filter('highlights');
+  assert.deepEqual(palette.visible(), ['callout-card']);
+  assert.equal(palette.status.textContent, 'Read-only. Blocks cannot be added.');
+});
+
 test('each Add control forwards the complete core plan for its template', () => {
   const palette = mount();
   const section = emptySection();
