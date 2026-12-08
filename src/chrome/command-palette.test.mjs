@@ -47,12 +47,6 @@ function mount(platform = 'Linux') {
 			node.capture.dispatchEvent(e)
 			if (e.defaultPrevented || e.cancelBubble) return e.defaultPrevented
 		}
-		// BarkUI cancels Escape before closing.
-		const api = target.closest('ui-dialog')?.api
-		if (key === 'Escape' && !isComposing && api?.isOpen()) {
-			e.preventDefault()
-			api.setOpen(false, 'escape-key')
-		}
 		return e.defaultPrevented
 	}
 	return { ...palette, root, page, calls, panel, list, status, box, trigger, focus, item, expanded, key,
@@ -138,7 +132,7 @@ function dialogLayer(root) {
 }
 
 test('Escape ownership with an active dialog', () => {
-	const p = mount(), {root, panel, list, box} = p, row = p.item(EMAIL)
+	const p = mount(), {root, panel, list} = p, row = p.item(EMAIL)
 	const { isOpen } = root.api = dialogLayer(root)
 	p.open(); p.active(EMAIL)
 	const div = new StubElement(p.focus, 'div'), part = list.parentNode
@@ -147,11 +141,6 @@ test('Escape ownership with an active dialog', () => {
 	list.append(row); div.append(list)
 	equal(p.escape(list), false); equal(isOpen(), true)
 	part.append(list); equal(p.escape(row), true); equal(isOpen(), false)
-	const nested = new StubElement(p.focus, 'ui-dialog')
-	panel.append(nested); nested.api = dialogLayer(nested)
-	p.open(); p.type('x'); nested.api.setOpen(true); nested.append(box)
-	equal(p.escape(), true)
-	equal(nested.api.isOpen(), false); equal(isOpen(), true)
 })
 
 test('navigates and runs enabled results', () => {

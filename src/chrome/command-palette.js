@@ -78,10 +78,8 @@ export function createCommandPalette(doc, { onRunCommand }) {
 	const guardEscape = () => delegateBarkEscape(panel)
 	const syncAria = () => {
 		const open = isOpen()
-		if (open) {
-			ownsPanel()
-			guardEscape()
-		}
+		ownsPanel()
+		if (open) guardEscape()
 		slot.ariaExpanded = box.ariaExpanded = String(open)
 	}
 
@@ -95,7 +93,6 @@ export function createCommandPalette(doc, { onRunCommand }) {
 		}
 		if (root.api) {
 			root.api.setOpen(open)
-			if (open && enhanced() && isOpen()) placement.recordOpen()
 		} else {
 			root.toggleAttribute('open', open)
 			panel.hidden = !open;
@@ -196,14 +193,14 @@ export function createCommandPalette(doc, { onRunCommand }) {
 		const {key, target} = e
 		if (key === 'Escape') {
 			if (!isOpen()) return
+			guardEscape()
 			const el = /** @type {Element} */ (target)
 			const nested = /** @type {Dialog} */ (el.closest?.('ui-dialog'))
 			if (panel.contains(nested ?? null) && nested.api?.isOpen()) return
 			const item = el.closest?.('ui-command-item')
 			const belongs = item ? [...rows.values()].some((r) => r.item === item && owned(r))
 				: el === panel || el === list || el === box || dismiss.host.contains(el)
-			// Capture before BarkUI's content and document listeners can cancel an unowned Escape.
-			if (!belongs || !live()) return e.stopPropagation()
+			if (!belongs || !live()) return
 			e.preventDefault()
 			return close()
 		}
@@ -223,8 +220,11 @@ export function createCommandPalette(doc, { onRunCommand }) {
 		if (e.target !== root) return
 		const { detail } = /** @type {CustomEvent} */ (e)
 		if (detail?.reason === 'escape-key') return e.preventDefault()
-		if (!detail?.value || !enhanced()) return queueMicrotask(syncAria)
-		placement.reset()
+		if (!detail?.value || !enhanced()) {
+			placement.recordOpen()
+			return queueMicrotask(syncAria)
+		}
+		placement.trackOpen(isOpen)
 		// openchange precedes the layer's creation. Cover synchronous keys from callers of the BarkUI API.
 		doc.addEventListener('keydown', guardEscape, true)
 		queueMicrotask(() => {
