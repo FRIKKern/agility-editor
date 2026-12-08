@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = process.env.AGILITY_ROOT || fileURLToPath(new URL('..', import.meta.url));
@@ -188,6 +189,12 @@ function withTimeout(file) {
   return check.closed;
 }
 
+async function waitForSignalPoll() {
+  // The first immediate can run in the same turn as child completion. The second crosses a poll phase.
+  await setImmediate();
+  await setImmediate();
+}
+
 async function main() {
   const want = process.argv.slice(2);
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort() : [];
@@ -200,6 +207,7 @@ async function main() {
   const results = [];
   for (const f of picked) {
     results.push(await withTimeout(f).catch((e) => threw(f, e)));
+    await waitForSignalPoll();
     if (cancelling) return;
   }
   let bad = 0;
@@ -220,6 +228,7 @@ if (mode === '--check-child' && process.send) {
   for (const signal of signals) process.on(signal, cancel);
   try { await main(); }
   finally {
+    await waitForSignalPoll();
     if (!cancelling) {
       for (const signal of signals) process.off(signal, cancel);
     }
