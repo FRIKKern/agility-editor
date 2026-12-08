@@ -1,0 +1,207 @@
+import { blockLabel, effectiveFrame, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
+
+/** @typedef {import('../../src/model/types.js').Block} Block */
+/** @typedef {import('../../src/model/types.js').Section} Section */
+/** @typedef {{ frame?: 'wide' | 'compact' }} CssOptions */
+/** @typedef {{ cssHrefs?: string[], title?: string, lang?: string }} HtmlOptions */
+
+const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const RASTER = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]+={0,2}$/i;
+const DEFAULT_CSS = ['/barkui/tokens.css', '/barkui/css/base.css', '/live.css'];
+
+/** @param {unknown} text */
+export function escapeHtml(text) {
+  return String(text ?? '').replace(/[&<>"']/g, (char) => ENTITIES[char]);
+}
+
+/** @param {unknown} value @param {RegExp} allowed */
+function safeUrl(value, allowed) {
+  if (typeof value !== 'string' || !value || /[\s\\\p{Cc}\p{Bidi_Control}]/u.test(value)) return '';
+  if (allowed.test(value)) return URL.canParse(value) ? value : '';
+  return value.startsWith('//') || /^[^/?#]*:/.test(value) ? '' : value;
+}
+
+/** Relative, HTTP(S), mailto and tel links. An empty result omits the attribute. @param {unknown} href */
+export function sanitizeHref(href) {
+  return safeUrl(href, /^(?:https?:\/\/|mailto:[^:]|tel:[^:])/i);
+}
+
+/** Relative, HTTP(S) and base64 raster image URLs. @param {unknown} src */
+export function sanitizeSrc(src) {
+  return safeUrl(src, /^(?:https?:\/\/)/i) || (typeof src === 'string' && RASTER.test(src) ? src : '');
+}
+
+/** @param {string} name @param {string} value */
+function urlAttribute(name, value) {
+  return value ? ` ${name}="${escapeHtml(value)}"` : '';
+}
+
+/** @param {Block} block */
+function renderBlock(block) {
+  const marker = ` data-block="${escapeHtml(block.id)}"`;
+  if (block.type === 'heading' || typeof block.heading === 'string') {
+    const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
+    const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`;
+    return `<${tag}${marker}>${escapeHtml(block.heading ?? block.text ?? blockLabel(block))}</${tag}>`;
+  }
+  if (block.type === 'figure' || block.type === 'image') {
+    const src = urlAttribute('src', sanitizeSrc(block.src));
+    const alt = escapeHtml(typeof block.alt === 'string' ? block.alt : '');
+    const image = `<img${marker}${src} alt="${alt}">`;
+    const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true">` : '';
+    const caption = block.caption ?? block.text;
+    const foot = caption == null
+      ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(blockLabel(block))}</span>`
+      : `<figcaption>${escapeHtml(caption)}</figcaption>`;
+    return `<figure>${image}${sizer}${foot}</figure>`;
+  }
+  const text = typeof block.text === 'string' ? block.text
+    : typeof block.content === 'string' ? block.content : blockLabel(block);
+  if (block.type === 'action') {
+    const href = urlAttribute('href', sanitizeHref(block.href));
+    const label = typeof block.label === 'string' ? block.label : text;
+    return `<a${marker}${href}>${escapeHtml(label)}</a>`;
+  }
+  return `<p${marker}>${escapeHtml(text)}</p>`;
+}
+
+const BASE_CSS = `body {
+  margin: 0;
+  font-family: var(--ui-font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--ui-foreground);
+  background-color: var(--ui-background);
+}
+[data-section], [data-section] > * {
+  box-sizing: border-box;
+  position: relative;
+  border: 1px solid var(--ui-border);
+  background-color: var(--ui-background);
+}
+[data-section] {
+  --agility-unit: var(--ui-spacing, 0.25rem);
+  --agility-row-s: calc(var(--agility-unit) * 8);
+  --agility-row-m: calc(var(--agility-unit) * 12);
+  --agility-row-l: calc(var(--agility-unit) * 16);
+  --agility-gap-s: calc(var(--agility-unit) * 2);
+  --agility-gap-m: calc(var(--agility-unit) * 4);
+  --agility-gap-l: calc(var(--agility-unit) * 6);
+  --live-cell-padding: calc(var(--agility-unit) * 3);
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(var(--agility-cols), minmax(0, 1fr));
+  grid-auto-rows: minmax(var(--agility-row, var(--agility-row-m)), auto);
+  gap: var(--agility-gap, var(--agility-gap-m));
+  padding: var(--agility-gap-s);
+}
+[data-section] > * {
+  min-width: 0;
+  margin: 0;
+  padding: var(--live-cell-padding);
+  color: var(--ui-foreground);
+  overflow-wrap: anywhere;
+}
+[data-section] > h1 { font-size: 2em; }
+[data-section] > a { text-wrap: pretty; }
+[data-section] > figure { display: flex; flex-direction: column; }
+[data-section] > figure > img[data-block] {
+  box-sizing: border-box;
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  border: 1px solid transparent;
+  padding: var(--live-cell-padding);
+  object-fit: cover;
+}
+[data-section] > figure > .live-image-size { visibility: hidden; flex: none; }
+[data-section] > figure > img.live-image-size {
+  display: block;
+  align-self: flex-start;
+  max-width: 100%;
+  height: auto;
+}
+[data-section] > figure > figcaption {
+  position: relative;
+  margin-block-start: auto;
+  background-color: var(--ui-background);
+}`;
+
+/** @param {Section} section @param {'compact' | 'wide'} name */
+function frameCss(section, name) {
+  const frame = section.layout.frames[effectiveFrame(section, name)];
+  const cols = Number.isInteger(frame?.cols) && frame.cols > 0 ? frame.cols : name === 'wide' ? 24 : 8;
+  const places = resolvePlaces(section, name);
+  let nextRow = 1;
+  for (const { area } of Object.values(places)) {
+    if (Number.isInteger(area?.[2])) nextRow = Math.max(nextRow, area[2]);
+  }
+  const rules = [`[data-section] { --agility-cols: ${cols}; }`];
+  for (const [index, block] of section.blocks.entries()) {
+    const place = Object.hasOwn(places, block.id) ? places[block.id] : undefined;
+    let area = place?.area;
+    if (!Array.isArray(area) || area.length !== 4 || !area.every(Number.isInteger)) {
+      area = [nextRow, 1, nextRow + 1, cols + 1];
+      nextRow += 1;
+    }
+    const [top, left, bottom, right] = area;
+    const selector = `[data-section] > :nth-child(${index + 1})`;
+    const z = Number.isInteger(place?.z) ? place.z : 'auto';
+    rules.push(`${selector} { grid-area: ${top} / ${left} / ${bottom} / ${right}; z-index: ${z}; }`);
+    if (block.type === 'figure' || block.type === 'image') {
+      const focal = place?.focal;
+      const pos = Array.isArray(focal) && focal.length === 2 && focal.every(Number.isFinite)
+        ? focal.map((value) => `${Math.round(value * 100)}%`).join(' ') : '50% 50%';
+      rules.push(`${selector} > img[data-block] { object-position: ${pos}; }`);
+    }
+  }
+  return rules.join('\n');
+}
+
+/**
+ * Geometry matches the canvas border box at the same width and origin, with matching BarkUI tokens and frame.
+ * The judge reads page coordinates from [data-section] and [data-block]. Each marked element occupies the whole
+ * canvas card, including borders and padding. A figure's marked image spans the figure's border box while its
+ * hidden sizing image and flowing caption contribute the intrinsic height used by the editor.
+ * @param {Section} section @param {CssOptions} [options]
+ */
+export function renderLiveCss(section, { frame } = {}) {
+  const row = tokenVar(section.layout.grid.row, 'row-m');
+  const gap = tokenVar(section.layout.grid.gap, 'gap-m');
+  const tokens = `[data-section] { --agility-row: ${row}; --agility-gap: ${gap}; }`;
+  const frames = frame ? frameCss(section, frame) : [frameCss(section, 'compact'), '@media (min-width: 768px) {',
+    frameCss(section, 'wide').replace(/^/gm, '  '), '}'].join('\n');
+  return [BASE_CSS, tokens, frames, ''].join('\n');
+}
+
+/**
+ * Emits document-order markers for the judge. H1–H6 expose heading level and text, IMG exposes alt, and P/A
+ * expose text. The live stylesheet link must serve renderLiveCss for this section and the intended frame option.
+ * @param {Section} section @param {HtmlOptions} [options]
+ */
+export function renderLiveHtml(section, { cssHrefs = DEFAULT_CSS, title, lang = 'en' } = {}) {
+  const id = escapeHtml(section.id);
+  const heading = section.blocks.find((block) => block.type === 'heading');
+  const pageTitle = escapeHtml(title ?? section.title ?? heading?.heading ?? heading?.text ?? section.id);
+  const sheets = cssHrefs.map((href) => safeUrl(href, /^https?:\/\//i)).filter(Boolean);
+  return [
+    '<!doctype html>',
+    `<html lang="${escapeHtml(lang)}" data-skin="neutral" data-color-scheme="light">`,
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${pageTitle}</title>`,
+    ...sheets.map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`),
+    '</head>',
+    '<body>',
+    '<main>',
+    `<section id="${id}" data-section="${id}">`,
+    ...section.blocks.map(renderBlock),
+    '</section>',
+    '</main>',
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
+}
