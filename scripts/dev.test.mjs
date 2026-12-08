@@ -1,20 +1,22 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { after, before, test } from 'node:test';
+import { FRAMES } from '../judge/browser/measure.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { startDevServer, stopOwnedChrome } from './dev.mjs';
-import { chromeUp, findChrome, profileDir, startChrome } from './lib/chrome.mjs';
+import { prove, startDevServer, stopOwnedChrome } from './dev.mjs';
+import { chromeUp, profileDir, startChrome } from './lib/chrome.mjs';
 
 const HERO = '[data-block-id="h1"]';
 const HEADING = 'ui-field[data-key=heading] input';
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
-const WIDTHS = [320, 480, 768, 1280, 1440];
+const WIDTHS = [375, 430, 768, 1280, 1440];
 let server;
 
 before(async () => { server = await startDevServer(0); });
 after(async () => { await server?.close(); });
 
 const request = (path, init) => fetch(new URL(path, server.url), init);
+const readHtml = async (path) => (await request(path)).text();
 const draft = async () => (await request('/api/draft')).json();
 const put = (value) => request('/api/draft', {
   method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(value),
@@ -36,7 +38,7 @@ test('editor, BarkUI assets and script-free live page are served over HTTP', asy
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /^text\/html/);
   const index = await res.text();
-  assert.equal(await (await request('/index.html')).text(), index);
+  assert.equal(await readHtml('/index.html'), index);
   assert.match(index, /<title>Agility — page editor<\/title>/);
   assert.match(index, /<script type="importmap">/);
   assert.match(index, /<bp-agility\b/);
@@ -61,10 +63,10 @@ test('editor, BarkUI assets and script-free live page are served over HTTP', asy
   assert.match(html, /<p data-block="p1">Start with a shape\./);
   assert.match(html, /<figure><img data-block="img" .*alt="A triangle centered on a plain background\."/);
   assert.match(html, /<figcaption>A study in simple shapes\.<\/figcaption>/);
-  assert.match(html, /<a data-block="a1" href="#s1">Return to the top<\/a>/);
+  assert.match(html, /<a data-block="a1" data-slot="agility-action" href="#s1">Return to the top<\/a>/);
   assert.match(html, /@media \(min-width:768px\)/);
   for (const [frame, cols] of [['compact', 8], ['wide', 24]]) {
-    const fixed = await (await request(`/live?frame=${frame}`)).text();
+    const fixed = await readHtml(`/live?frame=${frame}`);
     assert.match(fixed, new RegExp(`--agility-cols:${cols}\\b`));
     assert.doesNotMatch(fixed, /@media \(min-width:768px\)/);
   }
@@ -89,11 +91,12 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   assert.deepEqual(await response.json(), { section, rev: '2' });
   const stale = await put({ section: initial.section, rev: initial.rev });
   assert.equal(stale.status, 409);
-  const live = await (await request('/live')).text();
+  const live = await readHtml('/live');
   assert.match(live, /&lt;script&gt;test&lt;\/script&gt; &amp; &quot;text&quot;/);
+  assert.match(live, /data-slot="agility-action" href="#"/);
   assert.doesNotMatch(live, /<script\b|javascript:/i);
   assert.deepEqual(await reset(), { section: initial.section, rev: '3' });
-  assert.match(await (await request('/live')).text(), /<h1 data-block="h1">Welcome<\/h1>/);
+  assert.match(await readHtml('/live'), /<h1 data-block="h1">Welcome<\/h1>/);
 });
 
 test('proof returns 503 when Chrome is unavailable', async () => {
@@ -109,9 +112,8 @@ test('proof returns 503 when Chrome is unavailable', async () => {
   }
 });
 
-test('real Chrome edits, drags, undoes and proves the page at five widths', { timeout: 150000 }, async () => {
+test('real Chrome edits, drags, undoes and proves the page at five widths', { timeout: 150000 }, async (t) => {
   const port = 20500 + (process.pid % 1500);
-  assert.ok(findChrome(), 'Chrome is required for the standalone app test');
   assert.equal(await chromeUp(port), false, `CDP port ${port} is already in use`);
   let pid, tab;
   try {
@@ -155,7 +157,7 @@ test('real Chrome edits, drags, undoes and proves the page at five widths', { ti
     await tab.send('Input.insertText', { text: 'Edited welcome' });
     await clickApply();
     await until(draft, (value) => value.section.blocks[0].heading === 'Edited welcome', 'heading saved');
-    assert.match(await (await request('/live')).text(), /<h1 data-block="h1">Edited welcome<\/h1>/);
+    assert.match(await readHtml('/live'), /<h1 data-block="h1">Edited welcome<\/h1>/);
     await until(() => tab.evaluate(`!document.querySelector('bp-agility').readOnly
       && document.querySelector('${HERO} h1').textContent === 'Edited welcome'`), Boolean, 'editor updated');
 
@@ -187,21 +189,21 @@ test('real Chrome edits, drags, undoes and proves the page at five widths', { ti
       Boolean, 'Check page enabled');
     await tab.click('#check button');
     assert.equal(await tab.evaluate(`document.querySelector('#check button').hasAttribute('data-pending')`), true);
-    const status = () => tab.evaluate(`document.querySelector('[aria-labelledby=proof-label]').innerText`);
-    await until(status, (value) => value.includes('Clean at 5 widths') || value.includes('Blocked'), 'proof rendered');
-    assert.match(await status(), /Clean at 5 widths/);
-    const response = await request('/api/proof', { method: 'POST' });
-    const { bundle, liveUrl, error } = await response.json();
-    assert.equal(response.status, 200, error);
+    const summary = () => tab.evaluate('document.querySelector("#proof-summary").textContent');
+    assert.equal(await until(summary, (s) => s && !s.startsWith('Checking'), 'proof summary'), 'Clean at 5 widths');
+    // The horizontal-scroll law also requires the 320px frame.
+    const frames = [FRAMES[0], ...FRAMES.map((frame, i) => ({ ...frame, w: WIDTHS[i] }))];
+    const { bundle, liveUrl } = await prove(new URL(server.url).origin, undone, frames);
     assert.equal(liveUrl, new URL('/live', server.url).href);
     assert.equal(bundle.rev, undone.rev);
     assert.equal(bundle.status, 'pass', JSON.stringify(bundle));
     assert.deepEqual(bundle.outline, [{ level: 1, text: 'Edited welcome' }]);
     assert.deepEqual(bundle.reading_order, ['h1', 'p1', 'img', 'a1']);
-    assert.deepEqual(bundle.diffs.map((diff) => diff.width), WIDTHS);
-    assert.ok(bundle.diffs.every((diff) => diff.changed_px <= 1));
+    const diffs = bundle.diffs.map(({ width, changed_px }) => [width, changed_px]);
+    assert.deepEqual(diffs, [320, ...WIDTHS].map((width) => [width, 0]));
+    t.diagnostic(`changed_px by width: ${JSON.stringify(diffs)}`);
     const boxes = Object.values(bundle.boxes).flatMap((frame) => Object.values(frame));
-    assert.equal(boxes.length, 5);
+    assert.equal(boxes.length, frames.length);
     assert.ok(boxes.every((width) => width.length === 4 && width.every((box) => box.w > 0 && box.h > 0)));
     assert.deepEqual(await tab.evaluate('window.pageErrors'), []);
 

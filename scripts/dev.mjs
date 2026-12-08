@@ -16,10 +16,18 @@ import { chromeUp, findChrome, profileDir, startChrome } from './lib/chrome.mjs'
 const ROOT = resolve(import.meta.dirname, '..');
 const PARTS = ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea'];
 const BREAKPOINT = 768;
+const HTML = 'text/html; charset=utf-8';
 
 /** @param {import('../src/model/types.js').Block} block */
 function liveBlock(block) {
   const mark = `data-block="${escapeHtml(block.id)}"`;
+  if (block.type === 'action') {
+    const { href, text } = block;
+    const url = typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
+      && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
+    const label = typeof text === 'string' ? text : blockLabel(block);
+    return `<a ${mark} data-slot="agility-action" href="${escapeHtml(url)}">${escapeHtml(label)}</a>`;
+  }
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));
@@ -30,11 +38,6 @@ function liveBlock(block) {
     const img = src && `<img ${mark} src="${escapeHtml(src)}" alt="${escapeHtml(block.alt ?? '')}">`;
     return `<figure${img ? '' : ` ${mark}`}>${img}<figcaption>` +
       `${escapeHtml(block.caption ?? block.text ?? blockLabel(block))}</figcaption></figure>`;
-  }
-  if (block.type === 'action') {
-    const href = safePageUrl(block.href);
-    const attr = href ? ` href="${escapeHtml(href)}"` : '';
-    return `<a ${mark}${attr}>${escapeHtml(block.text ?? block.content ?? blockLabel(block))}</a>`;
   }
   const text = typeof block.text === 'string' ? escapeHtml(block.text)
     : typeof block.content === 'string' ? escapeHtml(block.content) : escapeHtml(blockLabel(block));
@@ -64,7 +67,7 @@ function renderLive(section, frame, css, links) {
 .canvas { --agility-row: ${tokenVar(section.layout.grid.row, 'row-m')};
   --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 main[data-live] [data-slot=agility-block] { cursor: auto; }
-.canvas a { display: block; text-wrap: pretty; }
+main[data-live] a[data-slot="agility-action"] { text-wrap: pretty; }
 ${layout}`;
   const id = escapeHtml(section.id);
   const blocks = section.blocks.map((block) => `<div data-slot="agility-block">${liveBlock(block)}</div>`).join('\n');
@@ -91,7 +94,6 @@ export async function stopOwnedChrome(port, pid) {
   }
 }
 
-// Replay the rendered canvas and its styles in a local file for measurePage.
 async function captureCanvases(origin, port, section) {
   const page = await openPage(port);
   try {
@@ -109,7 +111,7 @@ async function captureCanvases(origin, port, section) {
       const el = document.querySelector('bp-agility');
       const section = ${JSON.stringify(section)};
       el.section = section;
-      const css = [...document.querySelectorAll('link[rel=stylesheet], style')].map((node) => node.outerHTML);
+      const styles = Array.from(document.querySelectorAll('link[rel=stylesheet], style'), (n) => n.outerHTML).join('');
       const frames = {};
       for (const frame of ['compact', 'wide']) {
         el.frame = frame;
@@ -123,22 +125,22 @@ async function captureCanvases(origin, port, section) {
         surface.append(canvas);
         frames[frame] = surface.outerHTML;
       }
-      return { css, frames };
+      return { styles, frames };
     })()`);
   } finally {
     await page.close();
   }
 }
 
-async function prove(origin, { section, rev }) {
+export async function prove(origin, { section, rev }, frames = FRAMES) {
   const liveUrl = `${origin}/live`;
   const live = await fetch(liveUrl);
   if (!live.ok || live.headers.get('etag') !== `"${rev}"`) {
     throw new Error('Draft changed since the last check. Run Check page again.');
   }
-  const reservation = createServer();
-  const port = await listen(reservation, 0);
-  await new Promise((done) => reservation.close(done));
+  const probe = createServer();
+  const port = await listen(probe, 0);
+  await new Promise((done) => probe.close(done));
   if (await chromeUp(port)) throw new Error('Chrome port is in use.');
 
   const dir = await mkdtemp(join(tmpdir(), 'agility-proof-'));
@@ -147,16 +149,15 @@ async function prove(origin, { section, rev }) {
     pid = await startChrome(port);
     const filename = join(dir, 'live.html');
     await writeFile(filename, withAssetBase(await live.text(), origin));
-    const captured = await captureCanvases(origin, port, section);
-    const snapshot = await measurePage(filename, { port, docId: 'm1' });
+    const { styles, frames: canvases } = await captureCanvases(origin, port, section);
+    const snapshot = await measurePage(filename, { port, frames, docId: 'm1' });
     const canvasFrames = {};
-    for (const [frame, markup] of Object.entries(captured.frames)) {
-      const frames = FRAMES.filter(({ w }) => (w < BREAKPOINT) === (frame === 'compact'));
+    for (const [frame, markup] of Object.entries(canvases)) {
+      const sizes = frames.filter(({ w }) => (w < BREAKPOINT) === (frame === 'compact'));
       const file = join(dir, `${frame}.html`);
-      const html = assetDocument(`<main>${markup}</main>`, { links: captured.css.join('\n') });
-      await writeFile(file, withAssetBase(html, origin));
-      const canvas = await measurePage(file, { port, frames });
-      for (const { name, w } of frames) {
+      await writeFile(file, withAssetBase(assetDocument(`<main>${markup}</main>`, { links: styles }), origin));
+      const canvas = await measurePage(file, { port, frames: sizes });
+      for (const { name, w } of sizes) {
         const measured = canvas.frames[name][w];
         const from = measured.sections[section.id];
         const to = snapshot.frames[name][w].sections[section.id];
@@ -196,9 +197,8 @@ export async function startDevServer(port = 4173) {
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const css = (await readFile(join(ROOT, 'src/chrome/layout.css'), 'utf8')).replaceAll('bp-agility', 'main[data-live]');
   const liveLinks = stylesheets(assets.baseCss);
-  let draft = { section: structuredClone(createM1Page()), rev: '1' };
+  let draft = { section: createM1Page(), rev: '1' };
   const update = (section) => (draft = { section, rev: String(Number(draft.rev) + 1) });
-  let origin;
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
@@ -208,9 +208,9 @@ export async function startDevServer(port = 4173) {
     try {
       const { pathname, searchParams } = new URL(req.url, origin);
       if (req.method === 'GET') {
-        if (pathname === '/' || pathname === '/index.html') return send(200, index, 'text/html; charset=utf-8');
+        if (pathname === '/' || pathname === '/index.html') return send(200, index, HTML);
         if (pathname === '/live') return send(200, renderLive(draft.section, searchParams.get('frame'), css, liveLinks),
-          'text/html; charset=utf-8', { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
+          HTML, { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
         if (pathname === '/api/draft') return json(200, draft);
         const asset = resolveAsset(assets, pathname);
         if (asset) return send(200, asset.body, asset.type);
@@ -240,15 +240,14 @@ export async function startDevServer(port = 4173) {
       return json(500, { error: error.message });
     }
   });
-  origin = `http://127.0.0.1:${await listen(server, port)}`;
+  const origin = `http://127.0.0.1:${await listen(server, port)}`;
   return { url: `${origin}/`, close: () => new Promise((done) => server.close(done)) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const args = process.argv.slice(2);
-  const port = args.length === 0 ? 4173 : Number(args[1]);
-  if ((args.length && (args.length !== 2 || args[0] !== '--port' || !/^\d+$/.test(args[1])))
-    || !Number.isInteger(port) || port < 0 || port > 65535) {
+  const port = args.length ? Number(args[1]) : undefined;
+  if (args.length && (args.length !== 2 || args[0] !== '--port' || !/^\d+$/.test(args[1]) || port > 65535)) {
     console.error('Usage: node scripts/dev.mjs [--port 4173]');
     process.exitCode = 1;
   } else {

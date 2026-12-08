@@ -197,7 +197,7 @@
           : count > 1 ? `Blocked: ${count} faults found. Fix them and check again.`
           : 'Blocked: canvas and live page drifted past 1px.';
         const detail = faults.map(({ id, measured }) => `${id} (${measured})`).join(', ');
-        showProof('Blocked', summary, parity, count ? `${count} faults: ${detail}` : '');
+        showProof('Blocked', summary, parity, count ? `${count} ${count === 1 ? 'fault' : 'faults'}: ${detail}` : '');
       }
     }
 
