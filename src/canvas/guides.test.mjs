@@ -85,6 +85,15 @@ test('derived placements match the canvas and explicit compact placements take p
   assert.deepEqual(computeSnapGuides(section, 'compact', 'active', [1, 1, 3, 9]), []);
 });
 
+test('guides enforce the last column line for candidates and peers', () => {
+  const section = sectionWith({ peer: [1, 3, 4, 8], overflow: [1, 2, 3, 10] });
+  section.layout.frames.wide.cols = 8;
+  assert.deepEqual(computeSnapGuides(section, 'wide', 'active', [1, 2, 3, 10]), []);
+  assert.deepEqual(computeSnapGuides(section, 'wide', 'active', [1, 2, 3, 9]), [
+    { axis: 'row', line: 1, edge: 'top', matches: ['peer'] },
+  ]);
+});
+
 test('missing sections, frames, reference frames and peer areas yield no guides', () => {
   const section = sectionWith({ peer: [1, 1, 3, 9] }, [], ['unplaced']);
   /** @type {Area} */
@@ -189,9 +198,10 @@ test('render mounts pointer-transparent slots and anchors every side to its actu
     ['row', '4', 'bottom', '1 / -1', '3 / 4', '1px solid var(--ui-ring-border)'],
   ]);
   assert.equal(slot(BADGE)[0].textContent, 'Col 1–4 · Row 2–3');
+  assert.equal(slot(BADGE)[0].style.fontVariantNumeric, 'tabular-nums');
 });
 
-test('render reuses slots, updates relation and badge, and removes stale overlays', () => {
+test('render deduplicates guides, reuses slots and removes stale overlays', () => {
   const { canvas, doc, slot, render } = canvasFixture();
   const block = doc.createElement('div');
   block.dataset.slot = 'agility-block';
@@ -205,17 +215,23 @@ test('render reuses slots, updates relation and badge, and removes stale overlay
     { axis: 'col', edge: 'left', line: 2, matches: ['peer'], relation: true },
     { axis: 'row', edge: 'top', line: 1, matches: ['peer'] },
   ] };
-  render(state);
+  const guides = [...state.guides, { ...state.guides[0], relation: false }];
+  render({ ...state, guides });
+  assert.equal(slot(SNAP).length, 2);
   const children = [...canvas.children];
   const [grid] = slot(GRID), [snap, staleSnap] = slot(SNAP), [badge] = slot(BADGE);
   const firstTrack = grid.children[0];
   assert.equal(snap.attributes.get('data-relation'), '');
   assert.equal(snap.style['border-left'], '2px solid var(--ui-ring-border)');
-  render(state);
+  render({ ...state, guides: guides.toReversed() });
   assert.equal(canvas.children.length, children.length);
   canvas.children.forEach((child, index) => assert.equal(child, children[index]));
   assert.equal(grid.children[0], firstTrack);
+  assert.equal(snap.attributes.get('data-relation'), '');
 
+  const duplicate = doc.createElement('div');
+  Object.assign(duplicate.dataset, snap.dataset);
+  canvas.append(duplicate);
   render({ cols: 2, showGrid: true, activeArea: [4, 2, 5, 3], guides: [{ ...state.guides[0], relation: false }] });
   assert.equal(slot(GRID)[0], grid);
   assert.equal(grid.children.length, 2);
@@ -232,6 +248,7 @@ test('render reuses slots, updates relation and badge, and removes stale overlay
   assert.equal(slot(GRID).length, 0);
   assert.equal(slot(SNAP).length, 2);
   assert.equal(slot(BADGE)[0], badge);
+  canvas.append(duplicate);
   render({ cols: 2, activeArea: null });
   assert.deepEqual(canvas.children, [block]);
   assert.deepEqual(block.children, [nested]);
