@@ -227,13 +227,11 @@ journey('J03 resizes Figure by two columns and undoes it', async () => {
   await assertDraft(resized, '1');
   await undoPage();
   await assertArea(FIGURE, start);
-  // The embed currently exposes Redo through its keyboard shortcut.
-  equal(await disabled(`${EDIT} ${button('Redo')}`), true);
-  await click(FIGURE);
-  const redo = { key: 'Z', code: 'KeyZ', modifiers: (process.platform === 'darwin' ? 4 : 2) | 8 };
-  for (const type of ['rawKeyDown', 'keyUp']) await tab.send('Input.dispatchKeyEvent', { type, ...redo });
+  equal(await disabled(`${EDIT} ${button('Redo')}`), false);
+  await click(`${EDIT} ${button('Redo')}`);
   await assertArea(FIGURE, finish);
   await assertDraft(resized, '3');
+  equal(await disabled(`${EDIT} ${button('Redo')}`), true);
 });
 
 journey('J04 switches to Compact and back without writing', async () => {
