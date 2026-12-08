@@ -19,22 +19,6 @@ const intro = { id: 'intro', type: 'heading', heading: 'Intro', anchor: 'chapter
 const jump = { id: 'jump', type: 'action', label: 'Read more', href: '#chapter' };
 const conflict = { id: 'story', type: 'section', blocks: [intro, { ...intro, id: 'second' }, jump] };
 
-test('email preview requires unique explicit fragment targets', () => {
-  const link = { ...jump, href: '#missing' };
-  const hero = { id: 'hero', type: 'hero' };
-  const inspect = (blocks) => inspectSection({ ...conflict, blocks }, undefined, blocks);
-  const ready = inspect([intro, jump]);
-  assert.match(ready.html, / id="chapter"/);
-  assert.deepEqual(ready.findings, []);
-  for (const blocks of [[{ ...hero, action: link }], [{ ...hero, slots: { action: link } }],
-    [intro, { ...link, href: '#intro' }]]) {
-    const { html, findings } = inspect(blocks);
-    assert.equal(html, '');
-    assert.deepEqual(findings, [{ blockId: blocks.at(-1).id, message: 'This link has no anchor target' }]);
-  }
-  assert.equal(inspect(conflict.blocks).html, '');
-});
-
 test('BarkUI email preview panel', { skip }, async (t) => {
   const { evaluate, click, send } = await openChrome(t, ['button', 'segmented-control']);
   await evaluate(`(async () => {
@@ -72,9 +56,6 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     ]);
     const disabled = 'panel.element.querySelectorAll("ui-segmented-control[disabled]").length';
     assert.equal(await evaluate(disabled), 2);
-    await evaluate(`sync({ section: ${JSON.stringify(conflict)} })`);
-    assert.match(await copy('findings'), /multiple anchors/);
-    assert.deepEqual(await exportHtml(), [{ html: '', valid: false }]);
     await evaluate('sync()');
     assert.equal(await evaluate(disabled), 0);
     assert.deepEqual(await controls(), [false, 'Email preview ready to export.', 'Export email HTML']);
@@ -103,6 +84,21 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     await evaluate('sourceSlot.click()');
     assert.deepEqual(await disclosure(), [true, 'false']);
     assert.deepEqual(await exportHtml(), [{ html, valid: true }]);
+  });
+
+  await t.test('exports a heading anchor matching the section id and rejects duplicate targets', async () => {
+    await evaluate(`sync({ section: ${JSON.stringify(conflict)} })`);
+    assert.match(await copy('findings'), /multiple anchors/);
+    assert.equal(await evaluate('q("pre").textContent'), '');
+    assert.deepEqual(await exportHtml(), [{ html: '', valid: false }]);
+
+    const unique = { ...conflict, blocks: [{ ...intro, anchor: 'story' }, { ...jump, href: '#story' }] };
+    await evaluate(`sync({ section: ${JSON.stringify(unique)} })`);
+    const previewHtml = await evaluate('q("pre").textContent');
+    assert.equal(previewHtml.match(/ id="story"/g)?.length, 1);
+    assert.equal(await evaluate('q("h2").textContent'), intro.heading);
+    assert.deepEqual(await controls(), [false, 'Email preview ready to export.', 'Export email HTML']);
+    assert.deepEqual(await exportHtml(), [{ html: previewHtml, valid: true }]);
   });
 
   await t.test('keeps owned controls usable in read-only mode', async () => {

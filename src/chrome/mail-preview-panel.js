@@ -1,4 +1,3 @@
-import { extractLinkGraph, validateLinkGraph } from '../core/link-graph.js';
 import { auditMailContrast } from '../ops/mail-darkmode.js';
 import { evaluateMailMatrix } from '../ops/mail-matrix.js';
 import { createChromeButton } from './button.js';
@@ -39,7 +38,6 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   let darkMode = false;
   let destroyed = false;
   let readOnly = false;
-  let anchorConflict = false;
   /** @type {ReturnType<typeof inspectSection> | undefined} */ let preview;
   let darkModeSpec;
   let sectionFeatures;
@@ -54,8 +52,9 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   }
 
   const exportButton = onExportHtml && createChromeButton(doc, 'Export email HTML', () => {
-    if (owns(controls, exportButton.host, exportButton.slot) && !readOnly && (preview?.html || anchorConflict)) {
-      onExportHtml({ html: anchorConflict ? '' : preview.html, valid: !anchorConflict });
+    if (owns(controls, exportButton.host, exportButton.slot) && !readOnly &&
+      (preview?.html || preview?.anchorConflict)) {
+      onExportHtml({ html: preview.html, valid: !preview.anchorConflict });
     }
   });
   if (exportButton) controls.append(exportButton.host);
@@ -186,20 +185,17 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     darkModeSpec = state?.darkModeSpec;
     const context = state?.context ?? undefined;
     preview = active ? inspectSection(section, context, direct) : undefined;
-    // The renderer withholds conflicting HTML. Export still reports the failed attempt.
-    anchorConflict = Boolean(preview?.checkpoint && validateLinkGraph(extractLinkGraph(section, context))
-      .some(({ code }) => code === 'duplicate-anchor' || code === 'ambiguous-anchor'));
     const html = preview?.html ?? '';
     setSourceExpanded(Boolean(html) && !code.hidden && code.textContent === html);
     source.hidden = !html;
     sourceButton.setDisabled(!html);
     code.textContent = html;
     content.replaceChildren(...previewContent(doc, parser, html));
-    const [message, tooltip] = exportCopy(active, anchorConflict ? '' : html, readOnly);
+    const [message, tooltip] = exportCopy(active, html, readOnly);
     if (status.textContent !== message) status.textContent = message;
     if (exportButton) {
       exportButton.slot.title = tooltip;
-      exportButton.setDisabled(readOnly || (!html && !anchorConflict));
+      exportButton.setDisabled(readOnly || (!html && !preview?.anchorConflict));
     }
     updateSheet();
     updateDiagnostics();

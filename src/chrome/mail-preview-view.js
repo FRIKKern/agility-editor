@@ -31,6 +31,8 @@ const EXPORT_COPY = {
   ready: ['Email preview ready to export.', 'Export email HTML'],
 };
 
+const ANCHOR_CONFLICT_CODES = new Set(['duplicate-anchor', 'ambiguous-anchor']);
+
 export const MAIL_PREVIEW_MARKUP = `
 <section data-slot="agility-mail-preview-panel" aria-label="Email preview">
   <ui-segmented-control data-slot="segmented-control" aria-label="Preview width" value="desktop">
@@ -79,6 +81,7 @@ export function inspectSection(section, context, blocks) {
   /** @type {Finding[]} */ const findings = [];
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
+  let anchorConflict = false;
   let reportedBrokenLinks = false;
   try {
     ({ checkpoint } = planMailPreview(section, context));
@@ -97,6 +100,7 @@ export function inspectSection(section, context, blocks) {
       for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
         findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
+        if (ANCHOR_CONFLICT_CODES.has(code)) anchorConflict = true;
         if (code === 'broken-anchor') reportedBrokenLinks = true;
       }
     } else {
@@ -112,10 +116,12 @@ export function inspectSection(section, context, blocks) {
   catch { graph = extractLinkGraph(section); }
   const owners = new Map([...graph.links, ...graph.anchors].map(({ path, owner }) => [path, owner]));
   for (const { code, message, path } of validateLinkGraph(graph)) {
+    // The renderer checks anchor conflicts against the targets that appear in the email.
+    if (ANCHOR_CONFLICT_CODES.has(code)) continue;
     if (reportedBrokenLinks && code === 'broken-anchor') continue;
     findings.push({ message, blockId: own(blockAt(owners.get(path) ?? '', blocks), 'id') });
   }
-  return { checkpoint, html, findings };
+  return { checkpoint, html, findings, anchorConflict };
 }
 
 // Read the validated table in an inert template and mount only text.
