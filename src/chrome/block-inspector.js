@@ -10,6 +10,7 @@ const REQUIRED = {
 };
 const LEVEL_ERROR = 'Level must be 1 to 6.';
 
+// The URL textarea keeps pasted line breaks available for validation.
 const MARKUP = `
 <section data-slot="agility-block-inspector" aria-label="Block content">
   <p data-slot="agility-block-empty">Select a block on the canvas to edit its content.</p>
@@ -65,9 +66,9 @@ const MARKUP = `
     </ui-field>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Link URL</ui-field-label>
-      <ui-input data-slot="input">
-        <input data-slot="input" name="href" aria-label="Link URL" required>
-      </ui-input>
+      <ui-textarea data-slot="textarea">
+        <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required></textarea>
+      </ui-textarea>
       <ui-field-description data-slot="field-description">Use #, /, http://, or https://.</ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.href}</ui-field-error>
     </ui-field>
@@ -80,9 +81,9 @@ const MARKUP = `
 
 /** @param {Block} block @param {string} key */
 function fieldSource(block, key) {
-  const own = block[key];
-  if (key === 'level') return String(own ?? 2);
-  if (typeof own === 'string') return own;
+  const value = key === 'label' ? block.label ?? block.text : block[key];
+  if (key === 'level') return String(value ?? 2);
+  if (typeof value === 'string') return value;
   if (key === 'heading' && typeof block.text === 'string') return block.text;
   if ((key === 'heading' || key === 'text') && typeof block.content === 'string') return block.content;
   return '';
@@ -94,10 +95,9 @@ function fieldIssue(key, value) {
     const level = Number(value);
     return Number.isInteger(level) && level >= 1 && level <= 6 ? '' : LEVEL_ERROR;
   }
-  const trimmed = value.trim();
-  if (!trimmed) return REQUIRED[key] ?? '';
-  if (key !== 'href') return '';
-  if (/^(?:#|\/|https?:\/\/)/i.test(trimmed)) {
+  if (key !== 'href') return value.trim() ? '' : REQUIRED[key] ?? '';
+  if (!value) return REQUIRED.href;
+  if (!/[\s\p{Cc}\p{Cf}\p{Cs}]/u.test(value) && /^(?:#|\/(?!\/)|https?:\/\/)/i.test(value)) {
     try {
       coerceFieldValue('url', value);
       return '';
@@ -110,9 +110,7 @@ function fieldIssue(key, value) {
 
 /** @param {string} key @param {string} value */
 function patchValue(key, value) {
-  if (key === 'level') return Number(value);
-  if (key === 'href') return value.trim();
-  return value;
+  return key === 'level' ? Number(value) : value;
 }
 
 /** @param {Document} doc @param {{ onPatch: (patch: Patch) => void }} options */
@@ -139,7 +137,8 @@ export function createBlockInspector(doc, { onPatch }) {
     /** @type {Patch['set']} */ const set = {};
     let issues = 0;
     for (const { field, input, error, key, baseline } of active?.fields ?? []) {
-      const issue = fieldIssue(key, input.value);
+      const changed = input.value !== baseline;
+      const issue = changed ? fieldIssue(key, input.value) : '';
       if (error) {
         if (issue && error.textContent !== issue) error.textContent = issue;
         error.hidden = !issue;
@@ -147,8 +146,10 @@ export function createBlockInspector(doc, { onPatch }) {
       field.toggleAttribute('invalid', Boolean(issue));
       input.toggleAttribute('data-invalid', Boolean(issue));
       if (issue) issues++;
-      const value = patchValue(key, input.value);
-      if (value !== patchValue(key, baseline)) set[key] = value;
+      else if (changed) {
+        const value = patchValue(key, input.value);
+        if (value !== patchValue(key, baseline)) set[key] = value;
+      }
     }
     summary.hidden = issues === 0;
     const message = issues === 1 ? 'Fix the marked field before applying.' : 'Fix the marked fields before applying.';
@@ -158,15 +159,26 @@ export function createBlockInspector(doc, { onPatch }) {
     return null;
   }
 
-  const apply = createChromeButton(doc, 'Apply', () => {
+  function submit() {
     const set = readPatch();
     apply.setDisabled(!set);
     if (set) onPatch({ op: 'patch-block', id, set });
-  });
+  }
+
+  const apply = createChromeButton(doc, 'Apply', submit);
   panel.append(apply.host);
 
   for (const { fields } of groups) {
-    for (const { input } of fields) input.addEventListener('input', () => apply.setDisabled(!readPatch()));
+    for (const { input, key } of fields) {
+      input.addEventListener('input', () => apply.setDisabled(!readPatch()));
+      if (key !== 'href') continue;
+      const textarea = /** @type {HTMLTextAreaElement} */ (input);
+      textarea.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        submit();
+      });
+    }
   }
 
   /** @param {{ block: Block | null, readOnly?: boolean }} state */
