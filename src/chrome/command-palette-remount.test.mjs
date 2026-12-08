@@ -30,6 +30,76 @@ function dialog(parent, container) {
 
 const surface = (p, mode) => mode === 'sheet' ? p.panel.parentElement : p.panel
 
+const reopenActions = {
+	Enter: (p) => equal(p.key('Enter'), true),
+	'row click': (p) => p.row.click(),
+	Escape: (p) => equal(p.escape(p.box), true),
+	Dismiss: (p) => p.dismiss.click(),
+}
+
+for (const entry of ['trigger', 'API']) {
+	for (const change of ['closed override change', 'ID swap']) {
+		for (const [action, invoke] of Object.entries(reopenActions)) {
+			test(`${entry} reopen handles ${action} after a sheet ${change}`, async (t) => {
+				const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta')
+				const swap = change === 'ID swap'
+				const destination = swap ? overlay(t, 'unused') : beta
+				const p = await mount(t, 'sheet', (root, panel) => {
+					root.setAttribute('container', '#alpha')
+					if (!swap) panel.setAttribute('container', '#alpha')
+				})
+				openPalette(p, entry)
+				await waitForLayer(p)
+				const viewport = p.panel.parentElement
+				equal(viewport.parentNode, alpha)
+				if (swap) {
+					p.panel.setAttribute('container', '#beta')
+					equal(viewport.parentNode, beta)
+					beta.id = 'previous'
+					destination.id = 'beta'
+				}
+
+				equal(p.escape(p.box), true)
+				equal(p.isOpen(), false)
+				if (!swap) p.panel.setAttribute('container', '#beta')
+				openPalette(p, entry)
+				await waitForLayer(p)
+				equal(p.panel.parentNode, viewport)
+				equal(viewport.parentNode, destination)
+				equal(p.backdrop.parentNode, alpha)
+				invoke(p)
+				equal(p.isOpen(), false)
+				const expected = ['Enter', 'row click'].includes(action) ? ['switch-surface:email'] : []
+				deepEqual(p.calls.map(({ id }) => id), expected)
+			})
+		}
+	}
+
+	test(`${entry} reopen rejects an immediate manual move of a reused sheet viewport`, async (t) => {
+		const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta'), replacement = overlay(t, 'unused')
+		const p = await mount(t, 'sheet', (root, panel) => {
+			root.setAttribute('container', '#alpha')
+			panel.setAttribute('container', '#beta')
+		})
+		openPalette(p, entry)
+		await waitForLayer(p)
+		const viewport = p.panel.parentElement
+		equal(p.escape(p.box), true)
+		openPalette(p, entry)
+		equal(viewport.parentNode, beta)
+		beta.id = 'previous'
+		replacement.id = 'beta'
+		replacement.append(viewport)
+		equal(p.backdrop.parentNode, alpha)
+		equal(p.key('Enter'), false)
+		p.row.click()
+		equal(p.escape(p.box), false)
+		p.dismiss.click()
+		equal(p.isOpen(), true)
+		deepEqual(p.calls, [])
+	})
+}
+
 for (const entry of ['trigger', 'API']) {
 	for (const action of ['Enter', 'row click', 'Escape', 'Dismiss', 'manual move']) {
 		test(`${entry} open handles ${action} after a BarkUI sheet move and an ID swap`, async (t) => {
