@@ -79,9 +79,11 @@ test('action edits follow the displayed text field and undo restores it', () => 
 test('a URL-only patch preserves the action text exactly', () => {
   const start = createM1Page();
   const action = start.blocks[3];
-  action.text = '  Read more  ';
   const set = { href: '/details' };
-  roundTrip(start, raw(action.id, set), set, { href: action.href });
+  for (const text of ['', '   ', '  Read more  ']) {
+    action.text = text;
+    roundTrip(start, raw(action.id, set), set, { href: action.href });
+  }
 });
 
 test('constructor detaches its set and dispatch composes patch-block with place', () => {
@@ -113,6 +115,9 @@ test('accepts safe URL forms and permits empty alt for an explicitly decorative 
   }
   start.blocks[2].decorative = 'yes';
   roundTrip(start, raw('img', { alt: '' }), { alt: '' }, { alt: start.blocks[2].alt });
+  start.blocks[2].alt = '';
+  const caption = { caption: 'Updated caption' };
+  roundTrip(start, raw('img', caption), caption, { caption: start.blocks[2].caption });
 });
 
 test('refuses unsafe and malformed URLs', () => {

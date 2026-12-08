@@ -235,13 +235,13 @@
     el.addEventListener('bp-agility:error', ({ detail }) => { byId('draft-error').textContent = detail.message; });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      if (!saved || saving) return;
-      const block = selected();
+      const block = saved && !saving && selected();
       if (!block) return;
       const set = {};
-      let errors = 0, firstInvalid;
+      let errors = 0, invalid;
       for (const field of fields.filter(({ host }) => !host.hidden)) {
         const { control, host } = field;
+        if (control.value === field.baseline) { fieldError(field, ''); continue; }
         const key = keyFor(block, field.key);
         const value = key === 'href' ? control.value : control.value.trim();
         let error = !value && control.required ? `${host.querySelector('ui-field-label').textContent} cannot be empty.`
@@ -250,12 +250,11 @@
         if (key === 'href' && value && !isActionHref(value))
           error = /\s/.test(value) ? 'Link URL cannot contain spaces.' : 'Enter a valid link URL.';
         fieldError(field, error);
-        if (error) { errors += 1; firstInvalid ??= control; }
-        const next = key === 'level' ? Number(value) : value;
-        if (control.value !== field.baseline && next !== valueOf(block, key)) set[key] = next;
+        if (error) { errors += 1; invalid ??= control; }
+        else if (value !== field.baseline) set[key] = key === 'level' ? Number(value) : value;
       }
       byId('form-error').textContent = errors ? `Fix the marked field${errors > 1 ? 's' : ''} before applying.` : '';
-      if (firstInvalid) firstInvalid.focus();
+      if (invalid) invalid.focus();
       else if (Object.keys(set).length && el.apply({ op: 'patch-block', id: block.id, set })) el.focusBlock(block.id);
     });
 
