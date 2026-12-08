@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { planMailPreview } from '../core/mail-preview.js';
@@ -21,61 +18,30 @@ const section = {
   ],
 };
 
-test('email preview blocks missing fragment targets in the serialized rows', () => {
+test('email preview resolves explicit anchors and blocks missing fragment targets', () => {
   const link = { id: 'jump', type: 'action', label: 'Read more', href: '#missing' };
   const hero = { id: 'hero', type: 'hero' };
+  const intro = { id: 'intro', type: 'heading', heading: 'Intro' };
+  const inspect = (blocks) => inspectSection({ id: 'story', type: 'section', blocks }, undefined, blocks);
+  const ready = inspect([{ ...intro, anchor: 'chapter' }, { ...link, href: '#chapter' }]);
+  assert.match(ready.html, / id="chapter"/);
+  assert.deepEqual(ready.findings, []);
   const cases = [
     [{ ...hero, action: link }],
     [{ ...hero, slots: { action: link } }],
-    [{ id: 'intro', type: 'heading', heading: 'Intro' }, { ...link, href: '#intro' }],
+    [intro, { ...link, href: '#intro' }],
   ];
   for (const blocks of cases) {
-    const { html, findings } = inspectSection({ id: 'story', type: 'section', blocks }, undefined, blocks);
+    const { html, findings } = inspect(blocks);
     assert.equal(html, '');
     assert.deepEqual(findings, [{ blockId: blocks.at(-1).id, message: 'This link has no anchor target' }]);
   }
 });
 
-// The shared fixture loads BarkUI. Serve the panel's lower-layer imports from a separate module origin.
-async function serveModules(t) {
-  const server = createServer(async (req, res) => {
-    const headers = { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' };
-    if (req.url === '/panel.js') {
-      res.writeHead(200, headers);
-      return res.end(`import { createMailPreviewPanel } from '/src/chrome/mail-preview-panel.js';
-        globalThis.createMailPreviewPanel = createMailPreviewPanel;`);
-    }
-    const path = /^\/src\/(?:chrome|core|ops|model)\/[\w-]+\.js$/.exec(req.url)?.[0];
-    if (path) {
-      try {
-        const body = await readFile(new URL(`../..${path}`, import.meta.url));
-        res.writeHead(200, headers);
-        return res.end(body);
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
-      }
-    }
-    res.writeHead(404).end();
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  t.after(() => server.close());
-  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
-  return `http://127.0.0.1:${port}/panel.js`;
-}
-
 test('BarkUI email preview panel', { skip }, async (t) => {
-  const moduleUrl = await serveModules(t);
   const { evaluate, click, send } = await openChrome(t, ['button', 'segmented-control']);
   await evaluate(`(async () => {
-    await new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.type = 'module';
-      script.src = ${JSON.stringify(moduleUrl)};
-      script.addEventListener('load', resolve, { once: true });
-      script.addEventListener('error', () => reject(new Error('Panel module failed to load')), { once: true });
-      document.head.append(script);
-    });
+    const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
     await Promise.all(['ui-button', 'ui-segmented-control'].map((part) => customElements.whenDefined(part)));
     const freeze = (value) => {
       if (value && typeof value === 'object') Object.values(Object.freeze(value)).forEach(freeze);
@@ -84,7 +50,8 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     window.section = freeze(${JSON.stringify(section)});
     window.exports = [];
     window.selections = [];
-    window.panel = createMailPreviewPanel(document, {
+    window.mountPanel = createMailPreviewPanel;
+    window.panel = mountPanel(document, {
       onSelectBlock: (id) => selections.push(id),
       onExportHtml: (result) => exports.push(result),
     });
@@ -177,13 +144,14 @@ test('BarkUI email preview panel', { skip }, async (t) => {
   await t.test('ignores moved, detached and superseded buttons', async () => {
     assert.deepEqual(await evaluate(`(() => {
       sync();
-      const other = createMailPreviewPanel(document);
+      const other = mountPanel(document);
       panel.element.after(other.element);
       const select = q('[title="Select block read on the canvas"]');
       const buttons = [exportSlot, sourceSlot, select];
+      const code = q('pre');
       const press = (b) => {
         b.click();
-        if (!q('pre').hidden) throw new Error('Source button reacted outside its container');
+        if (!code.hidden) throw new Error('Source button reacted outside its container');
       };
       const move = (node, parent, b) => {
         const original = node.parentElement;
@@ -196,7 +164,25 @@ test('BarkUI email preview panel', { skip }, async (t) => {
         move(b.parentElement, part('content'), b);
       }
       const row = select.closest('li');
-      move(row, other.element.querySelector('[data-slot=agility-mail-findings]'), select);
+      const controls = part('controls');
+      const source = part('source');
+      const otherPart = (name) => other.element.querySelector('[data-slot=agility-mail-' + name + ']');
+      move(row, otherPart('findings'), select);
+      for (const [mount, name, button, moved] of [
+        [findings.firstElementChild, 'findings', select, [row]],
+        [row, 'findings', select, [select.parentNode, select]],
+        [controls, 'controls', exportSlot, [exportSlot.parentNode, exportSlot]],
+        [source, 'source', sourceSlot, [sourceSlot.parentNode, sourceSlot, code]],
+      ]) {
+        mount.append(other.element);
+        for (const node of moved) move(node, otherPart(name), button);
+      }
+      panel.element.append(other.element);
+      for (const [node, button] of [[controls, exportSlot], [source, sourceSlot], [part('sheet'), sourceSlot],
+        [findings, select], [q('[aria-label="Email checks"]'), select]]) {
+        move(node, other.element, button);
+      }
+      panel.element.after(other.element);
       panel.element.remove();
       buttons.forEach(press);
       other.element.before(panel.element);

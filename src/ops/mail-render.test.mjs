@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
+import { transformWebToMail } from './mail-transform.js';
 
 const title = { id: 'headline', type: 'card', sourceType: 'heading', content: { level: 1, heading: 'Updates' } };
 const figure = {
@@ -72,7 +73,30 @@ test('rejects unsafe link and image URL schemes before returning HTML', () => {
   }
 });
 
-test('checks each serialized fragment and does not treat row metadata as an anchor', () => {
+test('serializes explicit block anchors and resolves links to later rows', () => {
+  for (const { anchor, slug } of [{ anchor: 'chapter', slug: 'chapter' },
+    { anchor: { slug: 'notes&maps' }, slug: 'notes&maps' }]) {
+    const blocks = [
+      { id: 'jump', type: 'action', href: '#' + encodeURIComponent(slug), label: 'Read more' },
+      { id: 'intro', type: 'heading', heading: 'Intro', anchor },
+    ];
+    const { chunks, ledger } = transformWebToMail({ id: 'story', type: 'section', blocks });
+    const html = renderMailHtml(chunks.flatMap(({ nodes }) => nodes), { expectedSpec: ledger });
+    assert.ok(html.includes(`id="${slug.replace('&', '&amp;')}"`));
+    assert.deepEqual(validateMailHtml(html, ledger), valid);
+  }
+});
+
+test('recognizes id and name targets in edited email HTML', () => {
+  const html = renderMailHtml([title, action]).replace('/next', '#chapter');
+  for (const target of [
+    html.replace('<h1>', '<h1 id="chapter">'),
+    html.replace('data-block-id="headline"', 'data-block-id="headline" name="chapter"'),
+    html.replace('<h1>', '<a name="chapter"></a><h1>'),
+  ]) assert.deepEqual(validateMailHtml(target), valid);
+});
+
+test('reports missing fragments even with matching row metadata', () => {
   const html = renderMailHtml([title, action]);
   assert.match(html, /<td data-block-id="headline">/);
   const finding = { code: 'broken-anchor', path: 'rows[1]', message: 'This link has no anchor target' };
@@ -92,6 +116,7 @@ test('the validator rejects active markup, unexpected attributes, and encoded un
   const html = renderMailHtml([title, figure, action]);
   for (const extra of ['<script>run</script>', '<IFRAME src="/elsewhere"></IFRAME>',
     '<img src="/other.png" alt="Cover" onerror="run">', '<svg onload="run"></svg>',
+    '<p id="chapter" onclick="run">Hidden</p>',
     '<!-- <iframe></iframe> -->', '<p style="display:none">Hidden</p>']) {
     reject(html.replace('</td>', extra + '</td>'), 'mail-markup');
   }

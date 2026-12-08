@@ -44,21 +44,23 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   let directIds = new Set();
   let findingsRevision = 0;
 
-  /** @param {HTMLElement} container @param {ReturnType<typeof createChromeButton>} button */
-  function ownsButton(container, { host, slot }) {
-    return !destroyed && element.isConnected && element.contains(container) &&
-      container.contains(host) && host.contains(slot);
+  /** @param {...Node} chain */
+  function owns(...chain) {
+    return !destroyed && element.isConnected &&
+      chain.every((child, index) => child.parentNode === (index ? chain[index - 1] : element));
   }
 
   const exportButton = onExportHtml && createChromeButton(doc, 'Export email HTML', () => {
-    if (ownsButton(controls, exportButton) && !readOnly && preview?.html) {
+    if (owns(controls, exportButton.host, exportButton.slot) && !readOnly && preview?.html) {
       onExportHtml({ html: preview.html, valid: true });
     }
   });
   if (exportButton) controls.append(exportButton.host);
 
   const sourceButton = createChromeButton(doc, 'View HTML source', () => {
-    if (ownsButton(source, sourceButton) && source.contains(code) && preview?.html) setSourceExpanded(code.hidden);
+    if (owns(sheet, source, sourceButton.host, sourceButton.slot) && code.parentNode === source && preview?.html) {
+      setSourceExpanded(code.hidden);
+    }
   });
   source.prepend(sourceButton.host);
 
@@ -85,7 +87,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     if (onSelectBlock && directIds.has(blockId)) {
       const revision = findingsRevision;
       const select = createChromeButton(doc, 'Select block', () => {
-        if (revision === findingsRevision && findings.contains(item) && ownsButton(item, select)) {
+        if (revision === findingsRevision && owns(diagnostics, findings, item, select.host, select.slot)) {
           onSelectBlock(blockId);
         }
       });
