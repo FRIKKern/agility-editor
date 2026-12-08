@@ -7,6 +7,7 @@ import { createChromeButton } from './button.js';
 /** @typedef {NonNullable<Snapshot['blocks']>[number]} Block */
 /** @typedef {ReturnType<typeof diffDocs>[number]} Change */
 /** @typedef {ReturnType<typeof detectConcurrentConflicts>['conflicts'][number]} Conflict */
+/** @typedef {ReturnType<typeof reviewGroup>} Group */
 /** @typedef {{
  *   onSelectBlock?: (id: string) => void,
  *   onResolveConflict?: (conflict: Conflict, choice: 'mine' | 'incoming') => void,
@@ -141,7 +142,7 @@ function reviewGroup(doc, label, id) {
   return { group, summary, list };
 }
 
-/** @param {ReturnType<typeof reviewGroup>} group @param {string} message @param {HTMLElement[]} rows */
+/** @param {Group} group @param {string} message @param {HTMLElement[]} rows */
 function renderGroup({ summary, list }, message, rows) {
   if (summary.textContent !== message) summary.textContent = message;
   list.hidden = rows.length === 0;
@@ -163,13 +164,14 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
   let destroyed = false;
   let generation = 0;
 
-  /** @param {HTMLElement} row @param {HTMLElement} list @param {string} label @param {string} name
+  /** @param {HTMLElement} row @param {Group} owner @param {string} label @param {string} name
    * @param {string} title @param {() => void} press */
-  function appendButton(row, list, label, name, title, press, disabled = false) {
+  function appendButton(row, { group, list }, label, name, title, press, disabled = false) {
     const current = generation;
     const { host, slot, setDisabled } = createChromeButton(doc, label, () => {
-      if (destroyed || current !== generation || !panel.isConnected || list.parentNode?.parentNode !== panel) return;
-      if (row.parentNode === list && host.parentNode === row && slot.parentNode === host) press();
+      if (!destroyed && current === generation && panel.isConnected && group.parentNode === panel
+        && list.parentNode === group && row.parentNode === list
+        && host.parentNode === row && slot.parentNode === host) press();
     });
     host.setAttribute('aria-label', name);
     slot.setAttribute('aria-label', name);
@@ -187,13 +189,13 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
     const changes = before && after ? diffDocs(before.snapshot, after.snapshot) : [];
     const directBlocks = new Map(presentBlocks(section?.blocks).map((block) => [block.id, block]));
 
-    /** @param {HTMLElement} row @param {HTMLElement} list @param {string} id */
-    function appendSelect(row, list, id, suffix = '') {
+    /** @param {HTMLElement} row @param {Group} owner @param {string} id */
+    function appendSelect(row, owner, id, suffix = '') {
       const block = directBlocks.get(id);
       if (!onSelectBlock || !block) return;
       const label = editorialLabel(block);
       const name = label ? `Select block ${label}` : 'Select block';
-      appendButton(row, list, 'Select block', name + suffix, (label || name) + suffix, () => onSelectBlock(id));
+      appendButton(row, owner, 'Select block', name + suffix, (label || name) + suffix, () => onSelectBlock(id));
     }
 
     let added = 0, removed = 0;
@@ -207,7 +209,7 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
       const label = after.labels.get(id) || before.labels.get(id) || (activeBlock && editorialLabel(activeBlock));
       const detail = kind === 'author-intent' ? INTENT_TEXT[property] ?? CHANGE_TEXT[kind] : CHANGE_TEXT[kind];
       row.textContent = label ? `${detail} — ${shortLabel(label)}` : detail;
-      appendSelect(row, changesGroup.list, id);
+      appendSelect(row, changesGroup, id);
       return row;
     });
     const total = changes.length;
@@ -219,7 +221,7 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
     const base = prepareSnapshot(baseDoc), left = prepareSnapshot(leftDoc), right = prepareSnapshot(rightDoc);
     const conflicts = base && left && right ? detectConcurrentConflicts(base.snapshot, left.snapshot, right.snapshot)
       .conflicts : [];
-    const disabledReason = readOnly ? 'This document is read-only. Conflicts cannot be resolved.'
+    const reason = readOnly ? 'This document is read-only. Conflicts cannot be resolved.'
       : onResolveConflict ? '' : 'Conflict resolution is unavailable.';
     /** @type {Map<string, string>} */ const fieldTitles = new Map();
     for (const version of [right, left, base]) {
@@ -244,7 +246,6 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
     const contextCounts = countLabels(labels);
     const conflictRows = conflicts.map((conflict, index) => {
       const row = doc.createElement('li');
-      const { list } = conflictsGroup;
       let context = labels[index];
       if (contextCounts.get(context) > 1) {
         // Avoid collisions with literal labels.
@@ -253,17 +254,17 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
       const suffix = labels[index] !== contexts[index].label ? ` — ${context}` : '';
       row.textContent = `${conflictText(conflict)} — ${context}`;
       const ids = new Set([targetId(conflict.left), targetId(conflict.right)]);
-      for (const id of ids) appendSelect(row, list, id, suffix);
-      appendButton(row, list, 'Keep mine', `Keep mine for ${context}`, (disabledReason || 'Keep your version') + suffix,
-        () => onResolveConflict?.(conflict, 'mine'), Boolean(disabledReason));
-      appendButton(row, list, 'Use incoming', `Use incoming for ${context}`,
-        (disabledReason || 'Use the incoming version') + suffix, () => onResolveConflict?.(conflict, 'incoming'),
-        Boolean(disabledReason));
+      for (const id of ids) appendSelect(row, conflictsGroup, id, suffix);
+      appendButton(row, conflictsGroup, 'Keep mine', `Keep mine for ${context}`,
+        (reason || 'Keep your version') + suffix, () => onResolveConflict?.(conflict, 'mine'), Boolean(reason));
+      appendButton(row, conflictsGroup, 'Use incoming', `Use incoming for ${context}`,
+        (reason || 'Use the incoming version') + suffix, () => onResolveConflict?.(conflict, 'incoming'),
+        Boolean(reason));
       return row;
     });
     const count = conflicts.length;
     const summary = count ? `${count} ${count === 1 ? 'conflict' : 'conflicts'} to review.` : 'No conflicts found.';
-    renderGroup(conflictsGroup, count && disabledReason ? `${summary} ${disabledReason}` : summary, conflictRows);
+    renderGroup(conflictsGroup, count && reason ? `${summary} ${reason}` : summary, conflictRows);
   }
 
   function destroy() {

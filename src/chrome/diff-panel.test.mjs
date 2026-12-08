@@ -205,45 +205,48 @@ test('guards nested, moved, detached and stale controls', () => {
   });
   const state = conflictState();
   const active = { ...state, section: { blocks: state.baseDoc.blocks.slice(0, 2) } };
-  const [, conflicts] = lists(panel);
-  const select = () => buttons(conflicts).filter((host) => host.textContent === 'Select block');
+  const group = panel.children[1], list = lists(panel)[1];
+  const select = () => buttons(list).filter((host) => host.textContent === 'Select block');
   sync(state);
   deepEqual(select(), []);
-  const oldControl = buttons(conflicts)[0];
+  const stale = buttons(list)[0];
   sync({ ...active, readOnly: true });
   equal(summaries(panel)[1], '5 conflicts to review. This document is read-only. Conflicts cannot be resolved.');
-  const controls = buttons(conflicts);
+  const controls = buttons(list);
   equal(controls.filter((host) => host.hasAttribute('disabled')).length, 10);
   controls.forEach(click);
-  click(oldControl);
+  click(stale);
   deepEqual(names(select()), ['Select block Headline', 'Select block Headline', 'Select block Opening']);
   deepEqual(calls.splice(0), ['title', 'title', 'first']);
 
   sync(active);
-  const [container, row] = conflicts.children;
-  const nested = fixture();
-  nested.sync(state);
-  container.append(nested.panel);
+  const [, row] = list.children;
+  const { panel: nested } = fixture();
+  panel.append(nested);
   const slots = rowButtons(row).map(slotOf);
-  for (const parent of [lists(nested.panel)[1], root]) {
+  for (const parent of [lists(nested)[1], root]) {
     parent.append(row);
     slots.forEach(press);
   }
+  list.append(row);
+  nested.append(list);
+  slots.forEach(press);
+  deepEqual(calls, []);
+  group.append(list);
+
   panel.remove();
-  buttons(conflicts).forEach(click);
+  slots.forEach(press);
   root.append(panel);
   deepEqual(calls, []);
 
-  conflicts.append(row);
   slots.forEach(press);
-  const [, detached] = slots;
-  detached.remove();
-  press(detached);
+  slots[1].remove();
+  press(slots[1]);
   destroy();
   slots.forEach(press);
   sync(state);
   deepEqual(calls, ['title', 'mine', 'incoming']);
-  deepEqual(buttons(conflicts), []);
+  deepEqual(buttons(list), []);
 
   const locked = fixture();
   locked.sync(state);
