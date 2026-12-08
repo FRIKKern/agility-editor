@@ -172,10 +172,10 @@ export function createController(host) {
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
     pointerContext(/** @type {string} */ id) {
-      if (!section || selected.length !== 1 || selected[0] !== id || busy() || keys.lifted() || host.isReadOnly()) {
+      if (!section || !selected.includes(id) || busy() || keys.lifted() || host.isReadOnly()) {
         return null;
       }
-      return { section, frame: activeFrame(), epoch };
+      return { section, frame: activeFrame(), epoch, ids: selected, selGen };
     },
     get selected() { return [...selected]; },
     get rev() { return rev; },

@@ -1,14 +1,17 @@
 import { snapshot } from '../geometry/snapshot.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
+import { dropGroupOps, startGroupMove, updateGroupMove } from '../core/gesture/group-move.js';
 import { startMove, updateMove } from '../core/gesture/move.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
-import { liveBlock, resolvePlaces } from './grid.js';
+import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
-/** @typedef {import('../core/gesture/move.js').MoveState | import('../core/gesture/resize.js').ResizeState} State */
-/** @typedef {{ section: Section, frame: string, epoch: number }} Context */
-/** @typedef {(op: NonNullable<ReturnType<typeof dropOp>>, label: string) => void} Commit */
+/** @typedef {import('../core/gesture/move.js').MoveState | import('../core/gesture/resize.js').ResizeState
+ *   | NonNullable<ReturnType<typeof startGroupMove>>} State */
+/** @typedef {{ section: Section, frame: string, epoch: number, ids: string[], selGen: number }} Context */
+/** @typedef {NonNullable<ReturnType<typeof dropOp>>} PlaceOp */
+/** @typedef {(ops: PlaceOp | PlaceOp[], label: string) => void} Commit */
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
 
 const HANDLE = '[data-resize]';
@@ -73,20 +76,21 @@ function widthKey(ev, { section, frame }, block, commit) {
 }
 
 /** @typedef {NonNullable<ReturnType<typeof measureGrid>>} Measurement */
+/** @typedef {{ offset: Box, ghost: HTMLElement | null }} Preview */
 /**
- * @typedef {{ id: number, block: HTMLElement, context: Context, state: State, offset: Box,
- *   measurement: Measurement, ghost: HTMLElement | null, dragged: boolean }} Press
+ * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State,
+ *   measurement: Measurement, previews: Preview[], dragged: boolean }} Press
  * @param {HTMLElement} canvas
- * @param {{ context: (id: string) => Context | null, commit: Commit }} host
+ * @param {{ context: (id: string) => Context | null, commit: Commit, click?: (id: string) => void }} host
  */
 export function createPointer(canvas, host) {
   /** @type {Press | null} */ let press = null;
 
   function cancel() {
     if (!press) return false;
-    const { id, ghost } = press;
+    const { id, previews } = press;
     press = null;
-    ghost?.remove();
+    for (const { ghost } of previews) ghost?.remove();
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     return true;
   }
@@ -94,9 +98,9 @@ export function createPointer(canvas, host) {
   function current() {
     if (!press) return null;
     const { block, context } = press;
-    const live = host.context(press.state.id);
+    const live = host.context(press.blockId);
     if (block.isConnected && canvas.contains(block) && live?.section === context.section
-      && live.frame === context.frame && live.epoch === context.epoch) return press;
+      && live.frame === context.frame && live.epoch === context.epoch && live.selGen === context.selGen) return press;
     cancel();
     return null;
   }
@@ -108,18 +112,28 @@ export function createPointer(canvas, host) {
     const context = host.context(id);
     if (!context || !block?.hasAttribute('data-arrangeable')) return;
     const dir = /** @type {HTMLElement | null} */ (source.closest(HANDLE))?.dataset.resize;
-    const { section, frame } = context;
+    const { section, frame, ids } = context;
+    if (dir && ids.length > 1) return;
     const derived = derivedPlaces(section, frame);
     const measurement = measureGrid(canvas);
     if (!measurement) return;
     const point = measurement.point(ev);
-    const state = dir ? startResize(section, frame, id, dir, point, measurement.grid, { derived })
+    const state = dir ? startResize(section, frame, id, dir, point, measurement.grid, { derived }) : ids.length > 1
+      ? startGroupMove(section, frame, ids, point, measurement.grid, { derived })
       : startMove(section, frame, id, point, measurement.grid, { derived });
+    if (!state) return;
+    const members = 'members' in state ? state.members : [{ id, ghost: state.ghost }];
+    const previews = [];
+    for (const member of members) {
+      const node = member.id === id ? block : selectionFocusTarget(canvas, member.id, null);
+      if (!node) return;
+      previews.push({ offset: measurement.offset(node, member.ghost), ghost: null });
+    }
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
-    press = { id: ev.pointerId, block, context, state, offset: measurement.offset(block, state.ghost),
-      measurement, ghost: null, dragged: false };
+    press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, dragged: false };
     ev.preventDefault();
+    return true;
   }
 
   function track(/** @type {PointerEvent} */ ev) {
@@ -128,28 +142,42 @@ export function createPointer(canvas, host) {
     const { state, measurement } = active;
     const point = measurement.point(ev);
     active.dragged ||= Math.hypot(point.x - state.x0, point.y - state.y0) >= THRESHOLD;
-    if (active.dragged) active.state = 'dir' in state ? updateResize(state, point) : updateMove(state, point);
+    if (active.dragged) {
+      active.state = 'members' in state ? updateGroupMove(state, point)
+        : 'dir' in state ? updateResize(state, point) : updateMove(state, point);
+    }
     return active;
   }
 
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged) return;
-    if (!active.ghost) {
-      const ghost = canvas.ownerDocument.createElement('div');
-      ghost.dataset.slot = 'agility-ghost';
-      ghost.setAttribute('aria-hidden', 'true');
-      active.ghost = ghost;
-      canvas.append(ghost);
-    }
-    paintGhost(active.ghost, active.state.ghost, active.offset);
+    const { state, previews } = active;
+    const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
+    previews.forEach((preview, i) => {
+      if (!preview.ghost) {
+        const ghost = canvas.ownerDocument.createElement('div');
+        ghost.dataset.slot = 'agility-ghost';
+        ghost.setAttribute('aria-hidden', 'true');
+        preview.ghost = ghost;
+        canvas.append(ghost);
+      }
+      paintGhost(preview.ghost, boxes[i], preview.offset);
+    });
   });
   canvas.addEventListener('pointerup', (ev) => {
     const active = track(ev);
     if (!active) return;
-    const op = active.dragged ? dropOp(active.state) : null;
+    const { state, dragged, blockId } = active;
     cancel();
-    if (op) host.commit(op, `${'dir' in active.state ? 'Resized' : 'Moved'} ${op.id}`);
+    if ('members' in state) {
+      if (!dragged) { host.click?.(blockId); return; }
+      const ops = dropGroupOps(state);
+      if (ops.length) host.commit(ops, 'Moved selected blocks');
+    } else {
+      const op = dragged ? dropOp(state) : null;
+      if (op) host.commit(op, `${'dir' in state ? 'Resized' : 'Moved'} ${op.id}`);
+    }
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };
   canvas.addEventListener('pointercancel', cancelPress);
@@ -160,7 +188,7 @@ export function createPointer(canvas, host) {
     const block = liveBlock(canvas, ev.target);
     if (!block?.hasAttribute('data-arrangeable')) return;
     const context = host.context(block.dataset.blockId);
-    if (context) widthKey(ev, context, block, host.commit);
+    if (context?.ids.length === 1) widthKey(ev, context, block, host.commit);
   });
   return { start, cancel, check: current };
 }
