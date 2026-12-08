@@ -7,9 +7,9 @@ class Element extends EventTarget {
   attributes = new Map();
   /** @type {Element[]} */ children = [];
   dataset = {};
-  tabIndex = -1;
   text = '';
   textWrites = 0;
+  title = '';
 
   constructor(localName) {
     super();
@@ -26,6 +26,14 @@ class Element extends EventTarget {
   }
 
   append(...children) { this.children.push(...children); }
+  querySelector(tag) {
+    for (const child of this.children) {
+      const match = child.localName === tag ? child : child.querySelector(tag);
+      if (match) return match;
+    }
+    return null;
+  }
+
   get textContent() { return this.text; }
   set textContent(value) { this.text = value; this.textWrites++; }
 }
@@ -45,22 +53,43 @@ class ValuePart extends Element {
 }
 
 const widths = [375, 430, 768, 1280, 1440];
-const labels = [
-  'Off', 'Text +40%', 'Heading ×3', 'Right-to-left', 'Unbroken tokens', 'Missing values', 'Empty values',
-];
+const labels = ['Off', 'Text +40%', 'Heading ×3', 'Right-to-left',
+  'Long unbroken words', 'Missing values', 'Empty values'];
 const modes = ['off', ...synthesizeCopyStressVariants({ type: 'section', id: 'preview', blocks: [] })
   .map(({ name }) => name)];
 
 /**
  * @param {{ upgraded?: boolean, acceptStress?: (mode: import('./viewport-bar.js').StressMode,
- *   sync: (state: import('./viewport-bar.js').ViewportState) => void) => void }} [options]
+ *   sync: ReturnType<typeof createViewportBar>['sync']) => void }} [options]
  */
 function mount({ upgraded = true, acceptStress } = {}) {
+  const createElement = (tag) => upgraded && (tag === 'ui-segmented-control' || tag === 'ui-select')
+    ? new ValuePart(tag) : new Element(tag);
+  class DOMParser {
+    parseFromString(markup) {
+      const body = new Element('body');
+      const stack = [body];
+      for (const [, tag, attrs, closing, text] of markup.matchAll(/<([\w-]+)([^>]*)>|<\/([\w-]+)>|([^<]+)/g)) {
+        const parent = stack.at(-1);
+        if (closing) {
+          assert.equal(stack.pop().localName, closing);
+        } else if (tag) {
+          const child = createElement(tag);
+          for (const [, name, value] of attrs.matchAll(/([\w-]+)="([^"]*)"/g)) child.setAttribute(name, value);
+          parent.append(child);
+          stack.push(child);
+        } else if (text.trim()) {
+          parent.textContent = text;
+        }
+      }
+      assert.equal(stack.length, 1);
+      return { body: { firstElementChild: body.children[0] } };
+    }
+  }
   const doc = {
-    createElement(tag) {
-      return upgraded && (tag === 'ui-segmented-control' || tag === 'ui-select')
-        ? new ValuePart(tag) : new Element(tag);
-    },
+    createElement,
+    defaultView: { DOMParser },
+    importNode: (node) => node,
   };
   const calls = [];
   const { bar, sync } = createViewportBar(/** @type {Document} */ (/** @type {unknown} */ (doc)), {
@@ -72,9 +101,10 @@ function mount({ upgraded = true, acceptStress } = {}) {
     },
   });
   const root = /** @type {Element} */ (/** @type {unknown} */ (bar));
-  const [width, guides, stress, status] = root.children;
+  const [width, guides, field, status] = root.children;
+  const [label, stress] = field.children;
   return {
-    root, sync, calls, guides, status,
+    root, sync, calls, guides, field, label, status,
     width: /** @type {ValuePart} */ (width),
     stress: /** @type {ValuePart} */ (stress),
     guideSlot: guides.children[0],
@@ -82,7 +112,7 @@ function mount({ upgraded = true, acceptStress } = {}) {
 }
 
 test('builds named BarkUI parts and all canonical choices with usable defaults', async () => {
-  const { root, width, guides, guideSlot, stress, status, calls } = mount();
+  const { root, width, guides, guideSlot, field, label, stress, status, calls } = mount();
   assert.equal(root.dataset.slot, 'agility-viewport-bar');
   assert.equal(width.localName, 'ui-segmented-control');
   assert.equal(width.dataset.slot, 'segmented-control');
@@ -103,21 +133,31 @@ test('builds named BarkUI parts and all canonical choices with usable defaults',
   assert.equal(guideSlot.getAttribute('aria-pressed'), 'false');
   assert.equal(guideSlot.hasAttribute('data-pressed'), false);
 
+  assert.equal(field.localName, 'ui-field');
+  assert.equal(field.getAttribute('data-slot'), 'field');
+  assert.equal(label.localName, 'ui-field-label');
+  assert.equal(label.getAttribute('data-slot'), 'field-label');
+  assert.equal(label.textContent, 'Copy stress');
   assert.equal(stress.localName, 'ui-select');
+  assert.equal(stress.getAttribute('data-slot'), 'select');
   assert.equal(stress.getAttribute('aria-label'), 'Copy stress');
   const [trigger] = stress.children;
   const [slot] = trigger.children;
+  const [value] = slot.children;
   assert.equal(trigger.localName, 'ui-select-trigger');
-  assert.equal(slot.dataset.slot, 'select-trigger');
-  assert.equal(slot.getAttribute('aria-label'), 'Copy stress');
-  assert.equal(slot.tabIndex, 0);
-  assert.equal(slot.children[0].localName, 'ui-select-value');
+  assert.equal(slot.localName, 'button');
+  assert.equal(slot.getAttribute('data-slot'), 'select-trigger');
+  assert.equal(slot.getAttribute('type'), 'button');
+  assert.equal(value.localName, 'ui-select-value');
+  assert.ok(label.getAttribute('id'));
+  assert.ok(value.getAttribute('id'));
+  assert.equal(slot.getAttribute('aria-labelledby'), `${label.getAttribute('id')} ${value.getAttribute('id')}`);
   assert.deepEqual(stress.items, modes.map((value, index) => ({ value, label: labels[index] })));
 
   assert.equal(status.getAttribute('aria-live'), 'polite');
   assert.equal(width.value, '1280');
   assert.equal(stress.value, 'off');
-  assert.equal(status.textContent, '1280 px · Wide · Copy stress off');
+  assert.equal(status.textContent, '1280 px · Wide');
   await Promise.resolve();
   assert.deepEqual(calls, []);
 });
@@ -127,7 +167,7 @@ test('sets values before BarkUI upgrades the controls', () => {
   sync({ width: 375, showGuides: false, stress: 'missing' });
   assert.equal(width.getAttribute('value'), '375');
   assert.equal(stress.getAttribute('value'), 'missing');
-  assert.equal(status.textContent, '375 px · Compact · Missing values');
+  assert.equal(status.textContent, '375 px · Compact · Copy stress: Missing values');
 });
 
 test('sync updates selected values, the 768 px frame boundary, and the guide slot without callbacks', async () => {
@@ -136,9 +176,10 @@ test('sync updates selected values, the 768 px frame boundary, and the guide slo
   assert.equal(width.value, null);
   assert.equal(width.hasAttribute('value'), false);
   assert.equal(stress.value, 'rtl');
-  assert.equal(status.textContent, '767 px · Compact · Right-to-left');
+  assert.equal(status.textContent, '767 px · Compact · Copy stress: Right-to-left');
   assert.equal(guideSlot.getAttribute('aria-pressed'), 'true');
   assert.equal(guideSlot.hasAttribute('data-pressed'), true);
+  assert.equal(guideSlot.title, 'Hide grid guides');
   assert.equal(guides.hasAttribute('aria-pressed'), false);
   assert.equal(guides.hasAttribute('data-pressed'), false);
 
@@ -148,13 +189,32 @@ test('sync updates selected values, the 768 px frame boundary, and the guide slo
   assert.equal(stress.value, 'off');
   assert.equal(guideSlot.getAttribute('aria-pressed'), 'false');
   assert.equal(guideSlot.hasAttribute('data-pressed'), false);
-  assert.equal(status.textContent, '768 px · Wide · Copy stress off');
+  assert.equal(guideSlot.title, 'Show grid guides');
+  assert.equal(status.textContent, '768 px · Wide');
   const writes = status.textWrites;
   sync({ width: 768, showGuides: false, stress: 'off' });
   sync({ width: 768, showGuides: true, stress: 'off' });
   assert.equal(status.textWrites, writes);
   await Promise.resolve();
   assert.deepEqual(calls, []);
+});
+
+test('sync defaults omitted and invalid fields while keeping the last valid width', () => {
+  const { sync, width, stress, guideSlot, status } = mount();
+  const cases = /** @type {const} */ ([
+    [430, { width: 768 }],
+    [768, {}],
+    [768, { width: NaN, showGuides: 'true', stress: 'toString' }],
+  ]);
+  for (const [previousWidth, state] of cases) {
+    sync({ width: previousWidth, showGuides: true, stress: 'rtl' });
+    sync(state);
+    assert.equal(width.value, '768');
+    assert.equal(stress.value, 'off');
+    assert.equal(guideSlot.getAttribute('aria-pressed'), 'false');
+    assert.equal(guideSlot.hasAttribute('data-pressed'), false);
+    assert.equal(status.textContent, '768 px · Wide');
+  }
 });
 
 test('requests each canonical width as a number and waits for host sync to announce it', async () => {
@@ -198,8 +258,8 @@ test('requests each committed stress mode after dispatch, including turning copy
     await Promise.resolve();
     assert.deepEqual(calls.at(-1), ['stress', mode]);
     assert.equal(stress.value, mode);
-    const label = mode === 'off' ? 'Copy stress off' : labels[modes.indexOf(mode)];
-    assert.equal(status.textContent, `430 px · Compact · ${label}`);
+    const suffix = mode === 'off' ? '' : ` · Copy stress: ${labels[modes.indexOf(mode)]}`;
+    assert.equal(status.textContent, `430 px · Compact${suffix}`);
   }
   assert.deepEqual(calls, selections.map((mode) => ['stress', mode]));
 });

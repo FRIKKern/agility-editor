@@ -14,10 +14,29 @@ const STRESS_LABELS = {
   'text+40%': 'Text +40%',
   'heading-3x': 'Heading ×3',
   rtl: 'Right-to-left',
-  'unbroken-tokens': 'Unbroken tokens',
+  'unbroken-tokens': 'Long unbroken words',
   missing: 'Missing values',
   empty: 'Empty values',
 };
+
+const STRESS_MARKUP = `
+<ui-field data-slot="field">
+  <ui-field-label data-slot="field-label">Copy stress</ui-field-label>
+  <ui-select data-slot="select" aria-label="Copy stress">
+    <ui-select-trigger>
+      <button type="button" data-slot="select-trigger">
+        <ui-select-value></ui-select-value>
+      </button>
+    </ui-select-trigger>
+  </ui-select>
+</ui-field>`;
+
+let nextStressId = 0;
+
+/** @param {unknown} value @returns {value is StressMode} */
+function isStressMode(value) {
+  return typeof value === 'string' && Object.hasOwn(STRESS_LABELS, value);
+}
 
 /** @param {ValuePart} part @param {string | null} value */
 function syncValue(part, value) {
@@ -73,45 +92,48 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const guides = createChromeButton(doc, 'Grid guides', () => onToggleGuides(!current.showGuides));
   guides.setDisabled(false);
 
-  const stressSelect = /** @type {SelectPart} */ (doc.createElement('ui-select'));
-  stressSelect.dataset.slot = 'select';
-  stressSelect.setAttribute('aria-label', 'Copy stress');
+  const parser = new (doc.defaultView?.DOMParser ?? DOMParser)();
+  const parsed = parser.parseFromString(STRESS_MARKUP, 'text/html');
+  const stressField = doc.importNode(parsed.body.firstElementChild, true);
+  const stressSelect = /** @type {SelectPart} */ (stressField.querySelector('ui-select'));
+  const labelId = `agility-viewport-stress-${++nextStressId}`;
+  const valueId = `${labelId}-value`;
+  stressField.querySelector('ui-field-label').setAttribute('id', labelId);
+  stressSelect.querySelector('ui-select-value').setAttribute('id', valueId);
+  stressSelect.querySelector('button').setAttribute('aria-labelledby', `${labelId} ${valueId}`);
   stressSelect.items = Object.entries(STRESS_LABELS).map(([value, label]) => ({ value, label }));
-  const trigger = doc.createElement('ui-select-trigger');
-  const triggerSlot = doc.createElement('span');
-  triggerSlot.dataset.slot = 'select-trigger';
-  triggerSlot.tabIndex = 0;
-  triggerSlot.setAttribute('aria-label', 'Copy stress');
-  triggerSlot.append(doc.createElement('ui-select-value'));
-  trigger.append(triggerSlot);
-  stressSelect.append(trigger);
 
   const status = doc.createElement('p');
   status.dataset.slot = 'agility-viewport-status';
   status.setAttribute('aria-live', 'polite');
-  bar.append(widthControl, guides.host, stressSelect, status);
+  bar.append(widthControl, guides.host, stressField, status);
 
   onCommittedValue(widthControl, (value) => {
     const width = WIDTHS.get(value);
     if (width !== undefined && width !== current.width) onWidthChange(width);
   });
   onCommittedValue(stressSelect, (value) => {
-    if (value !== current.stress && Object.hasOwn(STRESS_LABELS, value)) {
-      onStressChange(/** @type {StressMode} */ (value));
-    }
+    if (value !== current.stress && isStressMode(value)) onStressChange(value);
   });
 
-  /** @param {ViewportState} state */
-  function sync({ width, showGuides, stress }) {
+  /** @param {Partial<Record<keyof ViewportState, unknown>>} state */
+  function sync(state) {
+    const { width: requestedWidth, showGuides: requestedGuides, stress: requestedStress } = state;
+    const width = typeof requestedWidth === 'number' && Number.isFinite(requestedWidth) && requestedWidth >= 0
+      ? requestedWidth : current.width;
+    const showGuides = requestedGuides === true;
+    const stress = isStressMode(requestedStress) ? requestedStress : 'off';
     current = { width, showGuides, stress };
     const value = String(width);
     syncValue(widthControl, WIDTHS.has(value) ? value : null);
     syncValue(stressSelect, stress);
     guides.slot.setAttribute('aria-pressed', String(showGuides));
     guides.slot.toggleAttribute('data-pressed', showGuides);
+    guides.slot.title = showGuides ? 'Hide grid guides' : 'Show grid guides';
     const frame = selectFrame(width) === 'compact' ? 'Compact' : 'Wide';
-    const mode = stress === 'off' ? 'Copy stress off' : STRESS_LABELS[stress];
-    const message = `${width} px · ${frame} · ${mode}`;
+    const message = stress === 'off'
+      ? `${width} px · ${frame}`
+      : `${width} px · ${frame} · Copy stress: ${STRESS_LABELS[stress]}`;
     if (status.textContent !== message) status.textContent = message;
   }
 
