@@ -1,5 +1,6 @@
 import { planShellCommand, resolveShellCommands } from '../core/shell-commands.js'
 import { createChromeButton } from './button.js'
+import { barkDialogPlacement, delegateBarkEscape } from './command-palette-dialog.js'
 import { ariaShortcut } from './command-shortcut.js'
 
 /** @import {Command, Context, Input, Intent, Profile, Surface} from '../core/shell-commands.js' */
@@ -62,23 +63,9 @@ export function createCommandPalette(doc, { onRunCommand }) {
 	actions.append(dismiss.host)
 	const links = [[part, panel], [list, part], [field, part], [wrap, field], [box, wrap],
 		[host, root], [slot, host], [actions, panel], [dismiss.host, actions], [dismiss.slot, dismiss.host]]
-	const hasPlaceholder = () => [...root.childNodes].some((node) =>
-		node.nodeType === node.COMMENT_NODE && node.nodeValue === 'ui-dialog content')
-	/** @type {HTMLElement} */ let viewport
-	function ownsPanel() {
-		if (panel.parentNode === root) return backdrop.parentNode === root && !hasPlaceholder()
-		if (!root.api || root.ownerDocument !== doc || !panel.isConnected) return false
-		const parent = panel.parentElement
-		const sheet = panel.getAttribute('data-presentation') === 'sheet'
-		const container = sheet ? parent?.parentNode : parent
-		if (container !== doc.body && !(sheet && container === root)) return false
-		// BarkUI leaves this placeholder until the content returns, including during the closing transition.
-		if (backdrop.parentNode !== container || !hasPlaceholder()) return false
-		if (!sheet) return true
-		if (!parent.matches('ui-dialog-viewport[data-slot="dialog-viewport"]')) return false
-		viewport ??= parent
-		return parent === viewport
-	}
+	const placement = barkDialogPlacement(root, panel, backdrop)
+	const enhanced = () => !!root.api && root.ownerDocument === doc
+	const ownsPanel = () => placement.owns(isOpen(), enhanced())
 	const live = () => root.isConnected && ownsPanel() && links.every(([child, parent]) => child.parentNode === parent)
 	const isOpen = () => root.api?.isOpen() ?? root.hasAttribute('open')
 	const ready = () => live() && isOpen()
@@ -88,21 +75,28 @@ export function createCommandPalette(doc, { onRunCommand }) {
 	const owned = (row) => row?.item.parentNode === list
 	const available = (row) => owned(row) && !row.item.hidden && row.command.enabled
 
+	const guardEscape = () => delegateBarkEscape(panel)
 	const syncAria = () => {
 		const open = isOpen()
-		if (open) ownsPanel()
+		if (open) {
+			ownsPanel()
+			guardEscape()
+		}
 		slot.ariaExpanded = box.ariaExpanded = String(open)
 	}
 
 	function setOpen(open, focus = false) {
 		if (!live() || isOpen() === open) return
+		if (open && enhanced() && !placement.canOpen()) return
 		if (focus) slot.focus()
 		if (open) {
 			box.value = ''
 			search()
 		}
-		if (root.api) root.api.setOpen(open)
-		else {
+		if (root.api) {
+			root.api.setOpen(open)
+			if (open && enhanced() && isOpen()) placement.recordOpen()
+		} else {
 			root.toggleAttribute('open', open)
 			panel.hidden = !open;
 			(open ? box : slot).focus()
@@ -198,7 +192,7 @@ export function createCommandPalette(doc, { onRunCommand }) {
 
 	box.addEventListener('input', () => { if (ready()) search() })
 	panel.addEventListener('keydown', (e) => {
-		if (e.defaultPrevented || e.isComposing) return
+		if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
 		const {key, target} = e
 		if (key === 'Escape') {
 			if (!isOpen()) return
@@ -227,9 +221,19 @@ export function createCommandPalette(doc, { onRunCommand }) {
 	}, true)
 	root.addEventListener('openchange', (e) => {
 		if (e.target !== root) return
-		if (/** @type {CustomEvent} */ (e).detail?.reason === 'escape-key') e.preventDefault()
-		else queueMicrotask(syncAria)
+		const { detail } = /** @type {CustomEvent} */ (e)
+		if (detail?.reason === 'escape-key') return e.preventDefault()
+		if (!detail?.value || !enhanced()) return queueMicrotask(syncAria)
+		placement.reset()
+		// openchange precedes the layer's creation. Cover synchronous keys from callers of the BarkUI API.
+		doc.addEventListener('keydown', guardEscape, true)
+		queueMicrotask(() => {
+			doc.removeEventListener('keydown', guardEscape, true)
+			syncAria()
+		})
 	})
+	root.addEventListener('openchangecomplete', syncAria)
+	panel.addEventListener('focusin', guardEscape, true)
 	syncAria()
 	sync()
 	return { root, open: () => setOpen(true), close, sync }

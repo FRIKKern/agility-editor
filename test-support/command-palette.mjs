@@ -77,7 +77,8 @@ export async function createBarkPaletteFixture() {
 		for (const specifier of imports) await import(pathToFileURL(requirePart.resolve(specifier)).href)
 	}
 
-	async function mount(t, presentation = 'portal') {
+	/** @param {(root: HTMLElement, panel: HTMLElement) => void} [configure] */
+	async function mount(t, presentation = 'portal', configure) {
 		const calls = []
 		const palette = createCommandPalette(document, { onRunCommand: (command) => calls.push(command) })
 		const { root } = palette
@@ -88,6 +89,7 @@ export async function createBarkPaletteFixture() {
 			root.setAttribute('container', '#inline-palette')
 		}
 		if (presentation === 'sheet') root.setAttribute('presentation', 'sheet')
+		configure?.(root, panel)
 		const box = panel.querySelector('input')
 		const list = panel.querySelector('ui-command-list')
 		const row = /** @type {HTMLElement} */ (list.querySelector('[value="switch-surface:email"]'))
@@ -106,6 +108,7 @@ export async function createBarkPaletteFixture() {
 		const open = () => {
 			trigger.click()
 			equal(isOpen(), true)
+			if (configure) return
 			if (presentation === 'sheet') {
 				equal(panel.parentElement.localName, 'ui-dialog-viewport')
 				equal(panel.parentElement.parentNode, document.body)
@@ -113,12 +116,13 @@ export async function createBarkPaletteFixture() {
 				equal(panel.parentNode, presentation === 'inline' ? root : document.body)
 			}
 		}
-		const escape = (target) => {
-			const event = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+		const key = (key, target = box) => {
+			const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
 			target.dispatchEvent(event)
 			return event.defaultPrevented
 		}
-		return { root, panel, backdrop, box, list, row, kbd, trigger, dismiss, calls, isOpen, open, escape }
+		return { root, panel, backdrop, box, list, row, kbd, trigger, dismiss, calls, isOpen, open, key,
+			escape: (target) => key('Escape', target) }
 	}
 	return { document, window, mount, close }
 }
