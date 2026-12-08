@@ -55,9 +55,21 @@ function fresh(cols = 4) {
   };
 }
 
-const APPLY = 'Apply layout', PIN = 'Pin frame', RESET = 'Reset to derived';
+const APPLY = 'Apply layout', PIN = 'Pin frame', RESET = 'Reset to derived layout';
 const LAYOUT = ['Row', 'Column', 'Row span', 'Column span', 'Layer'];
 const FOCAL = ['Focal X (%)', 'Focal Y (%)'];
+
+function roundTrip(base, op) {
+  const before = structuredClone(base);
+  const { section, inverse } = applyOp(base, op);
+  assert.deepEqual(base, before);
+  assert.deepEqual(validateSection(section), []);
+  assert.notDeepEqual(section, before);
+  const undone = applyOp(section, inverse);
+  assert.deepEqual(undone.section, before);
+  assert.deepEqual(applyOp(undone.section, undone.inverse).section, section);
+  return section;
+}
 
 function mount() {
   const doc = {
@@ -71,15 +83,7 @@ function mount() {
   const ops = [];
   const { panel, sync } = createPlaceInspector(/** @type {Document} */ (/** @type {unknown} */ (doc)), {
     onOp(op) {
-      const before = structuredClone(base);
-      const result = applyOp(base, op);
-      assert.deepEqual(base, before);
-      assert.deepEqual(validateSection(result.section), []);
-      assert.notDeepEqual(result.section, before);
-      const undone = applyOp(result.section, result.inverse);
-      assert.deepEqual(undone.section, before);
-      assert.deepEqual(applyOp(undone.section, undone.inverse).section, result.section);
-      next = result.section;
+      next = roundTrip(base, op);
       ops.push(op);
     },
   });
@@ -123,7 +127,6 @@ test('uses named BarkUI controls and shows numeric fields only for a selected bl
   const i = mount();
   assert.ok(i.root.hidden);
   i.sync(fresh(), 'wide', null);
-  assert.equal(i.status(), 'Pinned');
   assert.deepEqual(i.visible(), []);
   assert.ok(i.disabled(APPLY));
   i.sync(fresh());
@@ -171,6 +174,7 @@ test('rejects empty, fractional, out-of-bounds and overflowing grid values inlin
     const issue = label === 'Row' && invalid === '1e308' ? 'Row span' : label;
     i.edit(label, invalid);
     i.invalid(issue, true);
+    if (invalid === '1e308') assert.equal(i.field(issue).children[2].textContent, 'Use a smaller row or row span.');
     assert.ok(i.disabled(APPLY));
     i.press(APPLY);
     i.edit(label, before);
@@ -208,15 +212,14 @@ test('checks the combined column span and permits the last line in each frame wi
 test('pins the full suggestion and resets only a pinned non-reference frame', () => {
   const i = mount(), section = fresh(), derived = resolvePlaces(section, 'compact');
   i.sync(section, 'compact', null);
-  assert.equal(i.status(), 'Derived suggestion');
+  assert.equal(i.status(), 'Derived frame');
   assert.ok(!i.button(PIN).hidden && !i.disabled(PIN));
   assert.ok(i.button(RESET).hidden && i.disabled(RESET));
   i.press(PIN);
-  const [pinned] = i.ops;
-  assert.equal(pinned.op, 'pin-frame');
-  assert.deepEqual(pinned.places, derived);
+  assert.deepEqual(i.ops, [{ op: 'pin-frame', section: 'story', frame: 'compact',
+    pin: { by: 'owner', reason: 'Pin frame' }, places: derived }]);
   i.sync(i.next, 'compact', null);
-  assert.equal(i.status(), 'Pinned');
+  assert.equal(i.status(), 'Pinned frame');
   assert.ok(i.button(PIN).hidden && i.disabled(PIN));
   assert.ok(!i.button(RESET).hidden && !i.disabled(RESET));
   i.sync(i.next, 'compact', null, true);
@@ -231,8 +234,12 @@ test('pins the full suggestion and resets only a pinned non-reference frame', ()
   assert.equal(i.ops.length, 2);
 });
 
-test('edits media focal points as percentages and preserves untouched placements', () => {
+test('edits media focal points as percentages and commutes with another block’s move', () => {
   const i = mount(), section = fresh(), wide = section.layout.frames.wide;
+  i.sync(section);
+  i.edit('Row', '3');
+  i.press(APPLY);
+  const moved = i.next;
   i.sync(section, 'wide', 'photo');
   assert.deepEqual(i.visible(), [...LAYOUT, ...FOCAL]);
   assert.deepEqual(FOCAL.map((label) => i.input(label).value), ['29', '67.5']);
@@ -244,38 +251,31 @@ test('edits media focal points as percentages and preserves untouched placements
     i.edit(label, before);
     i.invalid(label, false);
   }
-  i.edit('Row', '3');
-  i.press(APPLY);
-  assert.deepEqual(i.next.layout.frames.wide.places.photo.focal, [0.29, 0.675]);
-  assert.equal(i.ops[0].op, 'place');
-  i.sync(i.next, 'wide', 'photo');
   i.edit(FOCAL[0], '0');
   i.edit(FOCAL[1], '100');
   i.press(APPLY);
-  assert.equal(i.ops[1].op, 'pin-frame');
-  assert.deepEqual(i.next.layout.frames.wide, { ...wide, places: {
-    ...wide.places, photo: { area: [3, 8, 7, 13], focal: [0, 1] },
-  } });
-  i.sync(i.next, 'wide', 'title');
-  assert.deepEqual(i.visible(), LAYOUT);
+  const [move, focal] = i.ops;
+  assert.deepEqual(i.ops.slice(1), [{ op: 'place', section: 'story', frame: 'wide', id: 'photo',
+    area: wide.places.photo.area, focal: [0, 1] }]);
+  assert.deepEqual(roundTrip(i.next, move), roundTrip(moved, focal));
 });
 
-test('combines a figure focal edit with geometry and retains explicit pin metadata', () => {
-  const i = mount(), section = fresh();
-  i.sync(section, 'compact', 'chart');
-  assert.deepEqual(i.visible(), [...LAYOUT, ...FOCAL]);
-  assert.deepEqual(FOCAL.map((label) => i.input(label).value), ['50', '50']);
-  i.press(PIN);
-  const pinned = i.next, compact = pinned.layout.frames.compact;
-  i.sync(pinned, 'compact', 'chart');
-  i.edit('Row', '9');
-  i.edit('Layer', '-2');
-  i.edit(FOCAL[0], '12.5');
-  i.press(APPLY);
-  assert.equal(i.ops.length, 2);
-  assert.deepEqual(i.next.layout.frames.compact, { ...compact, places: {
-    ...compact.places, chart: { area: [9, 1, 12, 5], z: -2, focal: [0.125, 0.5] },
-  } });
+test('combines figure focal and geometry edits on both derived and explicitly pinned frames', () => {
+  for (const pin of [null, { by: 'owner', reason: 'Keep the chart placement' }]) {
+    const i = mount(), section = fresh(), places = resolvePlaces(section, 'compact');
+    const compact = section.layout.frames.compact;
+    if (pin) Object.assign(compact, { pin, places });
+    i.sync(section, 'compact', 'chart');
+    assert.deepEqual(FOCAL.map((label) => i.input(label).value), ['50', '50']);
+    i.edit('Row', '9');
+    i.edit('Layer', '-2');
+    i.edit(FOCAL[0], '12.5');
+    i.press(APPLY);
+    const chart = { area: [9, 1, 12, 5], z: -2, focal: [0.125, 0.5] };
+    assert.deepEqual(i.ops, [{ op: 'place', section: 'story', frame: 'compact', id: 'chart',
+      ...chart, ...(!pin && { derived: places }) }]);
+    assert.deepEqual(i.next.layout.frames.compact, { ...compact, places: { ...places, chart } });
+  }
 });
 
 test('keeps read-only actions locked and resyncs when a block loses selection', () => {

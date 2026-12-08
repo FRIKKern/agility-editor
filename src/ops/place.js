@@ -11,12 +11,13 @@ import { validateSection, isPinned } from '../model/place.js';
 /**
  * The arrangement ops. Fields beyond the seam's are the ones an inverse needs to restore a section exactly:
  * - place: `derived` holds the derived boxes, written as places first when the frame is derived (seam 2 rule 1);
- *   `z` left out keeps the old z, `z: null` takes it out; `area: null` takes the place out (an inverse only).
+ *   `z` and `focal` left out keep their old values, and `null` takes them out.
+ *   `area: null` takes the place out (an inverse only).
  * - relate: `at` is where the relation goes in the list (default: the end).
  * - pin-frame: `pin: null` unpins and takes the places out (rule 2); `places`, when given, are written as the
  *   frame's places (`null`: none). Pinning a derived frame needs `places`, the derived boxes, so nothing jumps.
  * @typedef {{ op: 'place', section?: string, frame: string, id: string, area: number[] | null, z?: number | null,
- *   derived?: Record<string, Place> }} PlaceOp
+ *   focal?: [number, number] | null, derived?: Record<string, Place> }} PlaceOp
  * @typedef {{ op: 'relate', section?: string, relation: any, at?: number }} RelateOp
  * @typedef {{ op: 'unrelate', section?: string, index: number }} UnrelateOp
  * @typedef {{ op: 'pin-frame', section?: string, frame: string, pin: { by: string, reason: string } | null,
@@ -95,7 +96,8 @@ const VERBS = {
       return inverse;
     }
     const inverse = !isObject(old) ? { op: 'place', frame: op.frame, id, area: null }
-      : { op: 'place', frame: op.frame, id, area: old.area, z: 'z' in old ? old.z : null };
+      : { op: 'place', frame: op.frame, id, area: old.area, z: 'z' in old ? old.z : null,
+        ...(op.focal !== undefined && { focal: 'focal' in old ? old.focal : null }) };
     write(f.places, id, op);
     return inverse;
   },
@@ -135,11 +137,13 @@ const VERBS = {
   },
 };
 
-/** Writes one place, area then z, keeping the rest of an old place (its focal) after them. */
+/** Writes one place, keeping fields the op leaves out. */
 function write(places, id, op) {
   const old = isObject(places[id]) ? places[id] : {};
   const { area: _a, z: oldZ, ...rest } = old;
   const z = op.z === undefined ? oldZ : op.z;
+  if (op.focal === null) delete rest.focal;
+  else if (op.focal !== undefined) rest.focal = structuredClone(op.focal);
   places[id] = { area: structuredClone(op.area), ...(z !== undefined && z !== null && { z }), ...rest };
 }
 

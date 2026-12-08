@@ -69,7 +69,7 @@ function fieldIssues(values, cols) {
     whole(row) ? '' : 'Enter a whole row number of 1 or more.',
     validCol ? widthIssue : `Enter a whole column number from 1 to ${cols}.`,
     !whole(rowSpan) ? 'Enter a whole row span of 1 or more.'
-      : invalidRowEnd ? 'Enter a row and span with a later, finite end row.' : '',
+      : invalidRowEnd ? 'Use a smaller row or row span.' : '',
     validColSpan ? widthIssue : `Enter a whole column span from 1 to ${cols}.`,
     Number.isInteger(z) ? '' : 'Enter a whole layer number.',
     percent(x) ? '' : 'Enter a percentage from 0 to 100.',
@@ -120,7 +120,7 @@ export function createPlaceInspector(doc, { onOp }) {
     onOp({ op: 'pin-frame', section: section.id, frame,
       pin: structuredClone(active.pin ?? { by: 'owner', reason: 'Pin frame' }), places: structuredClone(places) });
   });
-  const reset = createChromeButton(doc, 'Reset to derived', () => {
+  const reset = createChromeButton(doc, 'Reset to derived layout', () => {
     if (!state || state.readOnly || !state.pinned || state.active.ref) return;
     onOp({ op: 'pin-frame', section: state.section.id, frame: state.frame, pin: null });
   });
@@ -128,23 +128,17 @@ export function createPlaceInspector(doc, { onOp }) {
     const values = readDraft();
     apply.setDisabled(!values);
     if (!values || !state?.block) return;
-    const { section, frame, active, pinned, block, places, place, baseline } = state;
+    const { section, frame, pinned, block, places, place, baseline } = state;
     const [row, col, rowSpan, colSpan, z, x, y] = values;
     /** @type {Place['area']} */ const area = [row, col, row + rowSpan, col + colSpan];
-    const target = { section: section.id, frame };
     const layer = z === baseline[4] ? {} : { z };
-    if (values.length > 5 && (x !== baseline[5] || y !== baseline[6])) {
-      // The place verb preserves focal data. A frame snapshot can update it in the same undo step as the area.
-      /** @type {Place} */ const updated = { ...place, area, ...layer, focal: [
-        x === baseline[5] ? place?.focal?.[0] ?? 0.5 : x / 100,
-        y === baseline[6] ? place?.focal?.[1] ?? 0.5 : y / 100,
-      ] };
-      onOp({ op: 'pin-frame', ...target, pin: structuredClone(active.pin ?? null),
-        places: structuredClone({ ...places, [block.id]: updated }) });
-    } else {
-      onOp({ op: 'place', ...target, id: block.id, area, ...layer,
-        ...(!pinned && { derived: structuredClone(places) }) });
-    }
+    /** @type {Place['focal']} */
+    const focal = values.length > 5 && (x !== baseline[5] || y !== baseline[6]) ? [
+      x === baseline[5] ? place?.focal?.[0] ?? 0.5 : x / 100,
+      y === baseline[6] ? place?.focal?.[1] ?? 0.5 : y / 100,
+    ] : undefined;
+    onOp({ op: 'place', section: section.id, frame, id: block.id, area, ...layer,
+      ...(focal && { focal }), ...(!pinned && { derived: structuredClone(places) }) });
   });
 
   pin.host.dataset.slot = 'agility-place-pin';
@@ -181,7 +175,7 @@ export function createPlaceInspector(doc, { onOp }) {
       || next?.baseline.some((value, index) => value !== state?.baseline[index]);
     state = next;
     panel.hidden = !next;
-    const message = next ? (next.pinned ? 'Pinned' : 'Derived suggestion') : '';
+    const message = next ? (next.pinned ? 'Pinned frame' : 'Derived frame') : '';
     if (status.textContent !== message) status.textContent = message;
     pin.host.hidden = !next || next.pinned;
     reset.host.hidden = !next?.pinned || next.active.ref === true;
