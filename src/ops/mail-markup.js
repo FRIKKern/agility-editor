@@ -13,13 +13,17 @@ const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#
 const CHAR = new Map(Object.entries(ENTITY).map(([char, entity]) => [entity, char]));
 const ESCAPED = String.raw`(?:[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]|&(?:lt|gt|amp|quot|#39|#13);)*`;
 // Match complete tokens in the allowlisted table grammar.
-const TARGET = `(?: id="${ESCAPED}"(?: name="${ESCAPED}")?| name="${ESCAPED}"(?: id="${ESCAPED}")?)`;
-const ROW = new RegExp(`<tr${TARGET}?><td data-block-id="(${ESCAPED})"${TARGET}?>`, 'y');
+const ID = `(?: id="${ESCAPED}")`;
+const NAME = `(?: name="${ESCAPED}")`;
+const ANCHOR_TARGET = `(?:${ID}${NAME}?|${NAME}${ID}?)`;
+// Recognize stray names during parsing so a link to one can receive a broken-anchor finding.
+const ELEMENT_ATTRS = `(?:${ID}|${ID}?${NAME}|${NAME}${ID})?`;
+const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}>`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 const CONTENT = new RegExp([
-  String.raw`<(?<tag>h[1-6]|p)${TARGET}?>(?<text>${ESCAPED})</\k<tag>>`,
-  `<a(?: href="(?<href>${ESCAPED})"${TARGET}?|${TARGET})>${ESCAPED}</a>`,
-  `<img src="(?<src>${ESCAPED})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${TARGET}?>`,
+  String.raw`<(?<tag>h[1-6]|p)${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
+  `<a(?: href="(?<href>${ESCAPED})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
+  `<img src="(?<src>${ESCAPED})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
 ].join('|'), 'y');
 
 /** @param {string} value */
@@ -42,11 +46,17 @@ function match(pattern, html, at) {
   return pattern.exec(html);
 }
 
-/** @param {string} openingTags @param {Set<string>} targets */
+/** Collect fragment targets and report stray names.
+ * @param {string} openingTags @param {Set<string>} targets
+ */
 function collectTargets(openingTags, targets) {
+  const anchor = openingTags.startsWith('<a ');
+  let strayName = false;
   for (const [, name, value] of openingTags.matchAll(/ ([a-z-]+)="([^"]*)"/g)) {
-    if (value && (name === 'id' || name === 'name')) targets.add(decode(value));
+    if (name === 'name' && !anchor) strayName = true;
+    else if (value && (name === 'id' || name === 'name')) targets.add(decode(value));
   }
+  return strayName;
 }
 
 /** @param {Set<string>} targets @param {string} fragment */
@@ -86,6 +96,7 @@ export function validateMailHtml(html, expectedSpec) {
   /** @type {Set<string>} */ const targets = new Set();
   /** @type {{ fragment: string, path: string }[]} */ const links = [];
   /** @type {Finding[]} */ const findings = [];
+  let strayName = false;
   let at = OPEN.length;
   while (at < html.length - CLOSE.length) {
     const row = match(ROW, html, at);
@@ -95,7 +106,7 @@ export function validateMailHtml(html, expectedSpec) {
     if (!visible(id) || seen.has(id) || (order && order[seen.size] !== id))
       return invalid('mail-block-id', path, 'expected a unique block id in ledger order');
     seen.add(id);
-    collectTargets(row[0], targets);
+    if (collectTargets(row[0], targets)) strayName = true;
     at += row[0].length;
     const refs = new Set();
     for (let ref; (ref = match(REF, html, at)); at += ref[0].length) {
@@ -110,7 +121,7 @@ export function validateMailHtml(html, expectedSpec) {
     const contentStart = at;
     for (let token; (token = match(CONTENT, html, at)); at += token[0].length) {
       const { tag, text, href, src, alt } = token.groups;
-      collectTargets(token[0].slice(0, token[0].indexOf('>')), targets);
+      if (collectTargets(token[0].slice(0, token[0].indexOf('>')), targets)) strayName = true;
       if (tag?.startsWith('h') && !visible(decode(text)))
         return invalid('mail-heading', path, 'a heading needs nonempty text');
       if (src !== undefined && !visible(decode(alt)))
@@ -130,5 +141,6 @@ export function validateMailHtml(html, expectedSpec) {
     if (!hasTarget(targets, fragment))
       findings.push({ code: 'broken-anchor', path, message: 'This link has no anchor target' });
   }
+  if (strayName && !findings.length) return malformed();
   return { ok: findings.length === 0, findings };
 }

@@ -87,13 +87,15 @@ test('serializes explicit block anchors and resolves links to later rows', () =>
   }
 });
 
-test('recognizes id and name targets in edited email HTML', () => {
-  const html = renderMailHtml([title, action]).replace('/next', '#chapter');
+test('resolves ids and named anchors', () => {
+  const html = renderMailHtml([{ ...title, id: 'intro' }, action]).replace('/next', '#chapter');
+  const cell = 'data-block-id="intro"';
   for (const target of [
     html.replace('<h1>', '<h1 id="chapter">'),
-    html.replace('data-block-id="headline"', 'data-block-id="headline" name="chapter"'),
+    html.replace(cell, '$& id="chapter"'),
     html.replace('<h1>', '<a name="chapter"></a><h1>'),
   ]) assert.deepEqual(validateMailHtml(target), valid);
+  reject(html.replace(cell, '$& name="chapter"'), 'broken-anchor');
 });
 
 test('reports missing fragments even with matching row metadata', () => {
