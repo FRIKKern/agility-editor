@@ -5,6 +5,12 @@ import { createTasteJournal, recordTasteIteration } from '../history/taste-journ
 import { TASTE_PRESETS } from '../ops/taste-presets.js';
 import { createSurfaceBar } from './surface-bar.js';
 
+/** @template T @param {T} data @returns {T} */
+function freeze(data) {
+  if (data && typeof data === 'object') Object.values(Object.freeze(data)).forEach(freeze);
+  return data;
+}
+
 class Element extends EventTarget {
   attrs = new Map();
   dataset = {};
@@ -82,7 +88,7 @@ function mount({ upgraded = true, onPresetChange } = {}) {
     /** @type {unknown} */ (bar.children)
   );
   const [indicator, ...items] = control.children;
-  return { bar, sync, control, select, status, indicator, items, calls };
+  return { sync, control, select, status, indicator, items, calls };
 }
 
 test('builds named BarkUI controls with the supported surface IDs and preset labels', () => {
@@ -198,17 +204,27 @@ test('availability and read-only changes lock requests while allowing host updat
   assert.deepEqual(calls, [['surface', 'tui']]);
 });
 
-test('reports actual surface restrictions and handles sparse models without repeating the live announcement', () => {
+test('keeps the Mail warning for sparse trees and incomplete siblings', () => {
   const { sync, status } = mount();
-  const section = Object.freeze({ id: 'story', type: 'section', blocks: Object.freeze([
-    Object.freeze({ id: 'routes', type: 'cards' }),
-  ]) });
-  const doc = Object.freeze({ sections: Object.freeze([section]) });
+  const cards = { id: 'routes', type: 'cards' };
+  const section = { id: 'story', blocks: [null, cards] };
+  const doc = { sections: [undefined, {}, section, { id: 'pending', type: 'section' }] };
+  const group = { id: 'group', type: 'group', blocks: [, undefined, cards] };
+  const checkpoints = [{ sections: [{}, { blocks: [0, group] }] }, { chunks: [null, { nodes: [null] }] },
+    { nodes: [null, {}] }];
+  const data = freeze({ doc, checkpoints });
+  const before = structuredClone(data);
+
   sync({ doc, surface: 'email' });
   assert.equal(status.textContent, 'Mail preview. Standard layout. Some content is read-only.');
   const writes = status.textWrites;
   sync({ doc: {}, section, surface: 'mail' });
   assert.equal(status.textWrites, writes);
+  for (const checkpoint of checkpoints) {
+    sync({ section, surface: 'mail', preview: Object.freeze({ sourceRev: 'rev-1', checkpoint }) });
+    assert.equal(status.textWrites, writes);
+  }
+  assert.deepEqual(data, before);
   sync({ doc, surface: 'web' });
   assert.equal(status.textContent, 'Web preview. Standard layout.');
   sync({ doc: { sections: [{}] }, surface: 'tui' });
@@ -217,44 +233,41 @@ test('reports actual surface restrictions and handles sparse models without repe
   assert.equal(status.textContent, 'Web preview. Standard layout.');
 });
 
-test('keeps the Mail warning for cards alongside sparse entries', () => {
-  const cards = Object.freeze({ id: 'routes', type: 'cards' });
-  const section = Object.freeze({ id: 'story', type: 'section', blocks: Object.freeze([null, cards]) });
-  const doc = Object.freeze({ sections: Object.freeze([undefined, section]) });
-  const group = Object.freeze({ id: 'group', type: 'group', blocks: Object.freeze([, undefined, cards]) });
-  const checkpoint = Object.freeze({ blocks: Object.freeze([0, group]) });
-  const preview = { sourceRev: 'rev-1', checkpoint };
-  const states = { section: { section }, doc: { doc }, checkpoint: { doc, preview } };
-  for (const [name, state] of Object.entries(states)) {
-    const { sync, status } = mount();
-    assert.doesNotThrow(() => sync({ ...state, surface: 'mail' }));
-    assert.equal(status.textContent, 'Mail preview. Standard layout. Some content is read-only.', name);
-  }
+const checkpoint = { blocks: [] };
+const journal = createTasteJournal({ sourceRev: 'rev-1', surface: 'mail', checkpoint });
+
+/** @param {unknown} candidate @param {string} [decision] */
+function previewWith(candidate, decision = 'use-stage-2') {
+  const taste = recordTasteIteration(journal, { basedOn: journal.head, id: 'layout', candidate,
+    translation: { ok: true, violations: [] }, comparison: { decision } });
+  return freeze({ sourceRev: journal.head.sourceRev, checkpoint, taste });
+}
+
+test('keeps the Mail warning for a sparse approved Stage 2 layout', () => {
+  const { sync, status } = mount();
+  const cards = { id: 'routes', type: 'cards' };
+  const preview = previewWith({ blocks: [null, cards] });
+  const input = freeze(/** @type {const} */ ({ doc: { blocks: [cards] }, surface: 'mail', stage: 2, preview }));
+  const before = structuredClone(input);
+  sync(input);
+  assert.equal(status.textContent, 'Mail preview. Styled layout. Some content is read-only.');
+  assert.deepEqual(input, before);
 });
 
 test('reports approved styles and every fallback reason with readable copy', () => {
   const { sync, status } = mount();
-  const checkpoint = { blocks: [] };
-  const sourceRev = 'rev-1';
-  const journal = createTasteJournal({ sourceRev, surface: 'mail', checkpoint });
-  const review = { basedOn: journal.head, id: 'layout', candidate: checkpoint,
-    translation: { ok: true, violations: [] } };
-  const accepted = recordTasteIteration(journal, { ...review, comparison: { decision: 'use-stage-2' } });
-  const rejected = recordTasteIteration(journal, { ...review, comparison: { decision: 'rollback-to-stage-1' } });
-  const state = /** @type {const} */ ({ doc: checkpoint, surface: 'email', stage: 2 });
-  const preview = { sourceRev, checkpoint, taste: accepted };
-
-  sync(state);
-  assert.equal(status.textContent, 'Mail preview. Standard layout. No styled layout is ready.');
-  sync({ ...state, preview });
-  assert.equal(status.textContent, 'Mail preview. Styled layout.');
-  sync({ ...state, preview: { ...preview, sourceRev: 'rev-2' } });
-  assert.equal(status.textContent, 'Mail preview. Standard layout. The styled layout is out of date.');
-  sync({ ...state, surface: 'tui', preview });
-  assert.equal(status.textContent,
+  const preview = previewWith(checkpoint);
+  const standard = 'Mail preview. Standard layout.';
+  function expect(change, message) {
+    sync({ doc: checkpoint, surface: 'email', stage: 2, ...change });
+    assert.equal(status.textContent, message);
+  }
+  expect({}, `${standard} No styled layout is ready.`);
+  expect({ preview }, 'Mail preview. Styled layout.');
+  expect({ preview: { ...preview, sourceRev: 'rev-2' } }, `${standard} The styled layout is out of date.`);
+  expect({ surface: 'tui', preview },
     'Terminal preview. Standard layout. The styled layout belongs to another preview.');
-  sync({ ...state, doc: undefined, preview: { ...preview, taste: rejected } });
-  assert.equal(status.textContent, 'Mail preview. Standard layout. The styled layout did not pass review.');
-  sync({ ...state, stage: 1, preview });
-  assert.equal(status.textContent, 'Mail preview. Standard layout.');
+  expect({ doc: undefined, preview: previewWith(checkpoint, 'rollback-to-stage-1') },
+    `${standard} The styled layout did not pass review.`);
+  expect({ stage: 1, preview }, standard);
 });

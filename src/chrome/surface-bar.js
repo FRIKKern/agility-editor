@@ -48,17 +48,65 @@ function hasBlocks(value) {
   return isRecord(value) && (Array.isArray(value.blocks) || Array.isArray(value.sections));
 }
 
-/** @param {unknown} value */
-function sanitizeTree(value) {
-  if (!isRecord(value)) return value;
-  let tree = value;
-  for (const key of ['blocks', 'sections']) {
-    const children = value[key];
-    if (!Array.isArray(children)) continue;
-    if (tree === value) tree = { ...value };
-    tree[key] = children.filter(isRecord).map(sanitizeTree);
+/** @param {Record<string, unknown>} block @param {string} [defaultType] */
+function hasIdentity(block, defaultType) {
+  const { id, type = defaultType } = block;
+  return typeof id === 'string' && id.length > 0 && typeof type === 'string' && type.length > 0;
+}
+
+/** @param {Record<string, unknown>} value @param {boolean} [canonical] @returns {Record<string, unknown>} */
+function sanitizeTree(value, canonical = false) {
+  const { blocks, sections } = value;
+  const tree = { ...value };
+  // Shell warnings require canonical block identities. Preview reading order accepts anonymous containers.
+  if (Array.isArray(sections)) {
+    tree.sections = sections.filter(isRecord).filter((section) => canonical
+      ? Array.isArray(section.blocks) && hasIdentity(section, 'section')
+      : hasBlocks(section)).map((section) => sanitizeTree(section, canonical));
+  }
+  if (Array.isArray(blocks)) {
+    tree.blocks = blocks.filter(isRecord).filter((block) => !canonical || hasIdentity(block))
+      .map((block) => sanitizeTree(block, canonical));
+  } else if (canonical && (value.type === 'section' || Object.hasOwn(value, 'blocks'))) {
+    tree.blocks = [];
   }
   return tree;
+}
+
+/** @param {Record<string, unknown>} ir */
+function sanitizePreviewTree(ir) {
+  if (hasBlocks(ir)) return sanitizeTree(ir);
+  if (Array.isArray(ir.chunks)) {
+    const chunks = ir.chunks.filter(isRecord).flatMap(({ nodes, ...chunk }) => {
+      if (!Array.isArray(nodes)) return [];
+      const complete = nodes.filter(isRecord).flatMap((node) => {
+        if (!isRecord(node.content) || !Array.isArray(node.boundFields)) return [];
+        const boundFields = node.boundFields.filter((ref) => isRecord(ref) && isRecord(ref.field));
+        return [{ ...node, boundFields }];
+      });
+      return [{ ...chunk, nodes: complete }];
+    });
+    return { ...ir, chunks };
+  }
+  if (Array.isArray(ir.nodes)) {
+    return { ...ir, nodes: ir.nodes.filter(isRecord).filter(({ block }) => isRecord(block)) };
+  }
+  return ir;
+}
+
+/** @param {PreviewInputs} preview @returns {PreviewInputs} */
+function sanitizePreview({ sourceRev, checkpoint, taste }) {
+  return {
+    sourceRev,
+    checkpoint: isRecord(checkpoint) ? sanitizePreviewTree(checkpoint) : checkpoint,
+    taste: taste && {
+      ...taste,
+      checkpoint: sanitizePreviewTree(taste.checkpoint),
+      entries: taste.entries.map((entry) => entry.kind === 'iteration'
+        ? { ...entry, candidate: sanitizePreviewTree(entry.candidate) }
+        : entry),
+    },
+  };
 }
 
 /** @param {unknown} source @param {Surface} from @param {Surface} surface @param {Stage} stage
@@ -66,9 +114,8 @@ function sanitizeTree(value) {
  */
 function previewStatus(source, from, surface, stage, preview) {
   // The source tree is enough to assess shell restrictions when the host has supplied no rendered checkpoint.
-  const tree = sanitizeTree(source);
-  const inputs = preview ? { ...preview, checkpoint: sanitizeTree(preview.checkpoint) }
-    : { sourceRev: '', checkpoint: tree };
+  const tree = isRecord(source) ? sanitizeTree(source, true) : null;
+  const inputs = preview ? sanitizePreview(preview) : { sourceRev: '', checkpoint: tree };
   let plan;
   if (tree) {
     try {
