@@ -3,10 +3,10 @@ import { createChromeButton } from './button.js';
 
 /** @import {Command, Context, Input, Intent, Profile, Surface} from '../core/shell-commands.js' */
 /** @typedef {Command & { intent?: Intent }} Selection */
-/** @typedef {ReturnType<typeof createRow> & { command: Command }} Row */
-/** @typedef {{ profile?: Profile, surface?: Surface, context?: Context,
- *   platform?: string, inputs?: Readonly<Record<string, Input>> }} PaletteState */
-/** @typedef {HTMLElement & { api?: { isOpen: () => boolean, setOpen: (open: boolean) => void } }} DialogPart */
+/** @typedef {ReturnType<typeof createRow>} Row */
+/** @typedef {{profile?: Profile, surface?: Surface, context?: Context,
+ *   platform?: string, inputs?: Readonly<Record<string, Input>>}} State */
+/** @typedef {{isOpen: () => boolean, setOpen: (open: boolean) => void}} DialogAPI */
 
 const LABELS = new Map([
   ['new-field', 'New field'], ['bind-field', 'Bind to document field'],
@@ -44,86 +44,83 @@ const REASONS = {
 
 const MARKUP = `
 <ui-dialog data-slot="agility-command-palette">
-  <ui-dialog-backdrop data-slot="dialog-backdrop" hidden></ui-dialog-backdrop>
+  <ui-dialog-backdrop hidden></ui-dialog-backdrop>
   <ui-dialog-content data-slot="dialog-content" aria-label="Commands" hidden>
-    <ui-dialog-title data-slot="dialog-title">Commands</ui-dialog-title>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Filter commands</ui-field-label>
-      <ui-input data-slot="input">
-        <input data-slot="input" role="combobox" aria-autocomplete="list"
-          aria-label="Filter commands" autocomplete="off" data-autofocus>
-      </ui-input>
-    </ui-field>
-    <ul data-slot="command-list" role="listbox" aria-label="Commands"></ul>
-    <p role="status"></p>
+    <ui-dialog-title>Commands</ui-dialog-title>
+    <ui-command data-slot="command" auto-highlight="false">
+      <ui-field>
+        <ui-field-label>Filter commands</ui-field-label>
+        <ui-command-input>
+          <input data-slot="command-input" role="combobox" aria-autocomplete="list"
+            aria-label="Filter commands" autocomplete="off" data-autofocus>
+        </ui-command-input>
+      </ui-field>
+      <ui-command-list data-slot="command-list" role="listbox" aria-label="Commands"></ui-command-list>
+      <ui-command-status role="status"></ui-command-status>
+    </ui-command>
     <div data-dialog-actions></div>
   </ui-dialog-content>
 </ui-dialog>`;
 
-/** @param {string} reason */
-function reasonText(reason) {
-  return Object.hasOwn(REASONS, reason) ? REASONS[reason] : 'This command is unavailable for the current selection.';
+const reasonText = (reason) => REASONS[reason] ?? 'This command is unavailable.';
+
+const DISPLAY_KEYS = {
+  Control: 'Ctrl', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
+  PageUp: 'Page Up', PageDown: 'Page Down',
+};
+const ARIA_KEYS = new Map();
+for (const [key, label] of Object.entries(DISPLAY_KEYS)) {
+  ARIA_KEYS.set(key.toLowerCase(), key);
+  ARIA_KEYS.set(label.toLowerCase(), key);
+}
+for (const key of ['CapsLock', 'NumLock', 'ScrollLock']) ARIA_KEYS.set(key.toLowerCase(), key);
+
+function ariaShortcut(shortcut) {
+  return shortcut?.split('+').map((key) => ARIA_KEYS.get(key) ?? key[0].toUpperCase() + key.slice(1)).join('+') ?? '';
 }
 
-const ARIA_KEYS = new Map(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']
-  .map((key) => [key.toLowerCase(), key]));
-ARIA_KEYS.set('ctrl', 'Control');
-const DISPLAY_KEYS = new Map([
-  ['Control', 'Ctrl'], ['ArrowUp', 'Up'], ['ArrowDown', 'Down'], ['ArrowLeft', 'Left'], ['ArrowRight', 'Right'],
-  ['PageUp', 'Page Up'], ['PageDown', 'Page Down'],
-]);
-
-/** @param {string | null} shortcut */
-function formatAriaShortcut(shortcut) {
-  return shortcut?.split('+').map((key) => {
-    const lower = key.toLowerCase();
-    return ARIA_KEYS.get(lower) ?? lower[0].toUpperCase() + lower.slice(1);
-  }).join('+') ?? '';
-}
-
-/** @param {string | null} shortcut @param {boolean} mac */
-function formatDisplayShortcut(shortcut, mac) {
-  return formatAriaShortcut(shortcut).split('+').map((key) => {
+function displayShortcut(aria, mac) {
+  return aria.split('+').map((key) => {
     if (key === 'Meta') return mac ? 'Cmd' : 'Super';
     if (key === 'Alt' && mac) return 'Option';
-    return DISPLAY_KEYS.get(key) ?? key;
+    return DISPLAY_KEYS[key] ?? key;
   }).join('+');
 }
 
-/** @param {Document} doc @param {string} id @param {string} label @param {() => void} onPress */
-function createRow(doc, id, label, onPress) {
-  const item = doc.createElement('li');
-  item.setAttribute('id', id);
+/** @param {Document} doc @param {Command} command */
+function createRow(doc, command, run) {
+  const item = doc.createElement('ui-command-item');
+  item.setAttribute('value', command.id);
   item.setAttribute('data-slot', 'command-item');
   item.setAttribute('role', 'option');
   item.setAttribute('aria-selected', 'false');
-  item.textContent = label;
+  item.textContent = command.label;
   const keys = doc.createElement('kbd');
   keys.setAttribute('aria-hidden', 'true');
   item.append(keys);
   item.addEventListener('mousedown', (event) => event.preventDefault());
-  item.addEventListener('click', onPress);
-  return { item, keys };
+  item.addEventListener('click', () => run(command.id));
+  return { item, keys, command };
 }
 
 let paletteId = 0;
-/** @param {Row} row */
-const available = ({ item, command }) => !item.hidden && command.enabled;
+const available = (/** @type {Row} */ row) => row?.command.enabled && !row.item.hidden;
+const matches = (row, query) => row && `${row.command.label} ${row.keys.textContent}`.toLowerCase().includes(query);
 
-/**
- * Sync with the current shell and selection. Ready commands carry their intent.
- * Supply inputs by command id or use the callback's choices to ask for missing input.
- * @param {Document} doc @param {{ onRunCommand: (command: Selection) => void }} options
- */
+/** @param {Document} doc @param {{ onRunCommand: (command: Selection) => void }} options */
 export function createCommandPalette(doc, { onRunCommand }) {
   const Parser = doc.defaultView?.DOMParser ?? DOMParser;
-  const parsed = new Parser().parseFromString(MARKUP, 'text/html');
-  const root = /** @type {DialogPart} */ (doc.importNode(parsed.body.firstElementChild, true));
+  const { body } = new Parser().parseFromString(MARKUP, 'text/html');
+  const root = /** @type {HTMLElement & {api?: DialogAPI}} */ (doc.importNode(body.firstElementChild, true));
   const panel = /** @type {HTMLElement} */ (root.querySelector('ui-dialog-content'));
+  const part = /** @type {HTMLElement & {value?: string, query?: string,
+    filter?: (item: {value: string}, query: string) => boolean}} */ (root.querySelector('ui-command'));
   const filter = panel.querySelector('input');
-  const list = panel.querySelector('ul');
-  const status = panel.querySelector('p');
-  const listId = `agility-commands-${++paletteId}`;
+  const list = panel.querySelector('ui-command-list');
+  const status = panel.querySelector('ui-command-status');
+  const prefix = `agility-commands-${++paletteId}`;
+  const listId = `${prefix}-list`;
+  part.id = prefix;
   list.setAttribute('id', listId);
   filter.setAttribute('aria-controls', listId);
   const trigger = createChromeButton(doc, 'Commands', () => {
@@ -139,8 +136,11 @@ export function createCommandPalette(doc, { onRunCommand }) {
 
   /** @type {Map<string, Row>} */ const rows = new Map();
   /** @type {Row | undefined} */ let active;
-  /** @type {PaletteState} */ let state;
+  /** @type {State} */ let state;
 
+  // Agility drives the highlight.
+  part.filter = ({ value }, query) => matches(rows.get(value), query.trim().toLowerCase());
+  part.addEventListener('valuechange', (event) => event.preventDefault());
   const isOpen = () => root.api?.isOpen() ?? root.hasAttribute('open');
 
   function syncExpanded() {
@@ -148,7 +148,6 @@ export function createCommandPalette(doc, { onRunCommand }) {
     for (const control of [trigger.slot, filter]) control.setAttribute('aria-expanded', expanded);
   }
 
-  /** @param {string} message */
   function announce(message) {
     if (status.textContent !== message) status.textContent = message;
   }
@@ -162,29 +161,28 @@ export function createCommandPalette(doc, { onRunCommand }) {
       row.item.setAttribute('aria-selected', String(row === next));
     }
     active = next;
+    part.value = next?.command.id ?? null;
     if (next) filter.setAttribute('aria-activedescendant', next.item.getAttribute('id'));
     else filter.removeAttribute('aria-activedescendant');
   }
 
   function filterRows(reset = true) {
     const query = filter.value.trim().toLowerCase();
-    let matches = false;
-    for (const { item, command, keys } of rows.values()) {
-      item.hidden = !`${command.label} ${keys.textContent}`.toLowerCase().includes(query);
-      matches ||= !item.hidden;
-    }
-    if (reset || !active || !available(active)) highlight([...rows.values()].find(available));
-    announce(matches ? '' : query ? 'No matching commands.' : 'No commands available.');
+    part.query = filter.value;
+    const items = [...rows.values()];
+    for (const row of items) row.item.hidden = !matches(row, query);
+    const first = items.find(available);
+    if (reset || !available(active)) highlight(first);
+    const found = query ? items.some(({ item }) => !item.hidden) : first;
+    announce(found ? '' : query ? 'No matching commands.' : 'No commands available.');
   }
 
-  /** @param {boolean} next */
   function setOpen(next) {
     if (root.api) root.api.setOpen(next);
     else {
       root.toggleAttribute('open', next);
       panel.hidden = !next;
-      if (next) filter.focus();
-      else trigger.slot.focus();
+      (next ? filter : trigger.slot).focus();
     }
     syncExpanded();
   }
@@ -200,19 +198,15 @@ export function createCommandPalette(doc, { onRunCommand }) {
     if (isOpen()) setOpen(false);
   }
 
-  /** @param {string} id */
   function run(id) {
     const row = rows.get(id);
     if (!isOpen() || !row || !available(row)) return;
     const { profile, surface, context, inputs } = state;
-    const input = inputs && Object.hasOwn(inputs, id) ? inputs[id] : undefined;
+    const input = Object.hasOwn(inputs ?? {}, id) ? inputs[id] : undefined;
     const result = planShellCommand(profile, surface, context, { id }, input);
-    if (result.ok === false) {
-      const needsChoice = !input && (result.reason === 'binding-field' || result.reason === 'turn-into-type');
-      if (!needsChoice) {
-        announce(reasonText(result.reason));
-        return;
-      }
+    if (result.ok === false && (input || !['binding-field', 'turn-into-type'].includes(result.reason))) {
+      announce(reasonText(result.reason));
+      return;
     }
     close();
     if (isOpen()) return;
@@ -221,34 +215,35 @@ export function createCommandPalette(doc, { onRunCommand }) {
       ...(result.ok && { intent: result.intent }) });
   }
 
-  /** @param {PaletteState} [next] */
+  /** @param {State} [next] */
   function sync({ profile = 'page-builder', surface = 'web', context = {}, inputs,
     platform = doc.defaultView?.navigator.platform ?? '' } = {}) {
     const mac = /^(mac|darwin)/i.test(platform.trim());
-    const { shortcuts } = context;
-    const resolvedShortcuts = shortcuts && Object.fromEntries(Object.entries(shortcuts).map(([id, chord]) =>
+    const chords = Object.fromEntries(Object.entries(context.shortcuts ?? {}).map(([id, chord]) =>
       [id, typeof chord === 'string' ? chord.replace(/\bmod(?=\s*\+)/gi, mac ? 'Meta' : 'Ctrl') : chord]));
-    const { commands } = resolveShellCommands(profile, surface, { ...context, shortcuts: resolvedShortcuts });
+    const { commands } = resolveShellCommands(profile, surface, { ...context, shortcuts: chords });
     state = { profile, surface, context, inputs };
-    for (const command of commands) {
-      const { id, enabled, disabledReason, shortcut } = command;
-      const label = LABELS.get(id) ?? command.label;
+    for (const resolved of commands) {
+      const { id, enabled, disabledReason, shortcut } = resolved;
+      const command = { ...resolved, label: LABELS.get(id) ?? resolved.label };
       let row = rows.get(id);
       if (!row) {
-        row = { ...createRow(doc, `${listId}-${id}`, label, () => run(id)), command };
+        row = createRow(doc, command, run);
+        row.item.setAttribute('id', `${prefix}-option-${id}`);
         rows.set(id, row);
         list.append(row.item);
       }
-      row.command = { ...command, label };
+      row.command = command;
       const { item, keys } = row;
-      item.toggleAttribute('data-disabled', !enabled);
+      for (const attr of ['disabled', 'data-disabled']) item.toggleAttribute(attr, !enabled);
       item.setAttribute('aria-disabled', String(!enabled));
       item.title = enabled ? '' : reasonText(disabledReason);
-      if (enabled) item.removeAttribute('aria-description');
-      else item.setAttribute('aria-description', item.title);
-      keys.textContent = formatDisplayShortcut(shortcut, mac);
-      keys.hidden = !shortcut;
-      if (shortcut) item.setAttribute('aria-keyshortcuts', formatAriaShortcut(shortcut));
+      if (item.title) item.setAttribute('aria-description', item.title);
+      else item.removeAttribute('aria-description');
+      const aria = ariaShortcut(shortcut);
+      keys.textContent = displayShortcut(aria, mac);
+      keys.hidden = !aria;
+      if (aria) item.setAttribute('aria-keyshortcuts', aria);
       else item.removeAttribute('aria-keyshortcuts');
     }
     filterRows(false);
@@ -273,13 +268,13 @@ export function createCommandPalette(doc, { onRunCommand }) {
     highlight(next);
     next.item.scrollIntoView?.({ block: 'nearest' });
   });
-  // BarkUI emits before committing the change, including Escape and outside dismissal.
+  // BarkUI emits openchange before updating its state.
   root.addEventListener('openchange', () => queueMicrotask(syncExpanded));
   panel.addEventListener('keydown', (event) => {
-    if (root.api || !isOpen() || event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
+    if (!isOpen() || event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
     event.preventDefault();
     close();
-  });
+  }, true);
   syncExpanded();
   sync();
   return { root, open, close, sync };
