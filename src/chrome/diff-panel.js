@@ -168,8 +168,8 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
   function appendButton(row, list, label, name, title, press, disabled = false) {
     const current = generation;
     const { host, slot, setDisabled } = createChromeButton(doc, label, () => {
-      if (destroyed || current !== generation || !panel.isConnected || !panel.contains(list)) return;
-      if (list.contains(row) && row.contains(host) && host.contains(slot)) press();
+      if (destroyed || current !== generation || !panel.isConnected || list.parentNode?.parentNode !== panel) return;
+      if (row.parentNode === list && host.parentNode === row && slot.parentNode === host) press();
     });
     host.setAttribute('aria-label', name);
     slot.setAttribute('aria-label', name);

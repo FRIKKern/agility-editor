@@ -19,7 +19,6 @@ class Element extends EventTarget {
   get textContent() { return this.text + this.children.map((child) => child.textContent).join(''); }
   set textContent(value) { this.replaceChildren(); this.text = value; }
   get isConnected() { return this.tag === '#document' || Boolean(this.parentNode?.isConnected); }
-  contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
 
   /** @param {(Element | string)[]} children */
   append(...children) {
@@ -67,7 +66,8 @@ const section = (id, blocks, frame = undefined) =>
   ({ id, type: 'section', blocks, layout: frame && { frames: { internal: frame } } });
 const lists = (panel) => panel.children.map((group) => group.children[2]);
 const summaries = (panel) => panel.children.map((group) => group.children[1].textContent);
-const buttons = (list) => list.children.flatMap((row) => row.children.filter((node) => node.tag === 'ui-button'));
+const rowButtons = (row) => row.children.filter((node) => node.tag === 'ui-button');
+const buttons = (list) => list.children.flatMap(rowButtons);
 const rowTexts = (list) => list.children.map(({ text }) => text);
 const names = (controls) => controls.map((control) => control.getAttribute('aria-label'));
 const press = (slot) => slot.dispatchEvent(new Event('click', { bubbles: true }));
@@ -198,47 +198,51 @@ test('identifies schema conflicts by title and field key', () => {
   deepEqual(choices, [['hero', 'mine'], ['intro', 'incoming']]);
 });
 
-test('guards moved, detached and stale controls', () => {
-  let resolved = 0;
-  const selected = [];
+test('guards nested, moved, detached and stale controls', () => {
+  const calls = [];
   const { panel, root, sync, destroy } = fixture({
-    onResolveConflict: () => resolved++, onSelectBlock: (id) => selected.push(id),
+    onResolveConflict: (_, choice) => calls.push(choice), onSelectBlock: (id) => calls.push(id),
   });
   const state = conflictState();
   const active = { ...state, section: { blocks: state.baseDoc.blocks.slice(0, 2) } };
   const [, conflicts] = lists(panel);
   const select = () => buttons(conflicts).filter((host) => host.textContent === 'Select block');
-  const actions = () => buttons(conflicts).filter((host) => host.textContent !== 'Select block');
   sync(state);
   deepEqual(select(), []);
-  const oldControl = actions()[0];
+  const oldControl = buttons(conflicts)[0];
   sync({ ...active, readOnly: true });
   equal(summaries(panel)[1], '5 conflicts to review. This document is read-only. Conflicts cannot be resolved.');
-  ok(actions().every((host) => host.hasAttribute('disabled')));
-  actions().forEach(click);
+  const controls = buttons(conflicts);
+  equal(controls.filter((host) => host.hasAttribute('disabled')).length, 10);
+  controls.forEach(click);
   click(oldControl);
-  equal(resolved, 0);
   deepEqual(names(select()), ['Select block Headline', 'Select block Headline', 'Select block Opening']);
-  select().forEach(click);
+  deepEqual(calls.splice(0), ['title', 'title', 'first']);
 
   sync(active);
-  const slots = buttons(conflicts).map(slotOf);
-  root.append(conflicts.children[1]);
-  slots.filter((slot) => !conflicts.contains(slot)).forEach(press);
+  const [container, row] = conflicts.children;
+  const nested = fixture();
+  nested.sync(state);
+  container.append(nested.panel);
+  const slots = rowButtons(row).map(slotOf);
+  for (const parent of [lists(nested.panel)[1], root]) {
+    parent.append(row);
+    slots.forEach(press);
+  }
   panel.remove();
-  slots.forEach(press);
+  buttons(conflicts).forEach(click);
   root.append(panel);
-  const [detached, current] = actions().map(slotOf);
-  const currentSelect = slotOf(select()[0]);
+  deepEqual(calls, []);
+
+  conflicts.append(row);
+  slots.forEach(press);
+  const [, detached] = slots;
   detached.remove();
   press(detached);
-  press(current);
   destroy();
-  press(current);
-  press(currentSelect);
+  slots.forEach(press);
   sync(state);
-  equal(resolved, 1);
-  deepEqual(selected, ['title', 'title', 'first']);
+  deepEqual(calls, ['title', 'mine', 'incoming']);
   deepEqual(buttons(conflicts), []);
 
   const locked = fixture();
