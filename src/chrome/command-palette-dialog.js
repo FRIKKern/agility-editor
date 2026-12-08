@@ -43,7 +43,37 @@ function resolveBarkPortal(root, selector) {
 const hasNode = (nodes, node) => Array.from(nodes).includes(node)
 const isMarker = (node, part) => node.nodeType === node.COMMENT_NODE && node.nodeValue === `ui-dialog ${part}`
 const viewportSelector = 'ui-dialog-viewport[data-slot="dialog-viewport"]'
-const contentPortalAttrs = new Set(['container', 'initial-focus', 'final-focus', 'keep-mounted', 'inline'])
+
+const shadowWatchers = new WeakMap()
+
+function watchShadowDialogs(root, watch) {
+	const proto = Object.getPrototypeOf(root)
+	let watchers = shadowWatchers.get(proto)
+	if (!watchers) {
+		const register = proto.register
+		if (typeof register !== 'function') return
+		const listeners = new Set()
+		// Registration precedes portaling, even on a silent `open` write.
+		function registerPart(part) {
+			if (part.slot === 'content' && this.getRootNode().mode === 'open') {
+				for (const listener of listeners) listener(this)
+			}
+			return register.call(this, part)
+		}
+		const stop = () => {
+			if (proto.register === registerPart) proto.register = register
+			shadowWatchers.delete(proto)
+		}
+		proto.register = registerPart
+		watchers = { listeners, stop }
+		shadowWatchers.set(proto, watchers)
+	}
+	watchers.listeners.add(watch)
+	return () => {
+		watchers.listeners.delete(watch)
+		if (!watchers.listeners.size) watchers.stop()
+	}
+}
 
 /** @param {HTMLElement} root */
 function inheritedDialogPortal(root) {
@@ -125,9 +155,13 @@ export function barkDialogPlacement(root, panel, backdrop) {
 		const observer = new Observer(refresh)
 		const observed = new WeakSet()
 		observeScopes(root)
-		// A panel attribute can resync the portal while its old container is detached.
-		observer.observe(panel, { attributes: true })
-		// A re-portal can rebind the BarkUI layer. Suppress its Escape before any target or bubble listeners run.
+		observeShadows(panel)
+		const unwatch = watchShadowDialogs(root, (owner) => owner.ownerDocument === doc && observeScopes(owner))
+		const owner = /** @type {HTMLElement & {update?(part: {el: Element}, rebind: boolean): void}} */ (root)
+		const update = owner.update
+		const ownUpdate = Object.hasOwn(owner, 'update')
+		if (update) owner.update = updatePart
+		// Remounting can rebind BarkUI's Escape handler. Suppress it in capture.
 		const guardEscape = (event) => { if (event.key === 'Escape') delegateBarkEscape(panel) }
 		doc.addEventListener('keydown', guardEscape, true)
 		doc.addEventListener('keydown', escapeChild)
@@ -135,6 +169,11 @@ export function barkDialogPlacement(root, panel, backdrop) {
 		readMoves = refresh
 		stopTracking = () => {
 			observer.disconnect()
+			unwatch?.()
+			if (owner.update === updatePart) {
+				if (ownUpdate) owner.update = update
+				else delete owner.update
+			}
 			doc.removeEventListener('keydown', guardEscape, true)
 			doc.removeEventListener('keydown', escapeChild)
 			doc.removeEventListener('openchange', watchChild, true)
@@ -142,12 +181,35 @@ export function barkDialogPlacement(root, panel, backdrop) {
 		}
 		queueMicrotask(() => { if (readMoves === refresh) refresh() })
 
+		function updatePart(part, rebind) {
+			const viewport = part.el === panel && hasSheet() ? panel.parentElement : null
+			if (!viewport?.matches(viewportSelector) || !canOpen()) return update.call(this, part, rebind)
+			// BarkUI moves the viewport synchronously during the part update.
+			const previous = viewport.parentNode
+			const target = resolveBarkPortal(root, contentSelector())
+			update.call(this, part, rebind)
+			if (target !== previous && viewport.parentNode === target) {
+				refresh()
+				if (placed?.panel.parent === viewport) placed.viewportParent = target
+			}
+		}
+
+		function observe(scope) {
+			if (observed.has(scope)) return
+			observer.observe(scope, { childList: true, subtree: true })
+			observed.add(scope)
+		}
+
 		function observeScopes(origin) {
-			// Selectors can change their match through any attribute, including ID swaps.
-			for (const scope of portalScopes(origin)) {
-				if (observed.has(scope)) continue
-				observer.observe(scope, { attributes: true, childList: true, subtree: true })
-				observed.add(scope)
+			for (const scope of portalScopes(origin)) observe(scope)
+		}
+
+		function observeShadows(container) {
+			for (const host of [container, ...container.querySelectorAll('*')]) {
+				const shadow = host.shadowRoot
+				if (!shadow) continue
+				observe(shadow)
+				observeShadows(shadow)
 			}
 		}
 
@@ -195,32 +257,12 @@ export function barkDialogPlacement(root, panel, backdrop) {
 	}
 
 	function sheetParent(viewport, shade, records) {
-		let parent = placed?.panel.parent === viewport ? placed.viewportParent : undefined
-		let previousParent = parent
-		let contentMove
-		let backdropMove = false
-		for (const [index, record] of records.entries()) {
-			if (hasNode(record.removedNodes, viewport)) parent ??= record.target
-			if (!hasNode(record.addedNodes, viewport)) continue
-			parent ??= record.target
-			backdropMove ||= record.target === shade.parent
-			// BarkUI moves the viewport during the prop update. A detached parent may yield no removal record.
-			const previous = records[index - 1]
-			const removed = previous && hasNode(previous.removedNodes, viewport)
-			const changed = removed ? records[index - 2] : previous
-			if ((removed || previousParent?.isConnected === false) &&
-				changed?.target === panel && contentPortalAttrs.has(changed.attributeName)) {
-				contentMove = record.target
-			}
-			previousParent = record.target
-		}
-		const override = panel.getAttribute('container')
-		if (override === null && shade !== placed?.backdrop && backdropMove) return shade.parent
-		if (contentMove && canOpen()) {
-			const target = resolveBarkPortal(root, contentSelector())
-			if (target === contentMove) return target
-		}
-		return parent ?? viewport.parentNode
+		if (!panel.hasAttribute('container') && shade !== placed?.backdrop &&
+			records.some(({target, addedNodes}) => target === shade.parent && hasNode(addedNodes, viewport))) return shade.parent
+		const previous = placed?.panel.parent === viewport ? placed.viewportParent : undefined
+		const first = records.find(({addedNodes, removedNodes}) =>
+			hasNode(addedNodes, viewport) || hasNode(removedNodes, viewport))
+		return previous ?? first?.target ?? viewport.parentNode
 	}
 
 	function owns(open, enhanced) {

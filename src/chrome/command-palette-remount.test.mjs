@@ -31,6 +31,42 @@ function dialog(parent, container) {
 const surface = (p, mode) => mode === 'sheet' ? p.panel.parentElement : p.panel
 
 for (const entry of ['trigger', 'API']) {
+	for (const action of ['Enter', 'row click', 'Escape', 'Dismiss', 'manual move']) {
+		test(`${entry} open handles ${action} after a BarkUI sheet move and an ID swap`, async (t) => {
+			const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta'), unused = overlay(t, 'unused')
+			const p = await mount(t, 'sheet', (root) => root.setAttribute('container', '#alpha'))
+			openPalette(p, entry)
+			await waitForLayer(p)
+			const viewport = p.panel.parentElement
+			equal(viewport.parentNode, alpha)
+			p.panel.setAttribute('container', '#beta')
+			equal(viewport.parentNode, beta)
+			beta.id = 'previous'
+			unused.id = 'beta'
+			equal(p.backdrop.parentNode, alpha)
+
+			if (action === 'manual move') {
+				unused.append(viewport)
+				equal(p.key('Enter'), false)
+				equal(p.escape(p.box), false)
+				p.row.click()
+				p.dismiss.click()
+				equal(p.isOpen(), true)
+				deepEqual(p.calls, [])
+				return
+			}
+			if (action === 'row click' || action === 'Dismiss') await Promise.resolve()
+			if (action === 'Enter') equal(p.key('Enter'), true)
+			if (action === 'row click') p.row.click()
+			if (action === 'Escape') equal(p.escape(p.box), true)
+			if (action === 'Dismiss') p.dismiss.click()
+			equal(p.isOpen(), false)
+			equal(p.backdrop.parentNode, p.root)
+			const expected = ['Enter', 'row click'].includes(action) ? ['switch-surface:email'] : []
+			deepEqual(p.calls.map(({ id }) => id), expected)
+		})
+	}
+
 	test(`${entry} open rejects a manually moved sheet after a no-op selector change and an ID swap`, async (t) => {
 		const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta'), unused = overlay(t, 'unused')
 		const p = await mount(t, 'sheet', (root) => root.setAttribute('container', '#alpha'))
@@ -145,6 +181,37 @@ for (const entry of ['trigger', 'API']) {
 					equal(p.escape(child.button), true)
 					equal(child.root.api.isOpen(), false)
 				}
+				equal(p.escape(p.box), true)
+				equal(p.isOpen(), false)
+			})
+		}
+
+		for (const attach of ['before', 'after']) {
+			test(`${entry} ${mode} Escape reaches a shadow child opened by property, attached ${attach}`, async (t) => {
+				overlay(t, 'alpha')
+				const beta = overlay(t, 'beta'), gamma = overlay(t, 'gamma')
+				const p = await mount(t, mode, (root) => root.setAttribute('container', '#alpha'))
+				const host = p.panel.appendChild(document.createElement('div'))
+				const addChild = () => dialog(host.attachShadow({ mode: 'open' }), '#gamma')
+				const early = attach === 'before' ? addChild() : undefined
+				await Promise.resolve()
+				openPalette(p, entry)
+				await waitForLayer(p)
+				const child = early ?? addChild()
+				await Promise.resolve()
+				let changes = 0
+				child.root.addEventListener('openchange', () => changes++)
+				child.root.open = true
+				equal(changes, 0)
+				equal(child.panel.parentNode, gamma)
+				p.root.setAttribute('container', '#beta')
+				p.panel.setAttribute('initial-focus', 'auto')
+				equal(surface(p, mode).parentNode, beta)
+				child.button.focus()
+				equal(document.activeElement, child.button)
+				equal(p.escape(child.button), true)
+				equal(child.root.api.isOpen(), false)
+				equal(p.isOpen(), true)
 				equal(p.escape(p.box), true)
 				equal(p.isOpen(), false)
 			})
