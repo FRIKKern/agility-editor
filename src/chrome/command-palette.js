@@ -1,12 +1,10 @@
 import { planShellCommand, resolveShellCommands } from '../core/shell-commands.js';
 import { createChromeButton } from './button.js';
 
-/** @typedef {import('../core/shell-commands.js').Command} Command */
-/** @typedef {import('../core/shell-commands.js').Intent} Intent */
-/** @typedef {import('../core/shell-commands.js').Input} Input */
+/** @import {Command, Context, Input, Intent, Profile, Surface} from '../core/shell-commands.js' */
 /** @typedef {Command & { intent?: Intent }} Selection */
-/** @typedef {{ profile?: import('../core/shell-commands.js').Profile,
- *   surface?: import('../core/shell-commands.js').Surface, context?: import('../core/shell-commands.js').Context,
+/** @typedef {ReturnType<typeof createRow> & { command: Command }} Row */
+/** @typedef {{ profile?: Profile, surface?: Surface, context?: Context,
  *   platform?: string, inputs?: Readonly<Record<string, Input>> }} PaletteState */
 /** @typedef {HTMLElement & { api?: { isOpen: () => boolean, setOpen: (open: boolean) => void } }} DialogPart */
 
@@ -21,18 +19,18 @@ const REASONS = {
   'multiple-selection': 'Select one block to use this command.',
   'stale-selection': 'Select an existing block to use this command.',
   'block-kind-unavailable': 'This block type is unavailable in the current editor.',
-  'read-only': 'The selection is read-only.',
+  'read-only': 'This content is read-only.',
   'field-binding-unavailable': 'Field binding is unavailable in the current editor.',
   'inline-field-unavailable': 'Field creation is unavailable in the current editor.',
   'already-bound': 'The selected block already has a field binding.',
   'not-bound': 'The selected block has no field binding.',
-  'field-schema': 'A document schema is needed to bind a field.',
+  'field-schema': 'Document field definitions are needed to bind a field.',
   'field-state': 'Document fields and values are unavailable.',
   'no-compatible-fields': 'There are no compatible document fields.',
   'binding-type': 'This field type and block type do not work together.',
   'binding-value': 'The selected block has no compatible field value.',
   'binding-field': 'Choose a compatible document field.',
-  'binding-fallback': 'Enter text for the field fallback.',
+  'binding-fallback': 'Enter fallback text for this field.',
   'field-label': 'Enter a name for the new field.',
   'field-type': 'Choose a supported field type.',
   'no-conversion': 'There are no compatible block types to convert to.',
@@ -44,7 +42,6 @@ const REASONS = {
   'already-on-surface': 'This preview is already active.',
 };
 
-// A fixed native input slot gives BarkUI a real text field. Command text enters through DOM properties.
 const MARKUP = `
 <ui-dialog data-slot="agility-command-palette">
   <ui-dialog-backdrop data-slot="dialog-backdrop" hidden></ui-dialog-backdrop>
@@ -53,13 +50,12 @@ const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Filter commands</ui-field-label>
       <ui-input data-slot="input">
-        <input data-slot="input" aria-label="Filter commands" autocomplete="off" data-autofocus>
+        <input data-slot="input" role="combobox" aria-autocomplete="list"
+          aria-label="Filter commands" autocomplete="off" data-autofocus>
       </ui-input>
     </ui-field>
-    <div>
-      <ul aria-label="Commands"></ul>
-      <p role="status"></p>
-    </div>
+    <ul data-slot="command-list" role="listbox" aria-label="Commands"></ul>
+    <p role="status"></p>
     <div data-dialog-actions></div>
   </ui-dialog-content>
 </ui-dialog>`;
@@ -69,30 +65,54 @@ function reasonText(reason) {
   return Object.hasOwn(REASONS, reason) ? REASONS[reason] : 'This command is unavailable for the current selection.';
 }
 
-/** @param {string | null} shortcut @param {boolean} mac */
-function formatShortcut(shortcut, mac) {
+const ARIA_KEYS = new Map(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']
+  .map((key) => [key.toLowerCase(), key]));
+ARIA_KEYS.set('ctrl', 'Control');
+const DISPLAY_KEYS = new Map([
+  ['Control', 'Ctrl'], ['ArrowUp', 'Up'], ['ArrowDown', 'Down'], ['ArrowLeft', 'Left'], ['ArrowRight', 'Right'],
+  ['PageUp', 'Page Up'], ['PageDown', 'Page Down'],
+]);
+
+/** @param {string | null} shortcut */
+function formatAriaShortcut(shortcut) {
   return shortcut?.split('+').map((key) => {
-    if (mac && key === 'meta') return 'Cmd';
-    const word = key[0].toUpperCase() + key.slice(1);
-    return word.replace(/^(Arrow|Page)([a-z])/, (_, prefix, suffix) => prefix + suffix.toUpperCase());
+    const lower = key.toLowerCase();
+    return ARIA_KEYS.get(lower) ?? lower[0].toUpperCase() + lower.slice(1);
   }).join('+') ?? '';
 }
 
-/** @param {Document} doc @param {string} label @param {() => void} onPress */
-function createRow(doc, label, onPress) {
-  const item = doc.createElement('li');
-  const button = createChromeButton(doc, label, onPress);
-  button.slot.setAttribute('aria-label', label);
-  const keys = doc.createElement('kbd');
-  button.slot.append(keys);
-  item.append(button.host);
-  return { item, button, keys };
+/** @param {string | null} shortcut @param {boolean} mac */
+function formatDisplayShortcut(shortcut, mac) {
+  return formatAriaShortcut(shortcut).split('+').map((key) => {
+    if (key === 'Meta') return mac ? 'Cmd' : 'Super';
+    if (key === 'Alt' && mac) return 'Option';
+    return DISPLAY_KEYS.get(key) ?? key;
+  }).join('+');
 }
 
+/** @param {Document} doc @param {string} id @param {string} label @param {() => void} onPress */
+function createRow(doc, id, label, onPress) {
+  const item = doc.createElement('li');
+  item.setAttribute('id', id);
+  item.setAttribute('data-slot', 'command-item');
+  item.setAttribute('role', 'option');
+  item.setAttribute('aria-selected', 'false');
+  item.textContent = label;
+  const keys = doc.createElement('kbd');
+  keys.setAttribute('aria-hidden', 'true');
+  item.append(keys);
+  item.addEventListener('mousedown', (event) => event.preventDefault());
+  item.addEventListener('click', onPress);
+  return { item, keys };
+}
+
+let paletteId = 0;
+/** @param {Row} row */
+const available = ({ item, command }) => !item.hidden && command.enabled;
+
 /**
- * The host loads BarkUI's button, dialog and text-field parts. Sync with the current shell and selection.
- * Context shortcuts override the defaults. Supply inputs by command id to plan a choice directly, or use the
- * callback's choices to ask for the missing input. Ready commands carry their planned intent.
+ * Sync with the current shell and selection. Ready commands carry their intent.
+ * Supply inputs by command id or use the callback's choices to ask for missing input.
  * @param {Document} doc @param {{ onRunCommand: (command: Selection) => void }} options
  */
 export function createCommandPalette(doc, { onRunCommand }) {
@@ -103,6 +123,9 @@ export function createCommandPalette(doc, { onRunCommand }) {
   const filter = panel.querySelector('input');
   const list = panel.querySelector('ul');
   const status = panel.querySelector('p');
+  const listId = `agility-commands-${++paletteId}`;
+  list.setAttribute('id', listId);
+  filter.setAttribute('aria-controls', listId);
   const trigger = createChromeButton(doc, 'Commands', () => {
     trigger.slot.focus();
     open();
@@ -114,13 +137,15 @@ export function createCommandPalette(doc, { onRunCommand }) {
   root.prepend(trigger.host);
   panel.querySelector('[data-dialog-actions]').append(dismiss.host);
 
-  /** @type {Map<string, ReturnType<typeof createRow> & { command: Command }>} */ const rows = new Map();
+  /** @type {Map<string, Row>} */ const rows = new Map();
+  /** @type {Row | undefined} */ let active;
   /** @type {PaletteState} */ let state;
 
   const isOpen = () => root.api?.isOpen() ?? root.hasAttribute('open');
 
   function syncExpanded() {
-    trigger.slot.setAttribute('aria-expanded', String(isOpen()));
+    const expanded = String(isOpen());
+    for (const control of [trigger.slot, filter]) control.setAttribute('aria-expanded', expanded);
   }
 
   /** @param {string} message */
@@ -128,14 +153,28 @@ export function createCommandPalette(doc, { onRunCommand }) {
     if (status.textContent !== message) status.textContent = message;
   }
 
-  function filterRows() {
+  /** @param {Row} [next] */
+  function highlight(next) {
+    if (active === next) return;
+    for (const row of [active, next]) {
+      if (!row) continue;
+      row.item.toggleAttribute('data-highlighted', row === next);
+      row.item.setAttribute('aria-selected', String(row === next));
+    }
+    active = next;
+    if (next) filter.setAttribute('aria-activedescendant', next.item.getAttribute('id'));
+    else filter.removeAttribute('aria-activedescendant');
+  }
+
+  function filterRows(reset = true) {
     const query = filter.value.trim().toLowerCase();
     let matches = false;
     for (const { item, command, keys } of rows.values()) {
       item.hidden = !`${command.label} ${keys.textContent}`.toLowerCase().includes(query);
       matches ||= !item.hidden;
     }
-    announce(matches ? '' : 'No commands match your search.');
+    if (reset || !active || !available(active)) highlight([...rows.values()].find(available));
+    announce(matches ? '' : query ? 'No matching commands.' : 'No commands available.');
   }
 
   /** @param {boolean} next */
@@ -164,12 +203,11 @@ export function createCommandPalette(doc, { onRunCommand }) {
   /** @param {string} id */
   function run(id) {
     const row = rows.get(id);
-    if (!isOpen() || !row?.command.enabled || row.item.hidden) return;
+    if (!isOpen() || !row || !available(row)) return;
     const { profile, surface, context, inputs } = state;
     const input = inputs && Object.hasOwn(inputs, id) ? inputs[id] : undefined;
     const result = planShellCommand(profile, surface, context, { id }, input);
     if (result.ok === false) {
-      // Binding and conversion need a caller-supplied choice before the planner can return an intent.
       const needsChoice = !input && (result.reason === 'binding-field' || result.reason === 'turn-into-type');
       if (!needsChoice) {
         announce(reasonText(result.reason));
@@ -197,25 +235,44 @@ export function createCommandPalette(doc, { onRunCommand }) {
       const label = LABELS.get(id) ?? command.label;
       let row = rows.get(id);
       if (!row) {
-        row = { ...createRow(doc, label, () => run(id)), command };
+        row = { ...createRow(doc, `${listId}-${id}`, label, () => run(id)), command };
         rows.set(id, row);
         list.append(row.item);
       }
       row.command = { ...command, label };
-      row.button.setDisabled(!enabled);
-      const reason = enabled ? '' : reasonText(disabledReason);
-      row.item.title = row.button.slot.title = reason;
-      if (reason) row.button.slot.setAttribute('aria-description', reason);
-      else row.button.slot.removeAttribute('aria-description');
-      row.keys.textContent = formatShortcut(shortcut, mac);
-      row.keys.hidden = !shortcut;
-      if (shortcut) row.button.slot.setAttribute('aria-keyshortcuts', formatShortcut(shortcut, false));
-      else row.button.slot.removeAttribute('aria-keyshortcuts');
+      const { item, keys } = row;
+      item.toggleAttribute('data-disabled', !enabled);
+      item.setAttribute('aria-disabled', String(!enabled));
+      item.title = enabled ? '' : reasonText(disabledReason);
+      if (enabled) item.removeAttribute('aria-description');
+      else item.setAttribute('aria-description', item.title);
+      keys.textContent = formatDisplayShortcut(shortcut, mac);
+      keys.hidden = !shortcut;
+      if (shortcut) item.setAttribute('aria-keyshortcuts', formatAriaShortcut(shortcut));
+      else item.removeAttribute('aria-keyshortcuts');
     }
-    filterRows();
+    filterRows(false);
   }
 
-  filter.addEventListener('input', filterRows);
+  filter.addEventListener('input', () => filterRows());
+  filter.addEventListener('keydown', (event) => {
+    if (!isOpen() || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey
+      || event.metaKey || event.shiftKey) return;
+    const { key } = event;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter'].includes(key)) return;
+    event.preventDefault();
+    if (key === 'Enter') {
+      if (active) run(active.command.id);
+      return;
+    }
+    const enabled = [...rows.values()].filter(available);
+    if (!enabled.length) return;
+    const i = enabled.indexOf(active);
+    const next = key === 'Home' ? enabled[0] : key === 'End' ? enabled.at(-1)
+      : key === 'ArrowDown' ? enabled[(i + 1) % enabled.length] : enabled.at(Math.max(i, 0) - 1);
+    highlight(next);
+    next.item.scrollIntoView?.({ block: 'nearest' });
+  });
   // BarkUI emits before committing the change, including Escape and outside dismissal.
   root.addEventListener('openchange', () => queueMicrotask(syncExpanded));
   panel.addEventListener('keydown', (event) => {

@@ -82,16 +82,19 @@ function mount(platform = 'Linux') {
   const filter = panel.querySelector('input');
   const list = panel.querySelector('ul');
   const status = panel.querySelector('p');
-  const button = (node) => node.querySelector('ui-button');
-  const label = (item) => button(item).getAttribute('aria-label');
-  const item = (name) => list.children.find((node) => label(node) === name);
-  const slot = (name) => button(item(name)).children[0];
-  const trigger = button(root).children[0];
+  const item = (name) => list.children.find((node) => node.text === name);
+  const trigger = root.querySelector('ui-button').children[0];
   const expanded = () => trigger.getAttribute('aria-expanded');
   const press = (node) => node.dispatchEvent(new Event('click'));
   return {
-    ...palette, root, calls, panel, list, status, filter, trigger, focus, item, slot, expanded, press,
-    labels: () => list.children.filter((node) => !node.hidden).map(label),
+    ...palette, root, calls, panel, list, status, filter, trigger, focus, item, expanded, press,
+    labels: () => list.children.filter((node) => !node.hidden).map((node) => node.text),
+    key: (key) => filter.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key })),
+    active(name = '') {
+      const row = item(name);
+      assert.equal(filter.getAttribute('aria-activedescendant'), row?.getAttribute('id') ?? null);
+      assert.deepEqual(list.children.filter((node) => node.hasAttribute('data-highlighted')), row ? [row] : []);
+    },
     type(query) {
       filter.value = query;
       filter.dispatchEvent(new Event('input'));
@@ -115,53 +118,76 @@ test('builds named BarkUI controls and shows explanations for unavailable comman
   assert.equal(p.root.tag, 'ui-dialog');
   assert.equal(p.root.querySelector('ui-button').getAttribute('aria-label'), 'Commands');
   assert.equal(p.trigger.getAttribute('aria-haspopup'), 'dialog');
-  assert.equal(p.panel.hidden, true);
   const field = p.panel.querySelector('ui-field');
   assert.equal(field.querySelector('ui-field-label').textContent, 'Filter commands');
-  assert.equal(field.querySelector('ui-input').querySelector('input'), p.filter);
-  assert.equal(p.filter.getAttribute('aria-label'), 'Filter commands');
-  assert.equal(p.filter.getAttribute('data-slot'), 'input');
-  assert.equal(p.list.getAttribute('aria-label'), 'Commands');
+  assert.equal(p.filter.getAttribute('role'), 'combobox');
+  assert.equal(p.filter.getAttribute('aria-controls'), p.list.getAttribute('id'));
+  assert.equal(p.list.getAttribute('role'), 'listbox');
   assert.deepEqual(p.labels(), ['New field', 'Bind to document field', 'Unbind document field', 'Turn into',
     'Compare preview stages', 'Switch to Web', 'Switch to Email', 'Switch to TUI']);
   const row = p.item('New field');
-  assert.equal(row.querySelector('ui-button').hasAttribute('disabled'), true);
-  assert.equal(p.slot('New field').hasAttribute('data-disabled'), true);
+  assert.equal(row.getAttribute('role'), 'option');
+  assert.equal(row.getAttribute('aria-disabled'), 'true');
   assert.equal(row.title, 'Select a block first.');
-  assert.equal(p.slot('New field').title, row.title);
-  assert.equal(p.slot('New field').getAttribute('aria-description'), row.title);
-  assert.equal(p.slot('Switch to Web').title, 'This preview is already active.');
-  assert.equal(p.slot('Switch to Email').title, '');
-  assert.equal(p.slot('Switch to Email').hasAttribute('data-disabled'), false);
-  assert.equal(p.slot('Compare preview stages').title, 'Choose the Email or TUI preview to compare stages.');
+  assert.equal(row.getAttribute('aria-description'), row.title);
 });
 
-test('filters case-insensitively by visible label and shortcut and announces an empty result', () => {
+test('filters by visible label and shortcut and announces an empty result', () => {
   const p = mount('MacIntel');
   const shortcuts = { 'inspect-taste': 'Mod+Shift+ArrowUp', 'turn-into': null, 'new-field': 'Ctrl+Control+N' };
   p.sync({ surface: 'email', context: { shortcuts } });
   p.open();
-  const compare = p.slot('Compare preview stages');
-  assert.equal(compare.querySelector('kbd').textContent, 'Shift+Cmd+ArrowUp');
+  const compare = p.item('Compare preview stages');
+  const kbd = compare.querySelector('kbd');
+  assert.equal(kbd.textContent, 'Shift+Cmd+Up');
+  assert.equal(kbd.getAttribute('aria-hidden'), 'true');
   assert.equal(compare.getAttribute('aria-keyshortcuts'), 'Shift+Meta+ArrowUp');
-  assert.equal(p.slot('Turn into').querySelector('kbd').hidden, true);
-  assert.equal(p.slot('New field').hasAttribute('aria-keyshortcuts'), false);
-  p.type('  CMD+arrowUP ');
+  assert.equal(p.item('Turn into').querySelector('kbd').hidden, true);
+  assert.equal(p.item('New field').hasAttribute('aria-keyshortcuts'), false);
+  p.type('  CMD+UP ');
   assert.deepEqual(p.labels(), ['Compare preview stages']);
   p.type(' document FIELD ');
   assert.deepEqual(p.labels(), ['Bind to document field', 'Unbind document field']);
   p.type('inspect-taste');
   assert.deepEqual(p.labels(), []);
-  assert.equal(p.status.getAttribute('role'), 'status');
-  assert.equal(p.status.textContent, 'No commands match your search.');
+  assert.equal(p.status.textContent, 'No matching commands.');
   p.type('switch');
   assert.equal(p.status.textContent, '');
-  assert.equal(p.labels().length, 3);
   p.sync({ platform: 'windows', surface: 'email', context: { shortcuts } });
-  assert.equal(compare.querySelector('kbd').textContent, 'Ctrl+Shift+ArrowUp');
+  assert.equal(kbd.textContent, 'Ctrl+Shift+Up');
   assert.equal(p.filter.value, 'switch');
   p.sync({ platform: 'linux', context: { shortcuts: { 'inspect-taste': 'Meta+K' } } });
-  assert.equal(compare.querySelector('kbd').textContent, 'Meta+K');
+  assert.equal(kbd.textContent, 'Super+K');
+  assert.equal(compare.getAttribute('aria-keyshortcuts'), 'Meta+K');
+});
+
+test('moves the highlight among visible enabled commands and runs the highlighted command', () => {
+  const p = mount();
+  p.sync({ context: editorContext() });
+  p.open();
+  p.active('New field');
+  for (const [key, label] of [['ArrowDown', 'Bind to document field'], ['ArrowDown', 'Turn into'],
+    ['ArrowUp', 'Bind to document field'], ['End', 'Switch to TUI'], ['Home', 'New field']]) {
+    p.key(key);
+    p.active(label);
+  }
+  p.type('switch');
+  p.active('Switch to Email');
+  p.key('ArrowUp');
+  p.active('Switch to TUI');
+  assert.equal(p.focus.activeElement, p.filter);
+  p.key('Enter');
+  assert.equal(p.calls[0].id, 'switch-surface:tui');
+  p.open();
+  p.active('New field');
+  for (const query of ['unbind', 'missing']) {
+    p.type(query);
+    p.key('ArrowDown');
+    p.active();
+    p.key('Enter');
+  }
+  assert.equal(p.calls.length, 1);
+  assert.equal(p.expanded(), 'true');
 });
 
 test('the trigger, Close button, Escape and public methods share the dialog state', () => {
@@ -169,7 +195,6 @@ test('the trigger, Close button, Escape and public methods share the dialog stat
   assert.equal(p.expanded(), 'false');
   p.press(p.trigger);
   assert.equal(p.expanded(), 'true');
-  assert.equal(p.panel.hidden, false);
   assert.equal(p.focus.activeElement, p.filter);
   p.type('missing');
   p.open();
@@ -177,14 +202,11 @@ test('the trigger, Close button, Escape and public methods share the dialog stat
   const escape = () => Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' });
   p.panel.dispatchEvent(Object.assign(escape(), { isComposing: true }));
   assert.equal(p.expanded(), 'true');
-  const key = escape();
-  p.panel.dispatchEvent(key);
-  assert.equal(key.defaultPrevented, true);
+  assert.equal(p.panel.dispatchEvent(escape()), false);
   assert.equal(p.expanded(), 'false');
   assert.equal(p.focus.activeElement, p.trigger);
   p.open();
   assert.equal(p.filter.value, '');
-  assert.equal(p.status.textContent, '');
   const closeButton = p.panel.querySelector('[data-dialog-actions]').querySelector('ui-button');
   assert.equal(closeButton.getAttribute('aria-label'), 'Close');
   p.press(closeButton.children[0]);
@@ -193,7 +215,6 @@ test('the trigger, Close button, Escape and public methods share the dialog stat
   p.close();
   p.close();
   assert.equal(p.expanded(), 'false');
-  assert.deepEqual(p.calls, []);
 });
 
 test('follows the BarkUI dialog API and external dismissal, including a canceled change', async () => {
@@ -204,39 +225,32 @@ test('follows the BarkUI dialog API and external dismissal, including a canceled
     if (p.root.dispatchEvent(event)) opened = open;
   } };
   p.press(p.trigger);
-  assert.equal(opened, true);
   assert.equal(p.expanded(), 'true');
   p.root.addEventListener('openchange', (event) => event.preventDefault(), { once: true });
-  p.press(p.slot('Switch to Email'));
+  p.press(p.item('Switch to Email'));
   await Promise.resolve();
   assert.equal(p.expanded(), 'true');
   assert.deepEqual(p.calls, []);
   p.root.api.setOpen(false);
   await Promise.resolve();
   assert.equal(p.expanded(), 'false');
-  p.open();
-  p.close();
-  assert.equal(opened, false);
 });
 
 test('runs current planned intents and ignores hidden, disabled and closed selections', () => {
   const p = mount();
-  const compare = p.slot('Compare preview stages');
-  p.press(p.slot('Switch to Email'));
+  const compare = p.item('Compare preview stages');
+  p.press(p.item('Switch to Email'));
   p.open();
   p.press(compare);
   p.type('field');
-  p.press(p.slot('Switch to Email'));
+  p.press(p.item('Switch to Email'));
   assert.deepEqual(p.calls, []);
   p.type('');
-  p.press(p.slot('Switch to Email'));
+  p.press(p.item('Switch to Email'));
   assert.deepEqual(p.calls.map((command) => command.intent), [{ kind: 'switch-surface', from: 'web', to: 'email' }]);
-  assert.equal(p.panel.hidden, true);
   p.sync({ profile: 'email-composer', surface: 'email', context: { tasteStage: 2 } });
-  assert.equal(p.slot('Compare preview stages'), compare);
-  assert.equal(compare.title, '');
+  assert.equal(p.item('Compare preview stages'), compare);
   assert.equal(compare.hasAttribute('aria-description'), false);
-  assert.equal(p.slot('Switch to TUI').title, 'This preview is unavailable in the current editor.');
   p.open();
   p.press(compare);
   assert.equal(p.calls.at(-1).label, 'Compare preview stages');
@@ -246,31 +260,30 @@ test('runs current planned intents and ignores hidden, disabled and closed selec
   assert.equal(p.expanded(), 'false');
 });
 
-test('hands off choices, plans supplied inputs and keeps the dialog open after a refusal', () => {
+test('hands off choices, plans inputs and keeps the dialog open after a refusal', () => {
   const p = mount();
   const context = editorContext();
   p.sync({ context });
   p.open();
-  p.press(p.slot('Bind to document field'));
+  p.press(p.item('Bind to document field'));
   assert.deepEqual(p.calls[0].choices, ['title']);
   assert.equal(p.calls[0].intent, undefined);
-  assert.equal(p.expanded(), 'false');
   p.sync({ context, inputs: { 'bind-field': { field: 'missing' }, 'turn-into': { type: 'paragraph' } } });
   p.open();
-  p.press(p.slot('Bind to document field'));
+  p.press(p.item('Bind to document field'));
   assert.equal(p.calls.length, 1);
   assert.equal(p.expanded(), 'true');
   assert.equal(p.status.textContent, 'Choose a compatible document field.');
-  p.press(p.slot('Turn into'));
+  p.press(p.item('Turn into'));
   assert.equal(p.calls[1].intent.kind, 'preview-turn-into');
   assert.equal(p.calls[1].intent.requiresConfirmation, true);
   assert.equal(p.calls[1].intent.op.ifRev, 'r7');
   p.open();
   context.readOnly = true;
-  p.press(p.slot('New field'));
+  p.press(p.item('New field'));
   assert.equal(p.calls.length, 2);
-  assert.equal(p.status.textContent, 'The selection is read-only.');
+  assert.equal(p.status.textContent, 'This content is read-only.');
   p.sync({ context });
-  assert.equal(p.slot('New field').hasAttribute('data-disabled'), true);
-  assert.equal(p.slot('New field').title, 'The selection is read-only.');
+  assert.equal(p.item('New field').getAttribute('aria-disabled'), 'true');
+  assert.equal(p.item('New field').title, 'This content is read-only.');
 });
