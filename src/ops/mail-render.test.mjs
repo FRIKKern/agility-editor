@@ -130,13 +130,14 @@ test('rejects active markup, unexpected attributes, and encoded unsafe URLs', ()
     ' srcset="/other.png"', ' href="javascript:run"']) {
     reject(html.replace('href="/next"', 'href="/next"' + extra), 'mail-markup');
   }
-  for (const url of ['javascript:run', 'VBScript:run', 'data:text/html,hello', 'java&#13;script:run']) {
+  for (const url of [
+    'javascript:run', 'VBScript:run', 'data:text/html,hello', 'java&#13;script:run',
+    'jav&#x61;script:run', 'javascript&colon;run', 'java&Tab;script:run',
+  ]) {
     reject(html.replace('/next', url), 'mail-url');
     reject(html.replace('/media/cover.png', url), 'mail-url');
   }
-  for (const url of ['jav&#x61;script:run', 'javascript&colon;run', 'java&Tab;script:run', 'java&#9script:run']) {
-    reject(html.replace('/next', url), 'mail-markup');
-  }
+  reject(html.replace('/next', 'java&#9script:run'), 'mail-markup');
 });
 
 test('rejects missing or blank heading and figure text', () => {

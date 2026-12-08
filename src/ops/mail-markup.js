@@ -11,17 +11,39 @@ export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
-const CHAR = new Map(Object.entries(ENTITY).map(([char, entity]) => [entity, char]));
-const ENTITIES = '&(?:lt|gt|amp|quot|#39|#13);';
-const ESCAPED = String.raw`(?:[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]|${ENTITIES})*`;
+// Common named references in mail attributes. The grammar requires a terminating semicolon.
+const NAMED_REFERENCES = {
+  amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'",
+  Tab: '\t', NewLine: '\n', nbsp: '\u00a0', NonBreakingSpace: '\u00a0',
+  ensp: '\u2002', emsp: '\u2003', emsp13: '\u2004', emsp14: '\u2005', numsp: '\u2007', puncsp: '\u2008',
+  thinsp: '\u2009', ThinSpace: '\u2009', hairsp: '\u200a', VeryThinSpace: '\u200a',
+  MediumSpace: '\u205f', ThickSpace: '\u205f\u200a', ZeroWidthSpace: '\u200b', zwnj: '\u200c', zwj: '\u200d',
+  colon: ':', sol: '/', bsol: '\\', num: '#', percnt: '%', period: '.', quest: '?', equals: '=', semi: ';',
+  commat: '@', plus: '+', comma: ',', lpar: '(', rpar: ')', excl: '!', dollar: '$', lowbar: '_',
+  copy: '©', COPY: '©', reg: '®', REG: '®', trade: '™', TRADE: '™', hellip: '…', ndash: '–', mdash: '—',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»',
+  cent: '¢', pound: '£', euro: '€', yen: '¥', middot: '·', bull: '•', deg: '°', times: '×', divide: '÷',
+};
+// HTML numeric references remap these legacy Windows-1252 values. Other C1 controls keep their code points.
+const C1_REPLACEMENTS = new Map([
+  [0x80, 0x20ac], [0x82, 0x201a], [0x83, 0x0192], [0x84, 0x201e], [0x85, 0x2026], [0x86, 0x2020],
+  [0x87, 0x2021], [0x88, 0x02c6], [0x89, 0x2030], [0x8a, 0x0160], [0x8b, 0x2039], [0x8c, 0x0152],
+  [0x8e, 0x017d], [0x91, 0x2018], [0x92, 0x2019], [0x93, 0x201c], [0x94, 0x201d], [0x95, 0x2022],
+  [0x96, 0x2013], [0x97, 0x2014], [0x98, 0x02dc], [0x99, 0x2122], [0x9a, 0x0161], [0x9b, 0x203a],
+  [0x9c, 0x0153], [0x9e, 0x017e], [0x9f, 0x0178],
+]);
+const ESCAPED_CHAR = String.raw`[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]`;
+const ESCAPED = `(?:${ESCAPED_CHAR}|&(?:lt|gt|amp|quot|#39|#13);)*`;
+const ATTRIBUTE_REFERENCE = `&(?:#[0-9]+|#[xX][0-9a-fA-F]+|${Object.keys(NAMED_REFERENCES).join('|')});`;
+const REFERENCES = new RegExp(ATTRIBUTE_REFERENCE, 'g');
 // Recognize URL and anchor attributes so validation can report invalid values alongside other findings.
-const ATTRIBUTE_VALUE = `(?:[^<>&"']|${ENTITIES})*`;
+const ATTRIBUTE_VALUE = `(?:[^<>&"']|${ATTRIBUTE_REFERENCE})*`;
 // Match complete tokens in the allowlisted table grammar.
 const ID = `(?: id="${ATTRIBUTE_VALUE}")`;
 const NAME = `(?: name="${ATTRIBUTE_VALUE}")`;
 const ANCHOR_TARGET = `(?:${ID}${NAME}?|${NAME}${ID}?)`;
 // Recognize stray names during parsing so a link to one can receive a broken-anchor finding.
-const STRAY_NAME = `(?: name="${ESCAPED}")`;
+const STRAY_NAME = `(?: name="(?:${ESCAPED_CHAR}|${ATTRIBUTE_REFERENCE})*")`;
 const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}>`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
@@ -36,7 +58,13 @@ const UTF8_DECODER = new TextDecoder('utf-8', { ignoreBOM: true });
 /** @param {string} value */
 export const escape = (value) => value.toWellFormed().replace(/[<>&"'\r]/g, (char) => ENTITY[char]);
 /** @param {string} value */
-const decode = (value) => value.replace(/&(?:lt|gt|amp|quot|#39|#13);/g, (entity) => CHAR.get(entity));
+const decode = (value) => value.replace(REFERENCES, (reference) => {
+  if (reference[1] !== '#') return NAMED_REFERENCES[reference.slice(1, -1)];
+  const hex = reference[2] === 'x' || reference[2] === 'X';
+  const point = Number.parseInt(reference.slice(hex ? 3 : 2, -1), hex ? 16 : 10);
+  if (point === 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) return '\ufffd';
+  return String.fromCodePoint(C1_REPLACEMENTS.get(point) ?? point);
+});
 /** @param {unknown} value @returns {value is string} */
 export const visible = (value) => typeof value === 'string' && /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value);
 /** @param {unknown} value @returns {value is string} */
