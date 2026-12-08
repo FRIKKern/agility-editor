@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { applyOp, OpRefused } from './place.js';
 import { validateSection } from '../model/place.js';
 
+/** @typedef {import('./place.js').PlaceOp} PlaceOp */
+
 // A valid section: a pinned wide reference frame and a derived compact frame, built fresh for each case.
 /** @returns {any} */
 const fresh = () => ({
@@ -24,6 +26,7 @@ const fresh = () => ({
 });
 
 // The derived compact boxes a caller would pass (a full-width stack).
+/** @type {PlaceOp['derived']} */
 const DERIVED = { h1: { area: [1, 1, 5, 9] }, img: { area: [5, 1, 16, 9] }, p1: { area: [16, 1, 17, 9] } };
 const PIN = { by: 'owner', reason: 'image first' };
 
@@ -59,6 +62,35 @@ test('place without z keeps the old z, and a z added by place is taken out again
   assert.equal(kept.layout.frames.wide.places.h1.z, 1);
   const s = roundTrip(pinnedCompact(), { op: 'place', frame: 'compact', id: 'h1', area: [1, 1, 5, 5], z: 2 });
   assert.deepEqual(s.layout.frames.compact.places.h1, { area: [1, 1, 5, 5], z: 2 });
+});
+
+test('place adds or clears focal, and its inverse restores the prior value or absence', () => {
+  const edit = { op: 'place', frame: 'compact', id: 'img', area: DERIVED.img.area, focal: [0, 1] };
+  const added = roundTrip(pinnedCompact(), edit);
+  const { img } = added.layout.frames.compact.places;
+  assert.deepEqual(img.focal, [0, 1]);
+  assert.notEqual(img.focal, edit.focal);
+  const cleared = roundTrip(added, { ...edit, focal: null });
+  assert.deepEqual(cleared, pinnedCompact());
+});
+
+test('a focal edit and another block’s move commute in pinned and derived frames', () => {
+  for (const frame of ['wide', 'compact']) {
+    const start = fresh(), places = start.layout.frames[frame].places ?? DERIVED;
+    /** @type {PlaceOp} */
+    const focal = { op: 'place', frame, id: 'img', area: places.img.area, focal: [0.25, 0.75], derived: DERIVED };
+    /** @type {PlaceOp} */
+    const move = { op: 'place', frame, id: 'h1', area: [2, 2, 5, 7], derived: DERIVED };
+    const focalThenMove = roundTrip(roundTrip(start, focal), move);
+    assert.deepEqual(roundTrip(roundTrip(start, move), focal), focalThenMove);
+    assert.deepEqual(focalThenMove.layout.frames[frame].places, {
+      ...places, img: { ...places.img, focal: focal.focal }, h1: { ...places.h1, area: move.area },
+    });
+    if (frame === 'wide') {
+      const { inverse } = applyOp(start, focal);
+      assert.deepEqual(roundTrip(focalThenMove, inverse), applyOp(start, move).section);
+    }
+  }
 });
 
 test('place on a pinned frame gives a block its first place, and the inverse takes it out', () => {
@@ -119,6 +151,7 @@ test('an op that would break seam 1 is refused with its findings and changes not
   refused({ op: 'place', frame: 'wide', id: 'h1', area: [5, 2, 5, 16] }, 'invalid');
   refused({ op: 'place', frame: 'wide', id: 'ghost', area: [1, 1, 2, 2] }, 'invalid');
   refused({ op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 5, 16], z: 1.5 }, 'invalid');
+  refused({ op: 'place', frame: 'wide', id: 'img', area: [1, 14, 12, 25], focal: [0, 1.1] }, 'invalid');
   refused({ op: 'relate', relation: { rel: 'align', edge: 'top', blocks: ['h1'] } }, 'invalid');
   refused({ op: 'relate', relation: { rel: 'near', block: 'h1' } }, 'invalid');
   refused({ op: 'pin-frame', frame: 'compact', pin: { by: 'owner' }, places: DERIVED }, 'invalid');
