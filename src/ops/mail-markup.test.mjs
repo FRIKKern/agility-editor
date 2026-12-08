@@ -66,6 +66,47 @@ test('control characters and missing URLs do not hide duplicate anchors', () => 
   }
 });
 
+test('looks up the URL-serialized fragment before decoding it', () => {
+  const encoded = heading('first', '%C3%A9');
+  const decoded = heading('second', 'é');
+  const jump = action('#é');
+  const html = renderMailHtml([encoded, action('/next')]).replace('href="/next"', 'href="#é"');
+  assert.match(html, / id="%C3%A9"/);
+  assert.deepEqual(codes(html), []);
+  assert.equal(renderMailHtml([encoded, jump]), html);
+  assert.deepEqual(codes(renderMailHtml([decoded, jump])), []);
+
+  const both = renderMailHtml([encoded, decoded, heading('third', 'unique'), jump]);
+  assert.deepEqual(codes(both.replace('id="unique"', 'id="é"')), ['duplicate-anchor']);
+  assert.deepEqual(codes(both.replace('id="unique"', 'id="%C3%A9"')), ['duplicate-anchor', 'ambiguous-anchor']);
+});
+
+test('percent-encoded whitespace cannot target a mail ID or legacy anchor name', () => {
+  const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
+  for (const gap of ['\u00a0', ' ', '\t', '\n', '\r', '\u2003', '\uFEFF']) {
+    const slug = `two${gap}words`;
+    const attribute = slug.replace('\r', '&#13;');
+    const href = `#${encodeURIComponent(slug)}`;
+    const linked = base.replace('href="/next"', `href="${href}"`);
+    const byId = linked.replace('id="chapter"', `id="${attribute}"`);
+    const byName = linked.replace('<h2>', `<a name="${attribute}"></a><h2>`);
+    assert.deepEqual(codes(byId), ['broken-anchor'], href);
+    assert.deepEqual(codes(byName), ['broken-anchor'], href);
+    assert.throws(() => renderMailHtml([heading('first', slug), action(href)]), { code: 'broken-anchor' });
+  }
+});
+
+test('percent-encoded C0 and C1 controls cannot target mail IDs', () => {
+  const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
+  for (const control of ['\x00', '\x1f', '\x7f', '\x85', '\x9f']) {
+    const slug = `two${control}words`;
+    const href = `#${encodeURIComponent(slug)}`;
+    const raw = base.replace('id="chapter"', `id="${slug}"`).replace('href="/next"', `href="${href}"`);
+    assert.equal(validateMailHtml(raw).ok, false, href);
+    assert.throws(() => renderMailHtml([heading('first', slug), action(href)]), { code: 'broken-anchor' });
+  }
+});
+
 test('fragment decoding replaces invalid UTF-8 and keeps malformed percent escapes literal', () => {
   for (const [fragment, anchor] of [['%FF', '\uFFFD'], ['%FF-café%zz', '\uFFFD-café%zz']]) {
     const html = renderMailHtml([heading('first', anchor), action(`#${fragment}`)]);
@@ -78,5 +119,6 @@ test('fragment decoding preserves an encoded leading byte order mark', () => {
   const html = renderMailHtml([heading('first', 'chapter'), action('#chapter')])
     .replace('href="#chapter"', 'href="#%EF%BB%BFchapter"');
   assert.deepEqual(codes(html), ['broken-anchor']);
-  assert.deepEqual(codes(html.replace('id="chapter"', 'id="\uFEFFchapter"')), []);
+  assert.deepEqual(codes(html.replace('id="chapter"', 'id="\uFEFFchapter"')), ['broken-anchor']);
+  assert.deepEqual(codes(html.replace('id="chapter"', 'id="%EF%BB%BFchapter"')), []);
 });

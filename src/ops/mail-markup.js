@@ -38,6 +38,9 @@ export const escape = (value) => value.toWellFormed().replace(/[<>&"'\r]/g, (cha
 const decode = (value) => value.replace(/&(?:lt|gt|amp|quot|#39|#13);/g, (entity) => CHAR.get(entity));
 /** @param {unknown} value @returns {value is string} */
 export const visible = (value) => typeof value === 'string' && /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value);
+/** @param {unknown} value @returns {value is string} */
+export const isAnchorSlug = (value) =>
+  typeof value === 'string' && value !== '' && !/[\s\x00-\x1f\x7f-\x9f]/u.test(value);
 
 /** @param {string} url @param {boolean} link */
 function safeUrl(url, link) {
@@ -61,7 +64,10 @@ function collectTargets(tag, targets, path, findings) {
   let strayName = false;
   for (const [, name, value] of tag.matchAll(/ ([a-z-]+)="([^"]*)"/g)) {
     if (name === 'name' && !anchor) strayName = true;
-    else if (value && (name === 'id' || name === 'name')) elementTargets.add(decode(value));
+    else if (name === 'id' || name === 'name') {
+      const slug = decode(value);
+      if (isAnchorSlug(slug)) elementTargets.add(slug);
+    }
   }
   for (const name of elementTargets) {
     const count = targets.get(name) ?? 0;
@@ -159,7 +165,10 @@ export function validateMailHtml(input, expectedSpec) {
       const url = decode(href ?? src ?? '');
       if ((href !== undefined || src !== undefined) && !safeUrl(url, href !== undefined)) {
         findings.push({ code: 'mail-url', path, message: 'the URL is outside the allowed mail URL schemes' });
-      } else if (href !== undefined && url.startsWith('#')) links.push({ fragment: url.slice(1), path });
+      } else if (href !== undefined && url.startsWith('#')) {
+        const fragment = new URL(url, 'about:blank').hash.slice(1);
+        links.push({ fragment, path });
+      }
     }
     if (at === contentStart || !html.startsWith(END_ROW, at)) return malformed();
     at += END_ROW.length;
@@ -168,6 +177,7 @@ export function validateMailHtml(input, expectedSpec) {
   if (expected && expected.size !== seen.size)
     return invalid('mail-block-id', 'entries', 'expected every block in the mail ledger');
   for (const { fragment, path } of links) {
+    // HTML tries the URL-serialized fragment before its percent-decoded spelling.
     const count = targets.get(fragment) ?? targets.get(decodeFragment(fragment)) ?? 0;
     if (count === 0)
       findings.push({ code: 'broken-anchor', path, message: 'This link has no anchor target' });

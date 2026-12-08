@@ -1,5 +1,5 @@
 import { fieldPath, isRecord } from '../model/binding.js';
-import { CLOSE, END_ROW, escape, IMAGE_STYLE, OPEN, validateMailHtml, visible } from './mail-markup.js';
+import { CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, OPEN, validateMailHtml, visible } from './mail-markup.js';
 
 export { validateMailHtml };
 /** @typedef {import('../model/binding.js').DocValues} Data */
@@ -125,8 +125,7 @@ function renderRow(node) {
     ? boundFields[0] : boundFields.find(({ field }) => field.name === binding.field);
   const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
   const slug = record(content.anchor).slug ?? content.anchor;
-  const target = typeof slug === 'string' && slug !== '' && !/[\s\x00-\x1f\x7f-\x9f]/u.test(slug)
-    ? ` id="${escape(slug)}"` : '';
+  const target = isAnchorSlug(slug) ? ` id="${escape(slug)}"` : '';
   return `<tr><td data-block-id="${escape(id)}"${target}>${markers}${renderContent(node, value)}${END_ROW}`;
 }
 
