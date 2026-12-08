@@ -48,16 +48,31 @@ function hasBlocks(value) {
   return isRecord(value) && (Array.isArray(value.blocks) || Array.isArray(value.sections));
 }
 
+/** @param {unknown} value */
+function sanitizeTree(value) {
+  if (!isRecord(value)) return value;
+  let tree = value;
+  for (const key of ['blocks', 'sections']) {
+    const children = value[key];
+    if (!Array.isArray(children)) continue;
+    if (tree === value) tree = { ...value };
+    tree[key] = children.filter(isRecord).map(sanitizeTree);
+  }
+  return tree;
+}
+
 /** @param {unknown} source @param {Surface} from @param {Surface} surface @param {Stage} stage
  * @param {PreviewInputs} [preview]
  */
 function previewStatus(source, from, surface, stage, preview) {
   // The source tree is enough to assess shell restrictions when the host has supplied no rendered checkpoint.
-  const inputs = preview ?? { sourceRev: '', checkpoint: source };
+  const tree = sanitizeTree(source);
+  const inputs = preview ? { ...preview, checkpoint: sanitizeTree(preview.checkpoint) }
+    : { sourceRev: '', checkpoint: tree };
   let plan;
-  if (source) {
+  if (tree) {
     try {
-      plan = planSurfaceSwitch(source, { surface: from }, { surface, stage }, inputs);
+      plan = planSurfaceSwitch(tree, { surface: from }, { surface, stage }, inputs);
     } catch (error) {
       // A partially loaded tree can still report the preview stage.
       if (!(error instanceof TypeError)) throw error;

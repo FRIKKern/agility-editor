@@ -217,6 +217,21 @@ test('reports actual surface restrictions and handles sparse models without repe
   assert.equal(status.textContent, 'Web preview. Standard layout.');
 });
 
+test('keeps the Mail warning for cards alongside sparse entries', () => {
+  const cards = Object.freeze({ id: 'routes', type: 'cards' });
+  const section = Object.freeze({ id: 'story', type: 'section', blocks: Object.freeze([null, cards]) });
+  const doc = Object.freeze({ sections: Object.freeze([undefined, section]) });
+  const group = Object.freeze({ id: 'group', type: 'group', blocks: Object.freeze([, undefined, cards]) });
+  const checkpoint = Object.freeze({ blocks: Object.freeze([0, group]) });
+  const preview = { sourceRev: 'rev-1', checkpoint };
+  const states = { section: { section }, doc: { doc }, checkpoint: { doc, preview } };
+  for (const [name, state] of Object.entries(states)) {
+    const { sync, status } = mount();
+    assert.doesNotThrow(() => sync({ ...state, surface: 'mail' }));
+    assert.equal(status.textContent, 'Mail preview. Standard layout. Some content is read-only.', name);
+  }
+});
+
 test('reports approved styles and every fallback reason with readable copy', () => {
   const { sync, status } = mount();
   const checkpoint = { blocks: [] };
