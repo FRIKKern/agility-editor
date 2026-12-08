@@ -1,0 +1,156 @@
+import { extractLinkGraph, validateLinkGraph } from '../core/link-graph.js';
+import { planMailPreview } from '../core/mail-preview.js';
+import { renderMailHtml } from '../ops/mail-render.js';
+
+/** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
+/** @typedef {{ message: string, blockId?: string }} Finding */
+/** @typedef {ReturnType<typeof import('../ops/mail-matrix.js').evaluateMailMatrix>} Matrix */
+
+const CLIENT_NAMES = {
+  'apple-mail': 'Apple Mail', 'gmail-web': 'Gmail web', 'gmail-mobile': 'Gmail mobile',
+  'outlook-desktop': 'Outlook desktop', fastmail: 'Fastmail',
+};
+
+const FEATURE_NAMES = {
+  'custom-fonts': 'custom fonts', 'responsive-media-queries': 'responsive layouts',
+  'mso-vml': 'Outlook vector graphics', 'mso-conditional-wrappers': 'Outlook layout wrappers',
+  'rounded-borders': 'rounded corners', 'dark-mode-token-switching': 'automatic dark-mode colors',
+  'background-images': 'background images', 'interactive-widgets': 'interactive controls',
+};
+
+const SUPPORT = {
+  'mail-feature-unsupported': 'Does not support', 'mail-feature-degraded': 'Partially supports',
+  'mail-feature-fallback': 'Uses a fallback for',
+};
+
+const EXPORT_COPY = {
+  empty: ['Select a section to preview it as an email.', 'Select a section to export email HTML'],
+  blocked: ['Email preview unavailable. Fix the issues below to export.',
+    'Fix the issues below before exporting email HTML'],
+  readOnly: ['Email preview ready. Export is disabled in read-only mode.', 'Export is disabled in read-only mode'],
+  ready: ['Email preview ready to export.', 'Export email HTML'],
+};
+
+export const MAIL_PREVIEW_MARKUP = `
+<section data-slot="agility-mail-preview-panel" aria-label="Email preview">
+  <ui-segmented-control data-slot="segmented-control" aria-label="Preview width" value="desktop">
+    <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
+    <ui-segmented-control-item data-slot="segmented-control-item" value="desktop">Desktop</ui-segmented-control-item>
+    <ui-segmented-control-item data-slot="segmented-control-item" value="mobile">Mobile</ui-segmented-control-item>
+  </ui-segmented-control>
+  <ui-field data-slot="field" title="Check dark-mode client support and color contrast">
+    <ui-field-label data-slot="field-label">Dark-mode checks</ui-field-label>
+    <ui-segmented-control data-slot="segmented-control" aria-label="Dark-mode checks" value="off">
+      <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
+      <ui-segmented-control-item data-slot="segmented-control-item" value="off">Off</ui-segmented-control-item>
+      <ui-segmented-control-item data-slot="segmented-control-item" value="on">On</ui-segmented-control-item>
+    </ui-segmented-control>
+  </ui-field>
+  <p role="status" aria-live="polite"></p>
+  <div data-slot="agility-mail-controls"></div>
+  <div data-slot="agility-mail-sheet" hidden>
+    <h3></h3>
+    <p data-slot="agility-mail-snippet"></p>
+    <div data-slot="agility-mail-content" role="region" aria-label="Email content preview"></div>
+    <div data-slot="agility-mail-source" hidden>
+      <pre hidden style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
+    </div>
+  </div>
+  <section aria-label="Email checks" hidden>
+    <h3>Client support</h3>
+    <ul data-slot="agility-mail-clients"></ul>
+    <p data-slot="agility-mail-budget"></p>
+    <p data-slot="agility-mail-dark-note" hidden>Dark-mode color contrast could not be checked for this preview.</p>
+    <ul data-slot="agility-mail-findings" aria-label="Email checks to review"></ul>
+  </section>
+</section>`;
+
+export function own(value, key) {
+  return value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
+}
+
+function blockAt(path, blocks) {
+  const match = /^(?:section\.)?blocks\[(\d+)\]$/.exec(path);
+  return match ? blocks[Number(match[1])] : undefined;
+}
+
+export function inspectSection(section, context, blocks) {
+  let checkpoint;
+  /** @type {Finding[]} */ const findings = [];
+  /** @type {MailNode[]} */ let nodes = [];
+  let html = '';
+  let reportedBrokenLinks = false;
+  try {
+    ({ checkpoint } = planMailPreview(section, context));
+    const { mail, preheader } = checkpoint;
+    for (const { reason } of mail.ledger.losses) findings.push({ message: reason });
+    if (preheader.hiddenPadding) findings.push({ message: 'Inbox preview text ends with hidden spacer characters.' });
+    nodes = mail.chunks.flatMap(({ nodes }) => nodes);
+    for (const { id, intent } of nodes) {
+      if (intent.fallbackKind) {
+        findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
+      }
+    }
+    html = renderMailHtml(nodes, { expectedSpec: mail.ledger });
+  } catch (error) {
+    if (Array.isArray(error?.findings)) {
+      for (const { code, path, message } of error.findings) {
+        const row = /^rows\[(\d+)\]$/.exec(path);
+        findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
+        if (code === 'broken-anchor') reportedBrokenLinks = true;
+      }
+    } else {
+      const finding = error?.finding;
+      const message = finding?.message ??
+        (error instanceof Error ? error.message : 'Could not build the email preview.');
+      const blockId = own(blockAt(finding?.path ?? '', blocks), 'id');
+      findings.push({ message, blockId });
+    }
+  }
+  let graph;
+  try { graph = extractLinkGraph(section, context); }
+  catch { graph = extractLinkGraph(section); }
+  const owners = new Map([...graph.links, ...graph.anchors].map(({ path, owner }) => [path, owner]));
+  for (const { code, message, path } of validateLinkGraph(graph)) {
+    if (reportedBrokenLinks && code === 'broken-anchor') continue;
+    findings.push({ message, blockId: own(blockAt(owners.get(path) ?? '', blocks), 'id') });
+  }
+  return { checkpoint, html, findings };
+}
+
+// Read the validated table in an inert template and mount only text.
+export function previewContent(doc, parser, html) {
+  if (!html) return [];
+  const page = parser.parseFromString(`<template>${html}</template>`, 'text/html');
+  const template = page.querySelector('template');
+  return [...template.content.querySelectorAll('td > :not(span)')].map((part) => {
+    const tag = part.localName;
+    const node = doc.createElement(/^h[1-6]$/.test(tag) ? tag : 'p');
+    const alt = part.getAttribute('alt');
+    node.textContent = tag === 'img' ? (alt ? `Image: ${alt}` : 'Image (no alt text)') : part.textContent;
+    return node;
+  });
+}
+
+export function exportCopy(active, html, readOnly) {
+  return EXPORT_COPY[!active ? 'empty' : !html ? 'blocked' : readOnly ? 'readOnly' : 'ready'];
+}
+
+/** @param {Matrix['gmail']} size */
+export function gmailSizeCopy(size) {
+  if (!size) return 'Gmail message size unavailable until preview is ready.';
+  const kb = (bytes) => `${Number((bytes / 1024).toFixed(1))} KB`;
+  const clipping = size.clipped ? 'May be clipped in Gmail' : 'Won’t be clipped';
+  return `Gmail message size: ${kb(size.bytes)} of ${kb(size.limitBytes)} · ${clipping}`;
+}
+
+/** @param {Matrix['clients'][number]['client']} client @param {string} support */
+export const clientLabel = (client, support) => `${CLIENT_NAMES[client]}: ${support}`;
+
+/** @param {Matrix['blockers'][number]} finding @returns {Finding} */
+export function compatibilityCopy({ blockId, client, code, feature, message, recommendation }) {
+  const label = feature && (FEATURE_NAMES[feature] ?? feature.replace(/-/g, ' '));
+  const detail = label && SUPPORT[code] ? `${SUPPORT[code]} ${label}.` : message;
+  const text = detail + (recommendation ? ` ${recommendation}` : '');
+  return { blockId, message: client === 'all' ? text : clientLabel(client, text) };
+}

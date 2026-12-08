@@ -157,7 +157,7 @@ export function renderMailHtml(mailNodes, opts = {}) {
   if (!Array.isArray(mailNodes) || !mailNodes.length) refuse('mail-empty', 'expected at least one mail node');
   const html = OPEN + Array.from(mailNodes, renderRow).join('') + CLOSE;
   const { findings } = validateMailHtml(html, opts.expectedSpec);
-  if (findings.length) refuse(findings[0].code, findings[0].message);
+  if (findings.length) throw Object.assign(new TypeError(findings[0].message), { code: findings[0].code, findings });
   return html;
 }
 
@@ -202,6 +202,7 @@ export function validateMailHtml(html, expectedSpec) {
   if (expectedSpec !== undefined && !expected) return invalid('mail-spec', 'entries', 'expected a mail ledger');
   const order = expected && [...expected.keys()];
   const seen = new Set();
+  /** @type {Finding[]} */ const findings = [];
   let at = OPEN.length;
   while (at < html.length - CLOSE.length) {
     const row = match(ROW, html, at);
@@ -229,9 +230,12 @@ export function validateMailHtml(html, expectedSpec) {
         return invalid('mail-heading', path, 'a heading needs nonempty text');
       if (src !== undefined && !visible(decode(alt)))
         return invalid('mail-alt', path, 'a figure needs nonempty alt text');
-      const url = href ?? src;
-      if (url !== undefined && !safeUrl(decode(url), href !== undefined))
+      const url = decode(href ?? src ?? '');
+      if ((href !== undefined || src !== undefined) && !safeUrl(url, href !== undefined))
         return invalid('mail-url', path, 'the URL is outside the allowed mail URL schemes');
+      // This table grammar emits neither id nor name targets. A data-block-id is only metadata.
+      if (href !== undefined && url.startsWith('#'))
+        findings.push({ code: 'broken-anchor', path, message: 'This link has no anchor target' });
     }
     if (at === contentStart || !html.startsWith(END_ROW, at)) return malformed();
     at += END_ROW.length;
@@ -239,5 +243,5 @@ export function validateMailHtml(html, expectedSpec) {
   if (!seen.size || at !== html.length - CLOSE.length) return malformed();
   if (expected && expected.size !== seen.size)
     return invalid('mail-block-id', 'entries', 'expected every block in the mail ledger');
-  return { ok: true, findings: [] };
+  return { ok: findings.length === 0, findings };
 }

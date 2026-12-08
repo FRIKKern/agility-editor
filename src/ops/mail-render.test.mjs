@@ -67,9 +67,25 @@ test('rejects unsafe link and image URL schemes before returning HTML', () => {
     assert.throws(() => renderMailHtml([{ ...figure, content: { src: url, alt: 'Cover' } }]));
   }
   for (const href of ['https://example.invalid/', 'http://example.invalid/', 'mailto:news@example.invalid',
-    'tel:+1234', '/next', 'guide.html#start', '#footnote']) {
+    'tel:+1234', '/next', 'guide.html#start']) {
     assert.deepEqual(validateMailHtml(renderMailHtml([{ ...action, content: { href, label: 'Go' } }])), valid);
   }
+});
+
+test('checks each serialized fragment and does not treat row metadata as an anchor', () => {
+  const html = renderMailHtml([title, action]);
+  assert.match(html, /<td data-block-id="headline">/);
+  const finding = { code: 'broken-anchor', path: 'rows[1]', message: 'This link has no anchor target' };
+  assert.deepEqual(validateMailHtml(html.replace('/next', '#headline')), { ok: false, findings: [finding] });
+  const link = { href: '#missing', label: 'Read more' };
+  for (const content of [{ action: link }, { slots: { action: link } }]) {
+    const hero = { id: 'hero', type: 'card', sourceType: 'hero', content };
+    assert.throws(() => renderMailHtml([hero]), { code: 'broken-anchor', findings: [{ ...finding, path: 'rows[0]' }] });
+  }
+  const jump = { ...action, content: { ...action.content, href: '#headline' } };
+  assert.throws(() => renderMailHtml([title, jump, { ...jump, id: 'again' }]), {
+    code: 'broken-anchor', findings: [finding, { ...finding, path: 'rows[2]' }],
+  });
 });
 
 test('the validator rejects active markup, unexpected attributes, and encoded unsafe URLs in edited HTML', () => {
