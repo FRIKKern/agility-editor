@@ -1,5 +1,5 @@
-import { copyData } from '../model/intent.js';
-import { normalizeSurfaceId, TIER1_SURFACES } from '../model/surface-id.js';
+import { copyData, isDataRecord } from '../model/intent.js';
+import { isTier1Surface, normalizeSurfaceId, TIER1_SURFACES } from '../model/surface-id.js';
 import { renderMailHtml } from './mail-render.js';
 import { transformWebToMail } from './mail-transform.js';
 
@@ -46,6 +46,15 @@ function idAt(value, path) {
 /** @param {unknown} value @param {string} path */
 const snapshot = (value, path) => copyData(value, path, (at, message) => refuse('mail-grid-data', at, message));
 
+/** @template T @param {T} value @returns {T} */
+function freezeData(value) {
+  if (value !== null && typeof value === 'object') {
+    Object.values(value).forEach(freezeData);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 /** Infer columns from disjoint horizontal bands in the authored wide frame.
  * @param {unknown} section @param {string[]} ids
  */
@@ -57,8 +66,8 @@ function placedColumns(section, ids) {
   const places = own(wide, 'places');
   const boxes = ids.map((id) => {
     const area = own(own(places, id), 'area');
-    if (own(area, 'length') !== 4 || !Array.isArray(area)) return;
-    const coords = list(area, 'area');
+    if (!Array.isArray(area) || own(area, 'length') !== 4) return;
+    const coords = [own(area, 0), own(area, 1), own(area, 2), own(area, 3)];
     if (!coords.every((n) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 1)) return;
     const [top, left, bottom, right] = /** @type {number[]} */ (coords);
     if (bottom > top && right > left && right <= tracks + 1) return { id, top, left, right };
@@ -116,7 +125,8 @@ function sizeColumns(source, readingOrder) {
 
 /** @param {unknown} section @param {unknown} options @param {boolean} infer */
 function plan(section, options, infer) {
-  const surface = normalizeSurfaceId(own(options, 'surface', 'email'));
+  const requested = own(options, 'surface', 'email');
+  const surface = isTier1Surface(requested) ? normalizeSurfaceId(requested) : undefined;
   if (surface !== 'email') refuse('mail-grid-surface', 'surface', 'expected the Email surface');
   const id = idAt(own(section, 'id'), 'id');
   const blocks = list(own(section, 'blocks'), 'blocks');
@@ -140,12 +150,13 @@ function plan(section, options, infer) {
  */
 export function buildMailTableGrid(section, options = {}) {
   if (own(section, 'type') !== 'section') refuse('mail-grid-section', 'type', 'expected a Universal Block section');
+  if (!isDataRecord(options)) refuse('mail-grid-options', 'options', 'expected a plain object');
   const grid = plan(section, options, true);
   const doc = own(options, 'doc');
   const schema = own(options, 'schema');
-  return { ...grid, blocks: snapshot(grid.blocks, 'blocks'),
+  return freezeData({ ...grid, blocks: snapshot(grid.blocks, 'blocks'),
     ...(doc !== undefined && { doc: snapshot(doc, 'doc') }),
-    ...(schema !== undefined && { schema: snapshot(schema, 'schema') }) };
+    ...(schema !== undefined && { schema: snapshot(schema, 'schema') }) });
 }
 
 /** @param {ReturnType<typeof plan>} grid */
@@ -168,7 +179,7 @@ function audit(grid) {
  * @param {unknown} grid
  */
 export function auditMailColumnStack(grid) {
-  return audit(plan(grid, grid, false));
+  return freezeData(audit(plan(grid, grid, false)));
 }
 
 /** @param {string} value */

@@ -10,6 +10,13 @@ const pair = [column('lead', 'title', 'body'), column('aside', 'note')];
 const blockIds = (html) => [...html.matchAll(/data-block-id="([^"]+)"/g)].map((match) => match[1]);
 const msoWidths = (html) => [...html.matchAll(/<!--\[if mso\]><td width="(\d+)"/g)].map((match) => +match[1]);
 
+/** @param {unknown} value */
+function assertFrozen(value) {
+  if (value === null || typeof value !== 'object') return;
+  assert.ok(Object.isFrozen(value));
+  Object.values(value).forEach(assertFrozen);
+}
+
 test('infers weighted columns from the wide frame and emits a deterministic 600px fluid hybrid', () => {
   const input = {
     ...section('title', 'body', 'note'),
@@ -45,6 +52,9 @@ test('falls back to one canonical column and rounds weighted widths without losi
   const single = buildMailTableGrid(section('title', 'body'));
   assert.deepEqual(single.columns.map(({ width }) => width), [600]);
   assert.deepEqual(blockIds(serializeMailGridHtml(single)), ['title', 'body']);
+  const wide = { cols: 2, places: { title: { area: [1, , 2, 2] }, body: { area: [1, 2, 2, 3] } } };
+  const sparse = { ...section('title', 'body'), layout: { frames: { wide } } };
+  assert.deepEqual(buildMailTableGrid(sparse).columns, single.columns);
   const input = section('a', 'b', 'c', 'd', 'e', 'f', 'g');
   const columns = input.blocks.map(({ id }) => column(id, id));
   assert.deepEqual(buildMailTableGrid(input, { columns }).columns.map(({ width }) => width),
@@ -78,6 +88,7 @@ test('uses direction as the default stack order and honors an explicit override'
 test('audits interleaving and intra-column drift against the source order before serialization', () => {
   const grid = buildMailTableGrid(section('title', 'note', 'body'), { columns: pair });
   const findings = auditMailColumnStack({ ...grid, readingOrder: ['title', 'body', 'note'] });
+  assertFrozen(findings);
   assert.equal(findings.ok, false);
   assert.deepEqual(findings.readingOrder, ['title', 'note', 'body']);
   assert.deepEqual(findings.mobileOrder, ['title', 'body', 'note']);
@@ -129,8 +140,13 @@ test('reads own data descriptors without invoking caller accessors or inheriting
   const tripwire = () => assert.fail('a caller accessor was invoked');
   const input = section('title', 'body', 'note');
   const inherited = Object.create(Object.defineProperty({}, 'direction', { get: tripwire }));
-  assert.equal(buildMailTableGrid(input, inherited).direction, 'ltr');
+  for (const options of [inherited, null, 0, false, '', Symbol(), [], () => {}])
+    assert.throws(() => buildMailTableGrid(input, options), { name: 'TypeError', code: 'mail-grid-options' });
+  const plain = Object.assign(Object.create(null), { direction: 'rtl' });
+  assert.equal(buildMailTableGrid(input, plain).direction, 'rtl');
   assert.throws(() => buildMailTableGrid(input, Object.defineProperty({}, 'columns', { get: tripwire })),
+    { code: 'mail-grid-data' });
+  assert.throws(() => buildMailTableGrid(input, Object.defineProperty({}, 'surface', { get: tripwire })),
     { code: 'mail-grid-data' });
   assert.throws(() => buildMailTableGrid({ ...input, blocks: [Object.create(text('title'))] }),
     { code: 'mail-grid-id' });
@@ -149,20 +165,22 @@ test('reads own data descriptors without invoking caller accessors or inheriting
 test('detaches the plan from inputs and keeps frozen sections and column declarations usable', () => {
   const input = Object.freeze({ ...section('one'), blocks: Object.freeze([Object.freeze(text('one'))]) });
   const columns = Object.freeze([Object.freeze({ id: 'lead', blockIds: Object.freeze(['one']) })]);
-  const options = Object.freeze({ columns, doc: Object.freeze({ title: 'Original' }) });
+  const schema = { fields: [{ name: 'title', title: 'Title', type: 'string' }] };
+  const options = Object.freeze({ columns, schema, doc: Object.freeze({ title: 'Original' }) });
   const grid = buildMailTableGrid(input, options);
   assert.match(serializeMailGridHtml(grid), /<p>one<\/p>/);
-  grid.blocks[0].text = 'Changed';
-  grid.columns[0].blockIds[0] = 'different';
-  grid.doc.title = 'Changed';
-  assert.equal(input.blocks[0].text, 'one');
-  assert.equal(columns[0].blockIds[0], 'one');
-  assert.equal(options.doc.title, 'Original');
+  assertFrozen(grid);
+  assertFrozen(auditMailColumnStack(grid));
+  assert.notEqual(grid.blocks[0], input.blocks[0]);
+  assert.notEqual(grid.columns[0].blockIds, columns[0].blockIds);
+  assert.notEqual(grid.doc, options.doc);
+  assert.equal(Object.isFrozen(schema.fields[0]), false);
 });
 
 test('rejects invalid surfaces, malformed partitions, and untrusted widths or directions', () => {
   const input = section('title', 'body', 'note');
-  assert.throws(() => buildMailTableGrid(input, { surface: 'web' }), { code: 'mail-grid-surface' });
+  for (const surface of ['web', 'tui', 'print', '', null, Symbol()])
+    assert.throws(() => buildMailTableGrid(input, { surface }), { name: 'TypeError', code: 'mail-grid-surface' });
   assert.throws(() => buildMailTableGrid(section()), { code: 'mail-grid-list' });
   assert.throws(() => buildMailTableGrid(section('note', 'note')), { code: 'mail-grid-id' });
   assert.throws(() => buildMailTableGrid(input, { columns: [pair[0]] }), { code: 'mail-grid-block' });
