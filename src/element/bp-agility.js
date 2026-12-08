@@ -4,15 +4,13 @@ import {
 import { createPointer } from '../canvas/pointer.js';
 import { createChromeBar } from '../chrome/bar.js';
 import { createController } from './controller.js';
+import { proofScope, requestPublish } from './proof.js';
 
-/** @typedef {import('../model/types.js').Section} Section */
-/** @typedef {import('../ops/place.js').ArrangeOp} ArrangeOp */
+/** @typedef {import('./proof.js').EditorOp} EditorOp */
 
 const DEFAULTS = { contract: '0.1', frame: 'wide', skin: 'neutral', scheme: 'system' };
 /** @param {unknown} v @returns {v is Node} */
 const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
-/** @param {unknown} v @returns {v is Element} */
-const isElem = (v) => Boolean(v && typeof v === 'object' && /** @type {any} */ (v).nodeType === 1);
 
 export class BpAgility extends HTMLElement {
   static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly'];
@@ -21,12 +19,12 @@ export class BpAgility extends HTMLElement {
   #readySent = false;
   #renderDepth = 0;
   #renderGen = 0;
-  /** @type {Element | null} */ #restoreFocus = null;
+  #restoreFocus = null;
   #focusGen = 0;
-  /** @type {ReturnType<typeof createChromeBar> | null} */ #chrome = null;
-  /** @type {HTMLElement | null} */ #canvas = null;
-  /** @type {ReturnType<typeof createPointer> | null} */ #pointer = null;
-  /** @type {ReturnType<typeof createController>} */ #ctrl;
+  #chrome = null;
+  #canvas = null;
+  #pointer = null;
+  #ctrl;
 
   constructor() {
     super();
@@ -40,7 +38,7 @@ export class BpAgility extends HTMLElement {
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
       onFocusSelected: () => this.#focusSelected(),
-      onEmit: (name, detail) => this.#emit(name, detail),
+      onEmit: this.#emit,
     });
   }
 
@@ -50,7 +48,9 @@ export class BpAgility extends HTMLElement {
       this.#chrome = createChromeBar(doc, {
         frame: this.#ctrl.activeFrame(),
         onFrame: (next) => this.#setFrame(next),
-        onUndo: () => { this.undo(); },
+        onUndo: () => this.undo(),
+        onRedo: () => this.redo(),
+        onPublishRequest: () => requestPublish(this, this.#emit),
       });
       this.#canvas = doc.createElement('div');
       this.#canvas.dataset.slot = 'agility-canvas';
@@ -75,21 +75,16 @@ export class BpAgility extends HTMLElement {
     this.#readySent = false;
   }
 
-  attributeChangedCallback(
-    /** @type {string} */ name,
-    /** @type {string | null} */ oldVal,
-    /** @type {string | null} */ newVal,
-  ) {
+  /** @param {string} name @param {string | null} oldVal @param {string | null} newVal */
+  attributeChangedCallback(name, oldVal, newVal) {
     if (oldVal === newVal) return;
     let rerender = name === 'frame';
-    if (name === 'doc-id' || name === 'dataset') rerender = this.#ctrl.rebind() || rerender;
-    else if ((name === 'readonly' && this.readOnly) || name === 'frame') {
+    if (name === 'doc-id' || name === 'dataset') rerender = this.#ctrl.rebind();
+    else if (rerender || (name === 'readonly' && this.readOnly)) {
       rerender = this.#ctrl.cancelLift() || rerender;
     }
     this.#syncHostAttrs();
-    if (!this.#mounted) return;
-    if (rerender) this.#render();
-    else this.#syncChrome();
+    if (this.#mounted) rerender ? this.#render() : this.#syncChrome();
   }
 
   get docId() { return this.getAttribute('doc-id') ?? ''; }
@@ -110,15 +105,20 @@ export class BpAgility extends HTMLElement {
   set accept(fn) { this.#ctrl.accept = fn; }
   get selected() { return this.#ctrl.selected; }
 
-  /** @returns {Section | null} */
   get section() { return this.#ctrl.section; }
-  /** @param {Section | null} value */
   set section(value) { this.#ctrl.setSection(value); }
 
-  /** @param {ArrangeOp | ArrangeOp[]} ops @returns {boolean} */
-  apply(ops) { return this.#ctrl.apply(ops); }
+  get proofBundle() { return this.#ctrl.proof.proofBundle; }
+  get proofProvider() { return this.#ctrl.proof.proofProvider; }
+  set proofProvider(fn) { this.#ctrl.proof.proofProvider = fn; }
+  setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
+  isProofClean() { return this.#ctrl.isProofClean(); }
+  async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
+  apply(/** @type {EditorOp | EditorOp[]} */ ops) { return this.#ctrl.apply(ops); }
   undo() { return this.#ctrl.undo(); }
   redo() { return this.#ctrl.redo(); }
+  canRedo() { return this.#ctrl.canRedo(); }
+  redoTitle() { return this.#ctrl.redoTitle(); }
   focusBlock(/** @type {string} */ id) {
     if (!this.#ctrl.hasBlock(id)) return false;
     this.#focusGen += 1;
@@ -126,10 +126,8 @@ export class BpAgility extends HTMLElement {
   }
 
   #setFrame(/** @type {string} */ next) {
-    if (!next || next === this.frame) return;
     const avail = this.#ctrl.availableFrames();
-    if (avail.length && !avail.includes(next)) return;
-    this.setAttribute('frame', next);
+    if (next && next !== this.frame && (!avail.length || avail.includes(next))) this.frame = next;
   }
 
   #syncHostAttrs() {
@@ -145,7 +143,8 @@ export class BpAgility extends HTMLElement {
       frame: this.#ctrl.activeFrame(),
       frames: this.#ctrl.availableFrames(),
       canUndo: this.#ctrl.canUndo(),
-      undoTitle: this.#ctrl.undoTitle(),
+      undoTitle: this.#ctrl.undoTitle(), canRedo: this.canRedo(), redoTitle: this.redoTitle(),
+      proofClean: this.isProofClean(),
       readOnly: this.readOnly,
     });
   }
@@ -205,11 +204,13 @@ export class BpAgility extends HTMLElement {
     return id && this.#ctrl.hasBlock(id) ? id : null;
   }
 
+  #inCanvas(/** @type {EventTarget | null} */ node) {
+    return isNode(node) && node.isConnected && this.#canvas?.contains(node);
+  }
+
   #onFocusIn = (/** @type {Event} */ ev) => {
-    if (this.#renderDepth) return;
-    if (!isNode(ev.target) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) return;
-    const active = deepActiveElement(this.#canvas);
-    const id = active && this.#canvas.contains(active) ? this.#liveBlockId(active) : null;
+    if (this.#renderDepth || !this.#inCanvas(ev.target)) return;
+    const id = this.#liveBlockId(deepActiveElement(this.#canvas));
     if (!id) return;
     const lifted = this.#ctrl.lifted();
     if (lifted && lifted.id !== id) {
@@ -226,16 +227,14 @@ export class BpAgility extends HTMLElement {
   };
 
   #onFocusOut = (/** @type {FocusEvent} */ ev) => {
-    if (this.#renderDepth || !this.#ctrl.lifted()) return;
-    if (!isNode(ev.target) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) return;
-    const next = isNode(ev.relatedTarget) ? ev.relatedTarget : null;
-    if (next && this.#canvas?.contains(next)) return;
+    if (this.#renderDepth || !this.#ctrl.lifted() || !this.#inCanvas(ev.target)) return;
+    if (this.#inCanvas(ev.relatedTarget)) return;
     this.#ctrl.dropLift(false);
   };
 
   #onPointerDown = (/** @type {PointerEvent} */ ev) => {
     if (this.#renderDepth || !ev.isPrimary) return;
-    if (!isNode(ev.target) || !ev.target.isConnected || !this.#canvas?.contains(ev.target)) {
+    if (!this.#inCanvas(ev.target)) {
       ev.preventDefault();
       return;
     }
@@ -266,7 +265,8 @@ export class BpAgility extends HTMLElement {
 
   #onKeyDown = (/** @type {KeyboardEvent} */ ev) => {
     if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !this.contains(ev.target)) return;
-    if (isElem(ev.target) && ev.target.closest('[data-slot="agility-bar"]')) return;
+    const target = /** @type {Element} */ (ev.target);
+    if (target.closest?.('[data-slot="agility-bar"]')) return;
     if (ev.target !== this && !this.#canvas?.contains(ev.target)) return;
     if (ev.key === 'Escape' && this.#pointer?.cancel()) { ev.preventDefault(); return; }
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
@@ -276,14 +276,14 @@ export class BpAgility extends HTMLElement {
       return;
     }
     if (ev.key === ' ' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey
-      && isElem(ev.target) && ev.target.closest('[data-resize]')) { ev.preventDefault(); return; }
+      && target.closest?.('[data-resize]')) { ev.preventDefault(); return; }
     if (this.#ctrl.handleKey(ev)) ev.preventDefault();
   };
 
-  #emit(/** @type {string} */ name, /** @type {object} */ detail) {
+  #emit = (/** @type {string} */ name, /** @type {object} */ detail) => {
     const EventCtor = this.ownerDocument?.defaultView?.CustomEvent ?? CustomEvent;
     this.dispatchEvent(new EventCtor(`bp-agility:${name}`, { bubbles: true, composed: true, detail }));
-  }
+  };
 }
 
 if (typeof customElements !== 'undefined' && !customElements.get('bp-agility')) {
