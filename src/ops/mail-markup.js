@@ -14,20 +14,21 @@ const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#
 const CHAR = new Map(Object.entries(ENTITY).map(([char, entity]) => [entity, char]));
 const ENTITIES = '&(?:lt|gt|amp|quot|#39|#13);';
 const ESCAPED = String.raw`(?:[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]|${ENTITIES})*`;
-// Let safeUrl reject invalid URL characters after the parser has recognized the token.
-const URL_VALUE = `(?:[^<>&"']|${ENTITIES})*`;
+// Recognize URL and anchor attributes so validation can report invalid values alongside other findings.
+const ATTRIBUTE_VALUE = `(?:[^<>&"']|${ENTITIES})*`;
 // Match complete tokens in the allowlisted table grammar.
-const ID = `(?: id="${ESCAPED}")`;
-const NAME = `(?: name="${ESCAPED}")`;
+const ID = `(?: id="${ATTRIBUTE_VALUE}")`;
+const NAME = `(?: name="${ATTRIBUTE_VALUE}")`;
 const ANCHOR_TARGET = `(?:${ID}${NAME}?|${NAME}${ID}?)`;
 // Recognize stray names during parsing so a link to one can receive a broken-anchor finding.
-const ELEMENT_ATTRS = `(?:${ID}|${ID}?${NAME}|${NAME}${ID})?`;
+const STRAY_NAME = `(?: name="${ESCAPED}")`;
+const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}>`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 const CONTENT = new RegExp([
   String.raw`<(?<tag>h[1-6]|p)${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
-  `<a(?: href="(?<href>${URL_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
-  `<img src="(?<src>${URL_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
+  `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
+  `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
 ].join('|'), 'y');
 const UTF8_ENCODER = new TextEncoder();
 const UTF8_DECODER = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -55,7 +56,7 @@ function match(pattern, html, at) {
   return pattern.exec(html);
 }
 
-/** Count each element once per target and report stray names.
+/** Validate targets, count each element once per target and flag stray names.
  * @param {string} tag @param {Map<string, number>} targets @param {string} path @param {Finding[]} findings
  */
 function collectTargets(tag, targets, path, findings) {
@@ -67,6 +68,9 @@ function collectTargets(tag, targets, path, findings) {
     else if (name === 'id' || name === 'name') {
       const slug = decode(value);
       if (isAnchorSlug(slug)) elementTargets.add(slug);
+      else findings.push({
+        code: 'mail-anchor', path, message: `${name} needs a nonempty anchor value without whitespace or controls`,
+      });
     }
   }
   for (const name of elementTargets) {

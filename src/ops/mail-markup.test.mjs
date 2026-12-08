@@ -81,6 +81,22 @@ test('looks up the URL-serialized fragment before decoding it', () => {
   assert.deepEqual(codes(both.replace('id="unique"', 'id="%C3%A9"')), ['duplicate-anchor', 'ambiguous-anchor']);
 });
 
+test('rejects forbidden mail IDs and legacy anchor names without fragment links', () => {
+  const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
+  const forbidden = ['', 'two words', 'two\u00a0words', 'two\x00words', 'two\x1fwords', 'two\x7fwords',
+    'two\x85words', 'two\x9fwords', 'two\rwords', 'two&#13;words'];
+  for (const value of forbidden) {
+    const byId = base.replace('id="chapter"', `id="${value}"`);
+    const byName = base.replace('<h2>', `<a name="${value}"></a><h2>`);
+    for (const [attribute, html] of [['id', byId], ['name', byName]]) {
+      const context = `${attribute}=${JSON.stringify(value)}`;
+      const result = validateMailHtml(html);
+      assert.equal(result.ok, false, context);
+      assert.deepEqual(result.findings.map(({ code, path }) => [code, path]), [['mail-anchor', 'rows[0]']], context);
+    }
+  }
+});
+
 test('percent-encoded whitespace cannot target a mail ID or legacy anchor name', () => {
   const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
   for (const gap of ['\u00a0', ' ', '\t', '\n', '\r', '\u2003', '\uFEFF']) {
@@ -90,8 +106,8 @@ test('percent-encoded whitespace cannot target a mail ID or legacy anchor name',
     const linked = base.replace('href="/next"', `href="${href}"`);
     const byId = linked.replace('id="chapter"', `id="${attribute}"`);
     const byName = linked.replace('<h2>', `<a name="${attribute}"></a><h2>`);
-    assert.deepEqual(codes(byId), ['broken-anchor'], href);
-    assert.deepEqual(codes(byName), ['broken-anchor'], href);
+    assert.deepEqual(codes(byId), ['mail-anchor', 'broken-anchor'], href);
+    assert.deepEqual(codes(byName), ['mail-anchor', 'broken-anchor'], href);
     assert.throws(() => renderMailHtml([heading('first', slug), action(href)]), { code: 'broken-anchor' });
   }
 });
@@ -102,7 +118,7 @@ test('percent-encoded C0 and C1 controls cannot target mail IDs', () => {
     const slug = `two${control}words`;
     const href = `#${encodeURIComponent(slug)}`;
     const raw = base.replace('id="chapter"', `id="${slug}"`).replace('href="/next"', `href="${href}"`);
-    assert.equal(validateMailHtml(raw).ok, false, href);
+    assert.deepEqual(codes(raw), ['mail-anchor', 'broken-anchor'], href);
     assert.throws(() => renderMailHtml([heading('first', slug), action(href)]), { code: 'broken-anchor' });
   }
 });
@@ -119,6 +135,6 @@ test('fragment decoding preserves an encoded leading byte order mark', () => {
   const html = renderMailHtml([heading('first', 'chapter'), action('#chapter')])
     .replace('href="#chapter"', 'href="#%EF%BB%BFchapter"');
   assert.deepEqual(codes(html), ['broken-anchor']);
-  assert.deepEqual(codes(html.replace('id="chapter"', 'id="\uFEFFchapter"')), ['broken-anchor']);
+  assert.deepEqual(codes(html.replace('id="chapter"', 'id="\uFEFFchapter"')), ['mail-anchor', 'broken-anchor']);
   assert.deepEqual(codes(html.replace('id="chapter"', 'id="%EF%BB%BFchapter"')), []);
 });
