@@ -1,0 +1,62 @@
+import { resolvePlaces } from '../canvas/grid.js';
+import { createGroupKeyLift, groupPlaceOps } from '../core/keys/group-lift.js';
+import { createKeyLift, placeOpFor } from '../core/keys/lift.js';
+import { createStack } from '../history/stack.js';
+import { collapseLiftOps } from './commit.js';
+
+/** @typedef {import('../model/types.js').Section} Section */
+/** @typedef {import('./proof.js').EditorOp} EditorOp */
+/** @typedef {Parameters<ReturnType<typeof createGroupKeyLift>['press']>[2]} Key */
+
+const GROUP_LABEL = 'Moved selected blocks';
+
+/** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev */
+export function moveByKey(section, frame, ids, ev) {
+  if (ids.length > 1) return { ops: groupPlaceOps(section, { frame, ids }, ev, resolvePlaces), label: GROUP_LABEL };
+  const id = ids[0];
+  const op = /** @type {EditorOp | null} */ (placeOpFor(section, { frame, id }, ev, resolvePlaces));
+  return { ops: op ? [op] : [], label: `${ev.shiftKey ? 'Resized' : 'Moved'} ${id}` };
+}
+
+export function createKeyboardLift() {
+  // The key models plan the move here. The editor records its own undo step after acceptance.
+  const history = createStack({ limit: 1 });
+  const single = createKeyLift({ history, boxes: resolvePlaces });
+  const group = createGroupKeyLift({ history, boxes: resolvePlaces });
+  /** @type {Section | null} */ let before = null;
+  /** @type {EditorOp[]} */ let singleOps = [];
+
+  return {
+    lifted: () => group.lifted() ?? single.lifted(),
+    /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev */
+    begin(section, frame, ids, ev) {
+      const result = ids.length > 1 ? group.press(section, { frame, ids }, ev)
+        : single.press(section, { frame, id: ids[0] }, ev);
+      if (result.handled) before = section;
+      return result.handled;
+    },
+    /** @param {Section} section @param {Key} ev @returns {Section} */
+    nudge(section, ev) {
+      const held = group.lifted();
+      if (held) return group.press(section, held, ev).section;
+      const result = single.press(section, single.lifted(), ev);
+      if (result.op) singleOps.push(result.op);
+      return result.section;
+    },
+    /** @param {Section} section @param {boolean} drop */
+    finish(section, drop) {
+      const base = before ?? section;
+      before = null;
+      const held = group.lifted();
+      if (held) {
+        const { ops } = group.press(section, held, { key: drop ? 'Enter' : 'Escape' });
+        return { base, ops, label: GROUP_LABEL };
+      }
+      const target = single.lifted();
+      single.press(section, target, { key: 'Escape' });
+      const ops = drop ? collapseLiftOps(singleOps) : [];
+      singleOps = [];
+      return { base, ops, label: `Moved ${target.id} by keyboard` };
+    },
+  };
+}

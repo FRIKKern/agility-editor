@@ -1,5 +1,4 @@
-// Canvas grid renderer: draws a section's blocks in reading order positioned by the active frame's places, using
-// CSS grid tokens only (seam 1). Pure DOM construction; no HTML strings, no colour literals.
+// Draws a section in reading order using the active frame's places and CSS grid tokens.
 
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
@@ -7,6 +6,7 @@ import { suggestCompact } from '../geometry/derive.js';
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
+/** @typedef {{ frame: string } & ({ id: string } | { ids: string[] })} Lifted */
 
 const TOKEN_RE = /^token:([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)$/;
 
@@ -173,14 +173,11 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) 
 }
 
 /**
- * Renders `section` into `canvas` for the effective frame of `frameName`, keeping DOM order equal to block reading
- * order (seam 1 rule 8) and stacking unplaced blocks after placed ones (seam 1 rule 4).
+ * Renders in reading order and stacks unplaced blocks after placed ones (seam 1).
  *
- * Releases focus from any focused descendant (walking ShadowRoots, bounded by node identity so acyclic chains of
- * any length finish and cyclic chains terminate) and removes old children incrementally, aborting immediately if a
- * nested render supersedes `gen` so stale DOM never overwrites a newer paint.
+ * Blurs focused descendants and removes old children, stopping if a nested render takes over.
  * @param {HTMLElement} canvas @param {Section | null} section @param {string} frameName
- * @param {{ selected: string[], lifted: { frame: string, id: string } | null }} state
+ * @param {{ selected: string[], lifted: Lifted | null }} state
  * @returns {boolean} true when this render committed, false when a nested render superseded it
  */
 export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
@@ -228,7 +225,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     node.style.gridRow = `${area[0]} / ${area[2]}`;
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
-    applyBlockState(node, sel.has(block.id), !!lifted && lifted.frame === active && lifted.id === block.id);
+    applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
     node.append(buildBlockContent(doc, block, place));
     if (place) appendResizeHandles(node, label, place, cols);
     nodes.push(node);
@@ -246,14 +243,18 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
 /** Updates selection and lifted ARIA/data attributes on already-rendered blocks in place. */
 export function syncSelection(
   /** @type {HTMLElement} */ canvas,
-  /** @type {{ selected: string[], lifted: { frame: string, id: string } | null, frameName: string }} */ state,
+  /** @type {{ selected: string[], lifted: Lifted | null, frameName: string }} */ state,
 ) {
   const sel = new Set(state.selected);
   for (const node of canvas.querySelectorAll('[data-slot="agility-block"]')) {
     const id = node.getAttribute('data-block-id') ?? '';
-    const isLifted = !!state.lifted && state.lifted.frame === state.frameName && state.lifted.id === id;
-    applyBlockState(node, sel.has(id), isLifted);
+    applyBlockState(node, sel.has(id), isLifted(state.lifted, state.frameName, id));
   }
+}
+
+/** @param {Lifted | null} lifted @param {string} frame @param {string} id */
+function isLifted(lifted, frame, id) {
+  return lifted?.frame === frame && ('ids' in lifted ? lifted.ids.includes(id) : lifted.id === id);
 }
 
 function applyBlockState(

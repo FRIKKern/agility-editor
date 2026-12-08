@@ -1,6 +1,6 @@
 // Ported from fluid-editor@7ad69c00e85dc80323fa14896e551b712e2c337e scripts/lib/chrome.mjs
 // Adapted: lines reflowed to 120 characters, the profile folder renamed, findChrome() added (CHROME or the usual
-// install paths, null when none is there) and the oracle login note dropped.
+// install paths, null when none is there), process group cleanup added, and the oracle login note dropped.
 // Start a headless Chrome on a port, or find the one already there. One profile per port, so
 // checkouts run side by side. TMPDIR must be /tmp/: Chrome hangs with the default one on macOS.
 // MacAppCodeSignClone off: each start otherwise leaves a full copy of Chrome in /var/folders when it is killed.
@@ -28,25 +28,43 @@ export const profileDir = (port) => `/tmp/agility-editor-chrome-${port}`;
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** @param {number} group @param {NodeJS.Signals | 0} signal */
+function signalGroup(group, signal) {
+  try { process.kill(group, signal); return true; } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+    return false;
+  }
+}
+
+async function waitForGroupExit(/** @type {number} */ group, /** @type {number} */ stopMs) {
+  const deadline = performance.now() + stopMs;
+  while (signalGroup(group, 0)) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return false;
+    await pause(Math.min(50, remaining));
+  }
+  return true;
+}
+
+/** Stops a detached Chrome and waits for its workers as well as the browser process. @param {number} pid */
+export async function stopChrome(pid, { stopMs = 5000 } = {}) {
+  if (!Number.isInteger(pid) || pid <= 0) throw new Error(`invalid Chrome process ID: ${pid}`);
+  const group = -pid;
+  if (!signalGroup(group, 'SIGTERM') || await waitForGroupExit(group, stopMs)) return;
+  if (!signalGroup(group, 'SIGKILL') || await waitForGroupExit(group, stopMs)) return;
+  throw new Error(`Chrome process group ${pid} did not exit`);
+}
+
 export async function stopOwnedChrome(port, pid) {
   try {
-    if (!pid) return;
-    const signal = (name) => {
-      try { process.kill(-pid, name); } catch (error) { if (error.code !== 'ESRCH') throw error; }
-    };
-    signal('SIGTERM');
-    for (let i = 0; i < 50; i++) {
-      try { process.kill(pid, 0); } catch (error) { if (error.code === 'ESRCH') return; throw error; }
-      await pause(100);
-    }
-    signal('SIGKILL');
+    if (pid) await stopChrome(pid);
   } finally {
     await rm(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
   }
 }
 
 // Returns the Chrome's pid when this profile started it, so a run can stop its own Chrome. A start once took 35 s.
-// If it isn't up in time this call stops what it started and then throws: an error here never leaves a Chrome running.
+// The launcher owns the process group until it returns the pid to its caller.
 export async function startChrome(port, { waitMs = 60000, stopMs = 5000 } = {}) {
   const dir = profileDir(port);
   const pidFile = `${dir}/chrome.pid`;
@@ -58,22 +76,32 @@ export async function startChrome(port, { waitMs = 60000, stopMs = 5000 } = {}) 
     '--window-size=1880,1000', '--hide-scrollbars=false', '--force-device-scale-factor=1',
     '--disable-features=MacAppCodeSignClone', 'about:blank'],
   { detached: true, stdio: 'ignore', env: { ...process.env, TMPDIR: '/tmp/' } });
-  child.unref();
-  let gone = false;
-  child.on('exit', () => { gone = true; });
-  child.on('error', () => { gone = true; });
-  if (child.pid) writeFileSync(pidFile, String(child.pid));
-  const end = Date.now() + waitMs;
-  while (!gone && Date.now() < end && !(await chromeUp(port))) await pause(200);
-  if (!gone && await chromeUp(port)) return child.pid;
-  const exited = gone;
-  if (!gone) {
-    child.kill('SIGTERM');
-    const stopBy = Date.now() + stopMs;
-    while (!gone && Date.now() < stopBy) await pause(100);
-    if (!gone) child.kill('SIGKILL');
+  let ready = false, wrotePidFile = false;
+  try {
+    let gone = false;
+    child.once('exit', () => { gone = true; });
+    child.once('error', () => { gone = true; });
+    child.unref();
+    if (child.pid) {
+      writeFileSync(pidFile, String(child.pid));
+      wrotePidFile = true;
+    }
+    const end = performance.now() + waitMs;
+    while (!gone) {
+      if (await chromeUp(port) && !gone && child.pid) {
+        ready = true;
+        return child.pid;
+      }
+      const remaining = end - performance.now();
+      if (gone || remaining <= 0) break;
+      await pause(Math.min(200, remaining));
+    }
+    throw new Error(gone ? `headless Chrome on ${port} exited before it came up`
+      : `headless Chrome on ${port} was not up after ${waitMs / 1000} s, so it was stopped`);
+  } finally {
+    if (!ready) {
+      try { if (child.pid) await stopChrome(child.pid, { stopMs }); }
+      finally { if (wrotePidFile) rmSync(pidFile, { force: true }); }
+    }
   }
-  rmSync(pidFile, { force: true });
-  throw new Error(exited ? `headless Chrome on ${port} exited before it came up`
-    : `headless Chrome on ${port} was not up after ${waitMs / 1000} s, so it was stopped`);
 }

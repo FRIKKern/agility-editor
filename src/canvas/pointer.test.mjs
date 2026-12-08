@@ -27,7 +27,7 @@ function setup() {
     layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [], frames: {
       wide: { cols: 10, ref: true, places: { hero: { area: [2, 4, 5, 7] } } },
     } } };
-  let context = { section, frame: 'wide', epoch: 1 };
+  let context = { section, frame: 'wide', epoch: 1, ids: ['hero'], selGen: 1 };
   const pointer = createPointer(canvas, { context: () => context, commit: (op, label) => commits.push({ op, label }) });
   const event = (clientX, clientY, overrides = {}) => /** @type {any} */ ({
     isPrimary: true, button: 0, pointerId: 4, clientX, clientY, defaultPrevented: false,
