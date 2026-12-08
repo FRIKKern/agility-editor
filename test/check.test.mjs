@@ -25,6 +25,37 @@ test('every check passes on the tree and fails on its plant', () => {
   assert.match(r.stdout, /check: all \d+ passed/);
 });
 
+test('a slow check does not count against a fast sibling’s budget', () => copy((dir) => {
+  const checks = join(dir, 'scripts/checks');
+  for (const name of ['fast', 'slow']) mkdirSync(join(checks, name, 'plant'), { recursive: true });
+  // Load fast first and let slow start during fast's yield if the runner starts both checks together.
+  writeFileSync(join(checks, 'fast.mjs'), `
+    export default {
+      name: 'fast', budgetMs: 100, plantExpect: [/x/],
+      async run(root) {
+        await import('./slow.mjs');
+        await new Promise(setImmediate);
+        return { inputs: 1, failures: root === process.env.AGILITY_ROOT ? [] : ['x'] };
+      },
+    };
+  `);
+  writeFileSync(join(checks, 'slow.mjs'), `
+    import './fast.mjs';
+    export default {
+      name: 'slow', budgetMs: 1000, plantExpect: [/x/],
+      run(root) {
+        if (root !== process.env.AGILITY_ROOT) return { inputs: 1, failures: ['x'] };
+        const end = performance.now() + 150;
+        while (performance.now() < end) {}
+        return { inputs: 1, failures: [] };
+      },
+    };
+  `);
+  const r = run(dir, 'fast', 'slow');
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /check: all 2 passed/);
+}));
+
 test('a plant that passes fails the run', () => copy((dir) => {
   writeFileSync(join(dir, 'scripts/checks/no-third-party/plant/make.mjs'),
     "import { writeFileSync } from 'node:fs'; export default (d) => writeFileSync(d + '/clean.txt', 'clean');");

@@ -1,9 +1,9 @@
-// The check runner: every check in scripts/checks/<name>.mjs, all in parallel, every failure reported.
+// The check runner: every check in scripts/checks/<name>.mjs runs sequentially, and every failure is reported.
 // A check's default export is { name, budgetMs, plantExpect, emptyOk?, run(root) -> { inputs, failures[] } }.
 // Each check also runs against its plant (scripts/checks/<name>/plant/, or the tree its plant/make.mjs writes). The
 // run fails when a plant passes, reads nothing, or fails for a reason other than the ones plantExpect names; when a
 // check has no plant; when a check reads nothing (an empty input), unless it declares emptyOk with a reason; and
-// when a check runs past its budget (it is stopped at three times its budget). No browser, no network.
+// when a check runs past its budget (the runner stops waiting at three times its budget). No browser, no network.
 //   node scripts/check.mjs            every check
 //   node scripts/check.mjs <name>...  only these
 import { readdirSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -42,9 +42,8 @@ function contract(check) {
 
 /** @typedef {{ name: string, out: string[], ms: number, inputs: number, empty: boolean }} Result */
 /** @returns {Promise<Result>} */
-async function runOne(file) {
+async function runOne(file, check) {
   const t0 = performance.now();
-  const check = (await import(pathToFileURL(join(dir, file)).href)).default;
   const out = contract(check);
   if (out.length) return { name: check?.name || file, out, ms: 0, inputs: 0, empty: false };
   const real = await check.run(root);
@@ -77,7 +76,7 @@ async function withTimeout(file) {
     const out = [`stopped after ${limit} ms (three times its budget)`];
     timer = setTimeout(() => resolve({ name: check?.name || file, out, ms: limit, inputs: 0, empty: false }), limit);
   });
-  try { return await Promise.race([runOne(file), stop]); } finally { clearTimeout(timer); }
+  try { return await Promise.race([runOne(file, check), stop]); } finally { clearTimeout(timer); }
 }
 
 const want = process.argv.slice(2);
@@ -89,7 +88,8 @@ if (want.length && picked.length !== want.length) {
 }
 if (!picked.length) { console.error('FAIL no checks found: an empty corpus fails'); process.exit(1); }
 const threw = (f, e) => ({ name: f, out: [`threw: ${e.message}`], ms: 0, inputs: 0, empty: false });
-const results = await Promise.all(picked.map((f) => withTimeout(f).catch((e) => threw(f, e))));
+const results = [];
+for (const f of picked) results.push(await withTimeout(f).catch((e) => threw(f, e)));
 let bad = 0;
 for (const r of results) {
   if (r.out.length) { bad++; for (const o of r.out) console.error(`FAIL ${r.name}: ${o}`); }
