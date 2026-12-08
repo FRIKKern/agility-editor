@@ -1,46 +1,58 @@
-import { buildStageMatrix, canPromoteSurface, planStageRollback } from '../core/stage-matrix.js';
+import { buildStageMatrix, planStageRollback } from '../core/stage-matrix.js';
 import { evaluateTasteComparison } from '../core/taste-compare.js';
 import { isDataRecord } from '../model/intent.js';
 import { isTier1Surface, normalizeSurfaceId } from '../model/surface-id.js';
-import { TASTE_PRESETS, resolveTastePreset, applyTastePreset } from '../ops/taste-presets.js';
+import { TASTE_PRESETS, applyTastePreset } from '../ops/taste-presets.js';
 import { createChromeButton } from './button.js';
 
 const SURFACES = { web: 'Web', email: 'Email', tui: 'Terminal' };
-const KIN_LABELS = { sheet: 'Email sheet', wide: 'Wide terminal', compact: 'Compact preview' };
+const KIN = { __proto__: null, sheet: 'Email sheet', wide: 'Wide terminal', compact: 'Compact preview' };
 const VERDICTS = {
-  'use-stage-2': 'Ready for Stage 2',
+  __proto__: null,
+  'use-stage-2': 'Preview ready',
   'refine-stage-2': 'Needs refinement',
-  'rollback-to-stage-1': 'Return to Stage 1',
+  'rollback-to-stage-1': 'Return to saved baseline',
 };
-const READ_ONLY = 'Read-only mode. Layout presets, promotion and rollback are unavailable.';
-const PROMOTION_BLOCKED = 'All three surfaces need a Stage 1 checkpoint and passing checks before promotion.';
-const CHECKPOINT_REQUIRED = 'A valid Stage 1 artifact is required to apply a preset.';
-const presetItems = Object.keys(TASTE_PRESETS).map((value) => ({
-  value, label: value.replace(/(^|-)([a-z])/g, (_, gap, letter) => (gap ? ' ' : '') + letter.toUpperCase()),
-}));
+const ISSUE_LABELS = {
+  __proto__: null,
+  'flourish-obscures-content': 'Decorative detail covers content',
+  'bound-flourish': 'Decorative detail cannot be bound',
+  'invalid-flourish': 'Decorative detail could not be read',
+  'changed-order': 'Reading order changed',
+  'invalid-block-id': 'Missing block identifier',
+  'invalid-content-box': 'Unreadable content bounds',
+  'incomplete-snapshot': 'Preview capture incomplete',
+};
+const READ_ONLY = 'Read-only mode. Layout presets, promotion, and rollback are unavailable.';
+const PROMOTION_BLOCKED = 'All three surfaces need a saved baseline and passing checks before promotion.';
+const CHECKPOINT_REQUIRED = 'A saved baseline is required to apply a layout preset.';
+const title = (value) => value.replaceAll('-', ' ').replace(/^./, (letter) => letter.toUpperCase());
+const presetItems = Object.keys(TASTE_PRESETS).map((value) => ({ value, label: title(value) }));
+const surfaceRows = Object.entries(SURFACES).map(([id, name]) => `
+  <tr data-surface=${id}><th scope=row>${name}</th><td></td><td></td><td></td><td></td></tr>`).join('');
 
 const MARKUP = `
-<section data-slot="agility-taste-panel" aria-label="Preview stage and taste comparison">
-  <ui-field data-slot="field">
-    <ui-field-label data-slot="field-label">Layout preset</ui-field-label>
-    <ui-select data-slot="select" aria-label="Layout preset" disabled>
+<section data-slot="agility-taste-panel" aria-label="Layout preview and readiness">
+  <ui-field data-slot=field>
+    <ui-field-label data-slot=field-label>Layout preset</ui-field-label>
+    <ui-select data-slot=select aria-label="Layout preset" disabled>
       <ui-select-trigger>
         <button type="button" data-slot="select-trigger" aria-label="Layout preset">
           <ui-select-value placeholder="Choose a preset"></ui-select-value>
         </button>
       </ui-select-trigger>
     </ui-select>
+    <ui-field-description data-slot="field-description"></ui-field-description>
   </ui-field>
-  <p role="status" aria-live="polite"></p>
-  <table aria-label="Stage readiness">
-    <thead><tr>
-      <th scope="col">Surface</th><th scope="col">Parity</th><th scope="col">Accessibility</th>
-      <th scope="col">Bindings</th><th scope="col">Stage actions</th>
-    </tr></thead>
-    <tbody></tbody>
+  <p data-slot="agility-readiness-summary"></p>
+  <p data-slot="agility-taste-status" role="status" aria-live="polite"></p>
+  <table aria-label="Surface readiness">
+    <thead><tr>${['Surface', 'Parity', 'Accessibility', 'Bindings', 'Actions']
+      .map((label) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+    <tbody>${surfaceRows}</tbody>
   </table>
-  <section aria-label="Taste comparison">
-    <h2>Taste comparison</h2>
+  <section aria-label="Layout comparison">
+    <h2>Layout comparison</h2>
     <p data-slot="agility-taste-verdict"></p>
     <ul aria-label="Comparison issues" hidden></ul>
   </section>
@@ -49,142 +61,137 @@ const MARKUP = `
 /** @typedef {keyof typeof SURFACES} Surface */
 /** @typedef {ReturnType<typeof evaluateTasteComparison>} Comparison */
 /** @typedef {Partial<Parameters<typeof evaluateTasteComparison>[0]>} Captures */
-/** @typedef {ReturnType<typeof createChromeButton>} ChromeButton */
-/** @typedef {HTMLElement & {
- *   items: typeof presetItems, value: string | null, api?: { close: () => void }
- * }} PresetSelect */
-/** @typedef {{ text: string, blockId?: string }} Finding */
+/** @typedef {HTMLElement & {items: typeof presetItems, value: string | null, api?: {close(): void}}} PresetSelect */
 /** @typedef {{
- *   surface?: import('../model/surface-id.js').SurfaceIdInput, preset?: string | null, checkpoint?: unknown,
+ *   surface?: Surface | 'mail', preset?: string | null, checkpoint?: unknown,
  *   evidence?: unknown, web?: Captures, projections?: Captures, comparison?: Comparison,
- *   section?: { blocks?: readonly { id?: string }[] }, readOnly?: boolean
+ *   section?: { blocks?: readonly { id?: string, label?: string }[] }, readOnly?: boolean
  * }} State */
-/** @typedef {{
- *   onApplyPreset?: (result: ReturnType<typeof applyTastePreset>) => void,
- *   onPromote?: (surface: Surface) => void,
- *   onRollback?: (surface: Surface, plan: ReturnType<typeof planStageRollback>) => void,
- *   onSelectBlock?: (blockId: string) => void
- * }} Options */
 
-/** @param {unknown} value */
-const labelText = (value) => typeof value === 'string' ? value.trim() : '';
+const textOf = (value) => typeof value === 'string' ? value.trim() : '';
 /** @template T @param {readonly T[]} [items] */
 const list = (items) => Array.isArray(items) ? items : [];
+const captures = (value) => ({ sheet: value?.sheet, wide: value?.wide, compact: value?.compact });
 
-/** @param {Captures} [captures] */
-function snapshots(captures) {
-  const { sheet, wide, compact } = captures ?? {};
-  return { sheet, wide, compact };
-}
-
-/** @param {Comparison} comparison @param {Set<string>} directIds @returns {Finding[]} */
-function comparisonFindings(comparison, directIds) {
-  return list(comparison?.comparisons).flatMap((pair) => {
-    const prefix = Object.hasOwn(KIN_LABELS, pair?.kin) ? `${KIN_LABELS[pair.kin]} · ` : '';
-    /** @type {Finding[]} */
-    const findings = list(pair?.issues).filter(Boolean).map(({ code, side, blockId, field }) => {
-      const name = labelText(code).replaceAll('-', ' ').replace(/^./, (initial) => initial.toUpperCase());
-      const context = [side === 'web' ? 'Web' : side === 'projection' ? 'Projection' : '',
-        labelText(blockId), labelText(field)].filter(Boolean).join(' · ');
-      return { text: prefix + (name || 'Needs review') + (context ? ` (${context})` : ''),
-        blockId: directIds.has(blockId) ? blockId : undefined };
-    });
-    if (pair?.decision === 'refine-stage-2') {
-      for (const [metric, message] of /** @type {const} */ ([
-        [pair.aspect, 'Aspect ratio changed'],
-        [pair.focalHierarchy, 'Focal hierarchy changed'],
-        [pair.whitespaceRhythm, 'Spacing rhythm changed'],
-      ])) {
-        if (metric?.preserved === false) findings.push({ text: prefix + message });
-      }
-      for (const flourish of list(pair.flourishes)) {
-        if (flourish?.decision === 'omit-cleanly' && flourish.reason !== 'removed') {
-          findings.push({ text: prefix + 'Decorative detail needs adaptation' });
-        }
+/** @param {Comparison} comparison @param {Map<string, string>} labels */
+function findingsFor(comparison, labels) {
+  const findings = [];
+  for (const pair of list(comparison?.comparisons)) {
+    if (!pair) continue;
+    const prefix = KIN[pair.kin] ? `${KIN[pair.kin]} · ` : '';
+    /** @param {string} text @param {string} [blockId] */
+    function add(text, blockId) {
+      const label = labels.get(blockId);
+      findings.push({ text: prefix + text, label, blockId: label === undefined ? undefined : blockId });
+    }
+    for (const issue of list(pair.issues)) {
+      if (!issue) continue;
+      const { code, side, blockId, field } = issue;
+      const name = ISSUE_LABELS[code] ?? (title(textOf(code)) || 'Needs review');
+      const context = [side === 'web' ? 'Web' : side === 'projection' ? 'Preview' : '',
+        textOf(blockId), textOf(field)].filter(Boolean).join(' · ');
+      add(context ? `${name} (${context})` : name, blockId);
+    }
+    if (pair.decision !== 'refine-stage-2') continue;
+    if (pair.aspect?.preserved === false) add('Aspect ratio changed');
+    if (pair.focalHierarchy?.preserved === false) add('Visual hierarchy changed');
+    if (pair.whitespaceRhythm?.preserved === false) add('Spacing rhythm changed');
+    for (const flourish of list(pair.flourishes)) {
+      if (flourish?.decision === 'omit-cleanly' && flourish.reason !== 'removed') {
+        add('Decorative detail needs adaptation');
       }
     }
-    return findings;
-  });
+  }
+  return findings;
 }
 
-/** @param {ChromeButton} button @param {string} reason */
-function syncButton(button, reason) {
-  button.setDisabled(Boolean(reason));
-  button.slot.title = reason;
+function syncButton(button, reason, enabledTitle) {
+  button.setDisabled(!!reason);
+  button.slot.title = reason || enabledTitle;
 }
 
-/**
- * Build a controlled panel. The host supplies the active surface's Stage 1 artifact as `checkpoint`,
- * independent of the checkpoint identities in `evidence`. Callbacks hand changes back to the host.
- * @param {Document} doc @param {Options} [options]
- */
+/** @param {Document} doc @param {{
+ *   onApplyPreset?(result: ReturnType<typeof applyTastePreset>): void,
+ *   onPromote?(surface: Surface): void,
+ *   onRollback?(surface: Surface, plan: ReturnType<typeof planStageRollback>): void,
+ *   onSelectBlock?(blockId: string): void
+ * }} [options] */
 export function createTastePanel(doc, { onApplyPreset, onPromote, onRollback, onSelectBlock } = {}) {
-  const Parser = doc.defaultView?.DOMParser ?? DOMParser;
-  const parsed = new Parser().parseFromString(MARKUP, 'text/html');
-  const element = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
+  const parser = new (doc.defaultView?.DOMParser ?? DOMParser)();
+  const { body } = parser.parseFromString(MARKUP, 'text/html');
+  const element = /** @type {HTMLElement} */ (doc.importNode(body.firstElementChild, true));
   const select = /** @type {PresetSelect} */ (element.querySelector('ui-select'));
-  const trigger = /** @type {HTMLButtonElement} */ (select.querySelector('button'));
-  const status = element.querySelector('[role="status"]');
-  const verdict = element.querySelector('[data-slot="agility-taste-verdict"]');
+  const trigger = select.querySelector('button');
+  const description = element.querySelector('ui-field-description');
+  const [summary, status, verdict] = element.querySelectorAll('p');
   const issues = element.querySelector('ul');
-  const table = element.querySelector('tbody');
   const listeners = new AbortController();
-  let matrix = buildStageMatrix();
-  let readOnly = false;
-  let syncingSelect = false;
-  let renderedFindings = '';
-  /** @type {{ surface?: Surface, checkpoint?: unknown, value?: string | null, reason?: string }} */
-  let preset = {};
-
-  const rows = /** @type {Surface[]} */ (Object.keys(SURFACES)).map((surface) => {
-    const row = table.insertRow();
-    const heading = doc.createElement('th');
-    heading.scope = 'row';
-    heading.textContent = SURFACES[surface];
-    row.dataset.surface = surface;
-    row.append(heading);
-    const cells = [row.insertCell(), row.insertCell(), row.insertCell()];
-    const actions = row.insertCell();
-    const promote = createChromeButton(doc, 'Promote', () => {
-      if (!listeners.signal.aborted && !readOnly && canPromoteSurface(matrix, surface)) onPromote?.(surface);
+  let matrix;
+  let lock = '';
+  let rendered = '';
+  let preset;
+  const isMounted = (node) => !listeners.signal.aborted && element.isConnected && element.contains(node);
+  function addButton(parent, text, label, onPress) {
+    const control = createChromeButton(doc, text, () => {
+      if (isMounted(parent) && parent.contains(host) && host.contains(slot)) onPress();
     });
-    const rollback = createChromeButton(doc, 'Roll back', () => {
-      if (listeners.signal.aborted || readOnly || !onRollback) return;
+    const { host, slot } = control;
+    for (const node of [host, slot]) node.setAttribute('aria-label', label);
+    slot.title = label;
+    parent.append(host);
+    return control;
+  }
+  const rows = Array.from(element.querySelector('tbody').rows, (row) => {
+    const surface = /** @type {Surface} */ (row.dataset.surface);
+    const name = SURFACES[surface];
+    const [, ...cells] = row.cells;
+    const actions = cells.pop();
+    const promote = addButton(actions, 'Promote', `Promote ${name}`, () => {
+      if (lock || !onPromote || !matrix.ready) return;
+      status.textContent = `Promotion requested for ${name}.`;
+      onPromote(surface);
+    });
+    const rollbackLabel = `Roll back ${name} to saved baseline`;
+    const rollback = addButton(actions, 'Roll back', rollbackLabel, () => {
+      if (lock || !onRollback) return;
       const plan = planStageRollback(matrix, surface);
-      if (plan.ok) onRollback(surface, plan);
+      if (!plan.ok) return;
+      status.textContent = `Rollback requested for ${name}.`;
+      onRollback(surface, plan);
     });
-    promote.slot.setAttribute('aria-label', `Promote ${SURFACES[surface]}`);
-    rollback.slot.setAttribute('aria-label', `Roll back ${SURFACES[surface]}`);
-    actions.append(promote.host, rollback.host);
-    return { surface, cells, promote, rollback };
+    return (blocked) => {
+      const { checkpoint, checks } = matrix.surfaces[surface];
+      Object.values(checks).forEach((passed, i) => {
+        cells[i].textContent = passed ? 'Passed' : 'Blocked';
+      });
+      syncButton(promote, blocked || (onPromote ? '' : 'Promotion is unavailable.'), `Promote ${name} preview`);
+      syncButton(rollback, lock || (!checkpoint ? `No saved baseline is available for ${name}.`
+        : onRollback ? '' : 'Rollback is unavailable.'), rollbackLabel);
+    };
   });
 
-  function syncSelect() {
-    syncingSelect = true;
-    try {
-      if (preset.reason) select.api?.close();
-      if (select.value !== preset.value) {
-        // BarkUI ignores value changes while the select is disabled.
-        select.removeAttribute('disabled');
-        select.value = preset.value;
-      }
-      select.toggleAttribute('disabled', Boolean(preset.reason));
-      trigger.title = preset.reason;
-    } finally {
-      syncingSelect = false;
+  function syncSelect(close = false) {
+    const { reason, value, surface } = preset;
+    if (close || reason) select.api?.close();
+    if (select.value !== value) {
+      // BarkUI ignores value changes while the select is disabled.
+      select.removeAttribute('disabled');
+      select.value = value;
     }
+    select.toggleAttribute('disabled', !!reason);
+    trigger.title = reason;
+    description.textContent = reason || `Applies to ${SURFACES[surface]}.`;
   }
 
   select.items = presetItems;
   select.addEventListener('valuechange', () => {
-    if (syncingSelect || preset.reason) return;
+    if (!isMounted(select) || preset.reason) return;
     const request = preset;
     // Read the committed value after BarkUI's cancellable change event.
     queueMicrotask(() => {
+      if (request !== preset || !isMounted(select)) return;
       const value = select.value;
-      if (listeners.signal.aborted || request !== preset || value === preset.value || typeof value !== 'string') {
-        return;
-      }
+      if (value === preset.value || typeof value !== 'string') return;
       let result;
       try {
         result = applyTastePreset(preset.checkpoint, value, preset.surface);
@@ -193,8 +200,9 @@ export function createTastePanel(doc, { onApplyPreset, onPromote, onRollback, on
         status.textContent = CHECKPOINT_REQUIRED;
         return;
       }
-      preset.value = result.candidate.recipe.name;
-      status.textContent = `${presetItems.find((item) => item.value === value).label} preview prepared.`;
+      if (request !== preset || !isMounted(select)) return;
+      preset.value = value;
+      status.textContent = `${title(value)} preset prepared for ${SURFACES[preset.surface]}.`;
       onApplyPreset(result);
     });
   }, { signal: listeners.signal });
@@ -203,53 +211,44 @@ export function createTastePanel(doc, { onApplyPreset, onPromote, onRollback, on
   function sync(state) {
     if (listeners.signal.aborted) return;
     const { checkpoint, evidence, section, comparison, web, projections, surface = 'web' } = state ?? {};
-    readOnly = Boolean(state?.readOnly);
+    lock = state?.readOnly ? READ_ONLY : '';
     matrix = buildStageMatrix(evidence);
     const id = isTier1Surface(surface) ? normalizeSurfaceId(surface) : undefined;
     const name = state?.preset;
-    const value = id && typeof name === 'string' && Object.hasOwn(TASTE_PRESETS, name)
-      ? resolveTastePreset(name, id).name : null;
-    if (preset.surface !== id || preset.checkpoint !== checkpoint) select.api?.close();
-    const reason = readOnly ? READ_ONLY : !onApplyPreset ? 'Preset changes are unavailable.'
-      : !id ? 'Choose a Tier 1 surface.' : !isDataRecord(checkpoint) || !Object.keys(checkpoint).length
-      ? CHECKPOINT_REQUIRED : '';
+    const value = id && typeof name === 'string' && Object.hasOwn(TASTE_PRESETS, name) ? name : null;
+    const close = preset?.surface !== id || preset?.checkpoint !== checkpoint;
+    const reason = lock || (!onApplyPreset ? 'Preset changes are unavailable.'
+      : !id ? 'Select Web, Email, or Terminal to choose a layout preset.'
+      : !isDataRecord(checkpoint) || !Object.keys(checkpoint).length ? CHECKPOINT_REQUIRED : '');
     preset = { surface: id, checkpoint, value, reason };
-    syncSelect();
+    syncSelect(close);
 
-    const message = readOnly ? READ_ONLY : matrix.ready ? 'Tier 1 is ready for promotion.' : PROMOTION_BLOCKED;
-    if (status.textContent !== message) status.textContent = message;
-    for (const { surface, cells, promote, rollback } of rows) {
-      const { parity, accessibility, bindings } = matrix.surfaces[surface].checks;
-      [parity, accessibility, bindings].forEach((passed, index) => {
-        cells[index].textContent = passed ? 'Passed' : 'Blocked';
-      });
-      const plan = planStageRollback(matrix, surface);
-      syncButton(promote, readOnly ? READ_ONLY : !canPromoteSurface(matrix, surface) ? PROMOTION_BLOCKED
-        : onPromote ? '' : 'Promotion is unavailable.');
-      syncButton(rollback, readOnly ? READ_ONLY : !plan.ok ? 'No verified Stage 1 checkpoint is available.'
-        : onRollback ? '' : 'Rollback is unavailable.');
+    const blocked = lock || (matrix.ready ? '' : PROMOTION_BLOCKED);
+    summary.textContent = blocked || 'All surfaces are ready for promotion.';
+    for (const syncRow of rows) syncRow(blocked);
+
+    const result = comparison ?? (web || projections ? evaluateTasteComparison(captures(web), captures(projections))
+      : null);
+    verdict.textContent = VERDICTS[result?.decision] ?? 'No layout comparison available yet.';
+    const labels = new Map();
+    for (const block of onSelectBlock ? list(section?.blocks) : []) {
+      if (textOf(block?.id)) labels.set(block.id, textOf(block.label));
     }
-
-    const result = comparison ?? (web || projections
-      ? evaluateTasteComparison(snapshots(web), snapshots(projections)) : null);
-    const decision = result?.decision;
-    verdict.textContent = Object.hasOwn(VERDICTS, decision) ? VERDICTS[decision] : 'No comparison available.';
-    const directIds = new Set(onSelectBlock ? list(section?.blocks).map((block) => block?.id).filter(labelText) : []);
-    const findings = comparisonFindings(result, directIds);
+    const findings = findingsFor(result, labels);
     const next = JSON.stringify(findings);
-    if (next === renderedFindings) return;
-    renderedFindings = next;
+    if (next === rendered) return;
+    rendered = next;
     issues.hidden = findings.length === 0;
-    issues.replaceChildren(...findings.map(({ text, blockId }) => {
+    issues.replaceChildren(...findings.map(({ text, blockId, label }) => {
       const item = doc.createElement('li');
-      item.textContent = text;
-      if (blockId) {
-        const button = createChromeButton(doc, `Select block ${blockId}`, () => {
-          if (!listeners.signal.aborted && issues.contains(item)) onSelectBlock(blockId);
-        });
-        button.setDisabled(false);
-        item.append(button.host);
-      }
+      const span = doc.createElement('span');
+      span.append(text);
+      item.append(span);
+      if (label === undefined) return item;
+      item.append(' ');
+      addButton(item, 'Select block', label ? `Select ${label}` : `Select block ${blockId}`, () => {
+        if (isMounted(issues) && issues.contains(item)) onSelectBlock(blockId);
+      }).setDisabled(false);
       return item;
     }));
   }
@@ -260,8 +259,8 @@ export function createTastePanel(doc, { onApplyPreset, onPromote, onRollback, on
     select.api?.close();
     element.remove();
     issues.replaceChildren();
-    preset = {};
-    matrix = buildStageMatrix();
+    preset = null;
+    matrix = null;
   }
 
   sync();
