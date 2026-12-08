@@ -1,20 +1,23 @@
-// Runs every check in scripts/checks/<name>.mjs in its own worker, one at a time, and reports every failure.
+// Runs every check in scripts/checks/<name>.mjs in its own process, one at a time, and reports every failure.
 // A check's default export is { name, budgetMs, plantExpect, emptyOk?, run(root) -> { inputs, failures[] } }.
 // Each check also runs against its plant (scripts/checks/<name>/plant/, or the tree its plant/make.mjs writes). The
 // run fails when a plant passes, reads nothing, or fails for a reason other than the ones plantExpect names; when a
 // check has no plant; when a check reads nothing (an empty input), unless it declares emptyOk with a reason; and
-// when a check runs past its budget. Workers have a separate import cutoff and are stopped at three times the
+// when a check runs past its budget. Checks have a separate import cutoff and are stopped at three times the
 // check's budget once loaded. No browser, no network.
 //   node scripts/check.mjs            every check
 //   node scripts/check.mjs <name>...  only these
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-const importLimit = 30000;
+const root = process.env.AGILITY_ROOT || fileURLToPath(new URL('..', import.meta.url));
+const dir = join(root, 'scripts/checks');
+const configuredLimit = Number(process.env.AGILITY_IMPORT_LIMIT_MS);
+const importLimit = Number.isFinite(configuredLimit) && configuredLimit > 0 ? configuredLimit : 30000;
 
 async function plantRoot(dir, name) {
   const p = join(dir, name, 'plant');
@@ -23,7 +26,9 @@ async function plantRoot(dir, name) {
   if (!existsSync(make)) return p;
   const tmp = join(tmpdir(), `plant-${name}-${randomUUID()}`);
   // Register the path before creating it so the parent can clean up after an interrupted setup.
-  parentPort.postMessage({ kind: 'plantDir', path: tmp });
+  await new Promise((resolve, reject) => {
+    process.send({ kind: 'plantDir', path: tmp }, (err) => err ? reject(err) : resolve(undefined));
+  });
   mkdirSync(tmp, { mode: 0o700 });
   await (await import(pathToFileURL(make).href)).default(tmp);
   return tmp;
@@ -46,6 +51,11 @@ function contract(check) {
 }
 
 /** @typedef {{ name: string, out: string[], ms: number, inputs: number, empty: boolean }} Result */
+/**
+ * @typedef {{ kind: 'loaded', name: string, limit: number }
+ *   | { kind: 'plantDir', path: string }
+ *   | { kind: 'result', result: Result }} ChildMessage
+ */
 /** @returns {Promise<Result>} */
 async function runOne(root, dir, check) {
   const t0 = performance.now();
@@ -78,57 +88,76 @@ const failure = (name, message, ms = 0) => ({ name, out: [message], ms, inputs: 
 const threw = (file, e) => failure(file, `threw: ${errorMessage(e)}`);
 
 /** @returns {Promise<Result>} */
-async function runWorker({ dir, file, root }) {
+async function runChild(file) {
   const check = (await import(pathToFileURL(join(dir, file)).href)).default;
   const name = check?.name || file;
   const out = contract(check);
   if (out.length) return { name, out, ms: 0, inputs: 0, empty: false };
   // Keep a pending check alive until its parent enforces the cutoff.
-  parentPort.ref();
-  parentPort.postMessage({ kind: 'loaded', name, limit: 3 * check.budgetMs });
+  process.channel.ref();
+  process.send({ kind: 'loaded', name, limit: 3 * check.budgetMs });
   return runOne(root, dir, check);
 }
 
+/** @param {import('node:child_process').ChildProcess} child */
+function killGroup(child) {
+  if (!child.pid) return;
+  if (process.platform === 'win32') child.kill('SIGKILL');
+  else try { process.kill(-child.pid, 'SIGKILL'); } catch { /* The process group may already be gone. */ }
+}
+
 /** @returns {Promise<Result>} */
-async function withTimeout(dir, file, root) {
+async function withTimeout(file) {
   let name = file;
-  /** @type {Worker | undefined} */
-  let worker;
+  let loaded = false;
   let timer;
   let plantDir;
   try {
     return await new Promise((resolve) => {
+      let stopped = false;
+      /** @type {Result | undefined} */
+      let result;
+      const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        clearTimeout(timer);
+        killGroup(child);
+      };
+      const finish = (value) => {
+        result ??= value;
+        stop();
+      };
       const arm = (limit) => {
         clearTimeout(timer);
-        const message = `stopped after ${limit} ms (three times its budget)`;
-        timer = setTimeout(() => resolve(failure(name, message, limit)), limit);
+        const reason = loaded ? '(three times its budget)' : 'while loading';
+        timer = setTimeout(() => finish(failure(name, `stopped after ${limit} ms ${reason}`, limit)), limit);
       };
       arm(importLimit);
-      worker = new Worker(new URL(import.meta.url), { workerData: { dir, file, root } });
-      worker.on('message', (message) => {
-        if (message.kind === 'loaded') {
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--check-child', file], {
+        detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, AGILITY_ROOT: root },
+      });
+      child.on('message', (/** @type {ChildMessage} */ message) => {
+        if (message.kind === 'loaded' && !stopped) {
           name = message.name;
+          loaded = true;
           arm(message.limit);
         } else if (message.kind === 'plantDir') plantDir = message.path;
-        else if (message.kind === 'result') resolve(message.result);
+        else if (message.kind === 'result') finish(message.result);
       });
-      worker.once('error', (e) => resolve(threw(file, e)));
-      worker.once('exit', (code) => {
-        resolve(failure(name, `worker exited with code ${code} before reporting a result`));
+      child.once('error', (e) => finish(threw(file, e)));
+      child.once('exit', stop);
+      child.once('close', (code, signal) => {
+        const status = signal ? `signal ${signal}` : `code ${code}`;
+        resolve(result ?? failure(name, `check process exited with ${status} before reporting a result`));
       });
     });
   } finally {
-    try { await worker?.terminate(); }
-    finally {
-      clearTimeout(timer);
-      if (plantDir) rmSync(plantDir, { recursive: true, force: true });
-    }
+    clearTimeout(timer);
+    if (plantDir) rmSync(plantDir, { recursive: true, force: true });
   }
 }
 
 async function main() {
-  const root = process.env.AGILITY_ROOT || fileURLToPath(new URL('..', import.meta.url));
-  const dir = join(root, 'scripts/checks');
   const want = process.argv.slice(2);
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort() : [];
   const picked = want.length ? files.filter((f) => want.includes(f.replace(/\.mjs$/, ''))) : files;
@@ -138,7 +167,7 @@ async function main() {
   }
   if (!picked.length) { console.error('FAIL no checks found: an empty corpus fails'); process.exit(1); }
   const results = [];
-  for (const f of picked) results.push(await withTimeout(dir, f, root).catch((e) => threw(f, e)));
+  for (const f of picked) results.push(await withTimeout(f).catch((e) => threw(f, e)));
   let bad = 0;
   for (const r of results) {
     if (r.out.length) { bad++; for (const o of r.out) console.error(`FAIL ${r.name}: ${o}`); }
@@ -148,8 +177,8 @@ async function main() {
   process.exitCode = bad ? 1 : 0;
 }
 
-if (isMainThread) await main();
-else {
-  const result = await runWorker(workerData).catch((e) => threw(workerData.file, e));
-  parentPort.postMessage({ kind: 'result', result });
-}
+const [mode, file] = process.argv.slice(2);
+if (mode === '--check-child' && process.send) {
+  const result = await runChild(file).catch((e) => threw(file, e));
+  process.send({ kind: 'result', result }, () => process.exit(0));
+} else await main();

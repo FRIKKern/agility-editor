@@ -8,12 +8,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const run = (dir, ...args) => spawnSync(process.execPath, [join(dir, 'scripts/check.mjs'), ...args], {
-  encoding: 'utf8', env: { ...process.env, AGILITY_ROOT: dir },
+const runWithEnv = (dir, env, ...args) => spawnSync(process.execPath, [join(dir, 'scripts/check.mjs'), ...args], {
+  encoding: 'utf8', env: { ...process.env, AGILITY_ROOT: dir, ...env },
 });
-function withRoot(fn) {
+const run = (dir, ...args) => runWithEnv(dir, {}, ...args);
+
+async function withRoot(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'agility-runner-'));
-  try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+  try { return await fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 function copy(fn) {
@@ -220,4 +222,56 @@ test('a rejection without an Error is reported and the next check runs', () => w
 test('an unsettled top-level await is reported and the next check runs', () => withChecks({
   bad: 'await new Promise(() => {});',
   next,
-}, (dir) => assertFailureAndNext(run(dir), 'FAIL bad.mjs: worker exited with code 13 before reporting a result')));
+}, (dir) => {
+  assertFailureAndNext(run(dir), 'FAIL bad.mjs: check process exited with code 13 before reporting a result');
+}));
+
+const fastNext = `
+  export default {
+    name: 'next', budgetMs: 100, plantExpect: [/x/],
+    run: (root) => ({ inputs: 1, failures: root === process.env.AGILITY_ROOT ? [] : ['x'] }),
+  };
+`;
+
+for (const [command, budget, script] of [
+  ['spawnSync', 20, 'setTimeout(() => {}, 700)'],
+  ['execFile', 15, "setTimeout(() => require('node:fs').writeFileSync(process.argv[1], 'ran'), 120)"],
+]) {
+  test(`a timed-out check stops its ${command} subprocess`, { skip: process.platform === 'win32' }, () => withChecks({
+    late: `
+      import { ${command} } from 'node:child_process';
+      import { writeFileSync } from 'node:fs';
+      import { join } from 'node:path';
+      export default {
+        name: 'late', budgetMs: ${budget}, plantExpect: [/x/],
+        run(root) {
+          writeFileSync(join(root, 'started'), String(Date.now()));
+          ${command}(process.execPath, ['-e', ${JSON.stringify(script)}, join(root, 'late')]);
+          writeFileSync(join(root, 'spawn-returned'), 'yes');
+          return new Promise(() => {});
+        },
+      };
+    `,
+    next: fastNext,
+  }, async (dir) => {
+    const r = run(dir);
+    assertFailureAndNext(r, `FAIL late: stopped after ${3 * budget} ms (three times its budget)`);
+    const elapsed = Date.now() - Number(readFileSync(join(dir, 'started'), 'utf8'));
+    if (command === 'spawnSync') {
+      assert.ok(elapsed < 650, `the runner took ${elapsed} ms after starting spawnSync`);
+      assert.ok(!existsSync(join(dir, 'spawn-returned')));
+    } else {
+      assert.ok(existsSync(join(dir, 'spawn-returned')));
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      assert.ok(!existsSync(join(dir, 'late')), 'the subprocess wrote its marker after the cutoff');
+    }
+  }));
+}
+
+test('an import with a live timer hits the loading cutoff and the next check runs', () => withChecks({
+  held: 'await new Promise((resolve) => setTimeout(resolve, 2000));',
+  next: fastNext,
+}, (dir) => {
+  const r = runWithEnv(dir, { AGILITY_IMPORT_LIMIT_MS: '250' });
+  assertFailureAndNext(r, 'FAIL held.mjs: stopped after 250 ms while loading');
+}));
