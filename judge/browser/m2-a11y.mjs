@@ -90,7 +90,7 @@ async function readFocus(tab) {
     if (attrs.get('id') === EXIT) stop = EXIT;
     return { id: node.backendNodeId, stop };
   } finally {
-    await tab.send('Runtime.releaseObject', { objectId: result.objectId });
+    if (result?.objectId) await tab.send('Runtime.releaseObject', { objectId: result.objectId });
   }
 }
 
@@ -190,11 +190,13 @@ function signalChrome(pid, signal) {
 
 /** @param {number} pid */
 async function stopChrome(pid) {
-  signalChrome(-pid, 'SIGTERM');
+  if (!signalChrome(-pid, 'SIGTERM')) signalChrome(pid, 'SIGTERM');
   for (let i = 0; i < 40 && signalChrome(pid, 0); i++) await pause(50);
-  signalChrome(-pid, 'SIGKILL');
-  for (let i = 0; i < 40 && signalChrome(pid, 0); i++) await pause(50);
-  if (signalChrome(pid, 0)) throw new Error('headless Chrome did not exit');
+  if (signalChrome(pid, 0)) {
+    if (!signalChrome(-pid, 'SIGKILL')) signalChrome(pid, 'SIGKILL');
+    for (let i = 0; i < 40 && signalChrome(pid, 0); i++) await pause(50);
+    if (signalChrome(pid, 0)) throw new Error('headless Chrome did not exit');
+  }
 }
 
 /** @param {{ port: number, section?: Section, timeoutMs?: number }} options */
@@ -206,8 +208,16 @@ export async function runM2A11yProof({ port, section = createM1Page(), timeoutMs
   try {
     server = await startServer();
     chromePid = await startChrome(port, { waitMs: timeoutMs });
+    if (!chromePid) throw new Error(`Chrome on port ${port} did not return a process ID`);
     tab = await openTab(port, { timeoutMs });
-    await tab.send('Page.navigate', { url: server.url });
+    const nav = await tab.send('Page.navigate', { url: server.url });
+    if (nav?.errorText) throw new Error(`Editor page did not open: ${nav.errorText}`);
+    const loaded = `location.href === ${JSON.stringify(server.url)} && document.readyState === 'complete'`;
+    const end = Date.now() + timeoutMs;
+    while (!(await tab.evaluate(loaded).catch(() => false))) {
+      if (Date.now() >= end) throw new Error('Editor page did not finish loading');
+      await pause(50);
+    }
     await tab.evaluate(`(async () => {
       await Promise.all(['bp-agility', 'ui-toolbar', 'ui-button', 'ui-segmented-control', 'ui-segmented-control-item']
         .map(name => customElements.whenDefined(name)));
