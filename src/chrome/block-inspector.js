@@ -81,9 +81,9 @@ const MARKUP = `
 
 /** @param {Block} block @param {string} key */
 function fieldSource(block, key) {
-  const own = block[key];
-  if (key === 'level') return String(own ?? 2);
-  if (typeof own === 'string') return own;
+  const value = key === 'label' ? block.label ?? block.text : block[key];
+  if (key === 'level') return String(value ?? 2);
+  if (typeof value === 'string') return value;
   if (key === 'heading' && typeof block.text === 'string') return block.text;
   if ((key === 'heading' || key === 'text') && typeof block.content === 'string') return block.content;
   return '';
@@ -125,7 +125,7 @@ export function createBlockInspector(doc, { onPatch }) {
     fields: [...node.querySelectorAll('ui-field')].map((field) => {
       const input = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (field.querySelector('input, textarea'));
       const error = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-error'));
-      return { field, input, error, key: input.name, patchKey: input.name, source: '', baseline: '' };
+      return { field, input, error, key: input.name, source: '', baseline: '' };
     }),
   }));
 
@@ -136,7 +136,7 @@ export function createBlockInspector(doc, { onPatch }) {
   function readPatch() {
     /** @type {Patch['set']} */ const set = {};
     let issues = 0;
-    for (const { field, input, error, key, patchKey, baseline } of active?.fields ?? []) {
+    for (const { field, input, error, key, baseline } of active?.fields ?? []) {
       const changed = input.value !== baseline;
       const issue = changed ? fieldIssue(key, input.value) : '';
       if (error) {
@@ -148,7 +148,7 @@ export function createBlockInspector(doc, { onPatch }) {
       if (issue) issues++;
       else if (changed) {
         const value = patchValue(key, input.value);
-        if (value !== patchValue(key, baseline)) set[patchKey] = value;
+        if (value !== patchValue(key, baseline)) set[key] = value;
       }
     }
     summary.hidden = issues === 0;
@@ -159,15 +159,26 @@ export function createBlockInspector(doc, { onPatch }) {
     return null;
   }
 
-  const apply = createChromeButton(doc, 'Apply', () => {
+  function submit() {
     const set = readPatch();
     apply.setDisabled(!set);
     if (set) onPatch({ op: 'patch-block', id, set });
-  });
+  }
+
+  const apply = createChromeButton(doc, 'Apply', submit);
   panel.append(apply.host);
 
   for (const { fields } of groups) {
-    for (const { input } of fields) input.addEventListener('input', () => apply.setDisabled(!readPatch()));
+    for (const { input, key } of fields) {
+      input.addEventListener('input', () => apply.setDisabled(!readPatch()));
+      if (key !== 'href') continue;
+      const textarea = /** @type {HTMLTextAreaElement} */ (input);
+      textarea.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        submit();
+      });
+    }
   }
 
   /** @param {{ block: Block | null, readOnly?: boolean }} state */
@@ -183,10 +194,8 @@ export function createBlockInspector(doc, { onPatch }) {
       group.node.hidden = !visible;
       for (const draft of group.fields) {
         draft.input.readOnly = locked || !visible;
-        const patchKey = draft.key === 'label' && visible && typeof block.text === 'string' ? 'text' : draft.key;
-        const source = visible ? fieldSource(block, patchKey) : '';
-        if (changed || patchKey !== draft.patchKey || source !== draft.source) {
-          draft.patchKey = patchKey;
+        const source = visible ? fieldSource(block, draft.key) : '';
+        if (changed || source !== draft.source) {
           draft.source = source;
           draft.input.value = source;
           draft.baseline = draft.input.value;
