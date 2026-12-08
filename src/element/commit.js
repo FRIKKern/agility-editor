@@ -10,11 +10,11 @@ export function nextRev(/** @type {string} */ rev) {
   return rev ? `${rev}.1` : '1';
 }
 
-/** Deep-clones and stamps section and ifRev onto each op in a batch so caller mutations cannot diverge. */
+/** Deep-clones each op and fills in missing section and revision fences. */
 export function tagOps(/** @type {any[]} */ ops, /** @type {string} */ sectionId, /** @type {string} */ ifRev) {
   return ops.map((op) => {
     const copy = structuredClone(op);
-    return { ...copy, section: copy.section ?? sectionId, ifRev };
+    return { ...copy, section: copy.section ?? sectionId, ifRev: copy.ifRev ?? ifRev };
   });
 }
 
@@ -96,6 +96,10 @@ export function createOutbox(emit, currentEpoch) {
  * @returns {{ pending: boolean, ok: boolean }}
  */
 export function acceptBatch(accept, ops, ifRev, { requireAccept = false }, onAccepted, onRejected) {
+  if (ops.some((op) => op.ifRev !== undefined && op.ifRev !== ifRev)) {
+    onRejected(new OpRefused('stale-rev', 'The batch was planned for a different revision'));
+    return { pending: false, ok: false };
+  }
   if (!accept) {
     if (requireAccept) {
       const err = Object.assign(new Error('Server acceptance handler required for doc-id/dataset edits'),
