@@ -14,7 +14,7 @@ import {
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
-export { stopOwnedChrome } from './lib/chrome.mjs';
+export { stopOwnedChrome };
 
 const ROOT = resolve(import.meta.dirname, '..');
 const PARTS = ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea'];
@@ -41,9 +41,9 @@ function liveBlock(block) {
     return `<figure${img ? '' : ` ${mark}`}>${img}<figcaption>` +
       `${escapeHtml(block.caption ?? block.text ?? blockLabel(block))}</figcaption></figure>`;
   }
-  const text = typeof block.text === 'string' ? escapeHtml(block.text)
-    : typeof block.content === 'string' ? escapeHtml(block.content) : escapeHtml(blockLabel(block));
-  return `<p ${mark}>${text}</p>`;
+  const text = typeof block.text === 'string' ? block.text
+    : typeof block.content === 'string' ? block.content : blockLabel(block);
+  return `<p ${mark}>${escapeHtml(text)}</p>`;
 }
 
 /** @param {import('../src/model/types.js').Section} section */
@@ -91,26 +91,25 @@ async function captureCanvases(origin, port, section) {
       if (Date.now() > until) throw new Error('Editor did not load.');
       await new Promise((done) => setTimeout(done, 50));
     }
-    return await page.evaluate(`(() => {
-      const el = document.querySelector('bp-agility');
-      const section = ${JSON.stringify(section)};
-      el.section = section;
-      const styles = Array.from(document.querySelectorAll('link[rel=stylesheet], style'), (n) => n.outerHTML).join('');
-      const frames = {};
-      for (const frame of ['compact', 'wide']) {
-        el.frame = frame;
-        const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(true);
-        canvas.dataset.section = section.id;
-        for (const item of canvas.children) {
-          const content = item.querySelector('figure > img') ?? item.firstElementChild;
-          content.dataset.block = item.dataset.blockId;
-        }
-        const surface = el.cloneNode(false);
-        surface.append(canvas);
-        frames[frame] = surface.outerHTML;
-      }
-      return { styles, frames };
-    })()`);
+    return await page.evaluate(`((section) => {
+  const el = document.querySelector('bp-agility');
+  el.section = section;
+  const styles = Array.from(document.querySelectorAll('link[rel=stylesheet], style'), (n) => n.outerHTML).join('');
+  const frames = {};
+  for (const frame of ['compact', 'wide']) {
+    el.frame = frame;
+    const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(true);
+    canvas.dataset.section = section.id;
+    for (const item of canvas.children) {
+      const content = item.querySelector('figure > img') ?? item.firstElementChild;
+      content.dataset.block = item.dataset.blockId;
+    }
+    const surface = el.cloneNode(false);
+    surface.append(canvas);
+    frames[frame] = surface.outerHTML;
+  }
+  return { styles, frames };
+})(${JSON.stringify(section)})`);
   } finally {
     await page.close();
   }
@@ -142,21 +141,21 @@ export async function prove(origin, { section, rev }, frames = FRAMES, port = un
   }
 
   const dir = await mkdtemp(join(tmpdir(), 'agility-proof-'));
-  let pid;
+  let pid, result;
   try {
     if (ownChrome) pid = await startChrome(port);
-    const filename = join(dir, 'live.html');
-    await writeFile(filename, withAssetBase(await live.text(), origin));
+    const file = join(dir, 'live.html');
+    await writeFile(file, withAssetBase(await live.text(), origin));
     const { styles, frames: canvases } = await captureCanvases(origin, port, section);
-    const snapshot = await measurePage(filename, { port, frames, docId: 'm1' });
+    const snapshot = await measurePage(file, { port, frames, docId: 'm1' });
     const canvasFrames = {};
     for (const [frame, markup] of Object.entries(canvases)) {
       const sizes = frames.filter(({ w }) => (w < BREAKPOINT) === (frame === 'compact'));
-      const file = join(dir, `${frame}.html`);
-      await writeFile(file, withAssetBase(assetDocument(`<main>${markup}</main>`, { links: styles }), origin));
-      const canvas = await measurePage(file, { port, frames: sizes });
+      const path = join(dir, `${frame}.html`);
+      await writeFile(path, withAssetBase(assetDocument(`<main>${markup}</main>`, { links: styles }), origin));
+      const { frames: canvas } = await measurePage(path, { port, frames: sizes });
       for (const { name, w } of sizes) {
-        const measured = canvas.frames[name][w];
+        const measured = canvas[name][w];
         const from = measured.sections[section.id];
         const to = snapshot.frames[name][w].sections[section.id];
         if (from && to) {
@@ -165,14 +164,16 @@ export async function prove(origin, { section, rev }, frames = FRAMES, port = un
         (canvasFrames[name] ??= {})[w] = measured;
       }
     }
-    return { bundle: judgeLivePage({ ...snapshot, rev, canvas_frames: canvasFrames }, section), liveUrl };
+    result = { bundle: judgeLivePage({ ...snapshot, rev, canvas_frames: canvasFrames }, section), liveUrl };
   } finally {
-    try {
-      if (ownChrome) await stopOwnedChrome(port, pid);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    let cleanup;
+    try { if (ownChrome) await stopOwnedChrome(port, pid); }
+    catch (error) { cleanup = { error }; }
+    try { await rm(dir, { recursive: true, force: true }); }
+    catch (error) { cleanup ??= { error }; }
+    if (result && cleanup) throw cleanup.error;
   }
+  return result;
 }
 
 function sectionError(section) {
