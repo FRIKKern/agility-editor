@@ -5,10 +5,28 @@ import { createChromeButton } from './button.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {import('../ops/move-block.js').MoveBlockOp} MoveBlockOp */
 /** @typedef {import('../ops/turn-into.js').TurnIntoOp} TurnIntoOp */
 /** @typedef {{ value: string, label: string }} Option */
 /** @typedef {HTMLElement & { items: Option[], value: string | null, close?: () => void }} SelectPart */
 /** @typedef {{ section: Section | null, selected?: readonly string[], readOnly?: boolean }} LayersState */
+
+const FIELD_LABELS = {
+  align: 'Text alignment', alt: 'Alt text', binding: 'Data binding', child: 'Image content',
+  cite: 'Citation URL', href: 'Link URL', label: 'Link text', src: 'Image URL', slots: 'Content slots',
+};
+
+/** @param {string} text */
+const sentenceCase = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** @param {string} path */
+function fieldLabel(path) {
+  const key = path.split('.').at(-1);
+  if (Object.hasOwn(FIELD_LABELS, key)) return FIELD_LABELS[key];
+  if (!/^[a-z][a-z\d_-]*$/i.test(key)) return 'Additional field';
+  const words = key.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
+  return sentenceCase(words.toLowerCase().trim());
+}
 
 /** @param {Block} block @param {string} path */
 function hasField(block, path) {
@@ -41,9 +59,9 @@ function conversions(block, section) {
 }
 
 /**
- * The caller owns selection and applies conversion requests, then syncs the panel with the resulting state.
+ * The caller owns selection and applies edit requests, then syncs the panel with the resulting state.
  * @param {Document} doc
- * @param {{ onSelect: (ids: string[]) => void, onOp: (op: TurnIntoOp) => void }} options
+ * @param {{ onSelect: (ids: string[]) => void, onOp: (op: TurnIntoOp | MoveBlockOp) => void }} options
  */
 export function createLayersPanel(doc, { onSelect, onOp }) {
   const panel = doc.createElement('section');
@@ -51,22 +69,28 @@ export function createLayersPanel(doc, { onSelect, onOp }) {
   panel.setAttribute('aria-label', 'Layers');
   const list = doc.createElement('ol');
   list.dataset.slot = 'agility-layers-list';
+  const empty = doc.createElement('p');
+  empty.dataset.slot = 'agility-layers-empty';
+  empty.textContent = 'No blocks in this section.';
 
-  // The arrangement applier has no reading-order verb yet.
-  const earlier = createChromeButton(doc, 'Move earlier', () => {});
-  const later = createChromeButton(doc, 'Move later', () => {});
-  earlier.slot.title = later.slot.title = 'Changing reading order is unavailable';
+  /** @type {{ id: string, index: number } | undefined} */ let moveTarget;
+  /** @param {number} offset */
+  function move(offset) {
+    if (moveTarget) onOp({ op: 'move-block', id: moveTarget.id, to: moveTarget.index + offset });
+  }
+  const earlier = createChromeButton(doc, 'Move earlier', () => move(-1));
+  const later = createChromeButton(doc, 'Move later', () => move(1));
 
   const conversion = doc.createElement('div');
   conversion.hidden = true;
   const select = /** @type {SelectPart} */ (doc.createElement('ui-select'));
   select.dataset.slot = 'select';
-  select.setAttribute('aria-label', 'Target block type');
+  select.setAttribute('aria-label', 'Convert block to');
   select.setAttribute('disabled', '');
   const trigger = doc.createElement('ui-select-trigger');
   const triggerSlot = doc.createElement('span');
   triggerSlot.dataset.slot = 'select-trigger';
-  triggerSlot.setAttribute('aria-label', 'Target block type');
+  triggerSlot.setAttribute('aria-label', 'Convert block to');
   const value = doc.createElement('ui-select-value');
   value.setAttribute('placeholder', 'Choose a block type');
   triggerSlot.append(value);
@@ -83,11 +107,14 @@ export function createLayersPanel(doc, { onSelect, onOp }) {
   const losses = doc.createElement('p');
   losses.setAttribute('aria-live', 'polite');
   conversion.append(select, turn.host, losses);
-  panel.append(list, earlier.host, later.host, conversion);
+  panel.append(list, empty, earlier.host, later.host, conversion);
 
   function syncTurn() {
     const plan = chosenPlan();
-    const message = plan?.drops.length ? `Fields to remove: ${plan.drops.join(', ')}` : '';
+    const labels = plan?.drops.map(fieldLabel) ?? [];
+    let message = '';
+    if (labels.length === 1) message = `Converting removes ${labels[0]}.`;
+    if (labels.length > 1) message = `Converting removes: ${labels.join(', ')}.`;
     if (losses.textContent !== message) losses.textContent = message;
     turn.setDisabled(locked || !plan);
   }
@@ -136,10 +163,10 @@ export function createLayersPanel(doc, { onSelect, onOp }) {
       const detail = ` · ${block.type}${path ? ` · doc.${path.join('.')}` : ''}`;
       if (metadata.textContent !== detail) metadata.textContent = detail;
       const active = selection.has(block.id);
-      button.host.toggleAttribute('data-selected', active);
       if (active) button.slot.dataset.variant = 'solid';
       else delete button.slot.dataset.variant;
       for (const node of [button.host, button.slot]) {
+        node.toggleAttribute('data-selected', active);
         if (active) node.setAttribute('aria-current', 'true');
         else node.removeAttribute('aria-current');
       }
@@ -162,12 +189,16 @@ export function createLayersPanel(doc, { onSelect, onOp }) {
       rows.clear();
     }
     syncRows(blocks, selected);
+    empty.hidden = blocks.length > 0;
+    moveTarget = block && !readOnly ? { id, index } : undefined;
+    earlier.setDisabled(!moveTarget || index === 0);
+    later.setDisabled(!moveTarget || index === blocks.length - 1);
 
     plans = conversions(block, sectionId);
     conversion.hidden = plans.size === 0;
     locked = readOnly || conversion.hidden;
     if (locked || changedBlock) select.close?.();
-    const options = [...plans.keys()].map((type) => ({ value: type, label: type }));
+    const options = [...plans.keys()].map((type) => ({ value: type, label: sentenceCase(type) }));
     if (select.items?.length !== options.length || options.some(({ value }, i) => value !== select.items[i].value)) {
       select.items = options;
     }

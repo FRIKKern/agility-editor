@@ -12,6 +12,7 @@ class Part extends EventTarget {
   /** @type {Part[]} */ children = [];
   dataset = {};
   textContent = '';
+  title = '';
 
   constructor(tag) { super(); this.tag = tag; }
   append(...children) { this.children.push(...children); }
@@ -90,7 +91,7 @@ test('names every BarkUI control and announces empty, single, and multiple selec
   const before = section();
   assert.equal(toolbar.tag, 'ui-toolbar');
   assert.equal(toolbar.dataset.slot, 'toolbar');
-  assert.equal(toolbar.getAttribute('aria-label'), 'Align and relations');
+  assert.equal(toolbar.getAttribute('aria-label'), 'Alignment and relations');
   assert.equal(summary.getAttribute('aria-live'), 'polite');
   assert.deepEqual(buttons.map((part) => part.getAttribute('aria-label')),
     ['Align left', 'Align right', 'Align top', 'Align bottom', 'Repair relations']);
@@ -106,12 +107,25 @@ test('names every BarkUI control and announces empty, single, and multiple selec
     sync({ section: before, frame: 'wide', selected, readOnly: true });
     for (const part of buttons) {
       checkDisabled(part, true);
+      assert.equal(part.children[0].title, 'Read-only');
       press(part);
     }
     assert.equal(summary.textContent,
       ['No blocks selected', '1 block selected', '2 blocks selected'][selected.length]);
   }
   assert.deepEqual(batches, []);
+});
+
+test('explains disabled alignment when fewer than two blocks are selected', () => {
+  const { buttons, sync } = setup();
+  const before = section();
+  for (const selected of [[], ['a']]) {
+    sync({ section: before, frame: 'wide', selected });
+    for (const part of buttons.slice(0, -1)) {
+      checkDisabled(part, true);
+      assert.equal(part.children[0].title, 'Select 2 or more blocks to align');
+    }
+  }
 });
 
 /** @type {Record<string, Record<string, number[]>>} */
@@ -129,6 +143,7 @@ for (const [label, areas] of Object.entries(alignedAreas)) {
     const selected = Object.freeze(['c', 'a', 'b']);
     sync({ section: before, frame: 'wide', selected });
     checkDisabled(button(label), false);
+    assert.equal(button(label).children[0].title, '');
     press(label);
     assert.deepEqual(batches, [Object.entries(areas).map(([id, area]) => ({
       op: 'place', section: before.id, frame: 'wide', id, area,
@@ -138,6 +153,7 @@ for (const [label, areas] of Object.entries(alignedAreas)) {
     assert.deepEqual(before, section());
     sync({ section: after, frame: 'wide', selected });
     checkDisabled(button(label), true);
+    assert.equal(button(label).children[0].title, 'Blocks are already aligned');
     press(label);
     assert.equal(batches.length, 1);
   });
@@ -166,11 +182,14 @@ test('repairs declared relations without a selection and clears the plan once re
   const before = section();
   sync({ section: before, frame: 'wide' });
   checkDisabled(button(label), true);
+  assert.equal(button(label).children[0].title, 'No relation issues to repair');
   before.layout.relations.push({ rel: 'align', edge: 'left', blocks: ['a', 'b'] });
   sync({ section: before, frame: 'wide' });
   checkDisabled(button(label), false);
+  assert.equal(button(label).children[0].title, '');
   sync({ section: before, frame: 'wide', readOnly: true });
   checkDisabled(button(label), true);
+  assert.equal(button(label).children[0].title, 'Read-only');
   press(label);
   sync({ section: before, frame: 'wide' });
   press(label);
@@ -181,6 +200,7 @@ test('repairs declared relations without a selection and clears the plan once re
   assert.deepEqual(after.layout.relations, before.layout.relations);
   sync({ section: after, frame: 'wide' });
   checkDisabled(button(label), true);
+  assert.equal(button(label).children[0].title, 'No relation issues to repair');
   press(label);
   assert.equal(batches.length, 1);
 });

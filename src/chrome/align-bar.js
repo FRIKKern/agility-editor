@@ -13,6 +13,8 @@ import { createChromeButton } from './button.js';
 
 /** @type {Record<Edge, string>} */
 const LABELS = { left: 'Align left', right: 'Align right', top: 'Align top', bottom: 'Align bottom' };
+const SELECT_MORE = 'Select 2 or more blocks to align';
+const NO_REPAIRS = 'No relation issues to repair';
 
 /**
  * The caller supplies the active section and applies each submitted batch as one history step.
@@ -23,29 +25,31 @@ const LABELS = { left: 'Align left', right: 'Align right', top: 'Align top', bot
 export function createAlignBar(doc, { onOps }) {
   const bar = doc.createElement('ui-toolbar');
   bar.dataset.slot = 'toolbar';
-  bar.setAttribute('aria-label', 'Align and relations');
+  bar.setAttribute('aria-label', 'Alignment and relations');
   const summary = doc.createElement('span');
   summary.dataset.slot = 'agility-align-selection';
   summary.setAttribute('aria-live', 'polite');
   summary.textContent = 'No blocks selected';
   bar.append(summary);
 
-  /** @param {string} label */
-  function addAction(label) {
+  /** @param {string} label @param {string} initialTitle */
+  function addAction(label, initialTitle) {
     /** @type {PlaceOp[]} */ let ops = [];
     const button = createChromeButton(doc, label, () => {
       if (ops.length) onOps(structuredClone(ops));
     });
+    button.slot.title = initialTitle;
     bar.append(button.host);
-    return (/** @type {PlaceOp[]} */ next) => {
+    return (/** @type {PlaceOp[]} */ next, /** @type {string} */ disabledTitle) => {
       ops = next;
       button.setDisabled(ops.length === 0);
+      button.slot.title = ops.length ? '' : disabledTitle;
     };
   }
 
   const edges = /** @type {Edge[]} */ (Object.keys(LABELS));
-  const align = edges.map((edge) => ({ edge, update: addAction(LABELS[edge]) }));
-  const repair = addAction('Repair relations');
+  const align = edges.map((edge) => ({ edge, update: addAction(LABELS[edge], SELECT_MORE) }));
+  const repair = addAction('Repair relations', NO_REPAIRS);
 
   /** @param {AlignState} state */
   function sync({ section, frame, selected = [], readOnly = false, derived }) {
@@ -54,10 +58,13 @@ export function createAlignBar(doc, { onOps }) {
     if (summary.textContent !== message) summary.textContent = message;
 
     const editable = section && !readOnly;
+    let alignTitle = 'Blocks are already aligned';
+    if (readOnly) alignTitle = 'Read-only';
+    else if (count < 2) alignTitle = SELECT_MORE;
     for (const { edge, update } of align) {
-      update(editable && count >= 2 ? planBulkAlign(section, frame, selected, edge, { derived }) : []);
+      update(editable && count >= 2 ? planBulkAlign(section, frame, selected, edge, { derived }) : [], alignTitle);
     }
-    repair(editable ? planRelationRepair(section, frame, { derived }) : []);
+    repair(editable ? planRelationRepair(section, frame, { derived }) : [], readOnly ? 'Read-only' : NO_REPAIRS);
   }
 
   return { bar, sync };
