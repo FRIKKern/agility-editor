@@ -66,6 +66,17 @@ function buildBlockContent(
   /** @type {Block} */ block,
   /** @type {Place | undefined} */ p,
 ) {
+  if (block.type === 'action') {
+    const a = doc.createElement('a'), { href } = block;
+    a.dataset.slot = 'agility-action';
+    a.href = typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
+      && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
+    a.textContent = typeof block.text === 'string' ? block.text : blockLabel(block);
+    a.tabIndex = -1;
+    a.draggable = false;
+    for (const event of ['click', 'auxclick']) a.addEventListener(event, (e) => e.preventDefault());
+    return a;
+  }
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));
@@ -188,10 +199,12 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     if (!clearOld(canvas, gen)) return false;
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
+    delete canvas.dataset.section;
     return true;
   }
   const active = effectiveFrame(section, frameName);
   const frame = section.layout?.frames?.[active];
+  canvas.dataset.section = section.id ?? '';
   if (!frame) return clearOld(canvas, gen);
   const cols = frame.cols;
   const places = resolvePlaces(section, active);
