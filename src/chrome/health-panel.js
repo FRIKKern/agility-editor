@@ -15,6 +15,8 @@ import { createChromeButton } from './button.js';
 const NO_PAGE = 'No page loaded.';
 const MAX_LABEL_LENGTH = 40;
 const GRAPHEMES = new Intl.Segmenter('en', { granularity: 'grapheme' });
+// Link graph paths quote member names that cannot use dot notation.
+const PATH_MEMBER = /(?:^|\.)([\w-]+)|\[(\d+|"(?:[^"\\]|\\.)*")\]/g;
 
 /** @param {unknown} input */
 function asPage(input) {
@@ -68,14 +70,54 @@ function activeBlockList(view, section) {
   }
 }
 
+/** @param {unknown} node @param {string | number} key @returns {unknown} */
+function ownValue(node, key) {
+  return node && typeof node === 'object' ? Object.getOwnPropertyDescriptor(node, key)?.value : undefined;
+}
+
+/** @param {Block} projected @param {Block} authored @param {string} path */
+function slotLinkBlock(projected, authored, path) {
+  /** @type {unknown} */ let view = projected;
+  /** @type {unknown} */ let model = authored;
+  let owner = authored;
+  let insideSlot = false;
+  let slotMap = false;
+  let blockList = false;
+  for (const [, name, bracket] of path.matchAll(PATH_MEMBER)) {
+    const key = name ?? JSON.parse(bracket);
+    const array = Array.isArray(view);
+    if (!array) {
+      insideSlot ||= slotMap;
+      blockList = insideSlot && !slotMap && (key === 'blocks' || key === 'sections');
+      slotMap = !slotMap && key === 'slots';
+    }
+    const child = ownValue(view, key);
+    if (insideSlot && !slotMap && (isBlock(child) || (blockList && !Array.isArray(child)))) {
+      if (!isBlock(child)) return;
+      // Use the child's ID within its own collection so projection order can change.
+      const match = array && Array.isArray(model)
+        ? model.find((entry) => isBlock(entry) && entry.id === child.id)
+        : ownValue(model, key);
+      if (!isBlock(match) || match.id !== child.id) return;
+      owner = model = match;
+    } else {
+      model = ownValue(model, key);
+    }
+    view = child;
+  }
+  return owner;
+}
+
 /** @param {ReturnType<typeof activeBlockList>} source @param {string} path @param {Map<string, Block>} selectable */
 function linkBlock(source, path, selectable) {
   if (!source || !path.startsWith(source.prefix)) return;
   const match = /^(\d+)\]\.(.*)$/s.exec(path.slice(source.prefix.length));
-  // Inline and slot content belongs to the direct block. Its structural children have their own findings.
+  // Direct structural children are outside the active canvas selection.
   if (!match || /^(?:blocks|sections)\b/.test(match[2])) return;
   const block = source.blocks[Number(match[1])];
-  if (isBlock(block)) return selectable.get(block.id);
+  if (!isBlock(block)) return;
+  const authored = selectable.get(block.id);
+  if (authored) return slotLinkBlock(block, authored, match[2]);
 }
 
 /** @param {ReturnType<typeof auditUniversalA11y>['issues'][number]} issue */
