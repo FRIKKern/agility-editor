@@ -60,6 +60,9 @@ export async function createBarkPaletteFixture() {
 		setGlobal(key, window[key])
 	}
 	setGlobal('CSS', { escape: (value) => value, supports: () => false })
+	// JSDOM lacks constructable stylesheet support used by BarkUI inside shadow roots.
+	window.CSSStyleSheet.prototype.replaceSync = () => {}
+	Object.defineProperty(window.ShadowRoot.prototype, 'adoptedStyleSheets', { value: [], writable: true })
 	window.Element.prototype.getAnimations = () => []
 	window.matchMedia = (query) => ({
 		matches: query === '(prefers-reduced-motion: reduce)', addEventListener() {}, removeEventListener() {},
@@ -117,12 +120,25 @@ export async function createBarkPaletteFixture() {
 			}
 		}
 		const key = (key, target = box) => {
-			const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+			const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, composed: true })
 			target.dispatchEvent(event)
 			return event.defaultPrevented
 		}
 		return { root, panel, backdrop, box, list, row, kbd, trigger, dismiss, calls, isOpen, open, key,
 			escape: (target) => key('Escape', target) }
 	}
-	return { document, window, mount, close }
+	function overlay(t, id) {
+		const node = document.createElement('div')
+		node.id = id
+		document.body.append(node)
+		t.after(() => node.remove())
+		return node
+	}
+	return { document, window, mount, close, overlay }
+}
+
+export function openPalette(palette, entry) {
+	if (entry === 'API') palette.root.api.setOpen(true)
+	else palette.trigger.click()
+	equal(palette.isOpen(), true)
 }

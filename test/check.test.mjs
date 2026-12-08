@@ -57,7 +57,8 @@ test('a check with no plant fails the run', () => copy((dir) => {
 test('a check that reads nothing fails unless it declares emptyOk', () => copy((dir) => {
   mkdirSync(join(dir, 'scripts/checks/empty/plant'), { recursive: true });
   writeFileSync(join(dir, 'scripts/checks/empty.mjs'),
-    "export default { name: 'empty', budgetMs: 1000, plantExpect: [/x/], run: (r) => r.includes('plant') ? { inputs: 1, failures: ['x'] } : { inputs: 0, failures: [] } };");
+    "export default { name: 'empty', budgetMs: 1000, plantExpect: [/x/], " +
+    "run: (r) => r.includes('plant') ? { inputs: 1, failures: ['x'] } : { inputs: 0, failures: [] } };");
   const r = run(dir, 'empty');
   assert.equal(r.status, 1);
   assert.match(r.stderr, /empty: read nothing/);
@@ -73,7 +74,8 @@ test('no checks at all fails', () => copy((dir) => {
 test('a check that never finishes is stopped', () => copy((dir) => {
   mkdirSync(join(dir, 'scripts/checks/hang/plant'), { recursive: true });
   writeFileSync(join(dir, 'scripts/checks/hang.mjs'),
-    "export default { name: 'hang', budgetMs: 50, plantExpect: [/x/], run: () => new Promise(() => {}) };");
+    "export default { name: 'hang', budgetMs: 50, plantExpect: [/x/], " +
+    "run: () => new Promise(() => {}) };");
   const r = run(dir, 'hang');
   assert.equal(r.status, 1);
   assert.match(r.stderr, /hang: stopped after 150 ms/);

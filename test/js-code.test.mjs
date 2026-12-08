@@ -17,7 +17,8 @@ test('a spaced literal dynamic import is not flagged, a loose one is, on its tru
   try {
     mkdirSync(join(dir, 'src/core'), { recursive: true });
     writeFileSync(join(dir, 'src/core/a.mjs'),
-      "/* a\nlong\ncomment */\nexport const ok = () => import( '../model/b.mjs' );\nexport const bad = (x) => import(x);\n");
+      "/* a\nlong\ncomment */\nexport const ok = () => import( '../model/b.mjs' );\n" +
+      "export const bad = (x) => import(x);\n");
     const failures = layers.run(dir).failures;
     assert.deepEqual(failures, ['src/core/a.mjs:5: a dynamic import whose module is not a string literal']);
   } finally { rmSync(dir, { recursive: true, force: true }); }

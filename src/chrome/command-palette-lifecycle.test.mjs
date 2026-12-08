@@ -1,27 +1,13 @@
 import { deepEqual, equal } from 'node:assert/strict'
 import { after, test } from 'node:test'
-import { createBarkPaletteFixture } from '../../test-support/command-palette.mjs'
+import { createBarkPaletteFixture, openPalette } from '../../test-support/command-palette.mjs'
 import { createChromeButton } from './button.js'
 
-const { document, mount, close } = await createBarkPaletteFixture()
+const { document, mount, close, overlay } = await createBarkPaletteFixture()
 after(close)
 
 const layers = globalThis[Symbol.for('ui-sdk.layers@2')]
 const topLayer = () => layers.stack.findLast((layer) => layer.active() && layer.el.ownerDocument === document)
-
-function overlay(t, id) {
-	const node = document.createElement('div')
-	node.id = id
-	document.body.append(node)
-	t.after(() => node.remove())
-	return node
-}
-
-function openPalette(p, entry) {
-	if (entry === 'API') p.root.api.setOpen(true)
-	else p.trigger.click()
-	equal(p.isOpen(), true)
-}
 
 for (const mode of ['portal', 'sheet']) {
 	for (const entry of ['trigger', 'API']) {
