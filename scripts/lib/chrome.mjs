@@ -28,17 +28,19 @@ export const profileDir = (port) => `/tmp/agility-editor-chrome-${port}`;
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** @param {number} group @param {NodeJS.Signals | 0} signal */
-function signalGroup(group, signal) {
+/** Returns whether the group may still exist. @param {number} group @param {NodeJS.Signals | 0} signal */
+function signalGroup(group, signal, afterTerm = false) {
   try { process.kill(group, signal); return true; } catch (error) {
-    if (error.code !== 'ESRCH') throw error;
-    return false;
+    if (error.code === 'ESRCH') return false;
+    // macOS can report EPERM for a zombie group until it is reaped. Keep polling after a successful SIGTERM.
+    if (afterTerm && process.platform === 'darwin' && error.code === 'EPERM') return true;
+    throw error;
   }
 }
 
 async function waitForGroupExit(/** @type {number} */ group, /** @type {number} */ stopMs) {
   const deadline = performance.now() + stopMs;
-  while (signalGroup(group, 0)) {
+  while (signalGroup(group, 0, true)) {
     const remaining = deadline - performance.now();
     if (remaining <= 0) return false;
     await pause(Math.min(50, remaining));
@@ -51,7 +53,7 @@ export async function stopChrome(pid, { stopMs = 5000 } = {}) {
   if (!Number.isInteger(pid) || pid <= 0) throw new Error(`invalid Chrome process ID: ${pid}`);
   const group = -pid;
   if (!signalGroup(group, 'SIGTERM') || await waitForGroupExit(group, stopMs)) return;
-  if (!signalGroup(group, 'SIGKILL') || await waitForGroupExit(group, stopMs)) return;
+  if (!signalGroup(group, 'SIGKILL', true) || await waitForGroupExit(group, stopMs)) return;
   throw new Error(`Chrome process group ${pid} did not exit`);
 }
 
@@ -76,7 +78,7 @@ export async function startChrome(port, { waitMs = 60000, stopMs = 5000 } = {}) 
     '--window-size=1880,1000', '--hide-scrollbars=false', '--force-device-scale-factor=1',
     '--disable-features=MacAppCodeSignClone', 'about:blank'],
   { detached: true, stdio: 'ignore', env: { ...process.env, TMPDIR: '/tmp/' } });
-  let ready = false, wrotePidFile = false;
+  let wrotePidFile = false;
   try {
     let gone = false;
     child.once('exit', () => { gone = true; });
@@ -88,20 +90,17 @@ export async function startChrome(port, { waitMs = 60000, stopMs = 5000 } = {}) 
     }
     const end = performance.now() + waitMs;
     while (!gone) {
-      if (await chromeUp(port) && !gone && child.pid) {
-        ready = true;
-        return child.pid;
-      }
+      if (await chromeUp(port) && !gone && child.pid) return child.pid;
       const remaining = end - performance.now();
       if (gone || remaining <= 0) break;
       await pause(Math.min(200, remaining));
     }
     throw new Error(gone ? `headless Chrome on ${port} exited before it came up`
       : `headless Chrome on ${port} was not up after ${waitMs / 1000} s, so it was stopped`);
-  } finally {
-    if (!ready) {
-      try { if (child.pid) await stopChrome(child.pid, { stopMs }); }
-      finally { if (wrotePidFile) rmSync(pidFile, { force: true }); }
-    }
+  } catch (error) {
+    // Both cleanup steps are best effort so the startup error reaches the caller.
+    try { if (child.pid) await stopChrome(child.pid, { stopMs }); } catch {}
+    try { if (wrotePidFile) rmSync(pidFile, { force: true }); } catch {}
+    throw error;
   }
 }
