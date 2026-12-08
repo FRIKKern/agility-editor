@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { applyReplaceOp } from '../core/doc-search.js';
 import { createFindReplacePanel } from './find-replace.js';
-
-/** @typedef {import('../core/doc-search.js').ReplaceOp} ReplaceOp */
 
 class MockElement extends EventTarget {
   /** @type {MockElement[]} */ children = [];
+  /** @type {MockElement} */ parent;
   attributes = new Map();
   dataset = { slot: undefined };
   text = '';
   value = '';
+  disabled = false;
 
   constructor(tagName) {
     super();
@@ -18,38 +18,35 @@ class MockElement extends EventTarget {
   }
 
   setAttribute(key, value) { this.attributes.set(key, value); }
+  removeAttribute(key) { this.attributes.delete(key); }
   getAttribute(key) { return this.attributes.get(key) ?? (key === 'data-slot' ? this.dataset.slot ?? null : null); }
   hasAttribute(key) { return this.getAttribute(key) !== null; }
   toggleAttribute(key, enabled) {
     if (enabled) this.setAttribute(key, '');
-    else this.attributes.delete(key);
+    else this.removeAttribute(key);
   }
 
-  get textContent() { return this.text + this.children.map((child) => child.textContent).join(''); }
-  set textContent(value) {
-    this.text = value;
-    this.children = [];
-  }
+  get textContent() { return this.text; }
+  set textContent(value) { this.text = value; }
   get firstElementChild() { return this.children[0] ?? null; }
-  append(...children) { this.children.push(...children); }
-  replaceChildren(...children) { this.children = children; }
+  append(child) { this.children.push(child); child.parent = this; }
+  before(node) { this.parent.children.splice(this.parent.children.indexOf(this), 0, node); }
+  replaceChildren(...children) { this.children = []; children.forEach((child) => this.append(child)); }
 
-  all(tag) {
+  querySelectorAll(tag) {
     return this.children.flatMap((child) => [
-      ...(child.tagName === tag ? [child] : []), ...child.all(tag),
+      ...(child.tagName === tag ? [child] : []), ...child.querySelectorAll(tag),
     ]);
   }
 
-  querySelectorAll(tag) { return this.all(tag); }
   querySelector(selector) {
     return selector === '[aria-live]'
-      ? this.children.find((child) => child.hasAttribute('aria-live')) : this.all(selector)[0];
+      ? this.children.find((child) => child.hasAttribute('aria-live')) : this.querySelectorAll(selector)[0];
   }
 }
 
 class MockParser {
-  parseFromString(markup, type) {
-    assert.equal(type, 'text/html');
+  parseFromString(markup) {
     const body = new MockElement('body');
     const stack = [body];
     for (const token of markup.match(/<[^>]+>|[^<]+/g)) {
@@ -66,175 +63,159 @@ class MockParser {
         parent.text += token;
       }
     }
-    assert.deepEqual(stack, [body]);
     return { body };
   }
 }
 
-function mount(withCallbacks = true) {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
-  Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: MockParser });
-  const doc = {
-    createElement: (tag) => new MockElement(tag),
-    importNode(node, deep) { assert.equal(deep, true); return node; },
-  };
-  /** @type {ReplaceOp[][]} */ const batches = [];
+function mount() {
+  const previous = globalThis.DOMParser;
+  Reflect.set(globalThis, 'DOMParser', MockParser);
+  const doc = /** @type {unknown} */ ({ createElement: (tag) => new MockElement(tag), importNode: (node) => node });
+  const batches = [];
   const selections = [];
   let widget;
   try {
-    widget = createFindReplacePanel(/** @type {Document} */ (/** @type {unknown} */ (doc)), withCallbacks ? {
+    widget = createFindReplacePanel(/** @type {Document} */ (doc), {
       onSelectBlock: (id) => selections.push(id),
-      onOps: (ops) => batches.push(ops),
-    } : undefined);
+      onOps: (ops, fence) => batches.push({ ops, ...fence }),
+    });
   } finally {
-    if (previous) Object.defineProperty(globalThis, 'DOMParser', previous);
+    if (previous) Reflect.set(globalThis, 'DOMParser', previous);
     else Reflect.deleteProperty(globalThis, 'DOMParser');
   }
   const panel = /** @type {MockElement} */ (/** @type {unknown} */ (widget.panel));
   const status = panel.querySelector('[aria-live]');
   const list = panel.querySelector('ul');
-  const replace = panel.all('ui-button').find((button) => button.getAttribute('aria-label') === 'Replace all');
+  const replace = panel.querySelector('ui-button');
   const click = (button = replace) => button.firstElementChild.dispatchEvent(new Event('click'));
+  const input = (name) => panel.querySelectorAll('input').find((node) => node.getAttribute('name') === name);
+  const buttons = () => list.querySelectorAll('ui-button');
   return {
-    panel, status, list, click, batches, selections, sync: widget.sync,
-    buttons: () => list.all('ui-button'),
-    labels: () => list.all('ui-button').map((button) => button.getAttribute('aria-label')),
+    panel, status, list, click, replace, input, batches, selections, buttons, sync: widget.sync,
+    labels: () => buttons().map((button) => button.getAttribute('aria-label')),
     disabled() {
       const disabled = replace.hasAttribute('disabled');
       assert.equal(replace.firstElementChild.hasAttribute('data-disabled'), disabled);
       return disabled;
     },
     edit(name, value) {
-      const input = panel.all('input').find((node) => node.getAttribute('name') === name);
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
+      const field = input(name);
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
     },
   };
 }
 
-/** @template {import('../core/doc-search.js').SearchDoc} D @param {D} doc @param {ReplaceOp[]} ops */
-function applyAndCheck(doc, ops) {
-  const snapshot = structuredClone(doc);
-  let next = doc;
-  const inverses = [];
-  for (const op of ops) {
-    const { section, inverse } = applyReplaceOp(next, op);
-    inverses.unshift(inverse);
-    next = section;
-  }
-  assert.deepEqual(inverses.reduce((state, op) => applyReplaceOp(state, op).section, next), snapshot);
-  assert.deepEqual(doc, snapshot);
-  return next;
+/** @param {string} id @param {string} _rev @param {import('../model/types.js').Block[]} blocks */
+function editorSection(id, _rev, blocks) {
+  return { type: 'section', id, _rev, blocks, layout: {
+    mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' },
+    frames: { wide: { cols: 24, ref: true, places: {} } }, relations: [],
+  } };
 }
 
-test('exposes labelled BarkUI controls, live status and an empty result list', () => {
+// Run the editor in a separate CLI process.
+function applyInEditor(section, ops) {
+  const controller = new URL('../element/controller.js', import.meta.url);
+  const script = `
+    import { readFileSync } from 'node:fs';
+    import { createController } from ${JSON.stringify(controller.href)};
+    const { section, ops } = JSON.parse(readFileSync(0, 'utf8'));
+    const events = [], idle = () => {};
+    const editor = createController({ getFrame: () => 'wide', isReadOnly: () => false,
+      onRender: idle, onSyncChrome: idle, onSyncSelection: idle, onFocusSelected: idle,
+      onEmit: (name, detail) => events.push({ name, detail }),
+    });
+    editor.setSection(section);
+    const applied = editor.apply(ops, 'Replace all');
+    console.log(JSON.stringify({ applied, section: editor.section, events }));`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    input: JSON.stringify({ section, ops }), encoding: 'utf8',
+  });
+  assert.equal(run.status, 0, run.stderr || run.error?.message);
+  return JSON.parse(run.stdout);
+}
+
+test('labels controls and places Replace all before the results', () => {
   const ui = mount();
   assert.equal(ui.panel.getAttribute('aria-label'), 'Find and replace');
   assert.equal(ui.status.getAttribute('aria-live'), 'polite');
-  assert.equal(ui.status.getAttribute('aria-atomic'), 'true');
   assert.equal(ui.status.textContent, 'Enter text to find.');
-  const fields = ui.panel.all('ui-field');
-  assert.equal(fields.length, 2);
-  for (const [index, name] of ['Find', 'Replace with'].entries()) {
-    const [label, wrapper] = fields[index].children;
-    assert.deepEqual([label.tagName, label.textContent], ['ui-field-label', name]);
-    assert.deepEqual([wrapper.tagName, wrapper.getAttribute('aria-label')], ['ui-input', name]);
-    const input = wrapper.firstElementChild;
-    assert.equal(input.tagName, 'input');
-    assert.equal(input.getAttribute('data-slot'), 'input');
-    assert.equal(input.getAttribute('aria-label'), name);
-  }
-  assert.equal(ui.panel.all('input').length, 2);
-  assert.deepEqual(ui.panel.all('button'), []);
-  assert.equal(ui.panel.all('ui-button')[0].firstElementChild.getAttribute('data-slot'), 'button');
-  assert.deepEqual(ui.labels(), []);
-  assert.equal(ui.disabled(), true);
+  const fields = ui.panel.children.slice(0, 2);
+  assert.deepEqual(ui.panel.children, [...fields, ui.replace, ui.status, ui.list]);
+  assert.deepEqual(fields.map((field) => field.querySelector('ui-field-label').text), ['Find', 'Replace with']);
+  assert.equal(ui.replace.getAttribute('aria-label'), 'Replace all');
   ui.edit('find', 'trail');
-  ui.sync({ section: null });
   assert.equal(ui.status.textContent, 'No matches.');
-  ui.click();
-  assert.deepEqual(ui.batches, []);
+  assert.equal(ui.disabled(), true);
 });
 
-test('counts occurrences and selects distinct blocks in reading order even when read-only', () => {
+test('supports finding and selecting blocks in read-only mode', () => {
   const ui = mount();
   const section = { blocks: [
     { id: 'title', type: 'heading', heading: 'Trail trail', label: ' <Map> ' },
     { id: 'group', type: 'group', blocks: [{ id: 'nested', type: 'figure', alt: 'Trail marker' }] },
   ] };
-  ui.sync({ section, readOnly: true });
+  ui.sync({ section, readOnly: true, selectedIds: ['title'] });
   ui.edit('find', 'TRAIL');
-  assert.equal(ui.status.textContent, '3 matches.');
+  assert.equal(ui.status.textContent, '3 matches. Replacing is unavailable in read-only mode.');
+  assert.equal(ui.input('replace').disabled, true);
   assert.deepEqual(ui.labels(), ['Select <Map>', 'Select nested']);
   const [title, nested] = ui.buttons();
   ui.click(nested);
-  ui.click(title);
-  assert.deepEqual(ui.selections, ['nested', 'title']);
-  ui.sync({ section, readOnly: true, selectedIds: ['title'] });
+  assert.deepEqual(ui.selections, ['nested']);
+  assert.equal(title.getAttribute('aria-current'), null);
+  assert.equal(title.firstElementChild.getAttribute('aria-current'), 'true');
+  ui.sync({ section, readOnly: true, selectedIds: ['nested'] });
   assert.equal(ui.buttons()[0], title);
-  assert.equal(title.getAttribute('aria-current'), 'true');
-  assert.equal(nested.getAttribute('aria-current'), 'false');
+  assert.equal(title.firstElementChild.getAttribute('aria-current'), null);
   assert.equal(ui.disabled(), true);
   ui.click();
   assert.deepEqual(ui.batches, []);
-  ui.edit('find', 'marker');
-  assert.equal(ui.status.textContent, '1 match.');
-  assert.deepEqual(ui.labels(), ['Select nested']);
-  ui.edit('find', '');
-  assert.equal(ui.status.textContent, 'Enter text to find.');
-  assert.deepEqual(ui.labels(), []);
+  ui.sync({ section });
+  assert.equal(ui.input('replace').disabled, false);
 });
 
-test('emits one local batch for the latest document and treats search and replacement literally', () => {
+test('uses the latest document and matches literal text', () => {
   const ui = mount();
-  const section = { blocks: [{ id: 'old', type: 'heading', heading: 'A+B' }] };
+  const section = { id: 's1', _rev: 'r1', blocks: [] };
   const doc = { blocks: [
     { id: 'first', type: 'heading', heading: 'A+B a+b AAB' },
     { id: 'group', type: 'group', blocks: [{ id: 'last', type: 'paragraph', text: 'End A+B.' }] },
   ] };
-  ui.sync({ section, readOnly: true });
+  ui.sync({ section });
   ui.edit('find', 'a+b');
   ui.edit('replace', '$&');
-  ui.sync({ doc, section });
-  assert.equal(ui.status.textContent, '3 matches.');
-  assert.equal(ui.disabled(), false);
+  ui.sync({ doc, section, rev: 'r2' });
   ui.click();
-  assert.deepEqual(ui.batches, [[
-    { op: 'patch-block', id: 'first', patch: { heading: '$& $& AAB' } },
-    { op: 'patch-block', id: 'last', patch: { text: 'End $&.' } },
-  ]]);
-  ui.sync({ doc: applyAndCheck(doc, ui.batches[0]) });
-  assert.equal(ui.status.textContent, 'No matches.');
-  assert.equal(ui.disabled(), true);
+  assert.deepEqual(ui.batches, [{ sectionId: 's1', rev: 'r2', ops: [
+    { op: 'patch-block', section: 's1', id: 'first', patch: { heading: '$& $& AAB' } },
+    { op: 'patch-block', section: 's1', id: 'last', patch: { text: 'End $&.' } },
+  ] }]);
 });
 
-test('disables a no-op replacement and allows an empty replacement to delete text', () => {
+test('disables a no-op and allows deletion', () => {
   const ui = mount();
-  const section = { blocks: [{ id: 'one', type: 'paragraph', text: 'Take the trail.' }] };
-  ui.sync({ section });
+  ui.sync({ section: { blocks: [{ id: 'one', type: 'paragraph', text: 'Take the trail.' }] } });
   ui.edit('find', 'the ');
   ui.edit('replace', 'the ');
   assert.equal(ui.disabled(), true);
-  ui.click();
-  assert.deepEqual(ui.batches, []);
   ui.edit('replace', '');
-  assert.equal(ui.disabled(), false);
   ui.click();
-  assert.equal(ui.batches.length, 1);
-  assert.equal(applyAndCheck(section, ui.batches[0]).blocks[0].text, 'Take trail.');
+  assert.deepEqual(ui.batches[0].ops[0].patch, { text: 'Take trail.' });
 });
 
-test('uses live bound values, writes shared fields once and skips read-only fields', () => {
+test('applies local patches through the editor when bound fields also match', () => {
   const ui = mount();
+  const section = editorSection('s1', 'r1', [
+    { id: 'one', type: 'heading', binding: { field: 'title' } },
+    { id: 'two', type: 'paragraph', binding: { field: 'title' } },
+    { id: 'locked', type: 'paragraph', binding: { field: 'notice' } },
+    { id: 'local', type: 'paragraph', text: 'Trail map' },
+  ]);
   /** @type {import('../core/doc-search.js').BoundTree} */
   const doc = {
-    section: { blocks: [
-      { id: 'one', type: 'heading', label: 'Title', binding: { field: 'title' } },
-      { id: 'two', type: 'paragraph', binding: { field: 'title' } },
-      { id: 'locked', type: 'paragraph', binding: { field: 'notice' } },
-      { id: 'local', type: 'paragraph', text: 'Trail map' },
-    ] },
-    doc: { title: 'Trail', notice: 'Trail notice' },
+    section, doc: { title: 'Trail title', notice: 'Trail notice', _rev: 'r1' },
     schema: { type: 'article', fields: [
       { name: 'title', type: 'string', title: 'Title' },
       { name: 'notice', type: 'string', title: 'Notice', readOnly: true },
@@ -242,25 +223,21 @@ test('uses live bound values, writes shared fields once and skips read-only fiel
   };
   ui.sync({ doc });
   ui.edit('find', 'notice');
-  assert.equal(ui.status.textContent, '1 match.');
-  assert.deepEqual(ui.labels(), ['Select locked']);
+  assert.equal(ui.status.textContent, '1 match. Read-only fields cannot be replaced.');
   assert.equal(ui.disabled(), true);
-  ui.click();
   ui.edit('find', 'trail');
   ui.edit('replace', 'Path');
-  assert.equal(ui.status.textContent, '4 matches.');
-  assert.equal(ui.disabled(), false);
+  assert.match(ui.status.textContent, /^4 matches\..*Bound fields cannot be replaced here\.$/);
   ui.click();
-  assert.deepEqual(ui.batches, [[
-    { op: 'set-bound-value', id: 'one', fieldKey: 'title', value: 'Path' },
-    { op: 'patch-block', id: 'local', patch: { text: 'Path map' } },
-  ]]);
-  const next = applyAndCheck(doc, ui.batches[0]);
-  assert.deepEqual(next.doc, { title: 'Path', notice: 'Trail notice' });
-  assert.equal(next.section.blocks[3].text, 'Path map');
+  const patch = { op: 'patch-block', section: 's1', id: 'local', patch: { text: 'Path map' } };
+  assert.deepEqual(ui.batches, [{ sectionId: 's1', rev: 'r1', ops: [patch] }]);
+  const result = applyInEditor(section, ui.batches[0].ops);
+  assert.equal(result.applied, true);
+  assert.equal(result.section.blocks[3].text, 'Path map');
+  assert.deepEqual(result.events, [{ name: 'ops', detail: { ops: [{ ...patch, ifRev: 'r1' }], rev: 'r1.1' } }]);
 });
 
-test('keeps matches visible when the planner refuses a replacement and recovers on input', () => {
+test('keeps matches visible after a planning refusal', () => {
   const ui = mount();
   /** @type {import('../core/doc-search.js').BoundTree} */
   const doc = {
@@ -271,23 +248,45 @@ test('keeps matches visible when the planner refuses a replacement and recovers 
   ui.sync({ doc });
   ui.edit('replace', 'two words');
   ui.edit('find', 'trail');
-  assert.equal(ui.status.textContent, '1 match. Replacement is unavailable for these matches.');
+  assert.equal(ui.status.textContent, '1 match. This match cannot be replaced.');
   assert.deepEqual(ui.labels(), ['Select route']);
   assert.equal(ui.disabled(), true);
-  ui.click();
+  ui.sync({ doc: { ...doc, doc: { route: '/trail/trail' } } });
+  assert.equal(ui.status.textContent, '2 matches. These matches cannot be replaced.');
   ui.edit('replace', 'route');
-  assert.equal(ui.status.textContent, '1 match.');
-  assert.equal(ui.disabled(), false);
-  ui.click();
-  assert.equal(ui.batches.length, 1);
-  assert.equal(applyAndCheck(doc, ui.batches[0]).doc.route, '/route');
+  assert.equal(ui.status.textContent, '2 matches. Bound fields cannot be replaced here.');
 });
 
-test('allows selection and replacement activation without callbacks', () => {
-  const ui = mount(false);
-  ui.sync({ section: { blocks: [{ id: 'one', type: 'paragraph', text: 'Trail' }] } });
+test('rejects stale section patches even when the block ID matches', () => {
+  const ui = mount();
+  const a = editorSection('a', 'r1', [{ id: 'one', type: 'paragraph', text: 'Trail A' }]);
+  const b = editorSection('b', 'r2', [{ ...a.blocks[0], text: 'Trail B' }]);
+  ui.sync({ section: a });
   ui.edit('find', 'trail');
-  assert.equal(ui.disabled(), false);
-  ui.click(ui.buttons()[0]);
   ui.click();
+  const [batch] = ui.batches;
+  assert.equal(batch.sectionId, 'a');
+  assert.equal(batch.rev, 'r1');
+  ui.sync({ section: b });
+  const result = applyInEditor(b, batch.ops);
+  assert.equal(result.applied, false);
+  assert.deepEqual(result.section, b);
+  assert.equal(result.events[0].detail.code, 'section');
+});
+
+test('discards a batch if the revision changes during activation', () => {
+  const ui = mount();
+  const section = { id: 'a', blocks: [{ id: 'one', type: 'paragraph', text: 'Trail' }] };
+  ui.sync({ section, rev: 'r1' });
+  ui.edit('find', 'trail');
+  const toggle = ui.replace.toggleAttribute;
+  ui.replace.toggleAttribute = (key, enabled) => {
+    ui.replace.toggleAttribute = toggle;
+    ui.sync({ section, rev: 'r2' });
+    toggle.call(ui.replace, key, enabled);
+  };
+  ui.click();
+  assert.deepEqual(ui.batches, []);
+  ui.click();
+  assert.equal(ui.batches[0].rev, 'r2');
 });

@@ -22,9 +22,10 @@ const MARKUP = `
 </section>`;
 
 /** @typedef {import('../core/doc-search.js').SearchDoc} SearchDoc */
-/** @typedef {import('../core/doc-search.js').ReplaceOp} ReplaceOp */
+/** @typedef {import('../core/doc-search.js').Patch & { section?: string }} PatchOp */
 /** @typedef {import('../core/doc-search.js').BlockTree} BlockTree */
 /** @typedef {{ id: string, label: string }} Result */
+/** @typedef {{ sectionId: string | undefined, rev: string | undefined }} ReplaceFence */
 
 /** @param {BlockTree} tree @param {Set<string>} ids @returns {Generator<Result>} */
 function* matchingBlocks(tree, ids) {
@@ -35,8 +36,9 @@ function* matchingBlocks(tree, ids) {
 }
 
 /**
+ * Consumers should compare the fence with the current editor state before applying the batch.
  * @param {Document} doc
- * @param {{ onSelectBlock?: (blockId: string) => void, onOps?: (ops: ReplaceOp[]) => void }} options
+ * @param {{ onSelectBlock?: (blockId: string) => void, onOps?: (ops: PatchOp[], fence: ReplaceFence) => void }} options
  */
 export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
@@ -46,31 +48,47 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
   const results = panel.querySelector('ul');
 
   /** @type {SearchDoc} */ let source = { blocks: [] };
+  /** @type {BlockTree} */ let tree = source;
+  /** @type {ReplaceFence} */ let fence = { sectionId: undefined, rev: undefined };
   /** @type {Set<string>} */ let selected = new Set();
-  /** @type {(Result & { item: HTMLLIElement })[]} */ let rows = [];
+  /** @type {(Result & { item: HTMLLIElement, slot: HTMLElement })[]} */ let rows = [];
   let locked = false;
   let count = 0;
 
   const replace = createChromeButton(doc, 'Replace all', () => {
+    const plannedFor = fence;
     const ops = refreshReplace();
-    if (ops.length) onOps?.(ops);
+    if (ops.length && plannedFor === fence) onOps?.(ops, { ...plannedFor });
   });
-  panel.append(replace.host);
+  status.before(replace.host);
 
   function refreshReplace() {
+    const plannedFor = fence;
+    const { sectionId } = plannedFor;
     const query = find.value;
     let message = !query ? 'Enter text to find.' : count === 0 ? 'No matches.'
       : count === 1 ? '1 match.' : `${count} matches.`;
-    /** @type {ReplaceOp[]} */ let ops = [];
-    if (!locked && query && count) {
+    const unavailable = count === 1 ? ' This match cannot be replaced.' : ' These matches cannot be replaced.';
+    /** @type {PatchOp[]} */ let ops = [];
+    if (locked && count) {
+      message += ' Replacing is unavailable in read-only mode.';
+    } else if (query && count && tree.id !== undefined && tree.id !== sectionId) {
+      message += unavailable;
+    } else if (query && count) {
       try {
         const plan = planReplaceAll(source, query, replacement.value);
-        if (plan.ok) ops = plan.batch.ops;
+        if (!plan.ok || plan.skippedReadonly.length) message += ' Read-only fields cannot be replaced.';
+        if (plan.ok) {
+          ops = plan.batch.ops.filter((op) => op.op === 'patch-block')
+            .map((op) => sectionId === undefined ? op : { ...op, section: sectionId });
+          if (ops.length < plan.batch.ops.length) message += ' Bound fields cannot be replaced here.';
+        }
       } catch (error) {
         if (!(error instanceof OpRefused)) throw error;
-        message += ' Replacement is unavailable for these matches.';
+        message += unavailable;
       }
     }
+    if (plannedFor !== fence) return [];
     if (status.textContent !== message) status.textContent = message;
     replace.setDisabled(ops.length === 0);
     return ops;
@@ -80,7 +98,6 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
     const matches = searchBlocks(source, find.value);
     count = matches.length;
     const ids = new Set(matches.map(({ blockId }) => blockId));
-    const tree = 'section' in source ? source.section : source;
     const next = ids.size ? [...matchingBlocks(tree, ids)] : [];
     if (next.length !== rows.length || next.some(({ id, label }, i) => id !== rows[i].id || label !== rows[i].label)) {
       rows = next.map(({ id, label }) => {
@@ -88,23 +105,31 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
         const action = createChromeButton(doc, label, () => onSelectBlock?.(id));
         action.setDisabled(false);
         item.append(action.host);
-        return { id, label, item };
+        return { id, label, item, slot: action.slot };
       });
       results.replaceChildren(...rows.map(({ item }) => item));
     }
-    for (const { id, item } of rows) {
+    for (const { id, item, slot } of rows) {
       item.toggleAttribute('data-selected', selected.has(id));
-      item.firstElementChild.setAttribute('aria-current', String(selected.size === 1 && selected.has(id)));
+      if (selected.size === 1 && selected.has(id)) slot.setAttribute('aria-current', 'true');
+      else slot.removeAttribute('aria-current');
     }
     refreshReplace();
   }
 
   /** @param {{ doc?: SearchDoc | null, section?: BlockTree | null, selectedIds?: Iterable<string>,
-   *   readOnly?: boolean }} state */
-  function sync({ doc: modelDoc, section, selectedIds, readOnly = false }) {
-    source = modelDoc ?? { blocks: section?.blocks ?? [] };
+   *   readOnly?: boolean, rev?: string }} state */
+  function sync({ doc: modelDoc, section, selectedIds, readOnly = false, rev }) {
+    source = modelDoc ?? section ?? { blocks: [] };
+    tree = 'section' in source ? source.section : source;
+    const sourceRev = source._rev ?? ('section' in source ? source.doc._rev : undefined);
+    fence = {
+      sectionId: section?.id ?? tree.id,
+      rev: rev ?? (typeof sourceRev === 'string' ? sourceRev : section?._rev ?? tree._rev),
+    };
     selected = new Set(selectedIds);
     locked = readOnly;
+    replacement.disabled = locked;
     refreshMatches();
   }
 
