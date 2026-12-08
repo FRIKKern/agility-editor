@@ -106,55 +106,86 @@ function killGroup(child) {
   else try { process.kill(-child.pid, 'SIGKILL'); } catch { /* The process group may already be gone. */ }
 }
 
+/**
+ * @typedef {{ child?: import('node:child_process').ChildProcess, closed?: Promise<Result>, plantDir?: string,
+ *   timer?: ReturnType<typeof setTimeout>, stopped?: boolean }} ActiveCheck
+ */
+/** @type {ActiveCheck | undefined} */
+let activeCheck;
+let cancelling = false;
+const signalStatus = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
+
+/** @param {ActiveCheck} check */
+function stopCheck(check) {
+  if (check.stopped) return;
+  check.stopped = true;
+  clearTimeout(check.timer);
+  if (check.child) killGroup(check.child);
+}
+
+async function cancel(signal) {
+  if (cancelling) return;
+  cancelling = true;
+  try {
+    const check = activeCheck;
+    if (check) {
+      stopCheck(check);
+      await check.closed;
+    }
+  } catch (e) {
+    console.error(`FAIL cancelling checks: ${errorMessage(e)}`);
+  } finally {
+    process.exit(signalStatus[signal]);
+  }
+}
+
 /** @returns {Promise<Result>} */
-async function withTimeout(file) {
+function withTimeout(file) {
   let name = file;
   let loaded = false;
-  let timer;
-  let plantDir;
-  try {
-    return await new Promise((resolve) => {
-      let stopped = false;
-      /** @type {Result | undefined} */
-      let result;
-      const stop = () => {
-        if (stopped) return;
-        stopped = true;
-        clearTimeout(timer);
-        killGroup(child);
-      };
-      const finish = (value) => {
-        result ??= value;
-        stop();
-      };
-      const arm = (limit) => {
-        clearTimeout(timer);
-        const reason = loaded ? '(three times its budget)' : 'while loading';
-        timer = setTimeout(() => finish(failure(name, `stopped after ${limit} ms ${reason}`, limit)), limit);
-      };
-      arm(importLimit);
-      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--check-child', file], {
-        detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, AGILITY_ROOT: root },
-      });
-      child.on('message', (/** @type {ChildMessage} */ message) => {
-        if (message.kind === 'loaded' && !stopped) {
-          name = message.name;
-          loaded = true;
-          arm(message.limit);
-        } else if (message.kind === 'plantDir') plantDir = message.path;
-        else if (message.kind === 'result') finish(message.result);
-      });
-      child.once('error', (e) => finish(threw(file, e)));
-      child.once('exit', stop);
-      child.once('close', (code, signal) => {
-        const status = signal ? `signal ${signal}` : `code ${code}`;
-        resolve(result ?? failure(name, `check process exited with ${status} before reporting a result`));
-      });
+  /** @type {ActiveCheck} */
+  const check = {};
+  /** @type {Promise<Result>} */
+  const closed = new Promise((resolve) => {
+    /** @type {Result | undefined} */
+    let result;
+    const finish = (value) => {
+      result ??= value;
+      stopCheck(check);
+    };
+    const arm = (limit) => {
+      clearTimeout(check.timer);
+      const reason = loaded ? '(three times its budget)' : 'while loading';
+      check.timer = setTimeout(() => finish(failure(name, `stopped after ${limit} ms ${reason}`, limit)), limit);
+    };
+    arm(importLimit);
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--check-child', file], {
+      detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, AGILITY_ROOT: root },
     });
-  } finally {
-    clearTimeout(timer);
-    if (plantDir) rmSync(plantDir, { recursive: true, force: true });
-  }
+    check.child = child;
+    child.on('message', (/** @type {ChildMessage} */ message) => {
+      if (message.kind === 'loaded' && !check.stopped) {
+        name = message.name;
+        loaded = true;
+        arm(message.limit);
+      } else if (message.kind === 'plantDir') check.plantDir = message.path;
+      else if (message.kind === 'result') finish(message.result);
+    });
+    child.once('error', (e) => finish(threw(file, e)));
+    child.once('exit', () => stopCheck(check));
+    child.once('close', (code, signal) => {
+      const status = signal ? `signal ${signal}` : `code ${code}`;
+      resolve(result ?? failure(name, `check process exited with ${status} before reporting a result`));
+    });
+  });
+  // Keep accepting plant registrations through IPC shutdown and share the cleanup with cancellation.
+  check.closed = closed.finally(() => {
+    clearTimeout(check.timer);
+    activeCheck = undefined;
+    if (check.plantDir) rmSync(check.plantDir, { recursive: true, force: true });
+  });
+  activeCheck = check;
+  return check.closed;
 }
 
 async function main() {
@@ -167,7 +198,10 @@ async function main() {
   }
   if (!picked.length) { console.error('FAIL no checks found: an empty corpus fails'); process.exit(1); }
   const results = [];
-  for (const f of picked) results.push(await withTimeout(f).catch((e) => threw(f, e)));
+  for (const f of picked) {
+    results.push(await withTimeout(f).catch((e) => threw(f, e)));
+    if (cancelling) return;
+  }
   let bad = 0;
   for (const r of results) {
     if (r.out.length) { bad++; for (const o of r.out) console.error(`FAIL ${r.name}: ${o}`); }
@@ -181,4 +215,13 @@ const [mode, file] = process.argv.slice(2);
 if (mode === '--check-child' && process.send) {
   const result = await runChild(file).catch((e) => threw(file, e));
   process.send({ kind: 'result', result }, () => process.exit(0));
-} else await main();
+} else {
+  const signals = Object.keys(signalStatus);
+  for (const signal of signals) process.on(signal, cancel);
+  try { await main(); }
+  finally {
+    if (!cancelling) {
+      for (const signal of signals) process.off(signal, cancel);
+    }
+  }
+}
