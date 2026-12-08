@@ -22,12 +22,12 @@ const CHANGE_TEXT = {
   'block-added': 'Block added',
   'block-removed': 'Block removed',
   'block-content': 'Block content updated',
-  placement: 'Block placement updated',
+  placement: 'Block position updated',
   'frame-settings': 'Layout settings updated',
-  'field-schema': 'Document field definition updated',
-  'field-binding': 'Document field link updated',
+  'field-schema': 'Document field settings updated',
+  'field-binding': 'Document field binding updated',
   'field-value': 'Document field value updated',
-  'author-intent': 'Editing preferences updated',
+  'author-intent': 'Layout preference updated',
 };
 
 const INTENT_TEXT = {
@@ -35,14 +35,18 @@ const INTENT_TEXT = {
   parent: 'Block moved to another section',
   layout: 'Section layout updated',
   relations: 'Block arrangement updated',
-  pin: 'Layout pin updated',
+  pin: 'Fixed layout updated',
 };
 
 /** @param {Block} block */
 function editorialLabel(block) {
   const label = blockLabel(block);
-  if (label === block.id) return '';
-  const chars = [...label.replace(/\s+/g, ' ')];
+  return label === block.id ? '' : label.replace(/\s+/g, ' ');
+}
+
+/** @param {string} label */
+function shortLabel(label) {
+  const chars = [...label];
   return chars.length > 48 ? `${chars.slice(0, 47).join('').trimEnd()}…` : chars.join('');
 }
 
@@ -98,32 +102,35 @@ function targetId({ blockId, sectionId }) {
 function conflictText({ kind, left, right }) {
   switch (kind) {
     case 'edit-vs-delete':
-      return left.after === undefined ? 'You removed an item the incoming edit changes'
-        : 'The incoming edit removes an item you changed';
+      return left.after === undefined ? 'You removed an item that the incoming edit changed'
+        : 'The incoming edit removed an item you changed';
     case 'same-field-binding-divergence':
-      return left.kind === 'field-binding' ? 'Both edits change the same document field link differently'
-        : 'Both edits change the same document field differently';
+      return left.kind === 'field-binding' ? 'Both edits change the same field binding differently'
+        : 'Both edits changed the same document field';
     case 'same-frame-placement-overlap':
-      return left.blockId !== right.blockId ? 'The two edits place blocks in overlapping positions'
-        : 'Both edits change the same layout differently';
+      return left.blockId !== right.blockId ? 'Both edits place blocks in overlapping positions'
+        : 'Both edits changed the same layout';
     case 'same-block-content':
-      return 'Both edits make different changes to the same item';
+      return 'Both edits changed the same block';
   }
 }
 
-/** @param {string} text @param {string[]} labels */
-function describe(text, labels) {
-  return labels.length ? `${text} — ${labels.join(' and ')}` : text;
-}
-
-/** @param {Document} doc @param {string} label */
-function reviewGroup(doc, label) {
+/** @param {Document} doc @param {string} label @param {string} id */
+function reviewGroup(doc, label, id) {
   const group = doc.createElement('div');
+  group.dataset.slot = 'agility-diff-group';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-labelledby', id);
+  const heading = doc.createElement('h3');
+  heading.id = id;
+  heading.textContent = label;
   const summary = doc.createElement('p');
+  summary.dataset.slot = 'agility-diff-summary';
   summary.setAttribute('role', 'status');
   const list = doc.createElement('ul');
-  list.setAttribute('aria-label', label);
-  group.append(summary, list);
+  list.dataset.slot = 'agility-diff-list';
+  list.setAttribute('aria-labelledby', id);
+  group.append(heading, summary, list);
   return { group, summary, list };
 }
 
@@ -135,21 +142,54 @@ function renderGroup({ summary, list }, message, rows) {
   for (const row of rows) list.append(row);
 }
 
+let nextPanelId = 0;
+
 /** @param {Document} doc @param {Options} [options] */
 export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) {
   const panel = doc.createElement('section');
   panel.dataset.slot = 'agility-diff-panel';
   panel.setAttribute('aria-label', 'Document review');
-  const changesGroup = reviewGroup(doc, 'Changes');
-  const conflictsGroup = reviewGroup(doc, 'Conflicts');
+  const id = `agility-diff-${++nextPanelId}`;
+  const changesGroup = reviewGroup(doc, 'Changes', `${id}-changes`);
+  const conflictsGroup = reviewGroup(doc, 'Conflicts', `${id}-conflicts`);
   panel.append(changesGroup.group, conflictsGroup.group);
+  let destroyed = false;
+  let generation = 0;
+
+  /** @param {HTMLElement} row @param {HTMLElement} list @param {string} label @param {string} name
+   * @param {string} title @param {() => void} press */
+  function appendButton(row, list, label, name, title, press, disabled = false) {
+    const current = generation;
+    const { host, slot, setDisabled } = createChromeButton(doc, label, () => {
+      if (current === generation && slot.parentNode === host && host.parentNode === row && row.parentNode === list) {
+        press();
+      }
+    });
+    host.setAttribute('aria-label', name);
+    slot.setAttribute('aria-label', name);
+    host.title = slot.title = title;
+    setDisabled(disabled);
+    row.append(' ', host);
+  }
 
   /** @param {ReviewState | null} [state] */
   function sync(state) {
+    if (destroyed) return;
+    generation++;
     const { section, beforeDoc, afterDoc, baseDoc, leftDoc, rightDoc, readOnly } = state ?? {};
     const before = prepareSnapshot(beforeDoc), after = prepareSnapshot(afterDoc);
     const changes = before && after ? diffDocs(before.snapshot, after.snapshot) : [];
     const directBlocks = new Map(presentBlocks(section?.blocks).map((block) => [block.id, block]));
+
+    /** @param {HTMLElement} row @param {HTMLElement} list @param {string} id */
+    function appendSelect(row, list, id) {
+      const block = directBlocks.get(id);
+      if (!onSelectBlock || !block) return;
+      const label = editorialLabel(block);
+      const name = label ? `Select block ${label}` : 'Select block';
+      appendButton(row, list, 'Select block', name, label || name, () => onSelectBlock(id));
+    }
+
     let added = 0, removed = 0;
     const changeRows = changes.map((change) => {
       const { kind, property } = change;
@@ -160,47 +200,67 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
       const activeBlock = directBlocks.get(id);
       const label = after.labels.get(id) || before.labels.get(id) || (activeBlock && editorialLabel(activeBlock));
       const detail = kind === 'author-intent' ? INTENT_TEXT[property] ?? CHANGE_TEXT[kind] : CHANGE_TEXT[kind];
-      row.textContent = describe(detail, label ? [label] : []);
-      if (onSelectBlock && activeBlock) {
-        const select = createChromeButton(doc, `Select ${editorialLabel(activeBlock) || 'block'}`, () => {
-          if (row.parentNode === changesGroup.list) onSelectBlock(id);
-        });
-        select.setDisabled(false);
-        row.append(' ', select.host);
-      }
+      row.textContent = label ? `${detail} — ${shortLabel(label)}` : detail;
+      appendSelect(row, changesGroup.list, id);
       return row;
     });
-    const updated = changes.length - added - removed;
-    renderGroup(changesGroup, changes.length ? `${added} added, ${removed} removed, ${updated} updated.`
+    const total = changes.length;
+    const counts = [[added, 'added'], [removed, 'removed'], [total - added - removed, 'updated']];
+    const breakdown = counts.filter(([count]) => count).map(([count, kind]) => `${count} ${kind}`).join(', ');
+    renderGroup(changesGroup, total ? `${total} ${total === 1 ? 'change' : 'changes'} to review (${breakdown}).`
       : 'No changes to review.', changeRows);
 
     const base = prepareSnapshot(baseDoc), left = prepareSnapshot(leftDoc), right = prepareSnapshot(rightDoc);
     const conflicts = base && left && right ? detectConcurrentConflicts(base.snapshot, left.snapshot, right.snapshot)
       .conflicts : [];
-    const disabledReason = readOnly ? 'This document is read-only.'
+    const disabledReason = readOnly ? 'This document is read-only. Conflicts cannot be resolved.'
       : onResolveConflict ? '' : 'Conflict resolution is unavailable.';
-    const conflictRows = conflicts.map((conflict) => {
-      const { kind, left: mine, right: incoming } = conflict;
-      const targets = kind === 'edit-vs-delete' ? [mine.after === undefined ? mine : incoming] : [mine, incoming];
-      const labels = new Set(targets.map(targetId).map((id) =>
-        base.labels.get(id) || left.labels.get(id) || right.labels.get(id)).filter(Boolean));
-      const row = doc.createElement('li');
-      row.textContent = describe(conflictText(conflict), [...labels]);
-      for (const [choice, label] of /** @type {const} */ ([['mine', 'Keep mine'], ['incoming', 'Use incoming']])) {
-        const action = createChromeButton(doc, label, () => {
-          if (row.parentNode === conflictsGroup.list) onResolveConflict?.(conflict, choice);
-        });
-        action.setDisabled(Boolean(disabledReason));
-        if (disabledReason) action.host.title = action.slot.title = disabledReason;
-        row.append(' ', action.host);
+    /** @type {Map<string, string>} */ const fieldTitles = new Map();
+    for (const version of [right, left, base]) {
+      for (const { name, title } of version?.snapshot.schema?.fields ?? []) {
+        if (typeof title === 'string' && title.trim()) fieldTitles.set(name, title.trim().replace(/\s+/g, ' '));
       }
+    }
+    /** @type {Map<string, number>} */ const contextCounts = new Map();
+    const contexts = conflicts.map(({ kind, left: mine, right: incoming }, index) => {
+      const targets = kind === 'edit-vs-delete' ? [mine.after === undefined ? mine : incoming] : [mine, incoming];
+      const labels = targets.map((target) => {
+        if (target.field) return fieldTitles.get(target.field) || target.field;
+        const id = targetId(target);
+        const block = directBlocks.get(id);
+        return base.labels.get(id) || left.labels.get(id) || right.labels.get(id) || (block && editorialLabel(block));
+      });
+      const context = [...new Set(labels.filter(Boolean))].join(' and ') || `conflict ${index + 1}`;
+      contextCounts.set(context, (contextCounts.get(context) ?? 0) + 1);
+      return context;
+    });
+    const conflictRows = conflicts.map((conflict, index) => {
+      const row = doc.createElement('li');
+      const { list } = conflictsGroup;
+      let context = contexts[index];
+      if (contextCounts.get(context) > 1) {
+        // An editorial label can itself end with a conflict number.
+        while (contextCounts.has(context)) context += ` (conflict ${index + 1})`;
+      }
+      row.textContent = `${conflictText(conflict)} — ${context}`;
+      for (const id of new Set([targetId(conflict.left), targetId(conflict.right)])) appendSelect(row, list, id);
+      appendButton(row, list, 'Keep mine', `Keep mine for ${context}`, disabledReason || 'Keep your version',
+        () => onResolveConflict?.(conflict, 'mine'), Boolean(disabledReason));
+      appendButton(row, list, 'Use incoming', `Use incoming for ${context}`,
+        disabledReason || 'Use the incoming version', () => onResolveConflict?.(conflict, 'incoming'),
+        Boolean(disabledReason));
       return row;
     });
     const count = conflicts.length;
-    renderGroup(conflictsGroup, count ? `${count} ${count === 1 ? 'conflict' : 'conflicts'} to review.`
-      : 'No conflicts found.', conflictRows);
+    const summary = count ? `${count} ${count === 1 ? 'conflict' : 'conflicts'} to review.` : 'No conflicts found.';
+    renderGroup(conflictsGroup, count && disabledReason ? `${summary} ${disabledReason}` : summary, conflictRows);
+  }
+
+  function destroy() {
+    sync();
+    destroyed = true;
   }
 
   sync();
-  return { panel, sync };
+  return { panel, sync, destroy };
 }
