@@ -39,6 +39,7 @@ class Element extends EventTarget {
   }
   /** @returns {Element[]} */
   get descendants() { return this.children.flatMap((child) => [child, ...child.descendants]); }
+  contains(node) { return node === this || this.descendants.includes(node); }
   querySelector(tag) { return this.descendants.find((node) => node.localName === tag) ?? null; }
 }
 
@@ -61,20 +62,24 @@ class Parser {
 }
 
 const doc = /** @type {Document} */ (/** @type {unknown} */ ({
-  createElement: (tag) => new Element(tag),
-  defaultView: { DOMParser: Parser },
-  importNode: (node) => node,
+  createElement: (tag) => new Element(tag), defaultView: { DOMParser: Parser }, importNode: (node) => node,
 }));
 
 function press(host) { host.children[0].dispatchEvent(new Event('click')); }
+
+function namedButton(row, name, title = name) {
+  const host = row.children.find((node) => node.getAttribute('aria-label') === name);
+  equal(host.children[0].getAttribute('aria-label'), name);
+  assertTitle(host, title);
+  return host;
+}
 
 function assertTitle(host, title) {
   deepEqual([host.title, host.children[0].title], [title, title]);
 }
 
-function assertDisabled(host, expected) {
-  equal(host.disabled, expected);
-  equal(host.children[0].hasAttribute('data-disabled'), expected);
+function assertDisabled(host, disabled = true) {
+  deepEqual([host.disabled, host.children[0].hasAttribute('data-disabled')], [disabled, disabled]);
 }
 
 function mount(options = {}) {
@@ -82,15 +87,13 @@ function mount(options = {}) {
   const panel = /** @type {Element} */ (/** @type {unknown} */ (ui.panel));
   new Element('body').append(panel);
   const slot = (name) => panel.descendants.find((node) => node.dataset.slot === `agility-comments-${name}`);
-  const input = panel.querySelector('textarea');
-  const control = panel.querySelector('ui-segmented-control');
+  const input = panel.querySelector('textarea'), control = panel.querySelector('ui-segmented-control');
   const list = slot('list');
   const row = (id) => list.children.find(({ dataset }) => dataset.commentId === id);
-  const button = (root, label) => root.descendants.find((node) => node.getAttribute('aria-label') === label);
   return {
-    ...ui, panel, input, control, list, row, button, empty: slot('empty'),
+    ...ui, panel, input, control, list, row, empty: slot('empty'),
     addStatus: panel.querySelector('ui-field-description'),
-    post: button(panel, 'Post comment'),
+    post: panel.querySelector('ui-button'),
     ids: () => list.children.map(({ dataset }) => dataset.commentId),
     labels: () => control.children.slice(1).map((item) => item.textContent),
     edit(value) {
@@ -119,7 +122,7 @@ function comment(id, block = heading) {
 }
 const resolved = { ...comment('second'), resolved: true, author: '' };
 
-test('builds the composer and defaults to open comments', () => {
+test('builds the composer and defaults to Open', () => {
   const ui = mount();
   equal(ui.control.getAttribute('value'), 'open');
   deepEqual(ui.labels(), ['Open (0)', 'Resolved (0)', 'All (0)']);
@@ -130,8 +133,8 @@ test('builds the composer and defaults to open comments', () => {
   equal(ui.input.getAttribute('placeholder'), 'Write a comment…');
   ui.sync({ section, selectedIds, comments: [comment('first')] });
   equal(ui.addStatus.textContent, 'Adding comments is unavailable.');
-  assertDisabled(ui.row('first').querySelector('ui-button'), true);
-  assertDisabled(ui.post, true);
+  assertDisabled(ui.row('first').querySelector('ui-button'));
+  assertDisabled(ui.post);
 });
 
 test('requires one editable direct selection', () => {
@@ -141,13 +144,13 @@ test('requires one editable direct selection', () => {
     ui.sync({ section, selectedIds: ids });
     equal(ui.addStatus.textContent, `Select a ${ids.length > 1 ? 'single ' : ''}block to add a comment.`);
     equal(ui.input.disabled, true);
-    assertDisabled(ui.post, true);
+    assertDisabled(ui.post);
   }
   ui.sync({ section, selectedIds: [heading.id, group.id], readOnly: true });
   equal(ui.addStatus.textContent, 'This document is read-only. Comments cannot be added.');
   equal(ui.input.disabled, true);
   ui.edit('Locked');
-  assertDisabled(ui.post, true);
+  assertDisabled(ui.post);
   press(ui.post);
   ui.keydown({ ctrlKey: true });
   deepEqual(calls, []);
@@ -160,7 +163,7 @@ test('posts a trimmed draft with its model anchor by button or keyboard', () => 
   ui.sync(Object.freeze({ section: { blocks: [block] }, selectedIds }));
   equal(ui.addStatus.textContent, 'Commenting on “Trail notes”');
   ui.edit(' \n\t ');
-  assertDisabled(ui.post, true);
+  assertDisabled(ui.post);
   assertTitle(ui.post, 'Write a comment before posting.');
   ui.keydown({ metaKey: true });
   const text = 'Please check.\nKeep this line.';
@@ -172,13 +175,13 @@ test('posts a trimmed draft with its model anchor by button or keyboard', () => 
     if (key) equal(ui.keydown({ [key]: true }), true);
     else press(ui.post);
     equal(ui.input.value, '');
-    assertDisabled(ui.post, true);
+    assertDisabled(ui.post);
   }
   const anchor = { kind: 'block', blockId: heading.id, field: 'page.heading' };
   deepEqual(requests, Array(3).fill({ blockId: heading.id, text, anchor }));
 });
 
-test('keeps the draft until the selected block or section changes', () => {
+test('resets drafts on block or section changes, including ID-less sections', () => {
   const ui = mount({ onAddComment() {} });
   ui.sync({ section, selectedIds });
   ui.edit('Heading draft');
@@ -186,21 +189,18 @@ test('keeps the draft until the selected block or section changes', () => {
   equal(ui.input.value, 'Heading draft');
   ui.sync({ section, selectedIds: [group.id] });
   equal(ui.input.value, '');
-  ui.edit('Group draft');
-  ui.sync({ section: { ...section, id: 'other-section' }, selectedIds: [group.id] });
-  equal(ui.input.value, '');
-});
-
-test('resets the draft across ID-less sections with the same block ID', () => {
-  const ui = mount({ onAddComment() {} });
-  const first = { blocks: [{ ...heading, id: 'shared' }] };
-  const state = { section: first, selectedIds: ['shared'] };
-  ui.sync(state);
-  ui.edit('Draft');
-  ui.sync(state);
-  equal(ui.input.value, 'Draft');
-  ui.sync({ ...state, section: structuredClone(first) });
-  equal(ui.input.value, '');
+  for (const [before, after] of [
+    [section, { ...section, id: 'other' }],
+    [{ blocks: section.blocks }, { blocks: section.blocks }],
+  ]) {
+    const state = { section: before, selectedIds };
+    ui.sync(state);
+    ui.edit('Draft');
+    ui.sync(state);
+    equal(ui.input.value, 'Draft');
+    ui.sync({ ...state, section: after });
+    equal(ui.input.value, '');
+  }
 });
 
 test('filters in source order and shows each empty state', () => {
@@ -240,46 +240,48 @@ test('shows plain text and links to attached direct blocks', () => {
   deepEqual([author.textContent, content.textContent, status.hidden], [byline, body, true]);
   equal(ui.row('orphan').children[2].textContent, 'Original block was removed.');
   for (const id of ['nested', 'orphan']) equal(ui.row(id).children.length, 4);
-  const select = ui.button(ui.row('range'), `Select block “${prefix}…”`);
+  const select = namedButton(ui.row('range'), `Select block “${prefix}…”`, `Select block “${prefix} ahead”`);
   equal(select.children[0].textContent, 'Select block');
-  assertTitle(select, `Select block “${prefix} ahead”`);
   press(select);
-  const selectFigure = ui.button(ui.row('figure'), 'Select block');
-  assertTitle(selectFigure, 'Select block');
-  press(selectFigure);
+  press(namedButton(ui.row('figure'), 'Select block'));
   deepEqual(picks, [block.id, figure.id]);
 });
 
-test('rejects retained row slots after switching sections or destroying the panel', () => {
+test('guards row actions when moved, detached, replaced or destroyed', () => {
   const calls = [];
   const record = (...args) => calls.push(args);
   const ui = mount({ onToggleResolve: record, onSelectBlock: record });
-  const comments = [comment('first'), resolved];
-  const buttons = () => ui.list.descendants.filter((node) => node.localName === 'ui-button');
-  const state = { section, comments, filter: /** @type {const} */ ('all') };
+  const buttons = () => ui.list.descendants.filter(({ localName }) => localName === 'ui-button');
+  const state = { section, comments: [comment('first'), resolved], filter: /** @type {const} */ ('all') };
   ui.sync(state);
-  const oldRows = [...ui.list.children];
-  const retained = buttons();
-  const lockCopy = 'This document is read-only. Comments cannot be changed.';
+  const rows = [...ui.list.children], retained = buttons();
+  const body = ui.panel.parent;
+  ui.list.replaceChildren();
+  body.append(...rows);
+  retained.forEach(press);
+  body.replaceChildren();
+  ui.list.append(...rows);
+  retained.forEach(press);
+  deepEqual(calls, []);
+  body.append(ui.panel);
   for (const readOnly of [false, true]) {
     if (readOnly) ui.sync({ ...state, section: { ...section, id: 'other' }, readOnly });
     equal(ui.row('second').children[2].textContent, 'Resolved');
     for (const [id, verb, author] of [['first', 'Resolve', 'Reviewer'], ['second', 'Reopen', 'Unknown author']]) {
-      const action = ui.button(ui.row(id), `${verb} comment by ${author}`);
+      const title = readOnly ? 'This document is read-only. Comments cannot be changed.' : `${verb} this comment`;
+      const action = namedButton(ui.row(id), `${verb} comment by ${author}`, title);
       assertDisabled(action, readOnly);
-      assertTitle(action, readOnly ? lockCopy : `${verb} this comment`);
       press(action);
     }
   }
   deepEqual(calls, [['first', true], ['second', false]]);
   for (const host of retained) {
     equal(host.children[0].isConnected, false);
-    assertDisabled(host, true);
-    press(host);
+    assertDisabled(host);
   }
   ui.sync(state);
   const current = buttons();
-  ui.list.append(...oldRows);
+  ui.list.append(...rows);
   for (const host of retained) {
     host.disabled = false;
     host.children[0].toggleAttribute('data-disabled', false);
@@ -287,7 +289,7 @@ test('rejects retained row slots after switching sections or destroying the pane
   }
   ui.destroy();
   for (const host of current) {
-    assertDisabled(host, true);
+    assertDisabled(host);
     press(host);
   }
   equal(calls.length, 2);

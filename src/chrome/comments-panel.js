@@ -129,12 +129,19 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     rowButtons.length = 0;
   }
 
-  /** @param {string} label @param {() => void} onPress */
-  function rowButton(label, onPress, mutates = false) {
+  /**
+   * @param {HTMLElement} row @param {string} label @param {string} name
+   * @param {() => void} onPress
+   */
+  function rowButton(row, label, name, onPress, mutates = false) {
     const gen = currentGen;
     const button = createChromeButton(doc, label, () => {
-      if (gen === currentGen && !destroyed && button.slot.isConnected && (!mutates || !readOnly)) onPress();
+      if (gen !== currentGen || destroyed || !panel.isConnected || !panel.contains(list)) return;
+      if (!list.contains(row) || !row.contains(button.host) || !button.host.contains(button.slot)) return;
+      if (!mutates || !readOnly) onPress();
     });
+    button.host.setAttribute('aria-label', name);
+    button.slot.setAttribute('aria-label', name);
     rowButtons.push(button);
     return button;
   }
@@ -152,8 +159,8 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     status.textContent = notes.filter(Boolean).join(' · ');
     status.hidden = !status.textContent;
     const action = resolved ? 'Reopen' : 'Resolve';
-    const toggle = rowButton(action, () => onToggleResolve?.(id, !resolved), true);
-    toggle.host.setAttribute('aria-label', `${action} comment by ${byline.textContent}`);
+    const name = `${action} comment by ${byline.textContent}`;
+    const toggle = rowButton(row, action, name, () => onToggleResolve?.(id, !resolved), true);
     const issue = readOnly ? 'This document is read-only. Comments cannot be changed.'
       : !onToggleResolve ? 'Changing comment status is unavailable.' : '';
     toggle.setDisabled(Boolean(issue));
@@ -165,8 +172,8 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
       const block = directBlocks.get(ids.find((blockId) => directBlocks.has(blockId)));
       if (block) {
         const label = editorialLabel(block);
-        const select = rowButton('Select block', () => onSelectBlock(block.id));
-        if (label) select.host.setAttribute('aria-label', `Select block “${shortLabel(label)}”`);
+        const name = label ? `Select block “${shortLabel(label)}”` : 'Select block';
+        const select = rowButton(row, 'Select block', name, () => onSelectBlock(block.id));
         select.host.title = select.slot.title = label ? `Select block “${label}”` : 'Select block';
         select.setDisabled(false);
         row.append(select.host);
