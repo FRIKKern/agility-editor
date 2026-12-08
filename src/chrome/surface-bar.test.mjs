@@ -243,31 +243,28 @@ function previewWith(candidate, decision = 'use-stage-2') {
   return freeze({ sourceRev: journal.head.sourceRev, checkpoint, taste });
 }
 
-test('keeps the Mail warning for a sparse approved Stage 2 layout', () => {
-  const { sync, status } = mount();
-  const cards = { id: 'routes', type: 'cards' };
-  const preview = previewWith({ blocks: [null, cards] });
-  const input = freeze(/** @type {const} */ ({ doc: { blocks: [cards] }, surface: 'mail', stage: 2, preview }));
-  const before = structuredClone(input);
-  sync(input);
-  assert.equal(status.textContent, 'Mail preview. Styled layout. Some content is read-only.');
-  assert.deepEqual(input, before);
-});
-
-test('reports approved styles and every fallback reason with readable copy', () => {
-  const { sync, status } = mount();
-  const preview = previewWith(checkpoint);
-  const standard = 'Mail preview. Standard layout.';
-  function expect(change, message) {
-    sync({ doc: checkpoint, surface: 'email', stage: 2, ...change });
-    assert.equal(status.textContent, message);
-  }
-  expect({}, `${standard} No styled layout is ready.`);
-  expect({ preview }, 'Mail preview. Styled layout.');
-  expect({ preview: { ...preview, sourceRev: 'rev-2' } }, `${standard} The styled layout is out of date.`);
-  expect({ surface: 'tui', preview },
-    'Terminal preview. Standard layout. The styled layout belongs to another preview.');
-  expect({ doc: undefined, preview: previewWith(checkpoint, 'rollback-to-stage-1') },
-    `${standard} The styled layout did not pass review.`);
-  expect({ stage: 1, preview }, standard);
-});
+for (const saved of [checkpoint, null, { blocks: null }]) {
+  test(`reports preview status with checkpoint ${JSON.stringify(saved)}`, () => {
+    const { sync, status } = mount();
+    const cards = { id: 'routes', type: 'cards' };
+    const preview = { ...previewWith({ blocks: [null, cards] }), checkpoint: saved };
+    const standard = 'Mail preview. Standard layout.';
+    function expect(change, message) {
+      const input = freeze({ doc: { blocks: [cards] }, surface: 'mail', stage: 2, ...change });
+      const before = structuredClone(input);
+      sync(input);
+      assert.equal(status.textContent, `${message} Some content is read-only.`);
+      assert.deepEqual(input, before);
+      sync({ ...input, doc: undefined });
+      assert.equal(status.textContent, message);
+    }
+    expect({ preview: { checkpoint: saved } }, `${standard} No styled layout is ready.`);
+    expect({ stage: 1, preview }, standard);
+    expect({ preview }, 'Mail preview. Styled layout.');
+    expect({ preview: { ...preview, sourceRev: 'rev-2' } }, `${standard} The styled layout is out of date.`);
+    expect({ surface: 'tui', preview },
+      'Terminal preview. Standard layout. The styled layout belongs to another preview.');
+    const rejected = { ...previewWith(checkpoint, 'rollback-to-stage-1'), checkpoint: saved };
+    expect({ preview: rejected }, `${standard} The styled layout did not pass review.`);
+  });
+}

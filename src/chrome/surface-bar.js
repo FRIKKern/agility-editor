@@ -11,6 +11,7 @@ import { TASTE_PRESETS } from '../ops/taste-presets.js';
 
 const LABELS = /** @satisfies {Record<Surface, string>} */ ({ web: 'Web', email: 'Mail', tui: 'Terminal' });
 const SURFACES = /** @type {Surface[]} */ (Object.keys(LABELS));
+const EMPTY_CHECKPOINT = { blocks: [] };
 const FALLBACK = {
   'missing-taste': 'No styled layout is ready.',
   'stale-revision': 'The styled layout is out of date.',
@@ -73,8 +74,9 @@ function sanitizeTree(value, canonical = false) {
   return tree;
 }
 
-/** @param {Record<string, unknown>} ir */
+/** @param {unknown} ir */
 function sanitizePreviewTree(ir) {
+  if (!isRecord(ir)) return EMPTY_CHECKPOINT;
   if (hasBlocks(ir)) return sanitizeTree(ir);
   if (Array.isArray(ir.chunks)) {
     const chunks = ir.chunks.filter(isRecord).flatMap(({ nodes, ...chunk }) => {
@@ -91,14 +93,14 @@ function sanitizePreviewTree(ir) {
   if (Array.isArray(ir.nodes)) {
     return { ...ir, nodes: ir.nodes.filter(isRecord).filter(({ block }) => isRecord(block)) };
   }
-  return ir;
+  return EMPTY_CHECKPOINT;
 }
 
-/** @param {PreviewInputs} preview @returns {PreviewInputs} */
-function sanitizePreview({ sourceRev, checkpoint, taste }) {
+/** @param {Partial<PreviewInputs>} preview @returns {PreviewInputs} */
+function sanitizePreview({ sourceRev = '', checkpoint, taste }) {
   return {
     sourceRev,
-    checkpoint: isRecord(checkpoint) ? sanitizePreviewTree(checkpoint) : checkpoint,
+    checkpoint: sanitizePreviewTree(checkpoint),
     taste: taste && {
       ...taste,
       checkpoint: sanitizePreviewTree(taste.checkpoint),
@@ -110,12 +112,12 @@ function sanitizePreview({ sourceRev, checkpoint, taste }) {
 }
 
 /** @param {unknown} source @param {Surface} from @param {Surface} surface @param {Stage} stage
- * @param {PreviewInputs} [preview]
+ * @param {Partial<PreviewInputs>} [preview]
  */
 function previewStatus(source, from, surface, stage, preview) {
   // The source tree is enough to assess shell restrictions when the host has supplied no rendered checkpoint.
   const tree = isRecord(source) ? sanitizeTree(source, true) : null;
-  const inputs = preview ? sanitizePreview(preview) : { sourceRev: '', checkpoint: tree };
+  const inputs = preview ? sanitizePreview(preview) : { sourceRev: '', checkpoint: tree ?? EMPTY_CHECKPOINT };
   let plan;
   if (tree) {
     try {
@@ -144,7 +146,7 @@ function syncValue(control, value, item) {
 }
 
 /** @typedef {{ doc?: unknown, section?: unknown, surface?: Surface | 'mail', preset?: Preset, stage?: Stage,
- *   availableSurfaces?: readonly string[], readOnly?: boolean, preview?: PreviewInputs }} BarState */
+ *   availableSurfaces?: readonly string[], readOnly?: boolean, preview?: Partial<PreviewInputs> }} BarState */
 
 /**
  * Build a controlled surface bar. The host applies requests and confirms the active preview through sync.
