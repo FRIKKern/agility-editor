@@ -1,0 +1,48 @@
+  AGILITY  /  EDITOR                                                                                                                               Trail guide
+
+  Viewport    1·360   2·768   3·1024   4·1280   5·1440
+
+   CANVAS  /  24 COLUMNS                                                                                      DRAG TO EDIT
+                                                                                                                             INSPECTOR
+   ▪▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▪▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▪  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+     The ridge trail                                                      Route map                                          The ridge trail
+                                                                                                                             heading  ·  title
+
+   ▪                                                                  ▪                                                      GRID AREA
+                                                                                                                             Row  1 → 5   Col  1 → 15
+                                                                                                                             Span 14 × 4
+
+      <-> doc.title                                                                                                          FIELD BINDING
+   ▪▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▪▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▪                                                      <-> doc.title
+   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+     A field guide to the high country.                                                                                       b  Choose field
+                                                                                                                              + New field  [n]
+
+
+
+
+
+
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+     Start at the trailhead. Follow the markers to the overlook.          Pack a map, water and an extra layer.
+
+
+
+
+
+
+
+
+
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+
+
+  wide / 1440px  |  Selected: title                                                                              Undo 0  ·  Redo 0  |  Parity: shared geometry
+
+  Tab Select  ·  Arrows Move  ·  Shift+Arrows Resize  ·  Ctrl+Z/Y  ·  PgUp/PgDn Scroll  ·  q Quit                                             PINNED FRAME
