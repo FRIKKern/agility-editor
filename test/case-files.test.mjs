@@ -25,9 +25,10 @@ test('case files run in name order and get the helpers', () => cases({
   assert.deepEqual(h.seen, ['a', 'b']);
 }));
 
-test('a case file without a default function stops the suite', () => cases({ 'a.mjs': 'export const x = 1;' }, async (base) => {
-  await assert.rejects(runCaseFiles('s', {}, base), /default export is not a function/);
-}));
+test('a case file without a default function stops the suite', () =>
+  cases({ 'a.mjs': 'export const x = 1;' }, async (base) => {
+    await assert.rejects(runCaseFiles('s', {}, base), /default export is not a function/);
+  }));
 
 test('a missing suite runs nothing', async () => {
   assert.equal(await runCaseFiles('no-such-suite', {}), 0);
