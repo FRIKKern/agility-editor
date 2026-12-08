@@ -24,10 +24,10 @@ const MARKUP = `<ui-dialog data-slot="agility-command-palette">
 <ui-dialog-title>Commands</ui-dialog-title>
 <ui-command data-slot="command" auto-highlight="false">
 <ui-field><ui-field-label>Filter commands</ui-field-label>
-<ui-command-input>
+<ui-input>
 <input data-slot="command-input" role="combobox" aria-autocomplete="list"
-aria-label="Filter commands" autocomplete="off" data-autofocus>
-</ui-command-input></ui-field>
+aria-label="Filter commands" autocomplete="off" autocapitalize="none" spellcheck="false" data-autofocus>
+</ui-input></ui-field>
 <ui-command-list data-slot="command-list" role="listbox" aria-label="Commands"></ui-command-list>
 <ui-command-status role="status"></ui-command-status>
 </ui-command><div data-dialog-actions></div>
@@ -74,8 +74,7 @@ let paletteId = 0
 
 /** @param {Document} doc @param {{onRunCommand(command: Selection): void}} options */
 export function createCommandPalette(doc, { onRunCommand }) {
-	const Parser = doc.defaultView?.DOMParser ?? DOMParser
-	const {body} = new Parser().parseFromString(MARKUP, 'text/html')
+	const {body} = new (doc.defaultView?.DOMParser ?? DOMParser)().parseFromString(MARKUP, 'text/html')
 	const root = /** @type {Dialog} */ (doc.importNode(body.firstElementChild, true))
 	const panel = /** @type {HTMLElement} */ (root.children[1])
 	const [, part, actions] = /** @type {HTMLCollectionOf<Element & {
@@ -209,22 +208,21 @@ export function createCommandPalette(doc, { onRunCommand }) {
 	}
 
 	box.addEventListener('input', () => { if (ready()) search() })
-	box.addEventListener('keydown', (e) => {
-		if (e.key === 'Escape' && !live()) e.stopImmediatePropagation()
-	}, true)
 	panel.addEventListener('keydown', (e) => {
-		if (!ready() || e.defaultPrevented || e.isComposing) return
+		if (e.defaultPrevented || e.isComposing) return
 		const {key, target} = e
 		if (key === 'Escape') {
 			const el = /** @type {Element} */ (target)
-			if (el.closest?.('ui-dialog') !== root) return
+			if (!isOpen() || el.closest?.('ui-dialog') !== root) return
 			const item = el.closest('ui-command-item')
-			if (item ? ![...rows.values()].some((r) => r.item === item && owned(r))
-				: el !== panel && el !== list && !box.contains(el) && !dismiss.host.contains(el)) return
+			const belongs = item ? [...rows.values()].some((r) => r.item === item && owned(r))
+				: el === panel || el === list || el === box || dismiss.host.contains(el)
+			// BarkUI cancels Escape before closing.
+			if (!belongs || !live()) return e.stopPropagation()
 			e.preventDefault()
 			return close()
 		}
-		if (target !== box || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+		if (target !== box || !ready() || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
 		if (!['Home', 'End', 'ArrowDown', 'ArrowUp', 'Enter'].includes(key)) return
 		e.preventDefault()
 		if (key === 'Enter') return active && run(active.command.id)
