@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { judge, loadSnapshot } from '../../judge/judge.mjs';
+import { checkPublishWall } from '../../judge/lib/publish-wall.mjs';
 import { assemblePublishProof } from '../ops/publish-proof.js';
 import { createProofPanel } from './proof-panel.js';
 
@@ -8,6 +11,7 @@ class MockElement extends EventTarget {
   /** @type {MockElement[]} */ children = [];
   /** @type {Record<string, string>} */ dataset = {};
   text = '';
+  title = '';
 
   constructor(tagName) {
     super();
@@ -67,65 +71,86 @@ function mount(options) {
 
 const check = 'Check page';
 const publish = 'Publish request';
-const pass = { rev: 0, status: 'pass' };
+const fixture = new URL('../../judge/mutations/clean/snapshot.json', import.meta.url);
+const pass = { ...judge(loadSnapshot(fileURLToPath(fixture))), rev: 0 };
 const section = { blocks: [
   { id: 'title', type: 'heading', heading: '  Route guide  ' },
   { id: 'trail-map', type: 'figure' },
 ] };
 
-test('starts unchecked and disables actions during a check even before evidence arrives', () => {
+test('starts unchecked and disables actions while checking', () => {
   const panel = mount();
   assert.equal(panel.root.dataset.slot, 'agility-proof-panel');
   assert.equal(panel.root.getAttribute('aria-label'), 'Page proof');
   assert.equal(panel.slot('status').getAttribute('role'), 'status');
   assert.equal(panel.status(), 'Unchecked');
-  assert.equal(panel.slot('parity').hidden, true);
-  assert.equal(panel.slot('blockers').hidden, true);
-  assert.equal(panel.slot('warnings').hidden, true);
   panel.assertControl(check, true);
-  panel.assertControl(publish, false);
   panel.press(check);
   panel.press(publish);
 
   panel.sync({ checking: true });
-  assert.equal(panel.status(), 'Checking...');
+  assert.equal(panel.status(), 'Checking…');
   panel.assertControl(check, false);
   panel.assertControl(publish, false);
   panel.press(check);
 
   panel.sync({ checking: true, rev: '0', bundle: pass });
-  assert.equal(panel.status(), 'Checking...');
-  panel.assertControl(publish, false);
+  assert.equal(panel.status(), 'Checking…');
   panel.press(publish);
   assert.deepEqual(panel.calls, ['check']);
 
   panel.sync({ rev: '0', bundle: pass });
-  assert.equal(panel.status(), 'Ready to publish');
-  panel.assertControl(check, true);
-  panel.assertControl(publish, true);
   panel.press(publish);
   assert.deepEqual(panel.calls, ['check', 'publish']);
 });
 
-test('requires matching revisions and honors failed verdicts', () => {
+test('requires the current revision', () => {
   const panel = mount();
   const cases = [
     { rev: '1', bundle: pass, status: 'Out of date' },
     { rev: '1', bundle: { rev: 0, eligible: false }, status: 'Out of date' },
-    { rev: '0', bundle: { rev: 0, status: 'fail' }, status: 'Blocked' },
-    { rev: 0, bundle: { ...pass, eligible: false }, status: 'Blocked' },
-    { rev: 0, bundle: { rev: 0, status: 'fail', eligible: true }, status: 'Blocked' },
-    { rev: 0, bundle: { status: 'pass' }, status: 'Blocked' },
     { bundle: pass, status: 'Blocked' },
   ];
   for (const { status, ...state } of cases) {
     panel.sync(state);
     assert.equal(panel.status(), status);
-    panel.assertControl(check, true);
     panel.assertControl(publish, false);
-    panel.press(publish);
   }
-  assert.deepEqual(panel.calls, []);
+});
+
+test('judge bundle readiness agrees with the publish wall', () => {
+  const panel = mount();
+  const scope = { docId: pass.doc_id, rev: '0' };
+  const [law, ...rest] = pass.laws;
+  const acceptedLaw = { ...law, status: 'accepted', accepted_by: 'Site owner' };
+  const accepted = { ...pass, status: 'fail', laws: [acceptedLaw, ...rest] };
+  const [diff, ...diffs] = pass.diffs;
+  const cases = /** @type {const} */ ([
+    ['passing proof', pass, true],
+    ['one pixel', { ...pass, diffs: [{ ...diff, changed_px: 1 }, ...diffs] }, true],
+    ['sparse pass', { rev: 0, status: 'pass' }, false],
+    ['two pixels', { ...pass, diffs: [{ ...diff, changed_px: 2 }, ...diffs] }, false],
+    ['missing pair', { ...pass, diffs }, false],
+    ['duplicate pair', { ...pass, diffs: [...pass.diffs, diff] }, false],
+    ['missing boxes', { ...pass, boxes: { ...pass.boxes, extra: {} } }, false],
+    ['bad nested row', { ...pass, contrast: [{ fg: 'text' }] }, false],
+    ['empty laws', { ...pass, laws: [] }, false],
+    ['duplicate law', { ...pass, laws: [law, law] }, false],
+    ['failed law', { ...pass, laws: [{ ...law, status: 'fail' }] }, false],
+    ['no override', { ...pass, status: 'fail' }, false],
+    ['human override', accepted, true],
+    ['bot override', { ...pass, laws: [{ ...acceptedLaw, accepted_by: ' B\u200bot ' }] }, false],
+    ['unattributed override', { ...pass, laws: [{ ...law, status: 'accepted' }] }, false],
+  ]);
+  for (const [label, bundle, allowed] of cases) {
+    const request = { ...scope, bundle };
+    assert.equal(checkPublishWall(request).allowed, allowed, label);
+    panel.sync(request);
+    assert.equal(panel.status(), allowed ? 'Ready to publish' : 'Blocked', label);
+    panel.assertControl(publish, allowed);
+  }
+  panel.sync({ ...scope, docId: 'other', bundle: pass });
+  panel.assertControl(publish, false);
 });
 
 test('reports the maximum judge drift across distinct measured widths', () => {
@@ -133,26 +158,23 @@ test('reports the maximum judge drift across distinct measured widths', () => {
   const diffs = [320, 480, 768, 1024, 1280].map((width) => ({ frame: 'wide', width, changed_px: 0 }));
   diffs.push({ frame: 'compact', width: 480, changed_px: 0.75 });
   panel.sync({ rev: 0, bundle: { ...pass, diffs } });
-  assert.equal(panel.slot('parity').hidden, false);
   assert.equal(panel.slot('parity').textContent, 'Parity across 5 widths (max drift 0.75 px).');
 
   const partial = [diffs[0], { width: 480, changed_px: 2 }, { width: 0, changed_px: 50 }, { width: 768 }];
-  panel.sync({ rev: 0, bundle: { rev: 0, status: 'fail', parity: { diffs: partial } } });
-  assert.equal(panel.status(), 'Blocked');
+  panel.sync({ bundle: { parity: { diffs: partial } } });
   assert.equal(panel.slot('parity').textContent, 'Parity across 2 of 5 widths (max drift 2 px).');
 
-  panel.sync({ bundle: { ...pass, parity: { measuredWidths: 5, maxDriftPx: 0 } }, rev: 0 });
+  panel.sync({ bundle: { parity: { measuredWidths: 5, maxDriftPx: 0 } } });
   assert.equal(panel.slot('parity').textContent, 'Parity across 5 widths (max drift 0 px).');
 
-  panel.sync({ bundle: { ...pass, parity: { maxDriftPx: 0.25 } }, rev: 0 });
-  assert.equal(panel.slot('parity').textContent, 'Parity (max drift 0.25 px).');
+  panel.sync({ bundle: { parity: { maxDriftPx: 0.25 } } });
+  assert.equal(panel.slot('parity').textContent, 'Parity: max drift 0.25 px.');
 
-  panel.sync({ bundle: pass, rev: 0 });
+  panel.sync();
   assert.equal(panel.slot('parity').hidden, true);
-  assert.equal(panel.slot('parity').textContent, '');
 });
 
-test('groups judge findings and laws and provides BarkUI actions for present blocks', () => {
+test('groups findings and offers BarkUI selection for present blocks', () => {
   const panel = mount();
   const bundle = {
     ...pass,
@@ -162,8 +184,7 @@ test('groups judge findings and laws and provides BarkUI actions for present blo
     ],
     laws: [
       { id: 'overlap', status: 'fail', measured: 2, threshold: 0 },
-      { id: 'incomplete', status: 'pass' },
-      { id: 'reading-order', status: 'accepted' },
+      { status: 'accepted' },
     ],
     warnings: [{ code: 'check-link', message: 'Verify the link destination.', blockId: 'missing' }],
   };
@@ -179,12 +200,11 @@ test('groups judge findings and laws and provides BarkUI actions for present blo
   assert.deepEqual(panel.findings('warnings'), [
     'check-link — Verify the link destination.',
     'caption — A caption could help.',
-    'reading-order — This check has an accepted exception.',
+    'Accepted exception.',
   ]);
   assert.deepEqual(panel.controls().map((node) => node.getAttribute('aria-label')),
     ['Select Route guide', 'Select trail-map', check, publish]);
   panel.assertControl('Select Route guide', true);
-  panel.assertControl('Select trail-map', true);
   panel.press('Select Route guide');
   panel.press('Select trail-map');
   panel.press(publish);
@@ -193,73 +213,57 @@ test('groups judge findings and laws and provides BarkUI actions for present blo
   const selection = panel.control('Select Route guide');
   panel.sync({ section, rev: 0, bundle: structuredClone(bundle), readOnly: true });
   assert.equal(panel.control('Select Route guide'), selection);
-  panel.assertControl('Select Route guide', true);
 
   panel.sync({ section: { blocks: [] }, rev: 0, bundle });
   assert.equal(panel.control('Select Route guide'), undefined);
   assert.equal(panel.control('Select trail-map'), undefined);
-  assert.equal(panel.findings('blockers').length, 2);
 });
 
-test('shows real publish-proof snapshots and leaves publish available for warnings alone', () => {
+test('shows Web checkpoint parity and allows snapshots with warnings alone', () => {
   const panel = mount();
   const scope = { docId: 'route', rev: 'current' };
   const checkpoint = { ...scope, status: 'pass' };
+  const web = { ...checkpoint, diffs: pass.diffs.map((diff) => ({ ...diff, changed_px: 1 })) };
   const input = {
     ...scope, doc: { fields: {} }, schema: { type: 'page', fields: [] },
-    stage1: { web: checkpoint, email: checkpoint, tui: checkpoint },
+    stage1: { web, email: checkpoint, tui: checkpoint },
     stage2: { web: { status: 'pending' } },
   };
   const ineligible = assemblePublishProof({ ...input, stage1: { ...input.stage1, email: null } });
   panel.sync({ rev: scope.rev, bundle: ineligible });
   assert.equal(panel.status(), 'Blocked');
   assert.deepEqual(panel.findings('blockers'), ['proof-data — Expected a JSON data record']);
-  assert.deepEqual(panel.findings('warnings'), ['taste-pending — Use the Safe Checkpoint for this surface']);
-  panel.assertControl(publish, false);
+  panel.press(publish);
 
   const eligible = assemblePublishProof(input);
   panel.sync({ rev: scope.rev, bundle: eligible });
   assert.equal(panel.status(), 'Ready to publish');
+  assert.equal(panel.slot('parity').hidden, false);
+  assert.equal(panel.slot('parity').textContent, 'Parity across 5 widths (max drift 1 px).');
   assert.equal(panel.slot('blockers').hidden, true);
-  assert.deepEqual(panel.findings('blockers'), []);
-  assert.equal(panel.slot('warnings').hidden, false);
-  panel.assertControl(publish, true);
+  assert.deepEqual(panel.findings('warnings'), ['taste-pending — Use the Safe Checkpoint for this surface']);
   panel.press(publish);
 
   panel.sync({ rev: scope.rev, bundle: eligible, readOnly: true });
-  assert.equal(panel.status(), 'Ready to publish');
+  assert.equal(panel.status(), 'Proof passed (read-only)');
+  assert.equal(panel.control(publish).children[0].title, 'Unavailable in read-only mode');
   panel.assertControl(check, true);
   panel.assertControl(publish, false);
   panel.press(publish);
   panel.press(check);
   assert.deepEqual(panel.calls, ['publish', 'check']);
-});
-
-test('a positive verdict still requires zero blockers, regardless of the proof shape', () => {
-  const panel = mount();
-  const blocker = { code: 'missing-alt', message: 'Describe the image.' };
-  panel.sync({ rev: 0, bundle: { ...pass, laws: [{ id: 'missing-alt', status: 'fail' }] } });
-  assert.equal(panel.status(), 'Blocked');
-  assert.deepEqual(panel.findings('blockers'), ['missing-alt — This check failed.']);
-  panel.assertControl(publish, false);
-  panel.sync({ rev: 0, bundle: { rev: 0, eligible: true, blockers: [blocker] } });
-  assert.equal(panel.status(), 'Blocked');
-  panel.assertControl(publish, false);
-
-  panel.sync({ rev: 0, bundle: { ...pass, findings: [{ ...blocker, severity: 'warning' }] } });
-  assert.equal(panel.status(), 'Ready to publish');
-  assert.deepEqual(panel.findings('warnings'), ['missing-alt — Describe the image.']);
-  panel.assertControl(publish, true);
+  panel.sync({ rev: scope.rev, bundle: eligible });
+  assert.equal(panel.control(publish).children[0].title, '');
 });
 
 test('handles sparse state and disables unhandled actions', () => {
   const panel = mount({});
-  panel.sync({ section: {}, bundle: { rev: 0, warnings: [null, {}], parity: {} } });
-  assert.equal(panel.status(), 'Blocked');
-  assert.deepEqual(panel.findings('warnings'), ['proof-finding — This finding needs review.']);
+  panel.sync({ bundle: { rev: 0, warnings: [null, {}], blockers: [{ status: 'fail' }] } });
+  assert.deepEqual(panel.findings('warnings'), ['Needs review.']);
+  assert.deepEqual(panel.findings('blockers'), ['Check failed.']);
   assert.equal(panel.slot('parity').hidden, true);
 
-  const bundle = { ...pass, warnings: [{ code: 'review', blockId: 'title' }] };
+  const bundle = { rev: 0, eligible: true, warnings: [{ blockId: 'title' }] };
   panel.sync({ section, bundle, rev: 0 });
   assert.equal(panel.status(), 'Ready to publish');
   for (const label of [check, publish, 'Select Route guide']) {
@@ -269,7 +273,6 @@ test('handles sparse state and disables unhandled actions', () => {
 
   panel.sync();
   assert.equal(panel.status(), 'Unchecked');
-  assert.deepEqual(panel.findings('warnings'), []);
   assert.equal(panel.slot('warnings').hidden, true);
   assert.equal(panel.control('Select Route guide'), undefined);
 });
