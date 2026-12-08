@@ -1,48 +1,10 @@
 import { deepEqual, equal } from 'node:assert/strict'
 import { test } from 'node:test'
+import { createBarkPaletteFixture, StubElement } from '../../test-support/command-palette.mjs'
 import { createCommandPalette } from './command-palette.js'
 
 const EMAIL = 'Switch to Email', COMPARE = 'Compare preview stages', TUI = 'Switch to TUI'
 const TURN = 'Turn into', NEW = 'New field', BIND = 'Bind to document field'
-
-class StubElement extends EventTarget {
-	capture = new EventTarget()
-	attributes = new Map()
-	/** @type {StubElement[]} */ children = []
-	/** @type {StubElement|null} */ parentNode = null
-	dataset = {}; title; ariaDescription; ariaDisabled; ariaExpanded; ariaKeyShortcuts
-	id = ''; value = ''; text = ''
-	/** @type {ReturnType<typeof dialogLayer>} */ api
-	constructor(doc, tag) { super(); this.doc = doc; this.tag = tag; }
-	addEventListener(type, listener, options) {
-		super.addEventListener.call(options === true ? this.capture : this, type, listener, options)
-	}
-	setAttribute(name, value) { this.attributes.set(name, value); }
-	attr(name) { return this.attributes.get(name) ?? null; }
-	hasAttribute(name) { return this.attributes.has(name); }
-	removeAttribute(name) { this.attributes.delete(name); }
-	toggleAttribute(name, value) { value ? this.attributes.set(name, '') : this.attributes.delete(name); }
-	get hidden() { return this.hasAttribute('hidden'); }
-	set hidden(hidden) { this.toggleAttribute('hidden', hidden); }
-	get textContent() { return this.text + this.children.map((child) => child.textContent).join(''); }
-	set textContent(text) { this.text = text; }
-	get isConnected() { return this.tag === '#document' || !!this.parentNode?.isConnected; }
-	remove() {
-		const siblings = this.parentNode?.children
-		siblings?.splice(siblings.indexOf(this), 1); this.parentNode = null
-	}
-	append(node) { node.remove(); node.parentNode = this; this.children.push(node); }
-	prepend(node) { this.append(node); this.children.unshift(this.children.pop()); }
-	closest(tag) { return this.tag === tag ? this : this.parentNode?.closest(tag); }
-	contains(node) { return this === node || !!node && this.contains(node.parentNode); }
-	focus() { this.doc.activeElement = this; }
-	querySelector(tag) {
-		for (const child of this.children) {
-			const match = child.tag === tag ? child : child.querySelector(tag)
-			if (match) return match
-		}
-	}
-}
 
 function mount(platform = 'Linux') {
 	const focus = { activeElement: null }
@@ -288,4 +250,29 @@ test('passes choices and announces refusals', () => {
 	equal(p.status.textContent, 'This content is read-only.')
 	p.sync({ context })
 	equal(p.item(NEW).ariaDisabled, 'true')
+})
+
+test('BarkUI rejects a panel moved back while its backdrop is still portaled', async (t) => {
+	const { document, mount, close } = await createBarkPaletteFixture()
+	const p = await mount(t)
+	t.after(close)
+	p.open()
+	p.root.append(p.panel)
+	equal(p.panel.parentNode, p.root)
+	equal(p.backdrop.parentNode, document.body)
+	equal([...p.root.childNodes].some((node) =>
+		node.nodeType === node.COMMENT_NODE && node.nodeValue === 'ui-dialog content'), true)
+	let changes = 0
+	p.root.addEventListener('openchange', () => changes++)
+	const focus = document.activeElement
+	const expanded = p.trigger.ariaExpanded
+	equal(p.escape(p.box), false)
+	p.row.click()
+	deepEqual(p.calls, [])
+	equal(p.isOpen(), true)
+	p.dismiss.click()
+	equal(p.isOpen(), true)
+	equal(changes, 0)
+	equal(document.activeElement, focus)
+	equal(p.trigger.ariaExpanded, expanded)
 })

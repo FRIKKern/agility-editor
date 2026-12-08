@@ -62,17 +62,18 @@ export function createCommandPalette(doc, { onRunCommand }) {
 	actions.append(dismiss.host)
 	const links = [[part, panel], [list, part], [field, part], [wrap, field], [box, wrap],
 		[host, root], [slot, host], [actions, panel], [dismiss.host, actions], [dismiss.slot, dismiss.host]]
+	const hasPlaceholder = () => [...root.childNodes].some((node) =>
+		node.nodeType === node.COMMENT_NODE && node.nodeValue === 'ui-dialog content')
 	/** @type {HTMLElement} */ let viewport
 	function ownsPanel() {
-		if (panel.parentNode === root) return true
+		if (panel.parentNode === root) return backdrop.parentNode === root && !hasPlaceholder()
 		if (!root.api || root.ownerDocument !== doc || !panel.isConnected) return false
 		const parent = panel.parentElement
 		const sheet = panel.getAttribute('data-presentation') === 'sheet'
 		const container = sheet ? parent?.parentNode : parent
 		if (container !== doc.body && !(sheet && container === root)) return false
 		// BarkUI leaves this placeholder until the content returns, including during the closing transition.
-		if (backdrop.parentNode !== container || ![...root.childNodes].some((node) =>
-			node.nodeType === node.COMMENT_NODE && node.nodeValue === 'ui-dialog content')) return false
+		if (backdrop.parentNode !== container || !hasPlaceholder()) return false
 		if (!sheet) return true
 		if (!parent.matches('ui-dialog-viewport[data-slot="dialog-viewport"]')) return false
 		viewport ??= parent

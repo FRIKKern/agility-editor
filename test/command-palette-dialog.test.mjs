@@ -1,86 +1,9 @@
-import { deepEqual, equal, ok } from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { deepEqual, equal } from 'node:assert/strict'
 import { after, test } from 'node:test'
-import { pathToFileURL } from 'node:url'
-import { JSDOM, VirtualConsole } from 'jsdom'
-import { createCommandPalette } from '../src/chrome/command-palette.js'
+import { createBarkPaletteFixture } from '../test-support/command-palette.mjs'
 
-const errors = []
-const virtualConsole = new VirtualConsole().on('jsdomError', (error) => errors.push(error))
-const { window } = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true, virtualConsole })
-const { document } = window
-const htmlElements = Object.getOwnPropertyNames(window).filter((key) => /^HTML.*Element$/.test(key))
-for (const key of ['window', 'document', 'customElements', 'navigator', 'Node', 'Element', 'HTMLElement',
-	...htmlElements, 'ShadowRoot', 'MutationObserver', 'NodeFilter',
-	'Event', 'CustomEvent', 'AbortController', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame']) {
-	Object.defineProperty(globalThis, key, { value: window[key], configurable: true })
-}
-Object.defineProperty(globalThis, 'CSS', {
-	value: { escape: (value) => value, supports: () => false }, configurable: true,
-})
-window.Element.prototype.getAnimations = () => []
-window.matchMedia = (query) => ({
-	matches: query === '(prefers-reduced-motion: reduce)', addEventListener() {}, removeEventListener() {},
-})
-Object.defineProperty(globalThis, 'ResizeObserver', {
-	value: class { observe() {} disconnect() {} }, configurable: true,
-})
-after(() => {
-	window.close()
-	deepEqual(errors, [])
-})
-
-const bark = new URL('../node_modules/@barkpark/barkui/', import.meta.url)
-const requirePart = createRequire(new URL('package.json', bark))
-for (const part of ['dialog', 'command', 'button', 'text-field']) {
-	const { imports } = JSON.parse(readFileSync(new URL(`parts/${part}/part.json`, bark), 'utf8'))
-	for (const specifier of imports) await import(pathToFileURL(requirePart.resolve(specifier)).href)
-}
-
-async function mount(t, presentation = 'portal') {
-	const calls = []
-	const palette = createCommandPalette(document, { onRunCommand: (command) => calls.push(command) })
-	const { root } = palette
-	const panel = root.querySelector('ui-dialog-content')
-	const backdrop = root.querySelector('ui-dialog-backdrop')
-	if (presentation === 'inline') {
-		root.id = 'inline-palette'
-		root.setAttribute('container', '#inline-palette')
-	}
-	if (presentation === 'sheet') root.setAttribute('presentation', 'sheet')
-	const box = panel.querySelector('input')
-	const list = panel.querySelector('ui-command-list')
-	const row = list.querySelector('[value="switch-surface:email"]')
-	const kbd = row.querySelector('kbd')
-	const trigger = root.querySelector('ui-button').firstElementChild
-	const dismiss = panel.querySelector('ui-button').firstElementChild
-	document.body.append(root)
-	t.after(() => {
-		root.remove()
-		backdrop.remove()
-		panel.remove()
-	})
-	await Promise.resolve()
-	ok(root.api)
-	const isOpen = () => root.api.isOpen()
-	const open = () => {
-		trigger.click()
-		equal(isOpen(), true)
-		if (presentation === 'sheet') {
-			equal(panel.parentElement.localName, 'ui-dialog-viewport')
-			equal(panel.parentElement.parentNode, document.body)
-		} else {
-			equal(panel.parentNode, presentation === 'inline' ? root : document.body)
-		}
-	}
-	const escape = (target) => {
-		const event = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-		target.dispatchEvent(event)
-		return event.defaultPrevented
-	}
-	return { root, panel, backdrop, box, list, row, kbd, trigger, dismiss, calls, isOpen, open, escape }
-}
+const { document, window, mount, close } = await createBarkPaletteFixture()
+after(close)
 
 test('real portaled BarkUI palette runs an enabled command and closes through its controls', async (t) => {
 	const p = await mount(t)
