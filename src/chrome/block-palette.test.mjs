@@ -99,7 +99,9 @@ test('renders the catalog in order with named BarkUI controls and a slotted sear
   assert.equal(status.getAttribute('role'), 'status');
   assert.equal(list.tag, 'ul');
   assert.deepEqual(palette.visible(), templateIds);
-  for (const [index, { title }] of catalog.entries()) {
+  for (const [index, template] of catalog.entries()) {
+    const isFormGroup = template.id === 'bound-form-group';
+    const title = isFormGroup ? 'Form group' : template.title;
     const item = list.children[index];
     const [heading, summary, add] = item.children;
     assert.equal(item.tag, 'li');
@@ -107,6 +109,7 @@ test('renders the catalog in order with named BarkUI controls and a slotted sear
     assert.equal(heading.textContent, title);
     assert.equal(summary.tag, 'p');
     assert.ok(summary.textContent.trim());
+    if (isFormGroup) assert.equal(summary.textContent, 'A form with an editable title and instructions.');
     assert.equal(add.tag, 'ui-button');
     assert.equal(add.getAttribute('aria-label'), `Add ${title}`);
     assert.equal(add.children[0].dataset.slot, 'button');
@@ -153,30 +156,48 @@ test('announces no matches, refuses hidden actions, and recovers when the filter
   assert.equal(palette.plans.length, 1);
 });
 
-test('disables all controls until a writable section is present and restores them after locking', () => {
+test('keeps filtering available and explains when Add actions are disabled', () => {
   const palette = mount();
   const section = emptySection();
-  const assertDisabled = (disabled) => {
-    assert.equal(palette.input.disabled, disabled);
+  const assertAddDisabled = (disabled) => {
+    assert.equal(palette.input.disabled, false);
     for (const id of templateIds) {
       const add = palette.button(id);
       assert.equal(add.hasAttribute('disabled'), disabled);
       assert.equal(add.children[0].hasAttribute('data-disabled'), disabled);
     }
   };
-  assertDisabled(true);
+  assertAddDisabled(true);
+  assert.equal(palette.status.textContent, 'Select a section to add blocks.');
+  palette.filter('form group');
+  assert.deepEqual(palette.visible(), ['bound-form-group']);
+  assert.equal(palette.status.textContent, 'Select a section to add blocks.');
+  palette.press('bound-form-group');
+  palette.filter('');
   palette.press('hero');
   palette.sync({ section, frame: 'wide' });
-  assertDisabled(false);
+  assertAddDisabled(false);
+  assert.equal(palette.status.textContent, '');
   palette.sync({ section, frame: 'wide', readOnly: true });
-  assertDisabled(true);
+  assertAddDisabled(true);
+  assert.equal(palette.status.textContent, 'Read-only. Blocks cannot be added.');
   palette.press('hero');
+  palette.filter('unmatched search');
+  assert.deepEqual(palette.visible(), []);
+  assert.equal(palette.status.textContent, 'Read-only. Blocks cannot be added. No blocks match your filter.');
+  palette.filter('highlights');
+  assert.deepEqual(palette.visible(), ['callout-card']);
+  assert.equal(palette.status.textContent, 'Read-only. Blocks cannot be added.');
+  palette.press('callout-card');
+  palette.filter('');
   palette.sync({ section: null, frame: 'wide' });
-  assertDisabled(true);
+  assertAddDisabled(true);
+  assert.equal(palette.status.textContent, 'Select a section to add blocks.');
   palette.press('hero');
   assert.deepEqual(palette.plans, []);
   palette.sync({ section, frame: 'wide' });
-  assertDisabled(false);
+  assertAddDisabled(false);
+  assert.equal(palette.status.textContent, '');
   palette.press('hero');
   assert.equal(palette.plans.length, 1);
 });

@@ -14,7 +14,9 @@ const DETAILS = {
   'split-feature': { category: 'Media', description: 'Feature text alongside an image.' },
   'callout-card': { category: 'Highlights', description: 'A card that draws attention to a key detail.' },
   'metric-strip': { category: 'Data', description: 'Three columns for numbers or short facts.' },
-  'bound-form-group': { category: 'Forms', description: 'A form with editable title and instructions.' },
+  'bound-form-group': {
+    title: 'Form group', category: 'Forms', description: 'A form with an editable title and instructions.',
+  },
 };
 
 /** @param {Document} doc */
@@ -56,6 +58,7 @@ export function createBlockPalette(doc, { onInsert }) {
 
   /** @type {TemplateState | null} */ let target = null;
   /** @type {TemplateOptions['frame']} */ let activeFrame;
+  let availabilityMessage = '';
 
   /** @param {string} id @param {string} title */
   function insert(id, title) {
@@ -72,8 +75,8 @@ export function createBlockPalette(doc, { onInsert }) {
     onInsert(insertion);
   }
 
-  const entries = listBlockTemplates().map(({ id, title }) => {
-    const { category, description } = DETAILS[id] ?? { category: 'Layouts', description: 'A reusable block layout.' };
+  const entries = listBlockTemplates().map(({ id, title: catalogTitle }) => {
+    const { title = catalogTitle, category = 'Layouts', description = 'A reusable block layout.' } = DETAILS[id] ?? {};
     const item = doc.createElement('li');
     item.dataset.templateId = id;
     const heading = doc.createElement('h3');
@@ -96,7 +99,8 @@ export function createBlockPalette(doc, { onInsert }) {
       hasMatches ||= matches;
     }
     list.hidden = !hasMatches;
-    const message = hasMatches ? '' : 'No blocks match your filter.';
+    const filterMessage = hasMatches ? '' : 'No blocks match your filter.';
+    const message = [availabilityMessage, filterMessage].filter(Boolean).join(' ');
     if (status.textContent !== message) status.textContent = message;
   }
 
@@ -104,11 +108,12 @@ export function createBlockPalette(doc, { onInsert }) {
   function sync({ section, frame, readOnly = false, doc: values = {}, schema = { type: 'page', fields: [] } } = {}) {
     target = section && !readOnly ? { section, doc: values, schema } : null;
     activeFrame = frame;
-    input.disabled = !target;
+    if (!section) availabilityMessage = 'Select a section to add blocks.';
+    else availabilityMessage = readOnly ? 'Read-only. Blocks cannot be added.' : '';
     refresh();
   }
 
-  input.addEventListener('input', () => { if (!input.disabled) refresh(); });
+  input.addEventListener('input', refresh);
   sync();
   return { panel, sync };
 }
