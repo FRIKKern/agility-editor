@@ -116,21 +116,25 @@ test('shortcut sheet derives default chords from the core map and accepts raw pr
       return node.firstElementChild.textContent;
     }));
   assert.deepEqual(chords.toSorted(), expected.map(({ shortcut }) => shortcut).toSorted());
+  assert.deepEqual(rows()[0], [
+    'Workspace', ['Open command palette', 'Ctrl+K', 'Compare preview stages', 'Alt+Shift+I'],
+  ]);
   sync({ shortcuts: listProfileShortcuts('word-doc', { platform: 'mac', shortcuts: { 'turn-into': null } }) });
-  assert.deepEqual(rows(), [['Workspace', ['Open command palette', 'Meta+K']]]);
+  assert.deepEqual(rows(), [['Workspace', ['Open command palette', 'Cmd+K']]]);
 });
 
 test('shortcut sheet groups custom entries in order and renders labels and chords as text', () => {
   const { rows } = fixture({ shortcuts: [
-    { category: 'Navigation', label: 'Go to <canvas>', shortcut: ' Ctrl+K ' },
+    { category: 'Navigation', commandId: 'inspect-taste', label: 'Go to <canvas>', shortcut: ' Ctrl+K ' },
     { category: 'Editing', label: 'Change type', shortcut: 'Alt+T' },
     { category: 'Navigation', label: 'Next frame', shortcut: 'Tab' },
+    { category: 'Navigation', commandId: 'go-to-review', shortcut: 'Shift+Meta+R' },
     { category: 'Unused', label: 'No key', shortcut: null },
     { category: 'Unused', label: 'Blank key', shortcut: ' ' },
     { category: 'Unused', shortcut: 'F2' },
   ] });
   assert.deepEqual(rows(), [
-    ['Navigation', ['Go to <canvas>', 'Ctrl+K', 'Next frame', 'Tab']],
+    ['Navigation', ['Go to <canvas>', 'Ctrl+K', 'Next frame', 'Tab', 'Go to review', 'Shift+Cmd+R']],
     ['Editing', ['Change type', 'Alt+T']],
   ]);
 });

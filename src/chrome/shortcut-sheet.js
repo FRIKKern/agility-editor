@@ -23,8 +23,22 @@ const MARKUP = `
 /** @typedef {{ shortcuts?: readonly ShortcutEntry[], readOnly?: boolean }} SheetState */
 /** @typedef {HTMLElement & { open?: boolean, api?: { setOpen: (open: boolean) => boolean } }} Dialog */
 
+const COMMAND_LABELS = new Map([
+  ['open-command-palette', 'Open command palette'],
+  ['new-field', 'New field'],
+  ['bind-field', 'Bind to Document Field'],
+  ['unbind-field', 'Unbind Document Field'],
+  ['turn-into', 'Turn into'],
+  ['inspect-taste', 'Compare preview stages'],
+  ['switch-surface:web', 'Switch to Web'],
+  ['switch-surface:email', 'Switch to Email'],
+  ['switch-surface:tui', 'Switch to TUI'],
+]);
+
 /** @param {string} commandId */
 function commandLabel(commandId) {
+  const known = COMMAND_LABELS.get(commandId);
+  if (known) return known;
   const words = commandId.replace(/^switch-surface:/, 'switch-to-').replace(/[-:]/g, ' ').replace(/\btui\b/g, 'TUI');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -76,7 +90,7 @@ export function createShortcutSheet(doc, { shortcuts = listProfileShortcuts('pag
       term.textContent = label;
       const definition = doc.createElement('dd');
       const keys = doc.createElement('kbd');
-      keys.textContent = chord;
+      keys.textContent = chord.replace(/(^|\+)Meta\+/g, '$1Cmd+');
       definition.append(keys);
       list.append(term, definition);
     }
