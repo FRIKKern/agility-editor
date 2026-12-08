@@ -9,7 +9,8 @@ import { blockLabel, effectiveFrame, resolvePlaces, tokenVar } from '../src/canv
 import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
 import {
-  assetDocument, escapeHtml, injectBarkui, loadBarkuiAssets, resolveAsset, safePageUrl, stylesheets, withAssetBase,
+  assetDocument, escapeHtml, injectBarkui, loadBarkuiAssets, resolveAsset, safeActionHref,
+  safePageUrl, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, profileDir, startChrome } from './lib/chrome.mjs';
 
@@ -22,11 +23,10 @@ const HTML = 'text/html; charset=utf-8';
 function liveBlock(block) {
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'action') {
-    const { href, text } = block;
-    const url = typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
-      && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
+    const { text } = block;
+    const href = escapeHtml(safeActionHref(block.href));
     const label = typeof text === 'string' ? text : blockLabel(block);
-    return `<a ${mark} data-slot="agility-action" href="${escapeHtml(url)}">${escapeHtml(label)}</a>`;
+    return `<a ${mark} data-slot="agility-action" href="${href}">${escapeHtml(label)}</a>`;
   }
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;
@@ -67,7 +67,6 @@ function renderLive(section, frame, css, links) {
 .canvas { --agility-row: ${tokenVar(section.layout.grid.row, 'row-m')};
   --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 main[data-live] [data-slot=agility-block] { cursor: auto; }
-main[data-live] a[data-slot="agility-action"] { text-wrap: pretty; }
 ${layout}`;
   const id = escapeHtml(section.id);
   const blocks = section.blocks.map((block) => `<div data-slot="agility-block">${liveBlock(block)}</div>`).join('\n');
@@ -132,21 +131,24 @@ async function captureCanvases(origin, port, section) {
   }
 }
 
-export async function prove(origin, { section, rev }, frames = FRAMES) {
+export async function prove(origin, { section, rev }, frames = FRAMES, port = undefined) {
   const liveUrl = `${origin}/live`;
   const live = await fetch(liveUrl);
   if (!live.ok || live.headers.get('etag') !== `"${rev}"`) {
     throw new Error('Draft changed since the last check. Run Check page again.');
   }
-  const probe = createServer();
-  const port = await listen(probe, 0);
-  await new Promise((done) => probe.close(done));
-  if (await chromeUp(port)) throw new Error('Chrome port is in use.');
+  const ownChrome = port === undefined;
+  if (ownChrome) {
+    const probe = createServer();
+    port = await listen(probe, 0);
+    await new Promise((done) => probe.close(done));
+    if (await chromeUp(port)) throw new Error('Chrome port is in use.');
+  }
 
   const dir = await mkdtemp(join(tmpdir(), 'agility-proof-'));
   let pid;
   try {
-    pid = await startChrome(port);
+    if (ownChrome) pid = await startChrome(port);
     const filename = join(dir, 'live.html');
     await writeFile(filename, withAssetBase(await live.text(), origin));
     const { styles, frames: canvases } = await captureCanvases(origin, port, section);
@@ -169,7 +171,11 @@ export async function prove(origin, { section, rev }, frames = FRAMES) {
     }
     return { bundle: judge({ ...snapshot, rev, canvas_frames: canvasFrames }), liveUrl };
   } finally {
-    try { await stopOwnedChrome(port, pid); } finally { await rm(dir, { recursive: true, force: true }); }
+    try {
+      if (ownChrome) await stopOwnedChrome(port, pid);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 }
 
@@ -192,7 +198,7 @@ function listen(server, port) {
   });
 }
 
-export async function startDevServer(port = 4173) {
+export async function startDevServer(port = 4173, runProof = prove) {
   const assets = loadBarkuiAssets(ROOT, PARTS);
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const css = (await readFile(join(ROOT, 'src/chrome/layout.css'), 'utf8')).replaceAll('bp-agility', 'main[data-live]');
@@ -233,7 +239,7 @@ export async function startDevServer(port = 4173) {
       if (req.method === 'POST' && pathname === '/api/reset') return json(200, update(createM1Page()));
       if (req.method === 'POST' && pathname === '/api/proof') {
         if (!findChrome()) return json(503, { error: 'No Chrome binary found to measure proof.' });
-        return json(200, await prove(origin, draft));
+        return json(200, await runProof(origin, draft));
       }
       return json(404, { error: 'Not found.' });
     } catch (error) {

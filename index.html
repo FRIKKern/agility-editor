@@ -9,9 +9,8 @@
   <link rel="stylesheet" href="/src/chrome/layout.css">
   <style>
     [hidden] { display: none !important; }
+    .top, .details, .top nav { display: flex; flex-wrap: wrap; }
     .top, .details {
-      display: flex;
-      flex-wrap: wrap;
       align-items: flex-start;
       justify-content: space-between;
       gap: 1rem;
@@ -19,7 +18,7 @@
     }
     .top { border-bottom: 1px solid var(--ui-border); align-items: center; }
     .top h1 { font-size: 1.25rem; margin: 0; }
-    .top nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+    .top nav { align-items: center; gap: 0.75rem; }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
     .panel h2 { font-size: 1rem; margin: 0 0 0.75rem; }
@@ -58,22 +57,22 @@
           <div id="fields">
             <ui-field data-key="heading" hidden>
               <ui-field-label>Heading</ui-field-label>
-              <ui-input><input data-slot="input" type="text"></ui-input>
+              <ui-input><input data-slot="input" required></ui-input>
               <ui-field-error></ui-field-error>
             </ui-field>
             <ui-field data-key="level" hidden>
               <ui-field-label>Level</ui-field-label>
-              <ui-input><input data-slot="input" type="number" min="1" max="6" step="1"></ui-input>
+              <ui-input><input data-slot="input" type="number" min="1" max="6"></ui-input>
               <ui-field-error></ui-field-error>
             </ui-field>
             <ui-field data-key="text" hidden>
               <ui-field-label>Text</ui-field-label>
-              <ui-textarea><textarea data-slot="textarea" rows="3"></textarea></ui-textarea>
+              <ui-textarea><textarea data-slot="textarea" rows="3" required></textarea></ui-textarea>
               <ui-field-error></ui-field-error>
             </ui-field>
             <ui-field data-key="alt" hidden>
               <ui-field-label>Alt text</ui-field-label>
-              <ui-input><input data-slot="input" type="text"></ui-input>
+              <ui-input><input data-slot="input" required></ui-input>
               <ui-field-description>Describe what the image shows.</ui-field-description>
               <ui-field-error></ui-field-error>
             </ui-field>
@@ -84,12 +83,12 @@
             </ui-field>
             <ui-field data-key="label" hidden>
               <ui-field-label>Link text</ui-field-label>
-              <ui-input><input data-slot="input" type="text"></ui-input>
+              <ui-input><input data-slot="input" required></ui-input>
               <ui-field-error></ui-field-error>
             </ui-field>
             <ui-field data-key="href" hidden>
               <ui-field-label>Link URL</ui-field-label>
-              <ui-input><input data-slot="input" type="text" inputmode="url"></ui-input>
+              <ui-input><input data-slot="input" inputmode="url" required></ui-input>
               <ui-field-description>Use #, /, http://, or https://.</ui-field-description>
               <ui-field-error></ui-field-error>
             </ui-field>
@@ -104,14 +103,13 @@
           <p id="proof-state">Unchecked</p>
           <p id="proof-summary"></p>
           <p id="proof-parity"></p>
-          <p id="proof-faults"></p>
+          <p id="proof-warnings"></p>
         </div>
       </section>
     </div>
   </main>
   <script type="module">
     import '/src/element/bp-agility.js';
-
     const byId = (id) => document.getElementById(id);
     const el = document.querySelector('bp-agility');
     const form = byId('content');
@@ -127,34 +125,27 @@
       image: ['alt', 'caption'],
       action: ['label', 'href'],
     };
-    const requiredErrors = {
-      heading: 'Heading cannot be empty.',
-      text: 'Text cannot be empty.',
-      alt: 'Alt text cannot be empty.',
-      label: 'Link text cannot be empty.',
-      href: 'Link URL cannot be empty.',
-    };
+    const draftChanged = 'Draft changed since the last check. Run Check page again.';
     let saved;
     let saving = false;
     let proofRun = 0;
 
-    const selectedBlock = (section = el.section) =>
-      el.selected.length === 1 ? section?.blocks.find((block) => block.id === el.selected[0]) : undefined;
+    const selectedBlock = () =>
+      el.selected.length === 1 && el.section?.blocks.find((block) => block.id === el.selected[0]);
 
     function syncControls() {
       const locked = !saved || saving;
       el.readOnly = locked;
-      byId('check').toggleAttribute('disabled', locked);
-      byId('reset').toggleAttribute('disabled', locked);
-      byId('apply').toggleAttribute('disabled', locked || form.hidden);
+      for (const id of ['check', 'reset', 'apply']) {
+        byId(id).toggleAttribute('disabled', locked || (id === 'apply' && form.hidden));
+      }
       for (const { host } of fields) host.toggleAttribute('disabled', locked);
     }
 
     function fieldError({ host, control }, message) {
       control.setCustomValidity(message);
       host.toggleAttribute('invalid', Boolean(message));
-      const error = host.querySelector('ui-field-error');
-      if (error) error.textContent = message;
+      host.querySelector('ui-field-error')?.replaceChildren(message);
     }
 
     function syncInspector() {
@@ -172,16 +163,13 @@
       syncControls();
     }
 
-    function showProof(state, summary = '', parity = '', faults = '') {
-      byId('proof-state').textContent = state;
-      byId('proof-summary').textContent = summary;
-      byId('proof-parity').textContent = parity;
-      byId('proof-faults').textContent = faults;
+    function showProof(state, summary = '', parity = '', warnings = '') {
+      for (const [key, text] of Object.entries({ state, summary, parity, warnings })) {
+        byId(`proof-${key}`).textContent = text;
+      }
     }
 
     function showBundle(bundle) {
-      const faults = bundle.laws.filter((law) => law.status === 'fail');
-      const count = faults.reduce((sum, law) => sum + law.measured, 0);
       const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
       const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
         { changed_px: 0 });
@@ -191,14 +179,14 @@
       else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
       else if (maxPx) parity = `1px parity holds across all 5 widths (max drift ${maxPx}px).`;
 
-      if (bundle.status === 'pass') showProof('Clean', 'Clean at 5 widths', parity);
-      else {
-        const summary = count === 1 ? 'Blocked: 1 fault found. Fix it and check again.'
-          : count > 1 ? `Blocked: ${count} faults found. Fix them and check again.`
-          : 'Blocked: canvas and live page drifted past 1px.';
-        const detail = faults.map(({ id, measured }) => `${id} (${measured})`).join(', ');
-        showProof('Blocked', summary, parity, count ? `${count} ${count === 1 ? 'fault' : 'faults'}: ${detail}` : '');
-      }
+      if (bundle.status === 'pass') return showProof('Clean', 'Clean at 5 widths', parity);
+      const warnings = bundle.laws.filter((law) => law.status === 'fail');
+      const count = warnings.reduce((sum, law) => sum + law.measured, 0);
+      const total = `${count} ${count === 1 ? 'warning' : 'warnings'}`;
+      const summary = count ? `Blocked: ${total} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
+        : 'Blocked: canvas and live page drifted past 1px.';
+      const detail = warnings.map(({ id, measured }) => `${id} (${measured})`).join(', ');
+      showProof('Blocked', summary, parity, count ? `${total}: ${detail}` : '');
     }
 
     async function api(path, options) {
@@ -208,20 +196,20 @@
       return data;
     }
 
-    function setDraft(draft) {
+    function setDraft(draft, replace = true) {
       saved = draft;
-      el.section = draft.section;
+      if (replace) el.section = draft.section;
       el.rev = draft.rev;
       syncInspector();
     }
 
-    async function save(section, { replace = false, blockId } = {}) {
+    async function save(section) {
       saving = true;
       syncControls();
       byId('draft-error').textContent = '';
       if (proofRun) {
         proofRun += 1;
-        showProof('Unchecked', 'Draft changed since the last check. Run Check page again.');
+        showProof('Unchecked', draftChanged);
       }
       try {
         const draft = section ? await api('/api/draft', {
@@ -229,11 +217,9 @@
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ section, rev: saved.rev }),
         }) : await api('/api/reset', { method: 'POST' });
-        if (replace) setDraft(draft);
-        else { saved = draft; el.rev = draft.rev; }
-        if (blockId) el.focusBlock(blockId);
+        setDraft(draft, !section);
       } catch (error) {
-        if (!replace) setDraft(await api('/api/draft').catch(() => saved));
+        if (section) setDraft(await api('/api/draft').catch(() => saved));
         byId('draft-error').textContent = error.message;
       } finally {
         saving = false;
@@ -241,42 +227,43 @@
       }
     }
 
-    function validLink(value) {
-      if (!/^(?:#|\/(?!\/)|https?:\/\/)/i.test(value) || /[\\\x00-\x1f\x7f]/.test(value)) return false;
-      return URL.canParse(value, location.origin);
-    }
-
     el.frame = matchMedia('(min-width: 768px)').matches ? 'wide' : 'compact';
     el.addEventListener('bp-agility:select', syncInspector);
     el.addEventListener('bp-agility:ops', () => { void save(el.section); });
+    el.addEventListener('bp-agility:error', ({ detail }) => { byId('draft-error').textContent = detail.message; });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (!saved || saving) return;
-      const section = el.section;
-      const block = selectedBlock(section);
+      const block = selectedBlock();
       if (!block) return;
+      const set = {};
       let errors = 0;
       let firstInvalid;
       for (const field of fields.filter(({ host }) => !host.hidden)) {
-        const { control, key } = field;
+        const { control, key, host } = field;
         const value = control.value.trim();
-        let error = value ? '' : requiredErrors[key] ?? '';
+        let error = !value && control.required ? `${host.querySelector('ui-field-label').textContent} cannot be empty.`
+          : '';
         if (key === 'level' && !/^[1-6]$/.test(value)) error = 'Level must be 1 to 6.';
-        if (key === 'href' && value && !validLink(value)) {
-          error = 'Link URL must start with #, /, http://, or https://.';
+        if (key === 'href' && value) {
+          const allowed = /^(#|\/(?!\/))/.test(value) || /^https?:\/\/[^/]/i.test(value) && URL.canParse(value);
+          if (/\s/.test(value)) error = 'Link URL cannot contain spaces.';
+          else if (!allowed || /[\\\p{Cc}]/u.test(value))
+            error = 'Link URL must start with #, /, http://, or https://.';
         }
         fieldError(field, error);
         if (error) { errors += 1; firstInvalid ??= control; }
-        block[key] = key === 'level' ? Number(value) : value;
+        const next = key === 'level' ? Number(value) : value;
+        if (next !== (block[key] ?? (key === 'level' ? 2 : ''))) set[key] = next;
       }
       byId('form-error').textContent = errors > 1 ? 'Fix the marked fields before applying.'
         : errors === 1 ? 'Fix the marked field before applying.' : '';
       if (firstInvalid) firstInvalid.focus();
-      else void save(section, { replace: true, blockId: block.id });
+      else if (Object.keys(set).length && el.apply({ op: 'patch-block', id: block.id, set })) el.focusBlock(block.id);
     });
 
     byId('reset').addEventListener('click', () => {
-      if (saved && !saving) void save(null, { replace: true });
+      if (saved && !saving) void save(null);
     });
     async function checkPage() {
       if (!saved || saving) return;
@@ -284,16 +271,14 @@
       showProof('Checking', 'Checking the page at 5 widths…');
       try {
         const { bundle } = await api('/api/proof', { method: 'POST' });
-        if (run === proofRun) {
-          if (String(bundle.rev) === saved.rev) showBundle(bundle);
-          else showProof('Unchecked', 'Draft changed since the last check. Run Check page again.');
-        }
+        if (run !== proofRun) return;
+        if (String(bundle.rev) === saved.rev) showBundle(bundle);
+        else showProof('Unchecked', draftChanged);
       } catch (error) {
         if (run === proofRun) showProof('Blocked', error.message);
       }
     }
     byId('check').addEventListener('action', (event) => event.detail.waitUntil(checkPage()));
-
     try { setDraft(await api('/api/draft')); }
     catch (error) { byId('draft-error').textContent = error.message; }
   </script>

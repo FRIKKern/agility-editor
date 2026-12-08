@@ -132,7 +132,8 @@ export function applyBlockPatch(section, op) {
   if (matches.length !== 1) throw new OpRefused('id', 'patch-block must name exactly one block in the section');
   const [block] = matches;
   const type = own(block, 'type');
-  if (typeof type !== 'string' || !Object.hasOwn(FIELDS, type))
+  const kind = type === 'image' ? 'figure' : type;
+  if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind))
     throw new OpRefused('type', 'patch-block does not support this block type');
 
   const key = (finding) => `${finding.code} ${finding.path}`;
@@ -144,8 +145,8 @@ export function applyBlockPatch(section, op) {
   /** @type {Restoration['slots']} */
   const slots = new Map();
   for (const [field, value] of changes) {
-    if (!Object.hasOwn(FIELDS[type], field)) throw new OpRefused('field', 'field is not editable on this block');
-    const check = FIELDS[type][field];
+    if (!Object.hasOwn(FIELDS[kind], field)) throw new OpRefused('field', 'field is not editable on this block');
+    const check = FIELDS[kind][field];
     const removable = field === 'label' && type !== 'action';
     if (!saved?.has(field) && !(removable && value === undefined) && !check(value, block))
       throw new OpRefused('value', `invalid value for ${field}`);

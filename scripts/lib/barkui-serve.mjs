@@ -18,6 +18,11 @@ export const stylesheets = (urls) => urls.map((href) => `<link rel="stylesheet" 
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g,
   (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
+export function safeActionHref(href) {
+  return typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
+    && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
+}
+
 export function safePageUrl(value, image = false) {
   if (typeof value !== 'string') return '';
   const url = value.trim();
