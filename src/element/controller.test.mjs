@@ -234,6 +234,46 @@ test('readonly cancels pending lift, Tab does not bypass dropLift, and wide-only
   assert.deepEqual(resolvePlaces(WIDE_ONLY, 'compact').h1.area, [1, 2, 5, 16]);
 });
 
+test('a rejected group drop leaves no step, and a retry records the selection at submission', async () => {
+  const { ctrl, events } = makeHarness({ bound: true });
+  ctrl.setSection(TWO_FRAME);
+  const ids = ['h1', 'img'];
+  ctrl.select(ids);
+  const liftAndDrop = () => {
+    for (const key of [' ', 'ArrowLeft', 'ArrowDown', 'Enter']) assert.equal(ctrl.handleKey({ key }), true);
+  };
+
+  ctrl.accept = () => Promise.reject(new Error('Move refused'));
+  liftAndDrop();
+  await flush();
+  assert.deepEqual(ctrl.section, TWO_FRAME);
+  assert.deepEqual(ctrl.selected, ids);
+  assert.equal(ctrl.lifted(), null);
+  assert.equal(ctrl.canUndo(), false);
+  assert.equal(events.filter((event) => event.name === 'ops').length, 0);
+
+  /** @type {(value: {rev: string}) => void} */ let acceptDrop;
+  ctrl.accept = () => new Promise((resolve) => { acceptDrop = resolve; });
+  liftAndDrop();
+  ctrl.select(['img']);
+  assert.deepEqual(ctrl.section, TWO_FRAME);
+  assert.equal(ctrl.canUndo(), false);
+  acceptDrop({ rev: '11' });
+  await flush();
+  assert.deepEqual(ctrl.selected, ['img']);
+  assert.deepEqual(events.filter((event) => event.name === 'ops').map(({ detail }) => detail), [{
+    rev: '11', ops: [
+      { op: 'place', section: 's1', frame: 'wide', id: 'h1', area: [2, 1, 6, 15], ifRev: '10' },
+      { op: 'place', section: 's1', frame: 'wide', id: 'img', area: [2, 13, 13, 24], ifRev: '10' },
+    ],
+  }]);
+  ctrl.accept = () => ({ rev: '12' });
+  assert.equal(ctrl.undo(), true);
+  assert.deepEqual(ctrl.selected, ids);
+  assert.deepEqual(ctrl.section, TWO_FRAME);
+  assert.equal(ctrl.undo(), false);
+});
+
 test('seam 5: browser harness serves chrome strictly via @barkpark/barkui paths', async () => {
   const srv = await startServer();
   try {

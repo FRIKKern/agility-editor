@@ -3,6 +3,7 @@ import {
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { createChromeBar } from '../chrome/bar.js';
+import { handleCanvasKey, isTextInput } from './canvas-input.js';
 import { createController } from './controller.js';
 import { proofScope, requestPublish } from './proof.js';
 
@@ -104,6 +105,7 @@ export class BpAgility extends HTMLElement {
   get accept() { return this.#ctrl.accept; }
   set accept(fn) { this.#ctrl.accept = fn; }
   get selected() { return this.#ctrl.selected; }
+  select(/** @type {string[]} */ ids) { this.#ctrl.select(ids); }
 
   get section() { return this.#ctrl.section; }
   set section(value) { this.#ctrl.setSection(value); }
@@ -195,7 +197,7 @@ export class BpAgility extends HTMLElement {
     node.focus({ preventScroll: true });
     if (beforeGen !== this.#renderGen) return;
     const liveId = this.#liveBlockId(deepActiveElement(this.#canvas));
-    if (liveId && this.#ctrl.selected[0] !== liveId) this.#ctrl.setSelection([liveId]);
+    if (liveId && !this.#ctrl.selected.includes(liveId)) this.#ctrl.setSelection([liveId]);
   }
 
   /** @param {EventTarget | null} target @returns {string | null} */
@@ -211,9 +213,8 @@ export class BpAgility extends HTMLElement {
   #onFocusIn = (/** @type {Event} */ ev) => {
     if (this.#renderDepth || !this.#inCanvas(ev.target)) return;
     const id = this.#liveBlockId(deepActiveElement(this.#canvas));
-    if (!id) return;
-    const lifted = this.#ctrl.lifted();
-    if (lifted && lifted.id !== id) {
+    if (!id || this.#ctrl.selected.includes(id)) return;
+    if (this.#ctrl.lifted()) {
       const beforeEpoch = this.#ctrl.epoch, beforeSel = this.#ctrl.selGen, beforeFocus = this.#focusGen;
       this.#ctrl.dropLift(false);
       if (this.#ctrl.epoch !== beforeEpoch || this.#ctrl.selGen !== beforeSel
@@ -238,6 +239,7 @@ export class BpAgility extends HTMLElement {
       ev.preventDefault();
       return;
     }
+    if (isTextInput(ev)) return;
     const target = this.#liveBlockId(ev.target);
     const beforeActive = deepActiveElement(this.#canvas);
     const beforeEpoch = this.#ctrl.epoch, beforeSel = this.#ctrl.selGen, beforeFocus = this.#focusGen;
@@ -249,35 +251,28 @@ export class BpAgility extends HTMLElement {
         return;
       }
     }
-    if (target && this.#ctrl.hasBlock(target)) {
-      this.#ctrl.setSelection([target]);
-      const cur = deepActiveElement(this.#canvas);
-      const movedOut = cur !== beforeActive && !this.#canFocus();
-      if (this.#ctrl.epoch === beforeEpoch && this.#ctrl.selected[0] === target
-        && this.#focusGen === beforeFocus && !movedOut) {
-        this.#focusSelected();
-        if (this.#ctrl.epoch === beforeEpoch && this.#focusGen === beforeFocus && hasCanvasFocus(this.#canvas)) {
-          this.#pointer?.start(ev, target);
-        }
-      } else if (this.#ctrl.selected[0] !== target || movedOut) ev.preventDefault();
-    } else this.#ctrl.setSelection([]);
+    if (!target || !this.#ctrl.hasBlock(target)) { this.select([]); return; }
+    const toggle = ev.button === 0 && ev.shiftKey && !/** @type {Element} */ (ev.target).closest('[data-resize]');
+    const ids = this.#ctrl.selected;
+    const expected = beforeSel + Number(toggle || ids.length !== 1 || ids[0] !== target);
+    if (toggle) { ev.preventDefault(); this.#ctrl.toggleBlock(target); }
+    else this.#ctrl.setSelection([target]);
+    const movedOut = deepActiveElement(this.#canvas) !== beforeActive && !this.#canFocus();
+    if (this.#ctrl.epoch !== beforeEpoch || this.#ctrl.selGen !== expected || this.#focusGen !== beforeFocus
+      || movedOut) { ev.preventDefault(); return; }
+    this.#focusSelected();
+    if (!toggle && this.#ctrl.epoch === beforeEpoch && this.#focusGen === beforeFocus && hasCanvasFocus(this.#canvas)) {
+      this.#pointer?.start(ev, target);
+    }
   };
 
   #onKeyDown = (/** @type {KeyboardEvent} */ ev) => {
     if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !this.contains(ev.target)) return;
     const target = /** @type {Element} */ (ev.target);
     if (target.closest?.('[data-slot="agility-bar"]')) return;
-    if (ev.target !== this && !this.#canvas?.contains(ev.target)) return;
+    if ((ev.target !== this && !this.#canvas?.contains(ev.target)) || isTextInput(ev)) return;
     if (ev.key === 'Escape' && this.#pointer?.cancel()) { ev.preventDefault(); return; }
-    if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-      ev.preventDefault();
-      if (ev.shiftKey) this.redo();
-      else this.undo();
-      return;
-    }
-    if (ev.key === ' ' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey
-      && target.closest?.('[data-resize]')) { ev.preventDefault(); return; }
-    if (this.#ctrl.handleKey(ev)) ev.preventDefault();
+    handleCanvasKey(ev, this, this.#ctrl.handleKey);
   };
 
   #emit = (/** @type {string} */ name, /** @type {object} */ detail) => {
