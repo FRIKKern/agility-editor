@@ -46,23 +46,30 @@ function match(pattern, html, at) {
   return pattern.exec(html);
 }
 
-/** Collect fragment targets and report stray names.
- * @param {string} openingTags @param {Set<string>} targets
+/** Count each element once per target and report stray names.
+ * @param {string} tag @param {Map<string, number>} targets @param {string} path @param {Finding[]} findings
  */
-function collectTargets(openingTags, targets) {
-  const anchor = openingTags.startsWith('<a ');
+function collectTargets(tag, targets, path, findings) {
+  const anchor = tag.startsWith('<a ');
+  const elementTargets = new Set();
   let strayName = false;
-  for (const [, name, value] of openingTags.matchAll(/ ([a-z-]+)="([^"]*)"/g)) {
+  for (const [, name, value] of tag.matchAll(/ ([a-z-]+)="([^"]*)"/g)) {
     if (name === 'name' && !anchor) strayName = true;
-    else if (value && (name === 'id' || name === 'name')) targets.add(decode(value));
+    else if (value && (name === 'id' || name === 'name')) elementTargets.add(decode(value));
+  }
+  for (const name of elementTargets) {
+    const count = targets.get(name) ?? 0;
+    targets.set(name, count + 1);
+    if (count) findings.push({ code: 'duplicate-anchor', path, message: `Anchor "${name}" has multiple targets` });
   }
   return strayName;
 }
 
-/** @param {Set<string>} targets @param {string} fragment */
-function hasTarget(targets, fragment) {
-  if (targets.has(fragment)) return true;
-  try { return targets.has(decodeURIComponent(fragment)); } catch { return false; }
+/** @param {Map<string, number>} targets @param {string} fragment */
+function targetCount(targets, fragment) {
+  const count = targets.get(fragment);
+  if (count !== undefined) return count;
+  try { return targets.get(decodeURIComponent(fragment)) ?? 0; } catch { return 0; }
 }
 
 /** @param {unknown} spec */
@@ -93,7 +100,7 @@ export function validateMailHtml(html, expectedSpec) {
   if (expectedSpec !== undefined && !expected) return invalid('mail-spec', 'entries', 'expected a mail ledger');
   const order = expected && [...expected.keys()];
   const seen = new Set();
-  /** @type {Set<string>} */ const targets = new Set();
+  /** @type {Map<string, number>} */ const targets = new Map();
   /** @type {{ fragment: string, path: string }[]} */ const links = [];
   /** @type {Finding[]} */ const findings = [];
   let strayName = false;
@@ -106,7 +113,9 @@ export function validateMailHtml(html, expectedSpec) {
     if (!visible(id) || seen.has(id) || (order && order[seen.size] !== id))
       return invalid('mail-block-id', path, 'expected a unique block id in ledger order');
     seen.add(id);
-    if (collectTargets(row[0], targets)) strayName = true;
+    for (const tag of row[0].match(/<[^>]+>/g)) {
+      if (collectTargets(tag, targets, path, findings)) strayName = true;
+    }
     at += row[0].length;
     const refs = new Set();
     for (let ref; (ref = match(REF, html, at)); at += ref[0].length) {
@@ -121,7 +130,8 @@ export function validateMailHtml(html, expectedSpec) {
     const contentStart = at;
     for (let token; (token = match(CONTENT, html, at)); at += token[0].length) {
       const { tag, text, href, src, alt } = token.groups;
-      if (collectTargets(token[0].slice(0, token[0].indexOf('>')), targets)) strayName = true;
+      const opening = token[0].slice(0, token[0].indexOf('>'));
+      if (collectTargets(opening, targets, path, findings)) strayName = true;
       if (tag?.startsWith('h') && !visible(decode(text)))
         return invalid('mail-heading', path, 'a heading needs nonempty text');
       if (src !== undefined && !visible(decode(alt)))
@@ -138,8 +148,11 @@ export function validateMailHtml(html, expectedSpec) {
   if (expected && expected.size !== seen.size)
     return invalid('mail-block-id', 'entries', 'expected every block in the mail ledger');
   for (const { fragment, path } of links) {
-    if (!hasTarget(targets, fragment))
+    const count = targetCount(targets, fragment);
+    if (count === 0)
       findings.push({ code: 'broken-anchor', path, message: 'This link has no anchor target' });
+    else if (count > 1)
+      findings.push({ code: 'ambiguous-anchor', path, message: 'This link matches multiple anchors' });
   }
   if (strayName && !findings.length) return malformed();
   return { ok: findings.length === 0, findings };

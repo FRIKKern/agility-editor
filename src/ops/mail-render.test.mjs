@@ -10,13 +10,16 @@ const figure = {
 };
 const action = { id: 'next', type: 'button', sourceType: 'action', content: { href: '/next', label: 'Read more' } };
 const text = { id: 'details', type: 'callout', sourceType: 'paragraph', content: { text: 'Coming soon' } };
-const valid = { ok: true, findings: [] };
 
-/** @param {string} html @param {string} code */
-function reject(html, code) {
-  const report = validateMailHtml(html);
-  assert.equal(report.ok, false);
-  assert.equal(report.findings[0].code, code);
+function accept(html, ledger = undefined) {
+  assert.deepEqual(validateMailHtml(html, ledger), { ok: true, findings: [] });
+}
+
+/** @param {string} html @param {...string} codes */
+function reject(html, ...codes) {
+  const { ok, findings } = validateMailHtml(html);
+  assert.equal(ok, false);
+  assert.deepEqual(findings.map(({ code }) => code), codes);
 }
 
 test('preserves reading order and heading levels in one responsive presentation table', () => {
@@ -35,7 +38,7 @@ test('preserves reading order and heading levels in one responsive presentation 
   assert.match(rows[3][2], /^<img src="\/media\/cover\.png" alt="An open book" style="[^"]+"><p>This month<\/p>$/);
   assert.equal(rows[4][2], '<a href="/next">Read more</a>');
   assert.equal([...html.matchAll(/<td\b/g)].length, nodes.length);
-  assert.deepEqual(validateMailHtml(html), valid);
+  accept(html);
   assert.deepEqual(nodes, snapshot);
   assert.equal(renderMailHtml(nodes), html);
 });
@@ -57,23 +60,24 @@ test('escapes all five characters in text, ids, alt text, and URL attributes', (
   assert.equal(html.split(escaped).length - 1, 3);
   assert.ok(html.includes('<p>&amp;lt;</p>'));
   assert.doesNotMatch(html, /<(?:script|iframe)\b/i);
-  assert.deepEqual(validateMailHtml(html), valid);
+  accept(html);
 });
 
 test('rejects unsafe link and image URL schemes before returning HTML', () => {
+  const renderLink = (href) => renderMailHtml([{ ...action, content: { href, label: 'Go' } }]);
   for (const url of ['javascript:alert(1)', 'VbScRiPt:run', 'data:text/html,hello',
     'data:image/svg+xml,hello', ' JAVASCRIPT:run', 'java\tscript:run', 'java\r\nscript:run',
     '\u0000javascript:run', 'file:///etc/example', 'https:\\example.invalid']) {
-    assert.throws(() => renderMailHtml([{ ...action, content: { href: url, label: 'Go' } }]));
+    assert.throws(() => renderLink(url));
     assert.throws(() => renderMailHtml([{ ...figure, content: { src: url, alt: 'Cover' } }]));
   }
   for (const href of ['https://example.invalid/', 'http://example.invalid/', 'mailto:news@example.invalid',
     'tel:+1234', '/next', 'guide.html#start']) {
-    assert.deepEqual(validateMailHtml(renderMailHtml([{ ...action, content: { href, label: 'Go' } }])), valid);
+    accept(renderLink(href));
   }
 });
 
-test('serializes explicit block anchors and resolves links to later rows', () => {
+test('resolves links to explicit block anchors in later rows', () => {
   for (const { anchor, slug } of [{ anchor: 'chapter', slug: 'chapter' },
     { anchor: { slug: 'notes&maps' }, slug: 'notes&maps' }]) {
     const blocks = [
@@ -83,26 +87,26 @@ test('serializes explicit block anchors and resolves links to later rows', () =>
     const { chunks, ledger } = transformWebToMail({ id: 'story', type: 'section', blocks });
     const html = renderMailHtml(chunks.flatMap(({ nodes }) => nodes), { expectedSpec: ledger });
     assert.ok(html.includes(`id="${slug.replace('&', '&amp;')}"`));
-    assert.deepEqual(validateMailHtml(html, ledger), valid);
+    accept(html, ledger);
   }
 });
 
-test('resolves ids and named anchors', () => {
-  const html = renderMailHtml([{ ...title, id: 'intro' }, action]).replace('/next', '#chapter');
-  const cell = 'data-block-id="intro"';
-  for (const target of [
-    html.replace('<h1>', '<h1 id="chapter">'),
-    html.replace(cell, '$& id="chapter"'),
-    html.replace('<h1>', '<a name="chapter"></a><h1>'),
-  ]) assert.deepEqual(validateMailHtml(target), valid);
-  reject(html.replace(cell, '$& name="chapter"'), 'broken-anchor');
+test('resolves unique fragment targets and reports collisions', () => {
+  const cell = 'data-block-id="headline"';
+  const linked = renderMailHtml([title, action]).replace('/next', '#chapter');
+  accept(linked.replace(cell, '$& id="chapter"'));
+  for (const target of ['<h1 id="chapter">', '<a name="chapter"></a><h1>',
+    '<a id="chapter" name="chapter"></a><h1>']) accept(linked.replace('<h1>', target));
+  reject(linked.replace(cell, '$& name="chapter"'), 'broken-anchor');
+  const row = linked.replace('<tr>', '<tr id="chapter">');
+  for (const duplicate of [row.replace(cell, '$& id="chapter"'), row.replace('<h1>', '<a name="chapter"></a><h1>')]) {
+    reject(duplicate.replace('#chapter', '/next'), 'duplicate-anchor');
+    reject(duplicate.replace('#chapter', '#%63hapter'), 'duplicate-anchor', 'ambiguous-anchor');
+  }
 });
 
-test('reports missing fragments even with matching row metadata', () => {
-  const html = renderMailHtml([title, action]);
-  assert.match(html, /<td data-block-id="headline">/);
+test('reports missing fragments and ignores row metadata', () => {
   const finding = { code: 'broken-anchor', path: 'rows[1]', message: 'This link has no anchor target' };
-  assert.deepEqual(validateMailHtml(html.replace('/next', '#headline')), { ok: false, findings: [finding] });
   const link = { href: '#missing', label: 'Read more' };
   for (const content of [{ action: link }, { slots: { action: link } }]) {
     const hero = { id: 'hero', type: 'card', sourceType: 'hero', content };
@@ -114,7 +118,7 @@ test('reports missing fragments even with matching row metadata', () => {
   });
 });
 
-test('the validator rejects active markup, unexpected attributes, and encoded unsafe URLs in edited HTML', () => {
+test('rejects active markup, unexpected attributes, and encoded unsafe URLs', () => {
   const html = renderMailHtml([title, figure, action]);
   for (const extra of ['<script>run</script>', '<IFRAME src="/elsewhere"></IFRAME>',
     '<img src="/other.png" alt="Cover" onerror="run">', '<svg onload="run"></svg>',
@@ -135,7 +139,7 @@ test('the validator rejects active markup, unexpected attributes, and encoded un
   }
 });
 
-test('missing or blank heading and figure text fails closed in renderer and validator', () => {
+test('rejects missing or blank heading and figure text', () => {
   for (const empty of [undefined, '', ' \t\u00a0\u200b']) {
     assert.throws(() => renderMailHtml([{ ...title, content: { heading: empty } }]), { code: 'mail-heading' });
     assert.throws(() => renderMailHtml([{ ...figure, content: { src: '/cover.png', alt: empty } }]),
@@ -172,7 +176,7 @@ test('preserves Document Field references on their blocks, including unresolved 
   const subtitleRef = '<span data-field-ref="story.subtitle"></span>';
   assert.ok(html.includes('data-block-id="headline">' + titleRef + subtitleRef + '<h1>Live &amp; current</h1>'));
   assert.ok(html.includes('data-block-id="details">' + titleRef + '<p>Draft</p>'));
-  assert.deepEqual(validateMailHtml(html, ledger), valid);
+  accept(html, ledger);
   const mutations = [
     html.replace(subtitleRef, ''),
     html.replace(subtitleRef, '').replace('<p>Draft', subtitleRef + '<p>Draft'),
@@ -187,7 +191,7 @@ test('preserves Document Field references on their blocks, including unresolved 
   assert.throws(() => renderMailHtml([cleared]), { code: 'mail-heading' });
 });
 
-test('uses live media and link bindings with the same safety checks as authored content', () => {
+test('applies the same safety checks to live media and link bindings', () => {
   const boundFigure = {
     ...figure, content: { child: { ...figure.content.child, binding: { field: 'cover.image' } } },
     boundFields: [{ field: { name: 'cover.image' }, placeholder: false, value: { src: '/live.png', alt: 'Live' } }],

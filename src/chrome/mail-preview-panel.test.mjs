@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
-import { planMailPreview } from '../core/mail-preview.js';
-import { renderMailHtml } from '../ops/mail-render.js';
 import { openChrome } from './chrome-test.mjs';
 import { inspectSection } from './mail-preview-view.js';
 
@@ -17,25 +15,24 @@ const section = {
     { id: 'image', type: 'figure', alt: 'Trail map', src: '/preview-probe', intent: { fallbackKind: 'linked-image' } },
   ],
 };
+const intro = { id: 'intro', type: 'heading', heading: 'Intro', anchor: 'chapter' };
+const jump = { id: 'jump', type: 'action', label: 'Read more', href: '#chapter' };
+const conflict = { id: 'story', type: 'section', blocks: [intro, { ...intro, id: 'second' }, jump] };
 
-test('email preview resolves explicit anchors and blocks missing fragment targets', () => {
-  const link = { id: 'jump', type: 'action', label: 'Read more', href: '#missing' };
+test('email preview requires unique explicit fragment targets', () => {
+  const link = { ...jump, href: '#missing' };
   const hero = { id: 'hero', type: 'hero' };
-  const intro = { id: 'intro', type: 'heading', heading: 'Intro' };
-  const inspect = (blocks) => inspectSection({ id: 'story', type: 'section', blocks }, undefined, blocks);
-  const ready = inspect([{ ...intro, anchor: 'chapter' }, { ...link, href: '#chapter' }]);
+  const inspect = (blocks) => inspectSection({ ...conflict, blocks }, undefined, blocks);
+  const ready = inspect([intro, jump]);
   assert.match(ready.html, / id="chapter"/);
   assert.deepEqual(ready.findings, []);
-  const cases = [
-    [{ ...hero, action: link }],
-    [{ ...hero, slots: { action: link } }],
-    [intro, { ...link, href: '#intro' }],
-  ];
-  for (const blocks of cases) {
+  for (const blocks of [[{ ...hero, action: link }], [{ ...hero, slots: { action: link } }],
+    [intro, { ...link, href: '#intro' }]]) {
     const { html, findings } = inspect(blocks);
     assert.equal(html, '');
     assert.deepEqual(findings, [{ blockId: blocks.at(-1).id, message: 'This link has no anchor target' }]);
   }
+  assert.equal(inspect(conflict.blocks).html, '');
 });
 
 test('BarkUI email preview panel', { skip }, async (t) => {
@@ -47,49 +44,45 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       if (value && typeof value === 'object') Object.values(Object.freeze(value)).forEach(freeze);
       return value;
     };
-    window.section = freeze(${JSON.stringify(section)});
+    window.section = ${JSON.stringify(section)};
     window.exports = [];
     window.selections = [];
-    window.mountPanel = createMailPreviewPanel;
-    window.panel = mountPanel(document, {
-      onSelectBlock: (id) => selections.push(id),
-      onExportHtml: (result) => exports.push(result),
-    });
+    window.mount = (options) => createMailPreviewPanel(document, options);
+    window.panel = mount({ onSelectBlock: id => selections.push(id), onExportHtml: result => exports.push(result) });
     document.querySelector('main').append(panel.element);
     window.sync = (state = {}) => panel.sync(freeze({ section, ...state }));
-    window.q = (selector) => panel.element.querySelector(selector);
-    window.part = (name) => q('[data-slot=agility-mail-' + name + ']');
-    window.findings = part('findings');
-    window.buttonSlot = (label) => q('ui-button[aria-label="' + label + '"] [data-slot="button"]');
-    window.exportSlot = buttonSlot('Export email HTML');
-    window.sourceSlot = buttonSlot('View HTML source');
-    window.controls = () => [exportSlot.hasAttribute('data-disabled'), q('[role=status]').textContent,
-      exportSlot.title];
+    window.q = (selector, root = panel.element) => root.querySelector(selector);
+    window.part = (name, root) => q('[data-slot=agility-mail-' + name + ']', root);
+    const button = (label) => q('ui-button[aria-label="' + label + '"] [data-slot="button"]');
+    window.exportSlot = button('Export email HTML');
+    window.sourceSlot = button('View HTML source');
   })()`);
 
   const choice = (value) => `ui-segmented-control-item[value="${value}"]`;
   const copy = (name) => evaluate(`part('${name}').textContent`);
-  const controls = () => evaluate('controls()');
+  const controls = () => evaluate(`[exportSlot.hasAttribute('data-disabled'), q('[role=status]').textContent,
+    exportSlot.title]`);
+  const exportHtml = () => evaluate('exportSlot.click(); exports.splice(0)');
   const disclosure = () => evaluate('[q("pre").hidden, sourceSlot.getAttribute("aria-expanded")]');
-  const { checkpoint: { mail, sheets } } = planMailPreview(section);
-  const html = renderMailHtml(mail.chunks.flatMap(({ nodes }) => nodes), { expectedSpec: mail.ledger });
+  const { checkpoint: { sheets }, html } = inspectSection(section, undefined, section.blocks);
 
-  await t.test('shows preview copy, named landmarks, and a BarkUI disclosure', async () => {
+  await t.test('shows preview copy, landmarks, and source disclosure', async () => {
     assert.deepEqual(await controls(), [
       true, 'Select a section to preview it as an email.', 'Select a section to export email HTML',
     ]);
     const disabled = 'panel.element.querySelectorAll("ui-segmented-control[disabled]").length';
     assert.equal(await evaluate(disabled), 2);
+    await evaluate(`sync({ section: ${JSON.stringify(conflict)} })`);
+    assert.match(await copy('findings'), /multiple anchors/);
+    assert.deepEqual(await exportHtml(), [{ html: '', valid: false }]);
     await evaluate('sync()');
     assert.equal(await evaluate(disabled), 0);
     assert.deepEqual(await controls(), [false, 'Email preview ready to export.', 'Export email HTML']);
-    assert.equal(await evaluate('q("ui-field-label").textContent'), 'Dark-mode checks');
-    assert.equal(await evaluate('part("sheet").querySelector("h3").textContent'), 'Desktop preview (600 px)');
+    assert.deepEqual(await evaluate(`[q('h3', part('sheet')).textContent, q('h2').textContent, q('img, a'),
+      performance.getEntriesByName(location.origin + '/preview-probe').length]`),
+    ['Desktop preview (600 px)', markup, null, 0]);
     assert.equal(await copy('snippet'), 'Inbox preview: ' + sheets.desktop.snippet.text);
-    assert.equal(await evaluate('part("content").querySelector("h2").textContent'), markup);
     assert.match(await copy('content'), /Image: Trail map/);
-    assert.equal(await evaluate('q("img, a")'), null);
-    assert.equal(await evaluate('performance.getEntriesByName(location.origin + "/preview-probe").length'), 0);
     assert.match(await copy('budget'), /^Gmail message size: [\d.]+ KB of 100 KB · Won’t be clipped$/);
     assert.match(await copy('clients'), /Apple Mail: No issues/);
     const review = await copy('findings');
@@ -107,26 +100,43 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     await click('ui-button[aria-label="View HTML source"] [data-slot="button"]');
     assert.deepEqual(await disclosure(), [false, 'true']);
     assert.deepEqual(await evaluate('[q("pre").textContent, q("pre").childElementCount]'), [html, 0]);
-    await evaluate('sourceSlot.click(); exportSlot.click()');
+    await evaluate('sourceSlot.click()');
     assert.deepEqual(await disclosure(), [true, 'false']);
-    assert.deepEqual(await evaluate('exports.splice(0)'), [{ html, valid: true }]);
+    assert.deepEqual(await exportHtml(), [{ html, valid: true }]);
   });
 
-  await t.test('keeps width, findings and dark-mode checks usable in read-only mode', async () => {
+  await t.test('keeps owned controls usable in read-only mode', async () => {
     await evaluate('sync({ readOnly: true }); exportSlot.click()');
     assert.deepEqual(await controls(), [
       true, 'Email preview ready. Export is disabled in read-only mode.', 'Export is disabled in read-only mode',
     ]);
     const [text, slot, host, message] = await evaluate(`(() => {
-      const b = q('[title="Select block read on the canvas"]');
-      b.click();
-      const host = b.parentElement;
-      return [b.textContent, b.ariaLabel, host.ariaLabel, host.previousElementSibling.textContent];
+      const slot = q('[title="Select block read on the canvas"]');
+      slot.click();
+      const host = slot.parentElement;
+      return [slot.textContent, slot.ariaLabel, host.ariaLabel, host.previousElementSibling.textContent];
     })()`);
     assert.equal(text, 'Select block');
     assert.match(message, /^Block read: Outlook desktop: Partially supports rounded corners\./);
     assert.equal(slot, 'Select block read: ' + message.slice('Block read: '.length));
     assert.equal(host, slot);
+    assert.deepEqual(await evaluate(`(() => {
+      const other = mount().element;
+      panel.element.after(other);
+      const width = q('[aria-label="Preview width"]');
+      const dark = q('[aria-label="Dark-mode checks"]');
+      const field = dark.parentNode;
+      width.remove();
+      other.append(dark);
+      for (const [control, value] of [[width, 'mobile'], [dark, 'on']]) {
+        control.dispatchEvent(new CustomEvent('valuechange', { detail: { value } }));
+      }
+      const result = [part('sheet').style.maxWidth, part('dark-note').hidden];
+      panel.element.prepend(width);
+      field.append(dark);
+      other.remove();
+      return result;
+    })()`), ['600px', true]);
     await click(choice('mobile'));
     assert.equal(await evaluate('part("sheet").style.maxWidth'), '375px');
     assert.equal(await copy('snippet'), 'Inbox preview: ' + sheets.mobile.snippet.text);
@@ -144,8 +154,8 @@ test('BarkUI email preview panel', { skip }, async (t) => {
   await t.test('ignores moved, detached and superseded buttons', async () => {
     assert.deepEqual(await evaluate(`(() => {
       sync();
-      const other = mountPanel(document);
-      panel.element.after(other.element);
+      const other = mount().element;
+      panel.element.after(other);
       const select = q('[title="Select block read on the canvas"]');
       const buttons = [exportSlot, sourceSlot, select];
       const code = q('pre');
@@ -166,31 +176,31 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       const row = select.closest('li');
       const controls = part('controls');
       const source = part('source');
-      const otherPart = (name) => other.element.querySelector('[data-slot=agility-mail-' + name + ']');
-      move(row, otherPart('findings'), select);
+      const findings = part('findings');
+      move(row, part('findings', other), select);
       for (const [mount, name, button, moved] of [
         [findings.firstElementChild, 'findings', select, [row]],
         [row, 'findings', select, [select.parentNode, select]],
         [controls, 'controls', exportSlot, [exportSlot.parentNode, exportSlot]],
         [source, 'source', sourceSlot, [sourceSlot.parentNode, sourceSlot, code]],
       ]) {
-        mount.append(other.element);
-        for (const node of moved) move(node, otherPart(name), button);
+        mount.append(other);
+        for (const node of moved) move(node, part(name, other), button);
       }
-      panel.element.append(other.element);
+      panel.element.append(other);
       for (const [node, button] of [[controls, exportSlot], [source, sourceSlot], [part('sheet'), sourceSlot],
         [findings, select], [q('[aria-label="Email checks"]'), select]]) {
-        move(node, other.element, button);
+        move(node, other, button);
       }
-      panel.element.after(other.element);
+      panel.element.after(other);
       panel.element.remove();
       buttons.forEach(press);
-      other.element.before(panel.element);
+      other.before(panel.element);
       sync();
       findings.append(row);
       press(select);
       row.remove();
-      other.destroy();
+      other.remove();
       return [exports, selections];
     })()`), [[], []]);
   });
@@ -213,7 +223,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       assert.equal((await controls())[0], true);
       assert.doesNotMatch(await evaluate('panel.element.textContent'), /undefined/);
     }
-    await evaluate('panel.destroy(); panel.destroy(); panel.sync({ section }); exportSlot.click(); sourceSlot.click()');
+    await evaluate('panel.destroy(); panel.destroy(); sync(); exportSlot.click(); sourceSlot.click()');
     assert.deepEqual(await evaluate('[panel.element.isConnected, q("pre").textContent, exports]'), [false, '', []]);
   });
 });

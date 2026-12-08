@@ -1,3 +1,4 @@
+import { extractLinkGraph, validateLinkGraph } from '../core/link-graph.js';
 import { auditMailContrast } from '../ops/mail-darkmode.js';
 import { evaluateMailMatrix } from '../ops/mail-matrix.js';
 import { createChromeButton } from './button.js';
@@ -18,6 +19,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   const element = doc.importNode(/** @type {HTMLElement} */ (page.body.firstElementChild), true);
   const widthControl = element.querySelector('[aria-label="Preview width"]');
   const darkControl = element.querySelector('[aria-label="Dark-mode checks"]');
+  const darkField = darkControl.parentNode;
   const status = element.querySelector('p[role="status"]');
   const part = (name) => /** @type {HTMLElement} */ (element.querySelector(`[data-slot=agility-mail-${name}]`));
   const controls = part('controls');
@@ -37,6 +39,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   let darkMode = false;
   let destroyed = false;
   let readOnly = false;
+  let anchorConflict = false;
   /** @type {ReturnType<typeof inspectSection> | undefined} */ let preview;
   let darkModeSpec;
   let sectionFeatures;
@@ -51,8 +54,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   }
 
   const exportButton = onExportHtml && createChromeButton(doc, 'Export email HTML', () => {
-    if (owns(controls, exportButton.host, exportButton.slot) && !readOnly && preview?.html) {
-      onExportHtml({ html: preview.html, valid: true });
+    if (owns(controls, exportButton.host, exportButton.slot) && !readOnly && (preview?.html || anchorConflict)) {
+      onExportHtml({ html: anchorConflict ? '' : preview.html, valid: !anchorConflict });
     }
   });
   if (exportButton) controls.append(exportButton.host);
@@ -134,16 +137,18 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
 
   /** @param {Event} event */
   function changeWidth(event) {
+    if (!owns(widthControl) || widthControl.hasAttribute('disabled')) return;
     const value = /** @type {CustomEvent} */ (event).detail?.value;
-    if (widthControl.hasAttribute('disabled') || (value !== 'desktop' && value !== 'mobile')) return;
+    if (value !== 'desktop' && value !== 'mobile') return;
     mode = value;
     updateSheet();
   }
 
   /** @param {Event} event */
   function changeDarkMode(event) {
+    if (!owns(darkField, darkControl) || darkControl.hasAttribute('disabled')) return;
     const value = /** @type {CustomEvent} */ (event).detail?.value;
-    if (darkControl.hasAttribute('disabled') || (value !== 'on' && value !== 'off')) return;
+    if (value !== 'on' && value !== 'off') return;
     darkMode = value === 'on';
     updateDiagnostics();
   }
@@ -179,18 +184,22 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
       : features === undefined ? [] : features;
     readOnly = state?.readOnly === true;
     darkModeSpec = state?.darkModeSpec;
-    preview = active ? inspectSection(section, state?.context ?? undefined, direct) : undefined;
+    const context = state?.context ?? undefined;
+    preview = active ? inspectSection(section, context, direct) : undefined;
+    // The renderer withholds conflicting HTML. Export still reports the failed attempt.
+    anchorConflict = Boolean(preview?.checkpoint && validateLinkGraph(extractLinkGraph(section, context))
+      .some(({ code }) => code === 'duplicate-anchor' || code === 'ambiguous-anchor'));
     const html = preview?.html ?? '';
     setSourceExpanded(Boolean(html) && !code.hidden && code.textContent === html);
     source.hidden = !html;
     sourceButton.setDisabled(!html);
     code.textContent = html;
     content.replaceChildren(...previewContent(doc, parser, html));
-    const [message, tooltip] = exportCopy(active, html, readOnly);
+    const [message, tooltip] = exportCopy(active, anchorConflict ? '' : html, readOnly);
     if (status.textContent !== message) status.textContent = message;
     if (exportButton) {
       exportButton.slot.title = tooltip;
-      exportButton.setDisabled(readOnly || !html);
+      exportButton.setDisabled(readOnly || (!html && !anchorConflict));
     }
     updateSheet();
     updateDiagnostics();
