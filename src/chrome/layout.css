@@ -71,6 +71,14 @@ bp-agility [data-slot=agility-block][aria-grabbed=true] { background-color: var(
 
 bp-agility [data-slot=agility-block] > :first-child { margin-block: 0; }
 
+bp-agility a[data-slot="agility-action"] {
+  display: inline-block;
+  padding: var(--agility-unit) calc(var(--agility-unit)*2);
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+  cursor: inherit;
+}
+
 bp-agility [data-slot=agility-block] img {
   display: block;
   max-width: 100%;

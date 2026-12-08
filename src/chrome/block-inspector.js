@@ -1,0 +1,197 @@
+import { coerceFieldValue } from '../model/field-infer.js';
+import { createChromeButton } from './button.js';
+
+const REQUIRED = {
+  heading: 'Heading cannot be empty.',
+  text: 'Text cannot be empty.',
+  alt: 'Alt text cannot be empty.',
+  label: 'Link text cannot be empty.',
+  href: 'Link URL cannot be empty.',
+};
+const LEVEL_ERROR = 'Level must be 1 to 6.';
+
+const MARKUP = `
+<section data-slot="agility-block-inspector" aria-label="Block content">
+  <p data-slot="agility-block-empty">Select a block on the canvas to edit its content.</p>
+  <div data-block-type="heading" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Heading</ui-field-label>
+      <ui-input data-slot="input">
+        <input data-slot="input" name="heading" aria-label="Heading" required>
+      </ui-input>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.heading}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Level</ui-field-label>
+      <ui-input data-slot="input">
+        <input data-slot="input" name="level" type="number" min="1" max="6" aria-label="Level" required>
+      </ui-input>
+      <ui-field-error data-slot="field-error" hidden>${LEVEL_ERROR}</ui-field-error>
+    </ui-field>
+  </div>
+  <div data-block-type="paragraph" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Text</ui-field-label>
+      <ui-textarea data-slot="textarea">
+        <textarea data-slot="textarea" name="text" aria-label="Text" required></textarea>
+      </ui-textarea>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.text}</ui-field-error>
+    </ui-field>
+  </div>
+  <div data-block-type="figure" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Alt text</ui-field-label>
+      <ui-input data-slot="input">
+        <input data-slot="input" name="alt" aria-label="Alt text" required>
+      </ui-input>
+      <ui-field-description data-slot="field-description">Describe what the image shows.</ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.alt}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Caption</ui-field-label>
+      <ui-input data-slot="input">
+        <input data-slot="input" name="caption" aria-label="Caption">
+      </ui-input>
+      <ui-field-description data-slot="field-description">Optional.</ui-field-description>
+    </ui-field>
+  </div>
+  <div data-block-type="action" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Link text</ui-field-label>
+      <ui-input data-slot="input">
+        <input data-slot="input" name="label" aria-label="Link text" required>
+      </ui-input>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.label}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Link URL</ui-field-label>
+      <ui-input data-slot="input">
+        <input data-slot="input" name="href" aria-label="Link URL" required>
+      </ui-input>
+      <ui-field-description data-slot="field-description">Use #, /, http://, or https://.</ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.href}</ui-field-error>
+    </ui-field>
+  </div>
+  <p data-slot="agility-block-errors" aria-live="polite" hidden></p>
+</section>`;
+
+/** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {{ op: 'patch-block', id: string, set: Record<string, string | number> }} Patch */
+
+/** @param {Block} block @param {string} key */
+function fieldSource(block, key) {
+  const own = block[key];
+  if (key === 'level') return String(own ?? 2);
+  if (typeof own === 'string') return own;
+  if (key === 'heading' && typeof block.text === 'string') return block.text;
+  if ((key === 'heading' || key === 'text') && typeof block.content === 'string') return block.content;
+  return '';
+}
+
+/** @param {string} key @param {string} value */
+function fieldIssue(key, value) {
+  if (key === 'level') {
+    const level = Number(value);
+    return Number.isInteger(level) && level >= 1 && level <= 6 ? '' : LEVEL_ERROR;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return REQUIRED[key] ?? '';
+  if (key !== 'href') return '';
+  if (/^(?:#|\/|https?:\/\/)/i.test(trimmed)) {
+    try {
+      coerceFieldValue('url', value);
+      return '';
+    } catch {
+      // The shared URL rules also check the destination after the prefix.
+    }
+  }
+  return 'Link URL must start with #, /, http://, or https://.';
+}
+
+/** @param {string} key @param {string} value */
+function patchValue(key, value) {
+  if (key === 'level') return Number(value);
+  if (key === 'href') return value.trim();
+  return value;
+}
+
+/** @param {Document} doc @param {{ onPatch: (patch: Patch) => void }} options */
+export function createBlockInspector(doc, { onPatch }) {
+  const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
+  const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
+  const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
+  const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
+  const groups = [...panel.querySelectorAll('div[data-block-type]')].map((node) => ({
+    node: /** @type {HTMLDivElement} */ (node),
+    type: node.getAttribute('data-block-type'),
+    fields: [...node.querySelectorAll('ui-field')].map((field) => {
+      const input = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (field.querySelector('input, textarea'));
+      const error = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-error'));
+      return { field, input, error, key: input.name, source: '', baseline: '' };
+    }),
+  }));
+
+  /** @type {string | undefined} */ let id;
+  /** @type {typeof groups[number] | undefined} */ let active;
+  let locked = true;
+
+  function readPatch() {
+    /** @type {Patch['set']} */ const set = {};
+    let issues = 0;
+    for (const { field, input, error, key, baseline } of active?.fields ?? []) {
+      const issue = fieldIssue(key, input.value);
+      if (error) {
+        if (issue && error.textContent !== issue) error.textContent = issue;
+        error.hidden = !issue;
+      }
+      field.toggleAttribute('invalid', Boolean(issue));
+      input.toggleAttribute('data-invalid', Boolean(issue));
+      if (issue) issues++;
+      const value = patchValue(key, input.value);
+      if (value !== patchValue(key, baseline)) set[key] = value;
+    }
+    summary.hidden = issues === 0;
+    const message = issues === 1 ? 'Fix the marked field before applying.' : 'Fix the marked fields before applying.';
+    const status = issues ? message : '';
+    if (summary.textContent !== status) summary.textContent = status;
+    if (!locked && !issues && Object.keys(set).length) return set;
+    return null;
+  }
+
+  const apply = createChromeButton(doc, 'Apply', () => {
+    const set = readPatch();
+    apply.setDisabled(!set);
+    if (set) onPatch({ op: 'patch-block', id, set });
+  });
+  panel.append(apply.host);
+
+  for (const { fields } of groups) {
+    for (const { input } of fields) input.addEventListener('input', () => apply.setDisabled(!readPatch()));
+  }
+
+  /** @param {{ block: Block | null, readOnly?: boolean }} state */
+  function sync({ block, readOnly = false }) {
+    const next = groups.find(({ type }) => type === block?.type);
+    const changed = id !== block?.id || active !== next;
+    id = block?.id;
+    active = next;
+    locked = readOnly || !active;
+    empty.hidden = Boolean(active);
+    for (const group of groups) {
+      const visible = group === active;
+      group.node.hidden = !visible;
+      for (const draft of group.fields) {
+        draft.input.readOnly = locked || !visible;
+        const source = visible ? fieldSource(block, draft.key) : '';
+        if (changed || source !== draft.source) {
+          draft.source = source;
+          draft.input.value = source;
+          draft.baseline = draft.input.value;
+        }
+      }
+    }
+    apply.setDisabled(!readPatch());
+  }
+
+  return { panel, sync };
+}

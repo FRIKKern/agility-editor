@@ -1,30 +1,27 @@
 import { validateSection } from '../model/place.js';
-import { applyOp } from '../ops/place.js';
 import { createStack } from '../history/stack.js';
 import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
 import { availableFrames, effectiveFrame, resolvePlaces } from '../canvas/grid.js';
-import { acceptBatch, collapseLiftOps, createOutbox, dryRunOps, errorDetail, tagOps } from './commit.js';
+import { acceptBatch, collapseLiftOps, createOutbox, errorDetail, tagOps } from './commit.js';
+import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
-/** @typedef {import('../ops/place.js').ArrangeOp} ArrangeOp */
+/** @typedef {import('./proof.js').EditorOp} EditorOp */
+/** @typedef {import('./commit.js').PostEvent} PostEvent */
 
-const DEFAULT_REV = '0';
 const MODS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
 
-/**
- * Creates the editor state controller.
- * @param {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
+/** @param {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
  *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
- *   onSyncSelection: () => void, onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host
- */
+ *   onSyncSelection: () => void, onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host */
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {Section | null} */ let liftBefore = null;
   /** @type {string[]} */ let selected = [];
-  /** @type {any[]} */ let liftedOps = [];
+  let liftedOps = [];
   /** @type {any[] | null} */ let capture = null;
   /** @type {((ops: any[], ifRev: string) => any) | null} */ let accept = null;
-  let rev = DEFAULT_REV;
+  let rev = editorRev();
   /** @type {object | null} */ let pendingReq = null;
   /** @type {(() => void) | null} */ let onAbortPending = null;
   let epoch = 0, selGen = 0, lastEmittedSel = '';
@@ -35,45 +32,39 @@ export function createController(host) {
     host.onEmit(name, detail);
   };
   const settle = createOutbox(emitHost, () => epoch);
-
-  /** @type {(sec: Section, op: ArrangeOp) => { section: Section, inverse: ArrangeOp }} */
+  const proof = createProofState(host.onSyncChrome, host.onEmit);
+  /** @type {typeof applyEditorOp} */
   const apply = (sec, op) => {
-    const res = applyOp(sec, op);
-    if (capture) capture.push(op.section === undefined ? { ...op, section: sec.id } : op);
+    const res = applyEditorOp(sec, op);
+    capture?.push(op);
     return res;
   };
   let history = createStack({ apply });
   const makeKeys = () => createKeyLift({ history, apply, boxes: resolvePlaces });
   let keys = makeKeys();
 
-  const reset = () => {
+  function reset() {
     epoch += 1; selGen += 1; lastEmittedSel = '';
+    proof.clear();
     history = createStack({ apply });
     keys = makeKeys();
     liftedOps = []; liftBefore = null; pendingReq = null; onAbortPending = null;
-  };
+  }
 
   const activeFrame = () => effectiveFrame(section, host.getFrame());
   const selObj = () => (section && selected.length ? { section: section.id, ids: [...selected] } : null);
-  const needsAccept = () => Boolean(host.requiresAccept?.());
 
   function syncView(/** @type {number} */ reqEpoch, /** @type {boolean} */ refocus) {
     const startSelGen = selGen;
-    const wantFocus = refocus && (!host.hasFocus || host.hasFocus());
+    const wantFocus = refocus && (host.hasFocus?.() ?? true);
     host.onRender();
     if (reqEpoch !== epoch) return false;
-    if (wantFocus && selGen === startSelGen && (!host.canFocus || host.canFocus())) {
-      host.onFocusSelected();
-      if (reqEpoch !== epoch) return false;
-    }
-    return true;
+    if (wantFocus && selGen === startSelGen && (host.canFocus?.() ?? true)) host.onFocusSelected();
+    return reqEpoch === epoch;
   }
 
-  /**
-   * Submit one pending request and settle only while its token is live.
-   * @param {any[]} ops @param {(post: import('./commit.js').PostEvent, nextRev: string) => void} onAccepted
-   * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected
-   */
+  /** @param {any[]} ops @param {(post: PostEvent, rev: string) => void} onAccepted
+   * @param {(post: PostEvent, err: unknown) => void} onRejected */
   function submit(ops, onAccepted, onRejected, onAbort = null) {
     const reqEpoch = epoch, req = {};
     pendingReq = req; onAbortPending = onAbort;
@@ -83,7 +74,8 @@ export function createController(host) {
       pendingReq = null; onAbortPending = null;
       settle(reqEpoch, (post) => body(post, arg));
     };
-    const st = acceptBatch(accept, ops, rev, { requireAccept: needsAccept() }, run(onAccepted), run(onRejected));
+    const opts = { requireAccept: host.requiresAccept?.() };
+    const st = acceptBatch(accept, ops, rev, opts, run(onAccepted), run(onRejected));
     if (!st.pending && pendingReq === req) { pendingReq = null; onAbortPending = null; }
     else if (live()) host.onSyncChrome();
     return st.ok;
@@ -109,15 +101,11 @@ export function createController(host) {
     return true;
   }
 
-  function commitForward(
-    /** @type {Section} */ base,
-    /** @type {string} */ label,
-    /** @type {ArrangeOp[]} */ rawOps,
-    /** @type {boolean} */ refocus,
-  ) {
+  /** @param {Section} base @param {string} label @param {EditorOp[]} rawOps @param {boolean} refocus */
+  function commitForward(base, label, rawOps, refocus) {
     if (busy()) return false;
     const snapshotOps = structuredClone(rawOps);
-    try { dryRunOps(base, snapshotOps); } catch (err) {
+    try { checkEditorOps(base, snapshotOps); } catch (err) {
       host.onEmit('error', errorDetail(err, 'apply-failed'));
       return false;
     }
@@ -127,6 +115,7 @@ export function createController(host) {
     return submit(ops, (post, nextRev) => {
       section = history.gesture(base, label, snapshotOps, { before: sel, after: sel }).section;
       rev = nextRev;
+      proof.clear();
       if (syncView(reqEpoch, refocus)) post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
@@ -147,26 +136,23 @@ export function createController(host) {
 
   function takeHistory(/** @type {'undo' | 'redo'} */ side) {
     if (!section || host.isReadOnly() || busy()) return false;
-    const startEpoch = epoch;
-    dropLift();
-    if (busy() || !section || epoch !== startEpoch || host.isReadOnly()) return false;
     const reqEpoch = epoch;
+    dropLift();
+    if (busy() || !section || epoch !== reqEpoch || host.isReadOnly()) return false;
     const prev = section, captured = [];
     capture = captured;
     let res;
-    try {
-      res = side === 'undo' ? history.undo(prev) : history.redo(prev);
-    } finally { capture = null; }
+    try { res = history[side](prev); } finally { capture = null; }
     if (!res) return false;
     const ops = tagOps(captured, prev.id, rev);
     const restoreHistory = () => {
-      if (side === 'undo') history.redo(res.section);
-      else history.undo(res.section);
+      history[side === 'undo' ? 'redo' : 'undo'](res.section);
       history.select(selObj());
     };
     return submit(ops, (post, nextRev) => {
       section = res.section;
       rev = nextRev;
+      proof.clear();
       if (res.selection !== undefined) {
         selected = res.selection ? [...res.selection.ids] : [];
         selGen += 1;
@@ -184,7 +170,7 @@ export function createController(host) {
   }
 
   return {
-    get section() { return section ? structuredClone(section) : null; },
+    get section() { return structuredClone(section); },
     get rawSection() { return section; },
     pointerContext(/** @type {string} */ id) {
       if (!section || selected[0] !== id || busy() || keys.lifted() || host.isReadOnly()) return null;
@@ -192,7 +178,10 @@ export function createController(host) {
     },
     get selected() { return [...selected]; },
     get rev() { return rev; },
-    set rev(v) { rev = typeof v === 'string' && v ? v : DEFAULT_REV; },
+    set rev(v) {
+      const next = editorRev(v);
+      if (next !== rev) { rev = next; proof.clear(); host.onSyncChrome(); }
+    },
     get accept() { return accept; },
     set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
     get epoch() { return epoch; },
@@ -203,27 +192,26 @@ export function createController(host) {
     lifted: () => keys.lifted(),
     canUndo: () => !busy() && history.steps('undo').length > 0,
     undoTitle: () => history.title('undo'),
+    canRedo: () => !busy() && history.steps('redo').length > 0,
+    redoTitle: () => history.title('redo'),
+    isProofClean: () => Boolean(section && !busy() && !keys.lifted() && proof.isClean(rev)),
+    proof,
     setSelection,
     cancelLift,
     dropLift,
     rebind() {
-      epoch += 1; pendingReq = null;
+      epoch += 1; pendingReq = null; proof.clear();
       const abort = onAbortPending; onAbortPending = null;
       abort?.();
       return cancelLift();
     },
     setSection(/** @type {Section | null} */ value) {
-      if (value === null || value === undefined) {
-        section = null; selected = []; rev = DEFAULT_REV; reset(); host.onRender();
-        return;
-      }
-      const findings = validateSection(value);
-      if (findings.length) { host.onEmit('error', { code: 'invalid-section', message: findings[0].message }); return; }
-      section = structuredClone(value); selected = [];
-      rev = typeof value._rev === 'string' && value._rev ? value._rev : DEFAULT_REV;
+      const fault = value == null ? null : validateSection(value)[0];
+      if (fault) { host.onEmit('error', { code: 'invalid-section', message: fault.message }); return; }
+      section = structuredClone(value ?? null); selected = []; rev = editorRev(value?._rev);
       reset(); host.onRender();
     },
-    apply(/** @type {ArrangeOp | ArrangeOp[]} */ ops, label = 'Edit') {
+    apply(/** @type {EditorOp | EditorOp[]} */ ops, label = 'Edit') {
       if (!section || busy()) return false;
       const refuseRo = () => (host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' }), false);
       if (host.isReadOnly()) return refuseRo();
@@ -274,7 +262,7 @@ export function createController(host) {
         return false;
       }
       if (arrow) {
-        const op = /** @type {ArrangeOp | null} */ (placeOpFor(section, target, ev, (sec, f) => resolvePlaces(sec, f)));
+        const op = /** @type {EditorOp} */ (placeOpFor(section, target, ev, resolvePlaces));
         if (op) commitForward(section, `${ev.shiftKey ? 'Resized' : 'Moved'} ${target.id}`, [op], true);
         return true;
       }
@@ -285,6 +273,7 @@ export function createController(host) {
         liftBefore = before;
         liftedOps = [];
         host.onSyncSelection();
+        if (proof.isClean(rev)) host.onSyncChrome();
         return true;
       }
       return false;
