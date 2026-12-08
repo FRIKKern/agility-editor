@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { createFindReplacePanel } from './find-replace.js';
 
@@ -7,8 +7,8 @@ class MockElement extends EventTarget {
   /** @type {MockElement[]} */ children = [];
   /** @type {MockElement} */ parent;
   attributes = new Map();
-  dataset = { slot: undefined };
-  text = '';
+  dataset = {};
+  textContent = '';
   value = '';
   disabled = false;
 
@@ -19,15 +19,13 @@ class MockElement extends EventTarget {
 
   setAttribute(key, value) { this.attributes.set(key, value); }
   removeAttribute(key) { this.attributes.delete(key); }
-  getAttribute(key) { return this.attributes.get(key) ?? (key === 'data-slot' ? this.dataset.slot ?? null : null); }
+  getAttribute(key) { return this.attributes.get(key) ?? null; }
   hasAttribute(key) { return this.getAttribute(key) !== null; }
   toggleAttribute(key, enabled) {
     if (enabled) this.setAttribute(key, '');
     else this.removeAttribute(key);
   }
 
-  get textContent() { return this.text; }
-  set textContent(value) { this.text = value; }
   get firstElementChild() { return this.children[0] ?? null; }
   append(child) { this.children.push(child); child.parent = this; }
   before(node) { this.parent.children.splice(this.parent.children.indexOf(this), 0, node); }
@@ -60,7 +58,7 @@ class MockParser {
         parent.append(node);
         if (tag !== 'input') stack.push(node);
       } else if (token.trim()) {
-        parent.text += token;
+        parent.textContent += token;
       }
     }
     return { body };
@@ -115,10 +113,10 @@ function editorSection(id, _rev, blocks) {
 }
 
 function applyInEditor(section, ops, external = false) {
-  const controller = new URL('../element/controller.js', import.meta.url);
+  const controller = import.meta.resolve('../element/controller.js');
   const script = `
     import { readFileSync } from 'node:fs';
-    import { createController } from ${JSON.stringify(controller.href)};
+    import { createController } from ${JSON.stringify(controller)};
     const { section, ops, external } = JSON.parse(readFileSync(0, 'utf8'));
     const events = [], idle = () => {};
     const editor = createController({ getFrame: () => 'wide', isReadOnly: () => false,
@@ -129,11 +127,10 @@ function applyInEditor(section, ops, external = false) {
     if (external) editor.accept = () => { events.push({ name: 'accept' }); return 'accepted'; };
     const applied = editor.apply(ops, 'Replace all');
     console.log(JSON.stringify({ applied, section: editor.section, events }));`;
-  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+  const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     input: JSON.stringify({ section, ops, external }), encoding: 'utf8',
   });
-  assert.equal(run.status, 0, run.stderr || run.error?.message);
-  return JSON.parse(run.stdout);
+  return JSON.parse(output);
 }
 
 test('labels controls and places Replace all before the results', () => {
@@ -143,7 +140,7 @@ test('labels controls and places Replace all before the results', () => {
   assert.equal(ui.status.textContent, 'Enter text to find.');
   const fields = ui.panel.children.slice(0, 2);
   assert.deepEqual(ui.panel.children, [...fields, ui.replace, ui.status, ui.list]);
-  assert.deepEqual(fields.map((field) => field.querySelector('ui-field-label').text), ['Find', 'Replace with']);
+  assert.deepEqual(fields.map((field) => field.querySelector('ui-field-label').textContent), ['Find', 'Replace with']);
   assert.equal(ui.replace.getAttribute('aria-label'), 'Replace all');
   ui.edit('find', 'trail');
   assert.equal(ui.status.textContent, 'No matches.');
@@ -205,52 +202,54 @@ test('disables a no-op and allows deletion', () => {
   assert.deepEqual(ui.batches[0].ops, [{ op: 'patch-block', id: 'one', patch: { text: 'Take trail.' } }]);
 });
 
-test('replaces local text alongside bound and read-only matches', () => {
-  const ui = mount();
-  const bound = ' Bound fields cannot be replaced here.';
-  const section = editorSection('s1', 'r1', [
-    { id: 'route', type: 'link', content: '/trail-fallback', binding: { field: 'route' } },
-    { id: 'locked', type: 'paragraph', text: 'Trail fallback', binding: { field: 'notice' } },
-    { id: 'local', type: 'paragraph', text: 'trail map' },
-  ]);
-  /** @type {import('../core/doc-search.js').BoundTree} */
-  const doc = {
-    section, doc: { route: '/trail-marker', notice: 'Trail notice', _rev: 'r1' },
-    schema: { type: 'article', fields: [
-      { name: 'route', type: 'url', title: 'Route' },
-      { name: 'notice', type: 'string', title: 'Notice', readOnly: true },
-    ] },
-  };
-  ui.sync({ doc });
-  ui.edit('replace', 'two words');
-  ui.edit('find', 'marker');
-  assert.equal(ui.status.textContent, `1 match.${bound}`);
-  assert.deepEqual(ui.labels(), ['Select route']);
-  assert.equal(ui.disabled(), true);
-  ui.edit('find', 'notice');
-  assert.equal(ui.status.textContent, '1 match. Read-only fields cannot be replaced.');
-  assert.equal(ui.disabled(), true);
-  ui.edit('find', 'trail');
-  assert.equal(ui.status.textContent, `3 matches. Read-only fields cannot be replaced.${bound}`);
-  ui.click();
-  const patch = { op: 'patch-block', section: 's1', ifRev: 'r1', id: 'local', patch: { text: 'two words map' } };
-  assert.deepEqual(ui.batches, [{ sectionId: 's1', rev: 'r1', ops: [patch] }]);
-  const result = applyInEditor(section, ui.batches[0].ops);
-  assert.equal(result.applied, true);
-  assert.equal(result.section.blocks[2].text, 'two words map');
-  assert.deepEqual(result.events, [{ name: 'ops', detail: { ops: [patch], rev: 'r1.1' } }]);
-});
+const bound = ' Bound fields cannot be replaced here.';
+for (const withDoc of [true, false]) {
+  test(`replaces local text with bound matches (${withDoc ? 'document' : 'section only'})`, () => {
+    const ui = mount();
+    const route = { id: 'route', type: 'action', content: '/trail',
+      binding: { field: 'route', fallback: '/trail-fallback' } };
+    const section = editorSection('s1', 'r1', [route, { id: 'local', type: 'paragraph', text: 'trail map' }]);
+    ui.edit('replace', 'two words');
+    if (withDoc) {
+      section.blocks.push({ id: 'locked', type: 'paragraph', text: 'Trail fallback', binding: { field: 'notice' } });
+      ui.sync({ doc: { section, doc: { route: '/trail-marker', notice: 'Trail notice', _rev: 'r1' },
+        schema: { type: 'article', fields: [
+          { name: 'route', type: 'url', title: 'Route' },
+          { name: 'notice', type: 'string', title: 'Notice', readOnly: true },
+        ] },
+      } });
+      ui.edit('find', 'marker');
+      assert.equal(ui.status.textContent, `1 match.${bound}`);
+      assert.deepEqual(ui.labels(), ['Select route']);
+      assert.equal(ui.disabled(), true);
+      ui.edit('find', 'notice');
+      assert.equal(ui.status.textContent, '1 match. Read-only fields cannot be replaced.');
+      assert.equal(ui.disabled(), true);
+    } else {
+      ui.sync({ section });
+    }
+    ui.edit('find', 'trail');
+    const status = withDoc ? '3 matches. Read-only fields cannot be replaced.' : '2 matches.';
+    assert.equal(ui.status.textContent, status + bound);
+    assert.equal(ui.disabled(), false);
+    ui.click();
+    const patch = { op: 'patch-block', section: 's1', ifRev: 'r1', id: 'local', patch: { text: 'two words map' } };
+    assert.deepEqual(ui.batches, [{ sectionId: 's1', rev: 'r1', ops: [patch] }]);
+    const result = applyInEditor(section, ui.batches[0].ops);
+    assert.equal(result.applied, true);
+    assert.deepEqual(result.section.blocks.slice(0, 2), [route, { ...section.blocks[1], ...patch.patch }]);
+    assert.deepEqual(result.events, [{ name: 'ops', detail: { ops: [patch], rev: 'r1.1' } }]);
+  });
+}
 
 test('skips a bound fallback when its field is absent from the schema', () => {
   const ui = mount();
-  /** @type {import('../core/doc-search.js').BoundTree} */
-  const doc = {
+  ui.sync({ doc: {
     section: { blocks: [{ id: 'title', type: 'heading', binding: { field: 'title', fallback: 'trail' } }] },
     doc: {}, schema: { type: 'article', fields: [] },
-  };
-  ui.sync({ doc });
+  } });
   ui.edit('find', 'trail');
-  assert.equal(ui.status.textContent, '1 match. Bound fields cannot be replaced here.');
+  assert.equal(ui.status.textContent, `1 match.${bound}`);
   assert.equal(ui.disabled(), true);
 });
 

@@ -36,9 +36,9 @@ function* matchingBlocks(tree, ids) {
   }
 }
 
-/** @param {SearchDoc} doc @param {string} query @param {string} value @param {Match[]} matches */
-function planLocalReplace(doc, query, value, matches) {
-  if (!('section' in doc)) return { ...planReplaceAll(doc, query, value), skippedBound: false };
+/** @param {SearchDoc} source @param {string} query @param {string} value @param {Match[]} matches */
+function planLocalReplace(source, query, value, matches) {
+  const doc = 'section' in source ? source : { section: source, doc: {}, schema: { type: 'section', fields: [] } };
   const original = new Map();
   for (const field of doc.schema.fields) {
     if (!original.has(field.name)) original.set(field.name, field);
