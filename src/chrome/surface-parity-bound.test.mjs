@@ -65,7 +65,7 @@ test('a bound heading, paragraph and action: Email lists no binding refusal, Ter
     ok(!/Trail guide|Plain words|Back up/.test(`${mail} ${terminal}`), 'neither draws the stored words');
     // The Terminal names only the stand-in it draws, and its button targets that block.
     deepEqual([...$('#tui-preview ul').children].map((li) => li.firstElementChild?.textContent),
-      ['Block img: Shown as a text stand-in.']);
+      ['A square: Shown as a text stand-in.']);
     /** @type {HTMLElement} */ (buttons('tui-preview')[0].querySelector('[data-slot=button]')).click();
     deepEqual(shown, ['img']);
   });
@@ -77,7 +77,7 @@ test('a difference on a bound block still shows that block on the canvas', async
   const { shown, buttons, line } = await saved(page);
   equal(line, 'Email · 1 difference; Terminal · 1 difference at 80 columns');
   deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
-    [`Show block ${ACTION} on the Web canvas`]);
+    ['Show Back up on the Web canvas']);
   /** @type {HTMLElement} */ (buttons('mail-preview')[0].querySelector('[data-slot=button]')).click();
   deepEqual(shown, [ACTION]);
 });

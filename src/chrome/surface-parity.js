@@ -1,5 +1,5 @@
 import { createChromeButton } from './button.js';
-import { own } from './mail-preview-view.js';
+import { blockName, own, rowText } from './mail-preview-view.js';
 import { createSurfaceParity, directBlocks, isId, UNCHECKED } from './surface-parity-checks.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
@@ -75,6 +75,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   /** @type {{ section: unknown, compare: ReturnType<typeof createSurfaceParity> } | undefined} */ let snapshot;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** @type {Set<string>} */ let blockIds = new Set();
+  /** @type {unknown[]} */ let shown = [];
   /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
@@ -112,7 +113,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
 
   /** @param {string} blockId @param {number} atRevision @param {string} label */
   function showButton(blockId, atRevision, label) {
-    const name = `Show block ${blockId} on the Web canvas`;
+    const name = `Show ${blockName(shown, blockId)} on the Web canvas`;
     const button = createChromeButton(doc, name, () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
@@ -128,17 +129,21 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   function item({ message, blockId }, atRevision) {
     const row = doc.createElement('li');
     const text = doc.createElement('span');
-    text.textContent = blockId ? `Block ${blockId}: ${message}` : message;
+    text.textContent = rowText(shown, blockId, message);
     text.style.overflowWrap = 'anywhere';
     row.append(text);
     if (blockId && blockIds.has(blockId)) row.append(' ', showButton(blockId, atRevision, 'Show on canvas'));
     return row;
   }
 
-  /** The Email panel already lists each message, so here a block is named once, by its button only. */
+  /** The Email panel already lists each message, so here a block is named once, by its button. Its canvas label
+   * also shows beside a short button, wrapping where a long label would not fit a button, and hidden from AT. */
   function blockItem(/** @type {string} */ blockId, /** @type {number} */ atRevision) {
     const row = doc.createElement('li');
-    row.append(showButton(blockId, atRevision, `Show block ${blockId}`));
+    const name = doc.createElement('span');
+    name.textContent = blockName(shown, blockId) ?? '';
+    name.setAttribute('aria-hidden', 'true');
+    row.append(name, ' ', showButton(blockId, atRevision, 'Show'));
     row.style.overflowWrap = 'anywhere';
     return row;
   }
@@ -203,7 +208,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         if (request !== requests) return;
         const focus = focusedView();
         try {
-          const ids = directBlocks(section).map((block) => own(block, 'id')).filter(isId);
+          shown = directBlocks(section);
+          const ids = shown.map((block) => own(block, 'id')).filter(isId);
           blockIds = new Set(ids.filter((id, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i));
           render(compare(terminalCols), focus);
         } catch {

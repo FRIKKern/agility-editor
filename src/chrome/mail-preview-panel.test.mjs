@@ -109,14 +109,14 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       true, 'Email preview ready. Export is disabled in read-only mode.', 'Export is disabled in read-only mode',
     ]);
     const [text, slot, host, message] = await evaluate(`(() => {
-      const slot = q('[title="Select block read on the canvas"]');
+      const slot = q('[title="Select Read the guide on the canvas"]');
       slot.click();
       const host = slot.parentElement;
       return [slot.textContent, slot.ariaLabel, host.ariaLabel, host.previousElementSibling.textContent];
     })()`);
     assert.equal(text, 'Select block');
-    assert.match(message, /^Block read: Outlook desktop: Partially supports rounded corners\./);
-    assert.equal(slot, 'Select block read: ' + message.slice('Block read: '.length));
+    assert.match(message, /^Read the guide: Outlook desktop: Partially supports rounded corners\./);
+    assert.equal(slot, 'Select block ' + message);
     assert.equal(host, slot);
     assert.deepEqual(await evaluate(`(() => {
       const other = mount().element;
@@ -154,7 +154,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       sync();
       const other = mount().element;
       panel.element.after(other);
-      const select = q('[title="Select block read on the canvas"]');
+      const select = q('[title="Select Read the guide on the canvas"]');
       const buttons = [exportSlot, sourceSlot, select];
       const code = q('pre');
       const press = (b) => {
@@ -211,7 +211,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     await evaluate(`sync({ section: { ...section, blocks: [
       { id: 'widget', type: 'widget', features: ['interactive-widgets'] },
     ] } }); exportSlot.click()`);
-    assert.match(await copy('findings'), /Block widget: this block type has no mail representation/);
+    assert.match(await copy('findings'), /Widget: this block type has no mail representation/);
     assert.match(await copy('findings'), /Does not support interactive controls/);
     assert.equal(await copy('budget'), 'Gmail message size unavailable until preview is ready.');
     assert.deepEqual(await controls(), [true, 'Email preview unavailable. Fix the issues below to export.',

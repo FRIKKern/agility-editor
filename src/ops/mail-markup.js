@@ -10,6 +10,7 @@ export const OPEN = '<table role="presentation" width="100%" cellpadding="0" cel
 export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
+export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
 // Common named references in mail attributes. The grammar requires a terminating semicolon.
 const NAMED_REFERENCES = {
@@ -48,7 +49,7 @@ const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}>`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 const CONTENT = new RegExp([
-  String.raw`<(?<tag>h[1-6]|p)${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
+  String.raw`<(?<tag>h[1-6]|p)(?:${DESCRIPTION_STYLE})?${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
   `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
   `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
 ].join('|'), 'y');

@@ -1,4 +1,5 @@
 import { planMailPreview } from '../core/mail-preview.js';
+import { canvasLabel } from '../canvas/canvas-label.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
@@ -36,6 +37,12 @@ const PREVIEW_COPY = {
   blocked: ['Email preview unavailable. Fix the issues below.', ''],
   readOnly: ['Email preview ready.', ''],
   ready: ['Email preview ready.', ''],
+};
+
+// What a reader sees instead, named for the Differences from Web list (ADR 0008 Stage 1).
+const FALLBACK_COPY = {
+  'image-description': 'Image shown as its description.',
+  'page-top-link': 'Link to the top of the page shown as text.',
 };
 
 const ANCHOR_CONFLICT_CODES = new Set(['duplicate-anchor', 'ambiguous-anchor']);
@@ -79,6 +86,25 @@ export function own(value, key) {
   return value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
 }
 
+/** A block's name in a difference row: its canvas label, else its type (`rich-text` reads 'Rich text'), never its
+ * id. Undefined when no block has the id. @param {unknown[]} blocks @param {string | undefined} blockId */
+export function blockName(blocks, blockId) {
+  const block = blockId ? blocks.find((item) => own(item, 'id') === blockId) : undefined;
+  if (!block) return;
+  const label = canvasLabel(/** @type {any} */ (block)).replace(/\s+/g, ' '), type = own(block, 'type');
+  // Paragraph words name a paragraph; a long name is cut at a word, near where the diff panel cuts it.
+  const chars = [...label];
+  if (label !== blockId) return chars.length > 48 ? `${chars.slice(0, 47).join('').replace(/\s+\S*$/, '')}…` : label;
+  const words = typeof type === 'string' && type.trim() ? type.trim().replace(/-/g, ' ') : 'block';
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+/** @param {unknown[]} blocks @param {string | undefined} blockId @param {string} message */
+export function rowText(blocks, blockId, message) {
+  const name = blockName(blocks, blockId);
+  return name ? `${name}: ${message}` : message;
+}
+
 function blockAt(path, blocks) {
   const match = /^(?:section\.)?blocks\[(\d+)\]$/.exec(path);
   return match ? blocks[Number(match[1])] : undefined;
@@ -90,6 +116,11 @@ export function inspectSection(section, context, blocks) {
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
   let anchorConflict = false;
+  /** @type {import('../ops/mail-render.js').MailFallback[]} */ const fallbacks = [];
+  // Fallback rows lead the render's refusals: both are collected in block order.
+  const noteFallbacks = () => {
+    for (const { blockId, kind } of fallbacks.splice(0)) findings.push({ blockId, message: FALLBACK_COPY[kind] });
+  };
   try {
     ({ checkpoint } = planMailPreview(section, context));
     const { mail, preheader } = checkpoint;
@@ -101,8 +132,10 @@ export function inspectSection(section, context, blocks) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
-    html = renderMailHtml(nodes, { expectedSpec: mail.ledger });
+    html = renderMailHtml(nodes, { expectedSpec: mail.ledger, sectionId: mail.id, fallbacks });
+    noteFallbacks();
   } catch (error) {
+    noteFallbacks();
     if (Array.isArray(error?.findings)) {
       for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
@@ -130,6 +163,8 @@ export function previewContent(doc, parser, html) {
     const node = doc.createElement(/^h[1-6]$/.test(tag) ? tag : 'p');
     const alt = part.getAttribute('alt');
     node.textContent = tag === 'img' ? (alt ? `Image: ${alt}` : 'Image (no alt text)') : part.textContent;
+    // The image description keeps its italic line, so the preview reads as the message does.
+    if (tag === 'p' && part.hasAttribute('style')) node.style.fontStyle = 'italic';
     return node;
   });
 }
