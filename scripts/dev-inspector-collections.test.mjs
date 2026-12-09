@@ -3,7 +3,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { openTab, freePort } from '../src/element/chrome-harness.mjs';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -13,6 +15,7 @@ const BLOCK = (id) => `bp-agility [data-block-id="${id}"]`;
 const BAR = '[data-slot=agility-surface-bar]';
 const PALETTE = 'ui-popover[data-slot=agility-block-popover]:defined';
 const TRIGGER = `${PALETTE} ui-popover-trigger:defined button`;
+const PARITY = '[data-slot=agility-surface-parity]';
 const FIND = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const PAINT = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
 const CAPTURES = process.env.AGILITY_INSPECTOR_CAPTURES;
@@ -49,11 +52,30 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
       { width, height, deviceScaleFactor: 1, mobile: false });
     await size(1280);
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
-    const ready = () => until(() => evaluate(`document.readyState === 'complete'
-      && document.querySelector('bp-agility')?.readOnly === false`), Boolean, 'Editor ready');
+    const ready = (rev) => until(() => evaluate(`(() => {
+      const editor = document.querySelector('bp-agility');
+      return document.readyState === 'complete' && editor?.rev === ${JSON.stringify(rev)} && !editor.readOnly;
+    })()`), Boolean, `Editor ready at revision ${rev}`);
     const press = async (selector) => {
-      await evaluate(`${FIND(selector)}.scrollIntoView({ block: 'center' })`);
+      await evaluate(`${FIND(selector)}?.scrollIntoView({ block: 'center' })`);
+      let previous;
+      await until(() => evaluate(`(() => {
+        const target = ${FIND(selector)};
+        if (!target) return null;
+        const { x, y, width, height } = target.getBoundingClientRect();
+        return target.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+          ? [x, y, width, height].join(',') : null;
+      })()`), (bounds) => {
+        const settled = bounds && bounds === previous;
+        previous = bounds;
+        return settled;
+      }, `Click target settled: ${selector}`);
       await click(selector);
+    };
+    const select = async (id) => {
+      await press(BLOCK(id));
+      await until(() => evaluate(`document.querySelector('bp-agility').selected`),
+        (ids) => ids.length === 1 && ids[0] === id, `Selected ${id}`);
     };
     const edit = (selector, value) => evaluate(`(() => {
       const input = ${FIND(selector)};
@@ -65,35 +87,29 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
       await press(`${BAR} ui-segmented-control-item[value=${surface}]`);
       await until(() => evaluate(`${FIND(BAR + ' ui-segmented-control')}.value`), (current) => current === surface);
     };
-    const insert = async (template, id) => {
-      await ready();
-      await evaluate(`${FIND(TRIGGER)}.scrollIntoView({ block: 'center' })`);
-      await until(() => evaluate(`(async () => {
-        await document.fonts.ready;
-        const control = ${FIND(TRIGGER)};
-        if (control?.getAttribute('aria-expanded') !== 'false') return false;
-        const at = () => {
-          const { x, y, width, height } = control.getBoundingClientRect();
-          const hit = document.elementFromPoint(x + width / 2, y + height / 2);
-          return control.contains(hit) ? [x, y, width, height].join(',') : '';
-        };
-        const before = at();
-        await ${PAINT};
-        return Boolean(before && before === at());
-      })()`), Boolean, 'Palette trigger settled');
-      await click(TRIGGER);
+    const insert = async (template, title, id) => {
+      await ready((await draft()).rev);
+      await until(() => evaluate(`(() => {
+        const parity = ${FIND(PARITY)};
+        const status = parity?.querySelector('[data-surface=tui]')?.dataset.parity;
+        return status && status !== 'unchecked' && !parity.hasAttribute('aria-busy');
+      })()`), Boolean, 'Saved draft comparison settled');
+      await evaluate('document.fonts.ready.then(() => true)');
+      await press(TRIGGER);
+      await until(() => evaluate(`${FIND(TRIGGER)}.getAttribute('aria-expanded')`),
+        (state) => state === 'true', 'Palette opened');
+      await edit(`${PALETTE} input[type=search]`, title);
       const option = `li[data-template-id=${template}] [data-slot=button]`;
       await until(() => evaluate(`Boolean(${FIND(option)}?.getClientRects().length)`), Boolean, template);
       await press(option);
       const saved = await until(draft, ({ section }) => section.blocks.some((block) => block.id === id), id);
-      await ready();
-      await press(BLOCK(id));
-      return saved.section.blocks.find((block) => block.id === id);
+      await ready(saved.rev);
+      return saved;
     };
     const applied = async (id, matches) => {
       await press(ACTION('Apply'));
       const result = await until(draft, (state) => matches(state.section.blocks.find((block) => block.id === id)));
-      await ready();
+      await ready(result.rev);
       return result.section.blocks.find((block) => block.id === id);
     };
     const undo = async (before) => {
@@ -101,7 +117,7 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
       await press('ui-button[aria-label=Undo] [data-slot=button]');
       const saved = await until(draft, (state) => state.rev !== rev);
       deepEqual(saved.section.blocks.find(({ id }) => id === before.id), before);
-      await ready();
+      await ready(saved.rev);
     };
     const surfaces = async (id, expected, gone) => {
       const matches = (text) => {
@@ -109,13 +125,16 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
         return !text.includes(gone) && positions.every((index, i) => index >= 0 && (!i || index > positions[i - 1]));
       };
       await until(() => read(BLOCK(id)), matches, 'Web');
-      for (const [surface, selector] of [['email', '#mail-preview [data-slot=agility-mail-content]'],
-        ['tui', '#tui-preview pre']]) {
-        await choose(surface);
-        await until(() => read(selector), matches, surface);
-      }
+      await choose('email');
+      await until(() => evaluate(`${mailBodyIn()}.textContent`), matches, 'Email');
+      await choose('tui');
+      await until(() => read('#tui-preview pre'), matches, 'Terminal');
       await choose('web');
-      const live = await fetch(url('/live')).then((res) => res.text());
+      const live = await evaluate(`(async () => {
+        const html = await fetch('/live').then((response) => response.text());
+        return new DOMParser().parseFromString(html, 'text/html')
+          .querySelector(${JSON.stringify(`[data-block="${id}"]`)})?.textContent ?? '';
+      })()`);
       ok(matches(live), `/live shows ${expected.join(', ')}`);
     };
     const capture = async (kind) => {
@@ -142,7 +161,10 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     };
 
-    const list = await insert('list', 'list-items-1');
+    const listId = 'list-items-1';
+    const listDraft = await insert('list', 'List', listId);
+    const list = listDraft.section.blocks.find(({ id }) => id === listId);
+    await select(list.id);
     const item = (index) => `${PANEL} [name=list-item][aria-label="Item ${index}"]`;
     await edit(item(1), 'Bring water');
     await press(ACTION('Add item'));
@@ -158,23 +180,26 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
     const updated = await applied(list.id, (block) => block.start === 3);
     deepEqual([updated.ordered, updated.items], [true, points]);
     await surfaces(list.id, points, 'First point');
-    await press(BLOCK(list.id));
+    await select(list.id);
     await capture('list');
     await undo(list);
     await until(() => read(BLOCK(list.id)), (text) => text.includes('First point') && !text.includes('Pack a map'));
 
     const formId = 'bound-form-group-form-1';
-    await insert('bound-form-group', formId);
+    const formDraft = await insert('bound-form-group', 'Form group', formId);
+    deepEqual(formDraft.fields, [
+      { name: 'bound-form-group-title-field-1', title: 'Form title', type: 'string' },
+      { name: 'bound-form-group-instructions-field-1', title: 'Form instructions', type: 'text' },
+    ]);
     // Email shows the submit label only when it can link to an absolute page destination.
-    const formDraft = await draft();
     const form = formDraft.section.blocks.find(({ id }) => id === formId);
     form.href = 'https://example.test/trail-survey';
-    equal((await fetch(url('/api/draft'), { method: 'PUT', body: JSON.stringify(formDraft) })).status, 200);
+    const response = await fetch(url('/api/draft'), { method: 'PUT', body: JSON.stringify(formDraft) });
+    equal(response.status, 200);
+    const { rev } = await response.json();
     await send('Page.reload');
-    await until(() => evaluate(`document.querySelector('bp-agility')?.section?.blocks
-      .find(({id}) => id === '${formId}')?.href`), (href) => href === form.href, 'Saved form destination');
-    await ready();
-    await press(BLOCK(formId));
+    await ready(rev);
+    await select(form.id);
     const formBox = (name) => `${PANEL} [name=form-${name}]`;
     await edit(formBox('title'), 'Trail survey');
     await edit(formBox('intro'), 'Tell us about your hike.');
@@ -184,7 +209,7 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
     await applied(form.id, (block) => block.questions[0].prompt === 'Your route');
     await surfaces(form.id, ['Trail survey', 'Tell us about your hike.', 'Your route', 'Ridge path', 'Send survey'],
       'Your response');
-    await press(BLOCK(form.id));
+    await select(form.id);
     await capture('form');
     await undo(form);
     await until(() => read(BLOCK(form.id)), (text) => text.includes('Your response') && !text.includes('Your route'));

@@ -6,13 +6,13 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_PALETTE_CAPTURES;
 const TRIGGER = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
 const WEB = 'bp-agility [data-slot=agility-block]';
-const MAIL = '#mail-preview [data-slot=agility-mail-content]';
 const TUI = '#tui-preview pre';
 const START = ['h1', 'p1', 'img', 'a1'];
 const TEMPLATES = {
@@ -164,7 +164,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     if (CAPTURES && allSix) await capture('web-1280');
     const markers = templates.flatMap((id) => TEMPLATES[id][1]);
     await choose('email');
-    assertReadingOrder(await words(MAIL), markers, 'Email');
+    assertReadingOrder(await evaluate(`${mailBodyIn()}.textContent`), markers, 'Email');
     await choose('tui');
     assertReadingOrder(await words(TUI), markers, 'Terminal');
     if (CAPTURES && allSix) {
