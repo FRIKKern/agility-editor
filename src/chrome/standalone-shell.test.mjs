@@ -146,3 +146,108 @@ test('a failed save whose reload also fails hands panels the draft the editor we
   assert.deepEqual(seen, [initial, initial]);
   assert.equal(log.mock.callCount(), 0, 'a mount returning a handle or a promise is not called as onSaved');
 });
+
+/** Boots with a panel that records isBusy() and every onBusy change. */
+async function bootWatchingBusy(editor, extra = []) {
+  const changes = [];
+  /** @type {import('./standalone-shell.js').PanelContext<any> | undefined} */
+  let ctx;
+  await bootStandalone(editor, [...extra, {
+    id: 'watch',
+    mount(context) {
+      ctx = context;
+      changes.push(['mount', ctx.isBusy()]);
+      ctx.onBusy((busy) => { changes.push([busy, ctx.isBusy(), editor.readOnly]); });
+    },
+  }]);
+  assert.ok(ctx, 'the watching panel mounted');
+  return { changes, ctx };
+}
+
+test('busy holds until the first draft loads', async (t) => {
+  const { editor } = fixture(t);
+  const { changes, ctx } = await bootWatchingBusy(editor);
+  assert.deepEqual(changes, [['mount', true], [false, false, false]]);
+  assert.equal(ctx.isBusy(), false);
+});
+
+test('busy stays true when the first draft fails to load', async (t) => {
+  const { editor, fetch, elements } = fixture(t);
+  fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
+  const { changes, ctx } = await bootWatchingBusy(editor);
+  assert.deepEqual(changes, [['mount', true]]);
+  assert.equal(ctx.isBusy(), true);
+  assert.equal(elements.get('draft-error').textContent, 'Server is down');
+});
+
+test('busy is true while a save is pending and false once it succeeds or fails', async (t) => {
+  const { editor, initial, fetch } = fixture(t);
+  const { changes, ctx } = await bootWatchingBusy(editor);
+  changes.length = 0;
+  /** @type {(value: Response) => void} */
+  let answer = () => {};
+  fetch.mock.mockImplementation(async (path, options) => {
+    if (options?.method === 'PUT') return new Promise((resolve) => { answer = resolve; });
+    if (path === '/api/draft') return Response.json(initial);
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const section = structuredClone(initial.section);
+  editor.section = section;
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  assert.equal(ctx.isBusy(), true, 'busy while the save is pending');
+  assert.deepEqual(changes, [[true, true, true]]);
+  answer(Response.json({ section, rev: '2' }));
+  await setImmediate();
+  assert.equal(ctx.isBusy(), false);
+  assert.deepEqual(changes, [[true, true, true], [false, false, false]]);
+
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  answer(Response.json({ error: 'Rev conflict' }, { status: 409 }));
+  await setImmediate();
+  await setImmediate();
+  assert.equal(ctx.isBusy(), false, 'not busy after a failed save reloads the draft');
+  assert.equal(editor.rev, '1');
+  assert.equal(changes.length, 4);
+  assert.deepEqual(changes.slice(2), [[true, true, true], [false, false, false]]);
+});
+
+test('busy clears after a failed save whose reload also fails, and around a reset', async (t) => {
+  const { editor, elements, fetch } = fixture(t);
+  const { changes, ctx } = await bootWatchingBusy(editor);
+  changes.length = 0;
+  elements.get('reset').dispatchEvent(new Event('click'));
+  assert.equal(ctx.isBusy(), true, 'busy as soon as the reset starts');
+  await setImmediate();
+  assert.equal(editor.rev, '3');
+  assert.deepEqual(changes, [[true, true, true], [false, false, false]]);
+
+  changes.length = 0;
+  fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  assert.equal(elements.get('draft-error').textContent, 'Server is down');
+  assert.equal(ctx.isBusy(), false);
+  assert.deepEqual(changes, [[true, true, true], [false, false, false]]);
+});
+
+test('a throwing onBusy is logged under its panel id; others and unsubscribe still work', async (t) => {
+  const { editor, elements, log } = fixture(t);
+  const error = new Error('Broken busy');
+  const quiet = [];
+  let stop = () => {};
+  const { changes } = await bootWatchingBusy(editor, [
+    { id: 'broken', mount(ctx) { ctx.onBusy(() => { throw error; }); } },
+    { id: 'quiet', mount(ctx) { stop = ctx.onBusy((busy) => { quiet.push(busy); }); } },
+  ]);
+  stop();
+  stop();
+  elements.get('reset').dispatchEvent(new Event('click'));
+  await setImmediate();
+
+  assert.deepEqual(quiet, [false], 'the unsubscribed panel heard only the initial load');
+  assert.deepEqual(changes.map(([busy]) => busy), ['mount', false, true, false]);
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args),
+    Array(3).fill(['Panel "broken" failed to follow busy.', error]));
+});
