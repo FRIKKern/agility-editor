@@ -7,7 +7,3 @@ const GAP = RULE.trimEnd();
 
 /** The lead of each word row and the row before each paragraph, for a pane's block type. @param {unknown} type */
 export const leads = (type) => type === 'callout' ? [RULE, GAP] : [INDENT, ''];
-/** Whether a pane row is a word row, under either lead. @param {string | undefined} row */
-export const led = (row) => row !== undefined && (row.startsWith(INDENT) || row.startsWith(RULE));
-/** Whether a pane row is the row before a paragraph. @param {string | undefined} row */
-export const gap = (row) => row === '' || row === GAP;

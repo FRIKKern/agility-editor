@@ -112,15 +112,15 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   });
   bar.querySelector('ui-segmented-control')?.after(line);
 
-  /** @param {string} blockId @param {number} atRevision @param {string} label */
-  function showButton(blockId, atRevision, label) {
-    const name = `Show ${blockLabels.get(blockId)} on the Web canvas`;
+  /** @param {string} blockId @param {number} atRevision */
+  function showButton(blockId, atRevision) {
+    const label = `Show ${blockLabels.get(blockId)}`;
+    const name = `${label} on the Web canvas`;
     const button = createChromeButton(doc, name, () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
     button.slot.textContent = label;
     button.slot.title = name;
-    // A block's words can be long: the button wraps inside its row rather than widen the page.
     button.slot.style.cssText = 'box-sizing: border-box; max-width: 100%; height: auto;'
       + ' min-height: var(--bark-button-height); white-space: normal; overflow-wrap: anywhere; text-align: start;';
     // Restore focus as soon as the row is inserted, before BarkUI sets its tab order.
@@ -137,15 +137,14 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     text.textContent = label ? `${label} — ${message}` : message;
     text.style.overflowWrap = 'anywhere';
     row.append(text);
-    if (label) row.append(' ', showButton(blockId, atRevision, 'Show on canvas'));
+    if (label) row.append(' ', showButton(blockId, atRevision));
     return row;
   }
 
   /** The Email panel already lists each message, so here a block is named once, by its button only. */
   function blockItem(/** @type {string} */ blockId, /** @type {number} */ atRevision) {
     const row = doc.createElement('li');
-    row.append(showButton(blockId, atRevision, `Show ${blockLabels.get(blockId)}`));
-    row.style.overflowWrap = 'anywhere';
+    row.append(showButton(blockId, atRevision));
     return row;
   }
 

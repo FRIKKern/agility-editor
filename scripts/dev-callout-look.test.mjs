@@ -45,6 +45,8 @@ const cardRead = (selector) => `(() => {
   copy.removeAttribute('data-block');
   return { html: copy.outerHTML, background: style.backgroundColor, rule: style.borderLeftWidth,
     ruleColour: style.borderLeftColor, plain: getComputedStyle(document.body).backgroundColor,
+    startCorners: [style.borderStartStartRadius, style.borderEndStartRadius],
+    endCorners: [style.borderStartEndRadius, style.borderEndEndRadius],
     fits: rect.left >= box.left && rect.right <= box.right + 0.5,
     pageFits: document.documentElement.scrollWidth === innerWidth };
 })()`;
@@ -72,11 +74,12 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
         const editor = document.querySelector('bp-agility');
         if (editor) editor.scheme = '${theme}';`);
     };
-    const capture = async (name, selector) => {
+    const capture = async (name, selector, includePrevious = false) => {
       if (!CAPTURES) return;
       const rect = await evaluate(`(() => { const node = ${query(selector)};
         node.scrollIntoView({ block: 'center' }); const r = node.getBoundingClientRect();
-        return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; })()`);
+        const top = ${includePrevious} ? node.previousElementSibling.getBoundingClientRect().top : r.top;
+        return { x: r.left + scrollX, y: top + scrollY, width: r.width, height: r.bottom - top }; })()`);
       const pad = 12, x = Math.max(0, rect.x - pad), y = Math.max(0, rect.y - pad);
       const clip = { x, y, width: rect.width + 2 * pad, height: rect.height + 2 * pad, scale: 1 };
       const shot = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
@@ -100,9 +103,14 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
         await capture(`web-${label}`, CANVAS);
         await choose('email');
         const email = await until(() => evaluate(`(() => { const cell = ${query(`${MAIL} > div[style]`)};
-          return cell && { rule: getComputedStyle(cell).borderLeftWidth, edge: getComputedStyle(cell).borderTopWidth,
+          if (!cell) return null;
+          const style = getComputedStyle(cell), previous = cell.previousElementSibling;
+          return { rule: style.borderLeftWidth, edge: style.borderTopWidth,
+            followsText: style.borderLeftColor === style.color, margin: style.marginBlockStart,
+            paragraphMargin: getComputedStyle(previous).marginBlockEnd,
+            gap: cell.getBoundingClientRect().top - previous.getBoundingClientRect().bottom,
             title: cell.querySelector('p > strong')?.textContent, words: cell.textContent }; })()`), Boolean);
-        await capture(`email-${label}`, `${MAIL} > div[style]`);
+        await capture(`email-${label}`, `${MAIL} > div[style]`, true);
         await choose('tui');
         const terminal = await until(() => evaluate(`${query(TUI)}?.textContent ?? ''`), (text) => text.includes('▌'));
         await capture(`terminal-${label}`, TUI);
@@ -118,7 +126,13 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
       deepEqual(canvas, live, `${label}: the canvas and /live draw the same card`);
       ok(canvas.background !== canvas.plain && canvas.rule === '4px', `${label}: tinted, with a rule`);
       ok(canvas.fits && canvas.pageFits, `${label}: ${JSON.stringify(canvas)}`);
-      deepEqual(email, { rule: '4px', edge: '1px', title: TITLE, words: TITLE + BODY }, `${label}: the email cell`);
+      deepEqual(canvas.startCorners, ['0px', '0px'], `${label}: square corners along the rule`);
+      ok(canvas.endCorners.every((radius) => parseFloat(radius) > 0), `${label}: rounded corners opposite the rule`);
+      const { margin, paragraphMargin, gap, ...cell } = email;
+      deepEqual(cell, { rule: '4px', edge: '1px', followsText: true, title: TITLE, words: TITLE + BODY },
+        `${label}: the email cell`);
+      equal(margin, paragraphMargin, `${label}: the callout uses paragraph spacing`);
+      ok(gap >= parseFloat(margin) && gap >= 12, `${label}: ${gap}px above the callout`);
       const rows = terminal.split('\n').map((line) => line.slice(2, -2).trimEnd()).filter((row) => row[0] === '▌');
       deepEqual(rows, [`▌ ${TITLE}`, '▌', `▌ ${BODY}`], `${label}: the terminal pane`);
     }

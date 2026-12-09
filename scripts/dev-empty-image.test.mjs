@@ -16,6 +16,7 @@ const LIVE = `[data-block=${ID}]`;
 const MAIL = '#mail-preview [data-slot=agility-mail-findings]';
 const TUI = '#tui-preview pre';
 const SUMMARY = '[data-slot=agility-surface-parity]';
+const INTRO = 'Start with a shape. See how it fits on a wide or compact page.';
 // Rows and buttons name a block by its canvas words (here the figure's caption), never its id.
 const BUTTON_NAME = `Show ${CAPTION} on the Web canvas`;
 const SHOW = `#mail-preview ui-button[aria-label="${BUTTON_NAME}"] [data-slot=button]`;
@@ -97,19 +98,29 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       await scheme(theme);
       await summary('Email · 4 differences; Terminal · 3 differences at 80 columns');
       deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', CAPTION, false]);
+      equal(await evaluate(`${query(WEB)}.ariaLabel`), CAPTION);
       await capture(`web-${tag}`, WEB);
 
       await choose('email');
       const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
         .map(({ innerText }) => innerText)`), (rows) => rows?.length === 4);
       deepEqual(mailRows, [
-        'Start with a shape. See how it fits on a wide o… — Web placement becomes a single-column stack.',
+        `${INTRO} — Web placement becomes a single-column stack.`,
         `${CAPTION} — A figure needs nonempty alt text.`,
         'Figure — the URL is outside the allowed mail URL schemes',
         'Return to the top — This link has no anchor target',
       ]);
       equal(await evaluate(`!!${query(SHOW)} && ${query('#mail-preview [data-slot=agility-mail-content]')}.innerText
         === ''`), true, 'Email gives the refused block a Show button and keeps the preview refused');
+      equal(await evaluate(`(() => {
+        const panel = ${query('#mail-preview')}.getBoundingClientRect();
+        const buttons = document.querySelectorAll('#mail-preview [data-slot=agility-surface-differences] ui-button');
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return scrollWidth <= clientWidth && [...buttons].every(({ firstElementChild: button }) => {
+          const { left, right } = button.getBoundingClientRect();
+          return left >= panel.left && right <= panel.right && button.scrollWidth <= button.clientWidth;
+        });
+      })()`), true, `Email parity buttons fit the panel at ${tag}`);
       if (CAPTURES) {
         await evaluate(`${query('#mail-preview')}.scrollIntoView({ block: 'start' })`);
         await capture(`email-${tag}`);
@@ -120,6 +131,8 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       Boolean);
 
       await choose('tui');
+      equal(await evaluate(`${query('#tui-preview [data-slot=agility-surface-differences] ' +
+        `ui-button[aria-label="${BUTTON_NAME}"] [data-slot=button]`)}?.textContent`), `Show ${CAPTION}`);
       const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`), (words) => words?.includes(WORDS));
       equal(terminal.includes(ID), false, 'the Terminal draws no block id');
       const mediaPane = terminal.split('└').find((pane) => pane.includes(`[figure: ${WORDS}]`));
@@ -136,4 +149,12 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       await capture(`live-${tag}`, LIVE);
     }
   }
+
+  await open('/', `${editable} && !!${query(WEB)}`);
+  equal(await evaluate(`document.querySelector('bp-agility')
+    .apply({ op: 'patch-block', id: '${ID}', set: { alt: 'A path through the trees' } })`), true);
+  await until(draft, ({ section }) =>
+    section.blocks.find((block) => block.id === ID)?.alt === 'A path through the trees');
+  await open('/live', `!!${query(LIVE)}`);
+  deepEqual(await readFrame(LIVE), ['A path through the trees', 'A path through the trees', 'dashed', CAPTION, false]);
 });

@@ -186,9 +186,10 @@ test('a callout pane draws its body under its title, a quote pane its attributio
     `┌${rule}┐`, row('  Good tools stay out of the way.'), row(''),
     row('  — A designer'), `└${rule}┘`,
   ].join('\n'));
-  const detail = [{ id: 'note', detail: ['Add a key detail.'] }, { id: 'q', detail: ['— A designer'] }];
+  const note = { id: 'note', type: 'callout' };
+  const detail = [{ ...note, detail: ['Add a key detail.'] }, { id: 'q', detail: ['— A designer'] }];
   assert.deepEqual(validateTuiFrame(frame, 60, { blocks: detail }), []);
-  assert.deepEqual(validateTuiFrame(frame, 60, { blocks: [{ id: 'note' }, { id: 'q' }] }), [], 'detail is optional');
+  assert.deepEqual(validateTuiFrame(frame, 60, { blocks: [note, { id: 'q' }] }), [], 'detail is optional');
 });
 
 test('a pane that drops a callout body or a quote attribution fails its expected detail', () => {
@@ -199,7 +200,8 @@ test('a pane that drops a callout body or a quote attribution fails its expected
   const long = 'A body long enough to wrap onto a second row of this narrow pane, kept whole.';
   const callout = { id: 'c', type: 'callout', title: 'T', block: { id: 'c', type: 'callout', title: 'T', text: long } };
   const wrapped = renderTuiFrame([callout], { cols: 40 });
-  assert.deepEqual(validateTuiFrame(wrapped, 40, { blocks: [{ id: 'c', detail: [long] }] }), [], 'read back whole');
+  assert.deepEqual(validateTuiFrame(wrapped, 40, { blocks: [{ id: 'c', type: 'callout', detail: [long] }] }), [],
+    'read back whole');
   assert.deepEqual(validateTuiFrame(dropped, 60, { blocks: [{ id: 'q', detail: /** @type {any} */ ('not a list') }] })
     .map(({ code }) => code), ['spec']);
 });

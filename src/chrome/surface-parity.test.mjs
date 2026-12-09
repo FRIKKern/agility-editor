@@ -14,8 +14,8 @@ const CLEAN = page([
 // A data: image and an #anchor with no target drop out of the email; the terminal draws the image as a text stand-in
 // and cannot fit an 80-cell field badge in 80 columns. A block id is never drawn, so it never fails to fit.
 const LONG = 'note';
-// The canvas names the bound note by its placeholder, "[nnn…: no value yet]", cut to 48 characters in a row.
-const NOTE = `[${'n'.repeat(46)}…`;
+// The canvas names the bound note by its placeholder.
+const NOTE = `[${'n'.repeat(72)}: no value yet]`;
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },

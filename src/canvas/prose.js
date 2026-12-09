@@ -14,7 +14,8 @@ const WRAP = 'overflow-wrap: anywhere;';
 const UNIT = 'var(--ui-spacing, 0.25rem)';
 /** A callout's card: it reads as a note set apart from the paragraphs around it, not as one more paragraph. */
 export const CARD = `background: var(--ui-muted); border-inline-start: calc(${UNIT}*1) solid var(--ui-primary); ` +
-  `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4);`;
+  `border-radius: var(--ui-radius, 0.375rem); border-start-start-radius: 0; border-end-start-radius: 0; ` +
+  `padding: calc(${UNIT}*3) calc(${UNIT}*4);`;
 
 /**
  * What to draw: a wrapper tag and its lines, or a paragraph's words. `label` stands in for a block with no words.

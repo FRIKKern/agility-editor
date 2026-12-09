@@ -19,22 +19,21 @@ function setup() {
   const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
   const parity = mountSurfaceParity($('nav'), { email: { region: $('#email') }, tui: { region: $('#tui') } }, () => {});
   const sync = (/** @type {object} */ saved) => { parity.sync(saved); return parity.settled(); };
-  // Buttons name a block by its canvas words, never its id.
-  const names = { img: image.alt, a1: action.label };
-  const button = (/** @type {'img' | 'a1'} */ id) => $(`#email [aria-label^="Show ${names[id]} "] [data-slot=button]`);
+  const button = (/** @type {string} */ label) =>
+    $(`#email [aria-label="Show ${label} on the Web canvas"] [data-slot=button]`);
   return { document, $, button, sync, parity };
 }
 
 test('a refreshed difference list keeps focus on the same block, then the first button, then its heading', async () => {
   const { document, $, button, sync } = setup();
   await sync(DIFFERENT);
-  const original = button('a1');
+  const original = button('Back up');
   original.focus();
-  await sync(DIFFERENT);
+  await sync(page([intro, image, { ...action, label: 'Go back' }]));
   equal(original.isConnected, false);
-  equal(document.activeElement, button('a1'));
+  equal(document.activeElement, button('Go back'));
   await sync(page([intro, image]));
-  equal(document.activeElement, button('img'));
+  equal(document.activeElement, button('A square'));
   await sync(page([intro]));
   const heading = $('#email-differences');
   equal(document.activeElement, heading);
@@ -45,7 +44,7 @@ test('a refreshed difference list keeps focus on the same block, then the first 
 test('a save leaves focus where the user moved it while the comparison was pending', async () => {
   const { document, $, button, sync } = setup();
   await sync(DIFFERENT);
-  const old = button('a1');
+  const old = button('Back up');
   old.focus();
   equal(document.activeElement, old);
   const settled = sync(DIFFERENT);
@@ -65,13 +64,13 @@ test('Terminal width changes reuse one Email check per saved snapshot and keep t
 
   await sync(draft);
   equal(snippets(), 2);
-  button('a1').focus();
+  button('Back up').focus();
   for (const cols of [100, 120]) {
     parity.setTerminalWidth(cols);
     await parity.settled();
     equal(parity.line.textContent, `Email · 2 differences; Terminal · 1 difference at ${cols} columns`);
     equal(snippets(), 2);
-    equal(document.activeElement, button('a1'));
+    equal(document.activeElement, button('Back up'));
   }
   await sync(draft);
   equal(snippets(), 4);
