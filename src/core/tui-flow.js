@@ -133,7 +133,7 @@ export function auditTuiFocus(plan, links = plan.focusLinks) {
         const next = edges.get(stop);
         if (walk.has(next)) {
           findings.push({ code: 'focus-trap', blockId: stop, path: linkPath(stop, direction),
-            message: `${key} returns to ${next} without an exit.` });
+            message: `${key} returns to an earlier stop without an exit.` });
           break;
         }
         stop = next;

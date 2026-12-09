@@ -1,5 +1,6 @@
 import { isRecord } from '../model/binding.js';
 import { blockWords, figureCaption, hasText, hasWordSource, paragraphWords } from '../model/block-words.js';
+import { typeName } from '../model/block-type-name.js';
 import { listOf } from '../model/list-items.js';
 
 export { hasText };
@@ -29,7 +30,8 @@ export function blockTitle(block, media) {
   const names = [block.label, block.title, block.name, slotTitle];
   const displayText = typeof heading === 'string' ? heading : paragraph ?? block.text;
   if (typeof displayText === 'string' && !hasText(displayText)) return [caption, ...names].find(hasText) ?? '';
-  const fallback = [...names, block.caption, block.id];
-  if (block.type === 'action') return [block.text, ...fallback].find(hasText) ?? block.type;
-  return [heading, actionLabel, caption, displayText, content, ...fallback].find(hasText) ?? block.type;
+  // A block with no words is named by its type ('Paragraph'), never by its id.
+  const fallback = [...names, block.caption];
+  if (block.type === 'action') return [block.text, ...fallback].find(hasText) ?? typeName(block.type);
+  return [heading, actionLabel, caption, displayText, content, ...fallback].find(hasText) ?? typeName(block.type);
 }

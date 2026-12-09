@@ -13,14 +13,14 @@ const CLEAN = page([
   { id: 'title', type: 'heading', heading: 'Trail guide', level: 1 },
   { id: 'intro', type: 'paragraph', text: 'Plain words about the trail.' },
 ]);
-// A data: image reads as its description in the email and an #anchor with no target refuses it; the terminal draws
-// the image as a text stand-in and cannot fit a 79-cell block id in 80 columns.
-const LONG = 'n'.repeat(79);
+// Email shows the data: image as its description and refuses the missing anchor. Terminal draws the image as a
+// text stand-in and cannot fit the field badge in 80 columns. Block ids take up no space.
+const LONG = 'note';
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
   { id: 'a1', type: 'action', label: 'Back up', href: '#nowhere' },
-  { id: LONG, type: 'paragraph', text: 'A note.' },
+  { id: LONG, type: 'paragraph', text: 'A note.', binding: { field: 'n'.repeat(72) } },
 ]);
 
 const STAND_IN = 'Shown as a text stand-in.';
@@ -39,7 +39,7 @@ test('a clean page matches Email and Terminal; a page with known differences nam
 
 test('the same pane fails at 100 columns and fits at 120', () => {
   const id = 'n'.repeat(99);
-  const section = page([{ id, type: 'paragraph', text: 'A note.' }]);
+  const section = page([{ id, type: 'paragraph', text: 'A note.', binding: { field: 'n'.repeat(90) } }]);
   const matches = { state: 'matches', differences: [] };
   deepEqual(surfaceParity(section, 100), { email: matches, tui: { state: 'differs',
     differences: [{ blockId: id, message: 'Does not fit at 100 columns.' }] } });

@@ -64,7 +64,8 @@ test('builds one compatible bundle in authored order with live field values', ()
   assert.match(email.html, /Cross at the bridge &lt;then turn&gt;\./);
   assert.match(email.html, /href="\/route\?x=1&amp;y=2"/);
   assert.deepEqual(email.compatibility, analyzeMailCompatibility(email.html));
-  assert.deepEqual([...tui.frame.matchAll(/data-block-id="([^"]+)"/g)].map((match) => match[1]), ids);
+  const rows = tui.frame.split('\n').map((line) => line.slice(2, -2).trim());
+  assert.ok(!tui.frame.includes('data-block-id') && !rows.some((row) => ids.includes(row)), 'no pane draws an id');
   assert.match(tui.frame, /\[field:trail\.title\]/);
   assert.match(tui.frame, /Walk & explore/);
   assert.match(tui.frame, /Cross at the bridge <then turn>\./);
@@ -134,7 +135,7 @@ test('applies Web metrics and TUI frame, width, focus, and raster settings indep
   assert.equal(web.snapshot.frames.sheet.width, 640);
   assert.equal(tui.ir.frame, 'compact');
   assert.equal(tui.ir.readOnly, true);
-  assert.match(tui.frame, /data-block-id="map"[^\n]*\n[^\n]*\[focus\]/);
+  assert.match(tui.frame, /\[focus\][^┘]*\[figure: Route beside the creek\]/u, 'focus is on the figure pane');
   assert.deepEqual(tui.art[0].result, { kind: 'art', mode: 'mono', cols: 8, rows: 2,
     lines: ['    ####', '    ####'], fallback: tui.ir.nodes[2].fallback });
   options.tui.media.map = { pixels, focalBand: [0, 0, 0.5, 1] };
@@ -201,18 +202,6 @@ test('missing media descriptions prevent either surface from claiming parity', (
   assert.deepEqual(bundle.tui.art, []);
   assert.deepEqual(codes(bundle.parity.email), ['media-fallback']);
   assert.deepEqual(codes(bundle.parity.tui), ['media-fallback']);
-});
-
-test('rejects an unsafe mail URL and a terminal pane that cannot fit its identity', () => {
-  const input = section();
-  input.blocks[3].href = 'file:///preview';
-  const id = 'note'.repeat(30);
-  input.blocks.push({ id, type: 'paragraph', text: 'A long ID' });
-  const bundle = buildSurfaceExport(input, settings());
-  blocked(bundle);
-  const { email, tui } = bundle;
-  assert.deepEqual(email.findings.map(({ code }) => code), ['mail-url']);
-  assert.match(tui.findings[0].message, /cannot fit/);
 });
 
 test('fails closed for wrong stored field types and insufficient field marker coverage', () => {

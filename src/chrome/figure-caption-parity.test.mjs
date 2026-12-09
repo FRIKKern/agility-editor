@@ -44,7 +44,8 @@ function surfaces(/** @type {any} */ section) {
   const index = section.blocks.findIndex((/** @type {any} */ { id }) => id === ID);
   for (let step = 0; step < index; step++) pre.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
   const frame = pre.textContent ?? '';
-  const pane = frame.split('└').find((part) => part.includes(`data-block-id="${ID}"`)) ?? '';
+  // Panes draw no block id; the frame lists them in block order.
+  const pane = frame.split('└')[index] ?? '';
   const group = /** @type {Element} */ (canvas.querySelector(`[data-block-id="${ID}"]`));
   return {
     group,
@@ -64,7 +65,7 @@ test('a figure with no caption shows no id on Web, Email or Terminal', () => {
   ok(!group.textContent?.includes(ID), 'no Web words read the id');
   ok(email.includes('Start with a shape.') && !email.includes(ID), `Email draws the page, no id: ${email}`);
   equal(title, '', 'Terminal leaves the title row empty');
-  ok(!pane.replace(`data-block-id="${ID}"`, '').includes(ID), `Terminal: only the block marker names the id\n${pane}`);
+  ok(!pane.includes(ID), `Terminal: no row names the id\n${pane}`);
   ok(pane.includes(`[figure: ${ALT}]`), 'Terminal still shows the picture by its alt');
   equal(focus, `Focused: ${ALT} (3 of 4)`);
   ok(audit.includes('Terminal layout looks good.'), audit);
@@ -98,5 +99,5 @@ test('a bound figure with no caption keeps its placeholder frame on every surfac
   equal(group.getAttribute('aria-label'), words);
   ok(email.includes(words) && !email.includes(ID), `Email: ${email}`);
   equal(title, '');
-  ok(pane.includes(words) && !pane.replace(`data-block-id="${ID}"`, '').includes(ID), pane);
+  ok(pane.includes(words) && !pane.includes(ID), pane);
 });

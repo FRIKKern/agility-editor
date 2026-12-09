@@ -27,9 +27,8 @@ const bottom = `└${'─'.repeat(78)}┘`;
 test('default width has an exact headless snapshot in reading order', () => {
   const frame = renderTuiFrame(nodes);
   assert.equal(frame, [
-    top, asciiRow('data-block-id="intro"'), asciiRow('[focus]'), asciiRow('[field:hero.title]'),
-    asciiRow('  ' + title), bottom,
-    top, asciiRow('data-block-id="route"'), asciiRow('[field:hero.map]'), asciiRow('  Trail map'),
+    top, asciiRow('[focus]'), asciiRow('[field:hero.title]'), asciiRow('  ' + title), bottom,
+    top, asciiRow('[field:hero.map]'), asciiRow('  Trail map'),
     asciiRow('[figure: ' + caption + ']'), bottom,
   ].join('\n'));
   assert.deepEqual(validateTuiFrame(frame, 80, { blocks: expected.blocks }), []);
@@ -42,7 +41,9 @@ for (const cols of [80, 100, 120]) {
     assert.equal(frame, renderTuiFrame(structuredClone(nodes), options));
     assert.ok(frame.split('\n').every((line) => [...line].length === cols));
     assert.equal(frame.match(/\[focus\]/g)?.length, 1);
-    assert.ok(frame.includes(asciiRow('data-block-id="route"', cols) + '\n' + asciiRow('[focus]', cols)));
+    const second = `┘\n┌${'─'.repeat(cols - 2)}┐\n${asciiRow('[focus]', cols)}`;
+    assert.ok(frame.includes(second), 'focus leads the second pane');
+    assert.ok(!/data-block-id|intro|route/.test(frame), 'no pane draws a block id');
     assert.ok(frame.includes('[field:hero.title]'));
     assert.ok(frame.includes('[field:hero.map]'));
     assert.ok(frame.includes('[figure: ' + caption + ']'));
@@ -110,7 +111,7 @@ test('terminal controls and marker-like labels cannot change the pane structure'
   const id = 'a"b\n\u009b';
   const label = '[focus]\r\n[field:wrong]\t[figure: fake]\x1b[2J';
   const frame = renderTuiFrame([{ id, title: label }]);
-  assert.ok(frame.includes('data-block-id="a\\"b\\n\\u009b"'));
+  assert.ok(!frame.includes('a"b') && !frame.includes('data-block-id'), 'the id is never drawn');
   assert.ok(!/[\x1b\u009b\r\t]/u.test(frame));
   assert.deepEqual(validateTuiFrame(frame, 80, { blocks: [{ id, label }] }), []);
   assert.ok(validateTuiFrame(frame, 80, { blocks: [{ id, fieldKey: 'wrong' }] }).length);
@@ -120,7 +121,7 @@ test('terminal controls and marker-like labels cannot change the pane structure'
 test('refuses a render that cannot keep atomic markers or an unambiguous focus', () => {
   assert.throws(() => renderTuiFrame(nodes, { cols: 79.5 }), RangeError);
   assert.throws(() => renderTuiFrame([{ id: 'b', fieldKey: 'f'.repeat(80) }]), RangeError);
-  assert.throws(() => renderTuiFrame([{ id: 'b'.repeat(80) }]), RangeError);
+  assert.ok(!renderTuiFrame([{ id: 'b'.repeat(80) }]).includes('bb'), 'an id too long for a row is not drawn');
   assert.throws(() => renderTuiFrame([{ id: 'b', fieldKey: 'a', binding: { field: 'b' } }]), TypeError);
   assert.throws(() => renderTuiFrame([{ id: 'b', fieldKey: 'bad]key' }]), TypeError);
   assert.throws(() => renderTuiFrame([nodes[0], nodes[0]]), TypeError);
@@ -144,9 +145,8 @@ const plants = [
   ['overwritten border', (text) => text.replace(top, top.slice(0, -1) + '┘')],
   ['missing closing border', (text) => text.slice(0, -bottom.length - 1)],
   ['terminal control', (text) => text.replace('Trail map', 'Trail\x1bmap')],
-  ['missing block id', (text) => text.replace(asciiRow('data-block-id="intro"') + '\n', '')],
-  ['duplicate block id', (text) =>
-    text.replace(asciiRow('data-block-id="route"'), asciiRow('data-block-id="intro"'))],
+  ['missing pane', (text) => text.split(/(?<=┘)\n(?=┌)/u).slice(1).join('\n')],
+  ['duplicate pane', (text) => { const [first] = text.split(/(?<=┘)\n(?=┌)/u); return `${first}\n${first}`; }],
   ['reordered panes', (text) => text.split(/(?<=┘)\n(?=┌)/u).reverse().join('\n')],
   ['dropped field', (text) => text.replace(asciiRow('[field:hero.title]') + '\n', '')],
   ['clipped field', (text) => text.replace(asciiRow('[field:hero.title]'), asciiRow('[field:hero.tit]'))],
@@ -181,9 +181,9 @@ test('a callout pane draws its body under its title, a quote pane its attributio
   const frame = renderTuiFrame([callout, quote], { cols: 60 });
   const row = (content) => asciiRow(content, 60), rule = '─'.repeat(58);
   assert.equal(frame, [
-    `┌${rule}┐`, row('data-block-id="note"'), row('[focus]'), row('▌ Take note'), row('▌'),
+    `┌${rule}┐`, row('[focus]'), row('▌ Take note'), row('▌'),
     row('▌ Add a key detail.'), `└${rule}┘`,
-    `┌${rule}┐`, row('data-block-id="q"'), row('  Good tools stay out of the way.'), row(''),
+    `┌${rule}┐`, row('  Good tools stay out of the way.'), row(''),
     row('  — A designer'), `└${rule}┘`,
   ].join('\n'));
   const note = { id: 'note', type: 'callout' };

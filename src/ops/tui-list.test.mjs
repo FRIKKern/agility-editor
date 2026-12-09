@@ -62,7 +62,7 @@ test('a narrow pane stops nesting deeper rather than running past its edge', () 
 
 test('a label of its own titles the pane above the items; a list with no name has no title row', () => {
   const frame = renderTuiFrame([{ id: 'steps', title: 'Steps', block: STEPS }], { cols: 80 }).split('\n');
-  deepEqual(frame.slice(1, 5).map((line) => line.slice(2, -2).trimEnd()),
-    ['data-block-id="steps"', '[focus]', '  Steps',
+  deepEqual(frame.slice(1, 4).map((line) => line.slice(2, -2).trimEnd()),
+    ['[focus]', '  Steps',
       '9.  Register for the workshop and bring a laptop with its charger, a']);
 });

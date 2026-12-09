@@ -112,7 +112,9 @@ function figureOn(/** @type {any} */ section) {
     preview.sync(section);
     preview.setOpen(true);
   }
-  const pane = (tui.region.querySelector('pre')?.textContent ?? '').split('└').find((part) => part.includes('"img"'));
+  // Panes draw no block id; the frame lists them in block order.
+  const at = section.blocks.findIndex((/** @type {any} */ block) => block.id === 'img');
+  const pane = (tui.region.querySelector('pre')?.textContent ?? '').split('└')[at];
   const fig = canvas.querySelector('[data-block-id=img] figure'), img = fig?.querySelector('img');
   const frame = fig?.querySelector('[role=img]');
   return {
@@ -129,7 +131,7 @@ const UNBOUND_FIGURE = {
     img: ['/favicon.svg', 'A triangle centered on a plain background.', 'object-position: 50% 40%;'], frame: null },
   email: ['Image: A triangle centered on a plain background.', 'A study in simple shapes.'],
   terminal: [
-    'data-block-id="img"', 'A study in simple shapes.', '[figure: A triangle centered on a plain background.]',
+    'A study in simple shapes.', '[figure: A triangle centered on a plain background.]',
   ],
 };
 
@@ -152,13 +154,13 @@ test('a bound figure with no value shows the placeholder in its image slot and k
     ok(email.includes(`${words}|${caption}`), `Email: the words stand in for the image, then the caption: ${email}`);
     equal(shown.email.filter((line) => line === words).length, 1, `email says it once: ${email}`);
     ok(!email.includes('Image:') && !email.includes('triangle'), email);
-    deepEqual(shown.terminal, ['data-block-id="img"', '[field:hero]', caption, `[figure: ${words}]`],
+    deepEqual(shown.terminal, ['[field:hero]', caption, `[figure: ${words}]`],
       'Terminal: the figure caption and the placeholder on its media line');
     // With no caption of its own, Web captions it as an unbound figure would, by its label: never the words twice.
     delete section.blocks[2].caption;
     const noCaption = figureOn(section);
     deepEqual(noCaption.web.caption, 'Figure');
-    deepEqual(noCaption.terminal, ['data-block-id="img"', '[field:hero]', 'Figure', `[figure: ${words}]`]);
+    deepEqual(noCaption.terminal, ['[field:hero]', 'Figure', `[figure: ${words}]`]);
     // Unbinding brings the stored figure back on every surface.
     section.blocks[2].caption = caption;
     delete section.blocks[2].binding;

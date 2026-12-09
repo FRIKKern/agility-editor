@@ -1,9 +1,9 @@
 import { auditMailContrast } from '../ops/mail-darkmode.js';
 import { evaluateMailMatrix } from '../ops/mail-matrix.js';
+import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
 import {
   clientLabel, compatibilityCopy, exportCopy, gmailSizeCopy, inspectSection, MAIL_PREVIEW_MARKUP, own, previewContent,
-  blockName, rowText,
 } from './mail-preview-view.js';
 
 /** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
@@ -43,9 +43,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   let darkModeSpec;
   let sectionFeatures;
   let blockFeatures = [];
-  let directIds = new Set();
-  /** @type {unknown[]} */ let shownBlocks = [];
-  /** @type {BindingContext['doc']} */ let shownDoc;
+  /** The direct blocks a finding may name, by id: their canvas words, never the id. */
+  /** @type {Map<string, string>} */ let directNames = new Map();
   let findingsRevision = 0;
 
   /** @param {...Node} chain */
@@ -87,19 +86,20 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   function findingItem({ message, blockId }) {
     const item = doc.createElement('li');
     const label = doc.createElement('span');
-    label.textContent = rowText(shownBlocks, blockId, message, shownDoc);
+    const name = blockId && directNames.get(blockId);
+    label.textContent = name ? `${name} — ${message}` : message;
     item.append(label);
-    if (onSelectBlock && directIds.has(blockId)) {
+    if (onSelectBlock && name) {
       const revision = findingsRevision;
       const select = createChromeButton(doc, 'Select block', () => {
         if (revision === findingsRevision && owns(diagnostics, findings, item, select.host, select.slot)) {
           onSelectBlock(blockId);
         }
       });
-      const name = `Select block ${label.textContent}`;
-      select.host.setAttribute('aria-label', name);
-      select.slot.setAttribute('aria-label', name);
-      select.slot.title = `Select ${blockName(shownBlocks, blockId, shownDoc)} on the canvas`;
+      const action = `Select ${name} — ${message}`;
+      select.host.setAttribute('aria-label', action);
+      select.slot.setAttribute('aria-label', action);
+      select.slot.title = `Select ${name} on the canvas`;
       select.setDisabled(false);
       item.append(select.host);
     }
@@ -167,28 +167,18 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     darkControl.toggleAttribute('disabled', !active);
     const blocks = active && own(section, 'blocks');
     const direct = Array.isArray(blocks) ? Array.from({ length: blocks.length }, (_, i) => own(blocks, i)) : [];
-    const seen = new Set();
-    directIds = new Set();
-    for (const block of direct) {
-      const id = own(block, 'id');
-      if (typeof id !== 'string' || !id.trim()) continue;
-      if (seen.has(id)) directIds.delete(id);
-      else directIds.add(id);
-      seen.add(id);
-    }
+    const context = state?.context ?? undefined;
+    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc);
     blockFeatures = direct.flatMap((block) => {
       const id = own(block, 'id');
       const features = own(block, 'features');
-      return directIds.has(id) && features !== undefined ? [{ id, features }] : [];
+      return directNames.has(id) && features !== undefined ? [{ id, features }] : [];
     });
     const features = own(section, 'features');
     sectionFeatures = Array.isArray(features) ? Array.from({ length: features.length }, (_, i) => own(features, i))
       : features === undefined ? [] : features;
     readOnly = state?.readOnly === true;
     darkModeSpec = state?.darkModeSpec;
-    const context = state?.context ?? undefined;
-    shownBlocks = direct;
-    shownDoc = context?.doc;
     preview = active ? inspectSection(section, context, direct) : undefined;
     const html = preview?.html ?? '';
     setSourceExpanded(Boolean(html) && !code.hidden && code.textContent === html);

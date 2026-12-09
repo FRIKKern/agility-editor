@@ -11,6 +11,8 @@ const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control
 const LONG = `note-${'x'.repeat(94)}`;
 const NOTE = 'A note with a long id. Its words also run longer than one line.';
 const SHORT_NOTE = 'A note with a long id. Its words also run…';
+// A block id is never drawn, so what cannot fit is the note's field badge.
+const FIELD = `note${'x'.repeat(90)}`;
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -80,21 +82,21 @@ test('the editor page says next to the surface switch how the saved page transla
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
     // The Email panel lists each finding itself; the region above it names only the blocks, so none is read twice.
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
-      [P1, `Show ${P1} on the Web canvas`],
-      ['Figure', 'Show Figure on the Web canvas'], ['Return to the top', 'Show Return to the top on the Web canvas'],
+      [null, `Show ${P1} on the Web canvas`],
+      [null, 'Show Figure on the Web canvas'], [null, 'Show Return to the top on the Web canvas'],
     ]);
     const readings = async (text) => (await send('Accessibility.getFullAXTree')).nodes
       .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
     await until(() => readings('Image shown as its description.'), (count) => count > 0);
-    deepEqual([await readings('Figure: Image shown as its description.'),
-      await readings('Return to the top: Link to the top of the page shown as text.'),
-      await readings(`${P1}: Web placement becomes a single-column stack.`)], [1, 1, 1]);
+    deepEqual([await readings('Figure — Image shown as its description.'),
+      await readings('Return to the top — Link to the top of the page shown as text.'),
+      await readings(`${P1} — Web placement becomes a single-column stack.`)], [1, 1, 1]);
     equal(await evaluate(`document.querySelector('#mail-preview [data-slot=agility-surface-differences] p')
       .textContent`), '3 differences between the saved Web page and Email, listed under Email checks to review.');
 
     const startingRows = [
-      ['Figure: Shown as a text stand-in.', 'Show Figure on the Web canvas'],
-      [`${P1}: Web placement becomes a single-column stack.`, `Show ${P1} on the Web canvas`],
+      ['Figure — Shown as a text stand-in.', 'Show Figure on the Web canvas'],
+      [`${P1} — Web placement becomes a single-column stack.`, `Show ${P1} on the Web canvas`],
     ];
     const showBlock = (panel, name) => `#${panel} [data-slot=agility-surface-differences] `
       + `[aria-label="Show ${name} on the Web canvas"] [data-slot=button]`;
@@ -117,7 +119,7 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // A saved block the terminal cannot draw: its difference shows the block on the Web canvas.
     const draft = await api('/api/draft');
-    draft.section.blocks.push({ id: LONG, type: 'paragraph', text: NOTE });
+    draft.section.blocks.push({ id: LONG, type: 'paragraph', label: NOTE, text: 'A note.', binding: { field: FIELD } });
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
     for (const width of [375, 1280]) {
       await load(width);
@@ -127,7 +129,7 @@ test('the editor page says next to the surface switch how the saved page transla
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
         ...startingRows,
-        [`${SHORT_NOTE}: Does not fit at 80 columns.`, `Show ${SHORT_NOTE} on the Web canvas`],
+        [`${SHORT_NOTE} — Does not fit at 80 columns.`, `Show ${SHORT_NOTE} on the Web canvas`],
       ]);
       equal(await evaluate(`(() => {
         const panel = document.getElementById('tui-preview');
@@ -154,7 +156,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const rows = await list('tui-preview');
       deepEqual(rows.map(([message]) => message), [
         ...startingRows.map(([message]) => message),
-        ...(cols === 120 ? [] : [`${SHORT_NOTE}: Does not fit at ${cols} columns.`]),
+        ...(cols === 120 ? [] : [`${SHORT_NOTE} — Does not fit at ${cols} columns.`]),
       ]);
       equal(await evaluate(`document.activeElement.matches('${widthItem}[value="${cols}"]')`), true);
     }

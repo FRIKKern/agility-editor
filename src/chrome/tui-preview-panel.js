@@ -65,7 +65,7 @@ export function project(section, options, links) {
     // A callout's title and body and a quote's attribution are each required, so a pane that drops one differs.
     return { id, type, fieldKey, figure: fallback?.kind === 'media', detail: paneDetail(pane),
       destination: paneDestination(pane), list: paneList(pane),
-      ...(title === '' && { label: title }) };
+      ...(typeof title === 'string' && { label: title }) };
   });
   return { plan, panes, blocks, byId, linkIssues: auditTuiFocus(plan, links).length };
 }
@@ -119,6 +119,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     pre.hidden = true;
     summary.hidden = true;
     writeText(pre, '');
+    delete pre.dataset.focusBlock;
     writeText(summary, '');
     writeText(status, message);
     revealed = null;
@@ -148,6 +149,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     pre.hidden = frame === '';
     pre.tabIndex = pre.hidden ? -1 : 0;
     writeText(pre, frame);
+    pre.dataset.focusBlock = focusId;
     writeText(status, `${links} ${audit}`);
     const key = `${state?.section?.id ?? ''}\n${focusId}\n${cols}`;
     if (frame && key !== revealed && reveal(frame.split('\n'), panes.findIndex(({ id }) => id === focusId))) {
