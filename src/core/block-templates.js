@@ -5,12 +5,8 @@ import { isPinned, validateSection } from '../model/place.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { OpRefused } from '../ops/place.js';
 
-/** @typedef {import('../model/types.js').Area} Area */
-/** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {import('../model/types.js').Frame} Frame */
-/** @typedef {import('../model/types.js').Place} Place */
-/** @typedef {import('../model/types.js').Section} Section */
-/** @typedef {import('../model/binding.js').FieldSchema} FieldSchema */
+/** @import { Area, Block, Frame, Place, Section } from '../model/types.js' */
+/** @import { FieldSchema } from '../model/binding.js' */
 /** @typedef {import('../ops/binding.js').BindingState<Section>} TemplateState */
 /** @typedef {'wide' | 'compact'} TemplateFrame */
 /** @typedef {{ rows: number, cols: number }} Size */
@@ -41,6 +37,10 @@ const COMPOSITIONS = [
     { key: 'first', block: { type: 'paragraph', text: 'Metric one' }, wide: [1, 1, 4, 8] },
     { key: 'second', block: { type: 'paragraph', text: 'Metric two' }, wide: [1, 8, 4, 15] },
     { key: 'third', block: { type: 'paragraph', text: 'Metric three' }, wide: [1, 15, 4, 22] },
+  ]),
+  composition('list', 'List', 'normal', [
+    { key: 'items', block: { type: 'list', items: ['First point', 'Second point', 'Third point'] },
+      wide: [1, 1, 5, 15] },
   ]),
   composition('bound-form-group', 'Bound form group', 'normal', [
     { key: 'title', block: { type: 'heading', text: 'Form title', level: 2 }, wide: [1, 1, 3, 17] },

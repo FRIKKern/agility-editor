@@ -1,5 +1,6 @@
 import { isRecord } from '../model/binding.js';
 import { blockWords, figureCaption, hasText, hasWordSource, paragraphWords } from '../model/block-words.js';
+import { listOf } from '../model/list-items.js';
 
 export { hasText };
 
@@ -9,6 +10,8 @@ export function blockTitle(block, media) {
     const caption = figureCaption(block);
     return hasText(caption) ? caption : '';
   }
+  // A list draws its items below the pane's label (tui-list.js), so only a name of its own titles it.
+  if (listOf(block)) return [block.label, block.title, block.name].find(hasText)?.trim() ?? '';
   const paragraph = paragraphWords(block);
   if (paragraph === '') return '';
   const parts = blockWords(block);

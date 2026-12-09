@@ -1,4 +1,5 @@
 import { blockWords, hasText, hasWordSource, paragraphWords } from '../model/block-words.js';
+import { listName, listOf } from '../model/list-items.js';
 import { figureName } from './figure.js';
 
 export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
@@ -15,5 +16,7 @@ export function canvasLabel(block) {
     if (block.type === 'quote') return 'Quote';
     if (block.type === 'callout') return 'Callout';
   }
+  const list = listOf(block);
+  if (list) return listName(list);
   return figureName(block) ?? block.id;
 }
