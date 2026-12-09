@@ -8,6 +8,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. Fix the issues below.';
+const SHOW_STACK = 'Show block p1 on the Web canvas';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -67,8 +68,9 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
         buttons: [...region.querySelectorAll('ui-button')].map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
-    deepEqual(await preview(), { surface: 'web', hidden: true, follows: 'reset', inDetails: 'details',
-      content: null, findings: null, status: null, buttons: [] });
+    const closed = await until(preview, ({ buttons }) => buttons.includes(SHOW_STACK));
+    deepEqual(closed, { surface: 'web', hidden: true, follows: 'reset', inDetails: 'details',
+      content: null, findings: null, status: null, buttons: [SHOW_STACK] });
     const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
       : document.activeElement.id`);
     const choose = async (value, heading) => {
@@ -80,7 +82,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
 
     await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
-    deepEqual([opened.surface, opened.hidden, opened.buttons], ['email', false, ['View HTML source']]);
+    deepEqual([opened.surface, opened.hidden, opened.buttons], ['email', false, [SHOW_STACK, 'View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);

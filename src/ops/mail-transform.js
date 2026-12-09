@@ -162,7 +162,7 @@ export function transformWebToMail(section, context = {}) {
   if (web?.type !== 'section' || typeof web.id !== 'string' || !web.id.trim() ||
     !Array.isArray(web.blocks) || !web.blocks.length)
     refuse('mail-section', 'section', 'expected a section with an id and at least one block');
-  const { id, type: _type, blocks, layout, ...sectionData } = web;
+  const { id, type: _type, blocks, layout: _layout, ...sectionData } = web;
   const state = bindingContext(context);
   const ids = new Set();
   const nodes = blocks.map((/** @type {BindingBlock} */ block, index) => {
@@ -173,7 +173,7 @@ export function transformWebToMail(section, context = {}) {
     return mailNode(block, state, path);
   });
   const chunks = stack(nodes);
-  const placementLoss = webPlacementLoss(layout);
+  const placementLoss = webPlacementLoss(web);
   const ledger = {
     losses: placementLoss ? [placementLoss] : [],
     entries: chunks.flatMap(({ nodes }) => nodes.map(({ id, sourceType, type, intent, boundFields, fallback }) => ({
