@@ -186,16 +186,20 @@ test('a re-sync of the same block and width keeps the reader\'s own scroll', () 
   assertShown(p);
 });
 
-test('sizes the frame font to fit the selected width in its container, never below 10px', () => {
+test('sizes the frame font to fit the selected width in its container, scaled by the reader\'s text size', () => {
   const p = mount();
   p.sync({ section });
-  const font = () => /font-size: clamp\(0\.625rem, \(100cqi - 1rem\) \/ (\d+) \/ 0\.61, 1rem\);$/
-    .exec(p.pre.getAttribute('style'))?.[1];
+  const ratio = String.raw`sin\((atan2\(100cqi - 1rem, 16px\))\) \/ cos\(\1\)`;
+  const fit = String.raw`${ratio} \* 1rem \/ (\d+) \/ 0\.61`;
+  const font = () => new RegExp(String.raw`font-size: clamp\(0\.625rem, ${fit}, 1rem\);$`)
+    .exec(p.pre.getAttribute('style'))?.[2];
   equal(font(), '80');
   for (const [width, fits] of [['100', '100'], ['120', '120'], ['90', '120'], ['80', '80']]) {
     p.columns(width);
     equal(font(), fits, 'only an offered width changes the font');
-    match(p.pre.getAttribute('style'), /^max-block-size: 24lh; overflow: auto; /);
+    match(p.pre.getAttribute('style'), /^max-block-size: 24lh; overflow: auto; background: /);
+    // Each end's cover scrolls with the text (local); the shades under them stay at the frame's edges.
+    equal(p.pre.getAttribute('style').match(/no-repeat local, /g)?.length, 2, 'a shade at each edge');
     ok(p.pre.textContent.split('\n').every((line) => line.length === Number(font())), 'the frame text is unchanged');
   }
 });
