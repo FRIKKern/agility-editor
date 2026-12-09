@@ -12,6 +12,8 @@ export function startPage() {
   const section = createM1Page();
   const figure = section.blocks.find((block) => block.type === 'figure');
   figure.src = START_IMAGE;
+  // Without an explicit block label, the canvas uses the heading's current words.
+  delete section.blocks.find((block) => block.type === 'heading').label;
   return section;
 }
 

@@ -18,13 +18,6 @@ export { stopOwnedChrome };
 const ROOT = resolve(import.meta.dirname, '..');
 const HTML = MIME['.html'];
 
-function createStartingPage() {
-  const section = startPage();
-  // Without an explicit block label, the canvas uses the heading's current words.
-  delete section.blocks[0].label;
-  return section;
-}
-
 async function captureCanvases(origin, port, { section, fields }) {
   const page = await openPage(port);
   try {
@@ -137,7 +130,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
-  let draft = { section: createStartingPage(), fields: [], rev: '1' };
+  let draft = { section: startPage(), fields: [], rev: '1' };
   const update = (section, fields = []) => (draft = { section, fields, rev: String(Number(draft.rev) + 1) });
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
@@ -170,7 +163,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
         }
         return json(200, update(section, fields));
       }
-      if (req.method === 'POST' && pathname === '/api/reset') return json(200, update(createStartingPage()));
+      if (req.method === 'POST' && pathname === '/api/reset') return json(200, update(startPage()));
       if (req.method === 'POST' && pathname === '/api/proof') {
         if (!findChrome()) return json(503, { error: 'No Chrome binary found to measure proof.' });
         return json(200, await runProof(origin, draft));
