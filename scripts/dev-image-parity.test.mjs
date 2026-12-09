@@ -5,6 +5,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { FRAMES } from '../judge/browser/measure.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { REFUSED } from '../src/canvas/figure.js';
 import { prove, startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -65,6 +66,13 @@ const FIGURES = `((cards) => Object.fromEntries(cards.map(([id, card]) => {
   caption: cap?.textContent, tone: tone(cap), card: tone(card) }];
 })))`;
 
+/** Each figure's note in its image slot: [role, name, text, border] or null. Only the canvas notes refused sources. */
+const NOTES = `((cards) => Object.fromEntries(cards.map(([id, card]) => {
+  const note = card?.querySelector('figure > [role=img]');
+  return [id, note && [note.getAttribute('role'), note.getAttribute('aria-label'), note.textContent,
+    getComputedStyle(note).borderTopStyle]];
+})))`;
+
 async function until(read, matches) {
   const end = Date.now() + 15000;
   for (;;) {
@@ -75,8 +83,8 @@ async function until(read, matches) {
   }
 }
 
-test('the canvas and the live page show the same images at 375 and 1280, light and dark', { timeout: 120000,
-  skip: !findChrome() }, async (t) => {
+test('the canvas and the live page show the same images at 375 and 1280, light and dark; the canvas says why not',
+  { timeout: 120000, skip: !findChrome() }, async (t) => {
   const server = await startDevServer(0);
   const port = await freePort();
   equal(await chromeUp(port), false);
@@ -122,18 +130,31 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
         el.scheme = ${JSON.stringify(scheme)};
         el.frame = ${JSON.stringify(width < 768 ? 'compact' : 'wide')};
         await Promise.all([...el.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
-        return ${FIGURES}(${JSON.stringify(ids)}.map((id) => [id, el.querySelector('[data-block-id="' + id + '"]')]));
+        const cards = ${JSON.stringify(ids)}.map((id) => [id, el.querySelector('[data-block-id="' + id + '"]')]);
+        return { figures: ${FIGURES}(cards), notes: ${NOTES}(cards) };
       })()`);
+      if (width === 1280 && scheme === 'light') {
+        const { nodes } = await send('Accessibility.getFullAXTree');
+        const named = nodes.filter((node) => ['image', 'img'].includes(node.role?.value) && !node.ignored
+          && node.name?.value === REFUSED);
+        equal(named.length, 2, 'Chrome names each refused image slot by the reason');
+      }
       await open('/live', 'true');
       const live = await evaluate(`(async () => {
         document.documentElement.dataset.colorScheme = ${JSON.stringify(scheme)};
         await Promise.all([...document.images].map((img) => img.decode().catch(() => {})));
-        return ${FIGURES}(${JSON.stringify(ids)}.map((id) => [id,
-          document.querySelector('[data-block="' + id + '"]')?.closest('[data-slot=agility-block]')]));
+        const cards = ${JSON.stringify(ids)}.map((id) => [id,
+          document.querySelector('[data-block="' + id + '"]')?.closest('[data-slot=agility-block]')]);
+        return { figures: ${FIGURES}(cards), notes: ${NOTES}(cards) };
       })()`);
-      deepEqual(canvas, live, `${width}px ${scheme}`);
-      deepEqual(['bare', 'vector'].map((id) => live[id].img), [null, null], 'the live page drops unsafe sources');
-      ok(['img', 'rel', 'wide'].every((id) => canvas[id].img), 'safe sources still draw on both surfaces');
+      deepEqual(canvas.figures, live.figures, `${width}px ${scheme}`);
+      const noted = (/** @type {Record<string, unknown>} */ notes) => Object.entries(notes).filter(([, note]) => note);
+      deepEqual(noted(canvas.notes), ['bare', 'vector'].map((id) => [id, ['img', REFUSED, REFUSED, 'dashed']]),
+        'the canvas says why it shows no image, in the image slot');
+      deepEqual(noted(live.notes), [], 'the live page shows no note');
+      deepEqual(['bare', 'vector'].map((id) => live.figures[id].img), [null, null],
+        'the live page drops unsafe sources');
+      ok(['img', 'rel', 'wide'].every((id) => canvas.figures[id].img), 'safe sources still draw on both surfaces');
     }
   }
 });

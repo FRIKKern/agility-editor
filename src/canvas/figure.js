@@ -1,8 +1,12 @@
 // How Web draws a figure, on the canvas (DOM) and on the live page (markup) side by side, so the two cannot drift
 // and the canvas-vs-live pixel proof holds: the picture, or for a bound figure with no picture an empty frame in the
-// image slot named by its placeholder (`frameWords`), then the figure's own caption.
+// image slot named by its placeholder (`frameWords`), then the figure's own caption. When the page refuses a source
+// (`safePageUrl`), only the canvas says so in that frame; `REFUSED_SLOT` marks it so the pixel proof can leave it out.
 import { frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
+
+export const REFUSED = 'Image not shown: use a /path, https: or PNG/JPEG data URL';
+export const REFUSED_SLOT = 'agility-refused-image';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -12,7 +16,9 @@ import { safePageUrl } from '../model/page-url.js';
  * @param {Document} doc @param {Block} block @param {Place | undefined} p @param {string} label
  */
 export function buildFigure(doc, block, p, label) {
-  const fig = doc.createElement('figure'), words = frameWords(block), src = safePageUrl(block.src, true);
+  const fig = doc.createElement('figure'), src = safePageUrl(block.src, true);
+  const refused = !src && typeof block.src === 'string' && !!block.src.trim();
+  const words = refused ? REFUSED : frameWords(block);
   if (src) {
     const img = doc.createElement('img');
     img.src = src;
@@ -23,6 +29,7 @@ export function buildFigure(doc, block, p, label) {
     const frame = doc.createElement('div');
     frame.setAttribute('role', 'img');
     frame.setAttribute('aria-label', words);
+    if (refused) frame.dataset.slot = REFUSED_SLOT;
     frame.textContent = words;
     fig.append(frame);
   }
