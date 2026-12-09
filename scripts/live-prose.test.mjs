@@ -11,6 +11,7 @@ const { document } = new JSDOM('<!doctype html>').window;
 const MARK = 'data-block="b"', LABEL = 'Block';
 const CALLOUT = { id: 'b', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
 const QUOTE = { id: 'b', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' };
+const RICH = [{ children: [{ text: 'Read ' }, { text: 'carefully & slowly', marks: ['strong'] }] }];
 const MUTED = ' style="color: var(--ui-muted-foreground);"';
 const CARDED = `${MARK} style="${CARD}"`;
 
@@ -70,10 +71,22 @@ test('a callout card is a tint with an accent rule, all in BarkUI tokens; a quot
     equal(both(block).canvas.includes('--ui-muted)'), false, block.type);
 });
 
+test('rich prose uses the displayed words and explicit empty content stays empty', () => {
+  equal(both({ id: 'b', type: 'paragraph', content: [] }).live, `<p ${MARK}></p>`);
+  equal(both({ id: 'b', type: 'quote', content: RICH }).live,
+    `<blockquote ${MARK}><p>Read carefully &amp; slowly</p></blockquote>`);
+  equal(both({ id: 'b', type: 'callout', content: RICH }).live,
+    `<div ${CARDED}><p>Read carefully &amp; slowly</p></div>`);
+  equal(both({ id: 'b', type: 'callout', content: [] }).live, `<div ${CARDED}></div>`);
+  equal(both({ id: 'b', type: 'body', text: 'Plain body text' }).live, `<p ${MARK}>Plain body text</p>`);
+});
+
 test('the canvas and the live page draw every block alike', () => {
   for (const block of [CALLOUT, QUOTE, { ...CALLOUT, title: undefined }, { ...CALLOUT, text: '' },
     { ...QUOTE, attribution: undefined }, { ...QUOTE, text: '<b>&</b>', attribution: '"Them" & <us>' },
-    { ...CALLOUT, binding: { field: 'note' } }, { id: 'b', type: 'paragraph', text: 'Plain' }]) {
+    { ...CALLOUT, binding: { field: 'note' } }, { id: 'b', type: 'paragraph', text: 'Plain' },
+    { id: 'b', type: 'paragraph', content: [] }, { ...QUOTE, text: undefined, content: RICH },
+    { ...CALLOUT, text: undefined, content: RICH }]) {
     const { live, canvas } = both(block);
     // Parsed, so an escaped quote in the live text and a bare one on the canvas read alike.
     const parsed = document.createElement('template');

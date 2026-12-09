@@ -1,6 +1,8 @@
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { displayState } from '../model/bound-display.js';
+import { actionDestination } from '../ops/tui-destination.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
+import { referenceFrame, webPlacementLoss } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
 import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 
@@ -34,20 +36,8 @@ function emailParity(section, context) {
 }
 
 /**
- * The Web frame the Terminal is compared with: a placed layout's reference frame (`ref: true`), which is the frame
- * transformWebToTui projects when none is requested. A page without a placed layout is compared in block order.
- * @param {unknown} section @returns {string | undefined}
- */
-export function referenceFrame(section) {
-  const layout = own(section, 'layout');
-  const frames = own(layout, 'mode') === 'place' ? own(layout, 'frames') : undefined;
-  return frames && typeof frames === 'object'
-    ? Object.keys(frames).find((name) => own(own(frames, name), 'ref') === true) : undefined;
-}
-
-/**
- * The Terminal preview's own checks, at the preview width against the Web reference frame: each block drawn as a text
- * stand-in, keyboard-order findings, then the frame check. A word wrapped to fit is reflow, not a difference.
+ * The Terminal preview's own checks, at the preview width against the Web reference frame: text stand-ins,
+ * stacked placement, keyboard order, then the frame check. A word wrapped to fit is reflow, not a difference.
  * @param {unknown} section @param {number} cols @returns {Parity}
  */
 function tuiParity(section, cols) {
@@ -57,10 +47,12 @@ function tuiParity(section, cols) {
   const tree = { ...(/** @type {object} */ (section)), type: 'section', id: isId(sectionId) ? sectionId : '', blocks };
   const options = { cols, frame: referenceFrame(tree), readOnly: true };
   const { plan, panes, blocks: expected } = project(/** @type {any} */ (tree), options, undefined);
+  const placementLoss = webPlacementLoss(tree);
   /** @type {Difference[]} */
   const differences = [
     // An image, video or embed cannot be drawn in a terminal; the preview shows its text in its place.
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({ blockId: id, message: 'Shown as a text stand-in.' })),
+    ...(placementLoss ? [{ blockId: placementLoss.blockId, message: placementLoss.reason }] : []),
     ...auditTuiFocus(plan).map(({ blockId, message }) => ({ blockId, message })),
   ];
   const focusId = plan.focusOrder[0];
@@ -79,7 +71,10 @@ function tuiParity(section, cols) {
     return result(differences);
   }
   const ids = new Set(panes.map(({ id }) => id));
-  for (const { path, message } of validateTuiFrame(frame, cols, { blocks: expected, focusId })) {
+  const destinations = new Map(blocks.map((block) => [block.id, actionDestination(block)]));
+  const spec = expected.map((block) => ({ ...block, destination: destinations.get(block.id) }));
+  for (const { code, path, message: finding } of validateTuiFrame(frame, cols, { blocks: spec, focusId })) {
+    const message = code === 'destination' ? "Terminal can't safely show this link's destination." : finding;
     differences.push(ids.has(path) ? { blockId: path, message } : { message });
   }
   return result(differences);

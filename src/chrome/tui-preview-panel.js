@@ -1,4 +1,5 @@
 import { auditTuiFocus, moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
+import { paneDestination } from '../ops/tui-destination.js';
 import { paneDetail, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { hasText } from '../ops/tui-title.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
@@ -63,6 +64,7 @@ export function project(section, options, links) {
     const pane = byId.get(id), { type, fieldKey, fallback, title } = pane;
     // A callout's title and body and a quote's attribution are each required, so a pane that drops one differs.
     return { id, type, fieldKey, figure: fallback?.kind === 'media', detail: paneDetail(pane),
+      destination: paneDestination(pane),
       ...(title === '' && { label: title }) };
   });
   return { plan, panes, blocks, byId, linkIssues: auditTuiFocus(plan, links).length };

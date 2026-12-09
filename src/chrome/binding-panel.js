@@ -14,10 +14,17 @@ const MARKUP = `
     <ui-field-label data-slot="field-label">Document field</ui-field-label>
     <ui-select data-slot="select" aria-label="Document field" disabled>
       <ui-select-trigger>
-        <button data-slot="select-trigger" type="button" aria-label="Document field">
-          <ui-select-value placeholder="Choose a field"></ui-select-value>
+        <button data-slot="select-trigger" type="button" aria-label="Document field"
+          style="min-inline-size:0;block-size:auto;min-block-size:calc(var(--ui-spacing)*9);
+          padding-block:var(--ui-spacing)">
+          <ui-select-value placeholder="Choose a field" style="min-inline-size:0;overflow-wrap:anywhere"
+          ></ui-select-value>
         </button>
       </ui-select-trigger>
+      <template>
+        <ui-select-content style="box-sizing:border-box;inline-size:var(--anchor-width);overflow-wrap:anywhere"
+        ></ui-select-content>
+      </template>
     </ui-select>
   </ui-field>
   <div data-slot="agility-binding-actions"></div>

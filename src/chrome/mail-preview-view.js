@@ -94,7 +94,7 @@ export function inspectSection(section, context, blocks) {
   try {
     ({ checkpoint } = planMailPreview(section, context));
     const { mail, preheader } = checkpoint;
-    for (const { reason } of mail.ledger.losses) findings.push({ message: reason });
+    for (const { reason, blockId } of mail.ledger.losses) findings.push({ message: reason, blockId });
     if (preheader.hiddenPadding) findings.push({ message: 'Inbox preview text ends with hidden spacer characters.' });
     nodes = mail.chunks.flatMap(({ nodes }) => nodes);
     for (const { id, intent } of nodes) {

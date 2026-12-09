@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { blockWords } from '../model/block-words.js';
+import { renderMailHtml } from '../ops/mail-render.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
 import { createBlockInspector } from './block-inspector.js';
 
@@ -71,14 +72,17 @@ test('a selected callout shows its title and body, a quote its text and attribut
   assert.deepEqual(i.calls[1], { op: 'patch-block', id: 'q1', set: { attribution: 'A trail builder' } });
 });
 
-test('the body writes back to the key it was read from: text, else content, else the callout\'s body slot', () => {
+test('a body edit updates a string text before falling back to content or the body slot', () => {
   /** @type {[Block, string, object][]} */
   const cases = [
-    [{ id: 'c1', type: 'callout', text: ' ', content: 'From content' }, 'body', { content: 'New' }],
+    [{ id: 'c1', type: 'callout', text: ' ', content: 'From content' }, 'body', { text: 'New' }],
     [{ id: 'c1', type: 'callout', text: '', slots: { body: 'From the slot', tone: 'info' } }, 'body',
+      { text: 'New' }],
+    [{ id: 'c1', type: 'callout', slots: { body: 'From the slot', tone: 'info' } }, 'body',
       { slots: { body: 'New', tone: 'info' } }],
     [{ id: 'c1', type: 'callout', title: 'Only a title' }, 'body', { text: 'New' }],
     [{ id: 'q1', type: 'quote', content: 'From content', attribution: 'Me' }, 'quote', { content: 'New' }],
+    [{ id: 'q1', type: 'quote', text: '', content: 'From content' }, 'quote', { text: 'New' }],
   ];
   for (const [block, name, set] of cases) {
     const i = mount();
@@ -87,7 +91,9 @@ test('the body writes back to the key it was read from: text, else content, else
     i.edit(name, 'New');
     i.apply();
     assert.deepEqual(i.calls, [{ op: 'patch-block', id: block.id, set }]);
-    assert.equal(blockWords(patched(block, set))?.text, 'New', 'every surface reads the new words');
+    const updated = patched(block, i.calls[0].set);
+    assert.equal(blockWords(updated)?.text, 'New', 'Web, live and Terminal read the new words');
+    assert.match(renderMailHtml([{ id: block.id, type: block.type, content: updated }]), /<p>New<\/p>/);
   }
 });
 
@@ -115,7 +121,8 @@ test('a bound callout\'s body and a bound quote\'s text are read-only and never 
   /** @type {[Block, string, 'title' | 'attribution'][]} */
   const cases = [[callout, 'body', 'title'], [quote, 'quote', 'attribution']];
   for (const [block, locked, free] of cases) {
-    i.sync({ block: { ...block, binding: { field: 'note' } } });
+    const bound = { ...block, binding: { field: 'note' } };
+    i.sync({ block: bound });
     assert.deepEqual([i.control(locked).value, i.control(locked).readOnly], ['[note: no value yet]', true]);
     assert.equal(i.note(locked).textContent, NOTE);
     assert.equal(i.control(free).readOnly, false);
@@ -124,11 +131,31 @@ test('a bound callout\'s body and a bound quote\'s text are read-only and never 
     assert.equal(i.disabled(), true, 'nothing to apply');
     i.edit(free, 'Edited');
     i.apply();
-    assert.deepEqual(i.calls.at(-1), { op: 'patch-block', id: block.id, set: { [free]: 'Edited' } });
+    const op = i.calls.at(-1);
+    assert.deepEqual(op, { op: 'patch-block', id: block.id, set: { [free]: 'Edited' } });
+    assert.deepEqual(patched(bound, op.set), { ...bound, [free]: 'Edited' });
   }
   // A body stored in content or the body slot locks just the same: the binding's words show as the body.
   i.sync({ block: { id: 'c2', type: 'callout', slots: { body: 'Slot words' }, binding: { field: 'note' } } });
   assert.deepEqual([i.control('body').value, i.control('body').readOnly], ['[note: no value yet]', true]);
+});
+
+test('a rich callout body or quote text is view-only and survives Apply', () => {
+  const i = mount();
+  const content = [{ text: 'Marked', marks: ['strong'] }];
+  for (const [type, body, other] of [['callout', 'body', 'title'], ['quote', 'quote', 'attribution']]) {
+    const block = { id: type, type, content };
+    i.sync({ block });
+    assert.deepEqual([i.control(body).value, i.control(body).readOnly], ['Marked', true]);
+    assert.equal(i.note(body).textContent, 'Rich text is view-only here.');
+    i.edit(body, 'Edited body');
+    assert.equal(i.disabled(), true);
+    i.edit(other, 'Edited');
+    i.apply();
+    const patch = i.calls.at(-1);
+    assert.deepEqual(patch, { op: 'patch-block', id: block.id, set: { [other]: 'Edited' } });
+    assert.deepEqual(patched(block, patch.set), { ...block, [other]: 'Edited' });
+  }
 });
 
 test('a read-only editor locks every callout and quote box', () => {
@@ -137,4 +164,17 @@ test('a read-only editor locks every callout and quote box', () => {
   assert.deepEqual(i.boxes().map(([, , readOnly]) => readOnly), [true, true]);
   i.sync({ block: quote, readOnly: true });
   assert.deepEqual(i.boxes().map(([, , readOnly]) => readOnly), [true, true]);
+});
+
+test('a paragraph with displayed plain text and saved rich content can be edited', () => {
+  const i = mount();
+  const content = [{ text: 'Marked', marks: ['strong'] }];
+  const paragraph = { id: 'p1', type: 'paragraph', text: 'Plain', content };
+  i.sync({ block: paragraph });
+  assert.deepEqual(i.boxes(), [['Text', 'Plain', false]]);
+  i.edit('text', 'Edited');
+  i.apply();
+  assert.deepEqual(patched(paragraph, i.calls[0].set), { ...paragraph, text: 'Edited' });
+  i.sync({ block: { ...paragraph, text: undefined } });
+  assert.deepEqual(i.boxes(), [['Text', 'Marked', true]]);
 });
