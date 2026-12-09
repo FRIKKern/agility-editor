@@ -31,7 +31,7 @@ function fixture({ accept = true } = {}) {
   try {
     onSaved = mountBlockInspector({
       doc, editor, details, nav: details, getDraft: () => undefined,
-      isBusy: () => editor.readOnly, onBusy: () => () => {},
+      isBusy: () => editor.readOnly, onBusy: () => () => {}, setFields: () => {},
     });
   } finally {
     Reflect.deleteProperty(globalThis, 'DOMParser');

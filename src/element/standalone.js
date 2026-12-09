@@ -10,7 +10,10 @@ const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
-    { id: 'binding', mount: ({ editor: el, details }) => mountBindingPanel(el, details).sync },
+    {
+      id: 'binding',
+      mount: ({ editor: el, details, setFields }) => mountBindingPanel(el, details, { onFields: setFields }).load,
+    },
     // The previews join the details after the editing panels, so the full-row Terminal frame never pushes them down.
     {
       id: 'surface-switch',

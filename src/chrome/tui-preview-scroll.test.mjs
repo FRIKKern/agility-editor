@@ -1,5 +1,6 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { frameStyle } from './tui-frame-style.js';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
 
 // Layout is modeled from the frame text: 10px per line, and a frame styled to 24 lines shows at most that many.
@@ -186,20 +187,16 @@ test('a re-sync of the same block and width keeps the reader\'s own scroll', () 
   assertShown(p);
 });
 
-test('sizes the frame font to fit the selected width in its container, scaled by the reader\'s text size', () => {
+test('applies the frame style for each offered width', () => {
   const p = mount();
   p.sync({ section });
-  const ratio = String.raw`sin\((atan2\(100cqi - 1rem, 16px\))\) \/ cos\(\1\)`;
-  const fit = String.raw`${ratio} \* 1rem \/ (\d+) \/ 0\.61`;
-  const font = () => new RegExp(String.raw`font-size: clamp\(0\.625rem, ${fit}, 1rem\);$`)
-    .exec(p.pre.getAttribute('style'))?.[2];
-  equal(font(), '80');
-  for (const [width, fits] of [['100', '100'], ['120', '120'], ['90', '120'], ['80', '80']]) {
-    p.columns(width);
-    equal(font(), fits, 'only an offered width changes the font');
+  equal(p.pre.getAttribute('style'), frameStyle(80));
+  for (const [width, fits] of [[100, 100], [120, 120], [90, 120], [80, 80]]) {
+    p.columns(String(width));
+    equal(p.pre.getAttribute('style'), frameStyle(fits), 'only an offered width changes the font');
     match(p.pre.getAttribute('style'), /^max-block-size: 24lh; overflow: auto; background: /);
     // Each end's cover scrolls with the text (local); the shades under them stay at the frame's edges.
     equal(p.pre.getAttribute('style').match(/no-repeat local, /g)?.length, 2, 'a shade at each edge');
-    ok(p.pre.textContent.split('\n').every((line) => line.length === Number(font())), 'the frame text is unchanged');
+    ok(p.pre.textContent.split('\n').every((line) => line.length === fits), 'the frame text uses the offered width');
   }
 });
