@@ -1,0 +1,144 @@
+import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { mailCopyIn } from '../test-support/mail-frame.mjs';
+import { startDevServer } from './dev.mjs';
+import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const CAPTURES = process.env.AGILITY_COLUMNS_CAPTURES;
+const STACK = 'Web placement becomes a single-column stack.';
+const METRICS = ['Metric one', 'Metric two', 'Metric three'];
+const TUI = '#tui-preview pre';
+const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
+
+async function until(read, matches) {
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    const value = await read().catch(() => undefined);
+    if (matches(value)) return value;
+    if (Date.now() >= deadline) fail(`Unexpected value: ${JSON.stringify(value)}`);
+    await setTimeout(50);
+  }
+}
+
+// Where each block's words sit in the email as a reader's mail app lays it out: [left, top, bottom] per block id.
+const MAIL_BOXES = `(async () => {
+  const doc = await ${mailCopyIn()};
+  if (!doc) return null;
+  return Object.fromEntries([...doc.querySelectorAll('td[data-block-id]')].map((cell) => {
+    const { left, top, bottom } = cell.getBoundingClientRect();
+    return [cell.dataset.blockId, [Math.round(left), Math.round(top), Math.round(bottom)]];
+  }));
+})()`;
+
+test('a text and figure pair and a Metric strip stay side by side in Email and a wide Terminal', {
+  timeout: 120000, skip: !findChrome(),
+}, async (t) => {
+  const port = await freePort();
+  const server = await startDevServer(0);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+  });
+  if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
+  pid = await startChrome(port);
+  tab = await openTab(port);
+  const { send, evaluate, click } = tab;
+  const theme = (value) => send('Emulation.setEmulatedMedia',
+    { features: [{ name: 'prefers-color-scheme', value }] });
+  const open = async () => {
+    equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+    await until(() => evaluate(`document.readyState === 'complete'
+      && document.querySelector('bp-agility')?.readOnly === false`), Boolean);
+  };
+  const scroll = (selector) => evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
+  const press = async (selector) => { await scroll(selector); await click(selector); };
+  const choose = (surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
+  const capture = async (name, selector) => {
+    if (!CAPTURES) return;
+    await evaluate(`${query(selector)}.scrollIntoView({ block: 'start' })`);
+    await setTimeout(300);
+    const box = await evaluate(`(() => { const r = ${query(selector)}.getBoundingClientRect();
+      return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: Math.min(r.height, 1300) }; })()`);
+    const shot = await send('Page.captureScreenshot',
+      { format: 'png', captureBeyondViewport: true, clip: { ...box, scale: 1 } });
+    await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
+  };
+  await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
+  await theme('light');
+  await open();
+
+  // Add a Metric strip from the block palette, as an author would.
+  const trigger = 'ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button';
+  await until(() => evaluate(`!!${query(trigger)}`), Boolean);
+  await press(trigger);
+  const template = 'li[data-template-id=metric-strip] [data-slot=button]';
+  await until(() => evaluate(`!!${query(template)}?.getClientRects().length`), Boolean);
+  await press(template);
+  const draft = () => fetch(new URL('/api/draft', server.url)).then((response) => response.json());
+  const saved = await until(draft, ({ section }) => METRICS.every((words) =>
+    section.blocks.some((block) => block.text === words)));
+  const metrics = METRICS.map((words) => saved.section.blocks.find((block) => block.text === words).id);
+
+  for (const scheme of ['light', 'dark']) {
+    await theme(scheme);
+    await open();
+    await choose('email');
+    const findings = await until(() => evaluate(`[...document.querySelectorAll(
+      '#mail-preview [data-slot=agility-mail-findings] li')].map((li) => li.innerText)`), (rows) => rows?.length > 0);
+    ok(findings.every((row) => !row.includes(STACK)), 'Email lists no stack: its columns hold');
+
+    // Desktop: the text and its figure share a top, the figure to the right; the metrics share one line.
+    const desktop = await until(() => evaluate(MAIL_BOXES), (boxes) => boxes?.[metrics[2]]);
+    equal(desktop.img[1], desktop.p1[1], 'the figure is level with its text');
+    ok(desktop.img[0] > desktop.p1[0] + 200, 'the figure stands to the right of the text');
+    deepEqual(metrics.map((id) => desktop[id][1]), metrics.map(() => desktop[metrics[0]][1]));
+    ok(desktop[metrics[1]][0] > desktop[metrics[0]][0] && desktop[metrics[2]][0] > desktop[metrics[1]][0]);
+    ok(desktop.a1[1] >= Math.max(desktop.p1[2], desktop.img[2]), 'the next block starts below the band');
+    await capture(`email-desktop-1280-${scheme}`, '#mail-preview');
+
+    // Mobile (375): the same columns wrap into one stack, in reading order.
+    const frameWidth = () => evaluate(`${query('#mail-preview [data-slot=agility-mail-content] iframe')}.style.width`);
+    await until(async () => {
+      await press('#mail-preview ui-segmented-control-item[value=mobile]');
+      return frameWidth();
+    }, (width) => width === '375px');
+    const mobile = await until(() => evaluate(MAIL_BOXES),
+      (boxes) => boxes?.img && boxes.img[1] >= boxes.p1[2]);
+    equal(mobile.img[0], mobile.p1[0], 'the figure stacks under its text, on the same left edge');
+    for (const [index, id] of metrics.slice(1).entries())
+      ok(mobile[id][1] >= mobile[metrics[index]][2], `${id} stacks under the metric before it`);
+    await capture(`email-mobile-375-${scheme}`, '#mail-preview');
+    await until(async () => {
+      await press('#mail-preview ui-segmented-control-item[value=desktop]');
+      return frameWidth();
+    }, (width) => width === '600px');
+
+    // Terminal: one stack at 80 columns, side by side at 120.
+    await choose('tui');
+    const at80 = await until(() => evaluate(`${query(TUI)}?.textContent`), (frame) => frame?.includes('Metric three'));
+    ok(at80.split('\n').every((line) => !/[┐┓] {2}[┌┏]/u.test(line)), 'no columns at 80');
+    ok(at80.split('\n').every((line) => line.length === 80));
+    await capture(`terminal-80-${scheme}`, '#tui-preview');
+    await press('#tui-preview ui-segmented-control-item[value="120"]');
+    const at120 = await until(() => evaluate(`${query(TUI)}?.textContent`),
+      (frame) => frame?.split('\n')[0].length === 120);
+    const lines = at120.split('\n');
+    match(lines.find((line) => line.includes('Metric one')) ?? '',
+      /^│ {3}Metric one +│ {2}│ {3}Metric two +│ {2}│ {3}Metric three +│$/);
+    ok(lines.some((line) => /^│ {3}Start with a shape\..*│ {2}│ {3}\[figure: /.test(line)), 'text beside its figure');
+    // The differences are compared again for the new width when the page is idle.
+    const differences = () => evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences]')
+      ?.innerText ?? ''`);
+    ok(!(await until(differences, (words) => words.includes('120 columns'))).includes(STACK),
+      'Terminal at 120 lists no stack');
+    await capture(`terminal-120-${scheme}`, '#tui-preview');
+    await press('#tui-preview ui-segmented-control-item[value="80"]');
+    await choose('web');
+  }
+});

@@ -1,7 +1,7 @@
 import { fieldPath } from '../model/binding.js';
-import { width, wrap } from './tui-cells.js';
+import { drawGroup, paneGroups } from './tui-bands.js';
+import { wrap } from './tui-cells.js';
 import { leads } from './tui-callout.js';
-import { selectBorderCharset } from './tui-chrome.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { detailRows, firstText, paneLabel } from './tui-detail.js';
 import { DESTINATION, FIGURE, INDENT, MEDIA, fieldRows, hang, headingRule, validCols, validId } from './tui-rows.js';
@@ -16,7 +16,7 @@ export { paneExpectation, validateTuiFrame } from './tui-frame-check.js';
 /** @typedef {{
  *   id: string, type?: string, title?: string, label?: string, heading?: string, text?: string,
  *   alt?: string, caption?: string, href?: unknown,
- *   fieldKey?: string | null, binding?: Binding | null, block?: Block,
+ *   fieldKey?: string | null, binding?: Binding | null, block?: Block, area?: unknown,
  *   fallback?: { kind?: string, alt?: string | null, caption?: unknown } | null
  * }} TuiNode */
 /** @typedef {import('./tui-frame-check.js').ExpectedBlock} ExpectedBlock */
@@ -61,11 +61,12 @@ function paneRows(node, cols, sectionId, fields) {
 }
 
 /**
- * Draw one full-width pane per node in input order. The focused pane (the first unless focusId is supplied) has a
- * heavy border, `┏━┓`. Every row starts at one indent; a heading is underlined by its level (tui-rows.js). Panes draw
- * no block id. Field titles wrap to fit, while bare field keys occupy one row. A width that cannot fit a row is
- * refused before a frame is returned. Action labels appear in brackets, `[ Learn more ]`. A bare fragment
- * (`#`) or a link to the section root (`sectionId`) reads "→ top of page".
+ * Draw one pane per node in input order: full width, one under another, or in a wide terminal side by side where Web
+ * places blocks side by side (tui-bands.js; a node's `area` is its projected cells). The focused pane (the first
+ * unless focusId is supplied) has a heavy border, `┏━┓`. Every row starts at one indent; a heading is underlined
+ * by its level (tui-rows.js). Panes draw no block id. Field titles wrap to fit, while bare field keys occupy one
+ * row. A width that cannot fit a row is refused before a frame is returned. Action labels appear in brackets,
+ * `[ Learn more ]`. A bare fragment (`#`) or a link to the section root (`sectionId`) reads "→ top of page".
  * @param {readonly TuiNode[]} tuiNodes
  * @param {{ cols?: number, focusId?: string, sectionId?: string, fields?: FieldTitles }} [opts] @returns {string}
  */
@@ -77,19 +78,9 @@ export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.i
   if (ids.size !== tuiNodes.length) throw new TypeError('terminal block ids must be unique');
   if ((ids.size || focusId !== undefined) && !ids.has(focusId)) throw new TypeError('focus needs an existing block');
 
-  const frame = [];
-  const pane = (/** @type {boolean} */ focused, /** @type {readonly string[]} */ rows) => {
-    const { topLeft, topRight, bottomLeft, bottomRight, horizontal, vertical } = selectBorderCharset({ focused });
-    const rule = horizontal.repeat(cols - 2);
-    frame.push(topLeft + rule + topRight);
-    for (const content of rows) {
-      const row = content && INDENT + content, remaining = cols - 4 - width(row);
-      if (remaining < 0) throw new RangeError('a terminal pane row cannot fit at this width');
-      frame.push(`${vertical} ${row}${' '.repeat(remaining)} ${vertical}`);
-    }
-    frame.push(bottomLeft + rule + bottomRight);
-  };
-  for (const node of tuiNodes) pane(node.id === focusId, paneRows(node, cols - 4 - INDENT.length, sectionId, fields));
-  if (!tuiNodes.length) pane(false, []);
-  return frame.join('\n');
+  /** @param {TuiNode} node @param {number} width */
+  const rows = (node, width) => node ? paneRows(node, width - 4 - INDENT.length, sectionId, fields)
+    .map((row) => row && INDENT + row) : [];
+  const groups = tuiNodes.length ? paneGroups(tuiNodes, cols) : [{ columns: [[undefined]], widths: [cols] }];
+  return groups.flatMap((group) => drawGroup(group, rows, (node) => !!node && node.id === focusId)).join('\n');
 }

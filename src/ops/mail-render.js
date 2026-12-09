@@ -1,5 +1,6 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 import { safePageUrl } from '../model/page-url.js';
+import { joinColumnRows } from './mail-columns.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import {
@@ -196,9 +197,10 @@ function renderRow(node, index, refusals, row) {
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
- * Stage 1 fallbacks are pushed to `fallbacks` so the preview can list them as differences from Web.
- * @param {MailNode[]} mailNodes
- * @param {{ expectedSpec?: MailSpec, sectionId?: string, fallbacks?: MailFallback[] }} [opts] @returns {string}
+ * Stage 1 fallbacks are pushed to `fallbacks` so the preview can list them as differences from Web. The transform's
+ * `bands` lay side-by-side blocks out as columns (mail-columns.js).
+ * @param {MailNode[]} mailNodes @param {{ expectedSpec?: MailSpec, sectionId?: string, fallbacks?: MailFallback[],
+ *   bands?: import('./mail-columns.js').MailBand[] }} [opts] @returns {string}
  */
 export function renderMailHtml(mailNodes, opts = {}) {
   if (!Array.isArray(mailNodes) || !mailNodes.length) refuse('mail-empty', 'expected at least one mail node');
@@ -208,7 +210,7 @@ export function renderMailHtml(mailNodes, opts = {}) {
   const rows = Array.from(mailNodes, (node, index) => renderRow(node, index, refusals, {
     sectionId, note: (kind) => fallbacks?.push({ blockId: node?.id, kind }),
   }));
-  const html = OPEN + rows.join('') + CLOSE;
+  const html = OPEN + joinColumnRows(mailNodes.map((node) => node?.id), rows, opts.bands) + CLOSE;
   const { findings } = validateMailHtml(html, opts.expectedSpec);
   if (refusals.length) {
     const [finding] = refusals;

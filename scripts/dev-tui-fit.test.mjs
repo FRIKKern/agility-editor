@@ -66,8 +66,16 @@ test('the editor page shows every column of the terminal frame at each offered w
     const pre = document.querySelector('#tui-preview pre');
     const box = pre.getBoundingClientRect(), region = document.querySelector('#tui-preview').getBoundingClientRect();
     const lines = pre.textContent.split('\\n');
-    const words = lines.filter((line) => /^[│┃] /u.test(line)).map((line) => line.slice(2, -2)).join('')
-      .replace(/\\s+/g, '');
+    // Panes side by side are read down each column, as the frame lays them out.
+    const columns = new Map();
+    for (const line of lines) {
+      let at = 0;
+      for (const part of line.split(/(?<=[│┃┐┓┘┛])  (?=[│┃┌┏└┗])/u)) {
+        if (/^[│┃] /u.test(part)) columns.set(at, (columns.get(at) ?? '') + part.slice(2, -2));
+        at += part.length + 2;
+      }
+    }
+    const words = [...columns.values()].join('').replace(/\\s+/g, '');
     return { hidden: pre.scrollWidth - pre.clientWidth, inside: box.right <= region.right, words,
       widths: [...new Set(lines.map((line) => line.length))], font: parseFloat(getComputedStyle(pre).fontSize),
       status: document.querySelector('#tui-preview [data-slot=agility-tui-audit]').textContent };

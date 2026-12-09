@@ -1,5 +1,6 @@
 /// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
+import { columnState, readColumns } from './mail-columns.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -138,7 +139,7 @@ export function validateMailHtml(input, expectedSpec) {
     findings.push({ code, path, message });
     return { ok: false, findings };
   };
-  const malformed = () => invalid('mail-markup', 'html', 'expected a single-column Tier-1 mail table');
+  const malformed = () => invalid('mail-markup', 'html', 'expected a Tier-1 mail table');
   if (typeof input !== 'string' || !input.startsWith(OPEN) || !input.endsWith(CLOSE)) return malformed();
   const html = input.toWellFormed();
   const expected = expectedSpec === undefined ? undefined : expectedEntries(expectedSpec);
@@ -149,7 +150,11 @@ export function validateMailHtml(input, expectedSpec) {
   /** @type {{ fragment: string, path: string }[]} */ const links = [];
   let strayName = false;
   let at = OPEN.length;
+  const columns = columnState();
   while (at < html.length - CLOSE.length) {
+    at = readColumns(html, at, columns);
+    if (at < 0) return malformed();
+    if (at >= html.length - CLOSE.length) break;
     const row = match(ROW, html, at);
     if (!row) return malformed();
     const id = decode(row[1]), callout = row[2] !== undefined;
@@ -176,6 +181,7 @@ export function validateMailHtml(input, expectedSpec) {
       const note = match(CALLOUT, html, at);
       if (!note) return malformed();
       at += note[0].length;
+      columns.rows++;
       continue;
     }
 
@@ -202,8 +208,9 @@ export function validateMailHtml(input, expectedSpec) {
     // A row may be empty: a block a message leaves out (a page-top link) keeps its row, anchor and field markers.
     if (!html.startsWith(END_ROW, at)) return malformed();
     at += END_ROW.length;
+    columns.rows++;
   }
-  if (!seen.size || at !== html.length - CLOSE.length) return malformed();
+  if (!seen.size || columns.count || at !== html.length - CLOSE.length) return malformed();
   if (expected && expected.size !== seen.size)
     return invalid('mail-block-id', 'entries', 'expected every block in the mail ledger');
   for (const { fragment, path } of links) {

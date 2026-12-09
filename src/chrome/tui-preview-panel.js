@@ -1,4 +1,5 @@
 import { moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
+import { readBands } from '../ops/tui-bands.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { hasText } from '../ops/tui-title.js';
 import { createChromeButton } from './button.js';
@@ -141,27 +142,25 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     pre.dataset.focusBlock = focusId;
     writeText(status, `${links} ${audit}`);
     const key = `${state?.section?.id ?? ''}\n${focusId}\n${cols}`;
-    if (frame && key !== revealed && reveal(frame.split('\n'), panes.findIndex(({ id }) => id === focusId))) {
+    if (frame && key !== revealed && reveal(frame, panes.findIndex(({ id }) => id === focusId))) {
       revealed = key;
     }
   }
 
   /**
    * Scroll the 24-line frame by the fewest lines that show the whole focused pane, the rule moveTuiFocus applies to
-   * the plan's grid rows. A taller pane starts at its top border. The frame draws panes in `panes` order.
-   * Returns false while the frame has no layout yet, so the next render tries again.
-   * @param {string[]} lines @param {number} index @returns {boolean}
+   * the plan's grid rows. A taller pane starts at its top border. The frame draws panes in `panes` order, a band's
+   * columns side by side (tui-bands.js). Returns false while the frame has no layout yet, so the next render tries
+   * again. @param {string} frame @param {number} index @returns {boolean}
    */
-  function reveal(lines, index) {
-    const line = pre.scrollHeight / lines.length;
+  function reveal(frame, index) {
+    const line = pre.scrollHeight / frame.split('\n').length;
     const view = pre.clientHeight;
     if (!(line > 0 && view > 0)) return false;
     if (view >= pre.scrollHeight) return true;
-    let pane = -1;
-    const start = lines.findIndex((text) => /^[┌┏]/.test(text) && ++pane === index);
-    const end = start + lines.slice(start).findIndex((text) => /^[└┗]/.test(text));
-    const top = Math.min(start * line, Math.max(pre.scrollTop, (end + 1) * line - view));
-    if (start >= 0 && top !== pre.scrollTop) pre.scrollTop = top;
+    const pane = readBands(frame, cols, () => {})?.[index];
+    const top = pane && Math.min(pane.top * line, Math.max(pre.scrollTop, (pane.bottom + 1) * line - view));
+    if (pane && top !== pre.scrollTop) pre.scrollTop = top;
     return true;
   }
 

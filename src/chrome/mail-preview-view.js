@@ -124,7 +124,7 @@ export function inspectSection(section, context, blocks) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
-    html = renderMailHtml(nodes, { expectedSpec: mail.ledger, sectionId: mail.id, fallbacks });
+    html = renderMailHtml(nodes, { expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands });
     noteFallbacks();
   } catch (error) {
     noteFallbacks();

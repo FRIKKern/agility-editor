@@ -69,6 +69,9 @@ test('changing the terminal width or saving never moves the width control', { ti
     await evaluate(`document.querySelector(${JSON.stringify(TERMINAL)}).scrollIntoView({ block: 'nearest' })`);
     await click(TERMINAL);
     await settled(80);
+    // Room below the page: at 80 columns the frame hides a frame before the list grows, and on a page that ends near
+    // the viewport's bottom the browser would clamp the scroll then, which is not the control moving.
+    await evaluate(`document.body.style.paddingBottom = '100vh'`);
     await evaluate(`document.querySelector(${JSON.stringify(CONTROL)}).scrollIntoView({ block: 'center' })`);
     // Every frame from here on records where the control is drawn.
     const centres = await evaluate(`new Promise((done) => {
@@ -89,15 +92,16 @@ test('changing the terminal width or saving never moves the width control', { ti
     })`);
     const many = await rows();
     const steps = [
-      // A width change that shrinks the list, then one that grows it again.
-      ['120', () => clickAt(centres[120]), 120, many - NOTES.length],
+      // A width change that shrinks the list, then one that grows it again. From 100 columns the starting page's
+      // text and figure stand side by side, so its stack is not listed there either.
+      ['120', () => clickAt(centres[120]), 120, many - NOTES.length - 1],
       ['80', () => clickAt(centres[80]), 80, many],
       // A save that shrinks the list, and one that grows it.
       ['save, fewer', async () => equal(await save(NOTES.slice(1).map((id) => ({ op: 'clear-block-binding', id }))),
         true), 80, many - 3],
       ['save, more', async () => equal(await save(NOTES.slice(1)
         .map((id) => ({ op: 'set-block-binding', id, field: field(id) }))), true), 80, many],
-      ['100', () => clickAt(centres[100]), 100, many],
+      ['100', () => clickAt(centres[100]), 100, many - 1],
     ];
     /** Each place the control was drawn other than the first, after the next frame. */
     const moves = () => evaluate(`new Promise((done) => requestAnimationFrame(() =>
@@ -109,7 +113,7 @@ test('changing the terminal width or saving never moves the width control', { ti
         `${width}px, ${name}: the click at the recorded centre hits the width control`);
       await settled(cols);
       equal(await until(rows, (n) => n === count), count, `${width}px, ${name}: the list changes`);
-      ok((await summary()).startsWith(`${count} differences`), `${width}px, ${name}`);
+      ok((await summary()).startsWith(count === 1 ? 'One difference' : `${count} differences`), `${width}px, ${name}`);
       deepEqual(await moves(), [], `${width}px, ${name}: the width control never moves`);
     }
     // The control comes before the list in the DOM, as it is drawn, so keyboard and screen readers meet it first.
