@@ -1,7 +1,7 @@
 // The Terminal preview's figures as pictures: a wide frame draws the starting triangle as half-block art once its image
 // is read, painted cell by cell, with its alt text for a reader; a narrow frame, or an unreadable image, keeps the
 // `[figure: alt]` stand-in.
-import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { startImage, startPage } from '../../scripts/lib/start-page.mjs';
@@ -23,10 +23,10 @@ const pre = () => ({ textContent: '', children: /** @type {any[]} */ ([]), repla
   this.textContent = nodes.map((node) => typeof node === 'string' ? node : node.textContent).join('');
 } });
 
-function setup(read = async () => triangle) {
+function setup(read = async () => triangle, document = doc) {
   const reads = [];
   let redraws = 0;
-  const figures = createTuiFigures(doc, () => redraws++, async (_, src) => {
+  const figures = createTuiFigures(document, () => redraws++, async (_, src) => {
     reads.push(src);
     return read();
   });
@@ -127,4 +127,67 @@ test('a figure saved inside the page draws as art too', async () => {
   await setImmediate();
   deepEqual(reads, [data]);
   equal(figures.prepare(panes, 100).img.length, 8);
+});
+
+test('scheme refresh keeps painted art until the current read settles', async () => {
+  const media = Object.assign(new EventTarget(), { matches: false });
+  const document = {
+    ...doc,
+    defaultView: { matchMedia(query) {
+      equal(query, '(prefers-color-scheme: dark)');
+      return media;
+    } },
+  };
+  /** @type {Array<(raster: typeof triangle | null) => void>} */ const settle = [];
+  const { figures, reads, redraws } = setup(() => new Promise((resolve) => settle.push(resolve)),
+    /** @type {Document} */ (/** @type {unknown} */ (document)));
+  const { panes } = view(120);
+  const target = pre();
+  const render = () => {
+    const art = figures.prepare(panes, 120);
+    const frame = renderTuiFrame(panes, { cols: 120, focusId: 'img', art });
+    return figures.paint(/** @type {any} */ (target), frame);
+  };
+  const flip = () => {
+    const before = redraws();
+    media.matches = !media.matches;
+    media.dispatchEvent(new Event('change'));
+    equal(redraws(), before + 1, 'a media change asks for a redraw');
+    deepEqual(render(), new Set(['img']));
+  };
+
+  render();
+  settle[0](triangle);
+  await setImmediate();
+  deepEqual(render(), new Set(['img']));
+  const firstPaint = target.children;
+
+  flip();
+  equal(reads.length, 2, 'one new read for the new scheme');
+  deepEqual(render(), new Set(['img']));
+  equal(reads.length, 2, 'redrawing while pending uses the same read');
+  equal(target.children, firstPaint, 'the art stays painted while the new raster is pending');
+
+  flip();
+  equal(reads.length, 3, 'one new read when switching back');
+  const before = redraws();
+  settle[1](triangle);
+  await setImmediate();
+  equal(redraws(), before, 'the old scheme cannot request a redraw');
+  deepEqual(render(), new Set(['img']));
+  equal(target.children, firstPaint, 'the old scheme cannot replace the painted art');
+
+  settle[2](triangle.map((row) => row.toReversed()));
+  await setImmediate();
+  equal(redraws(), before + 1);
+  deepEqual(render(), new Set(['img']));
+  notEqual(target.children, firstPaint, 'the current scheme replaces the painted art');
+
+  flip();
+  settle[3](null);
+  await setImmediate();
+  equal(redraws(), before + 3, 'a failed refresh asks for a redraw');
+  deepEqual(render(), new Set());
+  ok(target.textContent.includes(`[figure: ${ALT}]`));
+  figures.destroy();
 });
