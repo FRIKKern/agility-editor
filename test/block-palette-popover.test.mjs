@@ -9,7 +9,9 @@ import { startDevServer } from '../scripts/dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../scripts/lib/chrome.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 
-const TRIGGER = '[data-slot=agility-block-popover] button';
+const POPOVER = 'ui-popover[data-slot=agility-block-popover]:defined';
+const TRIGGER = `${POPOVER} ui-popover-trigger:defined button`;
+const CONTENT = `${POPOVER} ui-popover-content:defined`;
 const skip = findChrome() ? false : 'no Chrome found (set CHROME): the CI job with Chrome runs these';
 /** @type {Awaited<ReturnType<typeof startDevServer>>} */ let server;
 /** @type {Awaited<ReturnType<typeof openTab>>} */ let tab;
@@ -43,14 +45,31 @@ after(async () => {
   }
 });
 
-/** Loads the editor at `width` and waits until its draft is in and BarkUI's popover is defined. */
+/** Loads the reset draft at `width` and waits for a pointer click to have a stable target. */
 async function load(width) {
-  await fetch(new URL('/api/reset', server.url), { method: 'POST' });
+  const reset = await fetch(new URL('/api/reset', server.url), { method: 'POST' });
+  ok(reset.ok, `could not reset the draft (HTTP ${reset.status})`);
+  const { rev } = await reset.json();
   await tab.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
-  await tab.send('Page.navigate', { url: server.url });
-  await until(() => tab.evaluate(`document.readyState === 'complete' && !!customElements.get('ui-popover')
-    && document.querySelector('bp-agility')?.readOnly === false
-    && !!document.querySelector(${JSON.stringify(TRIGGER)})`), Boolean, 'the editor did not load');
+  const { errorText } = await tab.send('Page.navigate', { url: server.url });
+  equal(errorText, undefined);
+  // CDP samples the trigger's coordinates before dispatching the click. The nav can still move as it lays out.
+  let previousBounds;
+  await until(() => tab.evaluate(`(() => {
+    const editor = document.querySelector('bp-agility');
+    const trigger = document.querySelector(${JSON.stringify(TRIGGER)});
+    if (document.readyState !== 'complete' || innerWidth !== ${width}
+      || editor?.rev !== ${JSON.stringify(rev)} || editor.readOnly
+      || !trigger?.hasAttribute('aria-expanded') || !document.querySelector(${JSON.stringify(CONTENT)})) return null;
+    const { x, y, width, height } = trigger.getBoundingClientRect();
+    const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+    return { bounds: [x, y, width, height], clickable: width > 0 && height > 0 && trigger.contains(hit) };
+  })()`), (sample) => {
+    const bounds = sample?.clickable ? sample.bounds.join(',') : undefined;
+    const stable = bounds !== undefined && bounds === previousBounds;
+    previousBounds = bounds;
+    return stable;
+  }, 'the editor and palette trigger did not become ready');
 }
 
 const state = () => tab.evaluate(`(() => {
@@ -59,10 +78,10 @@ const state = () => tab.evaluate(`(() => {
     return { l: r.left, t: r.top, r: r.right, b: r.bottom };
   };
   const trigger = document.querySelector(${JSON.stringify(TRIGGER)});
-  const content = document.querySelector('[data-slot=agility-block-popover] ui-popover-content');
+  const content = document.querySelector(${JSON.stringify(CONTENT)});
   const active = document.activeElement;
   return {
-    open: document.querySelector('ui-popover').open === true, expanded: trigger.getAttribute('aria-expanded'),
+    open: document.querySelector(${JSON.stringify(POPOVER)}).open === true, expanded: trigger.getAttribute('aria-expanded'),
     trigger: box(trigger), content: box(content), inDetails: !!content.closest('.details'),
     pageWidth: document.documentElement.scrollWidth, viewWidth: innerWidth,
     focus: active === trigger ? 'trigger' : active?.matches('input[type=search]') && content.contains(active) ? 'filter'
@@ -89,7 +108,7 @@ async function namedPopups() {
   await tab.send('Accessibility.enable');
   const { node } = await tab.send('DOM.describeNode', {
     objectId: (await tab.send('Runtime.evaluate', {
-      expression: `document.querySelector('[data-slot=agility-block-popover] ui-popover-content')`,
+      expression: `document.querySelector(${JSON.stringify(CONTENT)})`,
     })).result.objectId,
   });
   const { nodes } = await tab.send('Accessibility.getPartialAXTree', {
@@ -103,7 +122,8 @@ async function namedPopups() {
 
 async function openPalette() {
   await tab.click(TRIGGER);
-  return until(state, (s) => s?.open && s.focus === 'filter', 'the palette did not open with focus in its filter');
+  return until(state, (s) => s?.open && s.expanded === 'true' && s.focus === 'filter',
+    'the palette did not open with focus in its filter');
 }
 
 for (const width of [375, 1280]) {
