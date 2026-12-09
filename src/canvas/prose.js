@@ -1,0 +1,61 @@
+// How Web draws a block's words, on the canvas (DOM) and on the live page (markup) side by side so the two cannot
+// drift, as figure.js does for a figure: a callout's title (strong) above its body, a quote's text above its
+// attribution (small, in the muted foreground token), and any other block as one paragraph. The parts take BarkUI's
+// element defaults and tokens, so they add no layout.css and follow light and dark alike.
+import { attributionLine, blockWords } from '../model/block-words.js';
+
+/** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {[tag: string, inner: string, words: string, muted: boolean]} Line */
+
+const MUTED = 'var(--ui-muted-foreground)';
+
+/**
+ * What to draw: a wrapper tag and its lines, or a paragraph's words. `label` stands in for a block with no words.
+ * @param {Block} block @param {string} label @returns {{ tag: string, lines: Line[] } | { tag: 'p', words: string }}
+ */
+export function proseParts(block, label) {
+  const parts = blockWords(block);
+  if (!parts) {
+    const { text, content } = block;
+    return { tag: 'p', words: typeof text === 'string' ? text : typeof content === 'string' ? content : label };
+  }
+  const { title, text, attribution } = parts;
+  if (block.type === 'quote') {
+    /** @type {Line[]} */ const lines = [['p', '', text || label, false]];
+    if (attribution) lines.push(['footer', 'small', attributionLine(attribution), true]);
+    return { tag: 'blockquote', lines };
+  }
+  /** @type {Line[]} */ const lines = title ? [['p', 'strong', title, false]] : [];
+  if (text || !title) lines.push(['p', '', text || label, false]);
+  return { tag: 'div', lines };
+}
+
+/** The canvas's block content. @param {Document} doc @param {Block} block @param {string} label */
+export function buildProse(doc, block, label) {
+  const parts = proseParts(block, label);
+  const root = doc.createElement(parts.tag);
+  if ('words' in parts) {
+    root.textContent = parts.words;
+    return root;
+  }
+  for (const [tag, inner, words, muted] of parts.lines) {
+    const line = doc.createElement(tag);
+    (inner ? line.appendChild(doc.createElement(inner)) : line).textContent = words;
+    if (muted) line.style.color = MUTED;
+    root.append(line);
+  }
+  return root;
+}
+
+/**
+ * The live page's block content, the same parts as markup. `mark` is the block's data attribute, `escape` the page's
+ * escaper. @param {Block} block @param {{ mark: string, escape: (text: unknown) => string, label: string }} opts
+ */
+export function proseHtml(block, { mark, escape, label }) {
+  const parts = proseParts(block, label);
+  const inner = 'words' in parts ? escape(parts.words) : parts.lines.map(([tag, wrap, words, muted]) => {
+    const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
+    return `<${tag}${muted ? ` style="color: ${MUTED};"` : ''}>${text}</${tag}>`;
+  }).join('');
+  return `<${parts.tag} ${mark}>${inner}</${parts.tag}>`;
+}

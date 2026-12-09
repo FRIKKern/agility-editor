@@ -1,4 +1,5 @@
 import { fieldPath } from '../model/binding.js';
+import { attributionLine, blockWords } from '../model/block-words.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').FieldBinding} Binding */
@@ -9,7 +10,8 @@ import { fieldPath } from '../model/binding.js';
  *   fieldKey?: string | null, binding?: Binding | null, block?: Block,
  *   fallback?: { kind?: string, alt?: string | null, caption?: unknown } | null
  * }} TuiNode */
-/** @typedef {{ id: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string }} ExpectedBlock */
+/** @typedef {{ id: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string,
+ *   detail?: readonly string[] }} ExpectedBlock */
 /** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string }} ExpectedSpec */
 
 const MEDIA = new Set(['figure', 'image', 'media', 'video', 'audio', 'embed']);
@@ -78,6 +80,26 @@ function wrap(/** @type {string} */ text, /** @type {number} */ cols) {
   return lines;
 }
 
+/** The words a pane's label rows show. @param {TuiNode} node */
+function paneLabel(node) {
+  const { block } = node;
+  return firstText([node.title, node.label, node.heading, node.text, block?.heading, block?.text, block?.title,
+    block?.label, node.id]) || 'Block';
+}
+
+/**
+ * The words a pane shows below its label, each its own paragraph after a blank row: a callout's title and body and a
+ * quote's text and attribution, less the one the label already shows. Other blocks have none.
+ * @param {TuiNode} node @returns {string[]}
+ */
+export function paneDetail(node) {
+  const parts = blockWords(node.block), label = paneLabel(node);
+  if (!parts) return [];
+  const { title, text, attribution } = parts;
+  return [title, text, attribution && attributionLine(attribution)]
+    .map((value) => firstText([value])).filter((value) => value && value !== label);
+}
+
 function fieldKey(/** @type {TuiNode} */ node) {
   const keys = [node.fieldKey, node.binding?.field, node.block?.binding?.field].filter((key) => key != null);
   const [key] = keys;
@@ -93,10 +115,8 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
   const key = fieldKey(node);
   if (key) rows.push(fieldRow(key));
 
-  const label = firstText([
-    node.title, node.label, node.heading, node.text, block?.heading, block?.text, block?.title, block?.label, id,
-  ]) || 'Block';
-  rows.push(...wrap(label, cols).map((line) => INDENT + line));
+  rows.push(...wrap(paneLabel(node), cols).map((line) => INDENT + line));
+  for (const words of paneDetail(node)) rows.push('', ...wrap(words, cols).map((line) => INDENT + line));
   if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
     || (node.binding ?? block?.binding)?.mode === 'media') {
     const alt = firstText([fallback?.alt, node.alt, block?.alt, fallback?.caption, node.caption, block?.caption])
@@ -159,7 +179,7 @@ function readPanes(text, cols, add) {
 }
 
 /** @param {string[]} rows @param {ExpectedBlock} block @param {boolean} focused @returns {Finding | undefined} */
-function checkPane(rows, { id, fieldKey, figure, label, alt }, focused) {
+function checkPane(rows, { id, fieldKey, figure, label, alt, detail }, focused) {
   const finding = (code, message) => ({ code, path: id, message });
   let index = 0;
   if (rows[index++] !== idRow(id)) return finding('block-id', 'the block id is missing or out of order');
@@ -171,6 +191,15 @@ function checkPane(rows, { id, fieldKey, figure, label, alt }, focused) {
   while (rows[index]?.startsWith(INDENT)) title += rows[index++].slice(INDENT.length);
   if (!hasText(title) || (label !== undefined && title !== firstText([label]))) {
     return finding('label', 'the pane needs its full label');
+  }
+  const shown = [];
+  while (rows[index] === '' && rows[index + 1]?.startsWith(INDENT)) {
+    let words = '';
+    for (index++; rows[index]?.startsWith(INDENT);) words += rows[index++].slice(INDENT.length);
+    shown.push(words);
+  }
+  if (detail && (shown.length !== detail.length || shown.some((words, i) => words !== firstText([detail[i]])))) {
+    return finding('detail', 'the pane needs every part: a callout\'s title and body, a quote\'s attribution');
   }
   const media = rows.slice(index);
   if (!figure && alt === undefined && !media.length) return;
@@ -194,7 +223,9 @@ export function validateTuiFrame(text, cols, expectedSpec) {
     || (block.fieldKey != null && !fieldPath(block.fieldKey))
     || (block.figure !== undefined && typeof block.figure !== 'boolean')
     || (block.label !== undefined && typeof block.label !== 'string')
-    || (block.alt !== undefined && typeof block.alt !== 'string')))
+    || (block.alt !== undefined && typeof block.alt !== 'string')
+    || (block.detail !== undefined
+      && !(Array.isArray(block.detail) && block.detail.every((words) => typeof words === 'string')))))
     return [{ code: 'spec', path: 'blocks', message: 'expected blocks need ids and valid marker expectations' }];
   const ids = new Set(blocks.map(({ id }) => id));
   const { focusId = blocks[0]?.id } = expectedSpec;
