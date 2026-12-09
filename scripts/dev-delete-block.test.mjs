@@ -8,10 +8,9 @@ import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const BLOCK = (id) => `bp-agility [data-block-id=${id}]`;
 const DELETE = 'ui-button[aria-label="Delete block"] [data-slot=button]';
-const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
 const HEADING = '[data-slot=agility-block-inspector] [name=heading]';
 
-test('the standalone editor deletes by key and button and Undo restores the exact block and places',
+test('standalone deletion by key and button preserves the only block and Undo restores the exact block and places',
   { skip: !findChrome(), timeout: 60000 }, async (t) => {
     const server = await startDevServer(0);
     const port = await freePort();
@@ -51,6 +50,11 @@ test('the standalone editor deletes by key and button and Undo restores the exac
     const clickInView = async (selector) => {
       await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'nearest' })`);
       await click(selector);
+    };
+    const undo = async () => {
+      const shortcut = { key: 'z', code: 'KeyZ', modifiers: 2 }; // Ctrl+Z
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...shortcut });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...shortcut });
     };
     const screenshot = async (name) => {
       const dir = process.env.AGILITY_EVIDENCE_DIR;
@@ -94,7 +98,7 @@ test('the standalone editor deletes by key and button and Undo restores the exac
     assert.deepEqual((await draft()).section.blocks, section.blocks.slice(1));
     await screenshot('02-focus-follows-delete.png');
 
-    await clickInView(UNDO);
+    await undo();
     await settled(3);
     assert.deepEqual((await draft()).section, section);
     assert.equal(await evaluate("document.querySelector('ui-button[aria-label=Undo]').hasAttribute('disabled')"), true);
@@ -105,7 +109,7 @@ test('the standalone editor deletes by key and button and Undo restores the exac
     await settled(4);
     assert.equal(await focus(), 'img', 'deleting the last block focuses the previous one');
     assert.deepEqual((await draft()).section.blocks, section.blocks.slice(0, -1));
-    await clickInView(UNDO);
+    await undo();
     await settled(5);
     assert.deepEqual((await draft()).section, section);
 
@@ -114,7 +118,29 @@ test('the standalone editor deletes by key and button and Undo restores the exac
     await settled(6);
     assert.equal(await focus(), 'img');
     assert.equal(await status(), 'Block deleted');
-    await clickInView(UNDO);
+    await undo();
     await settled(7);
     assert.deepEqual((await draft()).section, section);
+
+    for (const [id, rev] of [['a1', 8], ['img', 9], ['p1', 10]]) {
+      await evaluate(`editor.focusBlock(${JSON.stringify(id)})`);
+      await key('Delete');
+      await settled(rev);
+    }
+    const refusal = "This is the section's only block. Add another block before deleting it.";
+    await key('Backspace');
+    assert.equal(await status(), refusal);
+    assert.equal(await focus(), 'h1');
+    const control = JSON.stringify(DELETE);
+    assert.deepEqual(await evaluate(`(() => {
+      const button = document.querySelector(${control});
+      button.focus();
+      return [document.activeElement === button, button.tabIndex, button.getAttribute('aria-disabled'),
+        document.getElementById(button.getAttribute('aria-describedby')).textContent];
+    })()`), [true, 0, 'true', refusal]);
+    await key('Enter');
+    const kept = await draft();
+    assert.equal(kept.rev, '10');
+    assert.deepEqual(kept.section.blocks, section.blocks.slice(0, 1));
+    await screenshot('04-only-block.png');
   });

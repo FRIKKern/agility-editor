@@ -39,17 +39,21 @@ function announce(canvas, text) {
 /** @param {HTMLElement} canvas @param {Controller} ctrl */
 export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
   const [id, other] = ctrl.selected;
-  if (!id || other) return false;
+  if (!id) return false;
+  if (other) {
+    announce(canvas, 'Delete works on one block at a time. Select one block to delete it.');
+    return true;
+  }
   const blocks = ctrl.rawSection?.blocks ?? [];
   const index = blocks.findIndex((block) => block.id === id);
   if (index < 0) return false;
-  const lock = blockDeleteLock(blocks[index], ctrl.isReadOnly());
+  const lock = blockDeleteLock(blocks[index], { readOnly: ctrl.isReadOnly(), onlyBlock: blocks.length === 1 });
   const reason = lock || (ctrl.busy() ? 'Wait for the save to finish before deleting this block.' : '')
     || (ctrl.lifted() ? 'Finish moving this block before deleting it.' : '');
   if (reason) { announce(canvas, reason); return true; }
   const neighbor = blocks[index + 1] ?? blocks[index - 1];
   ctrl.apply({ op: 'remove-block', id }, 'Deleted block', {
-    after: neighbor ? [neighbor.id] : [],
+    after: [neighbor.id],
     focus: focusFromPanel,
     report: (error) => announce(canvas, !error ? 'Block deleted' : error.code === 'invalid'
       ? 'This block is used by a layout rule. Remove the rule before deleting the block.'

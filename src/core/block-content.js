@@ -4,6 +4,7 @@
 import { blockWords, bodyKey, hasWordSource, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { actionTextKey, isImageSrc } from '../ops/patch-block.js';
+import { BOUND_BLOCK, ONLY_BLOCK } from '../ops/remove-block.js';
 
 export { formBoxes, formPatch } from './form-content.js';
 export { itemDraft, writeItem } from './list-content.js';
@@ -97,8 +98,9 @@ export function patchSet(block, key, value) {
   return { slots: { .../** @type {object} */ (block.slots), body: value } };
 }
 
-/** @param {import('../model/types.js').Block} block */
-export function blockDeleteLock(block, readOnly = false) {
+/** @param {Block} block */
+export function blockDeleteLock(block, { readOnly = false, onlyBlock = false } = {}) {
   if (readOnly) return 'The editor is read-only.';
-  return block?.binding != null ? 'Unbind the block from its field before deleting it.' : '';
+  if (onlyBlock) return ONLY_BLOCK;
+  return block?.binding != null ? BOUND_BLOCK : '';
 }

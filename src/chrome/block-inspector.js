@@ -14,6 +14,7 @@ import { createListInspector } from './list-inspector.js';
 
 const inputWords = (key, value) => key === 'src' || key === 'href' || key === 'level'
   ? value : cleanWords(value, key === 'text' || BODY.has(key));
+let nextDeleteNoteId = 0;
 
 /**
  * `onShowBinding` moves focus to the binding panel's control for the bound field; without it, no button shows.
@@ -108,6 +109,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const deleteNote = doc.createElement('p');
   if (remove) {
     remove.slot.dataset.variant = 'destructive';
+    remove.host.setAttribute('focusable-when-disabled', '');
+    deleteNote.id = `agility-delete-note-${++nextDeleteNoteId}`;
     actions.append(remove.host);
     panel.append(deleteNote);
   }
@@ -125,9 +128,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     }
   }
 
-  /** @param {{ block: Block | null, readOnly?: boolean,
+  /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean,
    fields?: import('../model/bound-display.js').FieldTitles }} state */
-  function sync({ block, readOnly = false, fields }) {
+  function sync({ block, readOnly = false, onlyBlock = false, fields }) {
     // patch-block edits an image block as a figure.
     const kind = block?.type === 'image' ? 'figure' : block?.type;
     const next = groups.find(({ type }) => type === kind);
@@ -148,11 +151,13 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       editor.sync(editor === collection ? block : null, locked, fields);
     }
     if (remove) {
-      const reason = block ? blockDeleteLock(block, readOnly) : '';
+      const reason = block ? blockDeleteLock(block, { readOnly, onlyBlock }) : '';
       remove.host.hidden = !block;
       remove.setDisabled(!block || Boolean(reason));
       deleteNote.hidden = !reason;
       deleteNote.textContent = reason;
+      if (reason) remove.slot.setAttribute('aria-describedby', deleteNote.id);
+      else remove.slot.removeAttribute('aria-describedby');
     }
     const field = boundField(block);
     const bound = boundSlots(block, active?.fields.map(({ key }) => slotKey(block, key)) ?? []);

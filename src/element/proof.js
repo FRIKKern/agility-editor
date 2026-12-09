@@ -27,12 +27,13 @@ const BLOCK_VERBS = {
 /** @param {EditorOp} op @returns {op is BlockListOp} */
 const isBlockListOp = (op) => typeof op?.op === 'string' && Object.hasOwn(BLOCK_VERBS, op.op);
 
-/** @param {Section} section @param {EditorOp | RestoreOp} op @param {boolean} [local]
+/** @param {Section} section @param {EditorOp | RestoreOp} op @param {boolean} [local] @param {boolean} [replaying]
  * @returns {{ section: Section, inverse: EditorOp | RestoreOp }} */
-export function applyEditorOp(section, op, local = false) {
+export function applyEditorOp(section, op, local = false, replaying = false) {
   if (op?.op === 'restore-removed-block') return restoreRemovedBlock(section, op);
   if (isBlockBindingOp(op)) return applyBlockBinding(section, op);
-  if (isBlockListOp(op)) return BLOCK_VERBS[op.op](section, op, local);
+  if (isBlockListOp(op)) return op.op === 'remove-block'
+    ? applyRemoveBlock(section, op, local, replaying) : BLOCK_VERBS[op.op](section, op);
   if (op?.op !== 'patch-block') return applyOp(section, op);
   if ('set' in op) return applyBlockPatch(section, op);
   if (op.section !== undefined && op.section !== section.id)

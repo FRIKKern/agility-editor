@@ -93,7 +93,7 @@ test('remove-block refuses what its inverse could not put back on the host, and 
   assert.throws(() => applyRemoveBlock(section, { op: 'remove-block', section: 's1', id: 'h1' }), { code: 'first' });
   // p1 has places in pinned frames, and Patch would ignore places on the insert-after that puts it back
   assert.throws(() => applyRemoveBlock(section, { op: 'remove-block', section: 's1', id: 'p1' }),
-    { code: 'places', message: /pinned wide frame/ });
+    { code: 'places', message: 'Paragraph has a custom placement. Clear it before deleting.' });
   assert.deepEqual(section, frozen);
 
   for (const frame of Object.values(section.layout.frames)) delete frame.places.p1;

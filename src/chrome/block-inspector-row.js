@@ -1,7 +1,6 @@
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createBlockInspector } from './block-inspector.js';
 
-/** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 
 /**
@@ -52,10 +51,12 @@ export function mountBlockInspector({ doc, editor, details, getDraft }) {
   panel.prepend(title);
   details.prepend(panel);
 
-  /** @returns {Block | null} */
-  const selected = () => (editor.selected.length === 1
-    && editor.section?.blocks.find(({ id }) => id === editor.selected[0])) || null;
-  const sync = () => inspector.sync({ block: selected(), readOnly: editor.readOnly, fields: editor.fields });
+  const sync = () => {
+    const [id, other] = editor.selected;
+    const blocks = editor.section?.blocks ?? [];
+    const block = !other && blocks.find((block) => block.id === id) || null;
+    inspector.sync({ block, readOnly: editor.readOnly, onlyBlock: blocks.length === 1, fields: editor.fields });
+  };
 
   editor.addEventListener('bp-agility:select', sync);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.

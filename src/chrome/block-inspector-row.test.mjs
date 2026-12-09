@@ -189,25 +189,36 @@ test('a bind or unbind resyncs the bound slot at once; Show field binding focuse
 test('Delete block stays in Block content and explains when the selection is locked', async () => {
   const { window, editor, panel, calls, select } = fixture();
   const button = /** @type {HTMLElement} */ (panel.querySelector('ui-button[aria-label="Delete block"]'));
-  const press = () => button.querySelector('[data-slot=button]').dispatchEvent(new window.Event('click'));
+  const slot = button.querySelector('[data-slot=button]');
+  const press = () => slot.dispatchEvent(new window.Event('click'));
+  const reason = () => panel.ownerDocument.getElementById(slot.getAttribute('aria-describedby'))?.textContent;
   assert.ok(button.hidden);
   select('h1');
   assert.ok(!button.hidden);
   assert.ok(button.hasAttribute('disabled'));
-  assert.match(panel.textContent, /The editor is read-only/);
+  assert.ok(button.hasAttribute('focusable-when-disabled'));
+  assert.equal(reason(), 'The editor is read-only.');
   press();
   assert.deepEqual(calls, []);
 
   editor.readOnly = false;
   await setImmediate();
   assert.ok(!button.hasAttribute('disabled'));
+  assert.equal(reason(), undefined);
   press();
   assert.deepEqual(calls, [['delete', true]]);
 
   editor.section.blocks[0].binding = { field: 'title' };
   editor.dispatchEvent(new window.Event('bp-agility:ops'));
   assert.ok(button.hasAttribute('disabled'));
-  assert.match(panel.textContent, /Unbind the block from its field before deleting it/);
+  assert.equal(reason(), 'Unbind the block from its field before deleting it.');
+  press();
+  assert.deepEqual(calls, [['delete', true]]);
+
+  editor.section.blocks.splice(1);
+  editor.dispatchEvent(new window.Event('bp-agility:ops'));
+  assert.ok(button.hasAttribute('disabled'));
+  assert.equal(reason(), "This is the section's only block. Add another block before deleting it.");
   press();
   assert.deepEqual(calls, [['delete', true]]);
 });

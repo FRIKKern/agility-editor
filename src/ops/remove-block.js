@@ -7,6 +7,7 @@
 // would need one is refused by a Patch host. The standalone draft saves its section directly, so it
 // can use a host-local inverse that restores the block's index and places.
 
+import { typeName } from '../model/block-type-name.js';
 import { isPinned } from '../model/place.js';
 import { checkTarget, refuseNewFaults } from './insert-after.js';
 import { OpRefused } from './place.js';
@@ -17,19 +18,25 @@ import { OpRefused } from './place.js';
 /** @typedef {{ op: 'restore-removed-block', section: string, index: number,
  *   block: import('../model/types.js').Block, places: Record<string, import('../model/types.js').Place> }} RestoreOp */
 
-/** @param {Section} section @param {unknown} op @param {boolean} [local]
+export const ONLY_BLOCK = "This is the section's only block. Add another block before deleting it.";
+export const BOUND_BLOCK = 'Unbind the block from its field before deleting it.';
+
+/** @param {Section} section @param {unknown} op @param {boolean} [local] @param {boolean} [replaying]
  * @returns {{ section: Section, inverse: InsertAfterOp | RestoreOp }} */
-export function applyRemoveBlock(section, op, local = false) {
+export function applyRemoveBlock(section, op, local = false, replaying = false) {
   checkTarget(section, op, 'remove-block');
   const index = section.blocks.findIndex((b) => b?.id === op.id);
   if (typeof op.id !== 'string' || index < 0) throw new OpRefused('block', `${op.id} is not a block of this section`);
+  const removed = section.blocks[index];
   if (!local && index === 0)
-    throw new OpRefused('first', `${op.id} is the section's first block, and nothing in Barkpark can put it back yet`);
+    throw new OpRefused('first', `${typeName(removed.type)} starts the section. Deleting it here would prevent Undo.`);
+  if (section.blocks.length === 1) throw new OpRefused('only-block', ONLY_BLOCK);
+  // Undo of an insertion can take back a block that arrived with its binding already set.
+  if (!replaying && removed.binding != null) throw new OpRefused('binding', BOUND_BLOCK);
   const placed = Object.entries(section.layout?.frames ?? {})
     .filter(([, frame]) => isPinned(frame) && Object.hasOwn(frame.places, op.id));
   if (!local && placed.length) {
-    const [name] = placed[0];
-    throw new OpRefused('places', `${op.id} has a place in the pinned ${name} frame; take its places out first`);
+    throw new OpRefused('places', `${typeName(removed.type)} has a custom placement. Clear it before deleting.`);
   }
   const next = structuredClone(section);
   const [block] = next.blocks.splice(index, 1);

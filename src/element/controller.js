@@ -8,10 +8,9 @@ import { createKeyboardLift, handleMoveKey } from './keyboard.js';
 import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
 import { stepLabel } from './step-label.js';
 
-/** @typedef {import('../model/types.js').Section} Section */
-/** @typedef {import('./proof.js').EditorOp} EditorOp */
-/** @typedef {import('./commit.js').PostEvent} PostEvent */
-/** @typedef {import('./commit.js').Deletion} Deletion */
+/** @import { Section } from '../model/types.js' */
+/** @import { EditorOp } from './proof.js' */
+/** @import { Deletion, PostEvent } from './commit.js' */
 
 /** @param {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
  *   getFields?: Parameters<typeof createKeyboardLift>[0],
@@ -37,7 +36,7 @@ export function createController(host) {
   const proof = createProofState(host.onSyncChrome, host.onEmit);
   const local = () => !accept && !host.requiresAccept?.();
   const apply = (sec, op) => {
-    const res = applyEditorOp(sec, op, local());
+    const res = applyEditorOp(sec, op, local(), capture !== null);
     capture?.push(op);
     return res;
   };
