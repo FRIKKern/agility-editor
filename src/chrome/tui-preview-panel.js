@@ -61,9 +61,9 @@ export function project(section, options, links) {
   const { nodes: panes } = transformWebToTui(section, options);
   const byId = new Map(panes.map((pane) => [pane.id, pane]));
   const blocks = plan.readingOrder.map((id) => {
-    const pane = byId.get(id), { fieldKey, fallback, title } = pane;
+    const pane = byId.get(id), { type, fieldKey, fallback, title } = pane;
     // A callout's title and body and a quote's attribution are each required, so a pane that drops one differs.
-    return { id, fieldKey, figure: fallback?.kind === 'media', detail: paneDetail(pane),
+    return { id, type, fieldKey, figure: fallback?.kind === 'media', detail: paneDetail(pane),
       destination: paneDestination(pane),
       ...(title === '' && { label: title }) };
   });

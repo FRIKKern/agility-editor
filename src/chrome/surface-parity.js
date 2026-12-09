@@ -5,6 +5,7 @@ import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
 /** @typedef {import('./surface-parity-checks.js').Parity} Parity */
+/** @typedef {import('../model/binding.js').DocValues} DocValues */
 /** @typedef {{ region: HTMLElement }} Preview */
 
 const NAMES = { email: 'Email', tui: 'Terminal' };
@@ -111,9 +112,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   });
   bar.querySelector('ui-segmented-control')?.after(line);
 
-  /** @param {string} blockId @param {number} atRevision @param {string} label */
-  function showButton(blockId, atRevision, label) {
-    const name = `Show ${blockName(shown, blockId)} on the Web canvas`;
+  /** @param {string} blockId @param {number} atRevision @param {string} label @param {DocValues} [savedDoc] */
+  function showButton(blockId, atRevision, label, savedDoc) {
+    const name = `Show ${blockName(shown, blockId, savedDoc)} on the Web canvas`;
     const button = createChromeButton(doc, name, () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
@@ -125,25 +126,27 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     return button.host;
   }
 
-  /** @param {Difference} difference @param {number} atRevision */
-  function item({ message, blockId }, atRevision) {
+  /** @param {Difference} difference @param {number} atRevision @param {DocValues} [savedDoc] */
+  function item({ message, blockId }, atRevision, savedDoc) {
     const row = doc.createElement('li');
     const text = doc.createElement('span');
-    text.textContent = rowText(shown, blockId, message);
+    text.textContent = rowText(shown, blockId, message, savedDoc);
     text.style.overflowWrap = 'anywhere';
     row.append(text);
-    if (blockId && blockIds.has(blockId)) row.append(' ', showButton(blockId, atRevision, 'Show on canvas'));
+    if (blockId && blockIds.has(blockId)) row.append(' ', showButton(blockId, atRevision, 'Show on canvas', savedDoc));
     return row;
   }
 
   /** The Email panel already lists each message, so here a block is named once, by its button. Its canvas label
-   * also shows beside a short button, wrapping where a long label would not fit a button, and hidden from AT. */
-  function blockItem(/** @type {string} */ blockId, /** @type {number} */ atRevision) {
+   * also shows beside a short button, wrapping where a long label would not fit a button, and hidden from AT.
+   * @param {string} blockId @param {number} atRevision @param {DocValues} [savedDoc]
+   */
+  function blockItem(blockId, atRevision, savedDoc) {
     const row = doc.createElement('li');
     const name = doc.createElement('span');
-    name.textContent = blockName(shown, blockId) ?? '';
+    name.textContent = blockName(shown, blockId, savedDoc) ?? '';
     name.setAttribute('aria-hidden', 'true');
-    row.append(name, ' ', showButton(blockId, atRevision, 'Show'));
+    row.append(name, ' ', showButton(blockId, atRevision, 'Show', savedDoc));
     row.style.overflowWrap = 'anywhere';
     return row;
   }
@@ -158,7 +161,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
 
   const focusedView = () => views.find(({ list }) => list.contains(doc.activeElement));
 
-  /** @param {{ email: Parity, tui: Parity }} parity @param {typeof views[number]} [focus] */
+  /** @param {{ email: Parity, tui: Parity, doc?: DocValues }} parity @param {typeof views[number]} [focus] */
   function render(parity, focus) {
     const blockId = focus && buttons.find(({ slot }) => slot.contains(doc.activeElement))?.blockId;
     revision++;
@@ -168,8 +171,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
       renderStatus(view, current);
       const rows = view.listed
         ? [...new Set(current.differences.map(({ blockId }) => blockId).filter((id) => id && blockIds.has(id)))]
-          .map((blockId) => blockItem(/** @type {string} */ (blockId), revision))
-        : current.differences.map((difference) => item(difference, revision));
+          .map((blockId) => blockItem(/** @type {string} */ (blockId), revision, parity.doc))
+        : current.differences.map((difference) => item(difference, revision, parity.doc));
       view.list.hidden = !rows.length;
       view.list.replaceChildren(...rows);
     }

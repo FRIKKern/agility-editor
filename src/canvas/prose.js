@@ -1,17 +1,26 @@
 // How Web draws a block's words, on the canvas (DOM) and on the live page (markup) side by side so the two cannot
-// drift, as figure.js does for a figure: a callout's title (strong) above its body, a quote's text above its
-// attribution (small, in the muted foreground token), and any other block as one paragraph. The parts take BarkUI's
-// element defaults and tokens, so they add no layout.css and follow light and dark alike.
+// drift, as figure.js does for a figure: a callout's title (strong) above its body on a card (the muted tint, an
+// accent rule in the primary token at its start), a quote's text above its attribution (small, in the muted
+// foreground token), and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
+// inline styles, so they add no layout.css and follow light and dark alike.
 import { attributionLine, blockWords, hasWordSource, paragraphWords } from '../model/block-words.js';
+import { boundField, noValueText } from '../model/bound-display.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {[tag: string, inner: string, words: string, muted: boolean]} Line */
 
 const MUTED = 'var(--ui-muted-foreground)';
+const WRAP = 'overflow-wrap: anywhere;';
+const UNIT = 'var(--ui-spacing, 0.25rem)';
+/** A callout's card: it reads as a note set apart from the paragraphs around it, not as one more paragraph. */
+export const CARD = `background: var(--ui-muted); border-inline-start: calc(${UNIT}*1) solid var(--ui-primary); ` +
+  `border-radius: var(--ui-radius, 0.375rem); border-start-start-radius: 0; border-end-start-radius: 0; ` +
+  `padding: calc(${UNIT}*3) calc(${UNIT}*4);`;
 
 /**
  * What to draw: a wrapper tag and its lines, or a paragraph's words. `label` stands in for a block with no words.
- * @param {Block} block @param {string} label @returns {{ tag: string, lines: Line[] } | { tag: 'p', words: string }}
+ * @param {Block} block @param {string} label
+ * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string }}
  */
 export function proseParts(block, label) {
   const parts = blockWords(block);
@@ -32,7 +41,8 @@ export function proseParts(block, label) {
   }
   /** @type {Line[]} */ const lines = title ? [['p', 'strong', title, false]] : [];
   if (text || (!title && none)) lines.push(['p', '', text || none, false]);
-  return { tag: 'div', lines };
+  const field = boundField(block);
+  return { tag: 'div', lines, style: field && text === noValueText(field) ? `${CARD} ${WRAP}` : CARD };
 }
 
 /** The canvas's block content. @param {Document} doc @param {Block} block @param {string} label */
@@ -43,6 +53,7 @@ export function buildProse(doc, block, label) {
     root.textContent = parts.words;
     return root;
   }
+  if (parts.style) root.setAttribute('style', parts.style);
   for (const [tag, inner, words, muted] of parts.lines) {
     const line = doc.createElement(tag);
     (inner ? line.appendChild(doc.createElement(inner)) : line).textContent = words;
@@ -58,9 +69,11 @@ export function buildProse(doc, block, label) {
  */
 export function proseHtml(block, { mark, escape, label }) {
   const parts = proseParts(block, label);
-  const inner = 'words' in parts ? escape(parts.words) : parts.lines.map(([tag, wrap, words, muted]) => {
+  if ('words' in parts) return `<${parts.tag} ${mark}>${escape(parts.words)}</${parts.tag}>`;
+  const inner = parts.lines.map(([tag, wrap, words, muted]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
     return `<${tag}${muted ? ` style="color: ${MUTED};"` : ''}>${text}</${tag}>`;
   }).join('');
-  return `<${parts.tag} ${mark}>${inner}</${parts.tag}>`;
+  const style = parts.style ? ` style="${parts.style}"` : '';
+  return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

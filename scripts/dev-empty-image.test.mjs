@@ -1,0 +1,157 @@
+import { deepEqual, equal, fail, match } from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { startDevServer } from './dev.mjs';
+import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const ID = 'split-feature-media-1';
+const CAPTION = 'Add a feature image';
+const WORDS = 'No image yet';
+const WEB = `bp-agility [data-block-id=${ID}]`;
+const LIVE = `[data-block=${ID}]`;
+const MAIL = '#mail-preview [data-slot=agility-mail-findings]';
+const TUI = '#tui-preview pre';
+const SUMMARY = '[data-slot=agility-surface-parity]';
+const BUTTON_NAME = `Show ${CAPTION} on the Web canvas`;
+const SHOW = `#mail-preview ui-button[aria-label="${BUTTON_NAME}"] [data-slot=button]`;
+const CAPTURES = process.env.AGILITY_EMPTY_IMAGE_CAPTURES;
+const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
+
+async function until(read, matches) {
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    const value = await read().catch(() => undefined);
+    if (matches(value)) return value;
+    if (Date.now() >= deadline) fail(`Unexpected value: ${JSON.stringify(value)}`);
+    await setTimeout(50);
+  }
+}
+
+test('Split feature shows its empty image and keeps all Email findings at 375 and 1280, light and dark', {
+  timeout: 120000, skip: !findChrome(),
+}, async (t) => {
+  const port = await freePort();
+  const server = await startDevServer(0);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+  });
+  if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
+  pid = await startChrome(port);
+  tab = await openTab(port);
+  const { send, evaluate, click } = tab;
+  const open = async (path, ready) => {
+    const url = new URL(path, server.url).href;
+    equal((await send('Page.navigate', { url })).errorText, undefined);
+    await until(() => evaluate(`location.href === ${JSON.stringify(url)}
+      && document.readyState === 'complete' && (${ready})`), Boolean);
+  };
+  const scroll = (selector) => evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
+  const press = async (selector) => { await scroll(selector); await click(selector); };
+  const choose = (surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
+  const capture = async (name, selector) => {
+    if (!CAPTURES) return;
+    if (selector) await scroll(selector);
+    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
+  };
+  const size = (width) => send('Emulation.setDeviceMetricsOverride',
+    { width, height: 1150, deviceScaleFactor: 1, mobile: false });
+  const scheme = (theme) => evaluate(`document.documentElement.dataset.colorScheme = '${theme}';
+    const editor = document.querySelector('bp-agility');
+    if (editor) editor.scheme = '${theme}';`);
+  const summary = (words) => until(() => evaluate(`${query(SUMMARY)}?.textContent`), (actual) => actual === words);
+  const readFrame = (selector) => evaluate(`(() => {
+    const figure = ${query(selector)}.closest('figure') ?? ${query(selector)}.querySelector('figure');
+    const frame = figure.querySelector('[role=img]');
+    return [frame?.ariaLabel, frame?.innerText, getComputedStyle(frame).borderTopStyle,
+      figure.querySelector('figcaption')?.innerText, Boolean(figure.querySelector('img'))];
+  })()`);
+
+  const editable = "document.querySelector('bp-agility')?.readOnly === false";
+  await size(1280);
+  await open('/', editable);
+  await summary('Email · 3 differences; Terminal · 2 differences at 80 columns');
+  const trigger = 'ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button';
+  await until(() => evaluate(`!!${query(trigger)}`), Boolean);
+  await press(trigger);
+  const template = 'li[data-template-id=split-feature] [data-slot=button]';
+  await until(() => evaluate(`!!${query(template)}?.getClientRects().length`), Boolean);
+  await press(template);
+  const draft = () => fetch(new URL('/api/draft', server.url)).then((response) => response.json());
+  const saved = await until(draft, ({ section }) => section.blocks.some((block) => block.id === ID));
+  const block = saved.section.blocks.find(({ id }) => id === ID);
+  deepEqual([block.src, block.alt, block.caption], [undefined, undefined, CAPTION]);
+
+  for (const width of [375, 1280]) {
+    await size(width);
+    for (const theme of ['light', 'dark']) {
+      const tag = `${width}-${theme}`;
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await open('/', `${editable} && !!${query(WEB)}`);
+      await scheme(theme);
+      await summary('Email · 4 differences; Terminal · 3 differences at 80 columns');
+      deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', CAPTION, false]);
+      equal(await evaluate(`${query(WEB)}.ariaLabel`), CAPTION);
+      await capture(`web-${tag}`, WEB);
+
+      await choose('email');
+      const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
+        .map(({ innerText }) => innerText)`), (rows) => rows?.length === 4);
+      deepEqual(mailRows, [
+        'Block p1: Web placement becomes a single-column stack.',
+        `Block ${ID}: A figure needs nonempty alt text.`,
+        'Block img: the URL is outside the allowed mail URL schemes',
+        'Block a1: This link has no anchor target',
+      ]);
+      equal(await evaluate(`!!${query(SHOW)} && ${query('#mail-preview [data-slot=agility-mail-content]')}.innerText
+        === ''`), true, 'Email gives the refused block a Show block button and keeps the preview refused');
+      equal(await evaluate(`(() => {
+        const panel = ${query('#mail-preview')}.getBoundingClientRect();
+        const buttons = document.querySelectorAll('#mail-preview [data-slot=agility-surface-differences] ui-button');
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return scrollWidth <= clientWidth && [...buttons].every(({ firstElementChild: button }) => {
+          const { left, right } = button.getBoundingClientRect();
+          return left >= panel.left && right <= panel.right && button.scrollWidth <= button.clientWidth;
+        });
+      })()`), true, `Email parity buttons fit the panel at ${tag}`);
+      if (CAPTURES) {
+        await evaluate(`${query('#mail-preview')}.scrollIntoView({ block: 'start' })`);
+        await capture(`email-${tag}`);
+      }
+      await press(SHOW);
+      await until(() => evaluate(`document.activeElement?.dataset.blockId === '${ID}'
+        && ${query(WEB)}.getAttribute('aria-selected') === 'true' && document.getElementById('mail-preview').hidden`),
+      Boolean);
+
+      await choose('tui');
+      equal(await evaluate(`${query('#tui-preview [data-slot=agility-surface-differences] ' +
+        `ui-button[aria-label="${BUTTON_NAME}"] [data-slot=button]`)}?.textContent`), `Show ${CAPTION}`);
+      const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`), (words) => words?.includes(ID));
+      const mediaPane = terminal.split('└').find((pane) => pane.includes(`data-block-id="${ID}"`));
+      match(mediaPane, /Add a feature image/);
+      match(mediaPane, /\[figure: No image yet\]/);
+      if (CAPTURES) {
+        await evaluate(`${query(TUI)}.scrollTop = ${query(TUI)}.scrollHeight`);
+        await capture(`terminal-${tag}`, TUI);
+      }
+
+      await open('/live', `!!${query(LIVE)}`);
+      await scheme(theme);
+      deepEqual(await readFrame(LIVE), [WORDS, WORDS, 'dashed', CAPTION, false]);
+      await capture(`live-${tag}`, LIVE);
+    }
+  }
+
+  await open('/', `${editable} && !!${query(WEB)}`);
+  equal(await evaluate(`document.querySelector('bp-agility')
+    .apply({ op: 'patch-block', id: '${ID}', set: { alt: 'A path through the trees' } })`), true);
+  await until(draft, ({ section }) =>
+    section.blocks.find((block) => block.id === ID)?.alt === 'A path through the trees');
+  await open('/live', `!!${query(LIVE)}`);
+  deepEqual(await readFrame(LIVE), ['A path through the trees', 'A path through the trees', 'dashed', CAPTION, false]);
+});

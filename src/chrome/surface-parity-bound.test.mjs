@@ -2,6 +2,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { displayState } from '../model/bound-display.js';
+import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { surfaceParity } from './surface-parity-checks.js';
 import { mountSurfaceParity } from './surface-parity.js';
@@ -74,10 +75,29 @@ test('a difference on a bound block still shows that block on the canvas', async
   const page = structuredClone(BOUND);
   // An #anchor with no target drops out of the email; the finding names the bound action.
   Object.assign(page.blocks[2], { href: '#nowhere' });
-  const { shown, buttons, line } = await saved(page);
+  const { $, shown, buttons, line } = await saved(page);
   equal(line, 'Email · 1 difference; Terminal · 1 difference at 80 columns');
+  equal($('[data-slot=agility-mail-findings] li > span').textContent,
+    '[cta: no value yet]: This link has no anchor target');
   deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
-    ['Show Back up on the Web canvas']);
+    ['Show [cta: no value yet] on the Web canvas']);
   /** @type {HTMLElement} */ (buttons('mail-preview')[0].querySelector('[data-slot=button]')).click();
   deepEqual(shown, [ACTION]);
+});
+
+test('the Email panel names a bound heading from its document values', () => {
+  const { document } = new JSDOM('').window;
+  const panel = createMailPreviewPanel(document, { onSelectBlock: () => {} });
+  document.body.append(panel.element);
+  const section = { ...BOUND, blocks: [{ ...BOUND.blocks[0], features: ['rounded-borders'] }] };
+  const { schema } = displayState(section).context;
+  const cases = /** @type {const} */ ([
+    [{}, '[title: no value yet]'], [{ title: 'Updated trail guide' }, 'Updated trail guide'],
+  ]);
+  for (const [doc, name] of cases) {
+    panel.sync({ section, context: { schema, doc } });
+    const button = panel.element.querySelector('[data-slot=agility-mail-findings] [data-slot=button]');
+    ok(button?.closest('li')?.textContent?.startsWith(`${name}: Outlook desktop: Partially supports rounded corners.`));
+    equal(button?.getAttribute('title'), `Select ${name} on the canvas`);
+  }
 });

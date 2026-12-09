@@ -19,8 +19,8 @@ function setup() {
   const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
   const parity = mountSurfaceParity($('nav'), { email: { region: $('#email') }, tui: { region: $('#tui') } }, () => {});
   const sync = (/** @type {object} */ saved) => { parity.sync(saved); return parity.settled(); };
-  // Rows name a block by its canvas label: the action's words, the figure's alt.
-  const button = (/** @type {string} */ name) => $(`#email [aria-label^="Show ${name} on"] [data-slot=button]`);
+  const button = (/** @type {string} */ label) =>
+    $(`#email [aria-label="Show ${label} on the Web canvas"] [data-slot=button]`);
   return { document, $, button, sync, parity };
 }
 
@@ -29,9 +29,9 @@ test('a refreshed difference list keeps focus on the same block, then the first 
   await sync(DIFFERENT);
   const original = button('Back up');
   original.focus();
-  await sync(DIFFERENT);
+  await sync(page([intro, image, { ...action, label: 'Go back' }]));
   equal(original.isConnected, false);
-  equal(document.activeElement, button('Back up'));
+  equal(document.activeElement, button('Go back'));
   await sync(page([intro, image]));
   equal(document.activeElement, button('A square'));
   await sync(page([intro]));

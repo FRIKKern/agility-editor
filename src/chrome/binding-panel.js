@@ -1,5 +1,6 @@
 import { fieldPath } from '../model/binding.js';
 import { createChromeButton } from './button.js';
+import { fieldPathText } from './field-path-text.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
@@ -180,7 +181,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const parts = block ? [block.label, ' ↔ ', path ? ' bound to ' : ': ', path || 'Unbound'] : ['', '', '', ''];
     parts.forEach((text, index) => {
       const part = summary.children[index];
-      if (part.textContent !== text) part.textContent = text;
+      if (part.textContent !== text) part.replaceChildren(index === 3 && path ? fieldPathText(doc, path) : text);
     });
 
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));

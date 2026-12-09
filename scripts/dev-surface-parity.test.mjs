@@ -9,6 +9,8 @@ const PORT = 26500 + process.pid % 1500;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 // This id fits in the frame at 120 columns, but at 80 or 100 its pane cannot be drawn.
 const LONG = `note-${'x'.repeat(94)}`;
+const NOTE = 'A note with a long id. Its words also run longer than one line.';
+const SHORT_NOTE = 'A note with a long id. Its words also run…';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -115,7 +117,7 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // A saved block the terminal cannot draw: its difference shows the block on the Web canvas.
     const draft = await api('/api/draft');
-    draft.section.blocks.push({ id: LONG, type: 'paragraph', text: 'A note with a long id.' });
+    draft.section.blocks.push({ id: LONG, type: 'paragraph', text: NOTE });
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
     for (const width of [375, 1280]) {
       await load(width);
@@ -125,8 +127,14 @@ test('the editor page says next to the surface switch how the saved page transla
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
         ...startingRows,
-        ['A note with a long id.: Does not fit at 80 columns.', 'Show A note with a long id. on the Web canvas'],
+        [`${SHORT_NOTE}: Does not fit at 80 columns.`, `Show ${SHORT_NOTE} on the Web canvas`],
       ]);
+      equal(await evaluate(`(() => {
+        const panel = document.getElementById('tui-preview');
+        const button = document.querySelector('${showBlock('tui-preview', SHORT_NOTE)}');
+        return button.getBoundingClientRect().right <= panel.getBoundingClientRect().right
+          && button.scrollWidth <= button.clientWidth;
+      })()`), true, `the Terminal parity button fits at ${width} px`);
       equal(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true,
         `the page does not scroll sideways at ${width} px`);
     }
@@ -146,11 +154,11 @@ test('the editor page says next to the surface switch how the saved page transla
       const rows = await list('tui-preview');
       deepEqual(rows.map(([message]) => message), [
         ...startingRows.map(([message]) => message),
-        ...(cols === 120 ? [] : [`A note with a long id.: Does not fit at ${cols} columns.`]),
+        ...(cols === 120 ? [] : [`${SHORT_NOTE}: Does not fit at ${cols} columns.`]),
       ]);
       equal(await evaluate(`document.activeElement.matches('${widthItem}[value="${cols}"]')`), true);
     }
-    await showOnWeb('tui-preview', LONG, 'A note with a long id.');
+    await showOnWeb('tui-preview', LONG, SHORT_NOTE);
 
     // Hold the next comparison to see the disabled style on the buttons from the previous save.
     await evaluate(`window.requestIdleCallback = (run) => { window.finishParityCheck = run; }`);

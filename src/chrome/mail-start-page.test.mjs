@@ -30,6 +30,17 @@ test('the default starting page previews as an email: its image by description, 
   assert.deepEqual(surfaceParity(page).email.differences.slice(1).map(({ blockId }) => blockId), ['img', 'a1']);
 });
 
+test('all casing of a raster data scheme uses the image description', () => {
+  for (const protocol of ['DATA:', 'Data:']) {
+    const page = createM1Page();
+    page.blocks[2].src = `${protocol}image/png;base64,AAAA`;
+    const { html, findings } = inspect(page);
+    assert.match(html, /<p style="font-style: italic;">Image: /);
+    assert.doesNotMatch(html, /data:/i);
+    assert.ok(findings.some(({ blockId, message }) => blockId === 'img' && message === DESCRIBED));
+  }
+});
+
 test('the exported starting page carries the same fallback and no data: URL', () => {
   const { email } = buildSurfaceExport(createM1Page(), { emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] } });
   assert.deepEqual(email.findings, []);
@@ -65,6 +76,17 @@ test('a bare # link and a card action to the section root read as words; a decla
   assert.match(renderMailHtml([anchored], { sectionId: 'story' }), /<a href="#story">Back<\/a>/);
   const root = { ...action, content: { href: '#story', label: 'Top' } };
   assert.throws(() => renderMailHtml([root]), { code: 'broken-anchor' }, 'without a section id it stays refused');
+});
+
+test('a page-top link without visible words refuses on its block', () => {
+  for (const href of ['#', '#s1']) {
+    const page = createM1Page();
+    Object.assign(page.blocks[3], { href, label: ' \u200b' });
+    const { html, findings } = inspect(page);
+    assert.equal(html, '');
+    assert.deepEqual(findings.at(-1), { blockId: 'a1', message: 'A page-top link needs nonempty text.' });
+    assert.ok(!findings.some(({ message }) => message === AS_TEXT));
+  }
 });
 
 test('the preview mounts the description as an italic line', () => {
