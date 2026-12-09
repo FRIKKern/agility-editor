@@ -1,5 +1,6 @@
 // Project a Web section into terminal cells while retaining the source.
 import { isRecord } from '../model/binding.js';
+import { frameWords } from '../model/bound-display.js';
 import { isPinned, readingOrder } from '../model/place.js';
 import { blockTitle } from './tui-title.js';
 
@@ -77,11 +78,12 @@ function mediaFallback(block, frameFocal) {
   const dimensions = media.find(({ width, height }) => positive(width) && positive(height));
   const aspect = block.aspectRatio ?? block.aspect ?? content.aspectRatio ?? child.aspectRatio;
   const crop = block.crop ?? content.crop ?? child.crop ?? null;
+  const src = text(block.src) ?? text(content.src) ?? text(child.src) ?? text(block.content);
   return {
     kind: 'media',
     mediaType: text(child.type) ?? text(content.type) ?? block.type,
-    src: text(block.src) ?? text(content.src) ?? text(child.src) ?? text(block.content),
-    alt: text(block.alt) ?? text(content.alt) ?? text(child.alt),
+    src,
+    alt: frameWords({ ...block, src }) || (text(block.alt) ?? text(content.alt) ?? text(child.alt)),
     caption: block.caption ?? content.caption ?? child.caption ?? null,
     aspect: aspect ?? (dimensions ? { width: dimensions.width, height: dimensions.height } : null),
     crop: { fit: text(block.fit) ?? text(content.fit) ?? text(child.fit), value: crop },

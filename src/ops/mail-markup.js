@@ -10,6 +10,7 @@ export const OPEN = '<table role="presentation" width="100%" cellpadding="0" cel
 export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
+export const MISSING_ALT = 'A figure needs nonempty alt text.';
 // Uncolored borders follow the text in dark mode.
 export const BLOCK_MARGIN = 'margin-block: 1em;';
 export const CALLOUT_STYLE = `${BLOCK_MARGIN} padding: 12px 16px; border: 1px solid; border-left: 4px solid;`;
@@ -204,7 +205,7 @@ export function validateMailHtml(input, expectedSpec) {
       if (tag?.startsWith('h') && !visible(decode(text)))
         return invalid('mail-heading', path, 'a heading needs nonempty text');
       if (src !== undefined && !visible(decode(alt)))
-        return invalid('mail-alt', path, 'a figure needs nonempty alt text');
+        return invalid('mail-alt', path, MISSING_ALT);
       const url = decode(href ?? src ?? '');
       if ((href !== undefined || src !== undefined) && !safeUrl(url, href !== undefined)) {
         findings.push({ code: 'mail-url', path, message: 'the URL is outside the allowed mail URL schemes' });

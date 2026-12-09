@@ -214,14 +214,15 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
       const visible = group === active;
       group.node.hidden = !visible;
       for (const draft of group.fields) {
+        const wasViewOnly = draft.bound || draft.rich;
         draft.bound = visible && bound.has(slotKey(block, draft.key));
-        const richText = visible && ((draft.key === 'text' && rich) || (BODY.has(draft.key) && richBody));
-        const richChanged = draft.rich !== richText;
-        draft.rich = richText;
-        draft.input.readOnly = locked || !visible || draft.bound || draft.rich;
-        // UI SDK writes BarkUI's read-only marker only at mount. Muted text keeps the binding visible in dark mode.
+        draft.rich = visible && ((draft.key === 'text' && rich) || (BODY.has(draft.key) && richBody));
+        const viewOnly = draft.bound || draft.rich;
+        draft.input.readOnly = locked || !visible || viewOnly;
+        // UI SDK writes BarkUI's read-only marker only at mount.
         draft.input.toggleAttribute('data-readonly', draft.input.readOnly);
-        draft.input.style.color = draft.bound || draft.rich ? 'var(--ui-muted-foreground)' : '';
+        const foreground = viewOnly ? 'var(--ui-muted-foreground)' : '';
+        draft.input.style.setProperty(`--bark-${draft.input.getAttribute('data-slot')}-fg`, foreground);
         const note = draft.bound ? `${BOUND_NOTE_START}${field}${BOUND_NOTE_END}`
           : draft.rich ? 'Rich text is view-only here.' : draft.hint;
         if (draft.note && draft.note.textContent !== note) {
@@ -233,7 +234,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
         draft.show?.setDisabled(!draft.bound);
         if (draft.show) draft.show.host.hidden = !draft.bound;
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
-        if (changed || richChanged || source !== draft.source) {
+        if (changed || viewOnly || wasViewOnly || source !== draft.source) {
           draft.source = source;
           draft.input.value = source;
           draft.baseline = draft.input.value;

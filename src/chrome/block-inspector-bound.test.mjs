@@ -45,6 +45,7 @@ const figure = { type: 'figure', id: 'img', alt: 'A fork in the trail', caption:
 const action = { type: 'action', id: 'a1', label: 'Trail map', href: '#map' };
 const bound = (/** @type {Block} */ block, field = 'title') => ({ ...block, binding: { field } });
 const note = (/** @type {string} */ field) => `Bound to the field ${field}. Unbind it to edit these words here.`;
+const MUTED = 'var(--ui-muted-foreground)';
 
 test('a bound slot shows the surfaces\' words read-only, says why, and leaves the other slots editable', () => {
   // Which slot is bound is displayBlock's to say (a figure's caption today, its alt once the picture drops): the
@@ -67,6 +68,7 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
     assert.equal(box.value, `[${field}: no value yet]`, label);
     assert.ok(box.hasAttribute('readonly') && box.hasAttribute('data-readonly'));
     assert.equal(box.hasAttribute('data-disabled'), false);
+    assert.equal(box.style.getPropertyValue(`--bark-${box.dataset.slot}-fg`), MUTED);
     assert.equal(i.note(label).textContent, note(field));
     assert.equal(i.note(label).hidden, false);
     for (const other of boxes.filter(({ readOnly }) => !readOnly)) {
@@ -85,12 +87,16 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
 
 test('Apply never writes a bound slot\'s stored words, but still applies its unbound slots', () => {
   const i = mount();
-  i.sync({ block: bound(action, 'cta') });
+  const block = bound(action, 'cta');
+  i.sync({ block });
   i.edit('Link text', 'Typed past the lock');
   assert.ok(i.disabled());
   i.apply();
   assert.deepEqual(i.calls, []);
   i.edit('Link URL', '/map');
+  i.sync({ block });
+  assert.equal(i.control('Link text').value, '[cta: no value yet]');
+  assert.equal(i.control('Link URL').value, '/map');
   i.apply();
   assert.deepEqual(i.calls, [{ op: 'patch-block', id: action.id, set: { href: '/map' } }]);
   const h = mount();
@@ -101,12 +107,26 @@ test('Apply never writes a bound slot\'s stored words, but still applies its unb
   assert.deepEqual(h.calls, [{ op: 'patch-block', id: heading.id, set: { level: 3 } }]);
 });
 
+test('a rich paragraph stays muted and each sync restores its displayed words', () => {
+  const i = mount();
+  const block = { ...paragraph, text: [{ type: 'text', text: 'Read the guide.', marks: [{ type: 'strong' }] }] };
+  i.sync({ block });
+  const box = i.control('Text');
+  assert.equal(box.readOnly, true);
+  assert.equal(box.value, 'Read the guide.');
+  assert.equal(box.style.getPropertyValue('--bark-textarea-fg'), MUTED);
+  i.edit('Text', 'Typed past the lock');
+  i.sync({ block });
+  assert.equal(box.value, 'Read the guide.');
+  assert.ok(i.disabled());
+});
+
 test('unbinding makes the slot editable at once with its stored words; binding again locks it', () => {
   const i = mount();
   i.sync({ block: bound(figure, 'hero') });
   i.sync({ block: figure });
   assert.equal(i.control('Caption').readOnly, false);
-  assert.equal(i.control('Caption').style.color, '');
+  assert.equal(i.control('Caption').style.getPropertyValue('--bark-input-fg'), '');
   assert.equal(i.control('Caption').value, figure.caption);
   assert.equal(i.note('Caption').textContent, 'Optional.', 'the field\'s own hint comes back');
   assert.deepEqual(i.shows(), []);
