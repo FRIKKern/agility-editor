@@ -1,8 +1,11 @@
 import { deepEqual, doesNotThrow, equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { instantiateTemplate } from '../core/block-templates.js';
 import { planTuiFlow } from '../core/tui-flow.js';
 import { createM1Page } from '../model/m1-page.js';
-import { referenceFrame, surfaceParity } from './surface-parity-checks.js';
+import { referenceFrame } from '../ops/web-placement-loss.js';
+import { createSurfaceParity, surfaceParity } from './surface-parity-checks.js';
+import { TUI_WIDTHS } from './tui-preview-panel.js';
 
 /** @param {object[]} blocks @param {object} [extra] */
 const page = (blocks, extra = {}) => ({ id: 'story', type: 'section', blocks, ...extra });
@@ -21,6 +24,7 @@ const DIFFERENT = page([
 ]);
 
 const STAND_IN = 'Shown as a text stand-in.';
+const STACK = 'Web placement becomes a single-column stack.';
 
 test('a clean page matches Email and Terminal; a page with known differences names them by block', () => {
   deepEqual(surfaceParity(CLEAN), { email: { state: 'matches', differences: [] },
@@ -30,8 +34,6 @@ test('a clean page matches Email and Terminal; a page with known differences nam
   deepEqual(email.differences.map(({ blockId }) => blockId), ['img', 'a1']);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
     { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
-  deepEqual(surfaceParity({ ...CLEAN, layout: { mode: 'place' } }).email.differences,
-    [{ message: 'Web placement becomes a single-column stack' }], 'a difference may belong to no block');
 });
 
 test('the same pane fails at 100 columns and fits at 120', () => {
@@ -52,10 +54,39 @@ test('the terminal counts each image it draws as a text stand-in, but not a word
     { id: 'clip', type: 'video', src: 'https://example.test/clip.mp4' }]);
   deepEqual(surfaceParity(figures).tui, { state: 'differs',
     differences: [{ blockId: 'map', message: STAND_IN }, { blockId: 'clip', message: STAND_IN }] });
-  // The starting page: Email names the data: image, and now so does Terminal.
-  const start = surfaceParity(createM1Page());
-  equal(start.email.differences.some(({ blockId }) => blockId === 'img'), true);
-  deepEqual(start.tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN }] });
+});
+
+test('the starting page reports both the stand-in and the Web stack at every Terminal width', () => {
+  const compare = createSurfaceParity(createM1Page());
+  for (const cols of TUI_WIDTHS) {
+    const { tui } = compare(cols);
+    deepEqual(tui, { state: 'differs', differences: [
+      { blockId: 'img', message: STAND_IN }, { blockId: 'p1', message: STACK },
+    ] });
+  }
+});
+
+test('Email and Terminal report the same Web stack row on the starter and with Metric strip', () => {
+  const start = createM1Page();
+  const section = structuredClone(start);
+  section.blocks = section.blocks.filter(({ id }) => id === 'p1' || id === 'h1');
+  for (const frame of Object.values(section.layout.frames)) {
+    delete frame.places.img;
+    delete frame.places.a1;
+  }
+  const { state, blockIds } = instantiateTemplate('metric-strip', {
+    section, schema: { type: 'document', fields: [] }, doc: {},
+  });
+  const cases = [
+    { name: 'single column', section, expected: [] },
+    { name: 'starter', section: start, expected: [{ blockId: 'p1', message: STACK }] },
+    { name: 'Metric strip', section: state.section, expected: [{ blockId: blockIds[0], message: STACK }] },
+  ];
+  for (const { name, section, expected } of cases) {
+    const { email, tui } = surfaceParity(section, 80);
+    deepEqual(email.differences.filter(({ message }) => message === STACK), expected, `${name} in Email`);
+    deepEqual(tui.differences.filter(({ message }) => message === STACK), expected, `${name} in Terminal`);
+  }
 });
 
 test('the terminal is compared with the Web reference frame, or block order without a placed layout', () => {
