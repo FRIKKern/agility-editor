@@ -1,4 +1,4 @@
-import { deepEqual, equal, fail } from 'node:assert/strict';
+import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { crc32, deflateSync } from 'node:zlib';
@@ -133,6 +133,7 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
       })()`);
       deepEqual(canvas, live, `${width}px ${scheme}`);
       deepEqual(['bare', 'vector'].map((id) => live[id].img), [null, null], 'the live page drops unsafe sources');
+      ok(['img', 'rel', 'wide'].every((id) => canvas[id].img), 'safe sources still draw on both surfaces');
     }
   }
 });
