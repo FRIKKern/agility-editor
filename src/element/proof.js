@@ -1,5 +1,6 @@
 import { applyReplaceOp } from '../core/doc-search.js';
 import { isDataRecord } from '../model/intent.js';
+import { applyBlockBinding, isBlockBindingOp } from '../ops/block-binding.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
 import { applyOp, OpRefused } from '../ops/place.js';
 import { applyAppendBlock } from '../ops/append-block.js';
@@ -10,8 +11,9 @@ import { applyRemoveBlock } from '../ops/remove-block.js';
 /** @typedef {import('../core/doc-search.js').Patch & { section?: string }} PatchOp */
 /** @typedef {import('../ops/insert-after.js').InsertAfterOp | import('../ops/append-block.js').AppendBlockOp
  *   | import('../ops/insert-after.js').RemoveBlockOp} BlockListOp */
+/** @typedef {import('../ops/block-binding.js').BlockBindingOp} BlockBindingOp */
 /** @typedef {import('../ops/place.js').ArrangeOp | import('../ops/patch-block.js').PatchBlockOp | PatchOp
- *   | BlockListOp} EditorOp */
+ *   | BlockBindingOp | BlockListOp} EditorOp */
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {{ docId: string, dataset: string, rev: string }} ProofScope */
 /** @typedef {(scope: ProofScope) => ProofBundle | null | Promise<ProofBundle | null>} ProofProvider */
@@ -27,6 +29,7 @@ const isBlockListOp = (op) => typeof op?.op === 'string' && Object.hasOwn(BLOCK_
 
 /** @param {Section} section @param {EditorOp} op @returns {{ section: Section, inverse: EditorOp }} */
 export function applyEditorOp(section, op) {
+  if (isBlockBindingOp(op)) return applyBlockBinding(section, op);
   if (isBlockListOp(op)) return BLOCK_VERBS[op.op](section, op);
   if (op?.op !== 'patch-block') return applyOp(section, op);
   if ('set' in op) return applyBlockPatch(section, op);

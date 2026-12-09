@@ -3,7 +3,7 @@ import {
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { createChromeBar } from '../chrome/bar.js';
-import { handleCanvasKey, isTextInput } from './canvas-input.js';
+import { createCanvas, handleCanvasKey, isTextInput } from './canvas-input.js';
 import { createController } from './controller.js';
 import { proofScope, requestPublish } from './proof.js';
 
@@ -53,8 +53,7 @@ export class BpAgility extends HTMLElement {
         onRedo: () => this.redo(),
         onPublishRequest: () => requestPublish(this, this.#emit),
       });
-      this.#canvas = doc.createElement('div');
-      this.#canvas.dataset.slot = 'agility-canvas';
+      this.#canvas = createCanvas(doc, this.#ctrl);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
         commit: (ops, label) => this.#ctrl.apply(ops, label),

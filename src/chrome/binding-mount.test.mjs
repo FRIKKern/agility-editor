@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { findChrome } from '../../scripts/lib/chrome.mjs';
+import { createM1Page } from '../model/m1-page.js';
+import { compatibleTypes, fieldIssue, selectedBlock } from './binding-mount.js';
+import { openChrome } from './chrome-test.mjs';
+
+const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
+
+test('field types follow the binding model for each block', () => {
+  const types = Object.fromEntries(createM1Page().blocks.map((block) => [block.id, compatibleTypes(block)]));
+  assert.deepEqual(types.h1, ['string', 'text']);
+  assert.deepEqual(types.p1, ['string', 'text', 'portableDoc']);
+  assert.deepEqual(types.img, ['image']);
+  // The model sets no modes for an action block, so it takes any field type.
+  assert.equal(types.a1.length, 7);
+  assert.deepEqual(compatibleTypes({ type: 'heading', id: 'x', binding: { field: 'old', mode: 'rich' } }),
+    ['string', 'text']);
+});
+
+test('the panel reads one selected block and its binding', () => {
+  const section = createM1Page();
+  section.blocks[1].binding = { field: 'summary' };
+  assert.equal(selectedBlock({ section, selected: [] }), null);
+  assert.equal(selectedBlock({ section, selected: ['h1', 'p1'] }), null);
+  assert.equal(selectedBlock({ section: null, selected: ['h1'] }), null);
+  assert.deepEqual(selectedBlock({ section, selected: ['h1'] }),
+    { id: 'h1', label: 'Hero', binding: null, compatibleTypes: ['string', 'text'] });
+  assert.equal(selectedBlock({ section, selected: ['p1'] }).binding, 'summary');
+});
+
+test('a new field needs a free safe name, a title and a model type', () => {
+  const fields = [{ name: 'title', title: 'Title', type: /** @type {const} */ ('string') }];
+  const field = (over) => ({ name: 'lead', title: 'Lead', type: 'text', ...over });
+  assert.equal(fieldIssue(fields, field({})), '');
+  for (const [over, issue] of [[{ name: 'title' }, 'field-exists'], [{ name: '1st' }, 'field-name'],
+    [{ name: 'a.b' }, 'field-name'], [{ name: '__proto__' }, 'field-name'], [{ title: '  ' }, 'field-title'],
+    [{ type: 'html' }, 'field-type']]) {
+    assert.equal(fieldIssue(fields, field(over)), issue, JSON.stringify(over));
+  }
+});
+
+test('mounted beside <bp-agility>, the panel binds through the editor history', { skip }, async (t) => {
+  const { click, evaluate, send } = await openChrome(t,
+    ['button', 'segmented-control', 'toolbar', 'select', 'text-field']);
+  await evaluate(`(async () => {
+    await import('/src/element/bp-agility.js');
+    const { mountBindingPanel } = await import('/src/chrome/binding-mount.js');
+    const { createM1Page } = await import('/src/model/m1-page.js');
+    await Promise.all(['ui-button', 'ui-select', 'ui-input', 'ui-field'].map((part) =>
+      customElements.whenDefined(part)));
+    const main = document.querySelector('main');
+    window.el = document.createElement('bp-agility');
+    const details = document.createElement('div');
+    main.append(el, details);
+    el.section = createM1Page();
+    window.errors = [];
+    el.addEventListener('bp-agility:error', (event) => errors.push(event.detail.code));
+    window.mount = mountBindingPanel(el, details, { fields: [{ name: 'title', title: 'Title', type: 'string' }] });
+  })()`);
+  const read = (expression) => evaluate(expression);
+  const summary = () => read(`mount.host.querySelector('[data-slot="agility-current-binding"]').textContent`);
+  const binding = (id) => read(`el.section.blocks.find((block) => block.id === ${JSON.stringify(id)}).binding ?? null`);
+  const button = (name) => `ui-button[aria-label="${name}"] [data-slot="button"]`;
+  const disabled = (name) =>
+    read(`mount.host.querySelector(${JSON.stringify(button(name))}).hasAttribute('data-disabled')`);
+  async function enterText(label, value) {
+    await read(`mount.host.querySelector('input[aria-label="${label}"]').focus()`);
+    await send('Input.insertText', { text: value });
+  }
+
+  const panelHidden = () => read('mount.host.querySelector(\'[data-slot="agility-binding-panel"]\').hidden');
+  // One named region, as the page's other panels: the heading names it and the inner panel adds no second name.
+  assert.deepEqual(await read(`(() => {
+    const heading = mount.host.querySelector('h2');
+    const inner = mount.host.querySelector('[data-slot="agility-binding-panel"]');
+    return [mount.host.localName, mount.host.className, mount.host.getAttribute('aria-labelledby') === heading.id,
+      heading.id, heading.textContent, inner.hasAttribute('aria-label')];
+  })()`), ['section', 'panel', true, 'field-binding-heading', 'Field binding', false]);
+  assert.equal(await panelHidden(), true);
+  await read(`el.select(['h1'])`);
+  assert.equal(await summary(), 'Hero ↔ Unbound');
+
+  await enterText('Field name', 'headline');
+  await enterText('Field title', 'Headline');
+  assert.equal(await disabled('Create and bind field'), false);
+  await click(button('Create and bind field'));
+  assert.deepEqual(await binding('h1'), { field: 'headline' });
+  assert.equal(await summary(), 'Hero ↔ doc.headline');
+  assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline']);
+
+  assert.equal(await read('el.undo()'), true);
+  assert.equal(await binding('h1'), null);
+  assert.equal(await summary(), 'Hero ↔ Unbound');
+  assert.equal(await read('el.redo()'), true);
+  assert.equal(await summary(), 'Hero ↔ doc.headline');
+
+  await click('[data-slot="select-trigger"][aria-label="Document field"]');
+  await click('ui-select[aria-label="Document field"] ui-select-item[value="title"]');
+  await click(button('Bind field'));
+  assert.deepEqual(await binding('h1'), { field: 'title' });
+  await click(button('Unbind field'));
+  assert.equal(await binding('h1'), null);
+  assert.equal(await read('el.undo()'), true);
+  assert.equal(await summary(), 'Hero ↔ doc.title');
+
+  // Read-only (the shell locks the editor around a save, then syncs the panel): nothing can be bound or created.
+  await enterText('Field name', 'lead');
+  await enterText('Field title', 'Lead');
+  assert.equal(await disabled('Create and bind field'), false);
+  await read('el.readOnly = true; mount.sync()');
+  for (const name of ['Bind field', 'Unbind field', 'Create and bind field']) assert.equal(await disabled(name), true);
+  assert.equal(await read(`mount.host.querySelector('input[aria-label="Field name"]').disabled`), true);
+  await read('el.readOnly = false; mount.sync()');
+  assert.equal(await disabled('Unbind field'), false);
+  assert.equal(await disabled('Create and bind field'), false);
+
+  // An apply error rolls create-and-bind back: here an acceptor is set, which refuses the host-local verbs.
+  await read(`el.accept = () => ({ rev: 'server-1' })`);
+  await click(button('Create and bind field'));
+  await click(button('Unbind field'));
+  assert.deepEqual(await read('errors'), ['unsupported-op', 'unsupported-op']);
+  assert.deepEqual(await binding('h1'), { field: 'title' });
+  assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline'], 'no field is left over');
+  assert.equal(await summary(), 'Hero ↔ doc.title');
+  await read('el.accept = null');
+
+  // A new section emits no event; the shell's onSaved(draft) resyncs the panel, with no read-only toggle.
+  await read(`(() => {
+    const section = el.section;
+    section.blocks.find((block) => block.id === 'h1').binding = { field: 'headline' };
+    el.section = section;
+  })()`);
+  assert.equal(await read('el.readOnly'), false);
+  assert.equal(await panelHidden(), false, 'stale until the host syncs');
+  await read(`mount.sync({ section: el.section, rev: '9' })`);
+  assert.equal(await panelHidden(), true);
+  await read(`el.select(['h1'])`);
+  assert.equal(await summary(), 'Hero ↔ doc.headline');
+
+  await read(`el.select(['img'])`);
+  assert.equal(await summary(), 'Figure ↔ Unbound');
+  const fieldSelect = 'ui-select[aria-label="Document field"]';
+  assert.equal(await read(`mount.host.querySelector('${fieldSelect}').hasAttribute('disabled')`), true,
+    'no image field exists yet');
+});

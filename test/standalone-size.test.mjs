@@ -14,8 +14,9 @@ test('standalone files fit their budgets', () => {
   }
 });
 
-test('the standalone page mounts one surface switch in place of separate preview toggles', () => {
+test('the standalone page mounts the surface switch, block inspector, field binding, and block palette in order', () => {
   const source = readFileSync(new URL('../src/element/standalone.js', import.meta.url), 'utf8');
-  assert.deepEqual([...source.matchAll(/\bid: '([^']+)'/g)].map(([, id]) => id), ['surface-switch', 'block-palette']);
+  const panels = [...source.matchAll(/\bid: '([^']+)'/g)].map(([, id]) => id);
+  assert.deepEqual(panels, ['surface-switch', 'block-inspector', 'binding', 'block-palette']);
   assert.doesNotMatch(source, /mountMailPreview|mountTuiPreview/);
 });
