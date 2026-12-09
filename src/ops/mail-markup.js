@@ -1,9 +1,10 @@
 /// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
+import { hasText } from '../model/block-words.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
-/** @typedef {{ id: string, boundFieldRefs: string[], sourceType?: string }} MailEntry */
+/** @typedef {{ id: string, boundFieldRefs: string[], sourceType: string }} MailEntry */
 /** @typedef {{ entries: MailEntry[] }} MailSpec */
 
 export const OPEN = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"' +
@@ -13,9 +14,8 @@ export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
 export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
-// Uncolored borders follow the text in dark mode.
-export const BLOCK_MARGIN = 'margin-block: 1em;';
-export const CALLOUT_STYLE = `${BLOCK_MARGIN} padding: 12px 16px; border: 1px solid; border-left: 4px solid;`;
+// Uncolored borders follow the text in dark mode. A table cell takes no margin; the rows space by their paragraphs.
+export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left: 4px solid;';
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
 // A call to action with an absolute link is a bordered button (mail-render.js), square as Web draws it. No colour:
 // its border and label take the text's, so a client's dark mode recolours the button with the words. Outlook ignores
@@ -38,7 +38,7 @@ const STRAY_NAME = `(?: name="(?:${ESCAPED_CHAR}|${ATTRIBUTE_REFERENCE})*")`;
 const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}(${CALLOUT_CELL})?>`,
   'y');
-const CALLOUT = new RegExp(`(?:<p><strong>(?=[^<])${ESCAPED}</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
+const CALLOUT = new RegExp(`(?:<p><strong>(${ESCAPED})</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 const CONTENT = new RegExp([
   String.raw`<(?<tag>h[1-6]|p)(?:${DESCRIPTION_STYLE})?${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
@@ -120,12 +120,13 @@ function expectedEntries(spec) {
   if (!isRecord(spec) || !Array.isArray(spec.entries) || !spec.entries.length) return;
   const entries = new Map();
   for (const entry of spec.entries) {
-    if (!isRecord(entry) || !visible(entry.id) || !Array.isArray(entry.boundFieldRefs)) return;
-    const id = entry.id.toWellFormed();
+    const { id: key, boundFieldRefs, sourceType } = isRecord(entry) ? entry : {};
+    if (!visible(key) || !Array.isArray(boundFieldRefs) || !visible(sourceType)) return;
+    const id = key.toWellFormed();
     if (entries.has(id)) return;
-    const refs = new Set(entry.boundFieldRefs);
-    if ([...refs].some((ref) => !fieldPath(ref)) || refs.size !== entry.boundFieldRefs.length) return;
-    entries.set(id, { refs, sourceType: entry.sourceType });
+    const refs = new Set(boundFieldRefs);
+    if ([...refs].some((ref) => !fieldPath(ref)) || refs.size !== boundFieldRefs.length) return;
+    entries.set(id, { refs, sourceType });
   }
   return entries;
 }
@@ -174,7 +175,8 @@ export function validateMailHtml(input, expectedSpec) {
 
     if (callout) {
       const note = match(CALLOUT, html, at);
-      if (!note) return malformed();
+      // A title is drawn only when it has visible words, on every surface (block-words.js).
+      if (!note || (note[1] !== undefined && !hasText(decode(note[1])))) return malformed();
       at += note[0].length;
       continue;
     }

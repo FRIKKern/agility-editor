@@ -23,9 +23,13 @@ export function cleanWords(value, multiline = false) {
 
 const words = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() ? value : '';
 
+/** A callout's title, '' unless it is a string with visible words: one rule for Web, Email and Terminal.
+ * @param {unknown} value */
+export const titleWords = (value) => hasText(value) ? value : '';
+
 /**
- * A callout's or a quote's words, each '' when the block has none; null for any other block. A callout's body is its
- * `text`, else plain words from its `content`, else its `slots.body`. A quote has the same order without the slot.
+ * A callout's or a quote's words, each '' when the block has none; null for any other block. A callout's body is plain
+ * words from its `text`, else from its `content`, else its `slots.body`. A quote has the same order without the slot.
  * Pass the block as the surface shows it (`displayBlock`), so a bound body reads as its placeholder.
  * @param {unknown} block @returns {BlockWords | null}
  */
@@ -33,7 +37,7 @@ export function blockWords(block) {
   if (!isRecord(block) || (block.type !== 'callout' && block.type !== 'quote')) return null;
   const callout = block.type === 'callout';
   return {
-    title: callout ? words(block.title) : '',
+    title: callout ? titleWords(block.title) : '',
     text: readBody(block).text,
     attribution: callout ? '' : words(block.attribution),
   };
@@ -50,7 +54,7 @@ export function bodyKey(block) {
 
 /** @param {Record<string, unknown>} block @returns {{ key: 'text' | 'content' | 'slots.body', text: string }} */
 function readBody(block) {
-  const text = words(block.text);
+  const text = words(readWords(block.text));
   if (text) return { key: 'text', text };
   const content = words(readWords(block.content));
   if (content) return { key: 'content', text: content };
@@ -63,8 +67,9 @@ const structuredText = (value) => Array.isArray(value) || isRecord(value);
 
 /** Whether the displayed callout or quote body uses rich content. @param {Block | null | undefined} block */
 export function isRichBody(block) {
-  return (block?.type === 'callout' || block?.type === 'quote')
-    && readBody(block).key === 'content' && structuredText(block.content);
+  if (block?.type !== 'callout' && block?.type !== 'quote') return false;
+  const { key } = readBody(block);
+  return key !== 'slots.body' && structuredText(block[key]);
 }
 
 /** A supplied text string or rich content, even when empty. @param {unknown} value */
