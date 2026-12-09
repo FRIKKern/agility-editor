@@ -1,3 +1,4 @@
+import { boundField, displayBlock } from '../model/bound-display.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { actionTextKey } from '../ops/patch-block.js';
 import { createChromeButton } from './button.js';
@@ -10,6 +11,12 @@ const REQUIRED = {
   href: 'Link URL cannot be empty.',
 };
 const LEVEL_ERROR = 'Level must be 1 to 6.';
+// The slot a field binding owns on each inspected type: the words every surface replaces (bound-display.js), so the
+// inspector shows those words read-only, as the canvas does (decision 0009). Every other slot stays editable.
+/** @type {Record<string, string>} */
+const BOUND_SLOT = { heading: 'heading', paragraph: 'text', figure: 'caption', action: 'label' };
+/** @param {string} field */
+const boundNote = (field) => `Bound to the field ${field}. Unbind it to edit these words here.`;
 
 // The URL textarea keeps pasted line breaks available for validation.
 const MARKUP = `
@@ -21,6 +28,7 @@ const MARKUP = `
       <ui-input>
         <input data-slot="input" name="heading" aria-label="Heading" required>
       </ui-input>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.heading}</ui-field-error>
     </ui-field>
     <ui-field data-slot="field">
@@ -37,6 +45,7 @@ const MARKUP = `
       <ui-textarea>
         <textarea data-slot="textarea" name="text" aria-label="Text" required></textarea>
       </ui-textarea>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.text}</ui-field-error>
     </ui-field>
   </div>
@@ -63,6 +72,7 @@ const MARKUP = `
       <ui-input>
         <input data-slot="input" name="label" aria-label="Link text" required>
       </ui-input>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.label}</ui-field-error>
     </ui-field>
     <ui-field data-slot="field">
@@ -118,8 +128,11 @@ function patchValue(key, value) {
   return key === 'level' ? Number(value) : value;
 }
 
-/** @param {Document} doc @param {{ onPatch: (patch: Patch) => void }} options */
-export function createBlockInspector(doc, { onPatch }) {
+/**
+ * `onShowBinding` moves focus to the binding panel's control for the bound field; without it, no button shows.
+ * @param {Document} doc @param {{ onPatch: (patch: Patch) => void, onShowBinding?: () => void }} options
+ */
+export function createBlockInspector(doc, { onPatch, onShowBinding }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
@@ -130,7 +143,17 @@ export function createBlockInspector(doc, { onPatch }) {
     fields: [...node.querySelectorAll('ui-field')].map((field) => {
       const input = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (field.querySelector('input, textarea'));
       const error = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-error'));
-      return { field, input, error, key: input.name, source: '', baseline: '' };
+      const note = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-description'));
+      const hint = note?.textContent ?? '';
+      const key = input.name;
+      // After the field's description, so focus goes from the read-only words to the way to change them.
+      const show = onShowBinding && BOUND_SLOT[node.getAttribute('data-block-type')] === key
+        ? createChromeButton(doc, 'Show field binding', onShowBinding) : null;
+      if (show) {
+        show.host.hidden = true;
+        field.append(show.host);
+      }
+      return { field, input, error, note, hint, show, key, bound: false, source: '', baseline: '' };
     }),
   }));
 
@@ -142,8 +165,9 @@ export function createBlockInspector(doc, { onPatch }) {
   function readPatch() {
     /** @type {Patch['set']} */ const set = {};
     let issues = 0;
-    for (const { field, input, error, key, baseline } of active?.fields ?? []) {
-      const changed = input.value !== baseline;
+    for (const { field, input, error, key, bound, baseline } of active?.fields ?? []) {
+      // A bound slot's words are the field's: Apply never writes them, whatever the box holds.
+      const changed = !bound && input.value !== baseline;
       const issue = changed ? fieldIssue(key, input.value) : '';
       if (error) {
         if (issue && error.textContent !== issue) error.textContent = issue;
@@ -197,12 +221,20 @@ export function createBlockInspector(doc, { onPatch }) {
     active = next;
     locked = readOnly || !active;
     empty.hidden = Boolean(active);
+    const field = boundField(block);
+    const slot = field ? BOUND_SLOT[kind] : undefined;
     for (const group of groups) {
       const visible = group === active;
       group.node.hidden = !visible;
       for (const draft of group.fields) {
-        draft.input.readOnly = locked || !visible;
-        const source = visible ? fieldSource(block, draft.key) : '';
+        draft.bound = visible && draft.key === slot;
+        draft.input.readOnly = locked || !visible || draft.bound;
+        const note = draft.bound ? boundNote(field) : draft.hint;
+        if (draft.note && draft.note.textContent !== note) draft.note.textContent = note;
+        if (draft.note) draft.note.hidden = !note;
+        draft.show?.setDisabled(!draft.bound);
+        if (draft.show) draft.show.host.hidden = !draft.bound;
+        const source = visible ? fieldSource(draft.bound ? displayBlock(block) : block, draft.key) : '';
         if (changed || source !== draft.source) {
           draft.source = source;
           draft.input.value = source;

@@ -147,3 +147,40 @@ test('a refused apply keeps the edit and does not move focus', () => {
   assert.deepEqual(calls, [['apply', { op: 'patch-block', id: 'a1', set: { href: '/map' } }]]);
   assert.equal(control('href').value, '/map');
 });
+
+test('a bind or unbind resyncs the bound slot at once; Show field binding focuses the panel\'s field choice', () => {
+  const { window, editor, details, panel, control, select } = fixture();
+  const doc = window.document;
+  editor.readOnly = false;
+  // The Field binding panel's region, as binding-mount.js mounts it.
+  const region = doc.createElement('section');
+  region.id = 'field-binding';
+  const choice = doc.createElement('span');
+  choice.dataset.slot = 'select-trigger';
+  choice.tabIndex = 0;
+  region.append(choice);
+  details.append(region);
+  select('h1');
+  const show = panel.querySelector('ui-button[aria-label="Show field binding"]');
+  assert.equal(show.hidden, true);
+  editor.section.blocks[0] = { ...editor.section.blocks[0], binding: { field: 'title' } };
+  editor.dispatchEvent(new window.Event('bp-agility:ops'));
+  assert.equal(control('heading').readOnly, true);
+  assert.equal(control('heading').value, '[title: no value yet]');
+  assert.equal(control('level').readOnly, false);
+  assert.equal(show.hidden, false);
+  show.querySelector('[data-slot=button]').dispatchEvent(new window.Event('click'));
+  assert.equal(doc.activeElement, choice);
+  // A locked choice takes no focus: the panel itself takes it.
+  choice.removeAttribute('tabindex');
+  control('heading').focus();
+  show.querySelector('[data-slot=button]').dispatchEvent(new window.Event('click'));
+  assert.equal(doc.activeElement, region);
+  const { binding, ...unbound } = editor.section.blocks[0];
+  editor.section.blocks[0] = unbound;
+  editor.dispatchEvent(new window.Event('bp-agility:ops'));
+  assert.equal(binding.field, 'title');
+  assert.equal(control('heading').readOnly, false);
+  assert.equal(control('heading').value, 'Welcome');
+  assert.equal(show.hidden, true);
+});
