@@ -65,7 +65,8 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
     const key = box.name === 'label' && typeof block.label !== 'string' ? 'text' : box.name;
     assert.equal(box.value, shown[key], `${label} shows what displayBlock shows`);
     assert.equal(box.value, `[${field}: no value yet]`, label);
-    assert.ok(box.hasAttribute('data-readonly') && box.hasAttribute('data-disabled'), 'muted in both themes');
+    assert.ok(box.hasAttribute('readonly') && box.hasAttribute('data-readonly'));
+    assert.equal(box.hasAttribute('data-disabled'), false);
     assert.equal(i.note(label).textContent, note(field));
     assert.equal(i.note(label).hidden, false);
     for (const other of boxes.filter(({ readOnly }) => !readOnly)) {
@@ -105,6 +106,7 @@ test('unbinding makes the slot editable at once with its stored words; binding a
   i.sync({ block: bound(figure, 'hero') });
   i.sync({ block: figure });
   assert.equal(i.control('Caption').readOnly, false);
+  assert.equal(i.control('Caption').style.color, '');
   assert.equal(i.control('Caption').value, figure.caption);
   assert.equal(i.note('Caption').textContent, 'Optional.', 'the field\'s own hint comes back');
   assert.deepEqual(i.shows(), []);
