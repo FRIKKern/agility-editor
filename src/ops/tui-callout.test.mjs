@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RULE } from './tui-callout.js';
+import { INDENT, RULE } from './tui-callout.js';
 import { renderTuiFrame, validateTuiFrame } from './tui-render.js';
 
 const TITLE = 'Take note';
@@ -23,7 +23,8 @@ for (const cols of [80, 100, 120]) {
     assert.ok(body.length > 1 && body.every((row) => row.startsWith(RULE)), 'the body wraps under the rule');
     assert.deepEqual(other, ['data-block-id="p"', '  Plain words'], 'other panes keep their plain indent');
     assert.deepEqual(validateTuiFrame(frame, cols,
-      { blocks: [{ id: 'c', label: TITLE, detail: [BODY] }, { id: 'p', label: 'Plain words', detail: [] }] }), []);
+      { blocks: [{ id: 'c', type: 'callout', label: TITLE, detail: [BODY] },
+        { id: 'p', type: 'paragraph', label: 'Plain words', detail: [] }] }), []);
   });
 }
 
@@ -36,5 +37,22 @@ test('a callout with no title rules its one paragraph, with no gap row', () => {
 test('a ruled pane that drops its body still fails its expected detail', () => {
   const dropped = { ...callout, block: { ...callout.block, text: '' } };
   assert.deepEqual(validateTuiFrame(renderTuiFrame([dropped], { cols: 80 }), 80,
-    { blocks: [{ id: 'c', detail: [BODY] }] }).map(({ code }) => code), ['detail']);
+    { blocks: [{ id: 'c', type: 'callout', detail: [BODY] }] }).map(({ code }) => code), ['detail']);
+});
+
+test('terminal validation checks the lead on callout words and gaps and on ordinary pane words', () => {
+  const cols = 80;
+  const frame = renderTuiFrame([callout, plain], { cols });
+  const spec = { blocks: [{ id: 'c', type: 'callout', label: TITLE, detail: [BODY] },
+    { id: 'p', type: 'paragraph', label: plain.title }] };
+  const plants = [
+    [frame.replace(RULE + TITLE, INDENT + TITLE), 'c'],
+    [frame.replace(RULE + 'A detail', INDENT + 'A detail'), 'c'],
+    [frame.replace(/│ ▌ +│/u, (row) => row.replace('▌', ' ')), 'c'],
+    [frame.replace(INDENT + plain.title, RULE + plain.title), 'p'],
+  ];
+  for (const [text, id] of plants) {
+    assert.notEqual(text, frame);
+    assert.deepEqual(validateTuiFrame(text, cols, spec).map(({ path }) => path), [id]);
+  }
 });

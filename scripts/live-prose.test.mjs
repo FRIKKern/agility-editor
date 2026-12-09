@@ -64,6 +64,7 @@ test('a bound callout keeps its title and shows its placeholder as the body', ()
 test('a callout card is a tint with an accent rule, all in BarkUI tokens; a quote and a paragraph have none', () => {
   equal(CARD, 'background: var(--ui-muted); border-inline-start: calc(var(--ui-spacing, 0.25rem)*1) solid '
     + 'var(--ui-primary); border-radius: var(--ui-radius, 0.375rem); '
+    + 'border-start-start-radius: 0; border-end-start-radius: 0; '
     + 'padding: calc(var(--ui-spacing, 0.25rem)*3) calc(var(--ui-spacing, 0.25rem)*4);');
   equal(both(CALLOUT).canvas.includes(CARD), true);
   for (const block of [QUOTE, { id: 'b', type: 'paragraph', text: 'Plain' }])

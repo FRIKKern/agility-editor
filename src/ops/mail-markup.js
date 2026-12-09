@@ -2,7 +2,7 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
-/** @typedef {{ id: string, boundFieldRefs: string[] }} MailEntry */
+/** @typedef {{ id: string, boundFieldRefs: string[], sourceType?: string }} MailEntry */
 /** @typedef {{ entries: MailEntry[] }} MailSpec */
 
 export const OPEN = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"' +
@@ -11,11 +11,11 @@ export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
-// A callout's cell: a border with no colour of its own takes the words' colour, so a client's dark mode turns both.
-export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left-width: 4px;';
-export const CALLOUT_CELL = ` style="${CALLOUT_STYLE}"`;
+// Uncolored borders follow the text in dark mode.
+export const BLOCK_MARGIN = 'margin-block: 1em;';
+export const CALLOUT_STYLE = `${BLOCK_MARGIN} padding: 12px 16px; border: 1px solid; border-left: 4px solid;`;
+export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
-// Common named references in mail attributes. The grammar requires a terminating semicolon.
 const NAMED_REFERENCES = {
   amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'",
   Tab: '\t', NewLine: '\n', nbsp: '\u00a0', NonBreakingSpace: '\u00a0',
@@ -28,7 +28,7 @@ const NAMED_REFERENCES = {
   lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»',
   cent: '¢', pound: '£', euro: '€', yen: '¥', middot: '·', bull: '•', deg: '°', times: '×', divide: '÷',
 };
-// HTML numeric references remap these legacy Windows-1252 values. Other C1 controls keep their code points.
+// Legacy Windows-1252 remapping for numeric character references.
 const C1_REPLACEMENTS = new Map([
   [0x80, 0x20ac], [0x82, 0x201a], [0x83, 0x0192], [0x84, 0x201e], [0x85, 0x2026], [0x86, 0x2020],
   [0x87, 0x2021], [0x88, 0x02c6], [0x89, 0x2030], [0x8a, 0x0160], [0x8b, 0x2039], [0x8c, 0x0152],
@@ -40,21 +40,19 @@ const ESCAPED_CHAR = String.raw`[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]`;
 const ESCAPED = `(?:${ESCAPED_CHAR}|&(?:lt|gt|amp|quot|#39|#13);)*`;
 const ATTRIBUTE_REFERENCE = `&(?:#[0-9]+|#[xX][0-9a-fA-F]+|${Object.keys(NAMED_REFERENCES).join('|')});`;
 const REFERENCES = new RegExp(ATTRIBUTE_REFERENCE, 'g');
-// Recognize URL and anchor attributes so validation can report invalid values alongside other findings.
 const ATTRIBUTE_VALUE = `(?:[^<>&"']|${ATTRIBUTE_REFERENCE})*`;
-// Match complete tokens in the allowlisted table grammar.
 const ID = `(?: id="${ATTRIBUTE_VALUE}")`;
 const NAME = `(?: name="${ATTRIBUTE_VALUE}")`;
 const ANCHOR_TARGET = `(?:${ID}${NAME}?|${NAME}${ID}?)`;
-// Recognize stray names during parsing so a link to one can receive a broken-anchor finding.
+// Parse stray names so links to them can receive a broken-anchor finding.
 const STRAY_NAME = `(?: name="(?:${ESCAPED_CHAR}|${ATTRIBUTE_REFERENCE})*")`;
 const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
-const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}(?:${CALLOUT_CELL})?>`,
+const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}(${CALLOUT_CELL})?>`,
   'y');
+const CALLOUT = new RegExp(`(?:<p><strong>(?=[^<])${ESCAPED}</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 const CONTENT = new RegExp([
   String.raw`<(?<tag>h[1-6]|p)${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
-  `<p${ELEMENT_ATTRS}><strong>${ESCAPED}</strong></p>`,
   `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
   `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
 ].join('|'), 'y');
@@ -143,13 +141,13 @@ function expectedEntries(spec) {
     if (entries.has(id)) return;
     const refs = new Set(entry.boundFieldRefs);
     if ([...refs].some((ref) => !fieldPath(ref)) || refs.size !== entry.boundFieldRefs.length) return;
-    entries.set(id, refs);
+    entries.set(id, { refs, sourceType: entry.sourceType });
   }
   return entries;
 }
 
-/** Validate the renderer's allowed markup and, when supplied, the transform ledger's block order and field markers.
- * @param {unknown} input @param {MailSpec} [expectedSpec] @returns {{ ok: boolean, findings: Finding[] }}
+/** Validate mail markup and the optional transform ledger.
+ * @param {unknown} input @param {MailSpec} [expectedSpec]
  */
 export function validateMailHtml(input, expectedSpec) {
   /** @type {Finding[]} */ const findings = [];
@@ -172,7 +170,9 @@ export function validateMailHtml(input, expectedSpec) {
   while (at < html.length - CLOSE.length) {
     const row = match(ROW, html, at);
     if (!row) return malformed();
-    const id = decode(row[1]);
+    const id = decode(row[1]), callout = row[2] !== undefined;
+    const { refs: wanted, sourceType } = expected?.get(id) ?? {};
+    if (sourceType !== undefined && callout !== (sourceType === 'callout')) return malformed();
     const path = `rows[${seen.size}]`;
     if (!visible(id) || seen.has(id) || (order && order[seen.size] !== id))
       return invalid('mail-block-id', path, 'expected a unique block id in ledger order');
@@ -187,9 +187,15 @@ export function validateMailHtml(input, expectedSpec) {
         return invalid('mail-field-ref', path, 'expected unique Document Field paths for the block');
       refs.add(ref[1]);
     }
-    const wanted = expected?.get(id);
     if (wanted && (wanted.size !== refs.size || [...wanted].some((ref) => !refs.has(ref))))
       return invalid('mail-field-ref', path, 'the block field markers differ from the expected Document Fields');
+
+    if (callout) {
+      const note = match(CALLOUT, html, at);
+      if (!note) return malformed();
+      at += note[0].length;
+      continue;
+    }
 
     const contentStart = at;
     for (let token; (token = match(CONTENT, html, at)); at += token[0].length) {
@@ -215,7 +221,7 @@ export function validateMailHtml(input, expectedSpec) {
   if (expected && expected.size !== seen.size)
     return invalid('mail-block-id', 'entries', 'expected every block in the mail ledger');
   for (const { fragment, path } of links) {
-    // HTML tries the URL-serialized fragment before its percent-decoded spelling.
+    // HTML tries the URL spelling before the percent-decoded one.
     const count = targets.get(fragment) ?? targets.get(decodeFragment(fragment)) ?? 0;
     if (count === 0)
       findings.push({ code: 'broken-anchor', path, message: 'This link has no anchor target' });
