@@ -20,7 +20,7 @@ function wordWrap(text, room) {
     }
     if (line) lines.push(line);
     const parts = wrap(word, room);
-    lines.push(...parts.slice(0, -1));
+    for (let i = 0; i < parts.length - 1; i++) lines.push(parts[i]);
     line = parts.at(-1);
   }
   return [...lines, line];

@@ -19,7 +19,7 @@ const tagOf = (list) => list.ordered && !list.task ? 'ol' : 'ul';
 function attributes(list) {
   /** @type {[string, string][]} */ const attrs = [];
   if (tagOf(list) === 'ol' && list.start !== 1) attrs.push(['start', String(list.start)]);
-  if (list.task) attrs.push(['style', TASK_STYLE]);
+  if (list.task) attrs.push(['style', TASK_STYLE], ['role', 'list']);
   return attrs;
 }
 
