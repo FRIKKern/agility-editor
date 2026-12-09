@@ -9,6 +9,7 @@ import { inspectSection } from './mail-preview-view.js';
 const skip = !findChrome() && 'no Chrome found (set CHROME)';
 const REMOTE = 'https://images.example/frame-probe.svg';
 const LOCAL = '/frame-probe.svg';
+const INSECURE = 'http://localhost/frame-probe-insecure.svg';
 const AWAY = 'https://away.example/leave';
 const section = {
   id: 'news', type: 'section', layout: { mode: 'place' },
@@ -17,6 +18,7 @@ const section = {
     { id: 'go', type: 'action', label: 'Read the guide', href: AWAY },
     { id: 'far', type: 'figure', alt: 'A remote map', src: REMOTE },
     { id: 'near', type: 'figure', alt: 'A local map', src: LOCAL },
+    { id: 'http', type: 'figure', alt: 'An HTTP map', src: INSECURE },
     { id: 'c', type: 'callout', title: 'Note', text: 'Bring water.' },
   ],
 };
@@ -137,7 +139,8 @@ test('the Email preview frame loads nothing until asked, and its links lead nowh
     assert.deepEqual([await evaluate('location.href'), await frameUrls()], [top.url, ['about:srcdoc']]);
     assert.deepEqual(fromFrame(), [], 'following a link sends nothing');
 
-    // Asked, the frame loads the email's images, and only them.
+    // Asked, the frame loads the HTTPS and same-origin images. The distinct HTTP origin stays blocked.
+    assert.ok(html.includes(`src="${INSECURE}"`));
     await click('[aria-label="Load images"] [data-slot="button"]');
     await settle();
     for (let i = 0; i < 40 && fromFrame().length < 2; i++) await wait(50);

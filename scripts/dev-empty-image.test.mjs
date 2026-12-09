@@ -120,7 +120,8 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
       equal(await evaluate(`${query(`${MAIL_PANEL} > [role=status]`)}.textContent`),
         'Email preview ready.');
       equal(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-stage]`)}.hidden`), false);
-      const content = await evaluate(`${mailBodyIn()}.textContent`);
+      const content = await evaluate(`[...${mailBodyIn()}.querySelectorAll('td > *')]
+        .map((part) => part.textContent).join('\\n')`);
       match(content, /Feature title\s+Describe the feature\./);
       doesNotMatch(content, /No image yet/);
       doesNotMatch(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-clients]`)}.innerText`),

@@ -22,7 +22,7 @@ const conflict = {
 };
 
 test('BarkUI email preview panel', { skip }, async (t) => {
-  const { evaluate, click, send } = await openChrome(t, ['button', 'segmented-control']);
+  const { evaluate, click, send } = await openChrome(t, ['button', 'segmented-control'], 1400);
   await evaluate(`(async () => {
     const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
     await Promise.all(['ui-button', 'ui-segmented-control'].map((part) => customElements.whenDefined(part)));
@@ -79,7 +79,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       assert.ok(nodes.some((node) => node.role?.value === role && node.name?.value === name), name);
     }
     assert.deepEqual(await disclosure(), [true, 'false']);
-    await click('ui-button[aria-label="View HTML source"] [data-slot="button"]');
+    await click('[aria-label="View HTML source"] span', { checkHit: true });
     assert.deepEqual(await disclosure(), [false, 'true']);
     assert.deepEqual(await evaluate('[q("pre").textContent, q("pre").childElementCount]'), [html, 0]);
     await evaluate('sourceSlot.click()');

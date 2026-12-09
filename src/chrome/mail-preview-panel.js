@@ -41,6 +41,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   let mode = 'desktop';
   let darkMode = false;
   let loadImages = false;
+  let sectionId;
   let destroyed = false;
   let readOnly = false;
   /** @type {ReturnType<typeof inspectSection> | undefined} */ let preview;
@@ -186,6 +187,9 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     if (destroyed) return;
     const section = state?.section;
     const active = own(section, 'type') === 'section';
+    const nextId = active ? own(section, 'id') : undefined;
+    if (sectionId !== nextId) loadImages = false;
+    sectionId = nextId;
     widthControl.toggleAttribute('disabled', !active);
     darkControl.toggleAttribute('disabled', !active);
     const blocks = active && own(section, 'blocks');

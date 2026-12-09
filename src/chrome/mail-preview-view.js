@@ -79,7 +79,8 @@ export const MAIL_PREVIEW_MARKUP = `
       <p style="margin-block: 0 calc(var(--ui-spacing, 0.25rem)*2);"></p>
     </div>
     <div data-slot="agility-mail-content" role="region" aria-label="Email content preview"></div>
-    <div data-slot="agility-mail-source" hidden>
+    <div data-slot="agility-mail-source" hidden
+      style="position: relative; margin-block-start: calc(var(--ui-spacing, 0.25rem)*3);">
       <pre hidden style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
     </div>
   </div>

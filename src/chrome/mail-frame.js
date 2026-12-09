@@ -39,25 +39,24 @@ export function imageSources(doc) {
 export function createMailFrame(doc) {
   const stage = doc.createElement('div');
   stage.dataset.slot = 'agility-mail-stage';
-  stage.setAttribute('style', 'position: relative; overflow: hidden; outline: 1px solid var(--ui-border);');
+  stage.setAttribute('style', 'position: relative; width: 100%; overflow: hidden; contain: paint;' +
+    ' outline: 1px solid var(--ui-border);');
   const frame = doc.createElement('iframe');
   frame.setAttribute('sandbox', '');
   frame.setAttribute('referrerpolicy', 'no-referrer');
-  frame.setAttribute('style', 'position: absolute; inset-block-start: 0; inset-inline-start: 0; border: 0;' +
+  frame.setAttribute('style', 'position: absolute; top: 0; left: 0; border: 0;' +
     ` height: ${FRAME_HEIGHT}px; transform-origin: 0 0;`);
   stage.append(frame);
   let width = 0;
 
-  function fit() {
-    const room = stage.clientWidth;
+  /** @param {number} room */
+  function fit(room) {
     const scale = width && room ? Math.min(1, room / width) : 1;
-    frame.style.width = `${width}px`;
     frame.style.transform = scale < 1 ? `scale(${scale})` : '';
-    stage.style.height = `${Math.ceil(FRAME_HEIGHT * scale)}px`;
   }
 
   const Observer = doc.defaultView?.ResizeObserver;
-  const observer = Observer && new Observer(() => fit());
+  const observer = Observer && new Observer(([entry]) => fit(entry.contentRect.width));
   observer?.observe(stage);
 
   /** @param {string} html the checked mail HTML, or '' when the email was refused
@@ -65,12 +64,17 @@ export function createMailFrame(doc) {
   function show(html, view) {
     stage.hidden = !html;
     width = view.width;
+    // Reserve the scaled height in layout before the observer runs, using the stage's fractional width.
+    stage.style.maxWidth = `${width}px`;
+    stage.style.aspectRatio = width ? `${width} / ${FRAME_HEIGHT}` : '';
+    frame.style.width = `${width}px`;
     frame.title = view.label;
     const srcdoc = html && mailFrameDoc(html, { dark: view.dark, images: view.images ? imageSources(doc) : '' });
     // Writing the same srcdoc reloads the frame, so only a changed email, width or setting is written.
     if (!srcdoc) frame.removeAttribute('srcdoc');
     else if (frame.getAttribute('srcdoc') !== srcdoc) frame.setAttribute('srcdoc', srcdoc);
-    fit();
+    const room = doc.defaultView?.getComputedStyle(stage).width;
+    fit(room?.endsWith('px') ? parseFloat(room) : stage.clientWidth);
   }
 
   return { stage, frame, show, destroy: () => observer?.disconnect() };
