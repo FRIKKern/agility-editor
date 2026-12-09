@@ -88,7 +88,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await preview()).hidden, true, 'one preview at a time');
     await until(terminal, (content) => content.includes('Welcome'));
 
-    // Both previews fit their panels on a phone and a desktop: only the terminal frame scrolls, inside its region.
+    // Both previews fit their panels on a phone and a desktop. The terminal frame has a row of its own and shows every
+    // column on a desktop; where even its 10px floor is too wide, only the frame scrolls, inside its region.
     // The last pass squeezes the panels into a 14rem details column, where the width options wrap.
     const assertFits = async (id, size) => {
       const fits = await until(() => evaluate(`(() => {
@@ -99,15 +100,15 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       })()`), ({ page, panel }) => page && panel);
       deepEqual(fits, { page: true, panel: true, controls: true }, `${id} at ${size}`);
     };
-    for (const [width, column] of [[375, ''], [1280, ''], [1280, '14rem']]) {
+    for (const [width, column, scrolls] of [[375, '', true], [1280, '', false], [1280, '14rem', true]]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 1400, deviceScaleFactor: 1, mobile: false });
       await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = '${column}'; })`);
       const size = `${width} px ${column}`;
       await assertFits('tui-preview', size);
-      ok(await evaluate(`(() => {
+      deepEqual(await evaluate(`(() => {
         const frame = document.querySelector('#tui-preview pre');
-        return frame.scrollWidth > frame.clientWidth && getComputedStyle(frame).overflowX === 'auto';
-      })()`), `Terminal frame scrolls at ${size}`);
+        return [frame.scrollWidth > frame.clientWidth, getComputedStyle(frame).overflowX];
+      })()`), [scrolls, 'auto'], `Terminal frame ${scrolls ? 'scrolls' : 'fits'} at ${size}`);
       await choose('email', 'mail-preview-heading');
       await assertFits('mail-preview', size);
       ok(await evaluate(`(() => {
