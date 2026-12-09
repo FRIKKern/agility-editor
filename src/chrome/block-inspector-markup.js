@@ -1,0 +1,104 @@
+import { LEVEL_ERROR, REQUIRED } from '../core/block-content.js';
+
+// The URL textarea keeps pasted line breaks available for validation.
+export const MARKUP = `
+<section data-slot="agility-block-inspector" aria-label="Block content" style="overflow-wrap:anywhere">
+  <p data-slot="agility-block-empty">Select a block on the canvas to edit its content.</p>
+  <div data-block-type="heading" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Heading</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="heading" aria-label="Heading" required>
+      </ui-input>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.heading}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Level</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="level" type="number" min="1" max="6" aria-label="Level" required>
+      </ui-input>
+      <ui-field-error data-slot="field-error" hidden>${LEVEL_ERROR}</ui-field-error>
+    </ui-field>
+  </div>
+  <div data-block-type="paragraph" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Text</ui-field-label>
+      <ui-textarea>
+        <textarea data-slot="textarea" name="text" aria-label="Text" required></textarea>
+      </ui-textarea>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.text}</ui-field-error>
+    </ui-field>
+  </div>
+  <div data-block-type="figure" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Alt text</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="alt" aria-label="Alt text" required>
+      </ui-input>
+      <ui-field-description data-slot="field-description">Describe what the image shows.</ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.alt}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Caption</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="caption" aria-label="Caption">
+      </ui-input>
+      <ui-field-description data-slot="field-description">Optional.</ui-field-description>
+    </ui-field>
+  </div>
+  <div data-block-type="action" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Link text</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="label" aria-label="Link text" required>
+      </ui-input>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.label}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Link URL</ui-field-label>
+      <ui-textarea>
+        <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required></textarea>
+      </ui-textarea>
+      <ui-field-description data-slot="field-description">Use #, /, http://, or https://.</ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.href}</ui-field-error>
+    </ui-field>
+  </div>
+  <div data-block-type="callout" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Title</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="title" aria-label="Title">
+      </ui-input>
+      <ui-field-description data-slot="field-description">Optional.</ui-field-description>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Body</ui-field-label>
+      <ui-textarea>
+        <textarea data-slot="textarea" name="body" aria-label="Body" required></textarea>
+      </ui-textarea>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.body}</ui-field-error>
+    </ui-field>
+  </div>
+  <div data-block-type="quote" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Text</ui-field-label>
+      <ui-textarea>
+        <textarea data-slot="textarea" name="quote" aria-label="Text" required></textarea>
+      </ui-textarea>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.quote}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Attribution</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="attribution" aria-label="Attribution">
+      </ui-input>
+      <ui-field-description data-slot="field-description">Optional.</ui-field-description>
+    </ui-field>
+  </div>
+  <p data-slot="agility-block-errors" aria-live="polite"></p>
+</section>`;

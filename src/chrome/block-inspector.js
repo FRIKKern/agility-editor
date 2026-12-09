@@ -1,116 +1,13 @@
 import {
-  BODY, LEVEL_ERROR, REQUIRED, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
+  BODY, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
 import { isRichBody, isRichParagraph } from '../model/block-words.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
-import { fieldPathText } from './field-path-text.js';
-
-const BOUND_NOTE_START = 'Bound to the field ';
-const BOUND_NOTE_END = '. Unbind it to edit these words here.';
-
-// The URL textarea keeps pasted line breaks available for validation.
-const MARKUP = `
-<section data-slot="agility-block-inspector" aria-label="Block content" style="overflow-wrap:anywhere">
-  <p data-slot="agility-block-empty">Select a block on the canvas to edit its content.</p>
-  <div data-block-type="heading" hidden>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Heading</ui-field-label>
-      <ui-input>
-        <input data-slot="input" name="heading" aria-label="Heading" required>
-      </ui-input>
-      <ui-field-description data-slot="field-description" hidden></ui-field-description>
-      <ui-field-error data-slot="field-error" hidden>${REQUIRED.heading}</ui-field-error>
-    </ui-field>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Level</ui-field-label>
-      <ui-input>
-        <input data-slot="input" name="level" type="number" min="1" max="6" aria-label="Level" required>
-      </ui-input>
-      <ui-field-error data-slot="field-error" hidden>${LEVEL_ERROR}</ui-field-error>
-    </ui-field>
-  </div>
-  <div data-block-type="paragraph" hidden>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Text</ui-field-label>
-      <ui-textarea>
-        <textarea data-slot="textarea" name="text" aria-label="Text" required></textarea>
-      </ui-textarea>
-      <ui-field-description data-slot="field-description" hidden></ui-field-description>
-      <ui-field-error data-slot="field-error" hidden>${REQUIRED.text}</ui-field-error>
-    </ui-field>
-  </div>
-  <div data-block-type="figure" hidden>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Alt text</ui-field-label>
-      <ui-input>
-        <input data-slot="input" name="alt" aria-label="Alt text" required>
-      </ui-input>
-      <ui-field-description data-slot="field-description">Describe what the image shows.</ui-field-description>
-      <ui-field-error data-slot="field-error" hidden>${REQUIRED.alt}</ui-field-error>
-    </ui-field>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Caption</ui-field-label>
-      <ui-input>
-        <input data-slot="input" name="caption" aria-label="Caption">
-      </ui-input>
-      <ui-field-description data-slot="field-description">Optional.</ui-field-description>
-    </ui-field>
-  </div>
-  <div data-block-type="action" hidden>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Link text</ui-field-label>
-      <ui-input>
-        <input data-slot="input" name="label" aria-label="Link text" required>
-      </ui-input>
-      <ui-field-description data-slot="field-description" hidden></ui-field-description>
-      <ui-field-error data-slot="field-error" hidden>${REQUIRED.label}</ui-field-error>
-    </ui-field>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Link URL</ui-field-label>
-      <ui-textarea>
-        <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required></textarea>
-      </ui-textarea>
-      <ui-field-description data-slot="field-description">Use #, /, http://, or https://.</ui-field-description>
-      <ui-field-error data-slot="field-error" hidden>${REQUIRED.href}</ui-field-error>
-    </ui-field>
-  </div>
-  <div data-block-type="callout" hidden>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Title</ui-field-label>
-      <ui-input>
-        <input data-slot="input" name="title" aria-label="Title">
-      </ui-input>
-      <ui-field-description data-slot="field-description">Optional.</ui-field-description>
-    </ui-field>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Body</ui-field-label>
-      <ui-textarea>
-        <textarea data-slot="textarea" name="body" aria-label="Body" required></textarea>
-      </ui-textarea>
-      <ui-field-description data-slot="field-description" hidden></ui-field-description>
-      <ui-field-error data-slot="field-error" hidden>${REQUIRED.body}</ui-field-error>
-    </ui-field>
-  </div>
-  <div data-block-type="quote" hidden>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Text</ui-field-label>
-      <ui-textarea>
-        <textarea data-slot="textarea" name="quote" aria-label="Text" required></textarea>
-      </ui-textarea>
-      <ui-field-description data-slot="field-description" hidden></ui-field-description>
-      <ui-field-error data-slot="field-error" hidden>${REQUIRED.quote}</ui-field-error>
-    </ui-field>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Attribution</ui-field-label>
-      <ui-input>
-        <input data-slot="input" name="attribution" aria-label="Attribution">
-      </ui-input>
-      <ui-field-description data-slot="field-description">Optional.</ui-field-description>
-    </ui-field>
-  </div>
-  <p data-slot="agility-block-errors" aria-live="polite"></p>
-</section>`;
+import { MARKUP } from './block-inspector-markup.js';
+import { createFormInspector } from './form-inspector.js';
+import { bindingNote, setReadOnly } from './inspector-field.js';
+import { createListInspector } from './list-inspector.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
@@ -149,10 +46,18 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
   /** @type {Block | null} */ let current = null;
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true;
+  const refresh = () => apply.setDisabled(!readPatch());
+  const options = { refresh, onShowBinding };
+  const factories = { list: createListInspector, form: createFormInspector };
+  /** @type {Map<string, ReturnType<typeof createListInspector | typeof createFormInspector>>} */
+  const editors = new Map();
+  /** @type {ReturnType<typeof createListInspector | typeof createFormInspector> | undefined} */ let collection;
 
   function readPatch() {
     /** @type {Patch['set']} */ const set = {};
-    let issues = 0;
+    const extra = collection?.read();
+    Object.assign(set, extra?.set);
+    let issues = extra?.issues ?? 0;
     for (const { field, input, error, key, bound, rich, baseline } of active?.fields ?? []) {
       const changed = !bound && !rich && input.value !== baseline;
       const issue = changed ? fieldIssue(key, input.value) : '';
@@ -184,7 +89,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
 
   for (const { fields } of groups) {
     for (const { input, key } of fields) {
-      input.addEventListener('input', () => apply.setDisabled(!readPatch()));
+      input.addEventListener('input', refresh);
       if (key !== 'href') continue;
       const textarea = /** @type {HTMLTextAreaElement} */ (input);
       textarea.addEventListener('keydown', (event) => {
@@ -205,8 +110,18 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
     id = block?.id;
     current = block;
     active = next;
-    locked = readOnly || !active;
-    empty.hidden = Boolean(active);
+    if (Object.hasOwn(factories, kind) && !editors.has(kind)) {
+      const editor = factories[kind](doc, options);
+      summary.before(editor.node);
+      editors.set(kind, editor);
+    }
+    collection = editors.get(kind);
+    locked = readOnly || !(active || collection);
+    empty.hidden = Boolean(active || collection);
+    for (const editor of editors.values()) {
+      editor.node.hidden = editor !== collection;
+      editor.sync(editor === collection ? block : null, locked, fields);
+    }
     const field = boundField(block);
     const bound = boundSlots(block, active?.fields.map(({ key }) => slotKey(block, key)) ?? []);
     const shown = bound.size ? displayBlock(block, {}, fields) : block;
@@ -219,19 +134,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
         draft.bound = visible && bound.has(slotKey(block, draft.key));
         draft.rich = visible && ((draft.key === 'text' && rich) || (BODY.has(draft.key) && richBody));
         const viewOnly = draft.bound || draft.rich;
-        draft.input.readOnly = locked || !visible || viewOnly;
-        // UI SDK writes BarkUI's read-only marker only at mount.
-        draft.input.toggleAttribute('data-readonly', draft.input.readOnly);
-        const foreground = viewOnly ? 'var(--ui-muted-foreground)' : '';
-        draft.input.style.setProperty(`--bark-${draft.input.getAttribute('data-slot')}-fg`, foreground);
-        const note = draft.bound ? `${BOUND_NOTE_START}${field}${BOUND_NOTE_END}`
-          : draft.rich ? 'Rich text is view-only here.' : draft.hint;
-        if (draft.note && draft.note.textContent !== note) {
-          if (draft.bound && field.includes('.'))
-            draft.note.replaceChildren(BOUND_NOTE_START, fieldPathText(doc, field), BOUND_NOTE_END);
-          else draft.note.textContent = note;
-        }
-        if (draft.note) draft.note.hidden = !note;
+        setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
+        if (draft.note) bindingNote(draft.note, draft.bound ? field : '',
+          draft.rich ? 'Rich text is view-only here.' : draft.hint);
         draft.show?.setDisabled(!draft.bound);
         if (draft.show) draft.show.host.hidden = !draft.bound;
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
