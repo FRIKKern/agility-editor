@@ -10,15 +10,10 @@ const SHADE = 'background: ' +
 const WIDTH = 'atan2(100cqi - 16px, 16px)';
 
 /**
- * The Terminal preview frame's inline style. It scrolls past 24 lines, and its font shrinks (to 0.625rem at least)
- * until `cols` cells fit the nearest container. Allow 0.62em per cell and round the fit down to a whole pixel at the
- * default 16px size to leave room for renderers that round glyph advances. Scale that fit, the floor and the ceiling by
- * the reader's root font size, so larger text can scroll inside the frame.
+ * The frame scrolls past 24 lines. Allow 0.63em per cell for wider advances, including a 10px glyph at 16px,
+ * and reserve 16px for a classic scrollbar. Use a continuous fit so small width changes don't cost a full pixel.
+ * Scale the fit, floor and ceiling by the reader's root font size so larger text can scroll inside the frame.
  * @param {number} cols
  */
-export const frameStyle = (cols) => {
-  const fit = `sin(${WIDTH}) / cos(${WIDTH}) / ${cols} / 0.62`;
-  return `max-block-size: 24lh; overflow: auto; ${SHADE} ` +
-    `font-size: clamp(0.625rem, ${fit} * 1rem, 1rem); ` +
-    `font-size: clamp(0.625rem, round(down, ${fit}, 0.0625) * 1rem, 1rem);`;
-};
+export const frameStyle = (cols) => `max-block-size: 24lh; overflow: auto; ${SHADE} ` +
+  `font-size: clamp(0.625rem, sin(${WIDTH}) / cos(${WIDTH}) * 1rem / ${cols} / 0.63, 1rem);`;
