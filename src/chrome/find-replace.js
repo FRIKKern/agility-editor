@@ -7,13 +7,13 @@ const MARKUP = `
 <section data-slot="agility-find-replace" aria-label="Find and replace">
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Find</ui-field-label>
-    <ui-input data-slot="input" aria-label="Find">
+    <ui-input aria-label="Find">
       <input data-slot="input" name="find" aria-label="Find">
     </ui-input>
   </ui-field>
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Replace with</ui-field-label>
-    <ui-input data-slot="input" aria-label="Replace with">
+    <ui-input aria-label="Replace with">
       <input data-slot="input" name="replace" aria-label="Replace with">
     </ui-input>
   </ui-field>
