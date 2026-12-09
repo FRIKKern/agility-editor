@@ -41,20 +41,22 @@ test('the full-size Email dialog wraps Tab and explains where Escape works', { s
     })()`);
     await click(OPEN, { checkHit: true });
     await evaluate("waitFrames(() => fullEmailLoaded, 'The full-size sandboxed Email frame did not load')");
+    await focused(CLOSE);
   };
   const press = async (key, modifiers = 0) => {
     for (const type of ['rawKeyDown', 'keyUp']) {
       await send('Input.dispatchKeyEvent', { type, key, code: key, modifiers });
     }
   };
-  // Focus moves a frame or two after a key or an open on slower runners: wait for it, bounded by frames.
   const focused = (selector) => evaluate(`waitFrames(() => document.hasFocus()
-    && document.activeElement === document.querySelector('${selector}'), 'Focus should be on ${selector}')`);
+    && document.activeElement === document.querySelector('${selector}'), 'Focus should be on ${selector}').catch(() => {
+      throw new Error('Focus should be on ${selector}, found ' + document.activeElement?.localName
+        + ' (document.hasFocus: ' + document.hasFocus() + ')');
+    })`);
   const dialogOpen = () => evaluate("document.querySelector('ui-dialog').open");
 
   await t.test('Tab and Shift+Tab wrap through Close, the scroll region and the sandboxed frame', async () => {
     await open();
-    await focused(CLOSE);
     for (const selector of [SCROLL, FRAME, CLOSE]) {
       await press('Tab');
       await focused(selector);
@@ -68,7 +70,6 @@ test('the full-size Email dialog wraps Tab and explains where Escape works', { s
 
   await t.test('Escape closes from Close or the scroll region, and Tab reaches Close from the email', async () => {
     await open();
-    await focused(CLOSE);
     await press('Escape');
     assert.equal(await dialogOpen(), false);
     await focused(OPEN);
