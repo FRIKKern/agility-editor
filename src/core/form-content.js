@@ -1,6 +1,7 @@
 import { isRecord } from '../model/binding.js';
+import { cleanWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
-import { FORM_INTRO_KEYS, cleanFormWords, formIntroBound, formIntroKey, formLabelKey, formQuestions,
+import { FORM_INTRO_KEYS, formIntroBound, formIntroKey, formLabelKey, formQuestions,
   formWords } from '../model/form-words.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -18,7 +19,7 @@ export function formBoxes(block, fields) {
       { name: `form-label-${index}`, label: `Field ${position + 1} label`, value: form.fields[position].label,
         required: true },
       { name: `form-placeholder-${index}`, label: `Field ${position + 1} placeholder`,
-        value: cleanFormWords(question.placeholder) },
+        value: cleanWords(question.placeholder) },
     ]),
     { name: 'form-submit', label: 'Submit label', value: form.submit, required: true },
   ];
@@ -34,7 +35,7 @@ export function formPatch(block, words) {
     const intro = words['form-intro'];
     if (intro) set[formIntroKey(block)] = intro;
     // Clear all visible aliases so a stored fallback does not reappear.
-    else for (const key of FORM_INTRO_KEYS) if (cleanFormWords(block[key])) set[key] = '';
+    else for (const key of FORM_INTRO_KEYS) if (cleanWords(block[key])) set[key] = '';
   }
   if (Object.hasOwn(words, 'form-submit')) {
     const label = words['form-submit'];

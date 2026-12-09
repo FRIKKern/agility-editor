@@ -13,6 +13,13 @@ export function hasText(value) {
   return typeof value === 'string' && /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(value);
 }
 
+/** Clean plain editable words, keeping paragraph breaks when requested. @param {unknown} value */
+export function cleanWords(value, multiline = false) {
+  if (!hasText(value)) return '';
+  if (multiline) return value.replace(/\r\n?/g, '\n').replace(/(?:(?!\n)[\p{Cc}\p{Bidi_Control}])+/gu, ' ').trim();
+  return value.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim();
+}
+
 const words = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() ? value : '';
 
 /**

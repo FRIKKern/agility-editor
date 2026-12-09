@@ -125,8 +125,10 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
     await scrollClick(`bp-agility [data-block-id="${id}"]`);
     deepEqual(await until(boxes, Array.isArray), [['Title', 'Take note', false], ['Body', 'Add a key detail.', false]]);
 
-    await edit('title', TITLE);
-    await edit('body', BODY);
+    await edit('title', ' Take\u202e note ');
+    equal(await applyOff(), true);
+    await edit('title', ' Heads\u202eup ');
+    await edit('body', 'The trail\ncloses\u001bat dusk.');
     equal(await applyOff(), false);
     await scrollClick(`${APPLY} [data-slot=button]`);
     const saved = await until(() => api('/api/draft'),
@@ -165,7 +167,9 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
     await scrollClick('bp-agility [data-block-id=quote]');
     deepEqual(await until(boxes, (rows) => rows?.[0]?.[0] === 'Text'),
       [['Text', QUOTE.text, false], ['Attribution', QUOTE.attribution, false]]);
-    await edit('attribution', BY);
+    await edit('quote', 'Good tools stay\n out of the way.');
+    equal(await applyOff(), true);
+    await edit('attribution', 'A trail\u001bbuilder');
     await scrollClick(`${APPLY} [data-slot=button]`);
     await until(() => api('/api/draft'),
       ({ section }) => section.blocks.some((block) => block.id === 'quote' && block.attribution === BY));
@@ -188,5 +192,16 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
     await edit('body', 'Typed past the lock');
     equal(await applyOff(), true, 'a bound body is never applied');
     equal((await api('/api/draft')).section.blocks.find((b) => b.id === id).text, BODY);
+    for (const [id, field, input, expected] of [
+      ['h1', 'heading', ' Trail\u2069guide ', 'Trail guide'],
+      ['p1', 'text', 'First\u001bfork\nSecond\u202efork', 'First fork\nSecond fork'],
+    ]) {
+      await scrollClick(`bp-agility [data-block-id="${id}"]`);
+      await edit(field, input);
+      await scrollClick(`${APPLY} [data-slot=button]`);
+      await until(() => api('/api/draft'),
+        ({ section }) => section.blocks.some((block) => block.id === id && block[field] === expected));
+      await ready();
+    }
     deepEqual(await evaluate('pageErrors'), []);
   });

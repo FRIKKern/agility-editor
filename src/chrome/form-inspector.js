@@ -1,6 +1,6 @@
 import { formBoxes, formPatch } from '../core/block-content.js';
 import { boundField } from '../model/bound-display.js';
-import { cleanFormWords } from '../model/form-words.js';
+import { cleanWords } from '../model/block-words.js';
 import { inspectorField, inspectorGroup } from './inspector-field.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -44,7 +44,7 @@ export function createFormInspector(doc, options) {
     /** @type {Record<string, string>} */ const words = {};
     let issues = 0;
     for (const box of boxes) {
-      const value = cleanFormWords(box.control.input.value);
+      const value = cleanWords(box.control.input.value);
       const changed = !locked && !box.locked && value !== box.value;
       const invalid = changed && box.required && !value;
       issues += box.control.issue(invalid ? `${box.label} cannot be empty.` : '');

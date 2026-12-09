@@ -1,11 +1,12 @@
+import { cleanWords } from '../model/block-words.js';
 import { boundField } from '../model/bound-display.js';
-import { FORM_INTRO_KEYS, FORM_LABEL_KEYS, cleanFormWords, formIntroBound } from '../model/form-words.js';
+import { FORM_INTRO_KEYS, FORM_LABEL_KEYS, formIntroBound } from '../model/form-words.js';
 import { listItem } from '../model/list-items.js';
 import { isDataRecord } from '../model/intent.js';
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const record = (value) => !Array.isArray(value) && isDataRecord(value);
-const visible = (value) => Boolean(cleanFormWords(value));
+const visible = (value) => Boolean(cleanWords(value));
 const optional = (value) => typeof value === 'string';
 
 /** @param {import('../model/types.js').Block} block @param {string[]} fields */
@@ -44,24 +45,36 @@ function questions(value, block) {
   return Array.isArray(previous) && Array.isArray(value) && previous.length === value.length &&
     value.every((next, index) => {
       const old = previous[index];
-      return record(old) && record(next) ? onlyTextChanges(old, next, questionWords) : sameData(old, next);
+      if (!record(old) || !record(next)) return sameData(old, next);
+      const dropped = FORM_LABEL_KEYS.some((key) => Object.hasOwn(old, key) && !Object.hasOwn(next, key));
+      return (!dropped || FORM_LABEL_KEYS.some((key) => visible(next[key]))) &&
+        onlyTextChanges(old, next, questionWords);
     });
 }
 
 /** @param {unknown} value @param {import('../model/types.js').Block} block */
 function submit(value, block) {
   const old = block.submit;
-  return record(old) ? record(value) && onlyTextChanges(old, value, { label: visible }) : visible(value);
+  if (!record(old)) return visible(value);
+  return record(value) && (!Object.hasOwn(old, 'label') || Object.hasOwn(value, 'label')) &&
+    onlyTextChanges(old, value, { label: visible });
 }
 
-/** @param {unknown} value */
-function validItem(value) {
-  const words = (part) => typeof part === 'string' || Number.isFinite(part) || Array.isArray(part);
-  const recognized = words(value) || (record(value) &&
-    ['text', 'content'].every((key) => value[key] == null || words(value[key])) &&
-    (!Object.hasOwn(value, 'checked') || typeof value.checked === 'boolean') &&
-    (!Object.hasOwn(value, 'children') || Array.isArray(value.children)));
-  if (!recognized) return false;
+const itemKeys = new Set(['text', 'content', 'checked']);
+const itemWords = (value) => Number.isFinite(value) || (typeof value === 'string' && value === cleanWords(value));
+
+/** @param {unknown} value @param {unknown} [old] */
+function validItem(value, old) {
+  if (!record(value)) return itemWords(value) && Boolean(listItem(value).text);
+  if (Object.hasOwn(value, 'checked') && typeof value.checked !== 'boolean') return false;
+  const previous = record(old) ? old : old === undefined ? {} : { text: old };
+  const keys = Object.keys(value).filter((key) => !itemKeys.has(key));
+  if (keys.length !== Object.keys(previous).filter((key) => !itemKeys.has(key)).length ||
+    keys.some((key) => !Object.hasOwn(previous, key) || !sameData(value[key], previous[key]))) return false;
+  for (const key of ['text', 'content']) {
+    if (Object.hasOwn(value, key) && !itemWords(value[key]) &&
+      !(Object.hasOwn(previous, key) && sameData(previous[key], value[key]))) return false;
+  }
   const { text, lists } = listItem(value);
   return Boolean(text || lists.length);
 }
@@ -69,15 +82,28 @@ function validItem(value) {
 /** @param {unknown} value @param {import('../model/types.js').Block} block */
 function items(value, block) {
   if (!Array.isArray(value)) return false;
-  // Already stored blanks and legacy items may be kept or moved. A new occurrence must have visible content.
-  const legacy = Array.isArray(block.items) ? block.items.filter((item) => !validItem(item)) : [];
-  return value.every((item) => {
-    if (validItem(item)) return true;
-    const match = legacy.findIndex((old) => sameData(old, item));
-    if (match < 0) return false;
-    legacy.splice(match, 1);
-    return true;
-  });
+  const previous = Array.isArray(block.items) ? block.items : [];
+  // Each carried-over structure or legacy row needs its own source. Reassign a source if two rows could use it.
+  const candidates = value.filter((item) => !validItem(item))
+    .map((item) => previous.flatMap((old, index) => sameData(old, item) || validItem(item, old) ? [index] : []));
+  const claimed = new Map();
+  function assign(index, seen = new Set()) {
+    const free = candidates[index].find((source) => !claimed.has(source));
+    if (free !== undefined) {
+      claimed.set(free, index);
+      return true;
+    }
+    for (const source of candidates[index]) {
+      if (seen.has(source)) continue;
+      seen.add(source);
+      if (assign(claimed.get(source), seen)) {
+        claimed.set(source, index);
+        return true;
+      }
+    }
+    return false;
+  }
+  return candidates.every((_, index) => assign(index));
 }
 
 export const COLLECTION_FIELDS = {

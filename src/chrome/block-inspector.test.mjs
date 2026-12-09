@@ -111,7 +111,7 @@ test('applies only edited content fields through patch-block', () => {
     [{ ...actionText, label: action.label }, link, [actionText.text, '#map'],
       [['Link text', 'Open the map'], ['Link URL', '/map']], { text: 'Open the map', href: '/map' }],
     [actionText, link, [actionText.text, '#map'],
-      [['Link text', '  Open the map  ']], { text: '  Open the map  ' }],
+      [['Link text', '  Open the map  ']], { text: 'Open the map' }],
   ];
   for (const text of ['', '   ', actionText.text]) {
     cases.push([{ ...actionText, text }, link, [text, '#map'], [['Link URL', '/map']], { href: '/map' }]);
@@ -243,4 +243,20 @@ test('preserves drafts on sync, locks inputs and resets on selection', () => {
   i.sync({ block: heading });
   assert.equal(i.control('Heading').value, heading.heading);
   assert.ok(i.disabled());
+});
+
+test('compares cleaned words and keeps authored paragraph breaks', () => {
+  const i = mount();
+  i.sync({ block: { ...heading, heading: ' Trail\u202e guide ' } });
+  i.edit('Heading', 'Trail guide');
+  assert.ok(i.disabled());
+  i.edit('Heading', '\u001b');
+  i.assertIssue('Heading', 'Heading cannot be empty.');
+  i.edit('Heading', '  The\tnew\u2069 trail ');
+  i.apply();
+  i.sync({ block: paragraph });
+  i.edit('Text', 'First\u0000 fork\r\n\nSecond\u202e fork');
+  i.apply();
+  assert.deepEqual(i.calls.map(({ set }) => set),
+    [{ heading: 'The new trail' }, { text: 'First  fork\n\nSecond  fork' }]);
 });
