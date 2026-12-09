@@ -1,6 +1,5 @@
 import { planMailPreview } from '../core/mail-preview.js';
 import { formSummaryNote } from '../ops/mail-form.js';
-import { BLOCK_MARGIN, CALLOUT_STYLE, DESCRIPTION_STYLE } from '../ops/mail-markup.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
@@ -47,6 +46,12 @@ const FALLBACK_COPY = {
   'page-top-link': 'Link to the top of the page shown as text.',
 };
 
+// The note beside "Load images": what the frame does with the email's images now.
+export const IMAGES_COPY = {
+  blocked: 'Images are not loaded, as most mail apps do until you allow them.',
+  loaded: 'Images load from their web addresses; nothing else in the email runs or loads.',
+};
+
 const ANCHOR_CONFLICT_CODES = new Set(['duplicate-anchor', 'ambiguous-anchor']);
 
 export const MAIL_PREVIEW_MARKUP = `
@@ -56,7 +61,7 @@ export const MAIL_PREVIEW_MARKUP = `
     <ui-segmented-control-item data-slot="segmented-control-item" value="desktop">Desktop</ui-segmented-control-item>
     <ui-segmented-control-item data-slot="segmented-control-item" value="mobile">Mobile</ui-segmented-control-item>
   </ui-segmented-control>
-  <ui-field data-slot="field" title="Check dark-mode client support and color contrast"
+  <ui-field data-slot="field" title="Show the email dark and check dark-mode client support and color contrast"
     style="margin-block: calc(var(--ui-spacing, 0.25rem)*3);">
     <ui-field-label data-slot="field-label">Dark-mode checks</ui-field-label>
     <ui-segmented-control data-slot="segmented-control" aria-label="Dark-mode checks" value="off">
@@ -70,8 +75,12 @@ export const MAIL_PREVIEW_MARKUP = `
   <div data-slot="agility-mail-sheet" hidden>
     <h3></h3>
     <p data-slot="agility-mail-snippet"></p>
+    <div data-slot="agility-mail-images" hidden style="margin-block-end: calc(var(--ui-spacing, 0.25rem)*3);">
+      <p style="margin-block: 0 calc(var(--ui-spacing, 0.25rem)*2);"></p>
+    </div>
     <div data-slot="agility-mail-content" role="region" aria-label="Email content preview"></div>
-    <div data-slot="agility-mail-source" hidden>
+    <div data-slot="agility-mail-source" hidden
+      style="position: relative; margin-block-start: calc(var(--ui-spacing, 0.25rem)*3);">
       <pre hidden style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
     </div>
   </div>
@@ -138,34 +147,6 @@ export function inspectSection(section, context, blocks) {
     }
   }
   return { checkpoint, html, findings, anchorConflict };
-}
-
-// Read the validated table in an inert template and mount only text: a bold line stays bold, and a callout's cell
-// is drawn from the renderer's own style, never copied from the markup.
-export function previewContent(doc, parser, html) {
-  if (!html) return [];
-  const page = parser.parseFromString(`<template>${html}</template>`, 'text/html');
-  const template = page.querySelector('template');
-  return [...template.content.querySelectorAll('td')].flatMap((cell) => {
-    const callout = cell.getAttribute('data-block-type') === 'callout';
-    const parts = [...cell.querySelectorAll(':scope > :not(span)')].map((part) => {
-      const tag = part.localName;
-      const node = doc.createElement(/^h[1-6]$/.test(tag) ? tag : 'p');
-      const alt = part.getAttribute('alt');
-      const strong = tag === 'p' && part.firstElementChild?.localName === 'strong';
-      const words = tag === 'img' ? (alt ? `Image: ${alt}` : 'Image (no alt text)') : part.textContent;
-      (strong ? node.appendChild(doc.createElement('strong')) : node).textContent = words;
-      if (!callout) node.setAttribute('style', BLOCK_MARGIN);
-      if (tag === 'p' && ` style="${part.getAttribute('style')}"` === DESCRIPTION_STYLE)
-        node.style.fontStyle = 'italic';
-      return node;
-    });
-    if (!callout) return parts;
-    const card = doc.createElement('div');
-    card.setAttribute('style', CALLOUT_STYLE);
-    card.append(...parts);
-    return [card];
-  });
 }
 
 export function exportCopy(active, html, readOnly, canExport = true) {

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { FRAMES } from '../judge/browser/measure.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -61,8 +62,10 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
       return fig ? (img ? 'img:' + img.alt + '|' : '')
         + (frame ? 'frame:' + frame.getAttribute('aria-label') + '|' : '')
         + fig.querySelector('figcaption').textContent : ''; })()`),
-      email: () => evaluate(`document.querySelector('#mail-preview [data-slot=agility-mail-content]')?.textContent
-      ?? ''`),
+      // The email's words, with each picture as img:<alt> (the frame draws the picture itself).
+      email: () => evaluate(`(() => { const body = ${mailBodyIn()};
+        for (const img of body.querySelectorAll('img')) img.replaceWith('img:' + img.alt);
+        return body.textContent; })()`),
       tui: () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
     };
     const choose = async (value) => {
@@ -83,7 +86,7 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
 
     const before = await walk(ALT);
     equal(before.web, `img:${ALT}|${CAPTION}`);
-    ok(before.email.includes(`Image: ${ALT}`) && before.tui.includes(`[figure: ${ALT}]`));
+    ok(before.email.includes(`img:${ALT}`) && before.tui.includes(`[figure: ${ALT}]`));
 
     // Bind the figure in the Field binding panel: select it, name a new image field, Create and bind field.
     await choose('web');
@@ -109,7 +112,7 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
     equal(shown.web, `frame:${NO_VALUE}|${CAPTION}`, 'Web: the placeholder frame where the image was, its caption');
     ok(shown.email.includes(`${NO_VALUE}${CAPTION}`), `Email: the placeholder line, then the caption: ${shown.email}`);
     equal(shown.email.split(NO_VALUE).length, 2, `Email says it once: ${shown.email}`);
-    ok(!shown.email.includes('Image:') && !shown.email.includes('triangle'), shown.email);
+    ok(!/Image:|img:|triangle/.test(shown.email), shown.email);
     ok(shown.tui.includes(`[figure: ${NO_VALUE}]`) && shown.tui.includes('[field: Hero]'), shown.tui);
     ok(!shown.tui.includes('triangle'), 'the terminal no longer prints the stored alt');
     deepEqual(await evaluate(`[...document.querySelectorAll('#mail-preview [role=status]:not(:empty)')]
@@ -136,7 +139,7 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
       + `<figcaption>${CAPTION}</figcaption></figure>`), 'the live page too');
     ok(!/<img\b/.test(live), 'the live page draws no stored picture');
 
-    // The canvas and the live page still agree to the pixel with the bound figure drawn as its placeholder.
+    // The canvas's bound figure and the live page agree when measured in the published grid.
     const origin = new URL(server.url).origin;
     const { bundle } = await prove(origin, bound, [FRAMES[0], FRAMES[3]], PORT);
     deepEqual(bundle.diffs.map(({ width, changed_px }) => [width, changed_px]), [[320, 0], [1280, 0]]);

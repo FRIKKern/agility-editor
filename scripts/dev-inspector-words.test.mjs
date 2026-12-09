@@ -2,6 +2,7 @@ import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -136,8 +137,7 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
     // What a reader sees on each surface: the canvas card, the live page, the email sheet, the terminal frame.
     const read = {
       web: (block) => evaluate(`document.querySelector('bp-agility [data-block-id="${block}"]')?.textContent ?? ''`),
-      email: () => evaluate(`document.querySelector('#mail-preview [data-slot=agility-mail-content]')?.textContent
-        ?? ''`),
+      email: () => evaluate(`${mailBodyIn()}.textContent`),
       tui: () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
     };
     const choose = async (value) => {

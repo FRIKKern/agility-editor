@@ -7,7 +7,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 import { blockNames } from './block-name.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
-import { inspectSection, own, previewContent } from './mail-preview-view.js';
+import { inspectSection, own } from './mail-preview-view.js';
 import { surfaceParity } from './surface-parity-checks.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -126,13 +126,12 @@ test('a page-top link without visible words refuses on its block', () => {
   }
 });
 
-test('the preview mounts the description as an italic line', () => {
+test('the email draws the description as its one italic line', () => {
   const { window } = new JSDOM('');
   const { html } = inspect(createM1Page());
-  const parts = previewContent(window.document, new window.DOMParser(), html);
-  const line = parts.find((node) => node.textContent === `Image: ${ALT}`);
-  assert.equal(line?.style.fontStyle, 'italic');
-  assert.ok(parts.filter((node) => node !== line).every((node) => !node.style.fontStyle));
+  const mail = new window.DOMParser().parseFromString(html, 'text/html');
+  const italic = [...mail.querySelectorAll('[style]')].filter((node) => /italic/.test(node.getAttribute('style')));
+  assert.deepEqual(italic.map((node) => [node.localName, node.textContent]), [['p', `Image: ${ALT}`]]);
 });
 
 test('a row names a block by its canvas label, else its type, never its id', () => {

@@ -8,6 +8,7 @@ import { mountPreviewRegion } from './preview-region.js';
 import { surfaceParity } from './surface-parity-checks.js';
 import { project } from './tui-preview-panel.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
+import { mailBody } from '../../test-support/mail-frame.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const [TITLE, BODY] = ['Take note', 'Add a key detail.'];
@@ -41,7 +42,7 @@ function surfaces(/** @type {any} */ section) {
   return {
     web: Object.fromEntries([...canvas.children].map((node) => [node.getAttribute('data-block-id'),
       [...(node.firstElementChild?.children ?? [])].map(text)])),
-    email: text(mail.region.querySelector('[data-slot=agility-mail-content]')),
+    email: text(mailBody(mail.region)),
     terminal: text(tui.region.querySelector('pre')),
     tuiStatus: text(tui.region.querySelector('[data-slot=agility-tui-audit]')),
   };

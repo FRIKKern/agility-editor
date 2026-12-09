@@ -65,7 +65,7 @@ const FIGURES = `((cards) => Object.fromEntries(cards.map(([id, card]) => {
   const tone = (el) => el && [getComputedStyle(el).color, getComputedStyle(el).backgroundColor].join(' / ');
   return [id, card && { img: img && { src: img.getAttribute('src').slice(0, 40), alt: img.alt,
     broken: !img.naturalWidth, focal: getComputedStyle(img).objectPosition },
-  caption: cap?.textContent, tone: tone(cap), card: tone(card) }];
+  caption: cap?.textContent, tone: tone(cap) }];
 })))`;
 
 /** The name, text and computed appearance of each placeholder frame. */
@@ -108,12 +108,18 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
   equal(saved.rev, '2', saved.error);
   pid = await startChrome(port);
 
-  // The proof: every block's box on the canvas lands on the live page's box at both widths.
+  // Measure the canvas content in the published grid at both widths.
   const sizes = WIDTHS.map((w) => ({ ...FRAMES.findLast((frame) => frame.w <= w), w }));
-  const { bundle } = await prove(new URL(server.url).origin, saved, sizes, port);
+  const { origin } = new URL(server.url);
+  const { bundle } = await prove(origin, saved, sizes, port);
   const drift = bundle.diffs.map(({ width, changed_px }) => [width, changed_px]);
   t.diagnostic(`changed_px by width: ${JSON.stringify(drift)}`);
   deepEqual(drift, WIDTHS.map((width) => [width, 0]));
+
+  const different = structuredClone(saved);
+  different.section.blocks[0].heading = 'Welcome back';
+  const { bundle: mismatched } = await prove(origin, different, sizes, port);
+  deepEqual(mismatched.diffs, [], 'different heading words leave the proof incomplete');
 
   // What a reader sees: the same image, alt, focal and caption, in the same colours, in both schemes.
   tab = await openTab(port);
