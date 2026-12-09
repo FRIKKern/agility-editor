@@ -2,7 +2,17 @@ import { SHELL_PROFILES } from '../core/shell-profile.js';
 
 const EDITING_PANELS = Object.freeze(['block-inspector', 'binding-panel', 'history-panel']);
 
-// Panel IDs are chrome module basenames. Frames are choices for the primary surface.
+/** Load the chrome module for a panel when the shell needs it. */
+export const panelModules = Object.freeze({
+  'block-inspector': () => import('./block-inspector.js'),
+  'binding-panel': () => import('./binding-panel.js'),
+  'history-panel': () => import('./history-panel.js'),
+  'place-inspector': () => import('./place-inspector.js'),
+  'viewport-bar': () => import('./viewport-bar.js'),
+  'surface-bar': () => import('./surface-bar.js'),
+  'mail-preview-panel': () => import('./mail-preview-panel.js'),
+  'tui-preview-panel': () => import('./tui-preview-panel.js'),
+});
 export const SHELL_SHAPES = Object.freeze({
   page: Object.freeze({
     primarySurface: 'web',
@@ -19,13 +29,14 @@ export const SHELL_SHAPES = Object.freeze({
     panels: Object.freeze([...EDITING_PANELS, 'mail-preview-panel']),
     frames: Object.freeze(/** @type {const} */ (['desktop', 'mobile'])),
     defaultFrame: 'desktop',
+    frameKind: 'preview-mode',
   }),
   terminal: Object.freeze({
     primarySurface: 'tui',
     surfaces: SHELL_PROFILES['tui-workspace'].previewTargets,
     panels: Object.freeze([...EDITING_PANELS, 'tui-preview-panel']),
-    frames: Object.freeze(/** @type {const} */ ([80, 100, 120])),
-    defaultFrame: 80,
+    cols: Object.freeze(/** @type {const} */ ([80, 100, 120])),
+    defaultCols: 80,
   }),
 });
 
