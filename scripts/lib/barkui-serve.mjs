@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
+import { safeActionUrl } from '../../src/model/page-url.js';
 
 export { PARTS } from './barkui-parts.mjs';
 export { safePageUrl } from '../../src/model/page-url.js';
@@ -22,8 +23,7 @@ export const escapeHtml = (value) => String(value).replace(/[&<>"']/g,
   (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
 export function safeActionHref(href) {
-  return typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
-    && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
+  return safeActionUrl(href) || '#';
 }
 
 export function assetDocument(body, { title = 'Live page', css = '', links = stylesheets(barkuiBaseCss) } = {}) {

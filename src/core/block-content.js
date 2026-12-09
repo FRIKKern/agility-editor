@@ -21,7 +21,7 @@ export const LEVEL_ERROR = 'Level must be 1 to 6.';
 
 // A callout's body (`body`) and a quote's text (`quote`): the one part block-words.js reads from text, content or
 // slots.body.
-const BODY = new Set(['body', 'quote']);
+export const BODY = new Set(['body', 'quote']);
 
 /**
  * The block key a field writes. A link keeps its text under whichever key it already stores, the one the canvas
