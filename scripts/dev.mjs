@@ -5,7 +5,9 @@ import { join, resolve } from 'node:path';
 import { openPage } from '../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../judge/browser/measure.mjs';
 import { judge } from '../judge/judge.mjs';
-import { blockLabel, displayBlock, effectiveFrame, resolvePlaces, tokenVar } from '../src/canvas/grid.js';
+import {
+  blockLabel, displayBlock, effectiveFrame, figureHtml, resolvePlaces, tokenVar,
+} from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
 import {
@@ -35,10 +37,7 @@ function liveBlock(block) {
     return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? blockLabel(block))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
-    const src = safePageUrl(block.src, true);
-    const img = src && `<img ${mark} src="${escapeHtml(src)}" alt="${escapeHtml(block.alt ?? '')}">`;
-    return `<figure${img ? '' : ` ${mark}`}>${img}<figcaption>` +
-      `${escapeHtml(block.caption ?? block.text ?? blockLabel(block))}</figcaption></figure>`;
+    return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml, label: blockLabel(block) });
   }
   const text = typeof block.text === 'string' ? block.text
     : typeof block.content === 'string' ? block.content : blockLabel(block);

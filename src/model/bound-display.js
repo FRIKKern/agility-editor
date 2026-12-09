@@ -26,8 +26,8 @@ export function boundField(block) {
 /**
  * The block as a surface shows it. Unbound: the block itself. Bound to a field with a value (or a binding fallback):
  * the value projected into the block, as `projectBlock` does. Bound with neither: a copy whose words (a heading's
- * `heading`, a figure's `alt`, an action's `label`, and `text`) are `noValueText(field)`, a figure's stored picture
- * and caption dropped, every other slot kept, so the block keeps its place, type and binding.
+ * `heading`, an action's `label`, and `text`; a figure's `alt` alone) are `noValueText(field)`, a figure's stored
+ * picture dropped, every other slot kept, so the block keeps its place, type, binding and a figure its caption.
  * @template {BindingBlock} B @param {B} block @param {DocValues} [doc] @returns {B}
  */
 export function displayBlock(block, doc = {}) {
@@ -36,19 +36,31 @@ export function displayBlock(block, doc = {}) {
   const projected = projectBlock(block, doc);
   if (projected !== block) return /** @type {B} */ (projected);
   const words = noValueText(field);
+  if (block.type === 'figure' || block.type === 'image') {
+    // A figure binds only in media mode: the field owns its picture and alt, the caption and words stay the figure's.
+    // The stored picture is not the field's, so no surface shows it; the alt carries the words in the image slot
+    // (Web's empty frame, see `frameWords`; Email's stand-in for the image; Terminal's media line), caption below.
+    const next = { ...block, alt: words };
+    for (const slot of ['src', 'child', 'content']) delete next[slot];
+    return next;
+  }
   const next = { ...block, text: words };
   if (block.type === 'heading' || typeof block.heading === 'string') next.heading = words;
-  if (block.type === 'figure' || block.type === 'image') {
-    // The stored picture is not the field's: no surface may show it as the value. With no `src` the canvas and live
-    // page draw no image, Email stands the alt in for it and Terminal prints it in its media line, so the alt carries
-    // the words; the caption is left out so Email does not say them twice, and Web's caption reads `text` instead.
-    next.alt = words;
-    for (const slot of ['src', 'child', 'caption']) delete next[slot];
-  }
   // An action's words live in `label`, which Email, Terminal and the canvas group name read before `text`.
   if (block.type === 'action' || block.type === 'link' || block.type === 'button') next.label = words;
   delete next.content;
   return next;
+}
+
+/**
+ * The words Web draws in a figure's image slot when it has no picture to draw: a bound figure's alt, which
+ * `displayBlock` makes the placeholder while the field has no value, shown as an empty frame named by them. '' for a
+ * figure with a picture, or with no binding, so an unbound figure draws as it always has.
+ * @param {BindingBlock} block
+ */
+export function frameWords(block) {
+  const { src, alt } = block;
+  return boundField(block) && !(typeof src === 'string' && src) && typeof alt === 'string' ? alt : '';
 }
 
 /** Whether the block's binding fits the schema as the email checkpoint checks it: by the block's contract modes, when

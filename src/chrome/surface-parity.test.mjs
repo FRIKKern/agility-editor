@@ -182,14 +182,17 @@ test('a section that cannot be copied says it could not check, never throws, and
 });
 
 test('a render that fails partway marks both surfaces could not check and clears the difference lists', async (t) => {
-  const { $, parity, mounted, status, differences } = setup();
+  const { document, $, parity, mounted, status, differences } = setup();
   await parity.sync(DIFFERENT);
+  $('#mail-preview').hidden = false;
+  $('#mail-preview [data-slot=button]').focus();
   const list = $('#tui-preview [data-slot=agility-surface-differences] ul');
   const replace = t.mock.method(list, 'replaceChildren', () => { throw new Error('render failed'); });
   doesNotThrow(() => mounted.sync(DIFFERENT));
   await mounted.settled();
   equal(replace.mock.callCount(), 1);
   equal(mounted.line.hasAttribute('aria-busy'), false);
+  equal(document.activeElement, $('#mail-preview-differences'));
   for (const [surface, id, name] of [['email', 'mail-preview', 'Email'], ['tui', 'tui-preview', 'Terminal']]) {
     const box = `#${id} [data-slot=agility-surface-differences]`;
     deepEqual(status(surface), { text: `${name} · could not check`, state: 'failed' });
