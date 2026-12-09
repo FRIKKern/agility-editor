@@ -81,3 +81,13 @@ export function displaySchema(section) {
   }
   return { type: 'document', fields: [...fields.values()] };
 }
+
+/**
+ * What a read-only preview draws for a saved section, and what parity reads, from one place so the two cannot drift:
+ * the section through `displaySection` and a context with no values and a schema naming its bound fields.
+ * @template {{ blocks?: unknown }} S @param {S} section
+ * @returns {{ section: S, context: { doc: {}, schema: DocSchema } }}
+ */
+export function displayState(section) {
+  return { section: displaySection(section), context: { doc: {}, schema: displaySchema(section) } };
+}
