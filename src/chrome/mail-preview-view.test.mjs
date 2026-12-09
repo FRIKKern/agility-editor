@@ -77,15 +77,15 @@ test('email preview retains duplicate-anchor conflicts alongside invalid URLs', 
 });
 
 test('a refused image keeps its row and anchor while the preview checks the other rows', () => {
-  const empty = { id: 'empty', type: 'figure', anchor: 'chapter' };
+  const missingAlt = { id: 'missing-alt', type: 'figure', src: '/cover.png', alt: '', anchor: 'chapter' };
   const img = { id: 'img', type: 'figure', alt: 'A square', src: 'data:image/png;base64,AAAA' };
   const missing = { ...jump, id: 'missing', href: '#missing' };
-  const { html, findings } = inspect([missing, img, jump, empty]);
+  const { html, findings } = inspect([missing, img, jump, missingAlt]);
   assert.equal(html, '');
   assert.deepEqual(findings, [
     { blockId: 'missing', message: 'This link has no anchor target' },
     { blockId: 'img', message: 'Image shown as its description.' },
-    { blockId: 'empty', message: 'A figure needs nonempty alt text.' },
+    { blockId: 'missing-alt', message: 'A figure needs nonempty alt text.' },
   ]);
-  assert.equal(inspect([intro, empty, jump]).anchorConflict, false, 'the render refusal still blocks export');
+  assert.equal(inspect([intro, missingAlt, jump]).anchorConflict, false, 'the render refusal still blocks export');
 });

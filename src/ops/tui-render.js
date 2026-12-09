@@ -1,4 +1,5 @@
 import { fieldPath } from '../model/binding.js';
+import { fieldTitle } from '../model/bound-display.js';
 import { CONTROLS, width, wrap } from './tui-cells.js';
 import { INDENT, leads } from './tui-callout.js';
 import { paneDestination } from './tui-destination.js';
@@ -12,6 +13,7 @@ export { paneList } from './tui-list.js';
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').FieldBinding} Binding */
 /** @typedef {import('../model/types.js').Finding} Finding */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{
  *   id: string, type?: string, title?: string, label?: string, heading?: string, text?: string,
  *   alt?: string, caption?: string, href?: unknown,
@@ -20,7 +22,7 @@ export { paneList } from './tui-list.js';
  * }} TuiNode */
 /** @typedef {{ id: string, type?: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string,
  *   detail?: readonly string[], destination?: string, list?: import('./tui-list.js').List }} ExpectedBlock */
-/** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string }} ExpectedSpec */
+/** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string, fields?: FieldTitles }} ExpectedSpec */
 
 const MEDIA = new Set(['figure', 'image', 'media', 'video', 'audio', 'embed']);
 const FIGURE = '[figure: ';
@@ -29,7 +31,12 @@ const FOCUS = '[focus]';
 
 const validCols = (/** @type {number} */ cols) => Number.isSafeInteger(cols) && cols >= 8;
 const validId = (/** @type {unknown} */ id) => typeof id === 'string' && id.trim().length > 0;
-const fieldRow = (/** @type {string} */ key) => `[field:${key}]`;
+/** @param {string} key @param {number} cols @param {FieldTitles} [fields] */
+function fieldRows(key, cols, fields) {
+  const title = fieldTitle(key, fields);
+  if (title === key) return [`[field:${key}]`];
+  return wrap(`[field: ${title}]`, cols).map((line, index) => index ? INDENT + line : line);
+}
 
 function fieldKey(/** @type {TuiNode} */ node) {
   const keys = [node.fieldKey, node.binding?.field, node.block?.binding?.field].filter((key) => key != null);
@@ -39,13 +46,14 @@ function fieldKey(/** @type {TuiNode} */ node) {
   return key;
 }
 
-function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */ focusId, /** @type {number} */ cols) {
+/** @param {TuiNode} node @param {string | undefined} focusId @param {number} cols @param {FieldTitles} [fields] */
+function paneRows(node, focusId, cols, fields) {
   // A pane draws no block id: the frame maps panes to blocks by order, and a reader never wrote the id.
   const { id, block, fallback } = node;
   const rows = [];
   if (id === focusId) rows.push(FOCUS);
   const key = fieldKey(node);
-  if (key) rows.push(fieldRow(key));
+  if (key) rows.push(...fieldRows(key, cols, fields));
 
   const label = paneLabel(node), [lead] = leads(node.type ?? block?.type);
   if (label) rows.push(...wrap(label, cols).map((line) => lead + line));
@@ -63,11 +71,11 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
 
 /**
  * Draw one full-width pane per node in input order. The first pane has focus unless focusId is supplied.
- * Panes draw no block id; the focus and field badges are atomic rows. A width that cannot fit one is refused
- * before a frame is returned.
- * @param {readonly TuiNode[]} tuiNodes @param {{ cols?: number, focusId?: string }} [opts] @returns {string}
+ * Panes draw no block id. Field titles wrap to fit, while focus markers and bare field keys occupy one row.
+ * @param {readonly TuiNode[]} tuiNodes
+ * @param {{ cols?: number, focusId?: string, fields?: FieldTitles }} [opts] @returns {string}
  */
-export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.id } = {}) {
+export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.id, fields } = {}) {
   if (!validCols(cols)) throw new RangeError('terminal cols must be an integer >= 8');
   if (!Array.isArray(tuiNodes) || [...tuiNodes].some((node) => !validId(node?.id)))
     throw new TypeError('terminal panes need non-empty block ids');
@@ -80,7 +88,7 @@ export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.i
   const frame = [];
   for (const node of tuiNodes) {
     frame.push(top);
-    for (const row of paneRows(node, focusId, cols - 6)) {
+    for (const row of paneRows(node, focusId, cols - 6, fields)) {
       const remaining = cols - 4 - width(row);
       if (remaining < 0) throw new RangeError('a terminal pane row cannot fit at this width');
       frame.push(`│ ${row}${' '.repeat(remaining)} │`);
@@ -116,14 +124,17 @@ function readPanes(text, cols, add) {
 
 /**
  * @param {string[]} rows @param {ExpectedBlock} block @param {boolean} focused @param {number} cols the pane's cells
- * @returns {Finding | undefined}
+ * @param {FieldTitles} [fields] @returns {Finding | undefined}
  */
-function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, destination, list }, focused, cols) {
+function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, destination, list }, focused, cols, fields) {
   const finding = (code, message) => ({ code, path: id, message });
   let index = 0;
   if (focused && rows[index++] !== FOCUS) return finding('focus', 'the active block needs its focus indicator');
-  if (fieldKey && rows[index++] !== fieldRow(fieldKey))
-    return finding('field', 'the block needs its exact field badge');
+  if (fieldKey) {
+    for (const row of fieldRows(fieldKey, cols - 2, fields)) {
+      if (rows[index++] !== row) return finding('field', 'the block needs its exact field badge');
+    }
+  }
 
   const [lead, between] = leads(type);
   const led = (row) => row?.startsWith(lead);
@@ -185,7 +196,7 @@ export function validateTuiFrame(text, cols, expectedSpec) {
       && !(Array.isArray(block.detail) && block.detail.every((words) => typeof words === 'string')))))
     return [{ code: 'spec', path: 'blocks', message: 'expected blocks need ids and valid marker expectations' }];
   const ids = new Set(blocks.map(({ id }) => id));
-  const { focusId = blocks[0]?.id } = expectedSpec;
+  const { focusId = blocks[0]?.id, fields } = expectedSpec;
   if (ids.size !== blocks.length || ((ids.size || focusId !== undefined) && !ids.has(focusId)))
     return [{ code: 'spec', path: 'focusId', message: 'expected blocks need unique ids and an existing focus target' }];
   if (!validCols(cols) || typeof text !== 'string' || !text)
@@ -197,7 +208,7 @@ export function validateTuiFrame(text, cols, expectedSpec) {
   if (panes.length !== Math.max(1, blocks.length) || (!blocks.length && panes[0].length))
     return [{ code: 'pane-count', path: 'blocks', message: 'the frame must contain exactly the expected panes' }];
   blocks.forEach((block, i) => {
-    const finding = checkPane(panes[i], block, block.id === focusId, cols - 4);
+    const finding = checkPane(panes[i], block, block.id === focusId, cols - 4, fields);
     if (finding) findings.push(finding);
   });
   return findings;

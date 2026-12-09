@@ -67,12 +67,13 @@ export function placeOpFor(section, target, ev, boxes) {
  * The keyboard model for one editor.
  * @typedef {ReturnType<typeof import('../../history/stack.js').createStack>} History
  * @param {{ history: History, apply?: (section: any, op: any) => { section: any, inverse: any }, boxes?: Boxes,
- *   say?: (text: string) => void }} fx
+ *   say?: (text: string) => void, getFields?: () => import('../../model/bound-display.js').FieldTitles }} fx
  *   history: the undo history; apply: how an op is applied (the history's own, the arrangement verbs by default);
  *   boxes: a derived frame's boxes; say: what to announce
  */
-export function createKeyLift({ history, apply = applyOp, boxes, say = () => {} }) {
+export function createKeyLift({ history, apply = applyOp, boxes, say = () => {}, getFields }) {
   /** @type {{ sid: string, target: Target, name: string, before: any, inverses: any[] } | null} */ let lift = null;
+  const nameOf = (section, id) => blockName(section.blocks?.find((b) => b.id === id), undefined, getFields?.());
   const selOf = (sid, t) => ({ section: sid, ids: [t.id] });
   /** @type {(section: any, op: any, signal: Press['signal'], steps: any[], handled: boolean) => Press} */
   const out = (section, op, signal, steps, handled) => ({ section, op, signal, steps, handled });
@@ -125,13 +126,13 @@ export function createKeyLift({ history, apply = applyOp, boxes, say = () => {} 
         const op = placeOpFor(section, target, ev, boxes);
         if (!op) return out(section, null, signal, keep, true);
         const sel = selOf(section.id, target);
-        const name = blockName(section.blocks?.find((block) => block.id === target.id));
+        const name = nameOf(section, target.id);
         const label = `${ev.shiftKey ? 'Resized' : 'Moved'} ${name}`;
         const r = history.gesture(section, label, [op], { before: sel, after: sel });
         return out(r.section, op, signal, [...keep, r.step].filter(Boolean), true);
       }
       if (plain && ev.key === ' ') {
-        const name = blockName(section.blocks?.find((block) => block.id === target.id));
+        const name = nameOf(section, target.id);
         lift = { sid: section.id, target: { ...target }, name, before: section, inverses: [] };
         say(`Lifted ${name}. Arrows move, Space drops, Escape puts back`);
         return out(section, null, 'lift', keep, true);

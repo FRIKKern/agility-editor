@@ -11,6 +11,7 @@
 // lower move down by the template's height. Place ops commute per (frame, block) (seam 2 rule 4).
 
 import { templateGroupAt } from '../core/block-templates.js';
+import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
 import { isPinned } from '../model/place.js';
 import { createBlockPalette } from './block-palette.js';
 import { draftFields, withTemplateFields } from './palette-fields.js';
@@ -196,6 +197,7 @@ export function mount({ doc, editor, nav, getDraft, setFields }) {
     if (!now.section.blocks.length) return refuse('This section is empty. Blocks cannot be added to it here yet.');
     const selected = now.selected.length === 1 ? now.selected[0] : undefined;
     const fields = fieldNames.length ? savedFields() : [];
+    if (fields.length + fieldNames.length > MAX_DOC_FIELDS) return refuse(TOO_MANY_FIELDS);
     if (setFields && fieldNames.length) setFields(withTemplateFields(fields, insertion));
     let ok = false;
     try { ok = editor.apply(insertionOps(now.section, insertion, selected), insertion.label); } catch { ok = false; }

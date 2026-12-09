@@ -9,6 +9,7 @@ import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES } from '../model/draft-size.js';
 /**
  * @typedef {HTMLElement & {
  *   readOnly: boolean, rev: string, frame: string, section: Section | null, selected: string[],
+   fields?: import('../model/bound-display.js').FieldTitles,
  *   apply: (op: PatchBlockOp) => boolean, focusBlock: (id: string) => boolean, checkpoint?: () => () => boolean
  * }} ShellEditor
  */
@@ -34,8 +35,6 @@ export async function bootStandalone(el, panels = []) {
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
-  /** @type {DocField[] | undefined} */
-  let fields;
   /** @type {(() => boolean) | undefined} */
   let restoreEditor;
   let saving = false;
@@ -94,7 +93,7 @@ export async function bootStandalone(el, panels = []) {
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
     saved = draft;
-    fields = draft.fields;
+    el.fields = draft.fields;
     if (replace) el.section = draft.section;
     el.rev = draft.rev;
     restoreEditor = el.checkpoint?.();
@@ -114,7 +113,7 @@ export async function bootStandalone(el, panels = []) {
     let draft;
     let oversized = false;
     try {
-      const payload = section ? JSON.stringify({ section, fields, rev: saved.rev }) : undefined;
+      const payload = section ? JSON.stringify({ section, fields: el.fields, rev: saved.rev }) : undefined;
       if (section && new TextEncoder().encode(payload).length > MAX_DRAFT_BYTES) {
         oversized = true;
         throw new Error(hasChangedEmbeddedImage(section, saved.section)
@@ -131,6 +130,7 @@ export async function bootStandalone(el, panels = []) {
       if (section) {
         draft = oversized ? saved : (await api('/api/draft').catch(() => undefined)) ?? saved;
         // The undo steps refer to this saved revision. A different revision needs its own section.
+        el.fields = draft.fields;
         const restored = draft.rev === saved.rev && restoreEditor?.();
         setDraft(draft, !restored);
       }
@@ -173,7 +173,7 @@ export async function bootStandalone(el, panels = []) {
 
   const base = {
     doc, editor: el, details: doc.querySelector('.details'), nav: doc.querySelector('.top nav'),
-    getDraft: () => saved, isBusy: () => busy, setFields: (list) => { fields = list; },
+    getDraft: () => saved, isBusy: () => busy, setFields: (list) => { el.fields = list; },
   };
   /** @type {{ id: string, onSaved: OnSaved }[]} */
   const listeners = [];

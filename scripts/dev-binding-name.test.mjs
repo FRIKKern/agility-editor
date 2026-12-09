@@ -10,7 +10,7 @@ const PARAGRAPH = '[data-block-id=p1] p';
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
 const CREATE = '#field-binding ui-button[aria-label="Create and bind field"] [data-slot=button]';
 const STORED = 'Start with a shape. See how it fits on a wide or compact page.';
-const PLACEHOLDER = '[summary: no value yet]';
+const PLACEHOLDER = '[Summary: no value yet]';
 
 /** @type {[import('../src/model/types.js').Block, string][]} */
 const LABELS = [

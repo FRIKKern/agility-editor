@@ -5,6 +5,7 @@ import { mountSurfaceParity } from './surface-parity.js';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
 
 /** @typedef {import('../core/surface-switcher.js').Surface} Surface */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 
 const BLOCK = '[data-slot="agility-block"]';
 const ITEM = 'ui-segmented-control-item';
@@ -99,10 +100,10 @@ export function mountSurfaceSwitch(nav, details, editor) {
     bar: bar.bar,
     previews,
     /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
-    sync(/** @type {unknown} */ saved) {
+    sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields) {
       try { section = structuredClone(saved); } catch { section = undefined; }
-      for (const preview of Object.values(previews)) preview.sync(saved);
-      parity.sync(saved);
+      for (const preview of Object.values(previews)) preview.sync(saved, fields);
+      parity.sync(saved, fields);
       syncBar();
     },
   };

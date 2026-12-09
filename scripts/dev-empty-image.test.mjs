@@ -1,4 +1,4 @@
-import { deepEqual, equal, fail, match } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, fail, match } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -36,7 +36,7 @@ async function until(read, matches) {
   }
 }
 
-test('Split feature shows its empty image and keeps all Email findings at 375 and 1280, light and dark', {
+test('Split feature previews in Email with an omitted image at 375 and 1280, light and dark', {
   timeout: 120000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -107,19 +107,22 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       await choose('email');
       const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
         .filter((row) => row.getClientRects().length)
-        .map(({ innerText }) => innerText)`), (rows) => rows?.length === 4);
-      deepEqual(mailRows, [
+        .map(({ innerText }) => innerText)`), (rows) => rows?.length >= 4);
+      deepEqual(mailRows.slice(0, 4), [
         'Start with a shape. See how it fits on a wide… — Web placement becomes a single-column stack.',
         'Figure — Image shown as its description.',
         'Return to the top — Link to the top of the page shown as text.',
-        `${CAPTION} — A figure needs nonempty alt text.`,
+        `${CAPTION} — Image left out. Add one to show it in Email.`,
       ]);
       equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${CAPTION}`,
         'the Email figure has a Show button named for its canvas label');
       equal(await evaluate(`${query(`${MAIL_PANEL} > [role=status]`)}.textContent`),
-        'Email preview unavailable. Fix the issues below.');
-      equal(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-content]`)}.innerText`), '',
-        'the missing alt text keeps the Email preview empty');
+        'Email preview ready.');
+      const content = await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-content]`)}.innerText`);
+      match(content, /Feature title\s+Describe the feature\./);
+      doesNotMatch(content, /No image yet/);
+      doesNotMatch(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-clients]`)}.innerText`),
+        /Not checked yet/);
       equal(await evaluate(`(() => {
         const panel = ${query('#mail-preview')}.getBoundingClientRect();
         const buttons = document.querySelectorAll('#mail-preview ${DIFFERENCES} [data-slot=button]');
@@ -130,7 +133,7 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
         });
       })()`), true, `Email parity buttons fit the panel at ${tag}`);
       if (CAPTURES) {
-        await evaluate(`${query('#mail-preview')}.scrollIntoView({ block: 'start' })`);
+        await evaluate(`${query(MAIL)}.scrollIntoView({ block: 'end' })`);
         await capture(`email-${tag}`);
       }
       await press(MAIL_SHOW);

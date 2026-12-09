@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { instantiateTemplate, listBlockTemplates } from '../core/block-templates.js';
 import { buildSurfaceExport } from '../core/surface-export.js';
 import { createM1Page } from '../model/m1-page.js';
 import { renderMailHtml } from '../ops/mail-render.js';
@@ -12,9 +13,10 @@ import { surfaceParity } from './surface-parity-checks.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const DESCRIBED = 'Image shown as its description.';
+const OMITTED = 'Image left out. Add one to show it in Email.';
 const AS_TEXT = 'Link to the top of the page shown as text.';
 const ALT = 'A triangle centered on a plain background.';
-const inspect = (section) => inspectSection(section, undefined, section.blocks);
+const inspect = (section, context = undefined) => inspectSection(section, context, section.blocks);
 
 test('the default starting page previews as an email: its image by description, its top link as words', () => {
   const page = createM1Page();
@@ -45,6 +47,35 @@ test('all casing of a raster data scheme uses the image description', () => {
     assert.doesNotMatch(html, /data:/i);
     assert.ok(findings.some(({ blockId, message }) => blockId === 'img' && message === DESCRIBED));
   }
+});
+
+test('every Block template renders in Email when added to the starting page', () => {
+  for (const { id, title } of listBlockTemplates()) {
+    const draft = { section: createM1Page(), schema: { type: 'page', fields: [] }, doc: {} };
+    const { state, blockIds } = instantiateTemplate(id, draft);
+    const { html, findings } = inspect(state.section, state);
+    assert.ok(html, `${title}: ${findings.map(({ message }) => message).join(' ')}`);
+    for (const blockId of blockIds) assert.ok(html.includes(`data-block-id="${blockId}"`), blockId);
+    if (id === 'split-feature') {
+      assert.match(html, /<h2>Feature title<\/h2>/);
+      assert.match(html, /<p>Describe the feature\.<\/p>/);
+      assert.doesNotMatch(html, /<img|No image yet/);
+      assert.deepEqual(findings.at(-1), { blockId: blockIds[2], message: OMITTED });
+    }
+  }
+});
+
+test('a figure with an absent or blank source keeps its row and caption', () => {
+  const figure = { id: 'cover', type: 'figure' };
+  for (const src of [undefined, null, '', ' \t']) {
+    /** @type {import('../ops/mail-render.js').MailFallback[]} */ const fallbacks = [];
+    const html = renderMailHtml([{ ...figure, content: { src, anchor: 'chapter' } }], { fallbacks });
+    assert.match(html, /<td data-block-id="cover" id="chapter"><p><\/p><\/td>/);
+    assert.doesNotMatch(html, /<img/);
+    assert.deepEqual(fallbacks, [{ blockId: 'cover', kind: 'image-omitted' }]);
+  }
+  const html = renderMailHtml([{ ...figure, content: { caption: 'This month' } }]);
+  assert.match(html, /<td data-block-id="cover"><p>This month<\/p><\/td>/);
 });
 
 test('the exported starting page carries the same fallback and no data: URL', () => {

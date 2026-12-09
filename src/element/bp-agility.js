@@ -8,7 +8,6 @@ import { createController } from './controller.js';
 import { proofScope, requestPublish } from './proof.js';
 
 /** @import {EditorOp} from './proof.js' */
-const DEFAULTS = { contract: '0.1', frame: 'wide', skin: 'neutral', scheme: 'system' };
 /** @param {unknown} v @returns {v is Node} */
 const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
@@ -25,11 +24,12 @@ export class BpAgility extends HTMLElement {
   #canvas = null;
   #pointer = null;
   #ctrl;
+  /** @type {import('../model/bound-display.js').FieldTitles} */ fields;
 
   constructor() {
     super();
     this.#ctrl = createController({
-      getFrame: () => this.frame,
+      getFrame: () => this.frame, getFields: () => this.fields,
       isReadOnly: () => this.readOnly,
       requiresAccept: () => Boolean(this.getAttribute('doc-id') || this.getAttribute('dataset')),
       hasFocus: () => hasCanvasFocus(this.#canvas),
@@ -89,14 +89,14 @@ export class BpAgility extends HTMLElement {
 
   get docId() { return this.getAttribute('doc-id') ?? ''; }
   set docId(v) { v ? this.setAttribute('doc-id', v) : this.removeAttribute('doc-id'); }
-  get frame() { return this.getAttribute('frame') || DEFAULTS.frame; }
-  set frame(v) { this.setAttribute('frame', v || DEFAULTS.frame); }
-  get skin() { return this.getAttribute('skin') || DEFAULTS.skin; }
-  set skin(v) { this.setAttribute('skin', v || DEFAULTS.skin); }
-  get scheme() { return this.getAttribute('scheme') || DEFAULTS.scheme; }
-  set scheme(v) { this.setAttribute('scheme', v || DEFAULTS.scheme); }
-  get contract() { return this.getAttribute('contract') || DEFAULTS.contract; }
-  set contract(v) { this.setAttribute('contract', v || DEFAULTS.contract); }
+  get frame() { return this.getAttribute('frame') || 'wide'; }
+  set frame(v) { this.setAttribute('frame', v || 'wide'); }
+  get skin() { return this.getAttribute('skin') || 'neutral'; }
+  set skin(v) { this.setAttribute('skin', v || 'neutral'); }
+  get scheme() { return this.getAttribute('scheme') || 'system'; }
+  set scheme(v) { this.setAttribute('scheme', v || 'system'); }
+  get contract() { return this.getAttribute('contract') || '0.1'; }
+  set contract(v) { this.setAttribute('contract', v || '0.1'); }
   get readOnly() { return this.hasAttribute('readonly'); }
   set readOnly(v) { this.toggleAttribute('readonly', Boolean(v)); }
   get rev() { return this.#ctrl.rev; }
@@ -162,16 +162,17 @@ export class BpAgility extends HTMLElement {
   }
 
   #render() {
-    if (!this.#canvas) return;
+    const canvas = this.#canvas;
+    if (!canvas) return;
     this.#pointer?.cancel();
     const gen = ++this.#renderGen;
-    const active = deepActiveElement(this.#canvas);
-    if (active && this.#canvas.contains(active)) this.#restoreFocus = active;
+    const active = deepActiveElement(canvas);
+    if (active && canvas.contains(active)) this.#restoreFocus = active;
     this.#renderDepth += 1;
     try {
-      const painted = renderCanvas(this.#canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
+      const painted = renderCanvas(canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
         selected: this.#ctrl.selected,
-        lifted: this.#ctrl.lifted(),
+        lifted: this.#ctrl.lifted(), fields: this.fields,
       });
       if (!painted || gen !== this.#renderGen) return;
       this.#syncSelection();

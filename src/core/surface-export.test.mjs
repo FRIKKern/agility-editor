@@ -66,7 +66,8 @@ test('builds one compatible bundle in authored order with live field values', ()
   assert.deepEqual(email.compatibility, analyzeMailCompatibility(email.html));
   const rows = tui.frame.split('\n').map((line) => line.slice(2, -2).trim());
   assert.ok(!tui.frame.includes('data-block-id') && !rows.some((row) => ids.includes(row)), 'no pane draws an id');
-  assert.match(tui.frame, /\[field:trail\.title\]/);
+  assert.match(tui.frame, /\[field: Trail name\]/);
+  assert.ok(!tui.frame.includes('trail.title'));
   assert.match(tui.frame, /Walk & explore/);
   assert.match(tui.frame, /Cross at the bridge <then turn>\./);
   assert.match(tui.frame, /\[figure: Route beside the creek\]/);
