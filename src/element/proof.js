@@ -13,16 +13,6 @@ import { applyOp, OpRefused } from '../ops/place.js';
 /** @typedef {{ docId: string, dataset: string, rev: string }} ProofScope */
 /** @typedef {(scope: ProofScope) => ProofBundle | null | Promise<ProofBundle | null>} ProofProvider */
 
-/**
- * Host-local ops are for a host that keeps its own draft; they are not seam 2 verbs, so a host that sends ops to an
- * acceptor gets them refused. @param {EditorOp[]} ops @param {boolean} accepting @returns {Error | null}
- */
-export function hostLocalRefusal(ops, accepting) {
-  const local = accepting ? ops.find(isBlockBindingOp) : undefined;
-  return local ? Object.assign(new Error(`${local.op} is host-local; a host that accepts ops cannot send it`),
-    { code: 'unsupported-op' }) : null;
-}
-
 /** @param {Section} section @param {EditorOp} op @returns {{ section: Section, inverse: EditorOp }} */
 export function applyEditorOp(section, op) {
   if (isBlockBindingOp(op)) return applyBlockBinding(section, op);

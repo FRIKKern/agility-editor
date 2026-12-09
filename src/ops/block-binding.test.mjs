@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { applyBlockBinding, isBlockBindingOp } from './block-binding.js';
 import { OpRefused } from './place.js';
 
+/** @typedef {import('./block-binding.js').BlockBindingOp} BlockBindingOp */
+
 /** @returns {import('../model/types.js').Section} */
 const section = () => ({
   type: 'section', id: 's1',
@@ -30,8 +32,9 @@ test('set-block-binding attaches a binding and its inverse clears it', () => {
 
 test('rebinding and unbinding restore the previous binding through a plain-data inverse', () => {
   const before = section();
-  const rebind = { op: 'set-block-binding', section: 's1', id: 'p1', field: 'lead', mode: 'rich' };
-  const rebound = applyBlockBinding(before, /** @type {const} */ (rebind));
+  const rebound = applyBlockBinding(before, {
+    op: 'set-block-binding', section: 's1', id: 'p1', field: 'lead', mode: 'rich',
+  });
   assert.deepEqual(rebound.section.blocks[1].binding, { field: 'lead', mode: 'rich' });
   assert.deepEqual(rebound.inverse,
     { op: 'set-block-binding', section: 's1', id: 'p1', field: 'summary', mode: 'text' });
@@ -45,6 +48,7 @@ test('rebinding and unbinding restore the previous binding through a plain-data 
 
 test('refuses ops that name no block, no binding, a bad path or a bad mode', () => {
   const s = section();
+  /** @type {[unknown, string][]} */
   const cases = [
     [{ op: 'set-block-binding', id: 'missing', field: 'title' }, 'block'],
     [{ op: 'set-block-binding', section: 's2', id: 'h1', field: 'title' }, 'section'],
@@ -56,7 +60,8 @@ test('refuses ops that name no block, no binding, a bad path or a bad mode', () 
     [{ op: 'place', id: 'h1' }, 'op'],
   ];
   for (const [op, code] of cases) {
-    assert.throws(() => applyBlockBinding(s, /** @type {any} */ (op)), refused(code), JSON.stringify(op));
+    // Some fixtures have deliberately invalid op shapes to exercise runtime validation.
+    assert.throws(() => applyBlockBinding(s, /** @type {BlockBindingOp} */ (op)), refused(code), JSON.stringify(op));
   }
   assert.deepEqual(s, section());
 });
@@ -73,6 +78,7 @@ test('the inverse keeps the fallback and carries only field, mode and fallback',
 });
 
 test('a stored binding with foreign keys or a bad shape is refused, so its keys never reach the inverse', () => {
+  /** @type {[unknown, string][]} */
   const stored = [
     [{ field: 'title', op: 'remove-block' }, 'binding'],
     [{ field: 'title', id: 'p1' }, 'binding'],
@@ -85,12 +91,14 @@ test('a stored binding with foreign keys or a bad shape is refused, so its keys 
     [{ field: 'title', mode: 'html' }, 'binding-type'],
     [{ field: 'title', fallback: 3 }, 'binding-fallback'],
   ];
+  /** @type {BlockBindingOp[]} */
+  const ops = [{ op: 'clear-block-binding', id: 'h1' }, { op: 'set-block-binding', id: 'h1', field: 'lead' }];
   for (const [binding, code] of stored) {
     const s = section();
-    s.blocks[0].binding = /** @type {any} */ (binding);
+    s.blocks[0].binding = binding;
     const frozen = structuredClone(s);
-    for (const op of [{ op: 'clear-block-binding', id: 'h1' }, { op: 'set-block-binding', id: 'h1', field: 'lead' }]) {
-      assert.throws(() => applyBlockBinding(s, /** @type {any} */ (op)), refused(code), JSON.stringify([binding, op]));
+    for (const op of ops) {
+      assert.throws(() => applyBlockBinding(s, op), refused(code), JSON.stringify([binding, op]));
     }
     assert.deepEqual(s, frozen);
   }

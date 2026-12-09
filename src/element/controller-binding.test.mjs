@@ -7,8 +7,13 @@ import { createSession } from '../core/session.js';
 import { createM1Page } from '../model/m1-page.js';
 import { createController } from './controller.js';
 
+/** @typedef {import('./proof.js').EditorOp} EditorOp */
+/** @typedef {import('../core/session.js').UserOp} UserOp */
+/** @typedef {{ op: EditorOp['op'], id?: string, field?: string, section: string, ifRev: string }} EmittedOp */
+/** @typedef {{ name: string, detail: { ops?: EmittedOp[], code?: string } }} EditorEvent */
+
 function harness(requiresAccept = () => false) {
-  /** @type {{ name: string, detail: any }[]} */ const events = [];
+  /** @type {EditorEvent[]} */ const events = [];
   const ctrl = createController({
     getFrame: () => 'wide', isReadOnly: () => false, requiresAccept,
     onRender() {}, onSyncChrome() {}, onSyncSelection() {}, onFocusSelected() {},
@@ -16,7 +21,7 @@ function harness(requiresAccept = () => false) {
   });
   ctrl.setSection(createM1Page());
   const ops = () => events.filter(({ name }) => name === 'ops').map(({ detail }) => detail.ops);
-  const binding = (id) => ctrl.section.blocks.find((block) => block.id === id).binding;
+  const binding = (/** @type {string} */ id) => ctrl.section.blocks.find((block) => block.id === id).binding;
   return { ctrl, events, ops, binding };
 }
 
@@ -62,11 +67,13 @@ test('a refused binding op leaves the section and history alone', () => {
   assert.equal(ctrl.canUndo(), false);
 });
 
-const codes = (/** @type {{ name: string, detail: any }[]} */ events) =>
+const codes = (/** @type {EditorEvent[]} */ events) =>
   events.filter(({ name }) => name === 'error').map(({ detail }) => detail.code);
 
 test('an acceptor, or a doc-id that needs one, refuses the host-local verbs before anything is sent', () => {
+  /** @type {import('../ops/block-binding.js').SetBlockBinding} */
   const set = { op: 'set-block-binding', id: 'h1', field: 'title' };
+  /** @type {import('../ops/place.js').PlaceOp} */
   const place = { op: 'place', frame: 'wide', id: 'h1', area: [1, 1, 2, 9] };
   const accepted = [];
   const withAccept = harness();
@@ -76,7 +83,9 @@ test('an acceptor, or a doc-id that needs one, refuses the host-local verbs befo
   assert.equal(withAccept.ctrl.apply([place, set]), false);
   const bound = harness(() => true);
   assert.equal(bound.ctrl.apply(set), false);
-  for (const [{ ctrl, events, binding }, refusals] of [[withAccept, 2], [bound, 1]]) {
+  /** @type {[ReturnType<typeof harness>, number][]} */
+  const hosts = [[withAccept, 2], [bound, 1]];
+  for (const [{ ctrl, events, binding }, refusals] of hosts) {
     assert.deepEqual(codes(events), Array(refusals).fill('unsupported-op'));
     assert.equal(binding('h1'), undefined);
     assert.equal(ctrl.canUndo(), false);
@@ -108,15 +117,20 @@ test('the element and core/session.js share no binding verb', () => {
   const { ctrl, events, binding } = harness();
   const before = ctrl.section.blocks.find(({ id }) => id === 'h1').heading;
 
-  // The session refuses the host-local verbs ...
-  for (const [op, rev] of [[{ op: 'set-block-binding', id: 'h1', field: 'title' }, 'r2'],
-    [{ op: 'clear-block-binding', id: 'h1' }, 'r3']]) {
-    const { ok, reason, code } = session.applyUserOp(op, { ifRev: 'r1', rev });
+  /** @type {[unknown, string][]} */
+  const hostOps = [[{ op: 'set-block-binding', id: 'h1', field: 'title' }, 'r2'],
+    [{ op: 'clear-block-binding', id: 'h1' }, 'r3']];
+  for (const [op, rev] of hostOps) {
+    // Deliberately give the session a host-local verb to exercise runtime rejection.
+    const { ok, reason, code } = session.applyUserOp(/** @type {UserOp} */ (op), { ifRev: 'r1', rev });
     assert.deepEqual({ ok, reason, code }, { ok: false, reason: 'invalid-op', code: 'op' });
   }
-  // ... and the element refuses the session's verbs.
-  assert.equal(ctrl.apply({ op: 'bind-field', id: 'h1', field: 'title' }), false);
-  assert.equal(ctrl.apply({ op: 'unbind-field', id: 'h1' }), false);
+  /** @type {unknown[]} */
+  const sessionOps = [{ op: 'bind-field', id: 'h1', field: 'title' }, { op: 'unbind-field', id: 'h1' }];
+  for (const op of sessionOps) {
+    // Deliberately give the element a session verb to exercise runtime rejection.
+    assert.equal(ctrl.apply(/** @type {EditorOp} */ (op)), false);
+  }
   assert.deepEqual(codes(events), ['op', 'op']);
 
   // Why they differ: the session's unbind writes the document value into the block; the element only clears a slot.
