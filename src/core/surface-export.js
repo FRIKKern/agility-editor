@@ -99,9 +99,10 @@ const visible = (text) => /[^\s\p{Cc}\p{Bidi_Control}\p{Default_Ignorable_Code_P
 
 /** @param {Terminal['nodes'][number]} node */
 function paneLabel({ block, title, fallback }) {
+  if (title === '' || block.type === 'action') return title;
   const label = block.type === 'heading' ? headingCopy(block)
     : fallback ? fallback.caption ?? block.label
-    : block.type === 'action' || block.type === 'link' || block.type === 'button' ? block.label ?? block.text
+    : block.type === 'link' || block.type === 'button' ? block.label ?? block.text
     : block.text ?? block.content ?? block.heading ?? block.title;
   const text = textOf(label);
   return visible(text) ? text : title;

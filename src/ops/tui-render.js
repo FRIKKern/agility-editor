@@ -1,4 +1,5 @@
 import { fieldPath } from '../model/binding.js';
+import { hasText } from './tui-title.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').FieldBinding} Binding */
@@ -25,7 +26,6 @@ const INDENT = '  ';
 
 const validCols = (/** @type {number} */ cols) => Number.isSafeInteger(cols) && cols >= 8;
 const validId = (/** @type {unknown} */ id) => typeof id === 'string' && id.trim().length > 0;
-const hasText = (/** @type {string} */ value) => /[^\s\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(value);
 const idRow = (/** @type {string} */ id) => 'data-block-id=' + JSON.stringify(id)
   .replace(new RegExp(CONTROLS.source, 'gu'), (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const fieldRow = (/** @type {string} */ key) => `[field:${key}]`;
@@ -93,11 +93,13 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
   const key = fieldKey(node);
   if (key) rows.push(fieldRow(key));
 
-  const label = firstText([
+  const type = node.type ?? block?.type;
+  const blankCaption = node.title === '' && (type === 'figure' || type === 'image');
+  const label = blankCaption ? '' : firstText([
     node.title, node.label, node.heading, node.text, block?.heading, block?.text, block?.title, block?.label, id,
   ]) || 'Block';
-  rows.push(...wrap(label, cols).map((line) => INDENT + line));
-  if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
+  if (label) rows.push(...wrap(label, cols).map((line) => INDENT + line));
+  if (fallback?.kind === 'media' || MEDIA.has(type)
     || (node.binding ?? block?.binding)?.mode === 'media') {
     const alt = firstText([fallback?.alt, node.alt, block?.alt, fallback?.caption, node.caption, block?.caption])
       || 'Media unavailable';
@@ -169,7 +171,7 @@ function checkPane(rows, { id, fieldKey, figure, label, alt }, focused) {
 
   let title = '';
   while (rows[index]?.startsWith(INDENT)) title += rows[index++].slice(INDENT.length);
-  if (!hasText(title) || (label !== undefined && title !== firstText([label]))) {
+  if (label === undefined ? !hasText(title) : title !== firstText([label])) {
     return finding('label', 'the pane needs its full label');
   }
   const media = rows.slice(index);
@@ -185,7 +187,7 @@ function checkPane(rows, { id, fieldKey, figure, label, alt }, focused) {
 
 /**
  * Return stable findings against independent expectations. Blocks are in pane order, with exact bindings.
- * A figure needs a visible fallback. Supply label or alt to require the complete normalized text as well.
+ * A figure needs a visible fallback. An empty label expects no title row.
  * @param {string} text @param {number} cols @param {ExpectedSpec} expectedSpec @returns {Finding[]}
  */
 export function validateTuiFrame(text, cols, expectedSpec) {

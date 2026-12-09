@@ -55,8 +55,8 @@ export function project(section, options, links) {
   const { nodes: panes } = transformWebToTui(section, options);
   const byId = new Map(panes.map((pane) => [pane.id, pane]));
   const blocks = plan.readingOrder.map((id) => {
-    const { fieldKey, fallback } = byId.get(id);
-    return { id, fieldKey, figure: fallback?.kind === 'media' };
+    const { fieldKey, fallback, title } = byId.get(id);
+    return { id, fieldKey, figure: fallback?.kind === 'media', ...(title === '' && { label: title }) };
   });
   return { plan, panes, blocks, byId, linkIssues: auditTuiFocus(plan, links).length };
 }
@@ -123,7 +123,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     previous.setDisabled(!plan.focusLinks[focusId].previous);
     next.setDisabled(!plan.focusLinks[focusId].next);
     summary.hidden = false;
-    writeText(summary, `Focused: ${title} (${index} of ${plan.focusOrder.length})`);
+    const position = `${index} of ${plan.focusOrder.length}`;
+    writeText(summary, title ? `Focused: ${title} (${position})` : `Focused: block ${position}`);
     const links = auditSummary('Keyboard order', linkIssues);
     let frame;
     let audit;
