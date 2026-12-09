@@ -140,6 +140,9 @@ touched.
 - **Events (CustomEvent, `detail` is JSON):** `bp-agility:ready {contract}`, `bp-agility:select {ids}`,
   `bp-agility:ops {ops, rev}` (seam 2 ops, after the server accepted them), `bp-agility:proof {bundle}` (seam 3),
   `bp-agility:error {code, message}`.
+- **Host-local ops:** `set-block-binding` and `clear-block-binding` bind a block to a page-local field. They are not
+  seam 2 verbs: the element refuses them (`unsupported-op`) whenever an acceptor is set or a `doc-id`/`dataset` needs
+  one, so they reach `bp-agility:ops` only on a host that applies its own edits, such as the standalone page.
 - **Methods:** `apply(ops)`, `undo()`, `redo()`, `proof()` (asks the judge for the current rev; returns the bundle),
   `focusBlock(id)`.
 - **Never:** the element never publishes, never stores HTML, never paints the host's own frontend (`host-paint` is

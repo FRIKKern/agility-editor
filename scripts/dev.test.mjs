@@ -7,6 +7,7 @@ import { FRAMES } from '../judge/browser/measure.mjs';
 import clean from '../judge/mutations/clean/snapshot.json' with { type: 'json' };
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { judgeLivePage, prove, startDevServer } from './dev.mjs';
+import { PARTS } from './lib/barkui-parts.mjs';
 import { useChrome } from '../test-support/chrome-env.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -64,7 +65,7 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
     ok(index.includes(s), s);
   }
   const type = async (path) => (await request(path)).headers.get('content-type');
-  for (const part of ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea', 'select']) {
+  for (const part of PARTS) {
     const path = `/barkui/parts/${part}/part.css`;
     ok(index.includes(path));
     match(await type(path), /^text\/css/);

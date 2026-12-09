@@ -14,9 +14,9 @@ test('standalone files fit their budgets', () => {
   }
 });
 
-test('the standalone page mounts the surface switch, block inspector, and viewport in order', () => {
+test('the standalone page mounts the surface switch, block inspector, field binding, and viewport in order', () => {
   const source = readFileSync(new URL('../src/element/standalone.js', import.meta.url), 'utf8');
   const panels = [...source.matchAll(/\bid: '([^']+)'/g)].map(([, id]) => id);
-  assert.deepEqual(panels, ['surface-switch', 'block-inspector', 'viewport']);
+  assert.deepEqual(panels, ['surface-switch', 'block-inspector', 'binding', 'viewport']);
   assert.doesNotMatch(source, /mountMailPreview|mountTuiPreview/);
 });

@@ -10,7 +10,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
 import {
   assetDocument, escapeHtml, injectBarkui, loadBarkuiAssets, resolveAsset, safeActionHref,
-  safePageUrl, stylesheets, withAssetBase,
+  safePageUrl, stylesheets, withAssetBase, PARTS,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -196,7 +196,7 @@ function listen(server, port) {
 }
 
 export async function startDevServer(port = 4173, runProof = prove) {
-  const assets = loadBarkuiAssets(ROOT, ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea', 'select']);
+  const assets = loadBarkuiAssets(ROOT, PARTS);
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const css = (await readFile(join(ROOT, 'src/chrome/layout.css'), 'utf8')).replaceAll('bp-agility', 'main[data-live]');
   const liveLinks = stylesheets(assets.baseCss);
