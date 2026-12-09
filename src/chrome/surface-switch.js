@@ -49,8 +49,20 @@ export function mountSurfaceSwitch(nav, details, editor) {
   nav.append(bar.bar);
   const parity = mountSurfaceParity(bar.bar, previews, (id) => {
     choose('web');
-    /** @type {{ focusBlock?: (id: string) => unknown }} */ (/** @type {unknown} */ (editor)).focusBlock?.(id);
+    let shown = false;
+    try {
+      shown = Boolean(/** @type {{ focusBlock?: (id: string) => unknown }} */ (/** @type {unknown} */ (editor))
+        .focusBlock?.(id));
+    } catch { /* fall back to the canvas */ }
+    // The button that asked is gone with its region; never leave focus on the page body.
+    if (!shown) focusCanvas();
   });
+
+  /** The selected block, else the first: where Web puts focus. */
+  function focusCanvas() {
+    /** @type {HTMLElement | null} */ (editor.querySelector(`${BLOCK}[aria-selected="true"]`)
+      ?? editor.querySelector(BLOCK))?.focus();
+  }
 
   function syncBar() {
     // The status line is a courtesy: a saved tree it cannot read falls back to a status without it.
@@ -73,8 +85,7 @@ export function mountSurfaceSwitch(nav, details, editor) {
     // The bar requests the surface in a microtask; this one follows it, so it focuses the surface just chosen.
     queueMicrotask(() => {
       if (surface !== 'web') return previews[surface].heading.focus();
-      /** @type {HTMLElement | null} */ (editor.querySelector(`${BLOCK}[aria-selected="true"]`)
-        ?? editor.querySelector(BLOCK))?.focus();
+      focusCanvas();
     });
   }
   bar.bar.addEventListener('click', enter);

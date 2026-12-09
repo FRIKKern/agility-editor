@@ -1,7 +1,7 @@
 import { deepEqual, doesNotThrow, equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { mountSurfaceParity, surfaceParity } from './surface-parity.js';
+import { mountSurfaceParity } from './surface-parity.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -11,7 +11,8 @@ const CLEAN = page([
   { id: 'title', type: 'heading', heading: 'Trail guide', level: 1 },
   { id: 'intro', type: 'paragraph', text: 'Plain words about the trail.' },
 ]);
-// A data: image and an #anchor with no target drop out of the email; a 79-cell block id cannot fit 80 columns.
+// A data: image and an #anchor with no target drop out of the email; the terminal draws the image as a text stand-in
+// and cannot fit a 79-cell block id in 80 columns.
 const LONG = 'n'.repeat(79);
 const DIFFERENT = page([
   ...CLEAN.blocks,
@@ -30,112 +31,137 @@ function setup() {
   const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
   const region = (/** @type {string} */ id) => ({ region: $(`#${id}`) });
   /** @type {string[]} */ const shown = [];
-  const parity = mountSurfaceParity($('[data-slot=agility-surface-bar]'),
+  const mounted = mountSurfaceParity($('[data-slot=agility-surface-bar]'),
     { email: region('mail-preview'), tui: region('tui-preview') }, (id) => shown.push(id));
+  // Each save is compared once the page is idle; these tests wait for it.
+  const parity = { ...mounted, sync: async (/** @type {unknown} */ saved) => {
+    mounted.sync(saved);
+    await mounted.settled();
+  } };
   const differences = (/** @type {string} */ id) => [...document.querySelectorAll(`#${id} li`)].map((li) => ({
-    text: li.querySelector('span').textContent,
+    text: li.querySelector(':scope > span')?.textContent ?? null,
     button: li.querySelector('ui-button')?.getAttribute('aria-label') ?? null,
   }));
   const status = (/** @type {string} */ key) => ({
     text: $(`[data-surface=${key}]`).textContent, state: $(`[data-surface=${key}]`).dataset.parity,
   });
-  return { document, $, parity, shown, differences, status };
+  return { document, $, parity, mounted, shown, differences, status };
 }
 
-test('a clean page matches Email and Terminal; a page with known differences names them by block', () => {
-  deepEqual(surfaceParity(CLEAN), { email: { state: 'matches', differences: [] },
-    tui: { state: 'matches', differences: [] } });
-  const { email, tui } = surfaceParity(DIFFERENT);
-  equal(email.state, 'differs');
-  deepEqual(email.differences.map(({ blockId }) => blockId), ['img', 'a1']);
-  deepEqual(tui, { state: 'differs',
-    differences: [{ blockId: LONG, message: 'Does not fit an 80-column terminal.' }] });
-  deepEqual(surfaceParity({ ...CLEAN, layout: { mode: 'place' } }).email.differences,
-    [{ message: 'Web placement becomes a single-column stack' }], 'a difference may belong to no block');
-});
+const STAND_IN = 'Shown as a text stand-in.';
 
-test('nothing to compare is "not checked yet", and a check that throws marks only its surface', () => {
-  for (const nothing of [null, undefined, 'page', { type: 'section' }, page([])]) {
-    equal(surfaceParity(nothing).tui.state, 'unchecked');
-  }
-  deepEqual(surfaceParity(null).email, { state: 'unchecked', differences: [] });
-  const hostile = page([{ id: 'x', type: 'paragraph', get text() { throw new Error('boom'); } }]);
-  doesNotThrow(() => surfaceParity(hostile));
-  // The Email preview reports its own build error as a finding, as its panel does; the Terminal check throws.
-  deepEqual(surfaceParity(hostile), { tui: { state: 'failed', differences: [] },
-    email: { state: 'differs', differences: [{ message: 'expected enumerable data properties' }] } });
-});
-
-test('each surface item is described by its status, which sits next to the switch and is polite', () => {
+test('each surface item is described by its status, which sits next to the switch and is polite', async () => {
   const { $, parity, status } = setup();
   const line = $('[data-slot=agility-surface-parity]');
   deepEqual([line.previousElementSibling.localName, line.getAttribute('aria-live'),
     line.getAttribute('aria-atomic')], ['ui-segmented-control', 'polite', 'true']);
   equal(line.textContent, 'Email · not checked yet; Terminal · not checked yet');
-  parity.sync(CLEAN);
-  equal(line.textContent, 'Email · matches; Terminal · matches');
-  parity.sync(DIFFERENT);
+  await parity.sync(CLEAN);
+  equal(line.textContent, 'Email · no differences found; Terminal · no differences found at 80 columns');
+  await parity.sync(DIFFERENT);
   deepEqual([status('email'), status('tui')], [{ text: 'Email · 2 differences', state: 'differs' },
-    { text: 'Terminal · 1 difference', state: 'differs' }]);
+    { text: 'Terminal · 2 differences at 80 columns', state: 'differs' }]);
   equal($('[value=web]').hasAttribute('aria-describedby'), false, 'Web is the source');
-  for (const [key, text] of [['email', '2 differences'], ['tui', '1 difference']]) {
+  for (const [key, text] of [['email', '2 differences'], ['tui', '2 differences at 80 columns']]) {
     const described = $(`[value=${key}]`).getAttribute('aria-describedby');
     equal($(`#${described}`).textContent, text);
   }
 });
 
-test('each preview region lists its differences first, with a way to show the block on the canvas', () => {
-  const { $, parity, shown, differences } = setup();
-  parity.sync(DIFFERENT);
-  const box = $('#mail-preview [data-slot=agility-surface-differences]');
-  deepEqual([box.previousElementSibling.getAttribute('role'), box.getAttribute('aria-labelledby'),
-    $('#mail-preview-differences').textContent, box.querySelector('p').textContent],
-  ['status', 'mail-preview-differences', 'Differences from Web',
-    '2 differences between the saved Web page and Email.']);
-  deepEqual(differences('mail-preview'), [
-    { text: 'Block img: the URL is outside the allowed mail URL schemes',
-      button: 'Show block img on the Web canvas' },
-    { text: 'Block a1: This link has no anchor target', button: 'Show block a1 on the Web canvas' },
-  ]);
-  deepEqual(differences('tui-preview'), [{ text: `Block ${LONG}: Does not fit an 80-column terminal.`,
-    button: `Show block ${LONG} on the Web canvas` }]);
-  $('#mail-preview li:nth-child(2) [data-slot=button]').click();
-  deepEqual(shown, ['a1']);
-  parity.sync(CLEAN);
-  deepEqual([differences('tui-preview'), $('#tui-preview ul').hidden,
-    $('#tui-preview [data-slot=agility-surface-differences] p').textContent],
-  [[], true, 'No differences: the saved page translates 1:1 to Terminal.']);
+test('a save is compared once the page is idle, never during the save, and the latest save wins', async () => {
+  const { $, mounted, status } = setup();
+  const line = $('[data-slot=agility-surface-parity]');
+  mounted.sync(DIFFERENT);
+  deepEqual([status('tui').text, line.getAttribute('aria-busy')], ['Terminal · not checked yet', 'true'],
+    'the save returns before the email HTML or the terminal frame is built; the line is busy, so nothing is read');
+  await mounted.settled();
+  deepEqual([status('tui').text, line.hasAttribute('aria-busy')], ['Terminal · 2 differences at 80 columns', false]);
+  mounted.sync(DIFFERENT);
+  mounted.sync(CLEAN);
+  await mounted.settled();
+  deepEqual([status('email').text, status('tui').text, line.hasAttribute('aria-busy')],
+    ['Email · no differences found', 'Terminal · no differences found at 80 columns', false]);
 });
 
-test('a button from an older save is inert, and a repeated block id gets no button', () => {
+test('the Terminal region lists its differences, each with a way to show the block on the canvas', async () => {
   const { $, parity, shown, differences } = setup();
-  parity.sync(DIFFERENT);
-  const stale = $('#mail-preview li [data-slot=button]');
-  parity.sync(DIFFERENT);
+  await parity.sync(DIFFERENT);
+  const box = $('#tui-preview [data-slot=agility-surface-differences]');
+  deepEqual([box.previousElementSibling.getAttribute('role'), box.getAttribute('aria-labelledby'),
+    $('#tui-preview-differences').textContent, box.querySelector('p').textContent,
+    box.querySelector('ul').getAttribute('aria-labelledby')],
+  ['status', 'tui-preview-differences', 'Differences from Web',
+    '2 differences between the saved Web page and Terminal at 80 columns.', 'tui-preview-differences']);
+  deepEqual(differences('tui-preview'), [
+    { text: `Block img: ${STAND_IN}`, button: 'Show block img on the Web canvas' },
+    { text: `Block ${LONG}: Does not fit an 80-column terminal.`, button: `Show block ${LONG} on the Web canvas` },
+  ]);
+  $('#tui-preview li:nth-child(2) [data-slot=button]').click();
+  deepEqual(shown, [LONG]);
+  await parity.sync(CLEAN);
+  deepEqual([differences('tui-preview'), $('#tui-preview ul').hidden,
+    $('#tui-preview [data-slot=agility-surface-differences] p').textContent],
+  [[], true, 'No differences found by the Terminal checks at 80 columns.']);
+});
+
+test('the Email region refers to the panel\'s own list and names each block once, so nothing is read twice',
+  async () => {
+    const { $, parity, shown, differences } = setup();
+    await parity.sync({ ...DIFFERENT, layout: { mode: 'place' } });
+    const box = $('#mail-preview [data-slot=agility-surface-differences]');
+    deepEqual([box.querySelector('p').textContent, box.querySelector('ul').getAttribute('aria-label')],
+      ['3 differences between the saved Web page and Email, listed under Email checks to review.',
+        'Blocks with differences']);
+    deepEqual(differences('mail-preview'), [{ text: null, button: 'Show block img on the Web canvas' },
+      { text: null, button: 'Show block a1 on the Web canvas' }], 'no message repeats; a block-less one has no row');
+    equal(box.textContent.includes('allowed mail URL schemes'), false);
+    deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
+      ['Show block img', 'Show block a1'], 'the visible label starts the accessible name');
+    $('#mail-preview li:nth-child(2) [data-slot=button]').click();
+    deepEqual(shown, ['a1']);
+    await parity.sync({ ...CLEAN, layout: { mode: 'place' } });
+    deepEqual([differences('mail-preview'), $('#mail-preview ul').hidden, box.querySelector('p').textContent],
+      [[], true, 'One difference between the saved Web page and Email, listed under Email checks to review.']);
+    await parity.sync(CLEAN);
+    equal(box.querySelector('p').textContent, 'No differences found by the Email checks.');
+  });
+
+test('a button from an older save is inert from that save on, and a repeated block id gets no button', async () => {
+  const { $, parity, mounted, shown, differences } = setup();
+  await parity.sync(DIFFERENT);
+  const stale = $('#tui-preview li [data-slot=button]');
+  mounted.sync(DIFFERENT);
+  stale.click();
+  deepEqual(shown, [], 'inert as soon as the next save arrives, before it is compared');
+  await mounted.settled();
   stale.click();
   deepEqual(shown, []);
   const twice = page([...DIFFERENT.blocks.slice(0, 2), DIFFERENT.blocks[2], { ...DIFFERENT.blocks[2] }]);
-  parity.sync(twice);
-  equal(differences('mail-preview').every(({ button }) => button === null), true);
+  await parity.sync(twice);
+  equal(differences('mail-preview').length, 0);
+  equal(differences('tui-preview').every(({ button }) => button === null), true);
 });
 
-test('only saved sections count: later edits to the object handed over change nothing', () => {
-  const { parity, status } = setup();
+test('only saved sections count: later edits to the object handed over change nothing', async () => {
+  const { parity, mounted, status } = setup();
   const draft = structuredClone(CLEAN);
-  parity.sync(draft);
+  mounted.sync(draft);
   draft.blocks.push(structuredClone(DIFFERENT.blocks[2]));
-  equal(status('email').text, 'Email · matches');
-  parity.sync(draft);
+  await mounted.settled();
+  equal(status('email').text, 'Email · no differences found', 'an edit before the idle compare does not count');
+  await parity.sync(draft);
   equal(status('email').text, 'Email · 1 difference');
 });
 
-test('a section that cannot be copied says it could not check, never throws, and recovers', () => {
-  const { parity, status, differences } = setup();
-  parity.sync(DIFFERENT);
-  doesNotThrow(() => parity.sync({ ...CLEAN, read() {} }));
+test('a section that cannot be copied says it could not check, never throws, and recovers', async () => {
+  const { parity, mounted, status, differences } = setup();
+  await parity.sync(DIFFERENT);
+  mounted.sync(CLEAN);
+  doesNotThrow(() => mounted.sync({ ...CLEAN, read() {} }));
+  await mounted.settled();
   deepEqual([status('email'), status('tui')], [{ text: 'Email · could not check', state: 'failed' },
-    { text: 'Terminal · could not check', state: 'failed' }]);
-  deepEqual(differences('mail-preview'), [], 'no stale differences stay behind');
-  parity.sync(CLEAN);
-  equal(status('tui').text, 'Terminal · matches');
+    { text: 'Terminal · could not check', state: 'failed' }], 'the save before it does not land late');
+  deepEqual([...differences('mail-preview'), ...differences('tui-preview')], [], 'no stale differences stay behind');
+  await parity.sync(CLEAN);
+  equal(status('tui').text, 'Terminal · no differences found at 80 columns');
 });

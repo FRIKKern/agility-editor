@@ -54,10 +54,13 @@ test('the editor page says next to the surface switch how the saved page transla
         .filter(([name]) => ['Web', 'Email', 'Terminal'].includes(name));
     };
 
-    // The starting page's data: image, its #anchor with no target and its placed layout all differ in an email.
+    // The starting page's data: image, its #anchor with no target and its placed layout all differ in an email;
+    // the terminal draws the image as a text stand-in.
     await load(1280);
-    equal(await until(line, (text) => !text.includes('not checked')), 'Email · 3 differences; Terminal · matches');
-    deepEqual(await described(), [['Web', ''], ['Email', '3 differences'], ['Terminal', 'matches']]);
+    const START = 'Email · 3 differences; Terminal · 1 difference at 80 columns';
+    equal(await until(line, (text) => !text.includes('not checked')), START);
+    deepEqual(await described(),
+      [['Web', ''], ['Email', '3 differences'], ['Terminal', '1 difference at 80 columns']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
       return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
@@ -66,12 +69,18 @@ test('the editor page says next to the surface switch how the saved page transla
 
     await click(SURFACE('email'));
     const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
-      .map((li) => [li.querySelector('span').textContent, li.querySelector('ui-button')?.getAttribute('aria-label')])`);
+      .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
+        li.querySelector('ui-button')?.getAttribute('aria-label')])`);
+    // The Email panel lists each finding itself; the region above it names only the blocks, so none is read twice.
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
-      ['Web placement becomes a single-column stack', null],
-      ['Block img: the URL is outside the allowed mail URL schemes', 'Show block img on the Web canvas'],
-      ['Block a1: This link has no anchor target', 'Show block a1 on the Web canvas'],
+      [null, 'Show block img on the Web canvas'], [null, 'Show block a1 on the Web canvas'],
     ]);
+    const readings = async (text) => (await send('Accessibility.getFullAXTree')).nodes
+      .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
+    await until(() => readings('allowed mail URL schemes'), (count) => count > 0);
+    deepEqual([await readings('allowed mail URL schemes'), await readings('no anchor target')], [1, 1]);
+    equal(await evaluate(`document.querySelector('#mail-preview [data-slot=agility-surface-differences] p')
+      .textContent`), '3 differences between the saved Web page and Email, listed under Email checks to review.');
 
     // A saved block the terminal cannot draw: its difference shows the block on the Web canvas.
     const draft = await api('/api/draft');
@@ -80,15 +89,17 @@ test('the editor page says next to the surface switch how the saved page transla
     for (const width of [375, 1280]) {
       await load(width);
       equal(await until(line, (text) => !text.includes('not checked')),
-        'Email · 3 differences; Terminal · 1 difference');
+        'Email · 3 differences; Terminal · 2 differences at 80 columns');
       await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
       await click(SURFACE('tui'));
-      deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0),
-        [[`Block ${LONG}: Does not fit an 80-column terminal.`, `Show block ${LONG} on the Web canvas`]]);
+      deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
+        ['Block img: Shown as a text stand-in.', 'Show block img on the Web canvas'],
+        [`Block ${LONG}: Does not fit an 80-column terminal.`, `Show block ${LONG} on the Web canvas`],
+      ]);
       equal(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true,
         `the page does not scroll sideways at ${width} px`);
     }
-    const show = `#tui-preview [data-slot=agility-surface-differences] ui-button [data-slot=button]`;
+    const show = `#tui-preview [data-slot=agility-surface-differences] li:nth-child(2) [data-slot=button]`;
     await evaluate(`document.querySelector('${show}').scrollIntoView({ block: 'nearest' })`);
     await click(show);
     const bar = '[data-slot=agility-surface-bar] ui-segmented-control';
@@ -100,6 +111,6 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // Reset saves the starting page again; the status follows the save.
     await click('#reset button');
-    equal(await until(line, (text) => text.endsWith('matches')), 'Email · 3 differences; Terminal · matches');
+    equal(await until(line, (text) => text.endsWith('1 difference at 80 columns')), START);
     deepEqual(await evaluate('pageErrors'), []);
   });
