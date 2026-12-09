@@ -191,7 +191,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     sourceButton.setDisabled(!html);
     code.textContent = html;
     content.replaceChildren(...previewContent(doc, parser, html));
-    const [message, tooltip] = exportCopy(active, html, readOnly);
+    const [message, tooltip] = exportCopy(active, html, readOnly, Boolean(exportButton));
     if (status.textContent !== message) status.textContent = message;
     if (exportButton) {
       exportButton.slot.title = tooltip;
