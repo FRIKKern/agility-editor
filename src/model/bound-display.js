@@ -2,6 +2,7 @@
 // page-local and holds names, titles and types only), so a bound block's stored words are not the field's: Web,
 // Email and Terminal all show one honest placeholder instead, made here, so the three can never drift apart.
 import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
+import { BLOCK_CONTRACTS } from './contracts.js';
 
 /** @typedef {import('./binding.js').BindingBlock} BindingBlock */
 /** @typedef {import('./binding.js').DocValues} DocValues */
@@ -25,8 +26,8 @@ export function boundField(block) {
 /**
  * The block as a surface shows it. Unbound: the block itself. Bound to a field with a value (or a binding fallback):
  * the value projected into the block, as `projectBlock` does. Bound with neither: a copy whose words (a heading's
- * `heading`, a figure's `caption`, else `text`) are `noValueText(field)`, every other slot kept, so the block keeps
- * its place, type and binding.
+ * `heading`, a figure's `caption`, an action's `label`, and `text`) are `noValueText(field)`, every other slot kept,
+ * so the block keeps its place, type and binding.
  * @template {BindingBlock} B @param {B} block @param {DocValues} [doc] @returns {B}
  */
 export function displayBlock(block, doc = {}) {
@@ -38,8 +39,21 @@ export function displayBlock(block, doc = {}) {
   const next = { ...block, text: words };
   if (block.type === 'heading' || typeof block.heading === 'string') next.heading = words;
   if (block.type === 'figure' || block.type === 'image') next.caption = words;
+  // An action's words live in `label`, which Email, Terminal and the canvas group name read before `text`.
+  if (block.type === 'action' || block.type === 'link' || block.type === 'button') next.label = words;
   delete next.content;
   return next;
+}
+
+/** Whether the block's binding fits the schema as the email checkpoint checks it: by the block's contract modes, when
+ * it has a contract, else by the binding alone. @param {BindingBlock} block @param {DocSchema} schema */
+function fits(block, schema) {
+  const contract = Object.hasOwn(BLOCK_CONTRACTS, block.type)
+    ? BLOCK_CONTRACTS[/** @type {keyof typeof BLOCK_CONTRACTS} */ (block.type)] : undefined;
+  if (!contract) return !bindingFinding(block, schema, 'binding');
+  const { mode } = block.binding;
+  return contract.bindingModes.some((each) => (mode === undefined || mode === each) && !bindingFinding(
+    { ...block, binding: { ...block.binding, mode: /** @type {any} */ (each) } }, schema, 'binding'));
 }
 
 /** @template {{ blocks?: unknown }} S @param {S} section @param {DocValues} [doc] @returns {S} */
@@ -51,8 +65,9 @@ export function displaySection(section, doc = {}) {
 
 /**
  * A document schema that names each field the section's blocks are bound to, typed as the first field type the
- * block takes. A preview that checks bindings against a schema (the email checkpoint) can then read a bound block
- * instead of refusing the whole page; with no values, every field it names is empty.
+ * block takes in a binding mode its contract allows (an action binds only a link, so its field is a `url`). A
+ * preview that checks bindings against a schema (the email checkpoint) can then read a bound block instead of
+ * refusing the whole page; with no values, every field it names is empty.
  * @param {unknown} section @returns {DocSchema}
  */
 export function displaySchema(section) {
@@ -61,8 +76,7 @@ export function displaySchema(section) {
   for (const block of blocks) {
     const name = boundField(block);
     if (!name || fields.has(name)) continue;
-    const type = TYPES.find((each) =>
-      !bindingFinding(block, { type: 'document', fields: [{ name, title: name, type: each }] }, 'binding'));
+    const type = TYPES.find((each) => fits(block, { type: 'document', fields: [{ name, title: name, type: each }] }));
     if (type) fields.set(name, { name, title: name, type });
   }
   return { type: 'document', fields: [...fields.values()] };

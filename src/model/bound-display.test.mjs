@@ -25,7 +25,9 @@ test('a bound block with no value shows the no-value words in the slot each surf
     { id: 'p1', type: 'paragraph', text: '[intro: no value yet]', binding: { field: 'intro' } });
   equal(displayBlock({ ...figure, binding: { field: 'hero' } }).caption, '[hero: no value yet]');
   equal(displayBlock({ ...figure, binding: { field: 'hero' } }).src, '/a.png', 'the picture keeps its place');
-  equal(displayBlock({ ...action, binding: { field: 'cta' } }).text, '[cta: no value yet]');
+  const cta = displayBlock({ ...action, label: 'Go now', binding: { field: 'cta' } });
+  deepEqual([cta.text, cta.label, cta.href], ['[cta: no value yet]', '[cta: no value yet]', '/guide'],
+    'an action shows the words in `label`, which Email, Terminal and the canvas group name read first');
 });
 
 test('a value, then the binding fallback, wins over the no-value words', () => {
@@ -47,9 +49,11 @@ test('showing a section copies only what it changes and never edits the saved on
 test('the display schema names each bound field once, typed to fit its block', () => {
   const section = { blocks: [{ ...heading, binding: { field: 'title' } }, { ...paragraph, binding: { field: 'title' } },
     { ...figure, binding: { field: 'hero' } }, { ...action, binding: { field: 'cta' } }, paragraph] };
-  deepEqual(displaySchema(section), { type: 'document', fields: [
+  deepEqual(displaySchema(section), { type: 'document', fields: [ // an action binds only a link: a url field
     { name: 'title', title: 'title', type: 'string' }, { name: 'hero', title: 'hero', type: 'image' },
-    { name: 'cta', title: 'cta', type: 'string' },
+    { name: 'cta', title: 'cta', type: 'url' },
   ] });
+  equal(displaySchema({ blocks: [{ ...action, binding: { field: 'cta', mode: 'text' } }] }).fields.length, 0,
+    'a mode the action contract refuses names no field');
   deepEqual(displaySchema(undefined), { type: 'document', fields: [] });
 });

@@ -58,6 +58,20 @@ test('a bound block shows the same no-value words on Web, Email and Terminal', (
   ok(shown.web.includes(words) && shown.email.includes(words) && shown.terminal.includes(words), words);
 });
 
+test('a bound action shows its no-value words on Web, Email and Terminal and names its canvas group by them', () => {
+  const section = page();
+  const index = section.blocks.findIndex((block) => block.type === 'action');
+  section.blocks[index].binding = { field: 'cta' };
+  const shown = surfaces(section);
+  const words = '[cta: no value yet]';
+  equal(shown.web[index], words);
+  equal(shown.labels[index], words, 'the canvas group name matches the words inside it');
+  for (const surface of ['email', 'terminal']) {
+    const seen = shown[/** @type {'email' | 'terminal'} */ (surface)];
+    ok(seen.includes(words) && !seen.includes('Return to the top'), `${surface} shows the placeholder: ${seen}`);
+  }
+});
+
 test('unbinding brings the stored words back on all three surfaces', () => {
   const shown = surfaces(page());
   equal(shown.web[0], 'Welcome');
