@@ -1,0 +1,122 @@
+import { deepEqual, equal, fail, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { startDevServer } from './dev.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const PORT = 25100 + process.pid % 1500;
+const TERMINAL = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=tui]';
+const CONTROL = '#tui-preview ui-segmented-control';
+const NOTES = [1, 2, 3, 4].map((n) => `note-${n}`);
+// A field badge this long cannot be drawn at 80 or 100 columns, so each note adds a row to the differences there.
+const field = (id) => `${id.replace('-', '')}${'x'.repeat(90)}`;
+
+async function until(read, matches) {
+  const deadline = AbortSignal.timeout(15000);
+  for (;;) {
+    const actual = await read();
+    if (matches(actual)) return actual;
+    if (deadline.aborted) fail(`Unexpected value: ${JSON.stringify(actual)}`);
+    await setTimeout(50);
+  }
+}
+
+test('changing the terminal width or saving never moves the width control', { timeout: 90000,
+  skip: !findChrome() }, async (t) => {
+  const server = await startDevServer(0);
+  equal(await chromeUp(PORT), false);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(PORT, pid); await server.close(); }
+  });
+  const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
+  const start = await api('/api/draft');
+  start.section.blocks.push(...NOTES.map((id) => ({ id, type: 'paragraph', label: `Note ${id}`, text: 'A note.',
+    binding: { field: field(id) } })));
+  equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) })).rev, '2');
+
+  pid = await startChrome(PORT);
+  tab = await openTab(PORT);
+  const { send, evaluate, click } = tab;
+  await send('Page.enable');
+  const summary = () => evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences] p')
+    ?.textContent ?? ''`);
+  const rows = () => evaluate(`document.querySelectorAll('#tui-preview [data-slot=agility-surface-differences] li')
+    .length`);
+  /** The comparison has run for the latest save and width: the status line is no longer busy. */
+  const settled = (cols) => until(() => evaluate(`(() => {
+    const line = document.querySelector('[data-slot=agility-surface-parity]');
+    return !line.hasAttribute('aria-busy') && line.querySelector('[data-surface=tui]').dataset.parity !== 'unchecked'
+      && document.querySelector('#tui-preview [data-slot=agility-surface-differences] p').textContent
+        .endsWith('at ${cols} columns.');
+  })()`), Boolean);
+  /** A real click at a point recorded earlier, wherever the page has put things since. */
+  const clickAt = async ({ x, y }) => {
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    }
+  };
+  /** One save of several edits. */
+  const save = (ops) => evaluate(`document.querySelector('bp-agility').apply(${JSON.stringify(ops)})`);
+
+  for (const [width, fontSize] of [[1024, 20], [375, 16]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await send('Page.setFontSizes', { fontSizes: { standard: fontSize } });
+    equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+    await until(() => evaluate(`document.readyState === 'complete'
+      && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
+    await evaluate(`document.querySelector(${JSON.stringify(TERMINAL)}).scrollIntoView({ block: 'nearest' })`);
+    await click(TERMINAL);
+    await settled(80);
+    await evaluate(`document.querySelector(${JSON.stringify(CONTROL)}).scrollIntoView({ block: 'center' })`);
+    // Every frame from here on records where the control is drawn.
+    const centres = await evaluate(`new Promise((done) => {
+      const control = document.querySelector(${JSON.stringify(CONTROL)});
+      window.controlRects = new Set();
+      const tick = () => {
+        const { x, y, width, height } = control.getBoundingClientRect();
+        controlRects.add(JSON.stringify({ x, y, width, height }));
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(() => {
+        tick();
+        done(Object.fromEntries([...control.querySelectorAll('ui-segmented-control-item')].map((item) => {
+          const r = item.getBoundingClientRect();
+          return [item.getAttribute('value'), { x: r.left + r.width / 2, y: r.top + r.height / 2 }];
+        })));
+      });
+    })`);
+    const many = await rows();
+    const steps = [
+      // A width change that shrinks the list, then one that grows it again.
+      ['120', () => clickAt(centres[120]), 120, many - NOTES.length],
+      ['80', () => clickAt(centres[80]), 80, many],
+      // A save that shrinks the list, and one that grows it.
+      ['save, fewer', async () => equal(await save(NOTES.slice(1).map((id) => ({ op: 'clear-block-binding', id }))),
+        true), 80, many - 3],
+      ['save, more', async () => equal(await save(NOTES.slice(1)
+        .map((id) => ({ op: 'set-block-binding', id, field: field(id) }))), true), 80, many],
+      ['100', () => clickAt(centres[100]), 100, many],
+    ];
+    /** Each place the control was drawn other than the first, after the next frame. */
+    const moves = () => evaluate(`new Promise((done) => requestAnimationFrame(() =>
+      done([...controlRects].slice(1))))`);
+    for (const [name, act, cols, count] of steps) {
+      await act();
+      await moves();
+      equal(await evaluate(`document.querySelector('${CONTROL}').value`), String(cols),
+        `${width}px, ${name}: the click at the recorded centre hits the width control`);
+      await settled(cols);
+      equal(await until(rows, (n) => n === count), count, `${width}px, ${name}: the list changes`);
+      ok((await summary()).startsWith(`${count} differences`), `${width}px, ${name}`);
+      deepEqual(await moves(), [], `${width}px, ${name}: the width control never moves`);
+    }
+    // The control comes before the list in the DOM, as it is drawn, so keyboard and screen readers meet it first.
+    equal(await evaluate(`(() => {
+      const control = document.querySelector(${JSON.stringify(CONTROL)});
+      const list = document.querySelector('#tui-preview [data-slot=agility-surface-differences]');
+      return Boolean(control.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING);
+    })()`), true);
+  }
+});

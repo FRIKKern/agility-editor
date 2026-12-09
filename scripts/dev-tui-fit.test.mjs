@@ -39,7 +39,8 @@ test('the editor page shows every column of the terminal frame at each offered w
   const { send, evaluate, click } = tab;
   await send('Page.enable');
   /** Whether the page has compared the saved draft at the chosen width. The comparison runs once the page is idle and
-   * fills the Terminal region's differences above the width control: a click aimed before then can land on them. */
+   * fills the Terminal region's differences below the width control but above the frame, so the frame's place, which
+   * the measures and shade captures below read, is final only then. */
   const compared = () => evaluate(`(() => {
     const line = document.querySelector('[data-slot=agility-surface-parity]');
     return !!line && !line.hasAttribute('aria-busy')
@@ -119,7 +120,7 @@ test('the editor page shows every column of the terminal frame at each offered w
       await evaluate(`document.querySelector(${JSON.stringify(item)}).scrollIntoView({ block: 'nearest' })`);
       await click(item);
       const seen = await until(measure, ({ widths }) => widths.length === 1 && widths[0] === cols);
-      // A new width is compared again, and its differences may move everything below them.
+      // A new width is compared again, and its differences may move the frame below them.
       await until(compared, Boolean);
       equal(seen.status, 'Keyboard order looks good. Terminal layout looks good.');
       for (const words of [HEADING, `[figure: ${ALT}]`]) {

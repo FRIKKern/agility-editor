@@ -106,3 +106,30 @@ test('several previews in one document use distinct region and heading IDs', () 
     .map(({ region, heading }) => [region.id, heading.id, region.getAttribute('aria-labelledby')]);
   deepEqual(ids, [['first', 'first-heading', 'first-heading'], ['second', 'second-heading', 'second-heading']]);
 });
+
+test("a panel's controls go right under the heading's note, above what joins the region later, and hide with it",
+  () => {
+    const { document, dock, kind } = setup();
+    let fault = false;
+    const controls = document.createElement('div');
+    const build = kind.createPanel;
+    kind.createPanel = (doc) => {
+      const panel = build(doc);
+      return { ...panel, controls, sync: (state) => { if (fault && state) throw new Error('x'); panel.sync(state); } };
+    };
+    const preview = mountPreviewRegion(dock, kind, 'sample');
+    const notes = document.createElement('section');
+    preview.region.append(notes);
+    preview.sync(section('Saved'));
+    preview.setOpen(true);
+    const [heading, note, ...rest] = /** @type {HTMLElement[]} */ ([...preview.region.children]);
+    const panel = rest[2];
+    deepEqual([heading, note.getAttribute('role'), ...rest], [preview.heading, 'status', controls, notes, panel]);
+    deepEqual([controls.hidden, panel.hidden, panel.textContent], [false, false, 'Saved']);
+    fault = true;
+    preview.sync(section('Broken'));
+    deepEqual([controls.hidden, panel.hidden, note.textContent], [true, true, kind.failed]);
+    fault = false;
+    preview.sync(section('Again'));
+    deepEqual([controls.hidden, panel.hidden, preview.region.children[2]], [false, false, controls]);
+  });
