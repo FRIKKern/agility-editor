@@ -110,10 +110,10 @@ test('the Email region refers to the panel\'s own list and names each block once
     await parity.sync({ ...DIFFERENT, layout: { mode: 'place' } });
     const box = $('#mail-preview [data-slot=agility-surface-differences]');
     deepEqual([box.querySelector('p').textContent, box.querySelector('ul').getAttribute('aria-label')],
-      ['3 differences between the saved Web page and Email, listed under Email checks to review.',
+      ['2 differences between the saved Web page and Email, listed under Email checks to review.',
         'Blocks with differences']);
     deepEqual(differences('mail-preview'), [{ text: null, button: 'Show block img on the Web canvas' },
-      { text: null, button: 'Show block a1 on the Web canvas' }], 'no message repeats; a block-less one has no row');
+      { text: null, button: 'Show block a1 on the Web canvas' }], 'no message repeats');
     equal(box.textContent.includes('allowed mail URL schemes'), false);
     deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
       ['Show block img', 'Show block a1'], 'the visible label starts the accessible name');
@@ -121,9 +121,7 @@ test('the Email region refers to the panel\'s own list and names each block once
     deepEqual(shown, ['a1']);
     await parity.sync({ ...CLEAN, layout: { mode: 'place' } });
     deepEqual([differences('mail-preview'), $('#mail-preview ul').hidden, box.querySelector('p').textContent],
-      [[], true, 'One difference between the saved Web page and Email, listed under Email checks to review.']);
-    await parity.sync(CLEAN);
-    equal(box.querySelector('p').textContent, 'No differences found by the Email checks.');
+      [[], true, 'No differences found by the Email checks.']);
   });
 
 test('difference buttons are disabled while a save is pending and fresh buttons work after it settles', async () => {

@@ -10,7 +10,7 @@ const boundNote = (field) => `Bound to the field ${field}. Unbind it to edit the
 
 // The URL textarea keeps pasted line breaks available for validation.
 const MARKUP = `
-<section data-slot="agility-block-inspector" aria-label="Block content">
+<section data-slot="agility-block-inspector" aria-label="Block content" style="overflow-wrap:anywhere">
   <p data-slot="agility-block-empty">Select a block on the canvas to edit its content.</p>
   <div data-block-type="heading" hidden>
     <ui-field data-slot="field">
