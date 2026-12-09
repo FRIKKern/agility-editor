@@ -1,26 +1,30 @@
 // What the dev server's PUT /api/draft may store: a section and the document field list saved beside it.
 import { bindingFinding } from '../../src/model/binding.js';
 import { docFields, fieldsError, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../../src/model/doc-fields.js';
+import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES } from '../../src/model/draft-size.js';
 import { validateSection } from '../../src/model/place.js';
 
-const MAX_DRAFT_BYTES = 1024 * 1024;
-const BODY_TOO_LARGE = { status: 413, error: 'Draft body must be at most 1 MiB.' };
+const MAX_DRAIN_BYTES = 2 * MAX_DRAFT_BYTES;
+const BODY_TOO_LARGE = { status: 413, error: DRAFT_TOO_LARGE };
 
 /**
  * Reads one bounded JSON body, including when its length is unknown.
  * @param {import('node:http').IncomingMessage} req
  */
 export async function readDraftJson(req) {
-  if (Number(req.headers['content-length']) > MAX_DRAFT_BYTES) return BODY_TOO_LARGE;
+  let oversized = Number(req.headers['content-length']) > MAX_DRAFT_BYTES;
   try {
     const chunks = [];
     let bytes = 0;
-    // Leave the connection open long enough to send the size error when returning early.
+    // Let modestly oversized uploads finish so closing the socket does not reset Chrome's response.
     for await (const chunk of req.iterator({ destroyOnReturn: false })) {
       bytes += chunk.length;
-      if (bytes > MAX_DRAFT_BYTES) return BODY_TOO_LARGE;
-      chunks.push(chunk);
+      if (bytes > MAX_DRAIN_BYTES) return BODY_TOO_LARGE;
+      if (bytes > MAX_DRAFT_BYTES) oversized = true;
+      if (oversized) chunks.length = 0;
+      else chunks.push(chunk);
     }
+    if (oversized) return BODY_TOO_LARGE;
     return { body: JSON.parse(Buffer.concat(chunks).toString()) };
   } catch {
     return { status: 400, error: 'Invalid JSON.' };
