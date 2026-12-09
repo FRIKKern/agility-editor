@@ -49,7 +49,8 @@ main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2
 export const liveSurface = (content) => `<main data-live>${content}</main>`;
 
 /** @param {import('../../src/model/types.js').Block} block */
-function liveBlock(block) {
+function liveBlock(block, fields) {
+  block = displayBlock(block, {}, fields);
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'action') {
     const { text } = block;
@@ -66,7 +67,7 @@ function liveBlock(block) {
     return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml });
   }
   if (block.type === 'form') return formHtml(block, { mark, escape: escapeHtml });
-  return proseHtml(block, { mark, escape: escapeHtml });
+  return proseHtml(block, { mark, escape: escapeHtml, fields });
 }
 
 /** @param {import('../../src/model/types.js').Section} section */
@@ -85,14 +86,14 @@ function frameCss(section, frameName) {
   return `.canvas{--agility-cols:${frame.cols}}\n${rules.join('\n')}`;
 }
 
-export function renderLive(section, frame, links) {
+export function renderLive({ section, fields }, frame, links) {
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
     : `${frameCss(section, 'compact')}\n@media (min-width:${BREAKPOINT}px){${frameCss(section, 'wide')}}`;
   const style = `${LIVE_CSS}
 .canvas { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 ${layout}`;
   const id = escapeHtml(section.id);
-  const blocks = section.blocks.map((block) => `<div data-slot="agility-block">${liveBlock(displayBlock(block))}</div>`)
+  const blocks = section.blocks.map((block) => `<div data-slot="agility-block">${liveBlock(block, fields)}</div>`)
     .join('\n');
   const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas">
 ${blocks}

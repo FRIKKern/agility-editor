@@ -28,8 +28,9 @@ export function safeActionHref(href) {
 
 export function assetDocument(body, { title = 'Live page', css = '', links = stylesheets(barkuiBaseCss) } = {}) {
   return `<!doctype html>
-<html lang="en" data-skin="neutral" data-color-scheme="light">
+<html lang="en" data-skin="neutral" data-color-scheme="system">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>${escapeHtml(title)}</title><link rel="icon" href="/favicon.svg">
 ${links}
 ${css ? `<style>\n${css}\n</style>` : ''}

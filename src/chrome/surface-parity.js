@@ -7,6 +7,7 @@ import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
 /** @typedef {import('./surface-parity-checks.js').Parity} Parity */
 /** @typedef {{ region: HTMLElement }} Preview */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 
 const NAMES = { email: 'Email', tui: 'Terminal' };
 /** The Email panel lists every finding under this name itself; the Terminal panel only counts its own. */
@@ -73,7 +74,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   /** The latest request; older comparisons still waiting to run are dropped. */
   let requests = 0;
   let terminalCols = DEFAULT_TUI_COLS;
-  /** @type {{ section: unknown, compare: ReturnType<typeof createSurfaceParity> } | undefined} */ let snapshot;
+  /** @type {{ section: unknown, fields?: FieldTitles, compare: ReturnType<typeof createSurfaceParity> }} */
+  let snapshot;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** Each block a row may name, by id: its canvas words, never the id. */
   /** @type {Map<string, string>} */ let blockLabels = new Map();
@@ -199,7 +201,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
 
   function refresh() {
     if (!snapshot) return;
-    const { section, compare } = snapshot;
+    const { section, fields, compare } = snapshot;
     const request = ++requests;
     try {
       revision++;
@@ -210,7 +212,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         const focus = focusedView();
         try {
           const parity = compare(terminalCols);
-          blockLabels = blockNames(directBlocks(section), (block) => own(block, 'id'), parity.doc);
+          blockLabels = blockNames(directBlocks(section), (block) => own(block, 'id'), parity.doc, fields);
           render(parity, focus);
         } catch {
           showFailure(focus);
@@ -232,10 +234,10 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
      * Takes a copy of the saved section now and compares it once the browser is idle, so the save never waits on it.
      * A later canvas edit counts once it is saved and synced. Never throws.
      */
-    sync(/** @type {unknown} */ saved) {
+    sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ titles) {
       try {
-        const section = structuredClone(saved);
-        snapshot = { section, compare: createSurfaceParity(section) };
+        const { section, fields } = structuredClone({ section: saved, fields: titles });
+        snapshot = { section, fields, compare: createSurfaceParity(section, fields) };
       } catch {
         snapshot = undefined;
         requests++;

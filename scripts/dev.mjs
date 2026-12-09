@@ -18,7 +18,7 @@ export { stopOwnedChrome };
 const ROOT = resolve(import.meta.dirname, '..');
 const HTML = MIME['.html'];
 
-async function captureCanvases(origin, port, section) {
+async function captureCanvases(origin, port, { section, fields }) {
   const page = await openPage(port);
   try {
     const url = `${origin}/`;
@@ -30,10 +30,9 @@ async function captureCanvases(origin, port, section) {
       if (Date.now() > until) throw new Error('Editor did not load.');
       await new Promise((done) => setTimeout(done, 50));
     }
-    return await page.evaluate(`(async (section) => {
+    return await page.evaluate(`(async (section, fields) => {
   const { REFUSED_SLOT, renderCanvas } = await import('/src/canvas/grid.js');
   const el = document.createElement('bp-agility');
-  el.scheme = 'light';
   document.body.append(el);
   el.section = section;
   const frames = {};
@@ -41,7 +40,7 @@ async function captureCanvases(origin, port, section) {
     el.frame = frame;
     const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(false);
     // Take content and placement from the canvas renderer. Measure it with the published stylesheet.
-    renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false });
+    renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields });
     for (const chrome of canvas.querySelectorAll('[data-resize], [data-slot=' + REFUSED_SLOT + ']')) chrome.remove();
     for (const item of canvas.children) {
       const content = item.querySelector('figure > img') ?? item.firstElementChild;
@@ -50,7 +49,7 @@ async function captureCanvases(origin, port, section) {
     frames[frame] = canvas.outerHTML;
   }
   return frames;
-})(${JSON.stringify(section)})`);
+})(${JSON.stringify(section)}, ${JSON.stringify(fields)})`);
   } finally {
     await page.close();
   }
@@ -67,7 +66,7 @@ export function judgeLivePage(snapshot, section) {
   return judge({ ...snapshot, blocks });
 }
 
-export async function prove(origin, { section, rev }, frames = FRAMES, port = undefined) {
+export async function prove(origin, { section, fields, rev }, frames = FRAMES, port = undefined) {
   const liveUrl = `${origin}/live`;
   const live = await fetch(liveUrl);
   if (!live.ok || live.headers.get('etag') !== `"${rev}"`) {
@@ -87,7 +86,7 @@ export async function prove(origin, { section, rev }, frames = FRAMES, port = un
     if (ownChrome) pid = await startChrome(port);
     const file = join(dir, 'live.html');
     await writeFile(file, withAssetBase(await live.text(), origin));
-    const canvases = await captureCanvases(origin, port, section);
+    const canvases = await captureCanvases(origin, port, { section, fields });
     const snapshot = await measurePage(file, { port, frames, docId: 'm1' });
     const canvasFrames = {};
     const liveBlocks = JSON.stringify(snapshot.blocks);
@@ -142,7 +141,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
       const { pathname, searchParams } = new URL(req.url, origin);
       if (req.method === 'GET') {
         if (pathname === '/' || pathname === '/index.html') return send(200, index, HTML);
-        if (pathname === '/live') return send(200, renderLive(draft.section, searchParams.get('frame'), liveLinks),
+        if (pathname === '/live') return send(200, renderLive(draft, searchParams.get('frame'), liveLinks),
           HTML, { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
         if (pathname === '/api/draft') return json(200, draft);
         const asset = resolveAsset(assets, pathname);

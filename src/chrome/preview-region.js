@@ -1,8 +1,9 @@
 import { displayState } from '../model/bound-display.js';
 
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ doc: {}, schema: DocSchema }} PreviewContext */
-/** @typedef {{ section: unknown, context: PreviewContext, readOnly: boolean }} PreviewState */
+/** @typedef {{ section: unknown, context: PreviewContext, fields?: FieldTitles, readOnly: boolean }} PreviewState */
 /**
  * @typedef {{ element: HTMLElement, controls?: HTMLElement, sync: (state?: PreviewState) => void }} PreviewPanel
  * `controls`, if any, go first, under the heading and above anything that updates on its own, so they never move.
@@ -39,7 +40,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
   dock.append(region);
 
   /** @type {PreviewPanel | undefined} */ let panel;
-  /** @type {unknown} */ let section;
+  /** @type {{ section?: unknown, fields?: FieldTitles }} */ let snapshot = {};
   let failed = false;
 
   /** @param {boolean} hidden */
@@ -60,7 +61,8 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       if (controls && controls.parentNode !== region) note.after(controls);
       if (!failed) {
         try {
-          panel.sync({ ...displayState(/** @type {any} */ (section)), readOnly: true });
+          const { section, fields } = snapshot;
+          panel.sync({ ...displayState(/** @type {any} */ (section), fields), fields, readOnly: true });
         } catch { failed = true; }
       }
       if (failed) panel.sync();
@@ -80,13 +82,13 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       region.hidden = !open;
       show();
     },
-    /** Takes a copy, so a later canvas edit reaches the preview only once it is saved and synced again. */
-    sync(/** @type {unknown} */ saved) {
+    /** A later canvas edit reaches the preview once it is saved and synced again. */
+    sync(/** @type {unknown} */ section, /** @type {FieldTitles} */ fields) {
       try {
-        section = saved === undefined ? undefined : structuredClone(saved);
+        snapshot = structuredClone({ section, fields });
         failed = false;
       } catch {
-        section = undefined;
+        snapshot = {};
         failed = true;
       }
       show();

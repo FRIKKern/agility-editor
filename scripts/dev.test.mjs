@@ -79,7 +79,7 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
   equal(live.status, 200);
   const html = await live.text();
   doesNotMatch(html, /<script\b|text-wrap:\s*pretty/i);
-  for (const s of ['data-skin="neutral" data-color-scheme="light"',
+  for (const s of ['data-skin="neutral" data-color-scheme="system"',
     '<section data-section="s1" data-slot="agility-canvas"', '<h1 data-block="h1">Welcome</h1>',
     '<p data-block="p1">Start with a shape.', '<figcaption>A study in simple shapes.</figcaption>',
     '<a data-block="a1" data-slot="agility-action" href="#s1">Return to the top</a>', '@media (min-width:768px)']) {
