@@ -1,3 +1,4 @@
+import { fieldPath } from '../model/binding.js';
 import { createChromeButton } from './button.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
@@ -125,6 +126,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     if (Boolean(name) && fieldNames.has(name)) return 'A field with this name already exists.';
     if (!name) return NAME_REQUIRED;
     if (!FIELD_NAME.test(name)) return 'Start with a letter and use only letters, numbers, or underscores.';
+    if (!fieldPath(name)) return 'This field name is reserved.';
     return '';
   }
 

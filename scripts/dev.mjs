@@ -14,7 +14,7 @@ import {
   safePageUrl, stylesheets, withAssetBase, PARTS,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { readDraftBody } from './lib/draft.mjs';
+import { readDraftBody, readDraftJson } from './lib/draft.mjs';
 
 export { stopOwnedChrome };
 
@@ -198,7 +198,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
       res.end(body);
     };
-    const json = (status, value) => send(status, JSON.stringify(value), MIME['.json']);
+    const json = (status, value, headers = {}) => send(status, JSON.stringify(value), MIME['.json'], headers);
     try {
       const { pathname, searchParams } = new URL(req.url, origin);
       if (req.method === 'GET') {
@@ -210,12 +210,12 @@ export async function startDevServer(port = 4173, runProof = prove) {
         if (asset) return send(200, asset.body, asset.type);
       }
       if (req.method === 'PUT' && pathname === '/api/draft') {
-        let body;
-        try {
-          const chunks = [];
-          for await (const chunk of req) chunks.push(chunk);
-          body = JSON.parse(Buffer.concat(chunks).toString());
-        } catch { return json(400, { error: 'Invalid JSON.' }); }
+        const parsed = await readDraftJson(req);
+        if (parsed.error) {
+          const headers = parsed.status === 413 ? { connection: 'close' } : undefined;
+          return json(parsed.status, { error: parsed.error }, headers);
+        }
+        const { body } = parsed;
         const { error, section, fields } = readDraftBody(body, draft.fields);
         if (error) return json(400, { error });
         if (body?.section && body.rev !== undefined && body.rev !== draft.rev) {
