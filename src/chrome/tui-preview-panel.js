@@ -5,6 +5,7 @@ import { createChromeButton } from './button.js';
 import { frameStyle } from './tui-frame-style.js';
 
 export const DEFAULT_TUI_COLS = 80;
+export const TUI_WIDTHS = Object.freeze([DEFAULT_TUI_COLS, 100, 120]);
 
 let hintCount = 0;
 
@@ -16,7 +17,7 @@ const panelMarkup = (hintId) => `
     <ui-segmented-control data-slot="segmented-control" aria-label="Terminal width" value="${DEFAULT_TUI_COLS}"
       style="flex-wrap: wrap;">
       <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
-      ${[DEFAULT_TUI_COLS, 100, 120].map((n) => `<ui-segmented-control-item data-slot="segmented-control-item"
+      ${TUI_WIDTHS.map((n) => `<ui-segmented-control-item data-slot="segmented-control-item"
         value="${n}" aria-label="${n} columns">${n} cols</ui-segmented-control-item>`).join('')}
     </ui-segmented-control>
     <ui-field-description data-slot="field-description">Characters per line in the preview.</ui-field-description>
@@ -214,9 +215,9 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     const value = /** @type {CustomEvent} */ (event).detail?.value;
     if (destroyed || !element.isConnected ||
       widthField.parentNode !== element || width.parentNode !== widthField) return;
-    if (value !== '80' && value !== '100' && value !== '120') return;
-    if (Number(value) === cols) return;
-    cols = Number(value);
+    const selected = TUI_WIDTHS.find((width) => String(width) === value);
+    if (selected === undefined || selected === cols) return;
+    cols = selected;
     pre.setAttribute('style', frameStyle(cols));
     rebuild(focus?.blockId ?? null);
     onWidthChange?.(cols);

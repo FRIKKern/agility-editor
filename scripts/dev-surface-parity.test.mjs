@@ -94,7 +94,7 @@ test('the editor page says next to the surface switch how the saved page transla
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
         ['Block img: Shown as a text stand-in.', 'Show block img on the Web canvas'],
-        [`Block ${LONG}: Does not fit an 80-column terminal.`, `Show block ${LONG} on the Web canvas`],
+        [`Block ${LONG}: Does not fit at 80 columns.`, `Show block ${LONG} on the Web canvas`],
       ]);
       equal(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true,
         `the page does not scroll sideways at ${width} px`);
@@ -116,7 +116,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const rows = await list('tui-preview');
       deepEqual(rows.map(([message]) => message), cols === 120 ? ['Block img: Shown as a text stand-in.'] : [
         'Block img: Shown as a text stand-in.',
-        `Block ${LONG}: Does not fit ${cols === 80 ? 'an' : 'a'} ${cols}-column terminal.`,
+        `Block ${LONG}: Does not fit at ${cols} columns.`,
       ]);
       equal(await evaluate(`document.activeElement.matches('${widthItem}[value="${cols}"]')`), true);
     }
