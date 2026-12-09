@@ -4,7 +4,7 @@ import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
-import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
+import { buildFigure, figureHtml, figureName, REFUSED_SLOT } from './figure.js';
 import { buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 export { displayBlock, figureHtml, proseHtml, REFUSED_SLOT }; // so the live page shows each block as the canvas does
@@ -57,13 +57,13 @@ export function resolvePlaces(section, frameName) {
   return ref ? suggestCompact(section, ref, frame.cols) : {};
 }
 
-/** Accessible name of a block on the canvas. */
-export function blockLabel(/** @type {Block} */ block) {
+/** A block's name: on the `canvas` a figure falls back to its alt, never its id (`figureName`); panels keep the id. */
+export function blockLabel(/** @type {Block} */ block, canvas = false) {
   for (const key of ['label', 'title', 'name', 'heading', 'text']) {
     const val = block[key];
     if (typeof val === 'string' && val.trim()) return val.trim();
   }
-  return paragraphWords(block)?.trim() || block.id;
+  return paragraphWords(block)?.trim() || (canvas && figureName(block)) || block.id;
 }
 
 /** Builds DOM content for one block without HTML strings. */
@@ -90,7 +90,7 @@ function buildBlockContent(
     h.textContent = String(block.heading ?? block.text ?? blockLabel(block));
     return h;
   }
-  if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p, blockLabel(block));
+  if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
   return buildProse(doc, block, blockLabel(block));
 }
 
@@ -207,7 +207,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     node.dataset.blockId = block.id;
     node.dataset.area = area.join(',');
     node.setAttribute('role', 'group');
-    const shown = displayBlock(block), label = blockLabel(shown);
+    const shown = displayBlock(block), label = blockLabel(shown, true);
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '0');
     applyBoundNote(node, block);
