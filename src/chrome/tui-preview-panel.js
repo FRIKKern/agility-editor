@@ -51,7 +51,7 @@ function auditSummary(subject, count) {
 }
 
 /** @param {WebSection} section @param {Parameters<typeof planTuiFlow>[1]} options @param {unknown} links */
-function project(section, options, links) {
+export function project(section, options, links) {
   const plan = planTuiFlow(section, options);
   const { nodes } = transformWebToTui(section, options);
   const panes = nodes.map((node) => {

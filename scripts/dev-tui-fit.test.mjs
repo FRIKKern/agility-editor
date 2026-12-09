@@ -45,10 +45,11 @@ test('the editor page shows every column of the terminal frame at each offered w
       && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
   };
   await open(1280);
-  // Bind the figure as the field binding panel does: one host-local op, saved like any edit.
+  // Bind the paragraph as the field binding panel does: one host-local op, saved like any edit. Not the figure: a bound
+  // figure with no value shows a placeholder in place of its alt, and the long alt line is what this test needs.
   equal(await evaluate(`document.querySelector('bp-agility')
-    .apply({ op: 'set-block-binding', id: 'img', field: 'hero' })`), true);
-  await until(() => api('/api/draft'), ({ section }) => section.blocks[2].binding?.field === 'hero');
+    .apply({ op: 'set-block-binding', id: 'p1', field: 'hero' })`), true);
+  await until(() => api('/api/draft'), ({ section }) => section.blocks[1].binding?.field === 'hero');
 
   /** What the reader can see of the frame, and the glyphs its panes hold. The renderer may wrap inside a word. */
   const measure = () => evaluate(`(() => {

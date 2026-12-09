@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 
 export { PARTS } from './barkui-parts.mjs';
+export { safePageUrl } from '../../src/model/page-url.js';
 
 export const MIME = {
   '.css': 'text/css; charset=utf-8',
@@ -23,14 +24,6 @@ export const escapeHtml = (value) => String(value).replace(/[&<>"']/g,
 export function safeActionHref(href) {
   return typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
     && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
-}
-
-export function safePageUrl(value, image = false) {
-  if (typeof value !== 'string') return '';
-  const url = value.trim();
-  if (image && /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z\d+/=]+$/i.test(url)) return url;
-  if (!/^(?:#|\/(?!\/)|https?:\/\/)/i.test(url) || /[\\\x00-\x1f\x7f]/.test(url)) return '';
-  return URL.canParse(url, 'https://example.invalid') ? url : '';
 }
 
 export function assetDocument(body, { title = 'Live page', css = '', links = stylesheets(barkuiBaseCss) } = {}) {

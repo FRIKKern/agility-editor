@@ -1,0 +1,124 @@
+import { deepEqual, equal, fail } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { startDevServer } from './dev.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const PORT = 26500 + process.pid % 1500;
+const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
+// Wider than an 80-column pane can hold on its own row, so the Terminal preview cannot draw it.
+const LONG = `note-${'x'.repeat(74)}`;
+
+async function until(read, matches) {
+  const end = Date.now() + 15000;
+  for (;;) {
+    const actual = await read();
+    if (matches(actual)) return actual;
+    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
+    await setTimeout(50);
+  }
+}
+
+test('the editor page says next to the surface switch how the saved page translates to Email and Terminal',
+  { timeout: 60000, skip: !findChrome() }, async (t) => {
+    const server = await startDevServer(0);
+    equal(await chromeUp(PORT), false);
+    let pid, tab;
+    t.after(async () => {
+      try { await tab?.close(); } finally { await stopOwnedChrome(PORT, pid); await server.close(); }
+    });
+    const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
+
+    pid = await startChrome(PORT);
+    tab = await openTab(PORT);
+    const { send, evaluate, click } = tab;
+    await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const errors = window.pageErrors = [];
+      addEventListener('error', (e) => errors.push(e.message || e.target?.outerHTML), true);
+      addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+      console.error = (...args) => { errors.push(args.map(String).join(' ')); };
+    ` });
+    const load = async (width) => {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 1400, deviceScaleFactor: 1, mobile: false });
+      equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+      await until(() => evaluate(`document.readyState === 'complete'
+        && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
+    };
+    const line = () => evaluate(`document.querySelector('[data-slot=agility-surface-parity]').textContent`);
+    const described = async () => {
+      const { nodes } = await send('Accessibility.getFullAXTree');
+      return nodes.filter((node) => !node.ignored && node.role?.value === 'radio')
+        .map((node) => [node.name?.value, node.description?.value ?? ''])
+        .filter(([name]) => ['Web', 'Email', 'Terminal'].includes(name));
+    };
+
+    // The starting page's data: image, its #anchor with no target and its placed layout all differ in an email;
+    // the terminal draws the image as a text stand-in.
+    await load(1280);
+    const START = 'Email · 3 differences; Terminal · 1 difference at 80 columns';
+    equal(await until(line, (text) => !text.includes('not checked')), START);
+    deepEqual(await described(),
+      [['Web', ''], ['Email', '3 differences'], ['Terminal', '1 difference at 80 columns']]);
+    deepEqual(await evaluate(`(() => {
+      const line = document.querySelector('[data-slot=agility-surface-parity]');
+      return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
+        line.parentElement.parentElement.getAttribute('aria-label')];
+    })()`), ['polite', 'Preview surface', 'Page']);
+
+    await click(SURFACE('email'));
+    const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
+      .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
+        li.querySelector('ui-button')?.getAttribute('aria-label')])`);
+    // The Email panel lists each finding itself; the region above it names only the blocks, so none is read twice.
+    deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
+      [null, 'Show block img on the Web canvas'], [null, 'Show block a1 on the Web canvas'],
+    ]);
+    const readings = async (text) => (await send('Accessibility.getFullAXTree')).nodes
+      .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
+    await until(() => readings('allowed mail URL schemes'), (count) => count > 0);
+    deepEqual([await readings('allowed mail URL schemes'), await readings('no anchor target')], [1, 1]);
+    equal(await evaluate(`document.querySelector('#mail-preview [data-slot=agility-surface-differences] p')
+      .textContent`), '3 differences between the saved Web page and Email, listed under Email checks to review.');
+
+    // A saved block the terminal cannot draw: its difference shows the block on the Web canvas.
+    const draft = await api('/api/draft');
+    draft.section.blocks.push({ id: LONG, type: 'paragraph', text: 'A note with a long id.' });
+    equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
+    for (const width of [375, 1280]) {
+      await load(width);
+      equal(await until(line, (text) => !text.includes('not checked')),
+        'Email · 3 differences; Terminal · 2 differences at 80 columns');
+      await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
+      await click(SURFACE('tui'));
+      deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
+        ['Block img: Shown as a text stand-in.', 'Show block img on the Web canvas'],
+        [`Block ${LONG}: Does not fit an 80-column terminal.`, `Show block ${LONG} on the Web canvas`],
+      ]);
+      equal(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true,
+        `the page does not scroll sideways at ${width} px`);
+    }
+    const show = `#tui-preview [data-slot=agility-surface-differences] li:nth-child(2) [data-slot=button]`;
+    await evaluate(`document.querySelector('${show}').scrollIntoView({ block: 'nearest' })`);
+    await click(show);
+    const bar = '[data-slot=agility-surface-bar] ui-segmented-control';
+    const selected = '[data-slot=agility-block][aria-selected=true]';
+    deepEqual(await until(() => evaluate(`[document.querySelector('${bar}').value,
+      document.getElementById('tui-preview').hidden,
+      document.activeElement.dataset.blockId, document.querySelector('${selected}')?.dataset.blockId]`),
+    ([, , , selected]) => selected === LONG), ['web', true, LONG, LONG]);
+
+    // Hold the next comparison to see the disabled style on the buttons from the previous save.
+    await evaluate(`window.requestIdleCallback = (run) => { window.finishParityCheck = run; }`);
+    const buttons = () => evaluate(`[...document.querySelectorAll('[data-slot=agility-surface-differences] ui-button')]
+      .map((button) => [button.hasAttribute('disabled'),
+        getComputedStyle(button.firstElementChild).cursor === 'not-allowed'])`);
+    await click('#reset button');
+    await until(() => evaluate(`typeof window.finishParityCheck === 'function'`), Boolean);
+    deepEqual(await buttons(), Array(4).fill([true, true]));
+    await evaluate('window.finishParityCheck()');
+    equal(await until(line, (text) => text.endsWith('1 difference at 80 columns')), START);
+    deepEqual(await buttons(), Array(3).fill([false, false]));
+    deepEqual(await evaluate('pageErrors'), []);
+  });

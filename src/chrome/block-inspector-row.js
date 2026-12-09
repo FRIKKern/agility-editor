@@ -4,6 +4,23 @@ import { createBlockInspector } from './block-inspector.js';
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 
 /**
+ * Focuses the Field binding panel's field choice, which names the bound field and leads to Unbind (binding-mount.js
+ * mounts it as #field-binding). A locked choice takes no focus, so the panel itself takes it then.
+ * @param {Document} doc
+ */
+function showBinding(doc) {
+  const region = /** @type {HTMLElement | null} */ (doc.getElementById('field-binding'));
+  if (!region) return;
+  const choice = /** @type {HTMLElement | null} */ (region.querySelector('[data-slot="select-trigger"]'));
+  choice?.focus();
+  if (!choice || doc.activeElement !== choice) {
+    region.tabIndex = -1;
+    region.focus();
+  }
+  region.scrollIntoView?.({ block: 'nearest' });
+}
+
+/**
  * Mounts the block inspector as the first standalone details row. A valid edit is one patch-block op through
  * the editor's apply, so it lands in history as one undo step; the editor's read-only lock also locks the fields.
  * @param {import('./standalone-shell.js').PanelContext<ShellEditor>} ctx
@@ -11,6 +28,7 @@ import { createBlockInspector } from './block-inspector.js';
 export function mountBlockInspector({ doc, editor, details }) {
   const inspector = createBlockInspector(doc, {
     onPatch: (patch) => { if (editor.apply(patch)) editor.focusBlock(patch.id); },
+    onShowBinding: () => showBinding(doc),
   });
   const { panel } = inspector;
   // The heading names the region once, like the other panels.
@@ -29,6 +47,8 @@ export function mountBlockInspector({ doc, editor, details }) {
   const sync = () => inspector.sync({ block: selected(), readOnly: editor.readOnly });
 
   editor.addEventListener('bp-agility:select', sync);
+  // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
+  editor.addEventListener('bp-agility:ops', sync);
   const Observer = doc.defaultView?.MutationObserver;
   if (Observer) new Observer(sync).observe(editor, { attributes: true, attributeFilter: ['readonly'] });
   sync();
