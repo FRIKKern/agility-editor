@@ -2,6 +2,7 @@ import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -54,8 +55,7 @@ test('a bound heading reads the same on Web, Email and Terminal in the editor pa
   // What a reader sees for the heading on each surface: the canvas block, the email sheet, the terminal frame.
   const read = {
     web: () => evaluate(`document.querySelector('[data-block-id=h1] h1')?.textContent ?? ''`),
-    email: () => evaluate(`document.querySelector('#mail-preview [data-slot=agility-mail-content]')?.textContent
-      ?? ''`),
+    email: () => evaluate(`${mailBodyIn()}.textContent`),
     tui: () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
   };
   const choose = async (value) => {

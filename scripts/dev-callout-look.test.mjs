@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -12,7 +13,7 @@ const [TITLE, BODY] = ['Take note', 'Add a key detail before you publish.'];
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const CANVAS = '[data-block-id=callout] > div';
 const LIVE = '[data-block=callout]';
-const MAIL = '#mail-preview [data-slot=agility-mail-content]';
+const MAIL = '#mail-preview [data-slot=agility-mail-stage]';
 const TUI = '#tui-preview pre';
 const CAPTURES = process.env.AGILITY_CALLOUT_LOOK_CAPTURES;
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
@@ -102,15 +103,19 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
         const canvas = await evaluate(cardRead(CANVAS));
         await capture(`web-${label}`, CANVAS);
         await choose('email');
-        const email = await until(() => evaluate(`(() => { const cell = ${query(`${MAIL} > div[style]`)};
+        // The email draws in a sandboxed frame; a same-origin copy of its document shows how Chrome lays it out.
+        const email = await until(() => evaluate(`(async () => { const doc = await ${mailCopyIn()};
+          const cell = doc?.querySelector('td[style]');
           if (!cell) return null;
-          const style = getComputedStyle(cell), previous = cell.previousElementSibling;
+          const style = doc.defaultView.getComputedStyle(cell), title = cell.querySelector('p > strong').parentNode;
+          const previous = cell.parentNode.previousElementSibling.querySelector('td > :last-child');
           return { rule: style.borderLeftWidth, edge: style.borderTopWidth,
-            followsText: style.borderLeftColor === style.color, margin: style.marginBlockStart,
-            paragraphMargin: getComputedStyle(previous).marginBlockEnd,
-            gap: cell.getBoundingClientRect().top - previous.getBoundingClientRect().bottom,
-            title: cell.querySelector('p > strong')?.textContent, words: cell.textContent }; })()`), Boolean);
-        await capture(`email-${label}`, `${MAIL} > div[style]`, true);
+            followsText: style.borderLeftColor === style.color,
+            margin: doc.defaultView.getComputedStyle(title).marginBlockStart,
+            paragraphMargin: doc.defaultView.getComputedStyle(previous).marginBlockEnd,
+            gap: title.getBoundingClientRect().top - previous.getBoundingClientRect().bottom,
+            title: title.textContent, words: cell.textContent }; })()`), Boolean);
+        await capture(`email-${label}`, MAIL);
         await choose('tui');
         const terminal = await until(() => evaluate(`${query(TUI)}?.textContent ?? ''`), (text) => text.includes('▌'));
         await capture(`terminal-${label}`, TUI);

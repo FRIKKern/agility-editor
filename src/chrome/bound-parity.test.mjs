@@ -5,6 +5,7 @@ import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
+import { mailBody, mailLines } from '../../test-support/mail-frame.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -32,7 +33,7 @@ function surfaces(/** @type {any} */ section) {
   const text = (/** @type {Element | null} */ node) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   return {
     web: [...canvas.children].map((node) => text(node.firstElementChild)),
-    email: text(mail.region.querySelector('[data-slot=agility-mail-content]')),
+    email: text(mailBody(mail.region)),
     terminal: text(tui.region.querySelector('pre')),
     labels: [...canvas.children].map((node) => node.getAttribute('aria-label')),
   };
@@ -121,7 +122,7 @@ function figureOn(/** @type {any} */ section) {
     web: { parts: [...fig?.children ?? []].map((node) => node.localName), caption: fig?.querySelector('figcaption')
       ?.textContent, img: img && [img.getAttribute('src'), img.alt, img.getAttribute('style')],
     frame: frame && [frame.localName, frame.getAttribute('aria-label'), frame.textContent] },
-    email: [...mail.region.querySelectorAll('[data-slot=agility-mail-content] > *')].map((node) => node.textContent),
+    email: mailLines(mail.region),
     terminal: pane?.split('\n').map((line) => line.replace(/^[│┌─┘\s]+|[│─┐\s]+$/g, '')).filter(Boolean),
   };
 }
@@ -129,7 +130,7 @@ function figureOn(/** @type {any} */ section) {
 const UNBOUND_FIGURE = {
   web: { parts: ['img', 'figcaption'], caption: 'A study in simple shapes.',
     img: ['/favicon.svg', 'A triangle centered on a plain background.', 'object-position: 50% 40%;'], frame: null },
-  email: ['Image: A triangle centered on a plain background.', 'A study in simple shapes.'],
+  email: ['img: A triangle centered on a plain background.', 'A study in simple shapes.'],
   terminal: [
     'A study in simple shapes.', '[figure: A triangle centered on a plain background.]',
   ],

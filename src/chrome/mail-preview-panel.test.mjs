@@ -4,7 +4,7 @@ import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { openChrome } from './chrome-test.mjs';
 import { inspectSection } from './mail-preview-view.js';
 
-const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
+const skip = !findChrome() && 'no Chrome found (set CHROME)';
 const markup = '<img src="/preview-probe">';
 const section = {
   id: 'story', type: 'section', preheader: markup + ' Trail notes.'.repeat(12) + '\u200b',
@@ -31,14 +31,14 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       return value;
     };
     window.section = ${JSON.stringify(section)};
-    window.exports = [];
-    window.selections = [];
+    window.exports = []; window.selections = [];
     window.mount = (options) => createMailPreviewPanel(document, options);
     window.panel = mount({ onSelectBlock: id => selections.push(id), onExportHtml: result => exports.push(result) });
     document.querySelector('main').append(panel.element);
     window.sync = (state = {}) => panel.sync(freeze({ section, ...state }));
     window.q = (selector, root = panel.element) => root.querySelector(selector);
     window.part = (name, root) => q('[data-slot=agility-mail-' + name + ']', root);
+    window.mail = () => new DOMParser().parseFromString(q('iframe').srcdoc, 'text/html');
     const button = (label) => q('ui-button[aria-label="' + label + '"] [data-slot="button"]');
     window.exportSlot = button('Export email HTML');
     window.sourceSlot = button('View HTML source');
@@ -61,11 +61,10 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     await evaluate('sync()');
     assert.equal(await evaluate(disabled), 0);
     assert.deepEqual(await controls(), [false, 'Email preview ready to export.', 'Export email HTML']);
-    assert.deepEqual(await evaluate(`[q('h3', part('sheet')).textContent, q('h2').textContent, q('img, a'),
-      performance.getEntriesByName(location.origin + '/preview-probe').length]`),
-    ['Desktop preview (600 px)', markup, null, 0]);
+    assert.deepEqual(await evaluate(`[q('h3', part('sheet')).textContent, q('h2', mail()).textContent, q('img, a'),
+      performance.getEntriesByName(location.origin + '/preview-probe').length, q('img', mail()).alt]`),
+    ['Desktop preview (600 px)', markup, null, 0, 'Trail map']);
     assert.equal(await copy('snippet'), 'Inbox preview: ' + sheets.desktop.snippet.text);
-    assert.match(await copy('content'), /Image: Trail map/);
     assert.match(await copy('budget'), /^Gmail message size: [\d.]+ KB of 100 KB · Won’t be clipped$/);
     assert.match(await copy('clients'), /Apple Mail: No issues/);
     const review = await copy('findings');
@@ -98,7 +97,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     await evaluate(`sync({ section: ${JSON.stringify(unique)} })`);
     const previewHtml = await evaluate('q("pre").textContent');
     assert.equal(previewHtml.match(/ id="story"/g)?.length, 1);
-    assert.equal(await evaluate('q("h2").textContent'), intro.heading);
+    assert.equal(await evaluate('q("h2", mail()).textContent'), intro.heading);
     assert.deepEqual(await controls(), [false, 'Email preview ready to export.', 'Export email HTML']);
     assert.deepEqual(await exportHtml(), [{ html: previewHtml, valid: true }]);
   });
@@ -159,7 +158,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       const code = q('pre');
       const press = (b) => {
         b.click();
-        if (!code.hidden) throw new Error('Source button reacted outside its container');
+        if (!code.hidden) throw new Error('Moved button reacted');
       };
       const move = (node, parent, b) => {
         const original = node.parentElement;

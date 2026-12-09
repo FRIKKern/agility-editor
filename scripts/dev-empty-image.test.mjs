@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -118,8 +119,8 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
         'the Email figure has a Show button named for its canvas label');
       equal(await evaluate(`${query(`${MAIL_PANEL} > [role=status]`)}.textContent`),
         'Email preview unavailable. Fix the issues below.');
-      equal(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-content]`)}.innerText`), '',
-        'the missing alt text keeps the Email preview empty');
+      deepEqual(await evaluate(`[${mailBodyIn()}.textContent, ${query(`${MAIL_PANEL} [data-slot=agility-mail-stage]`)}
+        .hidden]`), ['', true], 'the missing alt text keeps the Email preview empty');
       equal(await evaluate(`(() => {
         const panel = ${query('#mail-preview')}.getBoundingClientRect();
         const buttons = document.querySelectorAll('#mail-preview ${DIFFERENCES} [data-slot=button]');

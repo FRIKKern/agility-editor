@@ -2,6 +2,7 @@ import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
@@ -65,7 +66,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       const part = (name) => region.querySelector('[data-slot=agility-mail-' + name + ']');
       return { surface: bar.querySelector('ui-segmented-control').value, hidden: region.hidden,
         follows: bar.previousElementSibling.id, inDetails: region.parentElement.className,
-        content: part('content')?.textContent ?? null, findings: part('findings')?.textContent ?? null,
+        content: part('content') && ${mailBodyIn()}.textContent, findings: part('findings')?.textContent ?? null,
         status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
         buttons: [...region.querySelectorAll('ui-button')].map((b) => b.getAttribute('aria-label')) };
     })()`);
@@ -84,7 +85,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
 
     await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
-    deepEqual([opened.surface, opened.hidden, opened.buttons], ['email', false, [SHOW_STACK, 'View HTML source']]);
+    deepEqual([opened.surface, opened.hidden, opened.buttons],
+      ['email', false, [SHOW_STACK, 'Load images', 'View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);

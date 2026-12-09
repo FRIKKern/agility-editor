@@ -7,6 +7,7 @@ import { mountPreviewRegion } from './preview-region.js';
 import { surfaceParity } from './surface-parity-checks.js';
 import { mountSurfaceParity } from './surface-parity.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
+import { mailBody } from '../../test-support/mail-frame.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -57,7 +58,7 @@ test('a bound heading, paragraph and action: Email lists no binding refusal, Ter
   async () => {
     const { $, shown, buttons, line } = await saved(BOUND);
     equal(line, 'Email · no differences found; Terminal · 1 difference at 80 columns');
-    const mail = $('[data-slot=agility-mail-content]').textContent ?? '';
+    const mail = mailBody($('#mail-preview')).textContent ?? '';
     ok(!/schema|binding/i.test($('#mail-preview').textContent ?? ''), 'no binding refusal on Email');
     ok(['title', 'intro', 'cta'].every((field) => mail.includes(`[${field}: no value yet]`)), `Email draws: ${mail}`);
     const terminal = $('#tui-preview pre').textContent ?? '';

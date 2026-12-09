@@ -74,8 +74,21 @@ export async function openChrome(t, parts) {
   await once(ws, 'open');
 
   let sequence = 0;
-  /** @param {string} method @param {Record<string, unknown>} [params] */
-  function send(method, params = {}) {
+  /** @typedef {{ method: string, params: any, sessionId?: string }} DevToolsEvent */
+  /** @type {Set<(message: DevToolsEvent) => void>} */ const listeners = new Set();
+  ws.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (message.method) for (const listener of listeners) listener(message);
+  });
+  /** Hears every DevTools event, from the page and from any session it attached; returns a stop function.
+   * @param {(message: DevToolsEvent) => void} listener */
+  const listen = (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+
+  /** @param {string} method @param {Record<string, unknown>} [params] @param {string} [sessionId] */
+  function send(method, params = {}, sessionId) {
     const id = ++sequence;
     return new Promise((done, fail) => {
       const timer = setTimeout(() => {
@@ -91,7 +104,7 @@ export async function openChrome(t, parts) {
         else done(message.result);
       }
       ws.addEventListener('message', receive);
-      ws.send(JSON.stringify({ id, method, params }));
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }));
     });
   }
 
@@ -125,5 +138,5 @@ export async function openChrome(t, parts) {
       await new Promise((done) => document.addEventListener('DOMContentLoaded', done, { once: true }));
     }
   })()`);
-  return { evaluate, click, send };
+  return { evaluate, click, send, listen };
 }
