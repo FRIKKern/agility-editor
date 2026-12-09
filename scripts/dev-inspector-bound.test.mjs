@@ -67,11 +67,11 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   })()`);
   await click(BUTTON('Create and bind field'));
   deepEqual(await until(heading, ({ readOnly }) => readOnly),
-    { value: '[title: no value yet]', readOnly: true, note: NOTE, described: true, show: true });
+    { value: '[Title: no value yet]', readOnly: true, note: NOTE, described: true, show: true });
   // Once the save settles (the page locks the editor while it saves), the level stays editable.
   deepEqual(await until(() => evaluate(`[document.querySelector('${INSPECTOR} input[name=level]').readOnly,
     document.querySelector('[data-block-id=h1] h1').textContent]`), ([locked]) => !locked),
-  [false, '[title: no value yet]'], 'the inspector shows what the canvas shows');
+  [false, '[Title: no value yet]'], 'the inspector shows what the canvas shows');
   deepEqual(await evaluate(`(() => {
     const input = document.querySelector('${HEADING}');
     const note = input.closest('ui-field').querySelector('ui-field-description');

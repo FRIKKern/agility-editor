@@ -20,7 +20,7 @@ if (editor instanceof BpAgility) {
       mount({ nav, details, editor: canvas }) {
         if (!nav || !details) return;
         const surfaces = mountSurfaceSwitch(nav, details, canvas);
-        return ({ section }) => surfaces.sync(section);
+        return ({ section, fields }) => surfaces.sync(section, fields);
       },
     },
     // The surface switch joins the nav immediately after Reset, before the palette trigger.

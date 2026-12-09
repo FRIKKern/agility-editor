@@ -66,7 +66,7 @@ const MARKUP = `
 /** @typedef {{
  *   surface?: Surface | 'mail', preset?: string | null, checkpoint?: unknown,
  *   evidence?: unknown, web?: Captures, projections?: Captures, comparison?: Comparison,
- *   section?: { blocks?: readonly unknown[] }, readOnly?: boolean
+ *   section?: { blocks?: readonly unknown[] }, readOnly?: boolean, fields?: Parameters<typeof blockNames>[3]
  * }} State */
 
 const textOf = (value) => typeof value === 'string' ? value.trim() : '';
@@ -211,7 +211,7 @@ export function createTastePanel(doc, { onApplyPreset, onPromote, onRollback, on
   /** @param {State | null} [state] */
   function sync(state) {
     if (listeners.signal.aborted) return;
-    const { checkpoint, evidence, section, comparison, web, projections, surface = 'web' } = state ?? {};
+    const { checkpoint, evidence, section, comparison, web, projections, fields, surface = 'web' } = state ?? {};
     lock = state?.readOnly ? READ_ONLY : '';
     matrix = buildStageMatrix(evidence);
     const id = isTier1Surface(surface) ? normalizeSurfaceId(surface) : undefined;
@@ -231,7 +231,7 @@ export function createTastePanel(doc, { onApplyPreset, onPromote, onRollback, on
     const result = comparison ?? (web || projections ? evaluateTasteComparison(captures(web), captures(projections))
       : null);
     verdict.textContent = VERDICTS[result?.decision] ?? 'No layout comparison available yet.';
-    const labels = blockNames(list(section?.blocks), (block) => isDataRecord(block) && block.id);
+    const labels = blockNames(list(section?.blocks), (block) => isDataRecord(block) && block.id, undefined, fields);
     const findings = findingsFor(result, labels);
     const next = JSON.stringify(findings);
     if (next === rendered) return;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createStack } from '../history/stack.js';
 import { createM1Page } from '../model/m1-page.js';
-import { docFields } from '../model/doc-fields.js';
+import { docFields, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
 import { applyInsertAfter } from '../ops/insert-after.js';
 import { applyOp } from '../ops/place.js';
 import { applyRemoveBlock } from '../ops/remove-block.js';
@@ -14,10 +14,10 @@ const applyAny = (section, op) => (Object.hasOwn(VERBS, op.op) ? VERBS[op.op] : 
 const SAVED = [{ name: 'bound-form-group-title-field-1', title: 'Taken', type: 'string' }];
 
 /** The standalone shell's side: a saved draft with a field list, and the list the next save sends. */
-function setup({ refuse = false } = {}) {
+function setup({ refuse = false, fields = SAVED } = {}) {
   const doc = createMockDoc();
   const state = { section: createM1Page(), rev: '1', history: createStack({ apply: applyAny }) };
-  const shell = { draft: { fields: SAVED }, sent: /** @type {any[][]} */ ([]), saves: /** @type {any[]} */ ([]) };
+  const shell = { draft: { fields }, sent: /** @type {any[][]} */ ([]), saves: /** @type {any[]} */ ([]) };
   const editor = {
     get section() { return structuredClone(state.section); },
     selected: ['p1'], frame: 'wide', readOnly: false,
@@ -64,4 +64,25 @@ test('a refused insert takes the new fields back out', () => {
   assert.match(status.textContent, /Could not add the block/);
   assert.deepEqual(state.section, before);
   assert.deepEqual(shell.sent.at(-1), SAVED);
+});
+
+test('the palette checks the draft field limit before adding a bound form group', () => {
+  for (const count of [MAX_DOC_FIELDS - 2, MAX_DOC_FIELDS - 1, MAX_DOC_FIELDS]) {
+    const fields = Array.from({ length: count }, (_, i) => ({
+      name: `field-${i}`, title: `Field ${i}`, type: 'string',
+    }));
+    const { state, shell, click, press, status } = setup({ fields });
+    const before = structuredClone(state.section);
+    click();
+    press('bound-form-group');
+    if (count === MAX_DOC_FIELDS - 2) {
+      assert.equal(status.textContent, '');
+      assert.equal(shell.saves[0].length, MAX_DOC_FIELDS);
+    } else {
+      assert.equal(status.textContent, TOO_MANY_FIELDS);
+      assert.deepEqual(state.section, before);
+      assert.deepEqual(shell.sent, []);
+      assert.deepEqual(shell.saves, []);
+    }
+  }
 });
