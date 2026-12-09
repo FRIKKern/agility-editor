@@ -7,6 +7,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { surfaceParity } from './surface-parity-checks.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
+import { mailBody } from '../../test-support/mail-frame.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const POINTS = ['First point', 'Second point', 'Third point'];
@@ -43,7 +44,7 @@ function surfaces(/** @type {any} */ section) {
     web: (/** @type {string} */ id) => ({ tag: block(id)?.firstElementChild?.localName,
       items: [...(block(id)?.querySelectorAll(':scope > * > li') ?? [])].map((li) => li.firstChild?.textContent),
       label: block(id)?.getAttribute('aria-label') }),
-    email: [...mail.region.querySelectorAll('[data-slot=agility-mail-content] > p')].map(text),
+    email: [...mailBody(mail.region).querySelectorAll('td:not([data-block-type]) > p')].map(text),
     emailStatus: text(mail.region.querySelector('[data-slot=agility-mail-preview-panel] > p[role=status]')),
     terminal: (tui.region.querySelector('pre')?.textContent ?? '').split('\n'),
     tuiStatus: text(tui.region.querySelector('[data-slot=agility-tui-audit]')),

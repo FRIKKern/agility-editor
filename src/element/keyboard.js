@@ -6,6 +6,7 @@ import { blockName } from '../model/block-name.js';
 import { collapseLiftOps } from './commit.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {import('./proof.js').EditorOp} EditorOp */
 /** @typedef {Parameters<ReturnType<typeof createGroupKeyLift>['press']>[2]} Key */
 
@@ -18,19 +19,21 @@ export function keyFlags({ key, shiftKey, metaKey, ctrlKey, altKey }) {
   return { plain: !shiftKey && !command, arrow: isArrow(key) && !command, modifier: MODIFIERS.has(key) };
 }
 
-/** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev */
-export function moveByKey(section, frame, ids, ev) {
+/** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
+ * @param {FieldTitles} [fields] */
+export function moveByKey(section, frame, ids, ev, fields) {
   if (ids.length > 1) return { ops: groupPlaceOps(section, { frame, ids }, ev, resolvePlaces), label: GROUP_LABEL };
   const id = ids[0];
   const op = /** @type {EditorOp | null} */ (placeOpFor(section, { frame, id }, ev, resolvePlaces));
-  const name = blockName(section.blocks.find((block) => block.id === id));
+  const name = blockName(section.blocks.find((block) => block.id === id), undefined, fields);
   return { ops: op ? [op] : [], label: `${ev.shiftKey ? 'Resized' : 'Moved'} ${name}` };
 }
 
-export function createKeyboardLift() {
+/** @param {() => FieldTitles} [getFields] */
+export function createKeyboardLift(getFields) {
   // The key models plan the move here. The editor records its own undo step after acceptance.
   const history = createStack({ limit: 1 });
-  const single = createKeyLift({ history, boxes: resolvePlaces });
+  const single = createKeyLift({ history, boxes: resolvePlaces, getFields });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
   /** @type {Section | null} */ let before = null;
   /** @type {EditorOp[]} */ let singleOps = [];
@@ -65,7 +68,7 @@ export function createKeyboardLift() {
       single.press(section, target, { key: 'Escape' });
       const ops = drop ? collapseLiftOps(singleOps) : [];
       singleOps = [];
-      const name = blockName(base.blocks.find((block) => block.id === target.id));
+      const name = blockName(base.blocks.find((block) => block.id === target.id), undefined, getFields?.());
       return { base, ops, label: `Moved ${name} by keyboard` };
     },
   };

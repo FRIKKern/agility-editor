@@ -2,8 +2,9 @@ import { auditMailContrast } from '../ops/mail-darkmode.js';
 import { evaluateMailMatrix } from '../ops/mail-matrix.js';
 import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
+import { createMailFrame } from './mail-frame.js';
 import {
-  clientLabel, compatibilityCopy, exportCopy, gmailSizeCopy, inspectSection, MAIL_PREVIEW_MARKUP, own, previewContent,
+  clientLabel, compatibilityCopy, exportCopy, gmailSizeCopy, IMAGES_COPY, inspectSection, MAIL_PREVIEW_MARKUP, own,
 } from './mail-preview-view.js';
 
 /** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
@@ -27,6 +28,12 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   const title = sheet.querySelector('h3');
   const snippet = part('snippet');
   const content = part('content');
+  const images = part('images');
+  const imagesNote = images.querySelector('p');
+  // Recipients first see an email light, whatever the editor's scheme (ADR 0010): the frame's own document pins
+  // color-scheme light unless Dark-mode checks is On; the body around it keeps light tokens.
+  Object.assign(content.dataset, { skin: 'neutral', colorScheme: 'light' });
+  content.style.marginBlockEnd = 'calc(var(--ui-spacing, 0.25rem)*3)';
   const source = part('source');
   const code = source.querySelector('pre');
   const diagnostics = element.querySelector('section');
@@ -37,6 +44,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
 
   let mode = 'desktop';
   let darkMode = false;
+  let loadImages = false;
+  let sectionId;
   let destroyed = false;
   let readOnly = false;
   /** @type {ReturnType<typeof inspectSection> | undefined} */ let preview;
@@ -68,6 +77,16 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   });
   source.prepend(sourceButton.host);
 
+  const mailFrame = createMailFrame(doc);
+  content.append(mailFrame.stage);
+  const imagesButton = createChromeButton(doc, 'Load images', () => {
+    if (owns(sheet, images, imagesButton.host, imagesButton.slot) && !images.hidden) {
+      loadImages = !loadImages;
+      updateSheet();
+    }
+  });
+  images.append(imagesButton.host);
+
   function setSourceExpanded(expanded) {
     code.hidden = !expanded;
     sourceButton.slot.setAttribute('aria-expanded', String(expanded));
@@ -80,6 +99,14 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     sheet.style.maxWidth = current ? `${current.width}px` : '';
     const text = current?.snippet.text;
     snippet.textContent = text ? `Inbox preview: ${text}` : 'No inbox preview text.';
+    // The frame shows the checked HTML itself; a refused email has none, and its findings say why.
+    const html = (current && preview?.html) || '';
+    images.hidden = !html.includes('<img ');
+    imagesButton.setDisabled(images.hidden);
+    imagesButton.slot.setAttribute('aria-pressed', String(loadImages));
+    imagesNote.textContent = loadImages ? IMAGES_COPY.loaded : IMAGES_COPY.blocked;
+    const label = `${title.textContent.replace(' preview', ' email')}${darkMode ? ', dark' : ''}`;
+    mailFrame.show(html, { width: current?.width ?? 0, label, dark: darkMode, images: loadImages });
   }
 
   /** @param {Finding} finding */
@@ -152,6 +179,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     const value = /** @type {CustomEvent} */ (event).detail?.value;
     if (value !== 'on' && value !== 'off') return;
     darkMode = value === 'on';
+    updateSheet();
     updateDiagnostics();
   }
 
@@ -163,12 +191,15 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     if (destroyed) return;
     const section = state?.section;
     const active = own(section, 'type') === 'section';
+    const nextId = active ? own(section, 'id') : undefined;
+    if (sectionId !== nextId) loadImages = false;
+    sectionId = nextId;
     widthControl.toggleAttribute('disabled', !active);
     darkControl.toggleAttribute('disabled', !active);
     const blocks = active && own(section, 'blocks');
     const direct = Array.isArray(blocks) ? Array.from({ length: blocks.length }, (_, i) => own(blocks, i)) : [];
     const context = state?.context ?? undefined;
-    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc);
+    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc, context?.schema?.fields);
     blockFeatures = direct.flatMap((block) => {
       const id = own(block, 'id');
       const features = own(block, 'features');
@@ -185,7 +216,6 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     source.hidden = !html;
     sourceButton.setDisabled(!html);
     code.textContent = html;
-    content.replaceChildren(...previewContent(doc, parser, html));
     const [message, tooltip] = exportCopy(active, html, readOnly, Boolean(exportButton));
     if (status.textContent !== message) status.textContent = message;
     if (exportButton) {
@@ -200,6 +230,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     if (destroyed) return;
     sync();
     destroyed = true;
+    mailFrame.destroy();
     widthControl.removeEventListener('valuechange', changeWidth);
     darkControl.removeEventListener('valuechange', changeDarkMode);
     element.remove();

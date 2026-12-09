@@ -28,6 +28,7 @@ export function canvasLabel(block, fallback = typeName(block.type)) {
 }
 
 /** @typedef {import('./binding.js').DocValues} DocValues */
+/** @typedef {import('./bound-display.js').FieldTitles} FieldTitles */
 
 /** @param {string} label */
 function cut(label) {
@@ -35,10 +36,11 @@ function cut(label) {
   return chars.length > 48 ? `${chars.slice(0, 47).join('').replace(/\s+\S*$/, '')}…` : chars.join('');
 }
 
-/** A short canvas name for controls and findings. @param {unknown} block @param {DocValues} [doc] */
-export function blockName(block, doc) {
+/** A short canvas name for controls and findings.
+ * @param {unknown} block @param {DocValues} [doc] @param {FieldTitles} [fields] */
+export function blockName(block, doc, fields) {
   try {
-    return cut(canvasLabel(displayBlock(/** @type {import('./types.js').Block} */ (block), doc)));
+    return cut(canvasLabel(displayBlock(/** @type {import('./types.js').Block} */ (block), doc, fields)));
   } catch {
     return typeName(/** @type {{ type?: unknown }} */ (block)?.type);
   }

@@ -195,8 +195,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
     }
   }
 
-  /** @param {{ block: Block | null, readOnly?: boolean }} state */
-  function sync({ block, readOnly = false }) {
+  /** @param {{ block: Block | null, readOnly?: boolean,
+   fields?: import('../model/bound-display.js').FieldTitles }} state */
+  function sync({ block, readOnly = false, fields }) {
     // patch-block edits an image block as a figure.
     const kind = block?.type === 'image' ? 'figure' : block?.type;
     const next = groups.find(({ type }) => type === kind);
@@ -208,7 +209,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
     empty.hidden = Boolean(active);
     const field = boundField(block);
     const bound = boundSlots(block, active?.fields.map(({ key }) => slotKey(block, key)) ?? []);
-    const shown = bound.size ? displayBlock(block) : block;
+    const shown = bound.size ? displayBlock(block, {}, fields) : block;
     const rich = isRichParagraph(block), richBody = isRichBody(block);
     for (const group of groups) {
       const visible = group === active;

@@ -223,7 +223,7 @@ export function planSurfaceBuild(doc, {
   const valid = checkSchema(schema, values, webReport);
   /** @type {Map<string, unknown>} */ const blocks = new Map();
   const requiredFields = sourceFields(doc, valid, webReport, blocks);
-  const nameOf = (id) => blockName(blocks.get(id), values);
+  const nameOf = (id) => blockName(blocks.get(id), values, valid.fields);
   const webReady = diagnostics.every((finding) => finding.surface !== 'web');
   const web = {
     surface: /** @type {const} */ ('web'),

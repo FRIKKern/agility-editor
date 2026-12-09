@@ -1,4 +1,4 @@
-import { canvasLabel } from '../canvas/grid.js';
+import { canvasLabel } from '../model/block-name.js';
 import { displayBlock } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { createBindingPanel } from './binding-panel.js';
@@ -23,13 +23,13 @@ const EVENTS = ['bp-agility:select', 'bp-agility:ops', 'bp-agility:error'];
 
 /**
  * What the panel shows for the editor's current selection: one selected block, or nothing.
- * @param {Pick<Editor, 'section' | 'selected'>} editor @returns {PanelBlock | null}
+ * @param {Pick<Editor, 'section' | 'selected'>} editor @param {DocField[]} [fields] @returns {PanelBlock | null}
  */
-export function selectedBlock({ section, selected }) {
+export function selectedBlock({ section, selected }, fields) {
   const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
   if (!block) return null;
   const field = block.binding?.field;
-  return { id: block.id, label: canvasLabel(displayBlock(block)),
+  return { id: block.id, label: canvasLabel(displayBlock(block, {}, fields)),
     binding: typeof field === 'string' ? field : null, compatibleTypes: compatibleTypes(block) };
 }
 
@@ -66,7 +66,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
-      const block = selectedBlock(editor);
+      const block = selectedBlock(editor, fields);
       const field = { name, title: title.trim(), type: /** @type {DocField['type']} */ (type) };
       if (fields.length < MAX_DOC_FIELDS && block?.id === bindBlockId
         && block.compatibleTypes.includes(type) && !fieldIssue(fields, field)) {
@@ -99,7 +99,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   parent.append(host);
 
   function sync() {
-    const block = selectedBlock(editor);
+    const block = selectedBlock(editor, fields);
     inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: editor.readOnly });
     empty.hidden = Boolean(block);
   }

@@ -131,7 +131,7 @@ function renderArt(ir, { media = {}, artMode }) {
 /**
  * Build all three Tier-1 exports from a placed Web section. Each surface exposes its artifact after its own
  * checks pass. A failed bundle keeps diagnostics and any independently valid artifacts. Supply the Email dark
- * theme as two channel triples. TUI rasters are optional, keyed by block ID; text cards remain.
+ * theme as two channel triples. TUI rasters are optional, keyed by block ID.
  * @param {unknown} input @param {ExportOptions} [options]
  */
 export function buildSurfaceExport(input, options = {}) {
@@ -210,15 +210,14 @@ export function buildSurfaceExport(input, options = {}) {
           fallback: fallback && { ...fallback, caption: textOf(fallback.caption) } };
       });
       if (parity.tui.ok && !tui.findings.length) {
-        const { focusId } = terminal;
-        const frame = renderTuiFrame(panes, { cols: ir.cols, focusId, sectionId: section.id });
+        const opts = { cols: ir.cols, focusId: terminal.focusId, fields: schema.fields, sectionId: section.id };
+        const frame = renderTuiFrame(panes, opts);
         const blocks = panes.map((pane) => {
-          const { id, type, fieldKey, title, fallback } = pane;
-          return { id, type, fieldKey, label: title, destination: paneDestination(pane, section.id),
-            list: paneList(pane), figure: Boolean(fallback),
-            alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
+          const { id, type, fieldKey, title: label, fallback } = pane;
+          return { id, type, fieldKey, label, destination: paneDestination(pane, section.id), list: paneList(pane),
+            figure: Boolean(fallback), alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
         });
-        tui.findings = validateTuiFrame(frame, ir.cols, { blocks, focusId });
+        tui.findings = validateTuiFrame(frame, ir.cols, { ...opts, blocks });
         if (!tui.findings.length) Object.assign(tui, { ir, frame, art: renderArt(ir, terminal) });
       }
     }

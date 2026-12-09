@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { openChrome } from './chrome-test.mjs';
+import { mailBodyIn } from '../../test-support/mail-frame.mjs';
 
 const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
 const section = (heading) => ({
@@ -143,11 +144,11 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
       assert.deepEqual(await evaluate(`[[...q('#mail-preview').querySelectorAll('ui-button')]
         .map((button) => button.getAttribute('aria-label')),
         q('#mail-preview [data-slot=agility-mail-preview-panel] [role=status]').textContent]`),
-      [['View HTML source'], 'Email preview ready.']);
+      [['Load images', 'View HTML source'], 'Email preview ready.']);
     });
 
   await t.test('previews follow saved sections only, never later edits to the object handed over', async () => {
-    const heading = `q('#mail-preview [data-slot=agility-mail-content] h1')?.textContent ?? null`;
+    const heading = `${mailBodyIn()}.querySelector('h1')?.textContent ?? null`;
     const frame = `q('#tui-preview pre')?.textContent ?? ''`;
     await evaluate(`(() => {
       window.draft = ${JSON.stringify(section('Accepted'))};
@@ -185,6 +186,6 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
     assert.match(await evaluate(`q('#tui-preview pre').textContent`), /Recovered/);
     await choose('email');
     assert.deepEqual(await evaluate(notes), ['', ''], 'a hidden region recomputes its note when it opens');
-    assert.equal(await evaluate(`q('#mail-preview [data-slot=agility-mail-content] h1').textContent`), 'Recovered');
+    assert.equal(await evaluate(`${mailBodyIn()}.querySelector('h1').textContent`), 'Recovered');
   });
 });

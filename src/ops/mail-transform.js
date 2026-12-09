@@ -203,8 +203,7 @@ function chunkOrder(chunks) {
   return chunks.map(({ readingGroup, keepTogether, nodes }) => [readingGroup, keepTogether, nodes.map(({ id }) => id)]);
 }
 
-/** Verify against the Web source.
- * @param {unknown} section @param {unknown} mail @param {BindingContext} [context]
+/** @param {unknown} section @param {unknown} mail @param {BindingContext} [context]
  * @returns {{ ok: boolean, findings: Finding[] }}
  */
 export function verifyMailIntegrity(section, mail, context = {}) {
@@ -229,7 +228,7 @@ export function verifyMailIntegrity(section, mail, context = {}) {
   if (!equalData(chunkOrder(actual.chunks), chunkOrder(expected.chunks)))
     add('mail-order', 'chunks', 'changed block order or keepTogether boundaries');
   const wanted = new Map(expected.chunks.flatMap(({ nodes }) => nodes.map((node) => [node.id, node])));
-  const name = ({ content, sourceType }) => blockName({ ...content, type: sourceType }, context.doc);
+  const name = ({ content, sourceType: type }) => blockName({ ...content, type }, context.doc, context.schema?.fields);
   for (const [index, node] of actual.chunks.flatMap(({ nodes }) => nodes).entries()) {
     const source = wanted.get(node.id);
     const path = `mail.nodes[${index}]`;
@@ -239,7 +238,8 @@ export function verifyMailIntegrity(section, mail, context = {}) {
     }
     wanted.delete(node.id);
     for (const key of ['type', 'sourceType', 'content', 'intent', 'boundFields', 'fallback']) {
-      if (!equalData(source[key], node[key])) add('mail-block-changed', `${path}.${key}`, `changed “${name(source)}”`);
+      if (!equalData(source[key], node[key]))
+        add('mail-block-changed', `${path}.${key}`, `changed “${name(source)}”`);
     }
   }
   for (const node of wanted.values()) add('mail-block-missing', 'chunks', `missing “${name(node)}”`);

@@ -14,6 +14,7 @@ import { applyBoundNote, flushText } from './text-edit.js';
 // Share the displayed blocks and markup with the live page.
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT };
 
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -62,8 +63,7 @@ export function resolvePlaces(section, frameName) {
   return ref ? suggestCompact(section, ref, frame.cols) : {};
 }
 
-/** A block's name for editor panels, which name a block by its id when it has no words. The canvas and live page
- * use the words from canvasLabel. */
+/** The editor panel label, falling back to the block ID. */
 export function blockLabel(/** @type {Block} */ block) {
   if (block.type === 'form') return formName(block);
   for (const key of NAME_KEYS) {
@@ -73,12 +73,12 @@ export function blockLabel(/** @type {Block} */ block) {
   return paragraphWords(block)?.trim() || block.id;
 }
 
-/** Builds DOM content for one block without HTML strings. */
 function buildBlockContent(
   /** @type {Document} */ doc,
   /** @type {Block} */ block,
   /** @type {Place | undefined} */ p,
   /** @type {string} */ label,
+  /** @type {FieldTitles | undefined} */ fields,
 ) {
   if (block.type === 'action') {
     const a = doc.createElement('a');
@@ -99,7 +99,7 @@ function buildBlockContent(
   }
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
   if (block.type === 'form') return buildForm(doc, block);
-  return buildProse(doc, block, label);
+  return buildProse(doc, block, label, fields);
 }
 
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
@@ -172,10 +172,10 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) 
  *
  * Blurs focused descendants and removes old children, stopping if a nested render takes over.
  * @param {HTMLElement} canvas @param {Section | null} section @param {string} frameName
- * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean }} state
+ * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean, fields?: FieldTitles }} state
  * @returns {boolean} true when this render committed, false when a nested render superseded it
  */
-export function renderCanvas(canvas, section, frameName, { selected, lifted, showTypeNames = true }) {
+export function renderCanvas(canvas, section, frameName, { selected, lifted, showTypeNames = true, fields }) {
   const gen = (renderGen.get(canvas) ?? 0) + 1;
   renderGen.set(canvas, gen);
   const blurred = new Set();
@@ -215,7 +215,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     node.dataset.blockId = block.id;
     node.dataset.area = area.join(',');
     node.setAttribute('role', 'group');
-    const shown = displayBlock(block), label = canvasLabel(shown);
+    const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '0');
     applyBoundNote(node, block);
@@ -223,7 +223,8 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
     applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
-    node.append(buildBlockContent(doc, shown, place, showTypeNames ? label : canvasLabel(shown, '')));
+    const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
+    node.append(buildBlockContent(doc, shown, place, contentLabel, fields));
     if (place) appendResizeHandles(node, label, place, cols);
     nodes.push(node);
   }

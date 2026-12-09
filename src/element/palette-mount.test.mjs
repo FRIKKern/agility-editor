@@ -32,8 +32,8 @@ test('+ Block through the element: one ops batch, one labelled undo step, focus 
     [['insert-after', 'h1'], ['insert-after', 'hero-title-1'], ['insert-after', 'hero-intro-1']]);
   assert.ok(batches[0].ops.every(({ section, ifRev }) => section === 's1' && ifRev === '0'));
   assert.equal(undoSlot().title, 'Undo Inserted Hero', 'apply(ops, label) names the step');
-  assert.deepEqual(el.selected, ['hero-title-1']);
-  assert.equal(doc.activeElement?.getAttribute('data-block-id'), 'hero-title-1', 'focus lands on the new block');
+  assert.deepEqual(el.selected, ['hero-action-1']);
+  assert.equal(doc.activeElement?.getAttribute('data-block-id'), 'hero-action-1', 'focus lands on the last new block');
 
   assert.equal(el.undo(), true);
   assert.deepEqual(el.section, before, 'one undo takes every new block and place back');

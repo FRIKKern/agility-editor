@@ -13,15 +13,16 @@ import { stepLabel } from './step-label.js';
 /** @typedef {import('./commit.js').PostEvent} PostEvent */
 
 /** @param {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
+ *   getFields?: Parameters<typeof createKeyboardLift>[0],
  *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
  *   onSyncSelection: () => void, onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host */
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
   /** @type {any[] | null} */ let capture = null;
-  /** @type {((ops: any[], ifRev: string) => any) | null} */ let accept = null;
+  /** @type {((ops: any[], rev: string) => any) | null} */ let accept = null;
   let rev = editorRev();
-  /** @type {object | null} */ let pendingReq = null;
+  let pendingReq = null;
   /** @type {(() => void) | null} */ let onAbortPending = null;
   let epoch = 0, selGen = 0, lastEmittedSel = '';
   const selKey = (/** @type {string[]} */ ids) => ids.join('\0');
@@ -39,13 +40,13 @@ export function createController(host) {
     return res;
   };
   let history = createStack({ apply });
-  let keys = createKeyboardLift();
+  let keys = createKeyboardLift(host.getFields);
 
   function reset() {
     epoch += 1; selGen += 1; lastEmittedSel = '';
     proof.clear();
     history = createStack({ apply });
-    keys = createKeyboardLift();
+    keys = createKeyboardLift(host.getFields);
     pendingReq = null; onAbortPending = null;
   }
 
@@ -184,7 +185,7 @@ export function createController(host) {
       if (!section || !selected.includes(id) || busy() || keys.lifted() || host.isReadOnly()) {
         return null;
       }
-      return { section, frame: activeFrame(), epoch, ids: selected, selGen };
+      return { section, frame: activeFrame(), epoch, ids: selected, selGen, fields: host.getFields?.() };
     },
     get selected() { return [...selected]; },
     get rev() { return rev; },
@@ -276,7 +277,7 @@ export function createController(host) {
         return false;
       }
       if (arrow) {
-        const { ops, label } = moveByKey(section, activeFrame(), selected, ev);
+        const { ops, label } = moveByKey(section, activeFrame(), selected, ev, host.getFields?.());
         if (ops.length) commitForward(section, label, ops, true);
         return true;
       }

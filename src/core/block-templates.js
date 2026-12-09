@@ -1,9 +1,10 @@
 import { BREAKPOINT_WIDTHS, selectFrame } from '../geometry/breakpoints.js';
 import { suggestCompact } from '../geometry/derive.js';
-import { fieldPath, isRecord } from '../model/binding.js';
+import { isRecord } from '../model/binding.js';
 import { isPinned, validateSection } from '../model/place.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { OpRefused } from '../ops/place.js';
+import { mint, mintGroup, reservedNames } from './block-template-ids.js';
 
 /** @import { Area, Block, Frame, Place, Section } from '../model/types.js' */
 /** @import { FieldSchema } from '../model/binding.js' */
@@ -80,7 +81,8 @@ function composition(id, title, priority, members, fields) {
   };
   const metadata = { id, title, defaultSize, keepTogether: true, priority, ...(fields && { fields }) };
   freezeMetadata(metadata);
-  return { metadata, members, areas: { wide: members.map(({ wide }) => wide), compact } };
+  const stems = members.map(({ key }) => `${id}-${key}`);
+  return { metadata, members, stems, areas: { wide: members.map(({ wide }) => wide), compact } };
 }
 
 const CATALOG = Object.freeze(COMPOSITIONS.map(({ metadata }) => metadata));
@@ -90,37 +92,24 @@ export function listBlockTemplates() {
   return CATALOG;
 }
 
+/** IDs of the contiguous template members around the selected block, in saved order.
+ * @param {Block[]} blocks @param {number} index
+ */
+export function templateGroupAt(blocks, index) {
+  const { id } = blocks[index];
+  const match = /^(.+)(-[1-9]\d*)$/.exec(id);
+  const template = match && COMPOSITIONS.find(({ stems }) => stems.includes(match[1]));
+  if (!template || template.stems.length === 1) return [id];
+  const members = new Set(template.stems.map((stem) => stem + match[2]));
+  let start = index, end = index + 1;
+  while (start > 0 && members.has(blocks[start - 1].id)) start--;
+  while (end < blocks.length && members.has(blocks[end].id)) end++;
+  return blocks.slice(start, end).map((block) => block.id);
+}
+
 /** @param {unknown} value */
 function isTrack(value) {
   return Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= MAX_TRACKS;
-}
-
-/** @param {Set<string>} used @param {string} stem */
-function mint(used, stem) {
-  let index = 1;
-  while (used.has(`${stem}-${index}`)) index++;
-  const name = `${stem}-${index}`;
-  used.add(name);
-  return name;
-}
-
-/** @param {TemplateState} doc @returns {Set<string>} */
-function reservedNames({ section, schema, doc }) {
-  const names = new Set([section.id, ...Object.getOwnPropertyNames(doc)]);
-  const seen = new Set();
-  /** @type {unknown[]} */ const pending = [section.blocks];
-  while (pending.length) {
-    const value = pending.pop();
-    if (!value || typeof value !== 'object' || seen.has(value)) continue;
-    seen.add(value);
-    if (isRecord(value)) {
-      if (typeof value.id === 'string') names.add(value.id);
-      if (isRecord(value.binding)) names.add(fieldPath(value.binding.field)?.[0]);
-    }
-    for (const child of Object.values(value)) pending.push(child);
-  }
-  for (const field of schema.fields) names.add(fieldPath(field?.name)?.[0]);
-  return names;
 }
 
 /** Existing fallback rows occupy a full-width track after the last explicit place (seam 1 rule 4).
@@ -215,9 +204,9 @@ export function instantiateTemplate(templateId, doc, opts = {}) {
     throw new OpRefused('frame', 'the template needs a frame in this section');
   }
 
-  const { metadata, members, areas } = template;
+  const { metadata, members, stems, areas } = template;
   const names = reservedNames(doc);
-  const blockIds = members.map(({ key }) => mint(names, `${templateId}-${key}`));
+  const blockIds = mintGroup(names, stems);
   let state = structuredClone(doc);
   for (const [name, original] of Object.entries(frames)) {
     if (name !== frame && !isPinned(original)) continue;

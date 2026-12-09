@@ -6,11 +6,12 @@
 // An empty section has no block to follow, so it is refused until Barkpark has a verb that adds into a section.
 // A template that adds document fields (the form group) needs a host that keeps the draft's field list
 // (palette-fields.js); without one it is refused.
-// Block order is the reading order (seam 1 rule 8), so the new blocks follow the selected block in block order. In
-// each frame the template planned, rows open below the selected block's box (below every box when appending):
-// boxes that start lower move down by the template's height. Where boxes sit on the grid is not the reading order,
-// and no frame is written whole, so the place ops commute per (frame, block) (seam 2 rule 4).
+// Block order is the reading order (seam 1 rule 8), so the new blocks follow the selected block's template group.
+// In each planned frame, rows open below the group's boxes (below every box when appending). Boxes that start
+// lower move down by the template's height. Place ops commute per (frame, block) (seam 2 rule 4).
 
+import { templateGroupAt } from '../core/block-templates.js';
+import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
 import { isPinned } from '../model/place.js';
 import { createBlockPalette } from './block-palette.js';
 import { draftFields, withTemplateFields } from './palette-fields.js';
@@ -55,16 +56,16 @@ function compact(panel) {
   }
 }
 
-/** @param {Record<string, Place>} planned @param {Set<string>} fresh @param {string | undefined} after */
-function openRows(planned, fresh, after) {
+/** @param {Record<string, Place>} planned @param {Set<string>} fresh @param {string[]} anchors */
+function openRows(planned, fresh, anchors) {
   const entries = Object.entries(planned);
   const added = entries.filter(([id]) => fresh.has(id));
   const kept = entries.filter(([id]) => !fresh.has(id));
   const top = added.reduce((min, [, { area }]) => Math.min(min, area[0]), Infinity);
   const left = added.reduce((min, [, { area }]) => Math.min(min, area[1]), Infinity);
   const height = added.reduce((max, [, { area }]) => Math.max(max, area[2]), top) - top;
-  const anchor = after !== undefined && !fresh.has(after) && Object.hasOwn(planned, after) ? planned[after] : null;
-  let cut = anchor ? anchor.area[2] : kept.reduce((end, [, { area }]) => Math.max(end, area[2]), 1);
+  const anchorEnd = kept.reduce((end, [id, { area }]) => anchors.includes(id) ? Math.max(end, area[2]) : end, 0);
+  let cut = anchorEnd || kept.reduce((end, [, { area }]) => Math.max(end, area[2]), 1);
   // a block that spans the cut would sit across the new rows: cut below it instead
   for (let moved = true; moved;) {
     moved = false;
@@ -87,17 +88,17 @@ const sameArea = (/** @type {Place | undefined} */ a, /** @type {Place} */ b) =>
 
 /**
  * Turns a palette insertion planned against `base` into one batch of seam 2 ops: an insert-after per new block,
- * chained after `after` (after `base`'s last block when `after` is not one of its blocks; an empty `base` throws, as
- * there is nothing to follow), then a place for each block whose box moves in
- * a frame the plan gave places, then the new blocks' places. A derived frame's first place carries its derived
- * boxes, which pins it (seam 2 rule 1); undoing that place unpins it again.
+ * chained after the group containing `after` (or the section's last block without a valid anchor), then a place
+ * for each moved box in a planned frame, then the new blocks' places. A derived frame's first place carries its
+ * derived boxes, which pins it (seam 2 rule 1). Undoing that place unpins it again.
  * @param {Section} base @param {Insertion} insertion @param {string} [after]
  * @returns {Op[]}
  */
 export function insertionOps(base, { state, blockIds }, after) {
   const fresh = new Set(blockIds);
-  const anchor = base.blocks.some(({ id }) => id === after) ? after : undefined;
-  const last = anchor ?? base.blocks.at(-1)?.id;
+  const selected = base.blocks.findIndex(({ id }) => id === after);
+  const anchors = selected < 0 ? [] : templateGroupAt(base.blocks, selected);
+  const last = anchors.at(-1) ?? base.blocks.at(-1)?.id;
   if (last === undefined) throw new Error('an empty section has no block to insert after');
   const blocks = state.section.blocks.filter(({ id }) => fresh.has(id));
   /** @type {Op[]} */ const inserts = blocks.map((block, i) => ({
@@ -112,7 +113,7 @@ export function insertionOps(base, { state, blockIds }, after) {
     const boxes = isPinned(old) ? old.places
       : Object.fromEntries(Object.entries(planned).filter(([id]) => !fresh.has(id)));
     if (!isPinned(old)) derived.set(frame, boxes);
-    for (const [id, place] of Object.entries(openRows(planned, fresh, anchor))) {
+    for (const [id, place] of Object.entries(openRows(planned, fresh, anchors))) {
       if (fresh.has(id)) added.push({ op: 'place', frame, id, area: place.area });
       else if (!sameArea(boxes[id], place)) moved.push({ op: 'place', frame, id, area: place.area });
     }
@@ -129,7 +130,7 @@ export function insertionOps(base, { state, blockIds }, after) {
  * Mounts "+ Block" into `ctx.nav` as a BarkUI popover: the trigger is a native button slot, like the nav's other
  * buttons, and the palette opens under it, over the page but not modal. Opening puts focus in the filter; Escape
  * closes it with focus back on the trigger, and a press or focus outside closes it. After an insert, focus goes to
- * the first new block, or back to the trigger when the editor cannot show it yet.
+ * the last new block, or back to the trigger when the editor cannot show it yet.
  * @param {MountContext} ctx
  */
 export function mount({ doc, editor, nav, getDraft, setFields }) {
@@ -196,6 +197,7 @@ export function mount({ doc, editor, nav, getDraft, setFields }) {
     if (!now.section.blocks.length) return refuse('This section is empty. Blocks cannot be added to it here yet.');
     const selected = now.selected.length === 1 ? now.selected[0] : undefined;
     const fields = fieldNames.length ? savedFields() : [];
+    if (fields.length + fieldNames.length > MAX_DOC_FIELDS) return refuse(TOO_MANY_FIELDS);
     if (setFields && fieldNames.length) setFields(withTemplateFields(fields, insertion));
     let ok = false;
     try { ok = editor.apply(insertionOps(now.section, insertion, selected), insertion.label); } catch { ok = false; }
@@ -204,7 +206,7 @@ export function mount({ doc, editor, nav, getDraft, setFields }) {
       return refuse('Could not add the block. The page is unchanged.');
     }
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
-    const shown = editor.focusBlock(insertion.blockIds[0]);
+    const shown = editor.focusBlock(insertion.blockIds.at(-1));
     close();
     if (!shown) button.focus();
   }
