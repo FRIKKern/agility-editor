@@ -1,8 +1,10 @@
 // Draws a section in reading order using the active frame's places and CSS grid tokens.
 
+import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { applyBoundNote, flushText } from './text-edit.js';
+export { displayBlock }; // so the live page shows each block as the canvas does
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -221,7 +223,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     node.dataset.blockId = block.id;
     node.dataset.area = area.join(',');
     node.setAttribute('role', 'group');
-    const label = blockLabel(block);
+    const shown = displayBlock(block), label = blockLabel(shown);
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '0');
     applyBoundNote(node, block);
@@ -229,7 +231,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
     applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
-    node.append(buildBlockContent(doc, block, place));
+    node.append(buildBlockContent(doc, shown, place));
     if (place) appendResizeHandles(node, label, place, cols);
     nodes.push(node);
   }
