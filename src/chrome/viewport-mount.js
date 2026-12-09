@@ -33,18 +33,40 @@ function saveStyles(node, properties) {
   };
 }
 
+// The copy keeps only what draws it: its look, its words and what they mean. Every other attribute goes, so whatever
+// makes an element reachable (a Tab stop, a link, editable text, drag, media controls, a handler) goes with it, even
+// one the canvas only starts drawing later.
+const KEPT = new Set(['class', 'style', 'role', 'dir', 'lang', 'id', 'title', 'hidden', 'alt', 'src', 'srcset',
+  'sizes', 'width', 'height']);
+const DROPPED = new Set(['data-arrangeable', 'aria-selected', 'aria-grabbed', 'aria-keyshortcuts']);
+const kept = (/** @type {string} */ name) => !DROPPED.has(name)
+  && (KEPT.has(name) || name.startsWith('data-') || name.startsWith('aria-'));
+// Controls, frames and players are reachable by what they are, so each is replaced by its words (Chrome lets a video
+// take focus even without controls); a details is unwrapped, as without its summary it would draw one to press.
+const REPLACED = 'button, input, select, textarea, iframe, embed, object, audio, video';
+const UNWRAPPED = 'details, summary';
+
 /**
- * Leave a rendered copy nothing to act on: no Tab stops, links, resize handles, selection or grab cursor.
+ * Leave a rendered copy nothing to act on: no Tab stops, links, controls, editable text, embedded frames, players,
+ * resize handles, selection or grab cursor.
  * @param {HTMLElement} root
  */
-function stripInteraction(root) {
+export function stripInteraction(root) {
   for (const handle of root.querySelectorAll('[data-resize]')) handle.remove();
-  const nodes = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-block-id], [tabindex], a[href]'));
-  for (const node of nodes) {
-    for (const name of ['tabindex', 'href', 'aria-selected', 'aria-keyshortcuts', 'data-arrangeable']) {
-      node.removeAttribute(name);
+  const doc = root.ownerDocument;
+  for (const node of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('*'))) {
+    if (node.matches(REPLACED)) {
+      const words = doc.createElement('span');
+      words.textContent = node.localName === 'input' ? /** @type {HTMLInputElement} */ (node).value : node.textContent;
+      node.replaceWith(words);
+    } else if (node.matches(UNWRAPPED)) {
+      const words = doc.createElement('div');
+      while (node.firstChild) words.append(node.firstChild);
+      node.replaceWith(words);
+    } else {
+      for (const name of node.getAttributeNames()) if (!kept(name)) node.removeAttribute(name);
+      if (node.hasAttribute('data-block-id')) node.style.cursor = 'auto';
     }
-    node.style.cursor = 'auto';
   }
 }
 
@@ -82,7 +104,8 @@ export function mountViewport(editor, { width, parent } = {}) {
   preview.setAttribute('role', 'region');
   preview.setAttribute('aria-label', 'Copy stress preview');
   preview.setAttribute('aria-description', 'Read-only');
-  const restoreCanvasStyles = saveStyles(canvas, ['display', 'inline-size', 'box-sizing', 'align-self']);
+  const restoreCanvasStyles = saveStyles(canvas,
+    ['display', 'inline-size', 'box-sizing', 'align-self', 'margin-inline']);
   const restoreHostStyles = saveStyles(editor, ['overflow-x']);
   const editorBar = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-bar"]'));
   const restoreBarStyles = editorBar ? saveStyles(editorBar, ['position', 'inset-inline-start']) : () => {};
@@ -91,9 +114,12 @@ export function mountViewport(editor, { width, parent } = {}) {
   canvas.after(preview);
   // A width wider than the window scrolls inside the editor instead of squeezing the canvas.
   editor.style.overflowX = 'auto';
-  // The editor's own bar stays in view, inside the editor's gutter, while the canvas scrolls.
-  const gutter = 'calc(var(--ui-spacing, 0.25rem)*3)';
-  if (editorBar) Object.assign(editorBar.style, { position: 'sticky', insetInlineStart: gutter });
+  // The editor's own bar stays in view, inside the editor's gutter, while the canvas scrolls. Sticky insets count
+  // from the editor's padding edge, so zero keeps the gutter on both sides.
+  if (editorBar) Object.assign(editorBar.style, { position: 'sticky', insetInlineStart: '0' });
+  // The canvas takes the editor's gutter too: a width as wide as the window fits it at 1:1 without scrolling, and only
+  // a wider one scrolls.
+  const bleed = 'calc(var(--agility-unit, var(--ui-spacing, 0.25rem))*-3)';
 
   let destroyed = false;
   const { bar, sync } = createViewportBar(doc, {
@@ -112,7 +138,8 @@ export function mountViewport(editor, { width, parent } = {}) {
     for (const [node, shown] of /** @type {const} */ ([[canvas, !stressed], [preview, stressed]])) {
       node.hidden = !shown;
       Object.assign(node.style, shown
-        ? { display: '', inlineSize: `${state.width}px`, boxSizing: 'border-box', alignSelf: 'safe center' }
+        ? { display: '', inlineSize: `${state.width}px`, boxSizing: 'border-box', alignSelf: 'safe center',
+          marginInline: bleed }
         : { display: 'none' });
       node.dataset.viewport = String(state.width);
     }

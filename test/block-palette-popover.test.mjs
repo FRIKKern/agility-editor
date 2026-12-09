@@ -73,6 +73,34 @@ const state = () => tab.evaluate(`(() => {
   };
 })()`);
 
+/** The "+ Block" trigger's and Reset's drawn height, type and inline padding. */
+const sizes = () => tab.evaluate(`(() => {
+  const look = (el) => {
+    const { height } = el.getBoundingClientRect();
+    const { fontSize, fontWeight, lineHeight, paddingInlineStart } = getComputedStyle(el);
+    return [height, fontSize, fontWeight, lineHeight, paddingInlineStart].join(' ');
+  };
+  return { trigger: look(document.querySelector(${JSON.stringify(TRIGGER)})),
+    reset: look(document.querySelector('#reset [data-slot=button]')) };
+})()`);
+
+/** The open popover content as Chrome's accessibility tree exposes it: its role, name and where the name comes from. */
+async function namedPopups() {
+  await tab.send('Accessibility.enable');
+  const { node } = await tab.send('DOM.describeNode', {
+    objectId: (await tab.send('Runtime.evaluate', {
+      expression: `document.querySelector('[data-slot=agility-block-popover] ui-popover-content')`,
+    })).result.objectId,
+  });
+  const { nodes } = await tab.send('Accessibility.getPartialAXTree', {
+    backendNodeId: node.backendNodeId, fetchRelatives: false,
+  });
+  return nodes.filter((n) => !n.ignored).map((n) => ({
+    role: n.role?.value, name: n.name?.value,
+    labelledBy: (n.name?.sources ?? []).some((source) => source.attribute === 'aria-labelledby' && source.value),
+  }));
+}
+
 async function openPalette() {
   await tab.click(TRIGGER);
   return until(state, (s) => s?.open && s.focus === 'filter', 'the palette did not open with focus in its filter');
@@ -92,6 +120,10 @@ for (const width of [375, 1280]) {
     ok(s.content.l >= 0 && s.content.r <= s.viewWidth, `inside the window: ${JSON.stringify(s.content)}`);
     equal(s.pageWidth, width, 'the page does not scroll sideways');
     deepEqual([s.title, s.heading, s.bullets], ['Add a block', 'heading', 'none']);
+    const look = await sizes();
+    equal(look.trigger, look.reset, 'the trigger is the size of its nav neighbours');
+    deepEqual(await namedPopups(), [{ role: 'dialog', name: 'Add a block', labelledBy: true }],
+      'the open palette is announced by its title');
   });
 }
 
