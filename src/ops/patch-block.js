@@ -1,7 +1,9 @@
+import { boundSlots } from '../model/bound-display.js';
 import { isDataRecord } from '../model/intent.js';
 import { validateSection } from '../model/place.js';
 import { applyOp, OpRefused } from './place.js';
 
+/** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./place.js').ArrangeOp} ArrangeOp */
 /** @typedef {{ op: 'patch-block', section?: string, id: string, set: Record<string, unknown> }} PatchBlockOp */
@@ -82,6 +84,26 @@ export const isActionHref = (value) => safeUrl(value, false);
 /** @param {import('../model/types.js').Block} block */
 export const actionTextKey = (block) => typeof block.text === 'string' ? 'text' : 'label';
 
+// The stored value has already passed copy's data checks. Read only own data from the proposed replacement.
+function sameData(stored, proposed) {
+  if (Object.is(stored, proposed)) return true;
+  if (!stored || !proposed || typeof stored !== 'object' || typeof proposed !== 'object') return false;
+  if (Object.getPrototypeOf(stored) !== Object.getPrototypeOf(proposed)) return false;
+  const keys = Object.keys(stored);
+  return keys.length === Object.keys(proposed).length &&
+    keys.every((key) => Object.hasOwn(proposed, key) && sameData(own(stored, key), own(proposed, key)));
+}
+
+function bodySlots(value, block) {
+  if (!isRecord(value) || !nonblank(own(value, 'body'))) return false;
+  const previous = own(block, 'slots');
+  const stored = isRecord(previous) ? previous : {};
+  const other = (record) => Object.keys(record).filter((key) => key !== 'body');
+  const keys = other(stored);
+  return keys.length === other(value).length &&
+    keys.every((key) => Object.hasOwn(value, key) && sameData(own(stored, key), own(value, key)));
+}
+
 /** @type {Record<string, Record<string, (value: any, block: any) => boolean>>} */
 const FIELDS = {
   heading: { heading: nonblank, level: (v) => Number.isInteger(v) && v >= 1 && v <= 6, label: nonblank },
@@ -95,7 +117,7 @@ const FIELDS = {
   action: { label: nonblank, text: nonblank, href: isActionHref },
   // A callout's or a quote's body is written where block-words.js reads it from; a title or attribution may be ''.
   callout: {
-    title: optional, text: nonblank, content: nonblank, slots: (v) => isRecord(v) && nonblank(own(v, 'body')),
+    title: optional, text: nonblank, content: nonblank, slots: bodySlots,
   },
   quote: { text: nonblank, content: nonblank, attribution: optional },
 };
@@ -146,6 +168,12 @@ export function applyBlockPatch(section, op) {
   const kind = type === 'image' ? 'figure' : type;
   if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind))
     throw new OpRefused('type', 'patch-block does not support this block type');
+
+  // The inspector locks alternate body storage with the same binding slot as text.
+  const prose = kind === 'callout' || kind === 'quote';
+  const changedKeys = changes.map(([field]) => prose && (field === 'content' || field === 'slots') ? 'text' : field);
+  if (boundSlots(/** @type {Block} */ (block), changedKeys).size)
+    throw new OpRefused('binding', 'unbind the block before editing its bound fields');
 
   const key = (finding) => `${finding.code} ${finding.path}`;
   const before = new Set(findings(next).map(key));
