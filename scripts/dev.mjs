@@ -84,14 +84,15 @@ async function captureCanvases(origin, port, section) {
     const nav = await page.send('Page.navigate', { url });
     if (nav.errorText) throw new Error(nav.errorText);
     const until = Date.now() + 10000;
-    const ready = `location.href === ${JSON.stringify(url)} && document.readyState === 'complete'
-      && !!document.querySelector('bp-agility')?.section`;
+    const ready = `location.href === ${JSON.stringify(url)} && !!customElements.get('bp-agility')`;
     while (!(await page.evaluate(ready).catch(() => false))) {
       if (Date.now() > until) throw new Error('Editor did not load.');
       await new Promise((done) => setTimeout(done, 50));
     }
     return await page.evaluate(`((section) => {
-  const el = document.querySelector('bp-agility');
+  const el = document.createElement('bp-agility');
+  el.scheme = 'light';
+  document.body.append(el);
   el.section = section;
   const styles = Array.from(document.querySelectorAll('link[rel=stylesheet], style'), (n) => n.outerHTML).join('');
   const frames = {};

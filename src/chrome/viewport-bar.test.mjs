@@ -7,6 +7,7 @@ class Element extends EventTarget {
   attributes = new Map();
   /** @type {Element[]} */ children = [];
   dataset = {};
+  style = {};
   text = '';
   textWrites = 0;
   title = '';
@@ -167,7 +168,7 @@ test('sets values before BarkUI upgrades the controls', () => {
   sync({ width: 375, showGuides: false, stress: 'missing' });
   assert.equal(width.getAttribute('value'), '375');
   assert.equal(stress.getAttribute('value'), 'missing');
-  assert.equal(status.textContent, '375 px · Compact · Copy stress: Missing values');
+  assert.equal(status.textContent, '375 px · Compact · Copy stress: Missing values · Read-only');
 });
 
 test('sync updates selected values, the 768 px frame boundary, and the guide slot without callbacks', async () => {
@@ -176,7 +177,7 @@ test('sync updates selected values, the 768 px frame boundary, and the guide slo
   assert.equal(width.value, null);
   assert.equal(width.hasAttribute('value'), false);
   assert.equal(stress.value, 'rtl');
-  assert.equal(status.textContent, '767 px · Compact · Copy stress: Right-to-left');
+  assert.equal(status.textContent, '767 px · Compact · Copy stress: Right-to-left · Read-only');
   assert.equal(guideSlot.getAttribute('aria-pressed'), 'true');
   assert.equal(guideSlot.hasAttribute('data-pressed'), true);
   assert.equal(guideSlot.title, 'Hide grid guides');
@@ -258,7 +259,7 @@ test('requests each committed stress mode after dispatch, including turning copy
     await Promise.resolve();
     assert.deepEqual(calls.at(-1), ['stress', mode]);
     assert.equal(stress.value, mode);
-    const suffix = mode === 'off' ? '' : ` · Copy stress: ${labels[modes.indexOf(mode)]}`;
+    const suffix = mode === 'off' ? '' : ` · Copy stress: ${labels[modes.indexOf(mode)]} · Read-only`;
     assert.equal(status.textContent, `430 px · Compact${suffix}`);
   }
   assert.deepEqual(calls, selections.map((mode) => ['stress', mode]));

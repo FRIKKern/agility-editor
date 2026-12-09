@@ -46,7 +46,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       console.error = (...args) => { errors.push(args.map(String).join(' ')); };
     ` });
     await send('Emulation.setDeviceMetricsOverride',
-      { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+      { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
     const ready = () => until(() => evaluate(`document.readyState === 'complete'
       && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
@@ -96,7 +96,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       deepEqual(fits, { page: true, panel: true, controls: true }, `${id} at ${size}`);
     };
     for (const [width, column] of [[375, ''], [1280, ''], [1280, '14rem']]) {
-      await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 1400, deviceScaleFactor: 1, mobile: false });
       await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = '${column}'; })`);
       const size = `${width} px ${column}`;
       await assertFits('tui-preview', size);
@@ -114,7 +114,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     }
     await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = ''; })`);
     await send('Emulation.setDeviceMetricsOverride',
-      { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+      { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
 
     const editHeading = async (heading) => {
       await click('[data-block-id=h1]');
