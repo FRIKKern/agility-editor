@@ -251,3 +251,25 @@ test('a throwing onBusy is logged under its panel id; others and unsubscribe sti
   assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args),
     Array(3).fill(['Panel "broken" failed to follow busy.', error]));
 });
+
+test('the draft\'s document fields go with each save, and setFields replaces them for the next one', async (t) => {
+  const { editor, initial, fetch } = fixture(t);
+  /** @type {import('./standalone-shell.js').DocField[]} */
+  const [headline, lead] = [{ name: 'headline', title: 'Headline', type: 'string' },
+    { name: 'lead', title: 'Lead', type: 'text' }];
+  initial.fields = [headline];
+  /** @type {import('./standalone-shell.js').PanelContext<typeof editor>[]} */
+  const contexts = [];
+  await bootStandalone(editor, [{ id: 'fields', mount(ctx) { contexts.push(ctx); } }]);
+  const sent = () => fetch.mock.calls.filter(({ arguments: [, options] }) => options?.method === 'PUT')
+    .map(({ arguments: [, options] }) => JSON.parse(options.body).fields);
+
+  editor.section = initial.section;
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  // The fixture's server echoes no fields, so the second save sends the list the panel set.
+  contexts[0].setFields([headline, lead]);
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  assert.deepEqual(sent(), [[headline], [headline, lead]]);
+});

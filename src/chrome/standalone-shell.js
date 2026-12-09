@@ -1,6 +1,7 @@
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
-/** @typedef {{ section: Section, rev: string }} Draft */
+/** @typedef {import('../model/doc-fields.js').DocField} DocField */
+/** @typedef {{ section: Section, rev: string, fields?: DocField[] }} Draft */
 /** @typedef {(draft: Draft) => void} OnSaved */
 /** @typedef {(busy: boolean) => void} OnBusy */
 /**
@@ -12,14 +13,15 @@
 /**
  * @template {ShellEditor} Editor
  * @typedef {{ doc: Document, editor: Editor, details: Element, nav: Element, getDraft: () => Draft | undefined,
- *   isBusy: () => boolean, onBusy: (cb: OnBusy) => () => void }} PanelContext
+ *   isBusy: () => boolean, onBusy: (cb: OnBusy) => () => void, setFields: (fields: DocField[]) => void }} PanelContext
  */
 /**
  * Mounts optional panels in order before fetching the draft. A mount can return a listener for
  * the initial draft, successful saves and resets, and drafts reloaded after a failed save.
  * Busy is the shell's lock: true until the first draft loads (and for good if it fails) and while a
  * save or reset runs; panels disable their controls while it holds. `isBusy()` reads it,
- * `onBusy(cb)` calls cb(busy) on each change (not at once) and returns an unsubscribe.
+ * `onBusy(cb)` calls cb(busy) on each change (not at once) and returns an unsubscribe. The draft's document field
+ * list goes with each save: a loaded draft sets it, and `setFields` replaces it for the next save.
  * @template {ShellEditor} Editor
  * @param {Editor} el
  * @param {ReadonlyArray<{ id: string, mount: (ctx: PanelContext<Editor>) => OnSaved | void }>} [panels]
@@ -30,6 +32,8 @@ export async function bootStandalone(el, panels = []) {
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
+  /** @type {DocField[] | undefined} */
+  let fields;
   let saving = false;
   let busy = true;
   /** @type {{ id: string, cb: OnBusy }[]} */
@@ -86,6 +90,7 @@ export async function bootStandalone(el, panels = []) {
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
     saved = draft;
+    fields = draft.fields;
     if (replace) el.section = draft.section;
     el.rev = draft.rev;
     syncControls();
@@ -106,7 +111,7 @@ export async function bootStandalone(el, panels = []) {
       draft = section ? await api('/api/draft', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ section, rev: saved.rev }),
+        body: JSON.stringify({ section, fields, rev: saved.rev }),
       }) : await api('/api/reset', { method: 'POST' });
       setDraft(draft, !section);
     } catch (error) {
@@ -150,7 +155,7 @@ export async function bootStandalone(el, panels = []) {
 
   const base = {
     doc, editor: el, details: doc.querySelector('.details'), nav: doc.querySelector('.top nav'),
-    getDraft: () => saved, isBusy: () => busy,
+    getDraft: () => saved, isBusy: () => busy, setFields: (list) => { fields = list; },
   };
   /** @type {{ id: string, onSaved: OnSaved }[]} */
   const listeners = [];
