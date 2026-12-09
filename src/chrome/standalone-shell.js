@@ -144,8 +144,9 @@ export async function bootStandalone(el, panels = []) {
       setDraft(draft, !section);
     } catch (error) {
       if (section) {
-        draft = await api('/api/draft').catch(() => undefined);
-        setDraft(draft ?? saved);
+        // The editor goes back to the last good draft, and the panels must follow it, even when the reload fails.
+        draft = (await api('/api/draft').catch(() => undefined)) ?? saved;
+        setDraft(draft);
       }
       byId('draft-error').textContent = error.message;
     } finally {
@@ -216,7 +217,7 @@ export async function bootStandalone(el, panels = []) {
   for (const { id, mount } of panels) {
     try {
       const onSaved = mount(ctx);
-      if (onSaved) listeners.push({ id, onSaved });
+      if (typeof onSaved === 'function') listeners.push({ id, onSaved });
     } catch (error) {
       console.error(`Panel "${id}" failed to mount.`, error);
     }
