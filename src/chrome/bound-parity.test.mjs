@@ -79,6 +79,26 @@ test('unbinding brings the stored words back on all three surfaces', () => {
   ok(!`${shown.web} ${shown.email} ${shown.terminal}`.includes('no value yet'));
 });
 
+test('Terminal uses paragraph words before its layer name and keeps the name for an empty block', () => {
+  const section = page();
+  const paragraph = section.blocks[1];
+  Object.assign(paragraph, { name: 'Intro layer' });
+  const words = 'Start with a shape. See how it fits on a wide or compact page.';
+  const shown = surfaces(section);
+  equal(shown.web[1], words);
+  ok(shown.email.includes(words) && shown.terminal.includes(words), words);
+  ok(!shown.terminal.includes('Intro layer'), shown.terminal);
+
+  Object.assign(paragraph, { text: '  ' });
+  const empty = surfaces(section);
+  ok(empty.terminal.includes('Intro layer'), empty.terminal);
+
+  Object.assign(paragraph, { text: words, binding: { field: 'intro' } });
+  const bound = surfaces(section);
+  ok(bound.terminal.includes('[intro: no value yet]'), bound.terminal);
+  ok(!bound.terminal.includes('Intro layer') && !bound.terminal.includes(words), bound.terminal);
+});
+
 /** The figure as each surface draws it: Web's markup, the email sheet's words, the terminal pane's lines. */
 function figureOn(/** @type {any} */ section) {
   const { document } = new JSDOM('<!doctype html><main></main><div class="details"></div>').window;
@@ -108,10 +128,12 @@ const UNBOUND_FIGURE = {
   web: { parts: ['img', 'figcaption'], caption: 'A study in simple shapes.',
     img: ['/favicon.svg', 'A triangle centered on a plain background.', 'object-position: 50% 40%;'], frame: null },
   email: ['Image: A triangle centered on a plain background.', 'A study in simple shapes.'],
-  terminal: ['data-block-id="img"', 'Figure', '[figure: A triangle centered on a plain background.]'],
+  terminal: [
+    'data-block-id="img"', 'A study in simple shapes.', '[figure: A triangle centered on a plain background.]',
+  ],
 };
 
-test('an unbound figure renders exactly as before on Web, Email and Terminal', () => {
+test('an unbound figure shows its caption on Web, Email and Terminal', () => {
   const shown = figureOn(page());
   deepEqual(shown.web, UNBOUND_FIGURE.web);
   ok(shown.email.join('|').includes(UNBOUND_FIGURE.email.join('|')), `email: ${shown.email}`);
@@ -130,11 +152,13 @@ test('a bound figure with no value shows the placeholder in its image slot and k
     ok(email.includes(`${words}|${caption}`), `Email: the words stand in for the image, then the caption: ${email}`);
     equal(shown.email.filter((line) => line === words).length, 1, `email says it once: ${email}`);
     ok(!email.includes('Image:') && !email.includes('triangle'), email);
-    deepEqual(shown.terminal, ['data-block-id="img"', '[field:hero]', 'Figure', `[figure: ${words}]`],
-      'Terminal: the media line, the same shape an unbound figure has (it prints no caption line for any figure)');
+    deepEqual(shown.terminal, ['data-block-id="img"', '[field:hero]', caption, `[figure: ${words}]`],
+      'Terminal: the figure caption and the placeholder on its media line');
     // With no caption of its own, Web captions it as an unbound figure would, by its label: never the words twice.
     delete section.blocks[2].caption;
-    deepEqual(figureOn(section).web.caption, 'Figure');
+    const noCaption = figureOn(section);
+    deepEqual(noCaption.web.caption, 'Figure');
+    deepEqual(noCaption.terminal, ['data-block-id="img"', '[field:hero]', 'Figure', `[figure: ${words}]`]);
     // Unbinding brings the stored figure back on every surface.
     section.blocks[2].caption = caption;
     delete section.blocks[2].binding;

@@ -1,0 +1,18 @@
+import { isRecord } from '../model/binding.js';
+
+/** @param {import('../model/binding.js').BindingBlock} block @param {boolean} media */
+export function blockTitle(block, media) {
+  const heading = block.type === 'heading' ? block.heading : undefined;
+  const action = ['action', 'link', 'button'].includes(block.type) ? block.label : undefined;
+  const childCaption = isRecord(block.child) ? block.child.caption : undefined;
+  const contentCaption = isRecord(block.content) ? block.content.caption : undefined;
+  const caption = media ? block.caption ?? childCaption ?? contentCaption : undefined;
+  const content = media ? undefined : block.content;
+  const slotTitle = isRecord(block.slots) ? block.slots.title : undefined;
+  const candidates = [heading, action, caption, block.text, content, block.title, slotTitle,
+    block.caption, block.label, block.name, block.id];
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) return value;
+  }
+  return block.type;
+}
