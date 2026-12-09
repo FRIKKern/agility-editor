@@ -10,11 +10,11 @@ const panelMarkup = (hintId) => `
 <section data-slot="agility-tui-preview-panel" aria-label="Terminal preview">
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Terminal width</ui-field-label>
-    <ui-segmented-control data-slot="segmented-control" aria-label="Terminal width" value="80">
+    <ui-segmented-control data-slot="segmented-control" aria-label="Terminal width" value="80"
+      style="flex-wrap: wrap;">
       <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
-      <ui-segmented-control-item data-slot="segmented-control-item" value="80">80 columns</ui-segmented-control-item>
-      <ui-segmented-control-item data-slot="segmented-control-item" value="100">100 columns</ui-segmented-control-item>
-      <ui-segmented-control-item data-slot="segmented-control-item" value="120">120 columns</ui-segmented-control-item>
+      ${[80, 100, 120].map((n) => `<ui-segmented-control-item data-slot="segmented-control-item" value="${n}"
+        aria-label="${n} columns">${n} cols</ui-segmented-control-item>`).join('')}
     </ui-segmented-control>
     <ui-field-description data-slot="field-description">Characters per line in the preview.</ui-field-description>
   </ui-field>
@@ -23,7 +23,7 @@ const panelMarkup = (hintId) => `
   <p id="${hintId}"
     data-slot="agility-tui-hint">Use Tab or arrow keys in the preview to step through blocks.</p>
   <pre data-slot="agility-tui-frame" role="region" tabindex="-1" aria-label="Rendered terminal preview"
-    aria-describedby="${hintId}"></pre>
+    aria-describedby="${hintId}" style="max-block-size: 24lh; overflow: auto;"></pre>
   <p data-slot="agility-tui-audit" role="status" aria-live="polite"></p>
 </section>`;
 
@@ -88,6 +88,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
   /** @type {PreviewState | null} */ let state = null;
   /** @type {ReturnType<typeof project> | null} */ let preview = null;
   /** @type {Focus | null} */ let focus = null;
+  /** The section, block and width last revealed, so a re-sync keeps the reader's own scroll. */
+  /** @type {string | null} */ let revealed = null;
 
   /** @param {ReturnType<typeof createChromeButton>} button */
   const ownsButton = (button) => !destroyed && element.isConnected && actions.parentNode === element &&
@@ -114,6 +116,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     writeText(pre, '');
     writeText(summary, '');
     writeText(status, message);
+    revealed = null;
   }
 
   function render() {
@@ -139,6 +142,29 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     pre.tabIndex = pre.hidden ? -1 : 0;
     writeText(pre, frame);
     writeText(status, `${links} ${audit}`);
+    const key = `${state?.section?.id ?? ''}\n${focusId}\n${cols}`;
+    if (frame && key !== revealed && reveal(frame.split('\n'), panes.findIndex(({ id }) => id === focusId))) {
+      revealed = key;
+    }
+  }
+
+  /**
+   * Scroll the 24-line frame by the fewest lines that show the whole focused pane, the rule moveTuiFocus applies to
+   * the plan's grid rows. A taller pane starts at its top border. The frame draws panes in `panes` order.
+   * Returns false while the frame has no layout yet, so the next render tries again.
+   * @param {string[]} lines @param {number} index @returns {boolean}
+   */
+  function reveal(lines, index) {
+    const line = pre.scrollHeight / lines.length;
+    const view = pre.clientHeight;
+    if (!(line > 0 && view > 0)) return false;
+    if (view >= pre.scrollHeight) return true;
+    let pane = -1;
+    const start = lines.findIndex((text) => text.startsWith('┌') && ++pane === index);
+    const end = start + lines.slice(start).findIndex((text) => text.startsWith('└'));
+    const top = Math.min(start * line, Math.max(pre.scrollTop, (end + 1) * line - view));
+    if (start >= 0 && top !== pre.scrollTop) pre.scrollTop = top;
+    return true;
   }
 
   /** @param {string | null} preferredId */
