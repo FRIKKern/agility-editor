@@ -21,13 +21,51 @@ function showBinding(doc) {
 }
 
 /**
- * Mounts the block inspector as the first standalone details row. A valid edit is one patch-block op through
- * the editor's apply, so it lands in history as one undo step; the editor's read-only lock also locks the fields.
+ * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
+ * so a block picked low on the screen would land under it. This lifts the block clear: its scroll margin is the
+ * sheet's height. A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
+ * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
+ * handler would move the block.
+ * @param {Document} doc @param {ShellEditor} editor @param {Element} aside
+ */
+function keepSelectedClear(doc, editor, aside) {
+  const win = doc.defaultView;
+  if (!win) return;
+  let pressed = false;
+  let pending = false;
+  const reveal = () => {
+    pending = false;
+    const [id, other] = editor.selected;
+    const style = win.getComputedStyle(aside);
+    if (!id || other || style.position !== 'sticky' || style.bottom === 'auto') return;
+    const node = [...editor.querySelectorAll('[data-slot=agility-block]')]
+      .find((block) => block instanceof win.HTMLElement && block.dataset.blockId === id);
+    if (node && node.getBoundingClientRect().bottom > aside.getBoundingClientRect().top) {
+      node.scrollIntoView({ block: 'nearest' });
+    }
+  };
+  const release = () => {
+    pressed = false;
+    if (pending) reveal();
+  };
+  win.addEventListener('pointerdown', () => { pressed = true; }, true);
+  win.addEventListener('pointerup', release);
+  win.addEventListener('pointercancel', release);
+  editor.addEventListener('bp-agility:select', () => {
+    if (pressed) pending = true;
+    else reveal();
+  });
+}
+
+/**
+ * Mounts the block inspector first in the standalone inspector, which keeps it in view beside or under the canvas.
+ * A valid edit is one patch-block op through the editor's apply, so it lands in history as one undo step; the
+ * editor's read-only lock also locks the fields.
  * @param {import('./standalone-shell.js').PanelContext<ShellEditor & {
  *   deleteBlock?: (focusFromPanel: boolean) => boolean
  * }>} ctx
  */
-export function mountBlockInspector({ doc, editor, details, getDraft }) {
+export function mountBlockInspector({ doc, editor, inspector: aside, getDraft }) {
   const inspector = createBlockInspector(doc, {
     onDelete: editor.deleteBlock && (() => editor.deleteBlock(true)),
     onPatch: (patch) => { if (editor.apply(patch)) editor.focusBlock(patch.id); },
@@ -49,7 +87,7 @@ export function mountBlockInspector({ doc, editor, details, getDraft }) {
   panel.setAttribute('aria-labelledby', title.id);
   panel.classList.add('panel');
   panel.prepend(title);
-  details.prepend(panel);
+  aside.prepend(panel);
 
   const sync = () => {
     const [id, other] = editor.selected;
@@ -59,6 +97,7 @@ export function mountBlockInspector({ doc, editor, details, getDraft }) {
   };
 
   editor.addEventListener('bp-agility:select', sync);
+  keepSelectedClear(doc, editor, aside);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', sync);
   const Observer = doc.defaultView?.MutationObserver;

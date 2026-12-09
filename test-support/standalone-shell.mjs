@@ -22,12 +22,13 @@ export function standaloneFixture(t) {
   const ids = [...readFileSync(new URL('../index.html', import.meta.url), 'utf8').matchAll(/\sid="([^"]+)"/g)];
   const elements = new Map(ids.map(([, id]) => [id, new TestElement()]));
   const details = new TestElement();
+  const inspector = new TestElement();
   const nav = new TestElement();
   const doc = {
     activeElement: null,
     defaultView: Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) }),
     getElementById: (id) => elements.get(id),
-    querySelector: (selector) => ({ '.details': details, '.top nav': nav })[selector],
+    querySelector: (selector) => ({ '.details': details, '.inspector': inspector, '.top nav': nav })[selector],
   };
   for (const element of elements.values()) element.ownerDocument = doc;
   /** @typedef {import('../src/chrome/standalone-shell.js').ShellEditor} ShellEditor */
@@ -50,5 +51,5 @@ export function standaloneFixture(t) {
     throw new Error(`Unexpected request: ${path}`);
   });
   const log = t.mock.method(console, 'error', () => {});
-  return { doc, editor, details, nav, elements, initial, fetch, log };
+  return { doc, editor, details, inspector, nav, elements, initial, fetch, log };
 }

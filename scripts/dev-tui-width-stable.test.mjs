@@ -60,12 +60,17 @@ test('changing the terminal width or saving never moves the width control', { ti
   /** One save of several edits. */
   const save = (ops) => evaluate(`document.querySelector('bp-agility').apply(${JSON.stringify(ops)})`);
 
-  for (const [width, fontSize] of [[1024, 20], [375, 16]]) {
+  // The last run selects a block first, so the inspector is the pinned sheet while the control is watched.
+  for (const [width, fontSize, selected] of [[1024, 20, ''], [375, 16, ''], [1024, 20, 'h1']]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: fontSize } });
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
     await until(() => evaluate(`document.readyState === 'complete'
       && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
+    if (selected) {
+      equal(await evaluate(`document.querySelector('bp-agility').focusBlock('${selected}')`), true);
+      equal(await evaluate(`getComputedStyle(document.querySelector('.inspector')).position`), 'sticky');
+    }
     await evaluate(`document.querySelector(${JSON.stringify(TERMINAL)}).scrollIntoView({ block: 'nearest' })`);
     await click(TERMINAL);
     await settled(80);
