@@ -36,6 +36,11 @@ test('a bound block with no value shows the no-value words in the slot each surf
     'an action shows the words in `label`, which Email, Terminal and the canvas group name read first');
 });
 
+test('cleans field titles before showing them in placeholders', () => {
+  equal(noValueText('title', [{ name: 'title', title: 'A\u001b\u202eB' }]), '[A B: no value yet]');
+  equal(noValueText('title', [{ name: 'title', title: '\t\u001b\u202e\n' }]), '[title: no value yet]');
+});
+
 test('a value, then the binding fallback, wins over the no-value words', () => {
   const bound = { ...heading, binding: { field: 'title' } };
   equal(displayBlock(bound, { title: 'From the field' }).heading, 'From the field');

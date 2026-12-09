@@ -3,7 +3,7 @@ import { displayState } from '../model/bound-display.js';
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ doc: {}, schema: DocSchema }} PreviewContext */
-/** @typedef {{ section: unknown, context: PreviewContext, readOnly: boolean }} PreviewState */
+/** @typedef {{ section: unknown, context: PreviewContext, fields?: FieldTitles, readOnly: boolean }} PreviewState */
 /**
  * @typedef {{ element: HTMLElement, controls?: HTMLElement, sync: (state?: PreviewState) => void }} PreviewPanel
  * `controls`, if any, go first, under the heading and above anything that updates on its own, so they never move.
@@ -62,7 +62,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       if (!failed) {
         try {
           const { section, fields } = snapshot;
-          panel.sync({ ...displayState(/** @type {any} */ (section), fields), readOnly: true });
+          panel.sync({ ...displayState(/** @type {any} */ (section), fields), fields, readOnly: true });
         } catch { failed = true; }
       }
       if (failed) panel.sync();

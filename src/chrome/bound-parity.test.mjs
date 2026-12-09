@@ -73,6 +73,18 @@ test('a bound action shows its no-value words on Web, Email and Terminal and nam
   }
 });
 
+test('a saved field title with controls renders in Email and names the block on Web and Terminal', () => {
+  const section = page();
+  section.blocks[1].binding = { field: 'intro' };
+  const shown = surfaces(section, [{ name: 'intro', title: 'A\u001b\u202e\nB', type: 'text' }]);
+  const words = '[A B: no value yet]';
+  equal(shown.web[1], words);
+  equal(shown.labels[1], words);
+  ok(shown.email.includes(words), shown.email);
+  ok(shown.terminal.includes('[field: A B]') && shown.terminal.includes(words), shown.terminal);
+  ok(!shown.terminal.includes('[field:intro]'), shown.terminal);
+});
+
 test('unbinding brings the stored words back on all three surfaces', () => {
   const shown = surfaces(page());
   equal(shown.web[0], 'Welcome');

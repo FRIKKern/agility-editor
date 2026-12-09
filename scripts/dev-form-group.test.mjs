@@ -180,6 +180,10 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
       const frame = await until(() => words(TUI), (text) => text?.includes('Your name: [ — ]'));
       for (const part of PLACEHOLDERS) ok(frame.includes(part), `Terminal: ${part}`);
       const rows = frame.split('\n');
+      for (const title of ['Form title', 'Form instructions']) {
+        ok(rows.some((line) => line.includes('[field: ' + title + ']')), 'Terminal: field badge uses its title');
+      }
+      ok(saved.fields.every(({ name }) => !frame.includes(name)), 'Terminal: no raw field names');
       ok(rows.some((line) => line.includes(`[ Send RSVP ] → ${PAGE}`)), 'Terminal: submit row and destination');
       equal(rows.some((line) => line.includes(ID)), false, 'Terminal: no id');
       await capture(`terminal-80-${name}`, TUI);

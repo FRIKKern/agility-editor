@@ -14,9 +14,9 @@ const TYPES = /** @type {FieldSchema['type'][]} */ (['string', 'text', 'portable
   'number']);
 
 /** @param {string} field @param {FieldTitles} [fields] */
-function fieldTitle(field, fields) {
+export function fieldTitle(field, fields) {
   const title = fields?.find(({ name }) => name === field)?.title;
-  return (typeof title === 'string' && title.trim()) || field;
+  return (typeof title === 'string' && title.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim()) || field;
 }
 
 /** The words a bound field with no value shows on every surface. @param {string} field @param {FieldTitles} [fields] */
