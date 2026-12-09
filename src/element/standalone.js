@@ -1,4 +1,5 @@
 import { mountBindingPanel } from '../chrome/binding-mount.js';
+import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
 import { BpAgility } from './bp-agility.js';
@@ -15,6 +16,7 @@ if (editor instanceof BpAgility) {
         return ({ section }) => surfaces.sync(section);
       },
     },
+    { id: 'block-inspector', mount: mountBlockInspector },
     { id: 'binding', mount: ({ editor: el, details }) => mountBindingPanel(el, details).sync },
   ]);
 }

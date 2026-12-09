@@ -144,7 +144,7 @@ test('shows the empty state before and after selecting a block', () => {
   i.sync({ block: null });
   assert.deepEqual(i.fields(), []);
   assert.ok(!i.empty.hidden);
-  assert.ok(i.summary.hidden);
+  assert.ok(!i.summary.textContent);
   assert.ok(i.disabled());
 });
 
@@ -157,10 +157,10 @@ test('applies only edited content fields through patch-block', () => {
       [['Text', 'First fork\nSecond fork']], { text: 'First fork\nSecond fork' }],
     [{ ...figure, alt: '', decorative: 'yes' }, ['Alt text', 'Caption'], ['', 'The fork'],
       [['Caption', '']], { caption: '' }],
-    [{ ...actionText, label: action.label }, link, [action.label, '#map'],
-      [['Link text', 'Open the map'], ['Link URL', '/map']], { label: 'Open the map', href: '/map' }],
+    [{ ...actionText, label: action.label }, link, [actionText.text, '#map'],
+      [['Link text', 'Open the map'], ['Link URL', '/map']], { text: 'Open the map', href: '/map' }],
     [actionText, link, [actionText.text, '#map'],
-      [['Link text', '  Open the map  ']], { label: '  Open the map  ' }],
+      [['Link text', '  Open the map  ']], { text: '  Open the map  ' }],
   ];
   for (const text of ['', '   ', actionText.text]) {
     cases.push([{ ...actionText, text }, link, [text, '#map'], [['Link URL', '/map']], { href: '/map' }]);
@@ -215,7 +215,7 @@ test('validates the heading and numeric level live and clears errors on revert',
   i.edit('Level', '2');
   i.assertIssue('Heading');
   i.assertIssue('Level');
-  assert.ok(i.summary.hidden);
+  assert.ok(!i.summary.textContent);
   assert.ok(i.disabled());
 });
 

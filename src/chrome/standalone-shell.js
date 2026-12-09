@@ -1,6 +1,3 @@
-import { blockLabel } from '../canvas/grid.js';
-import { actionTextKey, isActionHref } from '../ops/patch-block.js';
-
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {{ section: Section, rev: string }} Draft */
@@ -30,20 +27,6 @@ import { actionTextKey, isActionHref } from '../ops/patch-block.js';
 export async function bootStandalone(el, panels = []) {
   const doc = el.ownerDocument;
   const byId = (id) => doc.getElementById(id);
-  const form = byId('content');
-  const fields = Array.from(form.querySelectorAll('ui-field'), (element) => {
-    const host = /** @type {HTMLElement} */ (element);
-    const control = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (host.querySelector('input, textarea'));
-    return { host, key: host.dataset.key, control, baseline: '' };
-  });
-  /** @type {Record<string, string[]>} */
-  const fieldKeys = {
-    heading: ['heading', 'level'],
-    paragraph: ['text'],
-    figure: ['alt', 'caption'],
-    image: ['alt', 'caption'],
-    action: ['label', 'href'],
-  };
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -52,11 +35,6 @@ export async function bootStandalone(el, panels = []) {
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
   let runId = 0;
-
-  const selected = () => el.selected.length === 1
-    && el.section?.blocks.find(({ id }) => id === el.selected[0]);
-  const keyFor = (block, key) => key === 'label' ? actionTextKey(block) : key;
-  const valueOf = (block, key) => key === 'label' ? blockLabel(block) : block[key] ?? (key === 'level' ? 2 : '');
 
   function syncControls() {
     const locked = !saved || saving;
@@ -68,32 +46,7 @@ export async function bootStandalone(el, panels = []) {
         catch (error) { console.error(`Panel "${id}" failed to follow busy.`, error); }
       }
     }
-    for (const id of ['check', 'reset', 'apply']) {
-      byId(id).toggleAttribute('disabled', locked || (id === 'apply' && form.hidden));
-    }
-    for (const { host } of fields) host.toggleAttribute('disabled', locked);
-  }
-
-  function fieldError({ host, control }, message) {
-    control.setCustomValidity(message);
-    host.toggleAttribute('invalid', Boolean(message));
-    host.querySelector('ui-field-error')?.replaceChildren(message);
-  }
-
-  function syncInspector() {
-    const block = selected();
-    const keys = block && Object.hasOwn(fieldKeys, block.type) ? fieldKeys[block.type] : [];
-    form.hidden = !keys.length;
-    byId('empty-selection').hidden = !form.hidden;
-    byId('form-error').textContent = '';
-    for (const field of fields) {
-      const { key, host, control } = field;
-      host.hidden = !keys.includes(key);
-      control.value = host.hidden ? '' : valueOf(block, keyFor(block, key));
-      field.baseline = control.value;
-      fieldError(field, '');
-    }
-    syncControls();
+    for (const id of ['check', 'reset']) byId(id).toggleAttribute('disabled', locked);
   }
 
   /** @param {...string} values */
@@ -135,7 +88,7 @@ export async function bootStandalone(el, panels = []) {
     saved = draft;
     if (replace) el.section = draft.section;
     el.rev = draft.rev;
-    syncInspector();
+    syncControls();
   }
 
   /** @param {Section | null} section */
@@ -171,37 +124,10 @@ export async function bootStandalone(el, panels = []) {
   }
 
   el.frame = doc.defaultView.matchMedia('(min-width: 768px)').matches ? 'wide' : 'compact';
-  el.addEventListener('bp-agility:select', syncInspector);
   el.addEventListener('bp-agility:ops', () => { void save(el.section); });
   el.addEventListener('bp-agility:error', (event) => {
     byId('draft-error').textContent = /** @type {CustomEvent} */ (event).detail.message;
   });
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const block = saved && !saving && selected();
-    if (!block) return;
-    /** @type {Record<string, unknown>} */
-    const set = {};
-    let errors = 0, invalid;
-    for (const field of fields.filter(({ host }) => !host.hidden)) {
-      const { control, host } = field;
-      if (control.value === field.baseline) { fieldError(field, ''); continue; }
-      const key = keyFor(block, field.key);
-      const value = key === 'href' ? control.value : control.value.trim();
-      let error = !value && control.required ? `${host.querySelector('ui-field-label').textContent} cannot be empty.`
-        : '';
-      if (key === 'level' && !/^[1-6]$/.test(value)) error = 'Level must be 1 to 6.';
-      if (key === 'href' && value && !isActionHref(value))
-        error = /\s/.test(value) ? 'Link URL cannot contain spaces.' : 'Enter a valid link URL.';
-      fieldError(field, error);
-      if (error) { errors += 1; invalid ??= control; }
-      else if (value !== field.baseline) set[key] = key === 'level' ? Number(value) : value;
-    }
-    byId('form-error').textContent = errors ? `Fix the marked field${errors > 1 ? 's' : ''} before applying.` : '';
-    if (invalid) invalid.focus();
-    else if (Object.keys(set).length && el.apply({ op: 'patch-block', id: block.id, set })) el.focusBlock(block.id);
-  });
-
   byId('reset').addEventListener('click', () => {
     if (saved && !saving) void save(null);
   });
