@@ -20,7 +20,7 @@ function setup() {
   const parity = mountSurfaceParity($('nav'), { email: { region: $('#email') }, tui: { region: $('#tui') } }, () => {});
   const sync = (/** @type {object} */ saved) => { parity.sync(saved); return parity.settled(); };
   const button = (/** @type {string} */ id) => $(`#email [aria-label^="Show block ${id} "] [data-slot=button]`);
-  return { document, $, button, sync };
+  return { document, $, button, sync, parity };
 }
 
 test('a refreshed difference list keeps focus on the same block, then the first button, then its heading', async () => {
@@ -51,4 +51,26 @@ test('a save leaves focus where the user moved it while the comparison was pendi
   outside.focus();
   await settled;
   equal(document.activeElement, outside);
+});
+
+test('Terminal width changes reuse one Email check per saved snapshot and keep the focused Email block', async (t) => {
+  const { document, button, sync, parity } = setup();
+  const preheader = 'A trail guide in your inbox.';
+  const draft = { ...DIFFERENT, preheader };
+  const segment = t.mock.method(Intl.Segmenter.prototype, 'segment');
+  // Each Email check makes one preheader snippet per sheet (desktop and mobile).
+  const snippets = () => segment.mock.calls.filter(({ arguments: [text] }) => text === preheader).length;
+
+  await sync(draft);
+  equal(snippets(), 2);
+  button('a1').focus();
+  for (const cols of [100, 120]) {
+    parity.setTerminalWidth(cols);
+    await parity.settled();
+    equal(parity.line.textContent, `Email · 2 differences; Terminal · 1 difference at ${cols} columns`);
+    equal(snippets(), 2);
+    equal(document.activeElement, button('a1'));
+  }
+  await sync(draft);
+  equal(snippets(), 4);
 });

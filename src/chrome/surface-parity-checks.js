@@ -72,9 +72,8 @@ function tuiParity(section, cols) {
     const unfit = panes.filter((pane) => {
       try { renderTuiFrame([pane], { cols, focusId: pane.id }); return false; } catch { return true; }
     });
-    const article = cols === 80 ? 'an' : 'a';
     differences.push(...unfit.map(({ id }) => ({
-      blockId: id, message: `Does not fit ${article} ${cols}-column terminal.`,
+      blockId: id, message: `Does not fit at ${cols} columns.`,
     })));
     if (!unfit.length) differences.push({ message: 'Could not draw the terminal frame.' });
     return result(differences);
@@ -91,11 +90,10 @@ function tuiParity(section, cols) {
  * Terminal previews already run, on the state they draw (`displayState`: a bound block as its no-value placeholder,
  * with a schema naming the bound fields). A check that throws marks its surface `failed`; this never throws.
  * @param {unknown} section
- * @param {number} [cols]
- * @returns {{ email: Parity, tui: Parity }}
  */
-export function surfaceParity(section, cols = DEFAULT_TUI_COLS) {
+export function createSurfaceParity(section) {
   /** @type {ReturnType<typeof displayState> | undefined} */ let shown;
+  /** @type {Parity | undefined} */ let email;
   /** @param {(section: unknown, context: unknown) => Parity} check @returns {Parity} */
   const run = (check) => {
     try {
@@ -103,6 +101,15 @@ export function surfaceParity(section, cols = DEFAULT_TUI_COLS) {
       return check(shown.section, shown.context);
     } catch { return { state: 'failed', differences: [] }; }
   };
-  return { email: run(emailParity), tui: run((shown) => tuiParity(shown, cols)) };
+  // The display state and Email result belong to the saved snapshot. Only Terminal depends on the width.
+  return (cols = DEFAULT_TUI_COLS) => {
+    email ??= run(emailParity);
+    return { email, tui: run((shown) => tuiParity(shown, cols)) };
+  };
+}
+
+/** @param {unknown} section @param {number} [cols] */
+export function surfaceParity(section, cols) {
+  return createSurfaceParity(section)(cols);
 }
 

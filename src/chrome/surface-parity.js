@@ -1,6 +1,6 @@
 import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
-import { directBlocks, isId, surfaceParity, UNCHECKED } from './surface-parity-checks.js';
+import { createSurfaceParity, directBlocks, isId, UNCHECKED } from './surface-parity-checks.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
@@ -72,7 +72,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   /** The latest request; older comparisons still waiting to run are dropped. */
   let requests = 0;
   let terminalCols = DEFAULT_TUI_COLS;
-  /** @type {{ section: unknown } | undefined} */ let snapshot;
+  /** @type {{ section: unknown, compare: ReturnType<typeof createSurfaceParity> } | undefined} */ let snapshot;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** @type {Set<string>} */ let blockIds = new Set();
   /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
@@ -193,7 +193,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
 
   function refresh() {
     if (!snapshot) return;
-    const { section } = snapshot;
+    const { section, compare } = snapshot;
     const request = ++requests;
     try {
       revision++;
@@ -205,7 +205,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         try {
           const ids = directBlocks(section).map((block) => own(block, 'id')).filter(isId);
           blockIds = new Set(ids.filter((id, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i));
-          render(surfaceParity(section, terminalCols), focus);
+          render(compare(terminalCols), focus);
         } catch {
           showFailure(focus);
         }
@@ -228,7 +228,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
      */
     sync(/** @type {unknown} */ saved) {
       try {
-        snapshot = { section: structuredClone(saved) };
+        const section = structuredClone(saved);
+        snapshot = { section, compare: createSurfaceParity(section) };
       } catch {
         snapshot = undefined;
         requests++;
