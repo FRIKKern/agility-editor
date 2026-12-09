@@ -10,15 +10,19 @@ const INSPECTOR = '[data-slot=agility-block-inspector]';
 const BOX = (name) => `${INSPECTOR} [name=${name}]`;
 const APPLY = `${INSPECTOR} ui-button[aria-label=Apply]`;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
+const PALETTE = 'ui-popover[data-slot=agility-block-popover]:defined';
+const TRIGGER = `${PALETTE} ui-popover-trigger:defined button`;
+const CONTENT = `${PALETTE} ui-popover-content:defined`;
+const CALLOUT = 'li[data-template-id=callout-card] [data-slot=button]';
+const AFTER_PAINT = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
 const QUOTE = { id: 'quote', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' };
 const [TITLE, BODY, BY] = ['Heads up', 'The trail closes at dusk.', 'A trail builder'];
 
-async function until(read, matches) {
-  const end = Date.now() + 15000;
-  for (;;) {
+async function until(read, matches, what = 'Unexpected value') {
+  for (let remaining = 300; ; remaining -= 1) {
     const actual = await read();
     if (matches(actual)) return actual;
-    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
+    if (remaining === 0) fail(`${what}: ${JSON.stringify(actual)}`);
     await setTimeout(50);
   }
 }
@@ -38,7 +42,8 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
     Object.assign(start.section.blocks[2], { src: '/favicon.svg' });
     Object.assign(start.section.blocks[3], { href: '/guide' });
     start.section.blocks.push(QUOTE);
-    equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) })).rev, '2');
+    const { rev } = await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) });
+    equal(rev, '2');
 
     pid = await startChrome(port);
     tab = await openTab(port);
@@ -76,11 +81,42 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
     })()`);
     const applyOff = () => evaluate(`document.querySelector('${APPLY}').hasAttribute('disabled')`);
 
-    // Add a Callout card from the page nav, as an author does: + Block, then Add Callout card.
-    await click('ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button');
-    await until(() => evaluate(`!!document.querySelector('li[data-template-id=callout-card] [data-slot=button]')
-      ?.getClientRects().length`), Boolean);
-    await click('li[data-template-id=callout-card] [data-slot=button]');
+    // The nav can wrap while loading, and Chrome measures + Block before dispatching the pointer events.
+    const triggerReady = () => evaluate(`(async () => {
+      if (document.querySelector('bp-agility')?.rev !== ${JSON.stringify(rev)}) return false;
+      await document.fonts.ready;
+      const bounds = () => {
+        const button = document.querySelector('${TRIGGER}');
+        if (!button?.hasAttribute('aria-expanded') || !document.querySelector('${CONTENT}')) return null;
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        return width > 0 && height > 0 && button.contains(hit) ? [x, y, width, height].join(',') : null;
+      };
+      const before = bounds();
+      await ${AFTER_PAINT};
+      return before !== null && before === bounds();
+    })()`);
+    const paletteState = () => evaluate(`({ open: document.querySelector('${PALETTE}')?.open,
+      expanded: document.querySelector('${TRIGGER}')?.getAttribute('aria-expanded') })`);
+    const closed = (state) => state.open === false && state.expanded === 'false';
+    const settleTrigger = () => until(triggerReady, Boolean, '+ Block did not settle on a clickable position');
+
+    await settleTrigger();
+    ok(closed(await paletteState()), '+ Block starts closed');
+    await click(TRIGGER);
+    await evaluate(AFTER_PAINT);
+    if (closed(await paletteState())) {
+      await settleTrigger();
+      if (closed(await paletteState())) {
+        t.diagnostic('+ Block stayed closed after the first click. Retrying once after the trigger settles.');
+        await click(TRIGGER);
+      }
+    }
+    await until(paletteState, (state) => state.open === true && state.expanded === 'true',
+      'Block palette did not open');
+    await until(() => evaluate(`!!document.querySelector('${CALLOUT}')?.getClientRects().length`),
+      Boolean, 'Add Callout card did not become visible');
+    await click(CALLOUT);
     const added = await until(() => api('/api/draft'),
       ({ section }) => section.blocks.some((block) => block.type === 'callout'));
     const id = added.section.blocks.find(({ type }) => type === 'callout').id;
