@@ -2,7 +2,7 @@
 
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
-import { boundNote, flushText } from './text-edit.js';
+import { applyBoundNote, flushText } from './text-edit.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -224,8 +224,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     const label = blockLabel(block);
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '0');
-    const note = boundNote(block);
-    if (note) { node.title = note; node.setAttribute('aria-description', note); }
+    applyBoundNote(node, block);
     node.style.gridRow = `${area[0]} / ${area[2]}`;
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);

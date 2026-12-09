@@ -188,9 +188,8 @@ export function createController(host) {
     get epoch() { return epoch; },
     get selGen() { return selGen; },
     hasBlock: (/** @type {string} */ id) => Boolean(section?.blocks?.some((b) => b.id === id)),
-    /** Why block `id` cannot take an edit now: 'gone', 'readonly', 'busy' or ''. */
-    refusal: (/** @type {string} */ id) => (!section?.blocks.some((b) => b.id === id) ? 'gone'
-      : host.isReadOnly() ? 'readonly' : busy() ? 'busy' : ''),
+    busy,
+    isReadOnly: () => host.isReadOnly(),
     activeFrame,
     availableFrames: () => availableFrames(section),
     lifted: () => keys.lifted(),

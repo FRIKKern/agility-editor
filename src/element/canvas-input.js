@@ -10,7 +10,6 @@ export function isTextInput(ev) {
 }
 
 const HIDDEN = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
-const WHY = { gone: 'the block was removed', readonly: 'the editor is read-only', busy: 'a save is still in progress' };
 let statuses = 0;
 
 /**
@@ -58,8 +57,9 @@ export function createCanvas(doc, ctrl) {
     const commit = (/** @type {string} */ value) => {
       if (value === words || value === cleanText(words, multiline)) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
-      const why = WHY[ctrl.refusal(id)];
-      if (why) return why;
+      if (!ctrl.hasBlock(id)) return 'the block was removed';
+      if (ctrl.isReadOnly()) return 'the editor is read-only';
+      if (ctrl.busy()) return 'a save is still in progress';
       const set = { [field]: value };
       return ctrl.apply({ op: 'patch-block', id, set }, `Edited ${label}`) ? '' : 'the editor refused the edit';
     };

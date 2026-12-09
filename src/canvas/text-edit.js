@@ -38,6 +38,15 @@ export function boundNote(/** @type {Block | undefined} */ block) {
   return `Bound to ${name}: edit the field, not the canvas`;
 }
 
+/** @param {HTMLElement} node @param {Block} block */
+export function applyBoundNote(node, block) {
+  const note = boundNote(block);
+  if (note) {
+    node.title = note;
+    node.setAttribute('aria-description', note);
+  }
+}
+
 /** The words a commit would set: one line for a heading, trimmed; '' when blank. */
 export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
   return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
