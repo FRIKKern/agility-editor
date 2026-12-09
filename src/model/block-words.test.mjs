@@ -1,6 +1,6 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { attributionLine, blockWords, bodyKey } from './block-words.js';
+import { attributionLine, blockWords, bodyKey, isRichParagraph, paragraphWords } from './block-words.js';
 import { displayBlock } from './bound-display.js';
 
 const CALLOUT = { id: 'c', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
@@ -37,5 +37,37 @@ test('the body is read from, and so written back to, the first of text, content 
   equal(bodyKey({ type: 'callout', text: ' ', content: 'From content' }), 'content');
   equal(bodyKey({ type: 'callout', text: '', slots: { body: 'From the body slot' } }), 'slots.body');
   equal(bodyKey({ type: 'quote', slots: { body: 'A quote has no body slot' } }), 'text');
-  equal(bodyKey({ type: 'callout', content: ['rich'] }), 'text', 'with no words anywhere, a new body is its text');
+  equal(bodyKey({ type: 'callout', content: [] }), 'text', 'with no words anywhere, a new body is its text');
+});
+
+test('a paragraph reads the first supported source, preserving explicitly empty words', () => {
+  const paragraph = { id: 'p', type: 'paragraph' };
+  const rich = [{ _type: 'block', children: [{ text: 'A ' }, { text: 'story', marks: ['strong'] }] }];
+  equal(paragraphWords({ ...paragraph, content: rich }), 'A story');
+  equal(paragraphWords({ ...paragraph, text: { runs: ['In ', 'text'] }, content: 'Hidden' }), 'In text');
+  equal(paragraphWords({ ...paragraph, text: 'Plain', content: rich }), 'Plain');
+  equal(paragraphWords({ ...paragraph, text: '', content: rich }), '');
+  equal(paragraphWords({ ...paragraph, content: [] }), '');
+  equal(paragraphWords(paragraph), undefined);
+  equal(paragraphWords({ ...paragraph, type: 'quote', content: rich }), undefined);
+});
+
+test('only the rich source selected for the paragraph locks plain editing', () => {
+  const paragraph = { id: 'p', type: 'paragraph' };
+  const content = [{ text: 'Rich', marks: ['strong'] }];
+  equal(isRichParagraph({ ...paragraph, content }), true);
+  equal(isRichParagraph({ ...paragraph, text: content }), true);
+  equal(isRichParagraph({ ...paragraph, text: 'Plain', content }), false);
+  equal(isRichParagraph({ ...paragraph, text: '', content }), false);
+});
+
+test('a quote or callout reads rich content as words and keeps plain text precedence', () => {
+  const content = { blocks: [{ text: 'Read' }, { runs: ['the ', { text: 'guide' }] }] };
+  for (const type of ['quote', 'callout']) {
+    const block = { type, content };
+    equal(blockWords(block)?.text, 'Read the guide ');
+    equal(bodyKey(block), 'content');
+    equal(blockWords({ ...block, text: 'Plain' })?.text, 'Plain');
+  }
+  equal(blockWords({ type: 'callout', content: [], slots: { body: 'Backup' } })?.text, 'Backup');
 });

@@ -78,6 +78,18 @@ test('image aliases and heading levels keep their semantic tags', () => {
   assert.doesNotMatch(html, /<figcaption>/);
 });
 
+test('a captionless figure sizer uses the canvas label', () => {
+  const section = createM1Page();
+  const figure = section.blocks[2];
+  delete figure.label;
+  delete figure.caption;
+  figure.alt = 'Figure <description>';
+  const html = renderLiveHtml(section);
+  assert.match(html, /<span class="live-image-size" aria-hidden="true">Figure &lt;description&gt;<\/span>/);
+  delete figure.alt;
+  assert.match(renderLiveHtml(section), /<span class="live-image-size" aria-hidden="true">Figure<\/span>/);
+});
+
 test('compact is the default and wide starts at 768px with its own placements and focal point', () => {
   const css = renderLiveCss(createM1Page());
   const [compact, wide] = css.split('@media (min-width: 768px) {');

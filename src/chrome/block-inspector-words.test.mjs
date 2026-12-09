@@ -138,3 +138,16 @@ test('a read-only editor locks every callout and quote box', () => {
   i.sync({ block: quote, readOnly: true });
   assert.deepEqual(i.boxes().map(([, , readOnly]) => readOnly), [true, true]);
 });
+
+test('a paragraph with displayed plain text and saved rich content can be edited', () => {
+  const i = mount();
+  const content = [{ text: 'Marked', marks: ['strong'] }];
+  const paragraph = { id: 'p1', type: 'paragraph', text: 'Plain', content };
+  i.sync({ block: paragraph });
+  assert.deepEqual(i.boxes(), [['Text', 'Plain', false]]);
+  i.edit('text', 'Edited');
+  i.apply();
+  assert.deepEqual(patched(paragraph, i.calls[0].set), { ...paragraph, text: 'Edited' });
+  i.sync({ block: { ...paragraph, text: undefined } });
+  assert.deepEqual(i.boxes(), [['Text', 'Marked', true]]);
+});
