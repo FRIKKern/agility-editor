@@ -3,7 +3,6 @@ import { own } from './mail-preview-view.js';
 import { COLS, directBlocks, isId, surfaceParity, UNCHECKED } from './surface-parity-checks.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
-/** @typedef {import('./surface-parity-checks.js').ParityState} ParityState */
 /** @typedef {import('./surface-parity-checks.js').Parity} Parity */
 /** @typedef {{ region: HTMLElement }} Preview */
 
@@ -12,6 +11,8 @@ const NAMES = { email: 'Email', tui: 'Terminal' };
 const WHERE = { email: '', tui: ` at ${COLS} columns` };
 /** The Email panel lists every finding under this name itself; the Terminal panel only counts its own. */
 const EMAIL_CHECKS = 'Email checks to review';
+/** @type {Parity} */
+const FAILED = { state: 'failed', differences: [] };
 
 /** @param {Parity} parity @param {string} where */
 function shortCopy({ state, differences: { length } }, where) {
@@ -73,6 +74,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   let saves = 0;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** @type {Set<string>} */ let blockIds = new Set();
+  /** @type {ReturnType<typeof createChromeButton>[]} */ const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
     const surface = /** @type {'email' | 'tui'} */ (key);
@@ -114,7 +116,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     });
     button.slot.textContent = label;
     button.slot.title = name;
-    button.setDisabled(false);
+    buttons.push(button);
     return button.host;
   }
 
@@ -137,15 +139,20 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     return row;
   }
 
+  /** @param {typeof views[number]} view @param {Parity} current */
+  function renderStatus(view, current) {
+    view.tag.dataset.parity = current.state;
+    write(view.status, shortCopy(current, view.where));
+    write(view.summary, longCopy(current, view.name, view.where, view.listed));
+  }
+
   /** @param {{ email: Parity, tui: Parity }} parity */
   function render(parity) {
     revision++;
-    line.removeAttribute('aria-busy');
+    buttons.length = 0;
     for (const view of views) {
       const current = parity[view.key];
-      view.tag.dataset.parity = current.state;
-      write(view.status, shortCopy(current, view.where));
-      write(view.summary, longCopy(current, view.name, view.where, view.listed));
+      renderStatus(view, current);
       const rows = view.listed
         ? [...new Set(current.differences.map(({ blockId }) => blockId).filter((id) => id && blockIds.has(id)))]
           .map((blockId) => blockItem(/** @type {string} */ (blockId), revision))
@@ -153,6 +160,21 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
       view.list.hidden = !rows.length;
       view.list.replaceChildren(...rows);
     }
+    line.removeAttribute('aria-busy');
+    for (const button of buttons) button.setDisabled(false);
+  }
+
+  function showFailure() {
+    revision++;
+    buttons.length = 0;
+    try {
+      for (const view of views) {
+        renderStatus(view, FAILED);
+        view.list.hidden = true;
+        view.list.textContent = '';
+      }
+      line.removeAttribute('aria-busy');
+    } catch { /* the status is a courtesy; saving goes on */ }
   }
 
   render({ email: UNCHECKED, tui: UNCHECKED });
@@ -168,12 +190,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         const save = ++saves;
         // A button from the save before this one would show a block this save may no longer have.
         revision++;
-        let copy;
-        try { copy = structuredClone(saved); } catch {
-          const failed = { state: /** @type {ParityState} */ ('failed'), differences: [] };
-          blockIds = new Set();
-          return render({ email: failed, tui: failed });
-        }
+        for (const button of buttons) button.setDisabled(true);
+        const copy = structuredClone(saved);
         line.setAttribute('aria-busy', 'true');
         pending = whenIdle(doc.defaultView, () => {
           if (save !== saves) return;
@@ -182,10 +200,10 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
             blockIds = new Set(ids.filter((id, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i));
             render(surfaceParity(copy));
           } catch {
-            line.removeAttribute('aria-busy');
+            showFailure();
           }
         });
-      } catch { /* the status is a courtesy; saving goes on */ }
+      } catch { showFailure(); }
     },
     /** Resolves once the latest save has been compared. */
     settled: () => pending,

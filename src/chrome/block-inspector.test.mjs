@@ -2,57 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
+import { MockElement } from '../../test-support/inspector-dom.mjs';
 import { createBlockInspector } from './block-inspector.js';
-
-class MockElement extends EventTarget {
-  attributes = new Map();
-  /** @type {MockElement[]} */ children = [];
-  /** @type {MockElement | null} */ parent = null;
-  dataset = {};
-  textContent = '';
-  value = '';
-  readOnly = false;
-
-  constructor(tagName) {
-    super();
-    this.tagName = tagName;
-  }
-
-  setAttribute(key, value) { this.attributes.set(key, value); }
-  getAttribute(key) { return this.attributes.get(key) ?? null; }
-  hasAttribute(key) { return this.attributes.has(key); }
-  toggleAttribute(key, enabled) {
-    if (enabled) this.setAttribute(key, '');
-    else this.attributes.delete(key);
-  }
-
-  get hidden() { return this.hasAttribute('hidden'); }
-  set hidden(value) { this.toggleAttribute('hidden', value); }
-  get name() { return this.getAttribute('name') ?? ''; }
-  get firstElementChild() { return this.children[0] ?? null; }
-
-  append(...children) {
-    for (const child of children) child.parent = this;
-    this.children.push(...children);
-  }
-
-  matches(selector) {
-    const [, tag, attr, value] = /^([\w-]*)(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(selector);
-    return (!tag || this.tagName === tag) && (!attr || this.hasAttribute(attr))
-      && (value === undefined || this.getAttribute(attr) === value);
-  }
-
-  querySelectorAll(selector) {
-    const selectors = selector.split(', ');
-    return this.children.flatMap((node) => [
-      ...selectors.some((part) => node.matches(part)) ? [node] : [],
-      ...node.querySelectorAll(selector),
-    ]);
-  }
-
-  querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
-  closest(selector) { return this.matches(selector) ? this : this.parent?.closest(selector); }
-}
 
 function mount() {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
@@ -177,7 +128,7 @@ test('applies only edited content fields through patch-block', () => {
       assert.equal(input.tagName, tag);
       assert.equal(input.getAttribute('data-slot'), tag);
       assert.equal(field.querySelector('ui-field-label').textContent, name);
-      assert.equal(field.querySelector('ui-field-description')?.textContent, hints[name]);
+      assert.equal(field.querySelector('ui-field-description')?.textContent || undefined, hints[name]);
     }
     assert.ok(i.disabled());
     for (const [label, value] of edits) i.edit(label, value);

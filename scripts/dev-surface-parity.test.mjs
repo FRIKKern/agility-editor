@@ -109,8 +109,16 @@ test('the editor page says next to the surface switch how the saved page transla
       document.activeElement.dataset.blockId, document.querySelector('${selected}')?.dataset.blockId]`),
     ([, , , selected]) => selected === LONG), ['web', true, LONG, LONG]);
 
-    // Reset saves the starting page again; the status follows the save.
+    // Hold the next comparison to see the disabled style on the buttons from the previous save.
+    await evaluate(`window.requestIdleCallback = (run) => { window.finishParityCheck = run; }`);
+    const buttons = () => evaluate(`[...document.querySelectorAll('[data-slot=agility-surface-differences] ui-button')]
+      .map((button) => [button.hasAttribute('disabled'),
+        getComputedStyle(button.firstElementChild).cursor === 'not-allowed'])`);
     await click('#reset button');
+    await until(() => evaluate(`typeof window.finishParityCheck === 'function'`), Boolean);
+    deepEqual(await buttons(), Array(4).fill([true, true]));
+    await evaluate('window.finishParityCheck()');
     equal(await until(line, (text) => text.endsWith('1 difference at 80 columns')), START);
+    deepEqual(await buttons(), Array(3).fill([false, false]));
     deepEqual(await evaluate('pageErrors'), []);
   });

@@ -126,16 +126,31 @@ test('the Email region refers to the panel\'s own list and names each block once
     equal(box.querySelector('p').textContent, 'No differences found by the Email checks.');
   });
 
-test('a button from an older save is inert from that save on, and a repeated block id gets no button', async () => {
-  const { $, parity, mounted, shown, differences } = setup();
+test('difference buttons are disabled while a save is pending and fresh buttons work after it settles', async () => {
+  const { document, parity, mounted, shown } = setup();
   await parity.sync(DIFFERENT);
-  const stale = $('#tui-preview li [data-slot=button]');
+  const buttons = () => [...document.querySelectorAll('[data-slot=agility-surface-differences] ui-button')];
+  const disabled = (/** @type {Element[]} */ rows) => rows.map((button) =>
+    [button.hasAttribute('disabled'), button.firstElementChild.hasAttribute('data-disabled')]);
+  const stale = buttons();
+  deepEqual(disabled(stale), Array(4).fill([false, false]));
   mounted.sync(DIFFERENT);
-  stale.click();
-  deepEqual(shown, [], 'inert as soon as the next save arrives, before it is compared');
-  await mounted.settled();
-  stale.click();
+  equal(mounted.line.getAttribute('aria-busy'), 'true');
+  deepEqual(buttons(), stale, 'the previous rows stay visible while the save is pending');
+  deepEqual(disabled(stale), Array(4).fill([true, true]));
+  for (const button of stale) button.firstElementChild.click();
   deepEqual(shown, []);
+  await mounted.settled();
+  equal(mounted.line.hasAttribute('aria-busy'), false);
+  const fresh = buttons();
+  deepEqual(disabled(fresh), Array(4).fill([false, false]));
+  stale[0].firstElementChild.click();
+  fresh[0].firstElementChild.click();
+  deepEqual(shown, ['img'], 'only the fresh button opens the block on the canvas');
+});
+
+test('a repeated block id gets no button', async () => {
+  const { parity, differences } = setup();
   const twice = page([...DIFFERENT.blocks.slice(0, 2), DIFFERENT.blocks[2], { ...DIFFERENT.blocks[2] }]);
   await parity.sync(twice);
   equal(differences('mail-preview').length, 0);
@@ -162,6 +177,27 @@ test('a section that cannot be copied says it could not check, never throws, and
   deepEqual([status('email'), status('tui')], [{ text: 'Email · could not check', state: 'failed' },
     { text: 'Terminal · could not check', state: 'failed' }], 'the save before it does not land late');
   deepEqual([...differences('mail-preview'), ...differences('tui-preview')], [], 'no stale differences stay behind');
+  await parity.sync(CLEAN);
+  equal(status('tui').text, 'Terminal · no differences found at 80 columns');
+});
+
+test('a render that fails partway marks both surfaces could not check and clears the difference lists', async (t) => {
+  const { $, parity, mounted, status, differences } = setup();
+  await parity.sync(DIFFERENT);
+  const list = $('#tui-preview [data-slot=agility-surface-differences] ul');
+  const replace = t.mock.method(list, 'replaceChildren', () => { throw new Error('render failed'); });
+  doesNotThrow(() => mounted.sync(DIFFERENT));
+  await mounted.settled();
+  equal(replace.mock.callCount(), 1);
+  equal(mounted.line.hasAttribute('aria-busy'), false);
+  for (const [surface, id, name] of [['email', 'mail-preview', 'Email'], ['tui', 'tui-preview', 'Terminal']]) {
+    const box = `#${id} [data-slot=agility-surface-differences]`;
+    deepEqual(status(surface), { text: `${name} · could not check`, state: 'failed' });
+    equal($(`${box} p`).textContent, `Could not compare the saved page with ${name}.`);
+    equal($(`${box} ul`).hidden, true);
+    deepEqual(differences(id), []);
+  }
+  replace.mock.restore();
   await parity.sync(CLEAN);
   equal(status('tui').text, 'Terminal · no differences found at 80 columns');
 });

@@ -2,6 +2,7 @@
 // and the canvas-vs-live pixel proof holds: the picture, or for a bound figure with no picture an empty frame in the
 // image slot named by its placeholder (`frameWords`), then the figure's own caption.
 import { frameWords } from '../model/bound-display.js';
+import { safePageUrl } from '../model/page-url.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -11,14 +12,12 @@ import { frameWords } from '../model/bound-display.js';
  * @param {Document} doc @param {Block} block @param {Place | undefined} p @param {string} label
  */
 export function buildFigure(doc, block, p, label) {
-  const fig = doc.createElement('figure'), words = frameWords(block);
-  if (typeof block.src === 'string' && block.src) {
+  const fig = doc.createElement('figure'), words = frameWords(block), src = safePageUrl(block.src, true);
+  if (src) {
     const img = doc.createElement('img');
-    img.src = block.src;
+    img.src = src;
     img.alt = typeof block.alt === 'string' ? block.alt : '';
-    if (Array.isArray(p?.focal) && p.focal.length === 2) {
-      img.style.objectPosition = `${Math.round(p.focal[0] * 100)}% ${Math.round(p.focal[1] * 100)}%`;
-    }
+    if (Array.isArray(p?.focal)) img.style.objectPosition = p.focal.map((v) => `${Math.round(v * 100)}%`).join(' ');
     fig.append(img);
   } else if (words) {
     const frame = doc.createElement('div');
