@@ -41,7 +41,7 @@ export async function openChrome(t, parts) {
       return res.end(html);
     }
     const path = new URL(req.url, 'http://localhost').pathname;
-    const dirs = '(?:chrome|core|ops|model|canvas|geometry)';
+    const dirs = '(?:chrome|core|history|ops|model|canvas|geometry)';
     const asset = new RegExp(`^(?:/node_modules/|/src/${dirs}/)[\\w@./-]+\\.(js|css)$`).exec(path);
     if (asset) {
       try {
