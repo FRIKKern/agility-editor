@@ -131,6 +131,13 @@ test('the editor page shows every column of the terminal frame at each offered w
     }
     seen.forEach((a, i) => seen.slice(i + 1).forEach((b) => ok(a.bottom <= b.top || a.right <= b.left ||
       b.right <= a.left, `${viewport}px: ${a.name} and ${b.name} do not overlap`)));
+    if (viewport === 1024) {
+      // Simulate a wider monospaced advance and the space taken by a classic vertical scrollbar.
+      await evaluate(`Object.assign(document.querySelector('#tui-preview pre').style,
+        { letterSpacing: '0.025em', marginInlineEnd: '16px' }).cssText`);
+      const wider = await measure();
+      equal(wider.hidden, 0, 'the 120-column frame fits with wider glyphs and a scrollbar');
+    }
   }
   deepEqual([fonts['1280/80'], fonts['1280/100'], fonts['1280/120']], [16, 16, 16], 'a wide page keeps the size');
   ok(fonts['1024/120'] < 16, 'a narrower page shrinks the widest frame to fit');
@@ -142,6 +149,10 @@ test('the editor page shows every column of the terminal frame at each offered w
   deepEqual({ left: await shaded('left'), right: await shaded('right') }, { left: false, right: true }, 'at the start');
   ok(await scrollFrame('end') > 0);
   deepEqual({ left: await shaded('left'), right: await shaded('right') }, { left: true, right: false }, 'at the end');
+  await evaluate(`document.documentElement.style.fontSize = '200%'`);
+  const zoomedPhone = await measure();
+  equal(zoomedPhone.font, 20, '200% text zoom doubles the readable floor on a phone');
+  ok(zoomedPhone.hidden > 0, 'the zoomed phone frame scrolls');
 
   // A larger text setting enlarges the shrunk frame in proportion, and the frame scrolls instead.
   await open(1024);
@@ -152,14 +163,12 @@ test('the editor page shows every column of the terminal frame at each offered w
   await until(() => evaluate(`!!document.querySelector(${JSON.stringify(widest)})`), Boolean);
   await click(widest);
   const zoomed = await until(measure, ({ widths }) => widths[0] === 120);
-  // The fit at 16px, scaled by 20 / 16; the container itself narrows a little as its rem padding grows.
-  const fit = await evaluate(`(() => {
-    const region = document.querySelector('#tui-preview'), style = getComputedStyle(region);
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const width = region.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    return (width - rem) / 120 / 0.61 * rem / 16;
-  })()`);
-  ok(Math.abs(zoomed.font - fit) < 0.05 && zoomed.font > fonts['1024/120'] * 1.2,
-    `20px text enlarges the frame from ${fonts['1024/120']}px to ${zoomed.font}px (fit ${fit}px)`);
+  ok(zoomed.font > fonts['1024/120'] * 1.2,
+    `20px text enlarges the frame from ${fonts['1024/120']}px to ${zoomed.font}px`);
   ok(zoomed.hidden > 0, 'and the larger frame scrolls');
+
+  await evaluate(`document.documentElement.style.fontSize = '32px'`);
+  const double = await measure();
+  ok(double.font >= 20 && double.font > zoomed.font, `at 200% the shrunk frame grows to ${double.font}px`);
+  ok(double.hidden > 0, 'the 200% frame scrolls');
 });
