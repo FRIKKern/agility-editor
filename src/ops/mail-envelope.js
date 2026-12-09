@@ -53,7 +53,8 @@ function mailbox(value, path) {
 function unsubscribeUrl(value, path) {
   const url = singleLine(value, path);
   const invalid = () => refuse('mail-unsubscribe-url', path, 'expected a safe HTTPS or mailto URL');
-  if (!acceptsFieldValue('url', url) || /[<>"]/.test(url)) return invalid();
+  // \x22, not a bare double quote: an unpaired quote throws the no-colour check out of step.
+  if (!acceptsFieldValue('url', url) || /[<>\x22]/.test(url)) return invalid();
   let decoded;
   try { decoded = decodeURIComponent(url); } catch { return invalid(); }
   if (CONTROL.test(decoded)) return invalid();
