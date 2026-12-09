@@ -12,6 +12,9 @@ const closeButton = 'ui-dialog-close button';
 
 test('Email preview keeps its controls usable across widths and sections', { skip }, async (t) => {
   const { evaluate, click, send, listen } = await openChrome(t, ['button', 'segmented-control', 'dialog'], 1400);
+  const emulate = (value) =>
+    send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+  await emulate('light');
   await evaluate(`(async () => {
     const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
     await Promise.all(['ui-button', 'ui-segmented-control'].map((part) => customElements.whenDefined(part)));
@@ -74,7 +77,7 @@ test('Email preview keeps its controls usable across widths and sections', { ski
     });
     try {
       await send('Target.setAutoAttach', { autoAttach: true, flatten: true, waitForDebuggerOnStart: false });
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+      await emulate('dark');
       assert.equal(await evaluate("matchMedia('(prefers-color-scheme: dark)').matches"), true);
       const look = async () => {
         const { targetInfos } = await send('Target.getTargets');
@@ -101,11 +104,14 @@ test('Email preview keeps its controls usable across widths and sections', { ski
       await evaluate('frameLoaded.then(() => true)');
       const [dark, lightText] = await look();
       assert.ok(dark < 60 && lightText > 215, `On draws light text on dark paper: ${dark}, ${lightText}`);
-      assert.equal(await evaluate(`(() => {
-        const note = q('[aria-label="Dark-mode checks"]').nextElementSibling;
-        return !note.hidden && ['Apple Mail', 'Gmail', 'Outlook'].every((client) => note.textContent.includes(client));
-      })()`), true);
+      assert.deepEqual(await evaluate(`(() => {
+        const control = q('[aria-label="Dark-mode checks"]');
+        const note = document.getElementById(control.getAttribute('aria-describedby'));
+        return [note === control.nextElementSibling, note.hidden, note.textContent];
+      })()`), [true, false, 'Shows how clients like Apple Mail draw a message without its own colors. ' +
+        'Gmail and Outlook use their own color inversion.']);
     } finally {
+      await emulate('light');
       await send('Target.setAutoAttach', { autoAttach: false, flatten: true, waitForDebuggerOnStart: false });
       stop();
     }
@@ -124,8 +130,10 @@ test('Email preview keeps its controls usable across widths and sections', { ski
         const scroll = dialog.querySelector('[data-slot=agility-mail-full-size]');
         const full = scroll.querySelector('iframe'), inline = q('[data-slot=agility-mail-content] iframe');
         const page = document.documentElement;
+        const note = dialog.querySelector('ui-dialog-description');
         return { width: full.getBoundingClientRect().width, scaledInline: inline.getBoundingClientRect().width,
           scrolls: scroll.scrollWidth > scroll.clientWidth, fitsPage: page.scrollWidth === page.clientWidth,
+          title: full.title, noteFits: note.scrollWidth === note.clientWidth,
           sameFrame: ['sandbox', 'referrerpolicy', 'srcdoc', 'title'].every(
             (name) => full.getAttribute(name) === inline.getAttribute(name)),
           imagesAndDark: !full.srcdoc.includes("img-src 'none'") && full.srcdoc.includes('content="dark"'),
@@ -135,6 +143,7 @@ test('Email preview keeps its controls usable across widths and sections', { ski
       assert.ok(scaledInline < frameWidth);
       assert.deepEqual(actual, {
         width: frameWidth, scrolls: width === 375, fitsPage: true, sameFrame: true, imagesAndDark: true, focus: true,
+        title: mode === 'mobile' ? 'Mobile email (375 px), dark' : 'Desktop email (600 px), dark', noteFits: true,
       });
       if (mode === 'mobile') await click(closeButton, { checkHit: true });
       else {
@@ -149,6 +158,19 @@ test('Email preview keeps its controls usable across widths and sections', { ski
       true, 'the replacement section starts with images blocked in the open dialog');
     await evaluate('panel.sync()');
     assert.deepEqual(await evaluate(`[q('ui-dialog').open, q('ui-dialog').hidden,
-      q('[data-slot=agility-mail-full-size] iframe') === null]`), [false, true, true]);
+      q('[data-slot=agility-mail-full-size] iframe') === null, document.activeElement === panel.element]`),
+    [false, true, true, true]);
+
+    await evaluate(`(() => {
+      const main = panel.element.parentElement;
+      const heading = document.createElement('h2');
+      Object.assign(heading, { id: 'mail-preview-heading', textContent: 'Email preview', tabIndex: -1 });
+      main.prepend(heading);
+      main.setAttribute('aria-labelledby', heading.id);
+      panel.sync({ section });
+    })()`);
+    await click(openButton);
+    await evaluate("q('[data-slot=agility-mail-full-size] iframe').focus(); panel.sync()");
+    assert.equal(await evaluate('document.activeElement.id'), 'mail-preview-heading');
   });
 });

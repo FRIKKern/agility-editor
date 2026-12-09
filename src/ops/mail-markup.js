@@ -17,9 +17,7 @@ export const MISSING_ALT = 'A figure needs nonempty alt text.';
 // Uncolored borders follow the text in dark mode. A table cell takes no margin; the rows space by their paragraphs.
 export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left: 4px solid;';
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
-// A call to action with an absolute link is a bordered button (mail-render.js), square as Web draws it. No colour:
-// its border and label take the text's, so a client's dark mode recolours the button with the words. Outlook ignores
-// a link's padding, so there its cell takes the padding (mso-padding-alt) and the button keeps its size.
+// Buttons inherit text color in dark mode. The cell supplies padding for Outlook via mso-padding-alt.
 export const BUTTON_FRAME = 'border: 2px solid;';
 export const BUTTON_TEXT = 'display: inline-block; padding: 12px 24px; font-weight: bold;';
 export const BUTTON_OPEN = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' +
@@ -40,6 +38,7 @@ const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${EL
   'y');
 const CALLOUT = new RegExp(`(?:<p><strong>(${ESCAPED})</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
+// Both link forms allow only their listed attributes. The preview controls link targets.
 const CONTENT = new RegExp([
   String.raw`<(?<tag>h[1-6]|p)(?:${DESCRIPTION_STYLE})?${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
   `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,

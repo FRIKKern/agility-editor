@@ -14,17 +14,22 @@ import {
  * onExportHtml?: (result: { html: string, valid: boolean }) => void }} Options */
 /** @typedef {import('./mail-preview-view.js').Finding} Finding */
 
+let nextDarkDescriptionId = 0;
+
 /** @param {Document} doc @param {Options} [options] */
 export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}) {
   const parser = new (doc.defaultView?.DOMParser ?? DOMParser)();
   const page = parser.parseFromString(MAIL_PREVIEW_MARKUP, 'text/html');
   const element = doc.importNode(/** @type {HTMLElement} */ (page.body.firstElementChild), true);
+  element.tabIndex = -1;
   const widthControl = element.querySelector('[aria-label="Preview width"]');
   const darkControl = element.querySelector('[aria-label="Dark-mode checks"]');
   const darkField = darkControl.parentNode;
   const darkDescription = doc.createElement('p');
-  darkDescription.textContent = 'Shows how clients like Apple Mail draw an uncoloured message. ' +
-    'Gmail and Outlook use their own colour inversion.';
+  darkDescription.id = `agility-mail-dark-description-${++nextDarkDescriptionId}`;
+  darkDescription.textContent = 'Shows how clients like Apple Mail draw a message without its own colors. ' +
+    'Gmail and Outlook use their own color inversion.';
+  darkControl.setAttribute('aria-describedby', darkDescription.id);
   darkField.appendChild(darkDescription);
   const status = element.querySelector('p[role="status"]');
   const part = (name) => /** @type {HTMLElement} */ (element.querySelector(`[data-slot=agility-mail-${name}]`));
@@ -84,7 +89,10 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
 
   const mailFrame = createMailFrame(doc);
   content.append(mailFrame.stage);
-  const fullSize = createMailFrameDialog(mailFrame.frame, parser);
+  const fullSize = createMailFrameDialog(mailFrame.frame, parser, () => {
+    const label = element.parentElement?.getAttribute('aria-labelledby');
+    (doc.getElementById(label ?? '') ?? element).focus();
+  });
   content.before(fullSize.element);
   const imagesButton = createChromeButton(doc, 'Load images', () => {
     if (owns(sheet, images, imagesButton.host, imagesButton.slot) && !images.hidden) {

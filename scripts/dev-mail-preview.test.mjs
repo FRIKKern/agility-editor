@@ -69,7 +69,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
         follows: bar.previousElementSibling.id, inDetails: region.parentElement.className,
         content: part('content') && ${mailBodyIn()}.textContent, findings: part('findings')?.textContent ?? null,
         status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
-        buttons: [...region.querySelectorAll('ui-button')].map((b) => b.getAttribute('aria-label')) };
+        buttons: [...region.querySelectorAll('ui-button')].filter((b) => !b.closest('ui-dialog-content[hidden]'))
+          .map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
     const closed = await until(preview, ({ buttons }) => buttons.includes(SHOW_STACK));
@@ -87,7 +88,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
     deepEqual([opened.surface, opened.hidden, opened.buttons],
-      ['email', false, [SHOW_STACK, 'Load images', 'Open at 100 %', 'Close email preview', 'View HTML source']]);
+      ['email', false, [SHOW_STACK, 'Load images', 'Open at 100 %', 'View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);

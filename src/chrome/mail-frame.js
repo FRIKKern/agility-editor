@@ -13,6 +13,9 @@
 export const FRAME_HEIGHT = 720;
 // A mail app's reading pane around the message: a margin and a plain sans-serif face, no colors.
 const BODY_STYLE = 'margin: 16px; font-family: system-ui, sans-serif; line-height: 1.4;';
+// Read whole attributes so a quoted value containing the word target is left alone.
+const LINK_TAG = /<a(?=[\t\n\f\r />])(?:[^\x22\x27>]|\x22[^\x22]*\x22|\x27[^\x27]*\x27)*>/gi;
+const ATTR = /[\t\n\f\r /]*([^\t\n\f\r /=>]+)(?:\s*=\s*(?:\x22[^\x22]*\x22|\x27[^\x27]*\x27|[^\s>]+))?/g;
 
 /** @param {string} images the img-src sources, or '' to block every image */
 export const mailFrameCsp = (images) =>
@@ -23,9 +26,12 @@ export const mailFrameCsp = (images) =>
  * @param {string} html @param {{ dark?: boolean, images?: string }} [options] */
 export function mailFrameDoc(html, { dark = false, images = '' } = {}) {
   const scheme = dark ? 'dark' : 'light';
+  // Keep the sandbox's popup restriction in force even if an unchecked link reaches the frame.
+  const links = html.replace(LINK_TAG, (tag) => tag.replace(ATTR, (attr, name) =>
+    name.toLowerCase() === 'target' ? '' : attr));
   // The renderer emits quoted hrefs and escapes angle brackets in text. In srcdoc, a bare fragment resolves
   // against the embedding page's URL, so spell out the frame URL as well as overriding the default target.
-  const body = html.replace(/<a href="(#[^"]*)"/g, '<a href="about:srcdoc$1" target="_self"');
+  const body = links.replace(/<a href=\x22(#[^\x22]*)\x22/g, '<a href="about:srcdoc$1" target="_self"');
   return '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${mailFrameCsp(images)}">` +
     `<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}">` +
