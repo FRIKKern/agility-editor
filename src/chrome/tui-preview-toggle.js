@@ -11,15 +11,16 @@ const FAILED = 'Could not build the terminal preview for the saved page.';
  * so in the region and never throws into the caller, so saving is unaffected.
  * @param {Element} control the page control the toggle follows
  * @param {Element} dock the container the preview region joins
+ * @param {string} [regionId] a unique ID when several previews share a document
  */
-export function mountTuiPreview(control, dock) {
+export function mountTuiPreview(control, dock, regionId = 'tui-preview') {
   const doc = control.ownerDocument;
   const region = doc.createElement('section');
   region.className = 'panel';
-  region.id = 'tui-preview';
+  region.id = regionId;
   region.hidden = true;
   const heading = doc.createElement('h2');
-  heading.id = 'tui-preview-heading';
+  heading.id = `${regionId}-heading`;
   heading.textContent = LABEL;
   region.setAttribute('aria-labelledby', heading.id);
   const note = doc.createElement('p');

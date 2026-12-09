@@ -1,0 +1,125 @@
+import { deepEqual, equal, fail, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { startDevServer } from './dev.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const PORT = 22100 + process.pid % 1500;
+const TOGGLE = 'ui-button[aria-label="Email preview"] [data-slot=button]';
+const TUI_TOGGLE = 'ui-button[aria-label="Terminal preview"] [data-slot=button]';
+const BLOCKED = 'Email preview unavailable. Fix the issues below.';
+
+async function until(read, matches) {
+  const end = Date.now() + 15000;
+  for (;;) {
+    const actual = await read();
+    if (matches(actual)) return actual;
+    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
+    await setTimeout(50);
+  }
+}
+
+test('the editor page shows the saved draft as a read-only email preview', { timeout: 60000, skip: !findChrome() },
+  async (t) => {
+    const server = await startDevServer(0);
+    equal(await chromeUp(PORT), false);
+    let pid, tab;
+    t.after(async () => {
+      try { await tab?.close(); } finally { await stopOwnedChrome(PORT, pid); await server.close(); }
+    });
+    const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
+    const put = (body) => api('/api/draft', { method: 'PUT', body: JSON.stringify(body) });
+    // The starting page's data: image and section link are outside the email checkpoint; begin from a mail-ready copy.
+    const start = await api('/api/draft');
+    Object.assign(start.section.blocks[2], { src: '/favicon.svg' });
+    Object.assign(start.section.blocks[3], { href: '/guide' });
+    equal((await put(start)).rev, '2');
+
+    pid = await startChrome(PORT);
+    tab = await openTab(PORT);
+    const { send, evaluate, click } = tab;
+    await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const errors = window.pageErrors = [];
+      addEventListener('error', (e) => errors.push(e.message || e.target?.outerHTML), true);
+      addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+      console.error = (...args) => { errors.push(args.map(String).join(' ')); };
+    ` });
+    await send('Emulation.setDeviceMetricsOverride',
+      { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+    equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+    const ready = () => until(() => evaluate(`document.readyState === 'complete'
+      && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
+    await ready();
+
+    const preview = () => evaluate(`(() => {
+      const region = document.getElementById('mail-preview');
+      const slot = document.querySelector(${JSON.stringify(TOGGLE)});
+      const part = (name) => region.querySelector('[data-slot=agility-mail-' + name + ']');
+      return { expanded: slot.getAttribute('aria-expanded'), hidden: region.hidden,
+        follows: slot.parentElement.previousElementSibling.id, inDetails: region.parentElement.className,
+        content: part('content')?.textContent ?? null, findings: part('findings')?.textContent ?? null,
+        status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
+        buttons: [...region.querySelectorAll('ui-button')].map((b) => b.getAttribute('aria-label')) };
+    })()`);
+    const shows = (text) => until(preview, ({ content }) => content?.includes(text));
+    deepEqual(await preview(), { expanded: 'false', hidden: true, follows: 'reset', inDetails: 'details',
+      content: null, findings: null, status: null, buttons: [] });
+
+    await click(TOGGLE);
+    const opened = await shows('Welcome');
+    deepEqual([opened.expanded, opened.hidden, opened.buttons], ['true', false, ['View HTML source']]);
+    equal(opened.status, 'Email preview ready.');
+    ok(opened.content.includes('Start with a shape.'));
+    equal(await evaluate('document.activeElement.id'), 'mail-preview-heading');
+    const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);
+    await click(TUI_TOGGLE);
+    await until(terminal, (content) => content.includes('Welcome'));
+
+    const editHeading = async (heading) => {
+      await click('[data-block-id=h1]');
+      await evaluate(`document.querySelector('[data-key=heading] input').value = ${JSON.stringify(heading)}`);
+      await click('#apply button');
+    };
+    // Hold the save: the canvas has the edit, the preview keeps the saved page until the store accepts it.
+    await evaluate(`(() => {
+      const send = window.fetch;
+      const held = new Promise((done) => { window.release = done; });
+      window.fetch = async (path, init) => {
+        if (init?.method === 'PUT') { window.fetch = send; await held; }
+        return send(path, init);
+      };
+    })()`);
+    await editHeading('Edited welcome');
+    const canvas = `document.querySelector('[data-block-id=h1]').textContent`;
+    await until(() => evaluate(canvas), (text) => text.includes('Edited welcome'));
+    const pending = await preview();
+    ok(pending.content.includes('Welcome') && !pending.content.includes('Edited welcome'));
+    ok((await terminal()).includes('Welcome') && !(await terminal()).includes('Edited welcome'));
+    await evaluate('release()');
+    await shows('Edited welcome');
+    await until(terminal, (content) => content.includes('Edited welcome'));
+    equal((await api('/api/draft')).section.blocks[0].heading, 'Edited welcome');
+    await ready();
+
+    // A save the draft store refuses never reaches the preview: it shows the store's copy instead.
+    const stored = await api('/api/draft');
+    stored.section.blocks[0].heading = 'Stored elsewhere';
+    await put(stored);
+    await editHeading('Refused edit');
+    await until(() => evaluate(`document.getElementById('draft-error').textContent`), (s) => s === 'Draft changed.');
+    ok(!(await shows('Stored elsewhere')).content.includes('Refused edit'));
+    ok(!(await until(terminal, (content) => content.includes('Stored elsewhere'))).includes('Refused edit'));
+    await ready();
+
+    // Reset restores the starting page, which the email checkpoint blocks and explains.
+    await click('#reset button');
+    const reset = await until(preview, ({ status }) => status === BLOCKED);
+    equal(reset.content, '');
+    await until(terminal, (content) => content.includes('Welcome'));
+    ok(reset.findings.includes('Block img: the URL is outside the allowed mail URL schemes'), reset.findings);
+    await click(TOGGLE);
+    deepEqual([(await preview()).expanded, (await preview()).hidden], ['false', true]);
+    deepEqual(await evaluate('pageErrors'), []);
+  });

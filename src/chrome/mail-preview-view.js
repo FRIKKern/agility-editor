@@ -30,6 +30,14 @@ const EXPORT_COPY = {
   ready: ['Email preview ready to export.', 'Export email HTML'],
 };
 
+// A panel with no export hook only previews, so its copy never points to an export it does not have.
+const PREVIEW_COPY = {
+  empty: EXPORT_COPY.empty,
+  blocked: ['Email preview unavailable. Fix the issues below.', ''],
+  readOnly: ['Email preview ready.', ''],
+  ready: ['Email preview ready.', ''],
+};
+
 const ANCHOR_CONFLICT_CODES = new Set(['duplicate-anchor', 'ambiguous-anchor']);
 
 export const MAIL_PREVIEW_MARKUP = `
@@ -125,8 +133,9 @@ export function previewContent(doc, parser, html) {
   });
 }
 
-export function exportCopy(active, html, readOnly) {
-  return EXPORT_COPY[!active ? 'empty' : !html ? 'blocked' : readOnly ? 'readOnly' : 'ready'];
+export function exportCopy(active, html, readOnly, canExport = true) {
+  const copy = canExport ? EXPORT_COPY : PREVIEW_COPY;
+  return copy[!active ? 'empty' : !html ? 'blocked' : readOnly ? 'readOnly' : 'ready'];
 }
 
 /** @param {Matrix['gmail']} size */
