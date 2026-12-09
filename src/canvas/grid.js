@@ -2,15 +2,17 @@
 
 import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
+import { formName } from '../model/form-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { NAME_KEYS, canvasLabel } from './canvas-label.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
+import { buildForm, formHtml } from './form.js';
 import { buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 // Share the displayed blocks and markup with the live page.
-export { canvasLabel, displayBlock, figureHtml, proseHtml, REFUSED_SLOT };
+export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -63,6 +65,7 @@ export function resolvePlaces(section, frameName) {
 /** A block's name for editor panels, which name a block by its id when it has no words. The canvas and live page
  * use canvasLabel, never the id. */
 export function blockLabel(/** @type {Block} */ block) {
+  if (block.type === 'form') return formName(block);
   for (const key of NAME_KEYS) {
     const val = block[key];
     if (typeof val === 'string' && val.trim()) return val.trim();
@@ -94,6 +97,7 @@ function buildBlockContent(
     return h;
   }
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
+  if (block.type === 'form') return buildForm(doc, block);
   return buildProse(doc, block, canvasLabel(block));
 }
 

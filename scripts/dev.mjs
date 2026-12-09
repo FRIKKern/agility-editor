@@ -6,7 +6,7 @@ import { openPage } from '../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../judge/browser/measure.mjs';
 import { judge } from '../judge/judge.mjs';
 import {
-  canvasLabel, displayBlock, effectiveFrame, figureHtml, proseHtml, REFUSED_SLOT, resolvePlaces, tokenVar,
+  canvasLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, REFUSED_SLOT, resolvePlaces, tokenVar,
 } from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import {
@@ -39,6 +39,7 @@ function liveBlock(block) {
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml });
   }
+  if (block.type === 'form') return formHtml(block, { mark, escape: escapeHtml });
   return proseHtml(block, { mark, escape: escapeHtml, label: canvasLabel(block) });
 }
 

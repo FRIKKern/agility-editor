@@ -22,6 +22,7 @@ const MAIL_TYPES = new Map([
   ['body', 'callout'], ['paragraph', 'callout'], ['text', 'callout'], ['rich-text', 'callout'], ['quote', 'callout'],
   ['callout', 'callout'], ['list', 'callout'], ['field-bound', 'callout'], ['action', 'button'], ['link', 'button'],
   ['button', 'button'],
+  ['form', 'form'],
 ]);
 
 export class MailTransformError extends Error {
