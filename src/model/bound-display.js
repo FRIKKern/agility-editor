@@ -88,6 +88,22 @@ export function displaySchema(section) {
   return { type: 'document', fields: [...fields.values()] };
 }
 
+// A value no field, fallback or placeholder holds: a slot `displayBlock` writes over it is the binding's.
+const PROBE = '\u0000probe';
+
+/**
+ * Which of `slots` a binding owns: those `displayBlock` fills with words of its own, whatever the block stores (a
+ * no-value placeholder, or the mode's target with a fallback). A slot it drops is shown by no surface but stays the
+ * block's. An editor locks these, so it never keeps a second table of bound slots.
+ * @param {BindingBlock} block @param {string[]} slots @returns {Set<string>}
+ */
+export function boundSlots(block, slots) {
+  if (!boundField(block)) return new Set();
+  const shown = /** @type {Record<string, unknown>} */ (displayBlock({ ...block,
+    ...Object.fromEntries(slots.map((slot) => [slot, PROBE])) }));
+  return new Set(slots.filter((slot) => typeof shown[slot] === 'string' && shown[slot] !== PROBE));
+}
+
 /**
  * What a read-only preview draws for a saved section, and what parity reads, from one place so the two cannot drift:
  * the section through `displaySection` and a context with no values and a schema naming its bound fields.

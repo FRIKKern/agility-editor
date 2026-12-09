@@ -1,0 +1,116 @@
+import { deepEqual, equal, fail } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { startDevServer } from './dev.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const INSPECTOR = '[data-slot=agility-block-inspector]';
+const HEADING = `${INSPECTOR} input[name=heading]`;
+const SHOW = `${INSPECTOR} ui-button[aria-label="Show field binding"]:not([hidden]) [data-slot=button]`;
+const BUTTON = (label) => `#field-binding ui-button[aria-label="${label}"] [data-slot=button]`;
+const NOTE = 'Bound to the field title. Unbind it to edit these words here.';
+
+async function until(read, matches) {
+  const end = Date.now() + 15000;
+  for (;;) {
+    const actual = await read();
+    if (matches(actual)) return actual;
+    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
+    await setTimeout(50);
+  }
+}
+
+test('binding a block in the Field binding panel makes its words read-only in Block content', { timeout: 60000,
+  skip: !findChrome() }, async (t) => {
+  const server = await startDevServer(0);
+  const port = await freePort();
+  equal(await chromeUp(port), false);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+  });
+  const api = (path) => fetch(new URL(path, server.url)).then((res) => res.json());
+  pid = await startChrome(port);
+  tab = await openTab(port);
+  const { send, evaluate, click, key } = tab;
+  await send('Page.enable');
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    const errors = window.pageErrors = [];
+    addEventListener('error', (e) => errors.push(e.message || e.target?.outerHTML), true);
+    addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+  ` });
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
+  equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+  await until(() => evaluate(`document.readyState === 'complete' && !!customElements.get('ui-select')
+    && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
+
+  const heading = () => evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(HEADING)});
+    const note = input.closest('ui-field').querySelector('ui-field-description');
+    return { value: input.value, readOnly: input.readOnly, note: note.hidden ? '' : note.textContent,
+      described: (input.getAttribute('aria-describedby') ?? '').split(' ').includes(note.id),
+      show: !!document.querySelector(${JSON.stringify(SHOW)}) };
+  })()`);
+  await click('[data-block-id=h1]');
+  deepEqual(await until(heading, ({ value }) => value === 'Welcome'),
+    { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
+
+  // Bind as an author does: name a new field in the Field binding panel and press Create and bind field.
+  await evaluate(`(() => {
+    const [name, title] = document.querySelectorAll('#field-binding [data-slot=agility-field-creation] input');
+    for (const [input, value] of [[name, 'title'], [title, 'Title']]) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  })()`);
+  await click(BUTTON('Create and bind field'));
+  deepEqual(await until(heading, ({ readOnly }) => readOnly),
+    { value: '[title: no value yet]', readOnly: true, note: NOTE, described: true, show: true });
+  // Once the save settles (the page locks the editor while it saves), the level stays editable.
+  deepEqual(await until(() => evaluate(`[document.querySelector('${INSPECTOR} input[name=level]').readOnly,
+    document.querySelector('[data-block-id=h1] h1').textContent]`), ([locked]) => !locked),
+  [false, '[title: no value yet]'], 'the inspector shows what the canvas shows');
+
+  // Assistive tech hears a read-only text box that says why.
+  const { nodes } = await send('Accessibility.getFullAXTree');
+  const box = nodes.find((node) => !node.ignored && node.role?.value === 'textbox' && node.name?.value === 'Heading');
+  deepEqual([box?.properties?.find(({ name }) => name === 'readonly')?.value.value, box?.description?.value],
+    [true, NOTE]);
+
+  // Focus order: the read-only words, then the way to the field, which lands on the panel's field choice.
+  await evaluate(`document.querySelector(${JSON.stringify(HEADING)}).focus()`);
+  await key('Tab');
+  equal(await evaluate(`document.activeElement?.closest('ui-button')?.getAttribute('aria-label')`),
+    'Show field binding');
+  await key('Enter');
+  await until(() => evaluate(`document.activeElement?.closest('#field-binding [data-slot=select-trigger]')
+    ?.textContent.trim()`), (text) => text === 'Title');
+  // A locked choice takes no focus: the panel takes it, and a screen reader names where focus went.
+  await evaluate(`document.querySelector('#field-binding [data-slot=select-trigger]').disabled = true;
+    document.querySelector(${JSON.stringify(HEADING)}).focus();
+    document.querySelector(${JSON.stringify(SHOW)}).click()`);
+  equal(await evaluate('document.activeElement.id'), 'field-binding');
+  const { result: { objectId } } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
+  const [focused] = (await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false })).nodes;
+  deepEqual([focused?.role?.value, focused?.name?.value], ['region', 'Field binding']);
+  await evaluate(`document.querySelector('#field-binding [data-slot=select-trigger]').disabled = false`);
+
+  // Typing past the lock writes nothing: Apply stays off and the stored words stay.
+  await evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(HEADING)});
+    input.value = 'Typed past the lock';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  equal(await evaluate(`document.querySelector('${INSPECTOR} ui-button[aria-label=Apply]').hasAttribute('disabled')`),
+    true);
+  equal((await api('/api/draft')).section.blocks[0].heading, 'Welcome');
+
+  // Unbind: the words are the block's again and editable at once.
+  await click(BUTTON('Unbind field'));
+  deepEqual(await until(heading, ({ readOnly }) => !readOnly),
+    { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
+  await until(() => api('/api/draft'), ({ section }) => section.blocks[0].binding === undefined);
+  deepEqual(await evaluate('pageErrors'), []);
+});
