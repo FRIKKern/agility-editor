@@ -1,4 +1,5 @@
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
@@ -18,8 +19,6 @@ import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } f
  * @typedef {{ doc: Document, editor: Editor, details: Element, nav: Element, getDraft: () => Draft | undefined,
  *   isBusy: () => boolean, onBusy: (cb: OnBusy) => () => void, setFields: (fields: DocField[]) => void }} PanelContext
  */
-class DraftConflict extends Error {}
-
 /**
  * Mounts optional panels in order before fetching the draft. A mount can return a listener for
  * the initial draft, successful saves and resets.
@@ -39,10 +38,8 @@ export async function bootStandalone(el, panels = []) {
   /** @type {Draft} */
   let saved;
   const retry = byId('retry-save');
-  const draftError = byId('draft-error');
+  const saveState = createSaveState(el, retry, byId('draft-error'));
   let saving = false;
-  let saveError = '';
-  let conflicted = false;
   let busy = true;
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
@@ -58,19 +55,9 @@ export async function bootStandalone(el, panels = []) {
         catch (error) { console.error(`Panel "${id}" failed to follow busy.`, error); }
       }
     }
-    byId('check').toggleAttribute('disabled', locked || Boolean(saveError));
+    byId('check').toggleAttribute('disabled', locked || saveState.hasError);
     byId('reset').toggleAttribute('disabled', locked);
-    const hideRetry = !saveError || conflicted;
-    const focused = doc.activeElement;
-    if (hideRetry && focused && retry.contains(focused) && !el.focusBlock(el.selected[0])) el.focus();
-    retry.hidden = hideRetry;
-    retry.toggleAttribute('disabled', locked);
-  }
-
-  /** @param {BeforeUnloadEvent} event */
-  function warnUnsaved(event) {
-    event.preventDefault();
-    event.returnValue = true;
+    saveState.syncRetry(locked);
   }
 
   /** @param {...string} values */
@@ -99,23 +86,6 @@ export async function bootStandalone(el, panels = []) {
     showProof('Blocked', summary, parity, count ? `${total}: ${detail}` : '');
   }
 
-  /** @param {string} path @param {RequestInit} [options] */
-  async function api(path, options) {
-    let response;
-    try { response = await fetch(path, options); }
-    catch (error) {
-      if (error instanceof TypeError) throw new Error('Could not reach the save service. Try again.', { cause: error });
-      throw error;
-    }
-    if (response.status === 413) throw new Error(DRAFT_SIZE_HELP);
-    if (response.status === 409) {
-      throw new DraftConflict('This draft changed elsewhere. Copy your edits before reloading to get the newer draft.');
-    }
-    if (response.ok) return response.json();
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || 'The save service refused the request.');
-  }
-
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
     saved = draft;
@@ -128,7 +98,8 @@ export async function bootStandalone(el, panels = []) {
   async function save(section) {
     saving = true;
     syncControls();
-    draftError.textContent = '';
+    const isSave = Boolean(section);
+    saveState.start(isSave);
     if (runId) {
       runId += 1;
       showProof('Unchecked', stale);
@@ -140,24 +111,17 @@ export async function bootStandalone(el, panels = []) {
       if (section && draftTooLarge(payload)) {
         throw new Error(hasChangedEmbeddedImage(section, saved.section) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP);
       }
-      const next = section ? await api('/api/draft', {
+      const next = section ? await requestStandalone('/api/draft', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: payload,
-      }) : await api('/api/reset', { method: 'POST' });
+      }) : await requestStandalone('/api/reset', { method: 'POST' });
       setDraft(next, !section);
       draft = next;
-      saveError = '';
-      conflicted = false;
-      win.removeEventListener('beforeunload', warnUnsaved);
+      saveState.succeeded();
     } catch (error) {
-      if (section) {
-        conflicted = error instanceof DraftConflict;
-        saveError = `Draft not saved. Your edits are still here. ${error.message}`;
-        win.addEventListener('beforeunload', warnUnsaved);
-        if (runId) showProof('Unchecked');
-      }
-      draftError.textContent = section ? saveError : `Could not reset the draft. ${error.message} ${saveError}`.trim();
+      if (isSave && runId) showProof('Unchecked');
+      saveState.failed(error, isSave);
     } finally {
       saving = false;
       syncControls();
@@ -167,16 +131,16 @@ export async function bootStandalone(el, panels = []) {
 
   el.frame = win.matchMedia('(min-width: 768px)').matches ? 'wide' : 'compact';
   el.addEventListener('bp-agility:ops', () => {
-    if (!saved || saving || conflicted) return;
+    if (!saved || saving || saveState.conflicted) return;
     const section = el.section;
     if (section) void save(section);
   });
   el.addEventListener('bp-agility:error', (event) => {
     const message = /** @type {CustomEvent} */ (event).detail.message;
-    draftError.textContent = saveError ? `${saveError} ${message}` : message;
+    saveState.showEditorError(message);
   });
   retry.addEventListener('action', () => {
-    if (!saveError || !saved || saving || conflicted) return;
+    if (!saveState.hasError || !saved || saving || saveState.conflicted) return;
     const section = el.section;
     if (section) void save(section);
   });
@@ -184,11 +148,11 @@ export async function bootStandalone(el, panels = []) {
     if (saved && !saving) void save(null);
   });
   async function checkPage() {
-    if (!saved || saving || saveError) return;
+    if (!saved || saving || saveState.hasError) return;
     const run = ++runId;
     showProof('Checking', 'Checking the page at 5 widths…');
     try {
-      const { bundle } = await api('/api/proof', { method: 'POST' });
+      const { bundle } = await requestStandalone('/api/proof', { method: 'POST' });
       if (run !== runId) return;
       if (String(bundle.rev) === saved.rev) showBundle(bundle);
       else showProof('Unchecked', stale);
@@ -233,11 +197,11 @@ export async function bootStandalone(el, panels = []) {
   }
 
   try {
-    setDraft(await api('/api/draft'));
+    setDraft(await requestStandalone('/api/draft'));
     syncControls();
     notifySaved(saved);
   } catch (error) {
-    draftError.textContent = error.message;
+    saveState.showEditorError(error.message);
   }
 }
 
