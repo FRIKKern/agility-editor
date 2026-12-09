@@ -20,7 +20,7 @@ const MARKUP = `
       </ui-dialog-close>
     </div>
     <ui-dialog-description data-slot="dialog-description" style="margin-block: var(--ui-spacing, 0.25rem);">
-      Press Shift+Tab, then Escape to close.
+      Escape closes here. In the email, Tab to Close.
     </ui-dialog-description>
     <div data-slot="agility-mail-full-size" role="region" aria-label="Full-size email content" tabindex="0"
       style="overflow: auto; outline: 1px solid var(--ui-border);"></div>
@@ -35,7 +35,7 @@ export function createMailFrameDialog(source, parser, focusPreview) {
   const parsed = parser.parseFromString(MARKUP, 'text/html');
   const element = /** @type {Dialog} */ (doc.importNode(parsed.body.firstElementChild, true));
   const trigger = element.querySelector('button');
-  const scroll = element.querySelector('[data-slot=agility-mail-full-size]');
+  const scroll = /** @type {HTMLElement} */ (element.querySelector('[data-slot=agility-mail-full-size]'));
   /** @type {HTMLIFrameElement | undefined} */ let frame;
 
   function sync() {
@@ -62,6 +62,12 @@ export function createMailFrameDialog(source, parser, focusPreview) {
     if (frame.srcdoc !== srcdoc) frame.srcdoc = srcdoc;
   }
 
+  // Chrome skips frames with no tab stops. Enter explicitly so BarkUI's iframe guards can wrap on exit.
+  scroll.addEventListener('keydown', (event) => {
+    if (event.target !== scroll || event.key !== 'Tab' || event.shiftKey || event.defaultPrevented || !frame) return;
+    event.preventDefault();
+    frame.focus();
+  });
   element.addEventListener('openchange', () => queueMicrotask(sync));
   return { element, sync };
 }
