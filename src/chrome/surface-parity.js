@@ -221,14 +221,22 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     } catch { showFailure(); }
   }
 
+  /** Resolves once the latest comparison has run, also when a newer request replaced the one waited on. */
+  async function latest() {
+    for (let wait; wait !== pending;) await (wait = pending);
+  }
+
   render({ email: UNCHECKED, tui: UNCHECKED });
 
   return {
     line,
+    /** Compares again at `cols`; resolves once the latest comparison has run. */
     setTerminalWidth(/** @type {number} */ cols) {
-      if (cols === terminalCols) return;
-      terminalCols = cols;
-      refresh();
+      if (cols !== terminalCols) {
+        terminalCols = cols;
+        refresh();
+      }
+      return latest();
     },
     /**
      * Takes a copy of the saved section now and compares it once the browser is idle, so the save never waits on it.

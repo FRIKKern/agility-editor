@@ -25,14 +25,16 @@ async function until(read, matches) {
   }
 }
 
-// Where each block's words sit in the email as a reader's mail app lays it out: [left, top, bottom] per block id.
+// Where each block's words sit in the email as a reader's mail app lays it out: [left, top, bottom, right] per block
+// id, and under `wide` how far the message runs past the screen.
 const MAIL_BOXES = `(async () => {
   const doc = await ${mailCopyIn()};
   if (!doc) return null;
+  const { scrollWidth, clientWidth } = doc.documentElement;
   return Object.fromEntries([...doc.querySelectorAll('td[data-block-id]')].map((cell) => {
-    const { left, top, bottom } = cell.getBoundingClientRect();
-    return [cell.dataset.blockId, [Math.round(left), Math.round(top), Math.round(bottom)]];
-  }));
+    const { left, top, bottom, right } = cell.getBoundingClientRect();
+    return [cell.dataset.blockId, [left, top, bottom, right].map(Math.round)];
+  }).concat([['wide', scrollWidth - clientWidth]]));
 })()`;
 
 test('a text and figure pair and a Metric strip stay side by side in Email and a wide Terminal', {
@@ -100,6 +102,8 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     deepEqual(metrics.map((id) => desktop[id][1]), metrics.map(() => desktop[metrics[0]][1]));
     ok(desktop[metrics[1]][0] > desktop[metrics[0]][0] && desktop[metrics[2]][0] > desktop[metrics[1]][0]);
     ok(desktop.a1[1] >= Math.max(desktop.p1[2], desktop.img[2]), 'the next block starts below the band');
+    // The band is centred: 8 px each side in the preview's 568 px pane, as 24 px would be in a 600 px body.
+    deepEqual([desktop.p1[0] - desktop.h1[0], desktop.h1[3] - desktop.img[3]], [8, 8], 'the band is centred');
     await capture(`email-desktop-1280-${scheme}`, '#mail-preview');
 
     // Mobile (375): the same columns wrap into one stack, in reading order.
@@ -114,6 +118,9 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     for (const [index, id] of metrics.slice(1).entries())
       ok(mobile[id][1] >= mobile[metrics[index]][2], `${id} stacks under the metric before it`);
     await capture(`email-mobile-375-${scheme}`, '#mail-preview');
+    // Narrower than any phone offered: a stacked column and its gutter still fit the screen.
+    await evaluate(`${query('#mail-preview [data-slot=agility-mail-content] iframe')}.style.width = '300px'`);
+    equal((await until(() => evaluate(MAIL_BOXES), (boxes) => boxes?.p1)).wide, 0, 'nothing runs past 300 px');
     await until(async () => {
       await press('#mail-preview ui-segmented-control-item[value=desktop]');
       return frameWidth();

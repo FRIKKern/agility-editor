@@ -69,9 +69,6 @@ test('changing the terminal width or saving never moves the width control', { ti
     await evaluate(`document.querySelector(${JSON.stringify(TERMINAL)}).scrollIntoView({ block: 'nearest' })`);
     await click(TERMINAL);
     await settled(80);
-    // Room below the page: at 80 columns the frame hides a frame before the list grows, and on a page that ends near
-    // the viewport's bottom the browser would clamp the scroll then, which is not the control moving.
-    await evaluate(`document.body.style.paddingBottom = '100vh'`);
     await evaluate(`document.querySelector(${JSON.stringify(CONTROL)}).scrollIntoView({ block: 'center' })`);
     // Every frame from here on records where the control is drawn.
     const centres = await evaluate(`new Promise((done) => {

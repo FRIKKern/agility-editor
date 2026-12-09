@@ -3,6 +3,7 @@ import { readBands } from '../ops/tui-bands.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { hasText } from '../ops/tui-title.js';
 import { createChromeButton } from './button.js';
+import { holdHeight } from './hold-height.js';
 import { frameStyle } from './tui-frame-style.js';
 import { project } from './tui-project.js';
 
@@ -62,7 +63,7 @@ function auditSummary(subject, count) {
  * Preview the direct blocks of the host's active section. Sync can supply a selected block and custom links to audit.
  * `controls`, the width field, may be moved beside `element`.
  * @param {Document} doc
- * @param {{ onSelectBlock?: (blockId: string) => void, onWidthChange?: (cols: number) => void }} [options]
+ * @param {{ onSelectBlock?: (blockId: string) => void, onWidthChange?: (cols: number) => unknown }} [options]
  */
 export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}) {
   const Parser = doc.defaultView?.DOMParser ?? DOMParser;
@@ -228,8 +229,12 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     if (selected === undefined || selected === cols) return;
     cols = selected;
     pre.setAttribute('style', frameStyle(cols));
-    rebuild(focus?.blockId ?? null);
-    onWidthChange?.(cols);
+    // The frame can hide at once while the differences above it fill in when idle: hold the region's height until
+    // the comparison a host returns has run (surface-parity.js).
+    holdHeight(element.parentElement, () => {
+      rebuild(focus?.blockId ?? null);
+      return onWidthChange?.(cols);
+    });
   }
 
   /** @param {PreviewState | null} [nextState] */
