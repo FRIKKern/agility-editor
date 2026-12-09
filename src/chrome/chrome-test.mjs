@@ -119,10 +119,13 @@ export async function openChrome(t, parts) {
 
   /** @param {string} selector */
   async function click(selector) {
-    const [x, y] = await evaluate(`(() => {
+    // After a scroll, wait two frames: until one is drawn, Chrome routes input by the old layout, so a click can land
+    // in an out-of-process frame (such as the Email preview's sandboxed frame) that used to be there.
+    const [x, y] = await evaluate(`(async () => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) throw new Error('Missing element');
       el.scrollIntoView({ block: 'nearest' });
+      for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
       const { x, y, width, height } = el.getBoundingClientRect();
       if (!width || !height) throw new Error('Hidden element');
       return [x + width / 2, y + height / 2];
