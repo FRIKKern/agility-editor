@@ -1,7 +1,7 @@
-// How Terminal draws a list block inside its pane: one row per item starting at the pane's left edge with its marker
+// How Terminal draws a list block inside its pane: one row per item starting at the pane's indent with its marker
 // ("•", "3.", "☐"), the words wrapping at spaces under the words (a hanging indent), and nested lists under their
-// item's words. Numbers are padded to the widest in their list so the words line up. The first row starts with its
-// marker, never with the two-space indent of the pane's label rows, so the frame check reads where the list begins.
+// item's words. Numbers are padded to the widest in their list so the words line up. The frame check knows the items,
+// so it reads the list's rows by matching them (tui-frame-check.js).
 // Markers and numbering come from the reader Web and Email share (list-items.js); a bound list draws no rows here.
 import { listMarker, listOf } from '../model/list-items.js';
 import { width, wrap } from './tui-cells.js';

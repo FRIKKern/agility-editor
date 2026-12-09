@@ -13,7 +13,7 @@ const STEPS = { id: 'steps', type: 'list', ordered: true, start: 9, items: [LONG
 }, 'Arrive early'] };
 const list = /** @type {NonNullable<ReturnType<typeof listOf>>} */ (listOf(STEPS));
 
-test('items start at the edge with their marker; words wrap at spaces under the words; nested lists hang', () => {
+test('items start at the list edge with their marker; words wrap at spaces under the words; nested lists hang', () => {
   deepEqual(listRows(list, 40), [
     '9.  Register for the workshop and bring',
     '    a laptop with its charger, a',
@@ -31,12 +31,13 @@ test('items start at the edge with their marker; words wrap at spaces under the 
 
 test('at 80, 100 and 120 columns every row fits the pane and the frame check passes', () => {
   for (const cols of [80, 100, 120]) {
-    const rows = listRows(list, cols - 4);
-    ok(rows.every((row) => width(row) <= cols - 4 && row === row.trimEnd()), `${cols}: ${rows.join('\n')}`);
+    // Inside the pane's borders, gutters and one indent.
+    const rows = listRows(list, cols - 6);
+    ok(rows.every((row) => width(row) <= cols - 6 && row === row.trimEnd()), `${cols}: ${rows.join('\n')}`);
     equal(rows.length, cols === 80 ? 9 : 8, `${cols}: the long item takes one row less when wider`);
     const frame = renderTuiFrame([{ id: 'steps', title: '', block: STEPS }], { cols });
     deepEqual(validateTuiFrame(frame, cols, { blocks: [{ id: 'steps', label: '', list }] }), [], frame);
-    ok(frame.includes(`│ 10. Prepare${' '.repeat(cols - 15)} │`), frame);
+    ok(frame.includes(`┃   10. Prepare${' '.repeat(cols - 17)} ┃`), frame);
   }
 });
 
@@ -60,9 +61,8 @@ test('a narrow pane stops nesting deeper rather than running past its edge', () 
   equal(rows.length, 6);
 });
 
-test('a label of its own titles the pane above the items; a list with no name has no title row', () => {
+test('a label of its own titles the pane above the items, at one indent; a list with no name has no title row', () => {
   const frame = renderTuiFrame([{ id: 'steps', title: 'Steps', block: STEPS }], { cols: 80 }).split('\n');
-  deepEqual(frame.slice(1, 4).map((line) => line.slice(2, -2).trimEnd()),
-    ['[focus]', '  Steps',
-      '9.  Register for the workshop and bring a laptop with its charger, a']);
+  deepEqual(frame.slice(1, 3).map((line) => line.slice(2, -2).trimEnd()),
+    ['  Steps', '  9.  Register for the workshop and bring a laptop with its charger, a']);
 });

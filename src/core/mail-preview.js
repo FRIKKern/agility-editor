@@ -1,5 +1,6 @@
 import { isDataRecord } from '../model/intent.js';
 import { listLines, listOf } from '../model/list-items.js';
+import { isPageTopLink, mailPageTopSectionId } from '../ops/mail-render.js';
 import { transformWebToMail } from '../ops/mail-transform.js';
 
 /** @typedef {ReturnType<typeof transformWebToMail>} Mail */
@@ -61,30 +62,38 @@ function boundTextValue({ sourceType, content, boundFields }) {
   return (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
 }
 
-/** @param {Record<string, unknown>} content @param {unknown} [value] */
-function cardText(content, value) {
+/** @param {Record<string, unknown>} content @param {string | undefined} sectionId @param {unknown} [value] */
+function cardText(content, sectionId, value) {
   const slots = record(content.slots);
   const media = record(content.media ?? slots.media);
   const action = record(content.action ?? slots.action);
   return firstText(value ?? content.heading ?? content.title ?? slots.title,
-    content.text ?? content.body ?? content.content ?? slots.body, media.caption, action.label);
+    content.text ?? content.body ?? content.content ?? slots.body, media.caption,
+    isPageTopLink(action.href, sectionId) ? undefined : action.label);
 }
 
-/** Give the snippet visible content in the same order as the mail stack. @param {MailNode} node */
-function nodeText(node) {
+/** Give the snippet visible content in the same order as the mail stack.
+ * @param {MailNode} node @param {string | undefined} sectionId */
+function nodeText(node, sectionId) {
   const { content, sourceType, fallback } = node;
   const value = boundTextValue(node);
   switch (sourceType) {
     case 'heading': return readableText(value ?? content.heading ?? content.text ?? content.content ?? content.label);
-    case 'hero': return cardText(content, value);
+    case 'hero': return cardText(content, sectionId, value);
     case 'cards':
-      return Array.isArray(content.items) ? content.items.map((item) => cardText(record(item))).find(Boolean) ?? ''
-        : cardText(content, value);
+      return Array.isArray(content.items)
+        ? content.items.map((item) => cardText(record(item), sectionId)).find(Boolean) ?? ''
+        : cardText(content, sectionId, value);
     case 'figure':
     case 'image': return readableText(content.caption ?? record(content.child).caption ?? fallback?.caption);
     case 'action':
     case 'link':
-    case 'button': return readableText(content.label ?? content.text);
+    case 'button': {
+      const binding = record(content.binding ?? record(content.child).binding);
+      const field = node.boundFields.find(({ field }) => field.name === binding.field);
+      const href = (field?.placeholder ? undefined : field?.value) ?? binding.fallback ?? content.href;
+      return isPageTopLink(href, sectionId) ? '' : readableText(content.label ?? content.text);
+    }
     case 'list': {
       const list = listOf({ ...content, type: 'list' });
       return list ? firstText(...listLines(list).map(({ text }) => text)) : readableText(value ?? content.text);
@@ -96,17 +105,17 @@ function nodeText(node) {
 }
 
 /** @param {Mail} mail @returns {Lead} */
-function extractPreheader({ sectionData, chunks }) {
+function extractPreheader({ id, sectionData, chunks }) {
   const authored = sectionData.preheader ?? '';
   if (typeof authored !== 'string') throw new TypeError('mail preheader must be a string');
   const hiddenPadding = PAD_MARK.test(authored.slice(paddingStart(authored)));
   const explicit = readableText(authored);
   if (explicit) return { text: explicit, source: 'explicit', hiddenPadding };
-  for (const { nodes } of chunks) {
-    for (const node of nodes) {
-      const text = nodeText(node);
-      if (text) return { text, source: 'body', blockId: node.id, hiddenPadding };
-    }
+  const nodes = chunks.flatMap((chunk) => chunk.nodes);
+  const sectionId = mailPageTopSectionId(nodes, id);
+  for (const node of nodes) {
+    const text = nodeText(node, sectionId);
+    if (text) return { text, source: 'body', blockId: node.id, hiddenPadding };
   }
   return { text: '', source: 'none', hiddenPadding };
 }

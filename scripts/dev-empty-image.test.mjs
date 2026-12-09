@@ -112,7 +112,7 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
       deepEqual(mailRows.slice(0, 4), [
         'Start with a shape. See how it fits on a wide… — Web placement becomes a single-column stack.',
         'Figure — Image shown as its description.',
-        'Return to the top — Link to the top of the page shown as text.',
+        'Return to the top — Link to the top of the page left out: an email has no page top.',
         `${CAPTION} — Image left out. Add one to show it in Email.`,
       ]);
       equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${CAPTION}`,
@@ -148,7 +148,7 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
       equal(await evaluate(`${query(TUI_SHOW)}?.textContent`), `Show ${CAPTION}`);
       const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`), (words) => words?.includes(WORDS));
       equal(terminal.includes(ID), false, 'the Terminal draws no block id');
-      const mediaPane = terminal.split('└').find((pane) => pane.includes(`[figure: ${WORDS}]`));
+      const mediaPane = terminal.split(/[└┗]/u).find((pane) => pane.includes(`[figure: ${WORDS}]`));
       match(mediaPane, /Add a feature image/);
       match(mediaPane, /\[figure: No image yet\]/);
       if (CAPTURES) {

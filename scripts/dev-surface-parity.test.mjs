@@ -1,4 +1,4 @@
-import { deepEqual, equal, fail } from 'node:assert/strict';
+import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
@@ -74,7 +74,8 @@ test('the editor page says next to the surface switch how the saved page transla
 
     await click(SURFACE('tui'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre').textContent`);
-    await until(terminal, (frame) => frame.includes('→ #s1'));
+    // An action is framed as a button; its link to the section root reads as the place, never the raw id.
+    ok((await until(terminal, (frame) => frame.includes('[ Return to the top ]'))).includes('→ top of page'));
 
     await click(SURFACE('email'));
     const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
@@ -89,7 +90,7 @@ test('the editor page says next to the surface switch how the saved page transla
       .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
     await until(() => readings('Image shown as its description.'), (count) => count > 0);
     deepEqual([await readings('Figure — Image shown as its description.'),
-      await readings('Return to the top — Link to the top of the page shown as text.'),
+      await readings('Return to the top — Link to the top of the page left out: an email has no page top.'),
       await readings(`${P1} — Web placement becomes a single-column stack.`)], [1, 1, 1]);
     equal(await evaluate(`document.querySelector('#mail-preview [data-slot=agility-surface-differences] p')
       .textContent`), '3 differences between the saved Web page and Email, listed under Email checks to review.');

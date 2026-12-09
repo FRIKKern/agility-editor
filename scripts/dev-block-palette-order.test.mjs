@@ -16,7 +16,7 @@ const WEB = 'bp-agility [data-slot=agility-block]';
 const TUI = '#tui-preview pre';
 const START = ['h1', 'p1', 'img', 'a1'];
 const TEMPLATES = {
-  hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.', 'Learn more']],
+  hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.']],
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.', 'Add a feature image']],
   'callout-card': [['message'], ['Take note']],
   'metric-strip': [['first', 'second', 'third'], ['Metric one', 'Metric two', 'Metric three']],
@@ -88,7 +88,6 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     await click(selector);
   };
   const choose = (surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
-  const words = (selector) => evaluate(`${query(selector)}?.innerText ?? ''`);
   const capture = async (name, selector = '') => {
     await evaluate('window.scrollTo(0, 0)');
     const clip = selector && await evaluate(`(() => {
@@ -162,11 +161,23 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     }
     await assertLayout(WEB, 'data-block-id');
     if (CAPTURES && allSix) await capture('web-1280');
-    const markers = templates.flatMap((id) => TEMPLATES[id][1]);
     await choose('email');
-    assertReadingOrder(await evaluate(`${mailBodyIn()}.textContent`), markers, 'Email');
+    const mailRows = await evaluate(`[...${mailBodyIn()}.querySelectorAll('td[data-block-id]')]
+      .map((row) => [row.dataset.blockId, row.textContent, row.querySelector('a')?.getAttribute('href') ?? null])`);
+    deepEqual(mailRows.map(([id]) => id), ids(saved), 'Email: row order, including omitted page-top links');
+    for (const id of ['a1', 'hero-action-1']) {
+      deepEqual(mailRows.find(([blockId]) => blockId === id), [id, '', null], `Email leaves out ${id}`);
+    }
+    const mailMarkers = templates.flatMap((id) => TEMPLATES[id][1]);
+    assertReadingOrder(mailRows.map(([, text]) => text).join('\n'), mailMarkers, 'Email');
+
     await choose('tui');
-    assertReadingOrder(await words(TUI), markers, 'Terminal');
+    const frame = await evaluate(`${query(TUI)}.textContent`);
+    const terminalRows = frame.replace(/^([│┃]) (.*) \1$/gmu, (_, side, row) => row.trim());
+    // Retain pane borders so the destination must follow the button in the same pane.
+    const terminalMarkers = templates.flatMap((id) => id === 'hero'
+      ? [...TEMPLATES.hero[1], '[ Learn more ]\n→ top of page'] : TEMPLATES[id][1]);
+    assertReadingOrder(terminalRows, terminalMarkers, 'Terminal');
     if (CAPTURES && allSix) {
       // Unclip the scrollable preview for a single evidence image with every pane.
       await evaluate(`${query(TUI)}.style.maxBlockSize = 'none'`);

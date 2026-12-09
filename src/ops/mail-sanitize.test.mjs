@@ -12,6 +12,10 @@ test('preserves renderer output including escaped text, links, images and field 
     { id: 'asset', type: 'image', content: { src: 'https://assets.example.invalid/item.png', alt: 'Item' } },
   ]);
   assert.deepEqual(sanitizeMailMarkup(input), { html: input, findings: [], removed: 0, ok: true });
+  const go = { id: 'go', type: 'action', content: { href: 'https://example.invalid/', label: 'Go' } };
+  const button = renderMailHtml([go]);
+  assert.match(button, /border: 2px solid; mso-padding-alt: 12px 24px;/);
+  assert.deepEqual(sanitizeMailMarkup(button), { html: button, findings: [], removed: 0, ok: true }, 'a button too');
 });
 
 test('discards blocked elements and event handlers while retaining safe email content', () => {
