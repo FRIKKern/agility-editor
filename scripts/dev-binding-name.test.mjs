@@ -63,7 +63,7 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
     return [document.querySelector('${selector}').${property}, selected, line.innerText];
   })()`);
   await click(PARAGRAPH);
-  deepEqual((await words()).slice(0, 2), [STORED, `${STORED} ↔ Unbound`]);
+  deepEqual((await words()).slice(0, 2), [STORED, `${STORED} — not bound to a field`]);
 
   for (const [label, text] of [['Field name', 'summary'], ['Field title', 'Summary']]) {
     await evaluate(`document.querySelector('#field-binding input[aria-label="${label}"]').focus()`);
@@ -72,20 +72,20 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   await evaluate(`document.querySelector(${JSON.stringify(CREATE)}).scrollIntoView({ block: 'nearest' })`);
   await click(CREATE);
   const [canvas, summary, innerText] = await until(words, ([text, binding]) =>
-    text === PLACEHOLDER && binding.endsWith(' ↔ doc.summary'));
-  equal(summary, `${canvas} ↔ doc.summary`);
-  equal(innerText, `${canvas} ↔  bound to doc.summary`);
+    text === PLACEHOLDER && binding.endsWith(' ↔ Summary'));
+  equal(summary, `${canvas} ↔ Summary`, 'the field is named by its title');
+  equal(innerText, `${canvas} ↔  bound to Summary`);
 
   const { result: { objectId } } = await send('Runtime.evaluate', {
     expression: `document.querySelector('${SUMMARY}')`,
   });
   const { nodes } = await send('Accessibility.queryAXTree', { objectId, role: 'StaticText' });
   equal(nodes.filter(({ ignored }) => !ignored).map(({ name }) => name?.value).join(''),
-    `${canvas} bound to doc.summary`, 'the live line exposes the displayed name to assistive tech');
+    `${canvas} bound to Summary`, 'the live line exposes the displayed name to assistive tech');
 
   for (const [{ id }, label] of LABELS) {
     const selector = `[data-block-id=${id}]`;
     await evaluate(`document.querySelector('bp-agility').select(['${id}'])`);
-    deepEqual((await words(selector, 'ariaLabel')).slice(0, 2), [label, `${label} ↔ Unbound`], id);
+    deepEqual((await words(selector, 'ariaLabel')).slice(0, 2), [label, `${label} — not bound to a field`], id);
   }
 });

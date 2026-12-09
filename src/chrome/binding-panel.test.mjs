@@ -66,7 +66,9 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
 
   await t.test('binds, unbinds, and creates a compatible field for the current block', async () => {
     await evaluate('mountPanel()');
-    assert.equal(await summary(), 'Heading ↔ doc.title');
+    assert.equal(await summary(), 'Heading ↔ Title', 'the field is named by its title');
+    assert.equal(await evaluate(`document.querySelector(${label(summarySelector)}).lastElementChild.title`),
+      'doc.title', 'the path stays on the tooltip');
     assert.equal(await disabled('Bind field'), true);
     assert.equal(await disabled('Unbind field'), false);
     assert.equal(await disabled('Create and bind field'), true);
@@ -84,11 +86,11 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     assert.equal(await disabled('Bind field'), false);
     await click(button('Bind field'));
     await evaluate('syncPanel({ block: { ...block, binding: "subtitle" } })');
-    assert.equal(await summary(), 'Heading ↔ doc.subtitle');
+    assert.equal(await summary(), 'Heading ↔ Subtitle');
     assert.equal(await disabled('Bind field'), true);
     await click(button('Unbind field'));
     await evaluate('syncPanel({ block: { ...block, binding: null } })');
-    assert.equal(await summary(), 'Heading ↔ Unbound');
+    assert.equal(await summary(), 'Heading — not bound to a field');
     assert.equal(await disabled('Unbind field'), true);
 
     await enterText(nameInput, ' image ');
@@ -96,6 +98,9 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     assert.equal(await disabled('Create and bind field'), true);
     await enterText(nameInput, ' standfirst ');
     await click(trigger('Field type'));
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll(
+      'ui-select[aria-label="Field type"] ui-select-item')].map((item) => item.textContent.trim())`),
+    ['Text', 'Long text'], 'field types read as plain words');
     await click('ui-select[aria-label="Field type"] ui-select-item[value="text"]');
     await evaluate('syncPanel({ block: { ...block, binding: null }, readOnly: true })');
     assert.equal(await disabled('Create and bind field'), true);
@@ -111,7 +116,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     await evaluate('syncPanel({ block: { id: "image", label: "Figure", compatibleTypes: ["image"] } })');
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(nameInput)}).value`), '');
     assert.equal(await disabled('Create and bind field'), true);
-    assert.equal(await summary(), 'Figure ↔ Unbound');
+    assert.equal(await summary(), 'Figure — not bound to a field');
     await evaluate('syncPanel({ block: null })');
     assert.equal(await evaluate('inspector.panel.hidden'), true);
   });
@@ -127,7 +132,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
       block: { ...block, binding: 'standfirst' },
       fields: [...fields, { name: 'standfirst', title: 'Standfirst', type: 'string' }],
     })`);
-    assert.equal(await summary(), 'Heading ↔ doc.standfirst');
+    assert.equal(await summary(), 'Heading ↔ Standfirst');
     assert.deepEqual(await readDraft(), ['', '']);
     assert.equal(await visibleNameError(), '');
     assert.equal(await disabled('Create and bind field'), true);
@@ -195,7 +200,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: summarySelector });
     const { nodes } = await send('Accessibility.queryAXTree', { nodeId });
     assert.equal(nodes.filter((node) => !node.ignored && node.role?.value === 'StaticText')
-      .map((node) => node.name?.value).join(''), 'Heading bound to doc.title');
+      .map((node) => node.name?.value).join(''), 'Heading bound to Title');
     const atomic = await evaluate(`document.querySelector(${label(summarySelector)}).getAttribute('aria-atomic')`);
     assert.equal(atomic, 'true');
   });
@@ -220,8 +225,8 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
         };
       })()`);
       assert.equal(width, 375);
-      assert.ok(pageFits && panelFits && summaryFits, `doc.${binding} stays inside the panel and viewport`);
-      assert.equal(await summary(), `Heading ↔ doc.${binding}`);
+      assert.ok(pageFits && panelFits && summaryFits, `${binding} stays inside the panel and viewport`);
+      assert.equal(await summary(), `Heading ↔ ${binding}`, 'a field with no title shows its path');
     }
   });
 });

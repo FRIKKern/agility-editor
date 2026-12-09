@@ -158,7 +158,7 @@ test('long bound content and its document field picker fit the viewport', {
     const field = name === 'dotted' ? PATH : WORD;
     deepEqual(actual, {
       viewport: 375, pageOverflow: 0, panelOverflow: 0, controlFits: true, textareaFits: true, hintVisible: true,
-      hint: `Bound to the field ${field}. Unbind it to edit these words here.`,
+      hint: `Bound to ${field}. Unbind it to edit these words here.`,
       value: name === 'dotted' ? `[${PATH}: no value yet]` : WORD, readOnly: true,
     }, `${name} binding in the ${control} field in ${theme} mode`);
   }

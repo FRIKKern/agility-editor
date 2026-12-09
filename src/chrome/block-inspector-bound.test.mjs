@@ -44,7 +44,7 @@ const paragraph = { type: 'paragraph', id: 'p1', text: 'Find the trail.' };
 const figure = { type: 'figure', id: 'img', alt: 'A fork in the trail', caption: 'The fork' };
 const action = { type: 'action', id: 'a1', label: 'Trail map', href: '#map' };
 const bound = (/** @type {Block} */ block, field = 'title') => ({ ...block, binding: { field } });
-const note = (/** @type {string} */ field) => `Bound to the field ${field}. Unbind it to edit these words here.`;
+const note = (/** @type {string} */ field) => `Bound to ${field}. Unbind it to edit these words here.`;
 const MUTED = 'var(--ui-muted-foreground)';
 
 test('a bound slot shows the surfaces\' words read-only, says why, and leaves the other slots editable', () => {
@@ -69,6 +69,11 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
     assert.equal(box.style.getPropertyValue(`--bark-${box.dataset.slot}-fg`), MUTED);
     assert.equal(i.note(label).textContent, note(field));
     assert.equal(i.note(label).hidden, false);
+    // With the document's field list, the note and the placeholder name the field by its title.
+    i.sync({ block, fields: [{ name: field, title: 'Trail title' }] });
+    assert.equal(i.note(label).textContent, note('Trail title'));
+    assert.equal(box.value, '[Trail title: no value yet]', label);
+    i.sync({ block });
     for (const other of boxes.filter(({ readOnly }) => !readOnly)) {
       assert.equal(other.value, String(block[other.name]), other.name);
       assert.equal(other.hasAttribute('data-readonly') || other.hasAttribute('data-disabled'), false, other.name);
@@ -98,7 +103,7 @@ test('Apply never writes a bound slot\'s stored words, but still applies its unb
   assert.equal(i.control('Link text').value, '[cta: no value yet]');
   assert.equal(i.control('Link URL').value, '');
   assert.equal(i.control('Link URL').readOnly, true);
-  assert.equal(i.note('Link URL').textContent, 'Bound to the field cta. Unbind it to edit the URL here.');
+  assert.equal(i.note('Link URL').textContent, 'Bound to cta. Unbind it to edit the URL here.');
   i.sync({ block: action });
   assert.equal(i.control('Link URL').value, action.href);
   assert.equal(i.control('Link URL').readOnly, false);

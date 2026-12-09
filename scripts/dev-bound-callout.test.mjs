@@ -11,7 +11,7 @@ import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const FIELD = 'someVeryLongGroupName.anotherLongSectionName.andOneMoreLongSection.aFinalLongFieldName';
 const TITLE = 'Take note';
 const PLACEHOLDER = `[${FIELD}: no value yet]`;
-const NOTE = `Bound to the field ${FIELD}. Unbind it to edit these words here.`;
+const NOTE = `Bound to ${FIELD}. Unbind it to edit these words here.`;
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
 const BODY = '[data-block-type=callout] textarea[name=body]';
 const LOCK = '[data-block-type=callout] ui-field:has(textarea[name=body]) ui-field-description';
@@ -126,7 +126,9 @@ test('a bound callout and both binding panels wrap long paths without changing t
         await capture(`canvas-${label}`);
 
         await click(`${CANVAS} strong`);
-        const summary = await evaluate(pathRead(`${SUMMARY} > span:nth-child(4)`, `doc.${FIELD}`, SUMMARY));
+        const named = `${query(`${SUMMARY} > span:nth-child(4)`)}?.textContent === ${JSON.stringify(FIELD)}`;
+        for (const end = Date.now() + 5000; !(await evaluate(named)) && Date.now() < end;) await setTimeout(50);
+        const summary = await evaluate(pathRead(`${SUMMARY} > span:nth-child(4)`, FIELD, SUMMARY));
         const lock = await evaluate(pathRead(LOCK, FIELD));
         const spoken = (await ax(SUMMARY, 'StaticText')).map(({ name }) => name?.value).join('');
         const control = (await ax(BODY, 'textbox')).map(({ name, description }) => [name?.value, description?.value]);
@@ -147,16 +149,16 @@ test('a bound callout and both binding panels wrap long paths without changing t
       }
       equal(canvas.html, live.html, label);
       ok(panelsFit, `${label}: binding panels fit the page`);
-      equal(summary.text, `doc.${FIELD}`, label);
-      equal(summary.copied, `${TITLE} ↔ doc.${FIELD}`, label);
+      equal(summary.text, FIELD, label);
+      equal(summary.copied, `${TITLE} ↔ ${FIELD}`, label);
       equal(lock.text, NOTE, label);
       equal(lock.copied, NOTE, label);
-      for (const [read, path] of [[summary, `doc.${FIELD}`], [lock, FIELD]]) {
+      for (const [read, path] of [[summary, FIELD], [lock, FIELD]]) {
         equal(read.wbrs, path.split('.').length - 1, label);
         ok(read.breaks.length > 0 && read.breaks.every((after) => after === '.'),
           `${label}: ${JSON.stringify(read)}`);
       }
-      equal(spoken, `${TITLE} bound to doc.${FIELD}`, label);
+      equal(spoken, `${TITLE} bound to ${FIELD}`, label);
       deepEqual(control, [['Body', NOTE]], label);
     }
   });
