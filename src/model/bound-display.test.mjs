@@ -1,6 +1,6 @@
 import { deepEqual, equal, notEqual } from 'node:assert/strict';
 import { test } from 'node:test';
-import { boundField, displayBlock, displaySchema, displaySection, noValueText } from './bound-display.js';
+import { boundField, displayBlock, displaySchema, displaySection, frameWords, noValueText } from './bound-display.js';
 
 const heading = { id: 'h1', type: 'heading', level: 1, label: 'Hero', heading: 'Welcome' };
 const paragraph = { id: 'p1', type: 'paragraph', text: 'Stored words.', content: 'Older words.' };
@@ -24,7 +24,7 @@ test('a bound block with no value shows the no-value words in the slot each surf
   deepEqual(displayBlock({ ...paragraph, binding: { field: 'intro' } }),
     { id: 'p1', type: 'paragraph', text: '[intro: no value yet]', binding: { field: 'intro' } });
   deepEqual(displayBlock({ ...figure, child: { src: '/b.png' }, focal: [0.5, 0.5], binding: { field: 'hero' } }),
-    { id: 'img', type: 'figure', alt: '[hero: no value yet]', text: '[hero: no value yet]', focal: [0.5, 0.5],
+    { id: 'img', type: 'figure', alt: '[hero: no value yet]', caption: 'A caption.', focal: [0.5, 0.5],
       binding: { field: 'hero' } }, 'the stored picture is not the field\'s: no src or child, the alt says so once');
   equal(displayBlock({ ...figure, binding: { field: 'hero' } }, { hero: '/c.png' }).src, '/c.png',
     'a value still fills the figure');
@@ -59,4 +59,25 @@ test('the display schema names each bound field once, typed to fit its block', (
   equal(displaySchema({ blocks: [{ ...action, binding: { field: 'cta', mode: 'text' } }] }).fields.length, 0,
     'a mode the action contract refuses names no field');
   deepEqual(displaySchema(undefined), { type: 'document', fields: [] });
+});
+
+test('a bound figure with no value keeps its caption and words: only its picture and alt are the field\'s', () => {
+  const bound = { ...figure, text: 'Own words.', content: { src: '/b.png' }, binding: { field: 'hero' } };
+  const shown = displayBlock(bound);
+  deepEqual([shown.caption, shown.text, shown.alt], ['A caption.', 'Own words.', '[hero: no value yet]']);
+  deepEqual(['src', 'child', 'content'].filter((slot) => Object.hasOwn(shown, slot)), []);
+  // Probing each slot as the inspector's bound-slot finder does: only the alt is filled by the binding, so a bound
+  // figure locks Alt text and its Caption stays editable.
+  const probe = displayBlock({ ...bound, caption: 'probe', text: 'probe', alt: 'probe' });
+  deepEqual(['caption', 'text', 'alt'].filter((slot) => probe[slot] !== 'probe'), ['alt']);
+});
+
+test('only a bound figure with no picture draws an empty frame, named by its placeholder', () => {
+  const words = noValueText('hero');
+  equal(frameWords(displayBlock({ ...figure, binding: { field: 'hero' } })), words);
+  equal(frameWords(displayBlock({ ...figure, binding: { field: 'hero' } }, { hero: '/c.png' })), '', 'a value draws');
+  equal(frameWords(displayBlock({ ...figure, binding: { field: 'hero', fallback: '/c.png' } })), '');
+  for (const unbound of [figure, { ...figure, src: undefined }, { ...figure, src: '' }, { ...figure, src: undefined,
+    binding: { field: '__proto__' } }]) equal(frameWords(unbound), '', 'an unbound figure draws as it always has');
+  equal(frameWords({ ...figure, src: undefined, alt: undefined, binding: { field: 'hero' } }), '');
 });

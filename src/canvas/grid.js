@@ -3,8 +3,9 @@
 import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
+import { buildFigure, figureHtml } from './figure.js';
 import { applyBoundNote, flushText } from './text-edit.js';
-export { displayBlock }; // so the live page shows each block as the canvas does
+export { displayBlock, figureHtml }; // so the live page shows each block as the canvas does
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -87,22 +88,7 @@ function buildBlockContent(
     h.textContent = String(block.heading ?? block.text ?? blockLabel(block));
     return h;
   }
-  if (block.type === 'image' || block.type === 'figure') {
-    const fig = doc.createElement('figure');
-    if (typeof block.src === 'string' && block.src) {
-      const img = doc.createElement('img');
-      img.src = block.src;
-      img.alt = typeof block.alt === 'string' ? block.alt : '';
-      if (Array.isArray(p?.focal) && p.focal.length === 2) {
-        img.style.objectPosition = `${Math.round(p.focal[0] * 100)}% ${Math.round(p.focal[1] * 100)}%`;
-      }
-      fig.append(img);
-    }
-    const cap = doc.createElement('figcaption');
-    cap.textContent = String(block.caption ?? block.text ?? blockLabel(block));
-    fig.append(cap);
-    return fig;
-  }
+  if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p, blockLabel(block));
   const body = doc.createElement('p');
   const text = typeof block.text === 'string' ? block.text
     : typeof block.content === 'string' ? block.content : blockLabel(block);
