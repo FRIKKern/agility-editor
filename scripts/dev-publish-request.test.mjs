@@ -86,6 +86,8 @@ test('Check page unlocks Publish request for the saved revision only',
       + 'This doesn’t block publishing. See the Email and Terminal previews.';
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       'Layout holds at all 5 widths.');
+    assert.doesNotMatch(await evaluate("document.querySelector('#proof-parity').textContent"), /parity/,
+      'a clean proof never says "parity" next to the Email and Terminal differences');
     assert.equal(await evaluate('proofSurfaces.hidden'), false);
     assert.equal(await evaluate('proofSurfaces.textContent'), advisory);
     assert.deepEqual(await publishState(), [false, null, 0, '', false, 'hidden']);

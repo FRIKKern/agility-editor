@@ -83,7 +83,8 @@ export async function bootStandalone(el, panels = []) {
     else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
 
     if (bundle.status === 'pass') {
-      showProof('Clean on Web', 'Layout holds at all 5 widths.', parity);
+      // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
+      showProof('Clean on Web', 'Layout holds at all 5 widths.', maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '');
       proofSurfaces.hidden = false;
       return;
     }
