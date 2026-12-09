@@ -1,4 +1,5 @@
 import { auditTuiFocus } from '../core/tui-flow.js';
+import { displayState } from '../model/bound-display.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { inspectSection, own } from './mail-preview-view.js';
 import { project } from './tui-preview-panel.js';
@@ -27,11 +28,11 @@ export const UNCHECKED = Object.freeze({ state: 'unchecked', differences: [] });
 
 /**
  * The Email preview's own checkpoint findings: what the saved page loses or falls back on as an email.
- * @param {unknown} section @returns {Parity}
+ * @param {unknown} section @param {unknown} context @returns {Parity}
  */
-function emailParity(section) {
+function emailParity(section, context) {
   if (own(section, 'type') !== 'section') return UNCHECKED;
-  const { findings } = inspectSection(section, undefined, directBlocks(section));
+  const { findings } = inspectSection(section, context, directBlocks(section));
   return result(findings.map(({ message, blockId }) => (isId(blockId) ? { message, blockId } : { message })));
 }
 
@@ -87,14 +88,19 @@ function tuiParity(section) {
 
 /**
  * Whether a saved section translates 1:1 to each Tier 1 surface beside Web, read from the checks the Email and
- * Terminal previews already run. A check that throws marks its surface `failed`; this never throws.
+ * Terminal previews already run, on the state they draw (`displayState`: a bound block as its no-value placeholder,
+ * with a schema naming the bound fields). A check that throws marks its surface `failed`; this never throws.
  * @param {unknown} section
  * @returns {{ email: Parity, tui: Parity }}
  */
 export function surfaceParity(section) {
-  /** @param {(section: unknown) => Parity} check @returns {Parity} */
+  /** @type {ReturnType<typeof displayState> | undefined} */ let shown;
+  /** @param {(section: unknown, context: unknown) => Parity} check @returns {Parity} */
   const run = (check) => {
-    try { return check(section); } catch { return { state: 'failed', differences: [] }; }
+    try {
+      shown ??= displayState(/** @type {any} */ (section));
+      return check(shown.section, shown.context);
+    } catch { return { state: 'failed', differences: [] }; }
   };
   return { email: run(emailParity), tui: run(tuiParity) };
 }
