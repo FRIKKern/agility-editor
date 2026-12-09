@@ -10,6 +10,9 @@ export const OPEN = '<table role="presentation" width="100%" cellpadding="0" cel
 export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
+// A callout's cell: a border with no colour of its own takes the words' colour, so a client's dark mode turns both.
+export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left-width: 4px;';
+export const CALLOUT_CELL = ` style="${CALLOUT_STYLE}"`;
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
 // Common named references in mail attributes. The grammar requires a terminating semicolon.
 const NAMED_REFERENCES = {
@@ -45,10 +48,12 @@ const ANCHOR_TARGET = `(?:${ID}${NAME}?|${NAME}${ID}?)`;
 // Recognize stray names during parsing so a link to one can receive a broken-anchor finding.
 const STRAY_NAME = `(?: name="(?:${ESCAPED_CHAR}|${ATTRIBUTE_REFERENCE})*")`;
 const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
-const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}>`, 'y');
+const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}(?:${CALLOUT_CELL})?>`,
+  'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 const CONTENT = new RegExp([
   String.raw`<(?<tag>h[1-6]|p)${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
+  `<p${ELEMENT_ATTRS}><strong>${ESCAPED}</strong></p>`,
   `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
   `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
 ].join('|'), 'y');

@@ -1,5 +1,6 @@
 import { fieldPath } from '../model/binding.js';
 import { attributionLine, blockWords } from '../model/block-words.js';
+import { gap, INDENT, led, leads } from './tui-callout.js';
 import { hasText } from './tui-title.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
@@ -24,7 +25,6 @@ const WIDE_FORMS = /[\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6]/u;
 const WIDE_SUPPLEMENT = /[\u{16fe0}-\u{18dff}\u{1aff0}-\u{1b2ff}\u{1f200}-\u{1f251}\u{20000}-\u{3fffd}]/u;
 const FIGURE = '[figure: ';
 const FOCUS = '[focus]';
-const INDENT = '  ';
 
 const validCols = (/** @type {number} */ cols) => Number.isSafeInteger(cols) && cols >= 8;
 const validId = (/** @type {unknown} */ id) => typeof id === 'string' && id.trim().length > 0;
@@ -116,9 +116,9 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
   const key = fieldKey(node);
   if (key) rows.push(fieldRow(key));
 
-  const label = paneLabel(node);
-  if (label) rows.push(...wrap(label, cols).map((line) => INDENT + line));
-  for (const words of paneDetail(node)) rows.push('', ...wrap(words, cols).map((line) => INDENT + line));
+  const label = paneLabel(node), [lead, between] = leads(node.type ?? block?.type);
+  if (label) rows.push(...wrap(label, cols).map((line) => lead + line));
+  for (const words of paneDetail(node)) rows.push(between, ...wrap(words, cols).map((line) => lead + line));
   if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
     || (node.binding ?? block?.binding)?.mode === 'media') {
     const alt = firstText([fallback?.alt, node.alt, block?.alt, fallback?.caption, node.caption, block?.caption])
@@ -190,14 +190,14 @@ function checkPane(rows, { id, fieldKey, figure, label, alt, detail }, focused) 
     return finding('field', 'the block needs its exact field badge');
 
   let title = '';
-  while (rows[index]?.startsWith(INDENT)) title += rows[index++].slice(INDENT.length);
+  while (led(rows[index])) title += rows[index++].slice(INDENT.length);
   if (label === undefined ? !hasText(title) : title !== firstText([label])) {
     return finding('label', 'the pane needs its full label');
   }
   const shown = [];
-  while (rows[index] === '' && rows[index + 1]?.startsWith(INDENT)) {
+  while (gap(rows[index]) && led(rows[index + 1])) {
     let words = '';
-    for (index++; rows[index]?.startsWith(INDENT);) words += rows[index++].slice(INDENT.length);
+    for (index++; led(rows[index]);) words += rows[index++].slice(INDENT.length);
     shown.push(words);
   }
   if (detail && (shown.length !== detail.length || shown.some((words, i) => words !== firstText([detail[i]])))) {

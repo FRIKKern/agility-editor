@@ -1,5 +1,7 @@
 import { fieldPath, isRecord } from '../model/binding.js';
-import { CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, OPEN, validateMailHtml, visible } from './mail-markup.js';
+import {
+  CALLOUT_CELL, CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, OPEN, validateMailHtml, visible,
+} from './mail-markup.js';
 
 export { validateMailHtml };
 /** @typedef {import('../model/binding.js').DocValues} Data */
@@ -94,11 +96,13 @@ function renderContent(node, value) {
       return paragraph(value ?? content.text ?? content.content);
     case 'quote':
       return paragraph(value ?? content.text ?? content.content) + optionalParagraph(content.attribution);
+    case 'callout':
+      return (content.title == null ? '' : `<p><strong>${escape(plain(content.title))}</strong></p>`) +
+        paragraph(value ?? content.text ?? content.content ?? record(content.slots).body);
     case 'body':
     case 'paragraph':
     case 'text':
     case 'rich-text':
-    case 'callout':
       return optionalParagraph(content.title) +
         paragraph(value ?? content.text ?? content.content ?? record(content.slots).body);
     default: return refuse('mail-node', 'unsupported mail node type');
@@ -126,7 +130,8 @@ function renderRow(node) {
   const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
   const slug = record(content.anchor).slug ?? content.anchor;
   const target = isAnchorSlug(slug) ? ` id="${escape(slug)}"` : '';
-  return `<tr><td data-block-id="${escape(id)}"${target}>${markers}${renderContent(node, value)}${END_ROW}`;
+  const cell = (node.sourceType ?? node.type) === 'callout' ? CALLOUT_CELL : '';
+  return `<tr><td data-block-id="${escape(id)}"${target}${cell}>${markers}${renderContent(node, value)}${END_ROW}`;
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
