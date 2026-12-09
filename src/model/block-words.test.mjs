@@ -86,11 +86,13 @@ test('a quote or callout reads rich content as words and keeps plain text preced
 });
 
 test('one rule for an empty callout title: a string with visible words, else none', () => {
-  for (const blank of [undefined, null, '', '  ', '\u200b', '\u200b\u2060', '\u0301', '\u0007', 0, false, ['x']]) {
+  for (const blank of [undefined, null, '', '  ', '\u200b', '\u200b\u2060', '\u0301', '\u0007',
+    '\u2800', 0, false, ['x']]) {
     equal(titleWords(blank), '', JSON.stringify(blank));
     equal(blockWords({ type: 'callout', title: blank, text: 'Body' })?.title, '');
   }
   equal(titleWords(' Note '), ' Note ');
+  equal(titleWords('\u2800⠁'), '\u2800⠁');
 });
 
 test('a callout reads rich text as words, as Email shows it, and locks plain editing', () => {

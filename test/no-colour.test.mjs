@@ -28,3 +28,15 @@ test('an apostrophe in a comment does not hide a later named colour', () => {
 test('a colour word in a comment alone is not flagged', () => {
   assert.deepEqual(run({ 'src/canvas/a.mjs': '// the red outline is a token now\nexport const t = 1;\n' }), []);
 });
+
+test('a quote in a regex leaves real strings visible to the named-colour check', () => {
+  const probe = 'src/canvas/regex.mjs';
+  const source = "const pattern = /[<>\"red]/;\nconst rate = 4 / 2;\n";
+  assert.deepEqual(run({ [probe]: source }), []);
+  assert.deepEqual(run({ [probe]: source + "const tone = 'crimson';\n" }), [
+    `${probe}: a named colour (crimson)`,
+  ]);
+  assert.deepEqual(run({ [probe]: source + 'const tone = `x ${"crimson"}`;\n' }), [
+    `${probe}: a named colour (crimson)`,
+  ]);
+});

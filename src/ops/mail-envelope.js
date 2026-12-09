@@ -1,5 +1,6 @@
 import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/binding.js';
 import { titleWords } from '../model/block-words.js';
+import { noValueText } from '../model/bound-display.js';
 import { copyData, isDataRecord } from '../model/intent.js';
 import { isMailbox } from './mail-address.js';
 import { OpRefused } from './place.js';
@@ -137,22 +138,22 @@ function plainText(doc, fields) {
     active.add(field);
     try {
       const fallback = typeof binding.fallback === 'string' ? binding.fallback : undefined;
-      return nodeText(value, boundValue(fields, field, fallback));
+      return nodeText(value, boundValue(fields, field, fallback), field);
     } finally { active.delete(field); }
   }
 
-  /** @param {unknown} list @param {string} [separator] */
   function blocks(list, separator = '\n\n') {
     return Array.isArray(list) ? join(list.map((item) => render(item).trim()), separator) : '';
   }
 
-  /** @param {Data} node @param {unknown} [bound] @returns {string} */
-  function nodeText(node, bound) {
+  /** @param {Data} node @param {unknown} [bound] @param {string} [field] */
+  function nodeText(node, bound, field) {
     const { content, text, slots } = node;
     const type = typeof node.type === 'string' ? node.type : '';
     const attrs = record(node.attrs);
     const inline = text ?? node.value ?? node.inline ?? node.runs ?? node.children ?? content;
     if (LINK.has(type)) {
+      if (field && bound == null) return noValueText(field);
       const label = render(node.label ?? inline);
       return linked(label, bound ?? node.href ?? node.url ?? attrs.href);
     }
@@ -174,8 +175,11 @@ function plainText(doc, fields) {
     }
     if (type === 'cards' && Array.isArray(node.items))
       return blocks(node.items.map((item) => ({ ...record(item), type: 'card' })));
-    if (type === 'callout')
-      return join([render(titleWords(node.title)), render(bound ?? inline ?? record(slots).body)], '\n');
+    if (type === 'callout') {
+      const body = render(bound ?? inline);
+      return join([render(titleWords(node.title)),
+        bound != null || body.trim() ? body : render(content).trim() || render(record(slots).body)], '\n');
+    }
     if (type === 'hero' || type === 'card' || type === 'cards' || isDataRecord(slots)) {
       const slot = record(slots);
       return join([render(bound ?? node.heading ?? node.title ?? slot.title),

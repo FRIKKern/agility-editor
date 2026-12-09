@@ -58,7 +58,9 @@ test('a bound heading, paragraph and action: Email lists no binding refusal, Ter
   async () => {
     const { $, shown, buttons, line } = await saved(BOUND);
     equal(line, 'Email · no differences found; Terminal · 1 difference at 80 columns');
-    const mail = mailBody($('#mail-preview')).textContent ?? '';
+    const body = mailBody($('#mail-preview'));
+    const mail = body.textContent ?? '';
+    equal(body.querySelector('td[data-block-id=back-up] a'), null);
     ok(!/schema|binding/i.test($('#mail-preview').textContent ?? ''), 'no binding refusal on Email');
     ok(['title', 'intro', 'cta'].every((field) => mail.includes(`[${field}: no value yet]`)), `Email draws: ${mail}`);
     const terminal = $('#tui-preview pre').textContent ?? '';
@@ -74,14 +76,14 @@ test('a bound heading, paragraph and action: Email lists no binding refusal, Ter
 
 test('a difference on a bound block still shows that block on the canvas', async () => {
   const page = structuredClone(BOUND);
-  // An #anchor with no target drops out of the email; the finding names the bound action.
-  Object.assign(page.blocks[2], { href: '#nowhere' });
+  // The binding fallback is a link with no matching anchor; the finding names the bound action.
+  Object.assign(page.blocks[2], { binding: { field: 'cta', fallback: '#nowhere' } });
   const { $, shown, buttons, line } = await saved(page);
   equal(line, 'Email · 1 difference; Terminal · 1 difference at 80 columns');
   equal($('[data-slot=agility-mail-findings] li > span').textContent,
-    '[cta: no value yet] — This link has no anchor target');
+    'Back up — This link has no anchor target');
   deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
-    ['Show [cta: no value yet] on the Web canvas']);
+    ['Show Back up on the Web canvas']);
   /** @type {HTMLElement} */ (buttons('mail-preview')[0].querySelector('[data-slot=button]')).click();
   deepEqual(shown, [ACTION]);
 });

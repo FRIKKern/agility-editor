@@ -13,11 +13,11 @@ export function setReadOnly(input, locked, viewOnly) {
   input.style.setProperty(`--bark-${input.dataset.slot}-fg`, foreground);
 }
 
-/** @param {HTMLElement} note @param {string} field @param {string} hint */
-export function bindingNote(note, field, hint = '') {
-  const text = field ? BOUND_START + field + BOUND_END : hint;
+/** @param {HTMLElement} note @param {string} field @param {string} hint @param {string} [end] */
+export function bindingNote(note, field, hint = '', end = BOUND_END) {
+  const text = field ? BOUND_START + field + end : hint;
   if (note.textContent !== text) {
-    if (field.includes('.')) note.replaceChildren(BOUND_START, fieldPathText(note.ownerDocument, field), BOUND_END);
+    if (field.includes('.')) note.replaceChildren(BOUND_START, fieldPathText(note.ownerDocument, field), end);
     else note.textContent = text;
   }
   note.hidden = !text;
