@@ -96,3 +96,9 @@ export function patchSet(block, key, value) {
   if (at !== 'slots.body') return { [at]: patchValue(key, value) };
   return { slots: { .../** @type {object} */ (block.slots), body: value } };
 }
+
+/** @param {import('../model/types.js').Block} block */
+export function blockDeleteLock(block, readOnly = false) {
+  if (readOnly) return 'The editor is read-only.';
+  return block?.binding != null ? 'Unbind the block from its field before deleting it.' : '';
+}

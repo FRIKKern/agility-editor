@@ -133,3 +133,5 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false }, onAcc
   onAccepted(rev);
   return { pending: false, ok: true };
 }
+
+/** @typedef {{ after: string[], focus: boolean, report: (error?: ReturnType<typeof errorDetail>) => void }} Deletion */

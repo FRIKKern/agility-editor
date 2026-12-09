@@ -73,3 +73,35 @@ export function createKeyboardLift(getFields) {
     },
   };
 }
+
+/** @param {KeyboardEvent} ev */
+export function isDeleteKey(ev) {
+  return (ev.key === 'Delete' || ev.key === 'Backspace') && keyFlags(ev).plain;
+}
+
+/** @param {ReturnType<typeof createKeyboardLift>} keys @param {Key} ev
+ * @param {{section: Section, ids: string[], frame: () => string, fields?: () => FieldTitles,
+ *   drop: () => void, cancel: () => void, nudge: (next: Section) => void,
+ *   move: (ops: EditorOp[], label: string) => void, begin: () => void }} state */
+export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, cancel, nudge, move, begin }) {
+  const { plain, arrow, modifier } = keyFlags(ev);
+  if (keys.lifted()) {
+    if (ev.key === 'Tab' || modifier) return false;
+    if (plain && (ev.key === ' ' || ev.key === 'Enter')) { drop(); return true; }
+    if (plain && ev.key === 'Escape') { cancel(); return true; }
+    if (arrow) {
+      const next = keys.nudge(section, ev);
+      if (next !== section) nudge(next);
+      return true;
+    }
+    drop();
+    return false;
+  }
+  if (arrow) {
+    const { ops, label } = moveByKey(section, frame(), ids, ev, fields?.());
+    if (ops.length) move(ops, label);
+    return true;
+  }
+  if (plain && ev.key === ' ' && keys.begin(section, frame(), ids, ev)) { begin(); return true; }
+  return false;
+}

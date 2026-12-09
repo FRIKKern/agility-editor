@@ -1,5 +1,5 @@
 import {
-  BODY, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
+  BODY, blockDeleteLock, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
 import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
@@ -18,9 +18,9 @@ const inputWords = (key, value) => key === 'src' || key === 'href' || key === 'l
 /**
  * `onShowBinding` moves focus to the binding panel's control for the bound field; without it, no button shows.
  * @param {Document} doc @param {{ onPatch: (patch: Patch) => void, onShowBinding?: () => void,
- *   imageIssue?: (patch: Patch) => string }} options
+ *   onDelete?: () => void, imageIssue?: (patch: Patch) => string }} options
  */
-export function createBlockInspector(doc, { onPatch, onShowBinding, imageIssue }) {
+export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, imageIssue }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
@@ -100,7 +100,17 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, imageIssue }
   }
 
   const apply = createChromeButton(doc, 'Apply', submit);
-  panel.append(apply.host);
+  const actions = doc.createElement('div');
+  actions.dataset.slot = 'agility-block-actions';
+  actions.append(apply.host);
+  panel.append(actions);
+  const remove = onDelete ? createChromeButton(doc, 'Delete block', onDelete) : null;
+  const deleteNote = doc.createElement('p');
+  if (remove) {
+    remove.slot.dataset.variant = 'destructive';
+    actions.append(remove.host);
+    panel.append(deleteNote);
+  }
 
   for (const { fields } of groups) {
     for (const { input, key } of fields) {
@@ -136,6 +146,13 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, imageIssue }
     for (const editor of editors.values()) {
       editor.node.hidden = editor !== collection;
       editor.sync(editor === collection ? block : null, locked, fields);
+    }
+    if (remove) {
+      const reason = block ? blockDeleteLock(block, readOnly) : '';
+      remove.host.hidden = !block;
+      remove.setDisabled(!block || Boolean(reason));
+      deleteNote.hidden = !reason;
+      deleteNote.textContent = reason;
     }
     const field = boundField(block);
     const bound = boundSlots(block, active?.fields.map(({ key }) => slotKey(block, key)) ?? []);

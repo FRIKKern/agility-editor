@@ -24,10 +24,13 @@ function showBinding(doc) {
 /**
  * Mounts the block inspector as the first standalone details row. A valid edit is one patch-block op through
  * the editor's apply, so it lands in history as one undo step; the editor's read-only lock also locks the fields.
- * @param {import('./standalone-shell.js').PanelContext<ShellEditor>} ctx
+ * @param {import('./standalone-shell.js').PanelContext<ShellEditor & {
+ *   deleteBlock?: (focusFromPanel: boolean) => boolean
+ * }>} ctx
  */
 export function mountBlockInspector({ doc, editor, details, getDraft }) {
   const inspector = createBlockInspector(doc, {
+    onDelete: editor.deleteBlock && (() => editor.deleteBlock(true)),
     onPatch: (patch) => { if (editor.apply(patch)) editor.focusBlock(patch.id); },
     imageIssue: ({ id, set }) => {
       const section = editor.section;

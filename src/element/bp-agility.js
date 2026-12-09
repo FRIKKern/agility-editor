@@ -3,13 +3,11 @@ import {
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { createChromeBar } from '../chrome/bar.js';
-import { createCanvas, handleCanvasKey, isTextInput } from './canvas-input.js';
+import { createCanvas, deleteFromCanvas, handleCanvasKey, isNode, isTextInput } from './canvas-input.js';
 import { createController } from './controller.js';
 import { proofScope, requestPublish } from './proof.js';
 
 /** @import {EditorOp} from './proof.js' */
-/** @param {unknown} v @returns {v is Node} */
-const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
 export class BpAgility extends HTMLElement {
   static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly'];
@@ -117,6 +115,9 @@ export class BpAgility extends HTMLElement {
   isProofClean() { return this.#ctrl.isProofClean(); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
   apply(/** @type {EditorOp | EditorOp[]} */ ops, label) { return this.#ctrl.apply(ops, label); }
+  deleteBlock(focusFromPanel = false) {
+    return !!this.#canvas && deleteFromCanvas(this.#canvas, this.#ctrl, focusFromPanel);
+  }
   undo() { return this.#ctrl.undo(); }
   redo() { return this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }
@@ -191,8 +192,8 @@ export class BpAgility extends HTMLElement {
 
   #focusSelected(/** @type {Element | null} */ prev = null) {
     const ids = this.#ctrl.selected;
-    if (!this.#canvas || !ids.length) return;
-    const node = selectionFocusTarget(this.#canvas, ids[0], this.readOnly ? null : prev);
+    if (!this.#canvas) return;
+    const node = ids.length ? selectionFocusTarget(this.#canvas, ids[0], this.readOnly ? null : prev) : this.#canvas;
     if (typeof node?.focus !== 'function') return;
     const beforeGen = this.#renderGen;
     node.focus({ preventScroll: true });

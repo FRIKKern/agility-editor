@@ -1,16 +1,62 @@
 import { canvasLabel, liveBlock } from '../canvas/grid.js';
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
+import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
+import { isDeleteKey } from './keyboard.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 
+/** @param {unknown} v @returns {v is Node} */
+export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
+
 /** @param {Event} ev */
 export function isTextInput(ev) {
-  return ev.composedPath().some((target) =>
-    ['bp-paper-editor', 'input', 'textarea'].includes(/** @type {Element} */ (target).localName));
+  return ev.composedPath().some((target) => {
+    const node = /** @type {HTMLElement} */ (target);
+    return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
+  });
 }
 
-let statuses = 0;
+const statuses = new WeakMap();
+let statusId = 0;
+
+/** @param {HTMLElement} canvas @param {string} text */
+function announce(canvas, text) {
+  let status = statuses.get(canvas);
+  if (!status) {
+    status = canvas.ownerDocument.createElement('div');
+    status.dataset.slot = 'agility-status';
+    status.id = `agility-status-${++statusId}`;
+    status.setAttribute('role', 'alert');
+    status.style.cssText = `position:absolute;${VISUALLY_HIDDEN}`;
+    statuses.set(canvas, status);
+  }
+  if (status.parentNode !== canvas.parentNode) canvas.parentElement?.append(status);
+  status.textContent = text;
+  return status.id;
+}
+
+/** @param {HTMLElement} canvas @param {Controller} ctrl */
+export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
+  const [id, other] = ctrl.selected;
+  if (!id || other) return false;
+  const blocks = ctrl.rawSection?.blocks ?? [];
+  const index = blocks.findIndex((block) => block.id === id);
+  if (index < 0) return false;
+  const lock = blockDeleteLock(blocks[index], ctrl.isReadOnly());
+  const reason = lock || (ctrl.busy() ? 'Wait for the save to finish before deleting this block.' : '')
+    || (ctrl.lifted() ? 'Finish moving this block before deleting it.' : '');
+  if (reason) { announce(canvas, reason); return true; }
+  const neighbor = blocks[index + 1] ?? blocks[index - 1];
+  ctrl.apply({ op: 'remove-block', id }, 'Deleted block', {
+    after: neighbor ? [neighbor.id] : [],
+    focus: focusFromPanel,
+    report: (error) => announce(canvas, !error ? 'Block deleted' : error.code === 'invalid'
+      ? 'This block is used by a layout rule. Remove the rule before deleting the block.'
+      : `Could not delete this block. ${error.message}`),
+  });
+  return true;
+}
 
 /**
  * Makes the canvas. Enter on, or a double-click in, the one selected heading or paragraph edits its stored words in
@@ -22,19 +68,9 @@ let statuses = 0;
 export function createCanvas(doc, ctrl) {
   const canvas = doc.createElement('div');
   canvas.dataset.slot = 'agility-canvas';
-  /** @type {HTMLElement | null} */ let status = null;
-  const say = (/** @type {string} */ text) => {
-    if (!status) {
-      status = doc.createElement('div');
-      status.dataset.slot = 'agility-status';
-      status.id = `agility-status-${++statuses}`;
-      status.setAttribute('role', 'alert');
-      status.style.cssText = `position:absolute;${VISUALLY_HIDDEN}`;
-    }
-    if (status.parentNode !== canvas.parentNode) canvas.parentElement?.append(status);
-    status.textContent = text;
-    return status.id;
-  };
+  canvas.tabIndex = -1;
+  canvas.setAttribute('aria-label', 'Canvas');
+  const say = (/** @type {string} */ text) => announce(canvas, text);
   // A press on the canvas holds back a blur commit until it ends, after the press's own drag has landed.
   /** @type {(() => void) | null} */ let held = null;
   let pressing = false;
@@ -69,7 +105,9 @@ export function createCanvas(doc, ctrl) {
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
-    if (!ev.defaultPrevented && plain && ev.key === 'Enter' && !typing && start(ev)) ev.preventDefault();
+    if (!ev.defaultPrevented && plain && ev.key === 'Enter' && !typing && !isTextInput(ev) && start(ev)) {
+      ev.preventDefault();
+    }
   });
   canvas.addEventListener('dblclick', (ev) => {
     const handle = /** @type {Element} */ (ev.target).closest?.('[data-resize]');
@@ -78,7 +116,8 @@ export function createCanvas(doc, ctrl) {
   return canvas;
 }
 
-/** @param {KeyboardEvent} ev @param {{ undo: () => boolean, redo: () => boolean }} editor
+/** @param {KeyboardEvent} ev
+ * @param {{ undo: () => boolean, redo: () => boolean, deleteBlock: (focusFromPanel?: boolean) => boolean }} editor
  * @param {(ev: KeyboardEvent) => boolean} handleKey */
 export function handleCanvasKey(ev, editor, handleKey) {
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
@@ -90,5 +129,9 @@ export function handleCanvasKey(ev, editor, handleKey) {
   const target = /** @type {Element} */ (ev.target);
   if (ev.key === ' ' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey
     && target.closest?.('[data-resize]')) { ev.preventDefault(); return; }
+  if (isDeleteKey(ev)) {
+    if (!ev.repeat && !ev.isComposing && ev.keyCode !== 229 && editor.deleteBlock()) ev.preventDefault();
+    return;
+  }
   if (handleKey(ev)) ev.preventDefault();
 }
