@@ -98,7 +98,7 @@ test('builds named BarkUI controls with the supported surface IDs and preset lab
   assert.equal(indicator.tag, 'ui-segmented-control-indicator');
   assert.deepEqual(items.map((item) => item.getAttribute('value')), SHELL_PROFILES['page-builder'].previewTargets);
   assert.deepEqual(items.map((item) => item.tag), Array(3).fill('ui-segmented-control-item'));
-  assert.deepEqual(items.map((item) => item.textContent), ['Web', 'Mail', 'Terminal']);
+  assert.deepEqual(items.map((item) => item.textContent), ['Web', 'Email', 'Terminal']);
   assert.equal(select.tag, 'ui-select');
   assert.equal(select.getAttribute('aria-label'), 'Style preset');
   const trigger = select.firstElementChild;
@@ -204,7 +204,7 @@ test('availability and read-only changes lock requests while allowing host updat
   assert.deepEqual(calls, [['surface', 'tui']]);
 });
 
-test('keeps the Mail warning for sparse trees and incomplete siblings', () => {
+test('keeps the Email warning for sparse trees and incomplete siblings', () => {
   const { sync, status } = mount();
   const cards = { id: 'routes', type: 'cards' };
   const section = { id: 'story', blocks: [null, cards] };
@@ -216,7 +216,7 @@ test('keeps the Mail warning for sparse trees and incomplete siblings', () => {
   const before = structuredClone(data);
 
   sync({ doc, surface: 'email' });
-  assert.equal(status.textContent, 'Mail preview. Standard layout. Some content is read-only.');
+  assert.equal(status.textContent, 'Email preview. Standard layout. Some content is read-only.');
   const writes = status.textWrites;
   sync({ doc: {}, section, surface: 'mail' });
   assert.equal(status.textWrites, writes);
@@ -248,7 +248,7 @@ for (const saved of [checkpoint, null, { blocks: null }]) {
     const { sync, status } = mount();
     const cards = { id: 'routes', type: 'cards' };
     const preview = { ...previewWith({ blocks: [null, cards] }), checkpoint: saved };
-    const standard = 'Mail preview. Standard layout.';
+    const standard = 'Email preview. Standard layout.';
     function expect(change, message) {
       const input = freeze({ doc: { blocks: [cards] }, surface: 'mail', stage: 2, ...change });
       const before = structuredClone(input);
@@ -260,7 +260,7 @@ for (const saved of [checkpoint, null, { blocks: null }]) {
     }
     expect({ preview: { checkpoint: saved } }, `${standard} No styled layout is ready.`);
     expect({ stage: 1, preview }, standard);
-    expect({ preview }, 'Mail preview. Styled layout.');
+    expect({ preview }, 'Email preview. Styled layout.');
     expect({ preview: { ...preview, sourceRev: 'rev-2' } }, `${standard} The styled layout is out of date.`);
     expect({ surface: 'tui', preview },
       'Terminal preview. Standard layout. The styled layout belongs to another preview.');
