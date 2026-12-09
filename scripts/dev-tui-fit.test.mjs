@@ -61,9 +61,39 @@ test('the editor page shows every column of the terminal frame at each offered w
       widths: [...new Set(lines.map((line) => line.length))], font: parseFloat(getComputedStyle(pre).fontSize),
       status: document.querySelector('#tui-preview [data-slot=agility-tui-audit]').textContent };
   })()`);
+  /** Where each open details panel sits, in page order, against the details area and the viewport height. */
+  const panels = () => evaluate(`(() => {
+    const top = document.querySelector('.details').getBoundingClientRect().top;
+    return { view: innerHeight, panels: [...document.querySelectorAll('.details > .panel:not([hidden])')].map((p) => {
+      const r = p.getBoundingClientRect();
+      return { name: p.querySelector('h2').textContent, top: r.top - top, bottom: r.bottom - top, left: r.left,
+        right: r.right };
+    }) };
+  })()`);
+  /** Whether a shade shows at one edge of the frame: a 6px strip there, captured with and without the background. */
+  const shaded = async (side) => {
+    const clip = await evaluate(`(() => {
+      const pre = document.querySelector('#tui-preview pre'), box = pre.getBoundingClientRect();
+      const x = ${side === 'left' ? 'box.left' : 'box.left + pre.clientWidth - 6'};
+      return { x: x + scrollX, y: box.top + scrollY, width: 6, height: pre.clientHeight, scale: 1 };
+    })()`);
+    const shot = async () => (await send('Page.captureScreenshot', { clip, captureBeyondViewport: true })).data;
+    const style = `document.querySelector('#tui-preview pre').style`;
+    const background = await evaluate(`${style}.background`);
+    const plain = (await evaluate(`${style}.background = 'none'`), await shot());
+    await evaluate(`${style}.background = ${JSON.stringify(background)}`);
+    return (await shot()) !== plain;
+  };
+  const scrollFrame = (to) => evaluate(`(() => {
+    const pre = document.querySelector('#tui-preview pre');
+    pre.scrollLeft = ${to === 'end' ? 'pre.scrollWidth' : 0};
+    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(pre.scrollLeft))));
+  })()`);
   const fonts = {};
-  for (const viewport of [1280, 1024, 390]) {
+  for (const viewport of [1440, 1280, 1024, 390]) {
     await open(viewport);
+    // Select a block, as an author binding it would, so the block content and field binding panels show their controls.
+    equal(await evaluate(`document.querySelector('bp-agility').focusBlock('img')`), true);
     await evaluate(`document.querySelector(${JSON.stringify(TERMINAL)}).scrollIntoView({ block: 'nearest' })`);
     await click(TERMINAL);
     await until(() => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
@@ -83,8 +113,47 @@ test('the editor page shows every column of the terminal frame at each offered w
       }
       fonts[`${viewport}/${cols}`] = seen.font;
     }
+    // The editing panels come before the full-row frame, so opening Terminal never pushes them down the page.
+    const { view, panels: seen } = await panels();
+    deepEqual(seen.map(({ name }) => name), ['Block content', 'Proof', 'Field binding', 'Terminal preview']);
+    const frame = seen.at(-1);
+    for (const panel of seen.slice(0, -1)) {
+      ok(panel.bottom <= frame.top, `${viewport}px: ${panel.name} sits above the terminal frame`);
+      if (viewport >= 1024 && panel.name !== 'Proof') {
+        ok(panel.top < view && panel.bottom <= view, `${viewport}px: ${panel.name} is within the first screen`);
+      }
+    }
+    seen.forEach((a, i) => seen.slice(i + 1).forEach((b) => ok(a.bottom <= b.top || a.right <= b.left ||
+      b.right <= a.left, `${viewport}px: ${a.name} and ${b.name} do not overlap`)));
   }
   deepEqual([fonts['1280/80'], fonts['1280/100'], fonts['1280/120']], [16, 16, 16], 'a wide page keeps the size');
   ok(fonts['1024/120'] < 16, 'a narrower page shrinks the widest frame to fit');
   equal(fonts['390/120'], 10, 'a phone keeps the readable floor and scrolls sideways');
+
+  // At the floor the frame scrolls sideways, and macOS hides the scrollbar: a shade marks each edge with more to see.
+  // At the start the right edge is shaded and the left plain; at the end it is the other way round.
+  ok(await scrollFrame('start') === 0);
+  deepEqual({ left: await shaded('left'), right: await shaded('right') }, { left: false, right: true }, 'at the start');
+  ok(await scrollFrame('end') > 0);
+  deepEqual({ left: await shaded('left'), right: await shaded('right') }, { left: true, right: false }, 'at the end');
+
+  // A larger text setting enlarges the shrunk frame in proportion, and the frame scrolls instead.
+  await open(1024);
+  await send('Page.setFontSizes', { fontSizes: { standard: 20 } });
+  await evaluate(`document.querySelector(${JSON.stringify(TERMINAL)}).scrollIntoView({ block: 'nearest' })`);
+  await click(TERMINAL);
+  const widest = '#tui-preview ui-segmented-control-item[value="120"]';
+  await until(() => evaluate(`!!document.querySelector(${JSON.stringify(widest)})`), Boolean);
+  await click(widest);
+  const zoomed = await until(measure, ({ widths }) => widths[0] === 120);
+  // The fit at 16px, scaled by 20 / 16; the container itself narrows a little as its rem padding grows.
+  const fit = await evaluate(`(() => {
+    const region = document.querySelector('#tui-preview'), style = getComputedStyle(region);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const width = region.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return (width - rem) / 120 / 0.61 * rem / 16;
+  })()`);
+  ok(Math.abs(zoomed.font - fit) < 0.05 && zoomed.font > fonts['1024/120'] * 1.2,
+    `20px text enlarges the frame from ${fonts['1024/120']}px to ${zoomed.font}px (fit ${fit}px)`);
+  ok(zoomed.hidden > 0, 'and the larger frame scrolls');
 });
