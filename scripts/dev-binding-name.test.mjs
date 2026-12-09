@@ -12,6 +12,15 @@ const CREATE = '#field-binding ui-button[aria-label="Create and bind field"] [da
 const STORED = 'Start with a shape. See how it fits on a wide or compact page.';
 const PLACEHOLDER = '[summary: no value yet]';
 
+/** @type {[import('../src/model/types.js').Block, string][]} */
+const LABELS = [
+  [{ id: 'empty-p', type: 'paragraph', text: '' }, 'Paragraph'],
+  [{ id: 'empty-q', type: 'quote', text: '' }, 'Quote'],
+  [{ id: 'rich-q', type: 'quote', content: [{ text: 'Guide' }] }, 'Guide'],
+  [{ id: 'rich-c', type: 'callout', content: ['Caution'] }, 'Caution'],
+  [{ id: 'unnamed-f', type: 'figure', src: '/favicon.svg' }, 'Figure'],
+];
+
 async function until(read, matches) {
   const end = Date.now() + 15000;
   for (;;) {
@@ -32,6 +41,10 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   t.after(async () => {
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
+  const draftUrl = new URL('/api/draft', server.url);
+  const draft = await (await fetch(draftUrl)).json();
+  draft.section.blocks.push(...LABELS.map(([block]) => block));
+  equal((await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(draft) })).status, 200);
   pid = await startChrome(port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
@@ -41,13 +54,13 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
     && !!customElements.get('ui-select')`);
   await until(() => ready().catch(() => false), Boolean);
 
-  const words = () => evaluate(`(() => {
+  const words = (selector = PARAGRAPH, property = 'innerText') => evaluate(`(() => {
     const line = document.querySelector('${SUMMARY}');
     const selection = getSelection();
     selection.selectAllChildren(line);
     const selected = selection.toString();
     selection.removeAllRanges();
-    return [document.querySelector('${PARAGRAPH}').innerText, selected, line.innerText];
+    return [document.querySelector('${selector}').${property}, selected, line.innerText];
   })()`);
   await click(PARAGRAPH);
   deepEqual((await words()).slice(0, 2), [STORED, `${STORED} ↔ Unbound`]);
@@ -69,4 +82,10 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   const { nodes } = await send('Accessibility.queryAXTree', { objectId, role: 'StaticText' });
   equal(nodes.filter(({ ignored }) => !ignored).map(({ name }) => name?.value).join(''),
     `${canvas} bound to doc.summary`, 'the live line exposes the displayed name to assistive tech');
+
+  for (const [{ id }, label] of LABELS) {
+    const selector = `[data-block-id=${id}]`;
+    await evaluate(`document.querySelector('bp-agility').select(['${id}'])`);
+    deepEqual((await words(selector, 'ariaLabel')).slice(0, 2), [label, `${label} ↔ Unbound`], id);
+  }
 });

@@ -1,7 +1,7 @@
 import {
-  LEVEL_ERROR, REQUIRED, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
+  BODY, LEVEL_ERROR, REQUIRED, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
-import { isRichParagraph } from '../model/block-words.js';
+import { isRichBody, isRichParagraph } from '../model/block-words.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 
@@ -208,14 +208,14 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
     const field = boundField(block);
     const bound = boundSlots(block, active?.fields.map(({ key }) => slotKey(block, key)) ?? []);
     const shown = bound.size ? displayBlock(block) : block;
-    const rich = isRichParagraph(block);
+    const rich = isRichParagraph(block), richBody = isRichBody(block);
     for (const group of groups) {
       const visible = group === active;
       group.node.hidden = !visible;
       for (const draft of group.fields) {
         const wasViewOnly = draft.bound || draft.rich;
         draft.bound = visible && bound.has(slotKey(block, draft.key));
-        draft.rich = visible && draft.key === 'text' && rich;
+        draft.rich = visible && ((draft.key === 'text' && rich) || (BODY.has(draft.key) && richBody));
         const viewOnly = draft.bound || draft.rich;
         draft.input.readOnly = locked || !visible || viewOnly;
         // UI SDK writes BarkUI's read-only marker only at mount.
