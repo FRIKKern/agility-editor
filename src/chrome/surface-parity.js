@@ -1,4 +1,4 @@
-import { blockLabel } from '../canvas/grid.js';
+import { canvasLabel } from '../canvas/grid.js';
 import { displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
@@ -211,7 +211,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
           const blocks = /** @type {Block[]} */ (directBlocks(section).filter((block) => isId(own(block, 'id'))));
           const ids = blocks.map(({ id }) => id);
           const unique = blocks.filter(({ id }, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i);
-          blockLabels = new Map(unique.map((block) => [block.id, blockLabel(displayBlock(block), true)]));
+          blockLabels = new Map(unique.map((block) => [block.id, canvasLabel(displayBlock(block))]));
           render(compare(terminalCols), focus);
         } catch {
           showFailure(focus);

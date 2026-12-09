@@ -88,3 +88,19 @@ test('a bound figure with no caption keeps its placeholder frame and draws no ca
   equal(live, `<figure ${MARK}><div role="img" aria-label="${words}" ${FRAME_STYLE}>${words}</div></figure>`);
   equal(drawn(canvas), drawn(live));
 });
+
+test('caption edges keep the same canvas and live markup', () => {
+  const bare = { ...figure, label: undefined, caption: undefined, src: undefined };
+  const cases = [
+    [{ ...bare, slots: { title: 'Slot title' } }, ''],
+    [{ ...bare, text: '', label: 'A label' }, '<figcaption></figcaption>'],
+    [{ ...bare, label: '\u200b' }, ''],
+    [{ ...bare, label: '\u200b', title: 'A title' }, '<figcaption>A title</figcaption>'],
+  ];
+  for (const [block, foot] of cases) {
+    const { canvas, live } = both(block);
+    // With no source, the figure draws its named frame (#329) above whatever caption the edge case gives.
+    equal(live, `<figure ${MARK}>${EMPTY_FRAME}${foot}</figure>`);
+    equal(canvas, drawn(live));
+  }
+});

@@ -69,6 +69,10 @@ test('the editor page says next to the surface switch how the saved page transla
         line.parentElement.parentElement.getAttribute('aria-label')];
     })()`), ['polite', 'Preview surface', 'Page']);
 
+    await click(SURFACE('tui'));
+    const terminal = () => evaluate(`document.querySelector('#tui-preview pre').textContent`);
+    await until(terminal, (frame) => frame.includes('→ #s1'));
+
     await click(SURFACE('email'));
     const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,

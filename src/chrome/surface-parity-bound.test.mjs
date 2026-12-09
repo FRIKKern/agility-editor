@@ -61,6 +61,7 @@ test('a bound heading, paragraph and action: Email lists no binding refusal, Ter
     ok(['title', 'intro', 'cta'].every((field) => mail.includes(`[${field}: no value yet]`)), `Email draws: ${mail}`);
     const terminal = $('#tui-preview pre').textContent ?? '';
     ok(['title', 'intro', 'cta'].every((field) => terminal.includes(`[${field}: no value yet]`)), terminal);
+    ok(!terminal.includes('/guide') && !terminal.includes('→ '), 'Terminal keeps the bound action as a placeholder');
     ok(!/Trail guide|Plain words|Back up/.test(`${mail} ${terminal}`), 'neither draws the stored words');
     // The Terminal names only the stand-in it draws, and its button targets that block.
     deepEqual([...$('#tui-preview ul').children].map((li) => li.firstElementChild?.textContent),

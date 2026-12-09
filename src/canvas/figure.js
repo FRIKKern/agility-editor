@@ -3,6 +3,7 @@
 // image slot named by its placeholder (`frameWords`), then the figure's own caption. When the page refuses a source
 // (`safePageUrl`), only the canvas says so in that frame; `REFUSED_SLOT` marks it so the pixel proof can leave it out.
 // A figure with no caption words draws no caption: never its id, which is not words a reader wrote.
+import { figureCaption, hasText } from '../model/block-words.js';
 import { frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 
@@ -14,26 +15,13 @@ const FRAME_STYLE = 'box-sizing: border-box; padding: var(--agility-unit); text-
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
 
-const named = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
-const isFigure = (/** @type {Block} */ block) => block.type === 'figure' || block.type === 'image';
-
-/**
- * The words under a figure: its caption, else its text, else its label, title or name; undefined when it has none,
- * and then no caption is drawn. Terminal titles the figure's pane with the same words (`blockTitle`).
- * @param {Block} block @returns {string | undefined}
- */
-export function figureCaption(block) {
-  const words = block.caption ?? block.text;
-  return words == null ? [block.label, block.title, block.name].map(named).find(Boolean) : String(words);
-}
-
 /**
  * A figure's canvas name when it has no label, title, name or text: its alt, else its caption, else 'Figure'
  * (an image's 'Image'); never its id. Undefined for any other block. @param {Block} block @returns {string | undefined}
  */
 export function figureName(block) {
-  if (!isFigure(block)) return;
-  return named(block.alt) ?? named(block.caption) ?? (block.type === 'image' ? 'Image' : 'Figure');
+  if (block.type !== 'figure' && block.type !== 'image') return;
+  return [block.alt, block.caption].find(hasText)?.trim() ?? (block.type === 'image' ? 'Image' : 'Figure');
 }
 
 /** The canvas figure. @param {Document} doc @param {Block} block @param {Place | undefined} p */
