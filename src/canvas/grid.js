@@ -2,6 +2,7 @@
 
 import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
+import { safeActionUrl } from '../model/page-url.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { NAME_KEYS, canvasLabel } from './canvas-label.js';
@@ -75,10 +76,9 @@ function buildBlockContent(
   /** @type {Place | undefined} */ p,
 ) {
   if (block.type === 'action') {
-    const a = doc.createElement('a'), { href } = block;
+    const a = doc.createElement('a');
     a.dataset.slot = 'agility-action';
-    a.href = typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
-      && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
+    a.href = safeActionUrl(block.href) || '#';
     a.textContent = typeof block.text === 'string' ? block.text : blockLabel(block);
     a.tabIndex = -1;
     a.draggable = false;

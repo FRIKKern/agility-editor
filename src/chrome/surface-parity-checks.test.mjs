@@ -45,15 +45,17 @@ test('the same pane fails at 100 columns and fits at 120', () => {
   deepEqual(surfaceParity(section, 120), { email: matches, tui: matches });
 });
 
-test('Terminal parity names a safe destination it cannot show, at every preview width', () => {
+test('Terminal parity explains which Web destinations it cannot safely show at each preview width', () => {
   const section = page([
     { id: 'guide', type: 'button', label: 'Guide', href: '/guide' },
-    { id: 'omitted', type: 'link', label: 'Omitted', href: '/guide\u202epath' },
+    { id: 'bidi', type: 'link', label: 'Bidi', href: '/guide\u202epath' },
+    { id: 'zero-width', type: 'action', label: 'Zero width', href: '/guide\u200bpath' },
     { id: 'unsafe', type: 'action', label: 'Unsafe', href: 'javascript:alert(1)' },
   ]);
+  const message = "Terminal can't safely show this link's destination.";
   for (const cols of [80, 100, 120]) {
     deepEqual(surfaceParity(section, cols).tui, { state: 'differs',
-      differences: [{ blockId: 'omitted', message: 'Link destination is missing or incomplete.' }] });
+      differences: [{ blockId: 'bidi', message }, { blockId: 'zero-width', message }] });
   }
 });
 
