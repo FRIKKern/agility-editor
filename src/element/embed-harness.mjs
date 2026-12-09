@@ -54,6 +54,7 @@ class StubElement extends EventTarget {
   }
   contains(node) { return Boolean(node && (node === this || this.childNodes.some((child) => child.contains(node)))); }
   matches(selector) {
+    if (selector === ':read-write') return false;
     const match = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(selector);
     assert.ok(match, `Unsupported stub selector ${selector}`);
     return match[2] === undefined ? this.hasAttribute(match[1]) : this.getAttribute(match[1]) === match[2];
