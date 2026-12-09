@@ -1,4 +1,4 @@
-import { blockLabel, liveBlock } from '../canvas/grid.js';
+import { canvasLabel, liveBlock } from '../canvas/grid.js';
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
@@ -52,7 +52,7 @@ export function createCanvas(doc, ctrl) {
       return false;
     const block = ctrl.rawSection?.blocks.find((b) => b.id === id), field = textField(block);
     if (!block || !field || boundNote(block)) return false;
-    const epoch = ctrl.epoch, label = blockLabel(block), multiline = field === 'text';
+    const epoch = ctrl.epoch, label = canvasLabel(block), multiline = field === 'text';
     const words = typeof block[field] === 'string' ? block[field] : '';
     const commit = (/** @type {string} */ value) => {
       if (value === words || value === cleanText(words, multiline)) return '';

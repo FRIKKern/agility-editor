@@ -1,4 +1,4 @@
-import { blockLabel } from '../canvas/grid.js';
+import { canvasLabel } from '../canvas/grid.js';
 import { bindingFinding, isFieldType } from '../model/binding.js';
 import { displayBlock } from '../model/bound-display.js';
 import { createBindingPanel } from './binding-panel.js';
@@ -38,8 +38,8 @@ export function selectedBlock({ section, selected }) {
   const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
   if (!block) return null;
   const field = block.binding?.field;
-  return { id: block.id, label: blockLabel(displayBlock(block)), binding: typeof field === 'string' ? field : null,
-    compatibleTypes: compatibleTypes(block) };
+  return { id: block.id, label: canvasLabel(displayBlock(block)),
+    binding: typeof field === 'string' ? field : null, compatibleTypes: compatibleTypes(block) };
 }
 
 /** A new field request the field list can take, or why not. @param {DocField[]} fields @param {DocField} field */

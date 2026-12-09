@@ -1,14 +1,15 @@
 import { blockWords, hasText, hasWordSource, paragraphWords } from '../model/block-words.js';
 import { figureName } from './figure.js';
 
+export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
+
 /** The accessible name of the canvas block group. @param {import('../model/types.js').Block} block */
 export function canvasLabel(block) {
   const paragraph = paragraphWords(block);
   if (paragraph !== undefined && !hasText(paragraph)) {
     return [block.label, block.name].find(hasText)?.trim() ?? 'Paragraph';
   }
-  const name = [block.label, block.title, block.name, block.heading, block.text, paragraph,
-    blockWords(block)?.text].find(hasText);
+  const name = [...NAME_KEYS.map((key) => block[key]), paragraph, blockWords(block)?.text].find(hasText);
   if (name) return name.trim();
   if (typeof block.text === 'string' || hasWordSource(block.content)) {
     if (block.type === 'quote') return 'Quote';

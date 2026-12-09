@@ -53,6 +53,12 @@ function readBody(block) {
 /** @param {unknown} value */
 const structuredText = (value) => Array.isArray(value) || isRecord(value);
 
+/** Whether the displayed callout or quote body uses rich content. @param {Block | null | undefined} block */
+export function isRichBody(block) {
+  return (block?.type === 'callout' || block?.type === 'quote')
+    && readBody(block).key === 'content' && structuredText(block.content);
+}
+
 /** A supplied text string or rich content, even when empty. @param {unknown} value */
 export const hasWordSource = (value) => typeof value === 'string' || structuredText(value);
 

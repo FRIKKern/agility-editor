@@ -4,7 +4,7 @@ import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
-import { canvasLabel } from './canvas-label.js';
+import { NAME_KEYS, canvasLabel } from './canvas-label.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
 import { buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
@@ -61,7 +61,7 @@ export function resolvePlaces(section, frameName) {
 
 /** A block's name for panels and prose fallbacks. */
 export function blockLabel(/** @type {Block} */ block) {
-  for (const key of ['label', 'title', 'name', 'heading', 'text']) {
+  for (const key of NAME_KEYS) {
     const val = block[key];
     if (typeof val === 'string' && val.trim()) return val.trim();
   }

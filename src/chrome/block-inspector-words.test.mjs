@@ -131,6 +131,24 @@ test('a bound callout\'s body and a bound quote\'s text are read-only and never 
   assert.deepEqual([i.control('body').value, i.control('body').readOnly], ['[note: no value yet]', true]);
 });
 
+test('a rich callout body or quote text is view-only and survives Apply', () => {
+  const i = mount();
+  const content = [{ text: 'Marked', marks: ['strong'] }];
+  for (const [type, body, other] of [['callout', 'body', 'title'], ['quote', 'quote', 'attribution']]) {
+    const block = { id: type, type, content };
+    i.sync({ block });
+    assert.deepEqual([i.control(body).value, i.control(body).readOnly], ['Marked', true]);
+    assert.equal(i.note(body).textContent, 'Rich text is view-only here.');
+    i.edit(body, 'Edited body');
+    assert.equal(i.disabled(), true);
+    i.edit(other, 'Edited');
+    i.apply();
+    const patch = i.calls.at(-1);
+    assert.deepEqual(patch, { op: 'patch-block', id: block.id, set: { [other]: 'Edited' } });
+    assert.deepEqual(patched(block, patch.set), { ...block, [other]: 'Edited' });
+  }
+});
+
 test('a read-only editor locks every callout and quote box', () => {
   const i = mount();
   i.sync({ block: callout, readOnly: true });

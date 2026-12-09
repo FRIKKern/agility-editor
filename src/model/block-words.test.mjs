@@ -1,6 +1,6 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { attributionLine, blockWords, bodyKey, isRichParagraph, paragraphWords } from './block-words.js';
+import { attributionLine, blockWords, bodyKey, isRichBody, isRichParagraph, paragraphWords } from './block-words.js';
 import { displayBlock } from './bound-display.js';
 
 const CALLOUT = { id: 'c', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
@@ -37,6 +37,7 @@ test('the body is read from, and so written back to, the first of text, content 
   equal(bodyKey({ type: 'callout', text: ' ', content: 'From content' }), 'content');
   equal(bodyKey({ type: 'callout', text: '', slots: { body: 'From the body slot' } }), 'slots.body');
   equal(bodyKey({ type: 'quote', slots: { body: 'A quote has no body slot' } }), 'text');
+  equal(bodyKey({ type: 'callout', content: ['rich'] }), 'content', 'the displayed rich body comes from content');
   equal(bodyKey({ type: 'callout', content: [] }), 'text', 'with no words anywhere, a new body is its text');
 });
 
@@ -64,10 +65,15 @@ test('only the rich source selected for the paragraph locks plain editing', () =
 test('a quote or callout reads rich content as words and keeps plain text precedence', () => {
   const content = { blocks: [{ text: 'Read' }, { runs: ['the ', { text: 'guide' }] }] };
   for (const type of ['quote', 'callout']) {
-    const block = { type, content };
+    const block = { id: type, type, content };
     equal(blockWords(block)?.text, 'Read the guide ');
     equal(bodyKey(block), 'content');
+    equal(isRichBody(block), true);
     equal(blockWords({ ...block, text: 'Plain' })?.text, 'Plain');
+    equal(isRichBody({ ...block, text: 'Plain' }), false);
+    equal(isRichBody({ ...block, content: 'Plain' }), false);
   }
+  equal(isRichBody({ id: 'p', type: 'paragraph', content }), false);
+  equal(isRichBody({ id: 'c', type: 'callout', content: [] }), false);
   equal(blockWords({ type: 'callout', content: [], slots: { body: 'Backup' } })?.text, 'Backup');
 });
