@@ -1,6 +1,6 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { attributionLine, blockWords } from './block-words.js';
+import { attributionLine, blockWords, bodyKey } from './block-words.js';
 import { displayBlock } from './bound-display.js';
 
 const CALLOUT = { id: 'c', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
@@ -30,4 +30,12 @@ test('any other block, or no block, has none', () => {
 test('a bound callout reads its placeholder as the body and keeps its own title', () => {
   const shown = displayBlock({ ...CALLOUT, binding: { field: 'note' } });
   deepEqual(blockWords(shown), { title: 'Take note', text: '[note: no value yet]', attribution: '' });
+});
+
+test('the body is read from, and so written back to, the first of text, content and a callout\'s slots.body', () => {
+  equal(bodyKey(CALLOUT), 'text');
+  equal(bodyKey({ type: 'callout', text: ' ', content: 'From content' }), 'content');
+  equal(bodyKey({ type: 'callout', text: '', slots: { body: 'From the body slot' } }), 'slots.body');
+  equal(bodyKey({ type: 'quote', slots: { body: 'A quote has no body slot' } }), 'text');
+  equal(bodyKey({ type: 'callout', content: ['rich'] }), 'text', 'with no words anywhere, a new body is its text');
 });

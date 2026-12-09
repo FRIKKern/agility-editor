@@ -1,16 +1,9 @@
+import {
+  LEVEL_ERROR, REQUIRED, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
+} from '../core/block-content.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
-import { coerceFieldValue } from '../model/field-infer.js';
-import { actionTextKey } from '../ops/patch-block.js';
 import { createChromeButton } from './button.js';
 
-const REQUIRED = {
-  heading: 'Heading cannot be empty.',
-  text: 'Text cannot be empty.',
-  alt: 'Alt text cannot be empty.',
-  label: 'Link text cannot be empty.',
-  href: 'Link URL cannot be empty.',
-};
-const LEVEL_ERROR = 'Level must be 1 to 6.';
 /** @param {string} field */
 const boundNote = (field) => `Bound to the field ${field}. Unbind it to edit these words here.`;
 
@@ -80,49 +73,45 @@ const MARKUP = `
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.href}</ui-field-error>
     </ui-field>
   </div>
+  <div data-block-type="callout" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Title</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="title" aria-label="Title">
+      </ui-input>
+      <ui-field-description data-slot="field-description">Optional.</ui-field-description>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Body</ui-field-label>
+      <ui-textarea>
+        <textarea data-slot="textarea" name="body" aria-label="Body" required></textarea>
+      </ui-textarea>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.body}</ui-field-error>
+    </ui-field>
+  </div>
+  <div data-block-type="quote" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Text</ui-field-label>
+      <ui-textarea>
+        <textarea data-slot="textarea" name="quote" aria-label="Text" required></textarea>
+      </ui-textarea>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.quote}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Attribution</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="attribution" aria-label="Attribution">
+      </ui-input>
+      <ui-field-description data-slot="field-description">Optional.</ui-field-description>
+    </ui-field>
+  </div>
   <p data-slot="agility-block-errors" aria-live="polite"></p>
 </section>`;
 
 /** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {{ op: 'patch-block', id: string, set: Record<string, string | number> }} Patch */
-
-// A link keeps its text under whichever key it already stores, the one the canvas shows.
-/** @param {Block} block @param {string} key */
-const blockKey = (block, key) => key === 'label' ? actionTextKey(block) : key;
-
-/** @param {Block} block @param {string} key */
-function fieldSource(block, key) {
-  const value = block[blockKey(block, key)];
-  if (key === 'level') return String(value ?? 2);
-  if (typeof value === 'string') return value;
-  if (key === 'heading' && typeof block.text === 'string') return block.text;
-  if ((key === 'heading' || key === 'text') && typeof block.content === 'string') return block.content;
-  return '';
-}
-
-/** @param {string} key @param {string} value */
-function fieldIssue(key, value) {
-  if (key === 'level') {
-    const level = Number(value);
-    return Number.isInteger(level) && level >= 1 && level <= 6 ? '' : LEVEL_ERROR;
-  }
-  if (key !== 'href') return value.trim() ? '' : REQUIRED[key] ?? '';
-  if (!value) return REQUIRED.href;
-  if (!/[\s\p{Cc}\p{Cf}\p{Cs}]/u.test(value) && /^(?:#|\/(?!\/)|https?:\/\/)/i.test(value)) {
-    try {
-      coerceFieldValue('url', value);
-      return '';
-    } catch {
-      // The shared URL rules also check the destination after the prefix.
-    }
-  }
-  return 'Link URL must start with #, /, http://, or https://.';
-}
-
-/** @param {string} key @param {string} value */
-function patchValue(key, value) {
-  return key === 'level' ? Number(value) : value;
-}
+/** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
 
 /**
  * `onShowBinding` moves focus to the binding panel's control for the bound field; without it, no button shows.
@@ -173,10 +162,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
       field.toggleAttribute('invalid', Boolean(issue));
       input.toggleAttribute('data-invalid', Boolean(issue));
       if (issue) issues++;
-      else if (changed) {
-        const value = patchValue(key, input.value);
-        if (value !== patchValue(key, baseline)) set[blockKey(current, key)] = value;
-      }
+      else if (changed && patchValue(key, input.value) !== patchValue(key, baseline))
+        Object.assign(set, patchSet(current, key, input.value));
     }
     const message = issues === 1 ? 'Fix the marked field before applying.' : 'Fix the marked fields before applying.';
     const status = issues ? message : '';
@@ -219,13 +206,13 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
     locked = readOnly || !active;
     empty.hidden = Boolean(active);
     const field = boundField(block);
-    const bound = boundSlots(block, active?.fields.map(({ key }) => blockKey(block, key)) ?? []);
+    const bound = boundSlots(block, active?.fields.map(({ key }) => slotKey(block, key)) ?? []);
     const shown = bound.size ? displayBlock(block) : block;
     for (const group of groups) {
       const visible = group === active;
       group.node.hidden = !visible;
       for (const draft of group.fields) {
-        draft.bound = visible && bound.has(blockKey(block, draft.key));
+        draft.bound = visible && bound.has(slotKey(block, draft.key));
         draft.input.readOnly = locked || !visible || draft.bound;
         // BarkUI's read-only look keys on this mark, which UI SDK writes only at mount. Its muted ground barely shows
         // in dark, so bound words also take its muted text: still a focusable, selectable read-only box.

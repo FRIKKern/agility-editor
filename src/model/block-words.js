@@ -16,12 +16,23 @@ const words = (/** @type {unknown} */ value) => typeof value === 'string' && val
 export function blockWords(block) {
   if (!isRecord(block) || (block.type !== 'callout' && block.type !== 'quote')) return null;
   const callout = block.type === 'callout';
-  const slots = isRecord(block.slots) ? block.slots : {};
+  const key = bodyKey(block), slots = isRecord(block.slots) ? block.slots : {};
   return {
     title: callout ? words(block.title) : '',
-    text: words(block.text) || words(block.content) || (callout ? words(slots.body) : ''),
+    text: words(key === 'slots.body' ? slots.body : block[key]),
     attribution: callout ? '' : words(block.attribution),
   };
+}
+
+/**
+ * Where `blockWords` reads a callout's or a quote's body from, so an edit writes back to the same place: `text`,
+ * else `content`, else a callout's `slots.body`, whichever first has words; `text` when none has.
+ * @param {Record<string, unknown>} block @returns {'text' | 'content' | 'slots.body'}
+ */
+export function bodyKey(block) {
+  if (words(block.text)) return 'text';
+  if (words(block.content)) return 'content';
+  return block.type === 'callout' && isRecord(block.slots) && words(block.slots.body) ? 'slots.body' : 'text';
 }
 
 /** How a quote's attribution reads below its text, on Web and Terminal alike. @param {string} name */

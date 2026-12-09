@@ -1,0 +1,88 @@
+// Where Block content's fields keep their words: which block key each field reads and writes, what it refuses, and
+// the patch-block set that writes it back. A callout's and a quote's words go through block-words.js, the reader Web,
+// the live page and Terminal draw with, so an edit lands in the very key every surface (Email too) reads.
+import { blockWords, bodyKey } from '../model/block-words.js';
+import { coerceFieldValue } from '../model/field-infer.js';
+import { actionTextKey } from '../ops/patch-block.js';
+
+/** @typedef {import('../model/types.js').Block} Block */
+
+/** The words a required field says when it is left empty, by field name. A field with none may be left empty. */
+export const REQUIRED = /** @type {Record<string, string>} */ ({
+  heading: 'Heading cannot be empty.',
+  text: 'Text cannot be empty.',
+  alt: 'Alt text cannot be empty.',
+  label: 'Link text cannot be empty.',
+  href: 'Link URL cannot be empty.',
+  body: 'Body cannot be empty.',
+  quote: 'Text cannot be empty.',
+});
+export const LEVEL_ERROR = 'Level must be 1 to 6.';
+
+// A callout's body (`body`) and a quote's text (`quote`): the one part block-words.js reads from text, content or
+// slots.body.
+const BODY = new Set(['body', 'quote']);
+
+/**
+ * The block key a field writes. A link keeps its text under whichever key it already stores, the one the canvas
+ * shows; a body under the key block-words.js reads it from ('slots.body' names the callout's body slot).
+ * @param {Block} block @param {string} key
+ */
+export function blockKey(block, key) {
+  if (key === 'label') return actionTextKey(block);
+  return BODY.has(key) ? bodyKey(block) : key;
+}
+
+/**
+ * The slot `boundSlots` asks about for a field: a bound body shows the binding's words as its `text`, wherever its
+ * own words are stored, so the body locks whichever key holds them.
+ * @param {Block} block @param {string} key
+ */
+export const slotKey = (block, key) => BODY.has(key) ? 'text' : blockKey(block, key);
+
+/** The words a field shows for a block. @param {Block} block @param {string} key */
+export function fieldSource(block, key) {
+  const parts = blockWords(block);
+  if (parts) return key === 'title' ? parts.title : key === 'attribution' ? parts.attribution : parts.text;
+  const value = block[blockKey(block, key)];
+  if (key === 'level') return String(value ?? 2);
+  if (typeof value === 'string') return value;
+  if (key === 'heading' && typeof block.text === 'string') return block.text;
+  if ((key === 'heading' || key === 'text') && typeof block.content === 'string') return block.content;
+  return '';
+}
+
+/** What is wrong with a field's words, or ''. @param {string} key @param {string} value */
+export function fieldIssue(key, value) {
+  if (key === 'level') {
+    const level = Number(value);
+    return Number.isInteger(level) && level >= 1 && level <= 6 ? '' : LEVEL_ERROR;
+  }
+  if (key !== 'href') return value.trim() ? '' : REQUIRED[key] ?? '';
+  if (!value) return REQUIRED.href;
+  if (!/[\s\p{Cc}\p{Cf}\p{Cs}]/u.test(value) && /^(?:#|\/(?!\/)|https?:\/\/)/i.test(value)) {
+    try {
+      coerceFieldValue('url', value);
+      return '';
+    } catch {
+      // The shared URL rules also check the destination after the prefix.
+    }
+  }
+  return 'Link URL must start with #, /, http://, or https://.';
+}
+
+/** A field's words as the block stores them. @param {string} key @param {string} value */
+export function patchValue(key, value) {
+  return key === 'level' ? Number(value) : value;
+}
+
+/**
+ * The patch-block set that writes a field's words back where they were read: a body in a callout's body slot
+ * rewrites that slot, keeping its other parts.
+ * @param {Block} block @param {string} key @param {string} value @returns {Record<string, unknown>}
+ */
+export function patchSet(block, key, value) {
+  const at = blockKey(block, key);
+  if (at !== 'slots.body') return { [at]: patchValue(key, value) };
+  return { slots: { .../** @type {object} */ (block.slots), body: value } };
+}
