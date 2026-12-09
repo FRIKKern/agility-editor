@@ -88,8 +88,7 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
     // Bind the figure in the Field binding panel: select it, name a new image field, Create and bind field.
     await choose('web');
     await click('[data-block-id=img] figcaption');
-    await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding] [aria-hidden]')
-      ?.textContent ?? ''`),
+    await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding]')?.innerText ?? ''`),
       (summary) => summary.startsWith('Figure'));
     const enter = async (name, text) => {
       await evaluate(`(() => { const input = document.querySelector('#field-binding input[aria-label="${name}"]');
