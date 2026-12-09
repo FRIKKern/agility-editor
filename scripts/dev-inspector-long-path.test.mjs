@@ -1,0 +1,113 @@
+import { deepEqual, equal, fail } from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { createM1Page } from '../src/model/m1-page.js';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { startDevServer } from './dev.mjs';
+import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const INSPECTOR = '[data-slot=agility-block-inspector]';
+const TARGETS = [['h1', 'heading'], ['p1', 'text'], ['callout', 'body']];
+const PATH = 'someVeryLongSection.someVeryLongGroup.someVeryLongFieldName';
+const WORD = 'SomeVeryLongUnbrokenFieldNameAndValueThatMustFitInsideTheBlockContentPanel';
+const CAPTURES = process.env.AGILITY_INSPECTOR_CAPTURES;
+
+async function untilReady(read) {
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    if (await read().catch(() => false)) return;
+    if (Date.now() >= deadline) fail('The editor did not load the bound draft.');
+    await setTimeout(50);
+  }
+}
+
+test('bound heading, paragraph and callout content fits at 375 px', {
+  timeout: 90000, skip: !findChrome(),
+}, async (t) => {
+  const port = await freePort();
+  const server = await startDevServer(0);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+  });
+  if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
+  pid = await startChrome(port);
+  tab = await openTab(port);
+  const { send, evaluate, click } = tab;
+  const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 760, deviceScaleFactor: 1, mobile: false });
+
+  const results = [];
+  for (const [name, field, fallback] of [['dotted', PATH, undefined], ['word', WORD, WORD]]) {
+    const section = createM1Page();
+    section.blocks[3] = { id: 'callout', type: 'callout', title: 'Reminder', text: 'Original callout body.' };
+    for (const { places } of Object.values(section.layout.frames)) {
+      places.callout = places.a1;
+      delete places.a1;
+    }
+    for (const block of [section.blocks[0], section.blocks[1], section.blocks[3]]) {
+      block.binding = { field, mode: 'text', fallback };
+    }
+    // Load existing bindings through the draft API, which accepts dotted paths.
+    const saved = await fetch(new URL('/api/draft', server.url), { method: 'PUT', body: JSON.stringify({ section }) });
+    equal(saved.status, 200, await saved.text());
+
+    for (const theme of ['light', 'dark']) {
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+      await untilReady(() => evaluate(`document.readyState === 'complete'
+        && ${query('bp-agility')}?.readOnly === false && !!customElements.get('ui-field')`));
+      await evaluate(`document.documentElement.dataset.colorScheme = '${theme}';
+        ${query('bp-agility')}.scheme = '${theme}';`);
+
+      for (const [id, control] of TARGETS) {
+        const block = `[data-block-id=${id}]`;
+        const input = `${INSPECTOR} [name=${control}]`;
+        await evaluate(`${query(block)}.scrollIntoView({ block: 'center' })`);
+        await click(block);
+        await evaluate(`${query(INSPECTOR)}.scrollIntoView({ block: 'center' })`);
+        if (CAPTURES) {
+          const shot = await send('Page.captureScreenshot', { format: 'png' });
+          await writeFile(join(CAPTURES, `${name}-${control}-${theme}.png`), Buffer.from(shot.data, 'base64'));
+        }
+        const result = await evaluate(`(() => {
+          const page = document.documentElement;
+          const panel = ${query(INSPECTOR)};
+          const input = ${query(input)};
+          const note = input.closest('ui-field').querySelector('ui-field-description');
+          const bounds = panel.getBoundingClientRect();
+          const control = input.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(note);
+          const fragments = [...range.getClientRects()];
+          return {
+            viewport: innerWidth,
+            pageOverflow: Math.max(0, page.scrollWidth - page.clientWidth),
+            panelOverflow: Math.max(0, panel.scrollWidth - panel.clientWidth),
+            controlFits: control.width > 0 && control.left >= bounds.left && control.right <= bounds.right,
+            textareaFits: input.localName !== 'textarea' || input.scrollWidth <= input.clientWidth,
+            hintVisible: fragments.length > 0 && fragments.every((rect) =>
+              rect.left >= Math.max(0, bounds.left) && rect.right <= Math.min(page.clientWidth, bounds.right)
+              && rect.top >= Math.max(0, bounds.top) && rect.bottom <= Math.min(innerHeight, bounds.bottom)),
+            hint: note.textContent,
+            value: input.value,
+            readOnly: input.readOnly,
+          };
+        })()`);
+        results.push({ name, theme, control, ...result });
+      }
+    }
+  }
+
+  for (const { name, theme, control, ...actual } of results) {
+    const field = name === 'dotted' ? PATH : WORD;
+    deepEqual(actual, {
+      viewport: 375, pageOverflow: 0, panelOverflow: 0, controlFits: true, textareaFits: true, hintVisible: true,
+      hint: `Bound to the field ${field}. Unbind it to edit these words here.`,
+      value: name === 'dotted' ? `[${PATH}: no value yet]` : WORD, readOnly: true,
+    }, `${name} binding in the ${control} field in ${theme} mode`);
+  }
+});
