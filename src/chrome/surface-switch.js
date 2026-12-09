@@ -1,6 +1,7 @@
 import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { createSurfaceBar } from './surface-bar.js';
+import { mountSurfaceParity } from './surface-parity.js';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
 
 /** @typedef {import('../core/surface-switcher.js').Surface} Surface */
@@ -46,6 +47,10 @@ export function mountSurfaceSwitch(nav, details, editor) {
     onSurfaceChange: choose,
   });
   nav.append(bar.bar);
+  const parity = mountSurfaceParity(bar.bar, previews, (id) => {
+    choose('web');
+    /** @type {{ focusBlock?: (id: string) => unknown }} */ (/** @type {unknown} */ (editor)).focusBlock?.(id);
+  });
 
   function syncBar() {
     // The status line is a courtesy: a saved tree it cannot read falls back to a status without it.
@@ -83,6 +88,7 @@ export function mountSurfaceSwitch(nav, details, editor) {
     sync(/** @type {unknown} */ saved) {
       try { section = structuredClone(saved); } catch { section = undefined; }
       for (const preview of Object.values(previews)) preview.sync(saved);
+      parity.sync(saved);
       syncBar();
     },
   };
