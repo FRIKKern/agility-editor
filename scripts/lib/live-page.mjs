@@ -1,4 +1,4 @@
-import { blockLabel, effectiveFrame, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
+import { blockLabel, canvasLabel, effectiveFrame, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
 /** @typedef {import('../../src/model/types.js').Section} Section */
@@ -51,7 +51,7 @@ function renderBlock(block) {
     const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true">` : '';
     const caption = block.caption ?? block.text;
     const foot = caption == null
-      ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(blockLabel(block))}</span>`
+      ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(canvasLabel(block))}</span>`
       : `<figcaption>${escapeHtml(caption)}</figcaption>`;
     return `<figure>${image}${sizer}${foot}</figure>`;
   }

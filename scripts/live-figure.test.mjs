@@ -14,9 +14,9 @@ const figure = { id: 'img', type: 'figure', label: 'Figure', src: '/favicon.svg'
 
 /** The figure as the live page writes it, and as the canvas draws it, from the same shown block. */
 function both(/** @type {any} */ block) {
-  const shown = displayBlock(block), label = 'Figure';
-  const live = figureHtml(shown, { src: safePageUrl(shown.src, true), mark: MARK, escape: escapeHtml, label });
-  return { live, canvas: buildFigure(document, shown, { area: [1, 1, 2, 2], focal: [0.5, 0.4] }, label).outerHTML };
+  const shown = displayBlock(block);
+  const live = figureHtml(shown, { src: safePageUrl(shown.src, true), mark: MARK, escape: escapeHtml });
+  return { live, canvas: buildFigure(document, shown, { area: [1, 1, 2, 2], focal: [0.5, 0.4] }).outerHTML };
 }
 
 /** The live markup with its block mark and the canvas with its focal point left out: what both must draw alike. */
@@ -43,7 +43,9 @@ test('a bound figure with no value writes an empty frame named by its placeholde
 test('the canvas and the live page draw every figure alike', () => {
   for (const block of [figure, { ...figure, src: undefined }, { ...figure, src: undefined, caption: undefined },
     { ...figure, binding: { field: 'hero' } }, { ...figure, caption: undefined, binding: { field: 'hero' } },
-    { ...figure, alt: 'Fish & chips', binding: { field: 'hero', fallback: '/favicon.svg' } }]) {
+    { ...figure, alt: 'Fish & chips', binding: { field: 'hero', fallback: '/favicon.svg' } },
+    { ...figure, label: undefined, caption: undefined }, { ...figure, id: 'fig2', label: undefined, caption: undefined,
+      binding: { field: 'hero' } }]) {
     const { live, canvas } = both(block);
     equal(drawn(canvas), drawn(live));
   }
@@ -62,4 +64,41 @@ test('a source the page refuses: the canvas says why in the image slot, the live
   equal(both({ ...figure, binding: { field: 'hero' } }).canvas.includes(REFUSED), false, 'a bound frame: no note');
   equal(both({ ...figure, binding: { field: 'hero', fallback: 'hero.jpg' } }).canvas.includes(REFUSED), true,
     'a bound value the page refuses is noted too');
+});
+
+test('a figure with no caption words draws no caption on the canvas or the live page, never its id', () => {
+  const bare = { ...figure, id: 'fig2', label: undefined, caption: undefined };
+  for (const block of [bare, { ...bare, src: undefined }, { ...bare, type: 'image' }]) {
+    const { live, canvas } = both(block);
+    equal(live.includes('figcaption'), false);
+    equal(canvas.includes('figcaption'), false);
+    equal(`${live}${canvas}`.replace(/data-block="img"/g, '').includes('fig2'), false);
+  }
+  equal(both({ ...bare, src: undefined }).live, `<figure ${MARK}></figure>`);
+  // A name the author gave still captions it, as before: label, then title, then name.
+  equal(both({ ...bare, title: 'Shapes', name: 'Layer' }).live.includes('<figcaption>Shapes</figcaption>'), true);
+  equal(both({ ...bare, name: 'Layer' }).live.includes('<figcaption>Layer</figcaption>'), true);
+});
+
+test('a bound figure with no caption keeps its placeholder frame and draws no caption', () => {
+  const words = '[hero: no value yet]';
+  const { live, canvas } = both({ ...figure, id: 'fig2', label: undefined, caption: undefined,
+    binding: { field: 'hero' } });
+  equal(live, `<figure ${MARK}><div role="img" aria-label="${words}" ${FRAME_STYLE}>${words}</div></figure>`);
+  equal(drawn(canvas), drawn(live));
+});
+
+test('caption edges keep the same canvas and live markup', () => {
+  const bare = { ...figure, label: undefined, caption: undefined, src: undefined };
+  const cases = [
+    [{ ...bare, slots: { title: 'Slot title' } }, ''],
+    [{ ...bare, text: '', label: 'A label' }, '<figcaption></figcaption>'],
+    [{ ...bare, label: '\u200b' }, ''],
+    [{ ...bare, label: '\u200b', title: 'A title' }, '<figcaption>A title</figcaption>'],
+  ];
+  for (const [block, foot] of cases) {
+    const { canvas, live } = both(block);
+    equal(live, `<figure ${MARK}>${foot}</figure>`);
+    equal(canvas, drawn(live));
+  }
 });
