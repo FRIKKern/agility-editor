@@ -1,6 +1,6 @@
 import { deepEqual, equal, notEqual } from 'node:assert/strict';
 import { test } from 'node:test';
-import { boundField, displayBlock, displaySchema, displaySection, noValueText } from './bound-display.js';
+import { boundField, boundSlots, displayBlock, displaySchema, displaySection, noValueText } from './bound-display.js';
 
 const heading = { id: 'h1', type: 'heading', level: 1, label: 'Hero', heading: 'Welcome' };
 const paragraph = { id: 'p1', type: 'paragraph', text: 'Stored words.', content: 'Older words.' };
@@ -56,4 +56,21 @@ test('the display schema names each bound field once, typed to fit its block', (
   equal(displaySchema({ blocks: [{ ...action, binding: { field: 'cta', mode: 'text' } }] }).fields.length, 0,
     'a mode the action contract refuses names no field');
   deepEqual(displaySchema(undefined), { type: 'document', fields: [] });
+});
+
+test('boundSlots names the slots displayBlock fills with its own words, whatever the block stores', () => {
+  const bound = (/** @type {any} */ block, binding = { field: 'title' }) => ({ ...block, binding });
+  deepEqual([...boundSlots(bound(heading), ['heading', 'level'])], ['heading']);
+  deepEqual([...boundSlots(bound({ ...heading, heading: '[title: no value yet]' }), ['heading'])], ['heading'],
+    'stored words that match the placeholder are still the binding\'s');
+  deepEqual([...boundSlots(bound(paragraph), ['text'])], ['text']);
+  deepEqual([...boundSlots(bound(action), ['text', 'href'])], ['text']);
+  deepEqual([...boundSlots(bound(action, { field: 'cta', mode: 'link', fallback: '/x' }), ['text', 'href'])],
+    ['href'], 'a fallback fills the mode\'s target');
+  const fig = bound(figure);
+  const shown = displayBlock(fig);
+  const slots = [...boundSlots(fig, ['src', 'alt', 'caption'])];
+  equal(slots.length, 1, 'a figure gives one slot of words to the binding');
+  equal(shown[slots[0]], '[title: no value yet]');
+  deepEqual([...boundSlots(heading, ['heading'])], [], 'unbound');
 });

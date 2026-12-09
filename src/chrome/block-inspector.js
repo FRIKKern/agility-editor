@@ -1,4 +1,4 @@
-import { boundField, displayBlock } from '../model/bound-display.js';
+import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { actionTextKey } from '../ops/patch-block.js';
 import { createChromeButton } from './button.js';
@@ -11,10 +11,6 @@ const REQUIRED = {
   href: 'Link URL cannot be empty.',
 };
 const LEVEL_ERROR = 'Level must be 1 to 6.';
-// The slot a field binding owns on each inspected type: the words every surface replaces (bound-display.js), so the
-// inspector shows those words read-only, as the canvas does (decision 0009). Every other slot stays editable.
-/** @type {Record<string, string>} */
-const BOUND_SLOT = { heading: 'heading', paragraph: 'text', figure: 'caption', action: 'label' };
 /** @param {string} field */
 const boundNote = (field) => `Bound to the field ${field}. Unbind it to edit these words here.`;
 
@@ -146,12 +142,13 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
       const note = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-description'));
       const hint = note?.textContent ?? '';
       const key = input.name;
-      // After the field's description, so focus goes from the read-only words to the way to change them.
-      const show = onShowBinding && BOUND_SLOT[node.getAttribute('data-block-type')] === key
-        ? createChromeButton(doc, 'Show field binding', onShowBinding) : null;
+      // After the description, so focus goes from the read-only words to the way to change them; quiet and small,
+      // in a row of its own so it sizes to its words and never outranks Apply.
+      const show = onShowBinding && note ? createChromeButton(doc, 'Show field binding', onShowBinding) : null;
       if (show) {
+        Object.assign(show.slot.dataset, { variant: 'ghost', size: 'sm' });
         show.host.hidden = true;
-        field.append(show.host);
+        field.appendChild(doc.createElement('div')).append(show.host);
       }
       return { field, input, error, note, hint, show, key, bound: false, source: '', baseline: '' };
     }),
@@ -222,19 +219,24 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
     locked = readOnly || !active;
     empty.hidden = Boolean(active);
     const field = boundField(block);
-    const slot = field ? BOUND_SLOT[kind] : undefined;
+    const bound = boundSlots(block, active?.fields.map(({ key }) => blockKey(block, key)) ?? []);
+    const shown = bound.size ? displayBlock(block) : block;
     for (const group of groups) {
       const visible = group === active;
       group.node.hidden = !visible;
       for (const draft of group.fields) {
-        draft.bound = visible && draft.key === slot;
+        draft.bound = visible && bound.has(blockKey(block, draft.key));
         draft.input.readOnly = locked || !visible || draft.bound;
+        // BarkUI's read-only look keys on this mark, which UI SDK writes only at mount. Its muted ground barely shows
+        // in dark, so bound words also take its muted text: still a focusable, selectable read-only box.
+        draft.input.toggleAttribute('data-readonly', draft.input.readOnly);
+        draft.input.toggleAttribute('data-disabled', draft.bound);
         const note = draft.bound ? boundNote(field) : draft.hint;
         if (draft.note && draft.note.textContent !== note) draft.note.textContent = note;
         if (draft.note) draft.note.hidden = !note;
         draft.show?.setDisabled(!draft.bound);
         if (draft.show) draft.show.host.hidden = !draft.bound;
-        const source = visible ? fieldSource(draft.bound ? displayBlock(block) : block, draft.key) : '';
+        const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
         if (changed || source !== draft.source) {
           draft.source = source;
           draft.input.value = source;

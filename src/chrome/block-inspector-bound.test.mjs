@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { displayBlock } from '../model/bound-display.js';
 import { createBlockInspector } from './block-inspector.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -46,23 +47,37 @@ const bound = (/** @type {Block} */ block, field = 'title') => ({ ...block, bind
 const note = (/** @type {string} */ field) => `Bound to the field ${field}. Unbind it to edit these words here.`;
 
 test('a bound slot shows the surfaces\' words read-only, says why, and leaves the other slots editable', () => {
-  /** @type {[Block, string, string, string[]][]} */
-  const cases = [[bound(heading), 'Heading', 'title', ['Level']], [bound(paragraph, 'intro'), 'Text', 'intro', []],
-    [bound(figure, 'hero'), 'Caption', 'hero', ['Alt text']], [bound(action, 'cta'), 'Link text', 'cta', ['Link URL']],
-    [bound({ type: 'action', id: 'a1', text: 'Read more', href: '#map' }, 'cta'), 'Link text', 'cta', ['Link URL']]];
-  for (const [block, label, field, open] of cases) {
+  // Which slot is bound is displayBlock's to say (a figure's caption today, its alt once the picture drops): the
+  // locked box shows exactly what displayBlock shows for its slot, and every other box edits the saved block.
+  /** @type {[Block, string][]} */
+  const cases = [[bound(heading), 'title'], [bound(paragraph, 'intro'), 'intro'], [bound(figure, 'hero'), 'hero'],
+    [bound(action, 'cta'), 'cta'],
+    [bound({ type: 'action', id: 'a1', text: 'Read more', href: '#map' }, 'cta'), 'cta']];
+  for (const [block, field] of cases) {
     const i = mount();
     i.sync({ block });
-    const input = i.control(label);
-    assert.equal(input.value, `[${field}: no value yet]`, label);
-    assert.equal(input.readOnly, true, label);
+    const shown = /** @type {Record<string, unknown>} */ (displayBlock(block));
+    const boxes = /** @type {HTMLInputElement[]} */ ([...i.panel.querySelectorAll(
+      'div[data-block-type]:not([hidden]) :is(input, textarea)')]);
+    const [box, ...more] = boxes.filter(({ readOnly }) => readOnly);
+    assert.deepEqual(more, [], block.type);
+    const label = box.getAttribute('aria-label');
+    const key = box.name === 'label' && typeof block.label !== 'string' ? 'text' : box.name;
+    assert.equal(box.value, shown[key], `${label} shows what displayBlock shows`);
+    assert.equal(box.value, `[${field}: no value yet]`, label);
+    assert.ok(box.hasAttribute('data-readonly') && box.hasAttribute('data-disabled'), 'muted in both themes');
     assert.equal(i.note(label).textContent, note(field));
     assert.equal(i.note(label).hidden, false);
-    for (const other of open) assert.equal(i.control(other).readOnly, false, other);
+    for (const other of boxes.filter(({ readOnly }) => !readOnly)) {
+      assert.equal(other.value, String(block[other.name]), other.name);
+      assert.equal(other.hasAttribute('data-readonly') || other.hasAttribute('data-disabled'), false, other.name);
+    }
     const [show] = i.shows();
     assert.equal(i.shows().length, 1);
-    assert.equal(i.field(label).lastElementChild, show, 'the way to the field comes right after the words');
-    show.querySelector('[data-slot=button]').dispatchEvent(new i.window.Event('click'));
+    assert.equal(show.parentElement, i.field(label).lastElementChild, 'the way to the field comes after the words');
+    const press = /** @type {HTMLElement} */ (show.querySelector('[data-slot=button]'));
+    assert.deepEqual({ ...press.dataset }, { slot: 'button', variant: 'ghost', size: 'sm' }, 'never outranks Apply');
+    press.dispatchEvent(new i.window.Event('click'));
     assert.deepEqual(i.shown, ['shown']);
   }
 });

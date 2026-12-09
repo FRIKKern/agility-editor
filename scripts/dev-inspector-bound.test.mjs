@@ -87,6 +87,15 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   await key('Enter');
   await until(() => evaluate(`document.activeElement?.closest('#field-binding [data-slot=select-trigger]')
     ?.textContent.trim()`), (text) => text === 'Title');
+  // A locked choice takes no focus: the panel takes it, and a screen reader names where focus went.
+  await evaluate(`document.querySelector('#field-binding [data-slot=select-trigger]').disabled = true;
+    document.querySelector(${JSON.stringify(HEADING)}).focus();
+    document.querySelector(${JSON.stringify(SHOW)}).click()`);
+  equal(await evaluate('document.activeElement.id'), 'field-binding');
+  const { result: { objectId } } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
+  const [focused] = (await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false })).nodes;
+  deepEqual([focused?.role?.value, focused?.name?.value], ['region', 'Field binding']);
+  await evaluate(`document.querySelector('#field-binding [data-slot=select-trigger]').disabled = false`);
 
   // Typing past the lock writes nothing: Apply stays off and the stored words stay.
   await evaluate(`(() => {
