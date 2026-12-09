@@ -56,7 +56,9 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
     el.section = createM1Page();
     window.errors = [];
     el.addEventListener('bp-agility:error', (event) => errors.push(event.detail.code));
-    window.mount = mountBindingPanel(el, details, { fields: [{ name: 'title', title: 'Title', type: 'string' }] });
+    window.reported = [];
+    window.mount = mountBindingPanel(el, details, { fields: [{ name: 'title', title: 'Title', type: 'string' }],
+      onFields: (list) => reported.push(list.map(({ name }) => name)) });
   })()`);
   const read = (expression) => evaluate(expression);
   const summary = () => read(`(() => {
@@ -147,4 +149,21 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   const fieldSelect = 'ui-select[aria-label="Document field"]';
   assert.equal(await read(`mount.host.querySelector('${fieldSelect}').hasAttribute('disabled')`), true,
     'no image field exists yet');
+
+  // Each change to the list reaches the host (to save with its draft): the create, then the refused create and its
+  // rollback.
+  assert.deepEqual(await read('reported'),
+    [['title', 'headline'], ['title', 'headline', 'lead'], ['title', 'headline']]);
+  // The shell hands each saved draft to load: its list replaces the panel's, and a bound field it lacks (a draft
+  // saved before the list was) comes back, so the bound heading still shows and can pick its field.
+  await read(`mount.load({ section: el.section, fields: [{ name: 'lead', title: 'Lead', type: 'text' }] })`);
+  const recovered = [{ name: 'lead', title: 'Lead', type: 'text' },
+    { name: 'headline', title: 'headline', type: 'string' }];
+  assert.deepEqual(await read('mount.fields'), recovered);
+  assert.deepEqual(await read('reported.at(-1)'), ['lead', 'headline']);
+  await read(`el.select(['h1'])`);
+  assert.equal(await summary(), 'Hero ↔ doc.headline');
+  assert.equal(await read(`mount.host.querySelector('${fieldSelect}').value`), 'headline');
+  await read(`mount.load({ section: el.section })`);
+  assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['headline']);
 });
