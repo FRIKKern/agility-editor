@@ -18,6 +18,7 @@ const BUTTON = (label) => `ui-button[aria-label="${label}"] [data-slot=button]`;
 const APPLY = BUTTON('Apply');
 const CREATE = BUTTON('Create and bind field');
 const PUT = '/api/draft';
+const RETRY = '#retry-save button';
 const IMG = '[data-block-id=img]';
 const HEAD = '[data-block-id=h1]';
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
@@ -91,11 +92,13 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
         init.body = init.body.padEnd(2 * 1024 * 1024, ' ');
         attempt.bytes = init.body.length;
       }
-      if (window.disconnectNext) {
-        window.disconnectNext = false;
+      const disconnect = window.disconnectNext;
+      if (disconnect || window.pauseNext) {
+        window.disconnectNext = window.pauseNext = false;
         await new Promise((resolve) => { window.releaseSave = resolve; });
-        throw new TypeError('Failed to fetch');
+        delete window.releaseSave;
       }
+      if (disconnect) throw new TypeError('Failed to fetch');
       const response = await send(url, init);
       attempt.status = response.status;
       return response;
@@ -199,11 +202,33 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   match(await text(ERROR), /Your edits are still here.*Could not reach the save service/);
   equal(await evaluate('editor.section.blocks[0].binding.field'), 'title');
   equal((await stored()).fields.length, 499);
-  equal(await visible('#retry-save button'), true);
+  equal(await visible(RETRY), true);
   await capture('save-disconnected', ERROR);
 
-  await save('#retry-save button');
-  equal(await visible('#retry-save button'), false);
+  const retryFocused = () => evaluate(`document.activeElement === ${query(RETRY)}`);
+  await evaluate(`window.disconnectNext = true; ${query(RETRY)}.focus()`);
+  const retrySave = async () => {
+    equal(await retryFocused(), true, 'Retry has focus before Enter');
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...enter });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
+    await until(() => evaluate('Boolean(window.releaseSave)'));
+    equal(await evaluate('editor.readOnly'), true);
+    equal(await retryFocused(), true, 'Retry keeps focus during the request');
+  };
+  await retrySave();
+  await evaluate('window.releaseSave()');
+  await ready();
+  equal(await retryFocused(), true, 'Retry keeps focus after another failed request');
+  await evaluate('window.pauseNext = true');
+  await retrySave();
+  await capture('retry-in-flight', RETRY);
+  await evaluate('window.releaseSave()');
+  await ready();
+  equal(await visible(RETRY), false);
+  equal(await evaluate(`document.activeElement.closest('${HEAD}') !== null`), true,
+    'Focus returns to the selected heading after Retry succeeds');
+  await capture('retry-succeeded', HEAD);
   equal((await stored()).fields.length, 500);
   equal((await stored()).section.blocks[0].binding.field, 'title');
   equal(await disabled(CREATE), true);

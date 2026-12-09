@@ -61,10 +61,10 @@
   </header>
   <main>
     <p id="draft-error" role="alert"></p>
-    <ui-button id="retry-save" hidden>
+    <ui-button id="retry-save" focusable-when-disabled hidden>
       <button type="button" data-slot="button">Retry save</button>
     </ui-button>
-    <bp-agility readonly></bp-agility>
+    <bp-agility readonly tabindex="-1"></bp-agility>
     <div class="details">
       <section class="panel" aria-labelledby="proof-label">
         <h2 id="proof-label">Proof</h2>

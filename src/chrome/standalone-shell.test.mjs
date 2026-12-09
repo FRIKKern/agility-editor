@@ -85,65 +85,6 @@ test('fans out onSaved after applying drafts even when a listener throws', async
   assert.equal(elements.get('draft-error').textContent, '');
 });
 
-test('a failed save keeps the working draft and retry sends its latest local fields and section', async (t) => {
-  const { editor, elements, initial, fetch } = fixture(t);
-  const seen = [];
-  await bootStandalone(editor, [{ id: 'panel', mount: () => (draft) => { seen.push(draft); } }]);
-  fetch.mock.mockImplementationOnce(async () => { throw new TypeError('Failed to fetch'); });
-  const section = structuredClone(initial.section);
-  section.blocks[0].heading = 'Heading to keep';
-  editor.section = section;
-  const fields = [{ name: 'title', title: 'Title', type: 'string' }];
-  editor.fields = fields;
-  editor.dispatchEvent(new Event('bp-agility:ops'));
-  await setImmediate();
-
-  assert.equal(editor.section, section);
-  assert.equal(editor.rev, initial.rev);
-  assert.equal(editor.fields[0].name, 'title');
-  assert.equal(fetch.mock.callCount(), 2, 'the shell does not reload or reset after failure');
-  assert.deepEqual(seen, [initial]);
-  assert.match(elements.get('draft-error').textContent, /Draft not saved.*Your edits are still here.*Try again/);
-  assert.equal(elements.get('retry-save').hidden, false);
-  assert.equal(elements.get('check').attributes.get('disabled'), true);
-
-  elements.get('retry-save').dispatchEvent(new Event('click'));
-  await setImmediate();
-  const [path, options] = fetch.mock.calls[2].arguments;
-  assert.equal(path, '/api/draft');
-  assert.deepEqual(JSON.parse(options.body), { section, fields: [{ name: 'title', title: 'Title', type: 'string' }],
-    rev: initial.rev });
-  assert.equal(editor.section, section);
-  assert.equal(editor.rev, '2');
-  assert.equal(elements.get('draft-error').textContent, '');
-  assert.equal(elements.get('retry-save').hidden, true);
-  assert.equal(elements.get('check').attributes.get('disabled'), false);
-});
-
-test('a revision conflict keeps the local draft and protects the newer revision on retry', async (t) => {
-  const { editor, elements, initial, fetch } = fixture(t);
-  await bootStandalone(editor);
-  fetch.mock.mockImplementation(async (path, options) => {
-    assert.equal(path, '/api/draft');
-    assert.equal(options?.method, 'PUT');
-    assert.equal(JSON.parse(options.body).rev, initial.rev);
-    return Response.json({ error: 'Rev conflict' }, { status: 409 });
-  });
-
-  const section = structuredClone(initial.section);
-  section.blocks[0].heading = 'Local heading';
-  editor.section = section;
-  editor.dispatchEvent(new Event('bp-agility:ops'));
-  await setImmediate();
-  assert.match(elements.get('draft-error').textContent, /Your edits are still here.*changed elsewhere/);
-  elements.get('retry-save').dispatchEvent(new Event('click'));
-  await setImmediate();
-
-  assert.equal(fetch.mock.callCount(), 3);
-  assert.equal(editor.section, section);
-  assert.equal(editor.rev, initial.rev);
-});
-
 /** Boots with a panel that records isBusy() and every onBusy change. */
 async function bootWatchingBusy(editor, extra = []) {
   const changes = [];

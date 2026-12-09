@@ -19,7 +19,7 @@ export function standaloneFixture(t) {
   const details = new TestElement();
   const nav = new TestElement();
   const doc = {
-    defaultView: { matchMedia: () => ({ matches: true }) },
+    defaultView: Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) }),
     getElementById: (id) => elements.get(id),
     querySelector: (selector) => ({ '.details': details, '.top nav': nav })[selector],
   };
