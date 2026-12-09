@@ -1,5 +1,6 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { CONTROLS } from '../ops/tui-cells.js';
 import { formDetail, wrapWords } from '../ops/tui-form.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { project } from './tui-preview-panel.js';
@@ -9,7 +10,7 @@ const form = { id: 'rsvp', type: 'form', kind: 'questionnaire', submit: { label:
   questions: [
     { id: 'q1', type: 'text', prompt: 'Your name' },
     { id: 'q2', type: 'yesno', prompt: WALK },
-    { id: 'q3', type: 'single', prompt: 'Meal', options: ['Fish', 'Vegetarian'] },
+    { id: 'q3', type: 'single', prompt: 'Meal:', options: ['Fish', 'Vegetarian'] },
   ] };
 const section = { type: 'section', id: 'invite',
   layout: { mode: 'place', grid: {}, frames: { wide: { cols: 24, ref: true, places: {} } } },
@@ -17,7 +18,7 @@ const section = { type: 'section', id: 'invite',
 
 test('Terminal frames a form as a field list with its submit row and destination, at 80, 100 and 120', () => {
   deepEqual(formDetail(form), [
-    `Your name: [ — ]\n${WALK}: [ Yes / No ]\nMeal: [ Fish / Vegetarian ]`,
+    `Your name: [ — ]\n${WALK} [ Yes / No ]\nMeal: [ Fish / Vegetarian ]`,
     '[ Send RSVP ] → /rsvp',
   ]);
   for (const cols of [80, 100, 120]) {
@@ -31,6 +32,23 @@ test('Terminal frames a form as a field list with its submit row and destination
     equal(rows.includes('  Your name: [ — ]'), true);
     equal(rows.includes('  [ Send RSVP ] → /rsvp'), true);
   }
+});
+
+test('form detail keeps controls out of an 80-column Terminal frame', () => {
+  const annotated = {
+    ...form, intro: 'Tell\u001b us', submit: { ...form.submit, label: 'Send\u001b\u0007\u202eRSVP' },
+    questions: [{ prompt: 'Your\u001b\u0007\u202ename:', options: ['First\u001bname', 'Last\u0007\u202ename'] }],
+  };
+  const cols = 80;
+  const { panes, blocks, plan } = project(/** @type {any} */ ({ ...section, blocks: [annotated] }),
+    { cols, readOnly: true }, undefined);
+  const focusId = plan.focusOrder[0];
+  const frame = renderTuiFrame(panes, { cols, focusId });
+  equal(frame.split('\n').some((line) => CONTROLS.test(line)), false);
+  deepEqual(validateTuiFrame(frame, cols, { blocks, focusId }), []);
+  equal(frame.includes('Tell us'), true);
+  equal(frame.includes('Your name: [ First name / Last name ]'), true);
+  equal(frame.includes('[ Send RSVP ] → /rsvp'), true);
 });
 
 test('form rows wrap at words, continuing one cell in; a word wider than the pane still breaks', () => {

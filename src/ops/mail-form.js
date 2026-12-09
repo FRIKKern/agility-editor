@@ -10,7 +10,9 @@ import { escape } from './mail-markup.js';
 export const FORM_NOTE = 'Open the page to fill in this form.';
 
 /** @param {string} url */
-const absolute = (url) => (/^https?:\/\/[^/]/i.test(url) && URL.canParse(url) ? url : '');
+const absolute = (url) => (
+  !/\p{Bidi_Control}/u.test(url) && /^https?:\/\/[^/]/i.test(url) && URL.canParse(url) ? url : ''
+);
 /** @param {string} tag @param {string} text */
 const element = (tag, text) => `<${tag}>${escape(text)}</${tag}>`;
 
@@ -22,7 +24,7 @@ export function mailForm(content) {
   const form = /** @type {NonNullable<ReturnType<typeof formWords>>} */ (formWords({ ...content, type: 'form' }));
   const href = absolute(form.href);
   return (form.title ? element('h3', form.title) : '') + (form.intro ? element('p', form.intro) : '')
-    + form.fields.map(({ label, value }) => element('p', `${label}: ${value}`)).join('')
+    + form.fields.map(({ label, value }) => element('p', `${label}${/[?:]$/.test(label) ? '' : ':'} ${value}`)).join('')
     + (href ? `<a href="${escape(href)}">${escape(`${form.submit} on the page →`)}</a>` : element('p', FORM_NOTE));
 }
 

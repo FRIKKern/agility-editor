@@ -15,7 +15,7 @@ export function formDetail(block) {
   const { intro, fields, submit, href } = form;
   // The pane cannot show format characters visibly or round-trip whitespace through wrapping and padding.
   const shown = CONTROLS.test(href) || /[\s\p{Cf}]/u.test(href) ? '' : href;
-  return [intro, fields.map(({ label, value }) => `${label}: [ ${value} ]`).join('\n'),
+  return [intro, fields.map(({ label, value }) => `${label}${/[?:]$/.test(label) ? '' : ':'} [ ${value} ]`).join('\n'),
     `[ ${submit} ]${shown ? ` → ${shown}` : ''}`].filter(Boolean);
 }
 

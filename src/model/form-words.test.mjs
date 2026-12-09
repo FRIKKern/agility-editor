@@ -41,3 +41,16 @@ test('a bare form is named "Form", submits with "Submit" and links nowhere unsaf
   equal(formWords({ id: 'p', type: 'paragraph', text: 'x' }), null);
   equal(formWords(null), null);
 });
+
+test('form words collapse whitespace and controls and fall back when no visible text remains', () => {
+  deepEqual(formWords({
+    type: 'form', title: '\u202e RSVP\u001b', intro: 'Tell\u001b\u0007\u202e us', submit: '\u0007\u202e',
+    questions: [
+      { prompt: '\u001b', label: 'Your\u202e name', value: '\u0007', placeholder: 'First\tname' },
+      { prompt: 'Meal', options: ['\u0007', 'Fish\u001b', { label: 'Plant\u202ebased' }] },
+    ],
+  }), {
+    title: 'RSVP', intro: 'Tell us', submit: 'Submit', href: '',
+    fields: [{ label: 'Your name', value: 'First name' }, { label: 'Meal', value: 'Fish / Plant based' }],
+  });
+});

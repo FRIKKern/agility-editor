@@ -13,7 +13,7 @@ const GAP = `display: grid; gap: calc(${UNIT}*2); margin: 0;`;
 const STYLE = {
   root: `${GAP} overflow-wrap: anywhere;`,
   line: 'margin: 0;',
-  box: `margin: 0; border: 1px solid var(--ui-input); ${PAD} color: var(--ui-muted-foreground);`,
+  box: `margin: 0; border: 1px dashed var(--ui-border); ${PAD} color: var(--ui-muted-foreground);`,
   submit: `display: inline-block; ${PAD} background: var(--ui-primary); color: var(--ui-primary-foreground);`,
 };
 

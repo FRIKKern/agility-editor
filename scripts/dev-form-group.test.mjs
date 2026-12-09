@@ -81,7 +81,17 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
   await size(1280);
   await open('/', editable);
   const trigger = 'ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button';
-  await until(() => evaluate(`!!${query(trigger)}`), Boolean);
+  // The saved draft comparison and font load can move the palette trigger before Chrome dispatches its click.
+  await until(() => evaluate(`(async () => {
+    const parity = document.querySelector('[data-slot=agility-surface-parity]');
+    const status = parity?.querySelector('[data-surface=tui]')?.dataset.parity;
+    if (!status || status === 'unchecked' || parity.hasAttribute('aria-busy')) return false;
+    await document.fonts.ready;
+    const button = ${query(trigger)};
+    if (button?.getAttribute('aria-expanded') !== 'false') return false;
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })()`), Boolean);
   await press(trigger);
   const template = 'li[data-template-id=bound-form-group] [data-slot=button]';
   await until(() => evaluate(`!!${query(template)}?.getClientRects().length`), Boolean);
@@ -100,11 +110,15 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
   // The author's form: three questions and a published page to send readers to. The starting page's own mail
   // faults (an image URL and a missing anchor) are fixed so the Email preview renders.
   const form = saved.section.blocks.find(({ id }) => id === ID);
-  Object.assign(form, { submit: { label: 'Send RSVP', href: PAGE }, questions: [
-    { id: 'q1', type: 'text', prompt: 'Your name' },
-    { id: 'q2', type: 'yesno', prompt: 'Will you come to the garden party?' },
-    { id: 'q3', type: 'single', prompt: 'Meal', options: ['Fish', 'Vegetarian'] },
-  ] });
+  Object.assign(form, {
+    intro: 'Tell\u001b us if you can come.',
+    submit: { label: 'Send\u001b\u0007\u202eRSVP', href: PAGE },
+    questions: [
+      { id: 'q1', type: 'text', prompt: 'Your\u001b\u0007\u202ename' },
+      { id: 'q2', type: 'yesno', prompt: 'Will you come to the garden party?' },
+      { id: 'q3', type: 'single', prompt: 'Meal', options: ['Fish\u001b', '\u0007\u202eVegetarian'] },
+    ],
+  });
   saved.section.blocks.find(({ id }) => id === 'img').src = '/favicon.svg';
   saved.section.blocks.find(({ id }) => id === 'a1').href = '/guide';
   const put = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify({ section: saved.section,
@@ -118,10 +132,14 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
       await open('/', `${editable} && !!${query(WEB)}`);
       await scheme(theme);
       const web = await evaluate(`(() => { const block = ${query(WEB)};
-        return [block.ariaLabel, block.innerText, !!block.querySelector('input, textarea, select, form')]; })()`);
+        return [block.ariaLabel, block.innerText, !!block.querySelector('input, textarea, select, form'),
+          getComputedStyle(block.querySelector('dd')).borderTopStyle]; })()`);
       equal(web[0], 'Form', 'Web: named by its canvas label');
-      for (const part of ['Your name', '—', 'Yes / No', 'Fish / Vegetarian', 'Send RSVP']) ok(web[1].includes(part));
+      for (const part of ['Tell us if you can come.', 'Your name', '—', 'Yes / No', 'Fish / Vegetarian', 'Send RSVP']) {
+        ok(web[1].includes(part), part);
+      }
       deepEqual([web[1].includes(ID), web[2]], [false, false], 'Web: no id, no input');
+      equal(web[3], 'dashed', 'Web: field summaries use a dashed outline');
       await capture(`web-${name}`, WEB);
 
       await choose('email');
@@ -132,7 +150,7 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
         await until(() => evaluate(`${query(dark)}.value ?? ${query(dark)}.getAttribute('value')`), (v) => v === 'on');
       }
       const email = await until(() => words(MAIL), (text) => text?.includes('Your name: —'));
-      for (const part of ['Will you come to the garden party?: Yes / No', 'Meal: Fish / Vegetarian',
+      for (const part of ['Will you come to the garden party? Yes / No', 'Meal: Fish / Vegetarian',
         'Send RSVP on the page →']) ok(email.includes(part), part);
       equal(email.includes(ID), false, 'Email: no id');
       const findings = await words(FINDINGS);
@@ -158,8 +176,11 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
       await open('/live', `!!${query(LIVE)}`);
       await scheme(theme);
       const live = await words(LIVE);
-      for (const part of ['Your name', 'Meal', 'Fish / Vegetarian', 'Send RSVP']) ok(live.includes(part), part);
+      for (const part of ['Tell us if you can come.', 'Your name', 'Meal', 'Fish / Vegetarian', 'Send RSVP']) {
+        ok(live.includes(part), part);
+      }
       equal(live.includes(ID), false, '/live: no id');
+      equal(await evaluate(`getComputedStyle(${query(`${LIVE} dd`)}).borderTopStyle`), 'dashed');
       await capture(`live-${name}`, LIVE);
     }
   }

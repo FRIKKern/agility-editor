@@ -16,7 +16,7 @@ export const FORM_NAME = 'Form';
 const SUBMIT = 'Submit';
 
 /** @param {unknown} value */
-const words = (value) => typeof value === 'string' && hasText(value) ? value.replace(/\s+/g, ' ').trim() : '';
+const words = (value) => hasText(value) ? value.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim() : '';
 
 /** @param {unknown} value */
 function scalar(value) {
