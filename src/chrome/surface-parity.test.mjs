@@ -116,7 +116,7 @@ test('the Email region refers to the panel\'s own list and names each block once
         'Blocks with differences']);
     deepEqual(differences('mail-preview'), [{ text: null, button: 'Show A square on the Web canvas' },
       { text: null, button: 'Show Back up on the Web canvas' }], 'no message repeats');
-    equal(box.textContent.includes('Image shown as its description.'), false);
+    equal(box.textContent.includes('Image shown as its description'), false);
     deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
       ['Show A square', 'Show Back up'], 'the visible labels name the blocks');
     $('#mail-preview li:nth-child(2) [data-slot=button]').click();
