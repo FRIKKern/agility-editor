@@ -23,8 +23,11 @@ test('a bound block with no value shows the no-value words in the slot each surf
   deepEqual(shown, { ...heading, heading: words, text: words, binding: { field: 'title' } });
   deepEqual(displayBlock({ ...paragraph, binding: { field: 'intro' } }),
     { id: 'p1', type: 'paragraph', text: '[intro: no value yet]', binding: { field: 'intro' } });
-  equal(displayBlock({ ...figure, binding: { field: 'hero' } }).caption, '[hero: no value yet]');
-  equal(displayBlock({ ...figure, binding: { field: 'hero' } }).src, '/a.png', 'the picture keeps its place');
+  deepEqual(displayBlock({ ...figure, child: { src: '/b.png' }, focal: [0.5, 0.5], binding: { field: 'hero' } }),
+    { id: 'img', type: 'figure', alt: '[hero: no value yet]', text: '[hero: no value yet]', focal: [0.5, 0.5],
+      binding: { field: 'hero' } }, 'the stored picture is not the field\'s: no src or child, the alt says so once');
+  equal(displayBlock({ ...figure, binding: { field: 'hero' } }, { hero: '/c.png' }).src, '/c.png',
+    'a value still fills the figure');
   const cta = displayBlock({ ...action, label: 'Go now', binding: { field: 'cta' } });
   deepEqual([cta.text, cta.label, cta.href], ['[cta: no value yet]', '[cta: no value yet]', '/guide'],
     'an action shows the words in `label`, which Email, Terminal and the canvas group name read first');
