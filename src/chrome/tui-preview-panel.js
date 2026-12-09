@@ -126,6 +126,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
   const Observer = doc.defaultView?.ResizeObserver;
   const resize = Observer && new Observer(updateAudit);
   resize?.observe(pre);
+  doc.fonts?.ready.then(updateAudit);
+  doc.fonts?.addEventListener('loadingdone', updateAudit);
 
   function render() {
     const { plan, panes, blocks, byId, sectionId, linkIssues } = preview;
@@ -250,6 +252,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     selectBlock = undefined;
     state = null;
     resize?.disconnect();
+    doc.fonts?.removeEventListener('loadingdone', updateAudit);
     width.removeEventListener('valuechange', onWidth);
     pre.removeEventListener('keydown', onKey);
     element.remove();
