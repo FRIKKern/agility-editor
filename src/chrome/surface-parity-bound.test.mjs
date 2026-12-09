@@ -76,7 +76,7 @@ test('a difference on a bound block still shows that block on the canvas', async
   const { shown, buttons, line } = await saved(page);
   equal(line, 'Email · 1 difference; Terminal · 1 difference at 80 columns');
   deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
-    [`Show block ${ACTION} on the Web canvas`]);
+    ['Show [cta: no value yet] on the Web canvas']);
   /** @type {HTMLElement} */ (buttons('mail-preview')[0].querySelector('[data-slot=button]')).click();
   deepEqual(shown, [ACTION]);
 });

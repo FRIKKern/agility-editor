@@ -1,5 +1,4 @@
 import { auditTuiFocus, moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
-import { frameWords } from '../model/bound-display.js';
 import { paneDetail, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { hasText } from '../ops/tui-title.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
@@ -55,12 +54,7 @@ function auditSummary(subject, count) {
 /** @param {WebSection} section @param {Parameters<typeof planTuiFlow>[1]} options @param {unknown} links */
 export function project(section, options, links) {
   const plan = planTuiFlow(section, options);
-  const { nodes } = transformWebToTui(section, options);
-  const panes = nodes.map((pane) => {
-    const { block, fallback } = pane;
-    const words = fallback && frameWords({ ...block, src: fallback.src });
-    return words ? { ...pane, fallback: { ...fallback, alt: words } } : pane;
-  });
+  const { nodes: panes } = transformWebToTui(section, options);
   const byId = new Map(panes.map((pane) => [pane.id, pane]));
   const blocks = plan.readingOrder.map((id) => {
     const pane = byId.get(id), { fieldKey, fallback, title } = pane;

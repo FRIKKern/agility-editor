@@ -9,6 +9,7 @@ const PORT = 26500 + process.pid % 1500;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 // Wider than an 80-column pane can hold on its own row, so the Terminal preview cannot draw it.
 const LONG = `note-${'x'.repeat(74)}`;
+const NOTE = `A note ${'x'.repeat(120)}`;
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -73,7 +74,7 @@ test('the editor page says next to the surface switch how the saved page transla
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
     // The Email panel lists each finding itself; the region above it names only the blocks, so none is read twice.
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
-      [null, 'Show block img on the Web canvas'], [null, 'Show block a1 on the Web canvas'],
+      [null, 'Show Figure on the Web canvas'], [null, 'Show Return to the top on the Web canvas'],
     ]);
     const readings = async (text) => (await send('Accessibility.getFullAXTree')).nodes
       .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
@@ -84,7 +85,7 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // A saved block the terminal cannot draw: its difference shows the block on the Web canvas.
     const draft = await api('/api/draft');
-    draft.section.blocks.push({ id: LONG, type: 'paragraph', text: 'A note with a long id.' });
+    draft.section.blocks.push({ id: LONG, type: 'paragraph', label: NOTE, text: 'A note with a long id.' });
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
     for (const width of [375, 1280]) {
       await load(width);
@@ -93,9 +94,16 @@ test('the editor page says next to the surface switch how the saved page transla
       await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
-        ['Block img: Shown as a text stand-in.', 'Show block img on the Web canvas'],
-        [`Block ${LONG}: Does not fit an 80-column terminal.`, `Show block ${LONG} on the Web canvas`],
+        ['Block img: Shown as a text stand-in.', 'Show Figure on the Web canvas'],
+        [`Block ${LONG}: Does not fit an 80-column terminal.`, `Show ${NOTE} on the Web canvas`],
       ]);
+      equal(await evaluate(`(() => {
+        const panel = document.getElementById('tui-preview');
+        const row = panel.querySelector('[data-slot=agility-surface-differences] li:nth-child(2)');
+        const button = row.querySelector('[data-slot=button]');
+        return button.getBoundingClientRect().right <= panel.getBoundingClientRect().right
+          && button.scrollWidth <= button.clientWidth;
+      })()`), true, `the long Terminal parity button wraps at ${width} px`);
       equal(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true,
         `the page does not scroll sideways at ${width} px`);
     }
@@ -129,7 +137,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const button = active.closest('ui-button');
       return [document.getElementById('mail-preview').contains(active), button?.getAttribute('aria-label')];
     })()`);
-    const onBlock = [true, 'Show block a1 on the Web canvas'];
+    const onBlock = [true, 'Show Return to the top on the Web canvas'];
     deepEqual(await focused(), onBlock);
     await evaluate(`
       window.oldParityButton = document.activeElement;

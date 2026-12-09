@@ -10,6 +10,7 @@ export const OPEN = '<table role="presentation" width="100%" cellpadding="0" cel
 export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
+export const MISSING_ALT = 'A figure needs nonempty alt text.';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
 // Common named references in mail attributes. The grammar requires a terminating semicolon.
 const NAMED_REFERENCES = {
@@ -193,7 +194,7 @@ export function validateMailHtml(input, expectedSpec) {
       if (tag?.startsWith('h') && !visible(decode(text)))
         return invalid('mail-heading', path, 'a heading needs nonempty text');
       if (src !== undefined && !visible(decode(alt)))
-        return invalid('mail-alt', path, 'a figure needs nonempty alt text');
+        return invalid('mail-alt', path, MISSING_ALT);
       const url = decode(href ?? src ?? '');
       if ((href !== undefined || src !== undefined) && !safeUrl(url, href !== undefined)) {
         findings.push({ code: 'mail-url', path, message: 'the URL is outside the allowed mail URL schemes' });
