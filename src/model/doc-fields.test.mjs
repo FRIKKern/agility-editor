@@ -15,6 +15,7 @@ function boundPage(field) {
 test('a saved field list is a list of distinct named, titled and typed fields', () => {
   assert.equal(fieldsError([]), '');
   assert.equal(fieldsError([HEADLINE, { name: 'lead', title: 'Lead', type: 'text' }]), '');
+  assert.equal(fieldsError(['_x', 'a-b', 'seo.title'].map((name) => ({ ...HEADLINE, name }))), '');
   assert.equal(fieldsError(undefined), 'Fields must be a list.');
   assert.equal(fieldsError({ headline: HEADLINE }), 'Fields must be a list.');
   for (const [fields, issue] of [
@@ -26,6 +27,19 @@ test('a saved field list is a list of distinct named, titled and typed fields', 
   ]) {
     assert.match(fieldsError(fields), new RegExp(`^Field ${fields.length} is not a document field \\(${issue}\\)\\.$`));
   }
+});
+
+test('the field limit rejects an oversized list before scanning its entries', () => {
+  const fields = Array.from({ length: 20_000 }, (_, i) => ({ ...HEADLINE, name: `field${i}` }));
+  const start = process.cpuUsage();
+  const error = fieldsError(fields);
+  const { user, system } = process.cpuUsage(start);
+  assert.equal(error, 'A draft can have at most 500 document fields.');
+  assert.ok(user + system < 100_000, `field count check used ${user + system} µs of CPU`);
+  const atLimit = fields.slice(0, 500);
+  assert.equal(fieldsError(atLimit), '');
+  atLimit[499] = atLimit[0];
+  assert.equal(fieldsError(atLimit), 'Field 500 is not a document field (field-exists).');
 });
 
 test('the saved list comes back as saved, in order, with only the field keys', () => {
@@ -43,7 +57,18 @@ test('a bound block whose field the list lacks brings it back, so no binding poi
   // A listed field is not doubled, and keeps its saved title and type.
   const lead = { name: 'headline', title: 'Headline', type: 'text' };
   assert.deepEqual(docFields([lead], boundPage('headline')), [lead]);
-  // A bound name the list could never hold (a path) is left for the binding audit to report.
-  assert.deepEqual(docFields([], boundPage('hero.title')), []);
+  for (const name of ['_x', 'a-b', 'seo.title']) {
+    assert.deepEqual(docFields([], boundPage(name)), [{ name, title: name, type: 'string' }]);
+  }
+  for (const name of ['constructor', 'prototype', '__proto__', 'seo.prototype', 'seo..title']) {
+    assert.deepEqual(docFields([{ ...HEADLINE, name }], boundPage(name)), []);
+  }
   assert.deepEqual(docFields([HEADLINE], null), [HEADLINE]);
+});
+
+test('recovery can find a field type that fits every binding to the same path', () => {
+  const section = createM1Page();
+  section.blocks[1].binding = { field: 'story.body' };
+  section.blocks.push({ id: 'body', type: 'rich-text', binding: { field: 'story.body', mode: 'rich' } });
+  assert.deepEqual(docFields([], section), [{ name: 'story.body', title: 'story.body', type: 'portableDoc' }]);
 });
