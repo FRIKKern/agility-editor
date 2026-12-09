@@ -1,5 +1,6 @@
 // Draws a section in reading order using the active frame's places and CSS grid tokens.
 
+import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
@@ -62,7 +63,7 @@ export function blockLabel(/** @type {Block} */ block) {
     const val = block[key];
     if (typeof val === 'string' && val.trim()) return val.trim();
   }
-  return block.id;
+  return paragraphWords(block)?.trim() || block.id;
 }
 
 /** Builds DOM content for one block without HTML strings. */

@@ -7,8 +7,8 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome
 
 const PORT = 26500 + process.pid % 1500;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
-// Wider than an 80-column pane can hold on its own row, so the Terminal preview cannot draw it.
-const LONG = `note-${'x'.repeat(74)}`;
+// This id fits in the frame at 120 columns, but at 80 or 100 its pane cannot be drawn.
+const LONG = `note-${'x'.repeat(94)}`;
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -98,10 +98,31 @@ test('the editor page says next to the surface switch how the saved page transla
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
         ['Block img: Shown as a text stand-in.', 'Show block img on the Web canvas'],
-        [`Block ${LONG}: Does not fit an 80-column terminal.`, `Show block ${LONG} on the Web canvas`],
+        [`Block ${LONG}: Does not fit at 80 columns.`, `Show block ${LONG} on the Web canvas`],
       ]);
       equal(await evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`), true,
         `the page does not scroll sideways at ${width} px`);
+    }
+    const widthItem = '#tui-preview ui-segmented-control-item';
+    const summary = () => evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences] p')
+      .textContent`);
+    await evaluate(`document.querySelector('${widthItem}[value="80"]').focus()`);
+    const steps = /** @type {const} */ ([
+      [100, 'ArrowRight'], [120, 'ArrowRight'], [100, 'ArrowLeft'], [80, 'ArrowLeft'],
+    ]);
+    for (const [cols, arrow] of steps) {
+      await key(arrow);
+      const count = cols === 120 ? '1 difference' : '2 differences';
+      const opener = cols === 120 ? 'One difference' : count;
+      equal(await until(summary, (text) => text.endsWith(`at ${cols} columns.`)),
+        `${opener} between the saved Web page and Terminal at ${cols} columns.`);
+      equal(await line(), `Email · 3 differences; Terminal · ${count} at ${cols} columns`);
+      const rows = await list('tui-preview');
+      deepEqual(rows.map(([message]) => message), cols === 120 ? ['Block img: Shown as a text stand-in.'] : [
+        'Block img: Shown as a text stand-in.',
+        `Block ${LONG}: Does not fit at ${cols} columns.`,
+      ]);
+      equal(await evaluate(`document.activeElement.matches('${widthItem}[value="${cols}"]')`), true);
     }
     const show = `#tui-preview [data-slot=agility-surface-differences] li:nth-child(2) [data-slot=button]`;
     await evaluate(`document.querySelector('${show}').scrollIntoView({ block: 'nearest' })`);

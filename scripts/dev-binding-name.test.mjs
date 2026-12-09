@@ -41,10 +41,16 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
     && !!customElements.get('ui-select')`);
   await until(() => ready().catch(() => false), Boolean);
 
-  const words = () => evaluate(`[document.querySelector('${PARAGRAPH}').innerText,
-    document.querySelector('${SUMMARY} [aria-hidden]').innerText]`);
+  const words = () => evaluate(`(() => {
+    const line = document.querySelector('${SUMMARY}');
+    const selection = getSelection();
+    selection.selectAllChildren(line);
+    const selected = selection.toString();
+    selection.removeAllRanges();
+    return [document.querySelector('${PARAGRAPH}').innerText, selected, line.innerText];
+  })()`);
   await click(PARAGRAPH);
-  deepEqual(await words(), [STORED, `${STORED} ↔ Unbound`]);
+  deepEqual((await words()).slice(0, 2), [STORED, `${STORED} ↔ Unbound`]);
 
   for (const [label, text] of [['Field name', 'summary'], ['Field title', 'Summary']]) {
     await evaluate(`document.querySelector('#field-binding input[aria-label="${label}"]').focus()`);
@@ -52,14 +58,15 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   }
   await evaluate(`document.querySelector(${JSON.stringify(CREATE)}).scrollIntoView({ block: 'nearest' })`);
   await click(CREATE);
-  const [canvas, summary] = await until(words, ([text, binding]) =>
+  const [canvas, summary, innerText] = await until(words, ([text, binding]) =>
     text === PLACEHOLDER && binding.endsWith(' ↔ doc.summary'));
   equal(summary, `${canvas} ↔ doc.summary`);
+  equal(innerText, `${canvas} ↔  bound to doc.summary`);
 
   const { result: { objectId } } = await send('Runtime.evaluate', {
     expression: `document.querySelector('${SUMMARY}')`,
   });
   const { nodes } = await send('Accessibility.queryAXTree', { objectId, role: 'StaticText' });
-  deepEqual(nodes.filter(({ ignored }) => !ignored).map(({ name }) => name?.value),
-    [`${canvas} bound to doc.summary`], 'the live line exposes the displayed name to assistive tech');
+  equal(nodes.filter(({ ignored }) => !ignored).map(({ name }) => name?.value).join(''),
+    `${canvas} bound to doc.summary`, 'the live line exposes the displayed name to assistive tech');
 });

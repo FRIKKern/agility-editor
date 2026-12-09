@@ -1,5 +1,5 @@
-// What every surface shows for a bound block. The standalone page keeps no document values yet (its field list is
-// page-local and holds names, titles and types only), so a bound block's stored words are not the field's: Web,
+// What every surface shows for a bound block. The standalone page keeps no document values yet (its field list,
+// saved with the draft, holds names, titles and types only), so a bound block's stored words are not the field's: Web,
 // Email and Terminal all show one honest placeholder instead, made here, so the three can never drift apart.
 import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
