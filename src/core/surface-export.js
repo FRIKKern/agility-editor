@@ -130,7 +130,7 @@ function renderArt(ir, { media = {}, artMode }) {
 /**
  * Build all three Tier-1 exports from a placed Web section. Each surface exposes its artifact after its own
  * checks pass. A failed bundle keeps diagnostics and any independently valid artifacts. Supply the Email dark
- * theme as two channel triples. TUI rasters are optional, keyed by block ID; text cards remain.
+ * theme as two channel triples. TUI rasters are optional, keyed by block ID.
  * @param {unknown} input @param {ExportOptions} [options]
  */
 export function buildSurfaceExport(input, options = {}) {

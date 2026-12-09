@@ -1,0 +1,195 @@
+// Add through the standalone "+ Block" popover and compare saved, visual, and linear reading order.
+import { deepEqual, equal, fail, ok } from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
+import { startDevServer } from './dev.mjs';
+import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const CAPTURES = process.env.AGILITY_PALETTE_CAPTURES;
+const TRIGGER = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
+const WEB = 'bp-agility [data-slot=agility-block]';
+const TUI = '#tui-preview pre';
+const START = ['h1', 'p1', 'img', 'a1'];
+const TEMPLATES = {
+  hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.']],
+  'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.', 'Add a feature image']],
+  'callout-card': [['message'], ['Take note']],
+  'metric-strip': [['first', 'second', 'third'], ['Metric one', 'Metric two', 'Metric three']],
+  list: [['items'], ['First point', 'Second point', 'Third point']],
+  'bound-form-group': [['title', 'instructions', 'form'], ['Form title', 'Add form instructions.', 'Your response']],
+};
+const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
+const ids = (draft) => draft.section.blocks.map(({ id }) => id);
+
+async function until(read, matches, what) {
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    const value = await read();
+    if (matches(value)) return value;
+    if (Date.now() >= deadline) fail(`${what}: ${JSON.stringify(value)}`);
+    await setTimeout(50);
+  }
+}
+
+function assertReadingOrder(text, markers, surface) {
+  let end = 0;
+  for (const marker of markers) {
+    const index = text.indexOf(marker);
+    ok(index >= end, `${surface}: "${marker}" is missing or out of order\n${text}`);
+    end = index + marker.length;
+  }
+}
+
+test('successive "+ Block" inserts stay together in the draft and on every surface', {
+  timeout: 120000, skip: !findChrome(),
+}, async (t) => {
+  const port = await freePort();
+  const server = await startDevServer(0);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+  });
+  if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
+  pid = await startChrome(port);
+  tab = await openTab(port);
+  const { send, evaluate, click } = tab;
+  const draftUrl = new URL('/api/draft', server.url);
+  const draft = () => fetch(draftUrl).then((response) => response.json());
+  const savedAfter = async (rev, label) => {
+    await until(async () => (await draft()).rev, (current) => current !== rev, `${label} did not save`);
+    return draft();
+  };
+  const ready = (rev) => until(() => evaluate(`(() => {
+    const editor = document.querySelector('bp-agility');
+    const parity = document.querySelector('[data-slot=agility-surface-parity]');
+    const status = parity?.querySelector('[data-surface=tui]')?.dataset.parity;
+    return editor?.rev === ${JSON.stringify(rev)} && editor.readOnly === false
+      && Boolean(status && status !== 'unchecked' && !parity.hasAttribute('aria-busy'));
+  })()`), Boolean, 'the saved draft did not reach the editor');
+  const press = async (selector) => {
+    await evaluate(`${query(selector)}?.scrollIntoView({ block: 'center' })`);
+    let previous;
+    await until(() => evaluate(`(() => {
+      const button = ${query(selector)};
+      if (!button) return null;
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+        ? [x, y, width, height].join(',') : null;
+    })()`), (bounds) => {
+      const stable = bounds && bounds === previous;
+      previous = bounds;
+      return stable;
+    }, `no stable click target for ${selector}`);
+    await click(selector);
+  };
+  const choose = (surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
+  const capture = async (name, selector = '') => {
+    await evaluate('window.scrollTo(0, 0)');
+    const clip = selector && await evaluate(`(() => {
+      const { top, height } = ${query(selector)}.getBoundingClientRect();
+      return { x: 0, y: Math.floor(top + scrollY) - 8, width: innerWidth, height: Math.ceil(height) + 16, scale: 1 };
+    })()`);
+    const shot = await send('Page.captureScreenshot', {
+      format: 'png', captureBeyondViewport: true, ...(clip && { clip }),
+    });
+    await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
+  };
+
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+  await ready((await draft()).rev);
+  await evaluate('document.fonts.ready.then(() => true)');
+
+  for (const templates of [['hero', 'list'], Object.keys(TEMPLATES)]) {
+    let saved = await draft();
+    await press('#reset button');
+    saved = await savedAfter(saved.rev, 'Reset');
+    await ready(saved.rev);
+    deepEqual(ids(saved), START);
+    const groups = [];
+    for (const template of templates) {
+      const group = TEMPLATES[template][0].map((member) => `${template}-${member}-1`);
+      groups.push(group);
+      await press(TRIGGER);
+      await until(() => evaluate(`${query(TRIGGER)}.getAttribute('aria-expanded')`),
+        (value) => value === 'true', 'the palette did not open');
+      await press(`[data-template-id=${template}] [data-slot=button]`);
+      saved = await savedAfter(saved.rev, template);
+      deepEqual(ids(saved), [...START, ...groups.flat()], `${template}: saved reading order`);
+      await ready(saved.rev);
+    }
+
+    for (const [name, { places }] of Object.entries(saved.section.layout.frames)) {
+      let bottom = Math.max(...START.map((id) => places[id].area[2]));
+      for (const group of groups) {
+        equal(Math.min(...group.map((id) => places[id].area[0])), bottom, `${name}: each group opens at the next row`);
+        bottom = Math.max(...group.map((id) => places[id].area[2]));
+      }
+    }
+    const assertLayout = async (selector, attribute) => {
+      const blocks = await evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((block) => {
+        const { top, bottom } = block.getBoundingClientRect();
+        return [block.getAttribute(${JSON.stringify(attribute)}), { top, bottom }];
+      })`);
+      const boxes = Object.fromEntries(blocks);
+      deepEqual(blocks.map(([id]) => id), ids(saved), `${selector}: DOM reading order`);
+      let bottom = Math.max(...START.map((id) => boxes[id].bottom));
+      for (const group of groups) {
+        const top = Math.min(...group.map((id) => boxes[id].top));
+        ok(top >= bottom, `${selector}: ${group[0]} starts below its predecessor`);
+        bottom = Math.max(...group.map((id) => boxes[id].bottom));
+      }
+    };
+    const allSix = templates.length === 6;
+    // Supply the figure description required by Email and readable fallbacks for the unfilled form fields.
+    if (allSix) {
+      equal(await evaluate(`document.querySelector('bp-agility').apply([
+        { op: 'patch-block', id: 'split-feature-media-1', set: { alt: 'A garden path' } },
+        { op: 'set-block-binding', id: 'bound-form-group-title-1',
+          field: 'bound-form-group-title-field-1', fallback: 'Form title' },
+        { op: 'set-block-binding', id: 'bound-form-group-instructions-1',
+          field: 'bound-form-group-instructions-field-1', fallback: 'Add form instructions.' },
+      ])`), true);
+      saved = await savedAfter(saved.rev, 'alt text and form fallbacks');
+      await ready(saved.rev);
+    }
+    await assertLayout(WEB, 'data-block-id');
+    if (CAPTURES && allSix) await capture('web-1280');
+    await choose('email');
+    const mailRows = await evaluate(`[...${mailBodyIn()}.querySelectorAll('td[data-block-id]')]
+      .map((row) => [row.dataset.blockId, row.textContent, row.querySelector('a')?.getAttribute('href') ?? null])`);
+    deepEqual(mailRows.map(([id]) => id), ids(saved), 'Email: row order, including omitted page-top links');
+    for (const id of ['a1', 'hero-action-1']) {
+      deepEqual(mailRows.find(([blockId]) => blockId === id), [id, '', null], `Email leaves out ${id}`);
+    }
+    const mailMarkers = templates.flatMap((id) => TEMPLATES[id][1]);
+    assertReadingOrder(mailRows.map(([, text]) => text).join('\n'), mailMarkers, 'Email');
+
+    await choose('tui');
+    const frame = await evaluate(`${query(TUI)}.textContent`);
+    const terminalRows = frame.replace(/^│ (.*) │$/gm, (_, row) => row.trim());
+    // Retain pane borders so the destination must follow the button in the same pane.
+    const terminalMarkers = templates.flatMap((id) => id === 'hero'
+      ? [...TEMPLATES.hero[1], '[ Learn more ]\n→ top of page'] : TEMPLATES[id][1]);
+    assertReadingOrder(terminalRows, terminalMarkers, 'Terminal');
+    if (CAPTURES && allSix) {
+      // Unclip the scrollable preview for a single evidence image with every pane.
+      await evaluate(`${query(TUI)}.style.maxBlockSize = 'none'`);
+      await capture('terminal-1280', '#tui-preview');
+    }
+    equal((await send('Page.navigate', { url: new URL('/live', server.url).href })).errorText, undefined);
+    await until(() => evaluate('location.pathname === "/live" && document.readyState === "complete"'),
+      Boolean, 'the live page did not load');
+    await assertLayout('[data-block]', 'data-block');
+    if (!allSix) {
+      equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+      await ready(saved.rev);
+    }
+  }
+});

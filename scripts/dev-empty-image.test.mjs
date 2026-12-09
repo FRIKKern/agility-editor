@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -118,7 +119,9 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
         'the Email figure has a Show button named for its canvas label');
       equal(await evaluate(`${query(`${MAIL_PANEL} > [role=status]`)}.textContent`),
         'Email preview ready.');
-      const content = await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-content]`)}.innerText`);
+      equal(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-stage]`)}.hidden`), false);
+      const content = await evaluate(`[...${mailBodyIn()}.querySelectorAll('td > *')]
+        .map((part) => part.textContent).join('\\n')`);
       match(content, /Feature title\s+Describe the feature\./);
       doesNotMatch(content, /No image yet/);
       doesNotMatch(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-clients]`)}.innerText`),

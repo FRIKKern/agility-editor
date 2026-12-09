@@ -64,8 +64,8 @@ function paneRows(node, cols, sectionId, fields) {
  * Draw one full-width pane per node in input order. The focused pane (the first unless focusId is supplied) has a
  * heavy border, `┏━┓`. Every row starts at one indent; a heading is underlined by its level (tui-rows.js). Panes draw
  * no block id. Field titles wrap to fit, while bare field keys occupy one row. A width that cannot fit a row is
- * refused before a frame is returned. An action's words are framed as a button, `[ Learn more ]`; its link to the
- * section root (`sectionId`) reads "→ top of page".
+ * refused before a frame is returned. Action labels appear in brackets, `[ Learn more ]`. A bare fragment
+ * (`#`) or a link to the section root (`sectionId`) reads "→ top of page".
  * @param {readonly TuiNode[]} tuiNodes
  * @param {{ cols?: number, focusId?: string, sectionId?: string, fields?: FieldTitles }} [opts] @returns {string}
  */

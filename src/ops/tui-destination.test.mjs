@@ -45,14 +45,14 @@ test('an action is framed like a submit, and a link to the section root reads "t
   const panes = [{ id: 'top', type: 'action', title: 'Return to the top', href: '#s1' },
     { id: 'more', type: 'button', title: 'Learn more', href: 'https://example.com/start' },
     { id: 'draft', type: 'action', title: 'Learn more', href: '#' }];
-  const blocks = [['top', PAGE_TOP], ['more', 'https://example.com/start'], ['draft', '']].map(([id, destination], i) =>
-    ({ id, type: panes[i].type, label: panes[i].title, destination }));
+  const destinations = [PAGE_TOP, 'https://example.com/start', PAGE_TOP];
+  const blocks = panes.map(({ id, type, title: label }, i) => ({ id, type, label, destination: destinations[i] }));
   for (const cols of [80, 100, 120]) {
     const frame = renderTuiFrame(panes, { cols, sectionId: 's1' });
     assert.doesNotMatch(frame, /#s1/);
     const rows = frame.split('\n').map((row) => row.slice(4, -2).trimEnd()).filter((row) => /^[[→]/u.test(row));
     assert.deepEqual(rows, ['[ Return to the top ]', '→ top of page', '[ Learn more ]',
-      '→ https://example.com/start', '[ Learn more ]']);
+      '→ https://example.com/start', '[ Learn more ]', '→ top of page']);
     assert.deepEqual(validateTuiFrame(frame, cols, { blocks }), [], `${cols}`);
     const bare = renderTuiFrame(panes, { cols });
     assert.deepEqual(validateTuiFrame(bare, cols, { blocks }).map(({ path }) => path), ['top'],

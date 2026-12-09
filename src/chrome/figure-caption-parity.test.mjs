@@ -6,6 +6,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { surfaceParity } from './surface-parity-checks.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
+import { mailBody } from '../../test-support/mail-frame.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const ID = 'fig2', ALT = 'A triangle centered on a plain background.';
@@ -49,7 +50,7 @@ function surfaces(/** @type {any} */ section) {
   const group = /** @type {Element} */ (canvas.querySelector(`[data-block-id="${ID}"]`));
   return {
     group,
-    email: mail.region.querySelector('[data-slot=agility-mail-content]')?.textContent ?? '',
+    email: mailBody(mail.region).textContent ?? '',
     pane,
     // Every row starts at one indent; the title is the first that is not a field badge or the image's stand-in.
     title: pane.split('\n').find((row) => /^[│┃] {3}(?!\[figure: |\[field)/u.test(row))?.slice(4, -1).trimEnd() ?? '',

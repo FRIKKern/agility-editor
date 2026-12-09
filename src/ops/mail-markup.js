@@ -189,11 +189,11 @@ export function validateMailHtml(input, expectedSpec) {
         return invalid('mail-alt', path, MISSING_ALT);
       if (button !== undefined && !visible(decode(label)))
         return invalid('mail-link-label', path, 'a button needs nonempty text');
-      if (button !== undefined && !(ABSOLUTE.test(decode(button)) && safeUrl(decode(button), true)))
-        findings.push({ code: 'mail-url', path, message: 'a button needs an absolute link' });
-      const url = decode(href ?? src ?? '');
-      if ((href !== undefined || src !== undefined) && !safeUrl(url, href !== undefined)) {
+      const url = decode(button ?? href ?? src ?? '');
+      if ((button !== undefined || href !== undefined || src !== undefined) && !safeUrl(url, src === undefined)) {
         findings.push({ code: 'mail-url', path, message: 'the URL is outside the allowed mail URL schemes' });
+      } else if (button !== undefined && !ABSOLUTE.test(url)) {
+        findings.push({ code: 'mail-url', path, message: 'a button needs an absolute link' });
       } else if (href !== undefined && url.startsWith('#')) {
         const fragment = new URL(url, 'about:blank').hash.slice(1);
         links.push({ fragment, path });

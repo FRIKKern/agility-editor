@@ -33,8 +33,8 @@ function markup(parts) {
   ].join('\n');
 }
 
-/** @param {import('node:test').TestContext} t @param {string[]} parts */
-export async function openChrome(t, parts) {
+/** @param {import('node:test').TestContext} t @param {string[]} parts @param {number} [height] */
+export async function openChrome(t, parts, height) {
   const html = markup(parts);
   const server = createServer((req, res) => {
     if (req.url === '/') {
@@ -74,8 +74,21 @@ export async function openChrome(t, parts) {
   await once(ws, 'open');
 
   let sequence = 0;
-  /** @param {string} method @param {Record<string, unknown>} [params] */
-  function send(method, params = {}) {
+  /** @typedef {{ method: string, params: any, sessionId?: string }} DevToolsEvent */
+  /** @type {Set<(message: DevToolsEvent) => void>} */ const listeners = new Set();
+  ws.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (message.method) for (const listener of listeners) listener(message);
+  });
+  /** Hears every DevTools event, from the page and from any session it attached; returns a stop function.
+   * @param {(message: DevToolsEvent) => void} listener */
+  const listen = (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+
+  /** @param {string} method @param {Record<string, unknown>} [params] @param {string} [sessionId] */
+  function send(method, params = {}, sessionId) {
     const id = ++sequence;
     return new Promise((done, fail) => {
       const timer = setTimeout(() => {
@@ -91,7 +104,7 @@ export async function openChrome(t, parts) {
         else done(message.result);
       }
       ws.addEventListener('message', receive);
-      ws.send(JSON.stringify({ id, method, params }));
+      ws.send(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }));
     });
   }
 
@@ -104,26 +117,38 @@ export async function openChrome(t, parts) {
     return result.value;
   }
 
-  /** @param {string} selector */
-  async function click(selector) {
-    const [x, y] = await evaluate(`(() => {
+  /** @param {string} selector @param {{ checkHit?: boolean }} [options] */
+  async function click(selector, { checkHit = false } = {}) {
+    // After a scroll, wait two frames: until one is drawn, Chrome routes input by the old layout, so a click can land
+    // in an out-of-process frame (such as the Email preview's sandboxed frame) that used to be there.
+    const [x, y] = await evaluate(`(async () => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) throw new Error('Missing element');
       el.scrollIntoView({ block: 'nearest' });
+      for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
       const { x, y, width, height } = el.getBoundingClientRect();
       if (!width || !height) throw new Error('Hidden element');
-      return [x + width / 2, y + height / 2];
+      const center = [x + width / 2, y + height / 2];
+      if (${checkHit}) {
+        const hit = document.elementFromPoint(...center);
+        if (!el.contains(hit)) throw new Error('Click center hits ' + (hit?.localName ?? 'nothing'));
+      }
+      return center;
     })()`);
+    if (checkHit) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
   }
 
   await send('Page.enable');
+  if (height) {
+    await send('Emulation.setDeviceMetricsOverride', { width: 1600, height, deviceScaleFactor: 1, mobile: false });
+  }
   await send('Page.navigate', { url: `http://127.0.0.1:${address.port}/` });
   await evaluate(`(async () => {
     if (document.readyState === 'loading') {
       await new Promise((done) => document.addEventListener('DOMContentLoaded', done, { once: true }));
     }
   })()`);
-  return { evaluate, click, send };
+  return { evaluate, click, send, listen };
 }

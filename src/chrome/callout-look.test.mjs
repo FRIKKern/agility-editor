@@ -24,14 +24,16 @@ function page() {
   return { section: state.section, callout };
 }
 
-/** A card's lines as tag paths and words, e.g. 'p>strong: Take note'. @param {Element | null | undefined} node */
-const lines = (node) => [...node?.children ?? []]
+/** A card's lines as tag paths and words, e.g. 'p>strong: Take note'; an email cell's field markers draw nothing.
+ * @param {Element | null | undefined} node */
+const lines = (node) => [...node?.children ?? []].filter((line) => line.localName !== 'span')
   .map((line) => [line, ...line.querySelectorAll('*')].map((part) => part.localName).join('>')
     + `: ${line.textContent}`);
 
 /** Each surface's callout as structure: Web's card, Email's cell, Terminal's pane rows; and Email's checks. */
 function look(/** @type {any} */ section, /** @type {string} */ id) {
-  const { document, CustomEvent } = new JSDOM('<!doctype html><main></main><div class="details"></div>').window;
+  const { window } = new JSDOM('<!doctype html><main></main><div class="details"></div>');
+  const { document, CustomEvent, DOMParser } = window;
   const canvas = document.createElement('div');
   document.querySelector('main').append(canvas);
   renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
@@ -43,7 +45,9 @@ function look(/** @type {any} */ section, /** @type {string} */ id) {
     preview.setOpen(true);
   }
   const card = canvas.querySelector(`[data-block-id="${id}"] > div`);
-  const cells = [...mail.region.querySelectorAll('[data-slot=agility-mail-content] > div')];
+  // The email is the frame's srcdoc, read inert. Only a cell the renderer styles is set apart: the callout's.
+  const email = new DOMParser().parseFromString(mail.region.querySelector('iframe')?.srcdoc ?? '', 'text/html');
+  const cells = [...email.querySelectorAll('td[style]')];
   // Panes draw no block id; the frame lists them in block order.
   const index = section.blocks.findIndex((/** @type {any} */ block) => block.id === id);
   const rows = ((tui.region.querySelector('pre')?.textContent ?? '').split(/[└┗]/u)[index] ?? '').split('\n')

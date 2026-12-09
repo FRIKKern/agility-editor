@@ -6,8 +6,9 @@ import { buildSurfaceExport } from '../core/surface-export.js';
 import { createM1Page } from '../model/m1-page.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 import { blockNames } from './block-name.js';
+import { mailFrameDoc } from './mail-frame.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
-import { inspectSection, own, previewContent } from './mail-preview-view.js';
+import { inspectSection, own } from './mail-preview-view.js';
 import { surfaceParity } from './surface-parity-checks.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -103,7 +104,7 @@ test('an unsafe image or link still refuses on its own block', () => {
     [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: 'This link has no anchor target' }]);
 });
 
-test('a bare # link and a card action to the section root read as words; a declared target stays a link', () => {
+test('page-top links are left out and a declared target stays a link', () => {
   const action = { id: 'top', type: 'button', sourceType: 'action', content: { href: '#', label: 'Top' } };
   const hero = { id: 'hero', type: 'card', sourceType: 'hero',
     content: { heading: 'Hi', action: { href: '#story', label: 'Back' } } };
@@ -138,12 +139,14 @@ test('an action with an absolute link is a bordered button in the message and in
     + 'padding: 12px 24px; font-weight: bold; color: inherit; text-decoration: none;">Return to the top</a>'
     + '</td></tr></table></td>'));
   const { window } = new JSDOM('');
-  const parts = previewContent(window.document, new window.DOMParser(), html);
-  assert.equal(parts.filter((node) => node.textContent === 'Return to the top').length, 1, 'drawn once');
-  const label = parts.at(-1).firstElementChild;
-  assert.equal(label?.localName, 'span', 'the preview follows no link');
-  assert.equal(label.getAttribute('style'),
-    'display: inline-block; padding: 12px 24px; font-weight: bold; border: 2px solid;');
+  const frame = new window.DOMParser().parseFromString(mailFrameDoc(html), 'text/html');
+  const buttons = frame.querySelectorAll('[data-block-id="a1"] table td > a');
+  assert.equal(buttons.length, 1, 'drawn once in the frame');
+  const [button] = buttons;
+  assert.equal(button.textContent, 'Return to the top');
+  assert.equal(button.getAttribute('href'), 'https://example.com/start');
+  assert.equal(button.parentElement.style.border, '2px solid');
+  assert.equal(button.style.fontWeight, 'bold');
   const { email } = buildSurfaceExport(page, { emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] } });
   assert.deepEqual([email.findings, email.compatibility?.findings], [[], []], 'the export keeps a safe stack');
   assert.match(email.html, /<!--\[if mso\]><table role="presentation" width="600">/);
@@ -162,13 +165,12 @@ test('only an absolute link with words is a button; any other link stays a link'
     /<h2>Hi<\/h2><table role="presentation" .*>Learn more<\/a><\/td><\/tr><\/table>/, 'a hero keeps its button');
 });
 
-test('the preview mounts the description as an italic line', () => {
+test('the email draws the description as its one italic line', () => {
   const { window } = new JSDOM('');
   const { html } = inspect(createM1Page());
-  const parts = previewContent(window.document, new window.DOMParser(), html);
-  const line = parts.find((node) => node.textContent === `Image: ${ALT}`);
-  assert.equal(line?.style.fontStyle, 'italic');
-  assert.ok(parts.filter((node) => node !== line).every((node) => !node.style.fontStyle));
+  const mail = new window.DOMParser().parseFromString(html, 'text/html');
+  const italic = [...mail.querySelectorAll('[style]')].filter((node) => /italic/.test(node.getAttribute('style')));
+  assert.deepEqual(italic.map((node) => [node.localName, node.textContent]), [['p', `Image: ${ALT}`]]);
 });
 
 test('a row names a block by its canvas label, else its type, never its id', () => {

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -18,7 +19,7 @@ const WEB = `bp-agility [data-block-id=${ID}]`;
 const BOUND = ['title', 'instructions'].map((part) => `[data-block-id=bound-form-group-${part}-1]`);
 const PLACEHOLDERS = ['[Form title: no value yet]', '[Form instructions: no value yet]'];
 const LIVE = `[data-block=${ID}]`;
-const MAIL = '#mail-preview [data-slot=agility-mail-content]';
+const MAIL = '#mail-preview [data-slot=agility-mail-stage]';
 const FINDINGS = '#mail-preview [data-slot=agility-mail-findings]';
 const TUI = '#tui-preview pre';
 const PAGE = 'https://example.test/rsvp';
@@ -109,8 +110,9 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
   ], 'the fields are saved with their titles, not recovered from bare names');
   const placeholders = () => Promise.all(BOUND.map(words));
   await until(placeholders, (seen) => seen.every((part, i) => part === PLACEHOLDERS[i]));
+  await press(BOUND[0]);
   const binding = '#field-binding [data-slot=agility-current-binding]';
-  ok((await words(binding)).startsWith(PLACEHOLDERS[0]), 'Field binding names the selected heading by its title');
+  await until(() => words(binding), (text) => text.startsWith(PLACEHOLDERS[0]));
   if (CAPTURES) {
     await size(375);
     await open('/', `${editable} && !!${query(WEB)}`);
@@ -164,7 +166,8 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
         await press(`${dark} [value=on]`);
         await until(() => evaluate(`${query(dark)}.value ?? ${query(dark)}.getAttribute('value')`), (v) => v === 'on');
       }
-      const email = await until(() => words(MAIL), (text) => text?.includes('Your name: —'));
+      const email = await until(() => evaluate(`${mailBodyIn()}.textContent`),
+        (text) => text?.includes('Your name: —'));
       for (const part of ['Will you come to the garden party? Yes / No', 'Meal: Fish / Vegetarian',
         'Send RSVP on the page →']) ok(email.includes(part), part);
       for (const part of PLACEHOLDERS) ok(email.includes(part), `Email: ${part}`);

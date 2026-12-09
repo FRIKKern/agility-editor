@@ -152,8 +152,9 @@ test('IDs avoid nested blocks, existing values, schema path roots and dangling b
   draft.schema.fields.push({ name: 'bound-form-group-title-field-2.detail', title: 'Detail', type: 'text' });
   const first = instantiateTemplate('bound-form-group', draft);
   const second = instantiateTemplate('bound-form-group', first.state);
-  assert.equal(first.blockIds[0], 'bound-form-group-title-2');
-  assert.equal(second.blockIds[0], 'bound-form-group-title-3');
+  const members = ['title', 'instructions', 'form'];
+  assert.deepEqual(first.blockIds, members.map((key) => `bound-form-group-${key}-2`));
+  assert.deepEqual(second.blockIds, members.map((key) => `bound-form-group-${key}-3`));
   assert.equal(first.fieldNames[0], 'bound-form-group-title-field-4');
   assert.equal(second.fieldNames[0], 'bound-form-group-title-field-5');
   const blocks = second.state.section.blocks;

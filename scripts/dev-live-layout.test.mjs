@@ -1,0 +1,89 @@
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { createM1Page } from '../src/model/m1-page.js';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { everyBlockPage } from '../test-support/every-block-page.mjs';
+import { startDevServer } from './dev.mjs';
+import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const TOLERANCE = 1; // CSS px, including subpixel rounding.
+const GRID = '[data-slot=agility-canvas]';
+const LIVE = `main[data-live] ${GRID}`;
+
+const layout = (selector) => `(async () => {
+  await document.fonts.ready;
+  const grid = document.querySelector(${JSON.stringify(selector)});
+  if (!grid?.children.length) return null;
+  await Promise.allSettled([...grid.querySelectorAll('img')].map((image) => image.decode()));
+  const frame = (node) => {
+    const style = getComputedStyle(node);
+    return { border: [style.borderTopStyle, style.borderRightStyle, style.borderBottomStyle, style.borderLeftStyle],
+      outline: style.outlineStyle, shadow: style.boxShadow, background: style.backgroundImage };
+  };
+  const blocks = [...grid.children].map((block) => {
+    const style = getComputedStyle(block), box = block.getBoundingClientRect();
+    const content = block.firstElementChild.getBoundingClientRect();
+    return { id: block.dataset.blockId ?? block.querySelector('[data-block]').dataset.block,
+      area: style.gridArea, z: style.zIndex, frame: frame(block), top: box.top, bottom: box.bottom,
+      excess: box.height - content.height };
+  });
+  return { cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length, frame: frame(grid), blocks };
+})()`;
+
+test('/live keeps Web placement and fits its blocks to their content without editor frames', {
+  timeout: 120000, skip: !findChrome(),
+}, async (t) => {
+  const port = await freePort();
+  const server = await startDevServer(0);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+  });
+  pid = await startChrome(port);
+  tab = await openTab(port);
+  const { send, evaluate } = tab;
+  const open = async (path, ready) => {
+    const url = new URL(path, server.url).href;
+    equal((await send('Page.navigate', { url })).errorText, undefined);
+    const deadline = Date.now() + 15000;
+    while (!(await evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'
+      && (${ready})`).catch(() => false))) {
+      ok(Date.now() < deadline, `${path} did not load`);
+      await setTimeout(50);
+    }
+  };
+  const noFrame = { border: ['none', 'none', 'none', 'none'], outline: 'none', shadow: 'none', background: 'none' };
+  const placed = ({ cols, blocks }) => [cols, blocks.map(({ id, area, z }) => [id, area, z])];
+  for (const [name, draft] of [['start', { section: createM1Page(), fields: [] }], ['every-block', everyBlockPage()]]) {
+    const saved = await fetch(new URL('/api/draft', server.url), { method: 'PUT', body: JSON.stringify(draft) });
+    equal(saved.status, 200);
+    for (const [width, frame] of [[375, 'compact'], [1280, 'wide']]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await open('/', "document.querySelector('bp-agility')?.readOnly === false");
+      await evaluate(`document.querySelector('bp-agility').frame = '${frame}'`);
+      const canvas = await evaluate(layout(`bp-agility ${GRID}`));
+      equal(canvas.blocks[0].frame.border[0], 'solid', `${name} ${width}: canvas keeps the editor frame`);
+      for (const theme of ['light', 'dark']) {
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+        await open('/live', `!!document.querySelector('${LIVE} [data-block]')`);
+        const live = await evaluate(layout(LIVE));
+        const label = `${name} ${width} ${theme}`;
+        deepEqual(placed(live), placed(canvas), `${label}: order, columns and placement`);
+        deepEqual(live.frame, noFrame, `${label}: the grid has no frame or guides`);
+        for (const block of live.blocks) {
+          deepEqual(block.frame, noFrame, `${label} ${block.id}: the block has no frame`);
+          ok(block.excess <= TOLERANCE, `${label} ${block.id}: ${block.excess}px over content`);
+        }
+        equal(await evaluate(`document.querySelector('${LIVE} [data-resize], ${LIVE} [aria-selected]')`), null);
+        if (name === 'start' && frame === 'compact') {
+          for (const [index, block] of live.blocks.slice(1).entries()) {
+            const gap = block.top - live.blocks[index].bottom;
+            ok(gap >= 0 && gap <= 24, `${label} ${block.id}: ${gap}px from the previous block`);
+          }
+        }
+      }
+    }
+  }
+});

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -122,10 +123,10 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
         await evaluate(`${query(mobile)}.scrollIntoView({ block: 'center' })`);
         await click(mobile);
       }
-      const email = '#mail-preview [data-slot=agility-mail-content]';
-      await until(() => evaluate(`${query(email)}?.innerText ?? ''`), (words) => words.includes(WORDS));
-      equal(await evaluate(`${query(email)}.innerText.includes('${ID}')`), false);
-      await capture(`email-${name}`, email);
+      const email = () => evaluate(`${mailBodyIn()}.textContent`);
+      await until(email, (words) => words.includes(WORDS));
+      equal((await email()).includes(ID), false);
+      await capture(`email-${name}`, '#mail-preview [data-slot=agility-mail-stage]');
       await choose('tui');
       const terminal = '#tui-preview pre';
       const frame = await until(() => evaluate(`${query(terminal)}?.innerText ?? ''`),

@@ -12,6 +12,8 @@ test('a button is one exact shape: an absolute link with words, nothing else ins
   const swap = (from, to) => validateMailHtml(html.replace(from, to));
   assert.deepEqual(swap('https://example.com/read', '/read').findings.map(({ code, message }) => [code, message]),
     [['mail-url', 'a button needs an absolute link']]);
+  assert.deepEqual(swap('https://example.com/read', '//example.com/read').findings.map(({ code, message }) =>
+    [code, message]), [['mail-url', 'the URL is outside the allowed mail URL schemes']]);
   assert.deepEqual(swap('>Read more<', '> <').findings.map(({ code }) => code), ['mail-link-label']);
   for (const [from, to] of [['border: 2px solid;', 'border: 2px dashed;'], ['<tr><td style', '<tr><td id="x" style'],
     ['>Read more</a>', '>Read more</a><p>More</p>'], ['color: inherit;', '']]) {

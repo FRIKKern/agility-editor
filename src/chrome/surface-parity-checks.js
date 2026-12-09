@@ -63,7 +63,10 @@ function tuiParity(section, cols, fields) {
   } catch {
     // The frame refuses a whole page when one pane cannot fit; draw each pane alone to name the blocks.
     const unfit = panes.filter((pane) => {
-      try { renderTuiFrame([pane], { cols, focusId: pane.id, fields }); return false; } catch { return true; }
+      try {
+        renderTuiFrame([pane], { cols, focusId: pane.id, fields, sectionId: tree.id });
+        return false;
+      } catch { return true; }
     });
     differences.push(...unfit.map(({ id }) => ({
       blockId: id, message: `Does not fit at ${cols} columns.`,
