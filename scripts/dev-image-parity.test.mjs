@@ -1,0 +1,139 @@
+import { deepEqual, equal, fail, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { crc32, deflateSync } from 'node:zlib';
+import { FRAMES } from '../judge/browser/measure.mjs';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { prove, startDevServer } from './dev.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const WIDTHS = [375, 1280];
+
+/** A synthetic w×h PNG in three solid bands along its long side, as a base64 data URL. */
+function bands(w, h) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(w);
+  header.writeUInt32BE(h, 4);
+  header.set([8, 2], 8);
+  const rows = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const band = Math.floor((w > h ? x / w : y / h) * 3);
+      rows.set([[200, 40, 40], [40, 160, 40], [40, 40, 200]][band], y * (w * 3 + 1) + 1 + x * 3);
+    }
+  }
+  const png = [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))];
+  return `data:image/png;base64,${Buffer.concat(png).toString('base64')}`;
+}
+
+const SVG = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" '
+  + 'height="40"><rect width="40" height="40" fill="orange"/></svg>').toString('base64')}`;
+// id, block fields, wide area, compact area, focal. Every case sits in its own placed grid area.
+/** @type {[string, Record<string, unknown>, number[], number[], number[]?][]} */
+const CASES = [
+  ['rel', { src: '/favicon.svg', alt: 'Root-relative icon', caption: 'Root path' }, [10, 2, 14, 8], [14, 1, 18, 5]],
+  ['missing', { src: '/missing.png', alt: 'Missing picture', caption: 'Missing' }, [10, 9, 14, 15], [14, 5, 18, 9]],
+  ['wide', { src: bands(600, 60), alt: 'Wide bands', caption: 'Wide, focal left' }, [10, 16, 13, 24], [18, 1, 21, 9],
+    [0, 0.5]],
+  ['tall', { src: bands(60, 600), alt: 'Tall bands', caption: 'Tall, focal bottom' }, [14, 2, 18, 6], [21, 1, 25, 5],
+    [0.5, 1]],
+  ['plain', { src: bands(300, 30), alt: '', decorative: true }, [14, 7, 17, 13], [21, 5, 25, 9]],
+  ['empty', { alt: 'Nothing yet', caption: 'No source' }, [14, 14, 17, 20], [25, 1, 28, 5]],
+  ['bare', { src: 'favicon.svg', alt: 'Bare relative path', caption: 'Bare relative path' }, [18, 2, 21, 8],
+    [25, 5, 28, 9]],
+  ['vector', { src: SVG, alt: 'Orange square', caption: 'SVG data URL' }, [18, 9, 21, 15], [28, 1, 31, 5]],
+  ['spaced', { src: ' /favicon.svg ', alt: 'Padded path', caption: 'Padded path' }, [18, 16, 21, 22], [31, 1, 34, 9]],
+];
+
+/** What a reader sees of each figure: its image (src, alt, focal) or none, and its caption. */
+const FIGURES = `((cards) => Object.fromEntries(cards.map(([id, card]) => {
+  const img = card?.querySelector('figure > img');
+  const cap = card?.querySelector('figure > figcaption');
+  const tone = (el) => el && [getComputedStyle(el).color, getComputedStyle(el).backgroundColor].join(' / ');
+  return [id, card && { img: img && { src: img.getAttribute('src').slice(0, 40), alt: img.alt,
+    broken: !img.naturalWidth, focal: getComputedStyle(img).objectPosition },
+  caption: cap?.textContent, tone: tone(cap), card: tone(card) }];
+})))`;
+
+async function until(read, matches) {
+  const end = Date.now() + 15000;
+  for (;;) {
+    const actual = await read();
+    if (matches(actual)) return actual;
+    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
+    await setTimeout(50);
+  }
+}
+
+test('the canvas and the live page show the same images at 375 and 1280, light and dark', { timeout: 120000,
+  skip: !findChrome() }, async (t) => {
+  const server = await startDevServer(0);
+  const port = await freePort();
+  equal(await chromeUp(port), false);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+  });
+  const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
+  const draft = await api('/api/draft');
+  const { blocks, layout: { frames } } = draft.section;
+  for (const [id, fields, wide, compact, focal] of CASES) {
+    blocks.push({ type: 'figure', id, label: id, ...fields });
+    frames.wide.places[id] = { area: wide, ...(focal && { focal }) };
+    frames.compact.places[id] = { area: compact, ...(focal && { focal }) };
+  }
+  const saved = await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) });
+  equal(saved.rev, '2', saved.error);
+  pid = await startChrome(port);
+
+  // The proof: every block's box on the canvas lands on the live page's box at both widths.
+  const sizes = WIDTHS.map((w) => ({ ...FRAMES.findLast((frame) => frame.w <= w), w }));
+  const { bundle } = await prove(new URL(server.url).origin, saved, sizes, port);
+  const drift = bundle.diffs.map(({ width, changed_px }) => [width, changed_px]);
+  t.diagnostic(`changed_px by width: ${JSON.stringify(drift)}`);
+  deepEqual(drift, WIDTHS.map((width) => [width, 0]));
+
+  // What a reader sees: the same image, alt, focal and caption, in the same colours, in both schemes.
+  tab = await openTab(port);
+  const { send, evaluate } = tab;
+  const ids = ['img', ...CASES.map(([id]) => id)];
+  const open = async (path, ready) => {
+    const url = new URL(path, server.url).href;
+    equal((await send('Page.navigate', { url })).errorText, undefined);
+    await until(() => evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'
+      && ${ready}`).catch(() => false), Boolean);
+  };
+  for (const width of WIDTHS) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 1400, deviceScaleFactor: 1, mobile: false });
+    for (const scheme of ['light', 'dark']) {
+      await open('/', `!!document.querySelector('bp-agility [data-block-id=spaced]')`);
+      const canvas = await evaluate(`(async () => {
+        const el = document.querySelector('bp-agility');
+        el.scheme = ${JSON.stringify(scheme)};
+        el.frame = ${JSON.stringify(width < 768 ? 'compact' : 'wide')};
+        await Promise.all([...el.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
+        return ${FIGURES}(${JSON.stringify(ids)}.map((id) => [id, el.querySelector('[data-block-id="' + id + '"]')]));
+      })()`);
+      await open('/live', 'true');
+      const live = await evaluate(`(async () => {
+        document.documentElement.dataset.colorScheme = ${JSON.stringify(scheme)};
+        await Promise.all([...document.images].map((img) => img.decode().catch(() => {})));
+        return ${FIGURES}(${JSON.stringify(ids)}.map((id) => [id,
+          document.querySelector('[data-block="' + id + '"]')?.closest('[data-slot=agility-block]')]));
+      })()`);
+      deepEqual(canvas, live, `${width}px ${scheme}`);
+      deepEqual(['bare', 'vector'].map((id) => live[id].img), [null, null], 'the live page drops unsafe sources');
+      ok(['img', 'rel', 'wide'].every((id) => canvas[id].img), 'safe sources still draw on both surfaces');
+    }
+  }
+});

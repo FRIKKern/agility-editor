@@ -1,0 +1,211 @@
+import { createChromeButton } from './button.js';
+import { own } from './mail-preview-view.js';
+import { COLS, directBlocks, isId, surfaceParity, UNCHECKED } from './surface-parity-checks.js';
+
+/** @typedef {import('./surface-parity-checks.js').Difference} Difference */
+/** @typedef {import('./surface-parity-checks.js').Parity} Parity */
+/** @typedef {{ region: HTMLElement }} Preview */
+
+const NAMES = { email: 'Email', tui: 'Terminal' };
+/** Where each surface's findings come from, said wherever a result is; the Terminal panel may show 100 or 120. */
+const WHERE = { email: '', tui: ` at ${COLS} columns` };
+/** The Email panel lists every finding under this name itself; the Terminal panel only counts its own. */
+const EMAIL_CHECKS = 'Email checks to review';
+/** @type {Parity} */
+const FAILED = { state: 'failed', differences: [] };
+
+/** @param {Parity} parity @param {string} where */
+function shortCopy({ state, differences: { length } }, where) {
+  if (state === 'differs') return `${length} ${length === 1 ? 'difference' : 'differences'}${where}`;
+  return { matches: `no differences found${where}`, unchecked: 'not checked yet', failed: 'could not check' }[state];
+}
+
+/** @param {Parity} parity @param {string} name @param {string} where @param {boolean} listed */
+function longCopy({ state, differences: { length } }, name, where, listed) {
+  if (state === 'differs') {
+    const count = length === 1 ? 'One difference' : `${length} differences`;
+    return `${count} between the saved Web page and ${name}${where}${listed ? `, listed under ${EMAIL_CHECKS}` : ''}.`;
+  }
+  return {
+    matches: `No differences found by the ${name} checks${where}.`,
+    unchecked: `Save a page with blocks to compare it with ${name}.`,
+    failed: `Could not compare the saved page with ${name}.`,
+  }[state];
+}
+
+/** @param {Element} node @param {string} text */
+function write(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+/**
+ * Runs `work` once the browser is idle, after the save that asked for it has returned, so a save never waits on the
+ * email HTML or the terminal frame. Resolves once `work` has run.
+ * @param {Window | null} view @param {() => void} work @returns {Promise<void>}
+ */
+function whenIdle(view, work) {
+  return new Promise((resolve) => {
+    const run = () => {
+      try { work(); } finally { resolve(); }
+    };
+    if (typeof view?.requestIdleCallback === 'function') view.requestIdleCallback(run, { timeout: 500 });
+    else (view?.setTimeout ?? setTimeout)(run, 0);
+  });
+}
+
+/**
+ * Show, next to the surface switch, whether the saved page translates 1:1 to Email and to Terminal, and say at the
+ * top of each preview region how. Each surface item is described by its status; the status line is polite, and busy
+ * while a save is being compared. The Terminal region lists its differences; the Email panel lists its findings
+ * itself, so the Email region only refers to that list and names the blocks. A difference that names a block on the
+ * page gets a button that shows the block on the Web canvas.
+ * @param {HTMLElement} bar the surface bar, holding the `ui-segmented-control`
+ * @param {Record<'email' | 'tui', Preview>} previews
+ * @param {(blockId: string) => void} showOnCanvas switches to Web and selects the block
+ */
+export function mountSurfaceParity(bar, previews, showOnCanvas) {
+  const doc = bar.ownerDocument;
+  const line = doc.createElement('p');
+  line.dataset.slot = 'agility-surface-parity';
+  line.setAttribute('aria-live', 'polite');
+  line.setAttribute('aria-atomic', 'true');
+  let revision = 0;
+  /** The latest save; an older one still waiting to be compared is dropped. */
+  let saves = 0;
+  /** @type {Promise<void>} */ let pending = Promise.resolve();
+  /** @type {Set<string>} */ let blockIds = new Set();
+  /** @type {ReturnType<typeof createChromeButton>[]} */ const buttons = [];
+
+  const views = Object.entries(NAMES).map(([key, name], index) => {
+    const surface = /** @type {'email' | 'tui'} */ (key);
+    const listed = surface === 'email';
+    const tag = doc.createElement('span');
+    tag.dataset.surface = key;
+    const status = doc.createElement('span');
+    status.id = `surface-parity-${key}`;
+    tag.append(`${name} · `, status);
+    line.append(...(index ? ['; ', tag] : [tag]));
+    bar.querySelector(`ui-segmented-control-item[value="${key}"]`)?.setAttribute('aria-describedby', status.id);
+
+    const { region } = previews[surface];
+    const box = doc.createElement('section');
+    box.dataset.slot = 'agility-surface-differences';
+    box.style.marginBlockEnd = 'calc(var(--ui-spacing, 0.25rem)*6)';
+    const heading = doc.createElement('h3');
+    heading.id = `${region.id}-differences`;
+    heading.textContent = 'Differences from Web';
+    box.setAttribute('aria-labelledby', heading.id);
+    const summary = doc.createElement('p');
+    const list = doc.createElement('ul');
+    if (listed) list.setAttribute('aria-label', 'Blocks with differences');
+    else list.setAttribute('aria-labelledby', heading.id);
+    box.append(heading, summary, list);
+    // Before the preview panel, which the region appends when it first opens.
+    const note = region.querySelector(':scope > [role=status]');
+    if (note) note.after(box);
+    else region.append(box);
+    return { key: surface, name, where: WHERE[surface], listed, tag, status, summary, list };
+  });
+  bar.querySelector('ui-segmented-control')?.after(line);
+
+  /** @param {string} blockId @param {number} atRevision @param {string} label */
+  function showButton(blockId, atRevision, label) {
+    const name = `Show block ${blockId} on the Web canvas`;
+    const button = createChromeButton(doc, name, () => {
+      if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
+    });
+    button.slot.textContent = label;
+    button.slot.title = name;
+    buttons.push(button);
+    return button.host;
+  }
+
+  /** @param {Difference} difference @param {number} atRevision */
+  function item({ message, blockId }, atRevision) {
+    const row = doc.createElement('li');
+    const text = doc.createElement('span');
+    text.textContent = blockId ? `Block ${blockId}: ${message}` : message;
+    text.style.overflowWrap = 'anywhere';
+    row.append(text);
+    if (blockId && blockIds.has(blockId)) row.append(' ', showButton(blockId, atRevision, 'Show on canvas'));
+    return row;
+  }
+
+  /** The Email panel already lists each message, so here a block is named once, by its button only. */
+  function blockItem(/** @type {string} */ blockId, /** @type {number} */ atRevision) {
+    const row = doc.createElement('li');
+    row.append(showButton(blockId, atRevision, `Show block ${blockId}`));
+    row.style.overflowWrap = 'anywhere';
+    return row;
+  }
+
+  /** @param {typeof views[number]} view @param {Parity} current */
+  function renderStatus(view, current) {
+    view.tag.dataset.parity = current.state;
+    write(view.status, shortCopy(current, view.where));
+    write(view.summary, longCopy(current, view.name, view.where, view.listed));
+  }
+
+  /** @param {{ email: Parity, tui: Parity }} parity */
+  function render(parity) {
+    revision++;
+    buttons.length = 0;
+    for (const view of views) {
+      const current = parity[view.key];
+      renderStatus(view, current);
+      const rows = view.listed
+        ? [...new Set(current.differences.map(({ blockId }) => blockId).filter((id) => id && blockIds.has(id)))]
+          .map((blockId) => blockItem(/** @type {string} */ (blockId), revision))
+        : current.differences.map((difference) => item(difference, revision));
+      view.list.hidden = !rows.length;
+      view.list.replaceChildren(...rows);
+    }
+    line.removeAttribute('aria-busy');
+    for (const button of buttons) button.setDisabled(false);
+  }
+
+  function showFailure() {
+    revision++;
+    buttons.length = 0;
+    try {
+      for (const view of views) {
+        renderStatus(view, FAILED);
+        view.list.hidden = true;
+        view.list.textContent = '';
+      }
+      line.removeAttribute('aria-busy');
+    } catch { /* the status is a courtesy; saving goes on */ }
+  }
+
+  render({ email: UNCHECKED, tui: UNCHECKED });
+
+  return {
+    line,
+    /**
+     * Takes a copy of the saved section now and compares it once the browser is idle, so the save never waits on it.
+     * A later canvas edit counts once it is saved and synced. Never throws.
+     */
+    sync(/** @type {unknown} */ saved) {
+      try {
+        const save = ++saves;
+        // A button from the save before this one would show a block this save may no longer have.
+        revision++;
+        for (const button of buttons) button.setDisabled(true);
+        const copy = structuredClone(saved);
+        line.setAttribute('aria-busy', 'true');
+        pending = whenIdle(doc.defaultView, () => {
+          if (save !== saves) return;
+          try {
+            const ids = directBlocks(copy).map((block) => own(block, 'id')).filter(isId);
+            blockIds = new Set(ids.filter((id, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i));
+            render(surfaceParity(copy));
+          } catch {
+            showFailure();
+          }
+        });
+      } catch { showFailure(); }
+    },
+    /** Resolves once the latest save has been compared. */
+    settled: () => pending,
+  };
+}
