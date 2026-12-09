@@ -144,6 +144,7 @@ test('the field rules: headings and paragraphs only, bound blocks noted, words c
   assert.equal(textField({ type: 'paragraph', id: 'p', text: null }), 'text');
   const rich = [{ _type: 'span', text: 'Marked', marks: ['strong'] }];
   assert.equal(textField({ type: 'paragraph', id: 'p', text: rich }), null, 'rich text waits for the paper editor');
+  assert.equal(textField({ type: 'paragraph', id: 'p', content: rich }), null);
   assert.equal(textField({ type: 'heading', id: 'h', heading: { text: 'Rich' } }), null);
   assert.equal(boundNote({ type: 'heading', id: 'h' }), '');
   assert.equal(boundNote({ type: 'heading', id: 'h', binding: {} }),

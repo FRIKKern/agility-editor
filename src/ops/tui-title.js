@@ -1,4 +1,5 @@
 import { isRecord } from '../model/binding.js';
+import { paragraphWords } from '../model/block-words.js';
 
 /** @param {import('../model/binding.js').BindingBlock} block @param {boolean} media */
 export function blockTitle(block, media) {
@@ -8,7 +9,7 @@ export function blockTitle(block, media) {
   const childCaption = isRecord(block.child) ? block.child.caption : undefined;
   const contentCaption = isRecord(block.content) ? block.content.caption : undefined;
   const caption = media ? block.caption ?? childCaption ?? contentCaption : undefined;
-  const content = media ? undefined : block.content;
+  const content = media ? undefined : paragraphWords(block) ?? block.content;
   const slotTitle = isRecord(block.slots) ? block.slots.title : undefined;
   const candidates = [heading, action, callout, caption, block.text, content, block.title, slotTitle,
     block.caption, block.label, block.name, block.id];
