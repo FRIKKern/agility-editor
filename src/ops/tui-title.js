@@ -1,12 +1,14 @@
 import { isRecord } from '../model/binding.js';
 import { blockWords, figureCaption, hasText, hasWordSource, paragraphWords } from '../model/block-words.js';
 import { typeName } from '../model/block-type-name.js';
+import { formName } from '../model/form-words.js';
 import { listOf } from '../model/list-items.js';
 
 export { hasText };
 
 /** @param {import('../model/binding.js').BindingBlock} block @param {boolean} media */
 export function blockTitle(block, media) {
+  if (block.type === 'form') return formName(block);
   if (block.type === 'figure' || block.type === 'image') {
     const caption = figureCaption(block);
     return hasText(caption) ? caption : '';

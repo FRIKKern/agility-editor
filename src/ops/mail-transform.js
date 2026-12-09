@@ -23,6 +23,7 @@ const MAIL_TYPES = new Map([
   ['body', 'callout'], ['paragraph', 'callout'], ['text', 'callout'], ['rich-text', 'callout'], ['quote', 'callout'],
   ['callout', 'callout'], ['list', 'callout'], ['field-bound', 'callout'], ['action', 'button'], ['link', 'button'],
   ['button', 'button'],
+  ['form', 'form'],
 ]);
 
 export class MailTransformError extends Error {
@@ -202,7 +203,7 @@ function chunkOrder(chunks) {
   return chunks.map(({ readingGroup, keepTogether, nodes }) => [readingGroup, keepTogether, nodes.map(({ id }) => id)]);
 }
 
-/** Verify protected mail data against the Web source.
+/** Verify against the Web source.
  * @param {unknown} section @param {unknown} mail @param {BindingContext} [context]
  * @returns {{ ok: boolean, findings: Finding[] }}
  */

@@ -1,13 +1,13 @@
 import { fieldPath } from '../model/binding.js';
-import { attributionLine, blockWords } from '../model/block-words.js';
-import { typeName } from '../model/block-type-name.js';
 import { CONTROLS, width, wrap } from './tui-cells.js';
 import { INDENT, leads } from './tui-callout.js';
 import { paneDestination } from './tui-destination.js';
-import { listRows, paneList } from './tui-list.js';
+import { detailRows, firstText, paneLabel } from './tui-detail.js';
+import { listRows } from './tui-list.js';
 import { hasText } from './tui-title.js';
 
-export { paneList };
+export { paneDetail } from './tui-detail.js';
+export { paneList } from './tui-list.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').FieldBinding} Binding */
@@ -31,36 +31,6 @@ const validCols = (/** @type {number} */ cols) => Number.isSafeInteger(cols) && 
 const validId = (/** @type {unknown} */ id) => typeof id === 'string' && id.trim().length > 0;
 const fieldRow = (/** @type {string} */ key) => `[field:${key}]`;
 
-function firstText(/** @type {unknown[]} */ values) {
-  for (const value of values) {
-    if (typeof value !== 'string') continue;
-    const text = value.replace(/[\s\p{White_Space}\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim();
-    if (hasText(text)) return text;
-  }
-  return '';
-}
-
-/** A pane's label words; a block with none is named by its type ('Paragraph'), never its id. @param {TuiNode} node */
-function paneLabel(node) {
-  if (node.title === '') return '';
-  const { block } = node;
-  return firstText([node.title, node.label, node.heading, node.text, block?.heading, block?.text, block?.title,
-    block?.label]) || typeName(node.type ?? block?.type);
-}
-
-/**
- * The words a pane shows below its label, each its own paragraph after a blank row: a callout's title and body and a
- * quote's text and attribution, less the one the label already shows. Other blocks have none.
- * @param {TuiNode} node @returns {string[]}
- */
-export function paneDetail(node) {
-  const parts = blockWords(node.block), label = paneLabel(node);
-  if (!parts) return [];
-  const { title, text, attribution } = parts;
-  return [title, text, attribution && attributionLine(attribution)]
-    .map((value) => firstText([value])).filter((value) => value && value !== label);
-}
-
 function fieldKey(/** @type {TuiNode} */ node) {
   const keys = [node.fieldKey, node.binding?.field, node.block?.binding?.field].filter((key) => key != null);
   const [key] = keys;
@@ -77,13 +47,11 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
   const key = fieldKey(node);
   if (key) rows.push(fieldRow(key));
 
-  const label = paneLabel(node), [lead, between] = leads(node.type ?? block?.type);
+  const label = paneLabel(node), [lead] = leads(node.type ?? block?.type);
   if (label) rows.push(...wrap(label, cols).map((line) => lead + line));
   const destination = paneDestination(node);
   if (destination) rows.push(...wrap(destination, cols).map((line, i) => (i === 0 ? DESTINATION : INDENT) + line));
-  for (const words of paneDetail(node)) rows.push(between, ...wrap(words, cols).map((line) => lead + line));
-  const list = paneList(node);
-  if (list) for (const row of listRows(list, cols + INDENT.length)) rows.push(row);
+  for (const row of detailRows(node, cols)) rows.push(row);
   if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
     || (node.binding ?? block?.binding)?.mode === 'media') {
     const alt = firstText([fallback?.alt, node.alt, block?.alt, fallback?.caption, node.caption, block?.caption])
@@ -178,7 +146,8 @@ function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, desti
     for (index++; led(rows[index]);) words += rows[index++].slice(lead.length);
     shown.push(words);
   }
-  if (detail && (shown.length !== detail.length || shown.some((words, i) => words !== firstText([detail[i]])))) {
+  const rowsOf = (/** @type {string} */ words) => words.split('\n').map((row) => firstText([row])).join('');
+  if (detail && (shown.length !== detail.length || shown.some((words, i) => words !== rowsOf(detail[i])))) {
     return finding('detail', 'the pane needs every part: a callout\'s title and body, a quote\'s attribution');
   }
   // A list's rows start at the pane's edge, so the label and detail rows above never take them.

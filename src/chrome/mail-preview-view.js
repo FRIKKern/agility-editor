@@ -1,4 +1,5 @@
 import { planMailPreview } from '../core/mail-preview.js';
+import { formSummaryNote } from '../ops/mail-form.js';
 import { BLOCK_MARGIN, CALLOUT_STYLE, DESCRIPTION_STYLE } from '../ops/mail-markup.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
@@ -107,7 +108,8 @@ export function inspectSection(section, context, blocks) {
     for (const { reason, blockId } of mail.ledger.losses) findings.push({ message: reason, blockId });
     if (preheader.hiddenPadding) findings.push({ message: 'Inbox preview text ends with hidden spacer characters.' });
     nodes = mail.chunks.flatMap(({ nodes }) => nodes);
-    for (const { id, intent } of nodes) {
+    for (const { id, intent, sourceType, content } of nodes) {
+      if (sourceType === 'form') findings.push({ blockId: id, message: formSummaryNote(content) });
       if (intent.fallbackKind) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }

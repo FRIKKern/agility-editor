@@ -1,5 +1,6 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 import { safePageUrl } from '../model/page-url.js';
+import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import {
   CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN,
@@ -121,6 +122,7 @@ function renderContent(node, value, row) {
     case 'hero': return card(content, row, value);
     case 'cards': return Array.isArray(content.items) ? content.items.map((item) => card(record(item), row)).join('')
       : card(content, row);
+    case 'form': return mailForm(content);
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
     case 'list': return mailList(content) ?? paragraph(value ?? content.text ?? content.content);

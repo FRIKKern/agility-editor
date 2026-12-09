@@ -1,6 +1,7 @@
 import { blockWords, hasText, paragraphWords } from './block-words.js';
 import { typeName } from './block-type-name.js';
 import { displayBlock } from './bound-display.js';
+import { formName } from './form-words.js';
 import { listName, listOf } from './list-items.js';
 
 export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
@@ -11,6 +12,7 @@ export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
  * @param {import('./types.js').Block} block @param {string} [fallback]
  */
 export function canvasLabel(block, fallback = typeName(block.type)) {
+  if (block.type === 'form') return formName(block, fallback);
   const paragraph = paragraphWords(block);
   if (paragraph !== undefined && !hasText(paragraph)) {
     return [block.label, block.name].find(hasText)?.trim() ?? fallback;

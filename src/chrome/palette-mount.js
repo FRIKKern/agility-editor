@@ -4,6 +4,8 @@
 // section's last block when no single block is selected), then one place per block whose box moves, then the new
 // blocks' places. It never sends append-block: Barkpark appends that to the document's top level, outside the section.
 // An empty section has no block to follow, so it is refused until Barkpark has a verb that adds into a section.
+// A template that adds document fields (the form group) needs a host that keeps the draft's field list
+// (palette-fields.js); without one it is refused.
 // Block order is the reading order (seam 1 rule 8), so the new blocks follow the selected block in block order. In
 // each frame the template planned, rows open below the selected block's box (below every box when appending):
 // boxes that start lower move down by the template's height. Where boxes sit on the grid is not the reading order,
@@ -11,6 +13,7 @@
 
 import { isPinned } from '../model/place.js';
 import { createBlockPalette } from './block-palette.js';
+import { draftFields, withTemplateFields } from './palette-fields.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Section} Section */
@@ -24,7 +27,10 @@ import { createBlockPalette } from './block-palette.js';
  * @typedef {{ section: Section | null, selected: string[], frame: string, readOnly: boolean, rev?: string,
  *   doc?: Record<string, unknown>, schema?: { type: string, fields: any[] },
  *   apply: (ops: Op[], label?: string) => boolean, focusBlock: (id: string) => boolean }} PaletteEditor
- * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element }} MountContext
+ * The standalone shell also hands over its draft and the field list it saves with it.
+ * @typedef {import('../model/doc-fields.js').DocField} DocField
+ * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, getDraft?: () => { fields?: DocField[] } | undefined,
+ *   setFields?: (fields: DocField[]) => void }} MountContext
  */
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -126,7 +132,7 @@ export function insertionOps(base, { state, blockIds }, after) {
  * the first new block, or back to the trigger when the editor cannot show it yet.
  * @param {MountContext} ctx
  */
-export function mount({ doc, editor, nav }) {
+export function mount({ doc, editor, nav, getDraft, setFields }) {
   const palette = createBlockPalette(doc, { onInsert });
   const { panel } = palette;
   const status = panel.querySelector('[role="status"]');
@@ -156,12 +162,16 @@ export function mount({ doc, editor, nav }) {
     return { section, selected, frame, readOnly, rev, key: JSON.stringify([frame, rev ?? null, section]) };
   };
 
+  const savedFields = () => draftFields(getDraft?.(), editor.section);
+
   function sync() {
     const { section, frame, readOnly, key } = draft();
     planned = key;
+    // New field names are minted clear of the draft's own, so a second form group never reuses one.
+    const schema = editor.schema ?? (setFields && { type: 'page', fields: savedFields() });
     palette.sync({
       section, frame: frame === 'compact' ? 'compact' : 'wide', readOnly: Boolean(readOnly),
-      ...(editor.doc && { doc: editor.doc }), ...(editor.schema && { schema: editor.schema }),
+      ...(editor.doc && { doc: editor.doc }), ...(schema && { schema }),
     });
   }
 
@@ -180,13 +190,19 @@ export function mount({ doc, editor, nav }) {
       sync();
       return refuse('The page changed. Choose the block again.');
     }
-    // its document fields would need field ops in the same batch, which the editor cannot send yet
-    if (insertion.fieldNames.length) return refuse('This block adds document fields, which cannot be added here yet.');
+    const { fieldNames } = insertion;
+    // with no field list to save them in, its document fields and their bindings would be lost
+    if (fieldNames.length && !setFields) return refuse('This block adds document fields, which cannot be added here.');
     if (!now.section.blocks.length) return refuse('This section is empty. Blocks cannot be added to it here yet.');
     const selected = now.selected.length === 1 ? now.selected[0] : undefined;
+    const fields = fieldNames.length ? savedFields() : [];
+    if (setFields && fieldNames.length) setFields(withTemplateFields(fields, insertion));
     let ok = false;
     try { ok = editor.apply(insertionOps(now.section, insertion, selected), insertion.label); } catch { ok = false; }
-    if (!ok) return refuse('Could not add the block. The page is unchanged.');
+    if (!ok) {
+      if (setFields && fieldNames.length) setFields(fields);
+      return refuse('Could not add the block. The page is unchanged.');
+    }
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
     const shown = editor.focusBlock(insertion.blockIds[0]);
     close();
