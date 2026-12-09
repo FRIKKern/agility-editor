@@ -7,7 +7,7 @@
 //                opened the message and when. "Load images" allows https: and the editor's own origin (where a
 //                relative src resolves, as on the Web canvas), and nothing else.
 //   referrer     no-referrer on the frame and in it, so a loaded image never learns the editor's address.
-//   base target  every link opens a new window, which the sandbox refuses: a click never leaves the preview.
+//   base target  links open a new window, which the sandbox refuses, except for jumps within this same document.
 // The frame lays out at the sheet's real width (600 or 375 px) and is scaled down whole when the panel is narrower.
 
 export const FRAME_HEIGHT = 720;
@@ -18,15 +18,18 @@ const BODY_STYLE = 'margin: 16px; font-family: system-ui, sans-serif; line-heigh
 export const mailFrameCsp = (images) =>
   `default-src 'none'; style-src 'unsafe-inline'; img-src ${images || "'none'"}; base-uri 'none'; form-action 'none'`;
 
-/** The document the frame shows: a client-like head, then the checked mail HTML untouched, then the end tags.
+/** The document the frame shows: a client-like head, then the checked mail HTML, then the end tags.
  * Dark sets the frame's color scheme to dark, as a mail app does for a message that sets no colors of its own.
  * @param {string} html @param {{ dark?: boolean, images?: string }} [options] */
 export function mailFrameDoc(html, { dark = false, images = '' } = {}) {
   const scheme = dark ? 'dark' : 'light';
+  // The renderer emits quoted hrefs and escapes angle brackets in text. In srcdoc, a bare fragment resolves
+  // against the embedding page's URL, so spell out the frame URL as well as overriding the default target.
+  const body = html.replace(/<a href="(#[^"]*)"/g, '<a href="about:srcdoc$1" target="_self"');
   return '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${mailFrameCsp(images)}">` +
     `<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}">` +
-    `<base target="_blank"></head><body style="${BODY_STYLE}">${html}</body></html>`;
+    `<base target="_blank"></head><body style="${BODY_STYLE}">${body}</body></html>`;
 }
 
 /** The img-src sources "Load images" allows: https: and the editor's own http(s) origin. @param {Document} doc */
