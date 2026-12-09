@@ -1,4 +1,5 @@
-import { blockName } from '../model/block-name.js';
+import { canvasLabel } from '../model/block-name.js';
+import { displayBlock } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { createBindingPanel } from './binding-panel.js';
 
@@ -28,7 +29,7 @@ export function selectedBlock({ section, selected }, fields) {
   const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
   if (!block) return null;
   const field = block.binding?.field;
-  return { id: block.id, label: blockName(block, undefined, fields),
+  return { id: block.id, label: canvasLabel(displayBlock(block, {}, fields)),
     binding: typeof field === 'string' ? field : null, compatibleTypes: compatibleTypes(block) };
 }
 
