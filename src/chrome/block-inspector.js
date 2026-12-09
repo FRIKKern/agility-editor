@@ -1,6 +1,7 @@
 import {
   LEVEL_ERROR, REQUIRED, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
+import { isRichParagraph } from '../model/block-words.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 
@@ -139,7 +140,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
         show.host.hidden = true;
         field.appendChild(doc.createElement('div')).append(show.host);
       }
-      return { field, input, error, note, hint, show, key, bound: false, source: '', baseline: '' };
+      return { field, input, error, note, hint, show, key, bound: false, rich: false, source: '', baseline: '' };
     }),
   }));
 
@@ -151,9 +152,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
   function readPatch() {
     /** @type {Patch['set']} */ const set = {};
     let issues = 0;
-    for (const { field, input, error, key, bound, baseline } of active?.fields ?? []) {
-      // A bound slot's words are the field's: Apply never writes them, whatever the box holds.
-      const changed = !bound && input.value !== baseline;
+    for (const { field, input, error, key, bound, rich, baseline } of active?.fields ?? []) {
+      const changed = !bound && !rich && input.value !== baseline;
       const issue = changed ? fieldIssue(key, input.value) : '';
       if (error) {
         if (issue && error.textContent !== issue) error.textContent = issue;
@@ -208,23 +208,28 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
     const field = boundField(block);
     const bound = boundSlots(block, active?.fields.map(({ key }) => slotKey(block, key)) ?? []);
     const shown = bound.size ? displayBlock(block) : block;
+    const rich = isRichParagraph(block);
     for (const group of groups) {
       const visible = group === active;
       group.node.hidden = !visible;
       for (const draft of group.fields) {
         draft.bound = visible && bound.has(slotKey(block, draft.key));
-        draft.input.readOnly = locked || !visible || draft.bound;
+        const richText = visible && draft.key === 'text' && rich;
+        const richChanged = draft.rich !== richText;
+        draft.rich = richText;
+        draft.input.readOnly = locked || !visible || draft.bound || draft.rich;
         // BarkUI's read-only look keys on this mark, which UI SDK writes only at mount. Its muted ground barely shows
         // in dark, so bound words also take its muted text: still a focusable, selectable read-only box.
         draft.input.toggleAttribute('data-readonly', draft.input.readOnly);
-        draft.input.toggleAttribute('data-disabled', draft.bound);
-        const note = draft.bound ? boundNote(field) : draft.hint;
+        draft.input.toggleAttribute('data-disabled', draft.bound && !draft.rich);
+        if (richChanged) draft.input.setAttribute('style', draft.rich ? 'color: var(--ui-muted-foreground)' : '');
+        const note = draft.bound ? boundNote(field) : draft.rich ? 'Rich text is view-only here.' : draft.hint;
         if (draft.note && draft.note.textContent !== note) draft.note.textContent = note;
         if (draft.note) draft.note.hidden = !note;
         draft.show?.setDisabled(!draft.bound);
         if (draft.show) draft.show.host.hidden = !draft.bound;
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
-        if (changed || source !== draft.source) {
+        if (changed || richChanged || source !== draft.source) {
           draft.source = source;
           draft.input.value = source;
           draft.baseline = draft.input.value;

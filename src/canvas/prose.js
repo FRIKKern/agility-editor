@@ -2,7 +2,7 @@
 // drift, as figure.js does for a figure: a callout's title (strong) above its body, a quote's text above its
 // attribution (small, in the muted foreground token), and any other block as one paragraph. The parts take BarkUI's
 // element defaults and tokens, so they add no layout.css and follow light and dark alike.
-import { attributionLine, blockWords } from '../model/block-words.js';
+import { attributionLine, blockWords, paragraphWords } from '../model/block-words.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {[tag: string, inner: string, words: string, muted: boolean]} Line */
@@ -17,7 +17,9 @@ export function proseParts(block, label) {
   const parts = blockWords(block);
   if (!parts) {
     const { text, content } = block;
-    return { tag: 'p', words: typeof text === 'string' ? text : typeof content === 'string' ? content : label };
+    const words = paragraphWords(block) ?? (typeof text === 'string' ? text
+      : typeof content === 'string' ? content : label);
+    return { tag: 'p', words };
   }
   const { title, text, attribution } = parts;
   const none = typeof block.text === 'string' || typeof block.content === 'string' ? '' : label;

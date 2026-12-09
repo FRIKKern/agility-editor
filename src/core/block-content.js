@@ -1,7 +1,7 @@
 // Where Block content's fields keep their words: which block key each field reads and writes, what it refuses, and
 // the patch-block set that writes it back. A callout's and a quote's words go through block-words.js, the reader Web,
 // the live page and Terminal draw with, so an edit lands in the very key every surface (Email too) reads.
-import { blockWords, bodyKey } from '../model/block-words.js';
+import { blockWords, bodyKey, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { actionTextKey } from '../ops/patch-block.js';
 
@@ -44,11 +44,12 @@ export const slotKey = (block, key) => BODY.has(key) ? 'text' : blockKey(block, 
 export function fieldSource(block, key) {
   const parts = blockWords(block);
   if (parts) return key === 'title' ? parts.title : key === 'attribution' ? parts.attribution : parts.text;
+  if (key === 'text') return paragraphWords(block) ?? '';
   const value = block[blockKey(block, key)];
   if (key === 'level') return String(value ?? 2);
   if (typeof value === 'string') return value;
   if (key === 'heading' && typeof block.text === 'string') return block.text;
-  if ((key === 'heading' || key === 'text') && typeof block.content === 'string') return block.content;
+  if (key === 'heading' && typeof block.content === 'string') return block.content;
   return '';
 }
 
