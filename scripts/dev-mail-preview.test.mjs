@@ -6,8 +6,7 @@ import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PORT = 22100 + process.pid % 1500;
-const TOGGLE = 'ui-button[aria-label="Email preview"] [data-slot=button]';
-const TUI_TOGGLE = 'ui-button[aria-label="Terminal preview"] [data-slot=button]';
+const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. Fix the issues below.';
 
 async function until(read, matches) {
@@ -20,7 +19,7 @@ async function until(read, matches) {
   }
 }
 
-test('the editor page shows the saved draft as a read-only email preview', { timeout: 60000, skip: !findChrome() },
+test('the editor page shows the saved draft as Email and Terminal previews', { timeout: 60000, skip: !findChrome() },
   async (t) => {
     const server = await startDevServer(0);
     equal(await chromeUp(PORT), false);
@@ -55,46 +54,63 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
 
     const preview = () => evaluate(`(() => {
       const region = document.getElementById('mail-preview');
-      const slot = document.querySelector(${JSON.stringify(TOGGLE)});
+      const bar = document.querySelector('[data-slot=agility-surface-bar]');
       const part = (name) => region.querySelector('[data-slot=agility-mail-' + name + ']');
-      return { expanded: slot.getAttribute('aria-expanded'), hidden: region.hidden,
-        follows: slot.parentElement.previousElementSibling.id, inDetails: region.parentElement.className,
+      return { surface: bar.querySelector('ui-segmented-control').value, hidden: region.hidden,
+        follows: bar.previousElementSibling.id, inDetails: region.parentElement.className,
         content: part('content')?.textContent ?? null, findings: part('findings')?.textContent ?? null,
         status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
         buttons: [...region.querySelectorAll('ui-button')].map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
-    deepEqual(await preview(), { expanded: 'false', hidden: true, follows: 'reset', inDetails: 'details',
+    deepEqual(await preview(), { surface: 'web', hidden: true, follows: 'reset', inDetails: 'details',
       content: null, findings: null, status: null, buttons: [] });
+    const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
+      : document.activeElement.id`);
+    const choose = async (value, heading) => {
+      const item = SURFACE(value);
+      await evaluate(`document.querySelector(${JSON.stringify(item)}).scrollIntoView({ block: 'nearest' })`);
+      await click(item);
+      await until(focused, (id) => id === heading);
+    };
 
-    await click(TOGGLE);
+    await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
-    deepEqual([opened.expanded, opened.hidden, opened.buttons], ['true', false, ['View HTML source']]);
+    deepEqual([opened.surface, opened.hidden, opened.buttons], ['email', false, ['View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
-    equal(await evaluate('document.activeElement.id'), 'mail-preview-heading');
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);
-    await click(TUI_TOGGLE);
-    equal(await evaluate('document.activeElement.id'), 'tui-preview-heading');
+    await choose('tui', 'tui-preview-heading');
+    equal((await preview()).hidden, true, 'one preview at a time');
     await until(terminal, (content) => content.includes('Welcome'));
 
     // Both previews fit their panels on a phone and a desktop: only the terminal frame scrolls, inside its region.
     // The last pass squeezes the panels into a 14rem details column, where the width options wrap.
+    const assertFits = async (id, size) => {
+      const fits = await until(() => evaluate(`(() => {
+        const fit = (el) => el.scrollWidth <= el.clientWidth;
+        const panel = document.getElementById('${id}');
+        return { page: fit(document.documentElement), panel: !panel.hidden && fit(panel),
+          controls: [...panel.querySelectorAll('[data-slot=segmented-control]')].every(fit) };
+      })()`), ({ page, panel }) => page && panel);
+      deepEqual(fits, { page: true, panel: true, controls: true }, `${id} at ${size}`);
+    };
     for (const [width, column] of [[375, ''], [1280, ''], [1280, '14rem']]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 1400, deviceScaleFactor: 1, mobile: false });
       await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = '${column}'; })`);
-      const fits = await until(() => evaluate(`(() => {
-        const fit = (el) => el.scrollWidth <= el.clientWidth;
+      const size = `${width} px ${column}`;
+      await assertFits('tui-preview', size);
+      ok(await evaluate(`(() => {
         const frame = document.querySelector('#tui-preview pre');
+        return frame.scrollWidth > frame.clientWidth && getComputedStyle(frame).overflowX === 'auto';
+      })()`), `Terminal frame scrolls at ${size}`);
+      await choose('email', 'mail-preview-heading');
+      await assertFits('mail-preview', size);
+      ok(await evaluate(`(() => {
         const [mode, dark] = document.querySelectorAll('#mail-preview [data-slot=segmented-control]');
-        return { page: fit(document.documentElement), panels: ['tui-preview', 'mail-preview']
-          .map((id) => fit(document.getElementById(id))),
-          controls: [...document.querySelectorAll('.panel [data-slot=segmented-control]')].every(fit),
-          frameScrolls: frame.scrollWidth > frame.clientWidth && getComputedStyle(frame).overflowX === 'auto',
-          spaced: dark.getBoundingClientRect().top - mode.getBoundingClientRect().bottom >= 24 };
-      })()`), ({ page, panels }) => page && panels.every(Boolean));
-      deepEqual(fits, { page: true, panels: [true, true], controls: true, frameScrolls: true, spaced: true },
-        `at ${width} px ${column}`);
+        return dark.getBoundingClientRect().top - mode.getBoundingClientRect().bottom >= 24;
+      })()`), `Email controls have room at ${size}`);
+      await choose('tui', 'tui-preview-heading');
     }
     await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = ''; })`);
     await send('Emulation.setDeviceMetricsOverride',
@@ -117,11 +133,13 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
     await editHeading('Edited welcome');
     const canvas = `document.querySelector('[data-block-id=h1]').textContent`;
     await until(() => evaluate(canvas), (text) => text.includes('Edited welcome'));
+    ok((await terminal()).includes('Welcome') && !(await terminal()).includes('Edited welcome'));
+    await choose('email', 'mail-preview-heading');
     const pending = await preview();
     ok(pending.content.includes('Welcome') && !pending.content.includes('Edited welcome'));
-    ok((await terminal()).includes('Welcome') && !(await terminal()).includes('Edited welcome'));
     await evaluate('release()');
     await shows('Edited welcome');
+    await choose('tui', 'tui-preview-heading');
     await until(terminal, (content) => content.includes('Edited welcome'));
     equal((await api('/api/draft')).section.blocks[0].heading, 'Edited welcome');
     await ready();
@@ -132,17 +150,20 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
     await put(stored);
     await editHeading('Refused edit');
     await until(() => evaluate(`document.getElementById('draft-error').textContent`), (s) => s === 'Draft changed.');
-    ok(!(await shows('Stored elsewhere')).content.includes('Refused edit'));
     ok(!(await until(terminal, (content) => content.includes('Stored elsewhere'))).includes('Refused edit'));
+    await choose('email', 'mail-preview-heading');
+    ok(!(await shows('Stored elsewhere')).content.includes('Refused edit'));
     await ready();
 
     // Reset restores the starting page, which the email checkpoint blocks and explains.
     await click('#reset button');
     const reset = await until(preview, ({ status }) => status === BLOCKED);
     equal(reset.content, '');
-    await until(terminal, (content) => content.includes('Welcome'));
     ok(reset.findings.includes('Block img: the URL is outside the allowed mail URL schemes'), reset.findings);
-    await click(TOGGLE);
-    deepEqual([(await preview()).expanded, (await preview()).hidden], ['false', true]);
+    await choose('tui', 'tui-preview-heading');
+    await until(terminal, (content) => content.includes('Welcome') && !content.includes('Stored elsewhere'));
+    await choose('web', 'canvas');
+    deepEqual([(await preview()).surface, (await preview()).hidden], ['web', true]);
+    equal(await evaluate(`document.getElementById('tui-preview').hidden`), true);
     deepEqual(await evaluate('pageErrors'), []);
   });
