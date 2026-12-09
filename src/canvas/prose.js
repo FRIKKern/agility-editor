@@ -1,10 +1,12 @@
 // How Web draws a block's words, on the canvas (DOM) and on the live page (markup) side by side so the two cannot
 // drift, as figure.js does for a figure: a callout's title (strong) above its body on a card (the muted tint, an
 // accent rule in the primary token at its start), a quote's text above its attribution (small, in the muted
-// foreground token), and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
-// inline styles, so they add no layout.css and follow light and dark alike.
+// foreground token), a list block as list.js draws it, and any other block as one paragraph. The parts take BarkUI's
+// element defaults and tokens, as inline styles, so they add no layout.css and follow light and dark alike.
 import { attributionLine, blockWords, hasWordSource, paragraphWords } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
+import { listOf } from '../model/list-items.js';
+import { buildList, listHtml } from './list.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {[tag: string, inner: string, words: string, muted: boolean]} Line */
@@ -47,6 +49,8 @@ export function proseParts(block, label) {
 
 /** The canvas's block content. @param {Document} doc @param {Block} block @param {string} label */
 export function buildProse(doc, block, label) {
+  const list = listOf(block);
+  if (list) return buildList(doc, list);
   const parts = proseParts(block, label);
   const root = doc.createElement(parts.tag);
   if ('words' in parts) {
@@ -68,6 +72,8 @@ export function buildProse(doc, block, label) {
  * escaper. @param {Block} block @param {{ mark: string, escape: (text: unknown) => string, label: string }} opts
  */
 export function proseHtml(block, { mark, escape, label }) {
+  const list = listOf(block);
+  if (list) return listHtml(list, { mark, escape });
   const parts = proseParts(block, label);
   if ('words' in parts) return `<${parts.tag} ${mark}>${escape(parts.words)}</${parts.tag}>`;
   const inner = parts.lines.map(([tag, wrap, words, muted]) => {

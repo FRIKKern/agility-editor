@@ -1,0 +1,89 @@
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { renderCanvas } from '../canvas/grid.js';
+import { instantiateTemplate } from '../core/block-templates.js';
+import { createM1Page } from '../model/m1-page.js';
+import { mountPreviewRegion } from './preview-region.js';
+import { surfaceParity } from './surface-parity-checks.js';
+import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+const POINTS = ['First point', 'Second point', 'Third point'];
+const STEPS = { id: 'steps', type: 'list', ordered: true, items: ['Register', {
+  text: 'Prepare', children: [{ type: 'list', items: ['Bring a notebook'] }] }, 'Arrive early'] };
+
+/** The starting page, mail-ready, with a List added from "+ Block" and a numbered list after it. */
+function page() {
+  const section = createM1Page();
+  Object.assign(section.blocks[2], { src: '/favicon.svg' });
+  Object.assign(section.blocks[3], { href: '/guide' });
+  const { state, blockIds: [list] } = instantiateTemplate('list',
+    { section, doc: {}, schema: { type: 'document', fields: [] } });
+  state.section.blocks.push(structuredClone(STEPS));
+  return { section: state.section, list };
+}
+
+/** What a reader sees of each list on the Web canvas, in Email and in Terminal, for one saved section. */
+function surfaces(/** @type {any} */ section) {
+  const { document } = new JSDOM('<!doctype html><main></main><div class="details"></div>').window;
+  const canvas = document.createElement('div');
+  document.querySelector('main').append(canvas);
+  renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
+  const dock = /** @type {Element} */ (document.querySelector('.details'));
+  const mail = mountPreviewRegion(dock, MAIL_PREVIEW, 'mail-preview');
+  const tui = mountPreviewRegion(dock, TUI_PREVIEW, 'tui-preview');
+  for (const preview of [mail, tui]) {
+    preview.sync(section);
+    preview.setOpen(true);
+  }
+  const text = (/** @type {Element | null} */ node) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const block = (/** @type {string} */ id) => canvas.querySelector(`[data-block-id="${id}"]`);
+  return {
+    web: (/** @type {string} */ id) => ({ tag: block(id)?.firstElementChild?.localName,
+      items: [...(block(id)?.querySelectorAll(':scope > * > li') ?? [])].map((li) => li.firstChild?.textContent),
+      label: block(id)?.getAttribute('aria-label') }),
+    email: [...mail.region.querySelectorAll('[data-slot=agility-mail-content] > p')].map(text),
+    emailStatus: text(mail.region.querySelector('[data-slot=agility-mail-preview-panel] > p[role=status]')),
+    terminal: (tui.region.querySelector('pre')?.textContent ?? '').split('\n'),
+    tuiStatus: text(tui.region.querySelector('[data-slot=agility-tui-audit]')),
+  };
+}
+
+test('"+ Block → List" adds a list the Web canvas, Email and Terminal all draw as a list, never its id', () => {
+  const { section, list } = page();
+  const shown = surfaces(section);
+  deepEqual(shown.web(list), { tag: 'ul', items: POINTS, label: POINTS[0] });
+  deepEqual(shown.web('steps'), { tag: 'ol', items: ['Register', 'Prepare', 'Arrive early'], label: 'Register' });
+  equal(shown.emailStatus, 'Email preview ready.');
+  for (const words of POINTS) ok(shown.email.includes(`• ${words}`), shown.email.join('\n'));
+  const steps = shown.email.slice(shown.email.indexOf('1. Register'));
+  deepEqual(steps.slice(0, 4), ['1. Register', '2. Prepare', '◦ Bring a notebook', '3. Arrive early']);
+  const pane = shown.terminal.map((line) => line.slice(2, -2).trimEnd());
+  for (const words of POINTS) ok(pane.includes(`• ${words}`), pane.join('\n'));
+  const at = pane.indexOf('1. Register');
+  deepEqual(pane.slice(at, at + 4), ['1. Register', '2. Prepare', '   ◦ Bring a notebook', '3. Arrive early']);
+  ok(!pane.some((line) => line.trim() === list || line.trim() === 'steps'), 'no pane shows a list id as its words');
+  ok(shown.tuiStatus.includes('Terminal layout looks good.'), shown.tuiStatus);
+});
+
+test('parity names no list: Email renders the page and the Terminal frame check expects every item', () => {
+  const { section, list } = page();
+  for (const cols of [80, 100, 120]) {
+    const { email, tui } = surfaceParity(section, cols);
+    const named = [...email.differences, ...tui.differences]
+      .filter(({ blockId }) => [list, 'steps'].includes(blockId ?? ''));
+    deepEqual(named, [], `${cols} cols`);
+  }
+});
+
+test('a bound list shows its placeholder, not its stored items, on every surface', () => {
+  const { section } = page();
+  Object.assign(/** @type {any} */ (section.blocks.at(-1)), { binding: { field: 'steps' } });
+  const shown = surfaces(section), words = '[steps: no value yet]';
+  equal(shown.web('steps').tag, 'p');
+  ok(shown.email.includes(words) && !shown.email.includes('1. Register'), shown.email.join('\n'));
+  ok(shown.terminal.some((line) => line.includes(words)) && !shown.terminal.some((line) => line.includes('Register')));
+  const { email, tui } = surfaceParity(section);
+  deepEqual([...email.differences, ...tui.differences].filter(({ blockId }) => blockId === 'steps'), []);
+});
