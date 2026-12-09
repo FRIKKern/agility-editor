@@ -1,6 +1,6 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 import {
-  CALLOUT_CELL, CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, OPEN, validateMailHtml, visible,
+  CALLOUT_CELL, CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -56,7 +56,7 @@ function urlAttribute(value) {
 
 /** @param {Data} media */
 function image({ src, alt, caption }) {
-  if (!visible(alt)) refuse('mail-alt', 'A figure needs nonempty alt text.');
+  if (!visible(alt)) refuse('mail-alt', MISSING_ALT);
   const media = src == null ? paragraph(alt) : `<img src="${urlAttribute(src)}" alt="${escape(alt)}"${IMAGE_STYLE}>`;
   return media + optionalParagraph(caption);
 }
