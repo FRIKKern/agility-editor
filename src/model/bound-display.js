@@ -46,7 +46,7 @@ export function displayBlock(block, doc = {}) {
   }
   const next = { ...block, text: words };
   if (block.type === 'heading' || typeof block.heading === 'string') next.heading = words;
-  // An action's words live in `label`, which Email, Terminal and the canvas group name read before `text`.
+  // Action copy fills both the drawn text and the label used by Email and the canvas group name.
   if (block.type === 'action' || block.type === 'link' || block.type === 'button') next.label = words;
   delete next.content;
   return next;

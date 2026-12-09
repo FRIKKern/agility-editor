@@ -4,8 +4,9 @@ import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
+import { buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
-export { displayBlock, figureHtml, REFUSED_SLOT }; // so the live page shows each block as the canvas does
+export { displayBlock, figureHtml, proseHtml, REFUSED_SLOT }; // so the live page shows each block as the canvas does
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -89,11 +90,7 @@ function buildBlockContent(
     return h;
   }
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p, blockLabel(block));
-  const body = doc.createElement('p');
-  const text = typeof block.text === 'string' ? block.text
-    : typeof block.content === 'string' ? block.content : blockLabel(block);
-  body.textContent = text;
-  return body;
+  return buildProse(doc, block, blockLabel(block));
 }
 
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */

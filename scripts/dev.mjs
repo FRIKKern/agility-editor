@@ -6,7 +6,7 @@ import { openPage } from '../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../judge/browser/measure.mjs';
 import { judge } from '../judge/judge.mjs';
 import {
-  blockLabel, displayBlock, effectiveFrame, figureHtml, REFUSED_SLOT, resolvePlaces, tokenVar,
+  blockLabel, displayBlock, effectiveFrame, figureHtml, proseHtml, REFUSED_SLOT, resolvePlaces, tokenVar,
 } from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
@@ -39,9 +39,7 @@ function liveBlock(block) {
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml, label: blockLabel(block) });
   }
-  const text = typeof block.text === 'string' ? block.text
-    : typeof block.content === 'string' ? block.content : blockLabel(block);
-  return `<p ${mark}>${escapeHtml(text)}</p>`;
+  return proseHtml(block, { mark, escape: escapeHtml, label: blockLabel(block) });
 }
 
 /** @param {import('../src/model/types.js').Section} section */
