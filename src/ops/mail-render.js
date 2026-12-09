@@ -96,9 +96,11 @@ function renderContent(node, value) {
       return paragraph(value ?? content.text ?? content.content);
     case 'quote':
       return paragraph(value ?? content.text ?? content.content) + optionalParagraph(content.attribution);
-    case 'callout':
-      return (content.title == null ? '' : `<p><strong>${escape(plain(content.title))}</strong></p>`) +
+    case 'callout': {
+      const title = plain(content.title);
+      return (title.trim() ? `<p><strong>${escape(title)}</strong></p>` : '') +
         paragraph(value ?? content.text ?? content.content ?? record(content.slots).body);
+    }
     case 'body':
     case 'paragraph':
     case 'text':

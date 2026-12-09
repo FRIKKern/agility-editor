@@ -211,7 +211,7 @@ export function buildSurfaceExport(input, options = {}) {
       if (parity.tui.ok && !tui.findings.length) {
         const { focusId } = terminal;
         const frame = renderTuiFrame(panes, { cols: ir.cols, focusId });
-        const blocks = panes.map(({ id, fieldKey, title, fallback }) => ({ id, fieldKey, label: title,
+        const blocks = panes.map(({ id, type, fieldKey, title, fallback }) => ({ id, type, fieldKey, label: title,
           figure: Boolean(fallback), alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption }));
         tui.findings = validateTuiFrame(frame, ir.cols, { blocks, focusId });
         if (!tui.findings.length) Object.assign(tui, { ir, frame, art: renderArt(ir, terminal) });

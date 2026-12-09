@@ -1,6 +1,6 @@
 import { fieldPath } from '../model/binding.js';
 import { attributionLine, blockWords } from '../model/block-words.js';
-import { gap, INDENT, led, leads } from './tui-callout.js';
+import { INDENT, leads } from './tui-callout.js';
 import { hasText } from './tui-title.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
@@ -12,7 +12,7 @@ import { hasText } from './tui-title.js';
  *   fieldKey?: string | null, binding?: Binding | null, block?: Block,
  *   fallback?: { kind?: string, alt?: string | null, caption?: unknown } | null
  * }} TuiNode */
-/** @typedef {{ id: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string,
+/** @typedef {{ id: string, type?: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string,
  *   detail?: readonly string[] }} ExpectedBlock */
 /** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string }} ExpectedSpec */
 
@@ -181,7 +181,7 @@ function readPanes(text, cols, add) {
 }
 
 /** @param {string[]} rows @param {ExpectedBlock} block @param {boolean} focused @returns {Finding | undefined} */
-function checkPane(rows, { id, fieldKey, figure, label, alt, detail }, focused) {
+function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail }, focused) {
   const finding = (code, message) => ({ code, path: id, message });
   let index = 0;
   if (rows[index++] !== idRow(id)) return finding('block-id', 'the block id is missing or out of order');
@@ -189,15 +189,17 @@ function checkPane(rows, { id, fieldKey, figure, label, alt, detail }, focused) 
   if (fieldKey && rows[index++] !== fieldRow(fieldKey))
     return finding('field', 'the block needs its exact field badge');
 
+  const [lead, between] = leads(type);
+  const led = (row) => row?.startsWith(lead);
   let title = '';
-  while (led(rows[index])) title += rows[index++].slice(INDENT.length);
+  while (led(rows[index])) title += rows[index++].slice(lead.length);
   if (label === undefined ? !hasText(title) : title !== firstText([label])) {
     return finding('label', 'the pane needs its full label');
   }
   const shown = [];
-  while (gap(rows[index]) && led(rows[index + 1])) {
+  while (rows[index] === between && led(rows[index + 1])) {
     let words = '';
-    for (index++; led(rows[index]);) words += rows[index++].slice(INDENT.length);
+    for (index++; led(rows[index]);) words += rows[index++].slice(lead.length);
     shown.push(words);
   }
   if (detail && (shown.length !== detail.length || shown.some((words, i) => words !== firstText([detail[i]])))) {
@@ -223,6 +225,7 @@ export function validateTuiFrame(text, cols, expectedSpec) {
   const blocks = expectedSpec?.blocks;
   if (!Array.isArray(blocks) || [...blocks].some((block) => !validId(block?.id)
     || (block.fieldKey != null && !fieldPath(block.fieldKey))
+    || (block.type !== undefined && typeof block.type !== 'string')
     || (block.figure !== undefined && typeof block.figure !== 'boolean')
     || (block.label !== undefined && typeof block.label !== 'string')
     || (block.alt !== undefined && typeof block.alt !== 'string')

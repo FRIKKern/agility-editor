@@ -1,5 +1,5 @@
 import { planMailPreview } from '../core/mail-preview.js';
-import { CALLOUT_STYLE } from '../ops/mail-markup.js';
+import { BLOCK_MARGIN, CALLOUT_STYLE } from '../ops/mail-markup.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
@@ -137,7 +137,10 @@ export function previewContent(doc, parser, html) {
       (strong ? node.appendChild(doc.createElement('strong')) : node).textContent = words;
       return node;
     });
-    if (cell.getAttribute('style') !== CALLOUT_STYLE) return parts;
+    if (cell.getAttribute('data-block-type') !== 'callout') {
+      for (const part of parts) part.setAttribute('style', BLOCK_MARGIN);
+      return parts;
+    }
     const card = doc.createElement('div');
     card.setAttribute('style', CALLOUT_STYLE);
     card.append(...parts);
