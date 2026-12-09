@@ -1,5 +1,5 @@
 import { canvasLabel } from '../model/block-name.js';
-import { displayBlock } from '../model/bound-display.js';
+import { displayBlock, fieldTitle } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { createBindingPanel } from './binding-panel.js';
 
@@ -15,7 +15,7 @@ export { compatibleTypes, fieldIssue };
  * its own draft, such as the standalone page, can bind here.
  * @typedef {Node & {
  *   section: { blocks: BindingBlock[] } | null, selected: string[], readOnly: boolean,
- *   apply: (ops: object) => boolean,
+ *   apply: (ops: object, label?: string) => boolean,
  * }} Editor
  */
 
@@ -54,16 +54,19 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   for (const field of seed) if (!fieldIssue(fields, field)) fields.push({ ...field });
   const report = () => onFields(fields.map((field) => ({ ...field })));
 
+  // Undo names the step by the field's title, as the panel does: "Undo Bound to Form title".
   const bind = (/** @type {string} */ id, /** @type {string} */ field) =>
     editor.apply({ op: 'set-block-binding', id, field,
-      mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode });
+      mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode },
+    `Bound to ${fieldTitle(field, fields)}`);
   const inspector = createBindingPanel(doc, {
     onBind: (id, field) => {
       if (fields.some(({ name }) => name === field)) bind(id, field);
       sync();
     },
     onUnbind: (id) => {
-      editor.apply({ op: 'clear-block-binding', id });
+      const field = editor.section?.blocks.find((block) => block.id === id)?.binding?.field;
+      editor.apply({ op: 'clear-block-binding', id }, field ? `Unbound from ${fieldTitle(field, fields)}` : undefined);
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {

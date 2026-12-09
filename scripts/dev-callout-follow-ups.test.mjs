@@ -105,7 +105,7 @@ test('the dev surfaces agree on callout content and show an unresolved action wi
         await ready(`!${query(INSPECTOR)}.hidden`);
         deepEqual(await boxes(), [[true, PLACEHOLDER], [true, '']]);
         match(await evaluate(`${query(INSPECTOR + ' [name=href]')}.closest('ui-field').textContent`),
-          /Bound to the field cta\. Unbind it to edit the URL here\./);
+          /Bound to Guide URL\. Unbind it to edit the URL here\./);
         await shoot(`web-${label}`, width < 768 ? INSPECTOR : '');
         await click('[data-block-id=backed]');
         deepEqual(await boxes(), [[false, 'Read the guide'], [true, '/fallback']]);
