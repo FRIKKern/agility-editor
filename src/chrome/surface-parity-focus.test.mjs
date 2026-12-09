@@ -19,7 +19,9 @@ function setup() {
   const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
   const parity = mountSurfaceParity($('nav'), { email: { region: $('#email') }, tui: { region: $('#tui') } }, () => {});
   const sync = (/** @type {object} */ saved) => { parity.sync(saved); return parity.settled(); };
-  const button = (/** @type {string} */ id) => $(`#email [aria-label^="Show block ${id} "] [data-slot=button]`);
+  // Buttons name a block by its canvas words, never its id.
+  const names = { img: image.alt, a1: action.label };
+  const button = (/** @type {'img' | 'a1'} */ id) => $(`#email [aria-label^="Show ${names[id]} "] [data-slot=button]`);
   return { document, $, button, sync, parity };
 }
 

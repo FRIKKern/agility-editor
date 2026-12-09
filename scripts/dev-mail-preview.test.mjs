@@ -8,7 +8,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. Fix the issues below.';
-const SHOW_STACK = 'Show block p1 on the Web canvas';
+const SHOW_STACK = 'Show Start with a shape. See how it fits on a wide o… on the Web canvas';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -168,7 +168,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await click('#reset button');
     const reset = await until(preview, ({ status }) => status === BLOCKED);
     equal(reset.content, '');
-    ok(reset.findings.includes('Block img: the URL is outside the allowed mail URL schemes'), reset.findings);
+    ok(reset.findings.includes('Figure — the URL is outside the allowed mail URL schemes'), reset.findings);
     await choose('tui', 'tui-preview-heading');
     await until(terminal, (content) => content.includes('Welcome') && !content.includes('Stored elsewhere'));
     await choose('web', 'canvas');

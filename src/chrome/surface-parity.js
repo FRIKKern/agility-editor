@@ -1,6 +1,7 @@
+import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
-import { createSurfaceParity, directBlocks, isId, UNCHECKED } from './surface-parity-checks.js';
+import { createSurfaceParity, directBlocks, UNCHECKED } from './surface-parity-checks.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
@@ -74,7 +75,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   let terminalCols = DEFAULT_TUI_COLS;
   /** @type {{ section: unknown, compare: ReturnType<typeof createSurfaceParity> } | undefined} */ let snapshot;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
-  /** @type {Set<string>} */ let blockIds = new Set();
+  /** Each block a row may name, by id: its canvas words, never the id. */
+  /** @type {Map<string, string>} */ let blockLabels = new Map();
   /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
@@ -112,12 +114,15 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
 
   /** @param {string} blockId @param {number} atRevision @param {string} label */
   function showButton(blockId, atRevision, label) {
-    const name = `Show block ${blockId} on the Web canvas`;
+    const name = `Show ${blockLabels.get(blockId)} on the Web canvas`;
     const button = createChromeButton(doc, name, () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
     button.slot.textContent = label;
     button.slot.title = name;
+    // A block's words can be long: the button wraps inside its row rather than widen the page.
+    button.slot.style.cssText = 'box-sizing: border-box; max-width: 100%; height: auto;'
+      + ' min-height: var(--bark-button-height); white-space: normal; overflow-wrap: anywhere; text-align: start;';
     // Restore focus as soon as the row is inserted, before BarkUI sets its tab order.
     button.slot.tabIndex = -1;
     buttons.push({ ...button, blockId });
@@ -128,17 +133,18 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   function item({ message, blockId }, atRevision) {
     const row = doc.createElement('li');
     const text = doc.createElement('span');
-    text.textContent = blockId ? `Block ${blockId}: ${message}` : message;
+    const label = blockId && blockLabels.get(blockId);
+    text.textContent = label ? `${label} — ${message}` : message;
     text.style.overflowWrap = 'anywhere';
     row.append(text);
-    if (blockId && blockIds.has(blockId)) row.append(' ', showButton(blockId, atRevision, 'Show on canvas'));
+    if (label) row.append(' ', showButton(blockId, atRevision, 'Show on canvas'));
     return row;
   }
 
   /** The Email panel already lists each message, so here a block is named once, by its button only. */
   function blockItem(/** @type {string} */ blockId, /** @type {number} */ atRevision) {
     const row = doc.createElement('li');
-    row.append(showButton(blockId, atRevision, `Show block ${blockId}`));
+    row.append(showButton(blockId, atRevision, `Show ${blockLabels.get(blockId)}`));
     row.style.overflowWrap = 'anywhere';
     return row;
   }
@@ -162,7 +168,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
       const current = parity[view.key];
       renderStatus(view, current);
       const rows = view.listed
-        ? [...new Set(current.differences.map(({ blockId }) => blockId).filter((id) => id && blockIds.has(id)))]
+        ? [...new Set(current.differences.map(({ blockId }) => blockId).filter((id) => id && blockLabels.has(id)))]
           .map((blockId) => blockItem(/** @type {string} */ (blockId), revision))
         : current.differences.map((difference) => item(difference, revision));
       view.list.hidden = !rows.length;
@@ -203,8 +209,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         if (request !== requests) return;
         const focus = focusedView();
         try {
-          const ids = directBlocks(section).map((block) => own(block, 'id')).filter(isId);
-          blockIds = new Set(ids.filter((id, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i));
+          blockLabels = blockNames(directBlocks(section), (block) => own(block, 'id'));
           render(compare(terminalCols), focus);
         } catch {
           showFailure(focus);

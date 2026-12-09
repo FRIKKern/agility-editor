@@ -104,7 +104,7 @@ function mount(onSelect, doc = {
       const event = new Event('keydown', { cancelable: true });
       return !pre.dispatchEvent(Object.assign(event, { key, ...modifiers }));
     },
-    focused: () => pre.textContent.match(/data-block-id="([^"]+)"[^\n]*\n│ \[focus\]/u)?.[1],
+    focused: () => pre.dataset.focusBlock,
   };
 }
 
@@ -204,7 +204,7 @@ test('limits navigation to direct blocks and owned controls', () => {
   p.sync({ section });
   p.click(next);
   equal(p.focused(), 'group');
-  doesNotMatch(p.pre.textContent, /data-block-id="nested"/);
+  doesNotMatch(p.pre.textContent, /nested/);
   active.blocks = [group];
   p.click(next);
   deepEqual(p.calls, ['intro']);
@@ -254,7 +254,7 @@ test('reports empty and invalid previews and renders sparse data', () => {
   p.sync({ section: {} });
   match(p.status.textContent, /no blocks/);
   p.sync({ section });
-  const block = Object.freeze({ type: 'heading', id: 't'.repeat(70) });
+  const block = Object.freeze({ type: 'heading', id: 't'.repeat(70), binding: { field: 'f'.repeat(80) } });
   const sparse = Object.freeze({ blocks: Object.freeze([, null, block, undefined]) });
   const focusLinks = Object.freeze({ [block.id]: Object.freeze({ next: block.id, previous: null }) });
   p.sync(Object.freeze({ section: sparse, focusLinks }));
@@ -266,7 +266,7 @@ test('reports empty and invalid previews and renders sparse data', () => {
   p.columns('100');
   deepEqual([p.focused(), p.pre.hidden, p.pre.tabIndex], [block.id, false, 0]);
   match(p.status.textContent, /Terminal layout looks good\./);
-  doesNotMatch(p.summary.textContent + p.pre.textContent + p.status.textContent, /undefined/);
+  doesNotMatch(p.summary.textContent + p.pre.textContent + p.status.textContent, /undefined|tttt/);
   p.sync({ section: { blocks: [block, block] } });
   equal(p.status.textContent, 'Could not build a terminal preview for this section.');
   equal(p.element.querySelector('p[role="status"]'), p.status);

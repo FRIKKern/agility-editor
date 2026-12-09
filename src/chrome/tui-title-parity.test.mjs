@@ -23,7 +23,8 @@ function draw(/** @type {number} */ index, /** @type {Record<string, unknown>} *
     pre.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
   }
   const frame = pre.textContent;
-  const pane = frame.split('└').find((part) => part.includes('data-block-id=' + JSON.stringify(block.id)));
+  // Panes draw no block id; the frame lists them in block order.
+  const pane = frame.split('└')[index];
   const title = pane?.split('\n').find((row) => row.startsWith('│   '))?.slice(4, -1).trimEnd() ?? '';
   const web = canvas.querySelector('[data-block-id=' + JSON.stringify(block.id) + ']');
   const audit = preview.region.querySelector('[data-slot=agility-tui-audit]').textContent;
@@ -42,8 +43,8 @@ test('invisible-only text without a layer name leaves the Terminal title empty',
   const { web, title, pane, audit, focus } = draw(1, { text: '\u200b' });
   equal(web.querySelector('p').textContent, '\u200b');
   equal(title, '');
-  // The frame keeps its required block marker. No other row repeats the id.
-  doesNotMatch(pane.replace('data-block-id="p1"', ''), /p1/);
+  // No row draws the id.
+  doesNotMatch(pane, /p1/);
   equal(focus, 'Focused: block 2 of 4');
   match(audit, /Terminal layout looks good\./);
 });
@@ -86,7 +87,7 @@ test('empty paragraph words leave an empty Terminal title and a descriptive canv
       equal(web.querySelector('p').textContent, '');
       equal(web.getAttribute('aria-label'), expected);
       equal(title, '');
-      doesNotMatch(pane.replace('data-block-id="p1"', ''), /p1/);
+      doesNotMatch(pane, /p1/);
       match(audit, /Terminal layout looks good\./);
     }
   }

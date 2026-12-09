@@ -60,7 +60,8 @@ export function resolvePlaces(section, frameName) {
   return ref ? suggestCompact(section, ref, frame.cols) : {};
 }
 
-/** A block's name for panels and prose fallbacks. */
+/** A block's name for editor panels, which name a block by its id when it has no words. The canvas and live page
+ * use canvasLabel, never the id. */
 export function blockLabel(/** @type {Block} */ block) {
   for (const key of NAME_KEYS) {
     const val = block[key];
@@ -79,7 +80,7 @@ function buildBlockContent(
     const a = doc.createElement('a');
     a.dataset.slot = 'agility-action';
     a.href = safeActionUrl(block.href) || '#';
-    a.textContent = typeof block.text === 'string' ? block.text : blockLabel(block);
+    a.textContent = typeof block.text === 'string' ? block.text : canvasLabel(block);
     a.tabIndex = -1;
     a.draggable = false;
     for (const event of ['click', 'auxclick']) a.addEventListener(event, (e) => e.preventDefault());
@@ -89,11 +90,11 @@ function buildBlockContent(
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));
     const h = doc.createElement(`h${level}`);
-    h.textContent = String(block.heading ?? block.text ?? blockLabel(block));
+    h.textContent = String(block.heading ?? block.text ?? canvasLabel(block));
     return h;
   }
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
-  return buildProse(doc, block, blockLabel(block));
+  return buildProse(doc, block, canvasLabel(block));
 }
 
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */

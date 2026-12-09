@@ -125,6 +125,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     pre.hidden = true;
     summary.hidden = true;
     writeText(pre, '');
+    delete pre.dataset.focusBlock;
     writeText(summary, '');
     writeText(status, message);
     revealed = null;
@@ -154,6 +155,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     pre.hidden = frame === '';
     pre.tabIndex = pre.hidden ? -1 : 0;
     writeText(pre, frame);
+    pre.dataset.focusBlock = focusId;
     writeText(status, `${links} ${audit}`);
     const key = `${state?.section?.id ?? ''}\n${focusId}\n${cols}`;
     if (frame && key !== revealed && reveal(frame.split('\n'), panes.findIndex(({ id }) => id === focusId))) {

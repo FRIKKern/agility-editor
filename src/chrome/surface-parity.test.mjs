@@ -12,13 +12,15 @@ const CLEAN = page([
   { id: 'intro', type: 'paragraph', text: 'Plain words about the trail.' },
 ]);
 // A data: image and an #anchor with no target drop out of the email; the terminal draws the image as a text stand-in
-// and cannot fit a 79-cell block id in 80 columns.
-const LONG = 'n'.repeat(79);
+// and cannot fit an 80-cell field badge in 80 columns. A block id is never drawn, so it never fails to fit.
+const LONG = 'note';
+// The canvas names the bound note by its placeholder, "[nnn…: no value yet]", cut to 48 characters in a row.
+const NOTE = `[${'n'.repeat(46)}…`;
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
   { id: 'a1', type: 'action', label: 'Back up', href: '#nowhere' },
-  { id: LONG, type: 'paragraph', text: 'A note.' },
+  { id: LONG, type: 'paragraph', text: 'A note.', binding: { field: 'n'.repeat(72) } },
 ]);
 
 function setup() {
@@ -93,8 +95,8 @@ test('the Terminal region lists its differences, each with a way to show the blo
   ['status', 'tui-preview-differences', 'Differences from Web',
     '2 differences between the saved Web page and Terminal at 80 columns.', 'tui-preview-differences']);
   deepEqual(differences('tui-preview'), [
-    { text: `Block img: ${STAND_IN}`, button: 'Show block img on the Web canvas' },
-    { text: `Block ${LONG}: Does not fit at 80 columns.`, button: `Show block ${LONG} on the Web canvas` },
+    { text: `A square — ${STAND_IN}`, button: 'Show A square on the Web canvas' },
+    { text: `${NOTE} — Does not fit at 80 columns.`, button: `Show ${NOTE} on the Web canvas` },
   ]);
   $('#tui-preview li:nth-child(2) [data-slot=button]').click();
   deepEqual(shown, [LONG]);
@@ -112,11 +114,11 @@ test('the Email region refers to the panel\'s own list and names each block once
     deepEqual([box.querySelector('p').textContent, box.querySelector('ul').getAttribute('aria-label')],
       ['2 differences between the saved Web page and Email, listed under Email checks to review.',
         'Blocks with differences']);
-    deepEqual(differences('mail-preview'), [{ text: null, button: 'Show block img on the Web canvas' },
-      { text: null, button: 'Show block a1 on the Web canvas' }], 'no message repeats');
+    deepEqual(differences('mail-preview'), [{ text: null, button: 'Show A square on the Web canvas' },
+      { text: null, button: 'Show Back up on the Web canvas' }], 'no message repeats');
     equal(box.textContent.includes('allowed mail URL schemes'), false);
     deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
-      ['Show block img', 'Show block a1'], 'the visible label starts the accessible name');
+      ['Show A square', 'Show Back up'], 'the visible label starts the accessible name');
     $('#mail-preview li:nth-child(2) [data-slot=button]').click();
     deepEqual(shown, ['a1']);
     await parity.sync({ ...CLEAN, layout: { mode: 'place' } });

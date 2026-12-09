@@ -1,9 +1,13 @@
 import { blockWords, hasText, hasWordSource, paragraphWords } from '../model/block-words.js';
+import { typeName } from '../model/block-type-name.js';
 import { figureName } from './figure.js';
 
 export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
 
-/** The accessible name of the canvas block group. @param {import('../model/types.js').Block} block */
+/**
+ * The accessible name of the canvas block group, ending in its type's name ('Paragraph'), never its id.
+ * @param {import('../model/types.js').Block} block
+ */
 export function canvasLabel(block) {
   const paragraph = paragraphWords(block);
   if (paragraph !== undefined && !hasText(paragraph)) {
@@ -15,5 +19,5 @@ export function canvasLabel(block) {
     if (block.type === 'quote') return 'Quote';
     if (block.type === 'callout') return 'Callout';
   }
-  return figureName(block) ?? block.id;
+  return figureName(block) ?? typeName(block.type);
 }

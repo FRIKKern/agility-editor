@@ -18,10 +18,10 @@ for (const cols of [80, 100, 120]) {
     const frame = renderTuiFrame([callout, plain], { cols });
     assert.ok(frame.split('\n').every((line) => [...line].length === cols), 'every line fills the width');
     const [note, other] = panes(frame);
-    assert.deepEqual(note.slice(0, 4), ['data-block-id="c"', '[focus]', RULE + TITLE, RULE.trimEnd()]);
-    const body = note.slice(4);
+    assert.deepEqual(note.slice(0, 3), ['[focus]', RULE + TITLE, RULE.trimEnd()]);
+    const body = note.slice(3);
     assert.ok(body.length > 1 && body.every((row) => row.startsWith(RULE)), 'the body wraps under the rule');
-    assert.deepEqual(other, ['data-block-id="p"', '  Plain words'], 'other panes keep their plain indent');
+    assert.deepEqual(other, ['  Plain words'], 'other panes keep their plain indent');
     assert.deepEqual(validateTuiFrame(frame, cols,
       { blocks: [{ id: 'c', label: TITLE, detail: [BODY] }, { id: 'p', label: 'Plain words', detail: [] }] }), []);
   });
@@ -30,7 +30,7 @@ for (const cols of [80, 100, 120]) {
 test('a callout with no title rules its one paragraph, with no gap row', () => {
   const bare = { id: 'c', type: 'callout', title: 'Body only', block: { id: 'c', type: 'callout', text: 'Body only' } };
   assert.deepEqual(panes(renderTuiFrame([bare], { cols: 80 }))[0],
-    ['data-block-id="c"', '[focus]', RULE + 'Body only']);
+    ['[focus]', RULE + 'Body only']);
 });
 
 test('a ruled pane that drops its body still fails its expected detail', () => {

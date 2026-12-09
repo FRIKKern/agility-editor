@@ -16,7 +16,8 @@ const LIVE = `[data-block=${ID}]`;
 const MAIL = '#mail-preview [data-slot=agility-mail-findings]';
 const TUI = '#tui-preview pre';
 const SUMMARY = '[data-slot=agility-surface-parity]';
-const BUTTON_NAME = `Show block ${ID} on the Web canvas`;
+// Rows and buttons name a block by its canvas words (here the figure's caption), never its id.
+const BUTTON_NAME = `Show ${CAPTION} on the Web canvas`;
 const SHOW = `#mail-preview ui-button[aria-label="${BUTTON_NAME}"] [data-slot=button]`;
 const CAPTURES = process.env.AGILITY_EMPTY_IMAGE_CAPTURES;
 const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
@@ -102,13 +103,13 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
         .map(({ innerText }) => innerText)`), (rows) => rows?.length === 4);
       deepEqual(mailRows, [
-        'Block p1: Web placement becomes a single-column stack.',
-        `Block ${ID}: A figure needs nonempty alt text.`,
-        'Block img: the URL is outside the allowed mail URL schemes',
-        'Block a1: This link has no anchor target',
+        'Start with a shape. See how it fits on a wide o… — Web placement becomes a single-column stack.',
+        `${CAPTION} — A figure needs nonempty alt text.`,
+        'Figure — the URL is outside the allowed mail URL schemes',
+        'Return to the top — This link has no anchor target',
       ]);
       equal(await evaluate(`!!${query(SHOW)} && ${query('#mail-preview [data-slot=agility-mail-content]')}.innerText
-        === ''`), true, 'Email gives the refused block a Show block button and keeps the preview refused');
+        === ''`), true, 'Email gives the refused block a Show button and keeps the preview refused');
       if (CAPTURES) {
         await evaluate(`${query('#mail-preview')}.scrollIntoView({ block: 'start' })`);
         await capture(`email-${tag}`);
@@ -119,8 +120,9 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       Boolean);
 
       await choose('tui');
-      const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`), (words) => words?.includes(ID));
-      const mediaPane = terminal.split('└').find((pane) => pane.includes(`data-block-id="${ID}"`));
+      const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`), (words) => words?.includes(WORDS));
+      equal(terminal.includes(ID), false, 'the Terminal draws no block id');
+      const mediaPane = terminal.split('└').find((pane) => pane.includes(`[figure: ${WORDS}]`));
       match(mediaPane, /Add a feature image/);
       match(mediaPane, /\[figure: No image yet\]/);
       if (CAPTURES) {

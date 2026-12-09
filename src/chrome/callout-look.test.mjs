@@ -44,7 +44,9 @@ function look(/** @type {any} */ section, /** @type {string} */ id) {
   }
   const card = canvas.querySelector(`[data-block-id="${id}"] > div`);
   const cells = [...mail.region.querySelectorAll('[data-slot=agility-mail-content] > div')];
-  const rows = (tui.region.querySelector('pre')?.textContent ?? '').split('\n')
+  // Panes draw no block id; the frame lists them in block order.
+  const index = section.blocks.findIndex((/** @type {any} */ block) => block.id === id);
+  const rows = ((tui.region.querySelector('pre')?.textContent ?? '').split('└')[index] ?? '').split('\n')
     .map((line) => line.slice(2, -2).trimEnd());
   const findings = () => [...mail.region.querySelectorAll('[data-slot=agility-mail-findings] li')]
     .map((item) => item.textContent);
@@ -53,8 +55,7 @@ function look(/** @type {any} */ section, /** @type {string} */ id) {
   return {
     web: { style: card?.getAttribute('style'), lines: lines(card) },
     email: cells.map((cell) => ({ style: cell.getAttribute('style'), lines: lines(cell) })),
-    terminal: rows.slice(rows.indexOf(`data-block-id=${JSON.stringify(id)}`))
-      .filter((row) => row.startsWith(RULE[0])),
+    terminal: rows.filter((row) => row.startsWith(RULE[0])),
     darkChecks: findings(),
   };
 }
