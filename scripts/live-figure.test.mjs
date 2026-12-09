@@ -10,6 +10,7 @@ const { document } = new JSDOM('<!doctype html>').window;
 const MARK = 'data-block="img"';
 const FRAME_STYLE = 'style="box-sizing: border-box; padding: var(--agility-unit); text-align: center"';
 const ALT = 'A triangle centered on a plain background.', CAPTION = 'A study in simple shapes.';
+const EMPTY_FRAME = `<div role="img" aria-label="${ALT}" ${FRAME_STYLE}>${ALT}</div>`;
 const figure = { id: 'img', type: 'figure', label: 'Figure', src: '/favicon.svg', alt: ALT, caption: CAPTION };
 
 /** The figure as the live page writes it, and as the canvas draws it, from the same shown block. */
@@ -23,13 +24,13 @@ function both(/** @type {any} */ block) {
 const drawn = (/** @type {string} */ html) => html.replace(` ${MARK}`, '')
   .replace(/ style="object-position:[^"]*"/, '');
 
-test('an unbound figure, and a bound one with a value, write the same live markup as before', () => {
-  // Pinned from the live page before the empty frame existed: these figures must not change by a byte.
+test('a figure with a source writes an image, and one without a source writes a named frame', () => {
   equal(both(figure).live, `<figure><img ${MARK} src="/favicon.svg" alt="${ALT}"><figcaption>${CAPTION}</figcaption>`
     + '</figure>');
-  equal(both({ ...figure, src: undefined }).live, `<figure ${MARK}><figcaption>${CAPTION}</figcaption></figure>`);
+  equal(both({ ...figure, src: undefined }).live,
+    `<figure ${MARK}>${EMPTY_FRAME}<figcaption>${CAPTION}</figcaption></figure>`);
   equal(both({ ...figure, src: undefined, caption: undefined }).live,
-    `<figure ${MARK}><figcaption>Figure</figcaption></figure>`);
+    `<figure ${MARK}>${EMPTY_FRAME}<figcaption>Figure</figcaption></figure>`);
   equal(both({ ...figure, binding: { field: 'hero', fallback: '/favicon.svg' } }).live, both(figure).live);
 });
 
@@ -74,7 +75,7 @@ test('a figure with no caption words draws no caption on the canvas or the live 
     equal(canvas.includes('figcaption'), false);
     equal(`${live}${canvas}`.replace(/data-block="img"/g, '').includes('fig2'), false);
   }
-  equal(both({ ...bare, src: undefined }).live, `<figure ${MARK}></figure>`);
+  equal(both({ ...bare, src: undefined }).live, `<figure ${MARK}>${EMPTY_FRAME}</figure>`);
   // A name the author gave still captions it, as before: label, then title, then name.
   equal(both({ ...bare, title: 'Shapes', name: 'Layer' }).live.includes('<figcaption>Shapes</figcaption>'), true);
   equal(both({ ...bare, name: 'Layer' }).live.includes('<figcaption>Layer</figcaption>'), true);
@@ -98,7 +99,8 @@ test('caption edges keep the same canvas and live markup', () => {
   ];
   for (const [block, foot] of cases) {
     const { canvas, live } = both(block);
-    equal(live, `<figure ${MARK}>${foot}</figure>`);
+    // With no source, the figure draws its named frame (#329) above whatever caption the edge case gives.
+    equal(live, `<figure ${MARK}>${EMPTY_FRAME}${foot}</figure>`);
     equal(canvas, drawn(live));
   }
 });

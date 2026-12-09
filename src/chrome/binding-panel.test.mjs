@@ -141,6 +141,11 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
       assert.equal(await disabled('Create and bind field'), true, invalid);
       assert.match(await visibleNameError(), /letter.*letters, numbers, or underscores/);
     }
+    for (const reserved of ['constructor', 'prototype']) {
+      await enterText(nameInput, reserved);
+      assert.equal(await disabled('Create and bind field'), true, reserved);
+      assert.equal(await visibleNameError(), 'This field name is reserved.');
+    }
     assert.deepEqual(await evaluate('calls'), []);
     await enterText(nameInput, 'Standfirst_2');
     assert.equal(await disabled('Create and bind field'), false);

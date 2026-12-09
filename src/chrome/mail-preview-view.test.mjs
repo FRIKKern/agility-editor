@@ -75,3 +75,17 @@ test('email preview retains duplicate-anchor conflicts alongside invalid URLs', 
     }
   }
 });
+
+test('a refused image keeps its row and anchor while the preview checks the other rows', () => {
+  const empty = { id: 'empty', type: 'figure', anchor: 'chapter' };
+  const img = { id: 'img', type: 'figure', alt: 'A square', src: 'data:image/png;base64,AAAA' };
+  const missing = { ...jump, id: 'missing', href: '#missing' };
+  const { html, findings } = inspect([img, jump, empty, missing]);
+  assert.equal(html, '');
+  assert.deepEqual(findings, [
+    { blockId: 'empty', message: 'A figure needs nonempty alt text.' },
+    { blockId: 'img', message: 'the URL is outside the allowed mail URL schemes' },
+    { blockId: 'missing', message: 'This link has no anchor target' },
+  ]);
+  assert.equal(inspect([intro, empty, jump]).anchorConflict, false, 'the render refusal still blocks export');
+});

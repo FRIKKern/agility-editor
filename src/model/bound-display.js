@@ -53,14 +53,16 @@ export function displayBlock(block, doc = {}) {
 }
 
 /**
- * The words Web draws in a figure's image slot when it has no picture to draw: a bound figure's alt, which
- * `displayBlock` makes the placeholder while the field has no value, shown as an empty frame named by them. '' for a
- * figure with a picture, or with no binding, so an unbound figure draws as it always has.
+ * The words in an empty image slot: its alt (including a bound field's placeholder) or a default.
+ * A figure with a source leaves this slot to its picture or to the surface's source check.
  * @param {BindingBlock} block
  */
 export function frameWords(block) {
-  const { src, alt } = block;
-  return boundField(block) && !(typeof src === 'string' && src) && typeof alt === 'string' ? alt : '';
+  const { type, src, alt, content, child } = block;
+  if (type !== 'figure' && type !== 'image') return '';
+  if (typeof src === 'string' && src.trim()) return '';
+  const words = alt ?? (isRecord(content) ? content.alt : undefined) ?? (isRecord(child) ? child.alt : undefined);
+  return typeof words === 'string' && words.trim() ? words : 'No image yet';
 }
 
 /** Whether the block's binding fits the schema as the email checkpoint checks it: by the block's contract modes, when
