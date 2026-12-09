@@ -42,7 +42,8 @@ const PREVIEW_COPY = {
 // What a reader sees instead, named for the Differences from Web list (ADR 0008 Stage 1).
 const FALLBACK_COPY = {
   'image-omitted': 'Image left out. Add one to show it in Email.',
-  'image-description': 'Image shown as its description.',
+  'image-description': 'Image shown as its description: an email cannot carry an image saved inside the page. ' +
+    'Give the image a web address to show it.',
   'page-top-link': 'Link to the top of the page left out: an email has no page top.',
 };
 

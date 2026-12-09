@@ -2,6 +2,7 @@ import { moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { hasText } from '../ops/tui-title.js';
 import { createChromeButton } from './button.js';
+import { createTuiFigures } from './tui-figures.js';
 import { frameStyle } from './tui-frame-style.js';
 import { project } from './tui-project.js';
 
@@ -58,12 +59,12 @@ function auditSummary(subject, count) {
 }
 
 /**
- * Preview the direct blocks of the host's active section. Sync can supply a selected block and custom links to audit.
- * `controls`, the width field, may be moved beside `element`.
+ * Preview the active section. The host can move `controls` beside `element`.
  * @param {Document} doc
- * @param {{ onSelectBlock?: (blockId: string) => void, onWidthChange?: (cols: number) => void }} [options]
+ * @param {{ onSelectBlock?: (blockId: string) => void, onWidthChange?: (cols: number) => void,
+ *   onPaintArt?: (ids: ReadonlySet<string>) => void, readPixels?: import('./tui-figures.js').ReadPixels }} [options]
  */
-export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}) {
+export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPaintArt, readPixels } = {}) {
   const Parser = doc.defaultView?.DOMParser ?? DOMParser;
   const hintId = `agility-tui-preview-hint-${++hintCount}`;
   const parsed = new Parser().parseFromString(panelMarkup(hintId), 'text/html');
@@ -82,8 +83,11 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
   /** @type {PreviewState | null} */ let state = null;
   /** @type {ReturnType<typeof project> | null} */ let preview = null;
   /** @type {Focus | null} */ let focus = null;
-  /** The section, block and width last revealed, so a re-sync keeps the reader's own scroll. */
+  /** Preserve the reader's scroll on re-sync. */
   /** @type {string | null} */ let revealed = null;
+  const figures = createTuiFigures(doc, () => {
+    if (!destroyed && preview) render();
+  }, readPixels);
 
   /** @param {ReturnType<typeof createChromeButton>} button */
   const ownsButton = (button) => !destroyed && element.isConnected && actions.parentNode === element &&
@@ -107,7 +111,9 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     pre.tabIndex = -1;
     pre.hidden = true;
     summary.hidden = true;
-    writeText(pre, '');
+    figures.prepare([], cols);
+    const art = figures.paint(pre, '');
+    onPaintArt?.(art);
     delete pre.dataset.focusBlock;
     writeText(summary, '');
     writeText(status, message);
@@ -143,14 +149,15 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     let frame;
     try {
       const fields = state?.fields;
-      frame = renderTuiFrame(panes, { cols, focusId, sectionId, fields });
+      frame = renderTuiFrame(panes, { cols, focusId, sectionId, fields, art: figures.prepare(panes, cols) });
       layoutIssues = validateTuiFrame(frame, cols, { blocks, focusId, fields }).length;
     } catch {
       frame = '';
     }
     pre.hidden = frame === '';
     pre.tabIndex = pre.hidden ? -1 : 0;
-    writeText(pre, frame);
+    const art = figures.paint(pre, frame);
+    onPaintArt?.(art);
     pre.dataset.focusBlock = focusId;
     if (frame) updateAudit();
     else writeText(status, `${auditSummary('Keyboard order', linkIssues)} Could not render the terminal preview.`);
@@ -161,9 +168,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
   }
 
   /**
-   * Scroll the 24-line frame by the fewest lines that show the whole focused pane, the rule moveTuiFocus applies to
-   * the plan's grid rows. A taller pane starts at its top border. The frame draws panes in `panes` order.
-   * Returns false while the frame has no layout yet, so the next render tries again.
+   * Scroll just enough to reveal the focused pane. A taller pane starts at its top border.
+   * Return false if layout is pending, so the next render tries again.
    * @param {string[]} lines @param {number} index @returns {boolean}
    */
   function reveal(lines, index) {
@@ -251,6 +257,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     destroyed = true;
     selectBlock = undefined;
     state = null;
+    figures.destroy();
     resize?.disconnect();
     doc.fonts?.removeEventListener('loadingdone', updateAudit);
     width.removeEventListener('valuechange', onWidth);

@@ -157,7 +157,7 @@ export function selectionFocusTarget(canvas, id, previous) {
   return /** @type {HTMLElement | null} */ (width ? block?.querySelector('[data-resize="e"]') ?? block : block);
 }
 
-/** Removes only the snapshotted old children one by one, aborting immediately if a nested render ran. */
+/** Removes only the snapshotted old children one by one, aborting at once if a nested render ran. */
 function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) {
   for (const child of [...canvas.childNodes]) {
     if (renderGen.get(canvas) !== gen) return false;
@@ -218,7 +218,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '0');
-    applyBoundNote(node, block);
+    applyBoundNote(node, block, fields);
     node.style.gridRow = `${area[0]} / ${area[2]}`;
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);

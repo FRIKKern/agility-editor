@@ -191,7 +191,7 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
       [['Title', TITLE, false], ['Body', '[note: no value yet]', true]]);
     equal(await evaluate(`document.querySelector('${BOX('body')}').closest('ui-field')
       .querySelector('ui-field-description').textContent`),
-    'Bound to the field note. Unbind it to edit these words here.');
+    'Bound to note. Unbind it to edit these words here.');
     await edit('body', 'Typed past the lock');
     equal(await applyOff(), true, 'a bound body is never applied');
     equal((await api('/api/draft')).section.blocks.find((b) => b.id === id).text, BODY);

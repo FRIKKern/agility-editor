@@ -1,4 +1,6 @@
 import { fieldPath } from '../model/binding.js';
+import { fieldTypeName } from '../model/block-type-name.js';
+import { fieldTitle } from '../model/bound-display.js';
 import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
@@ -184,12 +186,19 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     block = next;
     locked = readOnly || !block;
     panel.hidden = !block;
-    const path = block?.binding ? `doc.${block.binding}` : '';
-    const parts = block ? [block.label, ' ↔ ', path ? ' bound to ' : ': ', path || 'Unbound'] : ['', '', '', ''];
+    // Authors read the field's title; its path stays on the name's tooltip for whoever wires the document.
+    const boundName = block?.binding || '';
+    const title = boundName ? fieldTitle(boundName, fields) : '';
+    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔ ', ' bound to ', title]
+      : [block.label, '', '', ' — not bound to a field'];
+    // A field with no title of its own shows its path, which may break after a dot.
+    const rawPath = Boolean(boundName) && title === boundName;
     parts.forEach((text, index) => {
       const part = summary.children[index];
-      if (part.textContent !== text) part.replaceChildren(index === 3 && path ? fieldPathText(doc, path) : text);
+      if (part.textContent !== text) part.replaceChildren(index === 3 && rawPath ? fieldPathText(doc, text) : text);
     });
+    if (boundName) summary.children[3].setAttribute('title', `doc.${boundName}`);
+    else summary.children[3].removeAttribute('title');
 
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));
     atLimit = fields.length >= MAX_DOC_FIELDS;
@@ -203,7 +212,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     syncSelect(fieldSelect, fieldsForBlock.map(({ name, title }) => ({
       value: name, label: title || name,
     })), compatibleNames.has(field) ? field : null, locked, changedBlock);
-    syncSelect(typeSelect, [...compatibleTypes].map((value) => ({ value, label: value })),
+    syncSelect(typeSelect, [...compatibleTypes].map((value) => ({ value, label: fieldTypeName(value) })),
       compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null, locked || atLimit, changedBlock);
 
     const created = submittedName && fieldNames.has(submittedName);

@@ -10,7 +10,7 @@ const INSPECTOR = '[data-slot=agility-block-inspector]';
 const HEADING = `${INSPECTOR} input[name=heading]`;
 const SHOW = `${INSPECTOR} ui-button[aria-label="Show field binding"]:not([hidden]) [data-slot=button]`;
 const BUTTON = (label) => `#field-binding ui-button[aria-label="${label}"] [data-slot=button]`;
-const NOTE = 'Bound to the field title. Unbind it to edit these words here.';
+const NOTE = 'Bound to Title. Unbind it to edit these words here.';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
