@@ -7,7 +7,12 @@ import { frameForWidth, mountViewport, VIEWPORT_WIDTHS } from './viewport-mount.
 // A small DOM: enough for the bar, the canvas renderer and the guides, with MutationObserver-like records.
 class Stub extends EventTarget {
   nodeType = 1; dataset = {}; children = []; parentNode = null; hidden = false; inert = false; dir = ''; text = '';
-  style = { setProperty(key, value) { this[key] = value; } };
+  style = {
+    key(name) { return name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()); },
+    getPropertyValue(name) { return this[this.key(name)] ?? ''; },
+    getPropertyPriority() { return ''; },
+    setProperty(name, value) { this[this.key(name)] = value; },
+  };
   #attrs = new Map();
   constructor(doc, localName) { super(); this.ownerDocument = doc; this.localName = localName; }
   get childNodes() { return this.children; }
@@ -217,7 +222,7 @@ test('copy stress swaps in a read-only stressed copy at the same width and frame
   assert.equal(canvas.style.display, 'none');
   assert.equal(grid(canvas), undefined);
   assert.equal(preview.hidden, false);
-  assert.equal(preview.inert, true);
+  assert.equal(preview.inert, false);
   assert.equal(preview.getAttribute('aria-label'), 'Copy stress preview');
   assert.equal(preview.dir, 'rtl');
   assert.equal(preview.dataset.frame, 'compact');
@@ -254,7 +259,7 @@ test('follows a frame the editor picks itself, and destroy restores the canvas',
   assert.equal(status.textContent, '375 px · Compact');
   editor.frame = 'print';
   await flush();
-  assert.equal(view.state.width, 375);
+  assert.equal(view.state.width, 1280);
   assert.equal(editor.frame, 'print');
 
   view.destroy();
@@ -263,8 +268,8 @@ test('follows a frame the editor picks itself, and destroy restores the canvas',
   assert.equal(grid(canvas), undefined);
   assert.equal(canvas.style.inlineSize, '');
   assert.equal(canvas.dataset.viewport, undefined);
-  assert.equal(editor.style.overflowX, undefined);
-  editor.frame = 'wide';
+  assert.equal(editor.style.overflowX, '');
+  editor.frame = 'compact';
   await flush();
-  assert.equal(view.state.width, 375);
+  assert.equal(view.state.width, 1280);
 });

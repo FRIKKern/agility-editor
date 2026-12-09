@@ -17,7 +17,6 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome
 export { stopOwnedChrome };
 
 const ROOT = resolve(import.meta.dirname, '..');
-const PARTS = ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea'];
 const BREAKPOINT = 768;
 const HTML = 'text/html; charset=utf-8';
 
@@ -85,14 +84,15 @@ async function captureCanvases(origin, port, section) {
     const nav = await page.send('Page.navigate', { url });
     if (nav.errorText) throw new Error(nav.errorText);
     const until = Date.now() + 10000;
-    const ready = `location.href === ${JSON.stringify(url)} && document.readyState === 'complete'
-      && !!document.querySelector('bp-agility')?.section`;
+    const ready = `location.href === ${JSON.stringify(url)} && !!customElements.get('bp-agility')`;
     while (!(await page.evaluate(ready).catch(() => false))) {
       if (Date.now() > until) throw new Error('Editor did not load.');
       await new Promise((done) => setTimeout(done, 50));
     }
     return await page.evaluate(`((section) => {
-  const el = document.querySelector('bp-agility');
+  const el = document.createElement('bp-agility');
+  el.scheme = 'light';
+  document.body.append(el);
   el.section = section;
   const styles = Array.from(document.querySelectorAll('link[rel=stylesheet], style'), (n) => n.outerHTML).join('');
   const frames = {};
@@ -196,7 +196,7 @@ function listen(server, port) {
 }
 
 export async function startDevServer(port = 4173, runProof = prove) {
-  const assets = loadBarkuiAssets(ROOT, PARTS);
+  const assets = loadBarkuiAssets(ROOT, ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea', 'select']);
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const css = (await readFile(join(ROOT, 'src/chrome/layout.css'), 'utf8')).replaceAll('bp-agility', 'main[data-live]');
   const liveLinks = stylesheets(assets.baseCss);
