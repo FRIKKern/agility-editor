@@ -1,0 +1,81 @@
+// The email as a reader's mail app draws it: the exact HTML that renderMailHtml returned and validateMailHtml passed,
+// in a frame that can run, send or load nothing of its own.
+//   sandbox=""   no scripts, no forms, no popups, no top navigation, and an opaque origin with no access to the
+//                editor's page, storage or cookies.
+//   CSP meta     default-src 'none': no fonts, frames, media or fetches. Inline styles only (the mail's own).
+//                Images are blocked until the author asks, as most mail apps do: a remote image tells its host who
+//                opened the message and when. "Load images" allows https: and the editor's own origin (where a
+//                relative src resolves, as on the Web canvas), and nothing else.
+//   referrer     no-referrer on the frame and in it, so a loaded image never learns the editor's address.
+//   base target  every link opens a new window, which the sandbox refuses: a click never leaves the preview.
+// The frame lays out at the sheet's real width (600 or 375 px) and is scaled down whole when the panel is narrower.
+
+export const FRAME_HEIGHT = 720;
+// A mail app's reading pane around the message: a margin and a plain sans-serif face, no colors.
+const BODY_STYLE = 'margin: 16px; font-family: system-ui, sans-serif; line-height: 1.4;';
+
+/** @param {string} images the img-src sources, or '' to block every image */
+export const mailFrameCsp = (images) =>
+  `default-src 'none'; style-src 'unsafe-inline'; img-src ${images || "'none'"}; base-uri 'none'; form-action 'none'`;
+
+/** The document the frame shows: a client-like head, then the checked mail HTML untouched, then the end tags.
+ * Dark sets the frame's color scheme to dark, as a mail app does for a message that sets no colors of its own.
+ * @param {string} html @param {{ dark?: boolean, images?: string }} [options] */
+export function mailFrameDoc(html, { dark = false, images = '' } = {}) {
+  const scheme = dark ? 'dark' : 'light';
+  return '<!doctype html><html><head><meta charset="utf-8">' +
+    `<meta http-equiv="Content-Security-Policy" content="${mailFrameCsp(images)}">` +
+    `<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}">` +
+    `<base target="_blank"></head><body style="${BODY_STYLE}">${html}</body></html>`;
+}
+
+/** The img-src sources "Load images" allows: https: and the editor's own http(s) origin. @param {Document} doc */
+export function imageSources(doc) {
+  const origin = doc.defaultView?.location?.origin ?? '';
+  return /^https?:\/\//.test(origin) && !origin.startsWith('https:') ? `https: ${origin}` : 'https:';
+}
+
+/** @param {Document} doc */
+export function createMailFrame(doc) {
+  const stage = doc.createElement('div');
+  stage.dataset.slot = 'agility-mail-stage';
+  stage.setAttribute('style', 'position: relative; width: 100%; overflow: hidden; contain: paint;' +
+    ' outline: 1px solid var(--ui-border);');
+  const frame = doc.createElement('iframe');
+  frame.setAttribute('sandbox', '');
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  frame.setAttribute('style', 'position: absolute; top: 0; left: 0; border: 0;' +
+    ` height: ${FRAME_HEIGHT}px; transform-origin: 0 0;`);
+  stage.append(frame);
+  let width = 0;
+
+  /** @param {number} room */
+  function fit(room) {
+    const scale = width && room ? Math.min(1, room / width) : 1;
+    frame.style.transform = scale < 1 ? `scale(${scale})` : '';
+  }
+
+  const Observer = doc.defaultView?.ResizeObserver;
+  const observer = Observer && new Observer(([entry]) => fit(entry.contentRect.width));
+  observer?.observe(stage);
+
+  /** @param {string} html the checked mail HTML, or '' when the email was refused
+   * @param {{ width: number, label: string, dark: boolean, images: boolean }} view */
+  function show(html, view) {
+    stage.hidden = !html;
+    width = view.width;
+    // Reserve the scaled height in layout before the observer runs, using the stage's fractional width.
+    stage.style.maxWidth = `${width}px`;
+    stage.style.aspectRatio = width ? `${width} / ${FRAME_HEIGHT}` : '';
+    frame.style.width = `${width}px`;
+    frame.title = view.label;
+    const srcdoc = html && mailFrameDoc(html, { dark: view.dark, images: view.images ? imageSources(doc) : '' });
+    // Writing the same srcdoc reloads the frame, so only a changed email, width or setting is written.
+    if (!srcdoc) frame.removeAttribute('srcdoc');
+    else if (frame.getAttribute('srcdoc') !== srcdoc) frame.setAttribute('srcdoc', srcdoc);
+    const room = doc.defaultView?.getComputedStyle(stage).width;
+    fit(room?.endsWith('px') ? parseFloat(room) : stage.clientWidth);
+  }
+
+  return { stage, frame, show, destroy: () => observer?.disconnect() };
+}
