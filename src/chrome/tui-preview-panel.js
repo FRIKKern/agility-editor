@@ -53,11 +53,7 @@ function auditSummary(subject, count) {
 /** @param {WebSection} section @param {Parameters<typeof planTuiFlow>[1]} options @param {unknown} links */
 export function project(section, options, links) {
   const plan = planTuiFlow(section, options);
-  const { nodes } = transformWebToTui(section, options);
-  const panes = nodes.map((node) => {
-    const copy = node.block.text ?? node.block.content;
-    return node.title === node.id && typeof copy === 'string' && copy.trim() ? { ...node, title: copy } : node;
-  });
+  const { nodes: panes } = transformWebToTui(section, options);
   const byId = new Map(panes.map((pane) => [pane.id, pane]));
   const blocks = plan.readingOrder.map((id) => {
     const { fieldKey, fallback } = byId.get(id);
