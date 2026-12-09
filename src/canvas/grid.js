@@ -2,6 +2,7 @@
 
 import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
+import { safePageUrl } from '../model/page-url.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 export { displayBlock }; // so the live page shows each block as the canvas does
@@ -89,13 +90,12 @@ function buildBlockContent(
   }
   if (block.type === 'image' || block.type === 'figure') {
     const fig = doc.createElement('figure');
-    if (typeof block.src === 'string' && block.src) {
+    const src = safePageUrl(block.src, true);
+    if (src) {
       const img = doc.createElement('img');
-      img.src = block.src;
+      img.src = src;
       img.alt = typeof block.alt === 'string' ? block.alt : '';
-      if (Array.isArray(p?.focal) && p.focal.length === 2) {
-        img.style.objectPosition = `${Math.round(p.focal[0] * 100)}% ${Math.round(p.focal[1] * 100)}%`;
-      }
+      if (Array.isArray(p?.focal)) img.style.objectPosition = p.focal.map((v) => `${Math.round(v * 100)}%`).join(' ');
       fig.append(img);
     }
     const cap = doc.createElement('figcaption');
