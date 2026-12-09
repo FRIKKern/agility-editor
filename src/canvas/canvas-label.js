@@ -1,10 +1,12 @@
 import { blockWords, hasText, hasWordSource, paragraphWords } from '../model/block-words.js';
+import { formName } from '../model/form-words.js';
 import { figureName } from './figure.js';
 
 export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
 
 /** The accessible name of the canvas block group. @param {import('../model/types.js').Block} block */
 export function canvasLabel(block) {
+  if (block.type === 'form') return formName(block);
   const paragraph = paragraphWords(block);
   if (paragraph !== undefined && !hasText(paragraph)) {
     return [block.label, block.name].find(hasText)?.trim() ?? 'Paragraph';

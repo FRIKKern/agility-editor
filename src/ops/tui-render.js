@@ -2,6 +2,7 @@ import { fieldPath } from '../model/binding.js';
 import { attributionLine, blockWords } from '../model/block-words.js';
 import { CONTROLS, width, wrap } from './tui-cells.js';
 import { paneDestination } from './tui-destination.js';
+import { formDetail, wrapWords } from './tui-form.js';
 import { hasText } from './tui-title.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
@@ -48,10 +49,13 @@ function paneLabel(node) {
 
 /**
  * The words a pane shows below its label, each its own paragraph after a blank row: a callout's title and body and a
- * quote's text and attribution, less the one the label already shows. Other blocks have none.
+ * quote's text and attribution, less the one the label already shows; a form's intro, field rows and submit row
+ * (`tui-form.js`; a `\n` starts a row of its own). Other blocks have none.
  * @param {TuiNode} node @returns {string[]}
  */
 export function paneDetail(node) {
+  const form = formDetail(node.block);
+  if (form) return form;
   const parts = blockWords(node.block), label = paneLabel(node);
   if (!parts) return [];
   const { title, text, attribution } = parts;
@@ -78,7 +82,10 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
   if (label) rows.push(...wrap(label, cols).map((line) => INDENT + line));
   const destination = paneDestination(node);
   if (destination) rows.push(...wrap(destination, cols).map((line, i) => (i === 0 ? DESTINATION : INDENT) + line));
-  for (const words of paneDetail(node)) rows.push('', ...wrap(words, cols).map((line) => INDENT + line));
+  const fit = (block ?? node).type === 'form' ? wrapWords : wrap;
+  for (const words of paneDetail(node)) {
+    rows.push('', ...words.split('\n').flatMap((row) => fit(row, cols)).map((line) => INDENT + line));
+  }
   if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
     || (node.binding ?? block?.binding)?.mode === 'media') {
     const alt = firstText([fallback?.alt, node.alt, block?.alt, fallback?.caption, node.caption, block?.caption])
@@ -168,7 +175,8 @@ function checkPane(rows, { id, fieldKey, figure, label, alt, detail, destination
     for (index++; rows[index]?.startsWith(INDENT);) words += rows[index++].slice(INDENT.length);
     shown.push(words);
   }
-  if (detail && (shown.length !== detail.length || shown.some((words, i) => words !== firstText([detail[i]])))) {
+  const rowsOf = (/** @type {string} */ words) => words.split('\n').map((row) => firstText([row])).join('');
+  if (detail && (shown.length !== detail.length || shown.some((words, i) => words !== rowsOf(detail[i])))) {
     return finding('detail', 'the pane needs every part: a callout\'s title and body, a quote\'s attribution');
   }
   const media = rows.slice(index);

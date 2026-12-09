@@ -1,4 +1,5 @@
 import { fieldPath, isRecord } from '../model/binding.js';
+import { mailForm } from './mail-form.js';
 import { CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, OPEN, validateMailHtml, visible } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -99,6 +100,7 @@ function renderContent(node, value) {
     case 'hero': return card(content, value);
     case 'cards': return Array.isArray(content.items) ? content.items.map((item) => card(record(item))).join('')
       : card(content);
+    case 'form': return mailForm(content);
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
     case 'quote':
