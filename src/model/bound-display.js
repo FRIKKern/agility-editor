@@ -113,18 +113,22 @@ export function displaySchema(section, titles) {
 
 // A value no field, fallback or placeholder holds: a slot `displayBlock` writes over it is the binding's.
 const PROBE = '\u0000probe';
+// A stand-in value, so a binding that has none yet still shows which slot its mode writes.
+const VALUE = '\u0000value';
 
 /**
- * Which of `slots` a binding owns: those `displayBlock` fills with words of its own, whatever the block stores (a
- * no-value placeholder, or the mode's target with a fallback). A slot it drops is shown by no surface but stays the
- * block's. An editor locks these, so it never keeps a second table of bound slots.
+ * Which of `slots` a binding owns: those `displayBlock` fills with words of its own, whatever the block stores. The
+ * mode's target (a link's `href`, a text's `text`) is the binding's whether or not a value or fallback fills it yet;
+ * the slots a no-value placeholder fills (an action's `label`) are the binding's while it has none. A slot it drops is
+ * shown by no surface but stays the block's. An editor locks these, so it never keeps a second table of bound slots.
  * @param {BindingBlock} block @param {string[]} slots @returns {Set<string>}
  */
 export function boundSlots(block, slots) {
   if (!boundField(block)) return new Set();
-  const shown = /** @type {Record<string, unknown>} */ (displayBlock({ ...block,
-    ...Object.fromEntries(slots.map((slot) => [slot, PROBE])) }));
-  return new Set(slots.filter((slot) => typeof shown[slot] === 'string' && shown[slot] !== PROBE));
+  const probed = { ...block, ...Object.fromEntries(slots.map((slot) => [slot, PROBE])) };
+  const valued = { ...probed, binding: { ...probed.binding, fallback: VALUE } };
+  const shown = /** @type {Record<string, unknown>[]} */ ([displayBlock(probed), displayBlock(valued)]);
+  return new Set(slots.filter((slot) => shown.some((each) => typeof each[slot] === 'string' && each[slot] !== PROBE)));
 }
 
 /**
