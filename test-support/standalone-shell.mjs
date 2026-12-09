@@ -30,8 +30,14 @@ export function standaloneFixture(t) {
     querySelector: (selector) => ({ '.details': details, '.top nav': nav })[selector],
   };
   for (const element of elements.values()) element.ownerDocument = doc;
-  const editor = /** @type {import('../src/chrome/standalone-shell.js').ShellEditor} */ (/** @type {unknown} */ (
-    Object.assign(new TestElement(), { ownerDocument: doc, readOnly: true, selected: [] })
+  /** @typedef {import('../src/chrome/standalone-shell.js').ShellEditor} ShellEditor */
+  /** @typedef {import('../src/chrome/standalone-shell.js').ProofBundle} ProofBundle */
+  const editor = /** @type {ShellEditor & { proofBundle: ProofBundle | null }} */ (/** @type {unknown} */ (
+    Object.assign(new TestElement(), {
+      ownerDocument: doc, readOnly: true, rev: '0', selected: [], proofBundle: null,
+      setProof(bundle) { this.proofBundle = bundle; },
+      isProofClean() { return this.proofBundle?.status === 'pass' && String(this.proofBundle.rev) === this.rev; },
+    })
   ));
   const initial = { section: createM1Page(), rev: '1' };
   const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {

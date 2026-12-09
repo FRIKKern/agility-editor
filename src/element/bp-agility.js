@@ -114,7 +114,7 @@ export class BpAgility extends HTMLElement {
   get proofProvider() { return this.#ctrl.proof.proofProvider; }
   set proofProvider(fn) { this.#ctrl.proof.proofProvider = fn; }
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
-  isProofClean() { return this.#ctrl.isProofClean(); }
+  isProofClean() { return !this.#ctrl.proofBlock(); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
   apply(/** @type {EditorOp | EditorOp[]} */ ops, label) { return this.#ctrl.apply(ops, label); }
   undo() { return this.#ctrl.undo(); }
@@ -146,7 +146,7 @@ export class BpAgility extends HTMLElement {
       frames: this.#ctrl.availableFrames(),
       canUndo: this.#ctrl.canUndo(),
       undoTitle: this.#ctrl.undoTitle(), canRedo: this.canRedo(), redoTitle: this.redoTitle(),
-      proofClean: this.isProofClean(),
+      proofBlock: this.#ctrl.proofBlock(),
       readOnly: this.readOnly,
     });
   }

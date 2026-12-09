@@ -7,10 +7,14 @@ const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
 
 test('BarkUI Redo and Publish request follow history, proof, and read-only state', { skip }, async (t) => {
   const { evaluate, click, send } = await openChrome(t, ['button', 'segmented-control', 'toolbar']);
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await evaluate(`(async () => {
     const { createChromeBar } = await import('/src/chrome/bar.js');
-    await Promise.all(['ui-button', 'ui-segmented-control', 'ui-toolbar'].map((part) =>
-      customElements.whenDefined(part)));
+    const loaded = () => ['ui-button', 'ui-segmented-control', 'ui-toolbar'].every((part) => customElements.get(part));
+    for (let frame = 0; !loaded() && frame < 180; frame++) {
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+    if (!loaded()) throw new Error('The editor bar controls did not load');
     window.calls = [];
     window.opts = { frame: 'wide', onFrame: (frame) => calls.push(frame), onUndo: () => calls.push('undo') };
     window.chromeBar = createChromeBar(document, {
@@ -34,12 +38,12 @@ test('BarkUI Redo and Publish request follow history, proof, and read-only state
   assert.deepEqual(await states(), [
     ['Undo', 'button', true, true, 'Undo'],
     ['Redo', 'button', true, true, 'Redo'],
-    ['Publish request', 'button', true, true, ''],
+    ['Publish request', 'button', true, true, 'Run Check page first'],
   ]);
   await evaluate('syncBar({ canRedo: true, redoTitle: "Redo resize" })');
   assert.deepEqual((await states()).slice(1), [
     ['Redo', 'button', false, false, 'Redo resize'],
-    ['Publish request', 'button', true, true, ''],
+    ['Publish request', 'button', true, true, 'Run Check page first'],
   ]);
   await evaluate(`document.querySelector(${JSON.stringify(redo)}).focus()`);
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter' });
@@ -47,9 +51,9 @@ test('BarkUI Redo and Publish request follow history, proof, and read-only state
   await click(publish);
   assert.deepEqual(await evaluate('calls'), ['redo']);
 
-  await evaluate('syncBar({ proofClean: true })');
+  await evaluate('syncBar({ proofBlock: "" })');
   await click(publish);
-  await evaluate('syncBar({ readOnly: true, canRedo: true, proofClean: true })');
+  await evaluate('syncBar({ readOnly: true, canRedo: true, proofBlock: "" })');
   assert.deepEqual((await states()).map((state) => state.slice(2, 4)), [[true, true], [true, true], [true, true]]);
   await click(redo);
   await click(publish);

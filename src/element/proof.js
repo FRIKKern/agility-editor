@@ -1,4 +1,5 @@
 import { applyReplaceOp } from '../core/doc-search.js';
+import { proofIssues } from '../core/proof-issues.js';
 import { isDataRecord } from '../model/intent.js';
 import { applyBlockBinding, isBlockBindingOp } from '../ops/block-binding.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
@@ -85,6 +86,9 @@ export function createProofState(sync, emit) {
     } finally { sync(); }
   }
 
+  const matches = (/** @type {string} */ rev) =>
+    (typeof bundle?.rev === 'string' || typeof bundle?.rev === 'number') && String(bundle.rev) === rev;
+
   return {
     clear,
     get proofBundle() { return structuredClone(bundle); },
@@ -96,8 +100,13 @@ export function createProofState(sync, emit) {
     },
     setProof,
     isClean(/** @type {string} */ rev) {
-      return bundle?.status === 'pass' && (typeof bundle.rev === 'string' || typeof bundle.rev === 'number')
-        && String(bundle.rev) === rev;
+      return bundle?.status === 'pass' && matches(rev);
+    },
+    blocker(/** @type {string} */ rev, /** @type {boolean} */ ready) {
+      if (!matches(rev)) return 'Run Check page first';
+      if (bundle.status === 'pass') return ready ? '' : 'Finish the current edit first';
+      const { count } = proofIssues(bundle.laws);
+      return count ? `Fix ${count} ${count === 1 ? 'issue' : 'issues'} first` : 'Fix the proof issues first';
     },
     async run(/** @type {ProofScope} */ scope) {
       const request = provider, started = clear();

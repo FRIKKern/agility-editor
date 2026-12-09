@@ -1,7 +1,9 @@
+import { proofIssues } from '../core/proof-issues.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
+/** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {{ section: Section, rev: string, fields?: DocField[] }} Draft */
@@ -11,7 +13,8 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
  * @typedef {HTMLElement & {
  *   readOnly: boolean, rev: string, frame: string, section: Section | null, selected: string[],
  *   fields?: import('../model/bound-display.js').FieldTitles,
- *   apply: (op: PatchBlockOp) => boolean, focusBlock: (id: string) => boolean
+ *   apply: (op: PatchBlockOp) => boolean, focusBlock: (id: string) => boolean,
+ *   setProof: (bundle: ProofBundle | null) => void, isProofClean: () => boolean
  * }} ShellEditor
  */
 /**
@@ -77,12 +80,11 @@ export async function bootStandalone(el, panels = []) {
     else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
 
     if (bundle.status === 'pass') return showProof('Clean', 'Clean at 5 widths', parity);
-    const warnings = bundle.laws.filter((law) => law.status === 'fail');
-    const count = warnings.reduce((sum, law) => sum + law.measured, 0);
+    const { failed, count } = proofIssues(bundle.laws);
     const total = `${count} ${count === 1 ? 'warning' : 'warnings'}`;
     const summary = count ? `Blocked: ${total} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
       : 'Blocked: canvas and live page drifted past 1px.';
-    const detail = warnings.map(({ id, measured }) => `${id} (${measured})`).join(', ');
+    const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
     showProof('Blocked', summary, parity, count ? `${total}: ${detail}` : '');
   }
 
@@ -102,6 +104,7 @@ export async function bootStandalone(el, panels = []) {
     saveState.start(isSave);
     if (runId) {
       runId += 1;
+      el.setProof(null);
       showProof('Unchecked', stale);
     }
     /** @type {Draft | undefined} */
@@ -150,18 +153,28 @@ export async function bootStandalone(el, panels = []) {
   async function checkPage() {
     if (!saved || saving || saveState.hasError) return;
     const run = ++runId;
+    el.setProof(null);
     showProof('Checking', 'Checking the page at 5 widths…');
     try {
       const { bundle } = await requestStandalone('/api/proof', { method: 'POST' });
       if (run !== runId) return;
-      if (String(bundle.rev) === saved.rev) showBundle(bundle);
-      else showProof('Unchecked', stale);
+      if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof('Unchecked', stale);
+      showBundle(bundle);
+      el.setProof(bundle);
     } catch (error) {
       if (run === runId) showProof('Blocked', error.message);
     }
   }
   byId('check').addEventListener('action', (event) => {
     /** @type {CustomEvent} */ (event).detail.waitUntil(checkPage());
+  });
+
+  el.addEventListener('bp-agility:publish-request', (event) => {
+    const rev = /** @type {CustomEvent} */ (event).detail?.rev;
+    if (event.target !== el || el.readOnly || rev !== saved?.rev || rev !== el.rev || !el.isProofClean()) return;
+    const state = byId('proof-state');
+    state.textContent = 'Ready to publish';
+    state.focus();
   });
 
   const base = {
