@@ -78,3 +78,55 @@ test('unbinding brings the stored words back on all three surfaces', () => {
   ok(shown.email.includes('Welcome') && shown.terminal.includes('Welcome'));
   ok(!`${shown.web} ${shown.email} ${shown.terminal}`.includes('no value yet'));
 });
+
+/** The figure as each surface draws it: Web's markup, the email sheet's words, the terminal pane's lines. */
+function figureOn(/** @type {any} */ section) {
+  const { document } = new JSDOM('<!doctype html><main></main><div class="details"></div>').window;
+  const canvas = document.createElement('div');
+  document.querySelector('main').append(canvas);
+  renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
+  const dock = /** @type {Element} */ (document.querySelector('.details'));
+  const mail = mountPreviewRegion(dock, MAIL_PREVIEW, 'mail-preview');
+  const tui = mountPreviewRegion(dock, TUI_PREVIEW, 'tui-preview');
+  for (const preview of [mail, tui]) {
+    preview.sync(section);
+    preview.setOpen(true);
+  }
+  const pane = (tui.region.querySelector('pre')?.textContent ?? '').split('└').find((part) => part.includes('"img"'));
+  const fig = canvas.querySelector('[data-block-id=img] figure'), img = fig?.querySelector('img');
+  return {
+    web: { parts: [...fig?.children ?? []].map((node) => node.localName), caption: fig?.querySelector('figcaption')
+      ?.textContent, img: img && [img.getAttribute('src'), img.alt, img.getAttribute('style')] },
+    email: [...mail.region.querySelectorAll('[data-slot=agility-mail-content] > *')].map((node) => node.textContent),
+    terminal: pane?.split('\n').map((line) => line.replace(/^[│┌─┘\s]+|[│─┐\s]+$/g, '')).filter(Boolean),
+  };
+}
+
+const UNBOUND_FIGURE = {
+  web: { parts: ['img', 'figcaption'], caption: 'A study in simple shapes.',
+    img: ['/favicon.svg', 'A triangle centered on a plain background.', 'object-position: 50% 40%;'] },
+  email: ['Image: A triangle centered on a plain background.', 'A study in simple shapes.'],
+  terminal: ['data-block-id="img"', 'Figure', '[figure: A triangle centered on a plain background.]'],
+};
+
+test('an unbound figure renders exactly as before on Web, Email and Terminal', () => {
+  const shown = figureOn(page());
+  deepEqual(shown.web, UNBOUND_FIGURE.web);
+  ok(shown.email.join('|').includes(UNBOUND_FIGURE.email.join('|')), `email: ${shown.email}`);
+  deepEqual(shown.terminal, UNBOUND_FIGURE.terminal);
+});
+
+test('a bound figure with no value shows the placeholder, not its stored picture, on Web, Email and Terminal', () => {
+  const section = page();
+  section.blocks[2].binding = { field: 'hero' };
+  const words = '[hero: no value yet]';
+  const shown = figureOn(section);
+  deepEqual(shown.web, { parts: ['figcaption'], caption: words, img: null }, 'Web draws no image, captions the words');
+  const email = shown.email.join('|');
+  equal(shown.email.filter((line) => line === words).length, 1, `email says it once: ${email}`);
+  ok(!email.includes('Image:') && !email.includes('triangle') && !email.includes('simple shapes'), email);
+  deepEqual(shown.terminal, ['data-block-id="img"', '[field:hero]', 'Figure', `[figure: ${words}]`]);
+  // Unbinding brings the stored figure back on every surface.
+  delete section.blocks[2].binding;
+  deepEqual(figureOn(section).web, UNBOUND_FIGURE.web);
+});

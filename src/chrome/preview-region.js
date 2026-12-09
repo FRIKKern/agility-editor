@@ -1,4 +1,4 @@
-import { displaySchema, displaySection } from '../model/bound-display.js';
+import { displayState } from '../model/bound-display.js';
 
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
 /** @typedef {{ doc: {}, schema: DocSchema }} PreviewContext */
@@ -12,7 +12,7 @@ import { displaySchema, displaySection } from '../model/bound-display.js';
 /**
  * A read-only preview of a saved section, in a region named by its heading. The panel is built on first open, has no
  * export or block-selection hooks, and shows only what `sync` hands it, as the canvas shows it: each bound block
- * through `displaySection` (the page keeps no field values, so a bound block shows its no-value placeholder), with a
+ * through `displayState` (the page keeps no field values, so a bound block shows its no-value placeholder), with a
  * schema naming the bound fields, so a preview that checks bindings reads them instead of refusing the page. A
  * preview that cannot be built says so in the region and never throws into the caller, so saving is unaffected.
  * @param {Element} dock the container the region joins
@@ -50,8 +50,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       if (panel.element.parentNode !== region) region.append(panel.element);
       if (!failed) {
         try {
-          panel.sync({ section: displaySection(section), context: { doc: {}, schema: displaySchema(section) },
-            readOnly: true });
+          panel.sync({ ...displayState(/** @type {any} */ (section)), readOnly: true });
         } catch { failed = true; }
       }
       if (failed) panel.sync();

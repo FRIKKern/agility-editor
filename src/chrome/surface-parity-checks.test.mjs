@@ -1,0 +1,73 @@
+import { deepEqual, doesNotThrow, equal } from 'node:assert/strict';
+import { test } from 'node:test';
+import { planTuiFlow } from '../core/tui-flow.js';
+import { createM1Page } from '../model/m1-page.js';
+import { referenceFrame, surfaceParity } from './surface-parity-checks.js';
+
+/** @param {object[]} blocks @param {object} [extra] */
+const page = (blocks, extra = {}) => ({ id: 'story', type: 'section', blocks, ...extra });
+const CLEAN = page([
+  { id: 'title', type: 'heading', heading: 'Trail guide', level: 1 },
+  { id: 'intro', type: 'paragraph', text: 'Plain words about the trail.' },
+]);
+// A data: image and an #anchor with no target drop out of the email; the terminal draws the image as a text stand-in
+// and cannot fit a 79-cell block id in 80 columns.
+const LONG = 'n'.repeat(79);
+const DIFFERENT = page([
+  ...CLEAN.blocks,
+  { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
+  { id: 'a1', type: 'action', label: 'Back up', href: '#nowhere' },
+  { id: LONG, type: 'paragraph', text: 'A note.' },
+]);
+
+const STAND_IN = 'Shown as a text stand-in.';
+
+test('a clean page matches Email and Terminal; a page with known differences names them by block', () => {
+  deepEqual(surfaceParity(CLEAN), { email: { state: 'matches', differences: [] },
+    tui: { state: 'matches', differences: [] } });
+  const { email, tui } = surfaceParity(DIFFERENT);
+  equal(email.state, 'differs');
+  deepEqual(email.differences.map(({ blockId }) => blockId), ['img', 'a1']);
+  deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
+    { blockId: LONG, message: 'Does not fit an 80-column terminal.' }] });
+  deepEqual(surfaceParity({ ...CLEAN, layout: { mode: 'place' } }).email.differences,
+    [{ message: 'Web placement becomes a single-column stack' }], 'a difference may belong to no block');
+});
+
+test('the terminal counts each image it draws as a text stand-in, but not a word wrapped to fit', () => {
+  const words = 'Plain words about the trail, long enough to wrap across more than one line of an 80-column terminal. '
+    .repeat(6);
+  deepEqual(surfaceParity(page([{ id: 'long', type: 'paragraph', text: words }])).tui,
+    { state: 'matches', differences: [] }, 'reflow is not loss');
+  const figures = page([...CLEAN.blocks, { id: 'map', type: 'figure', src: 'https://example.test/map.png', alt: 'Map' },
+    { id: 'clip', type: 'video', src: 'https://example.test/clip.mp4' }]);
+  deepEqual(surfaceParity(figures).tui, { state: 'differs',
+    differences: [{ blockId: 'map', message: STAND_IN }, { blockId: 'clip', message: STAND_IN }] });
+  // The starting page: Email names the data: image, and now so does Terminal.
+  const start = surfaceParity(createM1Page());
+  equal(start.email.differences.some(({ blockId }) => blockId === 'img'), true);
+  deepEqual(start.tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN }] });
+});
+
+test('the terminal is compared with the Web reference frame, or block order without a placed layout', () => {
+  const start = createM1Page();
+  equal(referenceFrame(start), 'wide');
+  equal(planTuiFlow(/** @type {any} */ (start)).frame, 'wide', 'the frame transformWebToTui projects by default');
+  const placed = (/** @type {unknown} */ frames) => ({ ...CLEAN, layout: { mode: 'place', frames } });
+  for (const unplaced of [CLEAN, placed(undefined), placed(1), placed({ wide: { cols: 24 } }), null]) {
+    equal(referenceFrame(unplaced), undefined);
+  }
+  equal(planTuiFlow(/** @type {any} */ (CLEAN)).frame, null);
+});
+
+test('nothing to compare is "not checked yet", and a check that throws marks only its surface', () => {
+  for (const nothing of [null, undefined, 'page', { type: 'section' }, page([])]) {
+    equal(surfaceParity(nothing).tui.state, 'unchecked');
+  }
+  deepEqual(surfaceParity(null).email, { state: 'unchecked', differences: [] });
+  const hostile = page([{ id: 'x', type: 'paragraph', get text() { throw new Error('boom'); } }]);
+  doesNotThrow(() => surfaceParity(hostile));
+  // The Email preview reports its own build error as a finding, as its panel does; the Terminal check throws.
+  deepEqual(surfaceParity(hostile), { tui: { state: 'failed', differences: [] },
+    email: { state: 'differs', differences: [{ message: 'expected enumerable data properties' }] } });
+});
