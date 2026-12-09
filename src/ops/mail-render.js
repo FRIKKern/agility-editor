@@ -3,8 +3,8 @@ import { safePageUrl } from '../model/page-url.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import {
-  CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN,
-  validateMailHtml, visible,
+  ABSOLUTE, BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW, escape,
+  IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -75,16 +75,19 @@ function image({ src, alt, caption }, row) {
   return media + optionalParagraph(caption);
 }
 
-// A link to the section root (or a bare '#') points at the page top, which a message does not have: keep its words.
+// A link to the section root (or a bare '#') points at the page top. A message has none, and a client scrolls on its
+// own, so the link is left out: its words alone would read as an instruction no reader can follow. Its row stays (the
+// block's anchor and field markers) and the preview lists the difference. An absolute link with words is a button.
 /** @param {Data} link @param {Row} row */
 function action({ href, label }, row) {
   if (href === '#' || (row.sectionId && href === `#${row.sectionId}`)) {
-    const words = plain(label);
-    if (!visible(words)) refuse('mail-link-label', 'A page-top link needs nonempty text.');
     row.note('page-top-link');
-    return paragraph(words);
+    return '';
   }
-  return `<a href="${urlAttribute(href)}">${escape(plain(label))}</a>`;
+  const words = plain(label);
+  if (typeof href === 'string' && ABSOLUTE.test(href) && visible(words))
+    return `${BUTTON_OPEN}<a href="${escape(href)}"${BUTTON_LINK}>${escape(words)}${BUTTON_CLOSE}`;
+  return `<a href="${urlAttribute(href)}">${escape(words)}</a>`;
 }
 
 /** @param {Data} content @param {Row} row @param {unknown} [value] */
@@ -178,7 +181,7 @@ function renderRow(node, index, refusals, row) {
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
- * Each Stage 1 fallback the stack takes (an inline image as its description, a page-top link as its words) is
+ * Each Stage 1 fallback the stack takes (an inline image as its description, a page-top link left out) is
  * pushed to `fallbacks` so the preview can list it as a difference from Web.
  * @param {MailNode[]} mailNodes
  * @param {{ expectedSpec?: MailSpec, sectionId?: string, fallbacks?: MailFallback[] }} [opts] @returns {string}

@@ -81,10 +81,10 @@ test('a blank Web figure caption leaves the Terminal title empty', () => {
   match(audit, /Terminal layout looks good\./);
 });
 
-test('an action uses the words drawn in the Web link', () => {
+test('an action uses the words drawn in the Web link, framed as the button Web draws', () => {
   const { web, title } = draw(3, { text: 'Read the guide', label: 'Guide link' });
   equal(web.querySelector('a').textContent, 'Read the guide');
-  equal(title, web.querySelector('a').textContent);
+  equal(title, `[ ${web.querySelector('a').textContent} ]`);
 });
 
 test('the Terminal title uses the same label-first fallback as Web', () => {

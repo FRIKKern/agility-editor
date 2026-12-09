@@ -1,6 +1,6 @@
 import { planMailPreview } from '../core/mail-preview.js';
 import { formSummaryNote } from '../ops/mail-form.js';
-import { BLOCK_MARGIN, CALLOUT_STYLE, DESCRIPTION_STYLE } from '../ops/mail-markup.js';
+import { BLOCK_MARGIN, BUTTON_FRAME, BUTTON_TEXT, CALLOUT_STYLE, DESCRIPTION_STYLE } from '../ops/mail-markup.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
@@ -43,7 +43,7 @@ const PREVIEW_COPY = {
 // What a reader sees instead, named for the Differences from Web list (ADR 0008 Stage 1).
 const FALLBACK_COPY = {
   'image-description': 'Image shown as its description.',
-  'page-top-link': 'Link to the top of the page shown as text.',
+  'page-top-link': 'Link to the top of the page left out: an email has no page top.',
 };
 
 const ANCHOR_CONFLICT_CODES = new Set(['duplicate-anchor', 'ambiguous-anchor']);
@@ -140,15 +140,16 @@ export function inspectSection(section, context, blocks) {
 }
 
 // Read the validated table in an inert template and mount only text: a bold line stays bold, and a callout's cell
-// is drawn from the renderer's own style, never copied from the markup.
+// and a button's frame are drawn from the renderer's own styles, never copied from the markup.
 export function previewContent(doc, parser, html) {
   if (!html) return [];
   const page = parser.parseFromString(`<template>${html}</template>`, 'text/html');
   const template = page.querySelector('template');
-  return [...template.content.querySelectorAll('td')].flatMap((cell) => {
+  return [...template.content.querySelectorAll('td[data-block-id]')].flatMap((cell) => {
     const callout = cell.getAttribute('data-block-type') === 'callout';
     const parts = [...cell.querySelectorAll(':scope > :not(span)')].map((part) => {
       const tag = part.localName;
+      if (tag === 'table') return button(doc, part.textContent);
       const node = doc.createElement(/^h[1-6]$/.test(tag) ? tag : 'p');
       const alt = part.getAttribute('alt');
       const strong = tag === 'p' && part.firstElementChild?.localName === 'strong';
@@ -165,6 +166,16 @@ export function previewContent(doc, parser, html) {
     card.append(...parts);
     return [card];
   });
+}
+
+/** A button row: its words in the renderer's frame, inert (the preview follows no link). */
+function button(doc, words) {
+  const node = doc.createElement('p'), label = doc.createElement('span');
+  node.setAttribute('style', BLOCK_MARGIN);
+  label.setAttribute('style', `${BUTTON_TEXT} ${BUTTON_FRAME}`);
+  label.textContent = words;
+  node.append(label);
+  return node;
 }
 
 export function exportCopy(active, html, readOnly, canExport = true) {

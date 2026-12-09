@@ -1,10 +1,11 @@
-import { auditTuiFocus, moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
-import { paneDestination } from '../ops/tui-destination.js';
-import { paneDetail, paneList, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
+import { moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
+import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { hasText } from '../ops/tui-title.js';
-import { transformWebToTui } from '../ops/tui-transform.js';
 import { createChromeButton } from './button.js';
 import { frameStyle } from './tui-frame-style.js';
+import { project } from './tui-project.js';
+
+export { project };
 
 export const DEFAULT_TUI_COLS = 80;
 export const TUI_WIDTHS = Object.freeze([DEFAULT_TUI_COLS, 100, 120]);
@@ -53,21 +54,6 @@ function writeText(node, text) {
 function auditSummary(subject, count) {
   if (!count) return `${subject} looks good.`;
   return `${subject} needs review (${count} ${count === 1 ? 'issue' : 'issues'}).`;
-}
-
-/** @param {WebSection} section @param {Parameters<typeof planTuiFlow>[1]} options @param {unknown} links */
-export function project(section, options, links) {
-  const plan = planTuiFlow(section, options);
-  const { nodes: panes } = transformWebToTui(section, options);
-  const byId = new Map(panes.map((pane) => [pane.id, pane]));
-  const blocks = plan.readingOrder.map((id) => {
-    const pane = byId.get(id), { type, fieldKey, fallback, title } = pane;
-    // A callout's title and body and a quote's attribution are each required, so a pane that drops one differs.
-    return { id, type, fieldKey, figure: fallback?.kind === 'media', detail: paneDetail(pane),
-      destination: paneDestination(pane), list: paneList(pane),
-      ...(typeof title === 'string' && { label: title }) };
-  });
-  return { plan, panes, blocks, byId, linkIssues: auditTuiFocus(plan, links).length };
 }
 
 /**
@@ -127,7 +113,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
   }
 
   function render() {
-    const { plan, panes, blocks, byId, linkIssues } = preview;
+    const { plan, panes, blocks, byId, sectionId, linkIssues } = preview;
     const focusId = focus.blockId;
     const { title, block, fallback } = byId.get(focusId);
     const name = [title, block.label, block.name, fallback?.alt].find((word) => word !== focusId && hasText(word));
@@ -141,7 +127,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     let frame;
     let audit;
     try {
-      frame = renderTuiFrame(panes, { cols, focusId });
+      frame = renderTuiFrame(panes, { cols, focusId, sectionId });
       audit = auditSummary('Terminal layout', validateTuiFrame(frame, cols, { blocks, focusId }).length);
     } catch {
       frame = '';

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { actionDestination, PAGE_TOP } from './tui-destination.js';
 import { renderTuiFrame, validateTuiFrame } from './tui-render.js';
 
 const asciiRow = (content, cols = 80) => `│ ${content.padEnd(cols - 4)} │`;
 
 test('action, link and button panes show only safe destinations on a row under the label', () => {
   const cases = [
-    ['action', '#s1', '#s1'], ['link', '/guide', '/guide'],
+    ['action', '#s2', '#s2'], ['link', '/guide', '/guide'],
     ['button', 'https://example.test/docs', 'https://example.test/docs'],
     ['action', ' JaVaScRiPt:alert(1) ', ''], ['link', '//example.test/docs', ''],
     ['button', '  ', ''], ['action', undefined, ''], ['link', '/bad\u202epath', ''],
@@ -14,18 +15,19 @@ test('action, link and button panes show only safe destinations on a row under t
   ];
   const panes = cases.map(([type, href], i) => ({ id: `link-${i}`, title: 'Open the guide', type, href }));
   const frame = renderTuiFrame(panes);
-  const blocks = panes.map(({ id, title: label }, i) => ({ id, label, destination: cases[i][2] }));
+  const blocks = panes.map(({ id, type, title: label }, i) => ({ id, type, label, destination: cases[i][2] }));
   assert.deepEqual(validateTuiFrame(frame, 80, { blocks }), []);
   assert.deepEqual(frame.split('\n').filter((row) => row.startsWith('│ →')).map((row) => row.slice(2, -2).trimEnd()),
-    ['→ #s1', '→ /guide', '→ https://example.test/docs']);
-  assert.ok(frame.includes(asciiRow('  Open the guide') + '\n' + asciiRow('→ #s1')));
+    ['→ #s2', '→ /guide', '→ https://example.test/docs']);
+  assert.ok(frame.includes(asciiRow('  [ Open the guide ]') + '\n' + asciiRow('→ #s2')), 'an action is a button');
+  assert.ok(frame.includes(asciiRow('  Open the guide') + '\n' + asciiRow('→ /guide')), 'a link is not');
   assert.doesNotMatch(frame, /javascript:/i);
 });
 
 test('wraps the entire destination within the pane at every preview width and flags a lost destination', () => {
   const href = '/guide/' + 'wide-path-'.repeat(25) + '?view=all#trail';
   const block = { id: 'guide', type: 'action', label: 'Open the guide', href };
-  const spec = { blocks: [{ id: block.id, label: block.label, destination: href }] };
+  const spec = { blocks: [{ id: block.id, type: block.type, label: block.label, destination: href }] };
   for (const cols of [80, 100, 120]) {
     const frame = renderTuiFrame([{ id: block.id, block }], { cols });
     assert.ok(frame.split('\n').every((line) => line.length === cols));
@@ -35,4 +37,25 @@ test('wraps the entire destination within the pane at every preview width and fl
     assert.deepEqual(validateTuiFrame(dropped, cols, spec),
       [{ code: 'destination', path: 'guide', message: 'Link destination is missing or incomplete.' }]);
   }
+});
+
+test('an action is framed like a submit, and a link to the section root reads "top of page", never its id', () => {
+  const panes = [{ id: 'top', type: 'action', title: 'Return to the top', href: '#s1' },
+    { id: 'more', type: 'button', title: 'Learn more', href: 'https://example.com/start' },
+    { id: 'draft', type: 'action', title: 'Learn more', href: '#' }];
+  const blocks = [['top', PAGE_TOP], ['more', 'https://example.com/start'], ['draft', '']].map(([id, destination], i) =>
+    ({ id, type: panes[i].type, label: panes[i].title, destination }));
+  for (const cols of [80, 100, 120]) {
+    const frame = renderTuiFrame(panes, { cols, sectionId: 's1' });
+    assert.doesNotMatch(frame, /#s1/);
+    const rows = frame.split('\n').map((row) => row.slice(2, -2).trimEnd()).filter((row) => /^ {2}\[|^→/.test(row));
+    assert.deepEqual(rows, ['  [ Return to the top ]', '→ top of page', '  [ Learn more ]',
+      '→ https://example.com/start', '  [ Learn more ]']);
+    assert.deepEqual(validateTuiFrame(frame, cols, { blocks }), [], `${cols}`);
+    const bare = renderTuiFrame(panes, { cols });
+    assert.deepEqual(validateTuiFrame(bare, cols, { blocks }).map(({ path }) => path), ['top'],
+      'without the section, the root link is not drawn as the page top');
+  }
+  assert.equal(actionDestination({ type: 'action', href: '#s1' }, 's1'), PAGE_TOP);
+  assert.equal(actionDestination({ type: 'action', href: '#s1' }, ''), '#s1');
 });

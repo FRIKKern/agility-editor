@@ -12,11 +12,11 @@ import { surfaceParity } from './surface-parity-checks.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const DESCRIBED = 'Image shown as its description.';
-const AS_TEXT = 'Link to the top of the page shown as text.';
+const LEFT_OUT = 'Link to the top of the page left out: an email has no page top.';
 const ALT = 'A triangle centered on a plain background.';
 const inspect = (section) => inspectSection(section, undefined, section.blocks);
 
-test('the default starting page previews as an email: its image by description, its top link as words', () => {
+test('the default starting page previews as an email: its image by description, its top link left out', () => {
   const page = createM1Page();
   const { html, findings, anchorConflict } = inspect(page);
   assert.ok(html, 'the Email preview renders');
@@ -24,15 +24,17 @@ test('the default starting page previews as an email: its image by description, 
   assert.doesNotMatch(html, /data:/i, 'mail never carries a data: URL');
   assert.doesNotMatch(html, /href="#s1"|<img/);
   assert.match(html, new RegExp(`<p style="font-style: italic;">Image: ${ALT}</p><p>A study in simple shapes\\.</p>`));
-  assert.match(html, /<td data-block-id="a1"><p>Return to the top<\/p>/);
-  assert.deepEqual(findings.slice(1), [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: AS_TEXT }]);
+  // The row stays (its anchor and field markers would too) but says nothing: a message has no page top.
+  assert.match(html, /<td data-block-id="a1"><\/td>/);
+  assert.doesNotMatch(html, /Return to the top/);
+  assert.deepEqual(findings.slice(1), [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: LEFT_OUT }]);
   // The rows name blocks the way the canvas does.
   const { document } = new JSDOM('').window;
   const panel = createMailPreviewPanel(document);
   panel.sync({ section: page });
   const rows = [...panel.element.querySelectorAll('[data-slot=agility-mail-findings] li > span')];
   assert.deepEqual(rows.slice(1, 3).map((row) => row.textContent),
-    [`Figure — ${DESCRIBED}`, `Return to the top — ${AS_TEXT}`]);
+    [`Figure — ${DESCRIBED}`, `Return to the top — ${LEFT_OUT}`]);
   assert.deepEqual(surfaceParity(page).email.differences.slice(1).map(({ blockId }) => blockId), ['img', 'a1']);
 });
 
@@ -84,15 +86,49 @@ test('a bare # link and a card action to the section root read as words; a decla
   assert.throws(() => renderMailHtml([root]), { code: 'broken-anchor' }, 'without a section id it stays refused');
 });
 
-test('a page-top link without visible words refuses on its block', () => {
-  for (const href of ['#', '#s1']) {
+test('a page-top link is left out whatever its words, and named once in the differences', () => {
+  for (const [href, label] of [['#', 'Top'], ['#s1', ' \u200b']]) {
     const page = createM1Page();
-    Object.assign(page.blocks[3], { href, label: ' \u200b' });
+    Object.assign(page.blocks[3], { href, label });
     const { html, findings } = inspect(page);
-    assert.equal(html, '');
-    assert.deepEqual(findings.at(-1), { blockId: 'a1', message: 'A page-top link needs nonempty text.' });
-    assert.ok(!findings.some(({ message }) => message === AS_TEXT));
+    assert.match(html, /<td data-block-id="a1"><\/td><\/tr><\/tbody>/, href);
+    assert.deepEqual(findings.filter(({ blockId }) => blockId === 'a1'), [{ blockId: 'a1', message: LEFT_OUT }]);
   }
+});
+
+test('an action with an absolute link is a bordered button in the message and in the preview', () => {
+  const page = createM1Page();
+  page.blocks[3].href = 'https://example.com/start';
+  const { html, findings } = inspect(page);
+  assert.ok(!findings.some(({ blockId }) => blockId === 'a1'), 'a button is no difference from Web');
+  assert.match(html, new RegExp('<td data-block-id="a1"><table role="presentation" cellpadding="0" cellspacing="0" '
+    + 'border="0" style="margin: 16px 0;"><tr><td style="border: 2px solid; '
+    + 'mso-padding-alt: 12px 24px;"><a href="https://example.com/start" style="display: inline-block; '
+    + 'padding: 12px 24px; font-weight: bold; color: inherit; text-decoration: none;">Return to the top</a>'
+    + '</td></tr></table></td>'));
+  const { window } = new JSDOM('');
+  const parts = previewContent(window.document, new window.DOMParser(), html);
+  assert.equal(parts.filter((node) => node.textContent === 'Return to the top').length, 1, 'drawn once');
+  const label = parts.at(-1).firstElementChild;
+  assert.equal(label?.localName, 'span', 'the preview follows no link');
+  assert.equal(label.getAttribute('style'),
+    'display: inline-block; padding: 12px 24px; font-weight: bold; border: 2px solid;');
+  const { email } = buildSurfaceExport(page, { emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] } });
+  assert.deepEqual([email.findings, email.compatibility?.findings], [[], []], 'the export keeps a safe stack');
+  assert.match(email.html, /<!--\[if mso\]><table role="presentation" width="600">/);
+});
+
+test('only an absolute link with words is a button; any other link stays a link', () => {
+  const node = (href, label = 'Go') => ({ id: 'go', type: 'action', content: { href, label } });
+  for (const href of ['https://example.com/a', 'http://example.com/', 'mailto:team@example.com', 'tel:+4712345678'])
+    assert.match(renderMailHtml([node(href)]), /<table role="presentation" [^>]*><tr><td style="border/, href);
+  for (const href of ['/start', 'start.html', '?q=1'])
+    assert.match(renderMailHtml([node(href)]), /<td data-block-id="go"><a href="[^"]*">Go<\/a><\/td>/, href);
+  assert.match(renderMailHtml([node('https://example.com/', ' ')]), /<a href="https:\/\/example.com\/"> <\/a>/);
+  const hero = { id: 'hero', type: 'card', sourceType: 'hero',
+    content: { heading: 'Hi', action: { href: 'https://example.com/start', label: 'Learn more' } } };
+  assert.match(renderMailHtml([hero]),
+    /<h2>Hi<\/h2><table role="presentation" .*>Learn more<\/a><\/td><\/tr><\/table>/, 'a hero keeps its button');
 });
 
 test('the preview mounts the description as an italic line', () => {

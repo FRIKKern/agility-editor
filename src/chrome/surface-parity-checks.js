@@ -58,7 +58,7 @@ function tuiParity(section, cols) {
   const focusId = plan.focusOrder[0];
   let frame;
   try {
-    frame = renderTuiFrame(panes, { cols, focusId });
+    frame = renderTuiFrame(panes, { cols, focusId, sectionId: tree.id });
   } catch {
     // The frame refuses a whole page when one pane cannot fit; draw each pane alone to name the blocks.
     const unfit = panes.filter((pane) => {
@@ -71,7 +71,7 @@ function tuiParity(section, cols) {
     return result(differences);
   }
   const ids = new Set(panes.map(({ id }) => id));
-  const destinations = new Map(blocks.map((block) => [block.id, actionDestination(block)]));
+  const destinations = new Map(blocks.map((block) => [block.id, actionDestination(block, tree.id)]));
   const spec = expected.map((block) => ({ ...block, destination: destinations.get(block.id) }));
   for (const { code, path, message: finding } of validateTuiFrame(frame, cols, { blocks: spec, focusId })) {
     const message = code === 'destination' ? "Terminal can't safely show this link's destination." : finding;

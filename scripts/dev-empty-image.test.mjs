@@ -111,7 +111,7 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       deepEqual(mailRows, [
         'Start with a shape. See how it fits on a wide… — Web placement becomes a single-column stack.',
         'Figure — Image shown as its description.',
-        'Return to the top — Link to the top of the page shown as text.',
+        'Return to the top — Link to the top of the page left out: an email has no page top.',
         `${CAPTION} — A figure needs nonempty alt text.`,
       ]);
       equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${CAPTION}`,

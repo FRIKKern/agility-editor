@@ -1,7 +1,7 @@
 import { fieldPath } from '../model/binding.js';
 import { CONTROLS, width, wrap } from './tui-cells.js';
 import { INDENT, leads } from './tui-callout.js';
-import { paneDestination } from './tui-destination.js';
+import { actionLabel, paneDestination } from './tui-destination.js';
 import { detailRows, firstText, paneLabel } from './tui-detail.js';
 import { listRows } from './tui-list.js';
 import { hasText } from './tui-title.js';
@@ -39,7 +39,8 @@ function fieldKey(/** @type {TuiNode} */ node) {
   return key;
 }
 
-function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */ focusId, /** @type {number} */ cols) {
+/** @param {TuiNode} node @param {string | undefined} focusId @param {number} cols @param {string} [sectionId] */
+function paneRows(node, focusId, cols, sectionId) {
   // A pane draws no block id: the frame maps panes to blocks by order, and a reader never wrote the id.
   const { id, block, fallback } = node;
   const rows = [];
@@ -47,9 +48,9 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
   const key = fieldKey(node);
   if (key) rows.push(fieldRow(key));
 
-  const label = paneLabel(node), [lead] = leads(node.type ?? block?.type);
+  const type = node.type ?? block?.type, label = actionLabel(type, paneLabel(node)), [lead] = leads(type);
   if (label) rows.push(...wrap(label, cols).map((line) => lead + line));
-  const destination = paneDestination(node);
+  const destination = paneDestination(node, sectionId);
   if (destination) rows.push(...wrap(destination, cols).map((line, i) => (i === 0 ? DESTINATION : INDENT) + line));
   for (const row of detailRows(node, cols)) rows.push(row);
   if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
@@ -64,10 +65,12 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
 /**
  * Draw one full-width pane per node in input order. The first pane has focus unless focusId is supplied.
  * Panes draw no block id; the focus and field badges are atomic rows. A width that cannot fit one is refused
- * before a frame is returned.
- * @param {readonly TuiNode[]} tuiNodes @param {{ cols?: number, focusId?: string }} [opts] @returns {string}
+ * before a frame is returned. An action's words are framed as a button, `[ Learn more ]`; its link to the section
+ * root (`sectionId`) reads "→ top of page".
+ * @param {readonly TuiNode[]} tuiNodes @param {{ cols?: number, focusId?: string, sectionId?: string }} [opts]
+ * @returns {string}
  */
-export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.id } = {}) {
+export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.id, sectionId } = {}) {
   if (!validCols(cols)) throw new RangeError('terminal cols must be an integer >= 8');
   if (!Array.isArray(tuiNodes) || [...tuiNodes].some((node) => !validId(node?.id)))
     throw new TypeError('terminal panes need non-empty block ids');
@@ -80,7 +83,7 @@ export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.i
   const frame = [];
   for (const node of tuiNodes) {
     frame.push(top);
-    for (const row of paneRows(node, focusId, cols - 6)) {
+    for (const row of paneRows(node, focusId, cols - 6, sectionId)) {
       const remaining = cols - 4 - width(row);
       if (remaining < 0) throw new RangeError('a terminal pane row cannot fit at this width');
       frame.push(`│ ${row}${' '.repeat(remaining)} │`);
@@ -129,7 +132,7 @@ function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, desti
   const led = (row) => row?.startsWith(lead);
   let title = '';
   while (led(rows[index])) title += rows[index++].slice(lead.length);
-  if (label === undefined ? !hasText(title) : title !== firstText([label])) {
+  if (label === undefined ? !hasText(title) : title !== actionLabel(type, firstText([label]))) {
     return finding('label', 'the pane needs its full label');
   }
   let shownDestination = '';
