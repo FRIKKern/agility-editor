@@ -1,5 +1,5 @@
 import { planMailPreview } from '../core/mail-preview.js';
-import { BLOCK_MARGIN, CALLOUT_STYLE } from '../ops/mail-markup.js';
+import { BLOCK_MARGIN, CALLOUT_STYLE, DESCRIPTION_STYLE } from '../ops/mail-markup.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
@@ -37,6 +37,12 @@ const PREVIEW_COPY = {
   blocked: ['Email preview unavailable. Fix the issues below.', ''],
   readOnly: ['Email preview ready.', ''],
   ready: ['Email preview ready.', ''],
+};
+
+// What a reader sees instead, named for the Differences from Web list (ADR 0008 Stage 1).
+const FALLBACK_COPY = {
+  'image-description': 'Image shown as its description.',
+  'page-top-link': 'Link to the top of the page shown as text.',
 };
 
 const ANCHOR_CONFLICT_CODES = new Set(['duplicate-anchor', 'ambiguous-anchor']);
@@ -91,6 +97,10 @@ export function inspectSection(section, context, blocks) {
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
   let anchorConflict = false;
+  /** @type {import('../ops/mail-render.js').MailFallback[]} */ const fallbacks = [];
+  const noteFallbacks = () => {
+    for (const { blockId, kind } of fallbacks.splice(0)) findings.push({ blockId, message: FALLBACK_COPY[kind] });
+  };
   try {
     ({ checkpoint } = planMailPreview(section, context));
     const { mail, preheader } = checkpoint;
@@ -102,14 +112,20 @@ export function inspectSection(section, context, blocks) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
-    html = renderMailHtml(nodes, { expectedSpec: mail.ledger });
+    html = renderMailHtml(nodes, { expectedSpec: mail.ledger, sectionId: mail.id, fallbacks });
+    noteFallbacks();
   } catch (error) {
+    noteFallbacks();
     if (Array.isArray(error?.findings)) {
       for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
         findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
         if (!error.finding && ANCHOR_CONFLICT_CODES.has(code)) anchorConflict = true;
       }
+      const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
+      /** @param {Finding} finding */
+      const rank = ({ blockId }) => blockId === undefined ? -1 : order.get(blockId) ?? blocks.length;
+      findings.sort((a, b) => rank(a) - rank(b));
     } else {
       const finding = error?.finding;
       const message = finding?.message ??
@@ -128,6 +144,7 @@ export function previewContent(doc, parser, html) {
   const page = parser.parseFromString(`<template>${html}</template>`, 'text/html');
   const template = page.querySelector('template');
   return [...template.content.querySelectorAll('td')].flatMap((cell) => {
+    const callout = cell.getAttribute('data-block-type') === 'callout';
     const parts = [...cell.querySelectorAll(':scope > :not(span)')].map((part) => {
       const tag = part.localName;
       const node = doc.createElement(/^h[1-6]$/.test(tag) ? tag : 'p');
@@ -135,12 +152,12 @@ export function previewContent(doc, parser, html) {
       const strong = tag === 'p' && part.firstElementChild?.localName === 'strong';
       const words = tag === 'img' ? (alt ? `Image: ${alt}` : 'Image (no alt text)') : part.textContent;
       (strong ? node.appendChild(doc.createElement('strong')) : node).textContent = words;
+      if (!callout) node.setAttribute('style', BLOCK_MARGIN);
+      if (tag === 'p' && ` style="${part.getAttribute('style')}"` === DESCRIPTION_STYLE)
+        node.style.fontStyle = 'italic';
       return node;
     });
-    if (cell.getAttribute('data-block-type') !== 'callout') {
-      for (const part of parts) part.setAttribute('style', BLOCK_MARGIN);
-      return parts;
-    }
+    if (!callout) return parts;
     const card = doc.createElement('div');
     card.setAttribute('style', CALLOUT_STYLE);
     card.append(...parts);

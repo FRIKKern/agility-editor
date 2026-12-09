@@ -1,12 +1,20 @@
 // How a preview panel's rows and buttons name a block: by the words the canvas names it with (canvasLabel), ending in
-// its type's name ('Figure'), never its id. A long name wraps in its row.
+// its type's name ('Figure'), never its id. Long names are cut at a word.
 import { canvasLabel, displayBlock } from '../canvas/grid.js';
 import { typeName } from '../model/block-type-name.js';
 
-/** @param {unknown} block @returns {string} */
-export function blockName(block) {
+/** @typedef {import('../model/binding.js').DocValues} DocValues */
+
+/** @param {string} label */
+function cut(label) {
+  const chars = [...label.replace(/\s+/g, ' ')];
+  return chars.length > 48 ? `${chars.slice(0, 47).join('').replace(/\s+\S*$/, '')}…` : chars.join('');
+}
+
+/** @param {unknown} block @param {DocValues} [doc] @returns {string} */
+export function blockName(block, doc) {
   try {
-    return canvasLabel(displayBlock(/** @type {import('../model/types.js').Block} */ (block)));
+    return cut(canvasLabel(displayBlock(/** @type {import('../model/types.js').Block} */ (block), doc)));
   } catch {
     return typeName(/** @type {{ type?: unknown }} */ (block)?.type);
   }
@@ -15,16 +23,17 @@ export function blockName(block) {
 /**
  * The names of the blocks a panel may point at, by id: blocks whose id is a non-empty string seen once.
  * Blocks with the same name get ordinals in document order, skipping numbers already in use as names.
- * @param {readonly unknown[]} blocks @param {(block: unknown) => unknown} idOf @returns {Map<string, string>}
+ * @param {readonly unknown[]} blocks @param {(block: unknown) => unknown} idOf
+ * @param {DocValues} [doc] @returns {Map<string, string>}
  */
-export function blockNames(blocks, idOf) {
+export function blockNames(blocks, idOf, doc) {
   const ids = blocks.map(idOf);
   /** @type {Map<string, string>} */ const names = new Map();
   /** @type {Map<string, number>} */ const counts = new Map();
   blocks.forEach((block, i) => {
     const id = ids[i];
     if (typeof id === 'string' && id.trim() && ids.indexOf(id) === i && ids.lastIndexOf(id) === i) {
-      const name = blockName(block);
+      const name = blockName(block, doc);
       names.set(id, name);
       counts.set(name, (counts.get(name) ?? 0) + 1);
     }

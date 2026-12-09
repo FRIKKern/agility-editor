@@ -167,7 +167,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     darkControl.toggleAttribute('disabled', !active);
     const blocks = active && own(section, 'blocks');
     const direct = Array.isArray(blocks) ? Array.from({ length: blocks.length }, (_, i) => own(blocks, i)) : [];
-    directNames = blockNames(direct, (block) => own(block, 'id'));
+    const context = state?.context ?? undefined;
+    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc);
     blockFeatures = direct.flatMap((block) => {
       const id = own(block, 'id');
       const features = own(block, 'features');
@@ -178,7 +179,6 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
       : features === undefined ? [] : features;
     readOnly = state?.readOnly === true;
     darkModeSpec = state?.darkModeSpec;
-    const context = state?.context ?? undefined;
     preview = active ? inspectSection(section, context, direct) : undefined;
     const html = preview?.html ?? '';
     setSourceExpanded(Boolean(html) && !code.hidden && code.textContent === html);

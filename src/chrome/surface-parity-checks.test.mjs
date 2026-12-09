@@ -13,8 +13,8 @@ const CLEAN = page([
   { id: 'title', type: 'heading', heading: 'Trail guide', level: 1 },
   { id: 'intro', type: 'paragraph', text: 'Plain words about the trail.' },
 ]);
-// A data: image and an #anchor with no target drop out of the email; the terminal draws the image as a text stand-in
-// and cannot fit an 80-cell field badge in 80 columns. A block id is never drawn, so it never fails to fit.
+// Email shows the data: image as its description and refuses the missing anchor. Terminal draws the image as a
+// text stand-in and cannot fit the field badge in 80 columns. Block ids take up no space.
 const LONG = 'note';
 const DIFFERENT = page([
   ...CLEAN.blocks,
@@ -31,7 +31,8 @@ test('a clean page matches Email and Terminal; a page with known differences nam
     tui: { state: 'matches', differences: [] } });
   const { email, tui } = surfaceParity(DIFFERENT);
   equal(email.state, 'differs');
-  deepEqual(email.differences.map(({ blockId }) => blockId), ['img', 'a1']);
+  deepEqual(email.differences, [{ blockId: 'img', message: 'Image shown as its description.' },
+    { blockId: 'a1', message: 'This link has no anchor target' }]);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
     { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
 });

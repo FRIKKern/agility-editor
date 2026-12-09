@@ -179,7 +179,7 @@ export function buildSurfaceExport(input, options = {}) {
       }
     }
     if (parity.email.ok && !email.findings.length) {
-      const stack = renderMailHtml(nodes, { expectedSpec: ir.ledger });
+      const stack = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id });
       const html = emailMessage(stack, emailTheme);
       email.compatibility = analyzeMailCompatibility(html);
       if (email.compatibility.ok) Object.assign(email, { ir, html });

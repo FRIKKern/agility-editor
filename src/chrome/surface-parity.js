@@ -208,8 +208,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         if (request !== requests) return;
         const focus = focusedView();
         try {
-          blockLabels = blockNames(directBlocks(section), (block) => own(block, 'id'));
-          render(compare(terminalCols), focus);
+          const parity = compare(terminalCols);
+          blockLabels = blockNames(directBlocks(section), (block) => own(block, 'id'), parity.doc);
+          render(parity, focus);
         } catch {
           showFailure(focus);
         }

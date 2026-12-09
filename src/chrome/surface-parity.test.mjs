@@ -15,7 +15,7 @@ const CLEAN = page([
 // and cannot fit an 80-cell field badge in 80 columns. A block id is never drawn, so it never fails to fit.
 const LONG = 'note';
 // The canvas names the bound note by its placeholder.
-const NOTE = `[${'n'.repeat(72)}: no value yet]`;
+const NOTE = `[${'n'.repeat(46)}…`;
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
@@ -116,9 +116,9 @@ test('the Email region refers to the panel\'s own list and names each block once
         'Blocks with differences']);
     deepEqual(differences('mail-preview'), [{ text: null, button: 'Show A square on the Web canvas' },
       { text: null, button: 'Show Back up on the Web canvas' }], 'no message repeats');
-    equal(box.textContent.includes('allowed mail URL schemes'), false);
+    equal(box.textContent.includes('Image shown as its description.'), false);
     deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
-      ['Show A square', 'Show Back up'], 'the visible label starts the accessible name');
+      ['Show A square', 'Show Back up'], 'the visible labels name the blocks');
     $('#mail-preview li:nth-child(2) [data-slot=button]').click();
     deepEqual(shown, ['a1']);
     await parity.sync({ ...CLEAN, layout: { mode: 'place' } });
