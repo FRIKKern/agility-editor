@@ -1,19 +1,16 @@
 import { validateSection } from '../model/place.js';
 import { createStack } from '../history/stack.js';
-import { isArrow } from '../core/keys/lift.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
 import { createOutbox, errorDetail, tagOps } from './commit.js';
 import { acceptHostBatch } from './host-local.js';
-import { createKeyboardLift, moveByKey } from './keyboard.js';
+import { createKeyboardLift, keyFlags, moveByKey } from './keyboard.js';
 import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
 import { stepLabel } from './step-label.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./proof.js').EditorOp} EditorOp */
 /** @typedef {import('./commit.js').PostEvent} PostEvent */
-
-const MODS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
 
 /** @param {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
  *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
@@ -171,6 +168,16 @@ export function createController(host) {
   }
 
   return {
+    checkpoint() {
+      const base = section, at = epoch, restore = history.checkpoint();
+      return () => {
+        if (at !== epoch || busy()) return false;
+        section = base;
+        restore();
+        this.select(selected);
+        return syncView(at, false);
+      };
+    },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
     pointerContext(/** @type {string} */ id) {
@@ -246,15 +253,12 @@ export function createController(host) {
       if (epoch === startEpoch && selected[0] === id) host.onFocusSelected();
       return true;
     },
-    handleKey(
-      /** @type {{ key: string, shiftKey?: boolean, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean }} */ ev,
-    ) {
+    handleKey(/** @type {import('./keyboard.js').Key} */ ev) {
       if (!section || host.isReadOnly() || busy() || !selected.length) return false;
       const lifted = keys.lifted();
-      const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
-      const arrow = isArrow(ev.key) && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
+      const { plain, arrow, modifier } = keyFlags(ev);
       if (lifted) {
-        if (ev.key === 'Tab' || MODS.has(ev.key)) return false;
+        if (ev.key === 'Tab' || modifier) return false;
         if (plain && (ev.key === ' ' || ev.key === 'Enter')) { dropLift(true); return true; }
         if (plain && ev.key === 'Escape') {
           const reqEpoch = epoch;

@@ -1,3 +1,5 @@
+import { MAX_DRAFT_BYTES } from '../model/draft-size.js';
+
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
@@ -7,7 +9,7 @@
 /**
  * @typedef {HTMLElement & {
  *   readOnly: boolean, rev: string, frame: string, section: Section | null, selected: string[],
- *   apply: (op: PatchBlockOp) => boolean, focusBlock: (id: string) => boolean
+ *   apply: (op: PatchBlockOp) => boolean, focusBlock: (id: string) => boolean, checkpoint?: () => () => boolean
  * }} ShellEditor
  */
 /**
@@ -34,6 +36,8 @@ export async function bootStandalone(el, panels = []) {
   let saved;
   /** @type {DocField[] | undefined} */
   let fields;
+  /** @type {(() => boolean) | undefined} */
+  let restoreEditor;
   let saving = false;
   let busy = true;
   /** @type {{ id: string, cb: OnBusy }[]} */
@@ -93,6 +97,7 @@ export async function bootStandalone(el, panels = []) {
     fields = draft.fields;
     if (replace) el.section = draft.section;
     el.rev = draft.rev;
+    restoreEditor = el.checkpoint?.();
     syncControls();
   }
 
@@ -107,18 +112,25 @@ export async function bootStandalone(el, panels = []) {
     }
     /** @type {Draft | undefined} */
     let draft;
+    let oversizedImage = false;
     try {
+      const payload = section ? JSON.stringify({ section, fields, rev: saved.rev }) : undefined;
+      oversizedImage = section && exceedsImageBudget(section, saved.section, payload);
+      if (oversizedImage) {
+        throw new Error('This embedded image would exceed the 1 MiB draft limit. Use a smaller or hosted image.');
+      }
       draft = section ? await api('/api/draft', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ section, fields, rev: saved.rev }),
+        body: payload,
       }) : await api('/api/reset', { method: 'POST' });
       setDraft(draft, !section);
     } catch (error) {
       if (section) {
-        // The editor goes back to the last good draft, and the panels must follow it, even when the reload fails.
-        draft = (await api('/api/draft').catch(() => undefined)) ?? saved;
-        setDraft(draft);
+        draft = oversizedImage ? saved : (await api('/api/draft').catch(() => undefined)) ?? saved;
+        // The undo steps refer to this saved revision. A different revision needs its own section.
+        const restored = draft.rev === saved.rev && restoreEditor?.();
+        setDraft(draft, !restored);
       }
       byId('draft-error').textContent = error.message;
     } finally {
@@ -129,7 +141,11 @@ export async function bootStandalone(el, panels = []) {
   }
 
   el.frame = doc.defaultView.matchMedia('(min-width: 768px)').matches ? 'wide' : 'compact';
-  el.addEventListener('bp-agility:ops', () => { void save(el.section); });
+  el.addEventListener('bp-agility:ops', () => {
+    if (!saved || saving) return;
+    const section = el.section;
+    if (section) void save(section);
+  });
   el.addEventListener('bp-agility:error', (event) => {
     byId('draft-error').textContent = /** @type {CustomEvent} */ (event).detail.message;
   });
@@ -191,4 +207,12 @@ export async function bootStandalone(el, panels = []) {
   } catch (error) {
     byId('draft-error').textContent = error.message;
   }
+}
+
+/** @param {Section} section @param {Section} previous @param {string} payload */
+function exceedsImageBudget(section, previous, payload) {
+  const oldSources = new Map(previous.blocks.map(({ id, src }) => [id, src]));
+  return section.blocks.some(({ id, src }) =>
+    typeof src === 'string' && /^data:/i.test(src) && src !== oldSources.get(id))
+    && new TextEncoder().encode(payload).length > MAX_DRAFT_BYTES;
 }

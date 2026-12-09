@@ -7,8 +7,7 @@ import { createCanvas, handleCanvasKey, isTextInput } from './canvas-input.js';
 import { createController } from './controller.js';
 import { proofScope, requestPublish } from './proof.js';
 
-/** @typedef {import('./proof.js').EditorOp} EditorOp */
-
+/** @import {EditorOp} from './proof.js' */
 const DEFAULTS = { contract: '0.1', frame: 'wide', skin: 'neutral', scheme: 'system' };
 /** @param {unknown} v @returns {v is Node} */
 const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
@@ -109,6 +108,7 @@ export class BpAgility extends HTMLElement {
 
   get section() { return this.#ctrl.section; }
   set section(value) { this.#ctrl.setSection(value); }
+  checkpoint() { return this.#ctrl.checkpoint(); }
 
   get proofBundle() { return this.#ctrl.proof.proofBundle; }
   get proofProvider() { return this.#ctrl.proof.proofProvider; }

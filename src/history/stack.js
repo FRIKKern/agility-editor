@@ -69,6 +69,14 @@ export function createStack({ apply = applyOp, limit = UNDO_LIMIT } = {}) {
   };
 
   const stack = {
+    /** Captures the closed undo and redo stacks for restoring a saved editor state. */
+    checkpoint() {
+      const undo = [...undos], redo = [...redos];
+      return () => {
+        undos.splice(0, undos.length, ...undo);
+        redos.splice(0, redos.length, ...redo);
+      };
+    },
     /**
      * Opens one gesture. `selection` is what was selected before it (default: the held selection); `text` marks a
      * text edit's step, whose undo and redo bring no selection back.

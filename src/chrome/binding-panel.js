@@ -1,4 +1,5 @@
 import { fieldPath } from '../model/binding.js';
+import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
 import { createChromeButton } from './button.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
@@ -109,9 +110,14 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   const nameField = nameInput.closest('ui-field');
   const nameError = nameField.querySelector('ui-field-error');
   const creation = panel.querySelector('[data-slot="agility-field-creation"]');
+  const limitHint = doc.createElement('p');
+  limitHint.textContent = TOO_MANY_FIELDS;
+  limitHint.setAttribute('aria-live', 'polite');
+  limitHint.hidden = true;
 
   /** @type {Block | null} */ let block = null;
   let locked = true;
+  let atLimit = false;
   let fieldNames = new Set();
   let compatibleNames = new Set();
   let compatibleTypes = new Set();
@@ -131,7 +137,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   }
 
   function newField() {
-    if (locked || !compatibleTypes.has(typeSelect.value)) return null;
+    if (locked || atLimit || !compatibleTypes.has(typeSelect.value)) return null;
     const name = nameInput.value.trim();
     const title = titleInput.value.trim();
     if (!title || fieldNameIssue(name)) return null;
@@ -151,7 +157,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     onCreateField(request);
   });
   panel.querySelector('[data-slot="agility-binding-actions"]').append(bind.host, unbind.host);
-  creation.append(create.host);
+  creation.append(create.host, limitHint);
 
   function syncActions() {
     bind.setDisabled(!canBind());
@@ -184,6 +190,8 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     });
 
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));
+    atLimit = fields.length >= MAX_DOC_FIELDS;
+    limitHint.hidden = !atLimit;
     compatibleTypes = new Set(block?.compatibleTypes ?? []);
     const fieldsForBlock = fields.filter(({ name, type }) => fieldNames.has(name) && compatibleTypes.has(type));
     compatibleNames = new Set(fieldsForBlock.map(({ name }) => name));
@@ -194,7 +202,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
       value: name, label: title || name,
     })), compatibleNames.has(field) ? field : null, locked, changedBlock);
     syncSelect(typeSelect, [...compatibleTypes].map((value) => ({ value, label: value })),
-      compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null, locked, changedBlock);
+      compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null, locked || atLimit, changedBlock);
 
     const created = submittedName && fieldNames.has(submittedName);
     if (changedBlock || (created && nameInput.value.trim() === submittedName)) {
@@ -202,7 +210,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
       titleInput.value = '';
     }
     if (changedBlock || created) submittedName = null;
-    nameInput.disabled = locked || !compatibleTypes.size;
+    nameInput.disabled = locked || atLimit || !compatibleTypes.size;
     titleInput.disabled = nameInput.disabled;
     syncActions();
   }

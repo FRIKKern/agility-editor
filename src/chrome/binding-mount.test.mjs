@@ -167,4 +167,19 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await read(`mount.host.querySelector('${fieldSelect}').value`), 'headline');
   await read(`mount.load({ section: el.section })`);
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['headline']);
+
+  // The 500th field can be created. The 501st is disabled and explained, and existing fields stay available.
+  await read(`mount.load({ fields: Array.from({ length: 499 }, (_, i) =>
+    ({ name: 'field' + i, title: 'Field ' + i, type: 'string' })) })`);
+  await enterText('Field name', 'last');
+  await enterText('Field title', 'Last field');
+  assert.equal(await disabled('Create and bind field'), false);
+  await click(button('Create and bind field'));
+  assert.equal(await read('mount.fields.length'), 500);
+  assert.deepEqual(await binding('h1'), { field: 'last' });
+  assert.equal(await disabled('Create and bind field'), true);
+  assert.equal(await read(`mount.host.querySelector('[data-slot="agility-field-creation"] p:not([hidden])')
+    .textContent`), 'A draft can have at most 500 document fields.');
+  assert.equal(await read(`mount.host.querySelector('${fieldSelect}').hasAttribute('disabled')`), false);
+  assert.equal(await disabled('Unbind field'), false);
 });
