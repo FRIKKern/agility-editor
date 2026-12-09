@@ -11,7 +11,7 @@ const ids = (section) => section.blocks.map(({ id }) => id);
 const para = (id, value) => ({ content: [{ type: 'text', value }], id, type: 'paragraph' });
 
 /** A place section around `blocks`, every frame derived; the element edits one such section of a page. */
-const sectionOf = (id, blocks) => ({
+const sectionOf = (id, blocks) => /** @type {import('../model/types.js').Section} */ ({
   type: 'section', id, blocks: structuredClone(blocks),
   layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' },
     frames: { wide: { cols: 24, ref: true } }, relations: [] },
@@ -38,6 +38,7 @@ const GOLDENS = {
     after: ['cl-heading', ['cl-section', ['cl-kept']], 'cl-divider'],
   },
 };
+/** @type {Record<string, (section: any, op: any) => { section: any, inverse: any }>} */
 const VERBS = { 'insert-after': applyInsertAfter, 'append-block': applyAppendBlock, 'remove-block': applyRemoveBlock };
 
 /** A page from an id tree: top-level ids are paragraphs, [id, ids] is a place section. */
@@ -107,6 +108,7 @@ test('the block verbs refuse what would break the section or diverge from Patch,
   const section = createM1Page();
   const frozen = structuredClone(section);
   const block = { type: 'paragraph', id: 'x1', text: 'New' };
+  /** @type {[(section: unknown, op: unknown) => unknown, Record<string, unknown>][]} */
   const bad = [
     [applyInsertAfter, { op: 'insert-after', afterId: 'nope', block }],
     [applyInsertAfter, { op: 'insert-after', afterId: 'p1', block: { ...block, id: 'h1' } }],

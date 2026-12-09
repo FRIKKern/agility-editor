@@ -22,10 +22,12 @@ import { applyRemoveBlock } from '../ops/remove-block.js';
 const BLOCK_VERBS = {
   'insert-after': applyInsertAfter, 'append-block': applyAppendBlock, 'remove-block': applyRemoveBlock,
 };
+/** @param {EditorOp} op @returns {op is BlockListOp} */
+const isBlockListOp = (op) => typeof op?.op === 'string' && Object.hasOwn(BLOCK_VERBS, op.op);
 
 /** @param {Section} section @param {EditorOp} op @returns {{ section: Section, inverse: EditorOp }} */
 export function applyEditorOp(section, op) {
-  if (typeof op?.op === 'string' && Object.hasOwn(BLOCK_VERBS, op.op)) return BLOCK_VERBS[op.op](section, op);
+  if (isBlockListOp(op)) return BLOCK_VERBS[op.op](section, op);
   if (op?.op !== 'patch-block') return applyOp(section, op);
   if ('set' in op) return applyBlockPatch(section, op);
   if (op.section !== undefined && op.section !== section.id)

@@ -9,7 +9,7 @@ import { blockLabel, effectiveFrame, resolvePlaces, tokenVar } from '../src/canv
 import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
 import {
-  assetDocument, escapeHtml, injectBarkui, loadBarkuiAssets, resolveAsset, safeActionHref,
+  assetDocument, escapeHtml, injectBarkui, loadBarkuiAssets, MIME, resolveAsset, safeActionHref,
   safePageUrl, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -17,9 +17,9 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome
 export { stopOwnedChrome };
 
 const ROOT = resolve(import.meta.dirname, '..');
-const PARTS = ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea'];
+const PARTS = ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea', 'popover'];
 const BREAKPOINT = 768;
-const HTML = 'text/html; charset=utf-8';
+const HTML = MIME['.html'];
 
 /** @param {import('../src/model/types.js').Block} block */
 function liveBlock(block) {
@@ -207,7 +207,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
       res.end(body);
     };
-    const json = (status, value) => send(status, JSON.stringify(value), 'application/json; charset=utf-8');
+    const json = (status, value) => send(status, JSON.stringify(value), MIME['.json']);
     try {
       const { pathname, searchParams } = new URL(req.url, origin);
       if (req.method === 'GET') {

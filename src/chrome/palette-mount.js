@@ -1,5 +1,5 @@
-// "+ Block" for the standalone editor: a trigger in the page nav that opens the block palette (block-palette.js)
-// beside the canvas. Choosing a template sends one batch of seam 2 ops through the editor's own apply, so it is one
+// "+ Block" for the standalone editor: a trigger in the page nav that opens the block palette (block-palette.js) in
+// a popover under it. Choosing a template sends one batch of seam 2 ops through the editor's own apply, so it is one
 // undo step ("Undo Inserted Hero") and is saved like any other edit: an insert-after per new block (after the
 // section's last block when no single block is selected), then one place per block whose box moves, then the new
 // blocks' places. It never sends append-block: Barkpark appends that to the document's top level, outside the section.
@@ -11,24 +11,43 @@
 
 import { isPinned } from '../model/place.js';
 import { createBlockPalette } from './block-palette.js';
-import { createChromeButton } from './button.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
 /** @typedef {import('./block-palette.js').Insertion} Insertion */
-/** @typedef {{ op: string, [key: string]: unknown }} Op */
+/** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
+/** @typedef {import('../ops/insert-after.js').InsertAfterOp | PlaceOp} Op */
 /**
  * The editor this mounts beside: <bp-agility>, or anything shaped like it.
  * `doc` and `schema` are the document's values and fields, when the editor has a store for them.
  * @typedef {{ section: Section | null, selected: string[], frame: string, readOnly: boolean, rev?: string,
  *   doc?: Record<string, unknown>, schema?: { type: string, fields: any[] },
  *   apply: (ops: Op[], label?: string) => boolean, focusBlock: (id: string) => boolean }} PaletteEditor
- * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, details: Element }} MountContext
+ * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element }} MountContext
  */
 
-const ESCAPE = 'Escape';
+const XHTML = 'http://www.w3.org/1999/xhtml';
+// under the trigger, its end edge on the trigger's, kept 16px inside the window; the filter takes focus first
+const PLACEMENT = { side: 'bottom', align: 'end', 'side-offset': '8', 'collision-padding': '16' };
 let mounts = 0;
+
+/**
+ * Lays the palette out as compact rows with no bullets. Structure only, inline, so layout.css keeps its budget;
+ * colour and type stay with the tokens and BarkUI.
+ * @param {HTMLElement} panel
+ */
+function compact(panel) {
+  panel.style.cssText = 'display: grid; gap: 0.75rem';
+  const list = /** @type {HTMLElement | null} */ (panel.querySelector('ul'));
+  if (!list) return;
+  list.style.cssText = 'list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem';
+  for (const item of Array.from(list.children, (child) => /** @type {HTMLElement} */ (child))) {
+    item.style.cssText = 'display: grid; gap: 0.25rem; justify-items: start';
+    const heading = /** @type {HTMLElement | undefined} */ (item.children[0]);
+    if (heading) heading.style.cssText = 'margin: 0; font-size: inherit';
+  }
+}
 
 /** @param {Record<string, Place>} planned @param {Set<string>} fresh @param {string | undefined} after */
 function openRows(planned, fresh, after) {
@@ -78,8 +97,8 @@ export function insertionOps(base, { state, blockIds }, after) {
   /** @type {Op[]} */ const inserts = blocks.map((block, i) => ({
     op: 'insert-after', afterId: i ? blocks[i - 1].id : last, block,
   }));
-  /** @type {Op[]} */ const moved = [];
-  /** @type {Op[]} */ const added = [];
+  /** @type {PlaceOp[]} */ const moved = [];
+  /** @type {PlaceOp[]} */ const added = [];
   /** @type {Map<string, Record<string, Place>>} */ const derived = new Map();
   for (const [frame, { places: planned }] of Object.entries(state.section.layout.frames)) {
     if (!planned || !blockIds.some((id) => Object.hasOwn(planned, id))) continue;
@@ -101,23 +120,34 @@ export function insertionOps(base, { state, blockIds }, after) {
 }
 
 /**
- * Mounts "+ Block" into `ctx.nav` and its palette into `ctx.details`. The palette starts closed; Escape inside it
- * closes it and puts focus back on the trigger. After an insert, focus goes to the first new block, or back to the
- * trigger when the editor cannot show it yet.
+ * Mounts "+ Block" into `ctx.nav` as a BarkUI popover: the trigger is a native button slot, like the nav's other
+ * buttons, and the palette opens under it, over the page but not modal. Opening puts focus in the filter; Escape
+ * closes it with focus back on the trigger, and a press or focus outside closes it. After an insert, focus goes to
+ * the first new block, or back to the trigger when the editor cannot show it yet.
  * @param {MountContext} ctx
  */
-export function mount({ doc, editor, nav, details }) {
+export function mount({ doc, editor, nav }) {
   const palette = createBlockPalette(doc, { onInsert });
   const { panel } = palette;
-  const filter = /** @type {HTMLInputElement | null} */ (panel.querySelector('input'));
   const status = panel.querySelector('[role="status"]');
-  panel.id = `agility-block-palette-${++mounts}`;
-  panel.className = 'panel';
-  panel.hidden = true;
-  const trigger = createChromeButton(doc, '+ Block', () => (panel.hidden ? open() : close()));
-  trigger.host.setAttribute('aria-controls', panel.id);
-  trigger.host.setAttribute('aria-expanded', 'false');
-  trigger.setDisabled(false);
+  compact(panel);
+  const popover = /** @type {HTMLElement & { open?: boolean }} */ (doc.createElement('ui-popover'));
+  popover.dataset.slot = 'agility-block-popover';
+  const trigger = doc.createElement('ui-popover-trigger');
+  const button = /** @type {HTMLButtonElement} */ (doc.createElementNS(XHTML, 'button'));
+  button.type = 'button';
+  button.dataset.slot = 'button';
+  button.textContent = '+ Block';
+  button.title = 'Add a block to the page';
+  trigger.append(button);
+  const content = doc.createElement('ui-popover-content');
+  content.id = `agility-block-palette-${++mounts}`;
+  for (const [name, value] of Object.entries(PLACEMENT)) content.setAttribute(name, value);
+  const title = doc.createElement('ui-popover-title');
+  title.textContent = 'Add a block';
+  panel.removeAttribute('aria-label');
+  content.append(title, panel);
+  popover.append(trigger, content);
 
   /** What the palette planned against: the section, the frame and the revision, as JSON. */
   let planned = '';
@@ -135,18 +165,9 @@ export function mount({ doc, editor, nav, details }) {
     });
   }
 
-  function open() {
-    sync();
-    panel.hidden = false;
-    trigger.host.setAttribute('aria-expanded', 'true');
-    filter?.focus();
-  }
-
-  function close(refocus = false) {
-    panel.hidden = true;
-    trigger.host.setAttribute('aria-expanded', 'false');
-    if (refocus) /** @type {HTMLElement} */ (trigger.slot).focus();
-  }
+  const isOpen = () => Boolean(popover.open);
+  const open = () => { sync(); popover.open = true; };
+  const close = () => { popover.open = false; };
 
   /** @param {string} message */
   const refuse = (message) => { if (status) status.textContent = message; };
@@ -166,20 +187,16 @@ export function mount({ doc, editor, nav, details }) {
     let ok = false;
     try { ok = editor.apply(insertionOps(now.section, insertion, selected), insertion.label); } catch { ok = false; }
     if (!ok) return refuse('Could not add the block. The page is unchanged.');
+    // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
+    const shown = editor.focusBlock(insertion.blockIds[0]);
     close();
-    if (!editor.focusBlock(insertion.blockIds[0])) /** @type {HTMLElement} */ (trigger.slot).focus();
+    if (!shown) button.focus();
   }
 
-  panel.addEventListener('keydown', (/** @type {Event} */ event) => {
-    if (/** @type {KeyboardEvent} */ (event).key !== ESCAPE) return;
-    event.preventDefault();
-    event.stopPropagation();
-    close(true);
+  // the palette plans against the page as it is when it opens, however it was opened
+  popover.addEventListener('openchange', (/** @type {Event} */ event) => {
+    if (/** @type {CustomEvent} */ (event).detail?.value) sync();
   });
-  trigger.slot.addEventListener('keydown', (/** @type {Event} */ event) => {
-    if (/** @type {KeyboardEvent} */ (event).key === ESCAPE && !panel.hidden) close(true);
-  });
-  nav.append(trigger.host);
-  details.append(panel);
-  return { trigger: trigger.host, panel, open, close, isOpen: () => !panel.hidden };
+  nav.append(popover);
+  return { trigger: button, popover, panel, open, close, isOpen };
 }

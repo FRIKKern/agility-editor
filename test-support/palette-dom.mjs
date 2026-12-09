@@ -1,5 +1,5 @@
 // A small in-memory DOM for chrome that builds its own nodes (the block palette and "+ Block"): tags, attributes,
-// dataset, children, focus and events, with querySelector by tag name or [name="value"].
+// dataset, children, focus, inline style and events, with querySelector by tag name or [name="value"].
 
 export class MockElement extends EventTarget {
   attributes = new Map();
@@ -11,6 +11,8 @@ export class MockElement extends EventTarget {
   textContent = '';
   type = '';
   value = '';
+  title = '';
+  style = { cssText: '' };
 
   constructor(tag, doc) {
     super();
@@ -21,6 +23,7 @@ export class MockElement extends EventTarget {
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   hasAttribute(name) { return this.attributes.has(name); }
+  removeAttribute(name) { this.attributes.delete(name); }
   toggleAttribute(name, present) {
     if (present) this.setAttribute(name, '');
     else this.attributes.delete(name);
@@ -46,19 +49,22 @@ export function createMockDoc() {
   });
 }
 
-/** A keydown event carrying `key`. */
-export const key = (name) => Object.assign(new Event('keydown', { cancelable: true }), { key: name });
-
-/** Handles on a mounted palette: press a template's Add button, or click the trigger. */
-export function paletteHandles(trigger, panel) {
-  const slot = trigger.children[0];
+/**
+ * Handles on a mounted "+ Block": press a template's Add button, or click the trigger. The in-memory DOM has no
+ * UI SDK, so a click toggles the popover's `open` and sends its openchange, as ui-popover does.
+ */
+export function paletteHandles(ui) {
+  const { trigger, popover, panel } = ui;
   return {
-    slot,
+    slot: trigger,
     status: panel.querySelector('[role="status"]'),
     press: (/** @type {string} */ id) => {
       const item = panel.descendants().find((el) => el.dataset.templateId === id);
       item.children[2].children[0].dispatchEvent(new Event('click'));
     },
-    click: () => slot.dispatchEvent(new Event('click')),
+    click: () => {
+      popover.open = !popover.open;
+      popover.dispatchEvent(Object.assign(new Event('openchange'), { detail: { value: popover.open } }));
+    },
   };
 }

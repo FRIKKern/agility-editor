@@ -14,10 +14,9 @@ function setup(section = createM1Page(), attrs = {}) {
   const { el, doc, details } = mount(attrs, section);
   const chrome = createMockDoc();
   const nav = new MockElement('nav', chrome);
-  const panels = new MockElement('div', chrome);
-  mountPalette(/** @type {any} */ ({ doc: chrome, editor: el, nav, details: panels }));
-  const undoSlot = () => el.querySelector('[aria-label="Undo"]').childNodes[0];
-  return { el, doc, details, undoSlot, ...paletteHandles(nav.children[0], panels.children[0]) };
+  const ui = mountPalette(/** @type {any} */ ({ doc: chrome, editor: el, nav }));
+  const undoSlot = () => /** @type {HTMLElement} */ (el.querySelector('[aria-label="Undo"]').childNodes[0]);
+  return { el, doc, details, undoSlot, ...paletteHandles(ui) };
 }
 
 test('+ Block through the element: one ops batch, one labelled undo step, focus on the new block', () => {

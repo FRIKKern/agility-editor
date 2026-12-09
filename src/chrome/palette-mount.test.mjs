@@ -6,7 +6,7 @@ import { createStack } from '../history/stack.js';
 import { applyInsertAfter } from '../ops/insert-after.js';
 import { applyOp, OpRefused } from '../ops/place.js';
 import { applyRemoveBlock } from '../ops/remove-block.js';
-import { createMockDoc, key, MockElement, paletteHandles } from '../../test-support/palette-dom.mjs';
+import { createMockDoc, MockElement, paletteHandles } from '../../test-support/palette-dom.mjs';
 import { mount } from './palette-mount.js';
 
 const VERBS = { 'insert-after': applyInsertAfter, 'remove-block': applyRemoveBlock };
@@ -16,7 +16,6 @@ const applyAny = (section, op) => (Object.hasOwn(VERBS, op.op) ? VERBS[op.op] : 
 function setup({ section = createM1Page(), selected = [], frame = 'wide', apply = undefined, schema = null } = {}) {
   const doc = createMockDoc();
   const nav = new MockElement('nav', doc);
-  const details = new MockElement('div', doc);
   const state = { section, selected, frame, readOnly: false, rev: '1', history: createStack({ apply: applyAny }) };
   const calls = { batches: [], focus: [] };
   const editor = {
@@ -40,10 +39,8 @@ function setup({ section = createM1Page(), selected = [], frame = 'wide', apply 
       return true;
     },
   };
-  const ui = mount(/** @type {any} */ ({ doc, editor, nav, details }));
-  const [trigger] = nav.children;
-  const [panel] = details.children;
-  return { doc, state, calls, ui, trigger, panel, ...paletteHandles(trigger, panel) };
+  const ui = mount(/** @type {any} */ ({ doc, editor, nav }));
+  return { doc, state, calls, ui, nav, trigger: ui.trigger, panel: ui.panel, ...paletteHandles(ui) };
 }
 
 const ids = (section) => section.blocks.map(({ id }) => id);
@@ -64,42 +61,42 @@ function assertClean(section) {
   }
 }
 
-test('mounts a closed "+ Block" trigger in the nav and its palette beside the canvas', () => {
-  const { ui, trigger, panel, slot, doc, click } = setup();
-  assert.equal(trigger.tag, 'ui-button');
-  assert.equal(slot.textContent, '+ Block');
-  assert.equal(trigger.getAttribute('aria-label'), '+ Block');
-  assert.equal(trigger.hasAttribute('aria-haspopup'), false, 'the palette is a panel, not a menu');
-  assert.equal(trigger.hasAttribute('disabled'), false);
-  assert.equal(trigger.getAttribute('aria-controls'), panel.id);
-  assert.ok(panel.id);
-  assert.equal(panel.hidden, true);
-  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+test('mounts "+ Block" in the nav as a closed BarkUI popover: a native button slot and a titled palette', () => {
+  const { ui, nav, trigger, panel, click, press, calls } = setup();
+  const [popover] = nav.children;
+  assert.equal(popover, ui.popover);
+  assert.equal(popover.tag, 'ui-popover');
+  const [wrap, content] = popover.children;
+  assert.equal(wrap.tag, 'ui-popover-trigger');
+  assert.deepEqual(wrap.children, [trigger]);
+  assert.equal(/** @type {any} */ (trigger).tag, 'button',
+    'a native button, like the nav\'s other buttons, never a span role=button');
+  assert.equal(trigger.type, 'button');
+  assert.equal(trigger.dataset.slot, 'button');
+  assert.equal(trigger.textContent, '+ Block');
+  assert.equal(content.tag, 'ui-popover-content');
+  assert.ok(content.id);
+  assert.deepEqual([content.getAttribute('side'), content.getAttribute('align')], ['bottom', 'end'],
+    'it opens under its trigger, not in the panel row under the canvas');
+  const [title, body] = content.children;
+  assert.equal(title.tag, 'ui-popover-title');
+  assert.equal(title.textContent, 'Add a block', 'the palette has a heading');
+  assert.equal(body, panel);
+  assert.match(panel.querySelector('ul').style.cssText, /list-style: none/, 'no bullets');
+  assert.equal(ui.isOpen(), false);
 
   click();
   assert.equal(ui.isOpen(), true);
-  assert.equal(trigger.getAttribute('aria-expanded'), 'true');
-  assert.equal(doc.activeElement, panel.querySelector('input'), 'opening focuses the filter');
-
-  const esc = key('Escape');
-  panel.dispatchEvent(esc);
-  assert.equal(esc.defaultPrevented, true);
-  assert.equal(panel.hidden, true);
-  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
-  assert.equal(doc.activeElement, slot, 'Escape returns focus to the trigger');
-
-  click();
-  panel.dispatchEvent(key('Enter'));
-  assert.equal(panel.hidden, false, 'other keys leave it open');
-  slot.dispatchEvent(key('Escape'));
-  assert.equal(panel.hidden, true, 'Escape on the trigger closes it too');
+  press('hero');
+  assert.equal(calls.batches.length, 1, 'opening through the trigger planned against the page');
+  assert.equal(ui.isOpen(), false, 'an insert closes it');
   click();
   click();
-  assert.equal(panel.hidden, true, 'the trigger toggles');
+  assert.equal(ui.isOpen(), false, 'the trigger toggles');
 });
 
 test('inserts after the selected block as seam 2 ops: inserts, then shifted rows, then the new places', () => {
-  const { state, calls, click, press, panel, status, doc } = setup({ selected: ['p1'] });
+  const { state, calls, click, press, ui, status, doc } = setup({ selected: ['p1'] });
   click();
   press('hero');
   assert.equal(calls.batches.length, 1, 'one gesture is one batch');
@@ -127,7 +124,7 @@ test('inserts after the selected block as seam 2 ops: inserts, then shifted rows
   assertClean(state.section);
   assert.deepEqual(calls.focus, ['hero-title-1']);
   assert.deepEqual(doc.activeElement, { blockId: 'hero-title-1' }, 'focus lands on the first new block');
-  assert.equal(panel.hidden, true);
+  assert.equal(ui.isOpen(), false);
   assert.equal(status.textContent, '');
 });
 
@@ -155,14 +152,14 @@ test('an empty section is refused with a reason, and nothing is sent', () => {
   const empty = createM1Page();
   empty.blocks = [];
   for (const frame of Object.values(empty.layout.frames)) frame.places = {};
-  const { state, calls, click, press, panel, status } = setup({ section: empty });
+  const { state, calls, click, press, ui, status } = setup({ section: empty });
   const before = structuredClone(state.section);
   click();
   press('metric-strip');
   assert.equal(calls.batches.length, 0);
   assert.deepEqual(state.section, before);
   assert.equal(status.textContent, 'This section is empty. Blocks cannot be added to it here yet.');
-  assert.equal(panel.hidden, false, 'the palette stays open to say why');
+  assert.equal(ui.isOpen(), true, 'the palette stays open to say why');
 });
 
 test('the insertion is one history entry and one undo takes it back exactly', () => {
@@ -180,26 +177,26 @@ test('the insertion is one history entry and one undo takes it back exactly', ()
 test('a template that adds document fields is refused, with or without a schema', () => {
   const schema = { type: 'page', fields: [{ name: 'title', type: 'string', title: 'Title' }] };
   for (const options of [{}, { schema }]) {
-    const { state, calls, click, press, panel, status } = setup({ selected: ['p1'], ...options });
+    const { state, calls, click, press, ui, status } = setup({ selected: ['p1'], ...options });
     const before = structuredClone(state.section);
     click();
     press('bound-form-group');
     assert.match(status.textContent, /adds document fields/, JSON.stringify(options));
     assert.deepEqual(state.section, before);
     assert.deepEqual(calls.batches, []);
-    assert.equal(panel.hidden, false, 'the palette stays open to say why');
+    assert.equal(ui.isOpen(), true, 'the palette stays open to say why');
   }
 });
 
 test('a template that fails to commit leaves the draft as it was', () => {
   for (const apply of [() => false, () => { throw new OpRefused('invalid', 'no'); }]) {
-    const { state, calls, click, press, panel, status } = setup({ selected: ['p1'], apply });
+    const { state, calls, click, press, ui, status } = setup({ selected: ['p1'], apply });
     const before = structuredClone(state.section);
     click();
     press('hero');
     assert.deepEqual(state.section, before);
     assert.deepEqual(calls.focus, []);
-    assert.equal(panel.hidden, false);
+    assert.equal(ui.isOpen(), true);
     assert.match(status.textContent, /Could not add the block/);
   }
 

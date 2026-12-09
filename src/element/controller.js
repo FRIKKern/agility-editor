@@ -6,6 +6,7 @@ import { availableFrames, effectiveFrame } from '../canvas/grid.js';
 import { acceptBatch, createOutbox, errorDetail, tagOps } from './commit.js';
 import { createKeyboardLift, moveByKey } from './keyboard.js';
 import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
+import { stepLabel } from './step-label.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./proof.js').EditorOp} EditorOp */
@@ -219,8 +220,7 @@ export function createController(host) {
       section = structuredClone(value ?? null); selected = []; rev = editorRev(value?._rev);
       reset(); host.onRender();
     },
-    // seam 4 apply(ops), plus an optional label (additive) that names the undo step: "Undo <label>"
-    apply(/** @type {EditorOp | EditorOp[]} */ ops, /** @type {unknown} */ label = 'Edit') {
+    apply(/** @type {EditorOp | EditorOp[]} */ ops, label) {
       if (!section || busy()) return false;
       const refuseRo = () => (host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' }), false);
       if (host.isReadOnly()) return refuseRo();
@@ -230,7 +230,7 @@ export function createController(host) {
       dropLift();
       if (busy() || !section || epoch !== startEpoch) return false;
       if (host.isReadOnly()) return refuseRo();
-      return commitForward(section, typeof label === 'string' && label ? label : 'Edit', list, false);
+      return commitForward(section, stepLabel(label), list, false);
     },
     undo: () => takeHistory('undo'),
     redo: () => takeHistory('redo'),
