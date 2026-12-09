@@ -87,3 +87,20 @@ test('Terminal parity expects each part, so a pane that drops the body or attrib
   const detail = Object.fromEntries(blocks.map(({ id, detail: words }) => [id, words]));
   deepEqual([detail[callout], detail.quote, detail.p1], [[BODY], [`— ${BY}`], []]);
 });
+
+test('rich callout and quote content renders as words on all three surfaces', () => {
+  const { section, callout } = page();
+  for (const [id, words] of [[callout, BODY], ['quote', QUOTE]]) {
+    const block = section.blocks.find((item) => item.id === id);
+    delete block.text;
+    block.content = [{ type: 'text', text: words, marks: [{ type: 'strong' }] }];
+  }
+  const shown = surfaces(section);
+  deepEqual(shown.web[callout], [TITLE, BODY]);
+  deepEqual(shown.web.quote, [QUOTE, `— ${BY}`]);
+  for (const words of [shown.email, shown.terminal]) {
+    ok(words.includes(BODY), words);
+    ok(words.includes(QUOTE), words);
+  }
+  ok(shown.tuiStatus.includes('Terminal layout looks good.'), shown.tuiStatus);
+});
