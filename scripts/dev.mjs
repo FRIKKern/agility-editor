@@ -9,12 +9,12 @@ import {
   blockLabel, displayBlock, effectiveFrame, figureHtml, REFUSED_SLOT, resolvePlaces, tokenVar,
 } from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
-import { validateSection } from '../src/model/place.js';
 import {
   assetDocument, escapeHtml, injectBarkui, loadBarkuiAssets, MIME, resolveAsset, safeActionHref,
   safePageUrl, stylesheets, withAssetBase, PARTS,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { readDraftBody } from './lib/draft.mjs';
 
 export { stopOwnedChrome };
 
@@ -178,15 +178,6 @@ export async function prove(origin, { section, rev }, frames = FRAMES, port = un
   return result;
 }
 
-function sectionError(section) {
-  const validId = (id) => typeof id === 'string' && id.trim() && !Object.hasOwn(Object.prototype, id);
-  if (!validId(section?.id)) return 'The section needs an ID.';
-  if (!Array.isArray(section.blocks)) return 'Blocks must be a list.';
-  const ids = section.blocks.map((block) => block?.id);
-  if (!ids.every(validId) || new Set(ids).size !== ids.length) return 'Blocks need unique IDs.';
-  return validateSection(section)[0]?.message;
-}
-
 function listen(server, port) {
   return new Promise((done, reject) => {
     server.once('error', reject);
@@ -202,8 +193,8 @@ export async function startDevServer(port = 4173, runProof = prove) {
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const css = (await readFile(join(ROOT, 'src/chrome/layout.css'), 'utf8')).replaceAll('bp-agility', 'main[data-live]');
   const liveLinks = stylesheets(assets.baseCss);
-  let draft = { section: createM1Page(), rev: '1' };
-  const update = (section) => (draft = { section, rev: String(Number(draft.rev) + 1) });
+  let draft = { section: createM1Page(), fields: [], rev: '1' };
+  const update = (section, fields = []) => (draft = { section, fields, rev: String(Number(draft.rev) + 1) });
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
@@ -227,13 +218,12 @@ export async function startDevServer(port = 4173, runProof = prove) {
           for await (const chunk of req) chunks.push(chunk);
           body = JSON.parse(Buffer.concat(chunks).toString());
         } catch { return json(400, { error: 'Invalid JSON.' }); }
-        const section = body?.section ?? body;
-        const error = sectionError(section);
+        const { error, section, fields } = readDraftBody(body, draft.fields);
         if (error) return json(400, { error });
         if (body?.section && body.rev !== undefined && body.rev !== draft.rev) {
           return json(409, { error: 'Draft changed.' });
         }
-        return json(200, update(section));
+        return json(200, update(section, fields));
       }
       if (req.method === 'POST' && pathname === '/api/reset') return json(200, update(createM1Page()));
       if (req.method === 'POST' && pathname === '/api/proof') {
