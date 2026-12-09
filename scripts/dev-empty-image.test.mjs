@@ -75,7 +75,7 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
   const editable = "document.querySelector('bp-agility')?.readOnly === false";
   await size(1280);
   await open('/', editable);
-  await summary('Email · 3 differences; Terminal · 1 difference at 80 columns');
+  await summary('Email · 3 differences; Terminal · 2 differences at 80 columns');
   const trigger = 'ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button';
   await until(() => evaluate(`!!${query(trigger)}`), Boolean);
   await press(trigger);
@@ -94,7 +94,7 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await open('/', `${editable} && !!${query(WEB)}`);
       await scheme(theme);
-      await summary('Email · 4 differences; Terminal · 2 differences at 80 columns');
+      await summary('Email · 4 differences; Terminal · 3 differences at 80 columns');
       deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', CAPTION, false]);
       await capture(`web-${tag}`, WEB);
 
@@ -102,7 +102,7 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
         .map(({ innerText }) => innerText)`), (rows) => rows?.length === 4);
       deepEqual(mailRows, [
-        'Web placement becomes a single-column stack',
+        'Block p1: Web placement becomes a single-column stack.',
         `Block ${ID}: A figure needs nonempty alt text.`,
         'Block img: the URL is outside the allowed mail URL schemes',
         'Block a1: This link has no anchor target',
