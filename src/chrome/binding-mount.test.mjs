@@ -33,9 +33,10 @@ test('a new field needs a free safe name, a title and a model type', () => {
   const fields = [{ name: 'title', title: 'Title', type: /** @type {const} */ ('string') }];
   const field = (over) => ({ name: 'lead', title: 'Lead', type: 'text', ...over });
   assert.equal(fieldIssue(fields, field({})), '');
+  assert.equal(fieldIssue(fields, field({ name: 'a.b' })), '');
   for (const [over, issue] of [[{ name: 'title' }, 'field-exists'], [{ name: '1st' }, 'field-name'],
-    [{ name: 'a.b' }, 'field-name'], [{ name: '__proto__' }, 'field-name'], [{ title: '  ' }, 'field-title'],
-    [{ type: 'html' }, 'field-type']]) {
+    [{ name: 'constructor' }, 'field-name'], [{ name: 'prototype' }, 'field-name'],
+    [{ name: '__proto__' }, 'field-name'], [{ title: '  ' }, 'field-title'], [{ type: 'html' }, 'field-type']]) {
     assert.equal(fieldIssue(fields, field(over)), issue, JSON.stringify(over));
   }
 });

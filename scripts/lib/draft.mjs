@@ -1,6 +1,31 @@
 // What the dev server's PUT /api/draft may store: a section and the document field list saved beside it.
-import { docFields, fieldsError } from '../../src/model/doc-fields.js';
+import { bindingFinding } from '../../src/model/binding.js';
+import { docFields, fieldsError, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../../src/model/doc-fields.js';
 import { validateSection } from '../../src/model/place.js';
+
+const MAX_DRAFT_BYTES = 1024 * 1024;
+const BODY_TOO_LARGE = { status: 413, error: 'Draft body must be at most 1 MiB.' };
+
+/**
+ * Reads one bounded JSON body, including when its length is unknown.
+ * @param {import('node:http').IncomingMessage} req
+ */
+export async function readDraftJson(req) {
+  if (Number(req.headers['content-length']) > MAX_DRAFT_BYTES) return BODY_TOO_LARGE;
+  try {
+    const chunks = [];
+    let bytes = 0;
+    // Leave the connection open long enough to send the size error when returning early.
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+      bytes += chunk.length;
+      if (bytes > MAX_DRAFT_BYTES) return BODY_TOO_LARGE;
+      chunks.push(chunk);
+    }
+    return { body: JSON.parse(Buffer.concat(chunks).toString()) };
+  } catch {
+    return { status: 400, error: 'Invalid JSON.' };
+  }
+}
 
 /** Why a section cannot be the draft's, or undefined when it can. */
 export function sectionError(section) {
@@ -14,13 +39,23 @@ export function sectionError(section) {
 
 /**
  * The section and fields a PUT body asks to store, or the error that refuses it. The body is `{ section, fields?,
- * rev? }` or a bare section; one without `fields` keeps the stored list. The list stored is read against the section,
- * so a bound block's field is always in it.
+ * rev? }` or a bare section; one without `fields` keeps the stored list. Safe missing fields are recovered, and a
+ * binding that does not fit the resulting list refuses the whole save.
  * @param {any} body @param {import('../../src/model/doc-fields.js').DocField[]} stored
  */
 export function readDraftBody(body, stored) {
   const section = body?.section ?? body;
-  const fields = body?.section && body.fields !== undefined ? body.fields : stored;
-  const error = sectionError(section) || fieldsError(fields);
-  return error ? { error } : { section, fields: docFields(fields, section) };
+  const input = body?.section && body.fields !== undefined ? body.fields : stored;
+  const error = sectionError(section) || fieldsError(input);
+  if (error) return { error };
+  const fields = docFields(input, section);
+  if (fields.length > MAX_DOC_FIELDS) return { error: TOO_MANY_FIELDS };
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  for (const block of section.blocks) {
+    if (block.binding === undefined) continue;
+    const field = byName.get(block.binding?.field);
+    const finding = bindingFinding(block, { type: 'document', fields: field ? [field] : [] }, 'binding');
+    if (finding) return { error: `Block "${block.id}" has an invalid binding (${finding.message}).` };
+  }
+  return { section, fields };
 }
