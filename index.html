@@ -27,6 +27,8 @@
     }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
+    /* An 80 to 120 column frame needs a whole row; the panel shrinks its font when even that is too narrow. */
+    #tui-preview { flex-basis: 100%; container-type: inline-size; }
     .panel h2 { font-size: 1rem; margin: 0 0 0.75rem; }
     #proof-state { font-weight: 600; }
     [data-slot=agility-block-inspector] > div {

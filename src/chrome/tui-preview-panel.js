@@ -5,6 +5,12 @@ import { createChromeButton } from './button.js';
 
 let hintCount = 0;
 
+/** Scroll past 24 lines, and shrink the font (to 10px at least) until `cols` cells fit the nearest container's width
+ * less a scrollbar, so no column hides past the edge while there is room. 0.61em is a monospace advance plus slack.
+ * @param {number} cols */
+const frameStyle = (cols) => 'max-block-size: 24lh; overflow: auto; ' +
+  `font-size: clamp(0.625rem, (100cqi - 1rem) / ${cols} / 0.61, 1rem);`;
+
 /** @param {string} hintId */
 const panelMarkup = (hintId) => `
 <section data-slot="agility-tui-preview-panel" aria-label="Terminal preview">
@@ -23,7 +29,7 @@ const panelMarkup = (hintId) => `
   <p id="${hintId}"
     data-slot="agility-tui-hint">Use Tab or arrow keys in the preview to step through blocks.</p>
   <pre data-slot="agility-tui-frame" role="region" tabindex="-1" aria-label="Rendered terminal preview"
-    aria-describedby="${hintId}" style="max-block-size: 24lh; overflow: auto;"></pre>
+    aria-describedby="${hintId}" style="${frameStyle(80)}"></pre>
   <p data-slot="agility-tui-audit" role="status" aria-live="polite"></p>
 </section>`;
 
@@ -218,6 +224,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     if (value !== '80' && value !== '100' && value !== '120') return;
     if (Number(value) === cols) return;
     cols = Number(value);
+    pre.setAttribute('style', frameStyle(cols));
     rebuild(focus?.blockId ?? null);
   }
 

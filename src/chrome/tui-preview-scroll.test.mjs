@@ -185,3 +185,17 @@ test('a re-sync of the same block and width keeps the reader\'s own scroll', () 
   p.columns('120');
   assertShown(p);
 });
+
+test('sizes the frame font to fit the selected width in its container, never below 10px', () => {
+  const p = mount();
+  p.sync({ section });
+  const font = () => /font-size: clamp\(0\.625rem, \(100cqi - 1rem\) \/ (\d+) \/ 0\.61, 1rem\);$/
+    .exec(p.pre.getAttribute('style'))?.[1];
+  equal(font(), '80');
+  for (const [width, fits] of [['100', '100'], ['120', '120'], ['90', '120'], ['80', '80']]) {
+    p.columns(width);
+    equal(font(), fits, 'only an offered width changes the font');
+    match(p.pre.getAttribute('style'), /^max-block-size: 24lh; overflow: auto; /);
+    ok(p.pre.textContent.split('\n').every((line) => line.length === Number(font())), 'the frame text is unchanged');
+  }
+});
