@@ -37,11 +37,11 @@ function pngWithText(source, bytes) {
 
 /** @template T @param {() => Promise<T>} read @param {(value: T) => boolean} [matches] */
 async function until(read, matches = Boolean) {
-  const deadline = Date.now() + 15000;
+  const deadline = performance.now() + 15000;
   for (;;) {
     const value = await read();
     if (matches(value)) return value;
-    if (Date.now() >= deadline) throw new Error(`Unexpected value: ${JSON.stringify(value)}`);
+    if (performance.now() >= deadline) throw new Error(`Unexpected value: ${JSON.stringify(value)}`);
     await setTimeout(50);
   }
 }
@@ -79,6 +79,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   const ready = () => until(() => evaluate(`document.readyState === 'complete' && ${editor}?.readOnly === false`)
     .catch(() => false));
   await ready();
+  equal(await evaluate(`${query(ERROR)}.getAttribute('role')`), 'status');
   await evaluate(`(() => {
     window.editor = ${editor};
     window.writes = [];
@@ -197,6 +198,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   await press(CREATE);
   await until(() => evaluate('Boolean(window.releaseSave)'));
   equal(await evaluate('editor.readOnly'), true);
+  equal(await text(ERROR), 'Saving…');
   await evaluate('window.releaseSave()');
   await ready();
   match(await text(ERROR), /Your edits are still here.*Could not reach the save service/);
@@ -214,17 +216,20 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
     await until(() => evaluate('Boolean(window.releaseSave)'));
     equal(await evaluate('editor.readOnly'), true);
+    equal(await text(ERROR), 'Saving…');
     equal(await retryFocused(), true, 'Retry keeps focus during the request');
   };
   await retrySave();
   await evaluate('window.releaseSave()');
   await ready();
   equal(await retryFocused(), true, 'Retry keeps focus after another failed request');
+  match(await text(ERROR), /Could not reach the save service/);
   await evaluate('window.pauseNext = true');
   await retrySave();
   await capture('retry-in-flight', RETRY);
   await evaluate('window.releaseSave()');
   await ready();
+  equal(await text(ERROR), '');
   equal(await visible(RETRY), false);
   equal(await evaluate(`document.activeElement.closest('${HEAD}') !== null`), true,
     'Focus returns to the selected heading after Retry succeeds');
