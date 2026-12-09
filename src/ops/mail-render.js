@@ -16,7 +16,7 @@ export { validateMailHtml };
  * }} MailNode */
 /** @typedef {import('./mail-markup.js').MailSpec} MailSpec */
 /** @typedef {import('../model/types.js').Finding} Finding */
-/** @typedef {'image-description' | 'page-top-link'} FallbackKind */
+/** @typedef {'image-omitted' | 'image-description' | 'page-top-link'} FallbackKind */
 /** @typedef {{ blockId: string, kind: FallbackKind }} MailFallback */
 /** @typedef {{ sectionId?: string, note: (kind: FallbackKind) => void }} Row */
 
@@ -66,10 +66,15 @@ const embedded = (src) => /^data:/i.test(safePageUrl(src, true));
 
 /** @param {Data} media @param {Row} row */
 function image({ src, alt, caption }, row) {
+  if (src == null || (typeof src === 'string' && !src.trim())) {
+    row.note('image-omitted');
+    const text = (visible(alt) ? paragraph(alt) : '') + optionalParagraph(caption);
+    return text || '<p></p>'; // Keep the ledger row and any bound field markers with no visible image.
+  }
   if (!visible(alt)) refuse('mail-alt', MISSING_ALT);
   const describe = embedded(src);
   if (describe) row.note('image-description');
-  const media = src == null ? paragraph(alt) : describe
+  const media = describe
     ? `<p${DESCRIPTION_STYLE}>${escape(`Image: ${alt}`)}</p>`
     : `<img src="${urlAttribute(src)}" alt="${escape(alt)}"${IMAGE_STYLE}>`;
   return media + optionalParagraph(caption);
@@ -178,8 +183,7 @@ function renderRow(node, index, refusals, row) {
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
- * Each Stage 1 fallback the stack takes (an inline image as its description, a page-top link as its words) is
- * pushed to `fallbacks` so the preview can list it as a difference from Web.
+ * Stage 1 fallbacks are pushed to `fallbacks` so the preview can list them as differences from Web.
  * @param {MailNode[]} mailNodes
  * @param {{ expectedSpec?: MailSpec, sectionId?: string, fallbacks?: MailFallback[] }} [opts] @returns {string}
  */

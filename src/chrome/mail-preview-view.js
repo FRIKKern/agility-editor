@@ -41,6 +41,7 @@ const PREVIEW_COPY = {
 
 // What a reader sees instead, named for the Differences from Web list (ADR 0008 Stage 1).
 const FALLBACK_COPY = {
+  'image-omitted': 'Image left out. Add one to show it in Email.',
   'image-description': 'Image shown as its description.',
   'page-top-link': 'Link to the top of the page shown as text.',
 };
