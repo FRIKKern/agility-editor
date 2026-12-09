@@ -24,7 +24,7 @@ const COMPOSITIONS = [
   composition('hero', 'Hero', 'high', [
     { key: 'title', block: { type: 'heading', text: 'Introduce your page', level: 2 }, wide: [1, 1, 4, 21] },
     { key: 'intro', block: { type: 'paragraph', text: 'Explain what readers will find here.' }, wide: [4, 1, 7, 17] },
-    { key: 'action', block: { type: 'action', label: 'Learn more', href: '/live?frame=compact' },
+    { key: 'action', block: { type: 'action', label: 'Learn more', href: 'https://example.com/' },
       wide: [7, 1, 9, 9] },
   ]),
   composition('split-feature', 'Split feature', 'normal', [

@@ -15,7 +15,7 @@ const TRIGGER = '[data-slot=agility-block-popover] ui-popover-trigger:defined bu
 const WEB = 'bp-agility [data-slot=agility-block]';
 const TUI = '#tui-preview pre';
 const START = ['h1', 'p1', 'img', 'a1'];
-const LEARN_MORE = '/live?frame=compact';
+const LEARN_MORE = 'https://example.com/';
 const TEMPLATES = {
   hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.']],
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.', 'Add a feature image']],
@@ -197,7 +197,6 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
       Boolean, 'the live page did not load');
     await assertLayout('[data-block]', 'data-block');
     equal(await evaluate(`document.querySelector('a[data-block=hero-action-1]').getAttribute('href')`), LEARN_MORE);
-    equal((await fetch(new URL(LEARN_MORE, server.url))).status, 200);
     if (!allSix) {
       equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
       await ready(saved.rev);
