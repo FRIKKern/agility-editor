@@ -1,5 +1,6 @@
 import { blockLabel } from '../canvas/grid.js';
 import { bindingFinding, isFieldType } from '../model/binding.js';
+import { displayBlock } from '../model/bound-display.js';
 import { createBindingPanel } from './binding-panel.js';
 
 /** @typedef {import('../model/binding.js').FieldSchema} FieldSchema */
@@ -37,7 +38,7 @@ export function selectedBlock({ section, selected }) {
   const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
   if (!block) return null;
   const field = block.binding?.field;
-  return { id: block.id, label: blockLabel(block), binding: typeof field === 'string' ? field : null,
+  return { id: block.id, label: blockLabel(displayBlock(block)), binding: typeof field === 'string' ? field : null,
     compatibleTypes: compatibleTypes(block) };
 }
 
