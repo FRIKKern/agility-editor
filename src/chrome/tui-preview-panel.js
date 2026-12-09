@@ -158,8 +158,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     if (!(line > 0 && view > 0)) return false;
     if (view >= pre.scrollHeight) return true;
     let pane = -1;
-    const start = lines.findIndex((text) => text.startsWith('┌') && ++pane === index);
-    const end = start + lines.slice(start).findIndex((text) => text.startsWith('└'));
+    const start = lines.findIndex((text) => /^[┌┏]/.test(text) && ++pane === index);
+    const end = start + lines.slice(start).findIndex((text) => /^[└┗]/.test(text));
     const top = Math.min(start * line, Math.max(pre.scrollTop, (end + 1) * line - view));
     if (start >= 0 && top !== pre.scrollTop) pre.scrollTop = top;
     return true;

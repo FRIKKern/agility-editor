@@ -1,42 +1,26 @@
 import { fieldPath } from '../model/binding.js';
-import { fieldTitle } from '../model/bound-display.js';
-import { CONTROLS, width, wrap } from './tui-cells.js';
-import { INDENT, leads } from './tui-callout.js';
+import { width, wrap } from './tui-cells.js';
+import { leads } from './tui-callout.js';
+import { selectBorderCharset } from './tui-chrome.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { detailRows, firstText, paneLabel } from './tui-detail.js';
-import { listRows } from './tui-list.js';
-import { hasText } from './tui-title.js';
+import { DESTINATION, FIGURE, INDENT, MEDIA, fieldRows, hang, headingRule, validCols, validId } from './tui-rows.js';
 
 export { paneDetail } from './tui-detail.js';
 export { paneList } from './tui-list.js';
+export { paneExpectation, validateTuiFrame } from './tui-frame-check.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').FieldBinding} Binding */
-/** @typedef {import('../model/types.js').Finding} Finding */
-/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
+/** @typedef {import('./tui-rows.js').FieldTitles} FieldTitles */
 /** @typedef {{
  *   id: string, type?: string, title?: string, label?: string, heading?: string, text?: string,
  *   alt?: string, caption?: string, href?: unknown,
  *   fieldKey?: string | null, binding?: Binding | null, block?: Block,
  *   fallback?: { kind?: string, alt?: string | null, caption?: unknown } | null
  * }} TuiNode */
-/** @typedef {{ id: string, type?: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string,
- *   detail?: readonly string[], destination?: string, list?: import('./tui-list.js').List }} ExpectedBlock */
-/** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string, fields?: FieldTitles }} ExpectedSpec */
-
-const MEDIA = new Set(['figure', 'image', 'media', 'video', 'audio', 'embed']);
-const FIGURE = '[figure: ';
-const DESTINATION = '→ ';
-const FOCUS = '[focus]';
-
-const validCols = (/** @type {number} */ cols) => Number.isSafeInteger(cols) && cols >= 8;
-const validId = (/** @type {unknown} */ id) => typeof id === 'string' && id.trim().length > 0;
-/** @param {string} key @param {number} cols @param {FieldTitles} [fields] */
-function fieldRows(key, cols, fields) {
-  const title = fieldTitle(key, fields);
-  if (title === key) return [`[field:${key}]`];
-  return wrap(`[field: ${title}]`, cols).map((line, index) => index ? INDENT + line : line);
-}
+/** @typedef {import('./tui-frame-check.js').ExpectedBlock} ExpectedBlock */
+/** @typedef {import('./tui-frame-check.js').ExpectedSpec} ExpectedSpec */
 
 function fieldKey(/** @type {TuiNode} */ node) {
   const keys = [node.fieldKey, node.binding?.field, node.block?.binding?.field].filter((key) => key != null);
@@ -46,35 +30,42 @@ function fieldKey(/** @type {TuiNode} */ node) {
   return key;
 }
 
-/** @param {TuiNode} node @param {string | undefined} focusId @param {number} cols @param {string} [sectionId]
- * @param {FieldTitles} [fields] */
-function paneRows(node, focusId, cols, sectionId, fields) {
+/**
+ * A pane's rows from its left edge, in Web's order: the field badge, the image's stand-in above its caption, the
+ * label (a heading's underlined), the link's destination, then the detail paragraphs and list items.
+ * @param {TuiNode} node @param {number} cols @param {string} [sectionId] @param {FieldTitles} [fields]
+ */
+function paneRows(node, cols, sectionId, fields) {
   // A pane draws no block id: the frame maps panes to blocks by order, and a reader never wrote the id.
-  const { id, block, fallback } = node;
+  const { block, fallback } = node;
   const rows = [];
-  if (id === focusId) rows.push(FOCUS);
   const key = fieldKey(node);
   if (key) rows.push(...fieldRows(key, cols, fields));
 
-  const type = node.type ?? block?.type, label = actionLabel(type, paneLabel(node)), [lead] = leads(type);
-  if (label) rows.push(...wrap(label, cols).map((line) => lead + line));
-  const destination = paneDestination(node, sectionId);
-  if (destination) rows.push(...wrap(destination, cols).map((line, i) => (i === 0 ? DESTINATION : INDENT) + line));
-  for (const row of detailRows(node, cols)) rows.push(row);
-  if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
-    || (node.binding ?? block?.binding)?.mode === 'media') {
+  const type = node.type ?? block?.type, [lead] = leads(type);
+  if (fallback?.kind === 'media' || MEDIA.has(type) || (node.binding ?? block?.binding)?.mode === 'media') {
     const alt = firstText([fallback?.alt, node.alt, block?.alt, fallback?.caption, node.caption, block?.caption])
       || 'Media unavailable';
-    rows.push(...wrap(FIGURE + alt + ']', cols).map((line, index) => index === 0 ? line : INDENT + line));
+    rows.push(...hang(FIGURE + alt + ']', cols));
   }
+  const label = actionLabel(type, paneLabel(node));
+  if (label) {
+    const lines = wrap(label, cols - lead.length);
+    rows.push(...lines.map((line) => lead + line));
+    if (type === 'heading') rows.push(headingRule(block?.level, lines));
+  }
+  const destination = paneDestination(node, sectionId);
+  if (destination) rows.push(...hang(destination, cols, DESTINATION));
+  for (const row of detailRows(node, cols)) rows.push(row);
   return rows;
 }
 
 /**
- * Draw one full-width pane per node in input order. The first pane has focus unless focusId is supplied.
- * Panes draw no block id. Field titles wrap to fit, while focus markers and bare field keys occupy one row. A width
- * that cannot fit a row is refused before a frame is returned. An action's words are framed as a button,
- * `[ Learn more ]`; its link to the section root (`sectionId`) reads "→ top of page".
+ * Draw one full-width pane per node in input order. The focused pane (the first unless focusId is supplied) has a
+ * heavy border, `┏━┓`. Every row starts at one indent; a heading is underlined by its level (tui-rows.js). Panes draw
+ * no block id. Field titles wrap to fit, while bare field keys occupy one row. A width that cannot fit a row is
+ * refused before a frame is returned. An action's words are framed as a button, `[ Learn more ]`; its link to the
+ * section root (`sectionId`) reads "→ top of page".
  * @param {readonly TuiNode[]} tuiNodes
  * @param {{ cols?: number, focusId?: string, sectionId?: string, fields?: FieldTitles }} [opts] @returns {string}
  */
@@ -86,133 +77,19 @@ export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.i
   if (ids.size !== tuiNodes.length) throw new TypeError('terminal block ids must be unique');
   if ((ids.size || focusId !== undefined) && !ids.has(focusId)) throw new TypeError('focus needs an existing block');
 
-  const rule = '─'.repeat(cols - 2);
-  const top = `┌${rule}┐`, bottom = `└${rule}┘`;
   const frame = [];
-  for (const node of tuiNodes) {
-    frame.push(top);
-    for (const row of paneRows(node, focusId, cols - 6, sectionId, fields)) {
-      const remaining = cols - 4 - width(row);
+  const pane = (/** @type {boolean} */ focused, /** @type {readonly string[]} */ rows) => {
+    const { topLeft, topRight, bottomLeft, bottomRight, horizontal, vertical } = selectBorderCharset({ focused });
+    const rule = horizontal.repeat(cols - 2);
+    frame.push(topLeft + rule + topRight);
+    for (const content of rows) {
+      const row = content && INDENT + content, remaining = cols - 4 - width(row);
       if (remaining < 0) throw new RangeError('a terminal pane row cannot fit at this width');
-      frame.push(`│ ${row}${' '.repeat(remaining)} │`);
+      frame.push(`${vertical} ${row}${' '.repeat(remaining)} ${vertical}`);
     }
-    frame.push(bottom);
-  }
-  return (frame.length ? frame : [top, bottom]).join('\n');
-}
-
-/** @param {string} text @param {number} cols @param {(code: string, path: string, message: string) => void} add */
-function readPanes(text, cols, add) {
-  const panes = [];
-  let pane;
-  for (const [index, line] of text.split('\n').entries()) {
-    const path = `lines[${index}]`;
-    if (CONTROLS.test(line) || width(line) !== cols) {
-      add('line-width', path, 'a pane line must occupy the requested cells and contain printable text');
-      return;
-    }
-    if (!pane && /^┌─+┐$/u.test(line)) pane = [];
-    else if (pane && /^└─+┘$/u.test(line)) {
-      panes.push(pane);
-      pane = undefined;
-    } else if (pane && line.startsWith('│ ') && line.endsWith(' │')) pane.push(line.slice(2, -2).trimEnd());
-    else {
-      add('pane-border', path, 'a pane line is missing its border');
-      return;
-    }
-  }
-  if (pane) add('pane-border', 'lines', 'a pane is missing its closing border');
-  else return panes;
-}
-
-/**
- * @param {string[]} rows @param {ExpectedBlock} block @param {boolean} focused @param {number} cols the pane's cells
- * @param {FieldTitles} [fields] @returns {Finding | undefined}
- */
-function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, destination, list }, focused, cols, fields) {
-  const finding = (code, message) => ({ code, path: id, message });
-  let index = 0;
-  if (focused && rows[index++] !== FOCUS) return finding('focus', 'the active block needs its focus indicator');
-  if (fieldKey) {
-    for (const row of fieldRows(fieldKey, cols - 2, fields)) {
-      if (rows[index++] !== row) return finding('field', 'the block needs its exact field badge');
-    }
-  }
-
-  const [lead, between] = leads(type);
-  const led = (row) => row?.startsWith(lead);
-  let title = '';
-  while (led(rows[index])) title += rows[index++].slice(lead.length);
-  if (label === undefined ? !hasText(title) : title !== actionLabel(type, firstText([label]))) {
-    return finding('label', 'the pane needs its full label');
-  }
-  let shownDestination = '';
-  if (rows[index]?.startsWith(DESTINATION)) {
-    shownDestination = rows[index++].slice(DESTINATION.length);
-    while (rows[index]?.startsWith(INDENT)) shownDestination += rows[index++].slice(INDENT.length);
-  }
-  if (destination !== undefined && destination !== shownDestination) {
-    return finding('destination', 'Link destination is missing or incomplete.');
-  }
-  const shown = [];
-  while (rows[index] === between && led(rows[index + 1])) {
-    let words = '';
-    for (index++; led(rows[index]);) words += rows[index++].slice(lead.length);
-    shown.push(words);
-  }
-  const rowsOf = (/** @type {string} */ words) => words.split('\n').map((row) => firstText([row])).join('');
-  if (detail && (shown.length !== detail.length || shown.some((words, i) => words !== rowsOf(detail[i])))) {
-    return finding('detail', 'the pane needs every part: a callout\'s title and body, a quote\'s attribution');
-  }
-  // A list's rows start at the pane's edge, so the label and detail rows above never take them.
-  const items = list ? listRows(list, cols) : [];
-  if (items.some((row, i) => rows[index + i] !== row)) {
-    return finding('list', 'the pane needs every list item, in order');
-  }
-  const media = rows.slice(index + items.length);
-  if (!figure && alt === undefined && !media.length) return;
-  if ((figure || alt !== undefined) && media[0]?.startsWith(FIGURE)
-    && media.slice(1).every((line) => line.startsWith(INDENT))) {
-    const marker = media[0] + media.slice(1).map((line) => line.slice(INDENT.length)).join('');
-    const description = marker.slice(FIGURE.length, -1);
-    if (marker.endsWith(']') && hasText(description) && (alt === undefined || description === firstText([alt]))) return;
-  }
-  return finding('pane-content', 'the pane has an unexpected marker or an invalid figure fallback');
-}
-
-/**
- * Return stable findings against independent expectations. Blocks are in pane order, with exact bindings.
- * A figure needs a visible fallback. An empty label expects no title row.
- * @param {string} text @param {number} cols @param {ExpectedSpec} expectedSpec @returns {Finding[]}
- */
-export function validateTuiFrame(text, cols, expectedSpec) {
-  const blocks = expectedSpec?.blocks;
-  if (!Array.isArray(blocks) || [...blocks].some((block) => !validId(block?.id)
-    || (block.fieldKey != null && !fieldPath(block.fieldKey))
-    || (block.type !== undefined && typeof block.type !== 'string')
-    || (block.figure !== undefined && typeof block.figure !== 'boolean')
-    || (block.label !== undefined && typeof block.label !== 'string')
-    || (block.alt !== undefined && typeof block.alt !== 'string')
-    || (block.destination !== undefined && typeof block.destination !== 'string')
-    || (block.list !== undefined && !Array.isArray(block.list?.items))
-    || (block.detail !== undefined
-      && !(Array.isArray(block.detail) && block.detail.every((words) => typeof words === 'string')))))
-    return [{ code: 'spec', path: 'blocks', message: 'expected blocks need ids and valid marker expectations' }];
-  const ids = new Set(blocks.map(({ id }) => id));
-  const { focusId = blocks[0]?.id, fields } = expectedSpec;
-  if (ids.size !== blocks.length || ((ids.size || focusId !== undefined) && !ids.has(focusId)))
-    return [{ code: 'spec', path: 'focusId', message: 'expected blocks need unique ids and an existing focus target' }];
-  if (!validCols(cols) || typeof text !== 'string' || !text)
-    return [{ code: 'frame', path: 'lines', message: 'a terminal frame needs text and valid cols' }];
-
-  /** @type {Finding[]} */ const findings = [];
-  const panes = readPanes(text, cols, (code, path, message) => findings.push({ code, path, message }));
-  if (!panes) return findings;
-  if (panes.length !== Math.max(1, blocks.length) || (!blocks.length && panes[0].length))
-    return [{ code: 'pane-count', path: 'blocks', message: 'the frame must contain exactly the expected panes' }];
-  blocks.forEach((block, i) => {
-    const finding = checkPane(panes[i], block, block.id === focusId, cols - 4, fields);
-    if (finding) findings.push(finding);
-  });
-  return findings;
+    frame.push(bottomLeft + rule + bottomRight);
+  };
+  for (const node of tuiNodes) pane(node.id === focusId, paneRows(node, cols - 4 - INDENT.length, sectionId, fields));
+  if (!tuiNodes.length) pane(false, []);
+  return frame.join('\n');
 }

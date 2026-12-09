@@ -26,8 +26,10 @@ function draw(/** @type {number} */ index, /** @type {Record<string, unknown>} *
   }
   const frame = pre.textContent;
   // Panes draw no block id; the frame lists them in block order.
-  const pane = frame.split('└')[index];
-  const title = pane?.split('\n').find((row) => row.startsWith('│   '))?.slice(4, -1).trimEnd() ?? '';
+  const pane = frame.split(/[└┗]/u)[index];
+  // Every row starts at one indent; the title is the first that is not a field badge or an image's stand-in.
+  const title = pane?.split('\n').find((row) => /^[│┃] {3}(?!\[figure: |\[field)/u.test(row))?.slice(4, -1)
+    .trimEnd() ?? '';
   const web = canvas.querySelector('[data-block-id=' + JSON.stringify(block.id) + ']');
   const audit = preview.region.querySelector('[data-slot=agility-tui-audit]').textContent;
   const focus = preview.region.querySelector('[data-slot=agility-tui-focus]').textContent;

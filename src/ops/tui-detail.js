@@ -1,6 +1,6 @@
 import { typeName } from '../model/block-type-name.js';
 import { attributionLine, blockWords, hasText } from '../model/block-words.js';
-import { INDENT, leads } from './tui-callout.js';
+import { leads } from './tui-callout.js';
 import { wrap } from './tui-cells.js';
 import { formDetail, wrapWords } from './tui-form.js';
 import { listRows, paneList } from './tui-list.js';
@@ -48,8 +48,8 @@ export function* detailRows(node, cols) {
   const fit = (block ?? node).type === 'form' ? wrapWords : wrap;
   for (const words of paneDetail(node)) {
     yield between;
-    for (const line of words.split('\n').flatMap((row) => fit(row, cols))) yield lead + line;
+    for (const line of words.split('\n').flatMap((row) => fit(row, cols - lead.length))) yield lead + line;
   }
   const list = paneList(node);
-  if (list) yield* listRows(list, cols + INDENT.length);
+  if (list) yield* listRows(list, cols);
 }

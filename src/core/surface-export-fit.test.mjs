@@ -59,7 +59,7 @@ test('wraps the cleaned field title at 40 columns', () => {
   const title = 'Trail\u001b\u202e' + 'name '.repeat(8) + 'end';
   const { ok, tui } = buildSurfaceExport(page(), /** @type {any} */ (options(40, title)));
   assert.equal(ok, true);
-  const rows = tui.frame.split('\n').map((line) => line.slice(2, -2).trimEnd());
+  const rows = tui.frame.split('\n').map((line) => line.slice(4, -2).trimEnd());
   const at = rows.findIndex((row) => row.startsWith('[field: '));
   assert.equal(rows[at] + rows[at + 1].slice(2), '[field: Trail ' + 'name '.repeat(8) + 'end]');
   assert.ok(!tui.frame.includes(KEY));

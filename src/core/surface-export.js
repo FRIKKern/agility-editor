@@ -4,8 +4,7 @@ import { analyzeMailCompatibility, MAIL_STACK_WIDTH_PX } from '../ops/mail-compa
 import { renderMailHtml } from '../ops/mail-render.js';
 import { MailTransformError, transformWebToMail, verifyMailIntegrity } from '../ops/mail-transform.js';
 import { renderTuiArt } from '../ops/tui-art.js';
-import { paneDestination } from '../ops/tui-destination.js';
-import { paneList, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
+import { paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
 import { auditSurfaceParity } from './surface-parity.js';
 import { buildWebSnapshot } from './web-snapshot.js';
@@ -213,9 +212,9 @@ export function buildSurfaceExport(input, options = {}) {
         const opts = { cols: ir.cols, focusId: terminal.focusId, sectionId: section.id, fields: schema.fields };
         const frame = renderTuiFrame(panes, opts);
         const blocks = panes.map((pane) => {
-          const { id, type, fieldKey, title: label, fallback } = pane;
-          return { id, type, fieldKey, label, destination: paneDestination(pane, section.id), list: paneList(pane),
-            figure: Boolean(fallback), alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
+          const { title: label, fallback } = pane;
+          return { ...paneExpectation(pane, section.id), label, figure: Boolean(fallback),
+            alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
         });
         tui.findings = validateTuiFrame(frame, ir.cols, { ...opts, blocks });
         if (!tui.findings.length) Object.assign(tui, { ir, frame, art: renderArt(ir, terminal) });

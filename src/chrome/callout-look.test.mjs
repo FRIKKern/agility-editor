@@ -46,8 +46,8 @@ function look(/** @type {any} */ section, /** @type {string} */ id) {
   const cells = [...mail.region.querySelectorAll('[data-slot=agility-mail-content] > div')];
   // Panes draw no block id; the frame lists them in block order.
   const index = section.blocks.findIndex((/** @type {any} */ block) => block.id === id);
-  const rows = ((tui.region.querySelector('pre')?.textContent ?? '').split('└')[index] ?? '').split('\n')
-    .map((line) => line.slice(2, -2).trimEnd());
+  const rows = ((tui.region.querySelector('pre')?.textContent ?? '').split(/[└┗]/u)[index] ?? '').split('\n')
+    .map((line) => line.slice(2, -2).trimEnd().replace(/^ {2}/u, ''));
   const findings = () => [...mail.region.querySelectorAll('[data-slot=agility-mail-findings] li')]
     .map((item) => item.textContent);
   const dark = mail.region.querySelector('[aria-label="Dark-mode checks"]');

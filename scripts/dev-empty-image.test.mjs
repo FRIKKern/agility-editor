@@ -145,7 +145,7 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
       equal(await evaluate(`${query(TUI_SHOW)}?.textContent`), `Show ${CAPTION}`);
       const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`), (words) => words?.includes(WORDS));
       equal(terminal.includes(ID), false, 'the Terminal draws no block id');
-      const mediaPane = terminal.split('└').find((pane) => pane.includes(`[figure: ${WORDS}]`));
+      const mediaPane = terminal.split(/[└┗]/u).find((pane) => pane.includes(`[figure: ${WORDS}]`));
       match(mediaPane, /Add a feature image/);
       match(mediaPane, /\[figure: No image yet\]/);
       if (CAPTURES) {

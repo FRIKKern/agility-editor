@@ -53,7 +53,7 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
 
     const { id } = block;
     const frame = renderTuiFrame([{ id, block }]);
-    equal(frame.includes('│ → '), Boolean(destination), `Terminal: ${input}`);
+    equal(/^[│┃] {3}→ /mu.test(frame), Boolean(destination), `Terminal: ${input}`);
     deepEqual(validateTuiFrame(frame, 80, { blocks: [{ id, destination }] }), [], `Terminal: ${input}`);
     deepEqual(surfaceParity({ id: section.id, type: 'section', blocks: [block] }).tui,
       { state: 'matches', differences: [] }, `Parity: ${input}`);
