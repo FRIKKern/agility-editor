@@ -92,7 +92,6 @@ async function captureCanvases(origin, port, { section, fields }) {
     return await page.evaluate(`(async (section, fields) => {
   const { renderCanvas } = await import('/src/canvas/grid.js');
   const el = document.createElement('bp-agility');
-  el.scheme = 'light';
   document.body.append(el);
   el.section = section;
   const styles = Array.from(document.querySelectorAll('link[rel=stylesheet], style'), (n) => n.outerHTML).join('');
