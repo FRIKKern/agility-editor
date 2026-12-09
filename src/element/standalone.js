@@ -9,6 +9,9 @@ import { BpAgility } from './bp-agility.js';
 const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
   await bootStandalone(editor, [
+    { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
+    { id: 'binding', mount: ({ editor: el, details }) => mountBindingPanel(el, details).sync },
+    // The previews join the details after the editing panels, so the full-row Terminal frame never pushes them down.
     {
       id: 'surface-switch',
       mount({ nav, details, editor: canvas }) {
@@ -17,8 +20,6 @@ if (editor instanceof BpAgility) {
         return ({ section }) => surfaces.sync(section);
       },
     },
-    { id: 'block-inspector', mount: mountBlockInspector },
-    { id: 'binding', mount: ({ editor: el, details }) => mountBindingPanel(el, details).sync },
     // The surface switch joins the nav immediately after Reset, before the palette trigger.
     { id: 'block-palette', mount: (ctx) => { mountBlockPalette(ctx); } },
     {

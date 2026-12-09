@@ -1,6 +1,7 @@
 // Project a Web section into terminal cells while retaining the source.
 import { isRecord } from '../model/binding.js';
 import { isPinned, readingOrder } from '../model/place.js';
+import { blockTitle } from './tui-title.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -34,13 +35,6 @@ function sourceFrame(section, requested) {
 function placeFor(frame, id) {
   const places = frame?.places;
   return places && Object.hasOwn(places, id) ? places[id] : undefined;
-}
-
-/** @param {Block} block */
-function blockTitle(block) {
-  const heading = block.type === 'heading' ? [block.heading, block.text, block.content] : [];
-  return [...heading, block.title, record(block.slots).title, block.label, block.name, block.caption, block.id]
-    .map(text).find((value) => value?.trim()) ?? block.type;
 }
 
 /** Keep grapheme clusters intact. Reserve two cells for non-ASCII clusters to allow for wide glyphs. */
@@ -103,7 +97,7 @@ function describe(block, focal, readOnly) {
   const writable = !readOnly && block.readOnly !== true;
   const editable = writable && block.editable !== false;
   return {
-    title: blockTitle(block),
+    title: blockTitle(block, MEDIA.has(block.type)),
     binding: structuredClone(binding),
     fieldKey,
     fieldToken: token ?? (fieldKey && !fieldKey.startsWith('doc.') ? `doc.${fieldKey}` : fieldKey),

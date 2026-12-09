@@ -5,8 +5,10 @@
 import { frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 
-export const REFUSED = 'Image not shown: use a /path, https: or PNG/JPEG data URL';
+export const REFUSED = 'Image not shown: use a /path, a #fragment, an HTTP(S) link, or a base64 PNG, JPEG, GIF, '
+  + 'WebP or AVIF data URL';
 export const REFUSED_SLOT = 'agility-refused-image';
+const FRAME_STYLE = 'box-sizing: border-box; padding: var(--agility-unit); text-align: center';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -29,6 +31,7 @@ export function buildFigure(doc, block, p, label) {
     const frame = doc.createElement('div');
     frame.setAttribute('role', 'img');
     frame.setAttribute('aria-label', words);
+    frame.setAttribute('style', FRAME_STYLE);
     if (refused) frame.dataset.slot = REFUSED_SLOT;
     frame.textContent = words;
     fig.append(frame);
@@ -47,7 +50,8 @@ export function buildFigure(doc, block, p, label) {
 export function figureHtml(block, { src, mark, escape, label }) {
   const words = frameWords(block);
   const img = src ? `<img ${mark} src="${escape(src)}" alt="${escape(block.alt ?? '')}">` : '';
-  const frame = words ? `<div role="img" aria-label="${escape(words)}">${escape(words)}</div>` : '';
+  const frame = words ? `<div role="img" aria-label="${escape(words)}" style="${FRAME_STYLE}">`
+    + `${escape(words)}</div>` : '';
   return `<figure${img ? '' : ` ${mark}`}>${img}${frame}<figcaption>` +
     `${escape(block.caption ?? block.text ?? label)}</figcaption></figure>`;
 }
