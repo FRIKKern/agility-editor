@@ -72,12 +72,13 @@ test('a selected callout shows its title and body, a quote its text and attribut
   assert.deepEqual(i.calls[1], { op: 'patch-block', id: 'q1', set: { attribution: 'A trail builder' } });
 });
 
-test('a body edit updates a string text before falling back to content or the body slot', () => {
+test('a body edit updates the first string in text or content before falling back to the body slot', () => {
   /** @type {[Block, string, object][]} */
   const cases = [
     [{ id: 'c1', type: 'callout', text: ' ', content: 'From content' }, 'body', { text: 'New' }],
     [{ id: 'c1', type: 'callout', text: '', slots: { body: 'From the slot', tone: 'info' } }, 'body',
       { text: 'New' }],
+    [{ id: 'c1', type: 'callout', content: ' ', slots: { body: 'From slot' } }, 'body', { content: 'New' }],
     [{ id: 'c1', type: 'callout', slots: { body: 'From the slot', tone: 'info' } }, 'body',
       { slots: { body: 'New', tone: 'info' } }],
     [{ id: 'c1', type: 'callout', title: 'Only a title' }, 'body', { text: 'New' }],

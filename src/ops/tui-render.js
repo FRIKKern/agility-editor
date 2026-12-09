@@ -1,6 +1,7 @@
 import { fieldPath } from '../model/binding.js';
 import { attributionLine, blockWords } from '../model/block-words.js';
 import { CONTROLS, width, wrap } from './tui-cells.js';
+import { INDENT, leads } from './tui-callout.js';
 import { paneDestination } from './tui-destination.js';
 import { formDetail, wrapWords } from './tui-form.js';
 import { hasText } from './tui-title.js';
@@ -14,7 +15,7 @@ import { hasText } from './tui-title.js';
  *   fieldKey?: string | null, binding?: Binding | null, block?: Block,
  *   fallback?: { kind?: string, alt?: string | null, caption?: unknown } | null
  * }} TuiNode */
-/** @typedef {{ id: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string,
+/** @typedef {{ id: string, type?: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string,
  *   detail?: readonly string[], destination?: string }} ExpectedBlock */
 /** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string }} ExpectedSpec */
 
@@ -22,7 +23,6 @@ const MEDIA = new Set(['figure', 'image', 'media', 'video', 'audio', 'embed']);
 const FIGURE = '[figure: ';
 const DESTINATION = '→ ';
 const FOCUS = '[focus]';
-const INDENT = '  ';
 
 const validCols = (/** @type {number} */ cols) => Number.isSafeInteger(cols) && cols >= 8;
 const validId = (/** @type {unknown} */ id) => typeof id === 'string' && id.trim().length > 0;
@@ -78,13 +78,13 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
   const key = fieldKey(node);
   if (key) rows.push(fieldRow(key));
 
-  const label = paneLabel(node);
-  if (label) rows.push(...wrap(label, cols).map((line) => INDENT + line));
+  const label = paneLabel(node), [lead, between] = leads(node.type ?? block?.type);
+  if (label) rows.push(...wrap(label, cols).map((line) => lead + line));
   const destination = paneDestination(node);
   if (destination) rows.push(...wrap(destination, cols).map((line, i) => (i === 0 ? DESTINATION : INDENT) + line));
   const fit = (block ?? node).type === 'form' ? wrapWords : wrap;
   for (const words of paneDetail(node)) {
-    rows.push('', ...words.split('\n').flatMap((row) => fit(row, cols)).map((line) => INDENT + line));
+    rows.push(between, ...words.split('\n').flatMap((row) => fit(row, cols)).map((line) => lead + line));
   }
   if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
     || (node.binding ?? block?.binding)?.mode === 'media') {
@@ -148,7 +148,7 @@ function readPanes(text, cols, add) {
 }
 
 /** @param {string[]} rows @param {ExpectedBlock} block @param {boolean} focused @returns {Finding | undefined} */
-function checkPane(rows, { id, fieldKey, figure, label, alt, detail, destination }, focused) {
+function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, destination }, focused) {
   const finding = (code, message) => ({ code, path: id, message });
   let index = 0;
   if (rows[index++] !== idRow(id)) return finding('block-id', 'the block id is missing or out of order');
@@ -156,8 +156,10 @@ function checkPane(rows, { id, fieldKey, figure, label, alt, detail, destination
   if (fieldKey && rows[index++] !== fieldRow(fieldKey))
     return finding('field', 'the block needs its exact field badge');
 
+  const [lead, between] = leads(type);
+  const led = (row) => row?.startsWith(lead);
   let title = '';
-  while (rows[index]?.startsWith(INDENT)) title += rows[index++].slice(INDENT.length);
+  while (led(rows[index])) title += rows[index++].slice(lead.length);
   if (label === undefined ? !hasText(title) : title !== firstText([label])) {
     return finding('label', 'the pane needs its full label');
   }
@@ -170,9 +172,9 @@ function checkPane(rows, { id, fieldKey, figure, label, alt, detail, destination
     return finding('destination', 'Link destination is missing or incomplete.');
   }
   const shown = [];
-  while (rows[index] === '' && rows[index + 1]?.startsWith(INDENT)) {
+  while (rows[index] === between && led(rows[index + 1])) {
     let words = '';
-    for (index++; rows[index]?.startsWith(INDENT);) words += rows[index++].slice(INDENT.length);
+    for (index++; led(rows[index]);) words += rows[index++].slice(lead.length);
     shown.push(words);
   }
   const rowsOf = (/** @type {string} */ words) => words.split('\n').map((row) => firstText([row])).join('');
@@ -199,6 +201,7 @@ export function validateTuiFrame(text, cols, expectedSpec) {
   const blocks = expectedSpec?.blocks;
   if (!Array.isArray(blocks) || [...blocks].some((block) => !validId(block?.id)
     || (block.fieldKey != null && !fieldPath(block.fieldKey))
+    || (block.type !== undefined && typeof block.type !== 'string')
     || (block.figure !== undefined && typeof block.figure !== 'boolean')
     || (block.label !== undefined && typeof block.label !== 'string')
     || (block.alt !== undefined && typeof block.alt !== 'string')

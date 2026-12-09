@@ -56,7 +56,6 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   await click('[data-block-id=h1]');
   deepEqual(await until(heading, ({ value }) => value === 'Welcome'),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
-  const editableCursor = await evaluate(`getComputedStyle(document.querySelector('${HEADING}')).cursor`);
 
   // Bind as an author does: name a new field in the Field binding panel and press Create and bind field.
   await evaluate(`(() => {
@@ -75,9 +74,11 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   [false, '[title: no value yet]'], 'the inspector shows what the canvas shows');
   deepEqual(await evaluate(`(() => {
     const input = document.querySelector('${HEADING}');
-    return [input.hasAttribute('readonly'), input.hasAttribute('data-disabled'), getComputedStyle(input).cursor];
-  })()`), [true, false, editableCursor]);
-  equal(editableCursor === 'not-allowed', false, 'the locked box keeps the text cursor');
+    const note = input.closest('ui-field').querySelector('ui-field-description');
+    const style = getComputedStyle(input);
+    return [input.hasAttribute('readonly'), input.hasAttribute('data-disabled'), style.cursor,
+      style.color === getComputedStyle(note).color];
+  })()`), [true, false, 'text', true]);
 
   // Assistive tech hears a read-only text box that says why.
   const { nodes } = await send('Accessibility.getFullAXTree');

@@ -144,7 +144,7 @@ test('rejects missing or blank heading and figure text', () => {
   for (const empty of [undefined, '', ' \t\u00a0\u200b']) {
     assert.throws(() => renderMailHtml([{ ...title, content: { heading: empty } }]), { code: 'mail-heading' });
     assert.throws(() => renderMailHtml([{ ...figure, content: { src: '/cover.png', alt: empty } }]),
-      { code: 'mail-alt' });
+      { code: 'mail-alt', message: 'A figure needs nonempty alt text.' });
   }
   assert.throws(() => renderMailHtml([{ ...title, content: { ...title.content, level: 7 } }]),
     { code: 'mail-heading' });

@@ -1,5 +1,6 @@
 import { planMailPreview } from '../core/mail-preview.js';
 import { formSummaryNote } from '../ops/mail-form.js';
+import { BLOCK_MARGIN, CALLOUT_STYLE } from '../ops/mail-markup.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
@@ -122,17 +123,30 @@ export function inspectSection(section, context, blocks) {
   return { checkpoint, html, findings, anchorConflict };
 }
 
-// Read the validated table in an inert template and mount only text.
+// Read the validated table in an inert template and mount only text: a bold line stays bold, and a callout's cell
+// is drawn from the renderer's own style, never copied from the markup.
 export function previewContent(doc, parser, html) {
   if (!html) return [];
   const page = parser.parseFromString(`<template>${html}</template>`, 'text/html');
   const template = page.querySelector('template');
-  return [...template.content.querySelectorAll('td > :not(span)')].map((part) => {
-    const tag = part.localName;
-    const node = doc.createElement(/^h[1-6]$/.test(tag) ? tag : 'p');
-    const alt = part.getAttribute('alt');
-    node.textContent = tag === 'img' ? (alt ? `Image: ${alt}` : 'Image (no alt text)') : part.textContent;
-    return node;
+  return [...template.content.querySelectorAll('td')].flatMap((cell) => {
+    const parts = [...cell.querySelectorAll(':scope > :not(span)')].map((part) => {
+      const tag = part.localName;
+      const node = doc.createElement(/^h[1-6]$/.test(tag) ? tag : 'p');
+      const alt = part.getAttribute('alt');
+      const strong = tag === 'p' && part.firstElementChild?.localName === 'strong';
+      const words = tag === 'img' ? (alt ? `Image: ${alt}` : 'Image (no alt text)') : part.textContent;
+      (strong ? node.appendChild(doc.createElement('strong')) : node).textContent = words;
+      return node;
+    });
+    if (cell.getAttribute('data-block-type') !== 'callout') {
+      for (const part of parts) part.setAttribute('style', BLOCK_MARGIN);
+      return parts;
+    }
+    const card = doc.createElement('div');
+    card.setAttribute('style', CALLOUT_STYLE);
+    card.append(...parts);
+    return [card];
   });
 }
 
