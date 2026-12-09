@@ -47,7 +47,8 @@ export const MAIL_PREVIEW_MARKUP = `
     <ui-segmented-control-item data-slot="segmented-control-item" value="desktop">Desktop</ui-segmented-control-item>
     <ui-segmented-control-item data-slot="segmented-control-item" value="mobile">Mobile</ui-segmented-control-item>
   </ui-segmented-control>
-  <ui-field data-slot="field" title="Check dark-mode client support and color contrast">
+  <ui-field data-slot="field" title="Check dark-mode client support and color contrast"
+    style="margin-block: calc(var(--ui-spacing, 0.25rem)*3);">
     <ui-field-label data-slot="field-label">Dark-mode checks</ui-field-label>
     <ui-segmented-control data-slot="segmented-control" aria-label="Dark-mode checks" value="off">
       <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>

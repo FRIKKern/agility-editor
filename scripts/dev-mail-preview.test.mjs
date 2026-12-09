@@ -78,6 +78,28 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
     equal(await evaluate('document.activeElement.id'), 'tui-preview-heading');
     await until(terminal, (content) => content.includes('Welcome'));
 
+    // Both previews fit their panels on a phone and a desktop: only the terminal frame scrolls, inside its region.
+    // The last pass squeezes the panels into a 14rem details column, where the width options wrap.
+    for (const [width, column] of [[375, ''], [1280, ''], [1280, '14rem']]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+      await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = '${column}'; })`);
+      const fits = await until(() => evaluate(`(() => {
+        const fit = (el) => el.scrollWidth <= el.clientWidth;
+        const frame = document.querySelector('#tui-preview pre');
+        const [mode, dark] = document.querySelectorAll('#mail-preview [data-slot=segmented-control]');
+        return { page: fit(document.documentElement), panels: ['tui-preview', 'mail-preview']
+          .map((id) => fit(document.getElementById(id))),
+          controls: [...document.querySelectorAll('.panel [data-slot=segmented-control]')].every(fit),
+          frameScrolls: frame.scrollWidth > frame.clientWidth && getComputedStyle(frame).overflowX === 'auto',
+          spaced: dark.getBoundingClientRect().top - mode.getBoundingClientRect().bottom >= 24 };
+      })()`), ({ page, panels }) => page && panels.every(Boolean));
+      deepEqual(fits, { page: true, panels: [true, true], controls: true, frameScrolls: true, spaced: true },
+        `at ${width} px ${column}`);
+    }
+    await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = ''; })`);
+    await send('Emulation.setDeviceMetricsOverride',
+      { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+
     const editHeading = async (heading) => {
       await click('[data-block-id=h1]');
       await evaluate(`document.querySelector('[data-key=heading] input').value = ${JSON.stringify(heading)}`);
