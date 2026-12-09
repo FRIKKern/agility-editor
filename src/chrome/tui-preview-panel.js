@@ -38,7 +38,8 @@ const panelMarkup = (hintId) => `
 /** @typedef {Partial<Pick<WebSection, 'id' | 'type' | 'layout' | 'readOnly'>> & {
  *   blocks?: readonly (Block | null | undefined)[] }} Section */
 /** @typedef {{ section?: Section | null, selectedBlockId?: string | null, frame?: string,
- *   readOnly?: boolean, focusLinks?: unknown }} PreviewState */
+ *   readOnly?: boolean, focusLinks?: unknown,
+ *   fields?: import('../model/bound-display.js').FieldTitles }} PreviewState */
 /** @typedef {NonNullable<ReturnType<typeof moveTuiFocus>>} Focus */
 
 /** @param {Block} block */
@@ -62,7 +63,6 @@ export function project(section, options, links) {
   const byId = new Map(panes.map((pane) => [pane.id, pane]));
   const blocks = plan.readingOrder.map((id) => {
     const pane = byId.get(id), { type, fieldKey, fallback, title } = pane;
-    // A callout's title and body and a quote's attribution are each required, so a pane that drops one differs.
     return { id, type, fieldKey, figure: fallback?.kind === 'media', detail: paneDetail(pane),
       destination: paneDestination(pane), list: paneList(pane),
       ...(typeof title === 'string' && { label: title }) };
@@ -141,8 +141,9 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     let frame;
     let audit;
     try {
-      frame = renderTuiFrame(panes, { cols, focusId });
-      audit = auditSummary('Terminal layout', validateTuiFrame(frame, cols, { blocks, focusId }).length);
+      const fields = state?.fields;
+      frame = renderTuiFrame(panes, { cols, focusId, fields });
+      audit = auditSummary('Terminal layout', validateTuiFrame(frame, cols, { blocks, focusId, fields }).length);
     } catch {
       frame = '';
       audit = 'Could not render the terminal preview.';

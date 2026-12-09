@@ -18,16 +18,16 @@ function page() {
 }
 
 /** The words a reader sees for each block on Web, Email and Terminal, for one saved section. */
-function surfaces(/** @type {any} */ section) {
+function surfaces(/** @type {any} */ section, fields = []) {
   const { document } = new JSDOM('<!doctype html><main></main><div class="details"></div>').window;
   const canvas = document.createElement('div');
   document.querySelector('main').append(canvas);
-  renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
+  renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, fields });
   const dock = /** @type {Element} */ (document.querySelector('.details'));
   const mail = mountPreviewRegion(dock, MAIL_PREVIEW, 'mail-preview');
   const tui = mountPreviewRegion(dock, TUI_PREVIEW, 'tui-preview');
   for (const preview of [mail, tui]) {
-    preview.sync(section);
+    preview.sync(section, fields);
     preview.setOpen(true);
   }
   const text = (/** @type {Element | null} */ node) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -43,8 +43,9 @@ test('a bound block shows the same no-value words on Web, Email and Terminal', (
   const section = page();
   section.blocks[0].binding = { field: 'title' };
   section.blocks[1].binding = { field: 'intro' };
-  const shown = surfaces(section);
-  const [title, intro] = ['[title: no value yet]', '[intro: no value yet]'];
+  const fields = [{ name: 'title', title: 'Page title', type: 'string' }, { name: 'intro', type: 'text' }];
+  const shown = surfaces(section, fields);
+  const [title, intro] = ['[Page title: no value yet]', '[intro: no value yet]'];
   deepEqual(shown.web.slice(0, 2), [title, intro]);
   for (const surface of ['email', 'terminal']) {
     const words = shown[/** @type {'email' | 'terminal'} */ (surface)];
@@ -53,7 +54,7 @@ test('a bound block shows the same no-value words on Web, Email and Terminal', (
     ok(words.indexOf(title) < words.indexOf(intro), `${surface} keeps reading order`);
   }
   ok(!shown.email.includes('absent from the schema'));
-  equal(shown.labels[1], intro, 'the canvas names the block by what it shows');
+  deepEqual(shown.labels.slice(0, 2), ['Hero', intro], 'a title fallback names the block when it has no label');
   // An unbound block keeps its stored words on all three.
   const words = 'Return to the top';
   ok(shown.web.includes(words) && shown.email.includes(words) && shown.terminal.includes(words), words);
@@ -63,7 +64,7 @@ test('a bound action shows its no-value words on Web, Email and Terminal and nam
   const section = page();
   const index = section.blocks.findIndex((block) => block.type === 'action');
   section.blocks[index].binding = { field: 'cta' };
-  const shown = surfaces(section);
+  const shown = surfaces(section); // An older draft without any saved fields.
   const words = '[cta: no value yet]';
   equal(shown.web[index], words);
   equal(shown.labels[index], words, 'the canvas group name matches the words inside it');
@@ -71,6 +72,18 @@ test('a bound action shows its no-value words on Web, Email and Terminal and nam
     const seen = shown[/** @type {'email' | 'terminal'} */ (surface)];
     ok(seen.includes(words) && !seen.includes('Return to the top'), `${surface} shows the placeholder: ${seen}`);
   }
+});
+
+test('a saved field title with controls renders in Email and names the block on Web and Terminal', () => {
+  const section = page();
+  section.blocks[1].binding = { field: 'intro' };
+  const shown = surfaces(section, [{ name: 'intro', title: 'A\u001b\u202e\nB', type: 'text' }]);
+  const words = '[A B: no value yet]';
+  equal(shown.web[1], words);
+  equal(shown.labels[1], words);
+  ok(shown.email.includes(words), shown.email);
+  ok(shown.terminal.includes('[field: A B]') && shown.terminal.includes(words), shown.terminal);
+  ok(!shown.terminal.includes('[field:intro]'), shown.terminal);
 });
 
 test('unbinding brings the stored words back on all three surfaces', () => {

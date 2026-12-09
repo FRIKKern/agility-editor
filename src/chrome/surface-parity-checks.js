@@ -38,9 +38,10 @@ function emailParity(section, context) {
 /**
  * The Terminal preview's own checks, at the preview width against the Web reference frame: text stand-ins,
  * stacked placement, keyboard order, then the frame check. A word wrapped to fit is reflow, not a difference.
- * @param {unknown} section @param {number} cols @returns {Parity}
+ * @param {unknown} section @param {number} cols
+ * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {Parity}
  */
-function tuiParity(section, cols) {
+function tuiParity(section, cols, fields) {
   const blocks = /** @type {any[]} */ (directBlocks(section).filter((block) => isId(own(block, 'id'))));
   if (!blocks.length) return UNCHECKED;
   const sectionId = own(section, 'id');
@@ -58,11 +59,11 @@ function tuiParity(section, cols) {
   const focusId = plan.focusOrder[0];
   let frame;
   try {
-    frame = renderTuiFrame(panes, { cols, focusId });
+    frame = renderTuiFrame(panes, { cols, focusId, fields });
   } catch {
     // The frame refuses a whole page when one pane cannot fit; draw each pane alone to name the blocks.
     const unfit = panes.filter((pane) => {
-      try { renderTuiFrame([pane], { cols, focusId: pane.id }); return false; } catch { return true; }
+      try { renderTuiFrame([pane], { cols, focusId: pane.id, fields }); return false; } catch { return true; }
     });
     differences.push(...unfit.map(({ id }) => ({
       blockId: id, message: `Does not fit at ${cols} columns.`,
@@ -73,7 +74,7 @@ function tuiParity(section, cols) {
   const ids = new Set(panes.map(({ id }) => id));
   const destinations = new Map(blocks.map((block) => [block.id, actionDestination(block)]));
   const spec = expected.map((block) => ({ ...block, destination: destinations.get(block.id) }));
-  for (const { code, path, message: finding } of validateTuiFrame(frame, cols, { blocks: spec, focusId })) {
+  for (const { code, path, message: finding } of validateTuiFrame(frame, cols, { blocks: spec, focusId, fields })) {
     const message = code === 'destination' ? "Terminal can't safely show this link's destination." : finding;
     differences.push(ids.has(path) ? { blockId: path, message } : { message });
   }
@@ -84,22 +85,22 @@ function tuiParity(section, cols) {
  * Whether a saved section translates 1:1 to each Tier 1 surface beside Web, read from the checks the Email and
  * Terminal previews already run, on the state they draw (`displayState`: a bound block as its no-value placeholder,
  * with a schema naming the bound fields). A check that throws marks its surface `failed`; this never throws.
- * @param {unknown} section
+ * @param {unknown} section @param {import('../model/bound-display.js').FieldTitles} [fields]
  */
-export function createSurfaceParity(section) {
+export function createSurfaceParity(section, fields) {
   /** @type {ReturnType<typeof displayState> | undefined} */ let shown;
   /** @type {Parity | undefined} */ let email;
   /** @param {(section: unknown, context: unknown) => Parity} check @returns {Parity} */
   const run = (check) => {
     try {
-      shown ??= displayState(/** @type {any} */ (section));
+      shown ??= displayState(/** @type {any} */ (section), fields);
       return check(shown.section, shown.context);
     } catch { return { state: 'failed', differences: [] }; }
   };
   // The display state and Email result belong to the saved snapshot. Only Terminal depends on the width.
   return (cols = DEFAULT_TUI_COLS) => {
     email ??= run(emailParity);
-    const tui = run((section) => tuiParity(section, cols));
+    const tui = run((section) => tuiParity(section, cols, fields));
     return { email, tui, doc: shown?.context.doc };
   };
 }

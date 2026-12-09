@@ -30,6 +30,10 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   const content = part('content');
   const images = part('images');
   const imagesNote = images.querySelector('p');
+  // Recipients first see an email light, whatever the editor's scheme (ADR 0010): the frame's own document pins
+  // color-scheme light unless Dark-mode checks is On; the body around it keeps light tokens.
+  Object.assign(content.dataset, { skin: 'neutral', colorScheme: 'light' });
+  content.style.marginBlockEnd = 'calc(var(--ui-spacing, 0.25rem)*3)';
   const source = part('source');
   const code = source.querySelector('pre');
   const diagnostics = element.querySelector('section');
@@ -195,7 +199,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     const blocks = active && own(section, 'blocks');
     const direct = Array.isArray(blocks) ? Array.from({ length: blocks.length }, (_, i) => own(blocks, i)) : [];
     const context = state?.context ?? undefined;
-    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc);
+    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc, context?.schema?.fields);
     blockFeatures = direct.flatMap((block) => {
       const id = own(block, 'id');
       const features = own(block, 'features');
