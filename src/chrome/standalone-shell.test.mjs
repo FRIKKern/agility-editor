@@ -124,3 +124,24 @@ test('fans out onSaved after applying drafts even when a listener throws', async
   assert.deepEqual(editor.section, initial.section);
   assert.equal(elements.get('draft-error').textContent, '');
 });
+
+test('a failed save whose reload also fails hands panels the draft the editor went back to', async (t) => {
+  const { editor, elements, initial, fetch, log } = fixture(t);
+  const seen = [];
+  await bootStandalone(editor, [
+    { id: 'handle', mount() { return { destroy() {} }; } },
+    { id: 'async', async mount() { return () => {}; } },
+    { id: 'panel', mount() { return (draft) => { seen.push(draft); }; } },
+  ]);
+  fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
+  const section = structuredClone(initial.section);
+  section.blocks[0].heading = 'Rejected heading';
+  editor.section = section;
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+
+  assert.deepEqual(editor.section, initial.section);
+  assert.equal(elements.get('draft-error').textContent, 'Server is down');
+  assert.deepEqual(seen, [initial, initial]);
+  assert.equal(log.mock.callCount(), 0, 'a mount returning a handle or a promise is not called as onSaved');
+});
