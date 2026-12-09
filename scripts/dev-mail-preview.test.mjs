@@ -47,7 +47,7 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
       console.error = (...args) => { errors.push(args.map(String).join(' ')); };
     ` });
     await send('Emulation.setDeviceMetricsOverride',
-      { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+      { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
     const ready = () => until(() => evaluate(`document.readyState === 'complete'
       && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
@@ -81,7 +81,7 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
     // Both previews fit their panels on a phone and a desktop: only the terminal frame scrolls, inside its region.
     // The last pass squeezes the panels into a 14rem details column, where the width options wrap.
     for (const [width, column] of [[375, ''], [1280, ''], [1280, '14rem']]) {
-      await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 1400, deviceScaleFactor: 1, mobile: false });
       await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = '${column}'; })`);
       const fits = await until(() => evaluate(`(() => {
         const fit = (el) => el.scrollWidth <= el.clientWidth;
@@ -98,7 +98,7 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
     }
     await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = ''; })`);
     await send('Emulation.setDeviceMetricsOverride',
-      { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+      { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
 
     const editHeading = async (heading) => {
       await click('[data-block-id=h1]');
