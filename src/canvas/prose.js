@@ -9,6 +9,7 @@ import { listOf } from '../model/list-items.js';
 import { buildList, listHtml } from './list.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {[tag: string, inner: string, words: string, muted: boolean]} Line */
 
 const MUTED = 'var(--ui-muted-foreground)';
@@ -21,10 +22,10 @@ export const CARD = `background: var(--ui-muted); border-inline-start: calc(${UN
 
 /**
  * What to draw: a wrapper tag and its lines, or a paragraph's words. `label` stands in for a block with no words.
- * @param {Block} block @param {string} label
+ * @param {Block} block @param {string} label @param {FieldTitles} [fields]
  * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string }}
  */
-export function proseParts(block, label) {
+export function proseParts(block, label, fields) {
   const parts = blockWords(block);
   if (!parts) {
     const { text, content } = block;
@@ -44,14 +45,14 @@ export function proseParts(block, label) {
   /** @type {Line[]} */ const lines = title ? [['p', 'strong', title, false]] : [];
   if (text || (!title && none)) lines.push(['p', '', text || none, false]);
   const field = boundField(block);
-  return { tag: 'div', lines, style: field && text === noValueText(field) ? `${CARD} ${WRAP}` : CARD };
+  return { tag: 'div', lines, style: field && text === noValueText(field, fields) ? `${CARD} ${WRAP}` : CARD };
 }
 
-/** The canvas's block content. @param {Document} doc @param {Block} block @param {string} label */
-export function buildProse(doc, block, label) {
+/** @param {Document} doc @param {Block} block @param {string} label @param {FieldTitles} [fields] */
+export function buildProse(doc, block, label, fields) {
   const list = listOf(block);
   if (list) return buildList(doc, list);
-  const parts = proseParts(block, label);
+  const parts = proseParts(block, label, fields);
   const root = doc.createElement(parts.tag);
   if ('words' in parts) {
     root.textContent = parts.words;
@@ -69,12 +70,13 @@ export function buildProse(doc, block, label) {
 
 /**
  * The live page's block content, the same parts as markup. `mark` is the block's data attribute, `escape` the page's
- * escaper. @param {Block} block @param {{ mark: string, escape: (text: unknown) => string, label: string }} opts
+ * escaper. @param {Block} block
+ * @param {{ mark: string, escape: (text: unknown) => string, label: string, fields?: FieldTitles }} opts
  */
-export function proseHtml(block, { mark, escape, label }) {
+export function proseHtml(block, { mark, escape, label, fields }) {
   const list = listOf(block);
   if (list) return listHtml(list, { mark, escape });
-  const parts = proseParts(block, label);
+  const parts = proseParts(block, label, fields);
   if ('words' in parts) return `<${parts.tag} ${mark}>${escape(parts.words)}</${parts.tag}>`;
   const inner = parts.lines.map(([tag, wrap, words, muted]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);

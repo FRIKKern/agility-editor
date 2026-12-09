@@ -84,15 +84,15 @@ function tuiParity(section, cols) {
  * Whether a saved section translates 1:1 to each Tier 1 surface beside Web, read from the checks the Email and
  * Terminal previews already run, on the state they draw (`displayState`: a bound block as its no-value placeholder,
  * with a schema naming the bound fields). A check that throws marks its surface `failed`; this never throws.
- * @param {unknown} section
+ * @param {unknown} section @param {import('../model/bound-display.js').FieldTitles} [fields]
  */
-export function createSurfaceParity(section) {
+export function createSurfaceParity(section, fields) {
   /** @type {ReturnType<typeof displayState> | undefined} */ let shown;
   /** @type {Parity | undefined} */ let email;
   /** @param {(section: unknown, context: unknown) => Parity} check @returns {Parity} */
   const run = (check) => {
     try {
-      shown ??= displayState(/** @type {any} */ (section));
+      shown ??= displayState(/** @type {any} */ (section), fields);
       return check(shown.section, shown.context);
     } catch { return { state: 'failed', differences: [] }; }
   };

@@ -8,13 +8,20 @@ import { BLOCK_CONTRACTS } from './contracts.js';
 /** @typedef {import('./binding.js').DocValues} DocValues */
 /** @typedef {import('./binding.js').DocSchema} DocSchema */
 /** @typedef {import('./binding.js').FieldSchema} FieldSchema */
+/** @typedef {readonly { name: string, title?: string }[]} FieldTitles */
 
 const TYPES = /** @type {FieldSchema['type'][]} */ (['string', 'text', 'portableDoc', 'image', 'url', 'boolean',
   'number']);
 
-/** The words a bound field with no value shows on every surface. @param {string} field */
-export function noValueText(field) {
-  return `[${field}: no value yet]`;
+/** @param {string} field @param {FieldTitles} [fields] */
+function fieldTitle(field, fields) {
+  const title = fields?.find(({ name }) => name === field)?.title;
+  return (typeof title === 'string' && title.trim()) || field;
+}
+
+/** The words a bound field with no value shows on every surface. @param {string} field @param {FieldTitles} [fields] */
+export function noValueText(field, fields) {
+  return `[${fieldTitle(field, fields)}: no value yet]`;
 }
 
 /** The field a block is bound to, or '' when it is not bound to a safe field path. @param {unknown} block */
@@ -28,14 +35,14 @@ export function boundField(block) {
  * the value projected into the block, as `projectBlock` does. Bound with neither: a copy whose words (a heading's
  * `heading`, an action's `label`, and `text`; a figure's `alt` alone) are `noValueText(field)`, a figure's stored
  * picture dropped, every other slot kept, so the block keeps its place, type, binding and a figure its caption.
- * @template {BindingBlock} B @param {B} block @param {DocValues} [doc] @returns {B}
+ * @template {BindingBlock} B @param {B} block @param {DocValues} [doc] @param {FieldTitles} [fields] @returns {B}
  */
-export function displayBlock(block, doc = {}) {
+export function displayBlock(block, doc = {}, fields) {
   const field = boundField(block);
   if (!field) return block;
   const projected = projectBlock(block, doc);
   if (projected !== block) return /** @type {B} */ (projected);
-  const words = noValueText(field);
+  const words = noValueText(field, fields);
   if (block.type === 'figure' || block.type === 'image') {
     // A figure binds only in media mode: the field owns its picture and alt, the caption and words stay the figure's.
     // The stored picture is not the field's, so no surface shows it; the alt carries the words in the image slot
@@ -76,11 +83,12 @@ function fits(block, schema) {
     { ...block, binding: { ...block.binding, mode: /** @type {any} */ (each) } }, schema, 'binding'));
 }
 
-/** @template {{ blocks?: unknown }} S @param {S} section @param {DocValues} [doc] @returns {S} */
-export function displaySection(section, doc = {}) {
+/** @template {{ blocks?: unknown }} S @param {S} section @param {DocValues} [doc]
+ * @param {FieldTitles} [fields] @returns {S} */
+export function displaySection(section, doc = {}, fields) {
   if (!isRecord(section) || !Array.isArray(section.blocks)) return section;
   return { ...section, blocks: section.blocks.map((block) =>
-    isRecord(block) ? displayBlock(/** @type {BindingBlock} */ (block), doc) : block) };
+    isRecord(block) ? displayBlock(/** @type {BindingBlock} */ (block), doc, fields) : block) };
 }
 
 /**
@@ -88,16 +96,17 @@ export function displaySection(section, doc = {}) {
  * block takes in a binding mode its contract allows (an action binds only a link, so its field is a `url`). A
  * preview that checks bindings against a schema (the email checkpoint) can then read a bound block instead of
  * refusing the whole page; with no values, every field it names is empty.
- * @param {unknown} section @returns {DocSchema}
+ * @param {unknown} section @param {FieldTitles} [titles] @returns {DocSchema}
  */
-export function displaySchema(section) {
+export function displaySchema(section, titles) {
   /** @type {Map<string, FieldSchema>} */ const fields = new Map();
   const blocks = isRecord(section) && Array.isArray(section.blocks) ? section.blocks : [];
   for (const block of blocks) {
     const name = boundField(block);
     if (!name || fields.has(name)) continue;
-    const type = TYPES.find((each) => fits(block, { type: 'document', fields: [{ name, title: name, type: each }] }));
-    if (type) fields.set(name, { name, title: name, type });
+    const title = fieldTitle(name, titles);
+    const type = TYPES.find((each) => fits(block, { type: 'document', fields: [{ name, title, type: each }] }));
+    if (type) fields.set(name, { name, title, type });
   }
   return { type: 'document', fields: [...fields.values()] };
 }
@@ -121,9 +130,10 @@ export function boundSlots(block, slots) {
 /**
  * What a read-only preview draws for a saved section, and what parity reads, from one place so the two cannot drift:
  * the section through `displaySection` and a context with no values and a schema naming its bound fields.
- * @template {{ blocks?: unknown }} S @param {S} section
+ * @template {{ blocks?: unknown }} S @param {S} section @param {FieldTitles} [fields]
  * @returns {{ section: S, context: { doc: {}, schema: DocSchema } }}
  */
-export function displayState(section) {
-  return { section: displaySection(section), context: { doc: {}, schema: displaySchema(section) } };
+export function displayState(section, fields) {
+  const context = { doc: {}, schema: displaySchema(section, fields) };
+  return { section: displaySection(section, {}, fields), context };
 }

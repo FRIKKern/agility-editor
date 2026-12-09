@@ -44,7 +44,7 @@ export function mountBlockInspector({ doc, editor, details }) {
   /** @returns {Block | null} */
   const selected = () => (editor.selected.length === 1
     && editor.section?.blocks.find(({ id }) => id === editor.selected[0])) || null;
-  const sync = () => inspector.sync({ block: selected(), readOnly: editor.readOnly });
+  const sync = () => inspector.sync({ block: selected(), readOnly: editor.readOnly, fields: editor.fields });
 
   editor.addEventListener('bp-agility:select', sync);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.

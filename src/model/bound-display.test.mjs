@@ -19,11 +19,12 @@ test('an unbound block, or one bound to an unsafe path, is shown as it is', () =
 });
 
 test('a bound block with no value shows the no-value words in the slot each surface reads', () => {
-  const words = noValueText('title');
-  equal(words, '[title: no value yet]');
-  const shown = displayBlock({ ...heading, binding: { field: 'title' } });
+  const fields = [{ name: 'title', title: 'Page title' }, { name: 'intro', title: ' ' }];
+  const words = noValueText('title', fields);
+  equal(words, '[Page title: no value yet]');
+  const shown = displayBlock({ ...heading, binding: { field: 'title' } }, {}, fields);
   deepEqual(shown, { ...heading, heading: words, text: words, binding: { field: 'title' } });
-  deepEqual(displayBlock({ ...paragraph, binding: { field: 'intro' } }),
+  deepEqual(displayBlock({ ...paragraph, binding: { field: 'intro' } }, {}, fields),
     { id: 'p1', type: 'paragraph', text: '[intro: no value yet]', binding: { field: 'intro' } });
   deepEqual(displayBlock({ ...figure, child: { src: '/b.png' }, focal: [0.5, 0.5], binding: { field: 'hero' } }),
     { id: 'img', type: 'figure', alt: '[hero: no value yet]', caption: 'A caption.', focal: [0.5, 0.5],

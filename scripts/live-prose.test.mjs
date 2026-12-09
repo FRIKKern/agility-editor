@@ -16,11 +16,11 @@ const MUTED = ' style="color: var(--ui-muted-foreground);"';
 const CARDED = `${MARK} style="${CARD}"`;
 
 /** The block as the live page writes it, and as the canvas draws it, from the same shown block. */
-function both(/** @type {any} */ block, label = LABEL) {
-  const shown = displayBlock(block);
+function both(/** @type {any} */ block, label = LABEL, fields = []) {
+  const shown = displayBlock(block, {}, fields);
   return {
-    live: proseHtml(shown, { mark: MARK, escape: escapeHtml, label }),
-    canvas: buildProse(document, shown, label).outerHTML,
+    live: proseHtml(shown, { mark: MARK, escape: escapeHtml, label, fields }),
+    canvas: buildProse(document, shown, label, fields).outerHTML,
   };
 }
 
@@ -56,9 +56,10 @@ test('a quote with empty text draws only its attribution on the canvas and live 
 });
 
 test('a bound callout keeps its title and shows its placeholder as the body', () => {
-  equal(both({ ...CALLOUT, binding: { field: 'note' } }).live,
+  const fields = [{ name: 'note', title: 'Key detail' }];
+  equal(both({ ...CALLOUT, binding: { field: 'note' } }, LABEL, fields).live,
     `<div ${MARK} style="${CARD} overflow-wrap: anywhere;"><p><strong>Take note</strong></p>`
-    + '<p>[note: no value yet]</p></div>');
+    + '<p>[Key detail: no value yet]</p></div>');
 });
 
 test('a callout card is a tint with an accent rule, all in BarkUI tokens; a quote and a paragraph have none', () => {

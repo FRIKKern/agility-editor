@@ -168,7 +168,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     const blocks = active && own(section, 'blocks');
     const direct = Array.isArray(blocks) ? Array.from({ length: blocks.length }, (_, i) => own(blocks, i)) : [];
     const context = state?.context ?? undefined;
-    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc);
+    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc, context?.schema?.fields);
     blockFeatures = direct.flatMap((block) => {
       const id = own(block, 'id');
       const features = own(block, 'features');
