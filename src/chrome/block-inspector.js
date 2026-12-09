@@ -218,11 +218,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
         const richChanged = draft.rich !== richText;
         draft.rich = richText;
         draft.input.readOnly = locked || !visible || draft.bound || draft.rich;
-        // BarkUI's read-only look keys on this mark, which UI SDK writes only at mount. Its muted ground barely shows
-        // in dark, so bound words also take its muted text: still a focusable, selectable read-only box.
+        // UI SDK writes BarkUI's read-only marker only at mount. Muted text keeps the binding visible in dark mode.
         draft.input.toggleAttribute('data-readonly', draft.input.readOnly);
-        draft.input.toggleAttribute('data-disabled', draft.bound && !draft.rich);
-        if (richChanged) draft.input.setAttribute('style', draft.rich ? 'color: var(--ui-muted-foreground)' : '');
+        draft.input.style.color = draft.bound || draft.rich ? 'var(--ui-muted-foreground)' : '';
         const note = draft.bound ? boundNote(field) : draft.rich ? 'Rich text is view-only here.' : draft.hint;
         if (draft.note && draft.note.textContent !== note) draft.note.textContent = note;
         if (draft.note) draft.note.hidden = !note;

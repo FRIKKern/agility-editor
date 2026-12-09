@@ -56,6 +56,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   await click('[data-block-id=h1]');
   deepEqual(await until(heading, ({ value }) => value === 'Welcome'),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
+  const editableCursor = await evaluate(`getComputedStyle(document.querySelector('${HEADING}')).cursor`);
 
   // Bind as an author does: name a new field in the Field binding panel and press Create and bind field.
   await evaluate(`(() => {
@@ -72,12 +73,18 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   deepEqual(await until(() => evaluate(`[document.querySelector('${INSPECTOR} input[name=level]').readOnly,
     document.querySelector('[data-block-id=h1] h1').textContent]`), ([locked]) => !locked),
   [false, '[title: no value yet]'], 'the inspector shows what the canvas shows');
+  deepEqual(await evaluate(`(() => {
+    const input = document.querySelector('${HEADING}');
+    return [input.hasAttribute('readonly'), input.hasAttribute('data-disabled'), getComputedStyle(input).cursor];
+  })()`), [true, false, editableCursor]);
+  equal(editableCursor === 'not-allowed', false, 'the locked box keeps the text cursor');
 
   // Assistive tech hears a read-only text box that says why.
   const { nodes } = await send('Accessibility.getFullAXTree');
   const box = nodes.find((node) => !node.ignored && node.role?.value === 'textbox' && node.name?.value === 'Heading');
   deepEqual([box?.properties?.find(({ name }) => name === 'readonly')?.value.value, box?.description?.value],
     [true, NOTE]);
+  equal(box?.properties?.find(({ name }) => name === 'disabled')?.value.value, undefined);
 
   // Focus order: the read-only words, then the way to the field, which lands on the panel's field choice.
   await evaluate(`document.querySelector(${JSON.stringify(HEADING)}).focus()`);
@@ -106,8 +113,19 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   equal(await evaluate(`document.querySelector('${INSPECTOR} ui-button[aria-label=Apply]').hasAttribute('disabled')`),
     true);
   equal((await api('/api/draft')).section.blocks[0].heading, 'Welcome');
+  await evaluate(`(() => {
+    const level = document.querySelector('${INSPECTOR} input[name=level]');
+    level.value = '2';
+    level.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await click(`${INSPECTOR} ui-button[aria-label=Apply] [data-slot=button]`);
+  const applied = await until(() => api('/api/draft'), ({ section }) => section.blocks[0].level === 2);
+  equal(applied.section.blocks[0].heading, 'Welcome');
+  equal(applied.section.blocks[0].binding.field, 'title');
 
-  // Unbind: the words are the block's again and editable at once.
+  // Unbind: the words are the block's again and editable at once. Unbind waits out Apply's save in flight.
+  const UNBIND = JSON.stringify(BUTTON('Unbind field'));
+  await until(() => evaluate(`!document.querySelector(${UNBIND}).hasAttribute('data-disabled')`), Boolean);
   await click(BUTTON('Unbind field'));
   deepEqual(await until(heading, ({ readOnly }) => !readOnly),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
