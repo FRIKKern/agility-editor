@@ -109,7 +109,8 @@ test('a bound block says why it is read-only and never opens a text box', () => 
   assert.equal(node(el, 'p1').getAttribute('aria-description'), null);
   assert.equal(area, undefined);
   assert.equal(enter.defaultPrevented, false);
-  assert.equal(words(el, 'h1'), 'Welcome');
+  // The field has no value on this page, so the block shows the placeholder every surface shows, not stored words.
+  assert.equal(words(el, 'h1'), '[title: no value yet]');
 });
 
 test('no text box when readonly, for a figure or action, while lifted, or with several blocks selected', () => {

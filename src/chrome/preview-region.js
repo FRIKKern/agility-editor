@@ -1,4 +1,9 @@
-/** @typedef {{ element: HTMLElement, sync: (state?: { section: unknown, readOnly: boolean }) => void }} PreviewPanel */
+import { displaySchema, displaySection } from '../model/bound-display.js';
+
+/** @typedef {import('../model/binding.js').DocSchema} DocSchema */
+/** @typedef {{ doc: {}, schema: DocSchema }} PreviewContext */
+/** @typedef {{ section: unknown, context: PreviewContext, readOnly: boolean }} PreviewState */
+/** @typedef {{ element: HTMLElement, sync: (state?: PreviewState) => void }} PreviewPanel */
 /**
  * @typedef {{ label: string, failed: string, createPanel: (doc: Document) => PreviewPanel }} PreviewKind
  * `label` names the region and `failed` is the note shown when the preview cannot be built.
@@ -6,8 +11,10 @@
 
 /**
  * A read-only preview of a saved section, in a region named by its heading. The panel is built on first open, has no
- * export or block-selection hooks, and shows only what `sync` hands it. A preview that cannot be built says so in the
- * region and never throws into the caller, so saving is unaffected.
+ * export or block-selection hooks, and shows only what `sync` hands it, as the canvas shows it: each bound block
+ * through `displaySection` (the page keeps no field values, so a bound block shows its no-value placeholder), with a
+ * schema naming the bound fields, so a preview that checks bindings reads them instead of refusing the page. A
+ * preview that cannot be built says so in the region and never throws into the caller, so saving is unaffected.
  * @param {Element} dock the container the region joins
  * @param {PreviewKind} kind
  * @param {string} regionId a unique ID when several previews share a document
@@ -42,7 +49,10 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       }
       if (panel.element.parentNode !== region) region.append(panel.element);
       if (!failed) {
-        try { panel.sync({ section, readOnly: true }); } catch { failed = true; }
+        try {
+          panel.sync({ section: displaySection(section), context: { doc: {}, schema: displaySchema(section) },
+            readOnly: true });
+        } catch { failed = true; }
       }
       if (failed) panel.sync();
       panel.element.hidden = failed;

@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { openPage } from '../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../judge/browser/measure.mjs';
 import { judge } from '../judge/judge.mjs';
-import { blockLabel, effectiveFrame, resolvePlaces, tokenVar } from '../src/canvas/grid.js';
+import { blockLabel, displayBlock, effectiveFrame, resolvePlaces, tokenVar } from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
 import {
@@ -70,7 +70,8 @@ function renderLive(section, frame, css, links) {
 main[data-live] [data-slot=agility-block] { cursor: auto; }
 ${layout}`;
   const id = escapeHtml(section.id);
-  const blocks = section.blocks.map((block) => `<div data-slot="agility-block">${liveBlock(block)}</div>`).join('\n');
+  const blocks = section.blocks.map((block) => `<div data-slot="agility-block">${liveBlock(displayBlock(block))}</div>`)
+    .join('\n');
   const body = `<main data-live><section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas">
 ${blocks}
 </section></main>`;
