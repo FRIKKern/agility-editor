@@ -2,14 +2,9 @@ import { auditTuiFocus, moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
 import { createChromeButton } from './button.js';
+import { frameStyle } from './tui-frame-style.js';
 
 let hintCount = 0;
-
-/** Scroll past 24 lines, and shrink the font (to 10px at least) until `cols` cells fit the nearest container's width
- * less a scrollbar, so no column hides past the edge while there is room. 0.61em is a monospace advance plus slack.
- * @param {number} cols */
-const frameStyle = (cols) => 'max-block-size: 24lh; overflow: auto; ' +
-  `font-size: clamp(0.625rem, (100cqi - 1rem) / ${cols} / 0.61, 1rem);`;
 
 /** @param {string} hintId */
 const panelMarkup = (hintId) => `
