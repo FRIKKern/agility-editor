@@ -102,8 +102,10 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
 
     const editHeading = async (heading) => {
       await click('[data-block-id=h1]');
-      await evaluate(`document.querySelector('[data-key=heading] input').value = ${JSON.stringify(heading)}`);
-      await click('#apply button');
+      const inspector = '[data-slot=agility-block-inspector]';
+      await evaluate(`Object.assign(document.querySelector('${inspector} input[name=heading]'),
+        { value: ${JSON.stringify(heading)} }).dispatchEvent(new Event('input'))`);
+      await click(`${inspector} [aria-label=Apply] [data-slot=button]`);
     };
     // Hold the save: the canvas has the edit, the preview keeps the saved page until the store accepts it.
     await evaluate(`(() => {

@@ -29,7 +29,10 @@ function fixture({ accept = true } = {}) {
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   let onSaved;
   try {
-    onSaved = mountBlockInspector({ doc, editor, details, nav: details, getDraft: () => undefined });
+    onSaved = mountBlockInspector({
+      doc, editor, details, nav: details, getDraft: () => undefined,
+      isBusy: () => editor.readOnly, onBusy: () => () => {},
+    });
   } finally {
     Reflect.deleteProperty(globalThis, 'DOMParser');
   }
