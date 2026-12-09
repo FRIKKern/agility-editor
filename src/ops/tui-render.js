@@ -160,7 +160,7 @@ function checkPane(rows, { id, fieldKey, figure, label, alt, detail, destination
     while (rows[index]?.startsWith(INDENT)) shownDestination += rows[index++].slice(INDENT.length);
   }
   if (destination !== undefined && destination !== shownDestination) {
-    return finding('destination', 'the pane needs its correct link destination');
+    return finding('destination', 'Link destination is missing or incomplete.');
   }
   const shown = [];
   while (rows[index] === '' && rows[index + 1]?.startsWith(INDENT)) {

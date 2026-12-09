@@ -45,6 +45,18 @@ test('the same pane fails at 100 columns and fits at 120', () => {
   deepEqual(surfaceParity(section, 120), { email: matches, tui: matches });
 });
 
+test('Terminal parity names a safe destination it cannot show, at every preview width', () => {
+  const section = page([
+    { id: 'guide', type: 'button', label: 'Guide', href: '/guide' },
+    { id: 'omitted', type: 'link', label: 'Omitted', href: '/guide\u202epath' },
+    { id: 'unsafe', type: 'action', label: 'Unsafe', href: 'javascript:alert(1)' },
+  ]);
+  for (const cols of [80, 100, 120]) {
+    deepEqual(surfaceParity(section, cols).tui, { state: 'differs',
+      differences: [{ blockId: 'omitted', message: 'Link destination is missing or incomplete.' }] });
+  }
+});
+
 test('the terminal counts each image it draws as a text stand-in, but not a word wrapped to fit', () => {
   const words = 'Plain words about the trail, long enough to wrap across more than one line of an 80-column terminal. '
     .repeat(6);
