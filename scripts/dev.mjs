@@ -6,7 +6,7 @@ import { openPage } from '../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../judge/browser/measure.mjs';
 import { judge } from '../judge/judge.mjs';
 import {
-  blockLabel, displayBlock, effectiveFrame, figureHtml, resolvePlaces, tokenVar,
+  blockLabel, displayBlock, effectiveFrame, figureHtml, REFUSED_SLOT, resolvePlaces, tokenVar,
 } from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
@@ -100,6 +100,8 @@ async function captureCanvases(origin, port, section) {
     el.frame = frame;
     const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(true);
     canvas.dataset.section = section.id;
+    // The editor's note on a refused image is not the page's.
+    for (const note of canvas.querySelectorAll('[data-slot=${REFUSED_SLOT}]')) note.remove();
     for (const item of canvas.children) {
       const content = item.querySelector('figure > img') ?? item.firstElementChild;
       content.dataset.block = item.dataset.blockId;

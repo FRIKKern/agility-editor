@@ -2,6 +2,7 @@ import { auditTuiFocus, moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
 import { createChromeButton } from './button.js';
+import { frameStyle } from './tui-frame-style.js';
 
 let hintCount = 0;
 
@@ -23,7 +24,7 @@ const panelMarkup = (hintId) => `
   <p id="${hintId}"
     data-slot="agility-tui-hint">Use Tab or arrow keys in the preview to step through blocks.</p>
   <pre data-slot="agility-tui-frame" role="region" tabindex="-1" aria-label="Rendered terminal preview"
-    aria-describedby="${hintId}" style="max-block-size: 24lh; overflow: auto;"></pre>
+    aria-describedby="${hintId}" style="${frameStyle(80)}"></pre>
   <p data-slot="agility-tui-audit" role="status" aria-live="polite"></p>
 </section>`;
 
@@ -215,6 +216,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     if (value !== '80' && value !== '100' && value !== '120') return;
     if (Number(value) === cols) return;
     cols = Number(value);
+    pre.setAttribute('style', frameStyle(cols));
     rebuild(focus?.blockId ?? null);
   }
 

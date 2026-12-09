@@ -59,7 +59,8 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
     window.mount = mountBindingPanel(el, details, { fields: [{ name: 'title', title: 'Title', type: 'string' }] });
   })()`);
   const read = (expression) => evaluate(expression);
-  const summary = () => read(`mount.host.querySelector('[data-slot="agility-current-binding"]').textContent`);
+  const summary = () => read(`mount.host
+    .querySelector('[data-slot="agility-current-binding"] [aria-hidden]').textContent`);
   const binding = (id) => read(`el.section.blocks.find((block) => block.id === ${JSON.stringify(id)}).binding ?? null`);
   const button = (name) => `ui-button[aria-label="${name}"] [data-slot="button"]`;
   const disabled = (name) =>
