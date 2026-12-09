@@ -2,6 +2,7 @@
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {{ section: Section, rev: string }} Draft */
 /** @typedef {(draft: Draft) => void} OnSaved */
+/** @typedef {(busy: boolean) => void} OnBusy */
 /**
  * @typedef {HTMLElement & {
  *   readOnly: boolean, rev: string, frame: string, section: Section | null, selected: string[],
@@ -10,12 +11,15 @@
  */
 /**
  * @template {ShellEditor} Editor
- * @typedef {{ doc: Document, editor: Editor, details: Element, nav: Element, getDraft: () => Draft | undefined }}
- *   PanelContext
+ * @typedef {{ doc: Document, editor: Editor, details: Element, nav: Element, getDraft: () => Draft | undefined,
+ *   isBusy: () => boolean, onBusy: (cb: OnBusy) => () => void }} PanelContext
  */
 /**
  * Mounts optional panels in order before fetching the draft. A mount can return a listener for
  * the initial draft, successful saves and resets, and drafts reloaded after a failed save.
+ * Busy is the shell's lock: true until the first draft loads (and for good if it fails) and while a
+ * save or reset runs; panels disable their controls while it holds. `isBusy()` reads it,
+ * `onBusy(cb)` calls cb(busy) on each change (not at once) and returns an unsubscribe.
  * @template {ShellEditor} Editor
  * @param {Editor} el
  * @param {ReadonlyArray<{ id: string, mount: (ctx: PanelContext<Editor>) => OnSaved | void }>} [panels]
@@ -27,11 +31,21 @@ export async function bootStandalone(el, panels = []) {
   /** @type {Draft} */
   let saved;
   let saving = false;
+  let busy = true;
+  /** @type {{ id: string, cb: OnBusy }[]} */
+  const busySubscribers = [];
   let runId = 0;
 
   function syncControls() {
     const locked = !saved || saving;
     el.readOnly = locked;
+    if (locked !== busy) {
+      busy = locked;
+      for (const { id, cb } of [...busySubscribers]) {
+        try { cb(busy); }
+        catch (error) { console.error(`Panel "${id}" failed to follow busy.`, error); }
+      }
+    }
     for (const id of ['check', 'reset']) byId(id).toggleAttribute('disabled', locked);
   }
 
@@ -134,15 +148,24 @@ export async function bootStandalone(el, panels = []) {
     /** @type {CustomEvent} */ (event).detail.waitUntil(checkPage());
   });
 
-  const ctx = {
+  const base = {
     doc, editor: el, details: doc.querySelector('.details'), nav: doc.querySelector('.top nav'),
-    getDraft: () => saved,
+    getDraft: () => saved, isBusy: () => busy,
   };
   /** @type {{ id: string, onSaved: OnSaved }[]} */
   const listeners = [];
   for (const { id, mount } of panels) {
+    /** @param {OnBusy} cb */
+    const onBusy = (cb) => {
+      const entry = { id, cb };
+      busySubscribers.push(entry);
+      return () => {
+        const at = busySubscribers.indexOf(entry);
+        if (at >= 0) busySubscribers.splice(at, 1);
+      };
+    };
     try {
-      const onSaved = mount(ctx);
+      const onSaved = mount({ ...base, onBusy });
       if (typeof onSaved === 'function') listeners.push({ id, onSaved });
     } catch (error) {
       console.error(`Panel "${id}" failed to mount.`, error);
