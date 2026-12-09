@@ -144,6 +144,8 @@ touched.
   `focusBlock(id)`.
 - **Never:** the element never publishes, never stores HTML, never paints the host's own frontend (`host-paint` is
   not a pass). Text editing mounts `<bp-paper-editor>` in place; the element adds no text editor and no renderer.
+  Until it ships, plain-string `heading` and `text` use one interim text box on the canvas
+  ([0009](decisions/0009-interim-plain-text-box.md)); `renderer-count` holds it at one.
 - **Chrome** is BarkUI parts only; colour comes from tokens, never values.
 
 Held by: an embed-contract test in M1 (events and methods per contract version), and the editor/renderer count check
