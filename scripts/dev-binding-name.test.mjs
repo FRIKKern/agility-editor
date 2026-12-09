@@ -42,7 +42,7 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   await until(() => ready().catch(() => false), Boolean);
 
   const words = () => evaluate(`[document.querySelector('${PARAGRAPH}').innerText,
-    document.querySelector('${SUMMARY}').innerText]`);
+    document.querySelector('${SUMMARY} [aria-hidden]').innerText]`);
   await click(PARAGRAPH);
   deepEqual(await words(), [STORED, `${STORED} ↔ Unbound`]);
 
@@ -59,7 +59,7 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   const { result: { objectId } } = await send('Runtime.evaluate', {
     expression: `document.querySelector('${SUMMARY}')`,
   });
-  const { nodes } = await send('Accessibility.queryAXTree', { objectId, role: 'StaticText', accessibleName: summary });
-  equal(nodes.filter(({ ignored }) => !ignored).length, 1,
-    'the live line exposes the displayed name to assistive tech');
+  const { nodes } = await send('Accessibility.queryAXTree', { objectId, role: 'StaticText' });
+  deepEqual(nodes.filter(({ ignored }) => !ignored).map(({ name }) => name?.value),
+    [`${canvas} bound to doc.summary`], 'the live line exposes the displayed name to assistive tech');
 });
