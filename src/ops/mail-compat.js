@@ -147,6 +147,8 @@ function safeOutlookWrap(body) {
     !row.attrs.has('width') && !cell.attrs.has('width'));
 }
 
+// The button (mail-markup.js)
+const button = (node) => node.tag === 'table' && !!only(only(only(node, 'tr'), 'td'), 'a');
 const fluid = (width) => /^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)%$/.test(width);
 
 function safeDimensions(styles) {
@@ -184,7 +186,7 @@ function safeStack(body, bodyElement, rules) {
     if (tag === 'img' && !inline.some(([name, value]) => name === 'max-width' && value === '100%')) return false;
     if (node !== table && tag !== 'img' && attrs.has('width') && !fluid(attrs.get('width'))) return false;
     for (const child of children) {
-      if (!STRUCTURE.has(tag) && !CONTENT.has(child.tag)) return false;
+      if (!STRUCTURE.has(tag) && !CONTENT.has(child.tag) && !(tag === 'td' && button(child))) return false;
       pending.push(child);
     }
   }

@@ -3,8 +3,8 @@ import { safePageUrl } from '../model/page-url.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import {
-  CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN,
-  validateMailHtml, visible,
+  ABSOLUTE, BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW, escape,
+  IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -80,16 +80,29 @@ function image({ src, alt, caption }, row) {
   return media + optionalParagraph(caption);
 }
 
-// A link to the section root (or a bare '#') points at the page top, which a message does not have: keep its words.
+/** @param {unknown} href @param {string} [sectionId] */
+export const isPageTopLink = (href, sectionId) => href === '#' || (!!sectionId && href === `#${sectionId}`);
+
+/** A block anchor can make the section fragment a real target in the message.
+ * @param {MailNode[]} nodes @param {string} [sectionId] */
+export function mailPageTopSectionId(nodes, sectionId) {
+  const anchorOf = (node) => record(record(node?.content).anchor).slug ?? record(node?.content).anchor;
+  return nodes.some((node) => anchorOf(node) === sectionId) ? undefined : sectionId;
+}
+
+// A link to the section root (or a bare '#') points at the page top. A message has none, and a client scrolls on its
+// own, so the link is left out: its words alone would read as an instruction no reader can follow. Its row stays (the
+// block's anchor and field markers) and the preview lists the difference. An absolute link with words is a button.
 /** @param {Data} link @param {Row} row */
 function action({ href, label }, row) {
-  if (href === '#' || (row.sectionId && href === `#${row.sectionId}`)) {
-    const words = plain(label);
-    if (!visible(words)) refuse('mail-link-label', 'A page-top link needs nonempty text.');
+  if (isPageTopLink(href, row.sectionId)) {
     row.note('page-top-link');
-    return paragraph(words);
+    return '';
   }
-  return `<a href="${urlAttribute(href)}">${escape(plain(label))}</a>`;
+  const words = plain(label);
+  if (typeof href === 'string' && ABSOLUTE.test(href) && visible(words))
+    return `${BUTTON_OPEN}<a href="${escape(href)}"${BUTTON_LINK}>${escape(words)}${BUTTON_CLOSE}`;
+  return `<a href="${urlAttribute(href)}">${escape(words)}</a>`;
 }
 
 /** @param {Data} content @param {Row} row @param {unknown} [value] */
@@ -191,9 +204,7 @@ export function renderMailHtml(mailNodes, opts = {}) {
   if (!Array.isArray(mailNodes) || !mailNodes.length) refuse('mail-empty', 'expected at least one mail node');
   const { fallbacks } = opts;
   /** @type {Finding[]} */ const refusals = [];
-  // A block anchor that reuses the section id is a real target in the message, so that link stays a link.
-  const anchorOf = (node) => record(record(node?.content).anchor).slug ?? record(node?.content).anchor;
-  const sectionId = mailNodes.some((node) => anchorOf(node) === opts.sectionId) ? undefined : opts.sectionId;
+  const sectionId = mailPageTopSectionId(mailNodes, opts.sectionId);
   const rows = Array.from(mailNodes, (node, index) => renderRow(node, index, refusals, {
     sectionId, note: (kind) => fallbacks?.push({ blockId: node?.id, kind }),
   }));

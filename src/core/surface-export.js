@@ -4,8 +4,7 @@ import { analyzeMailCompatibility, MAIL_STACK_WIDTH_PX } from '../ops/mail-compa
 import { renderMailHtml } from '../ops/mail-render.js';
 import { MailTransformError, transformWebToMail, verifyMailIntegrity } from '../ops/mail-transform.js';
 import { renderTuiArt } from '../ops/tui-art.js';
-import { paneDestination } from '../ops/tui-destination.js';
-import { paneList, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
+import { paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
 import { auditSurfaceParity } from './surface-parity.js';
 import { buildWebSnapshot } from './web-snapshot.js';
@@ -131,7 +130,7 @@ function renderArt(ir, { media = {}, artMode }) {
 /**
  * Build all three Tier-1 exports from a placed Web section. Each surface exposes its artifact after its own
  * checks pass. A failed bundle keeps diagnostics and any independently valid artifacts. Supply the Email dark
- * theme as two channel triples. TUI rasters are optional and keyed by block ID; text cards remain available.
+ * theme as two channel triples. TUI rasters are optional, keyed by block ID.
  * @param {unknown} input @param {ExportOptions} [options]
  */
 export function buildSurfaceExport(input, options = {}) {
@@ -210,12 +209,12 @@ export function buildSurfaceExport(input, options = {}) {
           fallback: fallback && { ...fallback, caption: textOf(fallback.caption) } };
       });
       if (parity.tui.ok && !tui.findings.length) {
-        const opts = { cols: ir.cols, focusId: terminal.focusId, fields: schema.fields };
+        const opts = { cols: ir.cols, focusId: terminal.focusId, sectionId: section.id, fields: schema.fields };
         const frame = renderTuiFrame(panes, opts);
         const blocks = panes.map((pane) => {
-          const { id, type, fieldKey, title: label, fallback } = pane;
-          return { id, type, fieldKey, label, destination: paneDestination(pane), list: paneList(pane),
-            figure: Boolean(fallback), alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
+          const { title: label, fallback } = pane;
+          return { ...paneExpectation(pane, section.id), label, figure: Boolean(fallback), detail: paneDetail(pane),
+            alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
         });
         tui.findings = validateTuiFrame(frame, ir.cols, { ...opts, blocks });
         if (!tui.findings.length) Object.assign(tui, { ir, frame, art: renderArt(ir, terminal) });

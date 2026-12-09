@@ -59,11 +59,14 @@ function tuiParity(section, cols, fields) {
   const focusId = plan.focusOrder[0];
   let frame;
   try {
-    frame = renderTuiFrame(panes, { cols, focusId, fields });
+    frame = renderTuiFrame(panes, { cols, focusId, sectionId: tree.id, fields });
   } catch {
     // The frame refuses a whole page when one pane cannot fit; draw each pane alone to name the blocks.
     const unfit = panes.filter((pane) => {
-      try { renderTuiFrame([pane], { cols, focusId: pane.id, fields }); return false; } catch { return true; }
+      try {
+        renderTuiFrame([pane], { cols, focusId: pane.id, fields, sectionId: tree.id });
+        return false;
+      } catch { return true; }
     });
     differences.push(...unfit.map(({ id }) => ({
       blockId: id, message: `Does not fit at ${cols} columns.`,
@@ -72,7 +75,7 @@ function tuiParity(section, cols, fields) {
     return result(differences);
   }
   const ids = new Set(panes.map(({ id }) => id));
-  const destinations = new Map(blocks.map((block) => [block.id, actionDestination(block)]));
+  const destinations = new Map(blocks.map((block) => [block.id, actionDestination(block, tree.id)]));
   const spec = expected.map((block) => ({ ...block, destination: destinations.get(block.id) }));
   for (const { code, path, message: finding } of validateTuiFrame(frame, cols, { blocks: spec, focusId, fields })) {
     const message = code === 'destination' ? "Terminal can't safely show this link's destination." : finding;

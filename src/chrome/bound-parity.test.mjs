@@ -128,7 +128,7 @@ function figureOn(/** @type {any} */ section) {
   }
   // Panes draw no block id; the frame lists them in block order.
   const at = section.blocks.findIndex((/** @type {any} */ block) => block.id === 'img');
-  const pane = (tui.region.querySelector('pre')?.textContent ?? '').split('└')[at];
+  const pane = (tui.region.querySelector('pre')?.textContent ?? '').split(/[└┗]/u)[at];
   const fig = canvas.querySelector('[data-block-id=img] figure'), img = fig?.querySelector('img');
   const frame = fig?.querySelector('[role=img]');
   return {
@@ -136,7 +136,7 @@ function figureOn(/** @type {any} */ section) {
       ?.textContent, img: img && [img.getAttribute('src'), img.alt, img.getAttribute('style')],
     frame: frame && [frame.localName, frame.getAttribute('aria-label'), frame.textContent] },
     email: mailLines(mail.region),
-    terminal: pane?.split('\n').map((line) => line.replace(/^[│┌─┘\s]+|[│─┐\s]+$/g, '')).filter(Boolean),
+    terminal: pane?.split('\n').map((line) => line.replace(/^[│┃┌┏─━┘┛\s]+|[│┃─━┐┓\s]+$/gu, '')).filter(Boolean),
   };
 }
 
@@ -144,8 +144,9 @@ const UNBOUND_FIGURE = {
   web: { parts: ['img', 'figcaption'], caption: 'A study in simple shapes.',
     img: ['/favicon.svg', 'A triangle centered on a plain background.', 'object-position: 50% 40%;'], frame: null },
   email: ['img: A triangle centered on a plain background.', 'A study in simple shapes.'],
+  // Terminal draws the image's stand-in above its caption, as Web does.
   terminal: [
-    'A study in simple shapes.', '[figure: A triangle centered on a plain background.]',
+    '[figure: A triangle centered on a plain background.]', 'A study in simple shapes.',
   ],
 };
 
@@ -168,13 +169,13 @@ test('a bound figure with no value shows the placeholder in its image slot and k
     ok(email.includes(`${words}|${caption}`), `Email: the words stand in for the image, then the caption: ${email}`);
     equal(shown.email.filter((line) => line === words).length, 1, `email says it once: ${email}`);
     ok(!email.includes('Image:') && !email.includes('triangle'), email);
-    deepEqual(shown.terminal, ['[field:hero]', caption, `[figure: ${words}]`],
-      'Terminal: the figure caption and the placeholder on its media line');
+    deepEqual(shown.terminal, ['[field:hero]', `[figure: ${words}]`, caption],
+      'Terminal: the placeholder on its media line, then the figure caption');
     // With no caption of its own, Web captions it as an unbound figure would, by its label: never the words twice.
     delete section.blocks[2].caption;
     const noCaption = figureOn(section);
     deepEqual(noCaption.web.caption, 'Figure');
-    deepEqual(noCaption.terminal, ['[field:hero]', 'Figure', `[figure: ${words}]`]);
+    deepEqual(noCaption.terminal, ['[field:hero]', `[figure: ${words}]`, 'Figure']);
     // Unbinding brings the stored figure back on every surface.
     section.blocks[2].caption = caption;
     delete section.blocks[2].binding;

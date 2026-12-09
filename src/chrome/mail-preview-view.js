@@ -43,7 +43,7 @@ const PREVIEW_COPY = {
 const FALLBACK_COPY = {
   'image-omitted': 'Image left out. Add one to show it in Email.',
   'image-description': 'Image shown as its description.',
-  'page-top-link': 'Link to the top of the page shown as text.',
+  'page-top-link': 'Link to the top of the page left out: an email has no page top.',
 };
 
 // The note beside "Load images": what the frame does with the email's images now.

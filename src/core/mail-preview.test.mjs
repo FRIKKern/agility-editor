@@ -94,6 +94,19 @@ test('omits URL, alternate media metadata, and invisible text from body extracti
   assert.deepEqual(sheets.desktop.snippet, { text: '', limit: 120, truncated: false, unusedCharacters: 120 });
 });
 
+test('skips omitted page-top actions when picking inbox preview text', () => {
+  const action = { id: 'top', type: 'action', label: 'Back to top' };
+  const hero = { id: 'hero', type: 'hero', slots: { action: { href: '#story', label: 'Back to top' } } };
+  const snippet = (blocks) => planMailPreview(section(blocks)).checkpoint.preheader.text;
+  assert.equal(snippet([{ ...action, href: '#' }, { ...action, id: 'root', href: '#story' },
+    hero, body('Trail news')]), 'Trail news');
+  assert.equal(snippet([{ ...action, href: '#story' }, { ...body('Trail news'), anchor: { slug: 'story' } }]),
+    'Back to top');
+  const binding = { field: 'offer.path', mode: 'link', fallback: '#' };
+  const bound = section([{ ...action, href: '/agenda', binding }, body('Trail news')]);
+  assert.equal(planMailPreview(bound, { schema }).checkpoint.preheader.text, 'Trail news');
+});
+
 test('reads the display slots of cards, callouts, figures and actions', () => {
   const examples = [
     { type: 'hero', slots: { title: 'This week', body: 'See the schedule' }, expected: 'This week' },

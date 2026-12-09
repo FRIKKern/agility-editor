@@ -39,7 +39,7 @@ for (const [role, tag, ariaRole, emailTag, semanticRole, landmark, headingLevel,
     assert.deepEqual(web, { tag, ariaRole, landmark });
     assert.deepEqual(mail, { layout, tag: emailTag, semanticRole, landmark });
     assert.equal(mail, getBlockRoleMapping(role, 'mail'));
-    assert.deepEqual(tui, { landmark, headingMarker: headingLevel === null ? null : '#', focusRole });
+    assert.deepEqual(tui, { landmark, focusRole });
     assert.equal(BLOCK_ROLES[role].headingLevel, headingLevel);
     for (const entry of [BLOCK_ROLES[role], web, mail, tui, BLOCK_ROLES[role].mail.layout]) {
       assert.ok(Object.isFrozen(entry));

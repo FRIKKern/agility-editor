@@ -46,13 +46,14 @@ function surfaces(/** @type {any} */ section) {
   for (let step = 0; step < index; step++) pre.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
   const frame = pre.textContent ?? '';
   // Panes draw no block id; the frame lists them in block order.
-  const pane = frame.split('└')[index] ?? '';
+  const pane = frame.split(/[└┗]/u)[index] ?? '';
   const group = /** @type {Element} */ (canvas.querySelector(`[data-block-id="${ID}"]`));
   return {
     group,
     email: mailBody(mail.region).textContent ?? '',
     pane,
-    title: pane.split('\n').find((row) => row.startsWith('│   '))?.slice(4, -1).trimEnd() ?? '',
+    // Every row starts at one indent; the title is the first that is not a field badge or the image's stand-in.
+    title: pane.split('\n').find((row) => /^[│┃] {3}(?!\[figure: |\[field)/u.test(row))?.slice(4, -1).trimEnd() ?? '',
     focus: tui.region.querySelector('[data-slot=agility-tui-focus]')?.textContent ?? '',
     audit: tui.region.querySelector('[data-slot=agility-tui-audit]')?.textContent ?? '',
   };

@@ -98,8 +98,8 @@ function mount() {
     /** The focused pane's lines, from its top border to its bottom border. */
     pane() {
       const lines = pre.textContent.split('\n');
-      const start = lines.findIndex((line, i) => lines[i + 1]?.startsWith('│ [focus]'));
-      return [start, start + lines.slice(start).findIndex((line) => line.startsWith('└'))];
+      const start = lines.findIndex((line) => line.startsWith('┏'));
+      return [start, start + lines.slice(start).findIndex((line) => line.startsWith('┗'))];
     },
     /** The frame lines inside the scrolled box. */
     shown: () => [pre.scrollTop / LINE, (pre.scrollTop + pre.clientHeight) / LINE - 1],
@@ -132,7 +132,7 @@ test('keeps the keyboard-focused pane in a bounded frame and keeps every line in
     assertShown(p);
   }
   deepEqual(p.calls, ids.slice(1));
-  equal(p.pre.textContent.match(/┌/g)?.length, ids.length, 'one pane per block');
+  equal(p.pre.textContent.match(/[┌┏]/gu)?.length, ids.length, 'one pane per block');
   for (const id of ids) doesNotMatch(p.pre.textContent, new RegExp(`\\b${id}\\b`), 'panes draw no block id');
   ok(p.pre.textContent.split('\n').every((line) => line.length === 80));
   const end = p.pre.scrollTop;

@@ -60,11 +60,13 @@ test('"+ Block → List" adds a list the Web canvas, Email and Terminal all draw
   for (const words of POINTS) ok(shown.email.includes(`• ${words}`), shown.email.join('\n'));
   const steps = shown.email.slice(shown.email.indexOf('1. Register'));
   deepEqual(steps.slice(0, 4), ['1. Register', '2. Prepare', '◦ Bring a notebook', '3. Arrive early']);
-  const pane = shown.terminal.map((line) => line.slice(2, -2).trimEnd());
-  for (const words of POINTS) ok(pane.includes(`• ${words}`), pane.join('\n'));
-  const at = pane.indexOf('1. Register');
-  deepEqual(pane.slice(at, at + 4), ['1. Register', '2. Prepare', '   ◦ Bring a notebook', '3. Arrive early']);
-  ok(!pane.some((line) => line.trim() === list || line.trim() === 'steps'), 'no pane shows a list id as its words');
+  const listRows = shown.terminal.map((line) => line.slice(2, -2).trimEnd())
+    .filter((row) => /^ *(?:[•◦]|\d+\.) /.test(row));
+  deepEqual(listRows, [
+    ...POINTS.map((words) => `  • ${words}`),
+    '  1. Register', '  2. Prepare', '     ◦ Bring a notebook', '  3. Arrive early',
+  ]);
+  ok(!shown.terminal.some((line) => line.includes(list) || line.includes(STEPS.id)), 'no pane shows a list id');
   ok(shown.tuiStatus.includes('Terminal layout looks good.'), shown.tuiStatus);
 });
 

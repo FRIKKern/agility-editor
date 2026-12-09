@@ -1,5 +1,6 @@
 /// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
+import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {{ id: string, boundFieldRefs: string[], sourceType?: string }} MailEntry */
@@ -16,31 +17,18 @@ export const MISSING_ALT = 'A figure needs nonempty alt text.';
 export const BLOCK_MARGIN = 'margin-block: 1em;';
 export const CALLOUT_STYLE = `${BLOCK_MARGIN} padding: 12px 16px; border: 1px solid; border-left: 4px solid;`;
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
+// A call to action with an absolute link is a bordered button (mail-render.js), square as Web draws it. No colour:
+// its border and label take the text's, so a client's dark mode recolours the button with the words. Outlook ignores
+// a link's padding, so there its cell takes the padding (mso-padding-alt) and the button keeps its size.
+export const BUTTON_FRAME = 'border: 2px solid;';
+export const BUTTON_TEXT = 'display: inline-block; padding: 12px 24px; font-weight: bold;';
+export const BUTTON_OPEN = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' +
+  ` style="margin: 16px 0;"><tr><td style="${BUTTON_FRAME} mso-padding-alt: 12px 24px;">`;
+export const BUTTON_LINK = ` style="${BUTTON_TEXT} color: inherit; text-decoration: none;"`;
+export const BUTTON_CLOSE = '</a></td></tr></table>';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
-const NAMED_REFERENCES = {
-  amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'",
-  Tab: '\t', NewLine: '\n', nbsp: '\u00a0', NonBreakingSpace: '\u00a0',
-  ensp: '\u2002', emsp: '\u2003', emsp13: '\u2004', emsp14: '\u2005', numsp: '\u2007', puncsp: '\u2008',
-  thinsp: '\u2009', ThinSpace: '\u2009', hairsp: '\u200a', VeryThinSpace: '\u200a',
-  MediumSpace: '\u205f', ThickSpace: '\u205f\u200a', ZeroWidthSpace: '\u200b', zwnj: '\u200c', zwj: '\u200d',
-  colon: ':', sol: '/', bsol: '\\', num: '#', percnt: '%', period: '.', quest: '?', equals: '=', semi: ';',
-  commat: '@', plus: '+', comma: ',', lpar: '(', rpar: ')', excl: '!', dollar: '$', lowbar: '_',
-  copy: '©', COPY: '©', reg: '®', REG: '®', trade: '™', TRADE: '™', hellip: '…', ndash: '–', mdash: '—',
-  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»',
-  cent: '¢', pound: '£', euro: '€', yen: '¥', middot: '·', bull: '•', deg: '°', times: '×', divide: '÷',
-};
-// Legacy Windows-1252 remapping for numeric character references.
-const C1_REPLACEMENTS = new Map([
-  [0x80, 0x20ac], [0x82, 0x201a], [0x83, 0x0192], [0x84, 0x201e], [0x85, 0x2026], [0x86, 0x2020],
-  [0x87, 0x2021], [0x88, 0x02c6], [0x89, 0x2030], [0x8a, 0x0160], [0x8b, 0x2039], [0x8c, 0x0152],
-  [0x8e, 0x017d], [0x91, 0x2018], [0x92, 0x2019], [0x93, 0x201c], [0x94, 0x201d], [0x95, 0x2022],
-  [0x96, 0x2013], [0x97, 0x2014], [0x98, 0x02dc], [0x99, 0x2122], [0x9a, 0x0161], [0x9b, 0x203a],
-  [0x9c, 0x0153], [0x9e, 0x017e], [0x9f, 0x0178],
-]);
 const ESCAPED_CHAR = String.raw`[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]`;
 const ESCAPED = `(?:${ESCAPED_CHAR}|&(?:lt|gt|amp|quot|#39|#13);)*`;
-const ATTRIBUTE_REFERENCE = `&(?:#[0-9]+|#[xX][0-9a-fA-F]+|${Object.keys(NAMED_REFERENCES).join('|')});`;
-const REFERENCES = new RegExp(ATTRIBUTE_REFERENCE, 'g');
 const ATTRIBUTE_VALUE = `(?:[^<>&"']|${ATTRIBUTE_REFERENCE})*`;
 const ID = `(?: id="${ATTRIBUTE_VALUE}")`;
 const NAME = `(?: name="${ATTRIBUTE_VALUE}")`;
@@ -56,25 +44,21 @@ const CONTENT = new RegExp([
   String.raw`<(?<tag>h[1-6]|p)(?:${DESCRIPTION_STYLE})?${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
   `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
   `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
+  `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}>(?<label>${ESCAPED})${BUTTON_CLOSE}`,
 ].join('|'), 'y');
 const UTF8_ENCODER = new TextEncoder();
 const UTF8_DECODER = new TextDecoder('utf-8', { ignoreBOM: true });
 
 /** @param {string} value */
 export const escape = (value) => value.toWellFormed().replace(/[<>&"'\r]/g, (char) => ENTITY[char]);
-/** @param {string} value */
-const decode = (value) => value.replace(REFERENCES, (reference) => {
-  if (reference[1] !== '#') return NAMED_REFERENCES[reference.slice(1, -1)];
-  const hex = reference[2] === 'x' || reference[2] === 'X';
-  const point = Number.parseInt(reference.slice(hex ? 3 : 2, -1), hex ? 16 : 10);
-  if (point === 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) return '\ufffd';
-  return String.fromCodePoint(C1_REPLACEMENTS.get(point) ?? point);
-});
 /** @param {unknown} value @returns {value is string} */
 export const visible = (value) => typeof value === 'string' && /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value);
 /** @param {unknown} value @returns {value is string} */
 export const isAnchorSlug = (value) =>
   typeof value === 'string' && value !== '' && !/[\s\x00-\x1f\x7f-\x9f]/u.test(value);
+
+// The links a button can carry: a reader opens them from an inbox, where a relative or in-page link goes nowhere.
+export const ABSOLUTE = /^(?:https?:\/\/|mailto:|tel:)/i;
 
 /** @param {string} url @param {boolean} link */
 function safeUrl(url, link) {
@@ -195,24 +179,28 @@ export function validateMailHtml(input, expectedSpec) {
       continue;
     }
 
-    const contentStart = at;
     for (let token; (token = match(CONTENT, html, at)); at += token[0].length) {
-      const { tag, text, href, src, alt } = token.groups;
+      const { tag, text, href, src, alt, button, label } = token.groups;
       const opening = token[0].slice(0, token[0].indexOf('>'));
       if (collectTargets(opening, targets, path, findings)) strayName = true;
       if (tag?.startsWith('h') && !visible(decode(text)))
         return invalid('mail-heading', path, 'a heading needs nonempty text');
       if (src !== undefined && !visible(decode(alt)))
         return invalid('mail-alt', path, MISSING_ALT);
-      const url = decode(href ?? src ?? '');
-      if ((href !== undefined || src !== undefined) && !safeUrl(url, href !== undefined)) {
+      if (button !== undefined && !visible(decode(label)))
+        return invalid('mail-link-label', path, 'a button needs nonempty text');
+      const url = decode(button ?? href ?? src ?? '');
+      if ((button !== undefined || href !== undefined || src !== undefined) && !safeUrl(url, src === undefined)) {
         findings.push({ code: 'mail-url', path, message: 'the URL is outside the allowed mail URL schemes' });
+      } else if (button !== undefined && !ABSOLUTE.test(url)) {
+        findings.push({ code: 'mail-url', path, message: 'a button needs an absolute link' });
       } else if (href !== undefined && url.startsWith('#')) {
         const fragment = new URL(url, 'about:blank').hash.slice(1);
         links.push({ fragment, path });
       }
     }
-    if (at === contentStart || !html.startsWith(END_ROW, at)) return malformed();
+    // A row may be empty: a block a message leaves out (a page-top link) keeps its row, anchor and field markers.
+    if (!html.startsWith(END_ROW, at)) return malformed();
     at += END_ROW.length;
   }
   if (!seen.size || at !== html.length - CLOSE.length) return malformed();

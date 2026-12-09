@@ -138,7 +138,7 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
         `${label}: the email cell`);
       equal(margin, paragraphMargin, `${label}: the callout uses paragraph spacing`);
       ok(gap >= parseFloat(margin) && gap >= 12, `${label}: ${gap}px above the callout`);
-      const rows = terminal.split('\n').map((line) => line.slice(2, -2).trimEnd()).filter((row) => row[0] === '▌');
+      const rows = terminal.split('\n').map((line) => line.slice(4, -2).trimEnd()).filter((row) => row[0] === '▌');
       deepEqual(rows, [`▌ ${TITLE}`, '▌', `▌ ${BODY}`], `${label}: the terminal pane`);
     }
     const [light, dark] = results.filter(({ label }) => label.startsWith('1280'));

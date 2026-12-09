@@ -59,8 +59,19 @@ test('wraps the cleaned field title at 40 columns', () => {
   const title = 'Trail\u001b\u202e' + 'name '.repeat(8) + 'end';
   const { ok, tui } = buildSurfaceExport(page(), /** @type {any} */ (options(40, title)));
   assert.equal(ok, true);
-  const rows = tui.frame.split('\n').map((line) => line.slice(2, -2).trimEnd());
+  const rows = tui.frame.split('\n').map((line) => line.slice(4, -2).trimEnd());
   const at = rows.findIndex((row) => row.startsWith('[field: '));
   assert.equal(rows[at] + rows[at + 1].slice(2), '[field: Trail ' + 'name '.repeat(8) + 'end]');
   assert.ok(!tui.frame.includes(KEY));
+});
+
+test('exports a form intro that starts with a destination arrow as detail', () => {
+  const input = page([{ id: 'feedback', type: 'form', title: 'Feedback', intro: '→ Tell us about the trail.',
+    questions: [{ prompt: 'How was the walk?' }], submit: 'Send feedback' }]);
+  const { ok, tui } = buildSurfaceExport(input, /** @type {any} */ (options(40)));
+  assert.deepEqual(tui.findings, []);
+  assert.equal(ok, true);
+  assert.match(tui.frame, /→ Tell us about the trail\./u);
+  assert.match(tui.frame, /How was the walk\? \[ — \]/u);
+  assert.match(tui.frame, /\[ Send feedback \]/u);
 });
