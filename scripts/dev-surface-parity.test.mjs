@@ -32,7 +32,7 @@ test('the editor page says next to the surface switch how the saved page transla
 
     pid = await startChrome(PORT);
     tab = await openTab(PORT);
-    const { send, evaluate, click } = tab;
+    const { send, evaluate, click, key } = tab;
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       const errors = window.pageErrors = [];
@@ -120,5 +120,32 @@ test('the editor page says next to the surface switch how the saved page transla
     await evaluate('window.finishParityCheck()');
     equal(await until(line, (text) => text.endsWith('1 difference at 80 columns')), START);
     deepEqual(await buttons(), Array(3).fill([false, false]));
+
+    await click(SURFACE('email'));
+    await key('Tab');
+    await key('Tab');
+    const focused = () => evaluate(`(() => {
+      const active = document.activeElement;
+      const button = active.closest('ui-button');
+      return [document.getElementById('mail-preview').contains(active), button?.getAttribute('aria-label')];
+    })()`);
+    const onBlock = [true, 'Show block a1 on the Web canvas'];
+    deepEqual(await focused(), onBlock);
+    await evaluate(`
+      window.oldParityButton = document.activeElement;
+      window.parityChecks = [];
+      window.requestIdleCallback = (run) => { window.parityChecks.push(run); };
+    `);
+    // Save twice before either parity comparison can run, without taking focus off the open preview.
+    for (const [count, heading] of ['First save', 'Second save'].entries()) {
+      equal(await evaluate(`document.querySelector('bp-agility')
+        .apply({ op: 'patch-block', id: 'h1', set: { heading: ${JSON.stringify(heading)} } })`), true);
+      await until(() => evaluate('window.parityChecks.length'), (length) => length === count + 1);
+      deepEqual(await focused(), onBlock);
+    }
+    await evaluate('window.parityChecks.splice(0).forEach((run) => run())');
+    deepEqual(await focused(), onBlock);
+    equal(await evaluate('window.oldParityButton.isConnected'), false);
+    equal(await evaluate('document.activeElement.tabIndex'), 0);
     deepEqual(await evaluate('pageErrors'), []);
   });
