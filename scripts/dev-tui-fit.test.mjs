@@ -23,7 +23,8 @@ test('the editor page shows every column of the terminal frame at each offered w
   const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
   const start = await api('/api/draft');
   Object.assign(start.section.blocks[0], { heading: HEADING });
-  Object.assign(start.section.blocks[2], { alt: ALT });
+  // Use a remote image so every width shows the long stand-in.
+  Object.assign(start.section.blocks[2], { alt: ALT, src: 'https://images.example/shape.png' });
   equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) })).rev, '2');
 
   pid = await startChrome(PORT);
@@ -104,7 +105,7 @@ test('the editor page shows every column of the terminal frame at each offered w
       const item = `#tui-preview ui-segmented-control-item[value="${cols}"]`;
       await evaluate(`document.querySelector(${JSON.stringify(item)}).scrollIntoView({ block: 'nearest' })`);
       await click(item);
-      // A new width is compared again, and its differences may move the frame below them.
+      // Wait for the comparison before measuring the frame.
       await until(compared, Boolean);
       const status = viewport === 375 ? scrollHint(cols) : FIT;
       const seen = await until(measure, (value) =>

@@ -2,7 +2,7 @@ import {
   BODY, blockDeleteLock, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
 import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
-import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
+import { boundField, boundSlots, displayBlock, fieldTitle } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 import { MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
@@ -169,7 +169,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         draft.rich = visible && ((draft.key === 'text' && rich) || (BODY.has(draft.key) && richBody));
         const viewOnly = draft.bound || draft.rich;
         setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
-        if (draft.note) bindingNote(draft.note, draft.bound ? field : '',
+        if (draft.note) bindingNote(draft.note, draft.bound ? fieldTitle(field, fields) : '',
           draft.rich ? 'Rich text is view-only here.' : draft.hint,
           draft.key === 'href' ? '. Unbind it to edit the URL here.' : undefined);
         draft.show?.setDisabled(!draft.bound || boundSource);

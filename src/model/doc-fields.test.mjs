@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from './m1-page.js';
-import { docFields, fieldsError } from './doc-fields.js';
+import { fieldTypeName } from './block-type-name.js';
+import { compatibleTypes, docFields, fieldsError } from './doc-fields.js';
 
 const HEADLINE = { name: 'headline', title: 'Headline', type: 'string' };
 
@@ -71,4 +72,14 @@ test('recovery can find a field type that fits every binding to the same path', 
   section.blocks[1].binding = { field: 'story.body' };
   section.blocks.push({ id: 'body', type: 'rich-text', binding: { field: 'story.body', mode: 'rich' } });
   assert.deepEqual(docFields([], section), [{ name: 'story.body', title: 'story.body', type: 'portableDoc' }]);
+});
+
+test('every field type a block can take has a plain name for authors', () => {
+  const types = new Set(['heading', 'paragraph', 'figure', 'action', 'list', 'form', 'callout']
+    .flatMap((type) => compatibleTypes({ id: 'b', type })));
+  assert.ok(types.size > 2, 'blocks take several field types');
+  for (const type of types) assert.notEqual(fieldTypeName(type), type, type);
+  assert.deepEqual(['string', 'text', 'portableDoc', 'image', 'url'].map(fieldTypeName),
+    ['Text', 'Long text', 'Rich text', 'Image', 'Link']);
+  assert.equal(fieldTypeName('future'), 'future', 'an unknown type reads as it is');
 });
