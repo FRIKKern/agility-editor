@@ -23,7 +23,7 @@ const panelMarkup = (hintId) => `
   <p id="${hintId}"
     data-slot="agility-tui-hint">Use Tab or arrow keys in the preview to step through blocks.</p>
   <pre data-slot="agility-tui-frame" role="region" tabindex="-1" aria-label="Rendered terminal preview"
-    aria-describedby="${hintId}"></pre>
+    aria-describedby="${hintId}" style="max-block-size: 24lh; overflow: auto;"></pre>
   <p data-slot="agility-tui-audit" role="status" aria-live="polite"></p>
 </section>`;
 
@@ -139,6 +139,23 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
     pre.tabIndex = pre.hidden ? -1 : 0;
     writeText(pre, frame);
     writeText(status, `${links} ${audit}`);
+    if (frame) reveal(frame.split('\n'), panes.findIndex(({ id }) => id === focusId));
+  }
+
+  /**
+   * Scroll the 24-line frame by the fewest lines that show the whole focused pane, the rule moveTuiFocus applies to
+   * the plan's grid rows. A taller pane starts at its top border. The frame draws panes in `panes` order.
+   * @param {string[]} lines @param {number} index
+   */
+  function reveal(lines, index) {
+    const line = pre.scrollHeight / lines.length;
+    const view = pre.clientHeight;
+    if (!(line > 0 && view > 0 && view < pre.scrollHeight)) return;
+    let pane = -1;
+    const start = lines.findIndex((text) => text.startsWith('┌') && ++pane === index);
+    const end = start + lines.slice(start).findIndex((text) => text.startsWith('└'));
+    const top = Math.min(start * line, Math.max(pre.scrollTop, (end + 1) * line - view));
+    if (start >= 0 && top !== pre.scrollTop) pre.scrollTop = top;
   }
 
   /** @param {string | null} preferredId */
