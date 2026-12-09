@@ -10,11 +10,11 @@ const panelMarkup = (hintId) => `
 <section data-slot="agility-tui-preview-panel" aria-label="Terminal preview">
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Terminal width</ui-field-label>
-    <ui-segmented-control data-slot="segmented-control" aria-label="Terminal width" value="80">
+    <ui-segmented-control data-slot="segmented-control" aria-label="Terminal width" value="80"
+      style="flex-wrap: wrap;">
       <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
-      <ui-segmented-control-item data-slot="segmented-control-item" value="80">80 columns</ui-segmented-control-item>
-      <ui-segmented-control-item data-slot="segmented-control-item" value="100">100 columns</ui-segmented-control-item>
-      <ui-segmented-control-item data-slot="segmented-control-item" value="120">120 columns</ui-segmented-control-item>
+      ${[80, 100, 120].map((n) => `<ui-segmented-control-item data-slot="segmented-control-item" value="${n}"
+        aria-label="${n} columns">${n} cols</ui-segmented-control-item>`).join('')}
     </ui-segmented-control>
     <ui-field-description data-slot="field-description">Characters per line in the preview.</ui-field-description>
   </ui-field>
