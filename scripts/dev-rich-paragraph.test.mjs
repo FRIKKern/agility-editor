@@ -97,14 +97,14 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
           input.getAttribute('aria-describedby')?.split(' ').includes(note.id)];
       })()`);
       deepEqual(inspector, [WORDS, true, false, 'Rich text is view-only here.', true, true]);
-      const copiedSummary = await evaluate(`(() => {
+      // The visible line is what a reader copies (#306 splits it into spoken and shown parts).
+      equal(await evaluate(`(() => {
         const selection = getSelection();
         selection.selectAllChildren(${query(SUMMARY)});
-        const copied = selection.toString();
+        const shown = selection.toString();
         selection.removeAllRanges();
-        return copied;
-      })()`);
-      equal(copiedSummary, `${WORDS} ↔ Unbound`);
+        return shown;
+      })()`), `${WORDS} ↔ Unbound`);
       await capture(`web-${name}`, BLOCK);
       await capture(`inspector-${name}`, TEXT);
       await evaluate(`(() => {

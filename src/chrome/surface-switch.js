@@ -37,7 +37,10 @@ export function mountSurfaceSwitch(nav, details, editor) {
   editor.id ||= 'agility-canvas';
   const previews = {
     email: mountPreviewRegion(details, MAIL_PREVIEW, 'mail-preview'),
-    tui: mountPreviewRegion(details, TUI_PREVIEW, 'tui-preview'),
+    tui: mountPreviewRegion(details, {
+      ...TUI_PREVIEW,
+      createPanel: (doc) => createTuiPreviewPanel(doc, { onWidthChange: (cols) => parity.setTerminalWidth(cols) }),
+    }, 'tui-preview'),
   };
   /** @type {Surface} */ let surface = 'web';
   /** @type {unknown} */ let section;

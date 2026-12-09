@@ -11,11 +11,11 @@ const HEADING = 'Welcome to a remarkably long heading that keeps going far past 
 const ALT = 'A triangle centered on a plain background, drawn with soft shadows and a gentle gradient across it.';
 
 async function until(read, matches) {
-  const end = Date.now() + 15000;
+  const deadline = AbortSignal.timeout(15000);
   for (;;) {
     const actual = await read();
     if (matches(actual)) return actual;
-    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
+    if (deadline.aborted) fail(`Unexpected value: ${JSON.stringify(actual)}`);
     await setTimeout(50);
   }
 }
@@ -73,6 +73,7 @@ test('the editor page shows every column of the terminal frame at each offered w
         right: r.right };
     }) };
   })()`);
+  const afterPaint = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
   /** Whether a shade shows at one edge of the frame: a 6px strip there, captured with and without the background. */
   const shaded = async (side) => {
     const clip = await evaluate(`(() => {
@@ -80,17 +81,21 @@ test('the editor page shows every column of the terminal frame at each offered w
       const x = ${side === 'left' ? 'box.left' : 'box.left + pre.clientWidth - 6'};
       return { x: x + scrollX, y: box.top + scrollY, width: 6, height: pre.clientHeight, scale: 1 };
     })()`);
-    const shot = async () => (await send('Page.captureScreenshot', { clip, captureBeyondViewport: true })).data;
+    const shot = async () => {
+      await evaluate(afterPaint);
+      return (await send('Page.captureScreenshot', { clip, captureBeyondViewport: true })).data;
+    };
     const style = `document.querySelector('#tui-preview pre').style`;
     const background = await evaluate(`${style}.background`);
     const plain = (await evaluate(`${style}.background = 'none'`), await shot());
     await evaluate(`${style}.background = ${JSON.stringify(background)}`);
     return (await shot()) !== plain;
   };
-  const scrollFrame = (to) => evaluate(`(() => {
+  const scrollFrame = (to) => evaluate(`(async () => {
     const pre = document.querySelector('#tui-preview pre');
     pre.scrollLeft = ${to === 'end' ? 'pre.scrollWidth' : 0};
-    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(pre.scrollLeft))));
+    await ${afterPaint};
+    return pre.scrollLeft;
   })()`);
   const fonts = {};
   for (const viewport of [1440, 1280, 1024, 375]) {
@@ -161,6 +166,11 @@ test('the editor page shows every column of the terminal frame at each offered w
   await click(TERMINAL);
   const widest = '#tui-preview ui-segmented-control-item[value="120"]';
   await until(() => evaluate(`!!document.querySelector(${JSON.stringify(widest)})`), Boolean);
+  // Text zoom can put the width control below the viewport.
+  await evaluate(`(async () => {
+    document.querySelector(${JSON.stringify(widest)}).scrollIntoView({ block: 'center' });
+    await ${afterPaint};
+  })()`);
   await click(widest);
   const zoomed = await until(measure, ({ widths }) => widths[0] === 120);
   ok(zoomed.font > fonts['1024/120'] * 1.2,

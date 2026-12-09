@@ -1,0 +1,88 @@
+import { deepEqual, equal, fail } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { startDevServer } from './dev.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const PANEL = '#field-binding';
+const SUMMARY = `${PANEL} [data-slot=agility-current-binding]`;
+const FIELD = `${PANEL} ui-select[aria-label="Document field"]`;
+const BUTTON = (label) => `${PANEL} ui-button[aria-label="${label}"] [data-slot=button]`;
+const HEADLINE = { name: 'headline', title: 'Headline', type: 'string' };
+
+async function until(read, matches) {
+  const end = Date.now() + 15000;
+  for (;;) {
+    const actual = await read();
+    if (matches(actual)) return actual;
+    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
+    await setTimeout(50);
+  }
+}
+
+test('a field made with "Create and bind field" is still the document\'s after a reload', {
+  timeout: 90000, skip: !findChrome(),
+}, async (t) => {
+  const server = await startDevServer(0);
+  const port = await freePort();
+  equal(await chromeUp(port), false);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+  });
+  const api = (path) => fetch(new URL(path, server.url)).then((res) => res.json());
+  pid = await startChrome(port);
+  tab = await openTab(port);
+  const { send, evaluate, click } = tab;
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
+  async function open() {
+    equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+    await until(() => evaluate(`document.readyState === 'complete' && !!customElements.get('ui-select')
+      && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
+  }
+  // What the panel offers for the selected block: the Document field choices, whether the list is open to pick
+  // from, the chosen field, and the binding line.
+  const panel = () => evaluate(`(() => {
+    const select = document.querySelector(${JSON.stringify(FIELD)});
+    return { fields: (select.items ?? []).map(({ label }) => label), disabled: select.hasAttribute('disabled'),
+      value: select.value, summary: document.querySelector(${JSON.stringify(SUMMARY)}).innerText };
+  })()`);
+  const select = async (id) => {
+    await click(`[data-block-id=${id}]`);
+    await until(() => evaluate(`document.querySelector('bp-agility').selected.join()`), (ids) => ids === id);
+  };
+
+  await open();
+  await select('h1');
+  for (const [label, text] of [['Field name', HEADLINE.name], ['Field title', HEADLINE.title]]) {
+    await evaluate(`document.querySelector('${PANEL} input[aria-label="${label}"]').focus()`);
+    await send('Input.insertText', { text });
+  }
+  await evaluate(`document.querySelector(${JSON.stringify(BUTTON('Create and bind field'))})
+    .scrollIntoView({ block: 'nearest' })`);
+  await click(BUTTON('Create and bind field'));
+  const saved = await until(() => api('/api/draft'), ({ fields }) => fields?.length === 1);
+  deepEqual(saved.fields, [HEADLINE], 'the created field is saved with the draft');
+  deepEqual(saved.section.blocks.find(({ id }) => id === 'h1').binding, { field: 'headline' });
+  await select('p1');
+  deepEqual((await panel()).fields, ['Headline']);
+
+  await open();
+  await select('p1');
+  const p1 = await until(panel, ({ fields }) => fields.length > 0);
+  deepEqual([p1.fields, p1.disabled], [['Headline'], false], 'after a reload the field is listed and selectable');
+  await select('h1');
+  const h1 = await until(panel, ({ summary }) => summary.includes('doc.headline'));
+  equal(h1.value, 'headline', 'the bound heading still shows its field');
+
+  // Re-pick: the reloaded field binds the paragraph too, and both bindings point at a field the draft has.
+  await select('p1');
+  await click(`${PANEL} [data-slot="select-trigger"][aria-label="Document field"]`);
+  await click(`${FIELD} ui-select-item[value="headline"]`);
+  await click(BUTTON('Bind field'));
+  const both = await until(() => api('/api/draft'), ({ section }) =>
+    section.blocks.find(({ id }) => id === 'p1').binding?.field === 'headline');
+  deepEqual(both.fields, [HEADLINE]);
+});
