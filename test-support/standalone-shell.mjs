@@ -23,9 +23,8 @@ export function standaloneFixture(t) {
     getElementById: (id) => elements.get(id),
     querySelector: (selector) => ({ '.details': details, '.top nav': nav })[selector],
   };
-  const restoreSpy = t.mock.fn(() => false);
   const editor = /** @type {import('../src/chrome/standalone-shell.js').ShellEditor} */ (/** @type {unknown} */ (
-    Object.assign(new TestElement(), { ownerDocument: doc, readOnly: true, selected: [], checkpoint: () => restoreSpy })
+    Object.assign(new TestElement(), { ownerDocument: doc, readOnly: true, selected: [] })
   ));
   const initial = { section: createM1Page(), rev: '1' };
   const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {
@@ -38,5 +37,5 @@ export function standaloneFixture(t) {
     throw new Error(`Unexpected request: ${path}`);
   });
   const log = t.mock.method(console, 'error', () => {});
-  return { doc, editor, details, nav, elements, initial, fetch, log, restoreSpy };
+  return { doc, editor, details, nav, elements, initial, fetch, log };
 }

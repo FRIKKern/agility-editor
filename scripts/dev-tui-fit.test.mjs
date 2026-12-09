@@ -38,6 +38,7 @@ test('the editor page shows every column of the terminal frame at each offered w
   tab = await openTab(PORT);
   const { send, evaluate, click } = tab;
   await send('Page.enable');
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   /** Whether the page has compared the saved draft at the chosen width. The comparison runs once the page is idle and
    * fills the Terminal region's differences below the width control but above the frame, so the frame's place, which
    * the measures and shade captures below read, is final only then. */

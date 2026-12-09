@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
-import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES } from '../model/draft-size.js';
+import { DRAFT_SIZE_HELP, MAX_DRAFT_BYTES } from '../model/draft-size.js';
 import { bootStandalone } from './standalone-shell.js';
 
 test('draft PUTs use the UTF-8 byte limit for edits without a changed embedded image', async (t) => {
@@ -18,9 +18,9 @@ test('draft PUTs use the UTF-8 byte limit for edits without a changed embedded i
   editor.dispatchEvent(new Event('bp-agility:ops'));
   await setImmediate();
 
-  assert.equal(elements.get('draft-error').textContent, DRAFT_TOO_LARGE);
+  assert.ok(elements.get('draft-error').textContent.endsWith(DRAFT_SIZE_HELP));
   assert.equal(fetch.mock.callCount(), 1, 'the initial GET is the only request');
-  assert.deepEqual(editor.section, initial.section);
+  assert.equal(editor.section, section);
 
   section.blocks[0].heading = atLimit;
   editor.section = section;

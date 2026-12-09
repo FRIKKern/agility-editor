@@ -38,6 +38,7 @@
     [data-slot=agility-block-inspector] > ui-button { margin-top: 0.75rem; }
     #draft-error, [data-slot=agility-block-errors] { color: var(--bark-danger-text); }
     #draft-error:not(:empty) { margin: 0.75rem 1rem; }
+    #retry-save [data-slot=button] { margin: 0 1rem 0.75rem; }
     [data-slot=agility-block-errors]:empty { margin: 0; }
   </style>
 </head>
@@ -60,6 +61,9 @@
   </header>
   <main>
     <p id="draft-error" role="alert"></p>
+    <ui-button id="retry-save" hidden>
+      <button type="button" data-slot="button">Retry save</button>
+    </ui-button>
     <bp-agility readonly></bp-agility>
     <div class="details">
       <section class="panel" aria-labelledby="proof-label">

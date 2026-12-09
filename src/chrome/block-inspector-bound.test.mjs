@@ -59,7 +59,7 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
     i.sync({ block });
     const shown = /** @type {Record<string, unknown>} */ (displayBlock(block));
     const boxes = /** @type {HTMLInputElement[]} */ ([...i.panel.querySelectorAll(
-      'div[data-block-type]:not([hidden]) :is(input, textarea)')]);
+      'div[data-block-type]:not([hidden]) ui-field:not([hidden]) :is(input, textarea)')]);
     const [box, ...more] = boxes.filter(({ readOnly }) => readOnly);
     assert.deepEqual(more, [], block.type);
     const label = box.getAttribute('aria-label');
