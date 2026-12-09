@@ -8,7 +8,6 @@ const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
   await bootStandalone(editor, [
     // Standalone panel mounts run in this order.
-    { id: 'binding', mount: ({ editor: el, details }) => mountBindingPanel(el, details).sync },
     {
       id: 'mail-preview',
       mount({ nav, details }) {
@@ -27,5 +26,6 @@ if (editor instanceof BpAgility) {
         return ({ section }) => preview.sync(section);
       },
     },
+    { id: 'binding', mount: ({ editor: el, details }) => mountBindingPanel(el, details).sync },
   ]);
 }
