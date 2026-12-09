@@ -1,11 +1,12 @@
 import { canvasLabel } from '../canvas/grid.js';
-import { bindingFinding, isFieldType } from '../model/binding.js';
 import { displayBlock } from '../model/bound-display.js';
+import { compatibleTypes, docFields, fieldIssue } from '../model/doc-fields.js';
 import { createBindingPanel } from './binding-panel.js';
 
-/** @typedef {import('../model/binding.js').FieldSchema} FieldSchema */
+export { compatibleTypes, fieldIssue };
+
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
-/** @typedef {{ name: string, title: string, type: FieldSchema['type'] }} DocField */
+/** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {{ id: string, label: string, binding: string | null, compatibleTypes: string[] }} PanelBlock */
 /**
  * The parts of <bp-agility> the panel reads and writes. Every binding change is a host-local editor op
@@ -18,17 +19,7 @@ import { createBindingPanel } from './binding-panel.js';
  * }} Editor
  */
 
-const TYPES = /** @type {FieldSchema['type'][]} */ (['string', 'text', 'portableDoc', 'image', 'url', 'boolean',
-  'number']);
 const EVENTS = ['bp-agility:select', 'bp-agility:ops', 'bp-agility:error'];
-const PROBE = 'field';
-
-/** The field types the binding model lets this block take, in a stable order. @param {BindingBlock} block */
-export function compatibleTypes(block) {
-  const probe = { ...block, binding: { field: PROBE } };
-  return TYPES.filter((type) =>
-    !bindingFinding(probe, { type: 'document', fields: [{ name: PROBE, title: PROBE, type }] }, 'binding'));
-}
 
 /**
  * What the panel shows for the editor's current selection: one selected block, or nothing.
@@ -42,31 +33,26 @@ export function selectedBlock({ section, selected }) {
     binding: typeof field === 'string' ? field : null, compatibleTypes: compatibleTypes(block) };
 }
 
-/** A new field request the field list can take, or why not. @param {DocField[]} fields @param {DocField} field */
-export function fieldIssue(fields, { name, title, type }) {
-  if (typeof name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name)) return 'field-name';
-  if (fields.some((field) => field.name === name)) return 'field-exists';
-  if (typeof title !== 'string' || !title.trim()) return 'field-title';
-  if (!isFieldType(type)) return 'field-type';
-  return '';
-}
-
 /**
  * Mounts the field binding panel as a `.panel` region in `parent` and keeps it in step with the editor's selection.
  *
- * Seam: the standalone draft stores a section only, so the document's field list is page-local state here, seeded
- * by `fields` and grown by "New field". A binding is a block slot and goes through `editor.apply`. Undoing a
+ * The document's field list is the host's: seeded by `fields`, grown by "New field", and reported through `onFields`
+ * on each change so the host can save it with its draft. `load(draft)` replaces it from a saved draft (the standalone
+ * shell's onSaved, which also covers a reset and the draft reloaded after a failed save), recovering a field for any
+ * bound block the saved list lacks. A binding is a block slot and goes through `editor.apply`. Undoing a
  * create-and-bind restores the block's previous binding; the new field stays in the list, so redo still finds it.
  * A refused bind (read-only, or an acceptor set) takes the new field back out, so create-and-bind is one step.
- * The panel follows the editor's events; the host calls `sync` after it replaces `editor.section` (the standalone
- * shell's onSaved), since a new section emits no event.
- * @param {Editor} editor @param {Element} parent @param {{ fields?: DocField[] }} [options]
+ * The panel follows the editor's events; the host calls `sync` (or `load`) after it replaces `editor.section`, since
+ * a new section emits no event.
+ * @param {Editor} editor @param {Element} parent
+ * @param {{ fields?: DocField[], onFields?: (fields: DocField[]) => void }} [options]
  */
-export function mountBindingPanel(editor, parent, { fields: seed = [] } = {}) {
+export function mountBindingPanel(editor, parent, { fields: seed = [], onFields = () => {} } = {}) {
   const doc = parent.ownerDocument;
   /** @type {DocField[]} */
   const fields = [];
   for (const field of seed) if (!fieldIssue(fields, field)) fields.push({ ...field });
+  const report = () => onFields(fields.map((field) => ({ ...field })));
 
   const bind = (/** @type {string} */ id, /** @type {string} */ field) =>
     editor.apply({ op: 'set-block-binding', id, field });
@@ -84,9 +70,14 @@ export function mountBindingPanel(editor, parent, { fields: seed = [] } = {}) {
       const field = { name, title: title.trim(), type: /** @type {DocField['type']} */ (type) };
       if (block?.id === bindBlockId && block.compatibleTypes.includes(type) && !fieldIssue(fields, field)) {
         fields.push(field);
-        // One step: a refused binding takes its new field back out. With no acceptor an apply settles at once (an
-        // acceptor refuses the verb outright), so no pending apply can leave the field behind.
-        if (!bind(bindBlockId, name)) fields.pop();
+        // Reported before the bind, so the save its ops event starts carries the new field. One step: a refused
+        // binding takes its new field back out. With no acceptor an apply settles at once (an acceptor refuses the
+        // verb outright), so no pending apply can leave the field behind.
+        report();
+        if (!bind(bindBlockId, name)) {
+          fields.pop();
+          report();
+        }
       }
       sync();
     },
@@ -115,9 +106,17 @@ export function mountBindingPanel(editor, parent, { fields: seed = [] } = {}) {
   for (const name of EVENTS) editor.addEventListener(name, sync);
   sync();
 
+  /** @param {{ section?: { blocks?: unknown } | null, fields?: unknown }} draft */
+  function load({ section, fields: saved } = {}) {
+    fields.splice(0, fields.length, ...docFields(saved, section));
+    report();
+    sync();
+  }
+
   return {
     host,
     sync,
+    load,
     get fields() { return fields.map((field) => ({ ...field })); },
     destroy() {
       for (const name of EVENTS) editor.removeEventListener(name, sync);

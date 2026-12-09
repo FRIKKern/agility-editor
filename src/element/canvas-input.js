@@ -1,5 +1,6 @@
 import { canvasLabel, liveBlock } from '../canvas/grid.js';
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
+import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 
@@ -9,7 +10,6 @@ export function isTextInput(ev) {
     ['bp-paper-editor', 'input', 'textarea'].includes(/** @type {Element} */ (target).localName));
 }
 
-const HIDDEN = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
 let statuses = 0;
 
 /**
@@ -29,7 +29,7 @@ export function createCanvas(doc, ctrl) {
       status.dataset.slot = 'agility-status';
       status.id = `agility-status-${++statuses}`;
       status.setAttribute('role', 'alert');
-      status.style.cssText = HIDDEN;
+      status.style.cssText = `position:absolute;${VISUALLY_HIDDEN}`;
     }
     if (status.parentNode !== canvas.parentNode) canvas.parentElement?.append(status);
     status.textContent = text;
