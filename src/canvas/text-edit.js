@@ -4,6 +4,8 @@
 // keystroke costs no render (LAT-2). The words leave once, when the edit ends: Enter (a heading), Cmd/Ctrl+Enter
 // (a paragraph) or blur commits, Esc cancels. A commit the editor refuses keeps the box open with its words.
 
+import { isRichParagraph } from '../model/block-words.js';
+
 /** @typedef {import('../model/types.js').Block} Block */
 /**
  * @typedef {{ multiline: boolean, label: string, words: string, say: (text: string) => string,
@@ -23,6 +25,7 @@ const SLOT = 'agility-text';
  * anything but a plain string (rich text) waits for <bp-paper-editor>: a plain box would flatten it (decision 0009).
  */
 export function textField(/** @type {Block | undefined} */ block) {
+  if (isRichParagraph(block)) return null;
   const field = block?.type === 'heading' ? 'heading'
     : block?.type === 'paragraph' && typeof block.heading !== 'string' ? 'text' : null;
   const value = field ? block?.[field] : undefined;

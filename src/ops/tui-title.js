@@ -1,4 +1,5 @@
 import { isRecord } from '../model/binding.js';
+import { paragraphWords } from '../model/block-words.js';
 
 /** @param {unknown} value @returns {value is string} */
 export function hasText(value) {
@@ -13,7 +14,7 @@ export function blockTitle(block, media) {
   const childCaption = isRecord(block.child) ? block.child.caption : undefined;
   const contentCaption = isRecord(block.content) ? block.content.caption : undefined;
   const caption = media ? [block.caption, childCaption, contentCaption, block.text].find(hasText) : undefined;
-  const content = media ? undefined : block.content;
+  const content = media ? undefined : paragraphWords(block) ?? block.content;
   const slotTitle = isRecord(block.slots) ? block.slots.title : undefined;
   const names = [block.label, block.title, block.name, slotTitle];
   // An explicitly empty caption leaves the figure's title row empty when there are no caption words.

@@ -2,6 +2,7 @@
 // cannot drift: a callout's title above its body, a quote's text above its attribution. Email reads the same slots
 // in its own renderer (mail-render.js); this module does not change it.
 import { isRecord } from './binding.js';
+import { richText } from './field-format.js';
 
 /** @typedef {{ title: string, text: string, attribution: string }} BlockWords */
 
@@ -22,6 +23,24 @@ export function blockWords(block) {
     text: words(block.text) || words(block.content) || (callout ? words(slots.body) : ''),
     attribution: callout ? '' : words(block.attribution),
   };
+}
+
+/** @param {unknown} value */
+const structuredText = (value) => Array.isArray(value) || isRecord(value);
+
+/** Whether a paragraph has formatting that a plain text editor cannot preserve.
+ * @param {import('./types.js').Block | null | undefined} block */
+export function isRichParagraph(block) {
+  return block?.type === 'paragraph' && (structuredText(block.text) || structuredText(block.content));
+}
+
+/** The words a paragraph draws, preserving an explicitly empty string. @param {import('./types.js').Block} block */
+export function paragraphWords(block) {
+  if (block.type !== 'paragraph') return;
+  for (const value of [block.text, block.content]) {
+    if (typeof value === 'string') return value;
+    if (structuredText(value)) return richText(value);
+  }
 }
 
 /** How a quote's attribution reads below its text, on Web and Terminal alike. @param {string} name */
