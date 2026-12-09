@@ -63,10 +63,11 @@ export function buildProse(doc, block, label) {
  */
 export function proseHtml(block, { mark, escape, label }) {
   const parts = proseParts(block, label);
-  const inner = 'words' in parts ? escape(parts.words) : parts.lines.map(([tag, wrap, words, muted]) => {
+  if ('words' in parts) return `<${parts.tag} ${mark}>${escape(parts.words)}</${parts.tag}>`;
+  const inner = parts.lines.map(([tag, wrap, words, muted]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
     return `<${tag}${muted ? ` style="color: ${MUTED};"` : ''}>${text}</${tag}>`;
   }).join('');
-  const style = 'style' in parts && parts.style ? ` style="${parts.style}"` : '';
+  const style = parts.style ? ` style="${parts.style}"` : '';
   return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

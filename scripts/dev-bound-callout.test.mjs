@@ -48,11 +48,11 @@ function cardRead(selector) {
 }
 
 // Count the number of wbrs and find the character at the end of each visual line within the path.
-function pathRead(selector, path) {
+function pathRead(selector, path, copyFrom = selector) {
   return `(() => {
     const root = ${query(selector)};
     const range = document.createRange();
-    range.selectNodeContents(root);
+    range.selectNodeContents(${query(copyFrom)});
     const selection = getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
@@ -126,9 +126,9 @@ test('a bound callout and both binding panels wrap long paths without changing t
         await capture(`canvas-${label}`);
 
         await click(`${CANVAS} strong`);
-        const summary = await evaluate(pathRead(`${SUMMARY} [aria-hidden]`, `doc.${FIELD}`));
+        const summary = await evaluate(pathRead(`${SUMMARY} > span:nth-child(4)`, `doc.${FIELD}`, SUMMARY));
         const lock = await evaluate(pathRead(LOCK, FIELD));
-        const spoken = (await ax(SUMMARY, 'StaticText')).map(({ name }) => name?.value);
+        const spoken = (await ax(SUMMARY, 'StaticText')).map(({ name }) => name?.value).join('');
         const control = (await ax(BODY, 'textbox')).map(({ name, description }) => [name?.value, description?.value]);
         const panelsFit = await evaluate('document.documentElement.scrollWidth === innerWidth');
         await capture(`panels-${label}`);
@@ -147,14 +147,16 @@ test('a bound callout and both binding panels wrap long paths without changing t
       }
       equal(canvas.html, live.html, label);
       ok(panelsFit, `${label}: binding panels fit the page`);
-      for (const [read, words, path] of [[summary, `${TITLE} ↔ doc.${FIELD}`, `doc.${FIELD}`], [lock, NOTE, FIELD]]) {
-        equal(read.text, words, label);
-        equal(read.copied, words, label);
+      equal(summary.text, `doc.${FIELD}`, label);
+      equal(summary.copied, `${TITLE} ↔ doc.${FIELD}`, label);
+      equal(lock.text, NOTE, label);
+      equal(lock.copied, NOTE, label);
+      for (const [read, path] of [[summary, `doc.${FIELD}`], [lock, FIELD]]) {
         equal(read.wbrs, path.split('.').length - 1, label);
         ok(read.breaks.length > 0 && read.breaks.every((after) => after === '.'),
           `${label}: ${JSON.stringify(read)}`);
       }
-      deepEqual(spoken, [`${TITLE} bound to doc.${FIELD}`], label);
+      equal(spoken, `${TITLE} bound to doc.${FIELD}`, label);
       deepEqual(control, [['Body', NOTE]], label);
     }
   });

@@ -1,4 +1,4 @@
-// Hide break opportunities from the accessibility tree so a field description speaks one path.
+// Allow breaks after dots without adding characters to the path.
 /** @param {Document} doc @param {string} path */
 export function fieldPathText(doc, path) {
   const span = doc.createElement('span');
@@ -7,6 +7,7 @@ export function fieldPathText(doc, path) {
   span.append(parts[0]);
   for (const part of parts.slice(1)) {
     const breakPoint = doc.createElement('wbr');
+    // Chrome otherwise inserts spaces here when it computes a control's accessible description.
     breakPoint.setAttribute('aria-hidden', 'true');
     span.append('.', breakPoint, part);
   }

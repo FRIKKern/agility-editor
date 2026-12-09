@@ -1,5 +1,6 @@
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
+import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 const NAME_REQUIRED = 'Enter a field name.';
@@ -7,10 +8,8 @@ const NAME_REQUIRED = 'Enter a field name.';
 // Fixed BarkUI slot markup. Document and schema values enter through DOM properties.
 const MARKUP = `
 <section data-slot="agility-binding-panel" aria-label="Field binding" hidden>
-  <p data-slot="agility-current-binding" aria-live="polite" style="overflow-wrap:anywhere">
-    <span aria-hidden="true"></span>
-    <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap"></span>
-  </p>
+  <p data-slot="agility-current-binding" aria-live="polite" aria-atomic="true" style="overflow-wrap:anywhere"
+    ><span></span><span aria-hidden="true"></span><span style="${VISUALLY_HIDDEN}"></span><span></span></p>
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Document field</ui-field-label>
     <ui-select data-slot="select" aria-label="Document field" disabled>
@@ -97,7 +96,7 @@ function syncSelect(select, options, value, locked, changedBlock) {
 export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
-  const [visibleSummary, spokenSummary] = panel.querySelectorAll('[data-slot="agility-current-binding"] span');
+  const summary = panel.querySelector('[data-slot="agility-current-binding"]');
   const [fieldSelect, typeSelect] = /** @type {NodeListOf<SelectPart>} */ (panel.querySelectorAll('ui-select'));
   const [nameInput, titleInput] = panel.querySelectorAll('input');
   const nameField = nameInput.closest('ui-field');
@@ -170,13 +169,11 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     locked = readOnly || !block;
     panel.hidden = !block;
     const path = block?.binding ? `doc.${block.binding}` : '';
-    const visible = block ? `${block.label} ↔ ${path || 'Unbound'}` : '';
-    const spoken = block ? (path ? `${block.label} bound to ${path}` : `${block.label}: Unbound`) : '';
-    if (visibleSummary.textContent !== visible) {
-      if (path) visibleSummary.replaceChildren(`${block.label} ↔ `, fieldPathText(doc, path));
-      else visibleSummary.textContent = visible;
-    }
-    if (spokenSummary.textContent !== spoken) spokenSummary.textContent = spoken;
+    const parts = block ? [block.label, ' ↔ ', path ? ' bound to ' : ': ', path || 'Unbound'] : ['', '', '', ''];
+    parts.forEach((text, index) => {
+      const part = summary.children[index];
+      if (part.textContent !== text) part.replaceChildren(index === 3 && path ? fieldPathText(doc, path) : text);
+    });
 
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));
     compatibleTypes = new Set(block?.compatibleTypes ?? []);

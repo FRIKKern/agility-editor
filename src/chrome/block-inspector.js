@@ -4,9 +4,10 @@ import {
 import { isRichParagraph } from '../model/block-words.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
+import { fieldPathText } from './field-path-text.js';
 
-/** @param {string} field */
-const boundNote = (field) => `Bound to the field ${field}. Unbind it to edit these words here.`;
+const BOUND_NOTE_START = 'Bound to the field ';
+const BOUND_NOTE_END = '. Unbind it to edit these words here.';
 
 // The URL textarea keeps pasted line breaks available for validation.
 const MARKUP = `
@@ -221,8 +222,13 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
         // UI SDK writes BarkUI's read-only marker only at mount. Muted text keeps the binding visible in dark mode.
         draft.input.toggleAttribute('data-readonly', draft.input.readOnly);
         draft.input.style.color = draft.bound || draft.rich ? 'var(--ui-muted-foreground)' : '';
-        const note = draft.bound ? boundNote(field) : draft.rich ? 'Rich text is view-only here.' : draft.hint;
-        if (draft.note && draft.note.textContent !== note) draft.note.textContent = note;
+        const note = draft.bound ? `${BOUND_NOTE_START}${field}${BOUND_NOTE_END}`
+          : draft.rich ? 'Rich text is view-only here.' : draft.hint;
+        if (draft.note && draft.note.textContent !== note) {
+          if (draft.bound && field.includes('.'))
+            draft.note.replaceChildren(BOUND_NOTE_START, fieldPathText(doc, field), BOUND_NOTE_END);
+          else draft.note.textContent = note;
+        }
         if (draft.note) draft.note.hidden = !note;
         draft.show?.setDisabled(!draft.bound);
         if (draft.show) draft.show.host.hidden = !draft.bound;
