@@ -1,4 +1,5 @@
 import { planPreviewStage, planSurfaceSwitch } from '../core/surface-switcher.js';
+import { typeName } from '../model/block-type-name.js';
 import { isRecord } from '../model/binding.js';
 import { TASTE_PRESETS } from '../ops/taste-presets.js';
 
@@ -12,6 +13,7 @@ import { TASTE_PRESETS } from '../ops/taste-presets.js';
 const LABELS = /** @satisfies {Record<Surface, string>} */ ({ web: 'Web', email: 'Email', tui: 'Terminal' });
 const SURFACES = /** @type {Surface[]} */ (Object.keys(LABELS));
 const EMPTY_CHECKPOINT = { blocks: [] };
+const FORMAT_LIST = new Intl.ListFormat('en');
 const FALLBACK = {
   'missing-taste': 'No styled layout is ready.',
   'stale-revision': 'The styled layout is out of date.',
@@ -129,9 +131,16 @@ function previewStatus(source, from, surface, stage, preview) {
   }
   const shown = plan?.preview ?? planPreviewStage(surface, stage, inputs);
   const layout = shown.stage === 2 ? 'Styled layout.' : 'Standard layout.';
-  const limited = plan?.warnings.some(({ code }) => code === 'block-kind-unavailable' || code === 'binding-read-only');
+  const blocks = new Set(), bindings = new Set();
+  for (const warning of plan?.warnings ?? []) {
+    if (!('blockKind' in warning)) continue;
+    if (warning.code === 'block-kind-unavailable') blocks.add(typeName(warning.blockKind));
+    if (warning.code === 'binding-read-only') bindings.add(typeName(warning.blockKind));
+  }
+  const bindingOnly = [...bindings].filter((kind) => !blocks.has(kind)).map((kind) => `${kind} bindings`);
+  const readOnly = [...blocks, ...bindingOnly];
   return [`${LABELS[surface]} preview.`, layout, shown.reason && FALLBACK[shown.reason],
-    limited && 'Some content is read-only.'].filter(Boolean).join(' ');
+    readOnly.length && `This preview shows ${FORMAT_LIST.format(readOnly)} as read-only.`].filter(Boolean).join(' ');
 }
 
 /** @param {ValuePart} control @param {string} value @param {HTMLElement} [item] */

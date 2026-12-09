@@ -15,6 +15,7 @@ const TRIGGER = '[data-slot=agility-block-popover] ui-popover-trigger:defined bu
 const WEB = 'bp-agility [data-slot=agility-block]';
 const TUI = '#tui-preview pre';
 const START = ['h1', 'p1', 'img', 'a1'];
+const LEARN_MORE = 'https://example.com/';
 const TEMPLATES = {
   hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.']],
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.', 'Add a feature image']],
@@ -105,6 +106,9 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
   equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
   await ready((await draft()).rev);
   await evaluate('document.fonts.ready.then(() => true)');
+  const { nodes } = await send('Accessibility.getFullAXTree');
+  ok(nodes.some(({ role, name }) => role?.value === 'group' && name?.value === 'Welcome'),
+    'The starter heading group uses its visible name');
 
   for (const templates of [['hero', 'list'], Object.keys(TEMPLATES)]) {
     let saved = await draft();
@@ -112,6 +116,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     saved = await savedAfter(saved.rev, 'Reset');
     await ready(saved.rev);
     deepEqual(ids(saved), START);
+    equal(await evaluate(`${query('[data-block-id=h1]')}.ariaLabel`), 'Welcome', 'Reset restores the heading name');
     const groups = [];
     for (const template of templates) {
       const group = TEMPLATES[template][0].map((member) => `${template}-${member}-1`);
@@ -158,17 +163,21 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
       ])`), true);
       saved = await savedAfter(saved.rev, 'alt text and form fallbacks');
       await ready(saved.rev);
+      equal(await evaluate(`${query('[data-slot=agility-surface-status]')}.textContent`),
+        'Web preview. Standard layout. This preview shows Form as read-only.');
     }
     await assertLayout(WEB, 'data-block-id');
+    equal(await evaluate(`document.querySelector('[data-block-id=hero-action-1] a').getAttribute('href')`), LEARN_MORE);
     if (CAPTURES && allSix) await capture('web-1280');
     await choose('email');
     const mailRows = await evaluate(`[...${mailBodyIn()}.querySelectorAll('td[data-block-id]')]
       .map((row) => [row.dataset.blockId, row.textContent, row.querySelector('a')?.getAttribute('href') ?? null])`);
     deepEqual(mailRows.map(([id]) => id), ids(saved), 'Email: row order, including omitted page-top links');
-    for (const id of ['a1', 'hero-action-1']) {
-      deepEqual(mailRows.find(([blockId]) => blockId === id), [id, '', null], `Email leaves out ${id}`);
-    }
-    const mailMarkers = templates.flatMap((id) => TEMPLATES[id][1]);
+    deepEqual(mailRows.find(([id]) => id === 'a1'), ['a1', '', null], 'Email leaves out the page-top link');
+    deepEqual(mailRows.find(([id]) => id === 'hero-action-1'),
+      ['hero-action-1', 'Learn more', LEARN_MORE], 'Email keeps the Hero action');
+    const mailMarkers = templates.flatMap((id) => id === 'hero'
+      ? [...TEMPLATES.hero[1], 'Learn more'] : TEMPLATES[id][1]);
     assertReadingOrder(mailRows.map(([, text]) => text).join('\n'), mailMarkers, 'Email');
 
     await choose('tui');
@@ -176,7 +185,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     const terminalRows = frame.replace(/^([│┃]) (.*) \1$/gmu, (_, side, row) => row.trim());
     // Retain pane borders so the destination must follow the button in the same pane.
     const terminalMarkers = templates.flatMap((id) => id === 'hero'
-      ? [...TEMPLATES.hero[1], '[ Learn more ]\n→ top of page'] : TEMPLATES[id][1]);
+      ? [...TEMPLATES.hero[1], `[ Learn more ]\n→ ${LEARN_MORE}`] : TEMPLATES[id][1]);
     assertReadingOrder(terminalRows, terminalMarkers, 'Terminal');
     if (CAPTURES && allSix) {
       // Unclip the scrollable preview for a single evidence image with every pane.
@@ -187,6 +196,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     await until(() => evaluate('location.pathname === "/live" && document.readyState === "complete"'),
       Boolean, 'the live page did not load');
     await assertLayout('[data-block]', 'data-block');
+    equal(await evaluate(`document.querySelector('a[data-block=hero-action-1]').getAttribute('href')`), LEARN_MORE);
     if (!allSix) {
       equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
       await ready(saved.rev);
