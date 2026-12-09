@@ -22,8 +22,8 @@ function showBinding(doc) {
 
 /**
  * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
- * so a block picked low on the screen would land under it. This lifts the block clear: its scroll margin is the
- * sheet's height. A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
+ * so a block can end up under it when selected or refocused. This lifts the block clear using its scroll margin.
+ * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
  * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
  * handler would move the block.
  * @param {Document} doc @param {ShellEditor} editor @param {Element} aside
@@ -48,13 +48,16 @@ function keepSelectedClear(doc, editor, aside) {
     pressed = false;
     if (pending) reveal();
   };
+  const queueReveal = () => {
+    if (pressed) pending = true;
+    else reveal();
+  };
   win.addEventListener('pointerdown', () => { pressed = true; }, true);
   win.addEventListener('pointerup', release);
   win.addEventListener('pointercancel', release);
-  editor.addEventListener('bp-agility:select', () => {
-    if (pressed) pending = true;
-    else reveal();
-  });
+  win.addEventListener('blur', release);
+  editor.addEventListener('bp-agility:select', queueReveal);
+  editor.addEventListener('focusin', queueReveal);
 }
 
 /**

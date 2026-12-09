@@ -40,6 +40,7 @@ test('changing the terminal width or saving never moves the width control', { ti
   tab = await openTab(PORT);
   const { send, evaluate, click } = tab;
   await send('Page.enable');
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   const summary = () => evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences] p')
     ?.textContent ?? ''`);
   const rows = () => evaluate(`document.querySelectorAll('#tui-preview [data-slot=agility-surface-differences] li')
@@ -61,7 +62,7 @@ test('changing the terminal width or saving never moves the width control', { ti
   const save = (ops) => evaluate(`document.querySelector('bp-agility').apply(${JSON.stringify(ops)})`);
 
   // The last run selects a block first, so the inspector is the pinned sheet while the control is watched.
-  for (const [width, fontSize, selected] of [[1024, 20, ''], [375, 16, ''], [1024, 20, 'h1']]) {
+  for (const [width, fontSize, selected] of [[1024, 20, ''], [1280, 20, ''], [375, 16, ''], [1024, 20, 'h1']]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: fontSize } });
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);

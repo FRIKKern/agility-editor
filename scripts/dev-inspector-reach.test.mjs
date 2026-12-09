@@ -30,6 +30,7 @@ async function openEditor(t, width) {
   pid = await startChrome(port);
   tab = await openTab(port);
   await resize(tab, width);
+  await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   assert.equal((await tab.send('Page.navigate', { url: server.url })).errorText, undefined);
   // The viewport bar is the last panel to mount: until it is there the page above the inspector is still growing.
   await until(() => tab.evaluate(`document.readyState === 'complete'
@@ -71,8 +72,8 @@ for (const width of [375, 1280, 1920]) {
   }, async (t) => {
     const tab = await openEditor(t, width);
     const before = await tab.evaluate(MEASURE);
-    // The problem this fixes: below the column width the panel started under the fold.
-    if (width < 1660) assert.ok(before.top >= HEIGHT, `starts below the fold at ${before.top}`);
+    // The sheet's edge can peek into view while its content is still below the fold.
+    if (width < 1660) assert.ok(before.heading >= HEIGHT, `Block content starts at ${before.heading}`);
     assert.equal(before.column, width >= 1660);
 
     const page = `JSON.stringify(document.querySelector('bp-agility').section)`;
@@ -120,6 +121,75 @@ test('under the sheet, a block reached by focus scrolls clear of it', {
   })()`);
   assert.deepEqual({ scrolled, clear }, { scrolled: true, clear: true });
 });
+
+for (const width of [1280, 375]) {
+  test(`at ${width} px, Apply returns focus to the selected link above the sheet`, {
+    timeout: 60000, skip: !findChrome(),
+  }, async (t) => {
+    const tab = await openEditor(t, width);
+    const link = `document.querySelector(${JSON.stringify(block('a1'))})`;
+    const button = '.inspector ui-button[aria-label=Apply] [data-slot=button]';
+    const clear = `${link}.getBoundingClientRect().bottom <= document.querySelector('.inspector')
+      .getBoundingClientRect().top`;
+    await selectBlock(tab, 'a1');
+    await until(() => tab.evaluate(clear), 'the selected link to clear the sheet');
+    await tab.evaluate('scrollBy(0, -250)');
+    await tab.click('.inspector [name=label]');
+    await tab.evaluate("document.querySelector('.inspector [name=label]').select()");
+    await tab.send('Input.insertText', { text: 'Back to the top' });
+    await tab.evaluate(`document.querySelector(${JSON.stringify(button)}).scrollIntoView({ block: 'nearest' })`);
+    assert.equal(await tab.evaluate(clear), false, 'the link is under the sheet before Apply');
+    await tab.click(button);
+    await until(() => tab.evaluate(`document.activeElement === ${link}`), 'Apply to focus the link');
+    assert.equal(await tab.evaluate(clear), true, 'the focused link clears the sheet');
+    assert.equal(await tab.evaluate(`${link}.textContent`), 'Back to the top');
+  });
+}
+
+for (const width of [1280, 1700]) {
+  test(`at ${width} px, the sheet steps aside during a drag and returns on drop`, {
+    timeout: 60000, skip: !findChrome(),
+  }, async (t) => {
+    const tab = await openEditor(t, width);
+    if (width === 1700) {
+      await tab.click(canvasWidth(1440));
+      await until(() => tab.evaluate(`!!document.querySelector('[data-viewport="1440"]:not([hidden])')`),
+        'the 1440 px canvas');
+    }
+    await selectBlock(tab, 'h1');
+    await tab.evaluate('scrollTo(0, 0)');
+    const read = () => tab.evaluate(`(() => {
+      const sheet = document.querySelector('.inspector');
+      const canvas = document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect();
+      const ghost = document.querySelector('[data-slot=agility-ghost]')?.getBoundingClientRect();
+      return { position: getComputedStyle(sheet).position, sheetTop: sheet.getBoundingClientRect().top,
+        canvas: [canvas.left, canvas.top], scroll: scrollY, ghostBottom: ghost?.bottom ?? null };
+    })()`);
+    const before = await read();
+    assert.equal(before.position, 'sticky');
+    assert.equal(before.scroll, 0);
+    const start = await tab.evaluate(`(() => {
+      const r = document.querySelector(${JSON.stringify(block('h1'))}).getBoundingClientRect();
+      return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+    })()`);
+    const end = { x: start.x, y: (before.sheetTop + HEIGHT) / 2 };
+    const mouse = (type, point, buttons) => tab.send('Input.dispatchMouseEvent',
+      { type, ...point, buttons, button: 'left', clickCount: 1 });
+    await mouse('mousePressed', start, 1);
+    await mouse('mouseMoved', end, 1);
+    await until(async () => (await read()).ghostBottom !== null, 'the drop ghost');
+    const during = await read();
+    assert.ok(during.ghostBottom > before.sheetTop, 'the ghost reaches the area previously covered by the sheet');
+    assert.equal(during.position, 'static');
+    assert.deepEqual(during.canvas, before.canvas, 'the canvas stays in place while the sheet steps aside');
+    assert.equal(during.scroll, before.scroll);
+    await mouse('mouseReleased', end, 0);
+    await until(async () => {
+      const after = await read();
+      return after.position === 'sticky' && after.ghostBottom === null;
+    }, 'the sheet to return after the drop');
+  });
+}
 
 test('the column never makes the editor scroll inside itself; a 1440 px canvas keeps the sheet until it fits', {
   timeout: 60000, skip: !findChrome(),
