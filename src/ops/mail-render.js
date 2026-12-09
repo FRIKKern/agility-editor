@@ -1,5 +1,6 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 import { safePageUrl } from '../model/page-url.js';
+import { mailList } from './mail-list.js';
 import {
   CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN,
   validateMailHtml, visible,
@@ -122,6 +123,7 @@ function renderContent(node, value, row) {
       : card(content, row);
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
+    case 'list': return mailList(content) ?? paragraph(value ?? content.text ?? content.content);
     case 'quote':
       return paragraph(value ?? content.text ?? content.content) + optionalParagraph(content.attribution);
     case 'callout': {

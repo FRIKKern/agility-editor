@@ -3,7 +3,10 @@ import { attributionLine, blockWords } from '../model/block-words.js';
 import { CONTROLS, width, wrap } from './tui-cells.js';
 import { INDENT, leads } from './tui-callout.js';
 import { paneDestination } from './tui-destination.js';
+import { listRows, paneList } from './tui-list.js';
 import { hasText } from './tui-title.js';
+
+export { paneList };
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').FieldBinding} Binding */
@@ -15,7 +18,7 @@ import { hasText } from './tui-title.js';
  *   fallback?: { kind?: string, alt?: string | null, caption?: unknown } | null
  * }} TuiNode */
 /** @typedef {{ id: string, type?: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string,
- *   detail?: readonly string[], destination?: string }} ExpectedBlock */
+ *   detail?: readonly string[], destination?: string, list?: import('./tui-list.js').List }} ExpectedBlock */
 /** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string }} ExpectedSpec */
 
 const MEDIA = new Set(['figure', 'image', 'media', 'video', 'audio', 'embed']);
@@ -79,6 +82,8 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
   const destination = paneDestination(node);
   if (destination) rows.push(...wrap(destination, cols).map((line, i) => (i === 0 ? DESTINATION : INDENT) + line));
   for (const words of paneDetail(node)) rows.push(between, ...wrap(words, cols).map((line) => lead + line));
+  const list = paneList(node);
+  if (list) for (const row of listRows(list, cols + INDENT.length)) rows.push(row);
   if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
     || (node.binding ?? block?.binding)?.mode === 'media') {
     const alt = firstText([fallback?.alt, node.alt, block?.alt, fallback?.caption, node.caption, block?.caption])
@@ -140,8 +145,11 @@ function readPanes(text, cols, add) {
   else return panes;
 }
 
-/** @param {string[]} rows @param {ExpectedBlock} block @param {boolean} focused @returns {Finding | undefined} */
-function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, destination }, focused) {
+/**
+ * @param {string[]} rows @param {ExpectedBlock} block @param {boolean} focused @param {number} cols the pane's cells
+ * @returns {Finding | undefined}
+ */
+function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, destination, list }, focused, cols) {
   const finding = (code, message) => ({ code, path: id, message });
   let index = 0;
   if (rows[index++] !== idRow(id)) return finding('block-id', 'the block id is missing or out of order');
@@ -173,7 +181,12 @@ function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, desti
   if (detail && (shown.length !== detail.length || shown.some((words, i) => words !== firstText([detail[i]])))) {
     return finding('detail', 'the pane needs every part: a callout\'s title and body, a quote\'s attribution');
   }
-  const media = rows.slice(index);
+  // A list's rows start at the pane's edge, so the label and detail rows above never take them.
+  const items = list ? listRows(list, cols) : [];
+  if (items.some((row, i) => rows[index + i] !== row)) {
+    return finding('list', 'the pane needs every list item, in order');
+  }
+  const media = rows.slice(index + items.length);
   if (!figure && alt === undefined && !media.length) return;
   if ((figure || alt !== undefined) && media[0]?.startsWith(FIGURE)
     && media.slice(1).every((line) => line.startsWith(INDENT))) {
@@ -198,6 +211,7 @@ export function validateTuiFrame(text, cols, expectedSpec) {
     || (block.label !== undefined && typeof block.label !== 'string')
     || (block.alt !== undefined && typeof block.alt !== 'string')
     || (block.destination !== undefined && typeof block.destination !== 'string')
+    || (block.list !== undefined && !Array.isArray(block.list?.items))
     || (block.detail !== undefined
       && !(Array.isArray(block.detail) && block.detail.every((words) => typeof words === 'string')))))
     return [{ code: 'spec', path: 'blocks', message: 'expected blocks need ids and valid marker expectations' }];
@@ -214,7 +228,7 @@ export function validateTuiFrame(text, cols, expectedSpec) {
   if (panes.length !== Math.max(1, blocks.length) || (!blocks.length && panes[0].length))
     return [{ code: 'pane-count', path: 'blocks', message: 'the frame must contain exactly the expected panes' }];
   blocks.forEach((block, i) => {
-    const finding = checkPane(panes[i], block, block.id === focusId);
+    const finding = checkPane(panes[i], block, block.id === focusId, cols - 4);
     if (finding) findings.push(finding);
   });
   return findings;

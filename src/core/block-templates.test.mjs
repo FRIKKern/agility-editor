@@ -11,6 +11,7 @@ const expected = [
   ['split-feature', ['heading', 'paragraph', 'figure']],
   ['callout-card', ['callout']],
   ['metric-strip', ['paragraph', 'paragraph', 'paragraph']],
+  ['list', ['list']],
   ['bound-form-group', ['heading', 'paragraph', 'form']],
 ];
 
@@ -37,7 +38,7 @@ function assertClear(frame) {
   }
 }
 
-test('lists five ordered presets with deeply read-only sizes, author hints and field schemas', () => {
+test('lists six ordered presets with deeply read-only sizes, author hints and field schemas', () => {
   const catalog = listBlockTemplates();
   assert.deepEqual(catalog.map(({ id }) => id), expected.map(([id]) => id));
   assert.strictEqual(listBlockTemplates(), catalog);

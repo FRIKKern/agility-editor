@@ -20,7 +20,8 @@ import { webPlacementLoss } from './web-placement-loss.js';
 const MAIL_TYPES = new Map([
   ['hero', 'card'], ['heading', 'card'], ['figure', 'card'], ['image', 'card'], ['cards', 'card'],
   ['body', 'callout'], ['paragraph', 'callout'], ['text', 'callout'], ['rich-text', 'callout'], ['quote', 'callout'],
-  ['callout', 'callout'], ['field-bound', 'callout'], ['action', 'button'], ['link', 'button'], ['button', 'button'],
+  ['callout', 'callout'], ['list', 'callout'], ['field-bound', 'callout'], ['action', 'button'], ['link', 'button'],
+  ['button', 'button'],
 ]);
 
 export class MailTransformError extends Error {

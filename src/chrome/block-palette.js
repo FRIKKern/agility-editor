@@ -14,6 +14,7 @@ const DETAILS = {
   'split-feature': { category: 'Media', description: 'Feature text alongside an image.' },
   'callout-card': { category: 'Highlights', description: 'A card that draws attention to a key detail.' },
   'metric-strip': { category: 'Data', description: 'Three columns for numbers or short facts.' },
+  list: { category: 'Text', description: 'Short points as a bulleted list.' },
   'bound-form-group': {
     title: 'Form group', category: 'Forms', description: 'A form with an editable title and instructions.',
   },
