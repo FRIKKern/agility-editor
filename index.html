@@ -22,11 +22,14 @@
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
     .panel h2 { font-size: 1rem; margin: 0 0 0.75rem; }
-    #fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem; }
-    #apply { margin-top: 0.75rem; }
     #proof-state { font-weight: 600; }
-    #draft-error, #form-error { color: var(--bark-danger-text); }
+    [data-slot=agility-block-inspector] > div {
+      display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem;
+    }
+    [data-slot=agility-block-inspector] > ui-button { margin-top: 0.75rem; }
+    #draft-error, [data-slot=agility-block-errors] { color: var(--bark-danger-text); }
     #draft-error:not(:empty) { margin: 0.75rem 1rem; }
+    [data-slot=agility-block-errors]:empty { margin: 0; }
   </style>
 </head>
 <body>
@@ -50,53 +53,6 @@
     <p id="draft-error" role="alert"></p>
     <bp-agility scheme="light" readonly></bp-agility>
     <div class="details">
-      <section class="panel" aria-labelledby="content-label">
-        <h2 id="content-label">Block content</h2>
-        <p id="empty-selection">Select a block on the canvas to edit its content.</p>
-        <form id="content" novalidate hidden>
-          <div id="fields">
-            <ui-field data-key="heading" hidden>
-              <ui-field-label>Heading</ui-field-label>
-              <ui-input><input data-slot="input" required></ui-input>
-              <ui-field-error></ui-field-error>
-            </ui-field>
-            <ui-field data-key="level" hidden>
-              <ui-field-label>Level</ui-field-label>
-              <ui-input><input data-slot="input" type="number" min="1" max="6"></ui-input>
-              <ui-field-error></ui-field-error>
-            </ui-field>
-            <ui-field data-key="text" hidden>
-              <ui-field-label>Text</ui-field-label>
-              <ui-textarea><textarea data-slot="textarea" rows="3" required></textarea></ui-textarea>
-              <ui-field-error></ui-field-error>
-            </ui-field>
-            <ui-field data-key="alt" hidden>
-              <ui-field-label>Alt text</ui-field-label>
-              <ui-input><input data-slot="input" required></ui-input>
-              <ui-field-description>Describe what the image shows.</ui-field-description>
-              <ui-field-error></ui-field-error>
-            </ui-field>
-            <ui-field data-key="caption" hidden>
-              <ui-field-label>Caption</ui-field-label>
-              <ui-textarea><textarea data-slot="textarea" rows="2"></textarea></ui-textarea>
-              <ui-field-description>Optional.</ui-field-description>
-            </ui-field>
-            <ui-field data-key="label" hidden>
-              <ui-field-label>Link text</ui-field-label>
-              <ui-input><input data-slot="input" required></ui-input>
-              <ui-field-error></ui-field-error>
-            </ui-field>
-            <ui-field data-key="href" hidden>
-              <ui-field-label>Link URL</ui-field-label>
-              <ui-input><input data-slot="input" inputmode="url" required></ui-input>
-              <ui-field-description>Use #, /, http://, or https://.</ui-field-description>
-              <ui-field-error></ui-field-error>
-            </ui-field>
-          </div>
-          <p id="form-error" role="alert"></p>
-          <ui-button id="apply" disabled><button type="submit" data-slot="button">Apply</button></ui-button>
-        </form>
-      </section>
       <section class="panel" aria-labelledby="proof-label">
         <h2 id="proof-label">Proof</h2>
         <div role="status">

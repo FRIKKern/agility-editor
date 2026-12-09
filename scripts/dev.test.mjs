@@ -7,6 +7,7 @@ import { FRAMES } from '../judge/browser/measure.mjs';
 import clean from '../judge/mutations/clean/snapshot.json' with { type: 'json' };
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { judgeLivePage, prove, startDevServer } from './dev.mjs';
+import { useChrome } from '../test-support/chrome-env.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
@@ -118,15 +119,6 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   match(await readHtml(), /<h1 data-block="h1">Welcome<\/h1>/);
 });
 
-function useChrome(t, path) {
-  const previous = process.env.CHROME;
-  process.env.CHROME = path;
-  t.after(() => {
-    if (previous === undefined) delete process.env.CHROME;
-    else process.env.CHROME = previous;
-  });
-}
-
 test('proof returns 503 without Chrome', async (t) => {
   useChrome(t, '/nonexistent');
   const res = await post('/api/proof');
@@ -200,9 +192,9 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
   await mouse('mouseMoved', 1, 1);
   await mouse('mouseReleased', 1, 0);
   const text = (selector) => evaluate(`${query(selector)}.textContent`);
-  const fill = (key, value) => evaluate(`${query(`[data-key=${key}] input`)}.value =
-    ${JSON.stringify(value)}`);
-  const apply = () => click('#apply button');
+  const fill = (key, value) => evaluate(`Object.assign(${query(`[name=${key}]`)}, { value: ${JSON.stringify(value)} })
+    .dispatchEvent(new Event('input'))`);
+  const apply = () => click('[aria-label=Apply] [data-slot=button]');
   const at = ({ section }) => section.layout.frames.wide.places.h1.area.join(',');
   const heading = ({ section }) => section.blocks[0].heading;
   const saved = async (matches) => {
@@ -211,10 +203,11 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     return value;
   };
 
-  await saved((value) => at(value) === '1,3,4,13');
+  const moved = await saved((value) => at(value) === '1,3,4,13');
   await fill('heading', '');
   await apply();
-  equal(await text('#form-error'), 'Fix the marked field before applying.');
+  equal(await text('[data-slot=agility-block-errors]'), 'Fix the marked field before applying.');
+  deepEqual(await draft(), moved);
   await fill('heading', 'Edited welcome');
   await fill('level', 2);
   await apply();
@@ -231,7 +224,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
   const beforeLink = await draft();
   await fill('href', '/two words');
   await apply();
-  equal(await text('[data-key=href] ui-field-error'), 'Link URL cannot contain spaces.');
+  match(await text(':has(> [name=href]) ~ ui-field-error'), /^Link URL must start with #/);
   deepEqual(await draft(), beforeLink);
   await fill('href', '/two%20words');
   await fill('label', 'Return to the top to read the story from the beginning');
