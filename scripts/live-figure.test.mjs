@@ -99,7 +99,8 @@ test('caption edges keep the same canvas and live markup', () => {
   ];
   for (const [block, foot] of cases) {
     const { canvas, live } = both(block);
-    equal(live, `<figure ${MARK}>${foot}</figure>`);
+    // With no source, the figure draws its named frame (#329) above whatever caption the edge case gives.
+    equal(live, `<figure ${MARK}>${EMPTY_FRAME}${foot}</figure>`);
     equal(canvas, drawn(live));
   }
 });
