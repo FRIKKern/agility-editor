@@ -1,4 +1,4 @@
-import { equal, match } from 'node:assert/strict';
+import { doesNotMatch, equal, match } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { renderCanvas } from '../canvas/grid.js';
@@ -18,12 +18,17 @@ function draw(/** @type {number} */ index, /** @type {Record<string, unknown>} *
   const preview = mountPreviewRegion(window.document.querySelector('aside'), TUI_PREVIEW, 'tui-preview');
   preview.sync(section);
   preview.setOpen(true);
-  const frame = preview.region.querySelector('pre').textContent;
+  const pre = preview.region.querySelector('pre');
+  for (let step = 0; step < index; step++) {
+    pre.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
+  }
+  const frame = pre.textContent;
   const pane = frame.split('└').find((part) => part.includes('data-block-id=' + JSON.stringify(block.id)));
   const title = pane?.split('\n').find((row) => row.startsWith('│   '))?.slice(4, -1).trimEnd() ?? '';
   const web = canvas.querySelector('[data-block-id=' + JSON.stringify(block.id) + ']');
   const audit = preview.region.querySelector('[data-slot=agility-tui-audit]').textContent;
-  return { web, title, pane, audit };
+  const focus = preview.region.querySelector('[data-slot=agility-tui-focus]').textContent;
+  return { web, title, pane, audit, focus };
 }
 
 test('invisible-only text uses the Web layer name for the Terminal title', () => {
@@ -33,11 +38,29 @@ test('invisible-only text uses the Web layer name for the Terminal title', () =>
   equal(title, 'Introduction');
 });
 
+test('invisible-only text without a layer name leaves the Terminal title empty', () => {
+  const { web, title, pane, audit, focus } = draw(1, { text: '\u200b' });
+  equal(web.querySelector('p').textContent, '\u200b');
+  equal(title, '');
+  // The frame keeps its required block marker. No other row repeats the id.
+  doesNotMatch(pane.replace('data-block-id="p1"', ''), /p1/);
+  equal(focus, 'Focused: block 2 of 4');
+  match(audit, /Terminal layout looks good\./);
+});
+
+test('an invisible-only heading does not use the block’s hidden paragraph text', () => {
+  const { web, title, focus } = draw(0, { heading: '\u200b', text: 'Hidden copy', label: undefined });
+  equal(web.querySelector('h1').textContent, '\u200b');
+  equal(title, '');
+  equal(focus, 'Focused: block 1 of 4');
+});
+
 test('a blank Web figure caption leaves the Terminal title empty', () => {
-  const { web, title, pane, audit } = draw(2, { caption: '' });
+  const { web, title, pane, audit, focus } = draw(2, { caption: '' });
   equal(web.querySelector('figcaption').textContent, '');
   equal(title, web.querySelector('figcaption').textContent);
   match(pane, /\[figure: A triangle centered on a plain background\.\]/);
+  equal(focus, 'Focused: Figure (3 of 4)');
   match(audit, /Terminal layout looks good\./);
 });
 

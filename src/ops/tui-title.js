@@ -14,10 +14,13 @@ export function blockTitle(block, media) {
   const caption = media ? [block.caption, childCaption, contentCaption, block.text].find(hasText) : undefined;
   const content = media ? undefined : block.content;
   const slotTitle = isRecord(block.slots) ? block.slots.title : undefined;
-  const fallback = [block.label, block.title, block.name, slotTitle, block.caption, block.id];
-  if (block.type === 'action') return [block.text, ...fallback].find(hasText) ?? block.type;
+  const names = [block.label, block.title, block.name, slotTitle];
   // An explicitly empty caption leaves the figure's title row empty when there are no caption words.
   if ((block.type === 'figure' || block.type === 'image') && typeof block.caption === 'string'
     && caption === undefined) return '';
+  const displayText = typeof heading === 'string' ? heading : block.text;
+  if (typeof displayText === 'string' && !hasText(displayText)) return caption ?? names.find(hasText) ?? '';
+  const fallback = [...names, block.caption, block.id];
+  if (block.type === 'action') return [block.text, ...fallback].find(hasText) ?? block.type;
   return [heading, actionLabel, caption, block.text, content, ...fallback].find(hasText) ?? block.type;
 }

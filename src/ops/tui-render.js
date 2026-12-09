@@ -94,8 +94,7 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
   if (key) rows.push(fieldRow(key));
 
   const type = node.type ?? block?.type;
-  const blankCaption = node.title === '' && (type === 'figure' || type === 'image');
-  const label = blankCaption ? '' : firstText([
+  const label = node.title === '' ? '' : firstText([
     node.title, node.label, node.heading, node.text, block?.heading, block?.text, block?.title, block?.label, id,
   ]) || 'Block';
   if (label) rows.push(...wrap(label, cols).map((line) => INDENT + line));
