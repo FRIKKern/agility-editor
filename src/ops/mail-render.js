@@ -1,16 +1,17 @@
 import { fieldPath, isRecord } from '../model/binding.js';
-import { titleWords } from '../model/block-words.js';
+import { blockWords } from '../model/block-words.js';
+import { boundField, noValueText } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import {
-  ABSOLUTE, BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW, escape,
-  IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
+  ABSOLUTE, BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, CALLOUT_GAP, CLOSE, DESCRIPTION_STYLE, END_ROW,
+  escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
 /** @typedef {import('../model/binding.js').DocValues} Data */
-/** @typedef {{ field: { name: string }, placeholder: boolean, value?: unknown }} BoundField */
+/** @typedef {{ field: { name: string, title?: string }, placeholder: boolean, value?: unknown }} BoundField */
 /** @typedef {{
  *   id: string, type: string, sourceType?: string, content: Data, fallback?: Data,
  *   intent?: { boundFieldRefs?: string[] }, boundFields?: BoundField[]
@@ -22,6 +23,7 @@ export { validateMailHtml };
 /** @typedef {{ sectionId?: string, note: (kind: FallbackKind) => void }} Row */
 
 const record = (value) => isRecord(value) ? value : {};
+const isCallout = (/** @type {MailNode} */ node) => (node?.sourceType ?? node?.type) === 'callout';
 
 class MailRenderRefusal extends TypeError {
   /** @param {string} code @param {string} message */
@@ -136,7 +138,11 @@ function renderContent(node, value, row) {
     }
     case 'action':
     case 'link':
-    case 'button': return action({ href: value ?? content.href, label: content.label ?? content.text }, row);
+    case 'button': {
+      const field = boundField(content);
+      if (field && value == null) return paragraph(noValueText(field, node.boundFields?.map(({ field }) => field)));
+      return action({ href: value ?? content.href, label: content.label ?? content.text }, row);
+    }
     case 'card':
     case 'hero': return card(content, row, value);
     case 'cards': return Array.isArray(content.items) ? content.items.map((item) => card(record(item), row)).join('')
@@ -148,9 +154,8 @@ function renderContent(node, value, row) {
     case 'quote':
       return paragraph(value ?? content.text ?? content.content) + optionalParagraph(content.attribution);
     case 'callout': {
-      const title = titleWords(content.title);
-      return (title && `<p><strong>${escape(title)}</strong></p>`) +
-        paragraph(value ?? content.text ?? content.content ?? record(content.slots).body);
+      const { title, text } = blockWords({ ...content, type: 'callout' });
+      return (title && `<p><strong>${escape(title)}</strong></p>`) + paragraph(value ?? text);
     }
     case 'body':
     case 'paragraph':
@@ -183,7 +188,7 @@ function renderRow(node, index, refusals, row) {
   const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
   const slug = record(content.anchor).slug ?? content.anchor;
   const target = isAnchorSlug(slug) ? ` id="${escape(slug)}"` : '';
-  const cell = (node.sourceType ?? node.type) === 'callout' ? CALLOUT_CELL : '';
+  const cell = isCallout(node) ? CALLOUT_CELL : '';
   let body;
   try {
     body = renderContent(node, value, row);
@@ -206,9 +211,12 @@ export function renderMailHtml(mailNodes, opts = {}) {
   const { fallbacks } = opts;
   /** @type {Finding[]} */ const refusals = [];
   const sectionId = mailPageTopSectionId(mailNodes, opts.sectionId);
-  const rows = Array.from(mailNodes, (node, index) => renderRow(node, index, refusals, {
-    sectionId, note: (kind) => fallbacks?.push({ blockId: node?.id, kind }),
-  }));
+  const rows = Array.from(mailNodes, (node, index) => {
+    const gap = isCallout(node) && isCallout(mailNodes[index - 1]) ? CALLOUT_GAP : '';
+    return gap + renderRow(node, index, refusals, {
+      sectionId, note: (kind) => fallbacks?.push({ blockId: node?.id, kind }),
+    });
+  });
   const html = OPEN + rows.join('') + CLOSE;
   const { findings } = validateMailHtml(html, opts.expectedSpec);
   if (refusals.length) {

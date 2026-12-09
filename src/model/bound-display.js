@@ -33,8 +33,8 @@ export function boundField(block) {
 /**
  * The block as a surface shows it. Unbound: the block itself. Bound to a field with a value (or a binding fallback):
  * the value projected into the block, as `projectBlock` does. Bound with neither: a copy whose words (a heading's
- * `heading`, an action's `label`, and `text`; a figure's `alt` alone) are `noValueText(field)`, a figure's stored
- * picture dropped, every other slot kept, so the block keeps its place, type, binding and a figure its caption.
+ * `heading`, an action's `label`, and `text`; a figure's `alt` alone) are `noValueText(field)`. The stored picture or
+ * link destination is omitted, so the block keeps its place, type, binding and a figure its caption.
  * @template {BindingBlock} B @param {B} block @param {DocValues} [doc] @param {FieldTitles} [fields] @returns {B}
  */
 export function displayBlock(block, doc = {}, fields) {
@@ -54,7 +54,10 @@ export function displayBlock(block, doc = {}, fields) {
   const next = { ...block, text: words };
   if (block.type === 'heading' || typeof block.heading === 'string') next.heading = words;
   // Action copy fills both the drawn text and the label used by Email and the canvas group name.
-  if (block.type === 'action' || block.type === 'link' || block.type === 'button') next.label = words;
+  if (block.type === 'action' || block.type === 'link' || block.type === 'button') {
+    next.label = words;
+    if (block.binding.mode === undefined || block.binding.mode === 'link') delete next.href;
+  }
   delete next.content;
   return next;
 }

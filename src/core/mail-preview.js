@@ -1,3 +1,5 @@
+import { blockWords } from '../model/block-words.js';
+import { boundField, noValueText } from '../model/bound-display.js';
 import { isDataRecord } from '../model/intent.js';
 import { listLines, listOf } from '../model/list-items.js';
 import { isPageTopLink, mailPageTopSectionId } from '../ops/mail-render.js';
@@ -91,12 +93,18 @@ function nodeText(node, sectionId) {
     case 'button': {
       const binding = record(content.binding ?? record(content.child).binding);
       const field = node.boundFields.find(({ field }) => field.name === binding.field);
-      const href = (field?.placeholder ? undefined : field?.value) ?? binding.fallback ?? content.href;
-      return isPageTopLink(href, sectionId) ? '' : readableText(content.label ?? content.text);
+      const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
+      const name = boundField(content);
+      if (name && value == null) return noValueText(name, field && [field.field]);
+      return isPageTopLink(value ?? content.href, sectionId) ? '' : readableText(content.label ?? content.text);
     }
     case 'list': {
       const list = listOf({ ...content, type: 'list' });
       return list ? firstText(...listLines(list).map(({ text }) => text)) : readableText(value ?? content.text);
+    }
+    case 'callout': {
+      const { title, text } = blockWords({ ...content, type: sourceType });
+      return firstText(title, value ?? text);
     }
     case 'quote': return firstText(value ?? content.text ?? content.content, content.attribution);
     case 'field-bound': return readableText(value ?? content.text ?? content.content);
