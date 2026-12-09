@@ -10,6 +10,7 @@ export const OPEN = '<table role="presentation" width="100%" cellpadding="0" cel
 export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
+export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
 // Uncolored borders follow the text in dark mode.
 export const BLOCK_MARGIN = 'margin-block: 1em;';
@@ -52,7 +53,7 @@ const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${EL
 const CALLOUT = new RegExp(`(?:<p><strong>(?=[^<])${ESCAPED}</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 const CONTENT = new RegExp([
-  String.raw`<(?<tag>h[1-6]|p)${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
+  String.raw`<(?<tag>h[1-6]|p)(?:${DESCRIPTION_STYLE})?${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
   `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
   `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
 ].join('|'), 'y');
@@ -88,8 +89,7 @@ function match(pattern, html, at) {
   return pattern.exec(html);
 }
 
-/** Validate targets, count each element once per target and flag stray names.
- * @param {string} tag @param {Map<string, number>} targets @param {string} path @param {Finding[]} findings
+/** @param {string} tag @param {Map<string, number>} targets @param {string} path @param {Finding[]} findings
  */
 function collectTargets(tag, targets, path, findings) {
   const anchor = tag.startsWith('<a ');
@@ -113,7 +113,7 @@ function collectTargets(tag, targets, path, findings) {
   return strayName;
 }
 
-/** Percent-decode the UTF-8 bytes once, keeping malformed escapes literal. @param {string} fragment */
+/** @param {string} fragment */
 function decodeFragment(fragment) {
   const bytes = UTF8_ENCODER.encode(fragment);
   let length = 0;
@@ -146,9 +146,7 @@ function expectedEntries(spec) {
   return entries;
 }
 
-/** Validate mail markup and the optional transform ledger.
- * @param {unknown} input @param {MailSpec} [expectedSpec]
- */
+/** @param {unknown} input @param {MailSpec} [expectedSpec] */
 export function validateMailHtml(input, expectedSpec) {
   /** @type {Finding[]} */ const findings = [];
   /** @param {string} code @param {string} path @param {string} message */

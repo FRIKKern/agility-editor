@@ -1,9 +1,12 @@
+import { canvasLabel } from '../canvas/canvas-label.js';
 import { planMailPreview } from '../core/mail-preview.js';
+import { displayBlock } from '../model/bound-display.js';
 import { formSummaryNote } from '../ops/mail-form.js';
-import { BLOCK_MARGIN, CALLOUT_STYLE } from '../ops/mail-markup.js';
+import { BLOCK_MARGIN, CALLOUT_STYLE, DESCRIPTION_STYLE } from '../ops/mail-markup.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
+/** @typedef {import('../model/binding.js').DocValues} DocValues */
 /** @typedef {{ message: string, blockId?: string }} Finding */
 /** @typedef {ReturnType<typeof import('../ops/mail-matrix.js').evaluateMailMatrix>} Matrix */
 
@@ -38,6 +41,12 @@ const PREVIEW_COPY = {
   blocked: ['Email preview unavailable. Fix the issues below.', ''],
   readOnly: ['Email preview ready.', ''],
   ready: ['Email preview ready.', ''],
+};
+
+// What a reader sees instead, named for the Differences from Web list (ADR 0008 Stage 1).
+const FALLBACK_COPY = {
+  'image-description': 'Image shown as its description.',
+  'page-top-link': 'Link to the top of the page shown as text.',
 };
 
 const ANCHOR_CONFLICT_CODES = new Set(['duplicate-anchor', 'ambiguous-anchor']);
@@ -81,6 +90,28 @@ export function own(value, key) {
   return value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
 }
 
+/** A block's name in a difference row: its canvas label, else its type (`rich-text` reads 'Rich text'), never its
+ * id. Undefined when no block has the id.
+ * @param {unknown[]} blocks @param {string | undefined} blockId @param {DocValues} [doc]
+ */
+export function blockName(blocks, blockId, doc) {
+  const block = blockId ? blocks.find((item) => own(item, 'id') === blockId) : undefined;
+  if (!block) return;
+  const label = canvasLabel(displayBlock(/** @type {any} */ (block), doc)).replace(/\s+/g, ' ');
+  const type = own(block, 'type');
+  // Paragraph words name a paragraph; a long name is cut at a word, near where the diff panel cuts it.
+  const chars = [...label];
+  if (label !== blockId) return chars.length > 48 ? `${chars.slice(0, 47).join('').replace(/\s+\S*$/, '')}…` : label;
+  const words = typeof type === 'string' && type.trim() ? type.trim().replace(/-/g, ' ') : 'block';
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+/** @param {unknown[]} blocks @param {string | undefined} blockId @param {string} message @param {DocValues} [doc] */
+export function rowText(blocks, blockId, message, doc) {
+  const name = blockName(blocks, blockId, doc);
+  return name ? `${name}: ${message}` : message;
+}
+
 function blockAt(path, blocks) {
   const match = /^(?:section\.)?blocks\[(\d+)\]$/.exec(path);
   return match ? blocks[Number(match[1])] : undefined;
@@ -92,6 +123,10 @@ export function inspectSection(section, context, blocks) {
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
   let anchorConflict = false;
+  /** @type {import('../ops/mail-render.js').MailFallback[]} */ const fallbacks = [];
+  const noteFallbacks = () => {
+    for (const { blockId, kind } of fallbacks.splice(0)) findings.push({ blockId, message: FALLBACK_COPY[kind] });
+  };
   try {
     ({ checkpoint } = planMailPreview(section, context));
     const { mail, preheader } = checkpoint;
@@ -104,14 +139,20 @@ export function inspectSection(section, context, blocks) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
-    html = renderMailHtml(nodes, { expectedSpec: mail.ledger });
+    html = renderMailHtml(nodes, { expectedSpec: mail.ledger, sectionId: mail.id, fallbacks });
+    noteFallbacks();
   } catch (error) {
+    noteFallbacks();
     if (Array.isArray(error?.findings)) {
       for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
         findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
         if (!error.finding && ANCHOR_CONFLICT_CODES.has(code)) anchorConflict = true;
       }
+      const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
+      /** @param {Finding} finding */
+      const rank = ({ blockId }) => blockId === undefined ? -1 : order.get(blockId) ?? blocks.length;
+      findings.sort((a, b) => rank(a) - rank(b));
     } else {
       const finding = error?.finding;
       const message = finding?.message ??
@@ -130,6 +171,7 @@ export function previewContent(doc, parser, html) {
   const page = parser.parseFromString(`<template>${html}</template>`, 'text/html');
   const template = page.querySelector('template');
   return [...template.content.querySelectorAll('td')].flatMap((cell) => {
+    const callout = cell.getAttribute('data-block-type') === 'callout';
     const parts = [...cell.querySelectorAll(':scope > :not(span)')].map((part) => {
       const tag = part.localName;
       const node = doc.createElement(/^h[1-6]$/.test(tag) ? tag : 'p');
@@ -137,12 +179,12 @@ export function previewContent(doc, parser, html) {
       const strong = tag === 'p' && part.firstElementChild?.localName === 'strong';
       const words = tag === 'img' ? (alt ? `Image: ${alt}` : 'Image (no alt text)') : part.textContent;
       (strong ? node.appendChild(doc.createElement('strong')) : node).textContent = words;
+      if (!callout) node.setAttribute('style', BLOCK_MARGIN);
+      if (tag === 'p' && ` style="${part.getAttribute('style')}"` === DESCRIPTION_STYLE)
+        node.style.fontStyle = 'italic';
       return node;
     });
-    if (cell.getAttribute('data-block-type') !== 'callout') {
-      for (const part of parts) part.setAttribute('style', BLOCK_MARGIN);
-      return parts;
-    }
+    if (!callout) return parts;
     const card = doc.createElement('div');
     card.setAttribute('style', CALLOUT_STYLE);
     card.append(...parts);

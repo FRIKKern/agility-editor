@@ -1,8 +1,10 @@
 import { fieldPath, isRecord } from '../model/binding.js';
+import { safePageUrl } from '../model/page-url.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import {
-  CALLOUT_CELL, CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
+  CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN,
+  validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -14,6 +16,9 @@ export { validateMailHtml };
  * }} MailNode */
 /** @typedef {import('./mail-markup.js').MailSpec} MailSpec */
 /** @typedef {import('../model/types.js').Finding} Finding */
+/** @typedef {'image-description' | 'page-top-link'} FallbackKind */
+/** @typedef {{ blockId: string, kind: FallbackKind }} MailFallback */
+/** @typedef {{ sectionId?: string, note: (kind: FallbackKind) => void }} Row */
 
 const record = (value) => isRecord(value) ? value : {};
 
@@ -56,32 +61,46 @@ function urlAttribute(value) {
   return typeof value === 'string' ? escape(value) : '';
 }
 
-/** @param {Data} media */
-function image({ src, alt, caption }) {
+// Mail never carries a data: URL. An image Web can show inline reads as its description (Stage 1, ADR 0008).
+const embedded = (src) => /^data:/i.test(safePageUrl(src, true));
+
+/** @param {Data} media @param {Row} row */
+function image({ src, alt, caption }, row) {
   if (!visible(alt)) refuse('mail-alt', MISSING_ALT);
-  const media = src == null ? paragraph(alt) : `<img src="${urlAttribute(src)}" alt="${escape(alt)}"${IMAGE_STYLE}>`;
+  const describe = embedded(src);
+  if (describe) row.note('image-description');
+  const media = src == null ? paragraph(alt) : describe
+    ? `<p${DESCRIPTION_STYLE}>${escape(`Image: ${alt}`)}</p>`
+    : `<img src="${urlAttribute(src)}" alt="${escape(alt)}"${IMAGE_STYLE}>`;
   return media + optionalParagraph(caption);
 }
 
-/** @param {Data} link */
-function action({ href, label }) {
+// A link to the section root (or a bare '#') points at the page top, which a message does not have: keep its words.
+/** @param {Data} link @param {Row} row */
+function action({ href, label }, row) {
+  if (href === '#' || (row.sectionId && href === `#${row.sectionId}`)) {
+    const words = plain(label);
+    if (!visible(words)) refuse('mail-link-label', 'A page-top link needs nonempty text.');
+    row.note('page-top-link');
+    return paragraph(words);
+  }
   return `<a href="${urlAttribute(href)}">${escape(plain(label))}</a>`;
 }
 
-/** @param {Data} content @param {unknown} [value] */
-function card(content, value) {
+/** @param {Data} content @param {Row} row @param {unknown} [value] */
+function card(content, row, value) {
   const { title, body, media, action: link } = record(content.slots);
   const name = value ?? content.heading ?? content.title ?? title;
   const picture = record(content.media ?? media);
   const call = record(content.action ?? link);
   return (name == null ? '' : heading(name, content.level ?? 2))
     + optionalParagraph(content.text ?? content.body ?? content.content ?? body)
-    + (Object.keys(picture).length ? image(picture) : '')
-    + (Object.keys(call).length ? action(call) : '');
+    + (Object.keys(picture).length ? image(picture, row) : '')
+    + (Object.keys(call).length ? action(call, row) : '');
 }
 
-/** @param {MailNode} node @param {unknown} value */
-function renderContent(node, value) {
+/** @param {MailNode} node @param {unknown} value @param {Row} row */
+function renderContent(node, value, row) {
   const { content } = node;
   switch (node.sourceType ?? node.type) {
     case 'heading':
@@ -94,15 +113,15 @@ function renderContent(node, value) {
         src: (typeof value === 'string' ? value : media.src) ?? content.src ?? child.src ?? node.fallback?.src,
         alt: media.alt ?? content.alt ?? child.alt ?? node.fallback?.alt,
         caption: content.caption ?? child.caption ?? node.fallback?.caption,
-      });
+      }, row);
     }
     case 'action':
     case 'link':
-    case 'button': return action({ href: value ?? content.href, label: content.label ?? content.text });
+    case 'button': return action({ href: value ?? content.href, label: content.label ?? content.text }, row);
     case 'card':
-    case 'hero': return card(content, value);
-    case 'cards': return Array.isArray(content.items) ? content.items.map((item) => card(record(item))).join('')
-      : card(content);
+    case 'hero': return card(content, row, value);
+    case 'cards': return Array.isArray(content.items) ? content.items.map((item) => card(record(item), row)).join('')
+      : card(content, row);
     case 'form': return mailForm(content);
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
@@ -124,8 +143,8 @@ function renderContent(node, value) {
   }
 }
 
-/** @param {MailNode} node @param {number} index @param {Finding[]} refusals */
-function renderRow(node, index, refusals) {
+/** @param {MailNode} node @param {number} index @param {Finding[]} refusals @param {Row} row */
+function renderRow(node, index, refusals, row) {
   if (!visible(node?.id) || !isRecord(node.content)) refuse('mail-node', 'a mail node needs an id and content data');
   const { id, content, intent, boundFields = [] } = node;
   const child = record(content.child);
@@ -148,7 +167,7 @@ function renderRow(node, index, refusals) {
   const cell = (node.sourceType ?? node.type) === 'callout' ? CALLOUT_CELL : '';
   let body;
   try {
-    body = renderContent(node, value);
+    body = renderContent(node, value, row);
   } catch (error) {
     if (!(error instanceof MailRenderRefusal)) throw error;
     refusals.push({ code: error.code, path: `rows[${index}]`, message: error.message });
@@ -159,12 +178,22 @@ function renderRow(node, index, refusals) {
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
- * @param {MailNode[]} mailNodes @param {{ expectedSpec?: MailSpec }} [opts] @returns {string}
+ * Each Stage 1 fallback the stack takes (an inline image as its description, a page-top link as its words) is
+ * pushed to `fallbacks` so the preview can list it as a difference from Web.
+ * @param {MailNode[]} mailNodes
+ * @param {{ expectedSpec?: MailSpec, sectionId?: string, fallbacks?: MailFallback[] }} [opts] @returns {string}
  */
 export function renderMailHtml(mailNodes, opts = {}) {
   if (!Array.isArray(mailNodes) || !mailNodes.length) refuse('mail-empty', 'expected at least one mail node');
+  const { fallbacks } = opts;
   /** @type {Finding[]} */ const refusals = [];
-  const html = OPEN + Array.from(mailNodes, (node, index) => renderRow(node, index, refusals)).join('') + CLOSE;
+  // A block anchor that reuses the section id is a real target in the message, so that link stays a link.
+  const anchorOf = (node) => record(record(node?.content).anchor).slug ?? record(node?.content).anchor;
+  const sectionId = mailNodes.some((node) => anchorOf(node) === opts.sectionId) ? undefined : opts.sectionId;
+  const rows = Array.from(mailNodes, (node, index) => renderRow(node, index, refusals, {
+    sectionId, note: (kind) => fallbacks?.push({ blockId: node?.id, kind }),
+  }));
+  const html = OPEN + rows.join('') + CLOSE;
   const { findings } = validateMailHtml(html, opts.expectedSpec);
   if (refusals.length) {
     const [finding] = refusals;

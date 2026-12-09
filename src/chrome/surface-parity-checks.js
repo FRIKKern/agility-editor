@@ -99,12 +99,14 @@ export function createSurfaceParity(section) {
   // The display state and Email result belong to the saved snapshot. Only Terminal depends on the width.
   return (cols = DEFAULT_TUI_COLS) => {
     email ??= run(emailParity);
-    return { email, tui: run((shown) => tuiParity(shown, cols)) };
+    const tui = run((section) => tuiParity(section, cols));
+    return { email, tui, doc: shown?.context.doc };
   };
 }
 
 /** @param {unknown} section @param {number} [cols] */
 export function surfaceParity(section, cols) {
-  return createSurfaceParity(section)(cols);
+  const { email, tui } = createSurfaceParity(section)(cols);
+  return { email, tui };
 }
 
