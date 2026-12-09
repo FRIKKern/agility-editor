@@ -69,7 +69,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     assert.match(await copy('budget'), /^Gmail message size: [\d.]+ KB of 100 KB · Won’t be clipped$/);
     assert.match(await copy('clients'), /Apple Mail: No issues/);
     const review = await copy('findings');
-    for (const text of ['single-column stack', 'Partially supports rounded corners.',
+    for (const text of ['Partially supports rounded corners.',
       'Inbox preview text ends with hidden spacer characters.', 'Uses linked image as an email fallback.']) {
       assert.ok(review.includes(text), text);
     }

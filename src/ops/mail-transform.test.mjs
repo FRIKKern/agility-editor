@@ -51,7 +51,7 @@ test('maps a multi-column Web section to one responsive mail column in authored 
     ['click', 'button'], ['last', 'callout'],
   ]);
   assert.deepEqual(mail.ledger.entries.map(({ id }) => id), ['hero', 'detail', 'image', 'between', 'click', 'last']);
-  assert.deepEqual(mail.ledger.losses.map(({ path }) => path), ['layout']);
+  assert.deepEqual(mail.ledger.losses.map(({ path, blockId }) => [path, blockId]), [['layout', 'image']]);
   assert.deepEqual(web, snapshot);
   assert.deepEqual(transformWebToMail(web), mail);
   assert.deepEqual(verifyMailIntegrity(web, JSON.parse(JSON.stringify(mail))), { ok: true, findings: [] });

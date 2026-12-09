@@ -1,0 +1,102 @@
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { renderCanvas } from '../canvas/grid.js';
+import { createM1Page } from '../model/m1-page.js';
+import { mountPreviewRegion } from './preview-region.js';
+import { surfaceParity } from './surface-parity-checks.js';
+import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+const ID = 'fig2', ALT = 'A triangle centered on a plain background.';
+
+/** The starting page, mail-ready, its figure renamed `fig2` with no label and no caption, then `fields` on it. */
+function page(/** @type {Record<string, unknown>} */ fields = {}) {
+  const section = createM1Page();
+  const figure = section.blocks[2];
+  Object.assign(section.blocks[3], { href: '/guide' });
+  for (const frame of Object.values(section.layout?.frames ?? {})) {
+    if (frame.places?.[figure.id]) {
+      frame.places[ID] = frame.places[figure.id];
+      delete frame.places[figure.id];
+    }
+  }
+  Object.assign(figure, { id: ID, src: '/favicon.svg', label: undefined, caption: undefined }, fields);
+  for (const key of Object.keys(figure)) if (figure[key] === undefined) delete figure[key]; // Email reads JSON
+  return section;
+}
+
+/** What Web, Email and Terminal show for the figure: Web's group and figure, the Email and Terminal words. */
+function surfaces(/** @type {any} */ section) {
+  const { window } = new JSDOM('<!doctype html><main></main><div class="details"></div>');
+  const { document } = window;
+  const canvas = document.createElement('div');
+  document.querySelector('main')?.append(canvas);
+  renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
+  const dock = /** @type {Element} */ (document.querySelector('.details'));
+  const mail = mountPreviewRegion(dock, MAIL_PREVIEW, 'mail-preview');
+  const tui = mountPreviewRegion(dock, TUI_PREVIEW, 'tui-preview');
+  for (const preview of [mail, tui]) {
+    preview.sync(section);
+    preview.setOpen(true);
+  }
+  const pre = /** @type {HTMLElement} */ (tui.region.querySelector('pre'));
+  const index = section.blocks.findIndex((/** @type {any} */ { id }) => id === ID);
+  for (let step = 0; step < index; step++) pre.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
+  const frame = pre.textContent ?? '';
+  const pane = frame.split('└').find((part) => part.includes(`data-block-id="${ID}"`)) ?? '';
+  const group = /** @type {Element} */ (canvas.querySelector(`[data-block-id="${ID}"]`));
+  return {
+    group,
+    email: mail.region.querySelector('[data-slot=agility-mail-content]')?.textContent ?? '',
+    pane,
+    title: pane.split('\n').find((row) => row.startsWith('│   '))?.slice(4, -1).trimEnd() ?? '',
+    focus: tui.region.querySelector('[data-slot=agility-tui-focus]')?.textContent ?? '',
+    audit: tui.region.querySelector('[data-slot=agility-tui-audit]')?.textContent ?? '',
+  };
+}
+
+test('a figure with no caption shows no id on Web, Email or Terminal', () => {
+  const section = page();
+  const { group, email, pane, title, focus, audit } = surfaces(section);
+  equal(group.querySelector('figcaption'), null, 'Web draws no caption');
+  equal(group.getAttribute('aria-label'), ALT, 'Web names the group by its alt');
+  ok(!group.textContent?.includes(ID), 'no Web words read the id');
+  ok(email.includes('Start with a shape.') && !email.includes(ID), `Email draws the page, no id: ${email}`);
+  equal(title, '', 'Terminal leaves the title row empty');
+  ok(!pane.replace(`data-block-id="${ID}"`, '').includes(ID), `Terminal: only the block marker names the id\n${pane}`);
+  ok(pane.includes(`[figure: ${ALT}]`), 'Terminal still shows the picture by its alt');
+  equal(focus, `Focused: ${ALT} (3 of 4)`);
+  ok(audit.includes('Terminal layout looks good.'), audit);
+  const { email: mail, tui } = surfaceParity(section);
+  deepEqual([...mail.differences, ...tui.differences].filter(({ blockId }) => blockId === ID)
+    .map(({ message }) => message).filter((message) => /caption|title/i.test(message)), []);
+});
+
+test('the Web group names a figure label first, then alt, then the kind of block, never the id', () => {
+  const name = (/** @type {Record<string, unknown>} */ fields) =>
+    surfaces(page(fields)).group.getAttribute('aria-label');
+  equal(name({ label: 'Shapes' }), 'Shapes');
+  equal(name({}), ALT);
+  equal(name({ alt: undefined }), 'Figure');
+  equal(name({ alt: ' ', type: 'image' }), 'Image');
+  equal(name({ alt: undefined, caption: 'A study' }), 'A study');
+});
+
+test('a label still captions a figure with no caption, on Web and as the Terminal title', () => {
+  const { group, title } = surfaces(page({ label: 'Shapes' }));
+  equal(group.querySelector('figcaption')?.textContent, 'Shapes');
+  equal(title, 'Shapes');
+});
+
+test('a bound figure with no caption keeps its placeholder frame on every surface and shows no id', () => {
+  const words = '[hero: no value yet]';
+  const { group, email, pane, title } = surfaces(page({ binding: { field: 'hero' } }));
+  const frame = group.querySelector('figure > [role=img]');
+  deepEqual([frame?.getAttribute('aria-label'), frame?.textContent], [words, words]);
+  equal(group.querySelector('figcaption'), null);
+  equal(group.getAttribute('aria-label'), words);
+  ok(email.includes(words) && !email.includes(ID), `Email: ${email}`);
+  equal(title, '');
+  ok(pane.includes(words) && !pane.replace(`data-block-id="${ID}"`, '').includes(ID), pane);
+});

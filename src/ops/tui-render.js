@@ -1,6 +1,8 @@
 import { fieldPath } from '../model/binding.js';
 import { attributionLine, blockWords } from '../model/block-words.js';
+import { CONTROLS, width, wrap } from './tui-cells.js';
 import { gap, INDENT, led, leads } from './tui-callout.js';
+import { paneDestination } from './tui-destination.js';
 import { hasText } from './tui-title.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
@@ -8,22 +10,17 @@ import { hasText } from './tui-title.js';
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {{
  *   id: string, type?: string, title?: string, label?: string, heading?: string, text?: string,
- *   alt?: string, caption?: string,
+ *   alt?: string, caption?: string, href?: unknown,
  *   fieldKey?: string | null, binding?: Binding | null, block?: Block,
  *   fallback?: { kind?: string, alt?: string | null, caption?: unknown } | null
  * }} TuiNode */
 /** @typedef {{ id: string, fieldKey?: string | null, figure?: boolean, label?: string, alt?: string,
- *   detail?: readonly string[] }} ExpectedBlock */
+ *   detail?: readonly string[], destination?: string }} ExpectedBlock */
 /** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string }} ExpectedSpec */
 
 const MEDIA = new Set(['figure', 'image', 'media', 'video', 'audio', 'embed']);
-const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
-const CONTROLS = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u;
-const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Mark}]/u;
-const WIDE = /[\u1100-\u115f\u2329\u232a\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff]/u;
-const WIDE_FORMS = /[\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6]/u;
-const WIDE_SUPPLEMENT = /[\u{16fe0}-\u{18dff}\u{1aff0}-\u{1b2ff}\u{1f200}-\u{1f251}\u{20000}-\u{3fffd}]/u;
 const FIGURE = '[figure: ';
+const DESTINATION = '→ ';
 const FOCUS = '[focus]';
 
 const validCols = (/** @type {number} */ cols) => Number.isSafeInteger(cols) && cols >= 8;
@@ -32,22 +29,6 @@ const idRow = (/** @type {string} */ id) => 'data-block-id=' + JSON.stringify(id
   .replace(new RegExp(CONTROLS.source, 'gu'), (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const fieldRow = (/** @type {string} */ key) => `[field:${key}]`;
 
-/** A fixed cell policy for snapshots. Box drawing and other East Asian ambiguous glyphs occupy one cell. */
-function glyphWidth(/** @type {string} */ glyph) {
-  if (/\p{Emoji_Presentation}|\u20e3|\p{Emoji}\ufe0f/u.test(glyph)) return 2;
-  let cells = 0;
-  for (const char of glyph) {
-    if (!INVISIBLE.test(char)) cells += WIDE.test(char) || WIDE_FORMS.test(char) || WIDE_SUPPLEMENT.test(char) ? 2 : 1;
-  }
-  return cells;
-}
-
-function width(/** @type {string} */ text) {
-  let cells = 0;
-  for (const { segment } of GRAPHEMES.segment(text)) cells += glyphWidth(segment);
-  return cells;
-}
-
 function firstText(/** @type {unknown[]} */ values) {
   for (const value of values) {
     if (typeof value !== 'string') continue;
@@ -55,29 +36,6 @@ function firstText(/** @type {unknown[]} */ values) {
     if (hasText(text)) return text;
   }
   return '';
-}
-
-/** Keep a space at a wrap point with the following glyph so removing pane padding recovers the text. */
-function wrap(/** @type {string} */ text, /** @type {number} */ cols) {
-  const lines = [];
-  let line = '', used = 0, space = '';
-  for (const { segment } of GRAPHEMES.segment(text)) {
-    if (segment === ' ') {
-      space = ' ';
-      continue;
-    }
-    const cells = space.length + glyphWidth(segment);
-    if (line && used + cells > cols) {
-      lines.push(line);
-      line = '';
-      used = 0;
-    }
-    line += space + segment;
-    used += cells;
-    space = '';
-  }
-  lines.push(line);
-  return lines;
 }
 
 /** The words a pane's label rows show. @param {TuiNode} node */
@@ -118,6 +76,8 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
 
   const label = paneLabel(node), [lead, between] = leads(node.type ?? block?.type);
   if (label) rows.push(...wrap(label, cols).map((line) => lead + line));
+  const destination = paneDestination(node);
+  if (destination) rows.push(...wrap(destination, cols).map((line, i) => (i === 0 ? DESTINATION : INDENT) + line));
   for (const words of paneDetail(node)) rows.push(between, ...wrap(words, cols).map((line) => lead + line));
   if (fallback?.kind === 'media' || MEDIA.has(node.type ?? block?.type)
     || (node.binding ?? block?.binding)?.mode === 'media') {
@@ -181,7 +141,7 @@ function readPanes(text, cols, add) {
 }
 
 /** @param {string[]} rows @param {ExpectedBlock} block @param {boolean} focused @returns {Finding | undefined} */
-function checkPane(rows, { id, fieldKey, figure, label, alt, detail }, focused) {
+function checkPane(rows, { id, fieldKey, figure, label, alt, detail, destination }, focused) {
   const finding = (code, message) => ({ code, path: id, message });
   let index = 0;
   if (rows[index++] !== idRow(id)) return finding('block-id', 'the block id is missing or out of order');
@@ -193,6 +153,14 @@ function checkPane(rows, { id, fieldKey, figure, label, alt, detail }, focused) 
   while (led(rows[index])) title += rows[index++].slice(INDENT.length);
   if (label === undefined ? !hasText(title) : title !== firstText([label])) {
     return finding('label', 'the pane needs its full label');
+  }
+  let shownDestination = '';
+  if (rows[index]?.startsWith(DESTINATION)) {
+    shownDestination = rows[index++].slice(DESTINATION.length);
+    while (rows[index]?.startsWith(INDENT)) shownDestination += rows[index++].slice(INDENT.length);
+  }
+  if (destination !== undefined && destination !== shownDestination) {
+    return finding('destination', 'Link destination is missing or incomplete.');
   }
   const shown = [];
   while (gap(rows[index]) && led(rows[index + 1])) {
@@ -226,6 +194,7 @@ export function validateTuiFrame(text, cols, expectedSpec) {
     || (block.figure !== undefined && typeof block.figure !== 'boolean')
     || (block.label !== undefined && typeof block.label !== 'string')
     || (block.alt !== undefined && typeof block.alt !== 'string')
+    || (block.destination !== undefined && typeof block.destination !== 'string')
     || (block.detail !== undefined
       && !(Array.isArray(block.detail) && block.detail.every((words) => typeof words === 'string')))))
     return [{ code: 'spec', path: 'blocks', message: 'expected blocks need ids and valid marker expectations' }];

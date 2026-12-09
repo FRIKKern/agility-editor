@@ -2,12 +2,15 @@
 
 import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
+import { safeActionUrl } from '../model/page-url.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
+import { NAME_KEYS, canvasLabel } from './canvas-label.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
 import { buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
-export { displayBlock, figureHtml, proseHtml, REFUSED_SLOT }; // so the live page shows each block as the canvas does
+// Share the displayed blocks and markup with the live page.
+export { canvasLabel, displayBlock, figureHtml, proseHtml, REFUSED_SLOT };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -57,9 +60,9 @@ export function resolvePlaces(section, frameName) {
   return ref ? suggestCompact(section, ref, frame.cols) : {};
 }
 
-/** Accessible name of a block on the canvas. */
+/** A block's name for panels and prose fallbacks. */
 export function blockLabel(/** @type {Block} */ block) {
-  for (const key of ['label', 'title', 'name', 'heading', 'text']) {
+  for (const key of NAME_KEYS) {
     const val = block[key];
     if (typeof val === 'string' && val.trim()) return val.trim();
   }
@@ -73,10 +76,9 @@ function buildBlockContent(
   /** @type {Place | undefined} */ p,
 ) {
   if (block.type === 'action') {
-    const a = doc.createElement('a'), { href } = block;
+    const a = doc.createElement('a');
     a.dataset.slot = 'agility-action';
-    a.href = typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
-      && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
+    a.href = safeActionUrl(block.href) || '#';
     a.textContent = typeof block.text === 'string' ? block.text : blockLabel(block);
     a.tabIndex = -1;
     a.draggable = false;
@@ -90,7 +92,7 @@ function buildBlockContent(
     h.textContent = String(block.heading ?? block.text ?? blockLabel(block));
     return h;
   }
-  if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p, blockLabel(block));
+  if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
   return buildProse(doc, block, blockLabel(block));
 }
 
@@ -207,7 +209,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
     node.dataset.blockId = block.id;
     node.dataset.area = area.join(',');
     node.setAttribute('role', 'group');
-    const shown = displayBlock(block), label = blockLabel(shown);
+    const shown = displayBlock(block), label = canvasLabel(shown);
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '0');
     applyBoundNote(node, block);
