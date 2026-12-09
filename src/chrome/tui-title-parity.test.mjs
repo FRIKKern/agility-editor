@@ -75,3 +75,19 @@ test('the Terminal title uses the same label-first fallback as Web', () => {
   equal(web.querySelector('p').textContent, 'Introduction');
   equal(title, web.querySelector('p').textContent);
 });
+
+test('empty paragraph words leave an empty Terminal title and a descriptive canvas name', () => {
+  for (const fields of [{ text: undefined, content: [] }, { text: '', content: 'Hidden' }]) {
+    for (const [name, label, expected] of [
+      [undefined, undefined, 'Paragraph'], ['Introduction', undefined, 'Introduction'],
+      ['Introduction', 'First paragraph', 'First paragraph'],
+    ]) {
+      const { web, title, pane, audit } = draw(1, { ...fields, name, label });
+      equal(web.querySelector('p').textContent, '');
+      equal(web.getAttribute('aria-label'), expected);
+      equal(title, '');
+      doesNotMatch(pane.replace('data-block-id="p1"', ''), /p1/);
+      match(audit, /Terminal layout looks good\./);
+    }
+  }
+});

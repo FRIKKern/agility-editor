@@ -6,21 +6,27 @@ import { richText } from './field-format.js';
 
 /** @typedef {{ title: string, text: string, attribution: string }} BlockWords */
 
+/** @typedef {import('./types.js').Block} Block */
+
+/** Whether a string contains visible text. @param {unknown} value @returns {value is string} */
+export function hasText(value) {
+  return typeof value === 'string' && /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(value);
+}
+
 const words = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() ? value : '';
 
 /**
  * A callout's or a quote's words, each '' when the block has none; null for any other block. A callout's body is its
- * `text`, else its `content`, else its `slots.body` (as Email reads it); a quote's is its `text`, else its `content`.
+ * `text`, else plain words from its `content`, else its `slots.body`. A quote has the same order without the slot.
  * Pass the block as the surface shows it (`displayBlock`), so a bound body reads as its placeholder.
  * @param {unknown} block @returns {BlockWords | null}
  */
 export function blockWords(block) {
   if (!isRecord(block) || (block.type !== 'callout' && block.type !== 'quote')) return null;
   const callout = block.type === 'callout';
-  const key = bodyKey(block), slots = isRecord(block.slots) ? block.slots : {};
   return {
     title: callout ? words(block.title) : '',
-    text: words(key === 'slots.body' ? slots.body : block[key]),
+    text: readBody(block).text,
     attribution: callout ? '' : words(block.attribution),
   };
 }
@@ -31,27 +37,57 @@ export function blockWords(block) {
  * @param {Record<string, unknown>} block @returns {'text' | 'content' | 'slots.body'}
  */
 export function bodyKey(block) {
-  if (words(block.text)) return 'text';
-  if (words(block.content)) return 'content';
-  return block.type === 'callout' && isRecord(block.slots) && words(block.slots.body) ? 'slots.body' : 'text';
+  return readBody(block).key;
+}
+
+/** @param {Record<string, unknown>} block @returns {{ key: 'text' | 'content' | 'slots.body', text: string }} */
+function readBody(block) {
+  const text = words(block.text);
+  if (text) return { key: 'text', text };
+  const content = words(readWords(block.content));
+  if (content) return { key: 'content', text: content };
+  const slot = block.type === 'callout' && isRecord(block.slots) ? words(block.slots.body) : '';
+  return slot ? { key: 'slots.body', text: slot } : { key: 'text', text: '' };
 }
 
 /** @param {unknown} value */
 const structuredText = (value) => Array.isArray(value) || isRecord(value);
 
-/** Whether a paragraph has formatting that a plain text editor cannot preserve.
- * @param {import('./types.js').Block | null | undefined} block */
-export function isRichParagraph(block) {
-  return block?.type === 'paragraph' && (structuredText(block.text) || structuredText(block.content));
+/** Whether the displayed callout or quote body uses rich content. @param {Block | null | undefined} block */
+export function isRichBody(block) {
+  return (block?.type === 'callout' || block?.type === 'quote')
+    && readBody(block).key === 'content' && structuredText(block.content);
 }
 
-/** The words a paragraph draws, preserving an explicitly empty string. @param {import('./types.js').Block} block */
+/** A supplied text string or rich content, even when empty. @param {unknown} value */
+export const hasWordSource = (value) => typeof value === 'string' || structuredText(value);
+
+/** @param {unknown} value */
+function readWords(value) {
+  if (typeof value === 'string') return value;
+  if (structuredText(value)) return richText(value);
+}
+
+/** @param {Block | null | undefined} block */
+function paragraphSource(block) {
+  if (block?.type === 'paragraph') return [block.text, block.content].find(hasWordSource);
+}
+
+/** Whether the displayed paragraph uses rich content. @param {Block | null | undefined} block */
+export function isRichParagraph(block) {
+  return structuredText(paragraphSource(block));
+}
+
+/** The words a paragraph draws, preserving an explicitly empty string. @param {Block} block */
 export function paragraphWords(block) {
-  if (block.type !== 'paragraph') return;
-  for (const value of [block.text, block.content]) {
-    if (typeof value === 'string') return value;
-    if (structuredText(value)) return richText(value);
-  }
+  return readWords(paragraphSource(block));
+}
+
+/** The figure caption shared by Web and Terminal. @param {Block} block */
+export function figureCaption(block) {
+  const caption = block.caption ?? block.text;
+  if (caption != null) return String(caption);
+  return [block.label, block.title, block.name].find(hasText)?.trim();
 }
 
 /** How a quote's attribution reads below its text, on Web and Terminal alike. @param {string} name */
