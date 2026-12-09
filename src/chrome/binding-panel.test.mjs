@@ -35,7 +35,9 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
   const button = (name) => `ui-button[aria-label=${label(name)}] [data-slot="button"]`;
   const disabled = (name) => evaluate(
     `document.querySelector(${JSON.stringify(button(name))}).hasAttribute('data-disabled')`);
-  const summary = () => evaluate('document.querySelector(\'[data-slot="agility-current-binding"]\').textContent');
+  const summarySelector = '[data-slot="agility-current-binding"]';
+  const summary = () => evaluate(
+    `document.querySelector(${label(`${summarySelector} [aria-hidden]`)}).textContent`);
   const nameInput = 'input[aria-label="Field name"]';
   const titleInput = 'input[aria-label="Field title"]';
   async function enterText(selector, value) {
@@ -176,5 +178,32 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     assert.equal(await disabled('Bind field'), false);
     await click(button('Bind field'));
     assert.deepEqual(await evaluate('calls'), [['bind', 'heading', 'subtitle']]);
+  });
+  await t.test('exposes the binding relationship as words in the accessibility tree', async () => {
+    await evaluate('mountPanel()');
+    const { root } = await send('DOM.getDocument');
+    const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: summarySelector });
+    const { nodes } = await send('Accessibility.queryAXTree', { nodeId });
+    assert.deepEqual(nodes.filter((node) => !node.ignored && node.role?.value === 'StaticText')
+      .map((node) => node.name?.value), ['Heading bound to doc.title']);
+  });
+
+  await t.test('wraps a long field path inside the panel at 375px', async () => {
+    await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 700, deviceScaleFactor: 1, mobile: false });
+    await evaluate(`mountPanel(); syncPanel({
+      block: { ...block, binding: 'someVeryLongFieldPathWithoutBreaksThatNeedsToWrapAtTheNarrowViewport' },
+    })`);
+    const { width, right, panelFits, summaryFits } = await evaluate(`(() => {
+      const panel = inspector.panel;
+      const line = panel.querySelector(${label(summarySelector)});
+      return {
+        width: window.innerWidth,
+        right: panel.getBoundingClientRect().right,
+        panelFits: panel.scrollWidth === panel.clientWidth,
+        summaryFits: line.scrollWidth === line.clientWidth,
+      };
+    })()`);
+    assert.equal(width, 375);
+    assert.ok(right <= width && panelFits && summaryFits, 'the summary stays inside the panel and viewport');
   });
 });

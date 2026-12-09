@@ -6,7 +6,10 @@ const NAME_REQUIRED = 'Enter a field name.';
 // Fixed BarkUI slot markup. Document and schema values enter through DOM properties.
 const MARKUP = `
 <section data-slot="agility-binding-panel" aria-label="Field binding" hidden>
-  <p data-slot="agility-current-binding" aria-live="polite"></p>
+  <p data-slot="agility-current-binding" aria-live="polite" style="overflow-wrap:anywhere">
+    <span aria-hidden="true"></span>
+    <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap"></span>
+  </p>
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Document field</ui-field-label>
     <ui-select data-slot="select" aria-label="Document field" disabled>
@@ -93,7 +96,7 @@ function syncSelect(select, options, value, locked, changedBlock) {
 export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
-  const summary = panel.querySelector('[data-slot="agility-current-binding"]');
+  const [visibleSummary, spokenSummary] = panel.querySelectorAll('[data-slot="agility-current-binding"] span');
   const [fieldSelect, typeSelect] = /** @type {NodeListOf<SelectPart>} */ (panel.querySelectorAll('ui-select'));
   const [nameInput, titleInput] = panel.querySelectorAll('input');
   const nameField = nameInput.closest('ui-field');
@@ -165,10 +168,11 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     block = next;
     locked = readOnly || !block;
     panel.hidden = !block;
-    const description = block
-      ? `${block.label} ↔ ${block.binding ? `doc.${block.binding}` : 'Unbound'}`
-      : '';
-    if (summary.textContent !== description) summary.textContent = description;
+    const path = block?.binding ? `doc.${block.binding}` : '';
+    const visible = block ? `${block.label} ↔ ${path || 'Unbound'}` : '';
+    const spoken = block ? (path ? `${block.label} bound to ${path}` : `${block.label}: Unbound`) : '';
+    if (visibleSummary.textContent !== visible) visibleSummary.textContent = visible;
+    if (spokenSummary.textContent !== spoken) spokenSummary.textContent = spoken;
 
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));
     compatibleTypes = new Set(block?.compatibleTypes ?? []);
