@@ -40,7 +40,12 @@ export function mountSurfaceSwitch(nav, details, editor) {
     email: mountPreviewRegion(details, MAIL_PREVIEW, 'mail-preview'),
     tui: mountPreviewRegion(details, {
       ...TUI_PREVIEW,
-      createPanel: (doc) => createTuiPreviewPanel(doc, { onWidthChange: (cols) => parity.setTerminalWidth(cols) }),
+      createPanel: (doc) => createTuiPreviewPanel(doc, {
+        onWidthChange: (cols) => parity.setTerminalWidth(cols),
+        onPaintArt: (ids) => {
+          if (!previews.tui.region.hidden) parity.setTerminalArt(ids);
+        },
+      }),
     }, 'tui-preview'),
   };
   /** @type {Surface} */ let surface = 'web';

@@ -7,7 +7,7 @@ const codes = (html, spec) => validateMailHtml(html, spec).findings.map(({ code 
 test('mail allows the exact callout cell and a single optional bold first line after field markers', () => {
   const title = '<p><strong>Take &amp; note</strong></p>';
   const body = '<p>Read this.</p>';
-  const style = ' style="margin-block: 1em; padding: 12px 16px; border: 1px solid; border-left: 4px solid;"';
+  const style = ' style="padding: 12px 16px; border: 1px solid; border-left: 4px solid;"';
   const cell = ' data-block-type="callout"' + style;
   const note = { id: 'note', type: 'callout', content: { title: 'Take & note', text: 'Read this.' },
     intent: { boundFieldRefs: ['note.body'] } };
@@ -28,6 +28,9 @@ test('mail allows the exact callout cell and a single optional bold first line a
     html.replace(title + body, body + title),
     html.replace(title, title + title),
     html.replace(title, '<p><strong></strong></p>'),
+    html.replace(title, '<p><strong> </strong></p>'),
+    html.replace(title, '<p><strong>&#8203;</strong></p>'),
+    html.replace(title, '<p><strong>\u200b\u2060</strong></p>'),
     html.replace(body, '<h2>Read this.</h2>'),
     html.replace('<p>Other words.</p>', title),
   ]) {
@@ -40,9 +43,25 @@ test('mail allows the exact callout cell and a single optional bold first line a
 });
 
 test('an empty callout title leaves only the body in Email', () => {
-  for (const title of [undefined, '', '  ']) {
+  for (const title of [undefined, '', '  ', '\u200b', 0, false, ['Rich']]) {
     const html = renderMailHtml([{ id: 'note', type: 'callout', content: { title, text: 'Read this.' } }]);
     assert.match(html, /<p>Read this\.<\/p><\/td>/);
     assert.doesNotMatch(html, /<strong>/);
+  }
+});
+
+test('a mail ledger names every row\'s type in order, so a callout cell is checked against its block', () => {
+  const note = { id: 'note', type: 'callout', content: { text: 'Read this.' } };
+  const plain = { id: 'plain', type: 'paragraph', content: { text: 'Other words.' } };
+  const html = renderMailHtml([note, plain]);
+  const typed = { entries: [{ id: 'note', sourceType: 'callout', boundFieldRefs: [] },
+    { id: 'plain', sourceType: 'paragraph', boundFieldRefs: [] }] };
+  assert.equal(validateMailHtml(html, typed).ok, true);
+  assert.deepEqual(codes(html, { entries: [...typed.entries].reverse() }), ['mail-block-id'], 'out of order');
+  assert.deepEqual(codes(html, { entries: [] }), ['mail-spec']);
+  const retyped = { entries: [{ ...typed.entries[0], sourceType: 'paragraph' }, typed.entries[1]] };
+  assert.deepEqual(codes(html, retyped), ['mail-markup'], 'a callout cell on a paragraph\'s row');
+  for (const entry of [{ id: 'note', boundFieldRefs: [] }, { id: 'note', sourceType: '', boundFieldRefs: [] }]) {
+    assert.deepEqual(codes(html, { entries: [entry, typed.entries[1]] }), ['mail-spec'], JSON.stringify(entry));
   }
 });

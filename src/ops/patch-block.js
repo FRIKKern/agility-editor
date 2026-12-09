@@ -81,6 +81,7 @@ function safeUrl(value, image) {
 }
 
 export const isActionHref = (value) => safeUrl(value, false);
+export const isImageSrc = (value) => safeUrl(value, true);
 
 /** @param {import('../model/types.js').Block} block */
 export const actionTextKey = (block) => typeof block.text === 'string' ? 'text' : 'label';
@@ -103,7 +104,7 @@ const FIELDS = {
   figure: {
     alt: (v, block) => typeof v === 'string' && (nonblank(v) || own(block, 'decorative') === 'yes'),
     caption: (v) => typeof v === 'string',
-    src: (v) => safeUrl(v, true),
+    src: isImageSrc,
     label: nonblank,
   },
   action: { label: nonblank, text: nonblank, href: isActionHref },

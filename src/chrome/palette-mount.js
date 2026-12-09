@@ -26,7 +26,8 @@ import { draftFields, withTemplateFields } from './palette-fields.js';
  * The editor this mounts beside: <bp-agility>, or anything shaped like it.
  * `doc` and `schema` are the document's values and fields, when the editor has a store for them.
  * @typedef {{ section: Section | null, selected: string[], frame: string, readOnly: boolean, rev?: string,
- *   doc?: Record<string, unknown>, schema?: { type: string, fields: any[] },
+ *   fields?: import('../model/bound-display.js').FieldTitles, doc?: Record<string, unknown>,
+ *   schema?: { type: string, fields: any[] },
  *   apply: (ops: Op[], label?: string) => boolean, focusBlock: (id: string) => boolean }} PaletteEditor
  * The standalone shell also hands over its draft and the field list it saves with it.
  * @typedef {import('../model/doc-fields.js').DocField} DocField
@@ -163,13 +164,13 @@ export function mount({ doc, editor, nav, getDraft, setFields }) {
     return { section, selected, frame, readOnly, rev, key: JSON.stringify([frame, rev ?? null, section]) };
   };
 
-  const savedFields = () => draftFields(getDraft?.(), editor.section);
+  const workingFields = () => draftFields({ fields: editor.fields ?? getDraft?.()?.fields }, editor.section);
 
   function sync() {
     const { section, frame, readOnly, key } = draft();
     planned = key;
     // New field names are minted clear of the draft's own, so a second form group never reuses one.
-    const schema = editor.schema ?? (setFields && { type: 'page', fields: savedFields() });
+    const schema = editor.schema ?? (setFields && { type: 'page', fields: workingFields() });
     palette.sync({
       section, frame: frame === 'compact' ? 'compact' : 'wide', readOnly: Boolean(readOnly),
       ...(editor.doc && { doc: editor.doc }), ...(schema && { schema }),
@@ -196,7 +197,7 @@ export function mount({ doc, editor, nav, getDraft, setFields }) {
     if (fieldNames.length && !setFields) return refuse('This block adds document fields, which cannot be added here.');
     if (!now.section.blocks.length) return refuse('This section is empty. Blocks cannot be added to it here yet.');
     const selected = now.selected.length === 1 ? now.selected[0] : undefined;
-    const fields = fieldNames.length ? savedFields() : [];
+    const fields = fieldNames.length ? workingFields() : [];
     if (fields.length + fieldNames.length > MAX_DOC_FIELDS) return refuse(TOO_MANY_FIELDS);
     if (setFields && fieldNames.length) setFields(withTemplateFields(fields, insertion));
     let ok = false;

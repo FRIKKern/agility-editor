@@ -79,11 +79,24 @@ test('the starting page reports its figure and the Web stack at every Terminal w
   const compare = createSurfaceParity(createM1Page());
   for (const cols of TUI_WIDTHS) {
     const { tui } = compare(cols);
-    // From 100 columns a figure the page can read draws as block art; at 80 it is a text stand-in.
     deepEqual(tui, { state: 'differs', differences: [
-      { blockId: 'img', message: cols >= 100 ? ART : STAND_IN }, { blockId: 'p1', message: STACK },
+      { blockId: 'img', message: STAND_IN }, { blockId: 'p1', message: STACK },
     ] }, `${cols} columns`);
   }
+});
+
+test('at 120 columns Terminal reports art only for figures that were drawn', () => {
+  const section = page([
+    { id: 'start', type: 'figure', src: '/media/start-shape.png', alt: 'A triangle' },
+    { id: 'missing', type: 'figure', src: '/media/missing.png', alt: 'A square' },
+  ]);
+  const compare = createSurfaceParity(section);
+  deepEqual(compare(120).tui.differences, [
+    { blockId: 'start', message: STAND_IN }, { blockId: 'missing', message: STAND_IN },
+  ]);
+  deepEqual(compare(120, new Set(['start'])).tui.differences, [
+    { blockId: 'start', message: ART }, { blockId: 'missing', message: STAND_IN },
+  ]);
 });
 
 test('a figure from another server keeps its stand-in at every width', () => {

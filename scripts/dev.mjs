@@ -145,14 +145,14 @@ export async function startDevServer(port = 4173, runProof = prove) {
         if (pathname === '/live') return send(200, renderLive(draft, searchParams.get('frame'), liveLinks),
           HTML, { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
         if (pathname === '/api/draft') return json(200, draft);
-        if (pathname === START_IMAGE) return send(200, image.body, image.type);
+        if (pathname === START_IMAGE) return send(200, image.body, image.type, { 'x-content-type-options': 'nosniff' });
         const asset = resolveAsset(assets, pathname);
         if (asset) return send(200, asset.body, asset.type);
       }
       if (req.method === 'PUT' && pathname === '/api/draft') {
         const parsed = await readDraftJson(req);
         if (parsed.error) {
-          const headers = parsed.status === 413 ? { connection: 'close' } : undefined;
+          const headers = parsed.status === 413 && !req.complete ? { connection: 'close' } : undefined;
           return json(parsed.status, { error: parsed.error }, headers);
         }
         const { body } = parsed;

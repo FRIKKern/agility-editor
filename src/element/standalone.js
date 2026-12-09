@@ -12,7 +12,11 @@ if (editor instanceof BpAgility) {
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
     {
       id: 'binding',
-      mount: ({ editor: el, details, setFields }) => mountBindingPanel(el, details, { onFields: setFields }).load,
+      mount({ editor: el, details, setFields, onBusy }) {
+        const binding = mountBindingPanel(el, details, { onFields: setFields });
+        onBusy((busy) => busy ? binding.sync() : binding.setFields(el.fields ?? []));
+        return binding.load;
+      },
     },
     // The previews join the details after the editing panels, so the full-row Terminal frame never pushes them down.
     {

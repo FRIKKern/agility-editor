@@ -1,3 +1,4 @@
+import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createBlockInspector } from './block-inspector.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -25,9 +26,16 @@ function showBinding(doc) {
  * the editor's apply, so it lands in history as one undo step; the editor's read-only lock also locks the fields.
  * @param {import('./standalone-shell.js').PanelContext<ShellEditor>} ctx
  */
-export function mountBlockInspector({ doc, editor, details }) {
+export function mountBlockInspector({ doc, editor, details, getDraft }) {
   const inspector = createBlockInspector(doc, {
     onPatch: (patch) => { if (editor.apply(patch)) editor.focusBlock(patch.id); },
+    imageIssue: ({ id, set }) => {
+      const section = editor.section;
+      if (!section) return '';
+      const blocks = section.blocks.map((block) => block.id === id ? { ...block, ...set } : block);
+      if (!draftTooLarge(draftPayload({ ...section, blocks }, editor.fields, getDraft()?.rev))) return '';
+      return /^data:/i.test(String(set.src)) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
+    },
     onShowBinding: () => showBinding(doc),
   });
   const { panel } = inspector;

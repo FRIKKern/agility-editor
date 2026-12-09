@@ -1,13 +1,9 @@
-// The starting page's image shows on every Tier 1 surface (ADR 0008): Web and /live load it from the dev server, Email
-// shows its alt text until "Load images" and the image after (the sandboxed frame fetches nothing before), and a wide
-// Terminal draws it as half-block art above its caption while a narrow one keeps `[figure: alt]`. An image saved
-// inside the page still reads as its description in Email, and the Differences list says why.
+// The starting image on Web, /live, Email and Terminal (ADR 0008).
 import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { inMailFrame } from '../test-support/mail-frame.mjs';
@@ -22,20 +18,9 @@ const DESCRIBED = 'Figure — Image shown as its description: an email cannot ca
   + 'Give the image a web address to show it.';
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
-async function until(read, matches, what = 'value') {
-  const end = Date.now() + 15000;
-  for (;;) {
-    const actual = await read().catch(() => undefined);
-    if (matches(actual)) return actual;
-    if (Date.now() >= end) fail(`Unexpected ${what}: ${JSON.stringify(actual)}`);
-    await setTimeout(50);
-  }
-}
-
 test('the starting image shows on Web, /live, Email after Load images and a wide Terminal',
   { timeout: 120000, skip: !findChrome() }, async (t) => {
-    // Every request for the image, as the server saw it. The editor page asks from its own origin; the email frame's
-    // opaque origin makes its requests cross-site.
+    // The sandbox's opaque origin makes its image requests cross-site.
     const asked = [];
     const record = ({ request }) => {
       if (new URL(request.url, 'http://x').pathname === START_IMAGE) asked.push(request.headers['sec-fetch-site']);
@@ -50,6 +35,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     });
     const image = await fetch(new URL(START_IMAGE, server.url));
     equal(image.headers.get('content-type'), 'image/png');
+    equal(image.headers.get('x-content-type-options'), 'nosniff');
     deepEqual(Buffer.from(await image.arrayBuffer()), startImage().body, 'the server ships the model\'s own bytes');
     if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
     asked.length = 0;
@@ -57,6 +43,16 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     pid = await startChrome(port);
     tab = await openTab(port);
     const { send, evaluate, click } = tab;
+    const nextFrame = 'new Promise((done) => requestAnimationFrame(() => done()))';
+    const until = async (read, matches, what = 'value') => {
+      let actual;
+      for (let frame = 0; frame < 360; frame++) {
+        actual = await read().catch(() => undefined);
+        if (matches(actual)) return actual;
+        await evaluate(nextFrame).catch(() => {});
+      }
+      fail(`Unexpected ${what}: ${JSON.stringify(actual)}`);
+    };
     await send('Page.enable');
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     const size = (width) => send('Emulation.setDeviceMetricsOverride',
@@ -67,6 +63,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       await until(() => evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'
         && (${ready})`), Boolean, `${path} ready`);
     };
+    const editor = () => open('/', `document.querySelector('bp-agility')?.readOnly === false`);
     const capture = async (name, selector) => {
       if (!CAPTURES) return;
       const rect = await evaluate(`(async () => { const node = ${query(selector)};
@@ -105,7 +102,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
 
     // Web: the canvas loads the served image from the editor's own origin.
     await size(1280);
-    await open('/', `document.querySelector('bp-agility')?.readOnly === false`);
+    await editor();
     await until(() => evaluate(loaded('[data-block-id=img] img')), (v) => v?.[0]?.[1] === 48, 'canvas image');
     deepEqual(await evaluate(loaded('[data-block-id=img] img')), [[START_IMAGE, 48]]);
     await capture('web-1280', 'bp-agility');
@@ -113,8 +110,8 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     // Email, images off: the frame shows the alt text and asks the server for nothing.
     await choose('email');
     const frameImage = `[...document.images].map((img) => [img.getAttribute('src'), img.alt, img.naturalWidth])`;
-    await until(() => inMailFrame(port, frameImage), (v) => v?.length === 1, 'email image');
-    await setTimeout(500);
+    const settled = 'document.images.length === 1 && [...document.images].every((i) => i.complete)';
+    await until(() => inMailFrame(port, settled), Boolean, 'email image settled');
     deepEqual(await inMailFrame(port, frameImage), [[START_IMAGE, ALT, 0]]);
     deepEqual(await evaluate(`(() => { const frame = ${query('#mail-preview iframe')};
       return [frame.getAttribute('sandbox'), /img-src 'none'/.test(frame.getAttribute('srcdoc'))]; })()`), ['', true]);
@@ -138,7 +135,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await until(() => inMailFrame(port, frameImage), (v) => v?.[0]?.[2] === 0, 'blocked mobile image');
     await capture('email-375-images-off', '#mail-preview');
 
-    // Terminal: 80 columns keep the stand-in; 120 draw the art above the caption, painted and named for a reader.
+    // Terminal draws art at 120 columns and a stand-in at 80.
     await size(1280);
     await choose('tui');
     const terminal = () => evaluate(`(() => { const pre = ${query('#tui-preview pre')};
@@ -146,6 +143,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       return { text: pre.textContent, picture: pre.querySelector('span[role=img]')?.getAttribute('aria-label') ?? null,
         cells: cells.reduce((sum, span) => sum + span.textContent.length, 0),
         painted: cells.every((span) => /linear-gradient/.test(span.style.background)),
+        scrolls: pre.scrollWidth > pre.clientWidth,
         status: ${query('#tui-preview [data-slot=agility-tui-audit]')}.textContent };
     })()`);
     // The Differences list as a reader hears it.
@@ -155,16 +153,20 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     match(narrow.text, new RegExp(`\\[figure: ${ALT.replace('.', '\\.')}\\]`));
     deepEqual([narrow.picture, narrow.cells, /▀/u.test(narrow.text)], [null, 0, false]);
     await capture('terminal-80', '#tui-preview');
-    const widest = '#tui-preview ui-segmented-control-item[value="120"]';
-    await evaluate(`${query(widest)}.scrollIntoView({ block: 'center' })`);
-    await click(widest);
+    const widen = async () => {
+      const widest = '#tui-preview ui-segmented-control-item[value="120"]';
+      await evaluate(`${query(widest)}.scrollIntoView({ block: 'center' })`);
+      await click(widest);
+    };
+    await widen();
     const wide = await until(terminal, (v) => v?.cells > 0, 'terminal art');
     deepEqual({ picture: wide.picture, cells: wide.cells, painted: wide.painted },
       { picture: ALT, cells: 24 * 8, painted: true });
     await until(() => reads('Figure — Drawn as block art, coarser than on Web.'), (count) => count === 1, 'art row');
     ok(!wide.text.includes('[figure: '), 'the art takes the stand-in\'s place');
     match(wide.text, /▀{24} +│\n│ {3}A study in simple shapes\./u, 'the caption sits under the art');
-    match(wide.status, /Terminal layout looks good\./);
+    await until(terminal, (view) => view?.status === 'Keyboard order looks good. ' + (view?.scrolls
+      ? 'Scroll sideways to see all 120 columns.' : 'Terminal layout looks good.'), '120-column layout status');
     await evaluate(`${query('#tui-preview pre')}.style.maxBlockSize = 'none'`);
     await capture('terminal-120', '#tui-preview');
 
@@ -176,19 +178,34 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await size(375);
     await capture('live-375', 'main');
 
-    // An author's image saved inside the page: Email reads it as its description and says why; Terminal draws it.
+    // An embedded image has an Email description and Terminal art.
     const url = new URL('/api/draft', server.url);
-    const draft = await (await fetch(url)).json();
+    const saveFigure = async (src) => {
+      const draft = await (await fetch(url)).json();
+      draft.section.blocks.find(({ id }) => id === 'img').src = src;
+      equal((await fetch(url, { method: 'PUT', body: JSON.stringify(draft) })).status, 200);
+    };
     const saved = `data:image/png;base64,${startImage().body.toString('base64')}`;
-    draft.section.blocks.find(({ id }) => id === 'img').src = saved;
-    equal((await fetch(url, { method: 'PUT', body: JSON.stringify(draft) })).status, 200);
+    await saveFigure(saved);
     await size(1280);
-    await open('/', `document.querySelector('bp-agility')?.readOnly === false`);
+    await editor();
     await choose('email');
     await until(() => reads(DESCRIBED), (count) => count > 0, 'why Email describes it');
     await capture('email-1280-saved-image', '#mail-preview');
     await choose('tui');
-    await evaluate(`${query(widest)}.scrollIntoView({ block: 'center' })`);
-    await click(widest);
+    await widen();
     equal((await until(terminal, (v) => v?.cells > 0, 'saved-image art')).cells, 24 * 8);
+
+    await saveFigure('/media/missing.png');
+    await editor();
+    await choose('tui');
+    await widen();
+    const parity = '[data-slot=agility-surface-parity]';
+    await until(() => evaluate(`document.querySelector('${parity}:not([aria-busy])')?.textContent`),
+      (text) => text?.includes('at 120 columns'), '120-column comparison');
+    const missing = await terminal();
+    ok(missing.text.includes(`[figure: ${ALT}]`));
+    deepEqual([missing.picture, missing.cells], [null, 0]);
+    equal(await reads('Figure — Shown as a text stand-in.'), 1);
+    await capture('terminal-120-missing', '#tui-preview');
   });

@@ -16,8 +16,12 @@ import { buildList, listHtml } from './list.js';
 const MUTED = 'var(--ui-muted-foreground)';
 const WRAP = 'overflow-wrap: anywhere;';
 const UNIT = 'var(--ui-spacing, 0.25rem)';
-/** A callout's card: it reads as a note set apart from the paragraphs around it, not as one more paragraph. */
-export const CARD = `background: var(--ui-muted); border-inline-start: calc(${UNIT}*1) solid var(--ui-primary); ` +
+/**
+ * A callout's card: it reads as a note set apart from the paragraphs around it, not as one more paragraph. A dark
+ * page's muted token sits a step from its background (neutral: under 2 %), so the card takes the hover step there.
+ */
+export const CARD = `background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ` +
+  `border-inline-start: calc(${UNIT}*1) solid var(--ui-primary); ` +
   `border-radius: var(--ui-radius, 0.375rem); border-start-start-radius: 0; border-end-start-radius: 0; ` +
   `padding: calc(${UNIT}*3) calc(${UNIT}*4);`;
 

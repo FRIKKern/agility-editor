@@ -1,4 +1,4 @@
-import { LEVEL_ERROR, REQUIRED } from '../core/block-content.js';
+import { IMAGE_URL_ERROR, LEVEL_ERROR, REQUIRED } from '../core/block-content.js';
 
 // The URL textarea keeps pasted line breaks available for validation.
 export const MARKUP = `
@@ -32,6 +32,14 @@ export const MARKUP = `
     </ui-field>
   </div>
   <div data-block-type="figure" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Image URL</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="src" aria-label="Image URL">
+      </ui-input>
+      <ui-field-description data-slot="field-description">Enter a URL or paste a PNG data URL.</ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${IMAGE_URL_ERROR}</ui-field-error>
+    </ui-field>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Alt text</ui-field-label>
       <ui-input>

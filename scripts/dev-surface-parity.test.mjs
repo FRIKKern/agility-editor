@@ -38,6 +38,7 @@ test('the editor page says next to the surface switch how the saved page transla
     tab = await openTab(PORT);
     const { send, evaluate, click, key } = tab;
     await send('Page.enable');
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       const errors = window.pageErrors = [];
       addEventListener('error', (e) => errors.push(e.message || e.target?.outerHTML), true);
@@ -58,9 +59,7 @@ test('the editor page says next to the surface switch how the saved page transla
         .filter(([name]) => ['Web', 'Email', 'Terminal'].includes(name));
     };
 
-    // Both previews stack the side-by-side blocks. Email leaves the page-top link out; its image is a served file, so
-    // it is no difference. Terminal draws the image as a text stand-in at 80 columns and as block art from 100. Rows
-    // name blocks by canvas label.
+    // Both previews stack the blocks and use their canvas labels. Email leaves out the page-top link.
     const P1 = 'Start with a shape. See how it fits on a wide…';
     await load(1280);
     const START = 'Email · 2 differences; Terminal · 2 differences at 80 columns';
@@ -154,10 +153,11 @@ test('the editor page says next to the surface switch how the saved page transla
       equal(await until(summary, (text) => text.endsWith(`at ${cols} columns.`)),
         `${count} between the saved Web page and Terminal at ${cols} columns.`);
       equal(await line(), `Email · 2 differences; Terminal · ${count} at ${cols} columns`);
-      const rows = await list('tui-preview');
       const art = 'Figure — Drawn as block art, coarser than on Web.';
+      // The long note prevents the whole frame from drawing below 120 columns.
+      const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);
       deepEqual(rows.map(([message]) => message), [
-        ...startingRows.map(([message], i) => (i === 0 && cols >= 100 ? art : message)),
+        ...startingRows.map(([message], i) => (i === 0 && cols === 120 ? art : message)),
         ...(cols === 120 ? [] : [`${SHORT_NOTE} — Does not fit at ${cols} columns.`]),
       ]);
       equal(await evaluate(`document.activeElement.matches('${widthItem}[value="${cols}"]')`), true);

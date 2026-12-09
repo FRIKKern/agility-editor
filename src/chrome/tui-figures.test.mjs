@@ -51,7 +51,7 @@ test('a wide frame draws the starting figure as art once its image is read, abov
   ok(!frame.includes('[figure: '));
 
   const target = pre();
-  figures.paint(/** @type {any} */ (target), frame);
+  deepEqual(figures.paint(/** @type {any} */ (target), frame), new Set(['img']));
   equal(target.textContent, frame, 'the frame reads the same as plain text');
   const spans = target.children.filter((node) => typeof node !== 'string');
   const [name, ...cells] = spans;
@@ -67,7 +67,7 @@ test('a wide frame draws the starting figure as art once its image is read, abov
   equal(cells.reduce((sum, cell) => sum + cell.textContent.length, 0), 192, 'every cell of 24 by 8 is painted');
 
   const again = target.children;
-  figures.paint(/** @type {any} */ (target), frame);
+  deepEqual(figures.paint(/** @type {any} */ (target), frame), new Set(['img']));
   equal(target.children, again, 'an unchanged frame is not repainted');
 });
 
@@ -78,7 +78,7 @@ test('a narrow frame keeps the stand-in and reads no image', () => {
   deepEqual(reads, []);
   const frame = renderTuiFrame(panes, { cols: 80, focusId: 'img' });
   const target = pre();
-  figures.paint(/** @type {any} */ (target), frame);
+  deepEqual(figures.paint(/** @type {any} */ (target), frame), new Set());
   equal(target.textContent, frame);
   deepEqual(target.children, [], 'plain text, no painted cells');
   ok(frame.includes(`[figure: ${ALT}]`));
@@ -91,6 +91,30 @@ test('an image the page cannot read keeps the stand-in without a redraw', async 
   await setImmediate();
   equal(redraws(), 0);
   deepEqual(figures.prepare(panes, 100), {});
+});
+
+test('a flat raster keeps its stand-in and paints no art', async () => {
+  const { figures } = setup(async () => triangle.map((row) => row.map(() => triangle[0][0])));
+  const { panes } = view(120);
+  figures.prepare(panes, 120);
+  await setImmediate();
+  const art = figures.prepare(panes, 120);
+  const frame = renderTuiFrame(panes, { cols: 120, focusId: 'img', art });
+  deepEqual(figures.paint(/** @type {any} */ (pre()), frame), new Set());
+  ok(frame.includes(`[figure: ${ALT}]`));
+});
+
+test('the figure cache evicts sources outside the current section', async () => {
+  const { figures, reads, redraws } = setup();
+  const { panes } = view(120);
+  figures.prepare(panes, 120);
+  figures.prepare([], 120);
+  await setImmediate();
+  equal(redraws(), 0, 'the evicted read does not redraw');
+  deepEqual(figures.prepare(panes, 120), {});
+  await setImmediate();
+  equal(figures.prepare(panes, 120).img.length, 8);
+  deepEqual(reads, ['/media/start-shape.png', '/media/start-shape.png']);
 });
 
 test('a figure saved inside the page draws as art too', async () => {

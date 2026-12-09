@@ -10,6 +10,8 @@ import { INDENT } from '../ops/tui-rows.js';
 /** @typedef {import('../ops/tui-art.js').Raster} Raster */
 /** @typedef {import('../ops/tui-render.js').TuiNode} Pane */
 /** @typedef {(doc: Document, src: string) => Promise<Raster | null>} ReadPixels */
+/** @typedef {{ raster?: Raster | null, arts: Map<number, FigureArt | null> }} ImageEntry */
+/** @typedef {{ id: string, alt: string, art: FigureArt }} Drawing */
 
 // A larger image is scaled down before it is read: the art never needs more than a few hundred samples a side.
 const MAX_SIDE = 256;
@@ -50,22 +52,28 @@ export async function readPixels(doc, src) {
  * @param {ReadPixels} [read] how an image becomes pixels (tests supply their own)
  */
 export function createTuiFigures(doc, onRead, read = readPixels) {
-  /** @type {Map<string, Raster | null | undefined>} */ const images = new Map();
-  /** @type {Map<string, FigureArt | null>} */ const arts = new Map();
-  /** @type {{ id: string, alt: string, art: FigureArt }[]} */ let drawn = [];
+  /** @type {Map<string, ImageEntry>} */ const images = new Map();
+  /** @type {Drawing[]} */ let drawn = [];
+  /** @type {Drawing[]} */ let painted = [];
+  /** @type {Set<string>} */ let ids = new Set();
   /** @type {readonly Pane[]} */ let order = [];
-  let painted = '';
+  const scheme = doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
+  let dark = scheme?.matches;
+  scheme?.addEventListener('change', onRead);
 
   /** @param {string} src */
-  function pixels(src) {
-    if (!images.has(src)) {
-      images.set(src, undefined);
-      read(doc, src).then((raster) => {
-        images.set(src, raster);
-        if (raster) onRead();
-      }, () => images.set(src, null));
-    }
-    return images.get(src);
+  function image(src) {
+    const cached = images.get(src);
+    if (cached) return cached;
+    /** @type {ImageEntry} */ const entry = { arts: new Map() };
+    images.set(src, entry);
+    read(doc, src).catch(() => null).then((raster) => {
+      // Ignore reads from an evicted source, including a read in the previous colour scheme.
+      if (images.get(src) !== entry) return;
+      entry.raster = raster;
+      if (raster) onRead();
+    });
+    return entry;
   }
 
   /** The art rows of each figure pane at `cols`, by block id, for renderTuiFrame. Starts reading new images.
@@ -73,28 +81,36 @@ export function createTuiFigures(doc, onRead, read = readPixels) {
   function prepare(panes, cols) {
     order = panes;
     drawn = [];
+    if (dark !== scheme?.matches) {
+      images.clear();
+      dark = scheme?.matches;
+    }
+    const sources = panes.map(({ block, fallback }) => fallback?.kind === 'media' ? artSource(block?.src) : '');
+    const active = new Set(sources);
+    for (const src of images.keys()) if (!active.has(src)) images.delete(src);
     if (cols < ART_COLS) return {};
-    for (const { id, block, fallback } of panes) {
-      const src = fallback?.kind === 'media' && artSource(block?.src);
-      const raster = src && pixels(src);
+    for (const [index, { id, fallback }] of panes.entries()) {
+      const src = sources[index];
+      if (!src) continue;
+      const { raster, arts } = image(src);
       if (!raster) continue;
-      const key = `${cols}\n${src}`;
-      if (!arts.has(key)) arts.set(key, figureArt(raster, cols - 4 - INDENT.length));
-      const art = arts.get(key);
+      if (!arts.has(cols)) arts.set(cols, figureArt(raster, cols - 4 - INDENT.length));
+      const art = arts.get(cols);
       if (art) drawn.push({ id, alt: fallback?.alt ?? '', art });
     }
     return Object.fromEntries(drawn.map(({ id, art }) => [id, art.rows]));
   }
 
-  /** Write `frame` into `pre`, painting the art rows prepare() returned.
-   * @param {HTMLElement} pre @param {string} frame */
+  /** Paint the frame and return the ids whose art was painted.
+   * @param {HTMLElement} pre @param {string} frame @returns {ReadonlySet<string>} */
   function paint(pre, frame) {
-    const key = `${frame}\n${drawn.map(({ id }) => id).join('\n')}`;
-    if (key === painted && pre.textContent === frame) return;
-    painted = key;
-    if (!drawn.length) {
+    if (pre.textContent === frame && drawn.length === painted.length && drawn.every(({ id, alt, art }, i) =>
+      id === painted[i].id && alt === painted[i].alt && art === painted[i].art)) return ids;
+    painted = drawn;
+    ids = new Set();
+    if (!drawn.length || !frame) {
       pre.textContent = frame;
-      return;
+      return ids;
     }
     const nodes = [];
     let text = '', pane = -1, row = 0;
@@ -109,6 +125,7 @@ export function createTuiFigures(doc, onRead, read = readPixels) {
       }
       nodes.push(text + line.slice(0, lead));
       if (row === 0) {
+        ids.add(figure.id);
         const name = doc.createElement('span');
         name.setAttribute('role', 'img');
         name.setAttribute('aria-label', figure.alt);
@@ -131,7 +148,13 @@ export function createTuiFigures(doc, onRead, read = readPixels) {
     }
     nodes.push(text.slice(0, -1));
     pre.replaceChildren(...nodes);
+    return ids;
   }
 
-  return { prepare, paint };
+  function destroy() {
+    scheme?.removeEventListener('change', onRead);
+    images.clear();
+  }
+
+  return { prepare, paint, destroy };
 }

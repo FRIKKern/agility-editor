@@ -18,6 +18,19 @@ const TUI = '#tui-preview pre';
 const CAPTURES = process.env.AGILITY_CALLOUT_LOOK_CAPTURES;
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
+/** WCAG contrast between two computed rgb() colours: how far the card's tint stands off the page. */
+function contrast(a, b) {
+  const luminance = (rgb) => {
+    const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map((value) => {
+      const c = Number(value) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
 async function until(read, matches) {
   const end = Date.now() + 15000;
   for (;;) {
@@ -130,6 +143,10 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
     for (const { label, canvas, live, email, terminal } of results) {
       deepEqual(canvas, live, `${label}: the canvas and /live draw the same card`);
       ok(canvas.background !== canvas.plain && canvas.rule === '4px', `${label}: tinted, with a rule`);
+      // Neutral dark's muted token sits under 2 % off its background (1.02:1); the card needs a visible step, as the
+      // light card has (1.10:1).
+      const tint = contrast(canvas.background, canvas.plain);
+      ok(tint >= 1.08, `${label}: the tint stands off the page (${tint.toFixed(3)}:1)`);
       ok(canvas.fits && canvas.pageFits, `${label}: ${JSON.stringify(canvas)}`);
       deepEqual(canvas.startCorners, ['0px', '0px'], `${label}: square corners along the rule`);
       ok(canvas.endCorners.every((radius) => parseFloat(radius) > 0), `${label}: rounded corners opposite the rule`);

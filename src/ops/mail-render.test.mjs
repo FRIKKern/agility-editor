@@ -10,6 +10,7 @@ const figure = {
 };
 const action = { id: 'next', type: 'button', sourceType: 'action', content: { href: '/next', label: 'Read more' } };
 const text = { id: 'details', type: 'callout', sourceType: 'paragraph', content: { text: 'Coming soon' } };
+const entry = (id, sourceType, boundFieldRefs = []) => ({ id, sourceType, boundFieldRefs });
 
 function accept(html, ledger = undefined) {
   assert.deepEqual(validateMailHtml(html, ledger), { ok: true, findings: [] });
@@ -52,8 +53,7 @@ test('escapes all five characters in text, ids, alt text, and URL attributes', (
     { ...title, id, content: { ...title.content, heading: payload } },
     { ...figure, content: { src: '/cover.png', alt: payload, caption: '&lt;' } },
     { ...action, content: { href, label: payload } },
-  ], { expectedSpec: { entries: [{ id, boundFieldRefs: [] }, { id: 'cover', boundFieldRefs: [] },
-    { id: 'next', boundFieldRefs: [] }] } });
+  ], { expectedSpec: { entries: [entry(id, 'heading'), entry('cover', 'figure'), entry('next', 'action')] } });
   assert.ok(html.includes('data-block-id="id&quot;&gt;&lt;img onerror=&#39;x&#39;&gt;&amp;"'));
   assert.ok(html.includes(`alt="${escaped}"`));
   assert.ok(html.includes('href="https://example.invalid/?a=&quot;&#39;&lt;&gt;&amp;b=2"'));
@@ -169,8 +169,7 @@ test('preserves Document Field references on their blocks, including unresolved 
     ...text, content: { ...text.content, binding: { field: 'story.title', fallback: 'Draft' } },
   };
   const ledger = { entries: [
-    { id: title.id, boundFieldRefs: ['story.subtitle', 'story.title'] },
-    { id: text.id, boundFieldRefs: ['story.title'] },
+    entry(title.id, 'heading', ['story.subtitle', 'story.title']), entry(text.id, 'paragraph', ['story.title']),
   ] };
   const html = renderMailHtml([boundTitle, boundText], { expectedSpec: ledger });
   const titleRef = '<span data-field-ref="story.title"></span>';
@@ -207,7 +206,8 @@ test('applies the same safety checks to live media and link bindings', () => {
   assert.throws(() => renderMailHtml([boundAction]), { code: 'mail-url' });
 });
 
-test('rejects empty, malformed, and multi-column tables and mismatched ledger order', () => {
+// A mismatched ledger (order, types, an empty one) is checked in mail-callout.test.mjs.
+test('rejects empty, malformed, and multi-column tables', () => {
   const html = renderMailHtml([title, text]);
   for (const changed of ['', html.replace(/<tr>.*<\/tr>/, ''), html.replace('</td>', '</td><td>Other</td>'),
     html.replace('<td ', '<td colspan="2" '), html.replace('600px', '800px'),
@@ -216,7 +216,4 @@ test('rejects empty, malformed, and multi-column tables and mismatched ledger or
   }
   assert.throws(() => renderMailHtml([]), { code: 'mail-empty' });
   assert.throws(() => renderMailHtml([title, title]), { code: 'mail-block-id' });
-  const ledger = { entries: [{ id: text.id, boundFieldRefs: [] }, { id: title.id, boundFieldRefs: [] }] };
-  assert.equal(validateMailHtml(html, ledger).findings[0].code, 'mail-block-id');
-  assert.equal(validateMailHtml(html, { entries: [] }).findings[0].code, 'mail-spec');
 });
