@@ -37,6 +37,7 @@ export async function bootStandalone(el, panels = []) {
   const doc = el.ownerDocument;
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
+  const proofSurfaces = byId('proof-surfaces');
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -66,6 +67,7 @@ export async function bootStandalone(el, panels = []) {
 
   /** @param {...string} values */
   function showProof(...values) {
+    proofSurfaces.hidden = true;
     ['state', 'summary', 'parity', 'warnings'].forEach((key, i) => {
       byId(`proof-${key}`).textContent = values[i] ?? '';
     });
@@ -80,10 +82,15 @@ export async function bootStandalone(el, panels = []) {
     if (widths < 5) parity = `1px parity incomplete: measured ${widths} of 5 widths.`;
     else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
 
-    if (bundle.status === 'pass') return showProof('Clean', 'Clean at 5 widths', parity);
+    if (bundle.status === 'pass') {
+      // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
+      showProof('Clean on Web', 'Layout holds at all 5 widths.', maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '');
+      proofSurfaces.hidden = false;
+      return;
+    }
     const { failed, count, warnings } = proofIssues(bundle.laws);
     const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
-      : 'Blocked: canvas and live page drifted past 1px.';
+      : 'Blocked: the Web canvas and live page differ in layout.';
     const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
     showProof('Blocked', summary, parity, count ? `${warnings}: ${detail}` : '');
   }
@@ -154,7 +161,7 @@ export async function bootStandalone(el, panels = []) {
     if (!saved || saving || saveState.hasError) return;
     const run = ++runId;
     el.setProof(null);
-    showProof('Checking', 'Checking the page at 5 widths…');
+    showProof('Checking', 'Checking Web at 5 widths…');
     try {
       const { bundle } = await requestStandalone('/api/proof', { method: 'POST' });
       if (run !== runId) return;
