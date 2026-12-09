@@ -12,7 +12,7 @@ import { proofScope, requestPublish } from './proof.js';
 const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
 export class BpAgility extends HTMLElement {
-  static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly'];
+  static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly', 'draft-unsaved'];
 
   #mounted = false;
   #readySent = false;
@@ -114,7 +114,7 @@ export class BpAgility extends HTMLElement {
   get proofProvider() { return this.#ctrl.proof.proofProvider; }
   set proofProvider(fn) { this.#ctrl.proof.proofProvider = fn; }
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
-  isProofClean() { return this.#ctrl.isProofClean(); }
+  isProofClean() { return !this.#publishBlock(); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
   apply(/** @type {EditorOp | EditorOp[]} */ ops, label) { return this.#ctrl.apply(ops, label); }
   undo() { return this.#ctrl.undo(); }
@@ -132,6 +132,10 @@ export class BpAgility extends HTMLElement {
     if (next && next !== this.frame && (!avail.length || avail.includes(next))) this.frame = next;
   }
 
+  #publishBlock() {
+    return this.hasAttribute('draft-unsaved') ? 'Save the draft first' : this.#ctrl.proofBlock();
+  }
+
   #syncHostAttrs() {
     this.setAttribute('data-skin', this.skin);
     this.setAttribute('data-color-scheme', this.scheme);
@@ -140,13 +144,12 @@ export class BpAgility extends HTMLElement {
 
   #syncChrome() {
     this.#pointer?.check();
-    if (!this.#chrome) return;
-    this.#chrome.sync({
+    this.#chrome?.sync({
       frame: this.#ctrl.activeFrame(),
       frames: this.#ctrl.availableFrames(),
       canUndo: this.#ctrl.canUndo(),
       undoTitle: this.#ctrl.undoTitle(), canRedo: this.canRedo(), redoTitle: this.redoTitle(),
-      proofClean: this.isProofClean(),
+      proofBlock: this.#publishBlock(),
       readOnly: this.readOnly,
     });
   }
@@ -274,8 +277,6 @@ export class BpAgility extends HTMLElement {
 
   #onKeyDown = (/** @type {KeyboardEvent} */ ev) => {
     if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !this.contains(ev.target)) return;
-    const target = /** @type {Element} */ (ev.target);
-    if (target.closest?.('[data-slot="agility-bar"]')) return;
     if ((ev.target !== this && !this.#canvas?.contains(ev.target)) || isTextInput(ev)) return;
     if (ev.key === 'Escape' && this.#pointer?.cancel()) { ev.preventDefault(); return; }
     handleCanvasKey(ev, this, this.#ctrl.handleKey);

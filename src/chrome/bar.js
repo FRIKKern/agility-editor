@@ -2,6 +2,7 @@
 
 import { createChromeButton } from './button.js';
 
+let publishNotes = 0;
 const FRAMES = [
   ['wide', 'Wide'],
   ['compact', 'Compact'],
@@ -25,7 +26,7 @@ const FRAMES = [
  * @property {boolean} readOnly
  * @property {boolean} [canRedo]
  * @property {string} [redoTitle]
- * @property {boolean} [proofClean]
+ * @property {string} [proofBlock]
  */
 
 /**
@@ -64,14 +65,22 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const undo = createChromeButton(doc, 'Undo', onUndo);
   const redo = createChromeButton(doc, 'Redo', () => onRedo?.());
   const publish = createChromeButton(doc, 'Publish request', () => onPublishRequest?.());
+  const publishGroup = doc.createElement('div');
+  const note = doc.createElement('small');
+  note.id = `agility-publish-note-${++publishNotes}`;
+  note.textContent = '\u00a0';
+  publishGroup.style.cssText = 'display:grid;justify-items:end;gap:0.25rem';
+  publishGroup.append(publish.host, note);
+
   toolbar.append(undo.host, redo.host);
-  bar.append(frameControl, toolbar, publish.host);
+  bar.append(frameControl, toolbar, publishGroup);
 
   /**
    * Synchronizes the chrome parts with the editor's current state.
    * @param {BarState} state
    */
-  function sync({ frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle, proofClean }) {
+  function sync({ frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle,
+    proofBlock = 'Run Check page first' }) {
     const avail = Array.isArray(frames) && frames.length ? new Set(frames) : null;
     for (const [value, item] of frameItems) {
       const missing = avail ? !avail.has(value) : false;
@@ -87,7 +96,18 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     undo.slot.title = undoTitle || 'Undo';
     redo.setDisabled(readOnly || !canRedo || !onRedo);
     redo.slot.title = redoTitle || 'Redo';
-    publish.setDisabled(readOnly || !proofClean || !onPublishRequest);
+    const reason = readOnly ? 'The editor is read-only'
+      : onPublishRequest ? proofBlock : 'Publish requests are unavailable';
+    publish.setDisabled(Boolean(reason));
+    publish.slot.title = reason;
+    // Keep the last reason in the grid so enabling Publish request does not shift the canvas.
+    note.style.visibility = reason ? '' : 'hidden';
+    if (reason) {
+      if (note.textContent !== reason) note.textContent = reason;
+      publish.slot.setAttribute('aria-describedby', note.id);
+    } else {
+      publish.slot.removeAttribute('aria-describedby');
+    }
   }
 
   return { bar, frameControl, toolbar, undoHost: undo.host, undoSlot: undo.slot, sync };
