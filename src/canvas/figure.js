@@ -1,5 +1,5 @@
 // How Web draws a figure, on the canvas (DOM) and on the live page (markup) side by side, so the two cannot drift
-// and the canvas-vs-live pixel proof holds: the picture, or for a bound figure with no picture an empty frame in the
+// and the canvas-vs-live pixel proof holds: the picture, or when there is no source an empty frame in the
 // image slot named by its placeholder (`frameWords`), then the figure's own caption. When the page refuses a source
 // (`safePageUrl`), only the canvas says so in that frame; `REFUSED_SLOT` marks it so the pixel proof can leave it out.
 // A figure with no caption words draws no caption: never its id, which is not words a reader wrote.

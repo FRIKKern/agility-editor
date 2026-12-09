@@ -107,7 +107,7 @@ export function inspectSection(section, context, blocks) {
       for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
         findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
-        if (ANCHOR_CONFLICT_CODES.has(code)) anchorConflict = true;
+        if (!error.finding && ANCHOR_CONFLICT_CODES.has(code)) anchorConflict = true;
       }
     } else {
       const finding = error?.finding;
