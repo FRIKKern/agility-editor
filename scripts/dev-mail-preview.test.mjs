@@ -8,7 +8,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. Fix the issues below.';
-const SHOW_STACK = 'Show block p1 on the Web canvas';
+const SHOW_STACK = 'Show Start with a shape. See how it fits on a wide or compact page. on the Web canvas';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
