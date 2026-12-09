@@ -37,7 +37,7 @@ function liveBlock(block) {
     return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? blockLabel(block))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
-    return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml, label: blockLabel(block) });
+    return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml });
   }
   return proseHtml(block, { mark, escape: escapeHtml, label: blockLabel(block) });
 }
