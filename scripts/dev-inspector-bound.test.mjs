@@ -123,7 +123,9 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   equal(applied.section.blocks[0].heading, 'Welcome');
   equal(applied.section.blocks[0].binding.field, 'title');
 
-  // Unbind: the words are the block's again and editable at once.
+  // Unbind: the words are the block's again and editable at once. Unbind waits out Apply's save in flight.
+  const UNBIND = JSON.stringify(BUTTON('Unbind field'));
+  await until(() => evaluate(`!document.querySelector(${UNBIND}).hasAttribute('data-disabled')`), Boolean);
   await click(BUTTON('Unbind field'));
   deepEqual(await until(heading, ({ readOnly }) => !readOnly),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
