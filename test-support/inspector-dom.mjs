@@ -5,7 +5,12 @@ export class MockElement extends EventTarget {
   /** @type {MockElement[]} */ children = [];
   /** @type {MockElement | null} */ parent = null;
   dataset = {};
-  style = { color: '' };
+  style = {
+    setProperty(name, value) {
+      if (value) this[name] = value;
+      else delete this[name];
+    },
+  };
   textContent = '';
   value = '';
   readOnly = false;

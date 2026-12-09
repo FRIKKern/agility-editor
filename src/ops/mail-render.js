@@ -1,6 +1,6 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 import {
-  CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
+  CALLOUT_CELL, CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -105,11 +105,13 @@ function renderContent(node, value) {
       return paragraph(value ?? content.text ?? content.content);
     case 'quote':
       return paragraph(value ?? content.text ?? content.content) + optionalParagraph(content.attribution);
+    case 'callout':
+      return (content.title == null ? '' : `<p><strong>${escape(plain(content.title))}</strong></p>`) +
+        paragraph(value ?? content.text ?? content.content ?? record(content.slots).body);
     case 'body':
     case 'paragraph':
     case 'text':
     case 'rich-text':
-    case 'callout':
       return optionalParagraph(content.title) +
         paragraph(value ?? content.text ?? content.content ?? record(content.slots).body);
     default: return refuse('mail-node', 'unsupported mail node type');
@@ -137,6 +139,7 @@ function renderRow(node, index, refusals) {
   const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
   const slug = record(content.anchor).slug ?? content.anchor;
   const target = isAnchorSlug(slug) ? ` id="${escape(slug)}"` : '';
+  const cell = (node.sourceType ?? node.type) === 'callout' ? CALLOUT_CELL : '';
   let body;
   try {
     body = renderContent(node, value);
@@ -146,7 +149,7 @@ function renderRow(node, index, refusals) {
     // Keep the row's anchor and field markers while validating the other rows. This table is never returned.
     body = '<p></p>';
   }
-  return `<tr><td data-block-id="${escape(id)}"${target}>${markers}${body}${END_ROW}`;
+  return `<tr><td data-block-id="${escape(id)}"${target}${cell}>${markers}${body}${END_ROW}`;
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
