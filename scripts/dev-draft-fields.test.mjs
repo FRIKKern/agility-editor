@@ -36,3 +36,108 @@ test('the draft keeps its document fields, and every bound field is in them', as
   deepEqual(recovered.fields, [{ name: 'headline', title: 'headline', type: 'string' }]);
   deepEqual((await (await post('/api/reset')).json()).fields, []);
 });
+
+test('saving recovers and reloads every safe binding path, including one with an explicit mode', async () => {
+  const start = await draft();
+  const section = structuredClone(start.section);
+  section.blocks[0].binding = { field: '_x' };
+  section.blocks[1].binding = { field: 'seo.title', mode: 'rich' };
+  section.blocks[2].binding = { field: 'a-b' };
+  const expected = [
+    { name: '_x', title: '_x', type: 'string' },
+    { name: 'seo.title', title: 'seo.title', type: 'portableDoc' },
+    { name: 'a-b', title: 'a-b', type: 'image' },
+  ];
+  const saved = await put({ section, fields: [], rev: start.rev });
+  equal(saved.status, 200);
+  deepEqual((await saved.json()).fields, expected);
+  deepEqual((await draft()).fields, expected);
+  const roundTrip = await put(await draft());
+  equal(roundTrip.status, 200);
+  deepEqual((await roundTrip.json()).fields, expected);
+  await post('/api/reset');
+});
+
+test('an incompatible listed type or shared binding refuses the whole save', async () => {
+  const start = await draft();
+  const section = structuredClone(start.section);
+  section.blocks[0].binding = { field: 'headline' };
+  const headline = { name: 'headline', title: 'My headline', type: 'string' };
+  const saved = await put({ section, fields: [headline], rev: start.rev });
+  equal(saved.status, 200);
+  const lastGood = await saved.json();
+
+  section.blocks[0].heading = 'Unsaved text';
+  const bad = await put({ section, fields: [{ ...headline, type: 'image' }], rev: lastGood.rev });
+  equal(bad.status, 400);
+  equal((await bad.json()).error,
+    'Block "h1" has an invalid binding (the field type and binding mode must fit the block).');
+  deepEqual(await draft(), lastGood);
+
+  section.blocks[2].binding = { field: 'headline' };
+  // An older client keeps the existing list. Both bindings must fit even though its body has no fields.
+  equal((await put(section)).status, 400);
+  // Removing the list cannot repair two bindings that need different types.
+  equal((await put({ section, fields: [], rev: lastGood.rev })).status, 400);
+  deepEqual(await draft(), lastGood);
+  await post('/api/reset');
+});
+
+test('the server refuses reserved names and bindings to them', async () => {
+  const start = await draft();
+  for (const name of ['constructor', 'prototype', '__proto__', 'seo.constructor']) {
+    const bad = await put({ ...start, fields: [{ name, title: 'Reserved', type: 'string' }] });
+    equal(bad.status, 400);
+    equal((await bad.json()).error, 'Field 1 is not a document field (field-name).');
+  }
+  const section = structuredClone(start.section);
+  section.blocks[0].binding = { field: 'seo.prototype' };
+  const bad = await put({ ...start, section });
+  equal(bad.status, 400);
+  equal((await bad.json()).error, 'Block "h1" has an invalid binding (a binding needs a safe field path).');
+  deepEqual(await draft(), start);
+});
+
+test('the draft cannot exceed 500 fields, including fields recovered from bindings', async () => {
+  const start = await draft();
+  const fields = Array.from({ length: 500 }, (_, i) => ({ name: `field${i}`, title: `Field ${i}`, type: 'string' }));
+  const accepted = await put({ ...start, fields });
+  equal(accepted.status, 200);
+  const saved = await accepted.json();
+  deepEqual(saved.fields, fields);
+  const section = structuredClone(saved.section);
+  section.blocks[0].binding = { field: 'extra' };
+  for (const value of [{ ...saved, fields: [...fields, { name: 'extra', title: 'Extra', type: 'string' }] }, section]) {
+    const bad = await put(value);
+    equal(bad.status, 400);
+    equal((await bad.json()).error, 'A draft can have at most 500 document fields.');
+  }
+  deepEqual(await draft(), saved);
+  await post('/api/reset');
+});
+
+test('the PUT body limit counts bytes for both declared and streamed lengths', async () => {
+  const start = await draft();
+  const limit = 1024 * 1024;
+  const boundary = JSON.stringify(start).padEnd(limit);
+  const accepted = await request('/api/draft', { method: 'PUT', body: boundary });
+  equal(accepted.status, 200);
+  const saved = await accepted.json();
+  const big = JSON.stringify({ ...saved, fields: [{ name: 'field', title: 'é'.repeat(limit / 2), type: 'string' }] });
+  const stream = new ReadableStream({
+    start(controller) {
+      const bytes = Buffer.from(big);
+      controller.enqueue(bytes.subarray(0, limit));
+      controller.enqueue(bytes.subarray(limit));
+      controller.close();
+    },
+  });
+  for (const body of [big, stream]) {
+    const init = { method: 'PUT', body, duplex: 'half' };
+    const bad = await request('/api/draft', init);
+    equal(bad.status, 413);
+    equal((await bad.json()).error, 'Draft body must be at most 1 MiB.');
+  }
+  deepEqual(await draft(), saved);
+  equal((await put(saved)).status, 200);
+});

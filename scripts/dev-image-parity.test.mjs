@@ -155,10 +155,10 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
       const shown = (/** @type {Record<string, unknown>} */ frames) =>
         Object.entries(frames).filter(([, frame]) => frame);
       const frame = (words) => [words, words, 'dashed', '4px', 'center'];
+      const empty = ['empty', frame('Nothing yet')];
       const bound = ['bound', frame(NO_VALUE)];
-      deepEqual(shown(canvas.placeholders), [['bare', frame(REFUSED)], ['vector', frame(REFUSED)], bound],
-        'the canvas pads and centers both kinds of placeholder');
-      deepEqual(shown(live.placeholders), [bound], 'the live page pads and centers the bound placeholder');
+      deepEqual(shown(canvas.placeholders), [empty, ['bare', frame(REFUSED)], ['vector', frame(REFUSED)], bound]);
+      deepEqual(shown(live.placeholders), [empty, bound]);
       deepEqual(['bare', 'vector'].map((id) => live.figures[id].img), [null, null],
         'the live page drops unsafe sources');
       ok(['img', 'rel', 'wide'].every((id) => canvas.figures[id].img), 'safe sources still draw on both surfaces');

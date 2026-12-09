@@ -11,12 +11,21 @@ export { validateMailHtml };
  *   intent?: { boundFieldRefs?: string[] }, boundFields?: BoundField[]
  * }} MailNode */
 /** @typedef {import('./mail-markup.js').MailSpec} MailSpec */
+/** @typedef {import('../model/types.js').Finding} Finding */
 
 const record = (value) => isRecord(value) ? value : {};
 
+class MailRenderRefusal extends TypeError {
+  /** @param {string} code @param {string} message */
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
 /** @param {string} code @param {string} message @returns {never} */
 function refuse(code, message) {
-  throw Object.assign(new TypeError(message), { code });
+  throw new MailRenderRefusal(code, message);
 }
 
 function plain(value) {
@@ -47,7 +56,7 @@ function urlAttribute(value) {
 
 /** @param {Data} media */
 function image({ src, alt, caption }) {
-  if (!visible(alt)) refuse('mail-alt', 'a figure needs nonempty alt text');
+  if (!visible(alt)) refuse('mail-alt', 'A figure needs nonempty alt text.');
   const media = src == null ? paragraph(alt) : `<img src="${urlAttribute(src)}" alt="${escape(alt)}"${IMAGE_STYLE}>`;
   return media + optionalParagraph(caption);
 }
@@ -111,8 +120,8 @@ function renderContent(node, value) {
   }
 }
 
-/** @param {MailNode} node */
-function renderRow(node) {
+/** @param {MailNode} node @param {number} index @param {Finding[]} refusals */
+function renderRow(node, index, refusals) {
   if (!visible(node?.id) || !isRecord(node.content)) refuse('mail-node', 'a mail node needs an id and content data');
   const { id, content, intent, boundFields = [] } = node;
   const child = record(content.child);
@@ -133,7 +142,16 @@ function renderRow(node) {
   const slug = record(content.anchor).slug ?? content.anchor;
   const target = isAnchorSlug(slug) ? ` id="${escape(slug)}"` : '';
   const cell = (node.sourceType ?? node.type) === 'callout' ? CALLOUT_CELL : '';
-  return `<tr><td data-block-id="${escape(id)}"${target}${cell}>${markers}${renderContent(node, value)}${END_ROW}`;
+  let body;
+  try {
+    body = renderContent(node, value);
+  } catch (error) {
+    if (!(error instanceof MailRenderRefusal)) throw error;
+    refusals.push({ code: error.code, path: `rows[${index}]`, message: error.message });
+    // Keep the row's anchor and field markers while validating the other rows. This table is never returned.
+    body = '<p></p>';
+  }
+  return `<tr><td data-block-id="${escape(id)}"${target}${cell}>${markers}${body}${END_ROW}`;
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
@@ -141,8 +159,14 @@ function renderRow(node) {
  */
 export function renderMailHtml(mailNodes, opts = {}) {
   if (!Array.isArray(mailNodes) || !mailNodes.length) refuse('mail-empty', 'expected at least one mail node');
-  const html = OPEN + Array.from(mailNodes, renderRow).join('') + CLOSE;
+  /** @type {Finding[]} */ const refusals = [];
+  const html = OPEN + Array.from(mailNodes, (node, index) => renderRow(node, index, refusals)).join('') + CLOSE;
   const { findings } = validateMailHtml(html, opts.expectedSpec);
+  if (refusals.length) {
+    const [finding] = refusals;
+    throw Object.assign(new TypeError(finding.message),
+      { code: finding.code, finding, findings: [...refusals, ...findings] });
+  }
   if (findings.length) throw Object.assign(new TypeError(findings[0].message), { code: findings[0].code, findings });
   return html;
 }
