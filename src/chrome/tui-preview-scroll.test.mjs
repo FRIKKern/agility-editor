@@ -170,3 +170,18 @@ test('keeps the focused pane shown across width changes and read-only syncs', ()
   assertShown(p);
   deepEqual(p.calls, []);
 });
+
+test('a re-sync of the same block and width keeps the reader\'s own scroll', () => {
+  const p = mount();
+  p.sync({ section, selectedBlockId: 'p9' });
+  assertShown(p);
+  const [top] = p.pane();
+  p.pre.scrollTop = (top + 30) * LINE;
+  const read = p.pre.scrollTop;
+  p.sync({ section, selectedBlockId: 'p9' });
+  equal(p.pre.scrollTop, read, 'the same focus does not snap back to the pane');
+  p.sync({ section, selectedBlockId: 'p13' });
+  assertShown(p);
+  p.columns('120');
+  assertShown(p);
+});
