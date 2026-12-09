@@ -117,7 +117,7 @@ export class BpAgility extends HTMLElement {
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
   isProofClean() { return this.#ctrl.isProofClean(); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
-  apply(/** @type {EditorOp | EditorOp[]} */ ops) { return this.#ctrl.apply(ops); }
+  apply(/** @type {EditorOp | EditorOp[]} */ ops, label) { return this.#ctrl.apply(ops, label); }
   undo() { return this.#ctrl.undo(); }
   redo() { return this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }

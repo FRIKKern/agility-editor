@@ -2,16 +2,30 @@ import { applyReplaceOp } from '../core/doc-search.js';
 import { isDataRecord } from '../model/intent.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
 import { applyOp, OpRefused } from '../ops/place.js';
+import { applyAppendBlock } from '../ops/append-block.js';
+import { applyInsertAfter } from '../ops/insert-after.js';
+import { applyRemoveBlock } from '../ops/remove-block.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../core/doc-search.js').Patch & { section?: string }} PatchOp */
-/** @typedef {import('../ops/place.js').ArrangeOp | import('../ops/patch-block.js').PatchBlockOp | PatchOp} EditorOp */
+/** @typedef {import('../ops/insert-after.js').InsertAfterOp | import('../ops/append-block.js').AppendBlockOp
+ *   | import('../ops/insert-after.js').RemoveBlockOp} BlockListOp */
+/** @typedef {import('../ops/place.js').ArrangeOp | import('../ops/patch-block.js').PatchBlockOp | PatchOp
+ *   | BlockListOp} EditorOp */
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {{ docId: string, dataset: string, rev: string }} ProofScope */
 /** @typedef {(scope: ProofScope) => ProofBundle | null | Promise<ProofBundle | null>} ProofProvider */
 
+// The seam 2 verbs that add or take out a block; a + Block gesture sends insert-afters with its place ops as one
+// batch. append-block is listed so it is refused with its reason (it goes to the document's top level, not here).
+/** @type {Record<string, (section: Section, op: any) => { section: Section, inverse: EditorOp }>} */
+const BLOCK_VERBS = {
+  'insert-after': applyInsertAfter, 'append-block': applyAppendBlock, 'remove-block': applyRemoveBlock,
+};
+
 /** @param {Section} section @param {EditorOp} op @returns {{ section: Section, inverse: EditorOp }} */
 export function applyEditorOp(section, op) {
+  if (typeof op?.op === 'string' && Object.hasOwn(BLOCK_VERBS, op.op)) return BLOCK_VERBS[op.op](section, op);
   if (op?.op !== 'patch-block') return applyOp(section, op);
   if ('set' in op) return applyBlockPatch(section, op);
   if (op.section !== undefined && op.section !== section.id)

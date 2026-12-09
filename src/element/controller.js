@@ -219,7 +219,8 @@ export function createController(host) {
       section = structuredClone(value ?? null); selected = []; rev = editorRev(value?._rev);
       reset(); host.onRender();
     },
-    apply(/** @type {EditorOp | EditorOp[]} */ ops, label = 'Edit') {
+    // seam 4 apply(ops), plus an optional label (additive) that names the undo step: "Undo <label>"
+    apply(/** @type {EditorOp | EditorOp[]} */ ops, /** @type {unknown} */ label = 'Edit') {
       if (!section || busy()) return false;
       const refuseRo = () => (host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' }), false);
       if (host.isReadOnly()) return refuseRo();
@@ -229,7 +230,7 @@ export function createController(host) {
       dropLift();
       if (busy() || !section || epoch !== startEpoch) return false;
       if (host.isReadOnly()) return refuseRo();
-      return commitForward(section, label, list, false);
+      return commitForward(section, typeof label === 'string' && label ? label : 'Edit', list, false);
     },
     undo: () => takeHistory('undo'),
     redo: () => takeHistory('redo'),

@@ -83,6 +83,35 @@ test('standalone M1 page supports focus, apply, undo and redo', () => {
   assert.deepEqual(details('error'), []);
 });
 
+test('apply(ops, label?): the label names the undo step, and without it the step is "Edit"', () => {
+  const { el } = mount();
+  assert.equal(el.apply([move()], 'Moved a block'), true);
+  assert.equal(el.undo(), true);
+  assert.equal(el.redoTitle(), 'Redo Moved a block');
+  assert.equal(el.redo(), true);
+  assert.equal(el.apply(move('h1', [1, 2, 4, 12])), true);
+  assert.equal(el.undo(), true);
+  assert.equal(el.redoTitle(), 'Redo Edit');
+});
+
+test('a stale batch is refused whole: a remove of a missing block does not pass as Patch\'s no-op', () => {
+  const { el, details } = mount();
+  const before = el.section;
+  assert.equal(el.apply([move(), { op: 'remove-block', id: 'gone' }]), false);
+  assertError(details('error'), 'block');
+  assert.deepEqual(details('ops'), []);
+  assert.deepEqual(el.section, before, 'the move riding the same batch is not applied either');
+});
+
+test('append-block is refused: Patch puts it at the page\'s top level, outside the section', () => {
+  const { el, details } = mount();
+  const before = el.section;
+  assert.equal(el.apply([{ op: 'append-block', block: { id: 'x1', type: 'divider' } }]), false);
+  assertError(details('error'), 'append-block');
+  assert.match(details('error')[0].message, /top level/);
+  assert.deepEqual(el.section, before);
+});
+
 for (const binding of ['doc-id', 'dataset']) {
   test(`${binding} alone requires an acceptor`, () => {
     const { el, details } = mount({ [binding]: 'bound' }, { ...createM1Page(), _rev: 'server-1' });
