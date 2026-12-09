@@ -3,9 +3,9 @@
 import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
-import { buildFigure, figureHtml } from './figure.js';
+import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
 import { applyBoundNote, flushText } from './text-edit.js';
-export { displayBlock, figureHtml }; // so the live page shows each block as the canvas does
+export { displayBlock, figureHtml, REFUSED_SLOT }; // so the live page shows each block as the canvas does
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */

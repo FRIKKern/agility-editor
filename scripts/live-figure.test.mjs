@@ -1,7 +1,7 @@
 import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { buildFigure, figureHtml } from '../src/canvas/figure.js';
+import { buildFigure, figureHtml, REFUSED } from '../src/canvas/figure.js';
 import { displayBlock } from '../src/model/bound-display.js';
 import { escapeHtml, safePageUrl } from './lib/barkui-serve.mjs';
 
@@ -44,4 +44,18 @@ test('the canvas and the live page draw every figure alike', () => {
     const { live, canvas } = both(block);
     equal(drawn(canvas), drawn(live));
   }
+});
+
+test('a source the page refuses: the canvas says why in the image slot, the live page shows only the caption', () => {
+  const note = `<div role="img" aria-label="${REFUSED}" data-slot="agility-refused-image">${REFUSED}</div>`;
+  for (const src of ['hero.jpg', ' favicon.svg ', 'data:image/svg+xml;base64,PHN2Zy8+', '//cdn.example/a.png']) {
+    const { live, canvas } = both({ ...figure, src });
+    equal(live, `<figure ${MARK}><figcaption>${CAPTION}</figcaption></figure>`, src);
+    equal(drawn(canvas), `<figure>${note}<figcaption>${CAPTION}</figcaption></figure>`, src);
+    equal(drawn(canvas).replace(note, ''), drawn(live), 'without the note the two draw alike');
+  }
+  for (const src of [undefined, '', '  ']) equal(both({ ...figure, src }).canvas.includes(REFUSED), false, 'no source');
+  equal(both({ ...figure, binding: { field: 'hero' } }).canvas.includes(REFUSED), false, 'a bound frame: no note');
+  equal(both({ ...figure, binding: { field: 'hero', fallback: 'hero.jpg' } }).canvas.includes(REFUSED), true,
+    'a bound value the page refuses is noted too');
 });

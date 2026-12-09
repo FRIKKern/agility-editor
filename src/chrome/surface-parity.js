@@ -74,7 +74,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   let saves = 0;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** @type {Set<string>} */ let blockIds = new Set();
-  /** @type {ReturnType<typeof createChromeButton>[]} */ const buttons = [];
+  /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
     const surface = /** @type {'email' | 'tui'} */ (key);
@@ -93,6 +93,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     box.style.marginBlockEnd = 'calc(var(--ui-spacing, 0.25rem)*6)';
     const heading = doc.createElement('h3');
     heading.id = `${region.id}-differences`;
+    heading.tabIndex = -1;
     heading.textContent = 'Differences from Web';
     box.setAttribute('aria-labelledby', heading.id);
     const summary = doc.createElement('p');
@@ -104,7 +105,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     const note = region.querySelector(':scope > [role=status]');
     if (note) note.after(box);
     else region.append(box);
-    return { key: surface, name, where: WHERE[surface], listed, tag, status, summary, list };
+    return { key: surface, name, where: WHERE[surface], listed, tag, status, summary, list, heading };
   });
   bar.querySelector('ui-segmented-control')?.after(line);
 
@@ -116,7 +117,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     });
     button.slot.textContent = label;
     button.slot.title = name;
-    buttons.push(button);
+    // Restore focus as soon as the row is inserted, before BarkUI sets its tab order.
+    button.slot.tabIndex = -1;
+    buttons.push({ ...button, blockId });
     return button.host;
   }
 
@@ -146,8 +149,11 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     write(view.summary, longCopy(current, view.name, view.where, view.listed));
   }
 
-  /** @param {{ email: Parity, tui: Parity }} parity */
-  function render(parity) {
+  const focusedView = () => views.find(({ list }) => list.contains(doc.activeElement));
+
+  /** @param {{ email: Parity, tui: Parity }} parity @param {typeof views[number]} [focus] */
+  function render(parity, focus) {
+    const blockId = focus && buttons.find(({ slot }) => slot.contains(doc.activeElement))?.blockId;
     revision++;
     buttons.length = 0;
     for (const view of views) {
@@ -162,9 +168,14 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     }
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);
+    if (focus) {
+      const fresh = buttons.filter(({ slot }) => focus.list.contains(slot));
+      const target = fresh.find((button) => button.blockId === blockId)?.slot ?? fresh[0]?.slot ?? focus.heading;
+      target.focus();
+    }
   }
 
-  function showFailure() {
+  function showFailure(focus = focusedView()) {
     revision++;
     buttons.length = 0;
     try {
@@ -174,6 +185,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         view.list.textContent = '';
       }
       line.removeAttribute('aria-busy');
+      focus?.heading.focus();
     } catch { /* the status is a courtesy; saving goes on */ }
   }
 
@@ -195,12 +207,13 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         line.setAttribute('aria-busy', 'true');
         pending = whenIdle(doc.defaultView, () => {
           if (save !== saves) return;
+          const focus = focusedView();
           try {
             const ids = directBlocks(copy).map((block) => own(block, 'id')).filter(isId);
             blockIds = new Set(ids.filter((id, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i));
-            render(surfaceParity(copy));
+            render(surfaceParity(copy), focus);
           } catch {
-            showFailure();
+            showFailure(focus);
           }
         });
       } catch { showFailure(); }
