@@ -78,12 +78,15 @@ export function patchValue(key, value) {
 }
 
 /**
- * The patch-block set that writes a field's words. Email reads a string text first, even if blank. A callout's
- * body stored in slots.body rewrites that slot while keeping its other parts.
+ * The patch-block set that writes a field's words. Email reads text and then content, even if the string is blank.
+ * A callout's body stored in slots.body rewrites that slot while keeping its other parts.
  * @param {Block} block @param {string} key @param {string} value @returns {Record<string, unknown>}
  */
 export function patchSet(block, key, value) {
-  if (BODY.has(key) && typeof block.text === 'string') return { text: value };
+  if (BODY.has(key)) {
+    if (typeof block.text === 'string') return { text: value };
+    if (typeof block.content === 'string') return { content: value };
+  }
   const at = blockKey(block, key);
   if (at !== 'slots.body') return { [at]: patchValue(key, value) };
   return { slots: { .../** @type {object} */ (block.slots), body: value } };
