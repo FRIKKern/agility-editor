@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { createM1Page } from '../model/m1-page.js';
+import { applyBlockPatch } from '../ops/patch-block.js';
+import { mountBlockInspector } from './block-inspector-row.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+function fixture({ accept = true } = {}) {
+  const { window } = new JSDOM('<bp-agility readonly></bp-agility><div class="details"><section id="proof">'
+    + '</section></div>');
+  const { document: doc } = window;
+  const calls = [];
+  const host = doc.querySelector('bp-agility');
+  const editor = Object.defineProperties(host, Object.getOwnPropertyDescriptors({
+    section: createM1Page(), selected: [],
+    get readOnly() { return host.hasAttribute('readonly'); },
+    set readOnly(value) { host.toggleAttribute('readonly', value); },
+    apply(op) {
+      calls.push(['apply', op]);
+      if (accept) this.section = applyBlockPatch(this.section, op).section;
+      return accept;
+    },
+    focusBlock(id) { calls.push(['focus', id]); return true; },
+  }));
+  const details = doc.querySelector('.details');
+  Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
+  let onSaved;
+  try {
+    onSaved = mountBlockInspector({ doc, editor, details, nav: details, getDraft: () => undefined });
+  } finally {
+    Reflect.deleteProperty(globalThis, 'DOMParser');
+  }
+  const panel = details.firstElementChild;
+  const control = (name) => panel.querySelector(`[name=${name}]`);
+  const visible = () => [...panel.querySelectorAll('div[data-block-type]:not([hidden]) [name]')]
+    .map(({ name }) => name);
+  const select = (id) => {
+    editor.selected = id ? [id] : [];
+    editor.dispatchEvent(new window.Event('bp-agility:select'));
+  };
+  const edit = (name, value) => {
+    control(name).value = value;
+    control(name).dispatchEvent(new window.Event('input'));
+  };
+  const apply = () => panel.querySelector('ui-button[aria-label=Apply] [data-slot=button]')
+    .dispatchEvent(new window.Event('click'));
+  return { window, editor, details, panel, calls, control, visible, select, edit, apply, onSaved };
+}
+
+test('mounts first in the details row with the Block content title', () => {
+  const { details, panel } = fixture();
+  assert.deepEqual([...details.children].map((node) => node.id || node.dataset.slot),
+    ['agility-block-inspector', 'proof']);
+  assert.ok(panel.classList.contains('panel'));
+  assert.equal(panel.querySelector('h2').textContent, 'Block content');
+  assert.equal(panel.getAttribute('aria-labelledby'), panel.querySelector('h2').id);
+  assert.equal(panel.hasAttribute('aria-label'), false);
+});
+
+test('shows the selected block fields for each supported type', () => {
+  const { window, editor, visible, control, select } = fixture();
+  editor.readOnly = false;
+  for (const [id, names] of [['h1', ['heading', 'level']], ['p1', ['text']], ['img', ['alt', 'caption']],
+    ['a1', ['label', 'href']], [null, []]]) {
+    select(id);
+    assert.deepEqual(visible(), names, String(id));
+  }
+  select('h1');
+  assert.equal(control('heading').value, 'Welcome');
+  assert.equal(control('level').value, '1');
+  editor.selected = ['h1', 'p1'];
+  editor.dispatchEvent(new window.Event('bp-agility:select'));
+  assert.deepEqual(visible(), []);
+});
+
+test('read-only locks the fields and unlocks when the editor does', async () => {
+  const { editor, control, select, edit, apply, calls } = fixture();
+  select('h1');
+  assert.equal(control('heading').readOnly, true);
+  edit('heading', 'Locked');
+  apply();
+  assert.deepEqual(calls, []);
+  editor.readOnly = false;
+  await setImmediate();
+  assert.equal(control('heading').readOnly, false);
+  editor.readOnly = true;
+  await setImmediate();
+  assert.equal(control('heading').readOnly, true);
+});
+
+test('Apply commits one patch-block through the editor and refocuses the block', () => {
+  const { editor, control, select, edit, apply, calls, onSaved } = fixture();
+  editor.readOnly = false;
+  select('h1');
+  edit('heading', 'Edited welcome');
+  edit('level', '2');
+  apply();
+  assert.deepEqual(calls, [
+    ['apply', { op: 'patch-block', id: 'h1', set: { heading: 'Edited welcome', level: 2 } }],
+    ['focus', 'h1'],
+  ]);
+  onSaved();
+  assert.equal(control('heading').value, 'Edited welcome');
+  assert.equal(control('level').value, '2');
+});
+
+test('a link that stores its text under text is patched under text, as the canvas shows it', () => {
+  const { editor, control, select, edit, apply, calls } = fixture();
+  editor.readOnly = false;
+  editor.section.blocks[3] = { type: 'action', id: 'a1', text: 'Read more', href: '#s1' };
+  select('a1');
+  assert.equal(control('label').value, 'Read more');
+  edit('label', 'Read the story');
+  apply();
+  assert.deepEqual(calls, [
+    ['apply', { op: 'patch-block', id: 'a1', set: { text: 'Read the story' } }],
+    ['focus', 'a1'],
+  ]);
+  assert.equal(editor.section.blocks[3].text, 'Read the story');
+});
+
+test('an image block is edited as a figure', () => {
+  const { editor, select, edit, apply, calls } = fixture();
+  editor.readOnly = false;
+  editor.section.blocks[2] = { ...editor.section.blocks[2], type: 'image' };
+  select('img');
+  edit('alt', 'A trail fork');
+  apply();
+  assert.deepEqual(calls[0], ['apply', { op: 'patch-block', id: 'img', set: { alt: 'A trail fork' } }]);
+});
+
+test('a refused apply keeps the edit and does not move focus', () => {
+  const { editor, control, select, edit, apply, calls } = fixture({ accept: false });
+  editor.readOnly = false;
+  select('a1');
+  edit('href', '/two words');
+  apply();
+  assert.deepEqual(calls, []);
+  edit('href', '/map');
+  apply();
+  assert.deepEqual(calls, [['apply', { op: 'patch-block', id: 'a1', set: { href: '/map' } }]]);
+  assert.equal(control('href').value, '/map');
+});
