@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
+import { applyBlockBinding } from './block-binding.js';
 import { applyBlockPatch } from './patch-block.js';
 import { OpRefused } from './place.js';
 
@@ -45,4 +46,41 @@ test('patches a callout\'s title and body and a quote\'s text and attribution wh
     raw('q', { attribution: null }), raw('q', { title: 'Only callouts' })]) {
     assert.throws(() => applyBlockPatch(start, op), OpRefused);
   }
+});
+
+test('refuses a raw patch of bound words until the block is unbound', () => {
+  const start = createM1Page();
+  const binding = { field: 'note' };
+  start.blocks.push(
+    { id: 'c', type: 'callout', text: '', slots: { body: 'Slot words' }, binding },
+    { id: 'q', type: 'quote', content: 'Said once.', binding },
+    { id: 'p', type: 'paragraph', text: 'A paragraph.', binding },
+  );
+  freeze(start);
+  for (const id of ['c', 'q', 'p']) {
+    assert.throws(() => applyBlockPatch(start, raw(id, { text: 'New words.' })), { code: 'binding' });
+  }
+  for (const op of [raw('c', { content: 'New' }), raw('c', { slots: { body: 'New' } }), raw('q', { content: 'New' })]) {
+    assert.throws(() => applyBlockPatch(start, op), { code: 'binding' });
+  }
+
+  const unbound = applyBlockBinding(start, { op: 'clear-block-binding', id: 'c' }).section;
+  roundTrip(unbound, raw('c', { text: 'New words.' }), { text: 'New words.' }, { text: '' });
+});
+
+test('a callout body patch preserves every other slot', () => {
+  const start = createM1Page();
+  const slots = { body: 'Old body', tone: 'info', details: { category: 'trail', flags: [true, false] } };
+  start.blocks.push({ id: 'c', type: 'callout', slots });
+  freeze(start);
+  for (const next of [
+    { body: 'New body' },
+    { ...slots, body: 'New body', tone: 'warning' },
+    { ...slots, body: 'New body', extra: undefined },
+    { ...slots, body: 'New body', details: { ...slots.details, flags: [false, false] } },
+  ]) {
+    assert.throws(() => applyBlockPatch(start, raw('c', { slots: next })), { code: 'value' });
+  }
+  const next = { ...slots, body: 'New body', details: { flags: [true, false], category: 'trail' } };
+  roundTrip(start, raw('c', { slots: next }), { slots: next }, { slots });
 });
