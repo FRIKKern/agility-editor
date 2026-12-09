@@ -10,14 +10,13 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
 import {
   assetDocument, escapeHtml, injectBarkui, loadBarkuiAssets, resolveAsset, safeActionHref,
-  safePageUrl, stylesheets, withAssetBase,
+  safePageUrl, stylesheets, withAssetBase, PARTS,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 export { stopOwnedChrome };
 
 const ROOT = resolve(import.meta.dirname, '..');
-const PARTS = ['button', 'segmented-control', 'toolbar', 'text-field', 'textarea'];
 const BREAKPOINT = 768;
 const HTML = 'text/html; charset=utf-8';
 
