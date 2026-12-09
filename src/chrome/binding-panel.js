@@ -1,6 +1,6 @@
 import { fieldPath } from '../model/binding.js';
 import { fieldTypeName } from '../model/block-type-name.js';
-import { fieldTitle } from '../model/bound-display.js';
+import { fieldTitle, shortFieldTitle } from '../model/bound-display.js';
 import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
@@ -43,7 +43,7 @@ const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Field title</ui-field-label>
       <ui-input>
-        <input data-slot="input" aria-label="Field title" required>
+        <input data-slot="input" aria-label="Field title" maxlength="120" required>
       </ui-input>
     </ui-field>
     <ui-field data-slot="field">
@@ -93,6 +93,14 @@ function syncSelect(select, options, value, locked, changedBlock) {
     select.value = value;
   }
   select.toggleAttribute('disabled', disabled);
+}
+
+/** @param {Field[]} fields */
+function fieldLabels(fields) {
+  const entries = fields.map((field) => [field.name, shortFieldTitle(field.name, [field])]);
+  const counts = new Map();
+  for (const [, label] of entries) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return new Map(entries.map(([name, label]) => [name, counts.get(label) > 1 ? `${label} (${name})` : label]));
 }
 
 /**
@@ -186,18 +194,21 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     block = next;
     locked = readOnly || !block;
     panel.hidden = !block;
-    // Authors read the field's title; its path stays on the name's tooltip for whoever wires the document.
+    const labels = fieldLabels(fields);
     const boundName = block?.binding || '';
     const title = boundName ? fieldTitle(boundName, fields) : '';
-    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔ ', ' bound to ', title]
+    const label = labels.get(boundName) ?? title;
+    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔ ', ' bound to ', label]
       : [block.label, '', '', ' — not bound to a field'];
-    // A field with no title of its own shows its path, which may break after a dot.
-    const rawPath = Boolean(boundName) && title === boundName;
     parts.forEach((text, index) => {
       const part = summary.children[index];
-      if (part.textContent !== text) part.replaceChildren(index === 3 && rawPath ? fieldPathText(doc, text) : text);
+      const wrapPath = index === 3 && label === boundName && title === boundName && boundName.includes('.');
+      if (part.textContent !== text || Boolean(part.firstElementChild) !== wrapPath) {
+        part.replaceChildren(wrapPath ? fieldPathText(doc, text) : text);
+      }
     });
-    if (boundName) summary.children[3].setAttribute('title', `doc.${boundName}`);
+    const path = `doc.${boundName}`;
+    if (boundName) summary.children[3].setAttribute('title', title === boundName ? path : `${title} (${path})`);
     else summary.children[3].removeAttribute('title');
 
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));
@@ -209,9 +220,8 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const field = changedBlock || changedBinding ? block?.binding : fieldSelect.value;
     const type = changedBlock ? null : typeSelect.value;
 
-    syncSelect(fieldSelect, fieldsForBlock.map(({ name, title }) => ({
-      value: name, label: title || name,
-    })), compatibleNames.has(field) ? field : null, locked, changedBlock);
+    syncSelect(fieldSelect, fieldsForBlock.map(({ name }) => ({ value: name, label: labels.get(name) })),
+      compatibleNames.has(field) ? field : null, locked, changedBlock);
     syncSelect(typeSelect, [...compatibleTypes].map((value) => ({ value, label: fieldTypeName(value) })),
       compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null, locked || atLimit, changedBlock);
 

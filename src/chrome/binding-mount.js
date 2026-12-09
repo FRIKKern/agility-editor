@@ -1,4 +1,4 @@
-import { canvasLabel } from '../model/block-name.js';
+import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { displayBlock, fieldTitle } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { createBindingPanel } from './binding-panel.js';
@@ -58,7 +58,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   const bind = (/** @type {string} */ id, /** @type {string} */ field) =>
     editor.apply({ op: 'set-block-binding', id, field,
       mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode },
-    `Bound to ${fieldTitle(field, fields)}`);
+    `Bound to ${shortLabel(fieldTitle(field, fields))}`);
   const inspector = createBindingPanel(doc, {
     onBind: (id, field) => {
       if (fields.some(({ name }) => name === field)) bind(id, field);
@@ -66,7 +66,8 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     },
     onUnbind: (id) => {
       const field = editor.section?.blocks.find((block) => block.id === id)?.binding?.field;
-      editor.apply({ op: 'clear-block-binding', id }, field ? `Unbound from ${fieldTitle(field, fields)}` : undefined);
+      const label = field ? `Unbound from ${shortLabel(fieldTitle(field, fields))}` : undefined;
+      editor.apply({ op: 'clear-block-binding', id }, label);
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {

@@ -3,6 +3,9 @@ import { typeName } from './block-type-name.js';
 import { displayBlock } from './bound-display.js';
 import { formName } from './form-words.js';
 import { listName, listOf } from './list-items.js';
+import { shortLabel } from './short-label.js';
+
+export { shortLabel };
 
 export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
 
@@ -30,17 +33,11 @@ export function canvasLabel(block, fallback = typeName(block.type)) {
 /** @typedef {import('./binding.js').DocValues} DocValues */
 /** @typedef {import('./bound-display.js').FieldTitles} FieldTitles */
 
-/** @param {string} label */
-function cut(label) {
-  const chars = [...label.replace(/\s+/g, ' ')];
-  return chars.length > 48 ? `${chars.slice(0, 47).join('').replace(/\s+\S*$/, '')}…` : chars.join('');
-}
-
 /** A short canvas name for controls and findings.
  * @param {unknown} block @param {DocValues} [doc] @param {FieldTitles} [fields] */
 export function blockName(block, doc, fields) {
   try {
-    return cut(canvasLabel(displayBlock(/** @type {import('./types.js').Block} */ (block), doc, fields)));
+    return shortLabel(canvasLabel(displayBlock(/** @type {import('./types.js').Block} */ (block), doc, fields)));
   } catch {
     return typeName(/** @type {{ type?: unknown }} */ (block)?.type);
   }

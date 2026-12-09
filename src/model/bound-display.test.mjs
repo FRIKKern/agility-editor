@@ -41,6 +41,13 @@ test('cleans field titles before showing them in placeholders', () => {
   equal(noValueText('title', [{ name: 'title', title: '\t\u001b\u202e\n' }]), '[title: no value yet]');
 });
 
+test('cuts only the title in a no-value placeholder and preserves a recovered path', () => {
+  const title = 'A very long field title for the trail guide that keeps going beyond the space available';
+  const path = 'section.someVeryLongGroupName.someVeryLongFieldName';
+  equal(noValueText(path, [{ name: path, title }]), '[A very long field title for the trail guide…: no value yet]');
+  equal(noValueText(path, [{ name: path, title: path }]), `[${path}: no value yet]`);
+});
+
 test('a value, then the binding fallback, wins over the no-value words', () => {
   const bound = { ...heading, binding: { field: 'title' } };
   equal(displayBlock(bound, { title: 'From the field' }).heading, 'From the field');

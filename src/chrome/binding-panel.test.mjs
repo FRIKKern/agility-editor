@@ -7,6 +7,7 @@ const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
 
 test('BarkUI field binding inspector', { skip }, async (t) => {
   const { click, evaluate, send } = await openChrome(t, ['button', 'select', 'text-field']);
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await evaluate(`(async () => {
     const { createBindingPanel } = await import('/src/chrome/binding-panel.js');
     await Promise.all(['ui-button', 'ui-select', 'ui-input', 'ui-field'].map((part) =>
@@ -68,7 +69,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     await evaluate('mountPanel()');
     assert.equal(await summary(), 'Heading ↔ Title', 'the field is named by its title');
     assert.equal(await evaluate(`document.querySelector(${label(summarySelector)}).lastElementChild.title`),
-      'doc.title', 'the path stays on the tooltip');
+      'Title (doc.title)', 'full title and path');
     assert.equal(await disabled('Bind field'), true);
     assert.equal(await disabled('Unbind field'), false);
     assert.equal(await disabled('Create and bind field'), true);
