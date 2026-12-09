@@ -1,5 +1,5 @@
 import { itemDraft, writeItem } from '../core/block-content.js';
-import { paragraphWords, hasText } from '../model/block-words.js';
+import { cleanWords, paragraphWords } from '../model/block-words.js';
 import { boundField, displayBlock } from '../model/bound-display.js';
 import { listLines, listOf } from '../model/list-items.js';
 import { createChromeButton } from './button.js';
@@ -20,19 +20,22 @@ export function createListInspector(doc, options) {
   const region = doc.createElement('div');
   const items = region.appendChild(doc.createElement('div'));
   items.style.cssText = 'display:grid;gap:var(--agility-gap-m, calc(var(--ui-spacing)*4))';
-  const add = createChromeButton(doc, 'Add item', () => {
-    const row = makeRow('', list.task, true);
-    rows.push(row);
-    draw();
-    row.box.input.focus();
-    refresh();
-  });
+  const add = createChromeButton(doc, 'Add item', () => addAfter(rows.length - 1));
   Object.assign(add.slot.dataset, { variant: 'outline', size: 'sm' });
   stack.append(binding.field, ordered, start.field, region, add.host);
   /** @type {ReturnType<typeof makeRow>[]} */ let rows = [];
   /** @type {unknown[]} */ let stored = [];
   /** @type {ReturnType<typeof listOf>} */ let list = null;
   let source = '', bound = '', locked = true;
+
+  /** @param {number} index */
+  function addAfter(index) {
+    const row = makeRow('', list.task, true);
+    rows.splice(index + 1, 0, row);
+    draw();
+    row.box.input.focus();
+    refresh();
+  }
 
   /** @param {string} label @param {() => void} changed @returns {Checkbox} */
   function checkbox(label, changed) {
@@ -55,8 +58,9 @@ export function createListInspector(doc, options) {
   function makeRow(value, task, added = false) {
     const draft = itemDraft(value);
     const node = doc.createElement('div');
-    const box = inspectorField(doc, 'list-item', 'Item', options, { multiline: true });
-    box.input.value = draft.text;
+    const box = inspectorField(doc, 'list-item', 'Item', options);
+    const input = /** @type {HTMLInputElement} */ (box.input);
+    input.value = draft.text;
     const done = task ? checkbox('Completed', refresh) : null;
     if (done) check(done, draft.checked);
     const actions = doc.createElement('div');
@@ -79,14 +83,23 @@ export function createListInspector(doc, options) {
       actions.append(action.host);
     }
     node.append(actions);
-    const row = { draft, node, box, done, up, down, remove, added };
+    const row = { draft, node, box, done, up, down, remove, added, label: '' };
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || input.readOnly) return;
+      event.preventDefault();
+      addAfter(rows.indexOf(row));
+    });
     function move(/** @type {number} */ by) {
       const from = rows.indexOf(row);
       rows.splice(from, 1);
       if (by) rows.splice(from + by, 0, row);
       draw();
-      const focus = by ? box.input : rows[Math.min(from, rows.length - 1)]?.box.input ?? add.slot;
-      focus.focus();
+      if (by) {
+        const [same, other] = by < 0 ? [up, down] : [down, up];
+        (same.slot.hasAttribute('data-disabled') ? other.slot : same.slot).focus();
+      } else {
+        (rows[Math.min(from, rows.length - 1)]?.box.input ?? add.slot).focus();
+      }
       refresh();
     }
     return row;
@@ -100,16 +113,8 @@ export function createListInspector(doc, options) {
     start.lock(disabled || !checked(ordered));
     add.setDisabled(disabled);
     rows.forEach(({ box, done, draft, up, down, remove }, i) => {
-      box.nameField(`Item ${i + 1}`);
       box.lock(disabled, '', draft.rich ? 'Rich text is view-only here.' : '');
       done?.toggleAttribute('read-only', disabled);
-      done?.setAttribute('aria-label', `Item ${i + 1} completed`);
-      // Names stay distinct in the accessibility tree even though button text is short.
-      for (const action of [up, down, remove]) {
-        const label = `${action.slot.textContent} item ${i + 1}`;
-        action.host.setAttribute('aria-label', label);
-        action.slot.setAttribute('aria-label', label);
-      }
       up.setDisabled(disabled || i === 0);
       down.setDisabled(disabled || i === rows.length - 1);
       remove.setDisabled(disabled);
@@ -143,23 +148,36 @@ export function createListInspector(doc, options) {
 
   function read() {
     /** @type {Record<string, unknown>} */ const set = {};
-    if (!list || locked) return { set, issues: 0 };
+    if (!list) return { set, issues: 0 };
     const numbered = checked(ordered);
-    start.lock(!numbered);
+    start.lock(locked || !numbered);
     const first = Number(start.input.value);
-    const invalid = numbered && (!start.input.value || !Number.isSafeInteger(first));
+    const invalid = !locked && numbered && (!start.input.value || !Number.isSafeInteger(first));
     let issues = start.issue(invalid ? 'Enter a whole start number.' : '');
     if (numbered !== list.ordered) set.ordered = numbered;
     if (numbered && !invalid && first !== list.start) set.start = first;
-    const values = rows.map(({ box, done, draft, added }) => {
-      const text = box.input.value;
+    let numberedItems = 0, blankItems = 0;
+    const values = rows.map((row) => {
+      const { box, done, draft, added, up, down, remove } = row;
+      const text = draft.rich ? draft.text : cleanWords(box.input.value);
+      const empty = !text && !draft.lists.length;
+      const label = empty ? `Blank item ${++blankItems}` : `Item ${++numberedItems}`;
+      if (row.label !== label) {
+        row.label = label;
+        box.nameField(label);
+        done?.setAttribute('aria-label', `${label} completed`);
+        for (const action of [up, down, remove]) {
+          const name = `${action.slot.textContent} ${label.toLowerCase()}`;
+          action.host.setAttribute('aria-label', name);
+          action.slot.setAttribute('aria-label', name);
+        }
+      }
       const complete = done ? checked(done) : draft.checked;
-      const edited = added || (!draft.rich && text !== draft.text);
-      const empty = !hasText(draft.rich ? draft.text : text);
-      const blank = empty && (edited || (complete !== draft.checked && !draft.lists.length));
-      issues += box.issue(blank ? 'Enter item text or remove this item.' : '');
+      const blankEdit = !text && (added || text !== draft.text || (empty && complete !== draft.checked));
+      issues += box.issue(!locked && blankEdit ? 'Enter item text or remove this item.' : '');
       return writeItem(draft, text, complete);
     });
+    if (locked) return { set: {}, issues: 0 };
     if (values.length !== stored.length || values.some((value, i) => value !== stored[i])) set.items = values;
     return { set, issues };
   }

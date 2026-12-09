@@ -51,6 +51,6 @@ test('form words collapse whitespace and controls and fall back when no visible 
     ],
   }), {
     title: 'RSVP', intro: 'Tell us', submit: 'Submit', href: '',
-    fields: [{ label: 'Your name', value: 'First name' }, { label: 'Meal', value: 'Fish / Plant based' }],
+    fields: [{ label: 'Your name', value: 'First name' }, { label: 'Meal', value: 'Fish / Plantbased' }],
   });
 });

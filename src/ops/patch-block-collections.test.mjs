@@ -54,3 +54,45 @@ test('a form patch only changes words and rejects writes to a bound intro', () =
     throws(() => edit(bound, { [key]: 'New intro' }), { code: 'binding' });
   deepEqual(edit(bound, { submit }).section.blocks.at(-1), { ...bound, submit });
 });
+
+test('list patches keep existing nested content and item metadata across edits and moves', () => {
+  const children = [{ type: 'list', items: ['Nested'] }];
+  const rich = [{ text: 'Marked', marks: ['strong'] }];
+  const item = { content: 'Two', children, id: 'legacy', checked: 'yes' };
+  const block = { ...list, items: ['One', item, rich, { text: 'Keep\tspaces' }] };
+  const edited = { ...item, content: 'Edited', checked: false };
+  const items = [{ text: rich, checked: true }, edited, block.items[3], 'New'];
+  const { section, inverse } = edit(block, { items });
+  deepEqual(section.blocks.at(-1).items, items);
+  deepEqual(applyBlockPatch(section, inverse).section.blocks.at(-1), block);
+  for (const invalid of [[{ text: 'New', children: [] }], [{ ...edited, children: [{ type: 'list', items: ['New'] }] }],
+    [{ ...edited, extra: true }], [{ ...edited, id: 'new' }], [edited, { ...edited, content: 'Duplicate' }],
+    [{ text: 'No\u202eoverride' }], ['One\u0000Two'], [{ content: 'No\nline break' }], [[{ text: 'New rich text' }]]]) {
+    throws(() => edit(block, { items: invalid }), { code: 'value' });
+  }
+});
+
+test('a question label can be dropped only with another visible alias', () => {
+  const question = form.questions[1];
+  const { label, ...rest } = question;
+  const aliased = { ...form, questions: [null, { ...question, prompt: 'Will you attend?' }] };
+  const questions = [null, { ...rest, prompt: 'Will you attend?' }];
+  const { section, inverse } = edit(aliased, { questions });
+  deepEqual(section.blocks.at(-1).questions, questions);
+  deepEqual(applyBlockPatch(section, inverse).section.blocks.at(-1), aliased);
+  throws(() => edit(form, { questions: [null, rest] }), { code: 'value' });
+  throws(() => edit(form, { questions: [null, { ...rest, prompt: '\u202e' }] }), { code: 'value' });
+  throws(() => edit(form, { submit: { href: form.submit.href } }), { code: 'value' });
+  const legacy = { ...form, questions: [null, rest] };
+  deepEqual(edit(legacy, { questions: [null, { ...rest, placeholder: 'Choose' }] })
+    .section.blocks.at(-1).questions[1], { ...rest, placeholder: 'Choose' });
+});
+
+test('reordered edits with the same sublists keep distinct sources for legacy words', () => {
+  const children = [{ type: 'list', items: ['Nested'] }];
+  const legacy = { text: 'One\tpoint', children };
+  const other = { text: 'Second', children };
+  const block = { ...list, items: [legacy, other] };
+  const items = [{ ...other, text: 'Changed' }, { ...legacy, checked: true }];
+  deepEqual(edit(block, { items }).section.blocks.at(-1).items, items);
+});

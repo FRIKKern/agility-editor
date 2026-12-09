@@ -1,7 +1,7 @@
 import {
   BODY, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
-import { isRichBody, isRichParagraph } from '../model/block-words.js';
+import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 import { MARKUP } from './block-inspector-markup.js';
@@ -11,6 +11,9 @@ import { createListInspector } from './list-inspector.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
+
+const inputWords = (key, value) => key === 'href' || key === 'level'
+  ? value : cleanWords(value, key === 'text' || BODY.has(key));
 
 /**
  * `onShowBinding` moves focus to the binding panel's control for the bound field; without it, no button shows.
@@ -59,8 +62,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
     Object.assign(set, extra?.set);
     let issues = extra?.issues ?? 0;
     for (const { field, input, error, key, bound, rich, baseline } of active?.fields ?? []) {
-      const changed = !bound && !rich && input.value !== baseline;
-      const issue = changed ? fieldIssue(key, input.value) : '';
+      const value = inputWords(key, input.value);
+      const changed = !bound && !rich && value !== baseline;
+      const issue = changed ? fieldIssue(key, value) : '';
       if (error) {
         if (issue && error.textContent !== issue) error.textContent = issue;
         error.hidden = !issue;
@@ -68,8 +72,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
       field.toggleAttribute('invalid', Boolean(issue));
       input.toggleAttribute('data-invalid', Boolean(issue));
       if (issue) issues++;
-      else if (changed && patchValue(key, input.value) !== patchValue(key, baseline))
-        Object.assign(set, patchSet(current, key, input.value));
+      else if (changed && patchValue(key, value) !== patchValue(key, baseline))
+        Object.assign(set, patchSet(current, key, value));
     }
     const message = issues === 1 ? 'Fix the marked field before applying.' : 'Fix the marked fields before applying.';
     const status = issues ? message : '';
@@ -142,8 +146,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {
           draft.source = source;
-          draft.input.value = source;
-          draft.baseline = draft.input.value;
+          const singleLine = draft.input.getAttribute('data-slot') === 'input';
+          draft.input.value = singleLine ? source.replace(/[\r\n]+/g, ' ') : source;
+          draft.baseline = inputWords(draft.key, draft.input.value);
         }
       }
     }

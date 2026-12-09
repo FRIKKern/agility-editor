@@ -17,7 +17,8 @@ const CONTENT = `${PALETTE} ui-popover-content:defined`;
 const CALLOUT = 'li[data-template-id=callout-card] [data-slot=button]';
 const AFTER_PAINT = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
 const QUOTE = { id: 'quote', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' };
-const [TITLE, BODY, BY] = ['Heads up', 'The trail closes at dusk.', 'A trail builder'];
+const [TITLE, BODY, BY] = ['Headsup', 'The trail\ncloses at dusk.', 'A trail builder'];
+const QUOTE_TEXT = 'Good tools stay\n out of the way.';
 
 async function until(read, matches, what = 'Unexpected value') {
   for (let remaining = 300; ; remaining -= 1) {
@@ -28,7 +29,7 @@ async function until(read, matches, what = 'Unexpected value') {
   }
 }
 
-test('Block content edits a Callout card\'s title and body and a quote\'s attribution on every surface',
+test('Block content edits a Callout card\'s title and body and a quote\'s text and attribution on every surface',
   { timeout: 90000, skip: !findChrome() }, async (t) => {
     const server = await startDevServer(0);
     const port = await freePort();
@@ -125,8 +126,10 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
     await scrollClick(`bp-agility [data-block-id="${id}"]`);
     deepEqual(await until(boxes, Array.isArray), [['Title', 'Take note', false], ['Body', 'Add a key detail.', false]]);
 
-    await edit('title', TITLE);
-    await edit('body', BODY);
+    await edit('title', ' Take\u202e note ');
+    equal(await applyOff(), true);
+    await edit('title', ' Heads\u202eup ');
+    await edit('body', 'The trail\ncloses\u001bat dusk.');
     equal(await applyOff(), false);
     await scrollClick(`${APPLY} [data-slot=button]`);
     const saved = await until(() => api('/api/draft'),
@@ -150,10 +153,11 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
       const all = (text) => words.every((word) => text.includes(word));
       await choose('web');
       await until(() => read.web(block), all);
-      for (const surface of /** @type {const} */ (['email', 'tui'])) {
-        await choose(surface);
-        await until(read[surface], all);
-      }
+      await choose('email');
+      await until(read.email, all);
+      await choose('tui');
+      const lines = words.flatMap((word) => word.split('\n').map((line) => line.trim()));
+      await until(read.tui, (text) => lines.every((line) => text.includes(line)));
       await choose('web');
       const live = await fetch(new URL('/live', server.url)).then((res) => res.text());
       ok(all(live), `the live page shows ${words.join(', ')}`);
@@ -161,16 +165,19 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
     await every(id, [TITLE, BODY]);
     ok(!(await read.web(id)).includes('Take note'), 'the old title is gone');
 
-    // A quote's attribution, the same way.
+    // A quote's text and attribution, the same way.
     await scrollClick('bp-agility [data-block-id=quote]');
     deepEqual(await until(boxes, (rows) => rows?.[0]?.[0] === 'Text'),
       [['Text', QUOTE.text, false], ['Attribution', QUOTE.attribution, false]]);
-    await edit('attribution', BY);
+    await edit('quote', QUOTE_TEXT);
+    equal(await applyOff(), false);
+    await edit('attribution', 'A trail\u001bbuilder');
     await scrollClick(`${APPLY} [data-slot=button]`);
-    await until(() => api('/api/draft'),
+    const savedQuote = await until(() => api('/api/draft'),
       ({ section }) => section.blocks.some((block) => block.id === 'quote' && block.attribution === BY));
+    equal(savedQuote.section.blocks.find((block) => block.id === 'quote').text, QUOTE_TEXT);
     await ready();
-    await every('quote', [QUOTE.text, BY]);
+    await every('quote', [QUOTE_TEXT, BY]);
     ok((await read.web('quote')).includes(`— ${BY}`), 'Web draws the attribution after a dash');
 
     // Bound: the binding owns the callout's body, which locks; its title stays the callout's own and edits.
@@ -188,5 +195,16 @@ test('Block content edits a Callout card\'s title and body and a quote\'s attrib
     await edit('body', 'Typed past the lock');
     equal(await applyOff(), true, 'a bound body is never applied');
     equal((await api('/api/draft')).section.blocks.find((b) => b.id === id).text, BODY);
+    for (const [id, field, input, expected] of [
+      ['h1', 'heading', ' Trail\u2069guide ', 'Trailguide'],
+      ['p1', 'text', 'First\u001bfork\nSecond\u202efork', 'First fork\nSecondfork'],
+    ]) {
+      await scrollClick(`bp-agility [data-block-id="${id}"]`);
+      await edit(field, input);
+      await scrollClick(`${APPLY} [data-slot=button]`);
+      await until(() => api('/api/draft'),
+        ({ section }) => section.blocks.some((block) => block.id === id && block[field] === expected));
+      await ready();
+    }
     deepEqual(await evaluate('pageErrors'), []);
   });

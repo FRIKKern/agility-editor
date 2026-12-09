@@ -4,7 +4,7 @@
 // A form cannot run in mail or a terminal, so those surfaces show this summary; no surface shows the block's id.
 import { isRecord } from './binding.js';
 import { boundSlots } from './bound-display.js';
-import { hasText } from './block-words.js';
+import { cleanWords } from './block-words.js';
 import { safeActionUrl } from './page-url.js';
 
 /** @typedef {{ label: string, value: string }} FormField */
@@ -18,15 +18,11 @@ const SUBMIT = 'Submit';
 export const FORM_INTRO_KEYS = /** @type {const} */ (['intro', 'text', 'description']);
 export const FORM_LABEL_KEYS = /** @type {const} */ (['prompt', 'label', 'question']);
 
-/** @param {unknown} value */
-export const cleanFormWords = (value) => hasText(value)
-  ? value.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim() : '';
-
 /** @param {Record<string, unknown>} form */
-export const formIntroKey = (form) => FORM_INTRO_KEYS.find((key) => cleanFormWords(form[key])) ?? 'intro';
+export const formIntroKey = (form) => FORM_INTRO_KEYS.find((key) => cleanWords(form[key])) ?? 'intro';
 
 /** @param {Record<string, unknown>} question */
-export const formLabelKey = (question) => FORM_LABEL_KEYS.find((key) => cleanFormWords(question[key])) ?? 'prompt';
+export const formLabelKey = (question) => FORM_LABEL_KEYS.find((key) => cleanWords(question[key])) ?? 'prompt';
 
 /** Questions with their indexes in the stored array. @param {Record<string, unknown>} form */
 export function formQuestions(form) {
@@ -43,7 +39,7 @@ export function formIntroBound(/** @type {import('./binding.js').BindingBlock} *
 function scalar(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  return cleanFormWords(value);
+  return cleanWords(value);
 }
 
 /** A question's choices as one line: yes or no, or its options. @param {Record<string, unknown>} question */
@@ -68,13 +64,13 @@ export function formWords(block) {
   if (!isRecord(block) || block.type !== 'form') return null;
   const submit = isRecord(block.submit) ? block.submit : { label: block.submit };
   return {
-    title: cleanFormWords(block.title),
-    intro: cleanFormWords(block[formIntroKey(block)]),
+    title: cleanWords(block.title),
+    intro: cleanWords(block[formIntroKey(block)]),
     fields: formQuestions(block).map(({ question }, index) => ({
-      label: cleanFormWords(question[formLabelKey(question)]) || `Field ${index + 1}`,
-      value: scalar(question.value) || cleanFormWords(question.placeholder) || choices(question) || EMPTY_VALUE,
+      label: cleanWords(question[formLabelKey(question)]) || `Field ${index + 1}`,
+      value: scalar(question.value) || cleanWords(question.placeholder) || choices(question) || EMPTY_VALUE,
     })),
-    submit: cleanFormWords(submit.label) || SUBMIT,
+    submit: cleanWords(submit.label) || SUBMIT,
     href: formHref(submit.href ?? block.href),
   };
 }

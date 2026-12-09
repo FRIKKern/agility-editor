@@ -53,7 +53,7 @@ test('list drafts keep rich text and sublists while editing plain text, checks a
   i.click('Move up item 2');
   i.click('Add item');
   equal(i.disabled(), true);
-  i.edit('Item 4', 'New');
+  i.edit('Blank item 1', 'New');
   i.click('Remove item 3');
   i.click('Apply');
   deepEqual(i.patched(block).items, [{ content: 'Edited', children, checked: true }, rich, 'New']);
@@ -66,10 +66,12 @@ test('form fields read aliases and patch cleaned words without losing metadata',
   i.sync({ block });
   const labels = ['Title', 'Intro', 'Field 1 label', 'Field 1 placeholder', 'Submit label'];
   deepEqual(labels.map((label) => i.box(label).value), ['', 'Original', 'Meal', 'Choose', 'Go']);
+  i.edit('Field 1 label', ' Meal\t');
+  equal(i.disabled(), true);
   i.edit('Submit label', '\u202e');
   equal(i.disabled(), true);
   i.edit('Title', ' RSVPs ');
-  i.edit('Intro', 'Bring\u202ea friend.');
+  i.edit('Intro', 'Bring\u202e a friend.');
   i.edit('Field 1 label', 'Main\u001bdish');
   i.edit('Field 1 placeholder', 'Pick\t one');
   i.edit('Submit label', ' Send ');
@@ -102,4 +104,39 @@ test('bound list items and form intro show the binding read-only and stay out of
   i.edit('Title', 'New title');
   i.click('Apply');
   deepEqual(i.patches, [{ op: 'patch-block', id: 'f', set: { title: 'New title' } }]);
+});
+
+test('list labels skip blanks, Enter adds a focused row, and legacy checks normalize on edit', (t) => {
+  const i = mount(t);
+  const block = { type: 'list', id: 'l', ordered: true, task: true,
+    items: ['\u200b', { content: ' One\u202e point ', checked: 'yes' }, 'Two'] };
+  i.sync({ block });
+  deepEqual(['Blank item 1', 'Item 1', 'Item 2'].map((label) => i.box(label).value), ['', 'One point', 'Two']);
+  i.edit('Item 1', '  One\tpoint ');
+  equal(i.disabled(), true);
+  const input = i.box('Item 1');
+  equal(input.localName, 'input');
+  const enter = (isComposing = false) => input.dispatchEvent(new i.window.KeyboardEvent('keydown',
+    { key: 'Enter', isComposing, cancelable: true }));
+  equal(enter(true), true);
+  equal(i.box('Blank item 2'), null);
+  equal(enter(), false);
+  equal(i.window.document.activeElement, i.box('Blank item 2'));
+  equal(i.disabled(), true);
+  i.edit('Blank item 2', 'Between\u001bpoints');
+  i.edit('Item 1', 'First\u202epoint');
+  i.click('Apply');
+  deepEqual(i.patched(block).items, ['\u200b', { content: 'Firstpoint', checked: false }, 'Between points', 'Two']);
+});
+
+test('moving keeps focus on the active direction, then switches at the edge', (t) => {
+  const i = mount(t);
+  i.sync({ block: { id: 'l', type: 'list', items: ['One', 'Two', 'Three'] } });
+  const watchers = [...i.panel.querySelectorAll('ui-button [data-slot=button]')];
+  for (const button of watchers) button.setAttribute('tabindex', '0');
+  i.click('Move up item 3');
+  equal(i.window.document.activeElement.getAttribute('aria-label'), 'Move up item 2');
+  i.click('Move up item 2');
+  equal(i.window.document.activeElement.getAttribute('aria-label'), 'Move down item 1');
+  equal(i.box('Item 1').value, 'Three');
 });
