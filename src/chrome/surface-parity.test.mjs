@@ -94,7 +94,7 @@ test('the Terminal region lists its differences, each with a way to show the blo
     '2 differences between the saved Web page and Terminal at 80 columns.', 'tui-preview-differences']);
   deepEqual(differences('tui-preview'), [
     { text: `Block img: ${STAND_IN}`, button: 'Show A square on the Web canvas' },
-    { text: `Block ${LONG}: Does not fit an 80-column terminal.`, button: 'Show A note. on the Web canvas' },
+    { text: `Block ${LONG}: Does not fit at 80 columns.`, button: 'Show A note. on the Web canvas' },
   ]);
   $('#tui-preview li:nth-child(2) [data-slot=button]').click();
   deepEqual(shown, [LONG]);

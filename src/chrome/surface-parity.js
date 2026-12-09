@@ -2,7 +2,8 @@ import { blockLabel } from '../canvas/grid.js';
 import { displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
-import { COLS, directBlocks, isId, surfaceParity, UNCHECKED } from './surface-parity-checks.js';
+import { createSurfaceParity, directBlocks, isId, UNCHECKED } from './surface-parity-checks.js';
+import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
 /** @typedef {import('./surface-parity-checks.js').Parity} Parity */
@@ -10,8 +11,6 @@ import { COLS, directBlocks, isId, surfaceParity, UNCHECKED } from './surface-pa
 /** @typedef {{ region: HTMLElement }} Preview */
 
 const NAMES = { email: 'Email', tui: 'Terminal' };
-/** Where each surface's findings come from, said wherever a result is; the Terminal panel may show 100 or 120. */
-const WHERE = { email: '', tui: ` at ${COLS} columns` };
 /** The Email panel lists every finding under this name itself; the Terminal panel only counts its own. */
 const EMAIL_CHECKS = 'Email checks to review';
 /** @type {Parity} */
@@ -73,8 +72,10 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   line.setAttribute('aria-live', 'polite');
   line.setAttribute('aria-atomic', 'true');
   let revision = 0;
-  /** The latest save; an older one still waiting to be compared is dropped. */
-  let saves = 0;
+  /** The latest request; older comparisons still waiting to run are dropped. */
+  let requests = 0;
+  let terminalCols = DEFAULT_TUI_COLS;
+  /** @type {{ section: unknown, compare: ReturnType<typeof createSurfaceParity> } | undefined} */ let snapshot;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** @type {Map<string, string>} */ let blockLabels = new Map();
   /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
@@ -108,7 +109,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     const note = region.querySelector(':scope > [role=status]');
     if (note) note.after(box);
     else region.append(box);
-    return { key: surface, name, where: WHERE[surface], listed, tag, status, summary, list, heading };
+    return { key: surface, name, listed, tag, status, summary, list, heading };
   });
   bar.querySelector('ui-segmented-control')?.after(line);
 
@@ -149,9 +150,10 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
 
   /** @param {typeof views[number]} view @param {Parity} current */
   function renderStatus(view, current) {
+    const where = view.key === 'tui' ? ` at ${terminalCols} columns` : '';
     view.tag.dataset.parity = current.state;
-    write(view.status, shortCopy(current, view.where));
-    write(view.summary, longCopy(current, view.name, view.where, view.listed));
+    write(view.status, shortCopy(current, where));
+    write(view.summary, longCopy(current, view.name, where, view.listed));
   }
 
   const focusedView = () => views.find(({ list }) => list.contains(doc.activeElement));
@@ -194,38 +196,56 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     } catch { /* the status is a courtesy; saving goes on */ }
   }
 
+  function refresh() {
+    if (!snapshot) return;
+    const { section, compare } = snapshot;
+    const request = ++requests;
+    try {
+      revision++;
+      for (const button of buttons) button.setDisabled(true);
+      line.setAttribute('aria-busy', 'true');
+      pending = whenIdle(doc.defaultView, () => {
+        if (request !== requests) return;
+        const focus = focusedView();
+        try {
+          const blocks = /** @type {Block[]} */ (directBlocks(section).filter((block) => isId(own(block, 'id'))));
+          const ids = blocks.map(({ id }) => id);
+          const unique = blocks.filter(({ id }, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i);
+          blockLabels = new Map(unique.map((block) => [block.id, blockLabel(displayBlock(block), true)]));
+          render(compare(terminalCols), focus);
+        } catch {
+          showFailure(focus);
+        }
+      });
+    } catch { showFailure(); }
+  }
+
   render({ email: UNCHECKED, tui: UNCHECKED });
 
   return {
     line,
+    setTerminalWidth(/** @type {number} */ cols) {
+      if (cols === terminalCols) return;
+      terminalCols = cols;
+      refresh();
+    },
     /**
      * Takes a copy of the saved section now and compares it once the browser is idle, so the save never waits on it.
      * A later canvas edit counts once it is saved and synced. Never throws.
      */
     sync(/** @type {unknown} */ saved) {
       try {
-        const save = ++saves;
-        // A button from the save before this one would show a block this save may no longer have.
-        revision++;
-        for (const button of buttons) button.setDisabled(true);
-        const copy = structuredClone(saved);
-        line.setAttribute('aria-busy', 'true');
-        pending = whenIdle(doc.defaultView, () => {
-          if (save !== saves) return;
-          const focus = focusedView();
-          try {
-            const blocks = /** @type {Block[]} */ (directBlocks(copy).filter((block) => isId(own(block, 'id'))));
-            const ids = blocks.map(({ id }) => id);
-            const unique = blocks.filter(({ id }, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i);
-            blockLabels = new Map(unique.map((block) => [block.id, blockLabel(displayBlock(block), true)]));
-            render(surfaceParity(copy), focus);
-          } catch {
-            showFailure(focus);
-          }
-        });
-      } catch { showFailure(); }
+        const section = structuredClone(saved);
+        snapshot = { section, compare: createSurfaceParity(section) };
+      } catch {
+        snapshot = undefined;
+        requests++;
+        showFailure();
+        return;
+      }
+      refresh();
     },
-    /** Resolves once the latest save has been compared. */
+    /** Resolves once the latest comparison has run. */
     settled: () => pending,
   };
 }
