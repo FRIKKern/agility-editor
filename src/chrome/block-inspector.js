@@ -1,4 +1,5 @@
 import { coerceFieldValue } from '../model/field-infer.js';
+import { actionTextKey } from '../ops/patch-block.js';
 import { createChromeButton } from './button.js';
 
 const REQUIRED = {
@@ -73,15 +74,19 @@ const MARKUP = `
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.href}</ui-field-error>
     </ui-field>
   </div>
-  <p data-slot="agility-block-errors" aria-live="polite" hidden></p>
+  <p data-slot="agility-block-errors" aria-live="polite"></p>
 </section>`;
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, string | number> }} Patch */
 
+// A link keeps its text under whichever key it already stores, the one the canvas shows.
+/** @param {Block} block @param {string} key */
+const blockKey = (block, key) => key === 'label' ? actionTextKey(block) : key;
+
 /** @param {Block} block @param {string} key */
 function fieldSource(block, key) {
-  const value = key === 'label' ? block.label ?? block.text : block[key];
+  const value = block[blockKey(block, key)];
   if (key === 'level') return String(value ?? 2);
   if (typeof value === 'string') return value;
   if (key === 'heading' && typeof block.text === 'string') return block.text;
@@ -130,6 +135,7 @@ export function createBlockInspector(doc, { onPatch }) {
   }));
 
   /** @type {string | undefined} */ let id;
+  /** @type {Block | null} */ let current = null;
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true;
 
@@ -148,10 +154,9 @@ export function createBlockInspector(doc, { onPatch }) {
       if (issue) issues++;
       else if (changed) {
         const value = patchValue(key, input.value);
-        if (value !== patchValue(key, baseline)) set[key] = value;
+        if (value !== patchValue(key, baseline)) set[blockKey(current, key)] = value;
       }
     }
-    summary.hidden = issues === 0;
     const message = issues === 1 ? 'Fix the marked field before applying.' : 'Fix the marked fields before applying.';
     const status = issues ? message : '';
     if (summary.textContent !== status) summary.textContent = status;
@@ -183,9 +188,12 @@ export function createBlockInspector(doc, { onPatch }) {
 
   /** @param {{ block: Block | null, readOnly?: boolean }} state */
   function sync({ block, readOnly = false }) {
-    const next = groups.find(({ type }) => type === block?.type);
+    // patch-block edits an image block as a figure.
+    const kind = block?.type === 'image' ? 'figure' : block?.type;
+    const next = groups.find(({ type }) => type === kind);
     const changed = id !== block?.id || active !== next;
     id = block?.id;
+    current = block;
     active = next;
     locked = readOnly || !active;
     empty.hidden = Boolean(active);
