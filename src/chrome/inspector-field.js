@@ -1,7 +1,7 @@
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
 
-const BOUND_START = 'Bound to the field ';
+const BOUND_START = 'Bound to ';
 const BOUND_END = '. Unbind it to edit these words here.';
 
 /** @param {HTMLInputElement | HTMLTextAreaElement} input @param {boolean} locked @param {boolean} viewOnly */
@@ -13,12 +13,15 @@ export function setReadOnly(input, locked, viewOnly) {
   input.style.setProperty(`--bark-${input.dataset.slot}-fg`, foreground);
 }
 
-/** @param {HTMLElement} note @param {string} field @param {string} hint @param {string} [end] */
+/** `field` is the name an author reads: the field's title, or its path when it has none.
+ * @param {HTMLElement} note @param {string} field @param {string} hint @param {string} [end] */
 export function bindingNote(note, field, hint = '', end = BOUND_END) {
   const text = field ? BOUND_START + field + end : hint;
   if (note.textContent !== text) {
-    if (field.includes('.')) note.replaceChildren(BOUND_START, fieldPathText(note.ownerDocument, field), end);
-    else note.textContent = text;
+    // A path may break after a dot; a title is words and wraps on its own.
+    if (field.includes('.') && !/\s/.test(field)) {
+      note.replaceChildren(BOUND_START, fieldPathText(note.ownerDocument, field), end);
+    } else note.textContent = text;
   }
   note.hidden = !text;
 }

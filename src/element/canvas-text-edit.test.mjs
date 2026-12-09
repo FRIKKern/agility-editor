@@ -103,7 +103,7 @@ test('a bound block says why it is read-only and never opens a text box', () => 
   const section = createM1Page();
   section.blocks[0].binding = { field: 'title' };
   const { el, enter, area } = editing('h1', section);
-  const note = 'Bound to the field title: edit the field, not the canvas';
+  const note = 'Bound to title: edit the field, not the canvas';
   assert.equal(node(el, 'h1').title, note);
   assert.equal(node(el, 'h1').getAttribute('aria-description'), note);
   assert.equal(node(el, 'p1').getAttribute('aria-description'), null);
@@ -148,6 +148,9 @@ test('the field rules: headings and paragraphs only, bound blocks noted, words c
   assert.equal(textField({ type: 'paragraph', id: 'p', text: 'Plain', content: rich }), 'text');
   assert.equal(textField({ type: 'heading', id: 'h', heading: { text: 'Rich' } }), null);
   assert.equal(boundNote({ type: 'heading', id: 'h' }), '');
+  const titled = { type: 'heading', id: 'h', binding: { field: 'title' } };
+  assert.equal(boundNote(titled, [{ name: 'title', title: 'Trail' }]),
+    'Bound to Trail: edit the field, not the canvas', 'the note names the field by its title');
   assert.equal(boundNote({ type: 'heading', id: 'h', binding: {} }),
     'Bound to a document field: edit the field, not the canvas');
   assert.equal(cleanText('  a\n b \t', false), 'a b');

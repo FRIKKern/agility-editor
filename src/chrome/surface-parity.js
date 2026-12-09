@@ -74,6 +74,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   /** The latest request; older comparisons still waiting to run are dropped. */
   let requests = 0;
   let terminalCols = DEFAULT_TUI_COLS;
+  /** @type {ReadonlySet<string>} */ let terminalArt = new Set();
   /** @type {{ section: unknown, fields?: FieldTitles, compare: ReturnType<typeof createSurfaceParity> }} */
   let snapshot;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
@@ -211,7 +212,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         if (request !== requests) return;
         const focus = focusedView();
         try {
-          const parity = compare(terminalCols);
+          const parity = compare(terminalCols, terminalArt);
           blockLabels = blockNames(directBlocks(section), (block) => own(block, 'id'), parity.doc, fields);
           render(parity, focus);
         } catch {
@@ -230,11 +231,17 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
       terminalCols = cols;
       refresh();
     },
+    setTerminalArt(/** @type {ReadonlySet<string>} */ ids) {
+      if (terminalArt.size === ids.size && [...ids].every((id) => terminalArt.has(id))) return;
+      terminalArt = ids;
+      refresh();
+    },
     /**
      * Takes a copy of the saved section now and compares it once the browser is idle, so the save never waits on it.
      * A later canvas edit counts once it is saved and synced. Never throws.
      */
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ titles) {
+      if (previews.tui.region.hidden) terminalArt = new Set();
       try {
         const { section, fields } = structuredClone({ section: saved, fields: titles });
         snapshot = { section, fields, compare: createSurfaceParity(section, fields) };

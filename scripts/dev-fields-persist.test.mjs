@@ -74,7 +74,7 @@ test('a field made with "Create and bind field" is still the document\'s after a
   const p1 = await until(panel, ({ fields }) => fields.length > 0);
   deepEqual([p1.fields, p1.disabled], [['Headline'], false], 'after a reload the field is listed and selectable');
   await select('h1');
-  const h1 = await until(panel, ({ summary }) => summary.includes('doc.headline'));
+  const h1 = await until(panel, ({ summary }) => summary.includes('bound to Headline'));
   equal(h1.value, 'headline', 'the bound heading still shows its field');
 
   // Re-pick: the reloaded field binds the paragraph too, and both bindings point at a field the draft has.

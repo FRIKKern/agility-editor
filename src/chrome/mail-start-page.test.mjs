@@ -13,7 +13,8 @@ import { surfaceParity } from './surface-parity-checks.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
-const DESCRIBED = 'Image shown as its description.';
+const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
+  + 'Give the image a web address to show it.';
 const OMITTED = 'Image left out. Add one to show it in Email.';
 const LEFT_OUT = 'Link to the top of the page left out: an email has no page top.';
 const ALT = 'A triangle centered on a plain background.';

@@ -7,7 +7,7 @@ import { CONTROLS, width } from './tui-cells.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { firstText } from './tui-detail.js';
 import { listRows, paneList } from './tui-list.js';
-import { DESTINATION, FIGURE, INDENT, fieldRows, headingRule, validCols, validId } from './tui-rows.js';
+import { ART, DESTINATION, FIGURE, INDENT, fieldRows, headingRule, validCols, validId } from './tui-rows.js';
 import { hasText } from './tui-title.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -84,7 +84,10 @@ function checkPane(rows, block, cols, fields) {
     while (shown[index]?.startsWith(INDENT)) words += shown[index++].slice(INDENT.length);
     return words;
   };
-  if (figure || alt !== undefined) {
+  if (figure && ART.test(shown[index] ?? '')) {
+    // The image's art comes first, above its caption, as Web draws it.
+    while (ART.test(shown[index] ?? '')) index++;
+  } else if (figure || alt !== undefined) {
     // The image's stand-in comes first, above its caption, as Web draws it.
     const words = shown[index]?.startsWith(FIGURE) ? marker() : '', description = words.slice(FIGURE.length, -1);
     if (!words.endsWith(']') || !hasText(description) || (alt !== undefined && description !== firstText([alt])))
@@ -141,8 +144,8 @@ function checkPane(rows, block, cols, fields) {
 
 /**
  * Return stable findings against independent expectations. Blocks are in pane order, with exact bindings. The focused
- * block's pane, and only it, has the heavy border. A figure needs a visible fallback above its caption; a heading needs
- * its level's rule under it. An empty label expects no title row.
+ * block's pane, and only it, has the heavy border. A figure needs its art or a visible fallback above its caption; a
+ * heading needs its level's rule under it. An empty label expects no title row.
  * @param {string} text @param {number} cols @param {ExpectedSpec} expectedSpec @returns {Finding[]}
  */
 export function validateTuiFrame(text, cols, expectedSpec) {
