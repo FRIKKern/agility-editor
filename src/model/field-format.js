@@ -192,7 +192,7 @@ function listText(value, choices, surface) {
 }
 
 /** Blocks are separated by spaces. Inline runs retain their original spacing. @param {unknown} value */
-function richText(value) {
+export function richText(value) {
   /** @type {{ node: unknown, leave?: boolean, blocks?: boolean }[]} */ const stack = [{ node: value }];
   const ancestors = new Set();
   const parts = [];
