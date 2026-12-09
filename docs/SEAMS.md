@@ -123,6 +123,11 @@ Rules:
 
 Held by: the judge's mutation suite (ten seeded faults; an empty folder fails).
 
+The dev server's `/live` keeps the Web canvas's grid placement and reading order. Its published stylesheet drops
+editor frames, outlines and resize handles, and sizes rows to their content. The dev proof compares the canvas
+renderer's block types, order and measured words with `/live`, then checks pixel parity using the published
+stylesheet for both.
+
 ## Seam 4: the element's embed contract
 
 Owner: this repository (`element/`), served by Barkpark under `/v1/embed/agility` from M1. The frozen `bp-paper-*` names and `/v1/embed/canvas` are not

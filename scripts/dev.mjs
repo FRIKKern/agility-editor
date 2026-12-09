@@ -5,76 +5,18 @@ import { join, resolve } from 'node:path';
 import { openPage } from '../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../judge/browser/measure.mjs';
 import { judge } from '../judge/judge.mjs';
-import {
-  canvasLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, REFUSED_SLOT, resolvePlaces, tokenVar,
-} from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import {
-  assetDocument, escapeHtml, injectBarkui, loadBarkuiAssets, MIME, resolveAsset, safeActionHref,
-  safePageUrl, stylesheets, withAssetBase, PARTS,
+  assetDocument, injectBarkui, loadBarkuiAssets, MIME, PARTS, resolveAsset, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { BREAKPOINT, LIVE_CSS, liveSurface, renderLive } from './lib/dev-live-page.mjs';
 import { readDraftBody, readDraftJson } from './lib/draft.mjs';
 
 export { stopOwnedChrome };
 
 const ROOT = resolve(import.meta.dirname, '..');
-const BREAKPOINT = 768;
 const HTML = MIME['.html'];
-
-/** @param {import('../src/model/types.js').Block} block */
-function liveBlock(block) {
-  const mark = `data-block="${escapeHtml(block.id)}"`;
-  if (block.type === 'action') {
-    const { text } = block;
-    const label = typeof text === 'string' ? text : canvasLabel(block, '');
-    const href = label ? ` href="${escapeHtml(safeActionHref(block.href))}"` : '';
-    return `<a ${mark} data-slot="agility-action"${href}>${escapeHtml(label)}</a>`;
-  }
-  if (block.type === 'heading' || typeof block.heading === 'string') {
-    const raw = typeof block.level === 'number' ? block.level : 2;
-    const level = Math.min(6, Math.max(1, Math.round(raw)));
-    return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block, ''))}</h${level}>`;
-  }
-  if (block.type === 'figure' || block.type === 'image') {
-    return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml });
-  }
-  if (block.type === 'form') return formHtml(block, { mark, escape: escapeHtml });
-  return proseHtml(block, { mark, escape: escapeHtml });
-}
-
-/** @param {import('../src/model/types.js').Section} section */
-function frameCss(section, frameName) {
-  const frame = section.layout.frames[effectiveFrame(section, frameName)];
-  const places = resolvePlaces(section, frameName);
-  let next = Math.max(1, ...Object.values(places).map(({ area }) => area[2]));
-  const rules = section.blocks.map(({ id }, i) => {
-    const place = Object.hasOwn(places, id) ? places[id] : undefined;
-    const [r0, c0, r1, c1] = place?.area ?? [next, 1, ++next, frame.cols + 1];
-    const item = `.canvas > :nth-child(${i + 1})`;
-    const focal = (place?.focal ?? [0.5, 0.5]).map((value) => `${Math.round(value * 100)}%`).join(' ');
-    return `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${place?.z ?? 'auto'}}` +
-      `${item} img{object-position:${focal}}`;
-  });
-  return `.canvas{--agility-cols:${frame.cols}}\n${rules.join('\n')}`;
-}
-
-function renderLive(section, frame, css, links) {
-  const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
-    : `${frameCss(section, 'compact')}\n@media (min-width:${BREAKPOINT}px){${frameCss(section, 'wide')}}`;
-  const style = `${css}
-.canvas { --agility-row: ${tokenVar(section.layout.grid.row, 'row-m')};
-  --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
-main[data-live] [data-slot=agility-block] { cursor: auto; }
-${layout}`;
-  const id = escapeHtml(section.id);
-  const blocks = section.blocks.map((block) => `<div data-slot="agility-block">${liveBlock(displayBlock(block))}</div>`)
-    .join('\n');
-  const body = `<main data-live><section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas">
-${blocks}
-</section></main>`;
-  return assetDocument(body, { css: style, links });
-}
 
 async function captureCanvases(origin, port, section) {
   const page = await openPage(port);
@@ -89,29 +31,25 @@ async function captureCanvases(origin, port, section) {
       await new Promise((done) => setTimeout(done, 50));
     }
     return await page.evaluate(`(async (section) => {
-  const { renderCanvas } = await import('/src/canvas/grid.js');
+  const { REFUSED_SLOT, renderCanvas } = await import('/src/canvas/grid.js');
   const el = document.createElement('bp-agility');
   el.scheme = 'light';
   document.body.append(el);
   el.section = section;
-  const styles = Array.from(document.querySelectorAll('link[rel=stylesheet], style'), (n) => n.outerHTML).join('');
   const frames = {};
   for (const frame of ['compact', 'wide']) {
     el.frame = frame;
     const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(false);
-    // Measure the published content without the editor's type names.
+    // Take content and placement from the canvas renderer. Measure it with the published stylesheet.
     renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false });
-    // The editor's note on a refused image is not the page's.
-    for (const note of canvas.querySelectorAll('[data-slot=${REFUSED_SLOT}]')) note.remove();
+    for (const chrome of canvas.querySelectorAll('[data-resize], [data-slot=' + REFUSED_SLOT + ']')) chrome.remove();
     for (const item of canvas.children) {
       const content = item.querySelector('figure > img') ?? item.firstElementChild;
       content.dataset.block = item.dataset.blockId;
     }
-    const surface = el.cloneNode(false);
-    surface.append(canvas);
-    frames[frame] = surface.outerHTML;
+    frames[frame] = canvas.outerHTML;
   }
-  return { styles, frames };
+  return frames;
 })(${JSON.stringify(section)})`);
   } finally {
     await page.close();
@@ -149,22 +87,21 @@ export async function prove(origin, { section, rev }, frames = FRAMES, port = un
     if (ownChrome) pid = await startChrome(port);
     const file = join(dir, 'live.html');
     await writeFile(file, withAssetBase(await live.text(), origin));
-    const { styles, frames: canvases } = await captureCanvases(origin, port, section);
+    const canvases = await captureCanvases(origin, port, section);
     const snapshot = await measurePage(file, { port, frames, docId: 'm1' });
     const canvasFrames = {};
+    const liveBlocks = JSON.stringify(snapshot.blocks);
+    const links = stylesheets(loadBarkuiAssets(ROOT, PARTS).baseCss);
     for (const [frame, markup] of Object.entries(canvases)) {
       const sizes = frames.filter(({ w }) => (w < BREAKPOINT) === (frame === 'compact'));
+      if (!sizes.length) continue;
       const path = join(dir, `${frame}.html`);
-      await writeFile(path, withAssetBase(assetDocument(`<main>${markup}</main>`, { links: styles }), origin));
-      const { frames: canvas } = await measurePage(path, { port, frames: sizes });
+      await writeFile(path, withAssetBase(assetDocument(liveSurface(markup), { css: LIVE_CSS, links }), origin));
+      const { blocks, frames: canvas } = await measurePage(path, { port, frames: sizes });
+      // A content mismatch leaves the proof incomplete.
+      if (JSON.stringify(blocks) !== liveBlocks) continue;
       for (const { name, w } of sizes) {
-        const measured = canvas[name][w];
-        const from = measured.sections[section.id];
-        const to = snapshot.frames[name][w].sections[section.id];
-        if (from && to) {
-          for (const box of measured.boxes) { box.x += to.x - from.x; box.y += to.y - from.y; }
-        }
-        (canvasFrames[name] ??= {})[w] = measured;
+        (canvasFrames[name] ??= {})[w] = canvas[name][w];
       }
     }
     result = { bundle: judgeLivePage({ ...snapshot, rev, canvas_frames: canvasFrames }, section), liveUrl };
@@ -192,7 +129,6 @@ function listen(server, port) {
 export async function startDevServer(port = 4173, runProof = prove) {
   const assets = loadBarkuiAssets(ROOT, PARTS);
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
-  const css = (await readFile(join(ROOT, 'src/chrome/layout.css'), 'utf8')).replaceAll('bp-agility', 'main[data-live]');
   const liveLinks = stylesheets(assets.baseCss);
   let draft = { section: createM1Page(), fields: [], rev: '1' };
   const update = (section, fields = []) => (draft = { section, fields, rev: String(Number(draft.rev) + 1) });
@@ -206,7 +142,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
       const { pathname, searchParams } = new URL(req.url, origin);
       if (req.method === 'GET') {
         if (pathname === '/' || pathname === '/index.html') return send(200, index, HTML);
-        if (pathname === '/live') return send(200, renderLive(draft.section, searchParams.get('frame'), css, liveLinks),
+        if (pathname === '/live') return send(200, renderLive(draft.section, searchParams.get('frame'), liveLinks),
           HTML, { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
         if (pathname === '/api/draft') return json(200, draft);
         const asset = resolveAsset(assets, pathname);
