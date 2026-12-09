@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderTuiFrame, validateTuiFrame } from './tui-render.js';
+import { paneDetail, renderTuiFrame, validateTuiFrame } from './tui-render.js';
 
 const caption = 'A footpath beside the river';
 const title = 'Explore the valley';
@@ -172,3 +172,42 @@ for (const [name, plant] of plants) {
     assert.ok(validateTuiFrame(faulty, 80, expected).length);
   });
 }
+
+test('a callout pane draws its body under its title, a quote pane its attribution under its text', () => {
+  const callout = { id: 'note', type: 'callout', title: 'Take note',
+    block: { id: 'note', type: 'callout', title: 'Take note', text: 'Add a key detail.' } };
+  const quote = { id: 'q', type: 'quote', title: 'Good tools stay out of the way.',
+    block: { id: 'q', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' } };
+  const frame = renderTuiFrame([callout, quote], { cols: 60 });
+  const row = (content) => asciiRow(content, 60), rule = '─'.repeat(58);
+  assert.equal(frame, [
+    `┌${rule}┐`, row('data-block-id="note"'), row('[focus]'), row('  Take note'), row(''),
+    row('  Add a key detail.'), `└${rule}┘`,
+    `┌${rule}┐`, row('data-block-id="q"'), row('  Good tools stay out of the way.'), row(''),
+    row('  — A designer'), `└${rule}┘`,
+  ].join('\n'));
+  const detail = [{ id: 'note', detail: ['Add a key detail.'] }, { id: 'q', detail: ['— A designer'] }];
+  assert.deepEqual(validateTuiFrame(frame, 60, { blocks: detail }), []);
+  assert.deepEqual(validateTuiFrame(frame, 60, { blocks: [{ id: 'note' }, { id: 'q' }] }), [], 'detail is optional');
+});
+
+test('a pane that drops a callout body or a quote attribution fails its expected detail', () => {
+  const quote = { id: 'q', type: 'quote', title: 'Words', block: { id: 'q', type: 'quote', text: 'Words' } };
+  const dropped = renderTuiFrame([quote], { cols: 60 });
+  assert.deepEqual(validateTuiFrame(dropped, 60, { blocks: [{ id: 'q', detail: ['— A designer'] }] })
+    .map(({ code, path }) => `${code}:${path}`), ['detail:q']);
+  const long = 'A body long enough to wrap onto a second row of this narrow pane, kept whole.';
+  const callout = { id: 'c', type: 'callout', title: 'T', block: { id: 'c', type: 'callout', title: 'T', text: long } };
+  const wrapped = renderTuiFrame([callout], { cols: 40 });
+  assert.deepEqual(validateTuiFrame(wrapped, 40, { blocks: [{ id: 'c', detail: [long] }] }), [], 'read back whole');
+  assert.deepEqual(validateTuiFrame(dropped, 60, { blocks: [{ id: 'q', detail: /** @type {any} */ ('not a list') }] })
+    .map(({ code }) => code), ['spec']);
+});
+
+test('a callout with no title, or whose label is its body, repeats nothing', () => {
+  const block = { id: 'c', type: 'callout', text: 'Only a body' };
+  assert.deepEqual(paneDetail({ id: 'c', title: 'Only a body', block }), []);
+  const titled = { ...block, title: 'Heads up' };
+  assert.deepEqual(paneDetail({ id: 'c', title: 'Only a body', block: titled }), ['Heads up']);
+  assert.deepEqual(paneDetail({ id: 'p', title: 'x', block: { id: 'p', type: 'paragraph', text: 'y' } }), []);
+});

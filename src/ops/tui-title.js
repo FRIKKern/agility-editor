@@ -9,6 +9,7 @@ export function hasText(value) {
 export function blockTitle(block, media) {
   const heading = block.type === 'heading' ? block.heading : undefined;
   const actionLabel = ['link', 'button'].includes(block.type) ? block.label : undefined;
+  const callout = block.type === 'callout' ? block.title : undefined; // its title reads above its body
   const childCaption = isRecord(block.child) ? block.child.caption : undefined;
   const contentCaption = isRecord(block.content) ? block.content.caption : undefined;
   const caption = media ? [block.caption, childCaption, contentCaption, block.text].find(hasText) : undefined;
@@ -19,8 +20,8 @@ export function blockTitle(block, media) {
   if ((block.type === 'figure' || block.type === 'image') && typeof block.caption === 'string'
     && caption === undefined) return '';
   const displayText = typeof heading === 'string' ? heading : block.text;
-  if (typeof displayText === 'string' && !hasText(displayText)) return caption ?? names.find(hasText) ?? '';
+  if (typeof displayText === 'string' && !hasText(displayText)) return [callout, caption, ...names].find(hasText) ?? '';
   const fallback = [...names, block.caption, block.id];
   if (block.type === 'action') return [block.text, ...fallback].find(hasText) ?? block.type;
-  return [heading, actionLabel, caption, block.text, content, ...fallback].find(hasText) ?? block.type;
+  return [heading, actionLabel, callout, caption, block.text, content, ...fallback].find(hasText) ?? block.type;
 }
