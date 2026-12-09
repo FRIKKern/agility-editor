@@ -139,7 +139,7 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
       + `<figcaption>${CAPTION}</figcaption></figure>`), 'the live page too');
     ok(!/<img\b/.test(live), 'the live page draws no stored picture');
 
-    // The canvas and the live page still agree to the pixel with the bound figure drawn as its placeholder.
+    // The canvas's bound figure and the live page agree when measured in the published grid.
     const origin = new URL(server.url).origin;
     const { bundle } = await prove(origin, bound, [FRAMES[0], FRAMES[3]], PORT);
     deepEqual(bundle.diffs.map(({ width, changed_px }) => [width, changed_px]), [[320, 0], [1280, 0]]);
