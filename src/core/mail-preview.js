@@ -1,4 +1,5 @@
 import { isDataRecord } from '../model/intent.js';
+import { listLines, listOf } from '../model/list-items.js';
 import { transformWebToMail } from '../ops/mail-transform.js';
 
 /** @typedef {ReturnType<typeof transformWebToMail>} Mail */
@@ -84,6 +85,10 @@ function nodeText(node) {
     case 'action':
     case 'link':
     case 'button': return readableText(content.label ?? content.text);
+    case 'list': {
+      const list = listOf({ ...content, type: 'list' });
+      return list ? firstText(...listLines(list).map(({ text }) => text)) : readableText(value ?? content.text);
+    }
     case 'quote': return firstText(value ?? content.text ?? content.content, content.attribution);
     case 'field-bound': return readableText(value ?? content.text ?? content.content);
     default: return firstText(content.title, value ?? content.text ?? content.content ?? record(content.slots).body);

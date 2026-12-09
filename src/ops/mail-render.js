@@ -1,5 +1,6 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 import { mailForm } from './mail-form.js';
+import { mailList } from './mail-list.js';
 import {
   CALLOUT_CELL, CLOSE, END_ROW, escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
 } from './mail-markup.js';
@@ -105,6 +106,7 @@ function renderContent(node, value) {
     case 'form': return mailForm(content);
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
+    case 'list': return mailList(content) ?? paragraph(value ?? content.text ?? content.content);
     case 'quote':
       return paragraph(value ?? content.text ?? content.content) + optionalParagraph(content.attribution);
     case 'callout': {

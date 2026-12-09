@@ -1,6 +1,6 @@
 import { canvasLabel } from '../canvas/grid.js';
 import { displayBlock } from '../model/bound-display.js';
-import { compatibleTypes, docFields, fieldIssue } from '../model/doc-fields.js';
+import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { createBindingPanel } from './binding-panel.js';
 
 export { compatibleTypes, fieldIssue };
@@ -68,7 +68,8 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     onCreateField: ({ name, title, type, bindBlockId }) => {
       const block = selectedBlock(editor);
       const field = { name, title: title.trim(), type: /** @type {DocField['type']} */ (type) };
-      if (block?.id === bindBlockId && block.compatibleTypes.includes(type) && !fieldIssue(fields, field)) {
+      if (fields.length < MAX_DOC_FIELDS && block?.id === bindBlockId
+        && block.compatibleTypes.includes(type) && !fieldIssue(fields, field)) {
         fields.push(field);
         // Reported before the bind, so the save its ops event starts carries the new field. One step: a refused
         // binding takes its new field back out. With no acceptor an apply settles at once (an acceptor refuses the
