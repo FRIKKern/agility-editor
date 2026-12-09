@@ -5,10 +5,12 @@ import { crc32, deflateSync } from 'node:zlib';
 import { FRAMES } from '../judge/browser/measure.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { REFUSED } from '../src/canvas/figure.js';
 import { prove, startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const WIDTHS = [375, 1280];
+const NO_VALUE = '[hero: no value yet]';
 
 /** A synthetic w×h PNG in three solid bands along its long side, as a base64 data URL. */
 function bands(w, h) {
@@ -53,6 +55,7 @@ const CASES = [
     [25, 5, 28, 9]],
   ['vector', { src: SVG, alt: 'Orange square', caption: 'SVG data URL' }, [18, 9, 21, 15], [28, 1, 31, 5]],
   ['spaced', { src: ' /favicon.svg ', alt: 'Padded path', caption: 'Padded path' }, [18, 16, 21, 22], [31, 1, 34, 9]],
+  ['bound', { binding: { field: 'hero' }, caption: 'Bound without a value' }, [21, 2, 24, 8], [34, 1, 38, 5]],
 ];
 
 /** What a reader sees of each figure: its image (src, alt, focal) or none, and its caption. */
@@ -65,6 +68,15 @@ const FIGURES = `((cards) => Object.fromEntries(cards.map(([id, card]) => {
   caption: cap?.textContent, tone: tone(cap), card: tone(card) }];
 })))`;
 
+/** The name, text and computed appearance of each placeholder frame. */
+const PLACEHOLDERS = `((cards) => Object.fromEntries(cards.map(([id, card]) => {
+  const frame = card?.querySelector('figure > [role=img]');
+  if (!frame) return [id, null];
+  const style = getComputedStyle(frame);
+  return [id, [frame.getAttribute('aria-label'), frame.textContent, style.borderTopStyle,
+    style.padding, style.textAlign]];
+})))`;
+
 async function until(read, matches) {
   const end = Date.now() + 15000;
   for (;;) {
@@ -75,8 +87,8 @@ async function until(read, matches) {
   }
 }
 
-test('the canvas and the live page show the same images at 375 and 1280, light and dark', { timeout: 120000,
-  skip: !findChrome() }, async (t) => {
+test('the canvas and the live page show the same images at 375 and 1280, light and dark; the canvas says why not',
+  { timeout: 120000, skip: !findChrome() }, async (t) => {
   const server = await startDevServer(0);
   const port = await freePort();
   equal(await chromeUp(port), false);
@@ -122,18 +134,34 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
         el.scheme = ${JSON.stringify(scheme)};
         el.frame = ${JSON.stringify(width < 768 ? 'compact' : 'wide')};
         await Promise.all([...el.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
-        return ${FIGURES}(${JSON.stringify(ids)}.map((id) => [id, el.querySelector('[data-block-id="' + id + '"]')]));
+        const cards = ${JSON.stringify(ids)}.map((id) => [id, el.querySelector('[data-block-id="' + id + '"]')]);
+        return { figures: ${FIGURES}(cards), placeholders: ${PLACEHOLDERS}(cards) };
       })()`);
+      if (width === 1280 && scheme === 'light') {
+        const { nodes } = await send('Accessibility.getFullAXTree');
+        const named = nodes.filter((node) => ['image', 'img'].includes(node.role?.value) && !node.ignored
+          && node.name?.value === REFUSED);
+        equal(named.length, 2, 'Chrome names each refused image slot by the reason');
+      }
       await open('/live', 'true');
       const live = await evaluate(`(async () => {
         document.documentElement.dataset.colorScheme = ${JSON.stringify(scheme)};
         await Promise.all([...document.images].map((img) => img.decode().catch(() => {})));
-        return ${FIGURES}(${JSON.stringify(ids)}.map((id) => [id,
-          document.querySelector('[data-block="' + id + '"]')?.closest('[data-slot=agility-block]')]));
+        const cards = ${JSON.stringify(ids)}.map((id) => [id,
+          document.querySelector('[data-block="' + id + '"]')?.closest('[data-slot=agility-block]')]);
+        return { figures: ${FIGURES}(cards), placeholders: ${PLACEHOLDERS}(cards) };
       })()`);
-      deepEqual(canvas, live, `${width}px ${scheme}`);
-      deepEqual(['bare', 'vector'].map((id) => live[id].img), [null, null], 'the live page drops unsafe sources');
-      ok(['img', 'rel', 'wide'].every((id) => canvas[id].img), 'safe sources still draw on both surfaces');
+      deepEqual(canvas.figures, live.figures, `${width}px ${scheme}`);
+      const shown = (/** @type {Record<string, unknown>} */ frames) =>
+        Object.entries(frames).filter(([, frame]) => frame);
+      const frame = (words) => [words, words, 'dashed', '4px', 'center'];
+      const bound = ['bound', frame(NO_VALUE)];
+      deepEqual(shown(canvas.placeholders), [['bare', frame(REFUSED)], ['vector', frame(REFUSED)], bound],
+        'the canvas pads and centers both kinds of placeholder');
+      deepEqual(shown(live.placeholders), [bound], 'the live page pads and centers the bound placeholder');
+      deepEqual(['bare', 'vector'].map((id) => live.figures[id].img), [null, null],
+        'the live page drops unsafe sources');
+      ok(['img', 'rel', 'wide'].every((id) => canvas.figures[id].img), 'safe sources still draw on both surfaces');
     }
   }
 });

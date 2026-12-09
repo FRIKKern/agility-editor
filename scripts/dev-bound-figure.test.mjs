@@ -131,7 +131,8 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
     ok(images.includes(NO_VALUE), `the frame is an image named by the placeholder: ${JSON.stringify(images)}`);
     ok(!images.includes(ALT), 'no image is named by the stored alt');
     const live = await fetch(new URL('/live', server.url)).then((res) => res.text());
-    ok(live.includes(`<figure data-block="img"><div role="img" aria-label="${NO_VALUE}">${NO_VALUE}</div>`
+    ok(live.includes(`<figure data-block="img"><div role="img" aria-label="${NO_VALUE}" `
+      + `style="box-sizing: border-box; padding: var(--agility-unit); text-align: center">${NO_VALUE}</div>`
       + `<figcaption>${CAPTION}</figcaption></figure>`), 'the live page too');
     ok(!/<img\b/.test(live), 'the live page draws no stored picture');
 

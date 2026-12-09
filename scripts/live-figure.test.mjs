@@ -1,13 +1,14 @@
 import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { buildFigure, figureHtml } from '../src/canvas/figure.js';
+import { buildFigure, figureHtml, REFUSED } from '../src/canvas/figure.js';
 import { displayBlock } from '../src/model/bound-display.js';
 import { escapeHtml, safePageUrl } from './lib/barkui-serve.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const { document } = new JSDOM('<!doctype html>').window;
 const MARK = 'data-block="img"';
+const FRAME_STYLE = 'style="box-sizing: border-box; padding: var(--agility-unit); text-align: center"';
 const ALT = 'A triangle centered on a plain background.', CAPTION = 'A study in simple shapes.';
 const figure = { id: 'img', type: 'figure', label: 'Figure', src: '/favicon.svg', alt: ALT, caption: CAPTION };
 
@@ -19,7 +20,8 @@ function both(/** @type {any} */ block) {
 }
 
 /** The live markup with its block mark and the canvas with its focal point left out: what both must draw alike. */
-const drawn = (/** @type {string} */ html) => html.replace(` ${MARK}`, '').replace(/ style="[^"]*"/, '');
+const drawn = (/** @type {string} */ html) => html.replace(` ${MARK}`, '')
+  .replace(/ style="object-position:[^"]*"/, '');
 
 test('an unbound figure, and a bound one with a value, write the same live markup as before', () => {
   // Pinned from the live page before the empty frame existed: these figures must not change by a byte.
@@ -33,8 +35,9 @@ test('an unbound figure, and a bound one with a value, write the same live marku
 
 test('a bound figure with no value writes an empty frame named by its placeholder, then its own caption', () => {
   const words = '[hero: no value yet]';
-  equal(both({ ...figure, binding: { field: 'hero' } }).live, `<figure ${MARK}><div role="img" aria-label="${words}">`
-    + `${words}</div><figcaption>${CAPTION}</figcaption></figure>`);
+  equal(both({ ...figure, binding: { field: 'hero' } }).live, `<figure ${MARK}>`
+    + `<div role="img" aria-label="${words}" ${FRAME_STYLE}>${words}</div>`
+    + `<figcaption>${CAPTION}</figcaption></figure>`);
 });
 
 test('the canvas and the live page draw every figure alike', () => {
@@ -44,4 +47,19 @@ test('the canvas and the live page draw every figure alike', () => {
     const { live, canvas } = both(block);
     equal(drawn(canvas), drawn(live));
   }
+});
+
+test('a source the page refuses: the canvas says why in the image slot, the live page shows only the caption', () => {
+  const note = `<div role="img" aria-label="${REFUSED}" ${FRAME_STYLE} data-slot="agility-refused-image">`
+    + `${REFUSED}</div>`;
+  for (const src of ['hero.jpg', ' favicon.svg ', 'data:image/svg+xml;base64,PHN2Zy8+', '//cdn.example/a.png']) {
+    const { live, canvas } = both({ ...figure, src });
+    equal(live, `<figure ${MARK}><figcaption>${CAPTION}</figcaption></figure>`, src);
+    equal(drawn(canvas), `<figure>${note}<figcaption>${CAPTION}</figcaption></figure>`, src);
+    equal(drawn(canvas).replace(note, ''), drawn(live), 'without the note the two draw alike');
+  }
+  for (const src of [undefined, '', '  ']) equal(both({ ...figure, src }).canvas.includes(REFUSED), false, 'no source');
+  equal(both({ ...figure, binding: { field: 'hero' } }).canvas.includes(REFUSED), false, 'a bound frame: no note');
+  equal(both({ ...figure, binding: { field: 'hero', fallback: 'hero.jpg' } }).canvas.includes(REFUSED), true,
+    'a bound value the page refuses is noted too');
 });
