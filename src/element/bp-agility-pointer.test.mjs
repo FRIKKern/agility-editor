@@ -6,7 +6,7 @@ import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const HERO = '[data-block-id="hero"]';
 const FIGURE = '[data-block-id="figure"]';
-const WIDTH = '[data-resize="e"][role="slider"][aria-label="Figure width"]';
+const WIDTH = `${FIGURE} [role=slider]`;
 const UNDO = 'ui-button [data-slot="button"]';
 const SECTION = {
   type: 'section', id: 's',
@@ -74,9 +74,9 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, pitch, rect: rect.toJSON() };
   })()`);
 
+  // The move button tracks Chrome capture.
   const mouse = (type, p, tracks = 0, modifiers = 0, buttons = 1) => tab.send('Input.dispatchMouseEvent', {
     type, x: p.x + p.pitch * tracks, y: p.y, modifiers, buttons: type === 'mouseReleased' ? 0 : buttons,
-    // Chromium uses the move's button field to decide when to release capture.
     button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
     ...(type === 'mouseMoved' ? {} : { clickCount: 1 }),
   });
@@ -171,12 +171,12 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     const focus = () => tab.evaluate(`document.activeElement.getAttribute('aria-label')`);
     assert.equal(await focus(), 'Figure width');
     await tab.key(' ', 'Space');
-    // Let Chrome update focus after paint.
-    await tab.evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await tab.evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     assert.equal(await focus(), 'Figure width');
     assert.equal((await snap()).sliderVisible, true);
     await tab.key('ArrowRight');
     assert.equal(await focus(), 'Figure width');
+    assert.equal(await tab.evaluate(`document.querySelector('${UNDO}').title`), 'Undo Resized Figure');
     await tab.key('ArrowUp');
     assert.equal((await snap()).width, 6);
     await tab.key('Escape');

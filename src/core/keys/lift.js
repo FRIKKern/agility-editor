@@ -7,6 +7,7 @@
 // block: arrows then move it with no step, Space or Enter drops the run as ONE step, and Escape gives back the section
 // as it was lifted with no step. Any other key, or a key on another block, drops it first and then goes on.
 
+import { blockName } from '../../model/block-name.js';
 import { isPinned } from '../../model/place.js';
 import { applyOp } from '../../ops/place.js';
 
@@ -71,7 +72,7 @@ export function placeOpFor(section, target, ev, boxes) {
  *   boxes: a derived frame's boxes; say: what to announce
  */
 export function createKeyLift({ history, apply = applyOp, boxes, say = () => {} }) {
-  /** @type {{ sid: string, target: Target, before: any, inverses: any[] } | null} */ let lift = null;
+  /** @type {{ sid: string, target: Target, name: string, before: any, inverses: any[] } | null} */ let lift = null;
   const selOf = (sid, t) => ({ section: sid, ids: [t.id] });
   /** @type {(section: any, op: any, signal: Press['signal'], steps: any[], handled: boolean) => Press} */
   const out = (section, op, signal, steps, handled) => ({ section, op, signal, steps, handled });
@@ -79,12 +80,12 @@ export function createKeyLift({ history, apply = applyOp, boxes, say = () => {} 
   /** Drops a lifted run as one undo step. Returns the step, or null when nothing was lifted or nothing moved. */
   const drop = () => {
     if (!lift) return null;
-    const { sid, target, inverses } = lift;
+    const { sid, target, name, inverses } = lift;
     lift = null;
-    history.begin(`Moved ${target.id} by keyboard`, { selection: selOf(sid, target) });
+    history.begin(`Moved ${name} by keyboard`, { selection: selOf(sid, target) });
     for (const inverse of inverses) history.record(inverse);
     const step = history.commit({ selection: selOf(sid, target) });
-    say(`Dropped ${target.id}`);
+    say(`Dropped ${name}`);
     return step;
   };
 
@@ -102,9 +103,9 @@ export function createKeyLift({ history, apply = applyOp, boxes, say = () => {} 
           && target.frame === lift.target.frame;
         if (same && plain && (ev.key === ' ' || ev.key === 'Enter')) return out(section, null, 'drop', [drop()], true);
         if (same && plain && ev.key === 'Escape') {
-          const { before, target: t } = lift;
+          const { before, name } = lift;
           lift = null;
-          say(`${t.id} put back`);
+          say(`${name} put back`);
           return out(before, null, 'cancel', [], true);
         }
         if (same && isArrow(ev.key) && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
@@ -124,13 +125,15 @@ export function createKeyLift({ history, apply = applyOp, boxes, say = () => {} 
         const op = placeOpFor(section, target, ev, boxes);
         if (!op) return out(section, null, signal, keep, true);
         const sel = selOf(section.id, target);
-        const label = `${ev.shiftKey ? 'Resized' : 'Moved'} ${target.id}`;
+        const name = blockName(section.blocks?.find((block) => block.id === target.id));
+        const label = `${ev.shiftKey ? 'Resized' : 'Moved'} ${name}`;
         const r = history.gesture(section, label, [op], { before: sel, after: sel });
         return out(r.section, op, signal, [...keep, r.step].filter(Boolean), true);
       }
       if (plain && ev.key === ' ') {
-        lift = { sid: section.id, target: { ...target }, before: section, inverses: [] };
-        say(`Lifted ${target.id}. Arrows move, Space drops, Escape puts back`);
+        const name = blockName(section.blocks?.find((block) => block.id === target.id));
+        lift = { sid: section.id, target: { ...target }, name, before: section, inverses: [] };
+        say(`Lifted ${name}. Arrows move, Space drops, Escape puts back`);
         return out(section, null, 'lift', keep, true);
       }
       return out(section, null, signal, keep, false);

@@ -1,14 +1,14 @@
 import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { blockLabel } from '../src/canvas/grid.js';
+import { canvasLabel } from '../src/canvas/grid.js';
 import { buildProse, CARD, proseHtml } from '../src/canvas/prose.js';
 import { displayBlock } from '../src/model/bound-display.js';
 import { escapeHtml } from './lib/barkui-serve.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const { document } = new JSDOM('<!doctype html>').window;
-const MARK = 'data-block="b"', LABEL = 'Block';
+const MARK = 'data-block="b"';
 const CALLOUT = { id: 'b', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
 const QUOTE = { id: 'b', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' };
 const RICH = [{ children: [{ text: 'Read ' }, { text: 'carefully & slowly', marks: ['strong'] }] }];
@@ -16,11 +16,11 @@ const MUTED = ' style="color: var(--ui-muted-foreground);"';
 const CARDED = `${MARK} style="${CARD}"`;
 
 /** The block as the live page writes it, and as the canvas draws it, from the same shown block. */
-function both(/** @type {any} */ block, label = LABEL) {
+function both(/** @type {any} */ block) {
   const shown = displayBlock(block);
   return {
-    live: proseHtml(shown, { mark: MARK, escape: escapeHtml, label }),
-    canvas: buildProse(document, shown, label).outerHTML,
+    live: proseHtml(shown, { mark: MARK, escape: escapeHtml }),
+    canvas: buildProse(document, shown, canvasLabel(shown)).outerHTML,
   };
 }
 
@@ -35,7 +35,6 @@ test('a paragraph writes the same live markup as before', () => {
   equal(both({ id: 'b', type: 'paragraph', text: 'Fish & chips' }).live, `<p ${MARK}>Fish &amp; chips</p>`);
   equal(both({ id: 'b', type: 'paragraph', content: 'From content' }).live, `<p ${MARK}>From content</p>`);
   equal(both({ id: 'b', type: 'paragraph', text: '' }).live, `<p ${MARK}></p>`);
-  equal(both({ id: 'b', type: 'paragraph' }).live, `<p ${MARK}>${LABEL}</p>`);
 });
 
 test('a missing part is left out, never drawn empty', () => {
@@ -43,14 +42,13 @@ test('a missing part is left out, never drawn empty', () => {
   equal(both({ ...CALLOUT, text: '' }).live, `<div ${CARDED}><p><strong>Take note</strong></p></div>`);
   equal(both({ ...CALLOUT, title: '', text: '' }).live, `<div ${CARDED}></div>`);
   equal(both({ id: 'b', type: 'callout', content: '' }).live, `<div ${CARDED}></div>`);
-  equal(both({ id: 'b', type: 'callout' }).live, `<div ${CARDED}><p>${LABEL}</p></div>`);
   equal(both({ ...QUOTE, attribution: ' ' }).live, `<blockquote ${MARK}><p>Good tools stay out of the way.</p>`
     + '</blockquote>');
 });
 
 test('a quote with empty text draws only its attribution on the canvas and live page', () => {
   const block = { id: 'q-7f3', type: 'quote', text: '', attribution: 'Me' };
-  const { live, canvas } = both(block, blockLabel(block));
+  const { live, canvas } = both(block);
   equal(live, `<blockquote ${MARK}><footer${MUTED}><small>— Me</small></footer></blockquote>`);
   equal(canvas, live.replace(` ${MARK}`, ''));
 });
@@ -81,7 +79,7 @@ test('rich prose uses the displayed words and explicit empty content stays empty
   equal(both({ id: 'b', type: 'body', text: 'Plain body text' }).live, `<p ${MARK}>Plain body text</p>`);
 });
 
-test('the canvas and the live page draw every block alike', () => {
+test('the canvas and the live page draw authored prose alike', () => {
   for (const block of [CALLOUT, QUOTE, { ...CALLOUT, title: undefined }, { ...CALLOUT, text: '' },
     { ...QUOTE, attribution: undefined }, { ...QUOTE, text: '<b>&</b>', attribution: '"Them" & <us>' },
     { ...CALLOUT, binding: { field: 'note' } }, { id: 'b', type: 'paragraph', text: 'Plain' },
@@ -93,4 +91,17 @@ test('the canvas and the live page draw every block alike', () => {
     parsed.innerHTML = live.replace(` ${MARK}`, '');
     equal(canvas, parsed.content.firstElementChild?.outerHTML, JSON.stringify(block));
   }
+});
+
+test('wordless prose keeps its type name on the canvas and an empty element on the live page', () => {
+  const paragraph = both({ id: 'b', type: 'paragraph' });
+  equal(paragraph.canvas, '<p>Paragraph</p>');
+  equal(paragraph.live, `<p ${MARK}></p>`);
+  const callout = both({ id: 'b', type: 'callout' });
+  equal(callout.canvas, `<div style="${CARD}"><p>Callout</p></div>`);
+  equal(callout.live, `<div ${CARDED}></div>`);
+  const quote = both({ id: 'b', type: 'quote' });
+  equal(quote.canvas, '<blockquote><p>Quote</p></blockquote>');
+  equal(quote.live, `<blockquote ${MARK}></blockquote>`);
+  equal(both({ id: 'b', type: 'cards', label: 'Cards' }).live, `<p ${MARK}>Cards</p>`, 'an authored label stays');
 });

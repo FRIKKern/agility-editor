@@ -1,5 +1,4 @@
-// A block's type in words a reader knows, the last name every surface falls back on when a block has no words of
-// its own. A block's id is the editor's key, never words a reader wrote, so no surface draws it.
+// The human name of a block's type, used as a fallback in editor labels and Terminal.
 
 const NAMES = {
   action: 'Action', button: 'Button', callout: 'Callout', card: 'Card', cards: 'Cards', divider: 'Divider',

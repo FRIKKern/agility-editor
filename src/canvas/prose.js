@@ -3,6 +3,7 @@
 // accent rule in the primary token at its start), a quote's text above its attribution (small, in the muted
 // foreground token), a list block as list.js draws it, and any other block as one paragraph. The parts take BarkUI's
 // element defaults and tokens, as inline styles, so they add no layout.css and follow light and dark alike.
+import { canvasLabel } from '../model/block-name.js';
 import { attributionLine, blockWords, hasWordSource, paragraphWords } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { listOf } from '../model/list-items.js';
@@ -69,12 +70,13 @@ export function buildProse(doc, block, label) {
 
 /**
  * The live page's block content, the same parts as markup. `mark` is the block's data attribute, `escape` the page's
- * escaper. @param {Block} block @param {{ mark: string, escape: (text: unknown) => string, label: string }} opts
+ * escaper. Only the editor supplies a type name for a block with no authored words.
+ * @param {Block} block @param {{ mark: string, escape: (text: unknown) => string }} opts
  */
-export function proseHtml(block, { mark, escape, label }) {
+export function proseHtml(block, { mark, escape }) {
   const list = listOf(block);
   if (list) return listHtml(list, { mark, escape });
-  const parts = proseParts(block, label);
+  const parts = proseParts(block, canvasLabel(block, ''));
   if ('words' in parts) return `<${parts.tag} ${mark}>${escape(parts.words)}</${parts.tag}>`;
   const inner = parts.lines.map(([tag, wrap, words, muted]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
