@@ -122,8 +122,8 @@ test('inserts after the selected block as seam 2 ops: inserts, then shifted rows
   assert.deepEqual(compact.places.img, { area: [14, 1, 20, 9], focal: [0.5, 0.5] }, 'a moved box keeps its focal');
   assert.deepEqual(compact.places.a1.area, [20, 1, 22, 9]);
   assertClean(state.section);
-  assert.deepEqual(calls.focus, ['hero-title-1']);
-  assert.deepEqual(doc.activeElement, { blockId: 'hero-title-1' }, 'focus lands on the first new block');
+  assert.deepEqual(calls.focus, ['hero-action-1']);
+  assert.deepEqual(doc.activeElement, { blockId: 'hero-action-1' }, 'focus lands on the last new block');
   assert.equal(ui.isOpen(), false);
   assert.equal(status.textContent, '');
 });
