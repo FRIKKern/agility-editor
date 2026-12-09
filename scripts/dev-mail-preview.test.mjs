@@ -6,8 +6,7 @@ import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PORT = 22100 + process.pid % 1500;
-const TOGGLE = 'ui-button[aria-label="Email preview"] [data-slot=button]';
-const TUI_TOGGLE = 'ui-button[aria-label="Terminal preview"] [data-slot=button]';
+const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. Fix the issues below.';
 
 async function until(read, matches) {
@@ -20,7 +19,7 @@ async function until(read, matches) {
   }
 }
 
-test('the editor page shows the saved draft as a read-only email preview', { timeout: 60000, skip: !findChrome() },
+test('the editor page shows the saved draft as Email and Terminal previews', { timeout: 60000, skip: !findChrome() },
   async (t) => {
     const server = await startDevServer(0);
     equal(await chromeUp(PORT), false);
@@ -55,27 +54,32 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
 
     const preview = () => evaluate(`(() => {
       const region = document.getElementById('mail-preview');
-      const slot = document.querySelector(${JSON.stringify(TOGGLE)});
+      const bar = document.querySelector('[data-slot=agility-surface-bar]');
       const part = (name) => region.querySelector('[data-slot=agility-mail-' + name + ']');
-      return { expanded: slot.getAttribute('aria-expanded'), hidden: region.hidden,
-        follows: slot.parentElement.previousElementSibling.id, inDetails: region.parentElement.className,
+      return { surface: bar.querySelector('ui-segmented-control').value, hidden: region.hidden,
+        follows: bar.previousElementSibling.id, inDetails: region.parentElement.className,
         content: part('content')?.textContent ?? null, findings: part('findings')?.textContent ?? null,
         status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
         buttons: [...region.querySelectorAll('ui-button')].map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
-    deepEqual(await preview(), { expanded: 'false', hidden: true, follows: 'reset', inDetails: 'details',
+    deepEqual(await preview(), { surface: 'web', hidden: true, follows: 'reset', inDetails: 'details',
       content: null, findings: null, status: null, buttons: [] });
+    const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
+      : document.activeElement.id`);
+    const choose = async (value, heading) => {
+      await click(SURFACE(value));
+      await until(focused, (id) => id === heading);
+    };
 
-    await click(TOGGLE);
+    await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
-    deepEqual([opened.expanded, opened.hidden, opened.buttons], ['true', false, ['View HTML source']]);
+    deepEqual([opened.surface, opened.hidden, opened.buttons], ['email', false, ['View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
-    equal(await evaluate('document.activeElement.id'), 'mail-preview-heading');
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);
-    await click(TUI_TOGGLE);
-    equal(await evaluate('document.activeElement.id'), 'tui-preview-heading');
+    await choose('tui', 'tui-preview-heading');
+    equal((await preview()).hidden, true, 'one preview at a time');
     await until(terminal, (content) => content.includes('Welcome'));
 
     const editHeading = async (heading) => {
@@ -95,11 +99,13 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
     await editHeading('Edited welcome');
     const canvas = `document.querySelector('[data-block-id=h1]').textContent`;
     await until(() => evaluate(canvas), (text) => text.includes('Edited welcome'));
+    ok((await terminal()).includes('Welcome') && !(await terminal()).includes('Edited welcome'));
+    await choose('email', 'mail-preview-heading');
     const pending = await preview();
     ok(pending.content.includes('Welcome') && !pending.content.includes('Edited welcome'));
-    ok((await terminal()).includes('Welcome') && !(await terminal()).includes('Edited welcome'));
     await evaluate('release()');
     await shows('Edited welcome');
+    await choose('tui', 'tui-preview-heading');
     await until(terminal, (content) => content.includes('Edited welcome'));
     equal((await api('/api/draft')).section.blocks[0].heading, 'Edited welcome');
     await ready();
@@ -110,17 +116,20 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
     await put(stored);
     await editHeading('Refused edit');
     await until(() => evaluate(`document.getElementById('draft-error').textContent`), (s) => s === 'Draft changed.');
-    ok(!(await shows('Stored elsewhere')).content.includes('Refused edit'));
     ok(!(await until(terminal, (content) => content.includes('Stored elsewhere'))).includes('Refused edit'));
+    await choose('email', 'mail-preview-heading');
+    ok(!(await shows('Stored elsewhere')).content.includes('Refused edit'));
     await ready();
 
     // Reset restores the starting page, which the email checkpoint blocks and explains.
     await click('#reset button');
     const reset = await until(preview, ({ status }) => status === BLOCKED);
     equal(reset.content, '');
-    await until(terminal, (content) => content.includes('Welcome'));
     ok(reset.findings.includes('Block img: the URL is outside the allowed mail URL schemes'), reset.findings);
-    await click(TOGGLE);
-    deepEqual([(await preview()).expanded, (await preview()).hidden], ['false', true]);
+    await choose('tui', 'tui-preview-heading');
+    await until(terminal, (content) => content.includes('Welcome') && !content.includes('Stored elsewhere'));
+    await choose('web', 'canvas');
+    deepEqual([(await preview()).surface, (await preview()).hidden], ['web', true]);
+    equal(await evaluate(`document.getElementById('tui-preview').hidden`), true);
     deepEqual(await evaluate('pageErrors'), []);
   });
