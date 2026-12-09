@@ -110,8 +110,9 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
   ], 'the fields are saved with their titles, not recovered from bare names');
   const placeholders = () => Promise.all(BOUND.map(words));
   await until(placeholders, (seen) => seen.every((part, i) => part === PLACEHOLDERS[i]));
+  await press(BOUND[0]);
   const binding = '#field-binding [data-slot=agility-current-binding]';
-  ok((await words(binding)).startsWith(PLACEHOLDERS[0]), 'Field binding names the selected heading by its title');
+  await until(() => words(binding), (text) => text.startsWith(PLACEHOLDERS[0]));
   if (CAPTURES) {
     await size(375);
     await open('/', `${editable} && !!${query(WEB)}`);
