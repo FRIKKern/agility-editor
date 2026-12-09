@@ -72,10 +72,14 @@ function onCommittedValue(part, change) {
 export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStressChange }) {
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-viewport-bar';
+  // Layout only, from the spacing token: the editor's page gutter, and rows that wrap with room between controls.
+  const space = 'calc(var(--ui-spacing, 0.25rem)*3)';
+  Object.assign(bar.style, { display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: space, paddingInline: space });
 
   const widthControl = doc.createElement('ui-segmented-control');
   widthControl.dataset.slot = 'segmented-control';
   widthControl.setAttribute('aria-label', 'Preview width');
+  widthControl.style.flexWrap = 'wrap';
   const indicator = doc.createElement('ui-segmented-control-indicator');
   indicator.dataset.slot = 'segmented-control-indicator';
   widthControl.append(indicator);
@@ -106,6 +110,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const status = doc.createElement('p');
   status.dataset.slot = 'agility-viewport-status';
   status.setAttribute('aria-live', 'polite');
+  status.style.margin = '0';
   bar.append(widthControl, guides.host, stressField, status);
 
   onCommittedValue(widthControl, (value) => {
@@ -133,7 +138,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     const frame = selectFrame(width) === 'compact' ? 'Compact' : 'Wide';
     const message = stress === 'off'
       ? `${width} px · ${frame}`
-      : `${width} px · ${frame} · Copy stress: ${STRESS_LABELS[stress]}`;
+      : `${width} px · ${frame} · Copy stress: ${STRESS_LABELS[stress]} · Read-only`;
     if (status.textContent !== message) status.textContent = message;
   }
 

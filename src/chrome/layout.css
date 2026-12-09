@@ -23,14 +23,13 @@ bp-agility > [data-slot=agility-bar] {
   flex-wrap: wrap;
 }
 
-bp-agility :is([data-slot=agility-canvas], [data-slot=agility-stress], [data-slot=agility-block]) {
+bp-agility :is([data-slot$=canvas], [data-slot=agility-block]) {
   position: relative;
   border: 1px solid var(--ui-border);
   background-color: var(--ui-background);
 }
 
-bp-agility [data-slot=agility-canvas],
-bp-agility [data-slot=agility-stress] {
+bp-agility [data-slot$=canvas] {
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(var(--agility-cols, 24), minmax(0, 1fr));

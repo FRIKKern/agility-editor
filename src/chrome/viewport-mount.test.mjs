@@ -59,6 +59,7 @@ class Stub extends EventTarget {
     }
     return null;
   }
+  querySelectorAll() { return []; }
   get textContent() { return this.text + this.children.map((child) => child.textContent).join(''); }
   set textContent(value) { this.text = String(value); this.children = []; }
 }
@@ -223,16 +224,12 @@ test('copy stress swaps in a read-only stressed copy at the same width and frame
   assert.equal(canvas.hidden, true);
   assert.equal(canvas.style.display, 'none');
   assert.equal(grid(canvas), undefined);
-  assert.equal(preview.hidden, false);
-  assert.equal(preview.inert, false);
-  assert.equal(preview.getAttribute('aria-label'), 'Copy stress preview');
-  assert.equal(preview.dir, 'rtl');
-  assert.equal(preview.dataset.frame, 'compact');
-  assert.equal(preview.style.inlineSize, '375px');
+  assert.deepEqual([preview.hidden, preview.inert, preview.getAttribute('aria-label'), preview.dir,
+    preview.dataset.frame, preview.style.inlineSize], [false, false, 'Copy stress preview', 'rtl', 'compact', '375px']);
   assert.equal(grid(preview).dataset.cols, '8');
   assert.match(blocks(preview)[0].textContent, /\p{Script=Arabic}/u);
   assert.equal(editor.section.blocks[0].heading, 'Welcome');
-  assert.equal(status.textContent, '375 px · Compact · Copy stress: Right-to-left');
+  assert.equal(status.textContent, '375 px · Compact · Copy stress: Right-to-left · Read-only');
 
   editor.section.blocks[0].heading = 'Changed';
   view.setStress('heading-3x');

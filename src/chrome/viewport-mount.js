@@ -33,6 +33,21 @@ function saveStyles(node, properties) {
   };
 }
 
+/**
+ * Leave a rendered copy nothing to act on: no Tab stops, links, resize handles, selection or grab cursor.
+ * @param {HTMLElement} root
+ */
+function stripInteraction(root) {
+  for (const handle of root.querySelectorAll('[data-resize]')) handle.remove();
+  const nodes = /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('[data-block-id], [tabindex], a[href]'));
+  for (const node of nodes) {
+    for (const name of ['tabindex', 'href', 'aria-selected', 'aria-keyshortcuts', 'data-arrangeable']) {
+      node.removeAttribute(name);
+    }
+    node.style.cursor = 'auto';
+  }
+}
+
 /** @param {unknown} value @returns {value is StressMode} */
 const isStressMode = (value) => STRESS_MODES.some((mode) => mode === value);
 
@@ -63,17 +78,22 @@ export function mountViewport(editor, { width, parent } = {}) {
   };
 
   const preview = doc.createElement('div');
-  preview.dataset.slot = 'agility-stress';
+  preview.dataset.slot = 'agility-stress-canvas';
   preview.setAttribute('role', 'region');
   preview.setAttribute('aria-label', 'Copy stress preview');
   preview.setAttribute('aria-description', 'Read-only');
   const restoreCanvasStyles = saveStyles(canvas, ['display', 'inline-size', 'box-sizing', 'align-self']);
   const restoreHostStyles = saveStyles(editor, ['overflow-x']);
+  const editorBar = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-bar"]'));
+  const restoreBarStyles = editorBar ? saveStyles(editorBar, ['position', 'inset-inline-start']) : () => {};
   const canvasHidden = canvas.hidden;
   const canvasViewport = canvas.dataset.viewport;
   canvas.after(preview);
   // A width wider than the window scrolls inside the editor instead of squeezing the canvas.
   editor.style.overflowX = 'auto';
+  // The editor's own bar stays in view, inside the editor's gutter, while the canvas scrolls.
+  const gutter = 'calc(var(--ui-spacing, 0.25rem)*3)';
+  if (editorBar) Object.assign(editorBar.style, { position: 'sticky', insetInlineStart: gutter });
 
   let destroyed = false;
   const { bar, sync } = createViewportBar(doc, {
@@ -103,7 +123,8 @@ export function mountViewport(editor, { width, parent } = {}) {
       : undefined;
     preview.dir = variant?.direction ?? '';
     renderCanvas(preview, /** @type {Section | null} */ (/** @type {unknown} */ (variant?.section ?? null)),
-      activeFrame(), { selected: [], lifted: null, interactive: false });
+      activeFrame(), { selected: [], lifted: null });
+    stripInteraction(preview);
     for (const node of [canvas, preview]) {
       renderCanvasGuides(node, { cols: Number(node.dataset.cols), showGrid: state.showGuides && !node.hidden });
     }
@@ -165,6 +186,7 @@ export function mountViewport(editor, { width, parent } = {}) {
     if (canvasViewport === undefined) delete canvas.dataset.viewport;
     else canvas.dataset.viewport = canvasViewport;
     restoreHostStyles();
+    restoreBarStyles();
   }
 
   if (!setWidth(width)) {

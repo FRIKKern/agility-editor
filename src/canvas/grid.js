@@ -65,19 +65,16 @@ function buildBlockContent(
   /** @type {Document} */ doc,
   /** @type {Block} */ block,
   /** @type {Place | undefined} */ p,
-  /** @type {boolean} */ interactive,
 ) {
   if (block.type === 'action') {
     const a = doc.createElement('a'), { href } = block;
     a.dataset.slot = 'agility-action';
+    a.href = typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
+      && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
     a.textContent = typeof block.text === 'string' ? block.text : blockLabel(block);
-    if (interactive) {
-      a.href = typeof href === 'string' && !/[\s\\\p{Cc}]/u.test(href)
-        && (/^(#|\/(?!\/))/.test(href) || /^https?:\/\/[^/]/i.test(href) && URL.canParse(href)) ? href : '#';
-      a.tabIndex = -1;
-      a.draggable = false;
-      for (const event of ['click', 'auxclick']) a.addEventListener(event, (e) => e.preventDefault());
-    }
+    a.tabIndex = -1;
+    a.draggable = false;
+    for (const event of ['click', 'auxclick']) a.addEventListener(event, (e) => e.preventDefault());
     return a;
   }
   if (block.type === 'heading' || typeof block.heading === 'string') {
@@ -180,10 +177,10 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) 
  *
  * Blurs focused descendants and removes old children, stopping if a nested render takes over.
  * @param {HTMLElement} canvas @param {Section | null} section @param {string} frameName
- * @param {{ selected: string[], lifted: Lifted | null, interactive?: boolean }} state
+ * @param {{ selected: string[], lifted: Lifted | null }} state
  * @returns {boolean} true when this render committed, false when a nested render superseded it
  */
-export function renderCanvas(canvas, section, frameName, { selected, lifted, interactive = true }) {
+export function renderCanvas(canvas, section, frameName, { selected, lifted }) {
   const gen = (renderGen.get(canvas) ?? 0) + 1;
   renderGen.set(canvas, gen);
   const blurred = new Set();
@@ -224,15 +221,13 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, int
     node.setAttribute('role', 'group');
     const label = blockLabel(block);
     node.setAttribute('aria-label', label);
+    node.setAttribute('tabindex', '0');
     node.style.gridRow = `${area[0]} / ${area[2]}`;
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
-    node.append(buildBlockContent(doc, block, place, interactive));
-    if (interactive) {
-      node.setAttribute('tabindex', '0');
-      applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
-      if (place) appendResizeHandles(node, label, place, cols);
-    } else node.style.cursor = 'auto';
+    applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
+    node.append(buildBlockContent(doc, block, place));
+    if (place) appendResizeHandles(node, label, place, cols);
     nodes.push(node);
   }
   if (!clearOld(canvas, gen)) return false;
