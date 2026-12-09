@@ -17,7 +17,7 @@ const SECTION = {
   } },
 };
 const { places } = SECTION.layout.frames.wide;
-const skip = findChrome() ? false : 'no Chrome found (set CHROME): the CI job with Chrome runs these';
+const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
 
 describe('pointer arrangement in headless Chrome', { skip }, () => {
   let port, pid, srv, tab;
@@ -74,9 +74,9 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, pitch, rect: rect.toJSON() };
   })()`);
 
-  // The move button tracks Chrome capture.
   const mouse = (type, p, tracks = 0, modifiers = 0, buttons = 1) => tab.send('Input.dispatchMouseEvent', {
     type, x: p.x + p.pitch * tracks, y: p.y, modifiers, buttons: type === 'mouseReleased' ? 0 : buttons,
+    // Chromium uses the move's button field to decide when to release capture.
     button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
     ...(type === 'mouseMoved' ? {} : { clickCount: 1 }),
   });
@@ -164,14 +164,15 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assert.equal(redone.events.length, 3);
   });
 
-  test('F2 opens the width slider, Space keeps focus, arrows resize, and Escape returns to the block', async () => {
+  test('F2 opens the slider, Space keeps focus, arrows resize, Escape exits', async () => {
     await mount();
     await tab.click(FIGURE);
     await tab.key('F2');
     const focus = () => tab.evaluate(`document.activeElement.getAttribute('aria-label')`);
     assert.equal(await focus(), 'Figure width');
     await tab.key(' ', 'Space');
-      await tab.evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    // Let Chrome update focus after paint.
+    await tab.evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     assert.equal(await focus(), 'Figure width');
     assert.equal((await snap()).sliderVisible, true);
     await tab.key('ArrowRight');

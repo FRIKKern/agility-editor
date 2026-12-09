@@ -28,9 +28,9 @@ function liveBlock(block, fields) {
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'action') {
     const { text } = block;
-    const href = escapeHtml(safeActionHref(block.href));
     const label = typeof text === 'string' ? text : canvasLabel(block, '');
-    return `<a ${mark} data-slot="agility-action" href="${href}">${escapeHtml(label)}</a>`;
+    const href = label ? ` href="${escapeHtml(safeActionHref(block.href))}"` : '';
+    return `<a ${mark} data-slot="agility-action"${href}>${escapeHtml(label)}</a>`;
   }
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;

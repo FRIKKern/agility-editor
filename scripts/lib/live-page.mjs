@@ -58,8 +58,8 @@ function renderBlock(block) {
   const text = typeof block.text === 'string' ? block.text
     : typeof block.content === 'string' ? block.content : canvasLabel(block, '');
   if (block.type === 'action') {
-    const href = urlAttribute('href', sanitizeHref(block.href));
     const label = typeof block.label === 'string' ? block.label : text;
+    const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
     return `<a${marker}${href}>${escapeHtml(label)}</a>`;
   }
   return `<p${marker}>${escapeHtml(text)}</p>`;

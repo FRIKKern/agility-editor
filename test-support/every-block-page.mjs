@@ -1,6 +1,6 @@
 // A page with every block an author can add: the starting page, each "+ Block" template, and each other block type,
-// including bare ones with no words of their own, to exercise editor labels and empty live content. Every id is distinct
-// from any words on the page, so a test can say no surface shows one.
+// including bare blocks to exercise editor labels and empty live content. Every id is distinct from the page's words,
+// so a test can say no surface shows one.
 import { instantiateTemplate, listBlockTemplates } from '../src/core/block-templates.js';
 import { createM1Page } from '../src/model/m1-page.js';
 

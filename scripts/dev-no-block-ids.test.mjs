@@ -104,6 +104,7 @@ test('no block id shows on Web, live or Terminal for the starting page and every
           for (const id of Object.keys(BARE)) {
             equal(await evaluate(`document.querySelector('[data-block="${id}"]').innerText`), '', id);
           }
+          ok(await evaluate(`!document.querySelector('[data-block="xq-bare-action"]').hasAttribute('href')`));
         }
         await capture(`live-${name}`);
       }
@@ -122,9 +123,11 @@ test('no block id shows on Web, live or Terminal for the starting page and every
   }
 
   const blank = createM1Page();
-  blank.blocks.push({ id: 'blank-note', type: 'callout' });
+  blank.blocks.push({ id: 'blank-note', type: 'callout' }, { id: 'xq-bare-action', type: 'action', href: '/go' });
   blank.layout.frames.wide.places['blank-note'] = { area: [14, 1, 15, 9] };
+  blank.layout.frames.wide.places['xq-bare-action'] = { area: [15, 1, 16, 9] };
   blank.layout.frames.compact.places['blank-note'] = { area: [13, 1, 14, 9] };
+  blank.layout.frames.compact.places['xq-bare-action'] = { area: [14, 1, 15, 9] };
   const saved = await api('/api/draft', { method: 'PUT', body: JSON.stringify({ section: blank }) });
   ok(!saved.error, saved.error);
   const frames = [{ name: 'phone', w: 375, h: 900 }, { name: 'desktop', w: 1280, h: 900 }];
