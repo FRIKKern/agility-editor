@@ -21,14 +21,14 @@ const MARKUP = `
   <div data-slot="agility-field-creation" role="group" aria-label="New document field">
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Field name</ui-field-label>
-      <ui-input data-slot="input">
+      <ui-input>
         <input data-slot="input" aria-label="Field name" required>
       </ui-input>
       <ui-field-error data-slot="field-error">${NAME_REQUIRED}</ui-field-error>
     </ui-field>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Field title</ui-field-label>
-      <ui-input data-slot="input">
+      <ui-input>
         <input data-slot="input" aria-label="Field title" required>
       </ui-input>
     </ui-field>
