@@ -4,8 +4,8 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
 
-const PORT = 22100 + process.pid % 1500;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. Fix the issues below.';
 
@@ -22,10 +22,12 @@ async function until(read, matches) {
 test('the editor page shows the saved draft as Email and Terminal previews', { timeout: 60000, skip: !findChrome() },
   async (t) => {
     const server = await startDevServer(0);
-    equal(await chromeUp(PORT), false);
-    let pid, tab;
+    let port, pid, tab;
     t.after(async () => {
-      try { await tab?.close(); } finally { await stopOwnedChrome(PORT, pid); await server.close(); }
+      try { await tab?.close(); } finally {
+        if (port !== undefined) await stopOwnedChrome(port, pid);
+        await server.close();
+      }
     });
     const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
     const put = (body) => api('/api/draft', { method: 'PUT', body: JSON.stringify(body) });
@@ -35,8 +37,10 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     Object.assign(start.section.blocks[3], { href: '/guide' });
     equal((await put(start)).rev, '2');
 
-    pid = await startChrome(PORT);
-    tab = await openTab(PORT);
+    port = await freePort();
+    equal(await chromeUp(port), false);
+    pid = await startChrome(port);
+    tab = await openTab(port);
     const { send, evaluate, click } = tab;
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `

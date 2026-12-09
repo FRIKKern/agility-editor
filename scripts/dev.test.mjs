@@ -8,12 +8,11 @@ import clean from '../judge/mutations/clean/snapshot.json' with { type: 'json' }
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { judgeLivePage, prove, startDevServer } from './dev.mjs';
 import { PARTS } from './lib/barkui-parts.mjs';
-import { useChrome } from '../test-support/chrome-env.mjs';
+import { freePort, useChrome } from '../test-support/chrome-env.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
 const WIDTHS = [375, 430, 768, 1280, 1440];
-const PORT = 20500 + process.pid % 1500;
 // Scroll law needs 320px.
 const FRAMES_TO_TEST = [FRAMES[0], ...FRAMES.map((frame, i) => ({ ...frame, w: WIDTHS[i] }))];
 let server, proof, proofPort;
@@ -146,15 +145,16 @@ for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {
 }
 
 test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, async (t) => {
-  equal(await chromeUp(PORT), false);
-  proofPort = PORT;
+  const port = await freePort();
+  equal(await chromeUp(port), false);
+  proofPort = port;
   let pid, tab;
   t.after(async () => {
-    try { await tab?.close(); } finally { await stopOwnedChrome(PORT, pid); }
-    equal(await chromeUp(PORT), false);
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); }
+    equal(await chromeUp(port), false);
   });
-  pid = await startChrome(PORT);
-  tab = await openTab(PORT);
+  pid = await startChrome(port);
+  tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
   await send('Page.enable');

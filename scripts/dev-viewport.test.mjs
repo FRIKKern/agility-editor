@@ -4,9 +4,22 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
 
-const PORT = 23600 + process.pid % 1500;
 const TRIGGER = '[data-slot=agility-viewport-bar] [data-slot=select-trigger]';
+
+// Every kind of element a person can focus, press or type in.
+const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary, details, iframe, embed, object, '
+  + 'audio[controls], video[controls], [tabindex], [contenteditable], [draggable=true]';
+const PLANT = '<button>b</button><input value="i"><select><option>o</option></select><textarea>t</textarea>'
+  + '<details><summary>s</summary>d</details><details>only</details><a href="#x">a</a><div tabindex="0">t0</div>'
+  + '<div tabindex="-1">t-1</div><p contenteditable>e</p><iframe></iframe><audio controls></audio>'
+  + '<video controls></video><span draggable="true">g</span>';
+// What under `root` is still reachable: matches the focusable query, is editable, or takes focus when asked.
+const reachable = (root) => `[...document.querySelector(${JSON.stringify(root)}).querySelectorAll('*')]
+  .filter((el) => { el.focus(); return el.matches(${JSON.stringify(FOCUSABLE)}) || el.isContentEditable
+    || document.activeElement === el; })
+  .map((el) => el.outerHTML.slice(0, 80))`;
 
 async function until(read) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -18,14 +31,15 @@ async function until(read) {
 
 // Serves the editor, opens it in a fresh Chrome at the given window width and waits for the viewport bar.
 async function openEditor(t, width) {
-  assert.equal(await chromeUp(PORT), false);
+  const port = await freePort();
+  assert.equal(await chromeUp(port), false);
   const server = await startDevServer(0);
   let pid, tab;
   t.after(async () => {
-    try { await tab?.close(); } finally { await stopOwnedChrome(PORT, pid); await server.close(); }
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
-  pid = await startChrome(PORT);
-  tab = await openTab(PORT);
+  pid = await startChrome(port);
+  tab = await openTab(port);
   if (width) {
     await tab.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
   }
@@ -48,8 +62,23 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
     const preview = document.querySelector('[data-slot=agility-stress-canvas]');
     const canvases = [...document.querySelectorAll('bp-agility [data-slot="agility-canvas"]')];
     return [canvases.length, canvases[0].hidden, getComputedStyle(preview).display,
-      preview.querySelectorAll('[tabindex], a[href], [data-resize]').length];
+      preview.querySelectorAll('[data-resize]').length];
   })()`), [1, true, 'grid', 0]);
+  assert.deepEqual(await evaluate(reachable('[data-slot=agility-stress-canvas]')), [],
+    'nothing in the stress copy can take focus');
+  // Whatever the canvas draws later, the copy strips it: a planted control of every focusable kind is left unreachable.
+  assert.deepEqual(await evaluate(`(async () => {
+    const { stripInteraction } = await import('/src/chrome/viewport-mount.js');
+    const plant = document.createElement('div');
+    plant.id = 'agility-plant';
+    plant.innerHTML = ${JSON.stringify(PLANT)};
+    document.body.append(plant);
+    const before = ${reachable('#agility-plant')}.length;
+    stripInteraction(plant);
+    const after = ${reachable('#agility-plant')};
+    plant.remove();
+    return [before > 12, after];
+  })()`), [true, []]);
   const { nodes } = await send('Accessibility.getFullAXTree');
   assert.ok(nodes.some((node) => !node.ignored && node.role?.value === 'region'
     && node.name?.value === 'Copy stress preview'));
@@ -100,11 +129,19 @@ test('at 375 px no width overflows the page; a wider canvas scrolls inside the e
     });
     editor.scrollLeft = editor.scrollWidth;
     const edge = shown.getBoundingClientRect().right <= editor.getBoundingClientRect().right;
-    const editorBar = editor.querySelector('[data-slot=agility-bar]').getBoundingClientRect().left >= 0;
+    const pad = parseFloat(getComputedStyle(editor).paddingInlineStart);
+    const own = editor.querySelector('[data-slot=agility-bar]');
+    const inGutter = () => {
+      const { left, right } = own.getBoundingClientRect();
+      const box = editor.getBoundingClientRect();
+      return pad > 0 && left >= box.left + pad - 0.5 && right <= box.left + editor.clientWidth - pad + 0.5;
+    };
+    const editorBar = inGutter();
     const scrolled = editor.scrollLeft;
     editor.scrollLeft = 0;
+    const editorBarAtRest = inGutter();
     return { width: shown.getBoundingClientRect().width, page: page.scrollWidth - page.clientWidth,
-      inBar, edge, editorBar, scrolls: scrolled > 0 };
+      inBar, edge, editorBar: editorBar && editorBarAtRest, scrolls: scrolled > 0 };
   })()`;
   const widths = [375, 430, 768, 1280, 1440];
   for (const stress of [false, true]) {
@@ -118,8 +155,29 @@ test('at 375 px no width overflows the page; a wider canvas scrolls inside the e
       await click(`[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${width}"]`);
       await until(() => evaluate(`!!document.querySelector('bp-agility [data-viewport="${width}"]:not([hidden])')`));
       assert.deepEqual(await evaluate(measure), {
-        width, page: 0, inBar: true, edge: true, editorBar: true, scrolls: true,
+        width, page: 0, inBar: true, edge: true, editorBar: true, scrolls: width > 375,
       }, `${width} px${stress ? ', copy stress' : ''}`);
     }
   }
 });
+
+for (const window of [375, 1280]) {
+  test(`at a ${window} px window the default width fits: nothing scrolls and the editor's bar keeps its gutter`, {
+    timeout: 60000, skip: !findChrome(),
+  }, async (t) => {
+    const { evaluate } = await openEditor(t, window);
+    assert.deepEqual(await evaluate(`(() => {
+      const editor = document.querySelector('bp-agility');
+      const shown = editor.querySelector('[data-slot$=canvas]:not([hidden])');
+      const pad = parseFloat(getComputedStyle(editor).paddingInlineStart);
+      const box = editor.getBoundingClientRect();
+      const bar = editor.querySelector('[data-slot=agility-bar]').getBoundingClientRect();
+      const ends = [...editor.querySelectorAll('[data-slot=agility-bar] [data-slot=button]')]
+        .map((node) => node.getBoundingClientRect().right);
+      return { width: Number(shown.dataset.viewport), canvas: shown.getBoundingClientRect().width,
+        editor: editor.scrollWidth - editor.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
+        gutter: pad > 0 && bar.left >= box.left + pad && bar.right <= box.right - pad
+          && ends.length > 0 && ends.every((right) => right <= box.right - pad) };
+    })()`), { width: window, canvas: window, editor: 0, page: 0, gutter: true });
+  });
+}

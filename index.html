@@ -19,6 +19,12 @@
     .top { border-bottom: 1px solid var(--ui-border); align-items: center; }
     .top h1 { font-size: 1.25rem; margin: 0; }
     .top nav { align-items: center; gap: 0.75rem; }
+    /* UI SDK names a popover's trigger button popover-trigger and draws it smaller than BarkUI's button: in the nav it
+       takes the button's size and type, so "+ Block" sits level with Check page and Reset. */
+    .top nav [data-slot=popover-trigger] {
+      height: calc(var(--ui-spacing)*9); padding-inline: calc(var(--ui-spacing)*3.5);
+      gap: calc(var(--ui-spacing)*2); font-size: 0.875rem; line-height: 1;
+    }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
     .panel h2 { font-size: 1rem; margin: 0 0 0.75rem; }

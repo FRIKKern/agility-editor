@@ -7,13 +7,14 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from '../scripts/dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../scripts/lib/chrome.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
 
-const PORT = 24000 + process.pid % 1000;
 const TRIGGER = '[data-slot=agility-block-popover] button';
 const skip = findChrome() ? false : 'no Chrome found (set CHROME): the CI job with Chrome runs these';
 /** @type {Awaited<ReturnType<typeof startDevServer>>} */ let server;
 /** @type {Awaited<ReturnType<typeof openTab>>} */ let tab;
 /** @type {number | null} */ let pid = null;
+/** @type {number} */ let port;
 
 async function until(read, matches, what) {
   const end = Date.now() + 30000;
@@ -28,15 +29,16 @@ async function until(read, matches, what) {
 before(async () => {
   if (skip) return;
   server = await startDevServer(0);
-  equal(await chromeUp(PORT), false);
-  pid = await startChrome(PORT);
-  tab = await openTab(PORT, { timeoutMs: 60000 });
+  port = await freePort();
+  equal(await chromeUp(port), false);
+  pid = await startChrome(port);
+  tab = await openTab(port, { timeoutMs: 60000 });
   await tab.send('Page.enable');
 });
 
 after(async () => {
   try { await tab?.close(); } finally {
-    if (pid) await stopOwnedChrome(PORT, pid);
+    if (pid) await stopOwnedChrome(port, pid);
     await server?.close();
   }
 });
@@ -71,6 +73,34 @@ const state = () => tab.evaluate(`(() => {
   };
 })()`);
 
+/** The "+ Block" trigger's and Reset's drawn height, type and inline padding. */
+const sizes = () => tab.evaluate(`(() => {
+  const look = (el) => {
+    const { height } = el.getBoundingClientRect();
+    const { fontSize, fontWeight, lineHeight, paddingInlineStart } = getComputedStyle(el);
+    return [height, fontSize, fontWeight, lineHeight, paddingInlineStart].join(' ');
+  };
+  return { trigger: look(document.querySelector(${JSON.stringify(TRIGGER)})),
+    reset: look(document.querySelector('#reset [data-slot=button]')) };
+})()`);
+
+/** The open popover content as Chrome's accessibility tree exposes it: its role, name and where the name comes from. */
+async function namedPopups() {
+  await tab.send('Accessibility.enable');
+  const { node } = await tab.send('DOM.describeNode', {
+    objectId: (await tab.send('Runtime.evaluate', {
+      expression: `document.querySelector('[data-slot=agility-block-popover] ui-popover-content')`,
+    })).result.objectId,
+  });
+  const { nodes } = await tab.send('Accessibility.getPartialAXTree', {
+    backendNodeId: node.backendNodeId, fetchRelatives: false,
+  });
+  return nodes.filter((n) => !n.ignored).map((n) => ({
+    role: n.role?.value, name: n.name?.value,
+    labelledBy: (n.name?.sources ?? []).some((source) => source.attribute === 'aria-labelledby' && source.value),
+  }));
+}
+
 async function openPalette() {
   await tab.click(TRIGGER);
   return until(state, (s) => s?.open && s.focus === 'filter', 'the palette did not open with focus in its filter');
@@ -90,6 +120,10 @@ for (const width of [375, 1280]) {
     ok(s.content.l >= 0 && s.content.r <= s.viewWidth, `inside the window: ${JSON.stringify(s.content)}`);
     equal(s.pageWidth, width, 'the page does not scroll sideways');
     deepEqual([s.title, s.heading, s.bullets], ['Add a block', 'heading', 'none']);
+    const look = await sizes();
+    equal(look.trigger, look.reset, 'the trigger is the size of its nav neighbours');
+    deepEqual(await namedPopups(), [{ role: 'dialog', name: 'Add a block', labelledBy: true }],
+      'the open palette is announced by its title');
   });
 }
 
