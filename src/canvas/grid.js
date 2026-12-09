@@ -2,7 +2,7 @@
 
 import { NAME_KEYS, canvasLabel } from '../model/block-name.js';
 import { paragraphWords } from '../model/block-words.js';
-import { displayBlock } from '../model/bound-display.js';
+import { boundField, displayBlock } from '../model/bound-display.js';
 import { formName } from '../model/form-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { isPinned } from '../model/place.js';
@@ -83,7 +83,7 @@ function buildBlockContent(
   if (block.type === 'action') {
     const a = doc.createElement('a');
     a.dataset.slot = 'agility-action';
-    a.href = safeActionUrl(block.href) || '#';
+    if (block.href !== undefined || !boundField(block)) a.href = safeActionUrl(block.href) || '#';
     a.textContent = typeof block.text === 'string' ? block.text : label;
     a.tabIndex = -1;
     a.draggable = false;

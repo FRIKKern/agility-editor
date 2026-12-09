@@ -1,6 +1,5 @@
 import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { frameStyle } from './tui-frame-style.js';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
 
 // Layout is modeled from the frame text: 10px per line, and a frame styled to 24 lines shows at most that many.
@@ -17,6 +16,8 @@ class MockElement extends EventTarget {
   hidden = false;
   title = '';
   top = 0;
+  clientWidth = 0;
+  scrollWidth = 0;
   constructor(tagName) {
     super();
     this.tagName = tagName;
@@ -188,16 +189,30 @@ test('a re-sync of the same block and width keeps the reader\'s own scroll', () 
   assertShown(p);
 });
 
-test('applies the frame style for each offered width', () => {
+test('only an offered width changes the rendered frame', () => {
   const p = mount();
   p.sync({ section });
-  equal(p.pre.getAttribute('style'), frameStyle(80));
   for (const [width, fits] of [[100, 100], [120, 120], [90, 120], [80, 80]]) {
     p.columns(String(width));
-    equal(p.pre.getAttribute('style'), frameStyle(fits), 'only an offered width changes the font');
-    match(p.pre.getAttribute('style'), /^max-block-size: 24lh; overflow: auto; background: /);
+    const style = p.pre.getAttribute('style');
+    match(style, /^max-block-size: 24lh; overflow: auto; background: /);
+    match(style, new RegExp(`font-size: clamp\\(0\\.625rem, .* / ${fits} / .*1rem\\);`));
     // Each end's cover scrolls with the text (local); the shades under them stay at the frame's edges.
     equal(p.pre.getAttribute('style').match(/no-repeat local, /g)?.length, 2, 'a shade at each edge');
     ok(p.pre.textContent.split('\n').every((line) => line.length === fits), 'the frame text uses the offered width');
   }
+});
+
+test('the audit reports horizontal scrolling at the current width', () => {
+  const p = mount();
+  const status = p.element.querySelector('[role="status"]');
+  p.pre.clientWidth = 400;
+  p.pre.scrollWidth = 480;
+  p.sync({ section });
+  equal(status.textContent, 'Keyboard order looks good. Scroll sideways to see all 80 columns.');
+  p.columns('120');
+  equal(status.textContent, 'Keyboard order looks good. Scroll sideways to see all 120 columns.');
+  p.pre.clientWidth = 800;
+  p.sync({ section });
+  equal(status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
 });

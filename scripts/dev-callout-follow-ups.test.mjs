@@ -1,4 +1,4 @@
-import { deepEqual, equal, fail } from 'node:assert/strict';
+import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,36 +10,45 @@ import { startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const INSPECTOR = '[data-slot=agility-block-inspector] [data-block-type=action]';
-const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
+const BAR = '[data-slot=agility-surface-bar]';
+const PANE = '#tui-preview pre';
+const MAIL = '#mail-preview [data-slot=agility-mail-stage]';
+const DARK = '#mail-preview [aria-label="Dark-mode checks"] ui-segmented-control-item[value=on]';
 const CAPTURES = process.env.AGILITY_CALLOUT_FOLLOW_UPS_CAPTURES;
+const BODY = 'This note uses its fallback text.';
+const TITLE = 'Next steps';
+const PLACEHOLDER = '[Guide URL: no value yet]';
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
-async function until(read, matches) {
-  const end = Date.now() + 15000;
-  for (;;) {
-    const actual = await read().catch(() => undefined);
+async function until(read, matches, signal) {
+  let actual;
+  for (let attempt = 0; attempt < 120; attempt++) {
+    actual = await read().catch(() => undefined);
     if (matches(actual)) return actual;
-    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
-    await setTimeout(50);
+    await setTimeout(50, undefined, { signal });
   }
+  fail(`Unexpected value: ${JSON.stringify(actual)}`);
 }
 
-/** A callout whose title is only a zero-width space, and two link-bound actions: one with a fallback, one without. */
 async function seed(server) {
   const url = new URL('/api/draft', server.url);
   const draft = await fetch(url).then((response) => response.json());
   const action = { type: 'action', label: 'Read the guide', href: '/guide' };
-  draft.section.blocks = [{ id: 'callout', type: 'callout', title: '​', text: 'Only the body reads here.' },
+  draft.fields = [{ name: 'cta', type: 'url', title: 'Guide URL' }];
+  draft.section.blocks = [
+    { id: 'callout', type: 'callout', title: '\u2800', text: [{ text: ' ' }], content: BODY },
+    { id: 'next', type: 'callout', title: TITLE, text: 'Save your draft before sharing.' },
     { ...action, id: 'bare', binding: { field: 'cta', mode: 'link' } },
-    { ...action, id: 'backed', binding: { field: 'cta', mode: 'link', fallback: '/fallback' } }];
-  draft.section.layout.frames.wide.places = { callout: { area: [1, 2, 4, 14] }, bare: { area: [4, 2, 5, 7] },
-    backed: { area: [4, 8, 5, 14] } };
-  draft.section.layout.frames.compact.places = { callout: { area: [1, 1, 4, 9] }, bare: { area: [4, 1, 5, 9] },
-    backed: { area: [5, 1, 6, 9] } };
+    { ...action, id: 'backed', binding: { field: 'cta', mode: 'link', fallback: '/fallback' } },
+  ];
+  draft.section.layout.frames.wide.places = { callout: { area: [1, 2, 3, 14] }, next: { area: [3, 2, 5, 14] },
+    bare: { area: [5, 2, 6, 7] }, backed: { area: [5, 8, 6, 14] } };
+  draft.section.layout.frames.compact.places = { callout: { area: [1, 1, 3, 9] }, next: { area: [3, 1, 5, 9] },
+    bare: { area: [5, 1, 6, 9] }, backed: { area: [6, 1, 7, 9] } };
   equal((await fetch(url, { method: 'PUT', body: JSON.stringify(draft) })).status, 200);
 }
 
-test('a blank callout title draws no line, and a link binding locks the URL with or without a fallback',
+test('the dev surfaces agree on callout content and show an unresolved action without its saved URL',
   { timeout: 120000, skip: !findChrome() }, async (t) => {
     const port = await freePort();
     const server = await startDevServer(0);
@@ -52,49 +61,89 @@ test('a blank callout title draws no line, and a link binding locks the URL with
     pid = await startChrome(port);
     tab = await openTab(port);
     const { send, evaluate, click } = tab;
-    const shoot = async (name) => {
+    const ready = (expression) => until(() => evaluate(expression), Boolean, t.signal);
+    const open = async (path, expression) => {
+      const url = new URL(path, server.url).href;
+      equal((await send('Page.navigate', { url })).errorText, undefined);
+      await ready(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete' && (${expression})`);
+    };
+    const shoot = async (name, target = '') => {
       if (!CAPTURES) return;
+      if (target) await evaluate(`${query(target)}.scrollIntoView({ block: 'center' })`);
+      await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       const shot = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
     };
     const choose = async (value) => {
-      await evaluate(`${query(SURFACE(value))}.scrollIntoView({ block: 'nearest' })`);
-      await click(SURFACE(value));
-      await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
-        (surface) => surface === value);
+      const item = `${BAR} ui-segmented-control-item[value=${value}]`;
+      await evaluate(`${query(item)}.scrollIntoView({ block: 'nearest' })`);
+      await click(item);
+      await ready(`${query(`${BAR} ui-segmented-control`)}.value === ${JSON.stringify(value)}`);
     };
-    const locks = () => evaluate(`['label', 'href'].map((name) =>
-      ${query(INSPECTOR)}.querySelector('[name=' + name + ']').readOnly)`);
+    const action = (selector) => evaluate(`(() => {
+      const node = ${query(selector)};
+      return [node.textContent, node.getAttribute('href')];
+    })()`);
+    const boxes = () => evaluate(`['label', 'href'].map((name) => {
+      const input = ${query(INSPECTOR)}.querySelector('[name=' + name + ']');
+      return [input.readOnly, input.value];
+    })`);
+    const lines = (selector) => evaluate(`[...${query(selector)}.children]
+      .map((line) => [line.firstElementChild?.tagName ?? '', line.textContent])`);
+    const editorReady = "document.querySelector('bp-agility')?.readOnly === false";
 
     for (const width of [1280, 375]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
       for (const theme of ['light', 'dark']) {
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
         const label = `${width}-${theme}`;
-        equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
-        await until(() => evaluate(`document.readyState === 'complete'
-          && document.querySelector('bp-agility')?.readOnly === false`), Boolean);
-        deepEqual(await evaluate(`[...${query('[data-block-id=callout] > div')}.children]
-          .map((line) => [line.firstElementChild?.tagName ?? '', line.textContent])`),
-        [['', 'Only the body reads here.']], `${label}: Web draws the body alone`);
-
+        await open('/', editorReady);
+        deepEqual(await lines('[data-block-id=callout] > div'), [['', BODY]], `${label} Web callout`);
+        deepEqual(await action('[data-block-id=bare] a'), [PLACEHOLDER, null], `${label} Web bare action`);
+        deepEqual(await action('[data-block-id=backed] a'), ['Read the guide', '/fallback']);
         await click('[data-block-id=bare]');
-        deepEqual(await until(locks, (value) => value?.[1]), [true, true],
-          `${label}: no value yet: the placeholder words and the URL are the binding's`);
-        await shoot(`action-bare-${label}`);
+        await ready(`!${query(INSPECTOR)}.hidden`);
+        deepEqual(await boxes(), [[true, PLACEHOLDER], [true, '']]);
+        match(await evaluate(`${query(INSPECTOR + ' [name=href]')}.closest('ui-field').textContent`),
+          /Bound to the field cta\. Unbind it to edit the URL here\./);
+        await shoot(`web-${label}`, width < 768 ? INSPECTOR : '');
         await click('[data-block-id=backed]');
-        deepEqual(await until(locks, (value) => value?.[0] === false), [false, true],
-          `${label}: a fallback fills the URL; the words stay the author's`);
-        await shoot(`action-backed-${label}`);
+        deepEqual(await boxes(), [[false, 'Read the guide'], [true, '/fallback']]);
 
         await choose('email');
-        const cell = await until(() => evaluate(`(async () => {
-          const cell = (await ${mailCopyIn()})?.querySelector('td[style]');
-          return cell && [cell.querySelectorAll('strong').length, cell.textContent];
-        })()`), Boolean);
-        deepEqual(cell, [0, 'Only the body reads here.'], `${label}: Email draws the body alone`);
-        await shoot(`email-${label}`);
-        await choose('web');
+        if (theme === 'dark') {
+          await evaluate(`${query(DARK)}.scrollIntoView({ block: 'center' })`);
+          await click(DARK);
+        }
+        const mail = await ready(`(async () => {
+          const doc = await ${mailCopyIn()};
+          const first = doc?.querySelector('[data-block-id=callout]');
+          if (!first) return null;
+          const second = doc.querySelector('[data-block-id=next]');
+          const bare = doc.querySelector('[data-block-id=bare]');
+          return { title: first.querySelector('strong')?.textContent ?? null, body: first.textContent,
+            secondTitle: second.querySelector('strong')?.textContent,
+            scheme: doc.querySelector('meta[name=color-scheme]').content,
+            gap: second.getBoundingClientRect().top - first.getBoundingClientRect().bottom,
+            bare: [bare.textContent, !!bare.querySelector('a')],
+            backed: doc.querySelector('[data-block-id=backed] a')?.getAttribute('href') };
+        })()`);
+        deepEqual(mail, { title: null, body: BODY, secondTitle: TITLE, gap: 12, bare: [PLACEHOLDER, false],
+          backed: '/fallback', scheme: theme }, `${label} Email`);
+        await shoot(`email-${label}`, MAIL);
+
+        await open('/', editorReady);
+        await choose('tui');
+        const pane = await ready(`${query(PANE)}?.textContent?.includes(${JSON.stringify(BODY)})
+          && ${query(PANE)}.textContent`);
+        ok(pane.includes(PLACEHOLDER) && pane.includes(TITLE) && !pane.includes('/guide') && !pane.includes('\u2800'));
+        await shoot(`terminal-${label}`, PANE);
+
+        await open('/live', `!!${query('[data-block=callout]')}`);
+        deepEqual(await lines('[data-block=callout]'), [['', BODY]], `${label} live callout`);
+        deepEqual(await action('[data-block=bare]'), [PLACEHOLDER, null], `${label} live bare action`);
+        deepEqual(await action('[data-block=backed]'), ['Read the guide', '/fallback']);
+        await shoot(`live-${label}`);
       }
     }
   });

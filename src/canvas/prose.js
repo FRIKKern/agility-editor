@@ -40,7 +40,7 @@ export function proseParts(block, label, fields) {
     return { tag: 'p', words };
   }
   const { title, text, attribution } = parts;
-  const none = typeof block.text === 'string' || hasWordSource(block.content) ? '' : label;
+  const none = hasWordSource(block.text) || hasWordSource(block.content) ? '' : label;
   if (block.type === 'quote') {
     /** @type {Line[]} */ const lines = [];
     if (text || none) lines.push(['p', '', text || none, false]);

@@ -1,6 +1,4 @@
-// The parts of a callout and a quote that every surface draws, read in one place so Web, the live page and Terminal
-// cannot drift: a callout's title above its body, a quote's text above its attribution. Email reads the same slots
-// in its own renderer (mail-render.js); this module does not change it.
+// Shared readers for a callout's title and body and a quote's text and attribution.
 import { isRecord } from './binding.js';
 import { richText } from './field-format.js';
 
@@ -10,7 +8,8 @@ import { richText } from './field-format.js';
 
 /** Whether a string contains visible text. @param {unknown} value @returns {value is string} */
 export function hasText(value) {
-  return typeof value === 'string' && /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(value);
+  return typeof value === 'string' &&
+    /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}\u2800]/u.test(value);
 }
 
 /** Clean plain editable words, keeping paragraph breaks when requested. @param {unknown} value */

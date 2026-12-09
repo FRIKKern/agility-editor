@@ -79,6 +79,9 @@ test('rich prose uses the displayed words and explicit empty content stays empty
   equal(both({ id: 'b', type: 'callout', content: RICH }).live,
     `<div ${CARDED}><p>Read carefully &amp; slowly</p></div>`);
   equal(both({ id: 'b', type: 'callout', content: [] }).live, `<div ${CARDED}></div>`);
+  const callout = both({ id: 'b', type: 'callout', text: [] });
+  equal(callout.live, `<div ${CARDED}></div>`);
+  equal(callout.canvas, `<div style="${CARD}"></div>`);
   equal(both({ id: 'b', type: 'body', text: 'Plain body text' }).live, `<p ${MARK}>Plain body text</p>`);
 });
 

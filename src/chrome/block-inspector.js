@@ -153,7 +153,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, imageIssue }
         const viewOnly = draft.bound || draft.rich;
         setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
         if (draft.note) bindingNote(draft.note, draft.bound ? field : '',
-          draft.rich ? 'Rich text is view-only here.' : draft.hint);
+          draft.rich ? 'Rich text is view-only here.' : draft.hint,
+          draft.key === 'href' ? '. Unbind it to edit the URL here.' : undefined);
         draft.show?.setDisabled(!draft.bound || boundSource);
         if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';

@@ -20,7 +20,10 @@ export function findChrome(env = process.env) {
 }
 
 export const chromeUp = async (port) => {
-  try { return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch { return false; }
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1500) });
+    return response.ok;
+  } catch { return false; }
 };
 
 // The profile folder for a port. Every pid file for that Chrome (chrome.pid) lives in it.

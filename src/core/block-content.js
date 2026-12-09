@@ -83,9 +83,8 @@ export function patchValue(key, value) {
 }
 
 /**
- * The patch-block set that writes a field's words. Email reads text and then content, even if the string is blank
- * or rich.
- * A callout's body stored in slots.body rewrites that slot while keeping its other parts.
+ * The patch-block set that writes a field's words. An edit can fill supplied text or content even if it was blank.
+ * A body stored in slots.body rewrites that slot while keeping its other parts.
  * @param {Block} block @param {string} key @param {string} value @returns {Record<string, unknown>}
  */
 export function patchSet(block, key, value) {

@@ -14,9 +14,10 @@ export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
 export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
-// Uncolored borders follow the text in dark mode. A table cell takes no margin; the rows space by their paragraphs.
+// Borders inherit the text color in dark mode.
 export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left: 4px solid;';
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
+export const CALLOUT_GAP = '<tr><td height="12" style="font-size: 0; line-height: 12px;">&nbsp;</td></tr>';
 // Buttons are square as Web draws them and inherit text color in dark mode.
 // The cell supplies padding for Outlook via mso-padding-alt.
 export const BUTTON_FRAME = 'border: 2px solid;';
@@ -150,10 +151,15 @@ export function validateMailHtml(input, expectedSpec) {
   /** @type {{ fragment: string, path: string }[]} */ const links = [];
   let strayName = false;
   let at = OPEN.length;
+  let previousCallout = false;
   while (at < html.length - CLOSE.length) {
+    const gap = html.startsWith(CALLOUT_GAP, at);
+    if (gap) at += CALLOUT_GAP.length;
     const row = match(ROW, html, at);
     if (!row) return malformed();
     const id = decode(row[1]), callout = row[2] !== undefined;
+    if (gap && !(previousCallout && callout)) return malformed();
+    previousCallout = callout;
     const { refs: wanted, sourceType } = expected?.get(id) ?? {};
     if (sourceType !== undefined && callout !== (sourceType === 'callout')) return malformed();
     const path = `rows[${seen.size}]`;
