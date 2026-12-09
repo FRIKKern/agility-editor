@@ -59,7 +59,7 @@ export function formWords(block) {
   };
 }
 
-/** The form's name on the canvas and in every list: its title, else "Form". @param {unknown} block */
-export function formName(block) {
-  return formWords(block)?.title || FORM_NAME;
+/** A form's title, with a fallback for editor labels. @param {unknown} block @param {string} [fallback] */
+export function formName(block, fallback = FORM_NAME) {
+  return formWords(block)?.title || fallback;
 }

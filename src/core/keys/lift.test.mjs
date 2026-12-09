@@ -9,7 +9,7 @@ import { createStack } from '../../history/stack.js';
 /** @returns {any} */
 const fresh = () => ({
   type: 'section', id: 's1',
-  blocks: [{ type: 'heading', id: 'h1' }, { type: 'image', id: 'img' }],
+  blocks: [{ type: 'heading', id: 'h1', heading: 'Welcome' }, { type: 'image', id: 'img' }],
   layout: {
     mode: 'place',
     grid: { row: 'token:row.m', gap: 'token:gap.m' },
@@ -36,7 +36,7 @@ test('an arrow sends a place op one cell over and makes one undo step', () => {
   assert.deepEqual(areaOf(r.section, 'h1'), [2, 3, 5, 17]);
   assert.equal(r.section.layout.frames.wide.places.h1.z, 1, 'the z is kept');
   assert.deepEqual(areaOf(start, 'h1'), [2, 2, 5, 16], 'the section passed in is not changed');
-  assert.deepEqual(history.names(), ['Moved h1']);
+  assert.deepEqual(history.names(), ['Moved Welcome']);
   assert.deepEqual(history.undo(r.section).section, start);
   assert.deepEqual(keys.press(start, H1, key('ArrowDown')).op.area, [3, 2, 6, 16]);
 });
@@ -50,7 +50,7 @@ test('Shift+arrows resize from the far edge', () => {
   assert.deepEqual(areaOf(s, 'h1'), [2, 2, 4, 17]);
   s = keys.press(s, H1, key('ArrowLeft', true)).section;
   assert.deepEqual(areaOf(s, 'h1'), [2, 2, 4, 16]);
-  assert.deepEqual(history.names(), ['Resized h1', 'Resized h1', 'Resized h1']);
+  assert.deepEqual(history.names(), ['Resized Welcome', 'Resized Welcome', 'Resized Welcome']);
   assert.equal(keyArea([1, 3, 2, 4], 'ArrowLeft', true, 8), null, 'a resize keeps one cell');
   assert.equal(keyArea([1, 3, 2, 4], 'ArrowUp', true, 8), null);
 });
@@ -72,14 +72,14 @@ test('a lifted run of three arrows then Space is one undo step', () => {
   assert.equal(dropped.signal, 'drop');
   assert.equal(dropped.steps.length, 1);
   assert.equal(keys.lifted(), null);
-  assert.deepEqual(history.names(), ['Moved h1 by keyboard']);
+  assert.deepEqual(history.names(), ['Moved Welcome by keyboard']);
   const back = history.undo(s);
   assert.deepEqual(back.section, start, 'one undo reaches the lifted state');
   assert.deepEqual(back.selection, { section: 's1', ids: ['h1'] });
   assert.equal(history.undo(back.section), null, 'nothing is left to undo');
   assert.deepEqual(history.redo(back.section).section, s, 'redo reaches the dropped state');
-  assert.match(said[0], /^Lifted h1/);
-  assert.equal(said.at(-1), 'Dropped h1');
+  assert.match(said[0], /^Lifted Welcome/);
+  assert.equal(said.at(-1), 'Dropped Welcome');
 });
 
 test('Enter drops too, and another key drops first then goes on', () => {
@@ -93,7 +93,7 @@ test('Enter drops too, and another key drops first then goes on', () => {
   const other = keys.press(s, H1, key('Tab'));
   assert.equal(other.signal, 'drop');
   assert.equal(other.handled, false, 'Tab itself is the caller\'s');
-  assert.deepEqual(history.names(), ['Moved h1 by keyboard', 'Moved h1 by keyboard']);
+  assert.deepEqual(history.names(), ['Moved Welcome by keyboard', 'Moved Welcome by keyboard']);
 });
 
 test('Escape after a lifted move leaves the section as lifted and no step', () => {
@@ -120,6 +120,7 @@ test('moves and resizes clamp at the frame edge', () => {
   }
   assert.equal(history.steps().length, 0, 'a clamped key makes no step');
   assert.deepEqual(keys.press(start, IMG, key('ArrowLeft')).op.area, [1, 13, 12, 24]);
+  assert.deepEqual(history.names(), ['Moved Image']);
   assert.deepEqual(keyArea([1, 1, 2, 3], 'ArrowLeft', false, 8), null, 'column line 1 is the left edge');
   assert.deepEqual(keyArea([1, 7, 2, 9], 'ArrowRight', false, 8), null, 'cols + 1 is the right edge');
 });

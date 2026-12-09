@@ -1,3 +1,4 @@
+import { blockName } from '../model/block-name.js';
 import { snapshot } from '../geometry/snapshot.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { dropGroupOps, startGroupMove, updateGroupMove } from '../core/gesture/group-move.js';
@@ -72,7 +73,7 @@ function widthKey(ev, { section, frame }, block, commit) {
   const [r0, c0, r1, c1] = orig;
   const end = Math.max(c0 + 1, Math.min(section.layout.frames[frame].cols + 1, c1 + WIDTH_STEP[ev.key]));
   const op = dropOp({ sid: section.id, frame, id, orig, target: [r0, c0, r1, end], derived });
-  if (op) commit(op, `Resized ${id}`);
+  if (op) commit(op, `Resized ${blockName(section.blocks.find((item) => item.id === id))}`);
 }
 
 /** @typedef {NonNullable<ReturnType<typeof measureGrid>>} Measurement */
@@ -175,7 +176,7 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('pointerup', (ev) => {
     const active = track(ev);
     if (!active) return;
-    const { state, dragged, blockId } = active;
+    const { state, dragged, blockId, context: { section } } = active;
     cancel();
     if (!dragged) {
       if (!state || 'members' in state) host.click?.(blockId);
@@ -187,7 +188,10 @@ export function createPointer(canvas, host) {
       if (ops.length) host.commit(ops, 'Moved selected blocks');
     } else {
       const op = dropOp(state);
-      if (op) host.commit(op, `${'dir' in state ? 'Resized' : 'Moved'} ${op.id}`);
+      if (op) {
+        const name = blockName(section.blocks.find((item) => item.id === op.id));
+        host.commit(op, `${'dir' in state ? 'Resized' : 'Moved'} ${name}`);
+      }
     }
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };
