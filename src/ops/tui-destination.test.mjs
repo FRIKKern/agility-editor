@@ -10,6 +10,7 @@ test('action, link and button panes show only safe destinations on a row under t
     ['button', 'https://example.test/docs', 'https://example.test/docs'],
     ['action', ' JaVaScRiPt:alert(1) ', ''], ['link', '//example.test/docs', ''],
     ['button', '  ', ''], ['action', undefined, ''], ['link', '/bad\u202epath', ''],
+    ['link', '/guide\u200bpath', ''], ['action', '/guide\u00adpath', ''],
   ];
   const panes = cases.map(([type, href], i) => ({ id: `link-${i}`, title: 'Open the guide', type, href }));
   const frame = renderTuiFrame(panes);
@@ -31,6 +32,7 @@ test('wraps the entire destination within the pane at every preview width and fl
     assert.ok(frame.split('\n').some((line) => line.startsWith('│ → /guide/')));
     assert.deepEqual(validateTuiFrame(frame, cols, spec), []);
     const dropped = renderTuiFrame([{ id: block.id, block: { ...block, href: '' } }], { cols });
-    assert.deepEqual(validateTuiFrame(dropped, cols, spec).map(({ code }) => code), ['destination']);
+    assert.deepEqual(validateTuiFrame(dropped, cols, spec),
+      [{ code: 'destination', path: 'guide', message: 'Link destination is missing or incomplete.' }]);
   }
 });

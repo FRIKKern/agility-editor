@@ -73,7 +73,8 @@ function tuiParity(section, cols) {
   const ids = new Set(panes.map(({ id }) => id));
   const destinations = new Map(blocks.map((block) => [block.id, actionDestination(block)]));
   const spec = expected.map((block) => ({ ...block, destination: destinations.get(block.id) }));
-  for (const { path, message } of validateTuiFrame(frame, cols, { blocks: spec, focusId })) {
+  for (const { code, path, message: finding } of validateTuiFrame(frame, cols, { blocks: spec, focusId })) {
+    const message = code === 'destination' ? "Terminal can't safely show this link's destination." : finding;
     differences.push(ids.has(path) ? { blockId: path, message } : { message });
   }
   return result(differences);
