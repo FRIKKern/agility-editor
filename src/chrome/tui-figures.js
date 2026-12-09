@@ -9,8 +9,8 @@ import { INDENT } from '../ops/tui-rows.js';
 /** @typedef {import('../ops/tui-figure-art.js').FigureArt} FigureArt */
 /** @typedef {import('../ops/tui-art.js').Raster} Raster */
 /** @typedef {import('../ops/tui-render.js').TuiNode} Pane */
-/** @typedef {(doc: Document, src: string) => Promise<Raster | null>} ReadPixels */
-/** @typedef {{ raster?: Raster | null, arts: Map<number, FigureArt | null> }} ImageEntry */
+/** @typedef {(doc: Document, src: string, ground?: string) => Promise<Raster | null>} ReadPixels */
+/** @typedef {{ generation: number, raster?: Raster | null, arts: Map<number, FigureArt | null> }} ImageEntry */
 /** @typedef {{ id: string, alt: string, art: FigureArt }} Drawing */
 
 // A larger image is scaled down before it is read: the art never needs more than a few hundred samples a side.
@@ -19,9 +19,9 @@ const MAX_SIDE = 256;
 /** @param {readonly number[]} pixel */
 const hex = (pixel) => '#' + pixel.map((channel) => channel.toString(16).padStart(2, '0')).join('');
 
-/** The image at `src` as rows of pixels, over the page's ground where it is transparent, or null when it failed to
+/** The image at `src` as rows of pixels, over the Terminal frame's ground, or null when it failed to
  * load or its pixels cannot be read. @type {ReadPixels} */
-export async function readPixels(doc, src) {
+export async function readPixels(doc, src, ground) {
   const view = doc.defaultView;
   if (!view?.Image) return null;
   try {
@@ -34,7 +34,7 @@ export async function readPixels(doc, src) {
     const canvas = doc.createElement('canvas');
     Object.assign(canvas, { width, height });
     const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.fillStyle = view.getComputedStyle(doc.body).backgroundColor;
+    context.fillStyle = ground || 'Canvas';
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
     const { data } = context.getImageData(0, 0, width, height);
@@ -50,28 +50,38 @@ export async function readPixels(doc, src) {
 /**
  * @param {Document} doc @param {() => void} onRead redraws once an image has been read
  * @param {ReadPixels} [read] how an image becomes pixels (tests supply their own)
+ * @param {HTMLElement} [frame] the Terminal frame whose ground shows through transparent pixels
  */
-export function createTuiFigures(doc, onRead, read = readPixels) {
+export function createTuiFigures(doc, onRead, read = readPixels, frame) {
   /** @type {Map<string, ImageEntry>} */ const images = new Map();
   /** @type {Drawing[]} */ let drawn = [];
   /** @type {Drawing[]} */ let painted = [];
   /** @type {Set<string>} */ let ids = new Set();
   /** @type {readonly Pane[]} */ let order = [];
-  const scheme = doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
-  let dark = scheme?.matches;
+  const view = doc.defaultView;
+  const scheme = view?.matchMedia?.('(prefers-color-scheme: dark)');
+  const background = () => frame?.isConnected ? view?.getComputedStyle?.(frame).backgroundColor : undefined;
+  let dark = scheme?.matches, ground = background(), generation = 0;
   scheme?.addEventListener('change', onRead);
+  const observer = frame && view?.MutationObserver && new view.MutationObserver((changes) => {
+    if (changes.some(({ target }) => target.contains(frame)) && background() !== ground) onRead();
+  });
+  observer?.observe(doc, { subtree: true, attributeFilter: ['data-color-scheme', 'data-theme'] });
 
   /** @param {string} src */
   function image(src) {
     const cached = images.get(src);
-    if (cached) return cached;
-    /** @type {ImageEntry} */ const entry = { arts: new Map() };
+    if (cached?.generation === generation) return cached;
+    // Keep the last raster and its art while the new scheme's read is pending.
+    /** @type {ImageEntry} */
+    const entry = { generation, raster: cached?.raster, arts: cached?.arts ?? new Map() };
     images.set(src, entry);
-    read(doc, src).catch(() => null).then((raster) => {
-      // Ignore reads from an evicted source, including a read in the previous colour scheme.
-      if (images.get(src) !== entry) return;
+    read(doc, src, ground).catch(() => null).then((raster) => {
+      if (images.get(src) !== entry || entry.generation !== generation) return;
+      const hadRaster = Boolean(entry.raster);
       entry.raster = raster;
-      if (raster) onRead();
+      entry.arts.clear();
+      if (raster || hadRaster) onRead();
     });
     return entry;
   }
@@ -81,9 +91,11 @@ export function createTuiFigures(doc, onRead, read = readPixels) {
   function prepare(panes, cols) {
     order = panes;
     drawn = [];
-    if (dark !== scheme?.matches) {
-      images.clear();
+    const currentGround = background();
+    if (dark !== scheme?.matches || ground !== currentGround) {
+      generation++;
       dark = scheme?.matches;
+      ground = currentGround;
     }
     const sources = panes.map(({ block, fallback }) => fallback?.kind === 'media' ? artSource(block?.src) : '');
     const active = new Set(sources);
@@ -153,6 +165,7 @@ export function createTuiFigures(doc, onRead, read = readPixels) {
 
   function destroy() {
     scheme?.removeEventListener('change', onRead);
+    observer?.disconnect();
     images.clear();
   }
 

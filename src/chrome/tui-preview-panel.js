@@ -83,11 +83,10 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
   /** @type {PreviewState | null} */ let state = null;
   /** @type {ReturnType<typeof project> | null} */ let preview = null;
   /** @type {Focus | null} */ let focus = null;
-  /** Preserve the reader's scroll on re-sync. */
   /** @type {string | null} */ let revealed = null;
   const figures = createTuiFigures(doc, () => {
     if (!destroyed && preview) render();
-  }, readPixels);
+  }, readPixels, pre);
 
   /** @param {ReturnType<typeof createChromeButton>} button */
   const ownsButton = (button) => !destroyed && element.isConnected && actions.parentNode === element &&

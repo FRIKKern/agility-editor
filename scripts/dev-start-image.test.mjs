@@ -33,10 +33,13 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       unsubscribe('http.server.request.start', record);
       try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
     });
-    const image = await fetch(new URL(START_IMAGE, server.url));
-    equal(image.headers.get('content-type'), 'image/png');
-    equal(image.headers.get('x-content-type-options'), 'nosniff');
-    deepEqual(Buffer.from(await image.arrayBuffer()), startImage().body, 'the server ships the model\'s own bytes');
+    for (const method of ['GET', 'HEAD']) {
+      const image = await fetch(new URL(START_IMAGE, server.url), { method });
+      equal(image.status, 200);
+      equal(image.headers.get('content-type'), 'image/png');
+      equal(image.headers.get('x-content-type-options'), 'nosniff');
+      deepEqual(Buffer.from(await image.arrayBuffer()), method === 'GET' ? startImage().body : Buffer.alloc(0));
+    }
     if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
     asked.length = 0;
 
@@ -54,7 +57,10 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       fail(`Unexpected ${what}: ${JSON.stringify(actual)}`);
     };
     await send('Page.enable');
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    const features = [{ name: 'prefers-color-scheme', value: 'light' }];
+    // The width indicator must reach its selected item before a capture.
+    if (CAPTURES) features.push({ name: 'prefers-reduced-motion', value: 'reduce' });
+    await send('Emulation.setEmulatedMedia', { features });
     const size = (width) => send('Emulation.setDeviceMetricsOverride',
       { width, height: 1400, deviceScaleFactor: 1, mobile: false });
     const open = async (path, ready) => {
@@ -82,7 +88,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
         (surface) => surface === value);
     };
-    // A click waits two frames after scrolling, so a stale frame never takes it; the button reports its new state.
+    // A click waits for paint after scrolling.
     const press = async (scope, words) => {
       const before = await evaluate(`(async () => {
         const button = [...document.querySelectorAll('${scope} [data-slot=button]')]
@@ -100,7 +106,6 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     const loaded = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})]
       .map((img) => [img.getAttribute('src'), img.complete && img.naturalWidth])`;
 
-    // Web: the canvas loads the served image from the editor's own origin.
     await size(1280);
     await editor();
     await until(() => evaluate(loaded('[data-block-id=img] img')), (v) => v?.[0]?.[1] === 48, 'canvas image');
@@ -119,13 +124,11 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     deepEqual(asked.filter((site) => site !== 'same-origin'), [], 'the email frame made no request before Load images');
     await capture('email-1280-images-off', '#mail-preview');
 
-    // Images on: the frame fetches the image and draws it.
     await press('#mail-preview', 'Load images');
     await until(() => inMailFrame(port, frameImage), (v) => v?.[0]?.[2] === 48, 'loaded email image');
     deepEqual(asked.filter((site) => site !== 'same-origin'), ['cross-site'], 'one request, once allowed');
     await capture('email-1280-images-on', '#mail-preview');
 
-    // Mobile email at 375 px, images still on, then off again.
     await size(375);
     await click('#mail-preview ui-segmented-control-item[value=mobile]');
     await until(() => inMailFrame(port, `[innerWidth, document.images[0]?.naturalWidth]`),

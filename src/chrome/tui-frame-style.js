@@ -4,7 +4,8 @@ const SHADE = 'background: ' +
   'linear-gradient(to right, var(--ui-background) 50%, transparent) left / 1.5rem 100% no-repeat local, ' +
   'linear-gradient(to left, var(--ui-background) 50%, transparent) right / 1.5rem 100% no-repeat local, ' +
   'radial-gradient(farthest-side at 0 50%, var(--ui-muted-foreground), transparent) left / 0.5rem 100% no-repeat, ' +
-  'radial-gradient(farthest-side at 100% 50%, var(--ui-muted-foreground), transparent) right / 0.5rem 100% no-repeat;';
+  'radial-gradient(farthest-side at 100% 50%, var(--ui-muted-foreground), transparent) ' +
+  'right / 0.5rem 100% no-repeat, var(--ui-background, Canvas);';
 
 /** The container's width less a 16px scrollbar, expressed as a ratio to the default text size. */
 const WIDTH = 'atan2(100cqi - 16px, 16px)';

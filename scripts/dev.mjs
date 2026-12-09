@@ -140,12 +140,14 @@ export async function startDevServer(port = 4173, runProof = prove) {
     const json = (status, value, headers = {}) => send(status, JSON.stringify(value), MIME['.json'], headers);
     try {
       const { pathname, searchParams } = new URL(req.url, origin);
+      if (pathname === START_IMAGE && (req.method === 'GET' || req.method === 'HEAD')) {
+        return send(200, image.body, image.type, { 'x-content-type-options': 'nosniff' });
+      }
       if (req.method === 'GET') {
         if (pathname === '/' || pathname === '/index.html') return send(200, index, HTML);
         if (pathname === '/live') return send(200, renderLive(draft, searchParams.get('frame'), liveLinks),
           HTML, { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
         if (pathname === '/api/draft') return json(200, draft);
-        if (pathname === START_IMAGE) return send(200, image.body, image.type, { 'x-content-type-options': 'nosniff' });
         const asset = resolveAsset(assets, pathname);
         if (asset) return send(200, asset.body, asset.type);
       }
