@@ -1,10 +1,12 @@
-import { doesNotMatch, equal, match } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, match } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
+import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { TUI_PREVIEW } from './surface-switch.js';
+import { project } from './tui-preview-panel.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -31,6 +33,20 @@ function draw(/** @type {number} */ index, /** @type {Record<string, unknown>} *
   const focus = preview.region.querySelector('[data-slot=agility-tui-focus]').textContent;
   return { web, title, pane, audit, focus };
 }
+
+test('the preview audit catches plain paragraph panes drawn in reverse order', () => {
+  const cols = 80;
+  const { panes, blocks } = project({ id: 'plain', type: 'section', blocks: [
+    { id: 'a', type: 'paragraph', text: 'First paragraph.' },
+    { id: 'b', type: 'paragraph', text: 'Second paragraph.' },
+  ] }, { cols }, undefined);
+  const expected = { blocks, focusId: 'b' };
+  deepEqual(validateTuiFrame(renderTuiFrame(panes, { cols, focusId: 'b' }), cols, expected), []);
+  // Keep the focus indicator in the second pane so only the swapped words can expose the defect.
+  const reversed = renderTuiFrame(panes.toReversed(), { cols, focusId: 'a' });
+  deepEqual(validateTuiFrame(reversed, cols, expected).map(({ code, path }) => [code, path]),
+    [['label', 'a'], ['label', 'b']]);
+});
 
 test('invisible-only text uses the Web layer name for the Terminal title', () => {
   const { web, title } = draw(1, { text: '\u200b', name: 'Introduction' });

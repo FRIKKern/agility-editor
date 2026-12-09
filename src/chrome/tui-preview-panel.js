@@ -65,7 +65,7 @@ export function project(section, options, links) {
     // A callout's title and body and a quote's attribution are each required, so a pane that drops one differs.
     return { id, type, fieldKey, figure: fallback?.kind === 'media', detail: paneDetail(pane),
       destination: paneDestination(pane), list: paneList(pane),
-      ...(title === '' && { label: title }) };
+      ...(typeof title === 'string' && { label: title }) };
   });
   return { plan, panes, blocks, byId, linkIssues: auditTuiFocus(plan, links).length };
 }
