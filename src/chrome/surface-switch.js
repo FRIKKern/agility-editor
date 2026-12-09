@@ -1,0 +1,89 @@
+import { createMailPreviewPanel } from './mail-preview-panel.js';
+import { mountPreviewRegion } from './preview-region.js';
+import { createSurfaceBar } from './surface-bar.js';
+import { createTuiPreviewPanel } from './tui-preview-panel.js';
+
+/** @typedef {import('../core/surface-switcher.js').Surface} Surface */
+
+const BLOCK = '[data-slot="agility-block"]';
+const ITEM = 'ui-segmented-control-item';
+
+/** @type {import('./preview-region.js').PreviewKind} */
+export const MAIL_PREVIEW = {
+  label: 'Email preview',
+  failed: 'Could not build the email preview for the saved page.',
+  createPanel: (doc) => createMailPreviewPanel(doc),
+};
+
+/** @type {import('./preview-region.js').PreviewKind} */
+export const TUI_PREVIEW = {
+  label: 'Terminal preview',
+  failed: 'Could not build the terminal preview for the saved page.',
+  createPanel: (doc) => createTuiPreviewPanel(doc),
+};
+
+/**
+ * The standalone editor's surface switch: one radio group in the page nav. Web is the authoring canvas and the
+ * default. Email and Terminal each show a read-only preview region of the last saved draft; Web hides them. The arrow
+ * keys change the surface and keep focus in the group; a click, Enter or Space moves focus to the chosen region's
+ * heading, or for Web to the canvas (the selected block, else the first). Call `sync` with each saved section only;
+ * it copies it and never throws, so saving is unaffected.
+ * @param {Element} nav the container the switch joins
+ * @param {Element} details the container the preview regions join
+ * @param {HTMLElement} editor the canvas Web controls; it gets an ID if it has none
+ */
+export function mountSurfaceSwitch(nav, details, editor) {
+  editor.id ||= 'agility-canvas';
+  const previews = {
+    email: mountPreviewRegion(details, MAIL_PREVIEW, 'mail-preview'),
+    tui: mountPreviewRegion(details, TUI_PREVIEW, 'tui-preview'),
+  };
+  /** @type {Surface} */ let surface = 'web';
+  /** @type {unknown} */ let section;
+  const bar = createSurfaceBar(nav.ownerDocument, {
+    presets: false,
+    controls: { web: editor.id, email: previews.email.region.id, tui: previews.tui.region.id },
+    onSurfaceChange: choose,
+  });
+  nav.append(bar.bar);
+
+  function syncBar() {
+    // The status line is a courtesy: a saved tree it cannot read falls back to a status without it.
+    for (const state of [{ surface, section }, { surface }]) {
+      try { return bar.sync(state); } catch { /* try the next state */ }
+    }
+  }
+
+  /** @param {Surface} next */
+  function choose(next) {
+    surface = next;
+    for (const [key, preview] of Object.entries(previews)) preview.setOpen(key === next);
+    syncBar();
+  }
+
+  /** @param {Event} event */
+  function enter(event) {
+    const item = event.target instanceof Element ? event.target.closest(ITEM) : null;
+    if (!item || item.hasAttribute('disabled') || item.parentElement?.hasAttribute('disabled')) return;
+    // The bar requests the surface in a microtask; this one follows it, so it focuses the surface just chosen.
+    queueMicrotask(() => {
+      if (surface !== 'web') return previews[surface].heading.focus();
+      /** @type {HTMLElement | null} */ (editor.querySelector(`${BLOCK}[aria-selected="true"]`)
+        ?? editor.querySelector(BLOCK))?.focus();
+    });
+  }
+  bar.bar.addEventListener('click', enter);
+  bar.bar.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.repeat) enter(event); });
+  bar.bar.addEventListener('keyup', (event) => { if (event.key === ' ') enter(event); });
+
+  return {
+    bar: bar.bar,
+    previews,
+    /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
+    sync(/** @type {unknown} */ saved) {
+      try { section = structuredClone(saved); } catch { section = undefined; }
+      for (const preview of Object.values(previews)) preview.sync(saved);
+      syncBar();
+    },
+  };
+}

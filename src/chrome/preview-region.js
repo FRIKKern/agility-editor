@@ -1,0 +1,76 @@
+/** @typedef {{ element: HTMLElement, sync: (state?: { section: unknown, readOnly: boolean }) => void }} PreviewPanel */
+/**
+ * @typedef {{ label: string, failed: string, createPanel: (doc: Document) => PreviewPanel }} PreviewKind
+ * `label` names the region and `failed` is the note shown when the preview cannot be built.
+ */
+
+/**
+ * A read-only preview of a saved section, in a region named by its heading. The panel is built on first open, has no
+ * export or block-selection hooks, and shows only what `sync` hands it. A preview that cannot be built says so in the
+ * region and never throws into the caller, so saving is unaffected.
+ * @param {Element} dock the container the region joins
+ * @param {PreviewKind} kind
+ * @param {string} regionId a unique ID when several previews share a document
+ */
+export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel }, regionId) {
+  const doc = dock.ownerDocument;
+  const region = doc.createElement('section');
+  region.className = 'panel';
+  region.id = regionId;
+  region.hidden = true;
+  const heading = doc.createElement('h2');
+  heading.id = `${regionId}-heading`;
+  heading.tabIndex = -1;
+  heading.textContent = label;
+  region.setAttribute('aria-labelledby', heading.id);
+  const note = doc.createElement('p');
+  note.setAttribute('role', 'status');
+  region.append(heading, note);
+  dock.append(region);
+
+  /** @type {PreviewPanel | undefined} */ let panel;
+  /** @type {unknown} */ let section;
+  let failed = false;
+
+  function show() {
+    if (region.hidden) return;
+    try {
+      if (!panel) {
+        panel = createPanel(doc);
+        // The region's heading names it; a second name on the panel would be read twice.
+        panel.element.removeAttribute('aria-label');
+      }
+      if (panel.element.parentNode !== region) region.append(panel.element);
+      if (!failed) {
+        try { panel.sync({ section, readOnly: true }); } catch { failed = true; }
+      }
+      if (failed) panel.sync();
+      panel.element.hidden = failed;
+    } catch {
+      failed = true;
+      if (panel) panel.element.hidden = true;
+    }
+    note.textContent = failed ? FAILED : '';
+  }
+
+  return {
+    region,
+    heading,
+    /** Shows or hides the region, building the panel on first open. Never throws. */
+    setOpen(/** @type {boolean} */ open) {
+      region.hidden = !open;
+      show();
+    },
+    /** Takes a copy, so a later canvas edit reaches the preview only once it is saved and synced again. */
+    sync(/** @type {unknown} */ saved) {
+      try {
+        section = saved === undefined ? undefined : structuredClone(saved);
+        failed = false;
+      } catch {
+        section = undefined;
+        failed = true;
+      }
+      show();
+    },
+  };
+}
