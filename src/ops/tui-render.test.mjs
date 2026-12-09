@@ -181,8 +181,8 @@ test('a callout pane draws its body under its title, a quote pane its attributio
   const frame = renderTuiFrame([callout, quote], { cols: 60 });
   const row = (content) => asciiRow(content, 60), rule = '─'.repeat(58);
   assert.equal(frame, [
-    `┌${rule}┐`, row('data-block-id="note"'), row('[focus]'), row('  Take note'), row(''),
-    row('  Add a key detail.'), `└${rule}┘`,
+    `┌${rule}┐`, row('data-block-id="note"'), row('[focus]'), row('▌ Take note'), row('▌'),
+    row('▌ Add a key detail.'), `└${rule}┘`,
     `┌${rule}┐`, row('data-block-id="q"'), row('  Good tools stay out of the way.'), row(''),
     row('  — A designer'), `└${rule}┘`,
   ].join('\n'));

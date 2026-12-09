@@ -74,14 +74,16 @@ test('a bound figure with no value keeps its caption and words: only its picture
   deepEqual(['caption', 'text', 'alt'].filter((slot) => probe[slot] !== 'probe'), ['alt']);
 });
 
-test('only a bound figure with no picture draws an empty frame, named by its placeholder', () => {
+test('an empty image slot names the bound field or says it has no image yet', () => {
   const words = noValueText('hero');
   equal(frameWords(displayBlock({ ...figure, binding: { field: 'hero' } })), words);
   equal(frameWords(displayBlock({ ...figure, binding: { field: 'hero' } }, { hero: '/c.png' })), '', 'a value draws');
   equal(frameWords(displayBlock({ ...figure, binding: { field: 'hero', fallback: '/c.png' } })), '');
-  for (const unbound of [figure, { ...figure, src: undefined }, { ...figure, src: '' }, { ...figure, src: undefined,
-    binding: { field: '__proto__' } }]) equal(frameWords(unbound), '', 'an unbound figure draws as it always has');
-  equal(frameWords({ ...figure, src: undefined, alt: undefined, binding: { field: 'hero' } }), '');
+  equal(frameWords(figure), '');
+  equal(frameWords(paragraph), '');
+  for (const src of [undefined, '', '  ']) equal(frameWords({ ...figure, src, alt: undefined }), 'No image yet');
+  equal(frameWords({ ...figure, type: 'image', src: undefined }), 'A shape.');
+  equal(frameWords({ ...figure, src: undefined, alt: undefined, child: { alt: 'A crop.' } }), 'A crop.');
 });
 
 test('boundSlots names the slots displayBlock fills with its own words, whatever the block stores', () => {
