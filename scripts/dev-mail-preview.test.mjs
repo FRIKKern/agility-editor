@@ -68,7 +68,9 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
       : document.activeElement.id`);
     const choose = async (value, heading) => {
-      await click(SURFACE(value));
+      const item = SURFACE(value);
+      await evaluate(`document.querySelector(${JSON.stringify(item)}).scrollIntoView({ block: 'nearest' })`);
+      await click(item);
       await until(focused, (id) => id === heading);
     };
 
@@ -84,21 +86,31 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
 
     // Both previews fit their panels on a phone and a desktop: only the terminal frame scrolls, inside its region.
     // The last pass squeezes the panels into a 14rem details column, where the width options wrap.
+    const assertFits = async (id, size) => {
+      const fits = await until(() => evaluate(`(() => {
+        const fit = (el) => el.scrollWidth <= el.clientWidth;
+        const panel = document.getElementById('${id}');
+        return { page: fit(document.documentElement), panel: !panel.hidden && fit(panel),
+          controls: [...panel.querySelectorAll('[data-slot=segmented-control]')].every(fit) };
+      })()`), ({ page, panel }) => page && panel);
+      deepEqual(fits, { page: true, panel: true, controls: true }, `${id} at ${size}`);
+    };
     for (const [width, column] of [[375, ''], [1280, ''], [1280, '14rem']]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
       await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = '${column}'; })`);
-      const fits = await until(() => evaluate(`(() => {
-        const fit = (el) => el.scrollWidth <= el.clientWidth;
+      const size = `${width} px ${column}`;
+      await assertFits('tui-preview', size);
+      ok(await evaluate(`(() => {
         const frame = document.querySelector('#tui-preview pre');
+        return frame.scrollWidth > frame.clientWidth && getComputedStyle(frame).overflowX === 'auto';
+      })()`), `Terminal frame scrolls at ${size}`);
+      await choose('email', 'mail-preview-heading');
+      await assertFits('mail-preview', size);
+      ok(await evaluate(`(() => {
         const [mode, dark] = document.querySelectorAll('#mail-preview [data-slot=segmented-control]');
-        return { page: fit(document.documentElement), panels: ['tui-preview', 'mail-preview']
-          .map((id) => fit(document.getElementById(id))),
-          controls: [...document.querySelectorAll('.panel [data-slot=segmented-control]')].every(fit),
-          frameScrolls: frame.scrollWidth > frame.clientWidth && getComputedStyle(frame).overflowX === 'auto',
-          spaced: dark.getBoundingClientRect().top - mode.getBoundingClientRect().bottom >= 24 };
-      })()`), ({ page, panels }) => page && panels.every(Boolean));
-      deepEqual(fits, { page: true, panels: [true, true], controls: true, frameScrolls: true, spaced: true },
-        `at ${width} px ${column}`);
+        return dark.getBoundingClientRect().top - mode.getBoundingClientRect().bottom >= 24;
+      })()`), `Email controls have room at ${size}`);
+      await choose('tui', 'tui-preview-heading');
     }
     await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = ''; })`);
     await send('Emulation.setDeviceMetricsOverride',
