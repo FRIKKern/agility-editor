@@ -1,5 +1,5 @@
 import { formBoxes, formPatch } from '../core/block-content.js';
-import { boundField, fieldTitle } from '../model/bound-display.js';
+import { boundField } from '../model/bound-display.js';
 import { cleanWords } from '../model/block-words.js';
 import { inspectorField, inspectorGroup } from './inspector-field.js';
 
@@ -37,7 +37,7 @@ export function createFormInspector(doc, options) {
       const nodes = boxes.map(({ control }) => control.field);
       stack.replaceChildren(...nodes);
     }
-    for (const box of boxes) box.control.lock(locked, box.locked && bound ? fieldTitle(bound, fields) : '');
+    for (const box of boxes) box.control.lock(locked, box.locked ? bound : '', fields);
   }
 
   function read() {

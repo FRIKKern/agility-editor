@@ -3,7 +3,7 @@
 // callout's "▌" share one left edge. A heading is underlined by its level, as a terminal reader would mark it: "═"
 // under a level 1 heading, "─" under level 2 (and a heading without a valid level), "┄" under levels 3 to 6. Focus
 // is the pane's heavy border (`┏━┓`), so it takes no row of its own.
-import { fieldTitle } from '../model/bound-display.js';
+import { shortFieldTitle } from '../model/bound-display.js';
 import { INDENT } from './tui-callout.js';
 import { width, wrap } from './tui-cells.js';
 
@@ -21,7 +21,7 @@ export const validId = (/** @type {unknown} */ id) => typeof id === 'string' && 
 /** The badge rows of a bound pane: the field's title when the schema has one, else its key on one row.
  * @param {string} key @param {number} cols @param {FieldTitles} [fields] */
 export function fieldRows(key, cols, fields) {
-  const title = fieldTitle(key, fields);
+  const title = shortFieldTitle(key, fields);
   if (title === key) return [`[field:${key}]`];
   return hang(`[field: ${title}]`, cols);
 }

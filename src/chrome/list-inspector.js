@@ -1,6 +1,6 @@
 import { itemDraft, writeItem } from '../core/block-content.js';
 import { cleanWords, paragraphWords } from '../model/block-words.js';
-import { boundField, displayBlock, fieldTitle } from '../model/bound-display.js';
+import { boundField, displayBlock } from '../model/bound-display.js';
 import { listLines, listOf } from '../model/list-items.js';
 import { createChromeButton } from './button.js';
 import { inspectorField, inspectorGroup } from './inspector-field.js';
@@ -113,7 +113,7 @@ export function createListInspector(doc, options) {
     start.lock(disabled || !checked(ordered));
     add.setDisabled(disabled);
     rows.forEach(({ box, done, draft, up, down, remove }, i) => {
-      box.lock(disabled, '', draft.rich ? 'Rich text is view-only here.' : '');
+      box.lock(disabled, '', undefined, draft.rich ? 'Rich text is view-only here.' : '');
       done?.toggleAttribute('read-only', disabled);
       up.setDisabled(disabled || i === 0);
       down.setDisabled(disabled || i === rows.length - 1);
@@ -142,7 +142,7 @@ export function createListInspector(doc, options) {
       start.input.value = String(list?.start ?? 1);
       draw();
     }
-    binding.lock(true, bound && fieldTitle(bound, fields));
+    binding.lock(true, bound, fields);
     controls();
   }
 

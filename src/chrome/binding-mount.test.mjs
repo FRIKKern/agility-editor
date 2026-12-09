@@ -93,23 +93,28 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await summary(), 'Hero — not bound to a field');
 
   await enterText('Field name', 'headline');
-  await enterText('Field title', 'Headline');
+  const title = 'A very long field title for the trail guide that keeps going beyond the space available';
+  const short = 'A very long field title for the trail guide…';
+  const undoTitle = () => read(`el.querySelector('ui-button[aria-label="Undo"] [data-slot="button"]').title`);
+  await enterText('Field title', title);
   assert.equal(await disabled('Create and bind field'), false);
   await click(button('Create and bind field'));
   assert.deepEqual(await binding('h1'), { field: 'headline' });
-  assert.equal(await summary(), 'Hero ↔ Headline');
+  assert.equal(await summary(), `Hero ↔ ${short}`);
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline']);
+  assert.equal(await undoTitle(), `Undo Bound to ${short}`);
 
   assert.equal(await read('el.undo()'), true);
   assert.equal(await binding('h1'), null);
   assert.equal(await summary(), 'Hero — not bound to a field');
   assert.equal(await read('el.redo()'), true);
-  assert.equal(await summary(), 'Hero ↔ Headline');
+  assert.equal(await summary(), `Hero ↔ ${short}`);
 
   await click('[data-slot="select-trigger"][aria-label="Document field"]');
   await click('ui-select[aria-label="Document field"] ui-select-item[value="title"]');
   await click(button('Bind field'));
   assert.deepEqual(await binding('h1'), { field: 'title' });
+  assert.equal(await undoTitle(), 'Undo Bound to Title');
   await click(button('Unbind field'));
   assert.equal(await binding('h1'), null);
   assert.equal(await read('el.undo()'), true);
@@ -148,7 +153,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   await read(`mount.sync({ section: el.section, rev: '9' })`);
   assert.equal(await panelHidden(), true);
   await read(`el.select(['h1'])`);
-  assert.equal(await summary(), 'Hero ↔ Headline');
+  assert.equal(await summary(), `Hero ↔ ${short}`);
 
   await read(`el.select(['img'])`);
   assert.equal(await summary(), 'Figure — not bound to a field');
