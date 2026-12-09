@@ -13,6 +13,7 @@ import { applyOp, OpRefused } from './place.js';
 const restorations = new WeakMap();
 
 const nonblank = (value) => typeof value === 'string' && value.trim().length > 0;
+const optional = (value) => typeof value === 'string';
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isRecord = (value) => !Array.isArray(value) && isDataRecord(value);
 const own = (value, key) => {
@@ -92,6 +93,11 @@ const FIELDS = {
     label: nonblank,
   },
   action: { label: nonblank, text: nonblank, href: isActionHref },
+  // A callout's or a quote's body is written where block-words.js reads it from; a title or attribution may be ''.
+  callout: {
+    title: optional, text: nonblank, content: nonblank, slots: (v) => isRecord(v) && nonblank(own(v, 'body')),
+  },
+  quote: { text: nonblank, content: nonblank, attribution: optional },
 };
 
 /** @param {unknown} op @returns {op is PatchBlockOp} */

@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { blockWords } from '../model/block-words.js';
+import { applyBlockPatch } from '../ops/patch-block.js';
+import { createBlockInspector } from './block-inspector.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+/** @typedef {import('../model/types.js').Block} Block */
+
+function mount() {
+  const { window } = new JSDOM('');
+  const calls = [];
+  Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
+  let inspector;
+  try {
+    inspector = createBlockInspector(window.document, { onPatch: (patch) => calls.push(patch), onShowBinding() {} });
+  } finally {
+    Reflect.deleteProperty(globalThis, 'DOMParser');
+  }
+  const { panel } = inspector;
+  // By name: a quote's Text shares its label with a paragraph's, in a group that stays hidden meanwhile.
+  const control = (name) => /** @type {HTMLInputElement} */ (panel.querySelector(`[name=${name}]`));
+  const apply = panel.querySelector('ui-button[aria-label=Apply] [data-slot=button]');
+  return {
+    ...inspector, calls, control,
+    /** The visible boxes as [label, words, read-only]. */
+    boxes: () => [.../** @type {NodeListOf<HTMLInputElement>} */ (panel.querySelectorAll(
+      'div[data-block-type]:not([hidden]) :is(input, textarea)'))]
+      .map((box) => [box.getAttribute('aria-label'), box.value, box.readOnly]),
+    empty: () => !(/** @type {HTMLElement} */ (panel.querySelector('[data-slot=agility-block-empty]'))).hidden,
+    note: (name) => control(name).closest('ui-field').querySelector('ui-field-description'),
+    error: (name) => /** @type {HTMLElement} */ (control(name).closest('ui-field').querySelector('ui-field-error')),
+    disabled: () => apply.hasAttribute('data-disabled'),
+    edit(name, value) {
+      control(name).value = value;
+      control(name).dispatchEvent(new window.Event('input'));
+    },
+    apply: () => apply.dispatchEvent(new window.Event('click')),
+  };
+}
+
+const callout = { id: 'c1', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
+const quote = { id: 'q1', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' };
+const NOTE = 'Bound to the field note. Unbind it to edit these words here.';
+
+/** The block after the inspector's one patch, through the op the editor applies. @param {Block} block */
+function patched(block, set) {
+  return applyBlockPatch({ id: 's1', blocks: [block], layout: [] }, { op: 'patch-block', id: block.id, set })
+    .section.blocks[0];
+}
+
+test('a selected callout shows its title and body, a quote its text and attribution, to edit', () => {
+  const i = mount();
+  i.sync({ block: callout });
+  assert.equal(i.empty(), false);
+  assert.deepEqual(i.boxes(), [['Title', 'Take note', false], ['Body', 'Add a key detail.', false]]);
+  i.edit('title', 'Heads up');
+  i.edit('body', 'The trail closes at dusk.');
+  i.apply();
+  assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'c1',
+    set: { title: 'Heads up', text: 'The trail closes at dusk.' } }]);
+  assert.deepEqual(blockWords(patched(callout, i.calls[0].set)),
+    { title: 'Heads up', text: 'The trail closes at dusk.', attribution: '' });
+
+  i.sync({ block: quote });
+  assert.deepEqual(i.boxes(), [['Text', quote.text, false], ['Attribution', 'A designer', false]]);
+  i.edit('attribution', 'A trail builder');
+  i.apply();
+  assert.deepEqual(i.calls[1], { op: 'patch-block', id: 'q1', set: { attribution: 'A trail builder' } });
+});
+
+test('the body writes back to the key it was read from: text, else content, else the callout\'s body slot', () => {
+  /** @type {[Block, string, object][]} */
+  const cases = [
+    [{ id: 'c1', type: 'callout', text: ' ', content: 'From content' }, 'body', { content: 'New' }],
+    [{ id: 'c1', type: 'callout', text: '', slots: { body: 'From the slot', tone: 'info' } }, 'body',
+      { slots: { body: 'New', tone: 'info' } }],
+    [{ id: 'c1', type: 'callout', title: 'Only a title' }, 'body', { text: 'New' }],
+    [{ id: 'q1', type: 'quote', content: 'From content', attribution: 'Me' }, 'quote', { content: 'New' }],
+  ];
+  for (const [block, name, set] of cases) {
+    const i = mount();
+    i.sync({ block });
+    assert.equal(i.control(name).value, blockWords(block)?.text);
+    i.edit(name, 'New');
+    i.apply();
+    assert.deepEqual(i.calls, [{ op: 'patch-block', id: block.id, set }]);
+    assert.equal(blockWords(patched(block, set))?.text, 'New', 'every surface reads the new words');
+  }
+});
+
+test('a body or a quote\'s text is required; a title or attribution may be cleared', () => {
+  const i = mount();
+  i.sync({ block: callout });
+  i.edit('body', '  ');
+  assert.equal(i.disabled(), true);
+  assert.deepEqual([i.error('body').hidden, i.error('body').textContent], [false, 'Body cannot be empty.']);
+  i.edit('body', callout.text);
+  i.edit('title', '');
+  assert.equal(i.disabled(), false);
+  i.apply();
+  i.sync({ block: quote });
+  i.edit('quote', '');
+  assert.deepEqual([i.disabled(), i.error('quote').textContent], [true, 'Text cannot be empty.']);
+  i.edit('quote', quote.text);
+  i.edit('attribution', '');
+  i.apply();
+  assert.deepEqual(i.calls.map(({ set }) => set), [{ title: '' }, { attribution: '' }]);
+});
+
+test('a bound callout\'s body and a bound quote\'s text are read-only and never applied; the other part edits', () => {
+  const i = mount();
+  /** @type {[Block, string, 'title' | 'attribution'][]} */
+  const cases = [[callout, 'body', 'title'], [quote, 'quote', 'attribution']];
+  for (const [block, locked, free] of cases) {
+    i.sync({ block: { ...block, binding: { field: 'note' } } });
+    assert.deepEqual([i.control(locked).value, i.control(locked).readOnly], ['[note: no value yet]', true]);
+    assert.equal(i.note(locked).textContent, NOTE);
+    assert.equal(i.control(free).readOnly, false);
+    assert.equal(i.control(free).value, blockWords(block)?.[free]);
+    i.edit(locked, 'Typed past the lock');
+    assert.equal(i.disabled(), true, 'nothing to apply');
+    i.edit(free, 'Edited');
+    i.apply();
+    assert.deepEqual(i.calls.at(-1), { op: 'patch-block', id: block.id, set: { [free]: 'Edited' } });
+  }
+  // A body stored in content or the body slot locks just the same: the binding's words show as the body.
+  i.sync({ block: { id: 'c2', type: 'callout', slots: { body: 'Slot words' }, binding: { field: 'note' } } });
+  assert.deepEqual([i.control('body').value, i.control('body').readOnly], ['[note: no value yet]', true]);
+});
+
+test('a read-only editor locks every callout and quote box', () => {
+  const i = mount();
+  i.sync({ block: callout, readOnly: true });
+  assert.deepEqual(i.boxes().map(([, , readOnly]) => readOnly), [true, true]);
+  i.sync({ block: quote, readOnly: true });
+  assert.deepEqual(i.boxes().map(([, , readOnly]) => readOnly), [true, true]);
+});
