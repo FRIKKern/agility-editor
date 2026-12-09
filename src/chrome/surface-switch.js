@@ -33,8 +33,9 @@ export const TUI_PREVIEW = {
  * @param {Element} nav the container the switch joins
  * @param {Element} details the container the preview regions join
  * @param {HTMLElement} editor the canvas Web controls; it gets an ID if it has none
+ * @param {HTMLElement | null} [proofNote] where the Web proof shows surface differences
  */
-export function mountSurfaceSwitch(nav, details, editor) {
+export function mountSurfaceSwitch(nav, details, editor, proofNote) {
   editor.id ||= 'agility-canvas';
   const previews = {
     email: mountPreviewRegion(details, MAIL_PREVIEW, 'mail-preview'),
@@ -65,7 +66,7 @@ export function mountSurfaceSwitch(nav, details, editor) {
     } catch { /* fall back to the canvas */ }
     // The button that asked is gone with its region; never leave focus on the page body.
     if (!shown) focusCanvas();
-  });
+  }, proofNote);
 
   /** The selected block, else the first: where Web puts focus. */
   function focusCanvas() {

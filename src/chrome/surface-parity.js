@@ -63,8 +63,9 @@ function whenIdle(view, work) {
  * @param {HTMLElement} bar the surface bar, holding the `ui-segmented-control`
  * @param {Record<'email' | 'tui', Preview>} previews
  * @param {(blockId: string) => void} showOnCanvas switches to Web and selects the block
+ * @param {HTMLElement | null} [proofNote] where the Web proof shows surface differences
  */
-export function mountSurfaceParity(bar, previews, showOnCanvas) {
+export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   const doc = bar.ownerDocument;
   const line = doc.createElement('p');
   line.dataset.slot = 'agility-surface-parity';
@@ -154,13 +155,25 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
 
   /** @param {typeof views[number]} view @param {Parity} current */
   function renderStatus(view, current) {
-    const where = view.key === 'tui' ? ` at ${terminalCols} columns` : '';
+    const where = comparedAt(view.key);
     view.tag.dataset.parity = current.state;
     write(view.status, shortCopy(current, where));
     write(view.summary, longCopy(current, view.name, where, view.listed));
   }
 
+  const comparedAt = (key) => key === 'tui' ? ` at ${terminalCols} columns` : '';
   const focusedView = () => views.find(({ list }) => list.contains(doc.activeElement));
+
+  /** @param {{ email: Parity, tui: Parity }} parity */
+  function renderProofNote(parity) {
+    if (!proofNote) return;
+    const different = views.filter(({ key }) => parity[key].state === 'differs');
+    const findings = different.map(({ key, name }) => `${name} shows ${shortCopy(parity[key], comparedAt(key))}`);
+    const surfaces = different.map(({ name }) => name).join(' and ');
+    const previews = different.length === 1 ? 'preview' : 'previews';
+    write(proofNote, findings.length
+      ? `${findings.join(' and ')}. This doesn’t block publishing. See the ${surfaces} ${previews}.` : '');
+  }
 
   /** @param {{ email: Parity, tui: Parity }} parity @param {typeof views[number]} [focus] */
   function render(parity, focus) {
@@ -177,6 +190,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
       view.list.hidden = !rows.length;
       view.list.replaceChildren(...rows);
     }
+    renderProofNote(parity);
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);
     if (focus) {
@@ -190,6 +204,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     revision++;
     buttons.length = 0;
     try {
+      if (proofNote) write(proofNote, '');
       for (const view of views) {
         renderStatus(view, FAILED);
         view.list.hidden = true;

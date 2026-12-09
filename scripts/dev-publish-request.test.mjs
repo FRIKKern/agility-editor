@@ -45,6 +45,7 @@ test('Check page unlocks Publish request for the saved revision only',
       window.publish = document.querySelector(${JSON.stringify(PUBLISH)});
       window.note = document.querySelector('[data-slot=agility-bar] small');
       window.proofState = document.querySelector('#proof-state');
+      window.proofSurfaces = document.querySelector('#proof-surfaces');
       await document.fonts.ready;
     })()`);
 
@@ -76,7 +77,17 @@ test('Check page unlocks Publish request for the saved revision only',
     await screenshot('01-check-required.png');
 
     await click(CHECK);
-    await proofState('Clean');
+    await proofState('Clean on Web');
+    await wait("!document.querySelector('[data-slot=agility-surface-parity]').hasAttribute('aria-busy')");
+    const [email, terminal] = await evaluate(`['email', 'tui']
+      .map((surface) => document.getElementById('surface-parity-' + surface).textContent)`);
+    assert.deepEqual([email, terminal], ['2 differences', '2 differences at 80 columns']);
+    const advisory = `Email shows ${email} and Terminal shows ${terminal}. `
+      + 'This doesn’t block publishing. See the Email and Terminal previews.';
+    assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
+      'Layout holds at all 5 widths.');
+    assert.equal(await evaluate('proofSurfaces.hidden'), false);
+    assert.equal(await evaluate('proofSurfaces.textContent'), advisory);
     assert.deepEqual(await publishState(), [false, null, 0, '', false, 'hidden']);
     assert.equal(await canvasTop(), top);
     assert.equal(await evaluate('editor.proofBundle.rev === editor.rev'), true);
@@ -87,6 +98,7 @@ test('Check page unlocks Publish request for the saved revision only',
     assert.equal(await evaluate('document.activeElement === proofState'), true);
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       'Nothing has been sent. Publishing is done by the server.');
+    assert.equal(await evaluate('proofSurfaces.hidden'), false);
     assert.equal(await evaluate("location.pathname === '/' && editor.rev === '1'"), true);
     await screenshot('03-ready-to-publish.png');
 
@@ -112,10 +124,12 @@ test('Check page unlocks Publish request for the saved revision only',
     await wait("editor.rev === '2' && !editor.readOnly");
     assert.equal(await evaluate('editor.proofBundle'), null);
     await proofState('Unchecked');
+    assert.equal(await evaluate('proofSurfaces.hidden'), true);
     assert.deepEqual(await publishState(), checkFirst);
     await evaluate('scrollTo(0, 0)');
     await click(CHECK);
     await proofState('Blocked');
+    assert.equal(await evaluate('proofSurfaces.hidden'), true);
     assert.deepEqual(await publishState(), [true, 'true', -1, 'Fix 1 warning first', true, 'visible']);
     assert.equal(await evaluate('note.textContent'), 'Fix 1 warning first');
     await screenshot('05-blocked-proof.png');

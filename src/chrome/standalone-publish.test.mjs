@@ -44,11 +44,11 @@ test('a matching clean proof is handed to the element and opens a focused readin
   assert.equal(state.textContent, 'Checking');
   result(clean(1));
   await checking;
-  assert.equal(state.textContent, 'Clean');
-  assert.equal(elements.get('proof-summary').textContent, 'Clean at 5 widths');
+  assert.equal(state.textContent, 'Clean on Web');
+  assert.equal(elements.get('proof-summary').textContent, 'Layout holds at all 5 widths.');
   assert.deepEqual(editor.proofBundle, clean(1));
   publish('0');
-  assert.equal(state.textContent, 'Clean');
+  assert.equal(state.textContent, 'Clean on Web');
   assert.notEqual(doc.activeElement, state);
   publish();
   assert.equal(state.textContent, 'Ready to publish');
