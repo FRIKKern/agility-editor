@@ -182,4 +182,11 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
     .textContent`), 'A draft can have at most 500 document fields.');
   assert.equal(await read(`mount.host.querySelector('${fieldSelect}').hasAttribute('disabled')`), false);
   assert.equal(await disabled('Unbind field'), false);
+
+  await read('mount.load({ section: el.section, fields: mount.fields.slice(1) })');
+  assert.equal(await read('mount.fields.length'), 499);
+  assert.equal(await read(`mount.host.querySelector('[data-slot="agility-field-creation"] p:not([hidden])')`), null);
+  await enterText('Field name', 'replacement');
+  await enterText('Field title', 'Replacement field');
+  assert.equal(await disabled('Create and bind field'), false);
 });

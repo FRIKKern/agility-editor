@@ -1,4 +1,4 @@
-import { MAX_DRAFT_BYTES } from '../model/draft-size.js';
+import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES } from '../model/draft-size.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
@@ -112,12 +112,14 @@ export async function bootStandalone(el, panels = []) {
     }
     /** @type {Draft | undefined} */
     let draft;
-    let oversizedImage = false;
+    let oversized = false;
     try {
       const payload = section ? JSON.stringify({ section, fields, rev: saved.rev }) : undefined;
-      oversizedImage = section && exceedsImageBudget(section, saved.section, payload);
-      if (oversizedImage) {
-        throw new Error('This embedded image would exceed the 1 MiB draft limit. Use a smaller or hosted image.');
+      if (section && new TextEncoder().encode(payload).length > MAX_DRAFT_BYTES) {
+        oversized = true;
+        throw new Error(hasChangedEmbeddedImage(section, saved.section)
+          ? 'This embedded image would exceed the 1 MiB draft limit. Use a smaller or hosted image.'
+          : DRAFT_TOO_LARGE);
       }
       draft = section ? await api('/api/draft', {
         method: 'PUT',
@@ -127,7 +129,7 @@ export async function bootStandalone(el, panels = []) {
       setDraft(draft, !section);
     } catch (error) {
       if (section) {
-        draft = oversizedImage ? saved : (await api('/api/draft').catch(() => undefined)) ?? saved;
+        draft = oversized ? saved : (await api('/api/draft').catch(() => undefined)) ?? saved;
         // The undo steps refer to this saved revision. A different revision needs its own section.
         const restored = draft.rev === saved.rev && restoreEditor?.();
         setDraft(draft, !restored);
@@ -209,10 +211,9 @@ export async function bootStandalone(el, panels = []) {
   }
 }
 
-/** @param {Section} section @param {Section} previous @param {string} payload */
-function exceedsImageBudget(section, previous, payload) {
+/** @param {Section} section @param {Section} previous */
+function hasChangedEmbeddedImage(section, previous) {
   const oldSources = new Map(previous.blocks.map(({ id, src }) => [id, src]));
   return section.blocks.some(({ id, src }) =>
-    typeof src === 'string' && /^data:/i.test(src) && src !== oldSources.get(id))
-    && new TextEncoder().encode(payload).length > MAX_DRAFT_BYTES;
+    typeof src === 'string' && /^data:/i.test(src) && src !== oldSources.get(id));
 }
