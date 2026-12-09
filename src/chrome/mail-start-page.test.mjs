@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { buildSurfaceExport } from '../core/surface-export.js';
 import { createM1Page } from '../model/m1-page.js';
 import { renderMailHtml } from '../ops/mail-render.js';
-import { blockName, inspectSection, previewContent, rowText } from './mail-preview-view.js';
+import { blockNames } from './block-name.js';
+import { createMailPreviewPanel } from './mail-preview-panel.js';
+import { inspectSection, own, previewContent } from './mail-preview-view.js';
 import { surfaceParity } from './surface-parity-checks.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -25,8 +27,12 @@ test('the default starting page previews as an email: its image by description, 
   assert.match(html, /<td data-block-id="a1"><p>Return to the top<\/p>/);
   assert.deepEqual(findings.slice(1), [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: AS_TEXT }]);
   // The rows name blocks the way the canvas does.
-  assert.deepEqual(findings.map(({ blockId, message }) => rowText(page.blocks, blockId, message)).slice(1),
-    [`Figure: ${DESCRIBED}`, `Return to the top: ${AS_TEXT}`]);
+  const { document } = new JSDOM('').window;
+  const panel = createMailPreviewPanel(document);
+  panel.sync({ section: page });
+  const rows = [...panel.element.querySelectorAll('[data-slot=agility-mail-findings] li > span')];
+  assert.deepEqual(rows.slice(1, 3).map((row) => row.textContent),
+    [`Figure — ${DESCRIBED}`, `Return to the top — ${AS_TEXT}`]);
   assert.deepEqual(surfaceParity(page).email.differences.slice(1).map(({ blockId }) => blockId), ['img', 'a1']);
 });
 
@@ -100,7 +106,7 @@ test('the preview mounts the description as an italic line', () => {
 
 test('a row names a block by its canvas label, else its type, never its id', () => {
   const blocks = [{ id: 'w1', type: 'rich-text' }, { id: 'h', type: 'heading', heading: 'Hello' }, { id: 'x' }];
-  assert.deepEqual(['w1', 'h', 'x', 'gone'].map((id) => blockName(blocks, id)),
+  const names = blockNames(blocks, (block) => own(block, 'id'));
+  assert.deepEqual(['w1', 'h', 'x', 'gone'].map((id) => names.get(id)),
     ['Rich text', 'Hello', 'Block', undefined]);
-  assert.equal(rowText(blocks, 'gone', 'Message.'), 'Message.');
 });

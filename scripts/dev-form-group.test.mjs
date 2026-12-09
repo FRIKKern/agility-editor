@@ -154,16 +154,17 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
         'Send RSVP on the page →']) ok(email.includes(part), part);
       equal(email.includes(ID), false, 'Email: no id');
       const findings = await words(FINDINGS);
-      ok(findings.includes(`Block ${ID}: ${NOTE}`), 'Email: the summary row names the form');
+      deepEqual(findings.split('\n').filter((line) => line.startsWith('Form — ')), [`Form — ${NOTE}`],
+        'Email: the form has one summary finding');
+      equal(findings.includes(ID), false, 'Email: the finding uses the canvas label');
       equal(findings.includes('no mail representation'), false, 'Email no longer refuses the page');
-      equal(findings.split('\n').filter((line) => line.includes(ID)).length, 1, 'the form has no other finding');
       await capture(`email-${width === 375 ? 'mobile' : 'desktop'}-${name}`, MAIL);
 
       await choose('tui');
       const frame = await until(() => words(TUI), (text) => text?.includes('Your name: [ — ]'));
-      const rows = frame.split('\n').filter((line) => !line.includes('data-block-id='));
+      const rows = frame.split('\n');
       ok(rows.some((line) => line.includes(`[ Send RSVP ] → ${PAGE}`)), 'Terminal: submit row and destination');
-      equal(rows.some((line) => line.includes(ID)), false, 'Terminal: no id outside the block marker row');
+      equal(rows.some((line) => line.includes(ID)), false, 'Terminal: no id');
       await capture(`terminal-80-${name}`, TUI);
       if (name === '1280-light') {
         for (const cols of [100, 120]) {

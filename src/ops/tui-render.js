@@ -29,8 +29,6 @@ const FOCUS = '[focus]';
 
 const validCols = (/** @type {number} */ cols) => Number.isSafeInteger(cols) && cols >= 8;
 const validId = (/** @type {unknown} */ id) => typeof id === 'string' && id.trim().length > 0;
-const idRow = (/** @type {string} */ id) => 'data-block-id=' + JSON.stringify(id)
-  .replace(new RegExp(CONTROLS.source, 'gu'), (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const fieldRow = (/** @type {string} */ key) => `[field:${key}]`;
 
 function fieldKey(/** @type {TuiNode} */ node) {
@@ -42,8 +40,9 @@ function fieldKey(/** @type {TuiNode} */ node) {
 }
 
 function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */ focusId, /** @type {number} */ cols) {
+  // A pane draws no block id: the frame maps panes to blocks by order, and a reader never wrote the id.
   const { id, block, fallback } = node;
-  const rows = [idRow(id)];
+  const rows = [];
   if (id === focusId) rows.push(FOCUS);
   const key = fieldKey(node);
   if (key) rows.push(fieldRow(key));
@@ -64,7 +63,8 @@ function paneRows(/** @type {TuiNode} */ node, /** @type {string | undefined} */
 
 /**
  * Draw one full-width pane per node in input order. The first pane has focus unless focusId is supplied.
- * Required IDs and badges are atomic rows. A width that cannot fit one is refused before a frame is returned.
+ * Panes draw no block id; the focus and field badges are atomic rows. A width that cannot fit one is refused
+ * before a frame is returned.
  * @param {readonly TuiNode[]} tuiNodes @param {{ cols?: number, focusId?: string }} [opts] @returns {string}
  */
 export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.id } = {}) {
@@ -121,7 +121,6 @@ function readPanes(text, cols, add) {
 function checkPane(rows, { id, type, fieldKey, figure, label, alt, detail, destination, list }, focused, cols) {
   const finding = (code, message) => ({ code, path: id, message });
   let index = 0;
-  if (rows[index++] !== idRow(id)) return finding('block-id', 'the block id is missing or out of order');
   if (focused && rows[index++] !== FOCUS) return finding('focus', 'the active block needs its focus indicator');
   if (fieldKey && rows[index++] !== fieldRow(fieldKey))
     return finding('field', 'the block needs its exact field badge');

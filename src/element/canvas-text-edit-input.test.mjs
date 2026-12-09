@@ -26,7 +26,7 @@ test('the box opens on the stored words: never the label or the content it shows
   delete section.blocks[1].content;
   const labelled = editing('p1', section);
   assert.equal(labelled.area.value, '');
-  assert.equal(labelled.area.placeholder, 'p1', 'the label shows as a placeholder, never as words');
+  assert.equal(labelled.area.placeholder, 'Paragraph', 'the name shows as a placeholder, never the id or words');
   key(labelled.area, 'Enter', { metaKey: true });
   assert.equal(field(labelled.el, 'p1', 'text'), undefined);
 

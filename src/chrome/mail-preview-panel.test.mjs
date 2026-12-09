@@ -115,8 +115,8 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       return [slot.textContent, slot.ariaLabel, host.ariaLabel, host.previousElementSibling.textContent];
     })()`);
     assert.equal(text, 'Select block');
-    assert.match(message, /^Read the guide: Outlook desktop: Partially supports rounded corners\./);
-    assert.equal(slot, 'Select block ' + message);
+    assert.match(message, /^Read the guide — Outlook desktop: Partially supports rounded corners\./);
+    assert.equal(slot, 'Select ' + message);
     assert.equal(host, slot);
     assert.deepEqual(await evaluate(`(() => {
       const other = mount().element;
@@ -211,7 +211,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     await evaluate(`sync({ section: { ...section, blocks: [
       { id: 'widget', type: 'widget', features: ['interactive-widgets'] },
     ] } }); exportSlot.click()`);
-    assert.match(await copy('findings'), /Widget: this block type has no mail representation/);
+    assert.match(await copy('findings'), /Widget — this block type has no mail representation/);
     assert.match(await copy('findings'), /Does not support interactive controls/);
     assert.equal(await copy('budget'), 'Gmail message size unavailable until preview is ready.');
     assert.deepEqual(await controls(), [true, 'Email preview unavailable. Fix the issues below to export.',

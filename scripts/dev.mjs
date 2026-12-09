@@ -6,7 +6,7 @@ import { openPage } from '../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../judge/browser/measure.mjs';
 import { judge } from '../judge/judge.mjs';
 import {
-  blockLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, REFUSED_SLOT, resolvePlaces, tokenVar,
+  canvasLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, REFUSED_SLOT, resolvePlaces, tokenVar,
 } from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import {
@@ -28,19 +28,19 @@ function liveBlock(block) {
   if (block.type === 'action') {
     const { text } = block;
     const href = escapeHtml(safeActionHref(block.href));
-    const label = typeof text === 'string' ? text : blockLabel(block);
+    const label = typeof text === 'string' ? text : canvasLabel(block);
     return `<a ${mark} data-slot="agility-action" href="${href}">${escapeHtml(label)}</a>`;
   }
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));
-    return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? blockLabel(block))}</h${level}>`;
+    return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml });
   }
   if (block.type === 'form') return formHtml(block, { mark, escape: escapeHtml });
-  return proseHtml(block, { mark, escape: escapeHtml, label: blockLabel(block) });
+  return proseHtml(block, { mark, escape: escapeHtml, label: canvasLabel(block) });
 }
 
 /** @param {import('../src/model/types.js').Section} section */

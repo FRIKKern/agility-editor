@@ -1,3 +1,4 @@
+import { typeName } from '../model/block-type-name.js';
 import { attributionLine, blockWords, hasText } from '../model/block-words.js';
 import { INDENT, leads } from './tui-callout.js';
 import { wrap } from './tui-cells.js';
@@ -21,7 +22,7 @@ export function paneLabel(node) {
   if (node.title === '') return '';
   const { block } = node;
   return firstText([node.title, node.label, node.heading, node.text, block?.heading, block?.text, block?.title,
-    block?.label, node.id]) || 'Block';
+    block?.label]) || typeName(node.type ?? block?.type);
 }
 
 /**

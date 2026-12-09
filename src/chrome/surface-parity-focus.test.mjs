@@ -1,4 +1,4 @@
-import { equal } from 'node:assert/strict';
+import { deepEqual, equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { mountSurfaceParity } from './surface-parity.js';
@@ -12,17 +12,37 @@ const image = { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', al
 const action = { id: 'a1', type: 'action', label: 'Back up', href: '#nowhere' };
 const DIFFERENT = page([intro, image, action]);
 
-function setup() {
+function setup(/** @type {(id: string) => void} */ show = () => {}) {
   const { document } = new JSDOM(`<nav><ui-segmented-control aria-label="Preview surface"></ui-segmented-control></nav>
     <h2 id="outside" tabindex="-1">Outside the preview</h2><section id="email"></section>
     <section id="tui" hidden></section>`).window;
   const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
-  const parity = mountSurfaceParity($('nav'), { email: { region: $('#email') }, tui: { region: $('#tui') } }, () => {});
+  const parity = mountSurfaceParity($('nav'), { email: { region: $('#email') }, tui: { region: $('#tui') } }, show);
   const sync = (/** @type {object} */ saved) => { parity.sync(saved); return parity.settled(); };
   const button = (/** @type {string} */ label) =>
     $(`#email [aria-label="Show ${label} on the Web canvas"] [data-slot=button]`);
   return { document, $, button, sync, parity };
 }
+
+test('figures with the same name get matching ordinals in parity rows and Show buttons', async () => {
+  /** @type {string[]} */ const shown = [];
+  const { document, $, sync } = setup((id) => shown.push(id));
+  const first = { ...image, id: 'first-img', alt: '' };
+  const second = { ...first, id: 'second-img' };
+  const labels = (/** @type {string} */ region) =>
+    [...document.querySelectorAll(`#${region} li ui-button`)].map((button) => button.getAttribute('aria-label'));
+  const buttons = (/** @type {string[]} */ names) => names.map((name) => `Show ${name} on the Web canvas`);
+  await sync(page([first, second]));
+  for (const region of ['email', 'tui']) deepEqual(labels(region), buttons(['Figure 1', 'Figure 2']));
+  deepEqual([...document.querySelectorAll('#tui li > span')].map((row) => row.textContent),
+    ['Figure 1 — Shown as a text stand-in.', 'Figure 2 — Shown as a text stand-in.']);
+  $('#email li:nth-child(2) [data-slot=button]').click();
+  $('#tui li:first-child [data-slot=button]').click();
+  deepEqual(shown, ['second-img', 'first-img']);
+
+  await sync(page([first, second, { ...first, id: 'named-img', label: 'Figure 2' }]));
+  for (const region of ['email', 'tui']) deepEqual(labels(region), buttons(['Figure 1', 'Figure 3', 'Figure 2']));
+});
 
 test('a refreshed difference list keeps focus on the same block, then the first button, then its heading', async () => {
   const { document, $, button, sync } = setup();

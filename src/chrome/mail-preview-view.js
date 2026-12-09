@@ -1,12 +1,9 @@
-import { canvasLabel } from '../canvas/canvas-label.js';
 import { planMailPreview } from '../core/mail-preview.js';
-import { displayBlock } from '../model/bound-display.js';
 import { formSummaryNote } from '../ops/mail-form.js';
 import { BLOCK_MARGIN, CALLOUT_STYLE, DESCRIPTION_STYLE } from '../ops/mail-markup.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
-/** @typedef {import('../model/binding.js').DocValues} DocValues */
 /** @typedef {{ message: string, blockId?: string }} Finding */
 /** @typedef {ReturnType<typeof import('../ops/mail-matrix.js').evaluateMailMatrix>} Matrix */
 
@@ -88,28 +85,6 @@ export const MAIL_PREVIEW_MARKUP = `
 
 export function own(value, key) {
   return value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
-}
-
-/** A block's name in a difference row: its canvas label, else its type (`rich-text` reads 'Rich text'), never its
- * id. Undefined when no block has the id.
- * @param {unknown[]} blocks @param {string | undefined} blockId @param {DocValues} [doc]
- */
-export function blockName(blocks, blockId, doc) {
-  const block = blockId ? blocks.find((item) => own(item, 'id') === blockId) : undefined;
-  if (!block) return;
-  const label = canvasLabel(displayBlock(/** @type {any} */ (block), doc)).replace(/\s+/g, ' ');
-  const type = own(block, 'type');
-  // Paragraph words name a paragraph; a long name is cut at a word, near where the diff panel cuts it.
-  const chars = [...label];
-  if (label !== blockId) return chars.length > 48 ? `${chars.slice(0, 47).join('').replace(/\s+\S*$/, '')}…` : label;
-  const words = typeof type === 'string' && type.trim() ? type.trim().replace(/-/g, ' ') : 'block';
-  return words[0].toUpperCase() + words.slice(1);
-}
-
-/** @param {unknown[]} blocks @param {string | undefined} blockId @param {string} message @param {DocValues} [doc] */
-export function rowText(blocks, blockId, message, doc) {
-  const name = blockName(blocks, blockId, doc);
-  return name ? `${name}: ${message}` : message;
 }
 
 function blockAt(path, blocks) {

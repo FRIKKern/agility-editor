@@ -1,4 +1,4 @@
-import { deepEqual, equal } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { CONTROLS } from '../ops/tui-cells.js';
 import { formDetail, wrapWords } from '../ops/tui-form.js';
@@ -26,9 +26,9 @@ test('Terminal frames a form as a field list with its submit row and destination
     const frame = renderTuiFrame(panes, { cols, focusId: plan.focusOrder[0] });
     deepEqual(validateTuiFrame(frame, cols, { blocks, focusId: plan.focusOrder[0] }), [], `${cols} cols`);
     const rows = frame.split('\n').map((line) => line.slice(2, -2).trimEnd());
-    const at = rows.indexOf('data-block-id="rsvp"');
-    equal(rows[at + 1], '  Form', 'named by its canvas label, never its id');
-    equal(rows.slice(at + 1).some((row) => row.includes('rsvp') && !row.includes('/rsvp')), false);
+    const at = rows.indexOf('  Form');
+    ok(at >= 0, 'named by its canvas label');
+    equal(rows.some((row) => row.includes('rsvp') && !row.includes('/rsvp')), false);
     equal(rows.includes('  Your name: [ — ]'), true);
     equal(rows.includes('  [ Send RSVP ] → /rsvp'), true);
   }

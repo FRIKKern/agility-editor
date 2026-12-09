@@ -66,7 +66,7 @@ test('a bound heading, paragraph and action: Email lists no binding refusal, Ter
     ok(!/Trail guide|Plain words|Back up/.test(`${mail} ${terminal}`), 'neither draws the stored words');
     // The Terminal names only the stand-in it draws, and its button targets that block.
     deepEqual([...$('#tui-preview ul').children].map((li) => li.firstElementChild?.textContent),
-      ['A square: Shown as a text stand-in.']);
+      ['A square — Shown as a text stand-in.']);
     /** @type {HTMLElement} */ (buttons('tui-preview')[0].querySelector('[data-slot=button]')).click();
     deepEqual(shown, ['img']);
   });
@@ -78,7 +78,7 @@ test('a difference on a bound block still shows that block on the canvas', async
   const { $, shown, buttons, line } = await saved(page);
   equal(line, 'Email · 1 difference; Terminal · 1 difference at 80 columns');
   equal($('[data-slot=agility-mail-findings] li > span').textContent,
-    '[cta: no value yet]: This link has no anchor target');
+    '[cta: no value yet] — This link has no anchor target');
   deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
     ['Show [cta: no value yet] on the Web canvas']);
   /** @type {HTMLElement} */ (buttons('mail-preview')[0].querySelector('[data-slot=button]')).click();
@@ -97,7 +97,8 @@ test('the Email panel names a bound heading from its document values', () => {
   for (const [doc, name] of cases) {
     panel.sync({ section, context: { schema, doc } });
     const button = panel.element.querySelector('[data-slot=agility-mail-findings] [data-slot=button]');
-    ok(button?.closest('li')?.textContent?.startsWith(`${name}: Outlook desktop: Partially supports rounded corners.`));
+    const row = button?.closest('li')?.textContent;
+    ok(row?.startsWith(`${name} — Outlook desktop: Partially supports rounded corners.`));
     equal(button?.getAttribute('title'), `Select ${name} on the canvas`);
   }
 });

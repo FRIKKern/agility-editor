@@ -17,6 +17,7 @@ const MAIL = '#mail-preview [data-slot=agility-mail-findings]';
 const MAIL_PANEL = '#mail-preview [data-slot=agility-mail-preview-panel]';
 const TUI = '#tui-preview pre';
 const SUMMARY = '[data-slot=agility-surface-parity]';
+// Rows and buttons name a block by its canvas words (here the figure's caption), never its id.
 const BUTTON_NAME = `Show ${CAPTION} on the Web canvas`;
 const DIFFERENCES = '[data-slot=agility-surface-differences]';
 const SHOW = `ui-button[aria-label="${BUTTON_NAME}"] [data-slot=button]`;
@@ -108,12 +109,12 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
         .filter((row) => row.getClientRects().length)
         .map(({ innerText }) => innerText)`), (rows) => rows?.length === 4);
       deepEqual(mailRows, [
-        'Start with a shape. See how it fits on a wide…: Web placement becomes a single-column stack.',
-        'Figure: Image shown as its description.',
-        'Return to the top: Link to the top of the page shown as text.',
-        `${CAPTION}: A figure needs nonempty alt text.`,
+        'Start with a shape. See how it fits on a wide… — Web placement becomes a single-column stack.',
+        'Figure — Image shown as its description.',
+        'Return to the top — Link to the top of the page shown as text.',
+        `${CAPTION} — A figure needs nonempty alt text.`,
       ]);
-      equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), 'Show',
+      equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${CAPTION}`,
         'the Email figure has a Show button named for its canvas label');
       equal(await evaluate(`${query(`${MAIL_PANEL} > [role=status]`)}.textContent`),
         'Email preview unavailable. Fix the issues below.');
@@ -138,9 +139,10 @@ test('Split feature shows its empty image and keeps all Email findings at 375 an
       Boolean);
 
       await choose('tui');
-      equal(await evaluate(`${query(TUI_SHOW)}?.textContent`), 'Show on canvas');
-      const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`), (words) => words?.includes(ID));
-      const mediaPane = terminal.split('└').find((pane) => pane.includes(`data-block-id="${ID}"`));
+      equal(await evaluate(`${query(TUI_SHOW)}?.textContent`), `Show ${CAPTION}`);
+      const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`), (words) => words?.includes(WORDS));
+      equal(terminal.includes(ID), false, 'the Terminal draws no block id');
+      const mediaPane = terminal.split('└').find((pane) => pane.includes(`[figure: ${WORDS}]`));
       match(mediaPane, /Add a feature image/);
       match(mediaPane, /\[figure: No image yet\]/);
       if (CAPTURES) {

@@ -1,4 +1,4 @@
-import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { frameStyle } from './tui-frame-style.js';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
@@ -98,7 +98,7 @@ function mount() {
     /** The focused pane's lines, from its top border to its bottom border. */
     pane() {
       const lines = pre.textContent.split('\n');
-      const start = lines.findIndex((line, i) => lines[i + 2]?.startsWith('│ [focus]'));
+      const start = lines.findIndex((line, i) => lines[i + 1]?.startsWith('│ [focus]'));
       return [start, start + lines.slice(start).findIndex((line) => line.startsWith('└'))];
     },
     /** The frame lines inside the scrolled box. */
@@ -109,7 +109,7 @@ function mount() {
 const words = (n, seed) => Array.from({ length: n }, (_, i) => `${seed}${i}`).join(' ');
 const blocks = Object.freeze(Array.from({ length: 14 }, (_, i) => Object.freeze(i % 4 === 0
   ? { type: 'heading', id: `h${i}`, heading: `Part ${i}`, level: 2 }
-  : { type: 'paragraph', id: `p${i}`, text: words(i === 9 ? 260 : 12 + i * 4, `w${i}-`) })));
+  : { type: 'paragraph', id: `p${i}`, text: words(i === 9 ? 260 : 24 + i * 4, `w${i}-`) })));
 const ids = blocks.map(({ id }) => id);
 const section = Object.freeze({ id: 'long', blocks });
 
@@ -132,7 +132,8 @@ test('keeps the keyboard-focused pane in a bounded frame and keeps every line in
     assertShown(p);
   }
   deepEqual(p.calls, ids.slice(1));
-  for (const id of ids) match(p.pre.textContent, new RegExp(`data-block-id="${id}"`));
+  equal(p.pre.textContent.match(/┌/g)?.length, ids.length, 'one pane per block');
+  for (const id of ids) doesNotMatch(p.pre.textContent, new RegExp(`\\b${id}\\b`), 'panes draw no block id');
   ok(p.pre.textContent.split('\n').every((line) => line.length === 80));
   const end = p.pre.scrollTop;
   equal(p.key('Tab'), false, 'Tab leaves the preview from the last pane');

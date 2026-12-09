@@ -1,4 +1,4 @@
-import { blockLabel, canvasLabel, effectiveFrame, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
+import { canvasLabel, effectiveFrame, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
 /** @typedef {import('../../src/model/types.js').Section} Section */
@@ -42,7 +42,7 @@ function renderBlock(block) {
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
     const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`;
-    return `<${tag}${marker}>${escapeHtml(block.heading ?? block.text ?? blockLabel(block))}</${tag}>`;
+    return `<${tag}${marker}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block))}</${tag}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
@@ -56,7 +56,7 @@ function renderBlock(block) {
     return `<figure>${image}${sizer}${foot}</figure>`;
   }
   const text = typeof block.text === 'string' ? block.text
-    : typeof block.content === 'string' ? block.content : blockLabel(block);
+    : typeof block.content === 'string' ? block.content : canvasLabel(block);
   if (block.type === 'action') {
     const href = urlAttribute('href', sanitizeHref(block.href));
     const label = typeof block.label === 'string' ? block.label : text;

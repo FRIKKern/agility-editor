@@ -1,10 +1,12 @@
-import { doesNotMatch, equal, match } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, match } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
+import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { TUI_PREVIEW } from './surface-switch.js';
+import { project } from './tui-preview-panel.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -23,13 +25,28 @@ function draw(/** @type {number} */ index, /** @type {Record<string, unknown>} *
     pre.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
   }
   const frame = pre.textContent;
-  const pane = frame.split('└').find((part) => part.includes('data-block-id=' + JSON.stringify(block.id)));
+  // Panes draw no block id; the frame lists them in block order.
+  const pane = frame.split('└')[index];
   const title = pane?.split('\n').find((row) => row.startsWith('│   '))?.slice(4, -1).trimEnd() ?? '';
   const web = canvas.querySelector('[data-block-id=' + JSON.stringify(block.id) + ']');
   const audit = preview.region.querySelector('[data-slot=agility-tui-audit]').textContent;
   const focus = preview.region.querySelector('[data-slot=agility-tui-focus]').textContent;
   return { web, title, pane, audit, focus };
 }
+
+test('the preview audit catches plain paragraph panes drawn in reverse order', () => {
+  const cols = 80;
+  const { panes, blocks } = project({ id: 'plain', type: 'section', blocks: [
+    { id: 'a', type: 'paragraph', text: 'First paragraph.' },
+    { id: 'b', type: 'paragraph', text: 'Second paragraph.' },
+  ] }, { cols }, undefined);
+  const expected = { blocks, focusId: 'b' };
+  deepEqual(validateTuiFrame(renderTuiFrame(panes, { cols, focusId: 'b' }), cols, expected), []);
+  // Keep the focus indicator in the second pane so only the swapped words can expose the defect.
+  const reversed = renderTuiFrame(panes.toReversed(), { cols, focusId: 'a' });
+  deepEqual(validateTuiFrame(reversed, cols, expected).map(({ code, path }) => [code, path]),
+    [['label', 'a'], ['label', 'b']]);
+});
 
 test('invisible-only text uses the Web layer name for the Terminal title', () => {
   const { web, title } = draw(1, { text: '\u200b', name: 'Introduction' });
@@ -42,8 +59,8 @@ test('invisible-only text without a layer name leaves the Terminal title empty',
   const { web, title, pane, audit, focus } = draw(1, { text: '\u200b' });
   equal(web.querySelector('p').textContent, '\u200b');
   equal(title, '');
-  // The frame keeps its required block marker. No other row repeats the id.
-  doesNotMatch(pane.replace('data-block-id="p1"', ''), /p1/);
+  // No row draws the id.
+  doesNotMatch(pane, /p1/);
   equal(focus, 'Focused: block 2 of 4');
   match(audit, /Terminal layout looks good\./);
 });
@@ -86,7 +103,7 @@ test('empty paragraph words leave an empty Terminal title and a descriptive canv
       equal(web.querySelector('p').textContent, '');
       equal(web.getAttribute('aria-label'), expected);
       equal(title, '');
-      doesNotMatch(pane.replace('data-block-id="p1"', ''), /p1/);
+      doesNotMatch(pane, /p1/);
       match(audit, /Terminal layout looks good\./);
     }
   }
