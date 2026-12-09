@@ -129,8 +129,9 @@ test('a failed save whose reload also fails hands panels the draft the editor we
   const { editor, elements, initial, fetch, log } = fixture(t);
   const seen = [];
   await bootStandalone(editor, [
-    { id: 'handle', mount() { return { destroy() {} }; } },
-    { id: 'async', async mount() { return () => {}; } },
+    // Wrong on purpose: plain JS hosts can return these despite the JSDoc type.
+    /** @type {any} */ ({ id: 'handle', mount() { return { destroy() {} }; } }),
+    /** @type {any} */ ({ id: 'async', async mount() { return () => {}; } }),
     { id: 'panel', mount() { return (draft) => { seen.push(draft); }; } },
   ]);
   fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
