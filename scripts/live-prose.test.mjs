@@ -55,7 +55,7 @@ test('a quote with empty text draws only its attribution on the canvas and live 
 
 test('a bound callout keeps its title and shows its placeholder as the body', () => {
   equal(both({ ...CALLOUT, binding: { field: 'note' } }).live,
-    `<div ${MARK}><p><strong>Take note</strong></p><p>[note: no value yet]</p></div>`);
+    `<div ${MARK} style="overflow-wrap: anywhere;"><p><strong>Take note</strong></p><p>[note: no value yet]</p></div>`);
 });
 
 test('the canvas and the live page draw every block alike', () => {

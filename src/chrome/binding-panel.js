@@ -1,4 +1,5 @@
 import { createChromeButton } from './button.js';
+import { fieldPathText } from './field-path-text.js';
 
 const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 const NAME_REQUIRED = 'Enter a field name.';
@@ -171,7 +172,10 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const path = block?.binding ? `doc.${block.binding}` : '';
     const visible = block ? `${block.label} ↔ ${path || 'Unbound'}` : '';
     const spoken = block ? (path ? `${block.label} bound to ${path}` : `${block.label}: Unbound`) : '';
-    if (visibleSummary.textContent !== visible) visibleSummary.textContent = visible;
+    if (visibleSummary.textContent !== visible) {
+      if (path) visibleSummary.replaceChildren(`${block.label} ↔ `, fieldPathText(doc, path));
+      else visibleSummary.textContent = visible;
+    }
     if (spokenSummary.textContent !== spoken) spokenSummary.textContent = spoken;
 
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));

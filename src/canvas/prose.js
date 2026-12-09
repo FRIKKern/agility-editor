@@ -3,15 +3,18 @@
 // attribution (small, in the muted foreground token), and any other block as one paragraph. The parts take BarkUI's
 // element defaults and tokens, so they add no layout.css and follow light and dark alike.
 import { attributionLine, blockWords, paragraphWords } from '../model/block-words.js';
+import { boundField, noValueText } from '../model/bound-display.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {[tag: string, inner: string, words: string, muted: boolean]} Line */
 
 const MUTED = 'var(--ui-muted-foreground)';
+const WRAP = 'overflow-wrap: anywhere;';
 
 /**
  * What to draw: a wrapper tag and its lines, or a paragraph's words. `label` stands in for a block with no words.
- * @param {Block} block @param {string} label @returns {{ tag: string, lines: Line[] } | { tag: 'p', words: string }}
+ * @param {Block} block @param {string} label
+ * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string }}
  */
 export function proseParts(block, label) {
   const parts = blockWords(block);
@@ -31,7 +34,9 @@ export function proseParts(block, label) {
   }
   /** @type {Line[]} */ const lines = title ? [['p', 'strong', title, false]] : [];
   if (text || (!title && none)) lines.push(['p', '', text || none, false]);
-  return { tag: 'div', lines };
+  const field = boundField(block);
+  const style = field && text === noValueText(field) ? WRAP : '';
+  return { tag: 'div', lines, style };
 }
 
 /** The canvas's block content. @param {Document} doc @param {Block} block @param {string} label */
@@ -42,6 +47,7 @@ export function buildProse(doc, block, label) {
     root.textContent = parts.words;
     return root;
   }
+  if (parts.style) root.setAttribute('style', parts.style);
   for (const [tag, inner, words, muted] of parts.lines) {
     const line = doc.createElement(tag);
     (inner ? line.appendChild(doc.createElement(inner)) : line).textContent = words;
@@ -61,5 +67,6 @@ export function proseHtml(block, { mark, escape, label }) {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
     return `<${tag}${muted ? ` style="color: ${MUTED};"` : ''}>${text}</${tag}>`;
   }).join('');
-  return `<${parts.tag} ${mark}>${inner}</${parts.tag}>`;
+  const style = 'style' in parts && parts.style ? ` style="${parts.style}"` : '';
+  return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }
