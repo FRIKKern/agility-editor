@@ -1,18 +1,26 @@
 import { isRecord } from '../model/binding.js';
 
+/** @param {unknown} value @returns {value is string} */
+export function hasText(value) {
+  return typeof value === 'string' && /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(value);
+}
+
 /** @param {import('../model/binding.js').BindingBlock} block @param {boolean} media */
 export function blockTitle(block, media) {
   const heading = block.type === 'heading' ? block.heading : undefined;
-  const action = ['action', 'link', 'button'].includes(block.type) ? block.label : undefined;
+  const actionLabel = ['link', 'button'].includes(block.type) ? block.label : undefined;
   const childCaption = isRecord(block.child) ? block.child.caption : undefined;
   const contentCaption = isRecord(block.content) ? block.content.caption : undefined;
-  const caption = media ? block.caption ?? childCaption ?? contentCaption : undefined;
+  const caption = media ? [block.caption, childCaption, contentCaption, block.text].find(hasText) : undefined;
   const content = media ? undefined : block.content;
   const slotTitle = isRecord(block.slots) ? block.slots.title : undefined;
-  const candidates = [heading, action, caption, block.text, content, block.title, slotTitle,
-    block.caption, block.label, block.name, block.id];
-  for (const value of candidates) {
-    if (typeof value === 'string' && value.trim()) return value;
-  }
-  return block.type;
+  const names = [block.label, block.title, block.name, slotTitle];
+  // An explicitly empty caption leaves the figure's title row empty when there are no caption words.
+  if ((block.type === 'figure' || block.type === 'image') && typeof block.caption === 'string'
+    && caption === undefined) return '';
+  const displayText = typeof heading === 'string' ? heading : block.text;
+  if (typeof displayText === 'string' && !hasText(displayText)) return caption ?? names.find(hasText) ?? '';
+  const fallback = [...names, block.caption, block.id];
+  if (block.type === 'action') return [block.text, ...fallback].find(hasText) ?? block.type;
+  return [heading, actionLabel, caption, block.text, content, ...fallback].find(hasText) ?? block.type;
 }

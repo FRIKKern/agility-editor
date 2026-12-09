@@ -1,5 +1,6 @@
 import { auditTuiFocus, moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
+import { hasText } from '../ops/tui-title.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
 import { createChromeButton } from './button.js';
 import { frameStyle } from './tui-frame-style.js';
@@ -56,8 +57,8 @@ export function project(section, options, links) {
   const { nodes: panes } = transformWebToTui(section, options);
   const byId = new Map(panes.map((pane) => [pane.id, pane]));
   const blocks = plan.readingOrder.map((id) => {
-    const { fieldKey, fallback } = byId.get(id);
-    return { id, fieldKey, figure: fallback?.kind === 'media' };
+    const { fieldKey, fallback, title } = byId.get(id);
+    return { id, fieldKey, figure: fallback?.kind === 'media', ...(title === '' && { label: title }) };
   });
   return { plan, panes, blocks, byId, linkIssues: auditTuiFocus(plan, links).length };
 }
@@ -119,12 +120,14 @@ export function createTuiPreviewPanel(doc, { onSelectBlock } = {}) {
   function render() {
     const { plan, panes, blocks, byId, linkIssues } = preview;
     const focusId = focus.blockId;
-    const { title } = byId.get(focusId);
+    const { title, block, fallback } = byId.get(focusId);
+    const name = [title, block.label, block.name, fallback?.alt].find((word) => word !== focusId && hasText(word));
     const index = plan.focusOrder.indexOf(focusId) + 1;
     previous.setDisabled(!plan.focusLinks[focusId].previous);
     next.setDisabled(!plan.focusLinks[focusId].next);
     summary.hidden = false;
-    writeText(summary, `Focused: ${title} (${index} of ${plan.focusOrder.length})`);
+    const position = `${index} of ${plan.focusOrder.length}`;
+    writeText(summary, name ? `Focused: ${name} (${position})` : `Focused: block ${position}`);
     const links = auditSummary('Keyboard order', linkIssues);
     let frame;
     let audit;
