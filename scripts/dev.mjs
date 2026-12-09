@@ -29,19 +29,19 @@ function liveBlock(block, fields) {
   if (block.type === 'action') {
     const { text } = block;
     const href = escapeHtml(safeActionHref(block.href));
-    const label = typeof text === 'string' ? text : canvasLabel(block);
+    const label = typeof text === 'string' ? text : canvasLabel(block, '');
     return `<a ${mark} data-slot="agility-action" href="${href}">${escapeHtml(label)}</a>`;
   }
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));
-    return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block))}</h${level}>`;
+    return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block, ''))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml });
   }
   if (block.type === 'form') return formHtml(block, { mark, escape: escapeHtml });
-  return proseHtml(block, { mark, escape: escapeHtml, label: canvasLabel(block), fields });
+  return proseHtml(block, { mark, escape: escapeHtml, fields });
 }
 
 /** @param {import('../src/model/types.js').Section} section */
@@ -89,18 +89,19 @@ async function captureCanvases(origin, port, { section, fields }) {
       if (Date.now() > until) throw new Error('Editor did not load.');
       await new Promise((done) => setTimeout(done, 50));
     }
-    return await page.evaluate(`((section, fields) => {
+    return await page.evaluate(`(async (section, fields) => {
+  const { renderCanvas } = await import('/src/canvas/grid.js');
   const el = document.createElement('bp-agility');
   el.scheme = 'light';
   document.body.append(el);
-  el.fields = fields;
   el.section = section;
   const styles = Array.from(document.querySelectorAll('link[rel=stylesheet], style'), (n) => n.outerHTML).join('');
   const frames = {};
   for (const frame of ['compact', 'wide']) {
     el.frame = frame;
-    const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(true);
-    canvas.dataset.section = section.id;
+    const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(false);
+    // Measure the published content without the editor's type names.
+    renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields });
     // The editor's note on a refused image is not the page's.
     for (const note of canvas.querySelectorAll('[data-slot=${REFUSED_SLOT}]')) note.remove();
     for (const item of canvas.children) {

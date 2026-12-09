@@ -1,5 +1,5 @@
+import { blockName } from '../model/block-name.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
-import { blockName } from './block-name.js';
 import { createBindingPanel } from './binding-panel.js';
 
 export { compatibleTypes, fieldIssue };

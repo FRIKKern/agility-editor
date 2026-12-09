@@ -1,4 +1,5 @@
 import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType, isRecord } from '../model/binding.js';
+import { blockName } from '../model/block-name.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
@@ -78,9 +79,10 @@ function blockFields(block, schema, path, report) {
   return [...names].sort().map((field) => ({ blockId: block.id, field }));
 }
 
-/** @param {unknown} doc @param {DocSchema} schema @param {Report} report @returns {FieldRef[]} */
-function sourceFields(doc, schema, report) {
-  const ids = new Set();
+/** @param {unknown} doc @param {DocSchema} schema @param {Report} report
+ * @param {Map<string, unknown>} blocksById @returns {FieldRef[]}
+ */
+function sourceFields(doc, schema, report, blocksById) {
   /** @type {FieldRef[]} */
   const refs = [];
   let leaves = 0;
@@ -92,11 +94,11 @@ function sourceFields(doc, schema, report) {
     }
     for (const [index, block] of blocks.entries()) {
       const at = `${path}[${index}]`;
-      if (!isRecord(block) || !hasText(block.id) || !hasText(block.type) || ids.has(block.id)) {
+      if (!isRecord(block) || !hasText(block.id) || !hasText(block.type) || blocksById.has(block.id)) {
         report('block-identity', at, 'Each block needs a unique ID and a type');
         continue;
       }
-      ids.add(block.id);
+      blocksById.set(block.id, block);
       refs.push(...blockFields(/** @type {BindingBlock} */ (block), schema, at, report));
       if (block.type === 'section') visit(block.blocks, `${at}.blocks`);
       else leaves++;
@@ -108,9 +110,9 @@ function sourceFields(doc, schema, report) {
 }
 
 /** @param {readonly FieldRef[]} expected @param {readonly FieldRef[] | undefined} actual
- * @param {string} path @param {Report} report
+ * @param {string} path @param {Report} report @param {(id: string) => string} nameOf
  */
-function checkCoverage(expected, actual, path, report) {
+function checkCoverage(expected, actual, path, report, nameOf) {
   /** @type {Map<string, FieldRef>} */
   const covered = new Map();
   if (actual !== undefined && !Array.isArray(actual)) {
@@ -128,12 +130,12 @@ function checkCoverage(expected, actual, path, report) {
   }
   const missing = expected.filter((ref) => !covered.delete(refKey(ref)));
   for (const { blockId, field } of missing) {
-    report('field-missing', path, `Block ${blockId} needs coverage for ${field}`);
+    report('field-missing', path, `“${nameOf(blockId)}” needs coverage for ${field}`);
   }
   const unexpected = [...covered.keys()].sort().map((key) => {
     const ref = covered.get(key);
     const { blockId, field } = ref;
-    report('field-unexpected', path, `Block ${blockId} introduces a reference to ${field}`);
+    report('field-unexpected', path, `“${nameOf(blockId)}” introduces a reference to ${field}`);
     return ref;
   });
   return { missing, unexpected };
@@ -150,9 +152,9 @@ function passes(ok, findings) {
 }
 
 /** @param {'mail' | 'tui'} surface @param {SurfaceEvidence | undefined} evidence
- * @param {FieldRef[]} expected @param {Report} block @param {Report} warn
+ * @param {FieldRef[]} expected @param {Report} block @param {Report} warn @param {(id: string) => string} nameOf
  */
-function translatedBuild(surface, evidence, expected, block, warn) {
+function translatedBuild(surface, evidence, expected, block, warn, nameOf) {
   const taste = evidence?.taste;
   const artifact = passes(taste?.ok, taste?.violations) ? 'candidate' : 'checkpoint';
   const root = `evidence.${surface}`;
@@ -162,7 +164,7 @@ function translatedBuild(surface, evidence, expected, block, warn) {
   }
   const selected = evidence?.[artifact];
   const path = `${root}.${artifact}`;
-  const coverage = checkCoverage(expected, selected?.fields, `${path}.fields`, block);
+  const coverage = checkCoverage(expected, selected?.fields, `${path}.fields`, block, nameOf);
   const parity = selected?.parity;
   if (parity === undefined) {
     block('parity-pending', `${path}.parity`, 'The selected artifact needs a Parity report');
@@ -219,7 +221,9 @@ export function planSurfaceBuild(doc, {
   if (!requested.size) return { ready: false, requiredFields: [], builds: [], diagnostics };
   const webReport = report('blocking', 'web');
   const valid = checkSchema(schema, values, webReport);
-  const requiredFields = sourceFields(doc, valid, webReport);
+  /** @type {Map<string, unknown>} */ const blocks = new Map();
+  const requiredFields = sourceFields(doc, valid, webReport, blocks);
+  const nameOf = (id) => blockName(blocks.get(id), values, valid.fields);
   const webReady = diagnostics.every((finding) => finding.surface !== 'web');
   const web = {
     surface: /** @type {const} */ ('web'),
@@ -234,7 +238,7 @@ export function planSurfaceBuild(doc, {
     ...TRANSLATED.filter((surface) => requested.has(surface)).map((surface) => {
       const start = diagnostics.length;
       const build = translatedBuild(surface, evidence?.[surface], requiredFields, report('blocking', surface),
-        report('warning', surface));
+        report('warning', surface), nameOf);
       const ready = webReady && !diagnostics.slice(start).some((finding) => finding.severity === 'blocking');
       return { ...build, ready };
     }),

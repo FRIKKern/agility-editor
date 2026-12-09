@@ -128,9 +128,18 @@ test('records explicit and default figure fallbacks and preserves a nested media
   assert.deepEqual(image.fallback, { kind: 'alt-text', alt: 'A branch' });
 });
 
+test('a missing Email block is named by its empty field title', () => {
+  const web = section([{ id: 'intro', type: 'heading', binding: { field: 'story.title' } }]);
+  const mail = transformWebToMail(web, { schema });
+  mail.chunks[0].nodes.length = 0;
+  const { findings } = verifyMailIntegrity(web, mail, { schema });
+  assert.equal(findings.find(({ code }) => code === 'mail-block-missing')?.message,
+    'missing “[Story heading: no value yet]”');
+});
+
 test('the verifier rejects dropped, changed or duplicated blocks and traces them to the Web source', () => {
   const web = section([
-    { id: 'a', type: 'body', required: true, content: { text: 'Essential' } },
+    { id: 'a', type: 'body', required: true, label: 'Essentials', content: { text: 'Essential' } },
     { id: 'b', type: 'heading', binding: { field: 'story.title' }, intent: { boundFieldRefs: ['story.title'] } },
   ]);
   const baseline = transformWebToMail(web, context);
@@ -153,7 +162,12 @@ test('the verifier rejects dropped, changed or duplicated blocks and traces them
     mutate(candidate);
     const report = verifyMailIntegrity(web, candidate, context);
     assert.equal(report.ok, false);
-    assert.ok(report.findings.some((finding) => finding.code === code && finding.path === path));
+    const finding = report.findings.find((item) => item.code === code && item.path === path);
+    assert.ok(finding);
+    if (code === 'mail-block-missing') assert.equal(finding.message, 'missing “Essentials”');
+    if (code === 'mail-block-changed') {
+      assert.equal(finding.message, path.endsWith('.content') ? 'changed “Essentials”' : 'changed “Heading”');
+    }
   }
   const candidate = structuredClone(baseline);
   Object.assign(nodes(candidate)[0], { presentation: { padding: 'token:space.m' } });

@@ -29,7 +29,7 @@ export class BpAgility extends HTMLElement {
   constructor() {
     super();
     this.#ctrl = createController({
-      getFrame: () => this.frame,
+      getFrame: () => this.frame, getFields: () => this.fields,
       isReadOnly: () => this.readOnly,
       requiresAccept: () => Boolean(this.getAttribute('doc-id') || this.getAttribute('dataset')),
       hasFocus: () => hasCanvasFocus(this.#canvas),

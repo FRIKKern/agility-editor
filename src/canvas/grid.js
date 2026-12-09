@@ -1,12 +1,12 @@
 // Draws a section in reading order using the active frame's places and CSS grid tokens.
 
+import { NAME_KEYS, canvasLabel } from '../model/block-name.js';
 import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { formName } from '../model/form-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
-import { NAME_KEYS, canvasLabel } from './canvas-label.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
 import { buildForm, formHtml } from './form.js';
 import { buildProse, proseHtml } from './prose.js';
@@ -63,8 +63,7 @@ export function resolvePlaces(section, frameName) {
   return ref ? suggestCompact(section, ref, frame.cols) : {};
 }
 
-/** A block's name for editor panels, which name a block by its id when it has no words. The canvas and live page
- * use canvasLabel, never the id. */
+/** The editor panel label, falling back to the block ID. */
 export function blockLabel(/** @type {Block} */ block) {
   if (block.type === 'form') return formName(block);
   for (const key of NAME_KEYS) {
@@ -74,18 +73,18 @@ export function blockLabel(/** @type {Block} */ block) {
   return paragraphWords(block)?.trim() || block.id;
 }
 
-/** Builds DOM content for one block without HTML strings. */
 function buildBlockContent(
   /** @type {Document} */ doc,
   /** @type {Block} */ block,
   /** @type {Place | undefined} */ p,
+  /** @type {string} */ label,
   /** @type {FieldTitles | undefined} */ fields,
 ) {
   if (block.type === 'action') {
     const a = doc.createElement('a');
     a.dataset.slot = 'agility-action';
     a.href = safeActionUrl(block.href) || '#';
-    a.textContent = typeof block.text === 'string' ? block.text : canvasLabel(block);
+    a.textContent = typeof block.text === 'string' ? block.text : label;
     a.tabIndex = -1;
     a.draggable = false;
     for (const event of ['click', 'auxclick']) a.addEventListener(event, (e) => e.preventDefault());
@@ -95,12 +94,12 @@ function buildBlockContent(
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));
     const h = doc.createElement(`h${level}`);
-    h.textContent = String(block.heading ?? block.text ?? canvasLabel(block));
+    h.textContent = String(block.heading ?? block.text ?? label);
     return h;
   }
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
   if (block.type === 'form') return buildForm(doc, block);
-  return buildProse(doc, block, canvasLabel(block), fields);
+  return buildProse(doc, block, label, fields);
 }
 
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
@@ -173,10 +172,10 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) 
  *
  * Blurs focused descendants and removes old children, stopping if a nested render takes over.
  * @param {HTMLElement} canvas @param {Section | null} section @param {string} frameName
- * @param {{ selected: string[], lifted: Lifted | null, fields?: FieldTitles }} state
+ * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean, fields?: FieldTitles }} state
  * @returns {boolean} true when this render committed, false when a nested render superseded it
  */
-export function renderCanvas(canvas, section, frameName, { selected, lifted, fields }) {
+export function renderCanvas(canvas, section, frameName, { selected, lifted, showTypeNames = true, fields }) {
   const gen = (renderGen.get(canvas) ?? 0) + 1;
   renderGen.set(canvas, gen);
   const blurred = new Set();
@@ -224,7 +223,8 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, fie
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
     applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
-    node.append(buildBlockContent(doc, shown, place, fields));
+    const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
+    node.append(buildBlockContent(doc, shown, place, contentLabel, fields));
     if (place) appendResizeHandles(node, label, place, cols);
     nodes.push(node);
   }

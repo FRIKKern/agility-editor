@@ -1,5 +1,5 @@
 // A page with every block an author can add: the starting page, each "+ Block" template, and each other block type,
-// including bare ones with no words of their own, so a surface's last-resort name is drawn. Every id is distinct
+// including bare ones with no words of their own, to exercise editor labels and empty live content. Every id is distinct
 // from any words on the page, so a test can say no surface shows one.
 import { instantiateTemplate, listBlockTemplates } from '../src/core/block-templates.js';
 import { createM1Page } from '../src/model/m1-page.js';
@@ -21,6 +21,8 @@ const EXTRA = [
   { id: 'xq-bare-figure', type: 'figure' },
   { id: 'xq-bare-action', type: 'action', href: '/go' },
   { id: 'xq-bare-custom', type: 'custom' },
+  { id: 'xq-bare-list', type: 'list', items: [] },
+  { id: 'xq-bare-cards', type: 'cards', items: [] },
 ];
 
 /** @returns {{ section: any, fields: any[], doc: Record<string, unknown>, ids: string[] }} */

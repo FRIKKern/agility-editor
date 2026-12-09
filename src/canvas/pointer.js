@@ -1,3 +1,4 @@
+import { blockName } from '../model/block-name.js';
 import { snapshot } from '../geometry/snapshot.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { dropGroupOps, startGroupMove, updateGroupMove } from '../core/gesture/group-move.js';
@@ -9,7 +10,9 @@ import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** @typedef {import('../core/gesture/move.js').MoveState | import('../core/gesture/resize.js').ResizeState
  *   | NonNullable<ReturnType<typeof startGroupMove>>} State */
-/** @typedef {{ section: Section, frame: string, epoch: number, ids: string[], selGen: number }} Context */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
+/** @typedef {{ section: Section, frame: string, epoch: number, ids: string[], selGen: number,
+ *   fields?: FieldTitles }} Context */
 /** @typedef {NonNullable<ReturnType<typeof dropOp>>} PlaceOp */
 /** @typedef {(ops: PlaceOp | PlaceOp[], label: string) => void} Commit */
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
@@ -59,7 +62,7 @@ function paintGhost(ghost, box, offset) {
 }
 
 /** @param {KeyboardEvent} ev @param {Context} context @param {HTMLElement} block @param {Commit} commit */
-function widthKey(ev, { section, frame }, block, commit) {
+function widthKey(ev, { section, frame, fields }, block, commit) {
   const slider = /** @type {HTMLElement | null} */ (block.querySelector(WIDTH));
   if (!slider) return;
   if (ev.key === 'F2' && ev.target === block) { ev.preventDefault(); slider.focus(); return; }
@@ -72,7 +75,10 @@ function widthKey(ev, { section, frame }, block, commit) {
   const [r0, c0, r1, c1] = orig;
   const end = Math.max(c0 + 1, Math.min(section.layout.frames[frame].cols + 1, c1 + WIDTH_STEP[ev.key]));
   const op = dropOp({ sid: section.id, frame, id, orig, target: [r0, c0, r1, end], derived });
-  if (op) commit(op, `Resized ${id}`);
+  if (op) {
+    const name = blockName(section.blocks.find((item) => item.id === id), undefined, fields);
+    commit(op, `Resized ${name}`);
+  }
 }
 
 /** @typedef {NonNullable<ReturnType<typeof measureGrid>>} Measurement */
@@ -175,7 +181,7 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('pointerup', (ev) => {
     const active = track(ev);
     if (!active) return;
-    const { state, dragged, blockId } = active;
+    const { state, dragged, blockId, context: { section, fields } } = active;
     cancel();
     if (!dragged) {
       if (!state || 'members' in state) host.click?.(blockId);
@@ -187,7 +193,10 @@ export function createPointer(canvas, host) {
       if (ops.length) host.commit(ops, 'Moved selected blocks');
     } else {
       const op = dropOp(state);
-      if (op) host.commit(op, `${'dir' in state ? 'Resized' : 'Moved'} ${op.id}`);
+      if (op) {
+        const name = blockName(section.blocks.find((item) => item.id === op.id), undefined, fields);
+        host.commit(op, `${'dir' in state ? 'Resized' : 'Moved'} ${name}`);
+      }
     }
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };

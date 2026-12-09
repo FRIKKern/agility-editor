@@ -1,4 +1,5 @@
 import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType, resolveBlockValue } from '../model/binding.js';
+import { blockName } from '../model/block-name.js';
 import { copyData, IntentError, isDataRecord, normalizeIntent } from '../model/intent.js';
 import { webPlacementLoss } from './web-placement-loss.js';
 
@@ -186,9 +187,7 @@ export function transformWebToMail(section, context = {}) {
   return { id, type: 'table', frame: 'mail', columns: 1, responsive: true, sectionData, chunks, ledger };
 }
 
-/** Compare JSON data by value, independently of property insertion order.
- * @param {unknown} a @param {unknown} b @returns {boolean}
- */
+/** @param {unknown} a @param {unknown} b @returns {boolean} */
 function equalData(a, b) {
   if (a === b) return true;
   if (Array.isArray(a) && Array.isArray(b))
@@ -204,8 +203,7 @@ function chunkOrder(chunks) {
   return chunks.map(({ readingGroup, keepTogether, nodes }) => [readingGroup, keepTogether, nodes.map(({ id }) => id)]);
 }
 
-/** Recompute the contract from the Web source. Presentation additions may travel alongside the protected data.
- * @param {unknown} section @param {unknown} mail @param {BindingContext} [context]
+/** @param {unknown} section @param {unknown} mail @param {BindingContext} [context]
  * @returns {{ ok: boolean, findings: Finding[] }}
  */
 export function verifyMailIntegrity(section, mail, context = {}) {
@@ -230,6 +228,7 @@ export function verifyMailIntegrity(section, mail, context = {}) {
   if (!equalData(chunkOrder(actual.chunks), chunkOrder(expected.chunks)))
     add('mail-order', 'chunks', 'changed block order or keepTogether boundaries');
   const wanted = new Map(expected.chunks.flatMap(({ nodes }) => nodes.map((node) => [node.id, node])));
+  const name = ({ content, sourceType: type }) => blockName({ ...content, type }, context.doc, context.schema?.fields);
   for (const [index, node] of actual.chunks.flatMap(({ nodes }) => nodes).entries()) {
     const source = wanted.get(node.id);
     const path = `mail.nodes[${index}]`;
@@ -239,9 +238,10 @@ export function verifyMailIntegrity(section, mail, context = {}) {
     }
     wanted.delete(node.id);
     for (const key of ['type', 'sourceType', 'content', 'intent', 'boundFields', 'fallback']) {
-      if (!equalData(source[key], node[key])) add('mail-block-changed', `${path}.${key}`, `changed block ${node.id}`);
+      if (!equalData(source[key], node[key]))
+        add('mail-block-changed', `${path}.${key}`, `changed “${name(source)}”`);
     }
   }
-  for (const id of wanted.keys()) add('mail-block-missing', 'chunks', `missing source block ${id}`);
+  for (const node of wanted.values()) add('mail-block-missing', 'chunks', `missing “${name(node)}”`);
   return { ok: findings.length === 0, findings };
 }

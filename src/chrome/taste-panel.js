@@ -3,6 +3,7 @@ import { evaluateTasteComparison } from '../core/taste-compare.js';
 import { isDataRecord } from '../model/intent.js';
 import { isTier1Surface, normalizeSurfaceId } from '../model/surface-id.js';
 import { TASTE_PRESETS, applyTastePreset } from '../ops/taste-presets.js';
+import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
 
 const SURFACES = { web: 'Web', email: 'Email', tui: 'Terminal' };
@@ -65,7 +66,7 @@ const MARKUP = `
 /** @typedef {{
  *   surface?: Surface | 'mail', preset?: string | null, checkpoint?: unknown,
  *   evidence?: unknown, web?: Captures, projections?: Captures, comparison?: Comparison,
- *   section?: { blocks?: readonly { id?: string, label?: string }[] }, readOnly?: boolean
+ *   section?: { blocks?: readonly unknown[] }, readOnly?: boolean, fields?: Parameters<typeof blockNames>[3]
  * }} State */
 
 const textOf = (value) => typeof value === 'string' ? value.trim() : '';
@@ -89,7 +90,7 @@ function findingsFor(comparison, labels) {
       const { code, side, blockId, field } = issue;
       const name = ISSUE_LABELS[code] ?? (title(textOf(code)) || 'Needs review');
       const context = [side === 'web' ? 'Web' : side === 'projection' ? 'Preview' : '',
-        textOf(blockId), textOf(field)].filter(Boolean).join(' · ');
+        labels.get(blockId), textOf(field)].filter(Boolean).join(' · ');
       add(context ? `${name} (${context})` : name, blockId);
     }
     if (pair.decision !== 'refine-stage-2') continue;
@@ -210,7 +211,7 @@ export function createTastePanel(doc, { onApplyPreset, onPromote, onRollback, on
   /** @param {State | null} [state] */
   function sync(state) {
     if (listeners.signal.aborted) return;
-    const { checkpoint, evidence, section, comparison, web, projections, surface = 'web' } = state ?? {};
+    const { checkpoint, evidence, section, comparison, web, projections, fields, surface = 'web' } = state ?? {};
     lock = state?.readOnly ? READ_ONLY : '';
     matrix = buildStageMatrix(evidence);
     const id = isTier1Surface(surface) ? normalizeSurfaceId(surface) : undefined;
@@ -230,10 +231,7 @@ export function createTastePanel(doc, { onApplyPreset, onPromote, onRollback, on
     const result = comparison ?? (web || projections ? evaluateTasteComparison(captures(web), captures(projections))
       : null);
     verdict.textContent = VERDICTS[result?.decision] ?? 'No layout comparison available yet.';
-    const labels = new Map();
-    for (const block of onSelectBlock ? list(section?.blocks) : []) {
-      if (textOf(block?.id)) labels.set(block.id, textOf(block.label));
-    }
+    const labels = blockNames(list(section?.blocks), (block) => isDataRecord(block) && block.id, undefined, fields);
     const findings = findingsFor(result, labels);
     const next = JSON.stringify(findings);
     if (next === rendered) return;
@@ -244,9 +242,9 @@ export function createTastePanel(doc, { onApplyPreset, onPromote, onRollback, on
       const span = doc.createElement('span');
       span.append(text);
       item.append(span);
-      if (label === undefined) return item;
+      if (!onSelectBlock || label === undefined) return item;
       item.append(' ');
-      addButton(item, 'Select block', label ? `Select ${label}` : `Select block ${blockId}`, () => {
+      addButton(item, 'Select block', `Select ${label}`, () => {
         if (isMounted(issues) && issues.contains(item)) onSelectBlock(blockId);
       }).setDisabled(false);
       return item;

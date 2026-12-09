@@ -71,9 +71,18 @@ test('the Terminal preview draws no block id at 80, 100 and 120 columns, nor in 
 });
 
 test('the Terminal export frame draws no block id', () => {
-  const plain = { ...section, blocks: section.blocks.filter(({ id }) => !id.startsWith('xq-')) };
-  const { tui } = buildSurfaceExport(plain, { doc, schema: { type: 'page', fields } });
-  ok(tui.frame, JSON.stringify(tui.findings));
+  const options = { doc, schema: { type: 'page', fields } };
+  const blocks = section.blocks.filter(({ id }) => !id.startsWith('xq-') || id.startsWith('xq-bare-'));
+  const headingId = 'xq-bare-heading';
+  const rejected = buildSurfaceExport({ ...section, blocks }, options);
+  deepEqual(rejected.parity.tui?.issues.map(({ code }) => code), ['heading-empty']);
+  deepEqual(rejected.tui.frame, null, 'the bare heading needs text to pass export parity');
+  noIds('Terminal export findings', rejected.parity.tui?.issues.map(({ message }) => message).join(' ') ?? '');
+
+  const valid = blocks.filter(({ id }) => id !== headingId);
+  const { tui, parity } = buildSurfaceExport({ ...section, blocks: valid }, options);
+  ok(tui.frame, JSON.stringify([...tui.findings, ...(parity.tui?.issues ?? [])]));
+  deepEqual(tui.ir?.nodes.map(({ id }) => id), valid.map(({ id }) => id), 'every exportable bare block has a pane');
   noIds('Terminal export', tui.frame);
 });
 
