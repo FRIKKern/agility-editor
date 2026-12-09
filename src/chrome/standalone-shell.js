@@ -50,6 +50,7 @@ export async function bootStandalone(el, panels = []) {
 
   function syncControls() {
     const locked = !saved || saving;
+    el.toggleAttribute('draft-unsaved', saveState.hasError);
     el.readOnly = locked;
     if (locked !== busy) {
       busy = locked;
@@ -80,12 +81,11 @@ export async function bootStandalone(el, panels = []) {
     else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
 
     if (bundle.status === 'pass') return showProof('Clean', 'Clean at 5 widths', parity);
-    const { failed, count } = proofIssues(bundle.laws);
-    const total = `${count} ${count === 1 ? 'warning' : 'warnings'}`;
-    const summary = count ? `Blocked: ${total} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
+    const { failed, count, warnings } = proofIssues(bundle.laws);
+    const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
       : 'Blocked: canvas and live page drifted past 1px.';
     const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
-    showProof('Blocked', summary, parity, count ? `${total}: ${detail}` : '');
+    showProof('Blocked', summary, parity, count ? `${warnings}: ${detail}` : '');
   }
 
   /** @param {Draft} draft */
@@ -174,6 +174,7 @@ export async function bootStandalone(el, panels = []) {
     if (event.target !== el || el.readOnly || rev !== saved?.rev || rev !== el.rev || !el.isProofClean()) return;
     const state = byId('proof-state');
     state.textContent = 'Ready to publish';
+    byId('proof-summary').textContent = 'Nothing has been sent. Publishing is done by the server.';
     state.focus();
   });
 

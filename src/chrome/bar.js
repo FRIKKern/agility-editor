@@ -65,11 +65,10 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const undo = createChromeButton(doc, 'Undo', onUndo);
   const redo = createChromeButton(doc, 'Redo', () => onRedo?.());
   const publish = createChromeButton(doc, 'Publish request', () => onPublishRequest?.());
-  publish.host.setAttribute('focusable-when-disabled', '');
   const publishGroup = doc.createElement('div');
   const note = doc.createElement('small');
   note.id = `agility-publish-note-${++publishNotes}`;
-  publish.slot.setAttribute('aria-describedby', note.id);
+  note.textContent = '\u00a0';
   publishGroup.style.cssText = 'display:grid;justify-items:end;gap:0.25rem';
   publishGroup.append(publish.host, note);
 
@@ -101,8 +100,14 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
       : onPublishRequest ? proofBlock : 'Publish requests are unavailable';
     publish.setDisabled(Boolean(reason));
     publish.slot.title = reason;
-    note.hidden = !reason;
-    if (note.textContent !== reason) note.textContent = reason;
+    // Keep the last reason in the grid so enabling Publish request does not shift the canvas.
+    note.style.visibility = reason ? '' : 'hidden';
+    if (reason) {
+      if (note.textContent !== reason) note.textContent = reason;
+      publish.slot.setAttribute('aria-describedby', note.id);
+    } else {
+      publish.slot.removeAttribute('aria-describedby');
+    }
   }
 
   return { bar, frameControl, toolbar, undoHost: undo.host, undoSlot: undo.slot, sync };

@@ -45,6 +45,7 @@ test('a matching clean proof is handed to the element and opens a focused readin
   result(clean(1));
   await checking;
   assert.equal(state.textContent, 'Clean');
+  assert.equal(elements.get('proof-summary').textContent, 'Clean at 5 widths');
   assert.deepEqual(editor.proofBundle, clean(1));
   publish('0');
   assert.equal(state.textContent, 'Clean');
@@ -52,7 +53,7 @@ test('a matching clean proof is handed to the element and opens a focused readin
   publish();
   assert.equal(state.textContent, 'Ready to publish');
   assert.equal(doc.activeElement, state);
-  assert.equal(elements.get('proof-summary').textContent, 'Clean at 5 widths');
+  assert.equal(elements.get('proof-summary').textContent, 'Nothing has been sent. Publishing is done by the server.');
 
   const again = check();
   assert.equal(editor.proofBundle, null);

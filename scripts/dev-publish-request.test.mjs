@@ -9,7 +9,7 @@ import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const CHECK = '#check [data-slot=button]';
 
-test('Check page unlocks a focusable Publish request for the saved revision only',
+test('Check page unlocks Publish request for the saved revision only',
   { skip: !findChrome(), timeout: 120000 }, async (t) => {
     const port = await freePort();
     const server = await startDevServer(0, (origin, draft) => prove(origin, draft, undefined, port));
@@ -43,6 +43,7 @@ test('Check page unlocks a focusable Publish request for the saved revision only
     await evaluate(`(async () => {
       window.editor = document.querySelector('bp-agility');
       window.publish = document.querySelector(${JSON.stringify(PUBLISH)});
+      window.note = document.querySelector('[data-slot=agility-bar] small');
       window.proofState = document.querySelector('#proof-state');
       await document.fonts.ready;
     })()`);
@@ -50,8 +51,11 @@ test('Check page unlocks a focusable Publish request for the saved revision only
     const proofState = (state) => wait(`proofState.textContent === ${JSON.stringify(state)}`);
     const publishState = () => evaluate(`[
       publish.hasAttribute('data-disabled'), publish.getAttribute('aria-disabled'), publish.tabIndex, publish.title,
-      document.getElementById(publish.getAttribute('aria-describedby')).textContent,
+      document.getElementById(publish.getAttribute('aria-describedby')) === note, getComputedStyle(note).visibility,
     ]`);
+    const canvasTop = () => evaluate(
+      'editor.querySelector("[data-slot=agility-canvas]").getBoundingClientRect().top + scrollY',
+    );
     const screenshot = async (name) => {
       const dir = process.env.AGILITY_EVIDENCE_DIR;
       if (!dir) return;
@@ -60,39 +64,59 @@ test('Check page unlocks a focusable Publish request for the saved revision only
       await writeFile(join(dir, name), Buffer.from(data, 'base64'));
     };
 
-    assert.deepEqual(await publishState(), [true, 'true', 0, 'Run Check page first', 'Run Check page first']);
-    await evaluate('publish.focus()');
-    assert.equal(await evaluate('document.activeElement === publish'), true);
-    await key('Enter');
+    const checkFirst = [true, 'true', -1, 'Run Check page first', true, 'visible'];
+    assert.deepEqual(await publishState(), checkFirst);
+    assert.equal(await evaluate('note.textContent'), 'Run Check page first');
+    const { nodes } = await send('Accessibility.getFullAXTree');
+    const publishAX = nodes.find((node) => node.role?.value === 'button' && node.name?.value === 'Publish request');
+    assert.equal(publishAX?.description?.value, 'Run Check page first');
+    await click(PUBLISH);
     await proofState('Unchecked');
+    const top = await canvasTop();
     await screenshot('01-check-required.png');
 
     await click(CHECK);
     await proofState('Clean');
-    assert.deepEqual(await publishState(), [false, null, 0, '', '']);
+    assert.deepEqual(await publishState(), [false, null, 0, '', false, 'hidden']);
+    assert.equal(await canvasTop(), top);
     assert.equal(await evaluate('editor.proofBundle.rev === editor.rev'), true);
     await screenshot('02-clean-proof.png');
     await evaluate('publish.focus()');
     await key('Enter');
     await proofState('Ready to publish');
     assert.equal(await evaluate('document.activeElement === proofState'), true);
+    assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
+      'Nothing has been sent. Publishing is done by the server.');
     assert.equal(await evaluate("location.pathname === '/' && editor.rev === '1'"), true);
     await screenshot('03-ready-to-publish.png');
 
     await click('[data-block-id=h1]');
     await evaluate(`(() => {
+      const fetchDraft = window.fetch;
+      window.fetch = async (path, init) => {
+        if (path !== '/api/draft' || init?.method !== 'PUT') return fetchDraft(path, init);
+        window.fetch = fetchDraft;
+        return Response.json({ error: 'Save failed' }, { status: 500 });
+      };
       const level = document.querySelector('[data-slot=agility-block-inspector] [name=level]');
       level.value = '3';
       level.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     await click('ui-button[aria-label=Apply] [data-slot=button]');
+    await wait("editor.hasAttribute('draft-unsaved') && !editor.readOnly");
+    assert.equal(await evaluate("document.querySelector('#check').hasAttribute('disabled')"), true);
+    assert.deepEqual(await publishState(), [true, 'true', -1, 'Save the draft first', true, 'visible']);
+    assert.equal(await evaluate('note.textContent'), 'Save the draft first');
+    await screenshot('04-save-required.png');
+    await click('#retry-save [data-slot=button]');
     await wait("editor.rev === '2' && !editor.readOnly");
     assert.equal(await evaluate('editor.proofBundle'), null);
     await proofState('Unchecked');
-    assert.deepEqual(await publishState(), [true, 'true', 0, 'Run Check page first', 'Run Check page first']);
+    assert.deepEqual(await publishState(), checkFirst);
     await evaluate('scrollTo(0, 0)');
     await click(CHECK);
     await proofState('Blocked');
-    assert.deepEqual(await publishState(), [true, 'true', 0, 'Fix 1 issue first', 'Fix 1 issue first']);
-    await screenshot('04-blocked-proof.png');
+    assert.deepEqual(await publishState(), [true, 'true', -1, 'Fix 1 warning first', true, 'visible']);
+    assert.equal(await evaluate('note.textContent'), 'Fix 1 warning first');
+    await screenshot('05-blocked-proof.png');
   });
