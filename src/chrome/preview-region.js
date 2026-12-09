@@ -4,7 +4,10 @@ import { displayState } from '../model/bound-display.js';
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ doc: {}, schema: DocSchema }} PreviewContext */
 /** @typedef {{ section: unknown, context: PreviewContext, readOnly: boolean }} PreviewState */
-/** @typedef {{ element: HTMLElement, sync: (state?: PreviewState) => void }} PreviewPanel */
+/**
+ * @typedef {{ element: HTMLElement, controls?: HTMLElement, sync: (state?: PreviewState) => void }} PreviewPanel
+ * `controls`, if any, go first, under the heading and above anything that updates on its own, so they never move.
+ */
 /**
  * @typedef {{ label: string, failed: string, createPanel: (doc: Document) => PreviewPanel }} PreviewKind
  * `label` names the region and `failed` is the note shown when the preview cannot be built.
@@ -40,6 +43,11 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
   /** @type {{ section?: unknown, fields?: FieldTitles }} */ let snapshot = {};
   let failed = false;
 
+  /** @param {boolean} hidden */
+  function hide(hidden) {
+    for (const node of [panel?.element, panel?.controls]) if (node) node.hidden = hidden;
+  }
+
   function show() {
     if (region.hidden) return;
     try {
@@ -49,6 +57,8 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
         panel.element.removeAttribute('aria-label');
       }
       if (panel.element.parentNode !== region) region.append(panel.element);
+      const { controls } = panel;
+      if (controls && controls.parentNode !== region) note.after(controls);
       if (!failed) {
         try {
           const { section, fields } = snapshot;
@@ -56,10 +66,10 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
         } catch { failed = true; }
       }
       if (failed) panel.sync();
-      panel.element.hidden = failed;
+      hide(failed);
     } catch {
       failed = true;
-      if (panel) panel.element.hidden = true;
+      hide(true);
     }
     note.textContent = failed ? FAILED : '';
   }

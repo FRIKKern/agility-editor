@@ -72,6 +72,7 @@ export function project(section, options, links) {
 
 /**
  * Preview the direct blocks of the host's active section. Sync can supply a selected block and custom links to audit.
+ * `controls`, the width field, may be moved beside `element`.
  * @param {Document} doc
  * @param {{ onSelectBlock?: (blockId: string) => void, onWidthChange?: (cols: number) => void }} [options]
  */
@@ -80,7 +81,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
   const hintId = `agility-tui-preview-hint-${++hintCount}`;
   const parsed = new Parser().parseFromString(panelMarkup(hintId), 'text/html');
   const element = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
-  const widthField = element.querySelector('ui-field');
+  const widthField = /** @type {HTMLElement} */ (element.querySelector('ui-field'));
   const width = widthField.querySelector('ui-segmented-control');
   const summary = /** @type {HTMLElement} */ (element.querySelector('[data-slot="agility-tui-focus"]'));
   const actions = element.querySelector('[data-slot="agility-tui-focus-actions"]');
@@ -222,8 +223,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
   /** @param {Event} event */
   function onWidth(event) {
     const value = /** @type {CustomEvent} */ (event).detail?.value;
-    if (destroyed || !element.isConnected ||
-      widthField.parentNode !== element || width.parentNode !== widthField) return;
+    if (destroyed || !element.isConnected || width.parentNode !== widthField ||
+      ![element, element.parentNode].includes(widthField.parentNode)) return;
     const selected = TUI_WIDTHS.find((width) => String(width) === value);
     if (selected === undefined || selected === cols) return;
     cols = selected;
@@ -251,11 +252,12 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     width.removeEventListener('valuechange', onWidth);
     pre.removeEventListener('keydown', onKey);
     element.remove();
+    if (widthField.parentNode !== element) widthField.remove();
     clear('');
   }
 
   width.addEventListener('valuechange', onWidth);
   pre.addEventListener('keydown', onKey);
   sync();
-  return { element, sync, destroy };
+  return { element, controls: widthField, sync, destroy };
 }

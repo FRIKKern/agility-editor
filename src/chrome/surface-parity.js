@@ -106,7 +106,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
     if (listed) list.setAttribute('aria-label', 'Blocks with differences');
     else list.setAttribute('aria-labelledby', heading.id);
     box.append(heading, summary, list);
-    // Before the preview panel, which the region appends when it first opens.
+    // Before the preview panel, which the region appends when it first opens. The region puts the panel's controls
+    // right after the note, above these rows, so rows filled when idle never move a control under the pointer.
     const note = region.querySelector(':scope > [role=status]');
     if (note) note.after(box);
     else region.append(box);
