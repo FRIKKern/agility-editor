@@ -20,13 +20,15 @@ export function proseParts(block, label) {
     return { tag: 'p', words: typeof text === 'string' ? text : typeof content === 'string' ? content : label };
   }
   const { title, text, attribution } = parts;
+  const none = typeof block.text === 'string' || typeof block.content === 'string' ? '' : label;
   if (block.type === 'quote') {
-    /** @type {Line[]} */ const lines = [['p', '', text || label, false]];
+    /** @type {Line[]} */ const lines = [];
+    if (text || none) lines.push(['p', '', text || none, false]);
     if (attribution) lines.push(['footer', 'small', attributionLine(attribution), true]);
     return { tag: 'blockquote', lines };
   }
   /** @type {Line[]} */ const lines = title ? [['p', 'strong', title, false]] : [];
-  if (text || !title) lines.push(['p', '', text || label, false]);
+  if (text || (!title && none)) lines.push(['p', '', text || none, false]);
   return { tag: 'div', lines };
 }
 

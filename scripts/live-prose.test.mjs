@@ -1,6 +1,7 @@
 import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { blockLabel } from '../src/canvas/grid.js';
 import { buildProse, proseHtml } from '../src/canvas/prose.js';
 import { displayBlock } from '../src/model/bound-display.js';
 import { escapeHtml } from './lib/barkui-serve.mjs';
@@ -13,11 +14,11 @@ const QUOTE = { id: 'b', type: 'quote', text: 'Good tools stay out of the way.',
 const MUTED = ' style="color: var(--ui-muted-foreground);"';
 
 /** The block as the live page writes it, and as the canvas draws it, from the same shown block. */
-function both(/** @type {any} */ block) {
+function both(/** @type {any} */ block, label = LABEL) {
   const shown = displayBlock(block);
   return {
-    live: proseHtml(shown, { mark: MARK, escape: escapeHtml, label: LABEL }),
-    canvas: buildProse(document, shown, LABEL).outerHTML,
+    live: proseHtml(shown, { mark: MARK, escape: escapeHtml, label }),
+    canvas: buildProse(document, shown, label).outerHTML,
   };
 }
 
@@ -38,9 +39,18 @@ test('a paragraph writes the same live markup as before', () => {
 test('a missing part is left out, never drawn empty', () => {
   equal(both({ ...CALLOUT, title: undefined }).live, `<div ${MARK}><p>Add a key detail.</p></div>`);
   equal(both({ ...CALLOUT, text: '' }).live, `<div ${MARK}><p><strong>Take note</strong></p></div>`);
+  equal(both({ ...CALLOUT, title: '', text: '' }).live, `<div ${MARK}></div>`);
+  equal(both({ id: 'b', type: 'callout', content: '' }).live, `<div ${MARK}></div>`);
   equal(both({ id: 'b', type: 'callout' }).live, `<div ${MARK}><p>${LABEL}</p></div>`);
   equal(both({ ...QUOTE, attribution: ' ' }).live, `<blockquote ${MARK}><p>Good tools stay out of the way.</p>`
     + '</blockquote>');
+});
+
+test('a quote with empty text draws only its attribution on the canvas and live page', () => {
+  const block = { id: 'q-7f3', type: 'quote', text: '', attribution: 'Me' };
+  const { live, canvas } = both(block, blockLabel(block));
+  equal(live, `<blockquote ${MARK}><footer${MUTED}><small>— Me</small></footer></blockquote>`);
+  equal(canvas, live.replace(` ${MARK}`, ''));
 });
 
 test('a bound callout keeps its title and shows its placeholder as the body', () => {
