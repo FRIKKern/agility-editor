@@ -77,6 +77,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
   const status = element.querySelector('[role="status"]');
 
   let cols = DEFAULT_TUI_COLS;
+  let layoutIssues = 0;
   let destroyed = false;
   let selectBlock = onSelectBlock;
   /** @type {PreviewState | null} */ let state = null;
@@ -114,6 +115,19 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     revealed = null;
   }
 
+  function updateAudit() {
+    if (pre.hidden || !preview) return;
+    const scroll = pre.scrollWidth > pre.clientWidth;
+    const messages = [auditSummary('Keyboard order', preview.linkIssues)];
+    if (layoutIssues || !scroll) messages.push(auditSummary('Terminal layout', layoutIssues));
+    if (scroll) messages.push(`Scroll sideways to see all ${cols} columns.`);
+    writeText(status, messages.join(' '));
+  }
+
+  const Observer = doc.defaultView?.ResizeObserver;
+  const resize = Observer && new Observer(updateAudit);
+  resize?.observe(pre);
+
   function render() {
     const { plan, panes, blocks, byId, sectionId, linkIssues } = preview;
     const focusId = focus.blockId;
@@ -125,22 +139,20 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     summary.hidden = false;
     const position = `${index} of ${plan.focusOrder.length}`;
     writeText(summary, name ? `Focused: ${name} (${position})` : `Focused: block ${position}`);
-    const links = auditSummary('Keyboard order', linkIssues);
     let frame;
-    let audit;
     try {
       const fields = state?.fields;
       frame = renderTuiFrame(panes, { cols, focusId, sectionId, fields });
-      audit = auditSummary('Terminal layout', validateTuiFrame(frame, cols, { blocks, focusId, fields }).length);
+      layoutIssues = validateTuiFrame(frame, cols, { blocks, focusId, fields }).length;
     } catch {
       frame = '';
-      audit = 'Could not render the terminal preview.';
     }
     pre.hidden = frame === '';
     pre.tabIndex = pre.hidden ? -1 : 0;
     writeText(pre, frame);
     pre.dataset.focusBlock = focusId;
-    writeText(status, `${links} ${audit}`);
+    if (frame) updateAudit();
+    else writeText(status, `${auditSummary('Keyboard order', linkIssues)} Could not render the terminal preview.`);
     const key = `${state?.section?.id ?? ''}\n${focusId}\n${cols}`;
     if (frame && key !== revealed && reveal(frame, panes.findIndex(({ id }) => id === focusId))) {
       revealed = key;
@@ -236,6 +248,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     destroyed = true;
     selectBlock = undefined;
     state = null;
+    resize?.disconnect();
     width.removeEventListener('valuechange', onWidth);
     pre.removeEventListener('keydown', onKey);
     element.remove();

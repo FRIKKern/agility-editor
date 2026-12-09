@@ -32,7 +32,7 @@ test('a bound block with no value shows the no-value words in the slot each surf
   equal(displayBlock({ ...figure, binding: { field: 'hero' } }, { hero: '/c.png' }).src, '/c.png',
     'a value still fills the figure');
   const cta = displayBlock({ ...action, label: 'Go now', binding: { field: 'cta' } });
-  deepEqual([cta.text, cta.label, cta.href], ['[cta: no value yet]', '[cta: no value yet]', '/guide'],
+  deepEqual([cta.text, cta.label, cta.href], ['[cta: no value yet]', '[cta: no value yet]', undefined],
     'an action shows the words in `label`, which Email, Terminal and the canvas group name read first');
 });
 
@@ -98,13 +98,29 @@ test('boundSlots names the slots displayBlock fills with its own words, whatever
   deepEqual([...boundSlots(bound({ ...heading, heading: '[title: no value yet]' }), ['heading'])], ['heading'],
     'stored words that match the placeholder are still the binding\'s');
   deepEqual([...boundSlots(bound(paragraph), ['text'])], ['text']);
-  deepEqual([...boundSlots(bound(action), ['text', 'href'])], ['text']);
+  deepEqual([...boundSlots(bound(action), ['text', 'href'])], ['text', 'href']);
+  deepEqual([...boundSlots(bound(action, { field: 'cta', mode: 'link' }), ['text', 'href'])], ['text', 'href']);
   deepEqual([...boundSlots(bound(action, { field: 'cta', mode: 'link', fallback: '/x' }), ['text', 'href'])],
     ['href'], 'a fallback fills the mode\'s target');
   const fig = bound(figure);
   const shown = displayBlock(fig);
   const slots = [...boundSlots(fig, ['src', 'alt', 'caption'])];
-  equal(slots.length, 1, 'a figure gives one slot of words to the binding');
-  equal(shown[slots[0]], '[title: no value yet]');
+  deepEqual(slots, ['src', 'alt'], 'a figure gives its picture and one slot of words to the binding');
+  equal(shown.alt, '[title: no value yet]');
   deepEqual([...boundSlots(heading, ['heading'])], [], 'unbound');
+});
+
+test('a link binding owns the URL, fallback or not; its placeholder owns the words only while it shows', () => {
+  const link = { id: 'a', type: 'action', label: 'Read the guide', href: '/guide' };
+  const lock = (/** @type {any} */ binding) => [...boundSlots({ ...link, binding }, ['label', 'href'])].sort();
+  deepEqual(lock({ field: 'cta', mode: 'link' }), ['href', 'label']);
+  deepEqual(lock({ field: 'cta', mode: 'link', fallback: '/fallback' }), ['href']);
+  const bound = { ...link, binding: { field: 'cta', fallback: '/fallback' } };
+  equal(displayBlock(bound).href, '/fallback');
+  equal(displayBlock(bound, { cta: '/live' }).href, '/live');
+  equal(link.href, '/guide');
+  deepEqual(displayBlock({ ...link, binding: { field: 'cta', mode: 'link', fallback: '/fallback' } }).label,
+    'Read the guide', 'the words a fallback leaves are the author\'s');
+  deepEqual([...boundSlots({ ...figure, binding: { field: 'pic' } }, ['src', 'alt', 'caption'])].sort(),
+    ['alt', 'src'], 'a media binding owns the picture even before it has one');
 });

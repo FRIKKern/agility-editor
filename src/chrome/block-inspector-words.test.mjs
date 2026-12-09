@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { patchSet } from '../core/block-content.js';
 import { blockWords } from '../model/block-words.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
@@ -181,4 +182,15 @@ test('a paragraph with displayed plain text and saved rich content can be edited
   assert.deepEqual(patched(paragraph, i.calls[0].set), { ...paragraph, text: 'Edited' });
   i.sync({ block: { ...paragraph, text: undefined } });
   assert.deepEqual(i.boxes(), [['Text', 'Marked', true]]);
+});
+
+test('a callout\'s rich text is what every surface shows, so the body is view-only and writes back to text', () => {
+  const block = /** @type {Block} */ ({ id: 'c1', type: 'callout', text: [{ type: 'text', text: 'Rich words' }],
+    content: ' ', slots: { body: 'From the slot' } });
+  const i = mount();
+  i.sync({ block });
+  assert.equal(i.control('body').value, 'Rich words');
+  assert.equal(i.control('body').readOnly, true);
+  assert.match(renderMailHtml([{ id: 'c1', type: 'callout', content: block }]), /<p>Rich words<\/p>/);
+  assert.deepEqual(patchSet(block, 'body', 'New'), { text: 'New' }, 'never behind the array Email reads');
 });

@@ -61,13 +61,15 @@ test('a bound callout keeps its title and shows its placeholder as the body', ()
 });
 
 test('a callout card is a tint with an accent rule, all in BarkUI tokens; a quote and a paragraph have none', () => {
-  equal(CARD, 'background: var(--ui-muted); border-inline-start: calc(var(--ui-spacing, 0.25rem)*1) solid '
-    + 'var(--ui-primary); border-radius: var(--ui-radius, 0.375rem); '
+  // Dark takes the next muted step: neutral dark's muted token barely leaves its background.
+  equal(CARD, 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); '
+    + 'border-inline-start: calc(var(--ui-spacing, 0.25rem)*1) solid var(--ui-primary); '
+    + 'border-radius: var(--ui-radius, 0.375rem); '
     + 'border-start-start-radius: 0; border-end-start-radius: 0; '
     + 'padding: calc(var(--ui-spacing, 0.25rem)*3) calc(var(--ui-spacing, 0.25rem)*4);');
   equal(both(CALLOUT).canvas.includes(CARD), true);
   for (const block of [QUOTE, { id: 'b', type: 'paragraph', text: 'Plain' }])
-    equal(both(block).canvas.includes('--ui-muted)'), false, block.type);
+    equal(/--ui-muted(?:-hover)?\)/.test(both(block).canvas), false, block.type);
 });
 
 test('rich prose uses the displayed words and explicit empty content stays empty', () => {
@@ -77,6 +79,9 @@ test('rich prose uses the displayed words and explicit empty content stays empty
   equal(both({ id: 'b', type: 'callout', content: RICH }).live,
     `<div ${CARDED}><p>Read carefully &amp; slowly</p></div>`);
   equal(both({ id: 'b', type: 'callout', content: [] }).live, `<div ${CARDED}></div>`);
+  const callout = both({ id: 'b', type: 'callout', text: [] });
+  equal(callout.live, `<div ${CARDED}></div>`);
+  equal(callout.canvas, `<div style="${CARD}"></div>`);
   equal(both({ id: 'b', type: 'body', text: 'Plain body text' }).live, `<p ${MARK}>Plain body text</p>`);
 });
 

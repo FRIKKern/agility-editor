@@ -132,7 +132,7 @@ export function projectBlock(block, doc) {
   if (live === undefined) return block;
   const content = structuredClone(live);
   /** @type {BindingBlock} */ const next = { ...block, content };
-  const modes = BLOCK_MODES.get(block.type);
+  const modes = BLOCK_MODES.get(block.type === 'action' ? 'button' : block.type);
   const mode = block.binding?.mode ?? (modes?.length === 2 && typeof content !== 'string' ? 'rich' : modes?.[0]);
   if (mode === 'text' && typeof content === 'string') {
     next.text = content;

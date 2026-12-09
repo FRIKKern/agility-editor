@@ -32,7 +32,7 @@ test('validates anchor targets before and after UTF-8 encoding', () => {
 test('renders and compares block IDs in the same form as the UTF-8 ledger', () => {
   const first = heading('\uD800', 'chapter');
   const second = heading('\uFFFD', 'next');
-  const expectedSpec = { entries: [{ id: first.id, boundFieldRefs: [] }] };
+  const expectedSpec = { entries: [{ id: first.id, sourceType: 'heading', boundFieldRefs: [] }] };
   const html = renderMailHtml([first], { expectedSpec });
   assert.match(html, / data-block-id="\uFFFD"/u);
   assert.equal(html, utf8(html));

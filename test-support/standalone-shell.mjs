@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { createM1Page } from '../src/model/m1-page.js';
 
 class TestElement extends EventTarget {
+  /** @type {{ activeElement: TestElement | null }} */
+  ownerDocument;
   attributes = new Map();
   hidden = false;
   textContent = '';
@@ -10,7 +12,10 @@ class TestElement extends EventTarget {
     this.attributes.set(name, enabled);
   }
 
+  hasAttribute(name) { return this.attributes.get(name) === true; }
   querySelectorAll() { return []; }
+  contains(node) { return this === node; }
+  focus() { this.ownerDocument.activeElement = this; }
 }
 
 export function standaloneFixture(t) {
@@ -19,13 +24,14 @@ export function standaloneFixture(t) {
   const details = new TestElement();
   const nav = new TestElement();
   const doc = {
-    defaultView: { matchMedia: () => ({ matches: true }) },
+    activeElement: null,
+    defaultView: Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) }),
     getElementById: (id) => elements.get(id),
     querySelector: (selector) => ({ '.details': details, '.top nav': nav })[selector],
   };
-  const restoreSpy = t.mock.fn(() => false);
+  for (const element of elements.values()) element.ownerDocument = doc;
   const editor = /** @type {import('../src/chrome/standalone-shell.js').ShellEditor} */ (/** @type {unknown} */ (
-    Object.assign(new TestElement(), { ownerDocument: doc, readOnly: true, selected: [], checkpoint: () => restoreSpy })
+    Object.assign(new TestElement(), { ownerDocument: doc, readOnly: true, selected: [] })
   ));
   const initial = { section: createM1Page(), rev: '1' };
   const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {
@@ -38,5 +44,5 @@ export function standaloneFixture(t) {
     throw new Error(`Unexpected request: ${path}`);
   });
   const log = t.mock.method(console, 'error', () => {});
-  return { doc, editor, details, nav, elements, initial, fetch, log, restoreSpy };
+  return { doc, editor, details, nav, elements, initial, fetch, log };
 }

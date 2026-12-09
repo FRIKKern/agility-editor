@@ -7,12 +7,22 @@ import { FRAME_HEIGHT } from './mail-frame.js';
 const skip = !findChrome() && 'no Chrome found (set CHROME)';
 const sourceButton = '[aria-label="View HTML source"] [data-slot=button]';
 const imagesButton = '[aria-label="Load images"] [data-slot=button]';
+const openButton = 'ui-dialog-trigger button';
+const closeButton = 'ui-dialog-close button';
 
-test('Email preview keeps its controls usable across widths and sections', { skip }, async (t) => {
-  const { evaluate, click } = await openChrome(t, ['button', 'segmented-control'], 1400);
+test('Email preview keeps its controls usable across widths and sections', { skip, timeout: 60000 }, async (t) => {
+  const { evaluate, click, send, listen } = await openChrome(t, ['button', 'segmented-control', 'dialog'], 1400);
   await evaluate(`(async () => {
     const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
-    await Promise.all(['ui-button', 'ui-segmented-control'].map((part) => customElements.whenDefined(part)));
+    window.waitForEmail = async (condition, message) => {
+      for (let frame = 0; frame < 180; frame++) {
+        if (condition()) return;
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+      throw new Error(message);
+    };
+    await waitForEmail(() => ['ui-button', 'ui-segmented-control'].every((part) => customElements.get(part)),
+      'The Email preview controls did not load');
     window.section = { id: 'news', type: 'section', blocks: [
       { id: 'map', type: 'figure', alt: 'Trail map', src: '/map.svg' },
     ] };
@@ -63,5 +73,98 @@ test('Email preview keeps its controls usable across widths and sections', { ski
     assert.deepEqual(await imageState(), ['false', true]);
     await evaluate('panel.sync({ section })');
     assert.deepEqual(await imageState(), ['false', true]);
+  });
+
+  await t.test('Off draws a light email on a dark OS and On draws it dark', async () => {
+    const sessions = new Map();
+    const stop = listen(({ method, params }) => {
+      if (method === 'Target.attachedToTarget') sessions.set(params.targetInfo.targetId, params.sessionId);
+    });
+    try {
+      await send('Target.setAutoAttach', { autoAttach: true, flatten: true, waitForDebuggerOnStart: false });
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+      assert.equal(await evaluate("matchMedia('(prefers-color-scheme: dark)').matches"), true);
+      const look = async () => {
+        const { targetInfos } = await send('Target.getTargets');
+        const isolated = targetInfos.find(({ type }) => type === 'iframe');
+        const session = sessions.get(isolated?.targetId);
+        const { frameTree } = await send('Page.getFrameTree', {}, session);
+        const frameId = isolated ? frameTree.frame.id : frameTree.childFrames[0].frame.id;
+        const { executionContextId } = await send('Page.createIsolatedWorld', { frameId }, session);
+        const { result } = await send('Runtime.evaluate', { contextId: executionContextId, returnByValue: true,
+          expression: `(() => {
+            const root = document.documentElement;
+            root.style.backgroundColor = 'Canvas';
+            const channel = (value) => Number(value.match(/\\d+/)[0]);
+            return [channel(getComputedStyle(root).backgroundColor), channel(getComputedStyle(document.body).color)];
+          })()`,
+        }, session);
+        return result.value;
+      };
+      const [light, darkText] = await look();
+      assert.ok(light > 220 && darkText < 50, `Off draws dark text on light paper: ${light}, ${darkText}`);
+      await evaluate(`(() => {
+        window.darkFrameLoaded = false;
+        const frame = q('iframe');
+        const loaded = () => {
+          if (!frame.srcdoc.includes('content="dark"')) return;
+          frame.removeEventListener('load', loaded);
+          window.darkFrameLoaded = true;
+        };
+        frame.addEventListener('load', loaded);
+      })()`);
+      await click('ui-segmented-control-item[value=on]');
+      await evaluate("waitForEmail(() => darkFrameLoaded, 'The dark Email frame did not load')");
+      const [dark, lightText] = await look();
+      assert.ok(dark < 60 && lightText > 215, `On draws light text on dark paper: ${dark}, ${lightText}`);
+      assert.equal(await evaluate(`(() => {
+        const note = q('[aria-label="Dark-mode checks"]').nextElementSibling;
+        return !note.hidden && ['Apple Mail', 'Gmail', 'Outlook'].every((client) => note.textContent.includes(client));
+      })()`), true);
+    } finally {
+      await send('Target.setAutoAttach', { autoAttach: false, flatten: true, waitForDebuggerOnStart: false });
+      stop();
+    }
+  });
+
+  await t.test('opens the same email at its selected width, with horizontal scrolling inside the dialog', async () => {
+    await evaluate("document.querySelector('main').style.width = 'min(270px, 100%)'");
+    await click('ui-segmented-control-item[value=desktop]');
+    await click(imagesButton);
+    for (const [width, frameWidth, mode] of [[1280, 600, 'desktop'], [375, 600, 'desktop'], [375, 375, 'mobile']]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
+      await click(`ui-segmented-control-item[value=${mode}]`);
+      await click(openButton, { checkHit: true });
+      const state = await evaluate(`(() => {
+        const dialog = q('ui-dialog-content');
+        const scroll = dialog.querySelector('[data-slot=agility-mail-full-size]');
+        const full = scroll.querySelector('iframe'), inline = q('[data-slot=agility-mail-content] iframe');
+        const page = document.documentElement;
+        return { width: full.getBoundingClientRect().width, scaledInline: inline.getBoundingClientRect().width,
+          scrolls: scroll.scrollWidth > scroll.clientWidth, fitsPage: page.scrollWidth === page.clientWidth,
+          sameFrame: ['sandbox', 'referrerpolicy', 'srcdoc', 'title'].every(
+            (name) => full.getAttribute(name) === inline.getAttribute(name)),
+          imagesAndDark: !full.srcdoc.includes("img-src 'none'") && full.srcdoc.includes('content="dark"'),
+          focus: dialog.contains(document.activeElement) };
+      })()`);
+      const { scaledInline, ...actual } = state;
+      assert.ok(scaledInline < frameWidth);
+      assert.deepEqual(actual, {
+        width: frameWidth, scrolls: width === 375, fitsPage: true, sameFrame: true, imagesAndDark: true, focus: true,
+      });
+      if (mode === 'mobile') await click(closeButton, { checkHit: true });
+      else {
+        for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Escape' });
+      }
+      assert.deepEqual(await evaluate(`[q('ui-dialog').open, document.activeElement === q('${openButton}'),
+        q('[data-slot=agility-mail-full-size] iframe') === null]`), [false, true, true]);
+    }
+    await click(openButton);
+    await evaluate("panel.sync({ section: { ...section, id: 'next' } })");
+    assert.equal(await evaluate(`q('[data-slot=agility-mail-full-size] iframe').srcdoc.includes("img-src 'none'")`),
+      true, 'the replacement section starts with images blocked in the open dialog');
+    await evaluate('panel.sync()');
+    assert.deepEqual(await evaluate(`[q('ui-dialog').open, q('ui-dialog').hidden,
+      q('[data-slot=agility-mail-full-size] iframe') === null]`), [false, true, true]);
   });
 });

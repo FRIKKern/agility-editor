@@ -51,15 +51,13 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
   // Which slot is bound is displayBlock's to say (a figure's caption today, its alt once the picture drops): the
   // locked box shows exactly what displayBlock shows for its slot, and every other box edits the saved block.
   /** @type {[Block, string][]} */
-  const cases = [[bound(heading), 'title'], [bound(paragraph, 'intro'), 'intro'], [bound(figure, 'hero'), 'hero'],
-    [bound(action, 'cta'), 'cta'],
-    [bound({ type: 'action', id: 'a1', text: 'Read more', href: '#map' }, 'cta'), 'cta']];
+  const cases = [[bound(heading), 'title'], [bound(paragraph, 'intro'), 'intro'], [bound(figure, 'hero'), 'hero']];
   for (const [block, field] of cases) {
     const i = mount();
     i.sync({ block });
     const shown = /** @type {Record<string, unknown>} */ (displayBlock(block));
     const boxes = /** @type {HTMLInputElement[]} */ ([...i.panel.querySelectorAll(
-      'div[data-block-type]:not([hidden]) :is(input, textarea)')]);
+      'div[data-block-type]:not([hidden]) ui-field:not([hidden]) :is(input, textarea)')]);
     const [box, ...more] = boxes.filter(({ readOnly }) => readOnly);
     assert.deepEqual(more, [], block.type);
     const label = box.getAttribute('aria-label');
@@ -94,11 +92,16 @@ test('Apply never writes a bound slot\'s stored words, but still applies its unb
   i.apply();
   assert.deepEqual(i.calls, []);
   i.edit('Link URL', '/map');
+  i.apply();
+  assert.deepEqual(i.calls, []);
   i.sync({ block });
   assert.equal(i.control('Link text').value, '[cta: no value yet]');
-  assert.equal(i.control('Link URL').value, '/map');
-  i.apply();
-  assert.deepEqual(i.calls, [{ op: 'patch-block', id: action.id, set: { href: '/map' } }]);
+  assert.equal(i.control('Link URL').value, '');
+  assert.equal(i.control('Link URL').readOnly, true);
+  assert.equal(i.note('Link URL').textContent, 'Bound to the field cta. Unbind it to edit the URL here.');
+  i.sync({ block: action });
+  assert.equal(i.control('Link URL').value, action.href);
+  assert.equal(i.control('Link URL').readOnly, false);
   const h = mount();
   h.sync({ block: bound(heading) });
   h.edit('Heading', 'Typed past the lock');

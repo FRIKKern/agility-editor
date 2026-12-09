@@ -33,8 +33,8 @@ export function boundField(block) {
 /**
  * The block as a surface shows it. Unbound: the block itself. Bound to a field with a value (or a binding fallback):
  * the value projected into the block, as `projectBlock` does. Bound with neither: a copy whose words (a heading's
- * `heading`, an action's `label`, and `text`; a figure's `alt` alone) are `noValueText(field)`, a figure's stored
- * picture dropped, every other slot kept, so the block keeps its place, type, binding and a figure its caption.
+ * `heading`, an action's `label`, and `text`; a figure's `alt` alone) are `noValueText(field)`. The stored picture or
+ * link destination is omitted, so the block keeps its place, type, binding and a figure its caption.
  * @template {BindingBlock} B @param {B} block @param {DocValues} [doc] @param {FieldTitles} [fields] @returns {B}
  */
 export function displayBlock(block, doc = {}, fields) {
@@ -54,7 +54,10 @@ export function displayBlock(block, doc = {}, fields) {
   const next = { ...block, text: words };
   if (block.type === 'heading' || typeof block.heading === 'string') next.heading = words;
   // Action copy fills both the drawn text and the label used by Email and the canvas group name.
-  if (block.type === 'action' || block.type === 'link' || block.type === 'button') next.label = words;
+  if (block.type === 'action' || block.type === 'link' || block.type === 'button') {
+    next.label = words;
+    if (block.binding.mode === undefined || block.binding.mode === 'link') delete next.href;
+  }
   delete next.content;
   return next;
 }
@@ -113,18 +116,22 @@ export function displaySchema(section, titles) {
 
 // A value no field, fallback or placeholder holds: a slot `displayBlock` writes over it is the binding's.
 const PROBE = '\u0000probe';
+// A stand-in value, so a binding that has none yet still shows which slot its mode writes.
+const VALUE = '\u0000value';
 
 /**
- * Which of `slots` a binding owns: those `displayBlock` fills with words of its own, whatever the block stores (a
- * no-value placeholder, or the mode's target with a fallback). A slot it drops is shown by no surface but stays the
- * block's. An editor locks these, so it never keeps a second table of bound slots.
+ * Which of `slots` a binding owns: those `displayBlock` fills with words of its own, whatever the block stores. The
+ * mode's target (a link's `href`, a text's `text`) is the binding's whether or not a value or fallback fills it yet;
+ * the slots a no-value placeholder fills (an action's `label`) are the binding's while it has none. A slot it drops is
+ * shown by no surface but stays the block's. An editor locks these, so it never keeps a second table of bound slots.
  * @param {BindingBlock} block @param {string[]} slots @returns {Set<string>}
  */
 export function boundSlots(block, slots) {
   if (!boundField(block)) return new Set();
-  const shown = /** @type {Record<string, unknown>} */ (displayBlock({ ...block,
-    ...Object.fromEntries(slots.map((slot) => [slot, PROBE])) }));
-  return new Set(slots.filter((slot) => typeof shown[slot] === 'string' && shown[slot] !== PROBE));
+  const probed = { ...block, ...Object.fromEntries(slots.map((slot) => [slot, PROBE])) };
+  const valued = { ...probed, binding: { ...probed.binding, fallback: VALUE } };
+  const shown = /** @type {Record<string, unknown>[]} */ ([displayBlock(probed), displayBlock(valued)]);
+  return new Set(slots.filter((slot) => shown.some((each) => typeof each[slot] === 'string' && each[slot] !== PROBE)));
 }
 
 /**

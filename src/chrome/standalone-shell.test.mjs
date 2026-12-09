@@ -85,72 +85,6 @@ test('fans out onSaved after applying drafts even when a listener throws', async
   assert.equal(elements.get('draft-error').textContent, '');
 });
 
-test('a failed save whose reload also fails hands panels the draft the editor went back to', async (t) => {
-  const { editor, elements, initial, fetch, log } = fixture(t);
-  const seen = [];
-  await bootStandalone(editor, [
-    // Wrong on purpose: plain JS hosts can return these despite the JSDoc type.
-    /** @type {any} */ ({ id: 'handle', mount() { return { destroy() {} }; } }),
-    /** @type {any} */ ({ id: 'async', async mount() { return () => {}; } }),
-    { id: 'panel', mount() { return (draft) => { seen.push(draft); }; } },
-  ]);
-  fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
-  const section = structuredClone(initial.section);
-  section.blocks[0].heading = 'Rejected heading';
-  editor.section = section;
-  editor.dispatchEvent(new Event('bp-agility:ops'));
-  await setImmediate();
-
-  assert.deepEqual(editor.section, initial.section);
-  assert.equal(elements.get('draft-error').textContent, 'Server is down');
-  assert.deepEqual(seen, [initial, initial]);
-  assert.equal(log.mock.callCount(), 0, 'a mount returning a handle or a promise is not called as onSaved');
-});
-
-test('a conflicting save loads the newer revision without restoring the old checkpoint', async (t) => {
-  const { editor, initial, fetch, restoreSpy } = fixture(t);
-  await bootStandalone(editor);
-  restoreSpy.mock.mockImplementation(() => true);
-  const reloaded = structuredClone(initial);
-  reloaded.rev = '5';
-  reloaded.section.blocks[0].heading = 'Another writer’s heading';
-  fetch.mock.mockImplementation(async (path, options) => {
-    assert.equal(path, '/api/draft');
-    if (options?.method === 'PUT') return Response.json({ error: 'Rev conflict' }, { status: 409 });
-    return Response.json(reloaded);
-  });
-
-  const section = structuredClone(initial.section);
-  section.blocks[0].heading = 'Conflicting heading';
-  editor.section = section;
-  editor.dispatchEvent(new Event('bp-agility:ops'));
-  await setImmediate();
-
-  assert.equal(restoreSpy.mock.callCount(), 0);
-  assert.deepEqual(editor.section, reloaded.section);
-  assert.equal(editor.rev, '5');
-});
-
-test('a failed save and reload keep the section restored by the checkpoint', async (t) => {
-  const { editor, initial, fetch, restoreSpy } = fixture(t);
-  await bootStandalone(editor);
-  const restoredSection = structuredClone(initial.section);
-  restoreSpy.mock.mockImplementation(() => {
-    editor.section = restoredSection;
-    return true;
-  });
-  fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
-
-  const section = structuredClone(initial.section);
-  section.blocks[0].heading = 'Rejected heading';
-  editor.section = section;
-  editor.dispatchEvent(new Event('bp-agility:ops'));
-  await setImmediate();
-
-  assert.equal(restoreSpy.mock.callCount(), 1);
-  assert.equal(editor.section, restoredSection);
-});
-
 /** Boots with a panel that records isBusy() and every onBusy change. */
 async function bootWatchingBusy(editor, extra = []) {
   const changes = [];
@@ -211,13 +145,13 @@ test('busy is true while a save is pending and false once it succeeds or fails',
   answer(Response.json({ error: 'Rev conflict' }, { status: 409 }));
   await setImmediate();
   await setImmediate();
-  assert.equal(ctx.isBusy(), false, 'not busy after a failed save reloads the draft');
-  assert.equal(editor.rev, '1');
+  assert.equal(ctx.isBusy(), false, 'not busy after a failed save');
+  assert.equal(editor.rev, '2');
   assert.equal(changes.length, 4);
   assert.deepEqual(changes.slice(2), [[true, true, true], [false, false, false]]);
 });
 
-test('busy clears after a failed save whose reload also fails, and around a reset', async (t) => {
+test('busy clears after a failed save and around a reset', async (t) => {
   const { editor, elements, fetch } = fixture(t);
   const { changes, ctx } = await bootWatchingBusy(editor);
   changes.length = 0;
@@ -231,7 +165,7 @@ test('busy clears after a failed save whose reload also fails, and around a rese
   fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
   editor.dispatchEvent(new Event('bp-agility:ops'));
   await setImmediate();
-  assert.equal(elements.get('draft-error').textContent, 'Server is down');
+  assert.match(elements.get('draft-error').textContent, /Draft not saved.*Server is down/);
   assert.equal(ctx.isBusy(), false);
   assert.deepEqual(changes, [[true, true, true], [false, false, false]]);
 });

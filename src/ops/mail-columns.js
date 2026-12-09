@@ -50,13 +50,31 @@ export function mailLayout(section, chunks) {
   return { bands, columns: Math.max(1, ...bands.map(({ columns }) => columns.length)), losses: loss ? [loss] : [] };
 }
 
+/** The bands whose blocks run in order in `ids`, each with the index of its first block.
+ * @param {readonly string[]} ids @param {readonly MailBand[]} bands */
+const placed = (ids, bands) => bands.flatMap((band) => {
+  const at = ids.indexOf(band.columns[0]?.[0]);
+  return at < 0 || band.columns.flat().some((id, i) => ids[at + i] !== id) ? [] : [{ ...band, at }];
+});
+
+/** Each row's stack: `band/column` for a row in a column, '' outside any band. A callout gap spaces two callouts
+ * only within one stack, so a column's first row stays level with its neighbours' (mail-render.js).
+ * @param {readonly string[]} ids @param {readonly MailBand[]} [bands] */
+export function columnStacks(ids, bands = []) {
+  const out = ids.map(() => '');
+  placed(ids, bands).forEach(({ columns, at: first }, band) => {
+    let at = first;
+    columns.forEach((column, index) => column.forEach(() => { out[at++] = `${band}/${index}`; }));
+  });
+  return out;
+}
+
 /** Join rendered block rows, wrapping each band's rows in its column markup.
  * @param {readonly string[]} ids @param {readonly string[]} rows @param {readonly MailBand[]} [bands] */
 export function joinColumnRows(ids, rows, bands = []) {
   const out = [...rows];
-  for (const { columns, widths } of bands) {
-    let at = ids.indexOf(columns[0]?.[0]);
-    if (at < 0 || columns.flat().some((id, i) => ids[at + i] !== id)) continue;
+  for (const { columns, widths, at: first } of placed(ids, bands)) {
+    let at = first;
     columns.forEach((column, index) => {
       const last = index === columns.length - 1;
       out[at] = (index ? '' : bandOpen(columns.length)) + columnOpen(widths[index], last) + out[at];

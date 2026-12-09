@@ -1,7 +1,7 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  attributionLine, blockWords, bodyKey, cleanWords, isRichBody, isRichParagraph, paragraphWords,
+  attributionLine, blockWords, bodyKey, cleanWords, isRichBody, isRichParagraph, paragraphWords, titleWords,
 } from './block-words.js';
 import { displayBlock } from './bound-display.js';
 
@@ -23,7 +23,7 @@ test('the body falls back as Email reads it; blank, missing or non-string words 
   equal(blockWords({ type: 'callout', content: 'From content' })?.text, 'From content');
   equal(blockWords({ type: 'callout', slots: { body: 'From the body slot' } })?.text, 'From the body slot');
   equal(blockWords({ type: 'quote', slots: { body: 'A quote has no body slot' } })?.text, '');
-  deepEqual(blockWords({ type: 'callout', title: '  ', text: ['rich'] }), { title: '', text: '', attribution: '' });
+  deepEqual(blockWords({ type: 'callout', title: '  ', text: [] }), { title: '', text: '', attribution: '' });
   equal(blockWords({ type: 'callout', title: 'T', attribution: 'Only a quote has one' })?.attribution, '');
   equal(blockWords({ type: 'quote', title: 'Only a callout has one' })?.title, '');
 });
@@ -83,4 +83,24 @@ test('a quote or callout reads rich content as words and keeps plain text preced
   equal(isRichBody({ id: 'p', type: 'paragraph', content }), false);
   equal(isRichBody({ id: 'c', type: 'callout', content: [] }), false);
   equal(blockWords({ type: 'callout', content: [], slots: { body: 'Backup' } })?.text, 'Backup');
+});
+
+test('one rule for an empty callout title: a string with visible words, else none', () => {
+  for (const blank of [undefined, null, '', '  ', '\u200b', '\u200b\u2060', '\u0301', '\u0007',
+    '\u2800', 0, false, ['x']]) {
+    equal(titleWords(blank), '', JSON.stringify(blank));
+    equal(blockWords({ type: 'callout', title: blank, text: 'Body' })?.title, '');
+  }
+  equal(titleWords(' Note '), ' Note ');
+  equal(titleWords('\u2800⠁'), '\u2800⠁');
+});
+
+test('a callout reads rich text as words, as Email shows it, and locks plain editing', () => {
+  const block = { id: 'c', type: 'callout', text: [{ type: 'text', text: 'Rich words' }], content: 'Other',
+    slots: { body: 'Slot' } };
+  equal(blockWords(block)?.text, 'Rich words');
+  equal(bodyKey(block), 'text');
+  equal(isRichBody(block), true);
+  equal(isRichBody({ ...block, text: 'Plain' }), false);
+  equal(isRichBody({ id: 'c', type: 'callout', slots: { body: 'Slot' } }), false);
 });

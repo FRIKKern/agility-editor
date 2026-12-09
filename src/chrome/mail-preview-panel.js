@@ -2,6 +2,7 @@ import { auditMailContrast } from '../ops/mail-darkmode.js';
 import { evaluateMailMatrix } from '../ops/mail-matrix.js';
 import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
+import { createMailFrameDialog } from './mail-frame-dialog.js';
 import { createMailFrame } from './mail-frame.js';
 import {
   clientLabel, compatibilityCopy, exportCopy, gmailSizeCopy, IMAGES_COPY, inspectSection, MAIL_PREVIEW_MARKUP, own,
@@ -21,6 +22,10 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   const widthControl = element.querySelector('[aria-label="Preview width"]');
   const darkControl = element.querySelector('[aria-label="Dark-mode checks"]');
   const darkField = darkControl.parentNode;
+  const darkDescription = doc.createElement('p');
+  darkDescription.textContent = 'Shows how clients like Apple Mail draw an uncoloured message. ' +
+    'Gmail and Outlook use their own colour inversion.';
+  darkField.appendChild(darkDescription);
   const status = element.querySelector('p[role="status"]');
   const part = (name) => /** @type {HTMLElement} */ (element.querySelector(`[data-slot=agility-mail-${name}]`));
   const controls = part('controls');
@@ -79,6 +84,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
 
   const mailFrame = createMailFrame(doc);
   content.append(mailFrame.stage);
+  const fullSize = createMailFrameDialog(mailFrame.frame, parser);
+  content.before(fullSize.element);
   const imagesButton = createChromeButton(doc, 'Load images', () => {
     if (owns(sheet, images, imagesButton.host, imagesButton.slot) && !images.hidden) {
       loadImages = !loadImages;
@@ -107,6 +114,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     imagesNote.textContent = loadImages ? IMAGES_COPY.loaded : IMAGES_COPY.blocked;
     const label = `${title.textContent.replace(' preview', ' email')}${darkMode ? ', dark' : ''}`;
     mailFrame.show(html, { width: current?.width ?? 0, label, dark: darkMode, images: loadImages });
+    fullSize.sync();
   }
 
   /** @param {Finding} finding */
@@ -179,6 +187,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     const value = /** @type {CustomEvent} */ (event).detail?.value;
     if (value !== 'on' && value !== 'off') return;
     darkMode = value === 'on';
+    darkDescription.hidden = !darkMode;
     updateSheet();
     updateDiagnostics();
   }
@@ -236,6 +245,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     element.remove();
   }
 
+  darkDescription.hidden = true;
   sync();
   return { element, sync, destroy };
 }

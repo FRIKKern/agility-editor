@@ -199,3 +199,16 @@ test('field accessors and recursive field references fail without invoking calle
   assert.throws(() => renderMailPlainText({ fields: { note: { blocks: [block] } }, blocks: [block] }),
     refused('mail-binding-cycle', 'doc.blocks'));
 });
+
+test('a callout\'s plain text draws its title by the one empty-title rule and reads its body slot', () => {
+  const text = (/** @type {any} */ block) => renderMailPlainText({ blocks: [block] });
+  assert.equal(text({ id: 'c', type: 'callout', text: 'Read this.' }), 'Read this.');
+  for (const title of ['', '  ', '\u200b', '\u2800', 0, false]) {
+    assert.equal(text({ id: 'c', type: 'callout', title, text: 'Read this.' }), 'Read this.', JSON.stringify(title));
+  }
+  assert.equal(text({ id: 'c', type: 'callout', title: 'Note', text: 'Read this.' }), 'Note\nRead this.');
+  assert.equal(text({ id: 'c', type: 'callout', title: 'Note', slots: { body: 'From the slot' } }),
+    'Note\nFrom the slot');
+  assert.equal(text({ type: 'callout', text: [{ text: ' ' }], content: 'From content' }), 'From content');
+  assert.equal(text({ type: 'action', binding: { field: 'cta' }, href: '/old', label: 'Old' }), '[cta: no value yet]');
+});

@@ -78,7 +78,7 @@ const action = { type: 'action', id: 'a1', label: '  Trail map  ', href: '#map' 
 const actionText = { type: 'action', id: 'a1', text: '  Read more  ', href: '#map' };
 const link = ['Link text', 'Link URL'];
 const hints = { 'Alt text': 'Describe what the image shows.', Caption: 'Optional.',
-  'Link URL': 'Use #, /, http://, or https://.' };
+  'Link URL': 'Use #, /, http://, or https://.', 'Image URL': 'Enter a URL or paste a PNG data URL.' };
 /** @typedef {import('../model/types.js').Block} Block */
 
 test('shows the empty state before and after selecting a block', () => {
@@ -106,8 +106,8 @@ test('applies only edited content fields through patch-block', () => {
       [['Heading', 'Trail notes'], ['Level', '6']], { heading: 'Trail notes', level: 6 }],
     [paragraph, ['Text'], ['Find the trail.'],
       [['Text', 'First fork\nSecond fork']], { text: 'First fork\nSecond fork' }],
-    [{ ...figure, alt: '', decorative: 'yes' }, ['Alt text', 'Caption'], ['', 'The fork'],
-      [['Caption', '']], { caption: '' }],
+    [{ ...figure, alt: '', decorative: 'yes' }, ['Image URL', 'Alt text', 'Caption'], ['', '', 'The fork'],
+      [['Image URL', '/trail.png'], ['Caption', '']], { src: '/trail.png', caption: '' }],
     [{ ...actionText, label: action.label }, link, [actionText.text, '#map'],
       [['Link text', 'Open the map'], ['Link URL', '/map']], { text: 'Open the map', href: '/map' }],
     [actionText, link, [actionText.text, '#map'],
@@ -183,6 +183,18 @@ test('requires Text, Alt text, Link text and Link URL', () => {
     i.apply();
     assert.deepEqual(i.calls, []);
   }
+});
+
+test('validates an image URL as pasted', () => {
+  const i = mount();
+  i.sync({ block: figure });
+  for (const value of [' /trail.png', 'data:image/png;base64, AAAA', 'javascript:alert(1)']) {
+    i.edit('Image URL', value);
+    i.assertIssue('Image URL', 'Enter an image URL or paste a PNG data URL.');
+    assert.ok(i.disabled());
+  }
+  i.apply();
+  assert.deepEqual(i.calls, []);
 });
 
 test('validates raw Link URLs and applies valid drafts on Enter', () => {
