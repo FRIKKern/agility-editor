@@ -7,6 +7,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+export { freePort } from '../../test-support/chrome-env.mjs';
+
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const BARKUI = join(ROOT, 'node_modules/@barkpark/barkui');
 const BARKUI_PARTS = ['button', 'segmented-control', 'toolbar'];

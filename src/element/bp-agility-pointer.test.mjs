@@ -2,7 +2,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { chromeUp, findChrome, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
-import { openTab, startServer } from './chrome-harness.mjs';
+import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const HERO = '[data-block-id="hero"]';
 const FIGURE = '[data-block-id="figure"]';
@@ -20,10 +20,10 @@ const { places } = SECTION.layout.frames.wide;
 const skip = findChrome() ? false : 'no Chrome found (set CHROME): the CI job with Chrome runs these';
 
 describe('pointer arrangement in headless Chrome', { skip }, () => {
-  const port = 15500 + (process.pid % 500);
-  let pid, srv, tab;
+  let port, pid, srv, tab;
 
   before(async () => {
+    port = await freePort();
     if (await chromeUp(port)) throw new Error(`port ${port} already has a Chrome`);
     pid = await startChrome(port);
     srv = await startServer();
@@ -76,7 +76,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
 
   const mouse = (type, p, tracks = 0, modifiers = 0, buttons = 1) => tab.send('Input.dispatchMouseEvent', {
     type, x: p.x + p.pitch * tracks, y: p.y, modifiers, buttons: type === 'mouseReleased' ? 0 : buttons,
-    // Chromium checks the move's button field when deciding whether to release mouse capture.
+    // Chromium uses the move's button field to decide when to release capture.
     button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
     ...(type === 'mouseMoved' ? {} : { clickCount: 1 }),
   });

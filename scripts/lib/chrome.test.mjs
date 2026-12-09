@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
 import { profileDir, startChrome, stopChrome } from './chrome.mjs';
+import { freePort } from '../../test-support/chrome-env.mjs';
 
 const processGone = () => Object.assign(new Error('no such process'), { code: 'ESRCH' });
 const permissionDenied = () => Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
@@ -13,7 +14,7 @@ const pid = 12345;
 for (const failure of ['PID file write', 'DevTools readiness', 'group stop', 'PID file removal']) {
   test(`Chrome launcher reports the startup error when ${failure} fails`, async (t) => {
     const pidFileFailure = failure === 'PID file write';
-    const port = 31500 + (process.pid % 500);
+    const port = await freePort();
     const dir = profileDir(port), pidFile = `${dir}/chrome.pid`;
     mkdirSync(dir);
     t.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -3,7 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { chromeUp, findChrome, profileDir, startChrome, stopChrome } from '../../scripts/lib/chrome.mjs';
-import { openTab, startServer } from './chrome-harness.mjs';
+import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const CANVAS = '[data-slot="agility-canvas"]';
 const BLOCK = '[data-slot="agility-block"]';
@@ -151,7 +151,7 @@ async function proveGroupMove(/** @type {Tab} */ tab) {
 
 test('M2 multi-select, pointer drag and Arrow nudge each move the group with atomic Undo and Redo',
   { skip: findChrome() ? false : 'no Chrome found (set CHROME)' }, async () => {
-    const port = 29500 + (process.pid % 1000);
+    const port = await freePort();
     assert.equal(await chromeUp(port), false, `CDP port ${port} is already in use`);
     const dir = profileDir(port);
     mkdirSync(dir);
