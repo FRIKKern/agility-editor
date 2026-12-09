@@ -1,3 +1,4 @@
+import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
@@ -6,6 +7,7 @@ import { BpAgility } from './bp-agility.js';
 const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
   await bootStandalone(editor, [
+    // Standalone panel mounts run in this order.
     {
       id: 'surface-switch',
       mount({ nav, details, editor: canvas }) {
@@ -15,5 +17,6 @@ if (editor instanceof BpAgility) {
       },
     },
     { id: 'block-inspector', mount: mountBlockInspector },
+    { id: 'binding', mount: ({ editor: el, details }) => mountBindingPanel(el, details).sync },
   ]);
 }

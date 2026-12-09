@@ -3,7 +3,8 @@ import { createStack } from '../history/stack.js';
 import { isArrow } from '../core/keys/lift.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { acceptBatch, createOutbox, errorDetail, tagOps } from './commit.js';
+import { createOutbox, errorDetail, tagOps } from './commit.js';
+import { acceptHostBatch } from './host-local.js';
 import { createKeyboardLift, moveByKey } from './keyboard.js';
 import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
 
@@ -74,7 +75,7 @@ export function createController(host) {
       settle(reqEpoch, (post) => body(post, arg));
     };
     const opts = { requireAccept: host.requiresAccept?.() };
-    const st = acceptBatch(accept, ops, rev, opts, run(onAccepted), run(onRejected));
+    const st = acceptHostBatch(accept, ops, rev, opts, run(onAccepted), run(onRejected));
     if (!st.pending && pendingReq === req) { pendingReq = null; onAbortPending = null; }
     else if (live()) host.onSyncChrome();
     return st.ok;
