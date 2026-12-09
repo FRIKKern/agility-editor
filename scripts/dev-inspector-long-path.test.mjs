@@ -63,29 +63,31 @@ test('long bound content and its document field picker fit the viewport', {
       panelOverflow: panel.scrollWidth - panel.clientWidth,
       fits: rect.width > 0 && rect.width <= bounds.width && rect.left >= left && rect.right <= right,
       controlOverflow: control.scrollWidth - control.clientWidth,
-      label: control.textContent.trim(),
+      labels: ${selector === TRIGGER} ? [control.textContent.trim()]
+        : Array.from(control.querySelectorAll('ui-select-item'), (item) => item.textContent.trim()),
     };
   })()`);
 
-  async function checkPicker(width, theme) {
+  async function checkPicker(width, theme, kind, field, options) {
     await viewport(width);
     await evaluate(`${query(TRIGGER)}.scrollIntoView({ block: 'center' })`);
-    const expected = {
-      viewport: width, pageOverflow: 0, panelOverflow: 0, fits: true, controlOverflow: 0, label: WORD,
-    };
-    deepEqual(await pickerFit(TRIGGER), expected, `picker trigger at ${width} px in ${theme} mode`);
+    const expected = { viewport: width, pageOverflow: 0, panelOverflow: 0, fits: true, controlOverflow: 0 };
+    const at = `${width} px in ${theme} mode for the ${kind} field`;
+    deepEqual(await pickerFit(TRIGGER), { ...expected, labels: [field] }, `picker trigger at ${at}`);
     const { nodes } = await send('Accessibility.getFullAXTree');
     const picker = nodes.find(({ ignored, role, name }) => !ignored && role?.value === 'combobox'
       && name?.value === 'Document field');
-    equal(picker?.value?.value, WORD, 'Chrome exposes the full selected value to assistive technology');
-    if (width === 375) await capture(`word-picker-${theme}`);
+    equal(picker?.value?.value, field, 'Chrome exposes the full selected value to assistive technology');
+    if (width === 375) await capture(`${kind}-picker-${theme}`);
     await click(TRIGGER);
     await untilReady(() => evaluate(`${query(TRIGGER)}.getAttribute('aria-expanded') === 'true'`));
-    deepEqual(await pickerFit(LIST), expected, `picker list at ${width} px in ${theme} mode`);
+    deepEqual(await pickerFit(LIST), { ...expected, labels: options }, `picker list at ${at}`);
     const { nodes: openNodes } = await send('Accessibility.getFullAXTree');
-    equal(openNodes.some(({ ignored, role, name }) => !ignored && role?.value === 'option' && name?.value === WORD),
-      true, 'Chrome exposes the full option name to assistive technology');
-    if (width === 375) await capture(`word-picker-open-${theme}`);
+    for (const option of options) {
+      equal(openNodes.some(({ ignored, role, name }) => !ignored && role?.value === 'option' && name?.value === option),
+        true, 'Chrome exposes the full option name to assistive technology');
+    }
+    if (width === 375) await capture(`${kind}-picker-open-${theme}`);
     await key('Escape');
     await untilReady(() => evaluate(`${query(TRIGGER)}.getAttribute('aria-expanded') === 'false'`));
   }
@@ -147,7 +149,8 @@ test('long bound content and its document field picker fit the viewport', {
         })()`);
         results.push({ name, theme, control, ...result });
       }
-      if (name === 'word') for (const width of [375, 1280]) await checkPicker(width, theme);
+      const options = name === 'dotted' ? [PATH] : [PATH, WORD];
+      for (const width of [375, 1280]) await checkPicker(width, theme, name, field, options);
     }
   }
 
