@@ -1,6 +1,6 @@
 import { resolvePlaces } from '../canvas/grid.js';
 import { createGroupKeyLift, groupPlaceOps } from '../core/keys/group-lift.js';
-import { createKeyLift, placeOpFor } from '../core/keys/lift.js';
+import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
 import { createStack } from '../history/stack.js';
 import { collapseLiftOps } from './commit.js';
 
@@ -9,6 +9,13 @@ import { collapseLiftOps } from './commit.js';
 /** @typedef {Parameters<ReturnType<typeof createGroupKeyLift>['press']>[2]} Key */
 
 const GROUP_LABEL = 'Moved selected blocks';
+const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
+
+/** @param {Key} ev */
+export function keyFlags({ key, shiftKey, metaKey, ctrlKey, altKey }) {
+  const command = metaKey || ctrlKey || altKey;
+  return { plain: !shiftKey && !command, arrow: isArrow(key) && !command, modifier: MODIFIERS.has(key) };
+}
 
 /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev */
 export function moveByKey(section, frame, ids, ev) {

@@ -1,48 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { createM1Page } from '../model/m1-page.js';
+import { standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
 import { bootStandalone } from './standalone-shell.js';
-
-class TestElement extends EventTarget {
-  attributes = new Map();
-  hidden = false;
-  textContent = '';
-
-  toggleAttribute(name, enabled) {
-    this.attributes.set(name, enabled);
-  }
-
-  querySelectorAll() { return []; }
-}
-
-function fixture(t) {
-  const ids = [...readFileSync(new URL('../../index.html', import.meta.url), 'utf8').matchAll(/\sid="([^"]+)"/g)];
-  const elements = new Map(ids.map(([, id]) => [id, new TestElement()]));
-  const details = new TestElement();
-  const nav = new TestElement();
-  const doc = {
-    defaultView: { matchMedia: () => ({ matches: true }) },
-    getElementById: (id) => elements.get(id),
-    querySelector: (selector) => ({ '.details': details, '.top nav': nav })[selector],
-  };
-  const editor = /** @type {import('./standalone-shell.js').ShellEditor} */ (/** @type {unknown} */ (
-    Object.assign(new TestElement(), { ownerDocument: doc, readOnly: true, selected: [] })
-  ));
-  const initial = { section: createM1Page(), rev: '1' };
-  const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {
-    if (path === '/api/draft' && !options) return Response.json(initial);
-    if (path === '/api/draft' && options.method === 'PUT') {
-      const { section } = JSON.parse(options.body);
-      return Response.json({ section, rev: '2' });
-    }
-    if (path === '/api/reset' && options.method === 'POST') return Response.json({ ...initial, rev: '3' });
-    throw new Error(`Unexpected request: ${path}`);
-  });
-  const log = t.mock.method(console, 'error', () => {});
-  return { doc, editor, details, nav, elements, initial, fetch, log };
-}
 
 test('mounts panels in list order and gives them the standalone context', async (t) => {
   const { doc, editor, details, nav, initial, fetch, log } = fixture(t);
@@ -145,6 +105,50 @@ test('a failed save whose reload also fails hands panels the draft the editor we
   assert.equal(elements.get('draft-error').textContent, 'Server is down');
   assert.deepEqual(seen, [initial, initial]);
   assert.equal(log.mock.callCount(), 0, 'a mount returning a handle or a promise is not called as onSaved');
+});
+
+test('a conflicting save loads the newer revision without restoring the old checkpoint', async (t) => {
+  const { editor, initial, fetch, restoreSpy } = fixture(t);
+  await bootStandalone(editor);
+  restoreSpy.mock.mockImplementation(() => true);
+  const reloaded = structuredClone(initial);
+  reloaded.rev = '5';
+  reloaded.section.blocks[0].heading = 'Another writer’s heading';
+  fetch.mock.mockImplementation(async (path, options) => {
+    assert.equal(path, '/api/draft');
+    if (options?.method === 'PUT') return Response.json({ error: 'Rev conflict' }, { status: 409 });
+    return Response.json(reloaded);
+  });
+
+  const section = structuredClone(initial.section);
+  section.blocks[0].heading = 'Conflicting heading';
+  editor.section = section;
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+
+  assert.equal(restoreSpy.mock.callCount(), 0);
+  assert.deepEqual(editor.section, reloaded.section);
+  assert.equal(editor.rev, '5');
+});
+
+test('a failed save and reload keep the section restored by the checkpoint', async (t) => {
+  const { editor, initial, fetch, restoreSpy } = fixture(t);
+  await bootStandalone(editor);
+  const restoredSection = structuredClone(initial.section);
+  restoreSpy.mock.mockImplementation(() => {
+    editor.section = restoredSection;
+    return true;
+  });
+  fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
+
+  const section = structuredClone(initial.section);
+  section.blocks[0].heading = 'Rejected heading';
+  editor.section = section;
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+
+  assert.equal(restoreSpy.mock.callCount(), 1);
+  assert.equal(editor.section, restoredSection);
 });
 
 /** Boots with a panel that records isBusy() and every onBusy change. */
