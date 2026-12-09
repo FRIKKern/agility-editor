@@ -1,5 +1,7 @@
 import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/binding.js';
+import { titleWords } from '../model/block-words.js';
 import { copyData, isDataRecord } from '../model/intent.js';
+import { isMailbox } from './mail-address.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -14,8 +16,6 @@ const PREHEADER_LIMIT = 140;
 const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const CONTROL = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/u;
 const REFERENCE = /\{\{([^{}]*)\}\}/g;
-const LOCAL = /^[a-z\d!#$%&'*+\-/=?^_`{|}~]+(?:\.[a-z\d!#$%&'*+\-/=?^_`{|}~]+)*$/i;
-const DOMAIN_LABEL = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i;
 const LINK = new Set(['action', 'button', 'link']);
 const MEDIA = new Set(['audio', 'embed', 'figure', 'image', 'media', 'video']);
 
@@ -40,13 +40,6 @@ function singleLine(value, path) {
   if (typeof value !== 'string' || CONTROL.test(value))
     refuse('mail-header-value', path, 'expected single-line text');
   return value;
-}
-
-/** @param {string} value */
-function isMailbox(value) {
-  const [local, domain, extra] = value.split('@');
-  return extra === undefined && !!domain && value.length <= 254 && local.length <= 64
-    && LOCAL.test(local) && domain.split('.').every((label) => DOMAIN_LABEL.test(label));
 }
 
 /** @param {unknown} value @param {string} path */
@@ -180,6 +173,8 @@ function plainText(doc, fields) {
     }
     if (type === 'cards' && Array.isArray(node.items))
       return blocks(node.items.map((item) => ({ ...record(item), type: 'card' })));
+    if (type === 'callout')
+      return join([render(titleWords(node.title)), render(bound ?? inline ?? record(slots).body)], '\n');
     if (type === 'hero' || type === 'card' || type === 'cards' || isDataRecord(slots)) {
       const slot = record(slots);
       return join([render(bound ?? node.heading ?? node.title ?? slot.title),
@@ -193,7 +188,6 @@ function plainText(doc, fields) {
     if (type === 'heading') return render(bound ?? node.heading ?? inline ?? node.label);
     if (type === 'quote') return join([render(bound ?? inline), render(node.attribution)], '\n');
     const line = render(bound ?? inline ?? node.label);
-    if (type === 'callout') return join([render(node.title), line], '\n');
     const mark = Array.isArray(node.marks) ? node.marks.find((item) => record(item).type === 'link') : undefined;
     return linked(line, node.href ?? record(record(mark).attrs).href ?? record(mark).href);
   }

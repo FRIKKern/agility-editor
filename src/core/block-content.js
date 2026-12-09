@@ -1,7 +1,7 @@
 // Where Block content's fields keep their words: which block key each field reads and writes, what it refuses, and
 // the patch-block set that writes it back. A callout's and a quote's words go through block-words.js, the reader Web,
 // the live page and Terminal draw with, so an edit lands in the very key every surface (Email too) reads.
-import { blockWords, bodyKey, paragraphWords } from '../model/block-words.js';
+import { blockWords, bodyKey, hasWordSource, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { actionTextKey } from '../ops/patch-block.js';
 
@@ -81,13 +81,14 @@ export function patchValue(key, value) {
 }
 
 /**
- * The patch-block set that writes a field's words. Email reads text and then content, even if the string is blank.
+ * The patch-block set that writes a field's words. Email reads text and then content, even if the string is blank
+ * or rich.
  * A callout's body stored in slots.body rewrites that slot while keeping its other parts.
  * @param {Block} block @param {string} key @param {string} value @returns {Record<string, unknown>}
  */
 export function patchSet(block, key, value) {
   if (BODY.has(key)) {
-    if (typeof block.text === 'string') return { text: value };
+    if (hasWordSource(block.text)) return { text: value };
     if (typeof block.content === 'string') return { content: value };
   }
   const at = blockKey(block, key);

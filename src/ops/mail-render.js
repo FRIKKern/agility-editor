@@ -1,4 +1,5 @@
 import { fieldPath, isRecord } from '../model/binding.js';
+import { titleWords } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
@@ -147,8 +148,8 @@ function renderContent(node, value, row) {
     case 'quote':
       return paragraph(value ?? content.text ?? content.content) + optionalParagraph(content.attribution);
     case 'callout': {
-      const title = plain(content.title);
-      return (title.trim() ? `<p><strong>${escape(title)}</strong></p>` : '') +
+      const title = titleWords(content.title);
+      return (title && `<p><strong>${escape(title)}</strong></p>`) +
         paragraph(value ?? content.text ?? content.content ?? record(content.slots).body);
     }
     case 'body':
