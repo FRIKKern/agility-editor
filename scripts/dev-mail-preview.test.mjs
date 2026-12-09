@@ -75,6 +75,7 @@ test('the editor page shows the saved draft as a read-only email preview', { tim
     equal(await evaluate('document.activeElement.id'), 'mail-preview-heading');
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);
     await click(TUI_TOGGLE);
+    equal(await evaluate('document.activeElement.id'), 'tui-preview-heading');
     await until(terminal, (content) => content.includes('Welcome'));
 
     const editHeading = async (heading) => {

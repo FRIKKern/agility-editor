@@ -21,6 +21,7 @@ export function mountTuiPreview(control, dock, regionId = 'tui-preview') {
   region.hidden = true;
   const heading = doc.createElement('h2');
   heading.id = `${regionId}-heading`;
+  heading.tabIndex = -1;
   heading.textContent = LABEL;
   region.setAttribute('aria-labelledby', heading.id);
   const note = doc.createElement('p');
@@ -56,6 +57,7 @@ export function mountTuiPreview(control, dock, regionId = 'tui-preview') {
     region.hidden = !region.hidden;
     toggle.slot.setAttribute('aria-expanded', String(!region.hidden));
     show();
+    if (!region.hidden) heading.focus();
   });
   toggle.slot.title = 'Show or hide a read-only terminal preview of the saved page';
   toggle.slot.setAttribute('aria-controls', region.id);

@@ -24,6 +24,7 @@ class MockElement extends EventTarget {
   setAttribute(key, value) { this.attrs.set(key, String(value)); }
   getAttribute(key) { return this.attrs.get(key) ?? null; }
   hasAttribute(key) { return this.attrs.has(key); }
+  focus() { this.ownerDocument.activeElement = this; }
   removeAttribute(key) { this.attrs.delete(key); }
   toggleAttribute(key, enabled) {
     if (enabled) this.setAttribute(key, '');
@@ -152,6 +153,7 @@ test('opens on the last synced section as one region named by its heading, with 
   showTuiPreview(section('Saved'), doc);
   const v = view(doc);
   v.click();
+  equal(doc.activeElement, v.region.children[0]);
   const { panel } = view(doc);
   deepEqual(v.state(), { expanded: 'true', controls: 'tui-preview', hidden: false, built: true });
   equal(panel.hidden, false);
