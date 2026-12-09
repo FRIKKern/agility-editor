@@ -118,6 +118,9 @@ test('Email preview keeps its controls usable across widths and sections', { ski
   });
 
   await t.test('opens the same email at its selected width, with horizontal scrolling inside the dialog', async () => {
+    const snippet = '[data-slot=agility-mail-snippet]';
+    await click(snippet, { checkHit: true });
+    assert.equal(await evaluate('document.activeElement === panel.element'), false);
     await evaluate("document.querySelector('main').style.width = 'min(270px, 100%)'");
     await click('ui-segmented-control-item[value=desktop]');
     await click(imagesButton);
@@ -131,9 +134,11 @@ test('Email preview keeps its controls usable across widths and sections', { ski
         const full = scroll.querySelector('iframe'), inline = q('[data-slot=agility-mail-content] iframe');
         const page = document.documentElement;
         const note = dialog.querySelector('ui-dialog-description');
+        const range = document.createRange();
+        range.selectNodeContents(note);
         return { width: full.getBoundingClientRect().width, scaledInline: inline.getBoundingClientRect().width,
           scrolls: scroll.scrollWidth > scroll.clientWidth, fitsPage: page.scrollWidth === page.clientWidth,
-          title: full.title, noteFits: note.scrollWidth === note.clientWidth,
+          title: full.title, noteFits: range.getClientRects().length === 1,
           sameFrame: ['sandbox', 'referrerpolicy', 'srcdoc', 'title'].every(
             (name) => full.getAttribute(name) === inline.getAttribute(name)),
           imagesAndDark: !full.srcdoc.includes("img-src 'none'") && full.srcdoc.includes('content="dark"'),
@@ -160,6 +165,9 @@ test('Email preview keeps its controls usable across widths and sections', { ski
     assert.deepEqual(await evaluate(`[q('ui-dialog').open, q('ui-dialog').hidden,
       q('[data-slot=agility-mail-full-size] iframe') === null, document.activeElement === panel.element]`),
     [false, true, true, true]);
+    await evaluate('panel.element.blur(); panel.sync({ section })');
+    await click(snippet, { checkHit: true });
+    assert.equal(await evaluate('document.activeElement === panel.element'), false);
 
     await evaluate(`(() => {
       const main = panel.element.parentElement;

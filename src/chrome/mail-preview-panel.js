@@ -21,7 +21,6 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   const parser = new (doc.defaultView?.DOMParser ?? DOMParser)();
   const page = parser.parseFromString(MAIL_PREVIEW_MARKUP, 'text/html');
   const element = doc.importNode(/** @type {HTMLElement} */ (page.body.firstElementChild), true);
-  element.tabIndex = -1;
   const widthControl = element.querySelector('[aria-label="Preview width"]');
   const darkControl = element.querySelector('[aria-label="Dark-mode checks"]');
   const darkField = darkControl.parentNode;
@@ -91,7 +90,15 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   content.append(mailFrame.stage);
   const fullSize = createMailFrameDialog(mailFrame.frame, parser, () => {
     const label = element.parentElement?.getAttribute('aria-labelledby');
-    (doc.getElementById(label ?? '') ?? element).focus();
+    const heading = doc.getElementById(label ?? '');
+    if (heading) heading.focus();
+    else {
+      element.tabIndex = -1;
+      element.focus();
+      if (doc.activeElement === element) {
+        element.addEventListener('blur', () => element.removeAttribute('tabindex'), { once: true });
+      } else element.removeAttribute('tabindex');
+    }
   });
   content.before(fullSize.element);
   const imagesButton = createChromeButton(doc, 'Load images', () => {

@@ -12,16 +12,26 @@ test('the mail allowlist rejects target on either form of link', () => {
       const result = validateMailHtml(html.replace(link, opening));
       assert.equal(result.ok, false);
       assert.deepEqual(result.findings.map(({ code }) => code), ['mail-markup']);
+      assert.equal(mailFrameDoc(html.replace(link, opening)), '');
     }
   }
 });
 
-test('the frame strips raw link targets before adding its own fragment target', () => {
-  const raw = '<a href="/notes" target="_self">Notes</a>' +
-    '<a\tTARGET = _self href="#chapter" target=\'_parent\'>Chapter</a>' +
-    '<a title="contains target=_self" href="/index" target>Index</a>';
-  const clean = '<a href="/notes">Notes</a>' +
-    '<a href="about:srcdoc#chapter" target="_self">Chapter</a>' +
-    '<a title="contains target=_self" href="/index">Index</a>';
-  assert.ok(mailFrameDoc(raw).endsWith(`${clean}</body></html>`));
+test('the frame rejects malformed links and foreign markup inside a mail table', () => {
+  const html = renderMailHtml([{ id: 'notes', type: 'action', content: { href: '/notes', label: 'Notes' } }]);
+  const link = '<a href="/notes">Notes</a>';
+  assert.ok(html.includes(link));
+  const cases = [
+    ['unpaired quote in an unquoted value', "<a href=/notes?title=it's>Notes</a>"],
+    ['nonbreaking space before a quote', '<a href=\u00a0"/notes">Notes</a>'],
+    ['vertical tab before a quote', '<a href=\v"/notes">Notes</a>'],
+    ['SVG link', '<svg><a href="#notes">Notes</a></svg>'],
+    ['SVG XLink', '<svg><a xlink:href="#notes">Notes</a></svg>'],
+    ['MathML', '<MaTh><mi>x</mi></MaTh>'],
+  ];
+  for (const [name, markup] of cases) {
+    const unchecked = html.replace(link, markup);
+    assert.equal(validateMailHtml(unchecked).ok, false, name);
+    assert.equal(mailFrameDoc(unchecked), '', name);
+  }
 });

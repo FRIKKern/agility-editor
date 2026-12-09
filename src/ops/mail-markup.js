@@ -17,7 +17,8 @@ export const MISSING_ALT = 'A figure needs nonempty alt text.';
 // Uncolored borders follow the text in dark mode. A table cell takes no margin; the rows space by their paragraphs.
 export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left: 4px solid;';
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
-// Buttons inherit text color in dark mode. The cell supplies padding for Outlook via mso-padding-alt.
+// Buttons are square as Web draws them and inherit text color in dark mode.
+// The cell supplies padding for Outlook via mso-padding-alt.
 export const BUTTON_FRAME = 'border: 2px solid;';
 export const BUTTON_TEXT = 'display: inline-block; padding: 12px 24px; font-weight: bold;';
 export const BUTTON_OPEN = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' +
