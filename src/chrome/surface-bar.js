@@ -9,7 +9,7 @@ import { TASTE_PRESETS } from '../ops/taste-presets.js';
 /** @typedef {HTMLElement & { value?: string | null }} ValuePart */
 /** @typedef {ValuePart & { items: { value: string, label: string }[], close?: () => void }} SelectPart */
 
-const LABELS = /** @satisfies {Record<Surface, string>} */ ({ web: 'Web', email: 'Mail', tui: 'Terminal' });
+const LABELS = /** @satisfies {Record<Surface, string>} */ ({ web: 'Web', email: 'Email', tui: 'Terminal' });
 const SURFACES = /** @type {Surface[]} */ (Object.keys(LABELS));
 const EMPTY_CHECKPOINT = { blocks: [] };
 const FALLBACK = {
@@ -145,16 +145,27 @@ function syncValue(control, value, item) {
   if ('value' in control && control.value !== value) control.value = value;
 }
 
+/** @param {Document} doc */
+function presetSelect(doc) {
+  const Parser = doc.defaultView?.DOMParser ?? DOMParser;
+  const markup = new Parser().parseFromString(PRESET_MARKUP, 'text/html');
+  const select = /** @type {SelectPart} */ (doc.importNode(markup.body.firstElementChild, true));
+  select.items = Object.keys(TASTE_PRESETS).map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }));
+  return select;
+}
+
 /** @typedef {{ doc?: unknown, section?: unknown, surface?: Surface | 'mail', preset?: Preset, stage?: Stage,
  *   availableSurfaces?: readonly string[], readOnly?: boolean, preview?: Partial<PreviewInputs> }} BarState */
 
 /**
  * Build a controlled surface bar. The host applies requests and confirms the active preview through sync.
  * Pass the planner's checkpoint, revision and optional review journal in `preview` when available.
+ * `presets: false` leaves out the style preset select; `controls` names the region each surface item controls.
  * @param {Document} doc
- * @param {{ onSurfaceChange?: (surface: Surface) => void, onPresetChange?: (preset: Preset) => void }} options
+ * @param {{ onSurfaceChange?: (surface: Surface) => void, onPresetChange?: (preset: Preset) => void,
+ *   presets?: boolean, controls?: Partial<Record<Surface, string>> }} options
  */
-export function createSurfaceBar(doc, { onSurfaceChange, onPresetChange } = {}) {
+export function createSurfaceBar(doc, { onSurfaceChange, onPresetChange, presets = true, controls = {} } = {}) {
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-surface-bar';
 
@@ -169,19 +180,17 @@ export function createSurfaceBar(doc, { onSurfaceChange, onPresetChange } = {}) 
     item.dataset.slot = 'segmented-control-item';
     item.setAttribute('value', value);
     item.textContent = LABELS[value];
+    if (controls[value]) item.setAttribute('aria-controls', controls[value]);
     control.append(item);
     return [value, item];
   }));
 
-  const Parser = doc.defaultView?.DOMParser ?? DOMParser;
-  const markup = new Parser().parseFromString(PRESET_MARKUP, 'text/html');
-  const select = /** @type {SelectPart} */ (doc.importNode(markup.body.firstElementChild, true));
-  select.items = Object.keys(TASTE_PRESETS).map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }));
+  const select = presets ? presetSelect(doc) : undefined;
   const status = doc.createElement('p');
   status.dataset.slot = 'agility-surface-status';
   status.setAttribute('aria-live', 'polite');
   status.setAttribute('aria-atomic', 'true');
-  bar.append(control, select, status);
+  bar.append(...[control, select, status].filter(Boolean));
 
   /** @type {Surface} */ let activeSurface = 'web';
   /** @type {Preset} */ let activePreset = 'editorial';
@@ -206,9 +215,11 @@ export function createSurfaceBar(doc, { onSurfaceChange, onPresetChange } = {}) 
   onValueChange(control, (value) => {
     if (isSurface(value) && value !== activeSurface && available.has(value)) onSurfaceChange?.(value);
   });
-  onValueChange(select, (value) => {
-    if (isPreset(value) && value !== activePreset) onPresetChange?.(value);
-  });
+  if (select) {
+    onValueChange(select, (value) => {
+      if (isPreset(value) && value !== activePreset) onPresetChange?.(value);
+    });
+  }
 
   /** @param {BarState | null} [state] */
   function sync(state) {
@@ -226,9 +237,11 @@ export function createSurfaceBar(doc, { onSurfaceChange, onPresetChange } = {}) 
     syncValue(control, activeSurface, items.get(activeSurface));
     for (const [value, item] of items) item.toggleAttribute('disabled', !available.has(value));
     control.toggleAttribute('disabled', Boolean(readOnly) || available.size === 0);
-    if (presetDisabled) select.close?.();
-    syncValue(select, activePreset);
-    select.toggleAttribute('disabled', presetDisabled);
+    if (select) {
+      if (presetDisabled) select.close?.();
+      syncValue(select, activePreset);
+      select.toggleAttribute('disabled', presetDisabled);
+    }
 
     const source = hasBlocks(modelDoc) ? modelDoc : hasBlocks(section) ? section : null;
     const message = !available.size ? 'No preview surfaces are available.'

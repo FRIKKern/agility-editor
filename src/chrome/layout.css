@@ -129,3 +129,5 @@ bp-agility [data-slot=agility-ghost] {
   flex-wrap: wrap;
   gap: var(--agility-gap-s, calc(var(--ui-spacing, 0.25rem)*2));
 }
+
+[data-slot=agility-surface-bar] { display: contents; }
