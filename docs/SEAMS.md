@@ -143,8 +143,15 @@ touched.
 - **Host-local ops:** `set-block-binding` and `clear-block-binding` bind a block to a page-local field. They are not
   seam 2 verbs: the element refuses them (`unsupported-op`) whenever an acceptor is set or a `doc-id`/`dataset` needs
   one, so they reach `bp-agility:ops` only on a host that applies its own edits, such as the standalone page.
-- **Methods:** `apply(ops)`, `undo()`, `redo()`, `proof()` (asks the judge for the current rev; returns the bundle),
-  `focusBlock(id)`.
+- **Methods:** `apply(ops, label?)` (`label` names the undo step, "Edit" when left out; additive, so 0.1 hosts
+  that pass ops alone are unchanged), `undo()`, `redo()`, `proof()` (asks the judge for the current rev; returns the
+  bundle), `focusBlock(id)`.
+- **Block-list ops:** the element edits one section, so it takes the subset of Patch that means the same there, and
+  refuses the rest rather than diverge. It refuses `append-block` (Patch appends to the document's top level, outside
+  the section; to add at a section's end, send `insert-after` its last block), and a `remove-block` whose undo would
+  need a field Patch ignores (the section's first block, or a block with a place in a pinned frame). It refuses a
+  stale batch whole where Patch would make a `remove-block` of a missing block a no-op and apply the rest, since an
+  undo step must take back exactly what it did.
 - **Never:** the element never publishes, never stores HTML, never paints the host's own frontend (`host-paint` is
   not a pass). Text editing mounts `<bp-paper-editor>` in place; the element adds no text editor and no renderer.
   Until it ships, plain-string `heading` and `text` use one interim text box on the canvas
