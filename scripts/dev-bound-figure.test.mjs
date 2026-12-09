@@ -10,7 +10,7 @@ const PORT = 23700 + (process.pid + 700) % 1500;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
 const NO_VALUE = '[hero: no value yet]';
-const ALT = 'A triangle centered on a plain background.';
+const ALT = 'A triangle centered on a plain background.', CAPTION = 'A study in simple shapes.';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -22,7 +22,7 @@ async function until(read, matches) {
   }
 }
 
-test('a bound figure with no value shows its placeholder, not its picture, on Web, Email and Terminal',
+test('a figure bound in the Field binding panel shows its placeholder in the image slot and keeps its caption',
   { timeout: 120000, skip: !findChrome() }, async (t) => {
     const server = await startDevServer(0);
     equal(await chromeUp(PORT), false);
@@ -57,7 +57,9 @@ test('a bound figure with no value shows its placeholder, not its picture, on We
     // What a reader sees for the figure on each surface: the canvas block, the email sheet, the terminal frame.
     const read = {
       web: () => evaluate(`(() => { const fig = document.querySelector('[data-block-id=img] figure');
-      return fig ? (fig.querySelector('img') ? 'img:' + fig.querySelector('img').alt + '|' : '')
+      const img = fig?.querySelector('img'), frame = fig?.querySelector('[role=img]');
+      return fig ? (img ? 'img:' + img.alt + '|' : '')
+        + (frame ? 'frame:' + frame.getAttribute('aria-label') + '|' : '')
         + fig.querySelector('figcaption').textContent : ''; })()`),
       email: () => evaluate(`document.querySelector('#mail-preview [data-slot=agility-mail-content]')?.textContent
       ?? ''`),
@@ -80,25 +82,57 @@ test('a bound figure with no value shows its placeholder, not its picture, on We
     };
 
     const before = await walk(ALT);
-    equal(before.web, `img:${ALT}|A study in simple shapes.`);
+    equal(before.web, `img:${ALT}|${CAPTION}`);
     ok(before.email.includes(`Image: ${ALT}`) && before.tui.includes(`[figure: ${ALT}]`));
 
-    // Bind the figure as the field binding panel does: one host-local op, saved like any edit.
-    equal(await evaluate(`document.querySelector('bp-agility')
-    .apply({ op: 'set-block-binding', id: 'img', field: 'hero' })`), true);
+    // Bind the figure in the Field binding panel: select it, name a new image field, Create and bind field.
+    await choose('web');
+    await click('[data-block-id=img] figcaption');
+    await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding]')?.textContent ?? ''`),
+      (summary) => summary.startsWith('Figure'));
+    const enter = async (name, text) => {
+      await evaluate(`(() => { const input = document.querySelector('#field-binding input[aria-label="${name}"]');
+      input.scrollIntoView({ block: 'center' }); input.focus(); input.select(); })()`);
+      await send('Input.insertText', { text });
+    };
+    await enter('Field name', 'hero');
+    await enter('Field title', 'Hero');
+    const CREATE = '#field-binding ui-button[aria-label="Create and bind field"] [data-slot=button]';
+    await until(() => evaluate(`!document.querySelector(${JSON.stringify(CREATE)}).hasAttribute('data-disabled')`),
+      Boolean);
+    await click(CREATE);
     const bound = await until(() => api('/api/draft'), ({ section }) => section.blocks[2].binding?.field === 'hero');
-    equal(bound.section.blocks[2].src, '/favicon.svg', 'the saved figure keeps its picture');
+    deepEqual([bound.section.blocks[2].src, bound.section.blocks[2].caption], ['/favicon.svg', CAPTION],
+      'the saved figure keeps its picture and caption');
     await ready();
     const shown = await walk(NO_VALUE);
-    equal(shown.web, NO_VALUE, 'Web draws no image and captions the placeholder');
+    equal(shown.web, `frame:${NO_VALUE}|${CAPTION}`, 'Web: the placeholder frame where the image was, its caption');
+    ok(shown.email.includes(`${NO_VALUE}${CAPTION}`), `Email: the placeholder line, then the caption: ${shown.email}`);
     equal(shown.email.split(NO_VALUE).length, 2, `Email says it once: ${shown.email}`);
     ok(!shown.email.includes('Image:') && !shown.email.includes('triangle'), shown.email);
     ok(shown.tui.includes(`[figure: ${NO_VALUE}]`) && shown.tui.includes('[field:hero]'), shown.tui);
     ok(!shown.tui.includes('triangle'), 'the terminal no longer prints the stored alt');
     deepEqual(await evaluate(`[...document.querySelectorAll('#mail-preview [role=status]:not(:empty)')]
     .map((note) => note.textContent)`), ['Email preview ready.'], 'the email preview builds the bound page');
+
+    // The empty frame: an image named by the placeholder, a box the width of the figure, the caption below it.
+    await choose('web');
+    const box = await evaluate(`(() => { const fig = document.querySelector('[data-block-id=img] figure');
+      const [frame, cap] = [fig.querySelector('[role=img]'), fig.querySelector('figcaption')].map((node) =>
+        node.getBoundingClientRect());
+      return { width: Math.round(frame.width), height: Math.round(frame.height), figure: Math.round(
+        fig.getBoundingClientRect().width), below: cap.top >= frame.bottom,
+        border: getComputedStyle(fig.querySelector('[role=img]')).borderTopStyle }; })()`);
+    deepEqual([box.width, box.below, box.border], [box.figure, true, 'dashed'], JSON.stringify(box));
+    ok(Math.abs(box.height - box.width / 2) <= 2, `a 2:1 frame: ${JSON.stringify(box)}`);
+    const { nodes } = await send('Accessibility.getFullAXTree');
+    const images = nodes.filter((node) => ['image', 'img'].includes(node.role?.value) && !node.ignored)
+      .map((node) => node.name?.value);
+    ok(images.includes(NO_VALUE), `the frame is an image named by the placeholder: ${JSON.stringify(images)}`);
+    ok(!images.includes(ALT), 'no image is named by the stored alt');
     const live = await fetch(new URL('/live', server.url)).then((res) => res.text());
-    ok(live.includes(`<figure data-block="img"><figcaption>${NO_VALUE}</figcaption></figure>`), 'the live page too');
+    ok(live.includes(`<figure data-block="img"><div role="img" aria-label="${NO_VALUE}">${NO_VALUE}</div>`
+      + `<figcaption>${CAPTION}</figcaption></figure>`), 'the live page too');
     ok(!/<img\b/.test(live), 'the live page draws no stored picture');
 
     // The canvas and the live page still agree to the pixel with the bound figure drawn as its placeholder.

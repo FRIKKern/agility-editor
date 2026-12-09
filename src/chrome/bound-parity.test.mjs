@@ -94,9 +94,11 @@ function figureOn(/** @type {any} */ section) {
   }
   const pane = (tui.region.querySelector('pre')?.textContent ?? '').split('└').find((part) => part.includes('"img"'));
   const fig = canvas.querySelector('[data-block-id=img] figure'), img = fig?.querySelector('img');
+  const frame = fig?.querySelector('[role=img]');
   return {
     web: { parts: [...fig?.children ?? []].map((node) => node.localName), caption: fig?.querySelector('figcaption')
-      ?.textContent, img: img && [img.getAttribute('src'), img.alt, img.getAttribute('style')] },
+      ?.textContent, img: img && [img.getAttribute('src'), img.alt, img.getAttribute('style')],
+    frame: frame && [frame.localName, frame.getAttribute('aria-label'), frame.textContent] },
     email: [...mail.region.querySelectorAll('[data-slot=agility-mail-content] > *')].map((node) => node.textContent),
     terminal: pane?.split('\n').map((line) => line.replace(/^[│┌─┘\s]+|[│─┐\s]+$/g, '')).filter(Boolean),
   };
@@ -104,7 +106,7 @@ function figureOn(/** @type {any} */ section) {
 
 const UNBOUND_FIGURE = {
   web: { parts: ['img', 'figcaption'], caption: 'A study in simple shapes.',
-    img: ['/favicon.svg', 'A triangle centered on a plain background.', 'object-position: 50% 40%;'] },
+    img: ['/favicon.svg', 'A triangle centered on a plain background.', 'object-position: 50% 40%;'], frame: null },
   email: ['Image: A triangle centered on a plain background.', 'A study in simple shapes.'],
   terminal: ['data-block-id="img"', 'Figure', '[figure: A triangle centered on a plain background.]'],
 };
@@ -116,17 +118,25 @@ test('an unbound figure renders exactly as before on Web, Email and Terminal', (
   deepEqual(shown.terminal, UNBOUND_FIGURE.terminal);
 });
 
-test('a bound figure with no value shows the placeholder, not its stored picture, on Web, Email and Terminal', () => {
-  const section = page();
-  section.blocks[2].binding = { field: 'hero' };
-  const words = '[hero: no value yet]';
-  const shown = figureOn(section);
-  deepEqual(shown.web, { parts: ['figcaption'], caption: words, img: null }, 'Web draws no image, captions the words');
-  const email = shown.email.join('|');
-  equal(shown.email.filter((line) => line === words).length, 1, `email says it once: ${email}`);
-  ok(!email.includes('Image:') && !email.includes('triangle') && !email.includes('simple shapes'), email);
-  deepEqual(shown.terminal, ['data-block-id="img"', '[field:hero]', 'Figure', `[figure: ${words}]`]);
-  // Unbinding brings the stored figure back on every surface.
-  delete section.blocks[2].binding;
-  deepEqual(figureOn(section).web, UNBOUND_FIGURE.web);
-});
+test('a bound figure with no value shows the placeholder in its image slot and keeps its caption, on every surface',
+  () => {
+    const section = page();
+    section.blocks[2].binding = { field: 'hero' };
+    const words = '[hero: no value yet]', caption = 'A study in simple shapes.';
+    const shown = figureOn(section);
+    deepEqual(shown.web, { parts: ['div', 'figcaption'], caption, img: null, frame: ['div', words, words] },
+      'Web: an empty frame named by the words where the picture was, the figure\'s own caption below');
+    const email = shown.email.join('|');
+    ok(email.includes(`${words}|${caption}`), `Email: the words stand in for the image, then the caption: ${email}`);
+    equal(shown.email.filter((line) => line === words).length, 1, `email says it once: ${email}`);
+    ok(!email.includes('Image:') && !email.includes('triangle'), email);
+    deepEqual(shown.terminal, ['data-block-id="img"', '[field:hero]', 'Figure', `[figure: ${words}]`],
+      'Terminal: the media line, the same shape an unbound figure has (it prints no caption line for any figure)');
+    // With no caption of its own, Web captions it as an unbound figure would, by its label: never the words twice.
+    delete section.blocks[2].caption;
+    deepEqual(figureOn(section).web.caption, 'Figure');
+    // Unbinding brings the stored figure back on every surface.
+    section.blocks[2].caption = caption;
+    delete section.blocks[2].binding;
+    deepEqual(figureOn(section).web, UNBOUND_FIGURE.web);
+  });
