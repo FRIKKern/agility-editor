@@ -23,6 +23,12 @@ test('M1 renders a script-free document with one semantic measurement marker per
   assert.match(html, /<a data-block="a1" href="#s1">Return to the top<\/a>/);
 });
 
+test('a wordless action keeps its measurement marker without becoming a link', () => {
+  const section = createM1Page();
+  section.blocks.push({ id: 'bare-action', type: 'action', href: '/go' });
+  assert.match(renderLiveHtml(section), /<a data-block="bare-action"><\/a>/);
+});
+
 test('document text and attributes are escaped and unsafe resource attributes are omitted', () => {
   const section = createM1Page();
   const payload = '"><script>"&\'</script>';

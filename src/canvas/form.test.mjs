@@ -1,6 +1,6 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { canvasLabel } from './canvas-label.js';
+import { canvasLabel } from '../model/block-name.js';
 import { buildForm, formHtml, formParts } from './form.js';
 import { blockLabel } from './grid.js';
 
