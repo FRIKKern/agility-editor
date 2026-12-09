@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { chromeUp, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { freePort } from '../../test-support/chrome-env.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const BARKUI = '/node_modules/@barkpark/barkui';
@@ -59,7 +60,7 @@ export async function openChrome(t, parts) {
   await once(server, 'listening');
   const address = /** @type {import('node:net').AddressInfo} */ (server.address());
 
-  const port = 18300 + process.pid % 3000;
+  const port = await freePort();
   if (await chromeUp(port)) throw new Error(`Chrome port ${port} is already in use`);
   const pid = await startChrome(port, { waitMs: 25000 });
   t.after(async () => {

@@ -4,8 +4,8 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
 
-const PORT = 23600 + process.pid % 1500;
 const TRIGGER = '[data-slot=agility-viewport-bar] [data-slot=select-trigger]';
 
 async function until(read) {
@@ -18,14 +18,15 @@ async function until(read) {
 
 // Serves the editor, opens it in a fresh Chrome at the given window width and waits for the viewport bar.
 async function openEditor(t, width) {
-  assert.equal(await chromeUp(PORT), false);
+  const port = await freePort();
+  assert.equal(await chromeUp(port), false);
   const server = await startDevServer(0);
   let pid, tab;
   t.after(async () => {
-    try { await tab?.close(); } finally { await stopOwnedChrome(PORT, pid); await server.close(); }
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
-  pid = await startChrome(PORT);
-  tab = await openTab(PORT);
+  pid = await startChrome(port);
+  tab = await openTab(port);
   if (width) {
     await tab.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
   }

@@ -10,7 +10,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { chromeUp, findChrome, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
-import { openTab, startServer } from './chrome-harness.mjs';
+import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const S3 = {
   type: 'section', id: 's3', _rev: '0',
@@ -38,12 +38,13 @@ const S3 = {
 const skip = findChrome() ? false : 'no Chrome found (set CHROME): the CI job with Chrome runs these';
 
 describe('<bp-agility> reentrant select ordering & deferred external-focus regressions in Chrome', { skip }, () => {
-  const port = 12200 + (process.pid % 400);
+  /** @type {number} */ let port;
   /** @type {number | null} */ let pid = null;
   /** @type {Awaited<ReturnType<typeof startServer>> | null} */ let srv = null;
   /** @type {Awaited<ReturnType<typeof openTab>> | null} */ let tab = null;
 
   before(async () => {
+    port = await freePort();
     if (await chromeUp(port)) throw new Error(`port ${port} already has a Chrome`);
     pid = await startChrome(port);
     srv = await startServer();

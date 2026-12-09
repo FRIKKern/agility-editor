@@ -3,7 +3,7 @@ import { rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { chromeUp, findChrome, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
-import { openTab, startServer } from './chrome-harness.mjs';
+import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const CANVAS = '[data-slot="agility-canvas"]';
 const ACTION = 'a[data-slot="agility-action"]';
@@ -28,7 +28,7 @@ function stopChrome(/** @type {number} */ pid, /** @type {'SIGTERM' | 'SIGKILL'}
 }
 
 test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
-  const port = 19000 + (process.pid % 1500);
+  const port = await freePort();
   assert.equal(await chromeUp(port), false, `CDP port ${port} is already in use`);
   let pid, server, tab;
   t.after(async () => {
