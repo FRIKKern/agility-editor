@@ -1,6 +1,7 @@
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { afterPaint, frameShaded, scrollFrame } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -8,6 +9,8 @@ const PORT = 23700 + process.pid % 1500;
 const TERMINAL = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=tui]';
 const HEADING = 'Welcome to a remarkably long heading that keeps going far past the edge of any narrow preview box';
 const ALT = 'A triangle centered on a plain background, drawn with soft shadows and a gentle gradient across it.';
+const FIT = 'Keyboard order looks good. Terminal layout looks good.';
+const scrollHint = (cols) => `Keyboard order looks good. Scroll sideways to see all ${cols} columns.`;
 
 test('the editor page shows every column of the terminal frame at each offered width', { timeout: 90000,
   skip: !findChrome() }, async (t) => {
@@ -20,7 +23,8 @@ test('the editor page shows every column of the terminal frame at each offered w
   const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
   const start = await api('/api/draft');
   Object.assign(start.section.blocks[0], { heading: HEADING });
-  Object.assign(start.section.blocks[2], { alt: ALT });
+  // Use a remote image so every width shows the long stand-in.
+  Object.assign(start.section.blocks[2], { alt: ALT, src: 'https://images.example/shape.png' });
   equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) })).rev, '2');
 
   pid = await startChrome(PORT);
@@ -55,11 +59,12 @@ test('the editor page shows every column of the terminal frame at each offered w
     await until(compared, Boolean);
   };
   await open(1280);
-  // Bind the paragraph and keep the figure's long alt text visible.
+  // Binding the paragraph exercises field placeholders in the saved draft. The unbound figure keeps its long alt.
   equal(await evaluate(`document.querySelector('bp-agility')
     .apply({ op: 'set-block-binding', id: 'p1', field: 'hero' })`), true);
   await until(() => api('/api/draft'), ({ section }) => section.blocks[1].binding?.field === 'hero');
 
+  // Measure visible geometry, audit copy, and the pane text rejoined across wraps, including wraps inside a word.
   const measure = () => evaluate(`(() => {
     const pre = document.querySelector('#tui-preview pre');
     const box = pre.getBoundingClientRect(), region = document.querySelector('#tui-preview').getBoundingClientRect();
@@ -74,7 +79,8 @@ test('the editor page shows every column of the terminal frame at each offered w
       }
     }
     const words = [...columns.values()].join('').replace(/\\s+/g, '');
-    return { hidden: pre.scrollWidth - pre.clientWidth, inside: box.left >= region.left && box.right <= region.right,
+    return { width: box.width, hidden: pre.scrollWidth - pre.clientWidth,
+      inside: box.left >= region.left && box.right <= region.right,
       words, canScroll: getComputedStyle(pre).overflowX === 'auto',
       widths: [...new Set(lines.map((line) => line.length))], font: parseFloat(getComputedStyle(pre).fontSize),
       status: document.querySelector('#tui-preview [data-slot=agility-tui-audit]').textContent };
@@ -89,7 +95,6 @@ test('the editor page shows every column of the terminal frame at each offered w
         right: r.right };
     }) };
   })()`);
-  const afterPaint = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
   /** Scroll a control into view, let it paint, and click it. */
   const pick = async (selector, block = 'nearest') => {
     await evaluate(`(async () => {
@@ -98,29 +103,6 @@ test('the editor page shows every column of the terminal frame at each offered w
     })()`);
     await click(selector);
   };
-  /** Whether a shade shows at one edge of the frame: a 6px strip there, captured with and without the background. */
-  const shaded = async (side) => {
-    const clip = await evaluate(`(() => {
-      const pre = document.querySelector('#tui-preview pre'), box = pre.getBoundingClientRect();
-      const x = ${side === 'left' ? 'box.left' : 'box.left + pre.clientWidth - 6'};
-      return { x: x + scrollX, y: box.top + scrollY, width: 6, height: pre.clientHeight, scale: 1 };
-    })()`);
-    const shot = async () => {
-      await evaluate(afterPaint);
-      return (await send('Page.captureScreenshot', { clip, captureBeyondViewport: true })).data;
-    };
-    const style = `document.querySelector('#tui-preview pre').style`;
-    const background = await evaluate(`${style}.background`);
-    const plain = (await evaluate(`${style}.background = 'none'`), await shot());
-    await evaluate(`${style}.background = ${JSON.stringify(background)}`);
-    return (await shot()) !== plain;
-  };
-  const scrollFrame = (to) => evaluate(`(async () => {
-    const pre = document.querySelector('#tui-preview pre');
-    pre.scrollLeft = ${to === 'end' ? 'pre.scrollWidth' : 0};
-    await ${afterPaint};
-    return pre.scrollLeft;
-  })()`);
   const fonts = {};
   for (const viewport of [1440, 1280, 1240, 1024, 959, 375]) {
     await open(viewport);
@@ -129,18 +111,22 @@ test('the editor page shows every column of the terminal frame at each offered w
     await pick(TERMINAL);
     await until(() => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
       (frame) => frame.includes('[field:hero]'));
+    const insets = await evaluate(`['#proof-label', '#tui-preview h2', '#tui-preview > ui-field'].map((selector) => {
+      const node = document.querySelector(selector);
+      return node.getBoundingClientRect().left - node.closest('.panel').getBoundingClientRect().left;
+    })`);
+    deepEqual(insets, [17, 17, 17], 'each panel inset includes 16px of padding and a 1px border');
     for (const cols of [80, 100, 120]) {
       await pick(`#tui-preview ui-segmented-control-item[value="${cols}"]`);
-      // A new width is compared again, and its differences may move the frame below them.
+      // Wait for the comparison before measuring the frame.
       await until(compared, Boolean);
-      const status = viewport === 375 ? `Keyboard order looks good. Scroll sideways to see all ${cols} columns.`
-        : 'Keyboard order looks good. Terminal layout looks good.';
+      const status = viewport === 375 ? scrollHint(cols) : FIT;
       const seen = await until(measure, (value) =>
         value.widths.length === 1 && value.widths[0] === cols && value.status === status);
       if (viewport === 375) {
         ok(seen.hidden > 0 && seen.canScroll, `${cols} cols scroll within the frame on a phone`);
-        equal(await scrollFrame('end'), seen.hidden, `the final column is reachable at ${cols} cols`);
-        equal(await scrollFrame('start'), 0);
+        equal(await scrollFrame(tab, 'end'), seen.hidden, `the final column is reachable at ${cols} cols`);
+        equal(await scrollFrame(tab, 'start'), 0);
       } else {
         equal(seen.hidden, 0, `${viewport}px, ${cols} cols: the whole frame fits`);
       }
@@ -172,6 +158,10 @@ test('the editor page shows every column of the terminal frame at each offered w
         { letterSpacing: '0.025em', marginInlineEnd: '16px' }).cssText`);
       const wider = await measure();
       equal(wider.hidden, 0, `${viewport}px: 120 columns fit with wider glyphs and a scrollbar`);
+      if (viewport === 1280) {
+        // After the 16px scrollbar allowance, 1214px leaves 4.4px beyond 120 cells at 0.63em and 16px.
+        ok(wider.width - 120 * 0.63 * 16 >= 4, `1280px: ${wider.width}px leaves at least 4px for extra chrome`);
+      }
     }
   }
   deepEqual([fonts['1280/80'], fonts['1280/100'], fonts['1280/120']], [16, 16, 16], 'a wide page keeps the size');
@@ -180,20 +170,20 @@ test('the editor page shows every column of the terminal frame at each offered w
   equal(fonts['375/120'], 10, 'a phone keeps the readable floor and scrolls sideways');
 
   // Only the edge with hidden columns is shaded.
-  ok(await scrollFrame('start') === 0);
-  deepEqual({ left: await shaded('left'), right: await shaded('right') }, { left: false, right: true }, 'at the start');
-  ok(await scrollFrame('end') > 0);
-  deepEqual({ left: await shaded('left'), right: await shaded('right') }, { left: true, right: false }, 'at the end');
+  ok(await scrollFrame(tab, 'start') === 0);
+  deepEqual([await frameShaded(tab, 'left'), await frameShaded(tab, 'right')], [false, true], 'at the start');
+  ok(await scrollFrame(tab, 'end') > 0);
+  deepEqual([await frameShaded(tab, 'left'), await frameShaded(tab, 'right')], [true, false], 'at the end');
   await evaluate(`document.documentElement.style.fontSize = '200%'`);
-  const zoomedPhone = await measure();
+  const zoomedPhone = await until(measure, ({ font, status }) => font === 20 && status === scrollHint(120));
   equal(zoomedPhone.font, 20, '200% text zoom doubles the readable floor on a phone');
   ok(zoomedPhone.hidden > 0, 'the zoomed phone frame scrolls');
 
   await evaluate(`document.documentElement.style.fontSize = ''`);
   await resize(1280);
-  await until(measure, ({ status }) => status === 'Keyboard order looks good. Terminal layout looks good.');
+  await until(measure, ({ status }) => status === FIT);
   await resize(375);
-  await until(measure, ({ status }) => status.endsWith('Scroll sideways to see all 120 columns.'));
+  await until(measure, ({ status }) => status === scrollHint(120));
 
   // A larger text setting enlarges the shrunk frame in proportion, and the frame scrolls instead.
   await open(1024);
@@ -203,13 +193,13 @@ test('the editor page shows every column of the terminal frame at each offered w
   await until(() => evaluate(`!!document.querySelector(${JSON.stringify(widest)})`), Boolean);
   // Text zoom can put the width control below the viewport.
   await pick(widest, 'center');
-  const zoomed = await until(measure, ({ widths }) => widths[0] === 120);
+  const zoomed = await until(measure, ({ widths, status }) => widths[0] === 120 && status === scrollHint(120));
   ok(zoomed.font > fonts['1024/120'] * 1.2,
     `20px text enlarges the frame from ${fonts['1024/120']}px to ${zoomed.font}px`);
   ok(zoomed.hidden > 0, 'and the larger frame scrolls');
 
   await evaluate(`document.documentElement.style.fontSize = '32px'`);
-  const double = await measure();
+  const double = await until(measure, ({ font, status }) => font >= 20 && status === scrollHint(120));
   ok(double.font >= 20 && double.font > zoomed.font, `at 200% the shrunk frame grows to ${double.font}px`);
   ok(double.hidden > 0, 'the 200% frame scrolls');
 });

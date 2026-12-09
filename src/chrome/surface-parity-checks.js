@@ -11,6 +11,8 @@ import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 /** @typedef {'matches' | 'differs' | 'unchecked' | 'failed'} ParityState */
 /** @typedef {{ state: ParityState, differences: Difference[] }} Parity */
 
+const ART = 'Drawn as block art, coarser than on Web.';
+
 /** @param {unknown} value @returns {value is string} */
 export const isId = (value) => typeof value === 'string' && value.trim().length > 0;
 
@@ -41,9 +43,10 @@ function emailParity(section, context) {
  * placement stacked at this width, keyboard order, then the frame check. A word wrapped to fit is reflow, not a
  * difference.
  * @param {unknown} section @param {number} cols
- * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {Parity}
+ * @param {import('../model/bound-display.js').FieldTitles} fields
+ * @param {ReadonlySet<string>} artIds @returns {Parity}
  */
-function tuiParity(section, cols, fields) {
+function tuiParity(section, cols, fields, artIds) {
   const blocks = /** @type {any[]} */ (directBlocks(section).filter((block) => isId(own(block, 'id'))));
   if (!blocks.length) return UNCHECKED;
   const sectionId = own(section, 'id');
@@ -54,8 +57,9 @@ function tuiParity(section, cols, fields) {
   const placementLoss = webPlacementLoss(tree, new Set(tuiBands(panes, cols).flatMap(({ columns }) => columns.flat())));
   /** @type {Difference[]} */
   const differences = [
-    // An image, video or embed cannot be drawn in a terminal; the preview shows its text in its place.
-    ...expected.filter(({ figure }) => figure).map(({ id }) => ({ blockId: id, message: 'Shown as a text stand-in.' })),
+    ...expected.filter(({ figure }) => figure).map(({ id }) => ({
+      blockId: id, message: artIds.has(id) ? ART : 'Shown as a text stand-in.',
+    })),
     ...(placementLoss ? [{ blockId: placementLoss.blockId, message: placementLoss.reason }] : []),
     ...auditTuiFocus(plan).map(({ blockId, message }) => ({ blockId, message })),
   ];
@@ -103,10 +107,10 @@ export function createSurfaceParity(section, fields) {
       return check(shown.section, shown.context);
     } catch { return { state: 'failed', differences: [] }; }
   };
-  // The display state and Email result belong to the saved snapshot. Only Terminal depends on the width.
-  return (cols = DEFAULT_TUI_COLS) => {
+  // The display state and Email result belong to the snapshot. Terminal also needs the preview's width and art.
+  return (cols = DEFAULT_TUI_COLS, /** @type {ReadonlySet<string>} */ artIds = new Set()) => {
     email ??= run(emailParity);
-    const tui = run((section) => tuiParity(section, cols, fields));
+    const tui = run((section) => tuiParity(section, cols, fields, artIds));
     return { email, tui, doc: shown?.context.doc };
   };
 }

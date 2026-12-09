@@ -34,3 +34,20 @@ export const mailCopyIn = (scope = '#mail-preview') => `(async () => {
   await loaded;
   return copy.contentDocument;
 })()`;
+
+/** Evaluate `expression` inside the one email frame on Chrome's DevTools `port`. The sandbox runs the frame in a
+ * process of its own, so it is its own DevTools target: what it loaded, and how, can be read there. */
+export async function inMailFrame(/** @type {number} */ port, /** @type {string} */ expression) {
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const frames = targets.filter(({ type, url }) => type === 'iframe' && url === 'about:srcdoc');
+  if (frames.length !== 1) throw new Error(`${frames.length} email frames`);
+  const socket = new WebSocket(frames[0].webSocketDebuggerUrl);
+  try {
+    await new Promise((done, reject) => Object.assign(socket, { onopen: done, onerror: reject }));
+    const reply = await new Promise((done) => {
+      socket.onmessage = (message) => done(JSON.parse(String(message.data)));
+      socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } }));
+    });
+    return reply.result.result.value;
+  } finally { socket.close(); }
+}

@@ -11,6 +11,8 @@ import { width, wrap } from './tui-cells.js';
 
 export { INDENT };
 export const FIGURE = '[figure: ';
+/** A row of a figure's half-block art (tui-figure-art.js): its cells, nothing else. */
+export const ART = /^▀+$/u;
 export const DESTINATION = '→ ';
 export const MEDIA = new Set(['figure', 'image', 'media', 'video', 'audio', 'embed']);
 const UNDERLINES = ['═', '─', '┄', '┄', '┄', '┄'];

@@ -10,7 +10,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. Fix the issues below.';
 // Rows and their buttons name a block by its canvas label: here the paragraph's words, cut at a word.
-const ALT = 'Image: A triangle centered on a plain background.';
+const ALT = 'A triangle centered on a plain background.';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -68,7 +68,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
         follows: bar.previousElementSibling.id, inDetails: region.parentElement.className,
         content: part('content') && ${mailBodyIn()}.textContent, findings: part('findings')?.textContent ?? null,
         status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
-        buttons: [...region.querySelectorAll('ui-button')].map((b) => b.getAttribute('aria-label')) };
+        buttons: [...region.querySelectorAll('ui-button')].filter((b) => !b.closest('ui-dialog-content[hidden]'))
+          .map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
     // With a served image and a real link, and its text and figure kept side by side as columns, this page has no
@@ -90,7 +91,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
     deepEqual([opened.surface, opened.hidden, opened.buttons],
-      ['email', false, ['Load images', 'Open at 100 %', 'Close email preview', 'View HTML source']]);
+      ['email', false, ['Load images', 'Open at 100 %', 'View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);
@@ -175,17 +176,16 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await api('/api/draft')).section.blocks[0].heading, 'Stored elsewhere');
     await ready();
 
-    // Reset restores the starting page. Its email reads the data: image as its description and leaves the page-top
-    // link out (ADR 0008), and says so; it is no longer blocked.
+    // Reset restores the starting page. Its email draws the served starting image and leaves the page-top link out
+    // (ADR 0008), and says so; it is not blocked.
     await click('#reset button');
-    const reset = await until(preview, ({ findings }) =>
-      findings?.includes('Figure — Image shown as its description.'));
-    ok(reset.status !== BLOCKED && reset.content.includes(ALT), JSON.stringify(reset));
-    ok(reset.findings.includes('Return to the top — Link to the top of the page left out: an email has no page top.'),
-      reset.findings);
+    const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
+    const reset = await until(preview, ({ findings, content }) => findings?.includes(TOP)
+      && !content?.includes('Stored elsewhere'));
+    ok(reset.status !== BLOCKED && !reset.findings.includes('Image shown as its description'), JSON.stringify(reset));
     ok(!reset.content.includes('Return to the top'), reset.content);
-    equal(await evaluate(`document.querySelector('[data-slot=agility-mail-source] pre').textContent.includes('data:')`),
-      false);
+    const source = await evaluate(`document.querySelector('[data-slot=agility-mail-source] pre').textContent`);
+    ok(!source.includes('data:') && source.includes(`<img src="/media/start-shape.png" alt="${ALT}"`), source);
     await choose('tui', 'tui-preview-heading');
     await until(terminal, (content) => content.includes('Welcome') && !content.includes('Stored elsewhere'));
     await choose('web', 'canvas');

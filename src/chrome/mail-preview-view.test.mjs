@@ -6,6 +6,9 @@ const intro = { id: 'intro', type: 'heading', heading: 'Intro', anchor: 'chapter
 const jump = { id: 'jump', type: 'action', label: 'Read more', href: '#chapter' };
 const inspect = (blocks) => inspectSection({ id: 'story', type: 'section', blocks }, undefined, blocks);
 
+const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
+  + 'Give the image a web address to show it.';
+
 test('email preview requires unique explicit fragment targets', () => {
   const link = { ...jump, href: '#missing' };
   const hero = { id: 'hero', type: 'hero' };
@@ -84,7 +87,7 @@ test('a refused image keeps its row and anchor while the preview checks the othe
   assert.equal(html, '');
   assert.deepEqual(findings, [
     { blockId: 'missing', message: 'This link has no anchor target' },
-    { blockId: 'img', message: 'Image shown as its description.' },
+    { blockId: 'img', message: DESCRIBED },
     { blockId: 'missing-alt', message: 'A figure needs nonempty alt text.' },
   ]);
   assert.equal(inspect([intro, missingAlt, jump]).anchorConflict, false, 'the render refusal still blocks export');

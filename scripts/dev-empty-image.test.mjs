@@ -81,7 +81,7 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
   const editable = "document.querySelector('bp-agility')?.readOnly === false";
   await size(1280);
   await open('/', editable);
-  await summary('Email · 2 differences; Terminal · 2 differences at 80 columns');
+  await summary('Email · 1 difference; Terminal · 2 differences at 80 columns');
   const trigger = 'ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button';
   await until(() => evaluate(`!!${query(trigger)}`), Boolean);
   await press(trigger);
@@ -100,7 +100,7 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await open('/', `${editable} && !!${query(WEB)}`);
       await scheme(theme);
-      await summary('Email · 3 differences; Terminal · 3 differences at 80 columns');
+      await summary('Email · 2 differences; Terminal · 3 differences at 80 columns');
       deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', CAPTION, false]);
       equal(await evaluate(`${query(WEB)}.ariaLabel`), CAPTION);
       await capture(`web-${tag}`, WEB);
@@ -108,10 +108,9 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
       await choose('email');
       const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
         .filter((row) => row.getClientRects().length)
-        .map(({ innerText }) => innerText)`), (rows) => rows?.length >= 3);
-      // The text and figure pairs stay side by side as email columns, so no stack is listed.
-      deepEqual(mailRows.slice(0, 3), [
-        'Figure — Image shown as its description.',
+        .map(({ innerText }) => innerText)`), (rows) => rows?.length >= 2);
+      // The text and figure pairs stay side by side as email columns, and the start image shows, so neither is listed.
+      deepEqual(mailRows.slice(0, 2), [
         'Return to the top — Link to the top of the page left out: an email has no page top.',
         `${CAPTION} — Image left out. Add one to show it in Email.`,
       ]);
@@ -130,7 +129,7 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
         const panel = ${query('#mail-preview')}.getBoundingClientRect();
         const buttons = document.querySelectorAll('#mail-preview ${DIFFERENCES} [data-slot=button]');
         const { scrollWidth, clientWidth } = document.documentElement;
-        return buttons.length === 3 && scrollWidth <= clientWidth && [...buttons].every((button) => {
+        return buttons.length === 2 && scrollWidth <= clientWidth && [...buttons].every((button) => {
           const { left, right } = button.getBoundingClientRect();
           return right > left && left >= panel.left && right <= panel.right && button.scrollWidth <= button.clientWidth;
         });

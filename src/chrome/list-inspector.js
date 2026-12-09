@@ -1,6 +1,6 @@
 import { itemDraft, writeItem } from '../core/block-content.js';
 import { cleanWords, paragraphWords } from '../model/block-words.js';
-import { boundField, displayBlock } from '../model/bound-display.js';
+import { boundField, displayBlock, fieldTitle } from '../model/bound-display.js';
 import { listLines, listOf } from '../model/list-items.js';
 import { createChromeButton } from './button.js';
 import { inspectorField, inspectorGroup } from './inspector-field.js';
@@ -142,7 +142,7 @@ export function createListInspector(doc, options) {
       start.input.value = String(list?.start ?? 1);
       draw();
     }
-    binding.lock(true, bound);
+    binding.lock(true, bound && fieldTitle(bound, fields));
     controls();
   }
 

@@ -30,3 +30,28 @@ test('a host may put the width field beside the panel, where it keeps working un
   panel.destroy();
   deepEqual([controls.parentNode, element.parentNode], [null, null]);
 });
+
+test('loaded fonts refresh the audit when only the text width changes', async () => {
+  const { document } = new JSDOM('<!doctype html>').window;
+  const fonts = new EventTarget();
+  const ready = new Promise((resolve) => { fonts.addEventListener('ready', resolve, { once: true }); });
+  Object.defineProperty(document, 'fonts', { value: Object.assign(fonts, { ready }) });
+  const panel = createTuiPreviewPanel(document);
+  document.body.append(panel.element);
+  const pre = panel.element.querySelector('pre');
+  const audit = panel.element.querySelector('[role=status]');
+  const fit = 'Keyboard order looks good. Terminal layout looks good.';
+  const scroll = 'Keyboard order looks good. Scroll sideways to see all 80 columns.';
+  let scrollWidth = 800;
+  Object.defineProperties(pre, { clientWidth: { value: 800 }, scrollWidth: { get: () => scrollWidth } });
+  panel.sync({ section });
+  equal(audit.textContent, fit);
+  scrollWidth = 810;
+  fonts.dispatchEvent(new Event('ready'));
+  await ready;
+  equal(audit.textContent, scroll);
+  scrollWidth = 800;
+  fonts.dispatchEvent(new Event('loadingdone'));
+  equal(audit.textContent, fit);
+  panel.destroy();
+});

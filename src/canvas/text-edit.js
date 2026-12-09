@@ -5,6 +5,7 @@
 // (a paragraph) or blur commits, Esc cancels. A commit the editor refuses keeps the box open with its words.
 
 import { isRichParagraph } from '../model/block-words.js';
+import { fieldTitle } from '../model/bound-display.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /**
@@ -32,18 +33,20 @@ export function textField(/** @type {Block | undefined} */ block) {
   return value === undefined || value === null || typeof value === 'string' ? field : null;
 }
 
-/** Why `block` is read-only on the canvas, or '' when it is not. A field binding owns its block's words. */
-export function boundNote(/** @type {Block | undefined} */ block) {
+/** Why `block` is read-only on the canvas, or '' when it is not. A field binding owns its block's words; the note
+ * names the field by its title in `fields`, else by its path.
+ * @param {Block | undefined} block @param {import('../model/bound-display.js').FieldTitles} [fields] */
+export function boundNote(block, fields) {
   const binding = block?.binding;
   if (binding === undefined || binding === null) return '';
   const field = typeof binding === 'object' ? /** @type {{ field?: unknown }} */ (binding).field : undefined;
-  const name = typeof field === 'string' && field ? `the field ${field}` : 'a document field';
+  const name = typeof field === 'string' && field ? fieldTitle(field, fields) : 'a document field';
   return `Bound to ${name}: edit the field, not the canvas`;
 }
 
-/** @param {HTMLElement} node @param {Block} block */
-export function applyBoundNote(node, block) {
-  const note = boundNote(block);
+/** @param {HTMLElement} node @param {Block} block @param {import('../model/bound-display.js').FieldTitles} [fields] */
+export function applyBoundNote(node, block, fields) {
+  const note = boundNote(block, fields);
   if (note) {
     node.title = note;
     node.setAttribute('aria-description', note);

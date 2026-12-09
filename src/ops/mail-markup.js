@@ -19,7 +19,8 @@ export const MISSING_ALT = 'A figure needs nonempty alt text.';
 export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left: 4px solid;';
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
 export const CALLOUT_GAP = '<tr><td height="12" style="font-size: 0; line-height: 12px;">&nbsp;</td></tr>';
-// The border inherits text color. Outlook takes the padding from the cell.
+// Buttons are square as Web draws them and inherit text color in dark mode.
+// The cell supplies padding for Outlook via mso-padding-alt.
 export const BUTTON_FRAME = 'border: 2px solid;';
 export const BUTTON_TEXT = 'display: inline-block; padding: 12px 24px; font-weight: bold;';
 export const BUTTON_OPEN = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' +
@@ -40,6 +41,7 @@ const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${EL
   'y');
 const CALLOUT = new RegExp(`(?:<p><strong>(${ESCAPED})</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
+// Both link forms allow only their listed attributes. The preview controls link targets.
 const CONTENT = new RegExp([
   String.raw`<(?<tag>h[1-6]|p)(?:${DESCRIPTION_STYLE})?${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
   `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,

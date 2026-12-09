@@ -4,7 +4,9 @@ import { wrap } from './tui-cells.js';
 import { leads } from './tui-callout.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { detailRows, firstText, paneLabel } from './tui-detail.js';
-import { DESTINATION, FIGURE, INDENT, MEDIA, fieldRows, hang, headingRule, validCols, validId } from './tui-rows.js';
+import {
+  ART, DESTINATION, FIGURE, INDENT, MEDIA, fieldRows, hang, headingRule, validCols, validId,
+} from './tui-rows.js';
 
 export { paneDetail } from './tui-detail.js';
 export { paneList } from './tui-list.js';
@@ -19,6 +21,7 @@ export { paneExpectation, validateTuiFrame } from './tui-frame-check.js';
  *   fieldKey?: string | null, binding?: Binding | null, block?: Block, area?: unknown,
  *   fallback?: { kind?: string, alt?: string | null, caption?: unknown } | null
  * }} TuiNode */
+/** @typedef {Readonly<Record<string, readonly string[]>>} ArtRows a figure pane's art rows, by block id */
 /** @typedef {import('./tui-frame-check.js').ExpectedBlock} ExpectedBlock */
 /** @typedef {import('./tui-frame-check.js').ExpectedSpec} ExpectedSpec */
 
@@ -32,10 +35,12 @@ function fieldKey(/** @type {TuiNode} */ node) {
 
 /**
  * A pane's rows from its left edge, in Web's order: the field badge, the image's stand-in above its caption, the
- * label (a heading's underlined), the link's destination, then the detail paragraphs and list items.
+ * label (a heading's underlined), the link's destination, then the detail paragraphs and list items. A figure with
+ * art rows (half-blocks, tui-figure-art.js) draws them in place of its stand-in.
  * @param {TuiNode} node @param {number} cols @param {string} [sectionId] @param {FieldTitles} [fields]
+ * @param {readonly string[]} [art]
  */
-function paneRows(node, cols, sectionId, fields) {
+function paneRows(node, cols, sectionId, fields, art) {
   // A pane draws no block id: the frame maps panes to blocks by order, and a reader never wrote the id.
   const { block, fallback } = node;
   const rows = [];
@@ -46,7 +51,8 @@ function paneRows(node, cols, sectionId, fields) {
   if (fallback?.kind === 'media' || MEDIA.has(type) || (node.binding ?? block?.binding)?.mode === 'media') {
     const alt = firstText([fallback?.alt, node.alt, block?.alt, fallback?.caption, node.caption, block?.caption])
       || 'Media unavailable';
-    rows.push(...hang(FIGURE + alt + ']', cols));
+    if (art?.length && art.every((row) => ART.test(row) && row.length <= cols)) rows.push(...art);
+    else rows.push(...hang(FIGURE + alt + ']', cols));
   }
   const label = actionLabel(type, paneLabel(node));
   if (label) {
@@ -66,11 +72,14 @@ function paneRows(node, cols, sectionId, fields) {
  * unless focusId is supplied) has a heavy border, `┏━┓`. Every row starts at one indent; a heading is underlined
  * by its level (tui-rows.js). Panes draw no block id. Field titles wrap to fit, while bare field keys occupy one
  * row. A width that cannot fit a row is refused before a frame is returned. Action labels appear in brackets,
- * `[ Learn more ]`. A bare fragment (`#`) or a link to the section root (`sectionId`) reads "→ top of page".
+ * `[ Learn more ]`. A bare fragment (`#`) or a link to the section root (`sectionId`) reads "→ top of page". `art`
+ * draws a figure's half-block rows above its caption; a figure without them, or whose rows are wider than its pane,
+ * keeps its `[figure: alt]` stand-in.
  * @param {readonly TuiNode[]} tuiNodes
- * @param {{ cols?: number, focusId?: string, sectionId?: string, fields?: FieldTitles }} [opts] @returns {string}
+ * @param {{ cols?: number, focusId?: string, sectionId?: string, fields?: FieldTitles, art?: ArtRows }} [opts]
+ * @returns {string}
  */
-export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.id, sectionId, fields } = {}) {
+export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.id, sectionId, fields, art } = {}) {
   if (!validCols(cols)) throw new RangeError('terminal cols must be an integer >= 8');
   if (!Array.isArray(tuiNodes) || [...tuiNodes].some((node) => !validId(node?.id)))
     throw new TypeError('terminal panes need non-empty block ids');
@@ -79,8 +88,8 @@ export function renderTuiFrame(tuiNodes, { cols = 80, focusId = tuiNodes?.[0]?.i
   if ((ids.size || focusId !== undefined) && !ids.has(focusId)) throw new TypeError('focus needs an existing block');
 
   /** @param {TuiNode} node @param {number} width */
-  const rows = (node, width) => node ? paneRows(node, width - 4 - INDENT.length, sectionId, fields)
-    .map((row) => row && INDENT + row) : [];
+  const rows = (node, width) => node ? paneRows(node, width - 4 - INDENT.length, sectionId, fields,
+    art && Object.hasOwn(art, node.id) ? art[node.id] : undefined).map((row) => row && INDENT + row) : [];
   const groups = tuiNodes.length ? paneGroups(tuiNodes, cols) : [{ columns: [[undefined]], widths: [cols] }];
   return groups.flatMap((group) => drawGroup(group, rows, (node) => !!node && node.id === focusId)).join('\n');
 }

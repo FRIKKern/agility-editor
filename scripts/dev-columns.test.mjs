@@ -133,12 +133,13 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     ok(at80.split('\n').every((line) => line.length === 80));
     await capture(`terminal-80-${scheme}`, '#tui-preview');
     await press('#tui-preview ui-segmented-control-item[value="120"]');
+    // The served start image draws as block art in its column once read (#375).
     const at120 = await until(() => evaluate(`${query(TUI)}?.textContent`),
-      (frame) => frame?.split('\n')[0].length === 120);
+      (frame) => frame?.split('\n')[0].length === 120 && frame.includes('▀'));
     const lines = at120.split('\n');
     match(lines.find((line) => line.includes('Metric one')) ?? '',
       /^│ {3}Metric one +│ {2}│ {3}Metric two +│ {2}│ {3}Metric three +│$/);
-    ok(lines.some((line) => /^│ {3}Start with a shape\..*│ {2}│ {3}\[figure: /.test(line)), 'text beside its figure');
+    ok(lines.some((line) => /^│ {3}Start with a shape\..*│ {2}[│┃] {3}▀{24} +[│┃]$/u.test(line)), 'text by its art');
     // The differences are compared again for the new width when the page is idle.
     const differences = () => evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences]')
       ?.innerText ?? ''`);

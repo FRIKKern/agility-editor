@@ -19,6 +19,9 @@ const MARKUP = `
         </ui-button>
       </ui-dialog-close>
     </div>
+    <ui-dialog-description data-slot="dialog-description" style="margin-block: var(--ui-spacing, 0.25rem);">
+      Press Shift+Tab, then Escape to close.
+    </ui-dialog-description>
     <div data-slot="agility-mail-full-size" role="region" aria-label="Full-size email content" tabindex="0"
       style="overflow: auto; outline: 1px solid var(--ui-border);"></div>
   </ui-dialog-content>
@@ -26,8 +29,8 @@ const MARKUP = `
 
 /** @typedef {HTMLElement & { open?: boolean }} Dialog */
 
-/** @param {HTMLIFrameElement} source @param {DOMParser} parser */
-export function createMailFrameDialog(source, parser) {
+/** @param {HTMLIFrameElement} source @param {DOMParser} parser @param {() => void} focusPreview */
+export function createMailFrameDialog(source, parser, focusPreview) {
   const doc = source.ownerDocument;
   const parsed = parser.parseFromString(MARKUP, 'text/html');
   const element = /** @type {Dialog} */ (doc.importNode(parsed.body.firstElementChild, true));
@@ -39,7 +42,10 @@ export function createMailFrameDialog(source, parser) {
     const srcdoc = source.getAttribute('srcdoc');
     trigger.disabled = !srcdoc;
     element.hidden = !srcdoc;
-    if (!srcdoc && element.open) element.open = false;
+    if (!srcdoc && element.open) {
+      element.open = false;
+      focusPreview();
+    }
     if (!element.open || !srcdoc) {
       frame?.remove();
       frame = undefined;

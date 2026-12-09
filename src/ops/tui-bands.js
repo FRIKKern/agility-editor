@@ -11,7 +11,7 @@ import { columnWidths, sideBySide } from './side-by-side.js';
 /** @typedef {{ rows: string[], heavy: boolean, cols: number, top: number, bottom: number }} Pane */
 
 export const WIDE_COLS = 100;
-const GUTTER = '  ';
+export const GUTTER = '  ';
 const LEAST = 30;
 const LIGHT = { top: /^┌─+┐$/u, bottom: /^└─+┘$/u, side: '│' };
 const HEAVY = { top: /^┏━+┓$/u, bottom: /^┗━+┛$/u, side: '┃' };
