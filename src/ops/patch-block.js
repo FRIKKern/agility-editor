@@ -1,6 +1,7 @@
 import { boundSlots } from '../model/bound-display.js';
 import { isDataRecord } from '../model/intent.js';
 import { validateSection } from '../model/place.js';
+import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
 import { applyOp, OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -84,16 +85,6 @@ export const isActionHref = (value) => safeUrl(value, false);
 /** @param {import('../model/types.js').Block} block */
 export const actionTextKey = (block) => typeof block.text === 'string' ? 'text' : 'label';
 
-// The stored value has already passed copy's data checks. Read only own data from the proposed replacement.
-function sameData(stored, proposed) {
-  if (Object.is(stored, proposed)) return true;
-  if (!stored || !proposed || typeof stored !== 'object' || typeof proposed !== 'object') return false;
-  if (Object.getPrototypeOf(stored) !== Object.getPrototypeOf(proposed)) return false;
-  const keys = Object.keys(stored);
-  return keys.length === Object.keys(proposed).length &&
-    keys.every((key) => Object.hasOwn(proposed, key) && sameData(own(stored, key), own(proposed, key)));
-}
-
 function bodySlots(value, block) {
   if (!isRecord(value) || !nonblank(own(value, 'body'))) return false;
   const previous = own(block, 'slots');
@@ -106,6 +97,7 @@ function bodySlots(value, block) {
 
 /** @type {Record<string, Record<string, (value: any, block: any) => boolean>>} */
 const FIELDS = {
+  ...COLLECTION_FIELDS,
   heading: { heading: nonblank, level: (v) => Number.isInteger(v) && v >= 1 && v <= 6, label: nonblank },
   paragraph: { text: nonblank, label: nonblank },
   figure: {
@@ -172,7 +164,8 @@ export function applyBlockPatch(section, op) {
   // The inspector locks alternate body storage with the same binding slot as text.
   const prose = kind === 'callout' || kind === 'quote';
   const changedKeys = changes.map(([field]) => prose && (field === 'content' || field === 'slots') ? 'text' : field);
-  if (boundSlots(/** @type {Block} */ (block), changedKeys).size)
+  const editable = /** @type {Block} */ (block);
+  if (boundSlots(editable, changedKeys).size || boundCollectionEdit(editable, changedKeys))
     throw new OpRefused('binding', 'unbind the block before editing its bound fields');
 
   const key = (finding) => `${finding.code} ${finding.path}`;
@@ -187,19 +180,21 @@ export function applyBlockPatch(section, op) {
     if (!Object.hasOwn(FIELDS[kind], field)) throw new OpRefused('field', 'field is not editable on this block');
     const check = FIELDS[kind][field];
     const removable = field === 'label' && type !== 'action';
-    if (!saved?.has(field) && !(removable && value === undefined) && !check(value, block))
+    const copied = copy(value, 'set');
+    if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied, block))
       throw new OpRefused('value', `invalid value for ${field}`);
 
     const old = Object.getOwnPropertyDescriptor(block, field);
     inverse.set[field] = copy(old?.value, 'section');
-    if (old?.value === undefined ? !!old || !removable : !check(old.value, block)) slots.set(field, old);
 
-    const replacement = saved?.has(field) ? saved.get(field) : value === undefined ? undefined : { value };
+    const replacement = saved?.has(field) ? saved.get(field) : copied === undefined ? undefined : { value: copied };
     if (replacement) {
       Object.defineProperty(block, field, {
-        value: copy(replacement.value, 'set'), enumerable: true, configurable: true, writable: true,
+        value: saved?.has(field) ? copy(replacement.value, 'set') : replacement.value,
+        enumerable: true, configurable: true, writable: true,
       });
     } else delete block[field];
+    if (old?.value === undefined ? !!old || !removable : !check(old.value, block)) slots.set(field, old);
   }
   const faults = findings(next).filter((finding) => !before.has(key(finding)));
   if (faults.length) throw new OpRefused('invalid', `patch-block would break seam 1: ${faults[0].message}`, faults);

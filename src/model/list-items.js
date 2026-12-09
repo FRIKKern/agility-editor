@@ -24,6 +24,19 @@ const words = (/** @type {unknown} */ value) => {
   return hasText(text) ? text.replace(/\s+/g, ' ').trim() : '';
 };
 
+/** The stored key that supplies an item's displayed text. @param {Record<string, unknown>} item */
+export const listItemKey = (item) => words(item.text) ? 'text' : words(item.content) ? 'content' : 'text';
+
+/** Read one item without skipping its position in the stored array. @param {unknown} item @param {number} level */
+export function listItem(item, level = 0) {
+  const entry = isRecord(item) ? item : { text: item };
+  const text = words(entry[listItemKey(entry)]);
+  const children = Array.isArray(entry.children) && level < MAX_LEVELS ? entry.children : [];
+  const lists = children.filter((child) => isRecord(child) && child.type === 'list')
+    .map((child) => read(child, level + 1)).filter((nested) => nested.items.length);
+  return { text, checked: entry.checked === true, lists };
+}
+
 /** @param {Record<string, unknown>} list @param {number} level @returns {List} */
 function read(list, level) {
   const items = Array.isArray(list.items) ? list.items : [];
@@ -31,14 +44,7 @@ function read(list, level) {
     ordered: list.ordered === true,
     start: Number.isSafeInteger(list.start) ? Number(list.start) : 1,
     task: list.task === true,
-    items: items.flatMap((item) => {
-      /** @type {Record<string, unknown>} */ const entry = isRecord(item) ? item : { text: item };
-      const text = words(entry.text) || words(entry.content);
-      const children = Array.isArray(entry.children) && level < MAX_LEVELS ? entry.children : [];
-      const lists = children.filter((child) => isRecord(child) && child.type === 'list')
-        .map((child) => read(child, level + 1)).filter((nested) => nested.items.length);
-      return text || lists.length ? [{ text, checked: entry.checked === true, lists }] : [];
-    }),
+    items: items.map((item) => listItem(item, level)).filter(({ text, lists }) => text || lists.length),
   };
 }
 

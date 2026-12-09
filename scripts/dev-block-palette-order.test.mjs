@@ -173,7 +173,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
 
     await choose('tui');
     const frame = await evaluate(`${query(TUI)}.textContent`);
-    const terminalRows = frame.replace(/^│ (.*) │$/gm, (_, row) => row.trim());
+    const terminalRows = frame.replace(/^([│┃]) (.*) \1$/gmu, (_, side, row) => row.trim());
     // Retain pane borders so the destination must follow the button in the same pane.
     const terminalMarkers = templates.flatMap((id) => id === 'hero'
       ? [...TEMPLATES.hero[1], '[ Learn more ]\n→ top of page'] : TEMPLATES[id][1]);

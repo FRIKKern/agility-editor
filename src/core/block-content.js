@@ -5,6 +5,9 @@ import { blockWords, bodyKey, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { actionTextKey } from '../ops/patch-block.js';
 
+export { formBoxes, formPatch } from './form-content.js';
+export { itemDraft, writeItem } from './list-content.js';
+
 /** @typedef {import('../model/types.js').Block} Block */
 
 /** The words a required field says when it is left empty, by field name. A field with none may be left empty. */
