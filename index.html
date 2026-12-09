@@ -36,8 +36,9 @@
       display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem;
     }
     [data-slot=agility-block-inspector] > ui-button { margin-top: 0.75rem; }
-    #draft-error, [data-slot=agility-block-errors] { color: var(--bark-danger-text); }
+    #draft-error:not([data-saving]), [data-slot=agility-block-errors] { color: var(--bark-danger-text); }
     #draft-error:not(:empty) { margin: 0.75rem 1rem; }
+    #draft-error:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 2px; }
     #retry-save [data-slot=button] { margin: 0 1rem 0.75rem; }
     [data-slot=agility-block-errors]:empty { margin: 0; }
   </style>
@@ -60,7 +61,7 @@
     </nav>
   </header>
   <main>
-    <p id="draft-error" role="alert"></p>
+    <p id="draft-error" role="status" tabindex="-1"></p>
     <ui-button id="retry-save" focusable-when-disabled hidden>
       <button type="button" data-slot="button">Retry save</button>
     </ui-button>
