@@ -5,6 +5,7 @@ export class MockElement extends EventTarget {
   /** @type {MockElement[]} */ children = [];
   /** @type {MockElement | null} */ parent = null;
   dataset = {};
+  style = { color: '' };
   textContent = '';
   value = '';
   readOnly = false;

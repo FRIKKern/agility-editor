@@ -62,10 +62,12 @@ test('the editor page shows every column of the terminal frame at each offered w
       widths: [...new Set(lines.map((line) => line.length))], font: parseFloat(getComputedStyle(pre).fontSize),
       status: document.querySelector('#tui-preview [data-slot=agility-tui-audit]').textContent };
   })()`);
-  /** Where each open details panel sits, in page order, against the details area and the viewport height. */
+  /** Where each open details panel sits, in page order, against the details area and the viewport, and how wide the
+   * page scrolls. */
   const panels = () => evaluate(`(() => {
     const top = document.querySelector('.details').getBoundingClientRect().top;
-    return { view: innerHeight, panels: [...document.querySelectorAll('.details > .panel:not([hidden])')].map((p) => {
+    return { view: innerHeight, wide: document.documentElement.scrollWidth - innerWidth,
+      panels: [...document.querySelectorAll('.details > .panel:not([hidden])')].map((p) => {
       const r = p.getBoundingClientRect();
       return { name: p.querySelector('h2').textContent, top: r.top - top, bottom: r.bottom - top, left: r.left,
         right: r.right };
@@ -91,7 +93,7 @@ test('the editor page shows every column of the terminal frame at each offered w
     return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(pre.scrollLeft))));
   })()`);
   const fonts = {};
-  for (const viewport of [1440, 1280, 1024, 390]) {
+  for (const viewport of [1440, 1280, 1024, 375]) {
     await open(viewport);
     // Select a block, as an author binding it would, so the block content and field binding panels show their controls.
     equal(await evaluate(`document.querySelector('bp-agility').focusBlock('img')`), true);
@@ -115,9 +117,12 @@ test('the editor page shows every column of the terminal frame at each offered w
       fonts[`${viewport}/${cols}`] = seen.font;
     }
     // The editing panels come before the full-row frame, so opening Terminal never pushes them down the page.
-    const { view, panels: seen } = await panels();
+    const { view, wide, panels: seen } = await panels();
     deepEqual(seen.map(({ name }) => name), ['Block content', 'Proof', 'Field binding', 'Terminal preview']);
+    equal(wide, 0, `${viewport}px: the page never scrolls sideways`);
     const frame = seen.at(-1);
+    // On a wide page Field binding shares the first row with Block content, beside the block it binds.
+    if (viewport >= 1024) equal(seen[2].top, seen[0].top, `${viewport}px: Field binding is in the first panel row`);
     for (const panel of seen.slice(0, -1)) {
       ok(panel.bottom <= frame.top, `${viewport}px: ${panel.name} sits above the terminal frame`);
       if (viewport >= 1024 && panel.name !== 'Proof') {
@@ -129,7 +134,7 @@ test('the editor page shows every column of the terminal frame at each offered w
   }
   deepEqual([fonts['1280/80'], fonts['1280/100'], fonts['1280/120']], [16, 16, 16], 'a wide page keeps the size');
   ok(fonts['1024/120'] < 16, 'a narrower page shrinks the widest frame to fit');
-  equal(fonts['390/120'], 10, 'a phone keeps the readable floor and scrolls sideways');
+  equal(fonts['375/120'], 10, 'a phone keeps the readable floor and scrolls sideways');
 
   // At the floor the frame scrolls sideways, and macOS hides the scrollbar: a shade marks each edge with more to see.
   // At the start the right edge is shaded and the left plain; at the end it is the other way round.
