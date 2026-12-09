@@ -16,8 +16,9 @@ export function hasText(value) {
 /** Clean plain editable words, keeping paragraph breaks when requested. @param {unknown} value */
 export function cleanWords(value, multiline = false) {
   if (!hasText(value)) return '';
-  if (multiline) return value.replace(/\r\n?/g, '\n').replace(/(?:(?!\n)[\p{Cc}\p{Bidi_Control}])+/gu, ' ').trim();
-  return value.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim();
+  const text = value.replace(/\p{Bidi_Control}/gu, '');
+  if (multiline) return text.replace(/\r\n?/g, '\n').replace(/(?:(?!\n)\p{Cc})+/gu, ' ').trim();
+  return text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
 }
 
 const words = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() ? value : '';

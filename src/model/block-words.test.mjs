@@ -1,10 +1,17 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { attributionLine, blockWords, bodyKey, isRichBody, isRichParagraph, paragraphWords } from './block-words.js';
+import {
+  attributionLine, blockWords, bodyKey, cleanWords, isRichBody, isRichParagraph, paragraphWords,
+} from './block-words.js';
 import { displayBlock } from './bound-display.js';
 
 const CALLOUT = { id: 'c', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
 const QUOTE = { id: 'q', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' };
+
+test('cleaning removes bidi controls beside digits without inserting spaces', () => {
+  equal(cleanWords('דגם\u200f2'), 'דגם2');
+  equal(cleanWords('דגם\u200f2\nפריט\u200f3', true), 'דגם2\nפריט3');
+});
 
 test('a callout reads its title and body, a quote its text and attribution', () => {
   deepEqual(blockWords(CALLOUT), { title: 'Take note', text: 'Add a key detail.', attribution: '' });

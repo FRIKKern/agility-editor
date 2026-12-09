@@ -61,19 +61,18 @@ test('a selected callout shows its title and body, a quote its text and attribut
   i.edit('body', 'The trail\ncloses\u001bat dusk.');
   i.apply();
   assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'c1',
-    set: { title: 'Heads up', text: 'The trail closes at dusk.' } }]);
+    set: { title: 'Headsup', text: 'The trail\ncloses at dusk.' } }]);
   assert.deepEqual(blockWords(patched(callout, i.calls[0].set)),
-    { title: 'Heads up', text: 'The trail closes at dusk.', attribution: '' });
+    { title: 'Headsup', text: 'The trail\ncloses at dusk.', attribution: '' });
 
   i.sync({ block: quote });
   assert.deepEqual(i.boxes(), [['Text', quote.text, false], ['Attribution', 'A designer', false]]);
   i.edit('quote', ' Good tools stay\n out of the way. ');
-  assert.equal(i.disabled(), true);
-  i.edit('quote', 'Make\u202etools useful.');
+  assert.equal(i.disabled(), false);
   i.edit('attribution', 'A trail\u0000builder');
   i.apply();
   assert.deepEqual(i.calls[1], { op: 'patch-block', id: 'q1',
-    set: { text: 'Make tools useful.', attribution: 'A trail builder' } });
+    set: { text: 'Good tools stay\n out of the way.', attribution: 'A trail builder' } });
 });
 
 test('a body edit updates the first string in text or content before falling back to the body slot', () => {

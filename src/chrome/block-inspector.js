@@ -12,7 +12,8 @@ import { createListInspector } from './list-inspector.js';
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
 
-const inputWords = (key, value) => key === 'href' || key === 'level' ? value : cleanWords(value, key === 'text');
+const inputWords = (key, value) => key === 'href' || key === 'level'
+  ? value : cleanWords(value, key === 'text' || BODY.has(key));
 
 /**
  * `onShowBinding` moves focus to the binding panel's control for the bound field; without it, no button shows.

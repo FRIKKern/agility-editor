@@ -161,7 +161,7 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
     await press(item('Item 2'));
     await key('Enter');
     equal(await focused(item('Blank item 1')), true);
-    await edit(item('Blank item 1'), ' Pack\u202ea\u001bmap ');
+    await edit(item('Blank item 1'), ' Pack\u202e a\u001bmap ');
     await press(ACTION('Move up item 3'));
     equal(await focused(ACTION('Move up item 2')), true);
     await key('Enter');

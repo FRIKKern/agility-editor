@@ -258,5 +258,5 @@ test('compares cleaned words and keeps authored paragraph breaks', () => {
   i.edit('Text', 'First\u0000 fork\r\n\nSecond\u202e fork');
   i.apply();
   assert.deepEqual(i.calls.map(({ set }) => set),
-    [{ heading: 'The new trail' }, { text: 'First  fork\n\nSecond  fork' }]);
+    [{ heading: 'The new trail' }, { text: 'First  fork\n\nSecond fork' }]);
 });

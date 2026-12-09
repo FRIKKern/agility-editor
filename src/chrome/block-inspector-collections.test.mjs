@@ -71,7 +71,7 @@ test('form fields read aliases and patch cleaned words without losing metadata',
   i.edit('Submit label', '\u202e');
   equal(i.disabled(), true);
   i.edit('Title', ' RSVPs ');
-  i.edit('Intro', 'Bring\u202ea friend.');
+  i.edit('Intro', 'Bring\u202e a friend.');
   i.edit('Field 1 label', 'Main\u001bdish');
   i.edit('Field 1 placeholder', 'Pick\t one');
   i.edit('Submit label', ' Send ');
@@ -126,7 +126,7 @@ test('list labels skip blanks, Enter adds a focused row, and legacy checks norma
   i.edit('Blank item 2', 'Between\u001bpoints');
   i.edit('Item 1', 'First\u202epoint');
   i.click('Apply');
-  deepEqual(i.patched(block).items, ['\u200b', { content: 'First point', checked: false }, 'Between points', 'Two']);
+  deepEqual(i.patched(block).items, ['\u200b', { content: 'Firstpoint', checked: false }, 'Between points', 'Two']);
 });
 
 test('moving keeps focus on the active direction, then switches at the edge', (t) => {
