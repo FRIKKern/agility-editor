@@ -1,5 +1,6 @@
 import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType, resolveBlockValue } from '../model/binding.js';
 import { copyData, IntentError, isDataRecord, normalizeIntent } from '../model/intent.js';
+import { webPlacementLoss } from './web-placement-loss.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
@@ -172,8 +173,9 @@ export function transformWebToMail(section, context = {}) {
     return mailNode(block, state, path);
   });
   const chunks = stack(nodes);
+  const placementLoss = webPlacementLoss(layout);
   const ledger = {
-    losses: layout === undefined ? [] : [{ path: 'layout', reason: 'Web placement becomes a single-column stack' }],
+    losses: placementLoss ? [placementLoss] : [],
     entries: chunks.flatMap(({ nodes }) => nodes.map(({ id, sourceType, type, intent, boundFields, fallback }) => ({
       id, sourceType, type, intent: structuredClone(intent), boundFieldRefs: boundFields.map(({ field }) => field.name),
       ...(fallback && { fallback: structuredClone(fallback) }),

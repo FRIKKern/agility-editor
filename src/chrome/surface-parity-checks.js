@@ -1,6 +1,7 @@
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { displayState } from '../model/bound-display.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
+import { webPlacementLoss } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
 import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 
@@ -45,9 +46,29 @@ export function referenceFrame(section) {
     ? Object.keys(frames).find((name) => own(own(frames, name), 'ref') === true) : undefined;
 }
 
+/** First Web block with a neighbor on a shared row in a separate column range.
+ * @param {unknown} layout @param {string | null} frame @param {{ id: string }[]} blocks
+ */
+function firstSideBySideBlock(layout, frame, blocks) {
+  if (frame === null) return undefined;
+  const web = own(own(layout, 'frames'), frame);
+  const places = own(web, 'places');
+  const cols = own(web, 'cols');
+  const placed = blocks.flatMap(({ id }) => {
+    const area = own(own(places, id), 'area');
+    if (!Array.isArray(area) || area.length !== 4 ||
+      !area.every((line) => Number.isSafeInteger(line) && line >= 1)) return [];
+    const [top, left, bottom, right] = area;
+    return top < bottom && left < right && right <= cols + 1 ? [{ id, top, left, bottom, right }] : [];
+  });
+  placed.sort((a, b) => a.top - b.top || a.left - b.left);
+  return placed.find((a) => placed.some((b) => a.top < b.bottom && b.top < a.bottom &&
+    (a.right <= b.left || b.right <= a.left)))?.id;
+}
+
 /**
- * The Terminal preview's own checks, at the preview width against the Web reference frame: each block drawn as a text
- * stand-in, keyboard-order findings, then the frame check. A word wrapped to fit is reflow, not a difference.
+ * The Terminal preview's own checks, at the preview width against the Web reference frame: text stand-ins,
+ * stacked placement, keyboard order, then the frame check. A word wrapped to fit is reflow, not a difference.
  * @param {unknown} section @param {number} cols @returns {Parity}
  */
 function tuiParity(section, cols) {
@@ -57,10 +78,14 @@ function tuiParity(section, cols) {
   const tree = { ...(/** @type {object} */ (section)), type: 'section', id: isId(sectionId) ? sectionId : '', blocks };
   const options = { cols, frame: referenceFrame(tree), readOnly: true };
   const { plan, panes, blocks: expected } = project(/** @type {any} */ (tree), options, undefined);
+  const layout = own(tree, 'layout');
+  const stackedBlock = firstSideBySideBlock(layout, plan.frame, blocks);
+  const placementLoss = webPlacementLoss(layout);
   /** @type {Difference[]} */
   const differences = [
     // An image, video or embed cannot be drawn in a terminal; the preview shows its text in its place.
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({ blockId: id, message: 'Shown as a text stand-in.' })),
+    ...(stackedBlock && placementLoss ? [{ blockId: stackedBlock, message: placementLoss.reason }] : []),
     ...auditTuiFocus(plan).map(({ blockId, message }) => ({ blockId, message })),
   ];
   const focusId = plan.focusOrder[0];

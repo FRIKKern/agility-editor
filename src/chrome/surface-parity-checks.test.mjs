@@ -1,8 +1,10 @@
 import { deepEqual, doesNotThrow, equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { instantiateTemplate } from '../core/block-templates.js';
 import { planTuiFlow } from '../core/tui-flow.js';
 import { createM1Page } from '../model/m1-page.js';
-import { referenceFrame, surfaceParity } from './surface-parity-checks.js';
+import { createSurfaceParity, referenceFrame, surfaceParity } from './surface-parity-checks.js';
+import { TUI_WIDTHS } from './tui-preview-panel.js';
 
 /** @param {object[]} blocks @param {object} [extra] */
 const page = (blocks, extra = {}) => ({ id: 'story', type: 'section', blocks, ...extra });
@@ -21,6 +23,7 @@ const DIFFERENT = page([
 ]);
 
 const STAND_IN = 'Shown as a text stand-in.';
+const STACK = 'Web placement becomes a single-column stack';
 
 test('a clean page matches Email and Terminal; a page with known differences names them by block', () => {
   deepEqual(surfaceParity(CLEAN), { email: { state: 'matches', differences: [] },
@@ -52,10 +55,35 @@ test('the terminal counts each image it draws as a text stand-in, but not a word
     { id: 'clip', type: 'video', src: 'https://example.test/clip.mp4' }]);
   deepEqual(surfaceParity(figures).tui, { state: 'differs',
     differences: [{ blockId: 'map', message: STAND_IN }, { blockId: 'clip', message: STAND_IN }] });
-  // The starting page: Email names the data: image, and now so does Terminal.
-  const start = surfaceParity(createM1Page());
-  equal(start.email.differences.some(({ blockId }) => blockId === 'img'), true);
-  deepEqual(start.tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN }] });
+});
+
+test('the starting page reports both the stand-in and the Web stack at every Terminal width', () => {
+  const compare = createSurfaceParity(createM1Page());
+  for (const cols of TUI_WIDTHS) {
+    const { email, tui } = compare(cols);
+    equal(email.differences.some(({ message }) => message === STACK), true);
+    deepEqual(tui, { state: 'differs', differences: [
+      { blockId: 'img', message: STAND_IN }, { blockId: 'p1', message: STACK },
+    ] });
+  }
+});
+
+test('Metric strip adds the stack difference to a single-column Web page', () => {
+  const section = createM1Page();
+  section.blocks = section.blocks.filter(({ id }) => id === 'p1' || id === 'h1');
+  for (const frame of Object.values(section.layout.frames)) {
+    delete frame.places.img;
+    delete frame.places.a1;
+  }
+  const { state, blockIds } = instantiateTemplate('metric-strip', {
+    section, schema: { type: 'document', fields: [] }, doc: {},
+  });
+  for (const cols of TUI_WIDTHS) {
+    deepEqual(surfaceParity(section, cols).tui, { state: 'matches', differences: [] });
+    deepEqual(surfaceParity(state.section, cols).tui, {
+      state: 'differs', differences: [{ blockId: blockIds[0], message: STACK }],
+    });
+  }
 });
 
 test('the terminal is compared with the Web reference frame, or block order without a placed layout', () => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MailTransformError, transformWebToMail, verifyMailIntegrity } from './mail-transform.js';
+import { webPlacementLoss } from './web-placement-loss.js';
 
 const section = (blocks, layout = {}) => ({ type: 'section', id: 'main', role: 'banner', layout, blocks });
 const nodes = (mail) => mail.chunks.flatMap((chunk) => chunk.nodes);
@@ -8,6 +9,13 @@ const expectRefusal = (run, code) => assert.throws(run, (error) => {
   assert.ok(error instanceof MailTransformError);
   assert.equal(error.finding.code, code);
   return true;
+});
+
+test('the stack loss records a dropped Web layout and is absent without placement data', () => {
+  assert.equal(webPlacementLoss(undefined), undefined);
+  assert.deepEqual(webPlacementLoss({ mode: 'place' }), {
+    path: 'layout', reason: 'Web placement becomes a single-column stack',
+  });
 });
 
 /** @type {import('../model/binding.js').DocSchema} */
