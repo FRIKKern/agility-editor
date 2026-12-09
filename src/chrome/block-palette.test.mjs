@@ -88,7 +88,7 @@ test('renders the catalog in order with named BarkUI controls and a slotted sear
   assert.equal(label.dataset.slot, 'field-label');
   assert.equal(label.textContent, 'Filter blocks');
   assert.equal(host.tag, 'ui-input');
-  assert.equal(host.dataset.slot, 'input');
+  assert.equal(host.dataset.slot, undefined);
   assert.equal(host.getAttribute('aria-label'), label.textContent);
   assert.equal(input.tag, 'input');
   assert.equal(input.type, 'search');

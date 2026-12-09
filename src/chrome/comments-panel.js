@@ -13,7 +13,7 @@ let nextDescriptionId = 0;
 const COMPOSER = `
 <ui-field data-slot="field">
   <ui-field-label data-slot="field-label">Comment</ui-field-label>
-  <ui-textarea data-slot="textarea">
+  <ui-textarea>
     <textarea data-slot="textarea" aria-label="Comment" placeholder="Write a comment…" rows="3" disabled></textarea>
   </ui-textarea>
   <ui-field-description data-slot="field-description" role="status"></ui-field-description>

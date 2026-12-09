@@ -20,7 +20,6 @@ function numberField(doc, name, title) {
   label.dataset.slot = 'field-label';
   label.textContent = title;
   const host = doc.createElement('ui-input');
-  host.dataset.slot = 'input';
   host.setAttribute('aria-label', title);
   const input = /** @type {HTMLInputElement} */ (doc.createElementNS('http://www.w3.org/1999/xhtml', 'input'));
   input.dataset.slot = 'input';
