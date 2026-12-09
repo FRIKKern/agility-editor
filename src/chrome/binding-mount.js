@@ -30,7 +30,7 @@ export function selectedBlock({ section, selected }, fields) {
   if (!block) return null;
   const field = block.binding?.field;
   return { id: block.id, label: canvasLabel(displayBlock(block, {}, fields)),
-    binding: typeof field === 'string' ? field : null, compatibleTypes: compatibleTypes(block) };
+    binding: typeof field === 'string' ? field : null, compatibleTypes: compatibleTypes(block, block.binding?.mode) };
 }
 
 /**
@@ -38,7 +38,7 @@ export function selectedBlock({ section, selected }, fields) {
  *
  * The document's field list is the host's: seeded by `fields`, grown by "New field", and reported through `onFields`
  * on each change so the host can save it with its draft. `load(draft)` replaces it from a saved draft (the standalone
- * shell's onSaved, which also covers a reset and the draft reloaded after a failed save), recovering a field for any
+ * shell's onSaved, which also covers a reset), recovering a field for any
  * bound block the saved list lacks. A binding is a block slot and goes through `editor.apply`. Undoing a
  * create-and-bind restores the block's previous binding; the new field stays in the list, so redo still finds it.
  * A refused bind (read-only, or an acceptor set) takes the new field back out, so create-and-bind is one step.
@@ -55,7 +55,8 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   const report = () => onFields(fields.map((field) => ({ ...field })));
 
   const bind = (/** @type {string} */ id, /** @type {string} */ field) =>
-    editor.apply({ op: 'set-block-binding', id, field });
+    editor.apply({ op: 'set-block-binding', id, field,
+      mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode });
   const inspector = createBindingPanel(doc, {
     onBind: (id, field) => {
       if (fields.some(({ name }) => name === field)) bind(id, field);
@@ -118,6 +119,10 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     host,
     sync,
     load,
+    setFields(list) {
+      fields.splice(0, fields.length, ...list);
+      sync();
+    },
     get fields() { return fields.map((field) => ({ ...field })); },
     destroy() {
       for (const name of EVENTS) editor.removeEventListener(name, sync);

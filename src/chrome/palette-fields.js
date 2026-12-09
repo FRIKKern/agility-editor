@@ -8,7 +8,7 @@ import { docFields } from '../model/doc-fields.js';
 
 /**
  * The draft's field list as the binding panel reads it: the saved fields, then any field a bound block needs.
- * @param {{ fields?: DocField[] } | undefined} draft @param {unknown} section @returns {DocField[]}
+ * @param {{ fields?: unknown } | undefined} draft @param {unknown} section @returns {DocField[]}
  */
 export function draftFields(draft, section) {
   return docFields(draft?.fields, /** @type {any} */ (section));
