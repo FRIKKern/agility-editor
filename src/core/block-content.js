@@ -3,7 +3,7 @@
 // the live page and Terminal draw with, so an edit lands in the very key every surface (Email too) reads.
 import { blockWords, bodyKey, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
-import { actionTextKey } from '../ops/patch-block.js';
+import { actionTextKey, isImageSrc } from '../ops/patch-block.js';
 
 export { formBoxes, formPatch } from './form-content.js';
 export { itemDraft, writeItem } from './list-content.js';
@@ -21,6 +21,7 @@ export const REQUIRED = /** @type {Record<string, string>} */ ({
   quote: 'Text cannot be empty.',
 });
 export const LEVEL_ERROR = 'Level must be 1 to 6.';
+export const IMAGE_URL_ERROR = 'Enter an image URL or paste a PNG data URL.';
 
 // A callout's body (`body`) and a quote's text (`quote`): the one part block-words.js reads from text, content or
 // slots.body.
@@ -62,6 +63,7 @@ export function fieldIssue(key, value) {
     const level = Number(value);
     return Number.isInteger(level) && level >= 1 && level <= 6 ? '' : LEVEL_ERROR;
   }
+  if (key === 'src') return isImageSrc(value) ? '' : IMAGE_URL_ERROR;
   if (key !== 'href') return value.trim() ? '' : REQUIRED[key] ?? '';
   if (!value) return REQUIRED.href;
   if (!/[\s\p{Cc}\p{Cf}\p{Cs}]/u.test(value) && /^(?:#|\/(?!\/)|https?:\/\/)/i.test(value)) {

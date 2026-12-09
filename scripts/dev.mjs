@@ -150,7 +150,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
       if (req.method === 'PUT' && pathname === '/api/draft') {
         const parsed = await readDraftJson(req);
         if (parsed.error) {
-          const headers = parsed.status === 413 ? { connection: 'close' } : undefined;
+          const headers = parsed.status === 413 && !req.complete ? { connection: 'close' } : undefined;
           return json(parsed.status, { error: parsed.error }, headers);
         }
         const { body } = parsed;

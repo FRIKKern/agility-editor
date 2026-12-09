@@ -47,6 +47,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     tab = await openTab(port);
     const { send, evaluate, click } = tab;
     await send('Page.enable');
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       const errors = window.pageErrors = [];
       addEventListener('error', (e) => errors.push(e.message || e.target?.outerHTML), true);
@@ -157,15 +158,18 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await api('/api/draft')).section.blocks[0].heading, 'Edited welcome');
     await ready();
 
-    // A save the draft store refuses never reaches the preview: it shows the store's copy instead.
+    // The canvas keeps the local edit while the previews keep the last confirmed save.
     const stored = await api('/api/draft');
     stored.section.blocks[0].heading = 'Stored elsewhere';
     await put(stored);
     await editHeading('Refused edit');
-    await until(() => evaluate(`document.getElementById('draft-error').textContent`), (s) => s === 'Draft changed.');
-    ok(!(await until(terminal, (content) => content.includes('Stored elsewhere'))).includes('Refused edit'));
+    await until(() => evaluate(`document.getElementById('draft-error').textContent`),
+      (s) => s.includes('Your edits are still here') && s.includes('changed elsewhere'));
+    ok((await evaluate(canvas)).includes('Refused edit'));
+    ok(!(await terminal()).includes('Refused edit'));
     await choose('email', 'mail-preview-heading');
-    ok(!(await shows('Stored elsewhere')).content.includes('Refused edit'));
+    ok(!(await shows('Edited welcome')).content.includes('Refused edit'));
+    equal((await api('/api/draft')).section.blocks[0].heading, 'Stored elsewhere');
     await ready();
 
     // Reset restores the starting page. Its email reads the data: image as its description and leaves the page-top

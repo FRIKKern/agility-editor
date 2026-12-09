@@ -12,14 +12,15 @@ import { createListInspector } from './list-inspector.js';
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
 
-const inputWords = (key, value) => key === 'href' || key === 'level'
+const inputWords = (key, value) => key === 'src' || key === 'href' || key === 'level'
   ? value : cleanWords(value, key === 'text' || BODY.has(key));
 
 /**
  * `onShowBinding` moves focus to the binding panel's control for the bound field; without it, no button shows.
- * @param {Document} doc @param {{ onPatch: (patch: Patch) => void, onShowBinding?: () => void }} options
+ * @param {Document} doc @param {{ onPatch: (patch: Patch) => void, onShowBinding?: () => void,
+ *   imageIssue?: (patch: Patch) => string }} options
  */
-export function createBlockInspector(doc, { onPatch, onShowBinding }) {
+export function createBlockInspector(doc, { onPatch, onShowBinding, imageIssue }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
@@ -56,24 +57,34 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
   const editors = new Map();
   /** @type {ReturnType<typeof createListInspector | typeof createFormInspector> | undefined} */ let collection;
 
+  function showIssue({ field, input, error }, issue) {
+    if (error) {
+      if (issue && error.textContent !== issue) error.textContent = issue;
+      error.hidden = !issue;
+    }
+    field.toggleAttribute('invalid', Boolean(issue));
+    input.toggleAttribute('data-invalid', Boolean(issue));
+  }
+
   function readPatch() {
     /** @type {Patch['set']} */ const set = {};
     const extra = collection?.read();
     Object.assign(set, extra?.set);
     let issues = extra?.issues ?? 0;
-    for (const { field, input, error, key, bound, rich, baseline } of active?.fields ?? []) {
+    for (const draft of active?.fields ?? []) {
+      const { input, key, bound, rich, baseline } = draft;
       const value = inputWords(key, input.value);
       const changed = !bound && !rich && value !== baseline;
       const issue = changed ? fieldIssue(key, value) : '';
-      if (error) {
-        if (issue && error.textContent !== issue) error.textContent = issue;
-        error.hidden = !issue;
-      }
-      field.toggleAttribute('invalid', Boolean(issue));
-      input.toggleAttribute('data-invalid', Boolean(issue));
+      showIssue(draft, issue);
       if (issue) issues++;
       else if (changed && patchValue(key, value) !== patchValue(key, baseline))
         Object.assign(set, patchSet(current, key, value));
+    }
+    if (typeof set.src === 'string' && imageIssue) {
+      const issue = imageIssue({ op: 'patch-block', id, set });
+      showIssue(active.fields.find(({ key }) => key === 'src'), issue);
+      if (issue) issues++;
     }
     const message = issues === 1 ? 'Fix the marked field before applying.' : 'Fix the marked fields before applying.';
     const status = issues ? message : '';
@@ -135,14 +146,16 @@ export function createBlockInspector(doc, { onPatch, onShowBinding }) {
       group.node.hidden = !visible;
       for (const draft of group.fields) {
         const wasViewOnly = draft.bound || draft.rich;
-        draft.bound = visible && bound.has(slotKey(block, draft.key));
+        const boundSource = draft.key === 'src' && Boolean(field);
+        draft.field.toggleAttribute('hidden', boundSource);
+        draft.bound = visible && (boundSource || bound.has(slotKey(block, draft.key)));
         draft.rich = visible && ((draft.key === 'text' && rich) || (BODY.has(draft.key) && richBody));
         const viewOnly = draft.bound || draft.rich;
         setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
         if (draft.note) bindingNote(draft.note, draft.bound ? field : '',
           draft.rich ? 'Rich text is view-only here.' : draft.hint);
-        draft.show?.setDisabled(!draft.bound);
-        if (draft.show) draft.show.host.hidden = !draft.bound;
+        draft.show?.setDisabled(!draft.bound || boundSource);
+        if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {
           draft.source = source;

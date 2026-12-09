@@ -26,7 +26,10 @@ test('the panel reads one selected block and its binding', () => {
   assert.equal(selectedBlock({ section: null, selected: ['h1'] }), null);
   assert.deepEqual(selectedBlock({ section, selected: ['h1'] }),
     { id: 'h1', label: 'Hero', binding: null, compatibleTypes: ['string', 'text'] });
-  assert.equal(selectedBlock({ section, selected: ['p1'] }).binding, 'summary');
+  const selected = ['p1'];
+  assert.equal(selectedBlock({ section, selected }).binding, 'summary');
+  section.blocks[1].binding = { field: 'summary', mode: 'rich' };
+  assert.deepEqual(selectedBlock({ section, selected }).compatibleTypes, ['portableDoc']);
 });
 
 test('a new field needs a free safe name, a title and a model type', () => {
@@ -44,6 +47,7 @@ test('a new field needs a free safe name, a title and a model type', () => {
 test('mounted beside <bp-agility>, the panel binds through the editor history', { skip }, async (t) => {
   const { click, evaluate, send } = await openChrome(t,
     ['button', 'segmented-control', 'toolbar', 'select', 'text-field']);
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await evaluate(`(async () => {
     await import('/src/element/bp-agility.js');
     const { mountBindingPanel } = await import('/src/chrome/binding-mount.js');
