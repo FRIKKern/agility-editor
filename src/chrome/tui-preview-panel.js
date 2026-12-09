@@ -2,6 +2,7 @@ import { moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { hasText } from '../ops/tui-title.js';
 import { createChromeButton } from './button.js';
+import { createTuiFigures } from './tui-figures.js';
 import { frameStyle } from './tui-frame-style.js';
 import { project } from './tui-project.js';
 
@@ -59,11 +60,13 @@ function auditSummary(subject, count) {
 
 /**
  * Preview the direct blocks of the host's active section. Sync can supply a selected block and custom links to audit.
- * `controls`, the width field, may be moved beside `element`.
+ * `controls`, the width field, may be moved beside `element`. `readPixels` reads a figure's image for its art
+ * (tui-figures.js).
  * @param {Document} doc
- * @param {{ onSelectBlock?: (blockId: string) => void, onWidthChange?: (cols: number) => void }} [options]
+ * @param {{ onSelectBlock?: (blockId: string) => void, onWidthChange?: (cols: number) => void,
+ *   readPixels?: import('./tui-figures.js').ReadPixels }} [options]
  */
-export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}) {
+export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, readPixels } = {}) {
   const Parser = doc.defaultView?.DOMParser ?? DOMParser;
   const hintId = `agility-tui-preview-hint-${++hintCount}`;
   const parsed = new Parser().parseFromString(panelMarkup(hintId), 'text/html');
@@ -83,6 +86,9 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
   /** @type {Focus | null} */ let focus = null;
   /** The section, block and width last revealed, so a re-sync keeps the reader's own scroll. */
   /** @type {string | null} */ let revealed = null;
+  const figures = createTuiFigures(doc, () => {
+    if (!destroyed && preview) render();
+  }, readPixels);
 
   /** @param {ReturnType<typeof createChromeButton>} button */
   const ownsButton = (button) => !destroyed && element.isConnected && actions.parentNode === element &&
@@ -129,7 +135,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     let audit;
     try {
       const fields = state?.fields;
-      frame = renderTuiFrame(panes, { cols, focusId, sectionId, fields });
+      frame = renderTuiFrame(panes, { cols, focusId, sectionId, fields, art: figures.prepare(panes, cols) });
       audit = auditSummary('Terminal layout', validateTuiFrame(frame, cols, { blocks, focusId, fields }).length);
     } catch {
       frame = '';
@@ -137,7 +143,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     }
     pre.hidden = frame === '';
     pre.tabIndex = pre.hidden ? -1 : 0;
-    writeText(pre, frame);
+    figures.paint(pre, frame);
     pre.dataset.focusBlock = focusId;
     writeText(status, `${links} ${audit}`);
     const key = `${state?.section?.id ?? ''}\n${focusId}\n${cols}`;

@@ -1,6 +1,7 @@
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { displayState } from '../model/bound-display.js';
 import { actionDestination } from '../ops/tui-destination.js';
+import { ART_COLS, artSource } from '../ops/tui-figure-art.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { referenceFrame, webPlacementLoss } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
@@ -9,6 +10,8 @@ import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 /** @typedef {{ message: string, blockId?: string }} Difference */
 /** @typedef {'matches' | 'differs' | 'unchecked' | 'failed'} ParityState */
 /** @typedef {{ state: ParityState, differences: Difference[] }} Parity */
+
+const ART = 'Drawn as block art, coarser than on Web.';
 
 /** @param {unknown} value @returns {value is string} */
 export const isId = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -51,8 +54,9 @@ function tuiParity(section, cols, fields) {
   const placementLoss = webPlacementLoss(tree);
   /** @type {Difference[]} */
   const differences = [
-    // An image, video or embed cannot be drawn in a terminal; the preview shows its text in its place.
-    ...expected.filter(({ figure }) => figure).map(({ id }) => ({ blockId: id, message: 'Shown as a text stand-in.' })),
+    // A wide preview draws an image it can read as block art; anything else shows its text in its place.
+    ...expected.filter(({ figure }) => figure).map(({ id }) => ({ blockId: id, message: cols >= ART_COLS
+      && artSource(own(blocks.find((block) => block.id === id), 'src')) ? ART : 'Shown as a text stand-in.' })),
     ...(placementLoss ? [{ blockId: placementLoss.blockId, message: placementLoss.reason }] : []),
     ...auditTuiFocus(plan).map(({ blockId, message }) => ({ blockId, message })),
   ];

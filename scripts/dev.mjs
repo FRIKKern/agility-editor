@@ -5,13 +5,13 @@ import { join, resolve } from 'node:path';
 import { openPage } from '../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../judge/browser/measure.mjs';
 import { judge } from '../judge/judge.mjs';
-import { createM1Page } from '../src/model/m1-page.js';
 import {
   assetDocument, injectBarkui, loadBarkuiAssets, MIME, PARTS, resolveAsset, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { BREAKPOINT, LIVE_CSS, liveSurface, renderLive } from './lib/dev-live-page.mjs';
 import { readDraftBody, readDraftJson } from './lib/draft.mjs';
+import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
 
 export { stopOwnedChrome };
 
@@ -129,7 +129,8 @@ export async function startDevServer(port = 4173, runProof = prove) {
   const assets = loadBarkuiAssets(ROOT, PARTS);
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const liveLinks = stylesheets(assets.baseCss);
-  let draft = { section: createM1Page(), fields: [], rev: '1' };
+  const image = startImage();
+  let draft = { section: startPage(), fields: [], rev: '1' };
   const update = (section, fields = []) => (draft = { section, fields, rev: String(Number(draft.rev) + 1) });
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
@@ -144,6 +145,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
         if (pathname === '/live') return send(200, renderLive(draft, searchParams.get('frame'), liveLinks),
           HTML, { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
         if (pathname === '/api/draft') return json(200, draft);
+        if (pathname === START_IMAGE) return send(200, image.body, image.type);
         const asset = resolveAsset(assets, pathname);
         if (asset) return send(200, asset.body, asset.type);
       }
@@ -161,7 +163,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
         }
         return json(200, update(section, fields));
       }
-      if (req.method === 'POST' && pathname === '/api/reset') return json(200, update(createM1Page()));
+      if (req.method === 'POST' && pathname === '/api/reset') return json(200, update(startPage()));
       if (req.method === 'POST' && pathname === '/api/proof') {
         if (!findChrome()) return json(503, { error: 'No Chrome binary found to measure proof.' });
         return json(200, await runProof(origin, draft));

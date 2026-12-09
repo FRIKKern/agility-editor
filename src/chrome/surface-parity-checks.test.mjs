@@ -24,14 +24,18 @@ const DIFFERENT = page([
 ]);
 
 const STAND_IN = 'Shown as a text stand-in.';
+const ART = 'Drawn as block art, coarser than on Web.';
 const STACK = 'Web placement becomes a single-column stack.';
+
+const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
+  + 'Give the image a web address to show it.';
 
 test('a clean page matches Email and Terminal; a page with known differences names them by block', () => {
   deepEqual(surfaceParity(CLEAN), { email: { state: 'matches', differences: [] },
     tui: { state: 'matches', differences: [] } });
   const { email, tui } = surfaceParity(DIFFERENT);
   equal(email.state, 'differs');
-  deepEqual(email.differences, [{ blockId: 'img', message: 'Image shown as its description.' },
+  deepEqual(email.differences, [{ blockId: 'img', message: DESCRIBED },
     { blockId: 'a1', message: 'This link has no anchor target' }]);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
     { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
@@ -71,13 +75,22 @@ test('the terminal counts each image it draws as a text stand-in, but not a word
     differences: [{ blockId: 'map', message: STAND_IN }, { blockId: 'clip', message: STAND_IN }] });
 });
 
-test('the starting page reports both the stand-in and the Web stack at every Terminal width', () => {
+test('the starting page reports its figure and the Web stack at every Terminal width', () => {
   const compare = createSurfaceParity(createM1Page());
   for (const cols of TUI_WIDTHS) {
     const { tui } = compare(cols);
+    // From 100 columns a figure the page can read draws as block art; at 80 it is a text stand-in.
     deepEqual(tui, { state: 'differs', differences: [
-      { blockId: 'img', message: STAND_IN }, { blockId: 'p1', message: STACK },
-    ] });
+      { blockId: 'img', message: cols >= 100 ? ART : STAND_IN }, { blockId: 'p1', message: STACK },
+    ] }, `${cols} columns`);
+  }
+});
+
+test('a figure from another server keeps its stand-in at every width', () => {
+  const section = createM1Page();
+  Object.assign(section.blocks.find(({ id }) => id === 'img'), { src: 'https://images.example/shape.png' });
+  for (const cols of TUI_WIDTHS) {
+    deepEqual(surfaceParity(section, cols).tui.differences[0], { blockId: 'img', message: STAND_IN });
   }
 });
 

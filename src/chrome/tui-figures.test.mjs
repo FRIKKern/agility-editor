@@ -1,0 +1,106 @@
+// The Terminal preview's figures as pictures: a wide frame draws the starting triangle as half-block art once its image
+// is read, painted cell by cell, with its alt text for a reader; a narrow frame, or an unreadable image, keeps the
+// `[figure: alt]` stand-in.
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { startImage, startPage } from '../../scripts/lib/start-page.mjs';
+import { pngPixels } from '../../test-support/png-pixels.mjs';
+import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
+import { createTuiFigures } from './tui-figures.js';
+import { project } from './tui-project.js';
+
+const ALT = 'A triangle centered on a plain background.';
+const triangle = pngPixels(startImage().body);
+
+/** Just enough of a document for createTuiFigures: elements with attributes, styles and words. */
+const doc = /** @type {Document} */ (/** @type {unknown} */ ({
+  createElement: (tag) => ({ tag, attrs: {}, style: { cssText: '' }, textContent: '',
+    setAttribute(key, value) { this.attrs[key] = value; } }),
+}));
+const pre = () => ({ textContent: '', children: /** @type {any[]} */ ([]), replaceChildren(...nodes) {
+  this.children = nodes;
+  this.textContent = nodes.map((node) => typeof node === 'string' ? node : node.textContent).join('');
+} });
+
+function setup(read = async () => triangle) {
+  const reads = [];
+  let redraws = 0;
+  const figures = createTuiFigures(doc, () => redraws++, async (_, src) => {
+    reads.push(src);
+    return read();
+  });
+  return { figures, reads, redraws: () => redraws };
+}
+
+const view = (cols) => project(startPage(), { cols, frame: 'wide' }, undefined);
+
+test('a wide frame draws the starting figure as art once its image is read, above its caption', async () => {
+  const { figures, reads, redraws } = setup();
+  const { panes, blocks, sectionId } = view(120);
+  deepEqual(figures.prepare(panes, 120), {}, 'nothing to draw until the image is read');
+  deepEqual(reads, ['/media/start-shape.png']);
+  await setImmediate();
+  equal(redraws(), 1, 'reading the image asks for a redraw');
+  const art = figures.prepare(panes, 120);
+  deepEqual(Object.keys(art), ['img']);
+  equal(art.img.length, 8);
+  deepEqual(reads, ['/media/start-shape.png'], 'an image is read once');
+  const frame = renderTuiFrame(panes, { cols: 120, focusId: 'img', sectionId, art });
+  deepEqual(validateTuiFrame(frame, 120, { blocks, focusId: 'img' }), []);
+  ok(!frame.includes('[figure: '));
+
+  const target = pre();
+  figures.paint(/** @type {any} */ (target), frame);
+  equal(target.textContent, frame, 'the frame reads the same as plain text');
+  const spans = target.children.filter((node) => typeof node !== 'string');
+  const [name, ...cells] = spans;
+  deepEqual(name.attrs, { role: 'img', 'aria-label': ALT });
+  ok(cells.length >= 20, 'runs of cells, each painted');
+  for (const cell of cells) {
+    equal(cell.attrs['aria-hidden'], 'true');
+    match(cell.textContent, /^▀+$/u);
+    const half = '#[\\da-f]{6} 50%';
+    const paint = new RegExp(`block-size: 1lh; color: transparent; background: linear-gradient\\(${half}, ${half}\\);`);
+    match(cell.style.cssText, paint);
+  }
+  equal(cells.reduce((sum, cell) => sum + cell.textContent.length, 0), 192, 'every cell of 24 by 8 is painted');
+
+  const again = target.children;
+  figures.paint(/** @type {any} */ (target), frame);
+  equal(target.children, again, 'an unchanged frame is not repainted');
+});
+
+test('a narrow frame keeps the stand-in and reads no image', () => {
+  const { figures, reads } = setup();
+  const { panes } = view(80);
+  deepEqual(figures.prepare(panes, 80), {});
+  deepEqual(reads, []);
+  const frame = renderTuiFrame(panes, { cols: 80, focusId: 'img' });
+  const target = pre();
+  figures.paint(/** @type {any} */ (target), frame);
+  equal(target.textContent, frame);
+  deepEqual(target.children, [], 'plain text, no painted cells');
+  ok(frame.includes(`[figure: ${ALT}]`));
+});
+
+test('an image the page cannot read keeps the stand-in without a redraw', async () => {
+  const { figures, redraws } = setup(async () => null);
+  const { panes } = view(100);
+  figures.prepare(panes, 100);
+  await setImmediate();
+  equal(redraws(), 0);
+  deepEqual(figures.prepare(panes, 100), {});
+});
+
+test('a figure saved inside the page draws as art too', async () => {
+  const { figures, reads } = setup();
+  const section = startPage();
+  const data = `data:image/png;base64,${startImage().body.toString('base64')}`;
+  Object.assign(section.blocks.find(({ type }) => type === 'figure'), { src: data });
+  const { panes } = project(section, { cols: 100, frame: 'wide' }, undefined);
+  figures.prepare(panes, 100);
+  await setImmediate();
+  deepEqual(reads, [data]);
+  equal(figures.prepare(panes, 100).img.length, 8);
+});

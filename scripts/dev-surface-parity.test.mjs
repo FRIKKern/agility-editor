@@ -58,14 +58,15 @@ test('the editor page says next to the surface switch how the saved page transla
         .filter(([name]) => ['Web', 'Email', 'Terminal'].includes(name));
     };
 
-    // Both previews stack the side-by-side blocks. Email also shows the data: image as its description and the
-    // page-top link as words, and Terminal draws the image as a text stand-in. Rows name blocks by canvas label.
+    // Both previews stack the side-by-side blocks. Email leaves the page-top link out; its image is a served file, so
+    // it is no difference. Terminal draws the image as a text stand-in at 80 columns and as block art from 100. Rows
+    // name blocks by canvas label.
     const P1 = 'Start with a shape. See how it fits on a wide…';
     await load(1280);
-    const START = 'Email · 3 differences; Terminal · 2 differences at 80 columns';
+    const START = 'Email · 2 differences; Terminal · 2 differences at 80 columns';
     equal(await until(line, (text) => !text.includes('not checked')), START);
     deepEqual(await described(),
-      [['Web', ''], ['Email', '3 differences'], ['Terminal', '2 differences at 80 columns']]);
+      [['Web', ''], ['Email', '2 differences'], ['Terminal', '2 differences at 80 columns']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
       return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
@@ -83,17 +84,16 @@ test('the editor page says next to the surface switch how the saved page transla
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
     // The Email panel lists each finding itself; the region above it names only the blocks, so none is read twice.
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
-      [null, `Show ${P1} on the Web canvas`],
-      [null, 'Show Figure on the Web canvas'], [null, 'Show Return to the top on the Web canvas'],
+      [null, `Show ${P1} on the Web canvas`], [null, 'Show Return to the top on the Web canvas'],
     ]);
     const readings = async (text) => (await send('Accessibility.getFullAXTree')).nodes
       .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
-    await until(() => readings('Image shown as its description.'), (count) => count > 0);
-    deepEqual([await readings('Figure — Image shown as its description.'),
+    await until(() => readings('Link to the top of the page left out'), (count) => count > 0);
+    deepEqual([await readings('Image shown as its description'),
       await readings('Return to the top — Link to the top of the page left out: an email has no page top.'),
-      await readings(`${P1} — Web placement becomes a single-column stack.`)], [1, 1, 1]);
+      await readings(`${P1} — Web placement becomes a single-column stack.`)], [0, 1, 1]);
     equal(await evaluate(`document.querySelector('#mail-preview [data-slot=agility-surface-differences] p')
-      .textContent`), '3 differences between the saved Web page and Email, listed under Email checks to review.');
+      .textContent`), '2 differences between the saved Web page and Email, listed under Email checks to review.');
 
     const startingRows = [
       ['Figure — Shown as a text stand-in.', 'Show Figure on the Web canvas'],
@@ -125,7 +125,7 @@ test('the editor page says next to the surface switch how the saved page transla
     for (const width of [375, 1280]) {
       await load(width);
       equal(await until(line, (text) => !text.includes('not checked')),
-        'Email · 3 differences; Terminal · 3 differences at 80 columns');
+        'Email · 2 differences; Terminal · 3 differences at 80 columns');
       await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
@@ -153,10 +153,11 @@ test('the editor page says next to the surface switch how the saved page transla
       const count = cols === 120 ? '2 differences' : '3 differences';
       equal(await until(summary, (text) => text.endsWith(`at ${cols} columns.`)),
         `${count} between the saved Web page and Terminal at ${cols} columns.`);
-      equal(await line(), `Email · 3 differences; Terminal · ${count} at ${cols} columns`);
+      equal(await line(), `Email · 2 differences; Terminal · ${count} at ${cols} columns`);
       const rows = await list('tui-preview');
+      const art = 'Figure — Drawn as block art, coarser than on Web.';
       deepEqual(rows.map(([message]) => message), [
-        ...startingRows.map(([message]) => message),
+        ...startingRows.map(([message], i) => (i === 0 && cols >= 100 ? art : message)),
         ...(cols === 120 ? [] : [`${SHORT_NOTE} — Does not fit at ${cols} columns.`]),
       ]);
       equal(await evaluate(`document.activeElement.matches('${widthItem}[value="${cols}"]')`), true);
@@ -170,13 +171,12 @@ test('the editor page says next to the surface switch how the saved page transla
         getComputedStyle(button.firstElementChild).cursor === 'not-allowed'])`);
     await click('#reset button');
     await until(() => evaluate(`typeof window.finishParityCheck === 'function'`), Boolean);
-    deepEqual(await buttons(), Array(6).fill([true, true]));
+    deepEqual(await buttons(), Array(5).fill([true, true]));
     await evaluate('window.finishParityCheck()');
     equal(await until(line, (text) => text === START), START);
-    deepEqual(await buttons(), Array(5).fill([false, false]));
+    deepEqual(await buttons(), Array(4).fill([false, false]));
 
     await click(SURFACE('email'));
-    await key('Tab');
     await key('Tab');
     await key('Tab');
     const focused = () => evaluate(`(() => {

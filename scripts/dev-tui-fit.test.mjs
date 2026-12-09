@@ -31,7 +31,9 @@ test('the editor page shows every column of the terminal frame at each offered w
   const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
   const start = await api('/api/draft');
   Object.assign(start.section.blocks[0], { heading: HEADING });
-  Object.assign(start.section.blocks[2], { alt: ALT });
+  // An image from another server: every width keeps the long `[figure: alt]` stand-in this test measures, where a
+  // wide Terminal would draw the starting page's own image as block art.
+  Object.assign(start.section.blocks[2], { alt: ALT, src: 'https://images.example/shape.png' });
   equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) })).rev, '2');
 
   pid = await startChrome(PORT);
