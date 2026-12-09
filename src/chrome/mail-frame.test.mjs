@@ -44,6 +44,7 @@ test('mail without fragment links is framed untouched under a fixed head', () =>
 test('the Email frame loads only allowed images and follows only links within the email', { skip, timeout: 60000 },
   async (t) => {
     const { evaluate, click, send, listen } = await openChrome(t, ['button', 'segmented-control']);
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     const { html } = inspectSection(section, undefined, section.blocks);
     await evaluate(`(async () => {
       const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
@@ -108,7 +109,18 @@ test('the Email frame loads only allowed images and follows only links within th
       q('[data-slot=agility-mail-images] p').textContent, q('[aria-label="Load images"] span').ariaPressed]`),
     [false, 'Images are not loaded, as most mail apps do until you allow them.', 'false']);
 
-    // A link, by keyboard and by pointer: the sandbox refuses the new window, so the editor and the frame stay put.
+    for (const markup of ["<a href=/notes?title=it's>Notes</a>", '<svg><a href="#notes">Notes</a></svg>']) {
+      const refused = mailFrameDoc(html.replace(/<a [^>]+>Read the guide<\/a>/, markup));
+      assert.equal(refused, '');
+      await evaluate(`new Promise((done) => {
+        frame.addEventListener('load', () => done(true), { once: true });
+        frame.srcdoc = ${JSON.stringify(refused)};
+      })`);
+      assert.deepEqual(await frameUrls(), ['about:srcdoc']);
+    }
+    assert.deepEqual(fromFrame(), [], 'refused markup sends no request');
+    await evaluate(`panel.sync(${JSON.stringify({ section })})`);
+    await settle();
     const inFrame = (method, params) => send(method, params, frameSession);
     const { root } = await inFrame('DOM.getDocument', { depth: -1, pierce: true });
     const find = (node, matches) => matches(node) ? node
@@ -116,6 +128,7 @@ test('the Email frame loads only allowed images and follows only links within th
         .reduce((found, child) => found ?? find(child, matches), undefined);
     const link = find(root, (node) => node.localName === 'a');
     assert.equal(link?.attributes[link.attributes.indexOf('href') + 1], AWAY);
+    assert.equal(link.attributes.includes('target'), false);
     const { targetInfos: before } = await send('Target.getTargets');
     const follow = async (node) => {
       await inFrame('DOM.focus', { backendNodeId: node.backendNodeId });

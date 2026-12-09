@@ -10,9 +10,33 @@
 //   base target  links open a new window, which the sandbox refuses, except for jumps within this same document.
 // The frame lays out at the sheet's real width (600 or 375 px) and is scaled down whole when the panel is narrower.
 
+import { validateMailHtml } from '../ops/mail-markup.js';
+
 export const FRAME_HEIGHT = 720;
 // A mail app's reading pane around the message: a margin and a plain sans-serif face, no colors.
 const BODY_STYLE = 'margin: 16px; font-family: system-ui, sans-serif; line-height: 1.4;';
+const LINK_TAG = /<a(?=[\t\n\f\r />]|$)/gi;
+const ATTR_NAME = /[\t\n\f\r /]*(=?[^\t\n\f\r /=>]+|=)/y;
+const ATTR_VALUE = /[\t\n\f\r ]*=[\t\n\f\r ]*(?:\x22[^\x22]*(?:\x22|$)|\x27[^\x27]*(?:\x27|$)|[^\t\n\f\r >]+)/y;
+
+/** A quote opens a value only after an equals sign. Move past each attribute once, even with a missing end quote.
+ * @param {string} html */
+function stripLinkTargets(html) {
+  const parts = [];
+  let kept = 0;
+  while (LINK_TAG.exec(html)) {
+    ATTR_NAME.lastIndex = LINK_TAG.lastIndex;
+    for (let attr; (attr = ATTR_NAME.exec(html));) {
+      ATTR_VALUE.lastIndex = ATTR_NAME.lastIndex;
+      if (ATTR_VALUE.test(html)) ATTR_NAME.lastIndex = ATTR_VALUE.lastIndex;
+      LINK_TAG.lastIndex = ATTR_NAME.lastIndex;
+      if (attr[1].toLowerCase() !== 'target') continue;
+      parts.push(html.slice(kept, attr.index));
+      kept = LINK_TAG.lastIndex;
+    }
+  }
+  return parts.length ? parts.join('') + html.slice(kept) : html;
+}
 
 /** @param {string} images the img-src sources, or '' to block every image */
 export const mailFrameCsp = (images) =>
@@ -22,10 +46,14 @@ export const mailFrameCsp = (images) =>
  * Dark sets the frame's color scheme to dark, as a mail app does for a message that sets no colors of its own.
  * @param {string} html @param {{ dark?: boolean, images?: string }} [options] */
 export function mailFrameDoc(html, { dark = false, images = '' } = {}) {
+  // Foreign elements can have their own link behavior. Admit only the checked mail table.
+  if (/<(?:svg|math)/i.test(html) || !validateMailHtml(html).ok) return '';
   const scheme = dark ? 'dark' : 'light';
+  // Keep the sandbox's popup restriction in force if the mail allowlist ever admits link targets.
+  const links = stripLinkTargets(html);
   // The renderer emits quoted hrefs and escapes angle brackets in text. In srcdoc, a bare fragment resolves
   // against the embedding page's URL, so spell out the frame URL as well as overriding the default target.
-  const body = html.replace(/<a href="(#[^"]*)"/g, '<a href="about:srcdoc$1" target="_self"');
+  const body = links.replace(/<a href=\x22(#[^\x22]*)\x22/g, '<a href="about:srcdoc$1" target="_self"');
   return '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${mailFrameCsp(images)}">` +
     `<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}">` +
@@ -65,14 +93,14 @@ export function createMailFrame(doc) {
   /** @param {string} html the checked mail HTML, or '' when the email was refused
    * @param {{ width: number, label: string, dark: boolean, images: boolean }} view */
   function show(html, view) {
-    stage.hidden = !html;
+    const srcdoc = mailFrameDoc(html, { dark: view.dark, images: view.images ? imageSources(doc) : '' });
+    stage.hidden = !srcdoc;
     width = view.width;
     // Reserve the scaled height in layout before the observer runs, using the stage's fractional width.
     stage.style.maxWidth = `${width}px`;
     stage.style.aspectRatio = width ? `${width} / ${FRAME_HEIGHT}` : '';
     frame.style.width = `${width}px`;
     frame.title = view.label;
-    const srcdoc = html && mailFrameDoc(html, { dark: view.dark, images: view.images ? imageSources(doc) : '' });
     // Writing the same srcdoc reloads the frame, so only a changed email, width or setting is written.
     if (!srcdoc) frame.removeAttribute('srcdoc');
     else if (frame.getAttribute('srcdoc') !== srcdoc) frame.setAttribute('srcdoc', srcdoc);
