@@ -8,7 +8,9 @@ import { freePort } from '../test-support/chrome-env.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. Fix the issues below.';
-const SHOW_STACK = 'Show Start with a shape. See how it fits on a wide or compact page. on the Web canvas';
+// Rows and their buttons name a block by its canvas label: here the paragraph's words, cut at a word.
+const SHOW_STACK = 'Show Start with a shape. See how it fits on a wide… on the Web canvas';
+const ALT = 'Image: A triangle centered on a plain background.';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -32,7 +34,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     });
     const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
     const put = (body) => api('/api/draft', { method: 'PUT', body: JSON.stringify(body) });
-    // The starting page's data: image and section link are outside the email checkpoint; begin from a mail-ready copy.
+    // Begin from a copy with a served image and a real link, so the email draws an <img> and a link.
     const start = await api('/api/draft');
     Object.assign(start.section.blocks[2], { src: '/favicon.svg' });
     Object.assign(start.section.blocks[3], { href: '/guide' });
@@ -164,11 +166,14 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     ok(!(await shows('Stored elsewhere')).content.includes('Refused edit'));
     await ready();
 
-    // Reset restores the starting page, which the email checkpoint blocks and explains.
+    // Reset restores the starting page. Its email reads the data: image as its description and the page-top link as
+    // words (ADR 0008 Stage 1), and says so; it is no longer blocked.
     await click('#reset button');
-    const reset = await until(preview, ({ status }) => status === BLOCKED);
-    equal(reset.content, '');
-    ok(reset.findings.includes('Block img: the URL is outside the allowed mail URL schemes'), reset.findings);
+    const reset = await until(preview, ({ findings }) => findings?.includes('Figure: Image shown as its description.'));
+    ok(reset.status !== BLOCKED && reset.content.includes(ALT), JSON.stringify(reset));
+    ok(reset.findings.includes('Return to the top: Link to the top of the page shown as text.'), reset.findings);
+    equal(await evaluate(`document.querySelector('[data-slot=agility-mail-source] pre').textContent.includes('data:')`),
+      false);
     await choose('tui', 'tui-preview-heading');
     await until(terminal, (content) => content.includes('Welcome') && !content.includes('Stored elsewhere'));
     await choose('web', 'canvas');

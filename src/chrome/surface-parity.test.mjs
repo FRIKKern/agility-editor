@@ -93,8 +93,8 @@ test('the Terminal region lists its differences, each with a way to show the blo
   ['status', 'tui-preview-differences', 'Differences from Web',
     '2 differences between the saved Web page and Terminal at 80 columns.', 'tui-preview-differences']);
   deepEqual(differences('tui-preview'), [
-    { text: `Block img: ${STAND_IN}`, button: 'Show A square on the Web canvas' },
-    { text: `Block ${LONG}: Does not fit at 80 columns.`, button: 'Show A note. on the Web canvas' },
+    { text: `A square: ${STAND_IN}`, button: 'Show A square on the Web canvas' },
+    { text: 'A note.: Does not fit at 80 columns.', button: 'Show A note. on the Web canvas' },
   ]);
   $('#tui-preview li:nth-child(2) [data-slot=button]').click();
   deepEqual(shown, [LONG]);
@@ -112,11 +112,13 @@ test('the Email region refers to the panel\'s own list and names each block once
     deepEqual([box.querySelector('p').textContent, box.querySelector('ul').getAttribute('aria-label')],
       ['2 differences between the saved Web page and Email, listed under Email checks to review.',
         'Blocks with differences']);
-    deepEqual(differences('mail-preview'), [{ text: null, button: 'Show A square on the Web canvas' },
-      { text: null, button: 'Show Back up on the Web canvas' }], 'no message repeats');
+    deepEqual(differences('mail-preview'), [{ text: 'A square', button: 'Show A square on the Web canvas' },
+      { text: 'Back up', button: 'Show Back up on the Web canvas' }], 'no message repeats');
     equal(box.textContent.includes('allowed mail URL schemes'), false);
+    deepEqual([...box.querySelectorAll('li > span')].map((node) => node.getAttribute('aria-hidden')),
+      ['true', 'true'], 'the name beside the button is read once, by the button');
     deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
-      ['Show A square', 'Show Back up'], 'the visible label starts the accessible name');
+      ['Show', 'Show'], 'the visible label starts the accessible name');
     $('#mail-preview li:nth-child(2) [data-slot=button]').click();
     deepEqual(shown, ['a1']);
     await parity.sync({ ...CLEAN, layout: { mode: 'place' } });

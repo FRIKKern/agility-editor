@@ -1,13 +1,11 @@
-import { canvasLabel } from '../canvas/grid.js';
-import { displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
-import { own } from './mail-preview-view.js';
+import { blockName, own, rowText } from './mail-preview-view.js';
 import { createSurfaceParity, directBlocks, isId, UNCHECKED } from './surface-parity-checks.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
 /** @typedef {import('./surface-parity-checks.js').Parity} Parity */
-/** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {import('../model/binding.js').DocValues} DocValues */
 /** @typedef {{ region: HTMLElement }} Preview */
 
 const NAMES = { email: 'Email', tui: 'Terminal' };
@@ -77,7 +75,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   let terminalCols = DEFAULT_TUI_COLS;
   /** @type {{ section: unknown, compare: ReturnType<typeof createSurfaceParity> } | undefined} */ let snapshot;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
-  /** @type {Map<string, string>} */ let blockLabels = new Map();
+  /** @type {Set<string>} */ let blockIds = new Set();
+  /** @type {unknown[]} */ let shown = [];
   /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
@@ -113,38 +112,42 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
   });
   bar.querySelector('ui-segmented-control')?.after(line);
 
-  /** @param {string} blockId @param {number} atRevision */
-  function showButton(blockId, atRevision) {
-    const label = `Show ${blockLabels.get(blockId) ?? blockId}`;
-    const name = `${label} on the Web canvas`;
+  /** @param {string} blockId @param {number} atRevision @param {string} label @param {DocValues} [savedDoc] */
+  function showButton(blockId, atRevision, label, savedDoc) {
+    const name = `Show ${blockName(shown, blockId, savedDoc)} on the Web canvas`;
     const button = createChromeButton(doc, name, () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
     button.slot.textContent = label;
     button.slot.title = name;
-    button.slot.style.cssText = 'box-sizing: border-box; max-width: 100%; height: auto;'
-      + ' min-height: var(--bark-button-height); white-space: normal; overflow-wrap: anywhere; text-align: start;';
     // Restore focus as soon as the row is inserted, before BarkUI sets its tab order.
     button.slot.tabIndex = -1;
     buttons.push({ ...button, blockId });
     return button.host;
   }
 
-  /** @param {Difference} difference @param {number} atRevision */
-  function item({ message, blockId }, atRevision) {
+  /** @param {Difference} difference @param {number} atRevision @param {DocValues} [savedDoc] */
+  function item({ message, blockId }, atRevision, savedDoc) {
     const row = doc.createElement('li');
     const text = doc.createElement('span');
-    text.textContent = blockId ? `Block ${blockId}: ${message}` : message;
+    text.textContent = rowText(shown, blockId, message, savedDoc);
     text.style.overflowWrap = 'anywhere';
     row.append(text);
-    if (blockId && blockLabels.has(blockId)) row.append(' ', showButton(blockId, atRevision));
+    if (blockId && blockIds.has(blockId)) row.append(' ', showButton(blockId, atRevision, 'Show on canvas', savedDoc));
     return row;
   }
 
-  /** The Email panel already lists each message, so here a block is named once, by its button only. */
-  function blockItem(/** @type {string} */ blockId, /** @type {number} */ atRevision) {
+  /** The Email panel already lists each message, so here a block is named once, by its button. Its canvas label
+   * also shows beside a short button, wrapping where a long label would not fit a button, and hidden from AT.
+   * @param {string} blockId @param {number} atRevision @param {DocValues} [savedDoc]
+   */
+  function blockItem(blockId, atRevision, savedDoc) {
     const row = doc.createElement('li');
-    row.append(showButton(blockId, atRevision));
+    const name = doc.createElement('span');
+    name.textContent = blockName(shown, blockId, savedDoc) ?? '';
+    name.setAttribute('aria-hidden', 'true');
+    row.append(name, ' ', showButton(blockId, atRevision, 'Show', savedDoc));
+    row.style.overflowWrap = 'anywhere';
     return row;
   }
 
@@ -158,7 +161,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
 
   const focusedView = () => views.find(({ list }) => list.contains(doc.activeElement));
 
-  /** @param {{ email: Parity, tui: Parity }} parity @param {typeof views[number]} [focus] */
+  /** @param {{ email: Parity, tui: Parity, doc?: DocValues }} parity @param {typeof views[number]} [focus] */
   function render(parity, focus) {
     const blockId = focus && buttons.find(({ slot }) => slot.contains(doc.activeElement))?.blockId;
     revision++;
@@ -167,9 +170,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
       const current = parity[view.key];
       renderStatus(view, current);
       const rows = view.listed
-        ? [...new Set(current.differences.map(({ blockId }) => blockId).filter((id) => id && blockLabels.has(id)))]
-          .map((blockId) => blockItem(/** @type {string} */ (blockId), revision))
-        : current.differences.map((difference) => item(difference, revision));
+        ? [...new Set(current.differences.map(({ blockId }) => blockId).filter((id) => id && blockIds.has(id)))]
+          .map((blockId) => blockItem(/** @type {string} */ (blockId), revision, parity.doc))
+        : current.differences.map((difference) => item(difference, revision, parity.doc));
       view.list.hidden = !rows.length;
       view.list.replaceChildren(...rows);
     }
@@ -208,10 +211,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas) {
         if (request !== requests) return;
         const focus = focusedView();
         try {
-          const blocks = /** @type {Block[]} */ (directBlocks(section).filter((block) => isId(own(block, 'id'))));
-          const ids = blocks.map(({ id }) => id);
-          const unique = blocks.filter(({ id }, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i);
-          blockLabels = new Map(unique.map((block) => [block.id, canvasLabel(displayBlock(block))]));
+          shown = directBlocks(section);
+          const ids = shown.map((block) => own(block, 'id')).filter(isId);
+          blockIds = new Set(ids.filter((id, i) => ids.indexOf(id) === i && ids.lastIndexOf(id) === i));
           render(compare(terminalCols), focus);
         } catch {
           showFailure(focus);

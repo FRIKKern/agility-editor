@@ -3,6 +3,7 @@ import { evaluateMailMatrix } from '../ops/mail-matrix.js';
 import { createChromeButton } from './button.js';
 import {
   clientLabel, compatibilityCopy, exportCopy, gmailSizeCopy, inspectSection, MAIL_PREVIEW_MARKUP, own, previewContent,
+  blockName, rowText,
 } from './mail-preview-view.js';
 
 /** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
@@ -43,6 +44,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   let sectionFeatures;
   let blockFeatures = [];
   let directIds = new Set();
+  /** @type {unknown[]} */ let shownBlocks = [];
+  /** @type {BindingContext['doc']} */ let shownDoc;
   let findingsRevision = 0;
 
   /** @param {...Node} chain */
@@ -84,7 +87,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   function findingItem({ message, blockId }) {
     const item = doc.createElement('li');
     const label = doc.createElement('span');
-    label.textContent = blockId ? `Block ${blockId}: ${message}` : message;
+    label.textContent = rowText(shownBlocks, blockId, message, shownDoc);
     item.append(label);
     if (onSelectBlock && directIds.has(blockId)) {
       const revision = findingsRevision;
@@ -93,10 +96,10 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
           onSelectBlock(blockId);
         }
       });
-      const name = `Select block ${blockId}: ${message}`;
+      const name = `Select block ${label.textContent}`;
       select.host.setAttribute('aria-label', name);
       select.slot.setAttribute('aria-label', name);
-      select.slot.title = `Select block ${blockId} on the canvas`;
+      select.slot.title = `Select ${blockName(shownBlocks, blockId, shownDoc)} on the canvas`;
       select.setDisabled(false);
       item.append(select.host);
     }
@@ -184,6 +187,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     readOnly = state?.readOnly === true;
     darkModeSpec = state?.darkModeSpec;
     const context = state?.context ?? undefined;
+    shownBlocks = direct;
+    shownDoc = context?.doc;
     preview = active ? inspectSection(section, context, direct) : undefined;
     const html = preview?.html ?? '';
     setSourceExpanded(Boolean(html) && !code.hidden && code.textContent === html);
