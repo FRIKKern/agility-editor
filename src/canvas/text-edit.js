@@ -15,7 +15,7 @@
 
 const BOX = 'display:block;box-sizing:border-box;width:100%;margin:0;padding:0;border:0;background:none;'
   + 'font:inherit;line-height:inherit;letter-spacing:inherit;text-align:inherit;color:inherit;resize:none;'
-  + 'overflow:hidden;field-sizing:content;cursor:text';
+  + 'overflow:hidden;field-sizing:content;cursor:text;box-shadow:none';
 const SLOT = 'agility-text';
 
 /**

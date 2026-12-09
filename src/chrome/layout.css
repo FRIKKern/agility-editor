@@ -61,7 +61,6 @@ bp-agility [data-slot=agility-block][aria-selected=true] {
     var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
   );
   box-shadow: inset 0 0 0 2px var(--ui-ring-border), inset 0 0 0 4px var(--ui-background);
-  [data-slot=agility-text] { box-shadow: none; }
   @media (forced-colors: active) {
     clip-path: none;
     box-shadow: none;
