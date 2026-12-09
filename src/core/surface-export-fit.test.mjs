@@ -27,10 +27,10 @@ function page(extra = []) {
   });
 }
 
-/** @param {number} [cols] */
-const options = (cols) => ({
+/** @param {number} [cols] @param {string} [title] */
+const options = (cols, title = 'Trail name') => ({
   doc: { trail: { ['name'.repeat(10)]: 'Walk & explore' } },
-  schema: { type: 'page', fields: [{ name: KEY, type: 'string', title: 'Trail name' }] },
+  schema: { type: 'page', fields: [{ name: KEY, type: 'string', title }] },
   emailTheme: { ink: [high, high, high], paper: [low, low, low] },
   ...(cols && { tui: { cols } }),
 });
@@ -38,7 +38,7 @@ const options = (cols) => ({
 test('rejects an unsafe mail URL and a terminal pane that cannot fit its field badge', () => {
   const input = page();
   input.blocks[2].href = 'file:///preview';
-  const { ok, email, tui } = buildSurfaceExport(input, /** @type {any} */ (options(40)));
+  const { ok, email, tui } = buildSurfaceExport(input, /** @type {any} */ (options(40, '\u001b')));
   assert.deepEqual([ok, email.html, tui.frame], [false, null, null]);
   assert.deepEqual(email.findings.map(({ code }) => code), ['mail-url']);
   assert.match(tui.findings[0].message, /cannot fit/);
@@ -50,6 +50,17 @@ test('a block id too long for a terminal row is never drawn, so it never stops t
     /** @type {any} */ (options()));
   assert.equal(ok, true);
   assert.match(tui.frame, /A long ID/);
-  assert.match(tui.frame, /\[field:trail\.name/);
+  assert.match(tui.frame, /\[field: Trail name\]/);
+  assert.ok(!tui.frame.includes(KEY));
   assert.ok(!tui.frame.includes('notenote'));
+});
+
+test('wraps the cleaned field title at 40 columns', () => {
+  const title = 'Trail\u001b\u202e' + 'name '.repeat(8) + 'end';
+  const { ok, tui } = buildSurfaceExport(page(), /** @type {any} */ (options(40, title)));
+  assert.equal(ok, true);
+  const rows = tui.frame.split('\n').map((line) => line.slice(2, -2).trimEnd());
+  const at = rows.findIndex((row) => row.startsWith('[field: '));
+  assert.equal(rows[at] + rows[at + 1].slice(2), '[field: Trail ' + 'name '.repeat(8) + 'end]');
+  assert.ok(!tui.frame.includes(KEY));
 });

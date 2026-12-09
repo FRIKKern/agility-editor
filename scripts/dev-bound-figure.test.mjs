@@ -9,7 +9,7 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome
 const PORT = 23700 + (process.pid + 700) % 1500;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
-const NO_VALUE = '[hero: no value yet]';
+const NO_VALUE = '[Hero: no value yet]';
 const ALT = 'A triangle centered on a plain background.', CAPTION = 'A study in simple shapes.';
 
 async function until(read, matches) {
@@ -110,7 +110,7 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
     ok(shown.email.includes(`${NO_VALUE}${CAPTION}`), `Email: the placeholder line, then the caption: ${shown.email}`);
     equal(shown.email.split(NO_VALUE).length, 2, `Email says it once: ${shown.email}`);
     ok(!shown.email.includes('Image:') && !shown.email.includes('triangle'), shown.email);
-    ok(shown.tui.includes(`[figure: ${NO_VALUE}]`) && shown.tui.includes('[field:hero]'), shown.tui);
+    ok(shown.tui.includes(`[figure: ${NO_VALUE}]`) && shown.tui.includes('[field: Hero]'), shown.tui);
     ok(!shown.tui.includes('triangle'), 'the terminal no longer prints the stored alt');
     deepEqual(await evaluate(`[...document.querySelectorAll('#mail-preview [role=status]:not(:empty)')]
     .map((note) => note.textContent)`), ['Email preview ready.'], 'the email preview builds the bound page');

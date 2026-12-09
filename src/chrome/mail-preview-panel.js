@@ -27,6 +27,11 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   const title = sheet.querySelector('h3');
   const snippet = part('snippet');
   const content = part('content');
+  // Recipients first see an email light, whatever the editor's scheme (ADR 0010): the body keeps light tokens and a
+  // padded frame so it reads as the message, not as the panel around it.
+  Object.assign(content.dataset, { skin: 'neutral', colorScheme: 'light' });
+  content.style.cssText = 'padding: calc(var(--ui-spacing, 0.25rem)*3); border: 1px solid var(--ui-border);' +
+    ' margin-block-end: calc(var(--ui-spacing, 0.25rem)*3);';
   const source = part('source');
   const code = source.querySelector('pre');
   const diagnostics = element.querySelector('section');
@@ -168,7 +173,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     const blocks = active && own(section, 'blocks');
     const direct = Array.isArray(blocks) ? Array.from({ length: blocks.length }, (_, i) => own(blocks, i)) : [];
     const context = state?.context ?? undefined;
-    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc);
+    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc, context?.schema?.fields);
     blockFeatures = direct.flatMap((block) => {
       const id = own(block, 'id');
       const features = own(block, 'features');

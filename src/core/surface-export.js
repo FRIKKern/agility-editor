@@ -210,15 +210,14 @@ export function buildSurfaceExport(input, options = {}) {
           fallback: fallback && { ...fallback, caption: textOf(fallback.caption) } };
       });
       if (parity.tui.ok && !tui.findings.length) {
-        const { focusId } = terminal;
-        const frame = renderTuiFrame(panes, { cols: ir.cols, focusId, sectionId: section.id });
+        const opts = { cols: ir.cols, focusId: terminal.focusId, sectionId: section.id, fields: schema.fields };
+        const frame = renderTuiFrame(panes, opts);
         const blocks = panes.map((pane) => {
-          const { id, type, fieldKey, title, fallback } = pane;
-          return { id, type, fieldKey, label: title, destination: paneDestination(pane, section.id),
-            list: paneList(pane), figure: Boolean(fallback),
-            alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
+          const { id, type, fieldKey, title: label, fallback } = pane;
+          return { id, type, fieldKey, label, destination: paneDestination(pane, section.id), list: paneList(pane),
+            figure: Boolean(fallback), alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
         });
-        tui.findings = validateTuiFrame(frame, ir.cols, { blocks, focusId });
+        tui.findings = validateTuiFrame(frame, ir.cols, { ...opts, blocks });
         if (!tui.findings.length) Object.assign(tui, { ir, frame, art: renderArt(ir, terminal) });
       }
     }

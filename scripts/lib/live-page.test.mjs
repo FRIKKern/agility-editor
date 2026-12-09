@@ -6,7 +6,7 @@ import { escapeHtml, renderLiveCss, renderLiveHtml, sanitizeHref, sanitizeSrc } 
 test('M1 renders a script-free document with one semantic measurement marker per block', () => {
   const section = createM1Page();
   const html = renderLiveHtml(section);
-  assert.match(html, /^<!doctype html>\n<html lang="en" data-skin="neutral" data-color-scheme="light">/);
+  assert.match(html, /^<!doctype html>\n<html lang="en" data-skin="neutral" data-color-scheme="system">/);
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
   assert.doesNotMatch(html, /<script\b/i);
   assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((match) => match[1]), [

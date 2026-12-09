@@ -39,7 +39,8 @@ const panelMarkup = (hintId) => `
 /** @typedef {Partial<Pick<WebSection, 'id' | 'type' | 'layout' | 'readOnly'>> & {
  *   blocks?: readonly (Block | null | undefined)[] }} Section */
 /** @typedef {{ section?: Section | null, selectedBlockId?: string | null, frame?: string,
- *   readOnly?: boolean, focusLinks?: unknown }} PreviewState */
+ *   readOnly?: boolean, focusLinks?: unknown,
+ *   fields?: import('../model/bound-display.js').FieldTitles }} PreviewState */
 /** @typedef {NonNullable<ReturnType<typeof moveTuiFocus>>} Focus */
 
 /** @param {Block} block */
@@ -127,8 +128,9 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange } = {}
     let frame;
     let audit;
     try {
-      frame = renderTuiFrame(panes, { cols, focusId, sectionId });
-      audit = auditSummary('Terminal layout', validateTuiFrame(frame, cols, { blocks, focusId }).length);
+      const fields = state?.fields;
+      frame = renderTuiFrame(panes, { cols, focusId, sectionId, fields });
+      audit = auditSummary('Terminal layout', validateTuiFrame(frame, cols, { blocks, focusId, fields }).length);
     } catch {
       frame = '';
       audit = 'Could not render the terminal preview.';
