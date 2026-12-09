@@ -4,7 +4,7 @@ import { analyzeMailCompatibility, MAIL_STACK_WIDTH_PX } from '../ops/mail-compa
 import { renderMailHtml } from '../ops/mail-render.js';
 import { MailTransformError, transformWebToMail, verifyMailIntegrity } from '../ops/mail-transform.js';
 import { renderTuiArt } from '../ops/tui-art.js';
-import { paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
+import { paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
 import { auditSurfaceParity } from './surface-parity.js';
 import { buildWebSnapshot } from './web-snapshot.js';
@@ -213,7 +213,7 @@ export function buildSurfaceExport(input, options = {}) {
         const frame = renderTuiFrame(panes, opts);
         const blocks = panes.map((pane) => {
           const { title: label, fallback } = pane;
-          return { ...paneExpectation(pane, section.id), label, figure: Boolean(fallback),
+          return { ...paneExpectation(pane, section.id), label, figure: Boolean(fallback), detail: paneDetail(pane),
             alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
         });
         tui.findings = validateTuiFrame(frame, ir.cols, { ...opts, blocks });

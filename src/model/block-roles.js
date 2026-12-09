@@ -18,14 +18,15 @@ function contract(tag, ariaRole, {
     headingLevel,
     web: Object.freeze({ tag, ariaRole, landmark }),
     mail: Object.freeze({ layout: MAIL_LAYOUT, tag: emailTag, semanticRole: emailRole, landmark }),
-    tui: Object.freeze({ landmark, headingMarker: headingLevel === null ? null : '#', focusRole }),
+    tui: Object.freeze({ landmark, focusRole }),
   });
 }
 
 /**
  * Tier-1 defaults for the page-level semantic roles. Keep banner and contentinfo at document scope.
  * Mail uses the layout table for placement and the inner tag for semantics. Use native heading tags at the
- * authored level on Web and Mail. In TUI repeat the heading marker once per level. The hero owns its title.
+ * authored level on Web and Mail. TUI underlines headings with ═ at level 1, ─ at level 2 and ┄ at levels 3–6.
+ * The hero owns its title.
  * A decorative media block uses empty alt in HTML and supplies no TUI description.
  */
 export const BLOCK_ROLES = Object.freeze({
