@@ -2,14 +2,11 @@ import { auditTuiFocus } from '../core/tui-flow.js';
 import { displayState } from '../model/bound-display.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { inspectSection, own } from './mail-preview-view.js';
-import { project } from './tui-preview-panel.js';
+import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 
 /** @typedef {{ message: string, blockId?: string }} Difference */
 /** @typedef {'matches' | 'differs' | 'unchecked' | 'failed'} ParityState */
 /** @typedef {{ state: ParityState, differences: Difference[] }} Parity */
-
-/** The narrow terminal is the compact kin of Web and Email (decision 0008), so parity is read at 80 columns. */
-export const COLS = 80;
 
 /** @param {unknown} value @returns {value is string} */
 export const isId = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -49,16 +46,16 @@ export function referenceFrame(section) {
 }
 
 /**
- * The Terminal preview's own checks, at 80 columns against the Web reference frame: each block drawn as a text
+ * The Terminal preview's own checks, at the preview width against the Web reference frame: each block drawn as a text
  * stand-in, keyboard-order findings, then the frame check. A word wrapped to fit is reflow, not a difference.
- * @param {unknown} section @returns {Parity}
+ * @param {unknown} section @param {number} cols @returns {Parity}
  */
-function tuiParity(section) {
+function tuiParity(section, cols) {
   const blocks = /** @type {any[]} */ (directBlocks(section).filter((block) => isId(own(block, 'id'))));
   if (!blocks.length) return UNCHECKED;
   const sectionId = own(section, 'id');
   const tree = { ...(/** @type {object} */ (section)), type: 'section', id: isId(sectionId) ? sectionId : '', blocks };
-  const options = { cols: COLS, frame: referenceFrame(tree), readOnly: true };
+  const options = { cols, frame: referenceFrame(tree), readOnly: true };
   const { plan, panes, blocks: expected } = project(/** @type {any} */ (tree), options, undefined);
   /** @type {Difference[]} */
   const differences = [
@@ -69,18 +66,20 @@ function tuiParity(section) {
   const focusId = plan.focusOrder[0];
   let frame;
   try {
-    frame = renderTuiFrame(panes, { cols: COLS, focusId });
+    frame = renderTuiFrame(panes, { cols, focusId });
   } catch {
     // The frame refuses a whole page when one pane cannot fit; draw each pane alone to name the blocks.
     const unfit = panes.filter((pane) => {
-      try { renderTuiFrame([pane], { cols: COLS, focusId: pane.id }); return false; } catch { return true; }
+      try { renderTuiFrame([pane], { cols, focusId: pane.id }); return false; } catch { return true; }
     });
-    differences.push(...unfit.map(({ id }) => ({ blockId: id, message: `Does not fit an ${COLS}-column terminal.` })));
+    differences.push(...unfit.map(({ id }) => ({
+      blockId: id, message: `Does not fit at ${cols} columns.`,
+    })));
     if (!unfit.length) differences.push({ message: 'Could not draw the terminal frame.' });
     return result(differences);
   }
   const ids = new Set(panes.map(({ id }) => id));
-  for (const { path, message } of validateTuiFrame(frame, COLS, { blocks: expected, focusId })) {
+  for (const { path, message } of validateTuiFrame(frame, cols, { blocks: expected, focusId })) {
     differences.push(ids.has(path) ? { blockId: path, message } : { message });
   }
   return result(differences);
@@ -91,10 +90,10 @@ function tuiParity(section) {
  * Terminal previews already run, on the state they draw (`displayState`: a bound block as its no-value placeholder,
  * with a schema naming the bound fields). A check that throws marks its surface `failed`; this never throws.
  * @param {unknown} section
- * @returns {{ email: Parity, tui: Parity }}
  */
-export function surfaceParity(section) {
+export function createSurfaceParity(section) {
   /** @type {ReturnType<typeof displayState> | undefined} */ let shown;
+  /** @type {Parity | undefined} */ let email;
   /** @param {(section: unknown, context: unknown) => Parity} check @returns {Parity} */
   const run = (check) => {
     try {
@@ -102,6 +101,15 @@ export function surfaceParity(section) {
       return check(shown.section, shown.context);
     } catch { return { state: 'failed', differences: [] }; }
   };
-  return { email: run(emailParity), tui: run(tuiParity) };
+  // The display state and Email result belong to the saved snapshot. Only Terminal depends on the width.
+  return (cols = DEFAULT_TUI_COLS) => {
+    email ??= run(emailParity);
+    return { email, tui: run((shown) => tuiParity(shown, cols)) };
+  };
+}
+
+/** @param {unknown} section @param {number} [cols] */
+export function surfaceParity(section, cols) {
+  return createSurfaceParity(section)(cols);
 }
 
