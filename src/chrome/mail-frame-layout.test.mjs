@@ -10,11 +10,19 @@ const imagesButton = '[aria-label="Load images"] [data-slot=button]';
 const openButton = 'ui-dialog-trigger button';
 const closeButton = 'ui-dialog-close button';
 
-test('Email preview keeps its controls usable across widths and sections', { skip }, async (t) => {
+test('Email preview keeps its controls usable across widths and sections', { skip, timeout: 60000 }, async (t) => {
   const { evaluate, click, send, listen } = await openChrome(t, ['button', 'segmented-control', 'dialog'], 1400);
   await evaluate(`(async () => {
     const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
-    await Promise.all(['ui-button', 'ui-segmented-control'].map((part) => customElements.whenDefined(part)));
+    window.waitForEmail = async (condition, message) => {
+      for (let frame = 0; frame < 180; frame++) {
+        if (condition()) return;
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+      throw new Error(message);
+    };
+    await waitForEmail(() => ['ui-button', 'ui-segmented-control'].every((part) => customElements.get(part)),
+      'The Email preview controls did not load');
     window.section = { id: 'news', type: 'section', blocks: [
       { id: 'map', type: 'figure', alt: 'Trail map', src: '/map.svg' },
     ] };
@@ -95,10 +103,18 @@ test('Email preview keeps its controls usable across widths and sections', { ski
       };
       const [light, darkText] = await look();
       assert.ok(light > 220 && darkText < 50, `Off draws dark text on light paper: ${light}, ${darkText}`);
-      await evaluate(`void (window.frameLoaded = new Promise((done) =>
-        q('iframe').addEventListener('load', done, { once: true })))`);
+      await evaluate(`(() => {
+        window.darkFrameLoaded = false;
+        const frame = q('iframe');
+        const loaded = () => {
+          if (!frame.srcdoc.includes('content="dark"')) return;
+          frame.removeEventListener('load', loaded);
+          window.darkFrameLoaded = true;
+        };
+        frame.addEventListener('load', loaded);
+      })()`);
       await click('ui-segmented-control-item[value=on]');
-      await evaluate('frameLoaded.then(() => true)');
+      await evaluate("waitForEmail(() => darkFrameLoaded, 'The dark Email frame did not load')");
       const [dark, lightText] = await look();
       assert.ok(dark < 60 && lightText > 215, `On draws light text on dark paper: ${dark}, ${lightText}`);
       assert.equal(await evaluate(`(() => {

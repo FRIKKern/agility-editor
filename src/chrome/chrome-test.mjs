@@ -1,10 +1,10 @@
 // Headless Chrome fixture that loads the browser parts and styles declared by the pinned BarkUI package.
 import { once } from 'node:events';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
-import { chromeUp, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort } from '../../test-support/chrome-env.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -63,15 +63,17 @@ export async function openChrome(t, parts, height) {
   const port = await freePort();
   if (await chromeUp(port)) throw new Error(`Chrome port ${port} is already in use`);
   const pid = await startChrome(port, { waitMs: 25000 });
-  t.after(async () => {
-    try { process.kill(-pid, 'SIGTERM'); } catch { /* Chrome has exited */ }
-    for (let i = 0; i < 30 && await chromeUp(port); i++) await new Promise((done) => setTimeout(done, 30));
-    rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
-  });
-  const [target] = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  t.after(() => stopOwnedChrome(port, pid));
+  const signal = AbortSignal.any([t.signal, AbortSignal.timeout(10000)]);
+  const [target] = await fetch(`http://127.0.0.1:${port}/json/list`, { signal }).then((response) => response.json())
+    .catch((error) => {
+      throw new Error(`Cannot list Chrome DevTools targets: ${error.message}`, { cause: error });
+    });
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   t.after(() => ws.close());
-  await once(ws, 'open');
+  await once(ws, 'open', { signal }).catch((error) => {
+    throw new Error(`Cannot connect to Chrome DevTools: ${error.message}`, { cause: error });
+  });
 
   let sequence = 0;
   /** @typedef {{ method: string, params: any, sessionId?: string }} DevToolsEvent */

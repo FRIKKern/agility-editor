@@ -1,6 +1,5 @@
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -9,16 +8,6 @@ const PORT = 23700 + process.pid % 1500;
 const TERMINAL = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=tui]';
 const HEADING = 'Welcome to a remarkably long heading that keeps going far past the edge of any narrow preview box';
 const ALT = 'A triangle centered on a plain background, drawn with soft shadows and a gentle gradient across it.';
-
-async function until(read, matches) {
-  const deadline = AbortSignal.timeout(15000);
-  for (;;) {
-    const actual = await read();
-    if (matches(actual)) return actual;
-    if (deadline.aborted) fail(`Unexpected value: ${JSON.stringify(actual)}`);
-    await setTimeout(50);
-  }
-}
 
 test('the editor page shows every column of the terminal frame at each offered width', { timeout: 90000,
   skip: !findChrome() }, async (t) => {
@@ -37,13 +26,23 @@ test('the editor page shows every column of the terminal frame at each offered w
   pid = await startChrome(PORT);
   tab = await openTab(PORT);
   const { send, evaluate, click } = tab;
+  const nextFrame = () => evaluate('new Promise((done) => requestAnimationFrame(() => done()))');
+  const until = async (read, matches, wait = nextFrame) => {
+    let actual;
+    for (let frame = 0; frame < 180; frame++) {
+      actual = await read();
+      if (matches(actual)) return actual;
+      await wait();
+    }
+    fail(`Unexpected value after 180 frames: ${JSON.stringify(actual)}`);
+  };
   await send('Page.enable');
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   // The idle comparison can move the frame, so wait for it before reading layout.
   const compared = () => evaluate(`(() => {
     const line = document.querySelector('[data-slot=agility-surface-parity]');
-    return !!line && !line.hasAttribute('aria-busy')
-      && line.querySelector('[data-surface=tui]')?.dataset.parity !== 'unchecked';
+    const state = line?.querySelector('[data-surface=tui]')?.dataset.parity;
+    return !!state && state !== 'unchecked' && !line.hasAttribute('aria-busy');
   })()`);
   const resize = (width) => send('Emulation.setDeviceMetricsOverride',
     { width, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -51,7 +50,8 @@ test('the editor page shows every column of the terminal frame at each offered w
     await resize(width);
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
     await until(() => evaluate(`document.readyState === 'complete'
-      && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
+        && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false),
+      Boolean, () => nextFrame().catch(() => {}));
     await until(compared, Boolean);
   };
   await open(1280);
@@ -59,7 +59,6 @@ test('the editor page shows every column of the terminal frame at each offered w
   equal(await evaluate(`document.querySelector('bp-agility')
     .apply({ op: 'set-block-binding', id: 'p1', field: 'hero' })`), true);
   await until(() => api('/api/draft'), ({ section }) => section.blocks[1].binding?.field === 'hero');
-
 
   const measure = () => evaluate(`(() => {
     const pre = document.querySelector('#tui-preview pre');
@@ -119,17 +118,18 @@ test('the editor page shows every column of the terminal frame at each offered w
       const item = `#tui-preview ui-segmented-control-item[value="${cols}"]`;
       await evaluate(`document.querySelector(${JSON.stringify(item)}).scrollIntoView({ block: 'nearest' })`);
       await click(item);
-      const seen = await until(measure, ({ widths }) => widths.length === 1 && widths[0] === cols);
       // A new width is compared again, and its differences may move the frame below them.
       await until(compared, Boolean);
+      const status = viewport === 375 ? `Keyboard order looks good. Scroll sideways to see all ${cols} columns.`
+        : 'Keyboard order looks good. Terminal layout looks good.';
+      const seen = await until(measure, (value) =>
+        value.widths.length === 1 && value.widths[0] === cols && value.status === status);
       if (viewport === 375) {
         ok(seen.hidden > 0 && seen.canScroll, `${cols} cols scroll within the frame on a phone`);
-        equal(seen.status, `Keyboard order looks good. Scroll sideways to see all ${cols} columns.`);
         equal(await scrollFrame('end'), seen.hidden, `the final column is reachable at ${cols} cols`);
         equal(await scrollFrame('start'), 0);
       } else {
         equal(seen.hidden, 0, `${viewport}px, ${cols} cols: the whole frame fits`);
-        equal(seen.status, 'Keyboard order looks good. Terminal layout looks good.');
       }
       ok(seen.inside, `${viewport}px, ${cols} cols: the frame stays inside the panel`);
       for (const words of [HEADING, `[figure: ${ALT}]`]) {

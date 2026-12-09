@@ -1,15 +1,28 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
-import { profileDir, startChrome, stopChrome } from './chrome.mjs';
+import { chromeUp, profileDir, startChrome, stopChrome } from './chrome.mjs';
 import { freePort } from '../../test-support/chrome-env.mjs';
 
 const processGone = () => Object.assign(new Error('no such process'), { code: 'ESRCH' });
 const permissionDenied = () => Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
 const pid = 12345;
+
+test('Chrome readiness returns false when DevTools never answers', { timeout: 5000 }, async (t) => {
+  const server = createServer(() => {});
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const requested = once(server, 'request');
+  const ready = chromeUp(port);
+  await requested;
+  assert.equal(await ready, false);
+});
 
 for (const failure of ['PID file write', 'DevTools readiness', 'group stop', 'PID file removal']) {
   test(`Chrome launcher reports the startup error when ${failure} fails`, async (t) => {
