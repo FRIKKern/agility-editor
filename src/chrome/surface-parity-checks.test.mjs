@@ -29,9 +29,18 @@ test('a clean page matches Email and Terminal; a page with known differences nam
   equal(email.state, 'differs');
   deepEqual(email.differences.map(({ blockId }) => blockId), ['img', 'a1']);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
-    { blockId: LONG, message: 'Does not fit an 80-column terminal.' }] });
+    { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
   deepEqual(surfaceParity({ ...CLEAN, layout: { mode: 'place' } }).email.differences,
     [{ message: 'Web placement becomes a single-column stack' }], 'a difference may belong to no block');
+});
+
+test('the same pane fails at 100 columns and fits at 120', () => {
+  const id = 'n'.repeat(99);
+  const section = page([{ id, type: 'paragraph', text: 'A note.' }]);
+  const matches = { state: 'matches', differences: [] };
+  deepEqual(surfaceParity(section, 100), { email: matches, tui: { state: 'differs',
+    differences: [{ blockId: id, message: 'Does not fit at 100 columns.' }] } });
+  deepEqual(surfaceParity(section, 120), { email: matches, tui: matches });
 });
 
 test('the terminal counts each image it draws as a text stand-in, but not a word wrapped to fit', () => {

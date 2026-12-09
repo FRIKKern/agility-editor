@@ -109,13 +109,13 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   section.blocks[3].href = 'javascript:alert(1)';
   const res = await put({ section, rev: initial.rev });
   equal(res.status, 200);
-  deepEqual(await res.json(), { section, rev: '2' });
+  deepEqual(await res.json(), { section, fields: [], rev: '2' });
   equal((await put(initial)).status, 409);
   const live = await readHtml();
   match(live, /&lt;script&gt;test&lt;\/script&gt; &amp; &quot;text&quot;/);
   match(live, /data-slot="agility-action" href="#"/);
   doesNotMatch(live, /<script\b|javascript:/i);
-  deepEqual(await (await post('/api/reset')).json(), { section: initial.section, rev: '3' });
+  deepEqual(await (await post('/api/reset')).json(), { section: initial.section, fields: [], rev: '3' });
   match(await readHtml(), /<h1 data-block="h1">Welcome<\/h1>/);
 });
 
