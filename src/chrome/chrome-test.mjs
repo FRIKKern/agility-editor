@@ -120,5 +120,10 @@ export async function openChrome(t, parts) {
 
   await send('Page.enable');
   await send('Page.navigate', { url: `http://127.0.0.1:${address.port}/` });
+  await evaluate(`(async () => {
+    if (document.readyState === 'loading') {
+      await new Promise((done) => document.addEventListener('DOMContentLoaded', done, { once: true }));
+    }
+  })()`);
   return { evaluate, click, send };
 }
