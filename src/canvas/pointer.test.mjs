@@ -23,7 +23,7 @@ function setup() {
     releasePointerCapture: () => { capture = undefined; },
   });
   /** @type {import('../model/types.js').Section} */
-  const section = { type: 'section', id: 's', blocks: [{ type: 'heading', id: 'hero' }],
+  const section = { type: 'section', id: 's', blocks: [{ type: 'heading', id: 'hero', heading: 'Welcome' }],
     layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [], frames: {
       wide: { cols: 10, ref: true, places: { hero: { area: [2, 4, 5, 7] } } },
     } } };
@@ -73,7 +73,7 @@ test('a press waits for the threshold and tracks only its captured pointer', () 
   assert.equal([...f.ghosts][0].style.left, '173px');
   assert.equal(f.commits.length, 0);
   f.send('pointerup', 80, 0);
-  assert.deepEqual(f.commits, [{ label: 'Moved hero',
+  assert.deepEqual(f.commits, [{ label: 'Moved Welcome',
     op: { op: 'place', section: 's', frame: 'wide', id: 'hero', area: [2, 6, 5, 9] } }]);
   assert.equal(f.ghosts.size, 0);
   assert.equal(f.capture(), undefined);
@@ -99,7 +99,7 @@ test('resize forwards Shift for corner ratio and Alt for live mirrored pulls', (
   assert.equal([...f.ghosts][0].style.width, '150px');
   assert.equal([...f.ghosts][0].style.height, '150px');
   f.send('pointerup', 40, 0, { shiftKey: true, altKey: true });
-  assert.deepEqual(f.commits, [{ label: 'Resized hero',
+  assert.deepEqual(f.commits, [{ label: 'Resized Welcome',
     op: { op: 'place', section: 's', frame: 'wide', id: 'hero', area: [1, 3, 6, 8] } }]);
 });
 

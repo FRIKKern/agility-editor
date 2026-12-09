@@ -1,24 +1,6 @@
-// How a preview panel's rows and buttons name a block: by the words the canvas names it with (canvasLabel), ending in
-// its type's name ('Figure'), never its id. Long names are cut at a word.
-import { canvasLabel, displayBlock } from '../canvas/grid.js';
-import { typeName } from '../model/block-type-name.js';
+import { blockName } from '../model/block-name.js';
 
 /** @typedef {import('../model/binding.js').DocValues} DocValues */
-
-/** @param {string} label */
-function cut(label) {
-  const chars = [...label.replace(/\s+/g, ' ')];
-  return chars.length > 48 ? `${chars.slice(0, 47).join('').replace(/\s+\S*$/, '')}…` : chars.join('');
-}
-
-/** @param {unknown} block @param {DocValues} [doc] @returns {string} */
-export function blockName(block, doc) {
-  try {
-    return cut(canvasLabel(displayBlock(/** @type {import('../model/types.js').Block} */ (block), doc)));
-  } catch {
-    return typeName(/** @type {{ type?: unknown }} */ (block)?.type);
-  }
-}
 
 /**
  * The names of the blocks a panel may point at, by id: blocks whose id is a non-empty string seen once.

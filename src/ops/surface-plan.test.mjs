@@ -101,6 +101,11 @@ test('plants missing, moved and additional field refs on the selected artifact',
     [code, severity]), [
     ['field-missing', 'blocking'], ['field-missing', 'blocking'], ['field-unexpected', 'blocking'],
   ]);
+  assert.deepEqual(plan.diagnostics.filter(({ surface }) => surface === 'mail').map(({ message }) => message), [
+    '“Home” needs coverage for hero.title',
+    '“Image” needs coverage for artwork',
+    '“Continue” introduces a reference to artwork',
+  ]);
 });
 
 test('rejected Taste selects the checkpoint and uses that artifact’s coverage and Parity reports', () => {

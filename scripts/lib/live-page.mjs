@@ -42,7 +42,7 @@ function renderBlock(block) {
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
     const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`;
-    return `<${tag}${marker}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block))}</${tag}>`;
+    return `<${tag}${marker}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block, ''))}</${tag}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
@@ -50,16 +50,16 @@ function renderBlock(block) {
     const image = `<img${marker}${src} alt="${alt}">`;
     const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true">` : '';
     const caption = block.caption ?? block.text;
-    const foot = caption == null
-      ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(canvasLabel(block))}</span>`
-      : `<figcaption>${escapeHtml(caption)}</figcaption>`;
+    const words = canvasLabel(block, '');
+    const foot = caption != null ? `<figcaption>${escapeHtml(caption)}</figcaption>`
+      : words ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(words)}</span>` : '';
     return `<figure>${image}${sizer}${foot}</figure>`;
   }
   const text = typeof block.text === 'string' ? block.text
-    : typeof block.content === 'string' ? block.content : canvasLabel(block);
+    : typeof block.content === 'string' ? block.content : canvasLabel(block, '');
   if (block.type === 'action') {
-    const href = urlAttribute('href', sanitizeHref(block.href));
     const label = typeof block.label === 'string' ? block.label : text;
+    const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
     return `<a${marker}${href}>${escapeHtml(label)}</a>`;
   }
   return `<p${marker}>${escapeHtml(text)}</p>`;

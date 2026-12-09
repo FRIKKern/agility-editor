@@ -1,7 +1,7 @@
 import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { blockLabel, canvasLabel } from '../src/canvas/grid.js';
+import { canvasLabel } from '../src/canvas/grid.js';
 import { buildProse, proseHtml } from '../src/canvas/prose.js';
 import { displayBlock } from '../src/model/bound-display.js';
 import { escapeHtml } from './lib/barkui-serve.mjs';
@@ -16,10 +16,10 @@ const STEPS = { id: 'l', type: 'list', ordered: true, start: 3, items: ['Registe
 
 /** The block as the live page writes it, and as the canvas draws it, from the same shown block. */
 function both(/** @type {any} */ block) {
-  const shown = displayBlock(block), label = blockLabel(shown);
+  const shown = displayBlock(block);
   return {
-    live: proseHtml(shown, { mark: MARK, escape: escapeHtml, label }),
-    canvas: buildProse(document, shown, label).outerHTML,
+    live: proseHtml(shown, { mark: MARK, escape: escapeHtml }),
+    canvas: buildProse(document, shown, canvasLabel(shown)).outerHTML,
   };
 }
 

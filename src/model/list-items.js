@@ -60,7 +60,7 @@ export function listLines(list, level = 0) {
     ...item.lists.flatMap((nested) => listLines(nested, level + 1))]);
 }
 
-/** A list's name for panels and the canvas group: its first words, else 'List'. @param {List} list */
-export function listName(list) {
-  return listLines(list).find(({ text }) => text)?.text ?? 'List';
+/** A list's first words, with a fallback for editor labels. @param {List} list @param {string} [fallback] */
+export function listName(list, fallback = 'List') {
+  return listLines(list).find(({ text }) => text)?.text ?? fallback;
 }

@@ -23,6 +23,12 @@ test('M1 renders a script-free document with one semantic measurement marker per
   assert.match(html, /<a data-block="a1" href="#s1">Return to the top<\/a>/);
 });
 
+test('a wordless action keeps its measurement marker without becoming a link', () => {
+  const section = createM1Page();
+  section.blocks.push({ id: 'bare-action', type: 'action', href: '/go' });
+  assert.match(renderLiveHtml(section), /<a data-block="bare-action"><\/a>/);
+});
+
 test('document text and attributes are escaped and unsafe resource attributes are omitted', () => {
   const section = createM1Page();
   const payload = '"><script>"&\'</script>';
@@ -78,7 +84,7 @@ test('image aliases and heading levels keep their semantic tags', () => {
   assert.doesNotMatch(html, /<figcaption>/);
 });
 
-test('a captionless figure sizer uses the canvas label', () => {
+test('a captionless figure sizer uses authored words when available', () => {
   const section = createM1Page();
   const figure = section.blocks[2];
   delete figure.label;
@@ -87,7 +93,7 @@ test('a captionless figure sizer uses the canvas label', () => {
   const html = renderLiveHtml(section);
   assert.match(html, /<span class="live-image-size" aria-hidden="true">Figure &lt;description&gt;<\/span>/);
   delete figure.alt;
-  assert.match(renderLiveHtml(section), /<span class="live-image-size" aria-hidden="true">Figure<\/span>/);
+  assert.doesNotMatch(renderLiveHtml(section), /<span class="live-image-size"/);
 });
 
 test('compact is the default and wide starts at 768px with its own placements and focal point', () => {

@@ -6,7 +6,7 @@ import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const HERO = '[data-block-id="hero"]';
 const FIGURE = '[data-block-id="figure"]';
-const WIDTH = '[data-resize="e"][role="slider"][aria-label="Figure width"]';
+const WIDTH = `${FIGURE} [role=slider]`;
 const UNDO = 'ui-button [data-slot="button"]';
 const SECTION = {
   type: 'section', id: 's',
@@ -17,7 +17,7 @@ const SECTION = {
   } },
 };
 const { places } = SECTION.layout.frames.wide;
-const skip = findChrome() ? false : 'no Chrome found (set CHROME): the CI job with Chrome runs these';
+const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
 
 describe('pointer arrangement in headless Chrome', { skip }, () => {
   let port, pid, srv, tab;
@@ -164,7 +164,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assert.equal(redone.events.length, 3);
   });
 
-  test('F2 opens the width slider, Space keeps focus, arrows resize, and Escape returns to the block', async () => {
+  test('F2 opens the slider, Space keeps focus, arrows resize, Escape exits', async () => {
     await mount();
     await tab.click(FIGURE);
     await tab.key('F2');
@@ -177,6 +177,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assert.equal((await snap()).sliderVisible, true);
     await tab.key('ArrowRight');
     assert.equal(await focus(), 'Figure width');
+    assert.equal(await tab.evaluate(`document.querySelector('${UNDO}').title`), 'Undo Resized Figure');
     await tab.key('ArrowUp');
     assert.equal((await snap()).width, 6);
     await tab.key('Escape');

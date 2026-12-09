@@ -10,12 +10,17 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { everyBlockPage, shownIds } from '../test-support/every-block-page.mjs';
-import { startDevServer } from './dev.mjs';
+import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_NO_IDS_CAPTURES;
 const TUI = '#tui-preview pre';
 const CANVAS = 'bp-agility [data-block-id]';
+const BARE = {
+  'xq-bare-paragraph': 'Paragraph', 'xq-bare-heading': 'Heading', 'xq-bare-callout': 'Callout',
+  'xq-bare-quote': 'Quote', 'xq-bare-action': 'Action', 'xq-bare-custom': 'Custom',
+  'xq-bare-list': 'List', 'xq-bare-cards': 'Cards',
+};
 
 async function until(read, matches) {
   const deadline = Date.now() + 20000;
@@ -86,10 +91,21 @@ test('no block id shows on Web, live or Terminal for the starting page and every
         await open('/', `document.querySelectorAll(${JSON.stringify(CANVAS)}).length === ${ids.length}`);
         await scheme(theme);
         none(`Web ${name}`, await words(CANVAS));
+        if (tag === 'every-block') {
+          for (const [id, label] of Object.entries(BARE)) {
+            equal(await evaluate(`document.querySelector('[data-block-id="${id}"]').ariaLabel`), label);
+          }
+        }
         await capture(`web-${name}`);
         await open('/live', `!!document.querySelector('[data-block]')`);
         await scheme(theme);
         none(`/live ${name}`, await words('body'));
+        if (tag === 'every-block') {
+          for (const id of Object.keys(BARE)) {
+            equal(await evaluate(`document.querySelector('[data-block="${id}"]').innerText`), '', id);
+          }
+          ok(await evaluate(`!document.querySelector('[data-block="xq-bare-action"]').hasAttribute('href')`));
+        }
         await capture(`live-${name}`);
       }
     }
@@ -105,4 +121,16 @@ test('no block id shows on Web, live or Terminal for the starting page and every
       await capture(`terminal-${tag}-${cols}`, '#tui-preview');
     }
   }
+
+  const blank = createM1Page();
+  blank.blocks.push({ id: 'blank-note', type: 'callout' }, { id: 'xq-bare-action', type: 'action', href: '/go' });
+  blank.layout.frames.wide.places['blank-note'] = { area: [14, 1, 15, 9] };
+  blank.layout.frames.wide.places['xq-bare-action'] = { area: [15, 1, 16, 9] };
+  blank.layout.frames.compact.places['blank-note'] = { area: [13, 1, 14, 9] };
+  blank.layout.frames.compact.places['xq-bare-action'] = { area: [14, 1, 15, 9] };
+  const saved = await api('/api/draft', { method: 'PUT', body: JSON.stringify({ section: blank }) });
+  ok(!saved.error, saved.error);
+  const frames = [{ name: 'phone', w: 375, h: 900 }, { name: 'desktop', w: 1280, h: 900 }];
+  const { bundle } = await prove(new URL(server.url).origin, saved, frames, port);
+  deepEqual(bundle.diffs.map(({ changed_px }) => changed_px), [0, 0], 'canvas proof excludes editor type names');
 });

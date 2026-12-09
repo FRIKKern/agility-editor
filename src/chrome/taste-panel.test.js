@@ -141,7 +141,7 @@ test('BarkUI layout preview and readiness panel', { skip }, async (t) => {
     ]);
   });
 
-  await t.test('renders verdicts and labels direct-block selection', async () => {
+  await t.test('names block selection in comparison findings', async () => {
     await evaluate(`(() => {
       const box = { x: 0, y: 0, w: 10, h: 10, content_w: 8, content_h: 8 };
       const shot = { width: 100, height: 100, blocks: [{ id: 'intro', box },
@@ -157,11 +157,11 @@ test('BarkUI layout preview and readiness panel', { skip }, async (t) => {
     assert.equal(await prop(issues, "querySelectorAll('ui-button').length"), 1);
     await expectText(selectBlock, 'Select block');
     assert.equal(await prop(selectBlock, 'title'), 'Select Introduction');
-    await expectText('li:has(ui-button) > span', 'Email sheet · Missing block (Preview · intro)');
+    await expectText('li:has(ui-button) > span', 'Email sheet · Missing block (Preview · Introduction)');
     await click(selectBlock);
     await evaluate(`const old = ${query(selectBlock)};
-      sync({ section: { blocks: [{ id: 'intro' }] }, web, projections }); old.click()`);
-    assert.equal(await prop(button('Select block intro'), 'title'), 'Select block intro');
+      sync({ section: { blocks: [{ id: 'intro', type: 'heading' }] }, web, projections }); old.click()`);
+    assert.equal(await prop(button('Select Heading'), 'title'), 'Select Heading');
     assert.deepEqual(await evaluate('calls'), [['select', 'intro']]);
   });
 

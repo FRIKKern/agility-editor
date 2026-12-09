@@ -3,7 +3,7 @@
 // image slot named by its placeholder (`frameWords`), then the figure's own caption. When the page refuses a source
 // (`safePageUrl`), only the canvas says so in that frame; `REFUSED_SLOT` marks it so the pixel proof can leave it out.
 // A figure with no caption words draws no caption: never its id, which is not words a reader wrote.
-import { figureCaption, hasText } from '../model/block-words.js';
+import { figureCaption } from '../model/block-words.js';
 import { frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 
@@ -14,15 +14,6 @@ const FRAME_STYLE = 'box-sizing: border-box; padding: var(--agility-unit); text-
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
-
-/**
- * A figure's canvas name when it has no label, title, name or text: its alt, else its caption, else 'Figure'
- * (an image's 'Image'); never its id. Undefined for any other block. @param {Block} block @returns {string | undefined}
- */
-export function figureName(block) {
-  if (block.type !== 'figure' && block.type !== 'image') return;
-  return [block.alt, block.caption].find(hasText)?.trim() ?? (block.type === 'image' ? 'Image' : 'Figure');
-}
 
 /** The canvas figure. @param {Document} doc @param {Block} block @param {Place | undefined} p */
 export function buildFigure(doc, block, p) {
