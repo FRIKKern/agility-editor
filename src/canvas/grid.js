@@ -1,5 +1,5 @@
 import { NAME_KEYS, canvasLabel } from '../model/block-name.js';
-import { headingWords, paragraphWords } from '../model/block-words.js';
+import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { formName } from '../model/form-words.js';
 import { isPinned } from '../model/place.js';
@@ -8,7 +8,7 @@ import { suggestCompact } from '../geometry/derive.js';
 import { appendActionHint, buildAction } from './action.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
 import { buildForm, formHtml } from './form.js';
-import { buildProse, proseHtml } from './prose.js';
+import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT };
 export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
@@ -85,13 +85,7 @@ function buildBlockContent(
     rule.style.cssText = DIVIDER_STYLE;
     return rule;
   }
-  if (block.type === 'heading' || typeof block.heading === 'string') {
-    const raw = typeof block.level === 'number' ? block.level : 2;
-    const level = Math.min(6, Math.max(1, Math.round(raw)));
-    const h = doc.createElement(`h${level}`);
-    h.textContent = String(headingWords(block) ?? label);
-    return h;
-  }
+  if (block.type === 'heading' || typeof block.heading === 'string') return buildHeading(doc, block, label);
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
   if (block.type === 'form') return buildForm(doc, block);
   return buildProse(doc, block, label, fields);

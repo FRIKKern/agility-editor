@@ -6,10 +6,11 @@
 // inline styles, so they add no layout.css and follow light and dark alike.
 import { canvasLabel } from '../model/block-name.js';
 import {
-  attributionLine, blockWords, cardWords, hasWordSource, isMetric, paragraphWords,
+  attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
 } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { listOf } from '../model/list-items.js';
+import { leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -42,7 +43,7 @@ const SLANT = 'font-style: italic;';
 /**
  * What to draw: a wrapper tag and its lines, or a paragraph's words. `label` stands in for a block with no words.
  * @param {Block} block @param {string} label @param {FieldTitles} [fields]
- * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string }}
+ * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string, style: string }}
  */
 export function proseParts(block, label, fields) {
   const cards = cardWords(block);
@@ -53,7 +54,7 @@ export function proseParts(block, label, fields) {
     // Other prose blocks still accept plain strings only.
     const words = paragraphWords(block) ?? (typeof text === 'string' ? text
       : typeof content === 'string' ? content : label);
-    return { tag: 'p', words };
+    return { tag: 'p', words, style: leadStyle(block) };
   }
   const { title, text, attribution } = parts;
   const none = hasWordSource(block.text) || hasWordSource(block.content) ? '' : label;
@@ -71,17 +72,28 @@ export function proseParts(block, label, fields) {
   return { tag: 'div', lines, style: field && text === noValueText(field, fields) ? `${CARD} ${WRAP}` : CARD };
 }
 
+/** A heading at its level (1 to 6, 2 when it has none); a Hero's title in its lead look (lead.js).
+ * @param {Document} doc @param {Block} block @param {string} label */
+export function buildHeading(doc, block, label) {
+  const raw = typeof block.level === 'number' ? block.level : 2;
+  const heading = doc.createElement(`h${Math.min(6, Math.max(1, Math.round(raw)))}`);
+  heading.textContent = String(headingWords(block) ?? label);
+  const style = leadStyle(block);
+  if (style) heading.setAttribute('style', style);
+  return heading;
+}
+
 /** @param {Document} doc @param {Block} block @param {string} label @param {FieldTitles} [fields] */
 export function buildProse(doc, block, label, fields) {
   const list = listOf(block);
   if (list) return buildList(doc, list);
   const parts = proseParts(block, label, fields);
   const root = doc.createElement(parts.tag);
+  if (parts.style) root.setAttribute('style', parts.style);
   if ('words' in parts) {
     root.textContent = parts.words;
     return root;
   }
-  if (parts.style) root.setAttribute('style', parts.style);
   for (const [tag, inner, words, style] of parts.lines) {
     const line = doc.createElement(tag);
     (inner ? line.appendChild(doc.createElement(inner)) : line).textContent = words;
@@ -100,11 +112,11 @@ export function proseHtml(block, { mark, escape, fields }) {
   const list = listOf(block);
   if (list) return listHtml(list, { mark, escape });
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
-  if ('words' in parts) return `<${parts.tag} ${mark}>${escape(parts.words)}</${parts.tag}>`;
+  const style = parts.style ? ` style="${parts.style}"` : '';
+  if ('words' in parts) return `<${parts.tag} ${mark}${style}>${escape(parts.words)}</${parts.tag}>`;
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
     return `<${tag}${style ? ` style="${style}"` : ''}>${text}</${tag}>`;
   }).join('');
-  const style = parts.style ? ` style="${parts.style}"` : '';
   return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

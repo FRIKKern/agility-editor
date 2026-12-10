@@ -3,6 +3,7 @@ import {
   DIVIDER_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
+import { leadStyle } from '../../src/canvas/lead.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
 import {
   EMPTY_READER_COPY, actionWords, headingWords, isAction, isHeading, liveReaderBlock, readerSectionTitle,
@@ -64,6 +65,10 @@ main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2
 
 export const liveSurface = (content) => `<main data-live>${content}</main>`;
 
+/** A style attribute, none for no style. A Hero's parts take theirs from lead.js, as the canvas does.
+ * @param {string} style */
+const styled = (style) => style ? ` style="${style}"` : '';
+
 /** A block readers miss leaves its grid cell empty, so its track can collapse.
  * @param {import('../../src/model/types.js').Block} source */
 function liveBlock(source, fields) {
@@ -75,13 +80,13 @@ function liveBlock(source, fields) {
     const label = actionWords(block);
     const href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
-    const slot = `${mark} data-slot="agility-${kind}"`;
+    const slot = `${mark} data-slot="agility-${kind}"${styled(leadStyle(block, !!href))}`;
     return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
       : `<span ${slot}>${escapeHtml(label)}</span>`;
   }
   const level = headingLevel(block);
   if (level) {
-    return `<h${level} ${mark}>${escapeHtml(headingWords(block))}</h${level}>`;
+    return `<h${level} ${mark}${styled(leadStyle(block))}>${escapeHtml(headingWords(block))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { mark, escape: escapeHtml });
