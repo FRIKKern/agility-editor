@@ -14,11 +14,11 @@ test('Publish request only passes for the current clean proof and explains other
   const heading = { id: 'empty-heading', status: 'fail', measured: 2 };
   const accepted = { id: 'reading-order', status: 'accepted', measured: 1 };
   proof.setProof({ rev: '2', status: 'fail', laws: [alt, accepted] });
-  assert.equal(proof.blocker('2', true), 'Fix 1 warning first');
+  assert.equal(proof.blocker('2', true), 'Fix the issue in Proof first');
   proof.setProof({ rev: '2', status: 'fail', laws: [alt, heading] });
-  assert.equal(proof.blocker('2', true), 'Fix 3 warnings first');
+  assert.equal(proof.blocker('2', true), 'Fix the issues in Proof first');
   proof.setProof({ rev: '2', status: 'fail' });
-  assert.equal(proof.blocker('2', true), 'Fix the proof warnings first');
+  assert.equal(proof.blocker('2', true), 'Fix the issues in Proof first');
   proof.clear();
   assert.equal(proof.blocker('2', true), 'Run Check page first');
 });

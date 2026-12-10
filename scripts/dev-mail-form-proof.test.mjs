@@ -12,13 +12,13 @@ import { findChrome } from './lib/chrome.mjs';
 const CAPTURES = process.env.AGILITY_FORM_PROOF_CAPTURES;
 const EMAIL = '#mail-preview';
 const TUI = '#tui-preview';
-const PROOF = '#proof-images';
+const PROOF = '#proof-issues';
 const SHOW = PROOF + ' [data-slot=button]';
 const STAGE = EMAIL + ' [data-slot=agility-mail-stage]';
 const DIFFERENCES = '[data-slot=agility-surface-differences]';
 const PAGE = 'https://example.test/rsvp';
 const PROMPT = 'Open the page to fill in this form.';
-const IMAGE_ISSUE = 'Image “The ridge at dusk” has no alt text.';
+const IMAGE_ISSUE = 'Image “The ridge at dusk” has no alt text. Screen readers have nothing to say for it.';
 
 const blocks = [
   { id: 'title', type: 'heading', level: 1, heading: 'Trail day' },
@@ -74,8 +74,8 @@ test('the form has an Email link and a Terminal difference, and the Proof can sh
         await tabTo(showFocused, 4);
         await capture(`proof-${at}`, '[aria-labelledby=proof-label]');
         await key('Enter');
-        await until(() => evaluate("document.activeElement.closest('[data-block-id]')?.dataset.blockId"),
-          (id) => id === 'ridge');
+        // Show selects the image and lands on the field that fixes it.
+        await until(() => evaluate("document.activeElement?.getAttribute('name')"), (name) => name === 'alt');
         equal(await evaluate("document.querySelector('bp-agility').selected[0]"), 'ridge', at);
 
         await choose('email');

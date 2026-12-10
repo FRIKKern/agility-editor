@@ -258,12 +258,12 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
 
   const { section } = linked;
   section.blocks[2].alt = '';
-  for (const [level, total, pronoun] of [[1, '1 warning', 'it'], [3, '2 warnings', 'them']]) {
+  for (const [level, total] of [[1, '1 issue needs'], [3, '2 issues need']]) {
     section.blocks[0].level = level;
     equal((await put(section)).status, 200);
     await navigate('/');
     await ready();
-    equal(await check(), `Blocked: ${total} found. Fix ${pronoun} and check again.`);
-    equal((await text('#proof-warnings')).startsWith(`${total}: `), level === 3);
+    equal(await check(), `${total} a fix before this page can publish.`);
+    equal((await text('#proof-issues')).includes('Hero” starts at level 3'), level === 3);
   }
 });

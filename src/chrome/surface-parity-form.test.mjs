@@ -36,7 +36,7 @@ test('Email and Terminal explain what readers miss when the form has no public p
   deepEqual(formDetail(form), [form.intro, 'Open the page to fill in this form.']);
   const { tui } = createSurfaceParity(page)();
   equal(tui.state, 'differs');
-  // The form keeps its starter title, so #446's starter-words row follows the form's own difference.
+  // The form keeps its starter title, so its starter-words row follows the form's own difference.
   deepEqual(tui.differences, [{ blockId: 'form', message: 'The form is shown as text. Open the page to fill it in.' },
     { blockId: 'form', message: 'Still uses starter words.', fix: 'title' }]);
 });

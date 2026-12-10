@@ -60,3 +60,26 @@ test('on a pinned frame with unplaced blocks, "+ Block" starts where the planner
   assert.equal(wide[1], planned[plan.blockIds[0]].area[1], 'both start the group at column 2');
   assert.equal(wide[1], 2);
 });
+
+test('+ Block → Heading takes the level the outline needs where it lands; layout templates keep theirs', () => {
+  const page = createM1Page();
+  const state = (section) => ({ section, doc: {}, schema: { type: 'page', fields: [] } });
+  /** The level of the lone heading the palette inserts after `after` (the section's last block without one). */
+  const level = (section, after) => insertionOps(section, instantiateTemplate('heading', state(section)), after)
+    .find(({ op }) => op === 'insert-after')?.['block']?.level;
+  // The new author's path: the starter "Welcome" heading is gone, so the new heading is the page's main one.
+  const noTitle = structuredClone(page);
+  noTitle.blocks = noTitle.blocks.filter(({ id }) => id !== 'h1');
+  for (const frame of Object.values(noTitle.layout.frames)) delete frame.places?.h1;
+  assert.equal(level(noTitle), 1);
+  assert.equal(level(page), 2, 'below the level-1 title');
+  assert.equal(level(page, 'h1'), 2);
+  const sub = { ...page, blocks: [...page.blocks, { id: 'h2', type: 'heading', heading: 'Harbour notes', level: 2 }] };
+  assert.equal(level(sub), 3, 'one below the nearest heading above');
+  assert.equal(level(sub, 'p1'), 2, 'only headings above the insertion point count');
+  // A level-2 heading with no level-1 heading above it still leaves the page without its main heading.
+  const second = { ...page, blocks: page.blocks.map((block) => block.id === 'h1' ? { ...block, level: 2 } : block) };
+  assert.equal(level(second), 1);
+  const hero = insertionOps(page, instantiateTemplate('hero', state(page)));
+  assert.equal(hero.find(({ op }) => op === 'insert-after')?.['block']?.level, 2, "the Hero's own rule");
+});

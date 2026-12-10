@@ -1,9 +1,8 @@
-import { imageProofIssues, proofIssues, proofLawDetails } from '../core/proof-issues.js';
-import { readerGap } from '../model/bound-display.js';
+import { blockedSummary, proofIssueList } from '../core/proof-issues.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createFieldLedger } from './field-ledger.js';
 import { cleanHeadline, layoutLine, publishNote } from './proof-headline.js';
-import { appendProofImageRows } from './proof-image-rows.js';
+import { createProofIssueRows } from './proof-issue-rows.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
@@ -45,7 +44,7 @@ export async function bootStandalone(el, panels = []) {
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   const proofSurfaces = byId('proof-surfaces');
-  const proofImages = byId('proof-images');
+  const issueRows = createProofIssueRows(byId('proof-issues'), el, doc.querySelector('.inspector'));
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -93,7 +92,7 @@ export async function bootStandalone(el, panels = []) {
   /** @param {...string} values */
   function showProof(...values) {
     proofSurfaces.hidden = true;
-    if (proofImages) proofImages.textContent = '';
+    issueRows.clear();
     showNext();
     byId('proof-empty').hidden = !values[4];
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
@@ -101,7 +100,7 @@ export async function bootStandalone(el, panels = []) {
     });
   }
 
-  function showBundle({ bundle, omitted = 0, videoOmitted = 0, headingWarnings = [], missingAltIds = [] }) {
+  function showBundle({ bundle, omitted = 0, videoOmitted = 0, headingWarnings = [], findings = [] }) {
     const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
     const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
       { changed_px: 0 });
@@ -120,17 +119,12 @@ export async function bootStandalone(el, panels = []) {
       proofSurfaces.hidden = false;
       return;
     }
-    const { failed, count, warnings } = proofIssues(bundle.laws);
-    const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
-      : 'Blocked: the Web canvas and live page differ in layout.';
-    const images = imageProofIssues(saved.section.blocks, missingAltIds, saved.fields);
-    const detail = proofLawDetails(failed, proofImages ? images.length : 0);
-    const actionWarnings = saved.section.blocks.filter(({ type }) => type === 'action')
-      .map((block) => readerGap(block, {}, saved.fields).alone);
-    showProof('Blocked', summary, parity, [
-      ...headingWarnings, ...actionWarnings, count && detail ? `${warnings}: ${detail}` : '', videoNote,
-    ].filter(Boolean).join('\n'), emptyNote);
-    appendProofImageRows(proofImages, images, (id) => el.focusBlock(id));
+    // One row per issue, with Show; the notes (reader gaps, starter words, video) follow, as on a clean proof.
+    const issues = proofIssueList(bundle.laws, findings, saved.section.blocks, saved.fields);
+    showProof('Blocked', blockedSummary(issues.length), parity, [...headingWarnings, videoNote].filter(Boolean)
+      .join('\n'), emptyNote);
+    proofSurfaces.hidden = false;
+    issueRows.show(issues);
   }
 
   /** @param {Draft} draft */
