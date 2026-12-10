@@ -82,9 +82,16 @@ export function frameForWidth(width) {
   return VIEWPORT_WIDTHS.some((known) => known === width) ? selectFrame(/** @type {number} */ (width)) : null;
 }
 
+/** @param {number} available @param {string[]} frames */
+function fittingWidth(available, frames) {
+  if (!available) return undefined;
+  const widths = VIEWPORT_WIDTHS.filter((width) => !frames.length || frames.includes(selectFrame(width)));
+  return widths.findLast((width) => width <= available) ?? widths[0];
+}
+
 /**
  * @param {Editor} editor a connected <bp-agility>
- * @param {{ width?: number, parent?: Element }} [options] the starting width (else the one for the editor's frame)
+ * @param {{ width?: number, parent?: Element }} [options] the starting width (else the widest one that fits)
  *   and where the bar goes (else just before the editor)
  */
 export function mountViewport(editor, { width, parent } = {}) {
@@ -162,8 +169,9 @@ export function mountViewport(editor, { width, parent } = {}) {
   const Observer = doc.defaultView?.MutationObserver ?? MutationObserver;
   const observer = new Observer(() => {
     const frame = activeFrame();
-    const followed = selectFrame(state.width) === frame ? undefined : FRAME_WIDTHS.get(frame);
-    if (followed !== undefined) state.width = followed;
+    if (selectFrame(state.width) !== frame) {
+      state.width = fittingWidth(editor.clientWidth, [frame]) ?? FRAME_WIDTHS.get(frame) ?? state.width;
+    }
     paint();
     observer.takeRecords();
   });
@@ -216,7 +224,8 @@ export function mountViewport(editor, { width, parent } = {}) {
     restoreBarStyles();
   }
 
-  if (!setWidth(width)) {
+  // The canvas bleeds into both gutters, so the whole editor's client width is available.
+  if (!setWidth(width) && !setWidth(fittingWidth(editor.clientWidth, availableFrames(editor.section)))) {
     paint();
     observer.takeRecords();
   }
