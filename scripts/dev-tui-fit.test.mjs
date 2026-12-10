@@ -81,10 +81,10 @@ test('the editor page shows every column of the terminal frame at each offered w
   const panels = () => evaluate(`(() => {
     const top = document.querySelector('.details').getBoundingClientRect().top;
     return { view: innerHeight, wide: document.documentElement.scrollWidth - innerWidth,
-      panels: [...document.querySelectorAll('.details > .panel:not([hidden])')].map((p) => {
+      panels: [...document.querySelectorAll(':is(.inspector, .details) > .panel:not([hidden])')].map((p) => {
       const r = p.getBoundingClientRect();
       return { name: p.querySelector('h2').textContent, top: r.top - top, bottom: r.bottom - top, left: r.left,
-        right: r.right };
+        right: r.right, inspector: !!p.closest('.inspector') };
     }) };
   })()`);
   const fonts = {};
@@ -125,12 +125,15 @@ test('the editor page shows every column of the terminal frame at each offered w
       fonts[`${viewport}/${cols}`] = seen.font;
     }
     // The editing panels come before the full-row frame, so opening Terminal never pushes them down the page.
-    const { view, wide, panels: seen } = await panels();
-    deepEqual(seen.map(({ name }) => name), ['Block content', 'Proof', 'Field binding', 'Terminal preview']);
+    // Block content leads, in the inspector before the details row.
+    const { view, wide, panels: all } = await panels();
+    deepEqual(all.map(({ name, inspector }) => [name, inspector]), [['Block content', true], ['Proof', false],
+      ['Field binding', false], ['Terminal preview', false]]);
     equal(wide, 0, `${viewport}px: the page never scrolls sideways`);
+    const seen = all.slice(1);
     const frame = seen.at(-1);
-    // On a wide page Field binding shares the first row with Block content, beside the block it binds.
-    if (viewport >= 1024) equal(seen[2].top, seen[0].top, `${viewport}px: Field binding is in the first panel row`);
+    // On a wide page Field binding shares the first details row with Proof.
+    if (viewport >= 1024) equal(seen[1].top, seen[0].top, `${viewport}px: Field binding is in the first panel row`);
     for (const panel of seen.slice(0, -1)) {
       ok(panel.bottom <= frame.top, `${viewport}px: ${panel.name} sits above the terminal frame`);
       if (viewport >= 1024 && panel.name !== 'Proof') {

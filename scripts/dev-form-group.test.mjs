@@ -1,8 +1,5 @@
-// "+ Block → Form group" in headless Chrome against the dev server: it adds its three blocks and saves their document
-// fields with the draft, and the form then reads as its words on every surface, never its id (decision 0008, Stage
-// 1): the Web canvas and the live page draw its fields and submit action, Email renders the page with the form as a
-// summary and a link to the published page, and Terminal frames it as a field list. Set AGILITY_FORM_CAPTURES to a
-// folder to save each surface at 375 and 1280, light and dark, and Terminal at 80, 100 and 120 columns.
+// "+ Block → Form group" saves three blocks and their fields. Web, /live, Email and Terminal show the form's words.
+// Set AGILITY_FORM_CAPTURES to capture the surfaces at 375 and 1280 px, light and dark, and three Terminal widths.
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -60,6 +57,7 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
   const press = async (/** @type {string} */ selector) => { await scroll(selector); await click(selector); };
   const choose = (/** @type {string} */ surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
   const words = (/** @type {string} */ selector) => evaluate(`${query(selector)}?.innerText ?? ''`);
+  const mailFindings = () => until(() => words(FINDINGS), (text) => text?.includes(NOTE));
   const capture = async (/** @type {string} */ name, /** @type {string} */ selector) => {
     if (!CAPTURES) return;
     await scroll(selector);
@@ -160,6 +158,8 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
       await capture(`web-${name}`, WEB);
 
       await choose('email');
+      // The Email preview can still change the layout above its controls while rendering the saved draft.
+      await mailFindings();
       if (width === 375) await press('#mail-preview ui-segmented-control[aria-label="Preview width"] [value=mobile]');
       if (theme === 'dark') {
         const dark = '#mail-preview ui-segmented-control[aria-label="Dark-mode checks"]';
@@ -172,7 +172,7 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
         'Send RSVP on the page →']) ok(email.includes(part), part);
       for (const part of PLACEHOLDERS) ok(email.includes(part), `Email: ${part}`);
       equal(email.includes(ID), false, 'Email: no id');
-      const findings = await words(FINDINGS);
+      const findings = await mailFindings();
       deepEqual(findings.split('\n').filter((line) => line.startsWith('Form — ')), [`Form — ${NOTE}`],
         'Email: the form has one summary finding');
       equal(findings.includes(ID), false, 'Email: the finding uses the canvas label');

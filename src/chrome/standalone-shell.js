@@ -19,8 +19,9 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
  */
 /**
  * @template {ShellEditor} Editor
- * @typedef {{ doc: Document, editor: Editor, details: Element, nav: Element, getDraft: () => Draft | undefined,
- *   isBusy: () => boolean, onBusy: (cb: OnBusy) => () => void, setFields: (fields: DocField[]) => void }} PanelContext
+ * @typedef {{ doc: Document, editor: Editor, details: Element, inspector: Element, nav: Element,
+ *   getDraft: () => Draft | undefined, isBusy: () => boolean, onBusy: (cb: OnBusy) => () => void,
+ *   setFields: (fields: DocField[]) => void }} PanelContext
  */
 /**
  * Mounts optional panels in order before fetching the draft. A mount can return a listener for
@@ -186,7 +187,8 @@ export async function bootStandalone(el, panels = []) {
   });
 
   const base = {
-    doc, editor: el, details: doc.querySelector('.details'), nav: doc.querySelector('.top nav'),
+    doc, editor: el, details: doc.querySelector('.details'), inspector: doc.querySelector('.inspector'),
+    nav: doc.querySelector('.top nav'),
     getDraft: () => saved, isBusy: () => busy, setFields: (list) => { el.fields = list; },
   };
   /** @type {{ id: string, onSaved: OnSaved }[]} */

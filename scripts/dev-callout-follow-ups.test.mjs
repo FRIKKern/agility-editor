@@ -107,6 +107,8 @@ test('the dev surfaces agree on callout content and show an unresolved action wi
         match(await evaluate(`${query(INSPECTOR + ' [name=href]')}.closest('ui-field').textContent`),
           /Bound to Guide URL\. Unbind it to edit the URL here\./);
         await shoot(`web-${label}`, width < 768 ? INSPECTOR : '');
+        // On a phone the inspector's sheet covers the blocks below the selection: scroll to the next one first.
+        await evaluate(`${query('[data-block-id=backed]')}.scrollIntoView({ block: 'nearest' })`);
         await click('[data-block-id=backed]');
         deepEqual(await boxes(), [[false, 'Read the guide'], [true, '/fallback']]);
 

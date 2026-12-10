@@ -26,9 +26,16 @@
       height: calc(var(--ui-spacing)*9); padding-inline: calc(var(--ui-spacing)*3.5);
       gap: calc(var(--ui-spacing)*2); font-size: 0.875rem; line-height: 1;
     }
+    /* Keep the template list in its own scrollport so scrolling it cannot pull its page-nav anchor away. */
+    [data-slot=agility-block-popover] [data-slot=popover-content] {
+      max-height: min(var(--available-height, 100dvh), 26rem); overscroll-behavior-y: contain;
+    }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
     #tui-preview { flex-basis: 100%; }
+    /* While using Terminal, anchor below the editor. Its bottom padding can be visible even after the
+       canvas has scrolled out of view, so anchoring there would move the preview when the canvas shrinks. */
+    main:has(#tui-preview:focus-within) > bp-agility { overflow-anchor: none; }
     /* Give the frame a wider container while keeping the same inset for the surrounding controls and text. */
     #tui-preview > [data-slot=agility-tui-preview-panel] { container-type: inline-size; margin-inline: -0.5rem; }
     #tui-preview > [data-slot=agility-tui-preview-panel] > :not(pre) { margin-inline: 0.5rem; }
@@ -43,6 +50,43 @@
     #draft-error:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 2px; }
     #retry-save [data-slot=button] { margin: 0 1rem 0.75rem; }
     [data-slot=agility-block-errors]:empty { margin: 0; }
+    /* The inspector stays in view: under 1660 px a sheet pinned to the bottom while a block is selected, from 1660 px a
+       column beside the editor. Selection toggles only position and max-height, never a border or padding. Blocks, not
+       the page, get the sheet's height as scroll margin, so focus reaches a block above it and nothing else moves. */
+    .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 1rem; }
+    .inspector > .panel { flex: 1 1 17rem; border: 0; padding: 0; }
+    @media (width < 1660px) {
+      .inspector { border-top: 2px solid var(--ui-input); }
+      main:has([data-slot=agility-block][aria-selected=true]):not(:has([data-slot=agility-ghost])) > .inspector {
+        position: sticky; bottom: 0; z-index: 1; max-height: 38dvh; overflow: auto; background: var(--ui-background);
+      }
+      main:has([data-slot=agility-block][aria-selected=true])
+        :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin-bottom: 38dvh; }
+    }
+    @media (width >= 1660px) {
+      main { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; }
+      main > * { grid-column: 1; min-width: 0; }
+      /* Span the status, editor and details rows so the column can stick alongside them. */
+      main > .inspector {
+        grid-column: 2; grid-row: 1 / span 6; position: sticky; top: 0; max-height: 100dvh;
+        overflow: auto; box-sizing: border-box; border-inline-start: 1px solid var(--ui-border);
+      }
+    }
+    /* A 1440 px canvas beside the column needs a 1792 px window: until 1820 px, which leaves room for a scrollbar, it
+       keeps the sheet rather than scroll inside the editor. */
+    @media (1660px <= width < 1820px) {
+      main:has([data-viewport="1440"]:not([hidden])) {
+        display: block;
+        & > .inspector {
+          position: static; max-height: none; border-inline-start: 0; border-top: 2px solid var(--ui-input);
+        }
+        &:has([data-slot=agility-block][aria-selected=true]):not(:has([data-slot=agility-ghost])) > .inspector {
+          position: sticky; top: auto; bottom: 0; z-index: 1; max-height: 38dvh; background: var(--ui-background);
+        }
+        &:has([data-slot=agility-block][aria-selected=true])
+          :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin-bottom: 38dvh; }
+      }
+    }
   </style>
 </head>
 <body>
@@ -68,6 +112,7 @@
       <button type="button" data-slot="button">Retry save</button>
     </ui-button>
     <bp-agility readonly tabindex="-1"></bp-agility>
+    <aside class="inspector" aria-label="Inspector"></aside>
     <div class="details">
       <section class="panel" aria-labelledby="proof-label">
         <h2 id="proof-label">Proof</h2>
