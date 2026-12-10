@@ -40,7 +40,7 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
     { id: 'callout', type: 'callout' },
     { id: 'quote', type: 'quote' },
     { id: 'list', type: 'list', items: ['', { text: '  ' }] },
-    { id: 'cards', type: 'cards', items: [
+    { id: 'cards', type: 'cards', slots: { title: 'Trail guide', body: 'Start here' }, items: [
       { title: 'One card', body: { text: 'Details & notes' } },
       { slots: { title: 'Next stop', body: 'Bring a map' } },
     ] },
@@ -57,7 +57,7 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
   const canvas = document.createElement('div');
   renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
   for (const [id, words] of [
-    ['cards', ['One card', 'Details & notes', 'Next stop', 'Bring a map']],
+    ['cards', ['Trail guide', 'Start here', 'One card', 'Details & notes', 'Next stop', 'Bring a map']],
     ['converted', ['Updates', 'Details']],
   ]) {
     const tile = canvas.querySelector(`[data-block-id=${id}]`);
@@ -70,7 +70,7 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
   const { plan, panes, blocks } = project(section, { cols: 80 }, undefined);
   deepEqual(plan.focusOrder, ['cards', 'converted', 'divider', 'video']);
   const frame = renderTuiFrame(panes, { cols: 80 });
-  match(frame, /One card[\s\S]*Details & notes[\s\S]*Next stop[\s\S]*Bring a map/);
+  match(frame, /Trail guide[\s\S]*Start here[\s\S]*One card[\s\S]*Details & notes[\s\S]*Next stop[\s\S]*Bring a map/);
   match(frame, /Updates[\s\S]*Details/);
   doesNotMatch(frame, /Paragraph|Heading|Callout|Quote|List/);
   deepEqual(validateTuiFrame(frame, 80, { blocks, focusId: 'cards' }), []);

@@ -1,4 +1,4 @@
-import { blockWords } from '../model/block-words.js';
+import { actionWords, blockWords, headingWords } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { isDataRecord } from '../model/intent.js';
 import { listLines, listOf } from '../model/list-items.js';
@@ -80,7 +80,7 @@ function nodeText(node, sectionId) {
   const { content, sourceType, fallback } = node;
   const value = boundTextValue(node);
   switch (sourceType) {
-    case 'heading': return readableText(value ?? content.heading ?? content.text ?? content.content ?? content.label);
+    case 'heading': return readableText(value ?? headingWords(content) ?? content.label);
     case 'hero': return cardText(content, sectionId, value);
     case 'cards':
       return Array.isArray(content.items)
@@ -96,7 +96,8 @@ function nodeText(node, sectionId) {
       const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
       const name = boundField(content);
       if (name && value == null) return noValueText(name, field && [field.field]);
-      return isPageTopLink(value ?? content.href, sectionId) ? '' : readableText(content.label ?? content.text);
+      const label = sourceType === 'action' ? actionWords(content) : content.label ?? content.text;
+      return isPageTopLink(value ?? content.href, sectionId) ? '' : readableText(label);
     }
     case 'list': {
       const list = listOf({ ...content, type: 'list' });

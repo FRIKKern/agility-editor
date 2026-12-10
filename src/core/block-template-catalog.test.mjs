@@ -7,7 +7,7 @@ import { instantiateTemplate } from './block-templates.js';
 
 /** @type {[id: string, type: string, words: Record<string, unknown>][]} */
 const BASICS = [
-  ['heading', 'heading', { text: 'Write a heading', level: 2 }],
+  ['heading', 'heading', { heading: 'Write a heading', level: 2 }],
   ['paragraph', 'paragraph', { text: 'Write a paragraph.' }],
   ['image', 'figure', { caption: '' }],
   ['quote', 'quote', { text: 'Add a quotation', attribution: '' }],

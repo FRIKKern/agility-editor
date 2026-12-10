@@ -87,11 +87,11 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     assert.deepEqual(await exportHtml(), [{ html, valid: true }]);
   });
 
-  await t.test('exports a section-id anchor and rejects conflicts with invalid URLs', async () => {
+  await t.test('exports a section-id anchor and blocks invalid URLs', async () => {
     await evaluate(`sync({ section: ${JSON.stringify(conflict)} })`);
-    assert.match(await copy('findings'), /multiple targets.*allowed mail URL schemes/);
+    assert.match(await copy('findings'), /shared by several blocks.*allowed mail URL schemes/);
     assert.equal(await evaluate('q("pre").textContent'), '');
-    assert.deepEqual(await exportHtml(), [{ html: '', valid: false }]);
+    assert.deepEqual(await exportHtml(), []);
 
     const unique = { ...conflict, blocks: [{ ...intro, anchor: 'story' }, { ...jump, href: '#story' }] };
     await evaluate(`sync({ section: ${JSON.stringify(unique)} })`);
@@ -209,9 +209,9 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     })) } })`);
     assert.match(await copy('budget'), /May be clipped in Gmail/);
     await evaluate(`sync({ section: { ...section, blocks: [
-      { id: 'jump', type: 'link', label: 'Jump', href: '#missing', features: ['interactive-widgets'] },
+      { id: 'jump', type: 'link', label: 'Jump', href: 'bad url', features: ['interactive-widgets'] },
     ] } }); exportSlot.click()`);
-    assert.match(await copy('findings'), /Jump — This link has no anchor target/);
+    assert.match(await copy('findings'), /Jump — the URL is outside the allowed mail URL schemes/);
     assert.match(await copy('findings'), /Does not support interactive controls/);
     assert.equal(await copy('budget'), 'Gmail message size unavailable until preview is ready.');
     assert.deepEqual(await controls(), [true, 'Email preview unavailable. Fix the issues below to export.',

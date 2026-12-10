@@ -65,7 +65,12 @@ function paintGhost(ghost, box, offset) {
 function widthKey(ev, { section, frame, fields }, block, commit) {
   const slider = /** @type {HTMLElement | null} */ (block.querySelector(WIDTH));
   if (!slider) return;
-  if (ev.key === 'F2' && ev.target === block) { ev.preventDefault(); slider.focus(); return; }
+  if (ev.target === block && ev.key === 'F2') {
+    ev.preventDefault();
+    slider.focus();
+    return;
+  }
+  if (ev.shiftKey) return;
   if (ev.target !== slider) return;
   if (ev.key === 'Escape') { ev.preventDefault(); block.focus(); return; }
   if (!Object.hasOwn(WIDTH_STEP, ev.key)) return;
@@ -206,7 +211,8 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('lostpointercapture', cancelPress);
   canvas.addEventListener('dragstart', (ev) => { if (press) ev.preventDefault(); });
   canvas.addEventListener('keydown', (ev) => {
-    if (press || ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
+    if (press || ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.isComposing || ev.keyCode === 229) return;
     const block = liveBlock(canvas, ev.target);
     if (!block?.hasAttribute('data-arrangeable')) return;
     const context = host.context(block.dataset.blockId);

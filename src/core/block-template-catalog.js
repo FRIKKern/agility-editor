@@ -21,19 +21,19 @@ const basic = (id, title, block, cols) =>
 // Picker order: the one-block basics, then the layouts. One row per block; content grows it. A block across several
 // rows leaves a spare row only it covers, which takes its extra height on /live and keeps the others together.
 export const COMPOSITIONS = [
-  basic('heading', 'Heading', { type: 'heading', text: 'Write a heading', level: 2 }, 20),
+  basic('heading', 'Heading', { type: 'heading', heading: 'Write a heading', level: 2 }, 20),
   basic('paragraph', 'Paragraph', { type: 'paragraph', text: 'Write a paragraph.' }, 16),
   basic('image', 'Image', { type: 'figure', caption: '' }, 11),
   basic('quote', 'Quote', { type: 'quote', text: 'Add a quotation', attribution: '' }, 16),
   basic('action', 'Action', { type: 'action', label: 'Name this link', href: 'https://example.com/' }, 8),
   composition('hero', 'Hero', 'high', [
-    { key: 'title', block: { type: 'heading', text: 'Introduce your page', level: 2 }, wide: [1, 1, 2, 21] },
+    { key: 'title', block: { type: 'heading', heading: 'Introduce your page', level: 2 }, wide: [1, 1, 2, 21] },
     { key: 'intro', block: { type: 'paragraph', text: 'Explain what readers will find here.' }, wide: [2, 1, 3, 17] },
     { key: 'action', block: { type: 'action', label: 'Name this link', href: 'https://example.com/' },
       wide: [3, 1, 4, 9] },
   ]),
   composition('split-feature', 'Split feature', 'normal', [
-    { key: 'title', block: { type: 'heading', text: 'Feature title', level: 2 }, wide: [1, 1, 2, 11] },
+    { key: 'title', block: { type: 'heading', heading: 'Feature title', level: 2 }, wide: [1, 1, 2, 11] },
     { key: 'detail', block: { type: 'paragraph', text: 'Describe the feature.' }, wide: [2, 1, 3, 11] },
     { key: 'media', block: { type: 'figure', caption: '' }, wide: [1, 12, 4, 23] },
   ]),
@@ -50,7 +50,7 @@ export const COMPOSITIONS = [
       wide: [1, 1, 2, 15] },
   ]),
   composition('bound-form-group', 'Bound form group', 'normal', [
-    { key: 'title', block: { type: 'heading', text: 'Form title', level: 2 }, wide: [1, 1, 2, 17] },
+    { key: 'title', block: { type: 'heading', heading: 'Form title', level: 2 }, wide: [1, 1, 2, 17] },
     { key: 'instructions', block: { type: 'paragraph', text: 'Add form instructions.' }, wide: [2, 1, 3, 17] },
     { key: 'form', block: { type: 'form', kind: 'questionnaire' }, wide: [3, 1, 4, 17] },
   ], [

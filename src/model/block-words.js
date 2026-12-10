@@ -99,6 +99,16 @@ export function paragraphWords(block) {
   return readWords(paragraphSource(block));
 }
 
+/** A heading's authored words, with the fallbacks earlier drafts used. @param {Record<string, unknown>} block */
+export function headingWords({ heading, text, content }) {
+  return heading ?? text ?? content;
+}
+
+/** An Action's words, sharing the inspector's legacy text slot. @param {Record<string, unknown>} block */
+export function actionWords({ text, label }) {
+  return typeof text === 'string' ? text : label;
+}
+
 /** Authored titles and bodies in a card collection, in reading order. @param {unknown} block */
 export function cardWords(block) {
   if (!isRecord(block) || block.type !== 'cards') return [];

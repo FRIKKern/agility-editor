@@ -5,6 +5,7 @@ import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, QUOTE_CELL } from
 import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
+import { anchorCount, linkFragment } from './mail-fragments.js';
 import { METRIC_CELL, TITLE } from './mail-metric.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -19,9 +20,9 @@ export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: aut
 export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
-const ESCAPED_CHAR = String.raw`[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]`;
+const ESCAPED_CHAR = String.raw`[^<>&\x22\x27\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]`;
 const ESCAPED = `(?:${ESCAPED_CHAR}|&(?:lt|gt|amp|quot|#39|#13);)*`;
-const ATTRIBUTE_VALUE = `(?:[^<>&"']|${ATTRIBUTE_REFERENCE})*`;
+const ATTRIBUTE_VALUE = String.raw`(?:[^<>&\x22\x27]|${ATTRIBUTE_REFERENCE})*`;
 const ID = `(?: id="${ATTRIBUTE_VALUE}")`;
 const NAME = `(?: name="${ATTRIBUTE_VALUE}")`;
 const ANCHOR_TARGET = `(?:${ID}${NAME}?|${NAME}${ID}?)`;
@@ -39,11 +40,9 @@ const CONTENT = new RegExp([
   `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
   `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}>(?<label>${ESCAPED})${BUTTON_CLOSE}`,
 ].join('|'), 'y');
-const UTF8_ENCODER = new TextEncoder();
-const UTF8_DECODER = new TextDecoder('utf-8', { ignoreBOM: true });
 
 /** @param {string} value */
-export const escape = (value) => value.toWellFormed().replace(/[<>&"'\r]/g, (char) => ENTITY[char]);
+export const escape = (value) => value.toWellFormed().replace(/[<>&\x22\x27\r]/g, (char) => ENTITY[char]);
 /** @param {unknown} value @returns {value is string} */
 export const visible = (value) => typeof value === 'string' && /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value);
 /** @param {unknown} value @returns {value is string} */
@@ -54,7 +53,7 @@ export const isAnchorSlug = (value) =>
 export const ABSOLUTE = /^(?:https?:\/\/|mailto:|tel:)/i;
 
 /** @param {string} url @param {boolean} link */
-function safeUrl(url, link) {
+export function safeUrl(url, link) {
   if (!url || /[\s\\\x00-\x1f\x7f-\x9f]/u.test(url) || url.startsWith('//')) return false;
   if (/^https?:\/\//i.test(url)) return URL.canParse(url);
   if (link && /^(?:mailto|tel):[^:]/i.test(url)) return URL.canParse(url);
@@ -71,7 +70,7 @@ function collectTargets(tag, targets, path, findings) {
   const anchor = tag.startsWith('<a ');
   const elementTargets = new Set();
   let strayName = false;
-  for (const [, name, value] of tag.matchAll(/ ([a-z-]+)="([^"]*)"/g)) {
+  for (const [, name, value] of tag.matchAll(/ ([a-z-]+)=\x22([^\x22]*)\x22/g)) {
     if (name === 'name' && !anchor) strayName = true;
     else if (name === 'id' || name === 'name') {
       const slug = decode(value);
@@ -87,24 +86,6 @@ function collectTargets(tag, targets, path, findings) {
     if (count) findings.push({ code: 'duplicate-anchor', path, message: `Anchor "${name}" has multiple targets` });
   }
   return strayName;
-}
-
-/** @param {string} fragment */
-function decodeFragment(fragment) {
-  const bytes = UTF8_ENCODER.encode(fragment);
-  let length = 0;
-  for (let index = 0; index < bytes.length; index++) {
-    let byte = bytes[index];
-    if (byte === 0x25 && index + 2 < bytes.length) {
-      const hex = String.fromCharCode(bytes[index + 1], bytes[index + 2]);
-      if (/^[0-9a-f]{2}$/i.test(hex)) {
-        byte = Number.parseInt(hex, 16);
-        index += 2;
-      }
-    }
-    bytes[length++] = byte;
-  }
-  return UTF8_DECODER.decode(bytes.subarray(0, length));
 }
 
 /** @param {unknown} spec */
@@ -205,7 +186,7 @@ export function validateMailHtml(input, expectedSpec) {
       } else if (button !== undefined && !ABSOLUTE.test(url)) {
         findings.push({ code: 'mail-url', path, message: 'a button needs an absolute link' });
       } else if (href !== undefined && url.startsWith('#')) {
-        const fragment = new URL(url, 'about:blank').hash.slice(1);
+        const fragment = linkFragment(url);
         links.push({ fragment, path });
       }
     }
@@ -218,8 +199,7 @@ export function validateMailHtml(input, expectedSpec) {
   if (expected && expected.size !== seen.size)
     return invalid('mail-block-id', 'entries', 'expected every block in the mail ledger');
   for (const { fragment, path } of links) {
-    // HTML tries the URL spelling before the percent-decoded one.
-    const count = targets.get(fragment) ?? targets.get(decodeFragment(fragment)) ?? 0;
+    const count = anchorCount(targets, fragment);
     if (count === 0)
       findings.push({ code: 'broken-anchor', path, message: 'This link has no anchor target' });
     else if (count > 1)

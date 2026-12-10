@@ -9,7 +9,6 @@ import { freePort } from '../test-support/chrome-env.mjs';
 import { resetPage } from '../test-support/reset.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
-const BLOCKED = 'Email preview unavailable. See Differences from Web above.';
 const ALT = 'A triangle centered on a plain background.';
 
 async function until(read, matches) {
@@ -187,7 +186,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
     const reset = await until(preview, ({ findings, content }) => findings?.includes(TOP)
       && !content?.includes('Stored elsewhere'));
-    ok(reset.status !== BLOCKED && !reset.findings.includes('Image shown as its description'), JSON.stringify(reset));
+    equal(reset.status, 'Email preview ready.');
+    ok(!reset.findings.includes('Image shown as its description'), JSON.stringify(reset));
     ok(!reset.content.includes('Return to the top'), reset.content);
     const source = await evaluate(`document.querySelector('[data-slot=agility-mail-source] pre').textContent`);
     ok(!source.includes('data:') && source.includes(`<img src="/media/start-shape.png" alt="${ALT}"`), source);
@@ -197,17 +197,16 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     deepEqual([(await preview()).surface, (await preview()).hidden], ['web', true]);
     equal(await evaluate(`document.getElementById('tui-preview').hidden`), true);
 
-    const blocked = await api('/api/draft');
-    const [first, second] = blocked.section.blocks;
+    const duplicate = await api('/api/draft');
+    const [first, second] = duplicate.section.blocks;
     first.anchor = 'chapter';
     Object.assign(second, { type: 'heading', heading: 'Second heading', anchor: first.anchor });
-    ok((await put(blocked)).rev);
+    ok((await put(duplicate)).rev);
     await send('Page.navigate', { url: server.url });
     await ready();
     await choose('email', 'mail-preview-heading');
-    const conflict = 'Anchor "chapter" has multiple targets';
-    equal((await until(preview, ({ findings }) => findings?.includes(conflict))).status, BLOCKED);
-    equal(await evaluate(`document.querySelector('[data-slot=agility-mail-findings]').textContent`),
-      'The differences from Web are listed above.');
+    const conflict = 'Anchor “chapter” is shared by several blocks';
+    equal((await until(preview, ({ findings }) => findings?.includes(conflict))).status, 'Email preview ready.');
+    ok(!(await evaluate(`document.querySelector('[data-slot=agility-mail-findings]').textContent`)).includes(conflict));
     deepEqual(await evaluate('pageErrors'), []);
   });

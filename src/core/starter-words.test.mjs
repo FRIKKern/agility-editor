@@ -1,6 +1,8 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
+import { applyBlockPatch } from '../ops/patch-block.js';
+import { patchSet } from './block-content.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { instantiateTemplate } from './block-templates.js';
 import { starterNotes, starterText } from './starter-words.js';
@@ -20,6 +22,31 @@ test('every catalogue block with words or a link is named as inserted, Basics an
       equal(starterNotes([placed]).length, block.type === 'figure' ? 0 : 1, `${metadata.id} ${key}`);
     }
   }
+});
+
+test('rewriting a palette heading through the inspector clears its starter note', () => {
+  const { state, blockIds: [id] } = instantiateTemplate('heading', { section: createM1Page(), ...EMPTY });
+  const block = state.section.blocks.find((entry) => entry.id === id);
+  deepEqual(alone([block]), ['Heading “Write a heading” still says its starter words.']);
+  const set = patchSet(block, 'heading', 'Plan your visit');
+  const { section } = applyBlockPatch(state.section, { op: 'patch-block', id, set });
+  deepEqual(starterNotes(section.blocks), []);
+});
+
+test('starter notes follow visible words in older drafts and after edits to prose and Actions', () => {
+  const past = { id: 'h', type: 'heading', text: 'Write a heading' };
+  deepEqual(alone([past]), ['Heading “Write a heading” still says its starter words.']);
+  deepEqual(alone([{ ...past, heading: 'Plan your visit' }]), []);
+  deepEqual(alone([{ ...past, heading: 'Write a heading', text: 'Old words' }]),
+    ['Heading “Write a heading” still says its starter words.']);
+  deepEqual(alone([
+    { id: 'p', type: 'paragraph', text: 'A quiet trail.', content: 'Write a paragraph.' },
+    { id: 'q', type: 'quote', text: 'Bring water.', content: 'Add a quotation' },
+    { id: 'c', type: 'callout', text: 'Pack food.', slots: { body: 'Add a key detail.' } },
+    { id: 'a', type: 'action', text: 'Read the guide', label: 'Name this link', href: '/guide' },
+  ]), []);
+  deepEqual(alone([{ id: 'a', type: 'action', text: 'Name this link', label: 'Old label', href: '/guide' }]),
+    ['Action “Name this link” still says its starter words.']);
 });
 
 test('the Basics Action names its starter words and its link, and goes quiet once both change', () => {

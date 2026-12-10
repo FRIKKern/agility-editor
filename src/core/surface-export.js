@@ -1,6 +1,7 @@
 import { isRecord, projectBlock, projectSectionWithDoc, validateBindings } from '../model/binding.js';
 import { copyData, IntentError, isDataRecord } from '../model/intent.js';
 import { analyzeMailCompatibility, MAIL_STACK_WIDTH_PX } from '../ops/mail-compat.js';
+import { headingWords } from '../model/block-words.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 import { MailTransformError, transformWebToMail, verifyMailIntegrity } from '../ops/mail-transform.js';
 import { renderTuiArt } from '../ops/tui-art.js';
@@ -76,7 +77,7 @@ function emailMessage(stack, theme) {
 
 /** @param {Block} block */
 function headingCopy(block) {
-  return block.heading ?? block.text ?? block.content ?? block.label;
+  return headingWords(block) ?? block.label;
 }
 
 /** @param {Block} block */
@@ -175,7 +176,9 @@ export function buildSurfaceExport(input, options = {}) {
       }
     }
     if (parity.email?.ok && !email.findings.length) {
-      const stack = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands });
+      const stack = renderMailHtml(nodes, {
+        expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands, degradeAnchors: true,
+      });
       const html = emailMessage(stack, emailTheme);
       email.compatibility = analyzeMailCompatibility(html);
       if (email.compatibility.ok) Object.assign(email, { ir, html });
