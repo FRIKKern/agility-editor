@@ -40,7 +40,7 @@ An empty input must fail too. A check that passes on zero cases is treated as br
 - **Honest numbers.** If a number got worse, say so in the title. A number that drops does not merge unless a known-miss row with its measured size goes in with it.
 - **Predictions first.** When you measure something new, commit your prediction before the run. Report the result with its method and corpus even when the prediction was wrong; a lost bet, written down, is still proof.
 - **A fresh reviewer.** Every pull request is reviewed by someone who did not write it, human or agent, before it merges.
-- **CI only for what is crucial.** As checks arrive, pull requests will run only the fast, crucial ones; slow suites will run on main and be fixed forward.
+- **One gate.** Every pull request runs the same jobs as `main`: checks, tests and typecheck, listed once in `scripts/ci-list.mjs`, each within 15 minutes (a longer job is sharded). `gate` is the one required check ([0004](docs/decisions/0004-one-gate.md)).
 
 ## For coding agents
 
