@@ -1,0 +1,202 @@
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { findChrome } from './lib/chrome.mjs';
+import { startImage } from './lib/start-page.mjs';
+import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { ONLY_BLOCK } from '../src/ops/remove-block.js';
+
+const PANEL = '[data-slot=agility-block-inspector]';
+const FIELD_BINDING = '#field-binding';
+const CREATION = '#field-binding [data-slot=agility-field-creation]';
+const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
+const HEADING = PANEL + ' [name=heading]';
+const LEVEL = PANEL + ' [name=level]';
+const IMAGE_URL = PANEL + ' [name=src]';
+const STRESS = '[data-slot=agility-viewport-bar]';
+const TERMINAL = '#tui-preview pre';
+const SURFACE = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=tui]';
+const BUTTON = (scope, name) => `${scope} ui-button[aria-label="${name}"] [data-slot=button]`;
+const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+const active = (selector) => `document.activeElement.matches(${JSON.stringify(selector)})`;
+
+for (const width of [390, 1280]) {
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+    test(`standalone controls at ${width} px in ${scheme}`, { timeout: 90000, skip: !findChrome() }, async (t) => {
+      const { type, body } = startImage();
+      const dataUrl = `data:${type};base64,${body.toString('base64')}`;
+      const tab = await openEditor(t, width, scheme, (section) => {
+        section.blocks.find(({ id }) => id === 'img').src = dataUrl;
+      }, process.env.AGILITY_SCOUT_EVIDENCE);
+      const { evaluate, send, shot, ax } = tab;
+      const { press } = keyboard(tab);
+      const focus = async (selector) => {
+        await evaluate(`${query(selector)}.focus()`);
+        ok(await evaluate(active(selector)), selector);
+      };
+      const enter = async (selector) => { await focus(selector); await press('Enter'); };
+      const select = (id) => evaluate(`${EDITOR}.select([${JSON.stringify(id)}])`);
+      const reveal = (selector) => evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
+      const visible = (selector) => evaluate(`Boolean(${query(selector)}?.checkVisibility())`);
+      const insert = (text) => send('Input.insertText', { text });
+      const save = (condition) => until(() => evaluate(`!${EDITOR}.readOnly && (${condition})`), condition);
+      const style = (selector) => evaluate(`(() => {
+        const button = ${query(selector)};
+        const style = getComputedStyle(button);
+        return [style.borderTopStyle, style.borderTopColor !== getComputedStyle(button.parentElement).backgroundColor,
+          button.matches(':focus-visible')];
+      })()`);
+      await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      equal(await evaluate(`matchMedia('(prefers-color-scheme: ${scheme})').matches`), true);
+
+      await t.test('no lone Apply and a plain label for the text preview', async () => {
+        match(await evaluate(`${query(PANEL)}.innerText`), /Select a block/);
+        equal(await visible(BUTTON(PANEL, 'Apply')), false);
+        await reveal(PANEL);
+        await shot('02-no-selection');
+        const trigger = `${STRESS} [data-slot=select-trigger]`;
+        equal(await visible(trigger), true);
+        equal(await evaluate(`${query(STRESS + ' [data-slot=field-label]')}.textContent`), 'Test page text');
+        await reveal(trigger);
+        await shot('08-test-page-text');
+      });
+
+      await t.test('binding controls have borders and preserve keyboard focus', async () => {
+        await select('h1');
+        const name = `${CREATION} [aria-label="Field name"]`;
+        const title = `${CREATION} [aria-label="Field title"]`;
+        for (const [field, text] of [[name, 'title'], [title, 'Title']]) {
+          await focus(field);
+          await insert(text);
+        }
+        await enter(BUTTON(FIELD_BINDING, 'Create and bind field'));
+        const unbind = BUTTON(FIELD_BINDING, 'Unbind field');
+        await save(`${query(HEADING)}.readOnly && ${query(unbind)}.getAttribute('aria-disabled') !== 'true'`);
+        equal(await visible(CREATION), false);
+        ok(await evaluate(`${active(SUMMARY)} || ${active(unbind)}`), 'focus stays in the binding panel');
+        await focus(HEADING);
+        await press('Tab');
+        const show = BUTTON(PANEL, 'Show field binding');
+        ok(await evaluate(active(show)));
+        deepEqual(await style(show), ['solid', true, true]);
+        await shot('03-show-field-binding');
+        await press('Enter');
+        ok(await evaluate(active(`${FIELD_BINDING} [aria-label="Document field"][data-slot=select-trigger]`)));
+        await press('Tab');
+        ok(await evaluate(active(unbind)));
+        await shot('04-bound-compact');
+        await press('Enter');
+        await save(`!${query(HEADING)}.readOnly`);
+        equal(await visible(CREATION), true);
+        ok(await evaluate(active(SUMMARY)));
+        await press('Tab');
+        await press('Tab');
+        ok(await evaluate(active(name)), 'the creation fields are reachable after unbinding');
+        await reveal(CREATION);
+        await shot('04-unbound-form');
+      });
+
+      await t.test('block fields fill the phone sheet and both editors use the same undo label', async () => {
+        await select('h1');
+        await focus(HEADING);
+        if (width === 390) {
+          for (const selector of [HEADING, LEVEL]) {
+            const [field, panel] = await evaluate(`[${query(selector)}.getBoundingClientRect().width,
+              ${query(PANEL)}.clientWidth]`);
+            ok(field >= panel - 1, `${selector} is ${field}px inside a ${panel}px panel`);
+          }
+        }
+        await shot('09-inspector-width');
+        await press('a', 2);
+        await insert('Welcome to the trail');
+        await press('Enter');
+        const title = `${query(BUTTON('bp-agility', 'Undo'))}.title`;
+        await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome to the trail'`);
+        equal(await evaluate(title), 'Undo Edited Welcome');
+        await reveal(BUTTON('bp-agility', 'Undo'));
+        await shot('06-history');
+        t.diagnostic(await evaluate(title));
+        equal(await evaluate(`${EDITOR}.undo()`), true);
+        await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome'`);
+        await focus('[data-block-id=h1]');
+        await press('Enter');
+        await until(() => evaluate(`document.activeElement.dataset.slot === 'agility-text'`), 'the inline editor');
+        await press('a', 2);
+        await insert('Welcome to the trail');
+        await press('Enter');
+        await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome to the trail'`);
+        equal(await evaluate(title), 'Undo Edited Welcome');
+      });
+
+      await t.test('Replace image is a button and SVG paste names the allowed formats', async () => {
+        await select('img');
+        await focus(IMAGE_URL);
+        await press('Tab');
+        const replace = BUTTON(PANEL, 'Replace image');
+        ok(await evaluate(active(replace)));
+        deepEqual(await style(replace), ['solid', true, true]);
+        await shot('03-replace-image');
+        await press('Enter');
+        ok(await evaluate(active(IMAGE_URL)));
+        await press('Escape');
+        ok(await evaluate(active(replace)), 'Escape returns focus to Replace image');
+        await press('Enter');
+        await insert('data:image/svg+xml;base64,PHN2Zy8+');
+        const error = `${PANEL} ui-field:has([name=src]) [data-slot=field-error]`;
+        equal(await visible(error), true);
+        match(await evaluate(`${query(error)}.textContent`), /PNG, JPEG, GIF, WebP, or AVIF/);
+        equal(await evaluate(`${query(BUTTON(PANEL, 'Apply'))}.getAttribute('aria-disabled')`), 'true');
+        await shot('10-svg-paste-error');
+        await press('Escape');
+      });
+
+      await t.test('Terminal names the image at 80 columns', async () => {
+        await reveal(SURFACE);
+        await tab.click(SURFACE);
+        await until(() => visible(TERMINAL), 'the terminal frame');
+        match(await evaluate(`${query(TERMINAL)}.textContent`), /\[image: A triangle/);
+        await evaluate(`${query(TERMINAL)}.scrollIntoView({ block: 'start' })`);
+        await shot('07-terminal-image');
+        await evaluate(`${query(SURFACE.replace('=tui', '=web'))}.scrollIntoView({ block: 'center' })`);
+        await tab.click(SURFACE.replace('=tui', '=web'));
+      });
+
+      await t.test('the only block has a visibly disabled Delete button with its reason', async () => {
+        for (const id of ['p1', 'img', 'a1']) {
+          await select(id);
+          equal(await evaluate(`${EDITOR}.deleteBlock()`), true);
+          await save(`!${EDITOR}.section.blocks.some(({ id }) => id === '${id}')`);
+        }
+        await select('h1');
+        await focus(LEVEL);
+        await press('Tab');
+        const del = BUTTON(PANEL, 'Delete block');
+        ok(await evaluate(active(del)));
+        deepEqual(await ax(), { role: 'button', name: 'Delete block', description: ONLY_BLOCK });
+        equal(await evaluate(`${query(del)}.getAttribute('aria-disabled')`), 'true');
+        const inView = await evaluate(`(() => {
+          const button = ${query(del)}, note = document.getElementById(button.getAttribute('aria-describedby'));
+          const actions = button.closest('[data-slot=agility-block-actions]');
+          actions.scrollIntoView({ block: 'nearest' });
+          const r = note.getBoundingClientRect(), sheet = actions.closest('.inspector').getBoundingClientRect();
+          return actions.contains(note) && r.top >= sheet.top && r.bottom <= sheet.bottom;
+        })()`);
+        equal(inView, true, 'the reason is visible in the pinned actions without attempting to delete');
+        await shot('05-only-block');
+        await press('Enter');
+        await press(' ');
+        equal((await tab.draft()).section.blocks.length, 1);
+      });
+
+      await t.test('the live page title uses the new main heading', async () => {
+        const url = await evaluate("new URL('/live', location.href).href");
+        equal((await send('Page.navigate', { url })).errorText, undefined);
+        await until(() => evaluate("document.readyState === 'complete' && location.pathname === '/live'")
+          .catch(() => false), 'the live page');
+        const title = await evaluate('document.title');
+        equal(title, 'Welcome to the trail');
+        t.diagnostic(`document.title = ${JSON.stringify(title)}`);
+        await shot('01-live-heading');
+      });
+    });
+  }
+}

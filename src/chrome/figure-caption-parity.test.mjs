@@ -54,7 +54,7 @@ function surfaces(/** @type {any} */ section) {
     frame,
     pane,
     // Every row starts at one indent; the title is the first that is not a field badge or the image's stand-in.
-    title: pane.split('\n').find((row) => /^[│┃] {3}(?!\[figure: |\[field)/u.test(row))?.slice(4, -1).trimEnd() ?? '',
+    title: pane.split('\n').find((row) => /^[│┃] {3}(?!\[image: |\[field)/u.test(row))?.slice(4, -1).trimEnd() ?? '',
     focus: tui.region.querySelector('[data-slot=agility-tui-focus]')?.textContent ?? '',
     audit: tui.region.querySelector('[data-slot=agility-tui-audit]')?.textContent ?? '',
   };
@@ -69,7 +69,7 @@ test('a figure with no caption shows no id on Web, Email or Terminal', () => {
   ok(email.includes('Start with a shape.') && !email.includes(ID), `Email draws the page, no id: ${email}`);
   equal(title, '', 'Terminal leaves the title row empty');
   ok(!pane.includes(ID), `Terminal: no row names the id\n${pane}`);
-  ok(pane.includes(`[figure: ${ALT}]`), 'Terminal still shows the picture by its alt');
+  ok(pane.includes(`[image: ${ALT}]`), 'Terminal still shows the picture by its alt');
   equal(focus, `Focused: ${ALT} (3 of 4)`);
   ok(audit.includes('Terminal layout looks good.'), audit);
   const { email: mail, tui } = surfaceParity(section);
@@ -101,7 +101,7 @@ test('a bound figure with no caption keeps its placeholder frame on Web; readers
   equal(group.querySelector('figcaption'), null);
   equal(group.getAttribute('aria-label'), words);
   for (const reader of [email, terminal]) {
-    ok(!/no value yet|hero|\[figure: A triangle/.test(reader) && !reader.includes(ID), reader);
+    ok(!/no value yet|hero|\[image: A triangle/.test(reader) && !reader.includes(ID), reader);
     ok(reader.includes('Return to the top'), reader);
   }
 });

@@ -4,6 +4,7 @@ import {
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
 import { leadStyle } from '../../src/canvas/lead.js';
+import { cleanWords } from '../../src/model/block-words.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
 import {
   EMPTY_READER_COPY, actionWords, headingWords, isAction, isHeading, liveReaderBlock, readerSectionTitle,
@@ -70,9 +71,8 @@ export const liveSurface = (content) => `<main data-live>${content}</main>`;
 const styled = (style) => style ? ` style="${style}"` : '';
 
 /** A block readers miss leaves its grid cell empty, so its track can collapse.
- * @param {import('../../src/model/types.js').Block} source */
-function liveBlock(source, fields) {
-  const block = liveReaderBlock(source, fields);
+ * @param {import('../../src/model/types.js').Block | undefined} block */
+function liveBlock(block, fields) {
   if (!block) return '';
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
@@ -164,10 +164,14 @@ export function liveEmptySection(section) {
  *   fields?: import('../../src/model/bound-display.js').FieldTitles }} draft
  */
 export function renderLive({ section, fields }, frame, links) {
-  const content = section.blocks.map((block) => liveBlock(block, fields));
+  const shown = section.blocks.map((block) => liveReaderBlock(block, fields));
+  const headings = shown.filter((block) => block && isHeading(block));
+  const heading = headings.find((block) => headingLevel(block) === 1) ?? headings[0];
+  const title = (heading && cleanWords(headingWords(heading))) || readerSectionTitle(section) || undefined;
+  const content = shown.map((block) => liveBlock(block, fields));
   if (!content.some(Boolean)) {
     return assetDocument(liveSurface(liveEmptySection(section)), {
-      css: LIVE_CSS, links, title: readerSectionTitle(section) || undefined,
+      css: LIVE_CSS, links, title,
     });
   }
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
@@ -182,5 +186,5 @@ ${layout}`;
   const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas">
 ${blocks}
 </section>`;
-  return assetDocument(liveSurface(body), { css: style, links });
+  return assetDocument(liveSurface(body), { css: style, links, title });
 }

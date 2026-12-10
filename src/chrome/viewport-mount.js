@@ -109,7 +109,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   const preview = doc.createElement('div');
   preview.dataset.slot = 'agility-stress-canvas';
   preview.setAttribute('role', 'region');
-  preview.setAttribute('aria-label', 'Copy stress preview');
+  preview.setAttribute('aria-label', 'Test page text preview');
   preview.setAttribute('aria-description', 'Read-only');
   const restoreCanvasStyles = saveStyles(canvas,
     ['display', 'inline-size', 'box-sizing', 'align-self', 'margin-inline']);

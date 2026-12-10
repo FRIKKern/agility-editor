@@ -1,7 +1,7 @@
 import { canvasLabel, liveBlock, syncSelection as syncBlocks } from '../canvas/grid.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
-import { blockDeleteLock } from '../core/block-content.js';
+import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { isDeleteKey } from './keyboard.js';
 
@@ -117,7 +117,7 @@ export function createCanvas(doc, ctrl) {
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
       const set = { [field]: value };
-      return ctrl.apply({ op: 'patch-block', id, set }, `Edited ${label}`) ? '' : 'the editor refused the edit';
+      return ctrl.apply({ op: 'patch-block', id, set }, blockEditLabel(block)) ? '' : 'the editor refused the edit';
     };
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
     return Boolean(editText(node, { multiline, label, words, say, commit, wait }));

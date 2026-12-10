@@ -88,7 +88,7 @@ test('a figure bound in the Field binding panel shows its placeholder on Web; re
 
     const before = await walk(ALT);
     equal(before.web, `img:${ALT}|${CAPTION}`);
-    ok(before.email.includes(`img:${ALT}`) && before.tui.includes(`[figure: ${ALT}]`));
+    ok(before.email.includes(`img:${ALT}`) && before.tui.includes(`[image: ${ALT}]`));
 
     // Bind the figure in the Field binding panel: select it, name a new image field, Create and bind field.
     await choose('web');

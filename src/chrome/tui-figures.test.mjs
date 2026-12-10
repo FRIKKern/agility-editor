@@ -1,6 +1,6 @@
 // The Terminal preview's figures as pictures: a wide frame draws the starting triangle as half-block art once its image
 // is read, painted cell by cell, with its alt text for a reader; a narrow frame, or an unreadable image, keeps the
-// `[figure: alt]` stand-in.
+// `[image: alt]` stand-in.
 import { deepEqual, equal, match, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -48,7 +48,7 @@ test('a wide frame draws the starting figure as art once its image is read, abov
   deepEqual(reads, ['/media/start-shape.png'], 'an image is read once');
   const frame = renderTuiFrame(panes, { cols: 120, focusId: 'img', sectionId, art });
   deepEqual(validateTuiFrame(frame, 120, { blocks, focusId: 'img' }), []);
-  ok(!frame.includes('[figure: '));
+  ok(!frame.includes('[image: '));
   // At 120 columns the figure is the right-hand column beside the paragraph: the art is sized to that pane.
   const lines = frame.split('\n'), first = lines.findIndex((line) => line.includes('▀'));
   match(lines[first], /^│ .+ │  ┃ {3}▀{24} +┃$/u);
@@ -84,7 +84,7 @@ test('a narrow frame keeps the stand-in and reads no image', () => {
   deepEqual(figures.paint(/** @type {any} */ (target), frame), new Set());
   equal(target.textContent, frame);
   deepEqual(target.children, [], 'plain text, no painted cells');
-  ok(frame.includes(`[figure: ${ALT}]`));
+  ok(frame.includes(`[image: ${ALT}]`));
 });
 
 test('an image the page cannot read keeps the stand-in without a redraw', async () => {
@@ -104,7 +104,7 @@ test('a flat raster keeps its stand-in and paints no art', async () => {
   const art = figures.prepare(panes, 120);
   const frame = renderTuiFrame(panes, { cols: 120, focusId: 'img', art });
   deepEqual(figures.paint(/** @type {any} */ (pre()), frame), new Set());
-  ok(frame.includes('[figure: A triangle') && !frame.includes('▀'), 'the stand-in wraps inside its column');
+  ok(frame.includes('[image: A triangle') && !frame.includes('▀'), 'the stand-in wraps inside its column');
 });
 
 test('the figure cache evicts sources outside the current section', async () => {
@@ -215,7 +215,7 @@ test('scheme refresh keeps painted art until the current read settles', async ()
   await setImmediate();
   equal(redraws(), before + 3, 'a failed refresh asks for a redraw');
   deepEqual(render(), new Set());
-  ok(target.textContent.includes('[figure: A triangle'), 'the stand-in, wrapped inside its column');
+  ok(target.textContent.includes('[image: A triangle'), 'the stand-in, wrapped inside its column');
   figures.destroy();
 });
 

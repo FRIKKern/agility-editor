@@ -28,7 +28,7 @@ function draw(/** @type {number} */ index, /** @type {Record<string, unknown>} *
   // Panes draw no block id; the frame lists them in block order.
   const pane = frame.split(/[└┗]/u)[index];
   // Every row starts at one indent; the title is the first that is not a field badge or an image's stand-in.
-  const title = pane?.split('\n').find((row) => /^[│┃] {3}(?!\[figure: |\[field)/u.test(row))?.slice(4, -1)
+  const title = pane?.split('\n').find((row) => /^[│┃] {3}(?!\[image: |\[field)/u.test(row))?.slice(4, -1)
     .trimEnd() ?? '';
   const web = canvas.querySelector('[data-block-id=' + JSON.stringify(block.id) + ']');
   const audit = preview.region.querySelector('[data-slot=agility-tui-audit]').textContent;
@@ -72,7 +72,7 @@ test('a blank Web figure caption leaves the Terminal title empty', () => {
   const { web, title, pane, audit, focus } = draw(2, { caption: '' });
   equal(web.querySelector('figcaption').textContent, '');
   equal(title, web.querySelector('figcaption').textContent);
-  match(pane, /\[figure: A triangle centered on a plain background\.\]/);
+  match(pane, /\[image: A triangle centered on a plain background\.\]/);
   equal(focus, 'Focused: Figure (3 of 4)');
   match(audit, /Terminal layout looks good\./);
 });

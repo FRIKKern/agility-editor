@@ -77,9 +77,12 @@
       display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem;
     }
     [data-slot=agility-block-inspector] > [data-slot=agility-block-actions] { margin-top: 0.75rem; }
-    /* When a block's fields outrun the sheet or column, Apply and Delete stay pinned at its foot while the rest
-       scrolls. An edge with more past it fades, only while the inspector scrolls; focus stops clear of the fades and
-       the pinned row, so a field reached by Tab shows whole. */
+    .inspector [id^=agility-delete-note-] { flex-basis: 100%; margin: 0; }
+    @media (width < 600px) {
+      .inspector [data-slot=field] { flex: 1 1 100%; width: 100%; }
+      .inspector :is([data-slot=input], textarea, [data-slot=select-trigger]) { width: 100%; }
+    }
+    /* Pin block actions and fade the edges of the inspector as it scrolls. */
     .inspector {
       scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 5rem);
       & > .panel::before, & [data-slot=agility-block-actions]::before {
@@ -112,9 +115,8 @@
     #retry-save [data-slot=button], #undo-reset [data-slot=button] { margin: 0 1rem 0.75rem; }
     [data-slot=agility-inspector-edit-status] { color: var(--bark-danger-text); }
     :is([data-slot=agility-block-errors], [data-slot=agility-inspector-edit-status]):empty { margin: 0; }
-    /* The inspector stays in view: under 1660 px a sheet pinned to the bottom while a block is selected, from 1660 px a
-       column beside the editor. Selection toggles only position and max-height, never a border or padding. Blocks, not
-       the page, get the sheet's height as scroll margin, so focus reaches a block above it and nothing else moves. */
+    /* Below 1660 px the selected block gets a bottom sheet. Give blocks its height as scroll margin so a focused
+       block clears the sheet. Wider windows keep the inspector beside the canvas. */
     .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 1rem; }
     .inspector > .panel { flex: 1 1 17rem; border: 0; padding: 0; }
     @media (width < 1660px) {
