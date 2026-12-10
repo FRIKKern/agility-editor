@@ -54,8 +54,8 @@ function surfaces(/** @type {any} */ section) {
 test('"+ Block → List" adds a list the Web canvas, Email and Terminal all draw as a list, never its id', () => {
   const { section, list } = page();
   const shown = surfaces(section);
-  deepEqual(shown.web(list), { tag: 'ul', items: POINTS, label: POINTS[0] });
-  deepEqual(shown.web('steps'), { tag: 'ol', items: ['Register', 'Prepare', 'Arrive early'], label: 'Register' });
+  deepEqual(shown.web(list), { tag: 'ul', items: POINTS, label: `List: ${POINTS[0]}` });
+  deepEqual(shown.web('steps'), { tag: 'ol', items: ['Register', 'Prepare', 'Arrive early'], label: 'List: Register' });
   equal(shown.emailStatus, 'Email preview ready.');
   for (const words of POINTS) ok(shown.email.includes(`• ${words}`), shown.email.join('\n'));
   const steps = shown.email.slice(shown.email.indexOf('1. Register'));

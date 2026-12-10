@@ -114,8 +114,8 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
   await ready((await draft()).rev);
   await evaluate('document.fonts.ready.then(() => true)');
   const { nodes } = await send('Accessibility.getFullAXTree');
-  ok(nodes.some(({ role, name }) => role?.value === 'group' && name?.value === 'Welcome'),
-    'The starter heading group uses its visible name');
+  ok(nodes.some(({ role, name }) => role?.value === 'group' && name?.value === 'Heading: Welcome'),
+    'The starter heading group uses its type, then its visible name');
 
   for (const templates of [['hero', 'list'], Object.keys(TEMPLATES)]) {
     let saved = await draft();
@@ -126,7 +126,8 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     }
     await ready(saved.rev);
     deepEqual(ids(saved), START);
-    equal(await evaluate(`${query('[data-block-id=h1]')}.ariaLabel`), 'Welcome', 'Reset restores the heading name');
+    equal(await evaluate(`${query('[data-block-id=h1]')}.ariaLabel`), 'Heading: Welcome',
+      'Reset restores the heading name');
     const groups = [];
     for (const template of templates) {
       const group = TEMPLATES[template][0].map((member) => `${template}-${member}-1`);

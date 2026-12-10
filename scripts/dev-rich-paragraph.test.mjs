@@ -88,7 +88,8 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
       const name = `${width}-${theme}`;
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
-      deepEqual(await evaluate(`[${query(BLOCK + ' p')}.innerText, ${query(BLOCK)}.ariaLabel]`), [WORDS, WORDS]);
+      deepEqual(await evaluate(`[${query(BLOCK + ' p')}.innerText, ${query(BLOCK)}.ariaLabel]`),
+        [WORDS, `Paragraph: ${WORDS}`]);
       await click(BLOCK + ' p');
       const inspector = await evaluate(`(() => {
         const input = ${query(TEXT)};
