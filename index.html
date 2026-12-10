@@ -26,6 +26,10 @@
       height: calc(var(--ui-spacing)*9); padding-inline: calc(var(--ui-spacing)*3.5);
       gap: calc(var(--ui-spacing)*2); font-size: 0.875rem; line-height: 1;
     }
+    /* Keep the template list in its own scrollport so scrolling it cannot pull its page-nav anchor away. */
+    [data-slot=agility-block-popover] [data-slot=popover-content] {
+      max-height: min(var(--available-height, 100dvh), 26rem); overscroll-behavior-y: contain;
+    }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
     #tui-preview { flex-basis: 100%; }

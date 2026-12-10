@@ -46,11 +46,11 @@ after(async () => {
 });
 
 /** Loads the reset draft at `width` and waits for a pointer click to have a stable target. */
-async function load(width) {
+async function load(width, height = 900) {
   const reset = await fetch(new URL('/api/reset', server.url), { method: 'POST' });
   ok(reset.ok, `could not reset the draft (HTTP ${reset.status})`);
   const { rev } = await reset.json();
-  await tab.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+  await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   const { errorText } = await tab.send('Page.navigate', { url: server.url });
   equal(errorText, undefined);
   // CDP samples the trigger's coordinates before dispatching the click. The nav can still move as it lays out.
@@ -58,8 +58,11 @@ async function load(width) {
   await until(() => tab.evaluate(`(() => {
     const editor = document.querySelector('bp-agility');
     const trigger = document.querySelector(${JSON.stringify(TRIGGER)});
+    const parity = document.querySelector('[data-slot=agility-surface-parity]');
+    const status = parity?.querySelector('[data-surface=tui]')?.dataset.parity;
     if (document.readyState !== 'complete' || innerWidth !== ${width}
       || editor?.rev !== ${JSON.stringify(rev)} || editor.readOnly
+      || document.fonts.status !== 'loaded' || !status || status === 'unchecked' || parity.hasAttribute('aria-busy')
       || !trigger?.hasAttribute('aria-expanded') || !document.querySelector(${JSON.stringify(CONTENT)})) return null;
     const { x, y, width, height } = trigger.getBoundingClientRect();
     const hit = document.elementFromPoint(x + width / 2, y + height / 2);
@@ -81,7 +84,8 @@ const state = () => tab.evaluate(`(() => {
   const content = document.querySelector(${JSON.stringify(CONTENT)});
   const active = document.activeElement;
   return {
-    open: document.querySelector(${JSON.stringify(POPOVER)}).open === true, expanded: trigger.getAttribute('aria-expanded'),
+    open: document.querySelector(${JSON.stringify(POPOVER)}).open === true,
+    expanded: trigger.getAttribute('aria-expanded'),
     trigger: box(trigger), content: box(content), inDetails: !!content.closest('.details'),
     pageWidth: document.documentElement.scrollWidth, viewWidth: innerWidth,
     focus: active === trigger ? 'trigger' : active?.matches('input[type=search]') && content.contains(active) ? 'filter'
@@ -162,6 +166,34 @@ test('a press outside closes the palette', { skip }, async () => {
   await tab.click('.top h1');
   const s = await until(state, (v) => v && !v.open, 'a press outside did not close it');
   equal(s.expanded, 'false');
+});
+
+test('scrolling the palette reaches Form group with the inspector sheet up', { skip }, async () => {
+  await load(1280, 1150);
+  await tab.click('bp-agility [data-block-id=h1]');
+  equal(await tab.evaluate(`getComputedStyle(document.querySelector('.inspector')).position`), 'sticky');
+  const { content } = await openPalette();
+  const pageY = await tab.evaluate('scrollY');
+  const wheel = () => tab.send('Input.synthesizeScrollGesture', {
+    x: (content.l + content.r) / 2, y: (content.t + content.b) / 2,
+    yDistance: -1000, speed: 6000, gestureSourceType: 'mouse', preventFling: true,
+  });
+  const template = '[data-template-id=bound-form-group] [data-slot=button]';
+  await wheel();
+  await until(() => tab.evaluate(`(() => {
+    const button = document.querySelector(${JSON.stringify(template)});
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.closest('ui-popover-content').scrollTop > 0
+      && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })()`), Boolean, 'the Form group button could not be reached by scrolling');
+  // A further wheel gesture at the list's end must stay inside the palette.
+  await wheel();
+  await tab.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+  equal(await tab.evaluate('scrollY'), pageY, 'wheel events inside the palette keep the page and anchor still');
+  await tab.click(template);
+  const draft = new URL('/api/draft', server.url);
+  await until(() => fetch(draft).then((r) => r.json()),
+    (d) => d?.section.blocks.some(({ id }) => id === 'bound-form-group-form-1'), 'the form group was not saved');
 });
 
 test('an insert closes the palette, focuses the new block and saves one undo step', { skip }, async () => {
