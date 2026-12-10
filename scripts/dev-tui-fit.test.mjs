@@ -41,6 +41,8 @@ test('the editor page shows every column of the terminal frame at each offered w
     fail(`Unexpected value after 180 frames: ${JSON.stringify(actual)}`);
   };
   await send('Page.enable');
+  // Dispatch block focus before scrolling to Terminal, as in an active browser tab.
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   // The idle comparison can move the frame, so wait for it before reading layout.
   const compared = () => evaluate(`(() => {
