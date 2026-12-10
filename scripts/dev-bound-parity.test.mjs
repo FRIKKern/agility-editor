@@ -93,7 +93,7 @@ test('a bound heading shows its placeholder on Web; Email, Terminal and /live le
   deepEqual(await evaluate(`[...document.querySelectorAll('#mail-preview [role=status]:not(:empty)')]
     .map((note) => note.textContent)`), ['Email preview ready.'], 'the email preview builds the bound page');
   ok((await evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences]').textContent`))
-    .includes(`${NO_VALUE} — Page title has no value yet. Readers won’t see it.`), 'Terminal names what is empty');
+    .includes(`Page title — Page title has no value yet. Readers won’t see it.`), 'Terminal names what is empty');
   const live = await fetch(new URL('/live', server.url)).then((res) => res.text());
   ok(!live.includes('no value yet') && !live.includes('data-block="h1"'), 'the live page leaves it out too');
 

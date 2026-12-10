@@ -1,7 +1,7 @@
 import {
   canvasLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
-import { boundField, readerGap } from '../../src/model/bound-display.js';
+import { boundField, figureSource, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
 import { assetDocument, escapeHtml, safeActionHref, safePageUrl } from './barkui-serve.mjs';
 
 export const BREAKPOINT = 768;
@@ -63,16 +63,51 @@ function liveBlock(block, fields) {
       ? ` href="${escapeHtml(safeActionHref(block.href))}"` : '';
     return `<a ${mark} data-slot="agility-action"${href}>${escapeHtml(label)}</a>`;
   }
-  if (block.type === 'heading' || typeof block.heading === 'string') {
-    const raw = typeof block.level === 'number' ? block.level : 2;
-    const level = Math.min(6, Math.max(1, Math.round(raw)));
+  const level = headingLevel(block);
+  if (level) {
     return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block, ''))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
-    return figureHtml(block, { src: safePageUrl(block.src, true), mark, escape: escapeHtml });
+    return figureHtml(block, { src: safePageUrl(figureSource(block), true), mark, escape: escapeHtml });
   }
   if (block.type === 'form') return formHtml(block, { mark, escape: escapeHtml });
   return proseHtml(block, { mark, escape: escapeHtml, fields });
+}
+
+/** @param {import('../../src/model/types.js').Block} block */
+function headingLevel(block) {
+  if (block.type === 'action' || (block.type !== 'heading' && typeof block.heading !== 'string')) return;
+  const raw = typeof block.level === 'number' ? block.level : 2;
+  return Math.min(6, Math.max(1, Math.round(raw)));
+}
+
+/**
+ * Explain a measured heading skip when an omitted heading could have supplied the first missing level.
+ * @param {{ section: import('../../src/model/types.js').Section,
+ *   fields?: import('../../src/model/bound-display.js').FieldTitles }} draft
+ * @param {{ id: string, kind: string, level?: number }[]} measured @param {boolean} explainSkips
+ */
+export function readerProofNotes({ section, fields }, measured, explainSkips) {
+  const levels = new Map(measured.filter(({ kind }) => kind === 'heading').map(({ id, level }) => [id, level]));
+  const headingWarnings = [];
+  let omitted = 0, previous = 0, missing = '';
+  for (const block of section.blocks) {
+    if (readerGap(block, {}, fields).message) {
+      omitted++;
+      if (explainSkips && !missing && headingLevel(block) === previous + 1) {
+        missing = shortFieldTitle(boundField(block), fields);
+      }
+    } else if (levels.has(block.id)) {
+      const level = levels.get(block.id);
+      if (missing && level > previous + 1) {
+        const jump = previous ? `jump from level ${previous} to level ${level}` : `start at level ${level}`;
+        headingWarnings.push(`${missing} has no value yet, so readers' headings ${jump}. Give it a fallback.`);
+      }
+      previous = level;
+      missing = '';
+    }
+  }
+  return { omitted, headingWarnings };
 }
 
 /** @param {import('../../src/model/types.js').Section} section */

@@ -34,6 +34,7 @@ function surfaces(/** @type {any} */ section, fields = []) {
   return {
     web: [...canvas.children].map((node) => text(node.firstElementChild)),
     email: text(mailBody(mail.region)),
+    emailFindings: text(mail.region.querySelector('[data-slot=agility-mail-findings]')),
     terminal: text(tui.region.querySelector('pre')),
     labels: [...canvas.children].map((node) => node.getAttribute('aria-label')),
   };
@@ -83,6 +84,7 @@ test('a saved field title with controls names the block on Web; Email and Termin
   equal(shown.web[1], words);
   equal(shown.labels[1], words);
   for (const seen of [shown.email, shown.terminal]) ok(!/A B|intro|\[field/.test(seen), seen);
+  ok(shown.emailFindings.includes('A B has no value yet. Readers won’t see it.'), shown.emailFindings);
 });
 
 test('unbinding brings the stored words back on all three surfaces', () => {

@@ -1,9 +1,9 @@
 // What the live page writes for a block readers miss (`readerGap`): an empty grid cell, so its track collapses as an
 // empty block's does, with no placeholder, caption, stored words or id. The canvas keeps the placeholder.
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
-import { renderLive } from './lib/dev-live-page.mjs';
+import { readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
 
 const CELL = '<div data-slot="agility-block"></div>';
 
@@ -34,4 +34,25 @@ test('a value-less binding with a fallback, and an image with a source, are draw
   const drawn = cells(section);
   ok(drawn[0].includes('Welcome back') && drawn[2].includes('<img data-block="img"'), drawn.join('\n'));
   ok(!drawn.includes(CELL));
+});
+
+test('the proof names an omitted heading between two measured levels', () => {
+  const section = createM1Page();
+  section.blocks.push(
+    { id: 'h2', type: 'heading', level: 2, heading: 'Feature title', binding: { field: 'feature', fallback: '' } },
+    { id: 'h3', type: 'heading', level: 3, heading: 'Feature details' },
+  );
+  const fields = [{ name: 'feature', title: 'Feature title' }];
+  const first = { id: 'h1', kind: 'heading', level: 1 };
+  const third = { id: 'h3', kind: 'heading', level: 3 };
+  deepEqual(readerProofNotes({ section, fields }, [first, third], true), {
+    omitted: 1,
+    headingWarnings: ["Feature title has no value yet, so readers' headings jump from level 1 to level 3. "
+      + 'Give it a fallback.'],
+  });
+  section.blocks.splice(-1, 0, { id: 'next', type: 'heading', level: 2, heading: 'Next feature' });
+  section.blocks.at(-1).level = 4;
+  const second = { id: 'next', kind: 'heading', level: 2 };
+  deepEqual(readerProofNotes({ section, fields }, [first, second, { ...third, level: 4 }], true),
+    { omitted: 1, headingWarnings: [] }, 'a later skip cannot be attributed to the earlier omission');
 });

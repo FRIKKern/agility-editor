@@ -130,15 +130,20 @@ export function shortCopy({ state, differences: { length } }, where) {
 
 /**
  * The Web proof's note on the other surfaces: what readers miss, each in a sentence of its own, then which previews
- * differ. Neither blocks publishing.
+ * differ beyond those omissions.
  * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[] }} parity @param {number} cols
  */
 export function proofNoteText(parity, cols) {
   const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} columns`]]);
-  const different = names.filter(([key]) => parity[key].state === 'differs');
-  const findings = different.map(([key, name, where]) => `${name} shows ${shortCopy(parity[key], where)}`);
-  const previews = `${different.map(([, name]) => name).join(' and ')} preview${different.length === 1 ? '' : 's'}`;
   const missing = (parity.gaps ?? []).map(({ alone }) => alone);
+  // Every comparison lists the omitted blocks first. The note already names them individually.
+  const counts = names.map(([key, name, where]) =>
+    ({ name, where, count: parity[key].differences.length - missing.length }))
+    .filter(({ count }) => count > 0);
+  const other = missing.length ? 'other ' : '';
+  const findings = counts.map(({ name, where, count }) =>
+    `${name} shows ${count} ${other}${count === 1 ? 'difference' : 'differences'}${where}`);
+  const previews = `${counts.map(({ name }) => name).join(' and ')} preview${counts.length === 1 ? '' : 's'}`;
   const note = findings.length && `${findings.join(' and ')}. This doesn’t block publishing. See the ${previews}.`;
   return [...missing, note].filter(Boolean).join(' ');
 }

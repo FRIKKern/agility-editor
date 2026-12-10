@@ -9,7 +9,7 @@ import {
   assetDocument, injectBarkui, loadBarkuiAssets, MIME, PARTS, resolveAsset, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { BREAKPOINT, LIVE_CSS, liveSurface, renderLive } from './lib/dev-live-page.mjs';
+import { BREAKPOINT, LIVE_CSS, liveSurface, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
 import { readDraftBody, readDraftJson } from './lib/draft.mjs';
 import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
 
@@ -110,7 +110,9 @@ export async function prove(origin, { section, fields, rev }, frames = FRAMES, p
         (canvasFrames[name] ??= {})[w] = canvas[name][w];
       }
     }
-    result = { bundle: judgeLivePage({ ...snapshot, rev, canvas_frames: canvasFrames }, section), liveUrl };
+    const bundle = judgeLivePage({ ...snapshot, rev, canvas_frames: canvasFrames }, section);
+    const skipped = bundle.laws.some(({ id, status }) => id === 'skipped-heading-level' && status === 'fail');
+    result = { bundle, liveUrl, ...readerProofNotes({ section, fields }, snapshot.blocks, skipped) };
   } finally {
     let cleanup;
     try { if (ownChrome) await stopOwnedChrome(port, pid); }

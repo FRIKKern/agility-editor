@@ -210,7 +210,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
         const focus = focusedView();
         try {
           const parity = compare(terminalCols, terminalArt);
-          blockLabels = blockNames(directBlocks(section), (block) => own(block, 'id'), parity.doc, fields);
+          blockLabels = blockNames(directBlocks(section), (block) => own(block, 'id'), parity.doc, fields, parity.gaps);
           render(parity, focus);
         } catch {
           showFailure(focus);

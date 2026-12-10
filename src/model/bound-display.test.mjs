@@ -139,7 +139,10 @@ test('readers miss a block bound to a field with no value, and an image with no 
   const missed = (/** @type {any} */ block, doc = {}) => readerGap(block, doc, fields);
   const none = { message: '', alone: '' };
   const field = `Form title has no value yet. ${UNSEEN}`;
-  deepEqual(missed({ ...heading, binding: { field: 'title' } }), { message: field, alone: field });
+  for (const fallback of [undefined, '', '  ']) {
+    deepEqual(missed({ ...heading, binding: { field: 'title', fallback } }), { message: field, alone: field });
+  }
+  deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: '' }).message, field);
   deepEqual(missed({ ...action, binding: { field: 'cta', mode: 'link' } }).message, `cta has no value yet. ${UNSEEN}`);
   // A value or a fallback fills it, so readers see it.
   deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: 'Welcome' }), none);

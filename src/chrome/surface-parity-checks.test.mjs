@@ -191,12 +191,17 @@ test('an empty item in a column band is left out, and its partner reads as a pla
 });
 
 test('the proof note names what readers miss, each in a sentence of its own, before the surface counts', () => {
-  const section = page([...CLEAN.blocks, { id: 'img', type: 'figure', caption: 'A study' },
+  const section = page([...CLEAN.blocks, { id: 'empty', type: 'figure', caption: 'A study' },
     { id: 'cta', type: 'action', label: 'Go', binding: { field: 'cta' } }]);
   const parity = createSurfaceParity(section, [{ name: 'cta', title: 'Guide URL' }])(120);
-  equal(proofNoteText(parity, 120), '“A study” has no picture yet. Readers won’t see it. '
-    + 'Guide URL has no value yet. Readers won’t see it. Email shows 2 differences and Terminal shows 2 differences '
-    + 'at 120 columns. This doesn’t block publishing. See the Email and Terminal previews.');
+  const missing = '“A study” has no picture yet. Readers won’t see it. '
+    + 'Guide URL has no value yet. Readers won’t see it.';
+  equal(proofNoteText(parity, 120), missing);
+  const withDifferences = createSurfaceParity(page([...section.blocks, ...DIFFERENT.blocks.slice(2)]),
+    [{ name: 'cta', title: 'Guide URL' }])(80);
+  equal(proofNoteText(withDifferences, 80), missing
+    + ' Email shows 2 other differences and Terminal shows 2 other differences at 80 columns. '
+    + 'This doesn’t block publishing. See the Email and Terminal previews.');
   equal(proofNoteText(createSurfaceParity(CLEAN)(80), 80), '');
   // A page whose every block readers miss still says so, and builds no email.
   const empty = createSurfaceParity(page([{ id: 'img', type: 'figure' }]))(80);

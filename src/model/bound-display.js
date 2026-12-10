@@ -77,9 +77,8 @@ export function displayBlock(block, doc = {}, fields) {
  * @param {BindingBlock} block
  */
 export function frameWords(block) {
-  const { type, src, alt, content, child } = block;
-  if (type !== 'figure' && type !== 'image') return '';
-  if (typeof src === 'string' && src.trim()) return '';
+  const { type, alt, content, child } = block;
+  if ((type !== 'figure' && type !== 'image') || figureSource(block)) return '';
   const words = alt ?? (isRecord(content) ? content.alt : undefined) ?? (isRecord(child) ? child.alt : undefined);
   return typeof words === 'string' && words.trim() ? words : 'No image yet';
 }
@@ -155,7 +154,13 @@ export function displayState(section, fields) {
 }
 
 const UNSEEN = 'Readers won’t see it.';
-const filled = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() !== '';
+/** @param {unknown} value @returns {value is string} */
+const filled = (value) => typeof value === 'string' && value.trim() !== '';
+
+/** @param {BindingBlock} block */
+export function figureSource({ src, child, content }) {
+  return [src, isRecord(child) && child.src, isRecord(content) ? content.src : content].find(filled);
+}
 
 /**
  * Why readers miss a block: the canvas's placeholders are the author's to fill, so a reader surface (the live page,
@@ -166,15 +171,15 @@ const filled = (/** @type {unknown} */ value) => typeof value === 'string' && va
 export function readerGap(block, doc = {}, fields) {
   const field = boundField(block);
   if (field) {
-    const empty = projectBlock(block, doc) === block;
+    const projected = projectBlock(block, doc);
+    const empty = projected === block || (typeof projected.content === 'string' && !filled(projected.content));
     const words = empty ? `${shortFieldTitle(field, fields)} has no value yet. ${UNSEEN}` : '';
     return { message: words, alone: words };
   }
-  const { type, src, content, child, alt, caption } = block;
-  if ((type !== 'figure' && type !== 'image') || [src, isRecord(content) && content.src,
-    isRecord(child) && child.src].some(filled)) return { message: '', alone: '' };
+  const { type, alt, caption } = block;
+  if ((type !== 'figure' && type !== 'image') || figureSource(block)) return { message: '', alone: '' };
   const name = [alt, caption].find(filled);
-  const named = name ? `“${shortLabel(/** @type {string} */ (name).trim())}”` : 'An image';
+  const named = name ? `“${shortLabel(name.trim())}”` : 'An image';
   return { message: `No picture yet. ${UNSEEN}`, alone: `${named} has no picture yet. ${UNSEEN}` };
 }
 
