@@ -1,12 +1,13 @@
-// The mail grammar's button and its empty row (mail-markup.js), as the renderer writes them.
+// The mail grammar's button, its chip and its empty row (mail-markup.js), as the renderer writes them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUTTON_FILL } from './mail-cells.js';
+import { BUTTON_FILL, CHIP_LINK, CHIP_OPEN } from './mail-cells.js';
 import { evaluateMailMatrix } from './mail-matrix.js';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
 
 const heading = (id) => ({ id, type: 'heading', content: { heading: 'Updates' } });
-const action = (href) => ({ id: 'jump', type: 'action', content: { label: 'Read more', href } });
+// A Hero's action is the filled button; any other Action is the chip.
+const action = (href, tone = 'lead') => ({ id: 'jump', type: 'action', content: { label: 'Read more', href, tone } });
 
 test('a button is one exact shape: an absolute link with words, nothing else inside its cell', () => {
   const html = renderMailHtml([action('https://example.com/read')]);
@@ -45,6 +46,26 @@ test('Client support names the apps that may keep the button outlined, and only 
   assert.deepEqual(fallback(renderMailHtml([heading('h')])), []);
   const { blockers } = evaluateMailMatrix({ html: renderMailHtml([action('https://example.com/read')]) });
   assert.deepEqual(blockers.filter(({ feature }) => feature === 'filled-buttons'), [], 'a fallback is never a blocker');
+});
+
+test('any other Action is Web\'s chip: smaller, regular words, for an address outside or a fragment inside', () => {
+  const chip = (href) => `${CHIP_OPEN}<a href="${href}"${CHIP_LINK}>Read more</a></td></tr></table>`;
+  for (const href of ['https://example.com/read', 'mailto:team@example.com']) {
+    const html = renderMailHtml([action(href, '')]);
+    assert.ok(html.includes(`<td data-block-id="jump">${chip(href)}</td>`), html);
+    assert.deepEqual(validateMailHtml(html), { ok: true, findings: [] });
+  }
+  const inside = renderMailHtml([{ ...heading('h'), content: { heading: 'Updates', anchor: 'news' } },
+    action('#news', '')]);
+  assert.ok(inside.includes(chip('#news')), inside);
+  assert.deepEqual(validateMailHtml(inside), { ok: true, findings: [] });
+  assert.deepEqual(validateMailHtml(inside.replace('id="news"', 'id="old"')).findings.map(({ code }) => code),
+    ['broken-anchor']);
+  assert.deepEqual(validateMailHtml(inside.replace('>Read more<', '> <')).findings.map(({ code }) => code),
+    ['mail-link-label']);
+  assert.ok(!CHIP_LINK.includes('bold') && CHIP_LINK.includes('padding: 4px 8px;') && CHIP_LINK.includes(BUTTON_FILL));
+  // The Hero's button stays the stronger of the two.
+  assert.match(renderMailHtml([action('https://example.com/read')]), /padding: 12px 24px; font-weight: bold;/);
 });
 
 test('a link with no URL says it has none; a bad URL is still called disallowed', () => {

@@ -4,7 +4,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
 import { MockElement } from '../../test-support/inspector-dom.mjs';
 import { createBlockInspector } from './block-inspector.js';
-import { LINK_HINT } from './block-inspector-markup.js';
+import { ANCHOR_HINT, LINK_HINT } from './block-inspector-markup.js';
 
 function mount() {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
@@ -80,7 +80,8 @@ const actionText = { type: 'action', id: 'a1', text: '  Read more  ', href: '#ma
 const link = ['Link text', 'Link URL'];
 const hints = { 'Alt text': 'Describe what the image shows.', Caption: 'Optional.',
   'Link URL': LINK_HINT,
-  'Image URL': 'Enter a URL or paste an image data URL.' };
+  'Image URL': 'Enter a URL or paste an image data URL.',
+  'Link target': ANCHOR_HINT };
 /** @typedef {import('../model/types.js').Block} Block */
 
 test('shows the empty state before and after selecting a block', () => {
@@ -105,7 +106,7 @@ test('shows the empty state before and after selecting a block', () => {
 test('applies only edited content fields through patch-block', () => {
   /** @type {[Block, string[], string[], [string, string][], object][]} */
   const cases = [
-    [heading, ['Heading', 'Level'], ['Trail guide', '2'],
+    [heading, ['Heading', 'Level', 'Link target'], ['Trail guide', '2', ''],
       [['Heading', 'Trail notes'], ['Level', '6']], { heading: 'Trail notes', level: 6 }],
     [paragraph, ['Text'], ['Find the trail.'],
       [['Text', 'First fork\nSecond fork']], { text: 'First fork\nSecond fork' }],

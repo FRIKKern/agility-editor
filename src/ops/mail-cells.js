@@ -1,11 +1,13 @@
 // How Email sets a block's cell apart, as mail-render.js writes it and mail-markup.js reads it back. Mail apps ignore
-// CSS custom properties, so no cell names a token: borders take the inherited text colour, and a fill takes the
-// system colour pair of the reader's scheme (the page's text colour behind its background colour), the pair Web's
-// primary button tokens resolve to on the default theme. Either way it follows the reader's light or dark scheme.
-import { METRIC_CELL } from './mail-metric.js';
+// CSS custom properties, so no cell names a token: a rule takes the cell's text colour, and a fill is a system colour
+// pair that follows the reader's light or dark scheme. A button fills with the page's text colour behind words in its
+// background colour, the pair Web's primary button tokens resolve to on the default theme. A card (a callout or a
+// metric) fills with the soft control face behind its text colour, as Web's tinted tiles do; a client that drops
+// system colours keeps a callout's rule and draws a metric on the page itself (mail-matrix.js lists it).
+import { CARD_FILL, METRIC_CELL } from './mail-metric.js';
 
-// A callout's card: a 1px frame and a 4px accent rule at its start.
-export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left: 4px solid;';
+// A callout's card: the soft fill and a 4px accent rule at its start, as Web draws it.
+export const CALLOUT_STYLE = `padding: 12px 16px; border-left: 4px solid; ${CARD_FILL}`;
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
 // A quote's rule and indent, as Web draws them: a 4px rule at its start, its words set in from it.
 export const QUOTE_CELL = ' data-block-type="quote" style="padding-left: 16px; border-left: 4px solid;"';
@@ -28,3 +30,11 @@ export const BUTTON_OPEN = '<table role="presentation" cellpadding="0" cellspaci
   ` style="margin: 16px 0;"><tr><td style="${BUTTON_FRAME} mso-padding-alt: 12px 24px; ${BUTTON_FILL}">`;
 export const BUTTON_LINK = ` style="${BUTTON_TEXT} ${BUTTON_FILL} color: Canvas; text-decoration: none;"`;
 export const BUTTON_CLOSE = '</a></td></tr></table>';
+// Any other Action is Web's smaller chip: the same fill with less padding, regular words and its link underline. A 1px
+// frame in the text colour is the chip's outline where an app drops the fill. A Hero's action stays the button above.
+export const CHIP_OPEN = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' +
+  ` style="margin: 12px 0;"><tr><td style="border: 1px solid; mso-padding-alt: 4px 8px; ${BUTTON_FILL}">`;
+export const CHIP_LINK = ` style="display: inline-block; padding: 4px 8px; ${BUTTON_FILL} color: Canvas;"`;
+/** A chip around a link's address and words, as mail-render.js writes it and mail-markup.js reads it (a pattern).
+ * @param {string} href @param {string} words */
+export const chip = (href, words) => `${CHIP_OPEN}<a href="${href}"${CHIP_LINK}>${words}${BUTTON_CLOSE}`;

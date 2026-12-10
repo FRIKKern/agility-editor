@@ -43,6 +43,18 @@ export function layoutLine(unfilled) {
 }
 
 /**
+ * The layout line of a blocked proof, in the same words as a passing one: whether the live page holds the canvas's
+ * layout at every width, else the widest shift and where, else how many widths were measured.
+ * @param {number} widths the widths measured @param {number} shift the largest shift in px, rounded to show
+ * @param {number} at its width @param {boolean} [over] whether the shift is over the limit, before rounding
+ */
+export function blockedLayoutLine(widths, shift, at, over = shift > 1) {
+  if (widths < 5) return `Layout measured at only ${widths} of 5 widths.`;
+  if (over) return `Layout shifts ${shift}px at ${at}px wide (limit 1px).`;
+  return `Layout holds at all 5 widths.${shift ? ` Largest shift ${shift}px (limit 1px).` : ''}`;
+}
+
+/**
  * The next step after a publish request on the dev server. The editor only hands the request to the page that hosts
  * it; this server has no publish step, so nothing leaves the browser.
  * @param {string} rev

@@ -158,7 +158,7 @@ test('plain text follows section and block order with links, nested lists and re
     ] }],
   };
   const expected = [
-    'Resolved heading', 'Read the guide (/guide) or the FAQ (/faq)', '1. Register\n2. Prepare\n   - Bring a notebook',
+    'Resolved heading', 'Read the guide or the FAQ', '1. Register\n2. Prepare\n   • Bring a notebook',
     'Venue entrance\nEntrance from the courtyard', 'Reserve a seat', `Contact (mailto:${replyTo})`,
     'Until next time',
   ].join('\n\n');

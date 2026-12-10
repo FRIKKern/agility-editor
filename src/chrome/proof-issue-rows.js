@@ -1,6 +1,7 @@
 // A blocked Web proof's issues, one row each: the plain sentence, then Show when the issue names a block. Show
 // selects the block on the Web canvas and lands on the inspector field that fixes it (difference-focus.js);
 // an issue with no fixing field leaves focus on the block.
+import { typeName } from '../model/block-type-name.js';
 import { focusDifference } from './difference-focus.js';
 import { createShowButton } from './show-label.js';
 
@@ -22,7 +23,7 @@ export function createProofIssueRows(list, editor, inspector) {
         const row = doc.createElement('li');
         row.append(text);
         if (blockId === undefined) return row;
-        const button = createShowButton(doc, name, type, () => {
+        const button = createShowButton(doc, name || typeName(type), () => {
           if (!button.host.isConnected || !editor.focusBlock(blockId)) return;
           if (fix) focusDifference(inspector, { message: text, blockId, fix }, () => {});
         });

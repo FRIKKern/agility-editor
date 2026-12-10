@@ -75,7 +75,7 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
     assert.equal(box.value, '[Trail title: no value yet]', label);
     i.sync({ block });
     for (const other of boxes.filter(({ readOnly }) => !readOnly)) {
-      assert.equal(other.value, String(block[other.name]), other.name);
+      assert.equal(other.value, String(block[other.name] ?? ''), other.name);
       assert.equal(other.hasAttribute('data-readonly') || other.hasAttribute('data-disabled'), false, other.name);
     }
     const [show] = i.shows();

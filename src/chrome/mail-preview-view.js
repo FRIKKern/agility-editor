@@ -19,6 +19,7 @@ const FEATURE_NAMES = {
   'mso-vml': 'Outlook vector graphics', 'mso-conditional-wrappers': 'Outlook layout wrappers',
   'rounded-borders': 'rounded corners', 'dark-mode-token-switching': 'automatic dark-mode colors',
   'background-images': 'background images', 'interactive-widgets': 'interactive controls',
+  'svg-images': 'SVG images',
 };
 
 const SUPPORT = {

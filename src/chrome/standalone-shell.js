@@ -1,7 +1,7 @@
 import { blockedSummary, proofIssueList } from '../core/proof-issues.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createFieldLedger } from './field-ledger.js';
-import { cleanHeadline, layoutLine, publishNote } from './proof-headline.js';
+import { blockedLayoutLine, cleanHeadline, layoutLine, publishNote } from './proof-headline.js';
 import { createProofIssueRows } from './proof-issue-rows.js';
 import { HISTORY_CLEARED, mountStandaloneHistory } from './standalone-history.js';
 import { mountReset } from './standalone-reset.js';
@@ -108,9 +108,7 @@ export async function bootStandalone(el, panels = []) {
     const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
       { changed_px: 0 });
     const maxPx = Number(worst.changed_px.toFixed(4));
-    let parity = `1px parity holds across all 5 widths${maxPx ? ` (max drift ${maxPx}px)` : ''}.`;
-    if (widths < 5) parity = `1px parity incomplete: measured ${widths} of 5 widths.`;
-    else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
+    const parity = blockedLayoutLine(widths, maxPx, worst.width, worst.changed_px > 1);
 
     const videoNote = videoOmitted ? "Video isn't shown on the live page yet." : '';
     const emptyNote = omitted === saved.section.blocks.length

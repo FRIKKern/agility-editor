@@ -101,7 +101,8 @@ test('an action is the same filled button on Web, /live and Email, light and dar
       equal(webDark, theme === 'light', `${label}: Web's face`);
       for (const [mode, read] of Object.entries(email)) {
         const at = `${label} ${mode}`;
-        deepEqual([read.href, read.text, read.frame, read.fills], ['https://example.com/start', LABEL, '2px', true],
+        // Not a Hero's action, so Email draws Web's chip: the same fill, with a 1px outline (mail-cells.js).
+        deepEqual([read.href, read.text, read.frame, read.fills], ['https://example.com/start', LABEL, '1px', true],
           `${at}: a bulletproof button`);
         equal(read.cellFace, read.face, `${at}: the cell and the link share one face`);
         ok(read.face !== 'rgba(0, 0, 0, 0)', `${at}: filled`);
