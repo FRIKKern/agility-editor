@@ -44,6 +44,7 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
       { title: 'One card', body: { text: 'Details & notes' } },
       { slots: { title: 'Next stop', body: 'Bring a map' } },
     ] },
+    { id: 'converted', type: 'cards', slots: { title: 'Updates', body: { text: 'Details' } } },
     { id: 'divider', type: 'divider' },
     { id: 'video', type: 'video', title: 'A walk' },
   ];
@@ -51,20 +52,26 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
   t.after(() => window.close());
   const { document } = window;
   deepEqual([...document.querySelectorAll('[data-block]')].map((node) => [node.dataset.block, node.localName]),
-    [['cards', 'div'], ['divider', 'hr']]);
+    [['cards', 'div'], ['converted', 'div'], ['divider', 'hr']]);
 
   const canvas = document.createElement('div');
   renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
-  const words = ['One card', 'Details & notes', 'Next stop', 'Bring a map'];
-  for (const cards of [canvas.querySelector('[data-block-id=cards]'), document.querySelector('[data-block=cards]')]) {
-    deepEqual([...cards.querySelectorAll('p')].map((line) => line.textContent), words);
+  for (const [id, words] of [
+    ['cards', ['One card', 'Details & notes', 'Next stop', 'Bring a map']],
+    ['converted', ['Updates', 'Details']],
+  ]) {
+    const tile = canvas.querySelector(`[data-block-id=${id}]`);
+    equal(tile.getAttribute('aria-label'), words[0]);
+    for (const cards of [tile, document.querySelector(`[data-block=${id}]`)]) {
+      deepEqual([...cards.querySelectorAll('p')].map((line) => line.textContent), words);
+    }
   }
-  equal(canvas.querySelector('[data-block-id=cards]').getAttribute('aria-label'), 'One card');
 
   const { plan, panes, blocks } = project(section, { cols: 80 }, undefined);
-  deepEqual(plan.focusOrder, ['cards', 'divider', 'video']);
+  deepEqual(plan.focusOrder, ['cards', 'converted', 'divider', 'video']);
   const frame = renderTuiFrame(panes, { cols: 80 });
   match(frame, /One card[\s\S]*Details & notes[\s\S]*Next stop[\s\S]*Bring a map/);
+  match(frame, /Updates[\s\S]*Details/);
   doesNotMatch(frame, /Paragraph|Heading|Callout|Quote|List/);
   deepEqual(validateTuiFrame(frame, 80, { blocks, focusId: 'cards' }), []);
 });

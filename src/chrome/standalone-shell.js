@@ -74,7 +74,7 @@ export async function bootStandalone(el, panels = []) {
     });
   }
 
-  function showBundle(bundle, omitted = 0, headingWarnings = []) {
+  function showBundle({ bundle, omitted = 0, videoOmitted = 0, headingWarnings = [] }) {
     const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
     const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
       { changed_px: 0 });
@@ -83,12 +83,14 @@ export async function bootStandalone(el, panels = []) {
     if (widths < 5) parity = `1px parity incomplete: measured ${widths} of 5 widths.`;
     else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
 
+    const videoNote = videoOmitted ? "Video isn't shown on the live page yet." : '';
     if (bundle.status === 'pass') {
       // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
-      const unmeasured = omitted === 1 ? ' (1 block left out until filled was not measured)'
-        : omitted > 1 ? ` (${omitted} blocks left out until filled were not measured)` : '';
+      const unfilled = omitted - videoOmitted;
+      const unmeasured = unfilled === 1 ? ' (1 block left out until filled was not measured)'
+        : unfilled > 1 ? ` (${unfilled} blocks left out until filled were not measured)` : '';
       const summary = `Layout holds at all 5 widths${unmeasured}.`;
-      showProof('Clean on Web', summary, maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '');
+      showProof('Clean on Web', summary, maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote);
       proofSurfaces.hidden = false;
       return;
     }
@@ -96,7 +98,7 @@ export async function bootStandalone(el, panels = []) {
     const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
       : 'Blocked: the Web canvas and live page differ in layout.';
     const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
-    showProof('Blocked', summary, parity, [...headingWarnings, count ? `${warnings}: ${detail}` : '']
+    showProof('Blocked', summary, parity, [...headingWarnings, count ? `${warnings}: ${detail}` : '', videoNote]
       .filter(Boolean).join(' '));
   }
 
@@ -168,10 +170,11 @@ export async function bootStandalone(el, panels = []) {
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
     try {
-      const { bundle, omitted, headingWarnings } = await requestStandalone('/api/proof', { method: 'POST' });
+      const result = await requestStandalone('/api/proof', { method: 'POST' });
       if (run !== runId) return;
+      const { bundle } = result;
       if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof('Unchecked', stale);
-      showBundle(bundle, omitted, headingWarnings);
+      showBundle(result);
       el.setProof(bundle);
     } catch (error) {
       if (run === runId) showProof('Blocked', error.message);

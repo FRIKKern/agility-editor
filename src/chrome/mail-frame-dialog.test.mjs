@@ -57,6 +57,8 @@ test('the full-size Email dialog wraps Tab and explains where Escape works', { s
 
   await t.test('Tab and Shift+Tab wrap through Close, the scroll region and the sandboxed frame', async () => {
     await open();
+    assert.equal(await evaluate("document.querySelector('ui-dialog-description').textContent.trim()"),
+      'Press Esc to close, or Tab out of the email to reach Close.');
     for (const selector of [SCROLL, FRAME, CLOSE]) {
       await press('Tab');
       await focused(selector);

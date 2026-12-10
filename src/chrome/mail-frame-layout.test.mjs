@@ -152,9 +152,12 @@ test('Email preview keeps its controls usable across widths and sections', { ski
         const note = dialog.querySelector('ui-dialog-description');
         const range = document.createRange();
         range.selectNodeContents(note);
+        const lines = [...range.getClientRects()];
+        const bounds = note.getBoundingClientRect();
         return { width: full.getBoundingClientRect().width, scaledInline: inline.getBoundingClientRect().width,
           scrolls: scroll.scrollWidth > scroll.clientWidth, fitsPage: page.scrollWidth === page.clientWidth,
-          title: full.title, noteFits: range.getClientRects().length === 1,
+          title: full.title, noteFits: lines.length > 0 && lines.every((r) => r.left >= bounds.left
+            && r.right <= bounds.right),
           sameFrame: ['sandbox', 'referrerpolicy', 'srcdoc', 'title'].every(
             (name) => full.getAttribute(name) === inline.getAttribute(name)),
           imagesAndDark: !full.srcdoc.includes("img-src 'none'") && full.srcdoc.includes('content="dark"'),

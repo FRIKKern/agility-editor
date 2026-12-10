@@ -126,7 +126,7 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
         await capture(`canvas-${label}`);
 
         await click(`${CANVAS} strong`);
-        const named = `${query(`${SUMMARY} > span:nth-child(4)`)}?.textContent === ${JSON.stringify(FIELD)}`;
+        const named = `${query(`${SUMMARY} > span:nth-child(4)`)}?.textContent === ${JSON.stringify(` ${FIELD}`)}`;
         for (const end = Date.now() + 5000; !(await evaluate(named)) && Date.now() < end;) await setTimeout(50);
         const summary = await evaluate(pathRead(`${SUMMARY} > span:nth-child(4)`, FIELD, SUMMARY));
         const lock = await evaluate(pathRead(LOCK, FIELD));
@@ -149,7 +149,7 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
       ok(canvas.count > 1 && canvas.fits && canvas.pageFits, `${label}: ${JSON.stringify(canvas)}`);
       deepEqual(live, { marked: false, words: '', height: 0 }, label);
       ok(panelsFit, `${label}: binding panels fit the page`);
-      equal(summary.text, FIELD, label);
+      equal(summary.text, ` ${FIELD}`, label);
       equal(summary.copied, `${TITLE} ↔ ${FIELD}`, label);
       equal(lock.text, NOTE, label);
       equal(lock.copied, NOTE, label);

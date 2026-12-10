@@ -10,6 +10,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const surface = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const frame = '#tui-preview pre';
 const binding = '[data-slot=agility-binding-panel]';
+const creation = `${binding} [data-slot=agility-field-creation]`;
 
 test('the toolbar stays put and reader previews show the authored blocks', { skip: !findChrome(), timeout: 60000 },
   async (t) => {
@@ -82,6 +83,7 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
       { id: 'join', type: 'button', text: 'Sign up', href: '/join' },
       { id: 'read', type: 'link', text: 'Read more', href: '/details' },
       { id: 'cards', type: 'cards', items: [{ title: 'One card', body: 'Details go here.' }] },
+      { id: 'converted', type: 'cards', slots: { title: 'Updates', body: { text: 'Details' } } },
       { id: 'divider', type: 'divider' },
       { id: 'video', type: 'video' },
       { id: 'empty-words', type: 'paragraph' },
@@ -97,32 +99,46 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     });
     ok(put.ok, await put.text());
     await navigate('/live', "!!document.querySelector('main[data-live]')");
-    deepEqual(await evaluate(`['join', 'read', 'cards', 'divider', 'video', 'empty-words', 'empty-list'].map((id) => {
+    deepEqual(await evaluate(`[
+      'join', 'read', 'cards', 'converted', 'divider', 'video', 'empty-words', 'empty-list',
+    ].map((id) => {
       const node = document.querySelector('[data-block=' + id + ']');
       return node && [node.localName, node.textContent, node.getAttribute('href')];
     })`), [['a', 'Sign up', '/join'], ['a', 'Read more', '/details'], ['div', 'One cardDetails go here.', null],
-      ['hr', '', null], null, null, null]);
-    await saveShot('10-live-blocks.png', 'main[data-live]');
-    const proof = await fetch(new URL('/api/proof', server.url), {
-      method: 'POST', signal: AbortSignal.timeout(15000),
-    });
-    const { bundle } = await proof.json();
-    equal(proof.status, 200);
-    equal(bundle.status, 'pass', JSON.stringify({ laws: bundle.laws.filter(({ status }) => status !== 'pass'),
-      contrast: bundle.contrast.filter(({ ratio, min }) => ratio < min), diffs: bundle.diffs }));
+      ['div', 'UpdatesDetails', null], ['hr', '', null], null, null, null]);
+    await saveShot('10-live-converted-card.png', 'main[data-live]');
 
     await navigate('/', ready);
-    await saveShot('11-cards-on-canvas.png', '[data-block-id=cards]');
+    await click('#check [data-slot=button]');
+    await settle(`['Clean on Web', 'Blocked'].includes(document.querySelector('#proof-state').textContent)`);
+    const bundle = await evaluate("document.querySelector('bp-agility').proofBundle");
+    equal(bundle.status, 'pass', JSON.stringify({ laws: bundle.laws.filter(({ status }) => status !== 'pass'),
+      contrast: bundle.contrast.filter(({ ratio, min }) => ratio < min), diffs: bundle.diffs }));
+    equal(await evaluate("document.querySelector('#proof-warnings').textContent"),
+      "Video isn't shown on the live page yet.");
+    equal(await evaluate("document.querySelector('#proof-summary').textContent"),
+      'Layout holds at all 5 widths (2 blocks left out until filled were not measured).');
+    await saveShot('14-check-video.png', '[aria-labelledby=proof-label]');
+
+    await saveShot('11-converted-card-on-canvas.png', '[data-block-id=converted]');
+    for (const id of ['converted', 'divider']) {
+      await evaluate(`document.querySelector('bp-agility').select(['${id}'])`);
+      equal(await evaluate(`document.querySelector('${creation}').getClientRects().length`), 0, id);
+    }
+    await evaluate("document.querySelector('bp-agility').select([])");
     await scheme('dark');
+    await evaluate('scrollTo(0, 0)');
     await click(surface('tui'));
-    await settle(`document.querySelector('${frame}')?.textContent.includes('One card')`);
+    await settle(`!!document.querySelector('${frame}')?.getClientRects().length`);
     const words = await evaluate(`document.querySelector('${frame}').textContent`);
     match(words, /Sign up[\s\S]*→ \/join[\s\S]*Read more[\s\S]*One card[\s\S]*Details go here\./);
+    match(words, /Updates[\s\S]*Details/);
     const button = '#tui-preview [aria-label^="Show Start with a shape."] [data-slot=button]';
     await settle(`!!document.querySelector(${JSON.stringify(button)})`);
     equal(await evaluate(`document.querySelector(${JSON.stringify(button)}).textContent`),
       'Show Start with a shape. See how it fits on a…');
-    await saveShot('12-terminal-reader.png', '#tui-preview');
+    await evaluate(`document.querySelector('${frame}').scrollTop = document.querySelector('${frame}').scrollHeight`);
+    await saveShot('12-terminal-converted-card.png', '#tui-preview');
 
     const restored = await fetch(new URL('/api/draft', server.url), {
       method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ section: data.section }),

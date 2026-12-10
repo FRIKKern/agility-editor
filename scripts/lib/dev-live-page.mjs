@@ -97,11 +97,13 @@ function headingLevel(block) {
 export function readerProofNotes({ section, fields }, measured, explainSkips) {
   const levels = new Map(measured.filter(({ kind }) => kind === 'heading').map(({ id, level }) => [id, level]));
   const headingWarnings = [];
-  let omitted = 0, previous = 0, missing = '';
+  let omitted = 0, videoOmitted = 0, previous = 0, missing = '';
   for (const block of section.blocks) {
-    if (readerGap(block, {}, fields).message) {
+    if (!liveReaderBlock(block, fields)) {
       omitted++;
-      if (explainSkips && !missing && headingLevel(block) === previous + 1) {
+      if (block.type === 'video') videoOmitted++;
+      else if (explainSkips && !missing && headingLevel(block) === previous + 1
+        && readerGap(block, {}, fields).message) {
         missing = shortFieldTitle(boundField(block), fields);
       }
     } else if (levels.has(block.id)) {
@@ -114,7 +116,7 @@ export function readerProofNotes({ section, fields }, measured, explainSkips) {
       missing = '';
     }
   }
-  return { omitted, headingWarnings };
+  return { omitted, videoOmitted, headingWarnings };
 }
 
 /** @param {import('../../src/model/types.js').Section} section */
