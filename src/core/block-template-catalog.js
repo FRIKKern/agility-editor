@@ -26,10 +26,14 @@ export const COMPOSITIONS = [
   basic('image', 'Image', { type: 'figure', caption: '' }, 11),
   basic('quote', 'Quote', { type: 'quote', text: 'Add a quotation', attribution: '' }, 16),
   basic('action', 'Action', { type: 'action', label: 'Name this link', href: 'https://example.com/' }, 8),
+  // A Hero is the page's lead: its parts' tone draws them so (block-words.js). Its title is the level-1 heading when
+  // it comes first; below another heading it is inserted at level 2 (block-templates.js), so the outline stays true.
   composition('hero', 'Hero', 'high', [
-    { key: 'title', block: { type: 'heading', heading: 'Introduce your page', level: 2 }, wide: [1, 1, 2, 21] },
-    { key: 'intro', block: { type: 'paragraph', text: 'Explain what readers will find here.' }, wide: [2, 1, 3, 17] },
-    { key: 'action', block: { type: 'action', label: 'Name this link', href: 'https://example.com/' },
+    { key: 'title', block: { type: 'heading', heading: 'Introduce your page', level: 1, tone: 'lead' },
+      wide: [1, 1, 2, 21] },
+    { key: 'intro', block: { type: 'paragraph', text: 'Explain what readers will find here.', tone: 'lead' },
+      wide: [2, 1, 3, 17] },
+    { key: 'action', block: { type: 'action', label: 'Name this link', href: 'https://example.com/', tone: 'lead' },
       wide: [3, 1, 4, 9] },
   ]),
   composition('split-feature', 'Split feature', 'normal', [

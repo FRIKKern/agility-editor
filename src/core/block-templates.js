@@ -2,6 +2,7 @@ import { BREAKPOINT_WIDTHS, selectFrame } from '../geometry/breakpoints.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { isRecord } from '../model/binding.js';
 import { isPinned, validateSection } from '../model/place.js';
+import { isHeading } from '../model/reader-words.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { OpRefused } from '../ops/place.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
@@ -163,8 +164,11 @@ export function instantiateTemplate(templateId, doc, opts = {}) {
     }
     state.section.layout.frames[name].places = structuredClone(places);
   }
+  // A level-1 title is the page's first heading only on a page with none yet; below one it takes level 2.
+  const below = section.blocks.some(isHeading);
   for (const [index, { block }] of members.entries()) {
     /** @type {Block} */ const next = { ...structuredClone(block), id: blockIds[index] };
+    if (below && next.level === 1) next.level = 2;
     if (next.type === 'form') {
       next.questions = [{ id: mint(names, `${next.id}-response`), type: 'text', prompt: 'Your response' }];
     }
