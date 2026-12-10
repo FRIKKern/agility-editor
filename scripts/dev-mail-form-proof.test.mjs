@@ -14,6 +14,8 @@ const EMAIL = '#mail-preview';
 const TUI = '#tui-preview';
 const PROOF = '#proof-issues';
 const SHOW = PROOF + ' [data-slot=button]';
+const ALT = '.inspector input[name=alt]';
+const BACK = '[data-slot=agility-difference-return] [data-slot=button]';
 const STAGE = EMAIL + ' [data-slot=agility-mail-stage]';
 const DIFFERENCES = '[data-slot=agility-surface-differences]';
 const PAGE = 'https://example.test/rsvp';
@@ -28,7 +30,7 @@ const blocks = [
   { id: 'draft-form', type: 'form', kind: 'questionnaire', title: 'Form title', intro: 'Add form instructions.' },
 ].map((block, index) => ({ ...block, wide: [index + 1, 1, index + 2, 16], compact: [index + 1, 1, index + 2, 9] }));
 
-test('the form has an Email link and a Terminal difference, and the Proof can show its named image',
+test('the form has an Email link and a Terminal difference, and the Proof focuses Alt text',
   { timeout: 180000, skip: !findChrome() }, async (t) => {
     let port;
     const look = await lookTab(t, blocks, CAPTURES, {
@@ -74,9 +76,15 @@ test('the form has an Email link and a Terminal difference, and the Proof can sh
         await tabTo(showFocused, 4);
         await capture(`proof-${at}`, '[aria-labelledby=proof-label]');
         await key('Enter');
-        // Show selects the image and lands on the field that fixes it.
-        await until(() => evaluate("document.activeElement?.getAttribute('name')"), (name) => name === 'alt');
+        equal(await evaluate(`document.activeElement === ${query(ALT)} && ${query(ALT)}.matches(':focus-visible')`),
+          true, at);
+        equal(await words(BACK), 'Back to Proof', at);
         equal(await evaluate("document.querySelector('bp-agility').selected[0]"), 'ridge', at);
+        await capture(`proof-alt-field-${at}`, ALT);
+        await evaluate(`${query(BACK)}.focus()`);
+        await key('Enter');
+        ok(await showFocused(), at);
+        equal(await evaluate(`Boolean(${query(BACK)})`), false, at);
 
         await choose('email');
         if (width === 390) await pick('Preview width', 'mobile');

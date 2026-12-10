@@ -4,6 +4,7 @@ import { shortLabel } from '../model/short-label.js';
 import { MAIL_STACK_WIDTH_PX } from '../ops/mail-compat.js';
 import { formSummaryNote } from '../ops/mail-form.js';
 import { renderMailHtml } from '../ops/mail-render.js';
+import { fixingField } from './difference-focus.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
 /** @typedef {{ message: string, blockId?: string, details?: string, fix?: string }} Finding */
@@ -100,13 +101,6 @@ function blockAt(path, blocks) {
   return match ? blocks[Number(match[1])] : undefined;
 }
 
-/** @param {string | undefined} code @param {unknown} [type] */
-function mailFix(code, type) {
-  if (code === 'mail-alt' || code === 'image-no-alt') return 'alt';
-  if (code === 'broken-anchor' || (code === 'mail-url' && type === 'action')) return 'href';
-  return '';
-}
-
 /**
  * The email checkpoint of a section as a reader gets it, with its findings: first each block readers miss (`gaps`,
  * from `readerState`), then what the email loses or falls back on.
@@ -125,7 +119,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
   const noteFallbacks = () => {
     for (const fallback of fallbacks.splice(0)) {
       const { blockId, kind } = fallback;
-      const fix = mailFix(kind);
+      const fix = fixingField(kind);
       findings.push({ blockId, message: fallbackCopy(fallback), ...(fix && { fix }) });
     }
   };
@@ -156,7 +150,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
       for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
         const node = row ? nodes[Number(row[1])] : undefined;
-        const fix = mailFix(code, node?.sourceType);
+        const fix = fixingField(code, node?.sourceType);
         findings.push({ message, blockId: node?.id, ...(fix && { fix }) });
       }
       const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
@@ -168,7 +162,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
       const message = finding?.message ??
         (error instanceof Error ? error.message : 'Could not build the email preview.');
       const block = blockAt(finding?.path ?? '', blocks);
-      const fix = mailFix(finding?.code, own(block, 'type'));
+      const fix = fixingField(finding?.code, own(block, 'type'));
       findings.push({ message, blockId: own(block, 'id'), ...(fix && { fix }) });
     }
   }

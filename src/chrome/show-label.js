@@ -32,8 +32,7 @@ export function stackNote(message, groups, names) {
   return lists.length ? `${message} ${lists.join('; ')}.` : message;
 }
 
-/** A Show button for a block named `blockName`, as its row names it. @param {Document} doc @param {string} blockName
- * @param {() => void} show */
+/** @param {Document} doc @param {string} blockName @param {() => void} show */
 export function createShowButton(doc, blockName, show) {
   const { label, name } = showLabels(blockName);
   const button = createChromeButton(doc, name, show);
