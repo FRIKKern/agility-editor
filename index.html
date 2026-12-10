@@ -165,16 +165,10 @@
         <button type="button" data-slot="button" data-variant="solid"
           title="Run the judge at all 5 widths">Check page</button>
       </ui-button>
-      <ui-popover id="more">
-        <ui-popover-trigger><button type="button" data-slot="button" title="More page actions">More</button>
-        </ui-popover-trigger>
-        <ui-popover-content side="bottom" align="start" side-offset="8" collision-padding="16">
-          <ui-popover-title>Page</ui-popover-title>
-          <ui-button id="reset" disabled focusable-when-disabled>
-            <button type="button" data-slot="button" title="Reset the draft to the starting page">Reset</button>
-          </ui-button>
-        </ui-popover-content>
-      </ui-popover>
+      <!-- standalone-header.js puts Reset in More -->
+      <ui-button id="reset" disabled focusable-when-disabled>
+        <button type="button" data-slot="button" title="Reset the draft to the starting page">Reset</button>
+      </ui-button>
     </nav>
   </header>
   <main>

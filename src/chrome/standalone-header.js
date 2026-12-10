@@ -12,6 +12,33 @@ const TRIGGER = {
 // paragraph.
 const SUMMARY = { alignSelf: 'center', order: '1', margin: '-0.75rem 0 0' };
 const LINES = '[data-slot=agility-surface-parity], [data-slot=agility-surface-status]';
+const XHTML = 'http://www.w3.org/1999/xhtml';
+// Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
+const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
+
+/**
+ * Puts Reset in More, a popover where Reset stood, so it never sits beside Check page. Call it before the page boots:
+ * Reset keeps its element, its listeners and its dialog, whose focus returns to More.
+ * @param {Document} doc
+ */
+export function mountMore(doc) {
+  const reset = doc.getElementById('reset');
+  if (!reset || reset.closest('ui-popover')) return;
+  const more = doc.createElement('ui-popover');
+  more.id = 'more';
+  const trigger = doc.createElement('ui-popover-trigger');
+  const button = /** @type {HTMLButtonElement} */ (doc.createElementNS(XHTML, 'button'));
+  Object.assign(button, { type: 'button', title: 'More page actions', textContent: 'More' });
+  button.dataset.slot = 'button';
+  trigger.append(button);
+  const content = doc.createElement('ui-popover-content');
+  for (const [name, value] of Object.entries(PLACEMENT)) content.setAttribute(name, value);
+  const title = doc.createElement('ui-popover-title');
+  title.textContent = 'Page';
+  reset.replaceWith(more);
+  content.append(title, reset);
+  more.append(trigger, content);
+}
 
 /**
  * Lays out the page nav after its panels have joined it.

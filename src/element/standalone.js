@@ -1,7 +1,7 @@
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { mount as mountBlockPalette } from '../chrome/palette-mount.js';
-import { mountHeader } from '../chrome/standalone-header.js';
+import { mountHeader, mountMore } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
 import { mountViewport } from '../chrome/viewport-mount.js';
@@ -11,6 +11,7 @@ const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
   /** @type {import('../chrome/standalone-proof.js').ShowImage} */
   let showImage = (id) => { editor.focusBlock(id); };
+  mountMore(document);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
     {
