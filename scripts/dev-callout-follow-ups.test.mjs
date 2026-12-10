@@ -48,7 +48,7 @@ async function seed(server) {
   equal((await fetch(url, { method: 'PUT', body: JSON.stringify(draft) })).status, 200);
 }
 
-test('the dev surfaces agree on callout content and show an unresolved action without its saved URL',
+test('the dev surfaces agree on callout content; an unresolved action is a placeholder on Web and readers miss it',
   { timeout: 120000, skip: !findChrome() }, async (t) => {
     const port = await freePort();
     const server = await startDevServer(0);
@@ -127,10 +127,11 @@ test('the dev surfaces agree on callout content and show an unresolved action wi
             secondTitle: second.querySelector('strong')?.textContent,
             scheme: doc.querySelector('meta[name=color-scheme]').content,
             gap: second.getBoundingClientRect().top - first.getBoundingClientRect().bottom,
-            bare: [bare.textContent, !!bare.querySelector('a')],
+            bare: !!bare,
             backed: doc.querySelector('[data-block-id=backed] a')?.getAttribute('href') };
         })()`);
-        deepEqual(mail, { title: null, body: BODY, secondTitle: TITLE, gap: 12, bare: [PLACEHOLDER, false],
+        // Readers miss an action whose link has no value yet: Email, Terminal and /live leave it out.
+        deepEqual(mail, { title: null, body: BODY, secondTitle: TITLE, gap: 12, bare: false,
           backed: '/fallback', scheme: theme }, `${label} Email`);
         await shoot(`email-${label}`, MAIL);
 
@@ -138,12 +139,12 @@ test('the dev surfaces agree on callout content and show an unresolved action wi
         await choose('tui');
         const pane = await ready(`${query(PANE)}?.textContent?.includes(${JSON.stringify(BODY)})
           && ${query(PANE)}.textContent`);
-        ok(pane.includes(PLACEHOLDER) && pane.includes(TITLE) && !pane.includes('/guide') && !pane.includes('\u2800'));
+        ok(!pane.includes(PLACEHOLDER) && pane.includes(TITLE) && !pane.includes('/guide') && !pane.includes('\u2800'));
         await shoot(`terminal-${label}`, PANE);
 
         await open('/live', `!!${query('[data-block=callout]')}`);
         deepEqual(await lines('[data-block=callout]'), [['', BODY]], `${label} live callout`);
-        deepEqual(await action('[data-block=bare]'), [PLACEHOLDER, null, 'span'], `${label} live bare action`);
+        equal(await evaluate(`!!${query('[data-block=bare]')}`), false, `${label} live bare action`);
         deepEqual(await action('[data-block=backed]'), ['Read the guide', '/fallback', 'a']);
         await shoot(`live-${label}`);
       }

@@ -96,7 +96,14 @@ test('compatibility accepts the band as written and refuses each looser ghost or
   const { html } = mail(createM1Page());
   assert.deepEqual(compat(html), []);
   const ghost = '<!--[if mso]><td width="293" valign="top"><![endif]-->';
+  const cell = '<td data-columns="2">';
+  const band = html.split(cell)[1].split('</td></tr><tr><td data-block-id="a1">')[0];
+  assert.ok(band.startsWith('<div') && band.endsWith('</div>'));
   const looser = {
+    'band in a column cell': html.replace('<td data-block-id="p1">', `<td data-block-id="p1">${band}`),
+    'band under a paragraph': html.replace(band, `<p>${band}</p>`),
+    'band in a list item': html.replace(band, `<ul><li>${band}</li></ul>`),
+    'band beside other content in the cell': html.replace(band, `<p>Note</p>${band}`),
     'a block div': html.replace(/display: inline-block; /g, ''),
     'inline-block named but not the display': html.replace('display: inline-block; width: 100%; max-width: 317px',
       'display: block; font-family: inline-block; width: 100%; max-width: 317px'),

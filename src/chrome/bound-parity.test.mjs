@@ -39,7 +39,7 @@ function surfaces(/** @type {any} */ section, fields = []) {
   };
 }
 
-test('a bound block shows the same no-value words on Web, Email and Terminal', () => {
+test('a bound block with no value shows its placeholder on Web; Email and Terminal leave it out for readers', () => {
   const section = page();
   section.blocks[0].binding = { field: 'title' };
   section.blocks[1].binding = { field: 'intro' };
@@ -49,9 +49,9 @@ test('a bound block shows the same no-value words on Web, Email and Terminal', (
   deepEqual(shown.web.slice(0, 2), [title, intro]);
   for (const surface of ['email', 'terminal']) {
     const words = shown[/** @type {'email' | 'terminal'} */ (surface)];
-    ok(words.includes(title) && words.includes(intro), `${surface} shows both placeholders: ${words}`);
+    ok(!/no value yet|\[field|Page title|intro/.test(words), `${surface} draws no placeholder or badge: ${words}`);
     ok(!words.includes('Welcome') && !words.includes('Start with a shape'), `${surface} hides the stored words`);
-    ok(words.indexOf(title) < words.indexOf(intro), `${surface} keeps reading order`);
+    ok(words.indexOf('A study in simple shapes.') < words.indexOf('Return to the top'), `${surface} keeps order`);
   }
   ok(!shown.email.includes('absent from the schema'));
   deepEqual(shown.labels.slice(0, 2), ['Hero', intro], 'a title fallback names the block when it has no label');
@@ -60,30 +60,29 @@ test('a bound block shows the same no-value words on Web, Email and Terminal', (
   ok(shown.web.includes(words) && shown.email.includes(words) && shown.terminal.includes(words), words);
 });
 
-test('a bound action shows its no-value words on Web, Email and Terminal and names its canvas group by them', () => {
-  const section = page();
-  const index = section.blocks.findIndex((block) => block.type === 'action');
-  section.blocks[index].binding = { field: 'cta' };
-  const shown = surfaces(section); // An older draft without any saved fields.
-  const words = '[cta: no value yet]';
-  equal(shown.web[index], words);
-  equal(shown.labels[index], words, 'the canvas group name matches the words inside it');
-  for (const surface of ['email', 'terminal']) {
-    const seen = shown[/** @type {'email' | 'terminal'} */ (surface)];
-    ok(seen.includes(words) && !seen.includes('Return to the top'), `${surface} shows the placeholder: ${seen}`);
-  }
-});
+test('a bound action with no value shows its placeholder on Web and names its canvas group by it; readers miss it',
+  () => {
+    const section = page();
+    const index = section.blocks.findIndex((block) => block.type === 'action');
+    section.blocks[index].binding = { field: 'cta' };
+    const shown = surfaces(section); // An older draft without any saved fields.
+    const words = '[cta: no value yet]';
+    equal(shown.web[index], words);
+    equal(shown.labels[index], words, 'the canvas group name matches the words inside it');
+    for (const surface of ['email', 'terminal']) {
+      const seen = shown[/** @type {'email' | 'terminal'} */ (surface)];
+      ok(!seen.includes(words) && !seen.includes('Return to the top'), `${surface} leaves the action out: ${seen}`);
+    }
+  });
 
-test('a saved field title with controls renders in Email and names the block on Web and Terminal', () => {
+test('a saved field title with controls names the block on Web; Email and Terminal draw neither it nor its key', () => {
   const section = page();
   section.blocks[1].binding = { field: 'intro' };
   const shown = surfaces(section, [{ name: 'intro', title: 'A\u001b\u202e\nB', type: 'text' }]);
   const words = '[A B: no value yet]';
   equal(shown.web[1], words);
   equal(shown.labels[1], words);
-  ok(shown.email.includes(words), shown.email);
-  ok(shown.terminal.includes('[field: A B]') && shown.terminal.includes(words), shown.terminal);
-  ok(!shown.terminal.includes('[field:intro]'), shown.terminal);
+  for (const seen of [shown.email, shown.terminal]) ok(!/A B|intro|\[field/.test(seen), seen);
 });
 
 test('unbinding brings the stored words back on all three surfaces', () => {
@@ -109,8 +108,10 @@ test('Terminal uses paragraph words before its layer name and keeps the name for
 
   Object.assign(paragraph, { text: words, binding: { field: 'intro' } });
   const bound = surfaces(section);
-  ok(bound.terminal.includes('[intro: no value yet]'), bound.terminal);
-  ok(!bound.terminal.includes('Intro layer') && !bound.terminal.includes(words), bound.terminal);
+  ok(!/no value yet|Intro layer/.test(bound.terminal) && !bound.terminal.includes(words), bound.terminal);
+  Object.assign(paragraph, { binding: { field: 'intro', fallback: 'Fallback words.' } });
+  const fallback = surfaces(section).terminal;
+  ok(fallback.includes('[field:intro]') && fallback.includes('Fallback words.'), fallback);
 });
 
 /** The figure as each surface draws it: Web's markup, the email sheet's words, the terminal pane's lines. */
@@ -157,7 +158,7 @@ test('an unbound figure shows its caption on Web, Email and Terminal', () => {
   deepEqual(shown.terminal, UNBOUND_FIGURE.terminal);
 });
 
-test('a bound figure with no value shows the placeholder in its image slot and keeps its caption, on every surface',
+test('a bound figure with no value shows the placeholder in its image slot and caption on Web; readers miss it',
   () => {
     const section = page();
     section.blocks[2].binding = { field: 'hero' };
@@ -166,18 +167,11 @@ test('a bound figure with no value shows the placeholder in its image slot and k
     deepEqual(shown.web, { parts: ['div', 'figcaption'], caption, img: null, frame: ['div', words, words] },
       'Web: an empty frame named by the words where the picture was, the figure\'s own caption below');
     const email = shown.email.join('|');
-    ok(email.includes(`${words}|${caption}`), `Email: the words stand in for the image, then the caption: ${email}`);
-    equal(shown.email.filter((line) => line === words).length, 1, `email says it once: ${email}`);
-    ok(!email.includes('Image:') && !email.includes('triangle'), email);
-    deepEqual(shown.terminal, ['[field:hero]', `[figure: ${words}]`, caption],
-      'Terminal: the placeholder on its media line, then the figure caption');
-    // With no caption of its own, Web captions it as an unbound figure would, by its label: never the words twice.
-    delete section.blocks[2].caption;
-    const noCaption = figureOn(section);
-    deepEqual(noCaption.web.caption, 'Figure');
-    deepEqual(noCaption.terminal, ['[field:hero]', `[figure: ${words}]`, 'Figure']);
+    ok(!/no value yet|triangle|Image:/.test(email) && !email.includes(caption), `Email leaves it out: ${email}`);
+    // The pane at the figure's index is the next block's: the Terminal draws no figure pane.
+    ok(!shown.terminal?.some((line) => /\[field|\[figure|no value yet/.test(line) || line === caption),
+      `${shown.terminal}`);
     // Unbinding brings the stored figure back on every surface.
-    section.blocks[2].caption = caption;
     delete section.blocks[2].binding;
     deepEqual(figureOn(section).web, UNBOUND_FIGURE.web);
   });

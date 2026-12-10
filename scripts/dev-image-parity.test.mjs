@@ -87,7 +87,7 @@ async function until(read, matches) {
   }
 }
 
-test('the canvas and the live page show the same images at 375 and 1280, light and dark; the canvas says why not',
+test('the canvas and the live page show the same images at 375 and 1280, light and dark; only the canvas says why not',
   { timeout: 120000, skip: !findChrome() }, async (t) => {
   const server = await startDevServer(0);
   const port = await freePort();
@@ -157,14 +157,17 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
           document.querySelector('[data-block="' + id + '"]')?.closest('[data-slot=agility-block]')]);
         return { figures: ${FIGURES}(cards), placeholders: ${PLACEHOLDERS}(cards) };
       })()`);
-      deepEqual(canvas.figures, live.figures, `${width}px ${scheme}`);
+      // Readers miss the empty and the bound figure: only the canvas shows them, as frames that say why.
+      const seen = Object.fromEntries(Object.entries(canvas.figures)
+        .filter(([id]) => !['empty', 'bound'].includes(id)));
+      deepEqual(seen, live.figures, `${width}px ${scheme}`);
       const shown = (/** @type {Record<string, unknown>} */ frames) =>
         Object.entries(frames).filter(([, frame]) => frame);
       const frame = (words) => [words, words, 'dashed', '4px', 'center'];
       const empty = ['empty', frame('Nothing yet')];
       const bound = ['bound', frame(NO_VALUE)];
       deepEqual(shown(canvas.placeholders), [empty, ['bare', frame(REFUSED)], ['vector', frame(REFUSED)], bound]);
-      deepEqual(shown(live.placeholders), [empty, bound]);
+      deepEqual(shown(live.placeholders), []);
       deepEqual(['bare', 'vector'].map((id) => live.figures[id].img), [null, null],
         'the live page drops unsafe sources');
       ok(['img', 'rel', 'wide'].every((id) => canvas.figures[id].img), 'safe sources still draw on both surfaces');

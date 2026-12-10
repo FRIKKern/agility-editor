@@ -9,7 +9,7 @@ import {
   assetDocument, injectBarkui, loadBarkuiAssets, MIME, PARTS, resolveAsset, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { BREAKPOINT, LIVE_CSS, liveSurface, renderLive } from './lib/dev-live-page.mjs';
+import { BREAKPOINT, LIVE_CSS, liveSurface, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
 import { readDraftBody, readDraftJson } from './lib/draft.mjs';
 import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
 
@@ -32,6 +32,9 @@ async function captureCanvases(origin, port, { section, fields }) {
     }
     return await page.evaluate(`(async (section, fields) => {
   const { REFUSED_SLOT, renderCanvas } = await import('/src/canvas/grid.js');
+  const { readerGap } = await import('/src/model/bound-display.js');
+  // The live page leaves a block readers miss as an empty cell; its placeholder is the canvas's alone.
+  const gone = new Set(section.blocks.filter((block) => readerGap(block, {}, fields).message).map(({ id }) => id));
   const el = document.createElement('bp-agility');
   document.body.append(el);
   el.section = section;
@@ -43,6 +46,10 @@ async function captureCanvases(origin, port, { section, fields }) {
     renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields });
     for (const chrome of canvas.querySelectorAll('[data-resize], [data-slot=' + REFUSED_SLOT + ']')) chrome.remove();
     for (const item of canvas.children) {
+      if (gone.has(item.dataset.blockId)) {
+        item.replaceChildren();
+        continue;
+      }
       const content = item.querySelector('figure > img') ?? item.firstElementChild;
       content.dataset.block = item.dataset.blockId;
     }
@@ -103,7 +110,9 @@ export async function prove(origin, { section, fields, rev }, frames = FRAMES, p
         (canvasFrames[name] ??= {})[w] = canvas[name][w];
       }
     }
-    result = { bundle: judgeLivePage({ ...snapshot, rev, canvas_frames: canvasFrames }, section), liveUrl };
+    const bundle = judgeLivePage({ ...snapshot, rev, canvas_frames: canvasFrames }, section);
+    const skipped = bundle.laws.some(({ id, status }) => id === 'skipped-heading-level' && status === 'fail');
+    result = { bundle, liveUrl, ...readerProofNotes({ section, fields }, snapshot.blocks, skipped) };
   } finally {
     let cleanup;
     try { if (ownChrome) await stopOwnedChrome(port, pid); }

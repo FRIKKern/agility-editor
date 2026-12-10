@@ -1,7 +1,7 @@
 import { deepEqual, equal, notEqual } from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  boundField, boundSlots, displayBlock, displaySchema, displaySection, frameWords, noValueText,
+  boundField, boundSlots, displayBlock, displaySchema, displaySection, frameWords, noValueText, readerGap, readerState,
 } from './bound-display.js';
 
 const heading = { id: 'h1', type: 'heading', level: 1, label: 'Hero', heading: 'Welcome' };
@@ -130,4 +130,38 @@ test('a link binding owns the URL, fallback or not; its placeholder owns the wor
     'Read the guide', 'the words a fallback leaves are the author\'s');
   deepEqual([...boundSlots({ ...figure, binding: { field: 'pic' } }, ['src', 'alt', 'caption'])].sort(),
     ['alt', 'src'], 'a media binding owns the picture even before it has one');
+});
+
+const UNSEEN = 'Readers won’t see it.';
+
+test('readers miss a block bound to a field with no value, and an image with no source; the rest they see', () => {
+  const fields = [{ name: 'title', title: 'Form title' }];
+  const missed = (/** @type {any} */ block, doc = {}) => readerGap(block, doc, fields);
+  const none = { message: '', alone: '' };
+  const field = `Form title has no value yet. ${UNSEEN}`;
+  for (const fallback of [undefined, '', '  ']) {
+    deepEqual(missed({ ...heading, binding: { field: 'title', fallback } }), { message: field, alone: field });
+  }
+  deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: '' }).message, field);
+  deepEqual(missed({ ...action, binding: { field: 'cta', mode: 'link' } }).message, `cta has no value yet. ${UNSEEN}`);
+  // A value or a fallback fills it, so readers see it.
+  deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: 'Welcome' }), none);
+  deepEqual(missed({ ...heading, binding: { field: 'title', fallback: 'Welcome' } }), none);
+  // An image with no source, named in a sentence of its own by its alt or caption; with a source it shows.
+  deepEqual(missed({ ...figure, src: ' ' }),
+    { message: `No picture yet. ${UNSEEN}`, alone: `“A shape.” has no picture yet. ${UNSEEN}` });
+  deepEqual(missed({ id: 'x', type: 'image' }).alone, `An image has no picture yet. ${UNSEEN}`);
+  deepEqual(missed({ id: 'x', type: 'figure', child: { src: '/a.png' } }), none);
+  for (const block of [figure, heading, paragraph, action, { id: 'x', type: 'video' }]) deepEqual(missed(block), none);
+});
+
+test('the reader state leaves those blocks out, lists them in order, and its schema still names every field', () => {
+  const blocks = [heading, { ...paragraph, binding: { field: 'intro' } }, { ...figure, src: undefined }, action];
+  const { section, context, gaps } = readerState({ id: 's', blocks }, [{ name: 'intro', title: 'Intro' }]);
+  deepEqual(section.blocks, [heading, action]);
+  deepEqual(gaps.map(({ blockId, message }) => [blockId, message]),
+    [['p1', `Intro has no value yet. ${UNSEEN}`], ['img', `No picture yet. ${UNSEEN}`]]);
+  equal(gaps[0].block, blocks[1], 'each gap carries its block, so a preview can name it');
+  deepEqual(context.schema.fields.map(({ name }) => name), ['intro']);
+  deepEqual(readerState({}).gaps, []);
 });

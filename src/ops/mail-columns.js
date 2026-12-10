@@ -167,7 +167,7 @@ function isBand(node) {
 
 /** Whether mail-compat.js's fluid-stack walk may find a table or comment `child` in `node`: a button's table in a cell
  * (mail-markup.js), Outlook's ghost table in a band, or a column's own stack in an inline-block div.
- * @param {Part} node @param {Part} child */
-export const nestedPart = (node, child) => child.tag === '#conditional' ? isBand(node)
+ * @param {Part} node @param {Part} child @param {boolean} topLevelBand */
+export const nestedPart = (node, child, topLevelBand) => child.tag === '#conditional' ? topLevelBand && isBand(node)
   : child.tag === 'table' && (node.tag === 'td' ? !!only(only(only(child, 'tr'), 'td'), 'a')
     : node.tag === 'div' && display(node.attrs.get('style')) === 'inline-block');

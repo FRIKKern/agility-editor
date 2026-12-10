@@ -61,9 +61,9 @@ test('the editor page shows every column of the terminal frame at each offered w
     await until(compared, Boolean);
   };
   await open(1280);
-  // Bind the paragraph to exercise field placeholders; the unbound figure keeps its long alt.
+  // A bound paragraph with a fallback draws its badge; the figure keeps its alt.
   equal(await evaluate(`document.querySelector('bp-agility')
-    .apply({ op: 'set-block-binding', id: 'p1', field: 'hero' })`), true);
+    .apply({ op: 'set-block-binding', id: 'p1', field: 'hero', fallback: 'Hero' })`), true);
   await until(() => api('/api/draft'), ({ section }) => section.blocks[1].binding?.field === 'hero');
 
   // Measure geometry, audit copy and pane text rejoined across wraps (mid-word ones too).

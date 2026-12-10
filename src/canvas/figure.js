@@ -4,7 +4,7 @@
 // (`safePageUrl`), only the canvas says so in that frame; `REFUSED_SLOT` marks it so the pixel proof can leave it out.
 // A figure with no caption words draws no caption: never its id, which is not words a reader wrote.
 import { figureCaption } from '../model/block-words.js';
-import { frameWords } from '../model/bound-display.js';
+import { figureSource, frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 
 export const REFUSED = 'Image not shown: use a /path, a #fragment, an HTTP(S) link, or a base64 PNG, JPEG, GIF, '
@@ -17,8 +17,8 @@ const FRAME_STYLE = 'box-sizing: border-box; padding: var(--agility-unit); text-
 
 /** The canvas figure. @param {Document} doc @param {Block} block @param {Place | undefined} p */
 export function buildFigure(doc, block, p) {
-  const fig = doc.createElement('figure'), src = safePageUrl(block.src, true);
-  const refused = !src && typeof block.src === 'string' && !!block.src.trim();
+  const fig = doc.createElement('figure'), source = figureSource(block);
+  const src = safePageUrl(source, true), refused = !src && Boolean(source);
   const words = refused ? REFUSED : frameWords(block);
   if (src) {
     const img = doc.createElement('img');

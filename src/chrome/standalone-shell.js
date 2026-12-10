@@ -74,7 +74,7 @@ export async function bootStandalone(el, panels = []) {
     });
   }
 
-  function showBundle(bundle) {
+  function showBundle(bundle, omitted = 0, headingWarnings = []) {
     const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
     const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
       { changed_px: 0 });
@@ -85,7 +85,10 @@ export async function bootStandalone(el, panels = []) {
 
     if (bundle.status === 'pass') {
       // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
-      showProof('Clean on Web', 'Layout holds at all 5 widths.', maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '');
+      const unmeasured = omitted === 1 ? ' (1 block left out until filled was not measured)'
+        : omitted > 1 ? ` (${omitted} blocks left out until filled were not measured)` : '';
+      const summary = `Layout holds at all 5 widths${unmeasured}.`;
+      showProof('Clean on Web', summary, maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '');
       proofSurfaces.hidden = false;
       return;
     }
@@ -93,7 +96,8 @@ export async function bootStandalone(el, panels = []) {
     const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
       : 'Blocked: the Web canvas and live page differ in layout.';
     const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
-    showProof('Blocked', summary, parity, count ? `${warnings}: ${detail}` : '');
+    showProof('Blocked', summary, parity, [...headingWarnings, count ? `${warnings}: ${detail}` : '']
+      .filter(Boolean).join(' '));
   }
 
   /** @param {Draft} draft */
@@ -164,10 +168,10 @@ export async function bootStandalone(el, panels = []) {
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
     try {
-      const { bundle } = await requestStandalone('/api/proof', { method: 'POST' });
+      const { bundle, omitted, headingWarnings } = await requestStandalone('/api/proof', { method: 'POST' });
       if (run !== runId) return;
       if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof('Unchecked', stale);
-      showBundle(bundle);
+      showBundle(bundle, omitted, headingWarnings);
       el.setProof(bundle);
     } catch (error) {
       if (run === runId) showProof('Blocked', error.message);

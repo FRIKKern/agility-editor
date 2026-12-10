@@ -1,0 +1,58 @@
+// What the live page writes for a block readers miss (`readerGap`): an empty grid cell, so its track collapses as an
+// empty block's does, with no placeholder, caption, stored words or id. The canvas keeps the placeholder.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { createM1Page } from '../src/model/m1-page.js';
+import { readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
+
+const CELL = '<div data-slot="agility-block"></div>';
+
+/** The page's cells, in block order. @param {any} section @param {any[]} [fields] */
+function cells(section, fields = []) {
+  const html = renderLive({ section, fields }, 'wide', '');
+  return [...html.matchAll(/<div data-slot="agility-block">(.*?)<\/div>\n/gs)].map(([cell]) => cell.trim());
+}
+
+test('a bound heading with no value and an image with no source leave empty cells; the rest are drawn', () => {
+  const section = createM1Page();
+  section.blocks[0].binding = { field: 'title' };
+  delete section.blocks[2].src;
+  const drawn = cells(section, [{ name: 'title', title: 'Page title' }]);
+  equal(drawn.length, section.blocks.length, 'each block keeps its cell, so the grid keeps its places');
+  equal(drawn[0], CELL);
+  equal(drawn[2], CELL);
+  ok(drawn[1].includes('Start with a shape') && drawn[3].includes('Return to the top'), drawn.join('\n'));
+  const page = drawn.join('\n');
+  for (const words of ['no value yet', 'No image yet', 'Welcome', 'A study in simple shapes.', 'data-block="h1"']) {
+    ok(!page.includes(words), words);
+  }
+});
+
+test('a value-less binding with a fallback, and an image with a source, are drawn as before', () => {
+  const section = createM1Page();
+  section.blocks[0].binding = { field: 'title', fallback: 'Welcome back' };
+  const drawn = cells(section);
+  ok(drawn[0].includes('Welcome back') && drawn[2].includes('<img data-block="img"'), drawn.join('\n'));
+  ok(!drawn.includes(CELL));
+});
+
+test('the proof names an omitted heading between two measured levels', () => {
+  const section = createM1Page();
+  section.blocks.push(
+    { id: 'h2', type: 'heading', level: 2, heading: 'Feature title', binding: { field: 'feature', fallback: '' } },
+    { id: 'h3', type: 'heading', level: 3, heading: 'Feature details' },
+  );
+  const fields = [{ name: 'feature', title: 'Feature title' }];
+  const first = { id: 'h1', kind: 'heading', level: 1 };
+  const third = { id: 'h3', kind: 'heading', level: 3 };
+  deepEqual(readerProofNotes({ section, fields }, [first, third], true), {
+    omitted: 1,
+    headingWarnings: ["Feature title has no value yet, so readers' headings jump from level 1 to level 3. "
+      + 'Give it a fallback.'],
+  });
+  section.blocks.splice(-1, 0, { id: 'next', type: 'heading', level: 2, heading: 'Next feature' });
+  section.blocks.at(-1).level = 4;
+  const second = { id: 'next', kind: 'heading', level: 2 };
+  deepEqual(readerProofNotes({ section, fields }, [first, second, { ...third, level: 4 }], true),
+    { omitted: 1, headingWarnings: [] }, 'a later skip cannot be attributed to the earlier omission');
+});
