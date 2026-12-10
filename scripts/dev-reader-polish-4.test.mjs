@@ -143,11 +143,11 @@ test('Proof shows only its findings and exposes them as one keyboard-focusable s
       equal(put.status, 200);
       await page.open();
       await page.click(CHECK);
-      await page.wait(`['Clean on Web', 'Blocked'].includes(${q('#proof-state')}.textContent)`);
-      equal(await page.evaluate(`${q('#proof-state')}.textContent`), 'Clean on Web');
+      await page.wait(`/^(Clean on Web\\b|Blocked$)/.test(${q('#proof-state')}.textContent)`);
+      match(await page.evaluate(`${q('#proof-state')}.textContent`), /^Clean on Web\b(?!.*, with gaps)/);
       const lines = await page.evaluate(`${q(STATUS)}.innerText.trim().split(/\\n+/)`);
       if (name === 'clean') {
-        deepEqual(lines, ['Clean on Web', 'Layout holds at all 5 widths.']);
+        deepEqual(lines, ['Clean on Web, Email and Terminal', 'Layout holds at all 5 widths.']);
       } else {
         for (const finding of [/^Layout holds/, /^Email shows .*Terminal shows/, /^Heading .*starter words/,
           /^Paragraph .*starter words/, /^Action .*starter words/, /^“A field sketch” has no picture/,

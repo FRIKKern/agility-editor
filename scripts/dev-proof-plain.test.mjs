@@ -2,7 +2,7 @@
 // fixes it, and the reader notes (starter words) stay. A new author's first heading on a page with no title is the
 // page's main heading, so the proof does not block on it.
 // Set AGILITY_PROOF_PLAIN_CAPTURES to save the Proof at 390 and 1280 px, light and dark.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { prove } from './dev.mjs';
@@ -42,8 +42,7 @@ test('a blocked proof names each issue plainly, Show lands on its field, and a n
     const checkPage = async () => {
       await evaluate(`${query(CHECK)}.scrollIntoView({ block: 'center' })`);
       await click(CHECK);
-      return until(() => words('#proof-state'), (state) => ['Blocked', 'Clean on Web', 'Clean on Web, with gaps']
-        .includes(state));
+      return until(() => words('#proof-state'), (state) => /^(Clean on Web\b|Blocked$)/.test(state));
     };
     const showFocused = (index) => evaluate(`(() => {
       const show = document.querySelectorAll(${JSON.stringify(SHOW)})[${index}];
@@ -78,7 +77,7 @@ test('a blocked proof names each issue plainly, Show lands on its field, and a n
 
         await seed(CLEAN);
         await open('/', editorReady, theme);
-        equal(await checkPage(), 'Clean on Web', at);
+        match(await checkPage(), /^Clean on Web\b(?!.*, with gaps)/, at);
         equal(await evaluate("document.querySelectorAll('#proof-issues li').length"), 0, at);
         await capture(`clean-${at}`, PANEL);
 
@@ -96,7 +95,7 @@ test('a blocked proof names each issue plainly, Show lands on its field, and a n
         const added = await until(() => evaluate(`${editorReady} && ${query('bp-agility')}.section.blocks
           .find(({ heading }) => heading === 'Write a heading')`), Boolean);
         equal(added.level, 1, `${at}: the page's only heading is its main heading`);
-        equal(await checkPage(), 'Clean on Web', `${at}: ${await words('#proof-findings')}`);
+        match(await checkPage(), /^Clean on Web\b(?!.*, with gaps)/, `${at}: ${await words('#proof-findings')}`);
         ok((await words('#proof-surfaces')).includes('“Write a heading”'), `${at}: starter words noted`);
         await capture(`new-author-${at}`, PANEL);
       }

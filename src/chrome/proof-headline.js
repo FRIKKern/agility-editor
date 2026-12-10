@@ -1,6 +1,7 @@
 // The words of a clean Web proof in the standalone shell: its headline, its layout line and the next step after a
 // publish request. A layout can hold at every width while readers still miss the page's main heading; the headline
-// says so instead of reading as fully clean.
+// says so instead of reading as fully clean. It names Email and Terminal too, so "Clean on Web" never reads as done
+// while the other surfaces still differ.
 import { isHeading, liveReaderBlock } from '../model/reader-words.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -8,6 +9,14 @@ import { isHeading, liveReaderBlock } from '../model/reader-words.js';
 
 export const CLEAN = 'Clean on Web';
 export const CLEAN_WITH_GAPS = 'Clean on Web, with gaps';
+/** Fired on the Proof's surface note with each Email and Terminal comparison; its detail is `{ email, tui }`. */
+export const SURFACES_EVENT = 'agility-surfaces';
+
+/** @typedef {{ state: string, differences: readonly unknown[], blocked?: boolean }} SurfaceResult */
+/** @typedef {Record<'email' | 'tui', SurfaceResult>} SurfaceResults */
+const SURFACES = /** @type {const} */ ([['email', 'Email'], ['tui', 'Terminal']]);
+/** @param {string[]} names */
+const listed = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 
 /** The level the live page gives a heading block: its own, else 2, from 1 to 6. @param {Block} block */
 const levelOf = ({ level }) => Math.min(6, Math.max(1, Math.round(typeof level === 'number' ? level : 2)));
@@ -32,6 +41,27 @@ export function losesMainHeading(blocks, fields) {
 export function cleanHeadline(blocks, fields, omitted) {
   const empty = blocks.length > 0 && omitted >= blocks.length;
   return empty || losesMainHeading(blocks, fields) ? CLEAN_WITH_GAPS : CLEAN;
+}
+
+/**
+ * A clean proof's headline across all surfaces: where the page is clean, said once, then what differs or wasn't
+ * checked elsewhere, with each count as the surface's own preview lists it. No comparison: the Web headline alone.
+ * @param {string} web the Web headline, `CLEAN` or `CLEAN_WITH_GAPS` @param {SurfaceResults} [surfaces]
+ */
+export function surfacesHeadline(web, surfaces) {
+  if (!surfaces) return web;
+  const clean = ['Web'];
+  const rest = [];
+  const unchecked = [];
+  for (const [key, name] of SURFACES) {
+    const { state, differences: { length }, blocked } = surfaces[key];
+    if (blocked) rest.push(`${name} can’t be built`);
+    else if (state === 'matches') clean.push(name);
+    else if (state === 'differs') rest.push(`${length} ${length === 1 ? 'difference' : 'differences'} in ${name}`);
+    else unchecked.push(name);
+  }
+  if (unchecked.length) rest.push(`${listed(unchecked)} not checked`);
+  return [`Clean on ${listed(clean)}${web === CLEAN_WITH_GAPS ? ', with gaps' : ''}`, ...rest].join(' · ');
 }
 
 /** The layout line of a passing proof. @param {number} unfilled blocks left out until filled, so not measured */

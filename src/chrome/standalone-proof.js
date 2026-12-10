@@ -1,6 +1,6 @@
 import { blockedSummary, proofIssueList } from '../core/proof-issues.js';
 import { typeName } from '../model/block-type-name.js';
-import { blockedLayoutLine, cleanHeadline, layoutLine } from './proof-headline.js';
+import { blockedLayoutLine, cleanHeadline, layoutLine, SURFACES_EVENT, surfacesHeadline } from './proof-headline.js';
 import { createShowButton } from './show-label.js';
 
 /**
@@ -37,6 +37,18 @@ export function mountStandaloneProof(doc, showIssue) {
   const proofSurfaces = byId('proof-surfaces');
   const proofIssues = byId('proof-issues');
   /** @type {(() => void) | void} */ let retireReturn;
+  /** @type {import('./proof-headline.js').SurfaceResults | undefined} the latest Email and Terminal comparison */
+  let surfaces;
+  /** The Web headline of the clean proof on show, else empty. */
+  let cleanWeb = '';
+
+  /** A clean proof's headline follows each new comparison, so it never contradicts the surface note below it. */
+  proofSurfaces.addEventListener(SURFACES_EVENT, (/** @type {Event} */ event) => {
+    surfaces = /** @type {CustomEvent} */ (event).detail;
+    const state = byId('proof-state');
+    const text = surfacesHeadline(cleanWeb, surfaces);
+    if (cleanWeb && state.textContent !== text) state.textContent = text;
+  });
 
   function clearReturn() {
     if (retireReturn) retireReturn();
@@ -54,6 +66,7 @@ export function mountStandaloneProof(doc, showIssue) {
   /** @param {...string} values */
   function showProof(...values) {
     clearReturn();
+    cleanWeb = '';
     proofSurfaces.hidden = true;
     if (proofIssues) proofIssues.textContent = '';
     showNext();
@@ -80,8 +93,10 @@ export function mountStandaloneProof(doc, showIssue) {
       ? 'Readers would see an empty page. Every block is left out.' : '';
     if (bundle.status === 'pass') {
       // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
-      showProof(cleanHeadline(saved.section.blocks, saved.fields, omitted), layoutLine(omitted - videoOmitted),
+      const web = cleanHeadline(saved.section.blocks, saved.fields, omitted);
+      showProof(surfacesHeadline(web, surfaces), layoutLine(omitted - videoOmitted),
         maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
+      cleanWeb = web;
       proofSurfaces.hidden = false;
       return;
     }

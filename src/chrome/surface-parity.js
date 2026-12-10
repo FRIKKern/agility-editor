@@ -1,4 +1,5 @@
 import { blockNames } from './block-name.js';
+import { SURFACES_EVENT } from './proof-headline.js';
 import { own } from './mail-preview-view.js';
 import { createSurfaceParity, directBlocks, proofNoteText, shortCopy, UNCHECKED } from './surface-parity-checks.js';
 import { createShowButton, stackNote } from './show-label.js';
@@ -111,6 +112,10 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   });
   bar.querySelector('ui-segmented-control')?.after(line);
 
+  /** Tells the Proof headline what each surface found. @param {Parity} email @param {Parity} tui */
+  const tell = (email, tui) => proofNote?.dispatchEvent(
+    new (doc.defaultView?.CustomEvent ?? CustomEvent)(SURFACES_EVENT, { detail: { email, tui } }));
+
   /** @param {string} blockId @param {Difference} difference @param {'email' | 'tui'} surface */
   function showButton(blockId, difference, surface) {
     const atRevision = revision;
@@ -170,6 +175,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
         }) : [];
         proofNote.replaceChildren(...notes);
       }
+      tell(parity.email, parity.tui);
     }
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);
@@ -188,6 +194,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
     buttons.length = 0;
     try {
       if (proofNote) write(proofNote, '');
+      tell(FAILED, FAILED);
       for (const view of views) {
         renderStatus(view, FAILED);
         view.list.hidden = true;

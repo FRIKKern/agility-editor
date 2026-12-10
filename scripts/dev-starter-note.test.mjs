@@ -3,7 +3,7 @@
 // Hero's three blocks, one sentence for a Hero and a Metric strip; the note goes once the Action's link text and URL
 // change. Check page works from the keyboard, and the Image basic starts with no caption on canvas and in the
 // inspector. Set AGILITY_STARTER_NOTE_CAPTURES to a folder to save each look there as <what>-<width>-<scheme>.png.
-import { equal, fail, ok } from 'node:assert/strict';
+import { equal, fail, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -96,7 +96,7 @@ test('Check page names starter blocks one by one up to three, then in one senten
       } else await click(CHECK);
       const shown = await until(proof, (value) => value && !/^(Unchecked|Checking)/.test(value.state),
         `${width} ${scheme} proof`, t.signal);
-      equal(shown.state, 'Clean on Web', `${width} ${scheme}: ${JSON.stringify(shown)}`);
+      match(shown.state, /^Clean on Web\b(?!.*, with gaps)/, `${width} ${scheme}: ${JSON.stringify(shown)}`);
       equal(shown.hidden, false);
       equal(await evaluate('document.documentElement.scrollWidth - innerWidth'), 0, `${width}: no sideways scroll`);
       return shown.note;

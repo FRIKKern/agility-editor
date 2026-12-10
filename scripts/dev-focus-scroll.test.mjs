@@ -129,7 +129,8 @@ for (const width of [1440, 390]) {
       const check = async (state) => {
         await tabTo(look, CHECK);
         await press('Enter');
-        await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => text === state);
+        await until(() => evaluate(`${query('#proof-state')}.textContent`),
+          (text) => state instanceof RegExp ? state.test(text) : text === state);
       };
       await check('Blocked');
       for (const [label, id, name] of [['Trail notes', 'notes', 'level'], ['Open map', 'action', 'label'],
@@ -171,7 +172,7 @@ for (const width of [1440, 390]) {
         ok(await evaluate(`${EDITOR}.apply(${JSON.stringify({ op: 'patch-block', id, set })})`));
         await until(() => evaluate(READY), Boolean);
       }
-      await check('Clean on Web');
+      await check(/^Clean on Web\b(?!.*, with gaps)/);
       equal(await evaluate("document.querySelectorAll('#proof-issues li').length"), 0);
       await tabTo(look, button('Publish request'));
       await press('Enter');

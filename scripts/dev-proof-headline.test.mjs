@@ -1,8 +1,10 @@
-// The Proof headline is honest and a publish request keeps it, in headless Chrome against the dev server at 390 and
-// 1280: a clean page reads "Clean on Web"; with its only H1 bound to a new, empty field it reads "Clean on Web, with
-// gaps" and its width line parses; a skipped heading level reads "Blocked". Each check changes the status region
-// once after "Checking", and a publish request leaves it alone: it adds the next step outside it and moves focus to
-// it, so the status is read once. Set AGILITY_PROOF_HEADLINE_EVIDENCE to a folder to save each look there.
+// The Proof headline is honest across all surfaces and a publish request keeps it, in headless Chrome against the dev
+// server at 1440×900 and 390×844: the starting page reads "Clean on Web" with the Email and Terminal differences the
+// surface line counts; cut to its heading and paragraph it reads clean on all three, once; with its only H1 bound to
+// a new, empty field it reads "with gaps" and its width line parses; a skipped heading level reads "Blocked"; before
+// a check it reads "Unchecked". Each check changes the status region once after "Checking", and a publish request
+// leaves it alone: it adds the next step outside it and moves focus to it, so the status is read once. Set
+// AGILITY_PROOF_HEADLINE_EVIDENCE to a folder to save each look there, light and dark.
 import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,6 +21,7 @@ const LAYOUT = 'Layout holds at all 5 widths.';
 const GAP = "Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn't measured.";
 const NEXT = new RegExp('^This version of the page passed Check page and is ready to publish\\. Your site publishes '
   + "it; this local copy of the editor doesn't, so nothing was sent\\.$");
+const STARTER = 'Clean on Web · 1 difference in Email · 2 differences in Terminal';
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 /** Records the status region's read-out text at each change. */
@@ -75,7 +78,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
     /** Saves the starting page changed by `edit`, opens the editor and checks the page. */
     const checkPage = async (edit, fields = []) => {
       const section = structuredClone(start.section);
-      edit(section.blocks);
+      edit(section.blocks, section);
       const put = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify({ section, fields }) });
       equal(put.status, 200, await put.text());
       equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
@@ -101,6 +104,11 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       equal(said[1], await evaluate(`${q('#proof-status')}.innerText.trim()`));
       const lines = await evaluate(`['#proof-summary', '#proof-surfaces', '#proof-warnings']
         .map((id) => ${q('#proof-status')}.querySelector(id).innerText)`);
+      // The headline counts what the surface line next to the switch counts.
+      const bar = await evaluate(`${q('[data-slot=agility-surface-parity]')}.textContent`);
+      for (const [name, count] of [...state.matchAll(/(\d+) differences? in (\w+)/g)].map(([, n, at]) => [at, n])) {
+        match(bar, new RegExp(`${name} · ${count} differences?\\b`), `${state} | ${bar}`);
+      }
       return { state, lines };
     };
     /** Presses Publish request from the keyboard; returns the next step and the focused node's name and words. */
@@ -119,25 +127,35 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       return { next, name: status?.name?.value, description: status?.description?.value ?? '' };
     };
 
-    for (const width of [1280, 390]) {
-      await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await scheme('light');
 
+      const allClean = await checkPage((blocks, { layout }) => {
+        for (const { id } of blocks.splice(2)) {
+          for (const frame of Object.values(layout.frames)) delete frame.places?.[id];
+        }
+      });
+      equal(allClean.state, 'Clean on Web, Email and Terminal', `${width}: ${JSON.stringify(allClean)}`);
+      equal(allClean.lines[1], '', 'no surface note');
+      await shot('all-clean', width);
+
       const clean = await checkPage(() => {});
-      equal(clean.state, 'Clean on Web', `${width}: ${JSON.stringify(clean)}`);
+      equal(clean.state, STARTER, `${width}: ${JSON.stringify(clean)}`);
       equal(clean.lines[0], LAYOUT);
       await shot('clean', width);
       const cleanPublish = await publish();
       match(cleanPublish.next, NEXT);
       equal(cleanPublish.name, 'Proof');
-      ok(cleanPublish.description.startsWith('Clean on Web'), cleanPublish.description);
+      ok(cleanPublish.description.startsWith(STARTER), cleanPublish.description);
       ok(cleanPublish.description.endsWith(cleanPublish.next), cleanPublish.description);
-      equal(await evaluate(`${q('#proof-state')}.textContent`), 'Clean on Web');
+      equal(await evaluate(`${q('#proof-state')}.textContent`), STARTER);
       await shot('clean-publish-request', width);
 
       const missing = await checkPage(([h1]) => { h1.binding = { field: 'title' }; },
         [{ name: 'title', title: 'Page title', type: 'string' }]);
-      equal(missing.state, 'Clean on Web, with gaps', `${width}: ${JSON.stringify(missing)}`);
+      equal(missing.state, 'Clean on Web, with gaps · 2 differences in Email · 3 differences in Terminal',
+        `${width}: ${JSON.stringify(missing)}`);
       equal(missing.lines[0], GAP);
       match(missing.lines[1], /^Page title has no value yet\. Readers won’t see it\./);
       await shot('missing-h1', width);
@@ -155,5 +173,9 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       deepEqual(await evaluate(`[announced.length, ${q('#proof-next')}.hidden, ${q('#proof-state')}.textContent]`),
         [0, true, 'Blocked'], 'a blocked proof has no next step');
       await shot('blocked', width);
+      await evaluate(`${q('bp-agility')}.dispatchEvent(new Event('bp-agility:ops'))`);
+      await until(() => evaluate(`${q('#proof-state')}.textContent === 'Unchecked'`), 'an edit makes it unchecked');
+      equal(await evaluate(`${q('#proof-status')}.getAttribute('tabindex')`), null, 'no Tab stop without a result');
+      await shot('unchecked', width);
     }
   });
