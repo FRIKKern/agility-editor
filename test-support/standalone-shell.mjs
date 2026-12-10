@@ -9,6 +9,10 @@ class TestElement extends EventTarget {
   /** @type {boolean | undefined} a dialog's open state */
   open;
   textContent = '';
+  /** @type {unknown[]} */ children = [];
+
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = nodes; }
 
   toggleAttribute(name, enabled) {
     this.attributes.set(name, enabled);
@@ -30,6 +34,7 @@ export function standaloneFixture(t) {
     activeElement: null,
     defaultView: Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) }),
     getElementById: (id) => elements.get(id),
+    createElement: () => Object.assign(new TestElement(), { ownerDocument: doc }),
     querySelector: (selector) => ({ '.details': details, '.inspector': inspector, '.top nav': nav })[selector],
   };
   for (const element of elements.values()) element.ownerDocument = doc;

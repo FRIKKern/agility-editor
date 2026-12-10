@@ -9,8 +9,8 @@ import { BpAgility } from './bp-agility.js';
 
 const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
-  /** @type {import('../chrome/standalone-proof.js').ShowImage} */
-  let showImage = (id) => { editor.focusBlock(id); };
+  /** @type {import('../chrome/standalone-proof.js').ShowIssue} */
+  let showIssue = (id) => { editor.focusBlock(id); };
   mountMore(document);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
@@ -28,7 +28,7 @@ if (editor instanceof BpAgility) {
       mount({ doc, nav, details, inspector, editor: canvas }) {
         if (!nav || !details) return;
         const surfaces = mountSurfaceSwitch(nav, details, canvas, doc.getElementById('proof-surfaces'), inspector);
-        showImage = surfaces.showProofImage;
+        showIssue = surfaces.showProofIssue;
         return ({ section, fields }) => surfaces.sync(section, fields);
       },
     },
@@ -42,5 +42,5 @@ if (editor instanceof BpAgility) {
         mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') ?? undefined });
       },
     },
-  ], (id, onBack) => showImage(id, onBack));
+  ], (id, onBack, fix) => showIssue(id, onBack, fix));
 }

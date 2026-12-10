@@ -8,7 +8,7 @@
 // A new group starts at the page's left edge, the leftmost column a saved box starts at (leftEdge), as the planner
 // in block-templates.js starts it, so the two agree even where full-width fallback rows are planned.
 
-import { leftEdge, templateGroupAt } from '../core/block-templates.js';
+import { leftEdge, outlineLevel, templateGroupAt } from '../core/block-templates.js';
 import { isPinned } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -67,6 +67,10 @@ export function insertionOps(base, { state, blockIds }, after) {
   const last = anchors.at(-1) ?? base.blocks.at(-1)?.id;
   if (last === undefined) throw new Error('an empty section has no block to insert after');
   const blocks = state.section.blocks.filter(({ id }) => fresh.has(id));
+  // A lone Heading takes the level the outline needs where it lands (block-templates.js).
+  if (blocks.length === 1 && blocks[0].type === 'heading') {
+    blocks[0] = { ...blocks[0], level: outlineLevel(base.blocks, base.blocks.findIndex(({ id }) => id === last)) };
+  }
   /** @type {Op[]} */ const inserts = blocks.map((block, i) => ({
     op: 'insert-after', afterId: i ? blocks[i - 1].id : last, block,
   }));

@@ -38,13 +38,13 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
  * @template {ShellEditor} Editor
  * @param {Editor} el
  * @param {ReadonlyArray<{ id: string, mount: (ctx: PanelContext<Editor>) => OnSaved | void }>} [panels]
- * @param {import('./standalone-proof.js').ShowImage} [showImage]
+ * @param {import('./standalone-proof.js').ShowIssue} [showIssue]
  */
-export async function bootStandalone(el, panels = [], showImage = (id) => el.focusBlock(id)) {
+export async function bootStandalone(el, panels = [], showIssue = (id) => { el.focusBlock(id); }) {
   const doc = el.ownerDocument;
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
-  const { showNext, showProof, showBundle } = mountStandaloneProof(doc, showImage);
+  const { showNext, showProof, showBundle } = mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;

@@ -112,8 +112,8 @@ export function createProofState(sync, emit) {
     blocker(/** @type {string} */ rev, /** @type {boolean} */ ready) {
       if (!matches(rev)) return 'Run Check page first';
       if (bundle.status === 'pass') return ready ? '' : 'Finish the current edit first';
-      const { count, warnings } = proofIssues(bundle.laws);
-      return count ? `Fix ${warnings} first` : 'Fix the proof warnings first';
+      const { failed, count } = proofIssues(bundle.laws);
+      return failed.length === 1 && count === 1 ? 'Fix the issue in Proof first' : 'Fix the issues in Proof first';
     },
     async run(/** @type {ProofScope} */ scope) {
       const request = provider, started = clear();

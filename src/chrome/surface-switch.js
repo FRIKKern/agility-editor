@@ -1,4 +1,4 @@
-import { fixingField, focusDifference, mountDifferenceReturn } from './difference-focus.js';
+import { focusDifference, mountDifferenceReturn } from './difference-focus.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { createSurfaceBar } from './surface-bar.js';
@@ -143,9 +143,10 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
   return {
     bar: bar.bar,
     previews,
-    /** @param {string} id @param {() => void} onBack */
-    showProofImage(id, onBack) {
-      showOnCanvas(id, { fix: fixingField('missing-alt') }, 'Back to Proof', onBack);
+    /** A Proof issue's Show: its block, at the field that fixes it. @param {string} id @param {() => void} onBack
+     * @param {string} [fix] */
+    showProofIssue(id, onBack, fix) {
+      showOnCanvas(id, fix ? { fix } : {}, 'Back to Proof', onBack);
     },
     /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields) {
