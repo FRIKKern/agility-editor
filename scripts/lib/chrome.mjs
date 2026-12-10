@@ -68,11 +68,16 @@ export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal 
       await pause(Math.min(200, remaining), undefined, { signal });
     }
     throw new Error(gone ? `headless Chrome on ${port} exited before it came up`
-      : `headless Chrome on ${port} was not up after ${waitMs / 1000} s, so it was stopped`);
+      : `headless Chrome on ${port} was not up after ${waitMs / 1000} s`);
   } catch (error) {
     try {
-      if (child) await closeOwnedChrome(dir, child.pid, { stopMs });
-      else rmSync(dir, { recursive: true, force: true });
+      if (child) {
+        // A rejected launch returns no PID to its caller, so retry while we still have the owned child.
+        const close = () => closeOwnedChrome(dir, child.pid, { stopMs });
+        await close().catch(close);
+      } else {
+        rmSync(dir, { recursive: true, force: true });
+      }
     } catch (cleanup) {
       throw new AggregateError([error, cleanup], error.message, { cause: error });
     }

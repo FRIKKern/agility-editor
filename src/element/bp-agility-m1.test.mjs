@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
 import { test } from 'node:test';
-import { setTimeout as pause } from 'node:timers/promises';
-import { chromeUp, findChrome, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const CANVAS = '[data-slot="agility-canvas"]';
@@ -13,39 +11,16 @@ const frameItem = (value) => `${FRAME} ui-segmented-control-item[value="${value}
 const button = (label) => `ui-button[aria-label="${label}"] [data-slot="button"]`;
 const undo = button('Undo'), redo = button('Redo'), publish = button('Publish request');
 
-function signal(/** @type {number} */ pid, /** @type {NodeJS.Signals | 0} */ sig) {
-  try { process.kill(pid, sig); return true; } catch (err) {
-    if (err.code !== 'ESRCH') throw err;
-    return false;
-  }
-}
-
-function stopChrome(/** @type {number} */ pid, /** @type {'SIGTERM' | 'SIGKILL'} */ sig) {
-  try { if (signal(-pid, sig)) return; } catch (err) {
-    if (err.code !== 'EPERM') throw err;
-  }
-  signal(pid, sig);
-}
-
 test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
   const port = await freePort();
   assert.equal(await chromeUp(port), false, `CDP port ${port} is already in use`);
   let pid, server, tab;
   t.after(async () => {
     try { await tab?.close(); } finally {
-      try {
-        if (pid) {
-          stopChrome(pid, 'SIGTERM');
-          for (let i = 0; i < 50 && signal(pid, 0); i++) await pause(50);
-          if (signal(pid, 0)) stopChrome(pid, 'SIGKILL');
-        }
-      } finally {
-        try { rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 }); }
-        finally { await server?.close(); }
-      }
+      try { await stopOwnedChrome(port, pid); } finally { await server?.close(); }
     }
   });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   assert.ok(pid);
   server = await startServer();
   tab = await openTab(port);
