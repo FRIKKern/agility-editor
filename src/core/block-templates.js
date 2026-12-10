@@ -20,6 +20,11 @@ const COMPACT_COLS = 8;
 const [MIN_WIDTH] = BREAKPOINT_WIDTHS;
 const MAX_WIDTH = BREAKPOINT_WIDTHS.at(-1);
 
+/** A figure over its label, 7 tracks wide. @param {string} key @param {string} title @param {string} text
+ * @param {number} col @returns {Member} */
+const metric = (key, title, text, col) =>
+  ({ key, block: { type: 'callout', tone: 'metric', title, text }, wide: [1, col, 4, col + 7] });
+
 const COMPOSITIONS = [
   composition('hero', 'Hero', 'high', [
     { key: 'title', block: { type: 'heading', text: 'Introduce your page', level: 2 }, wide: [1, 1, 4, 21] },
@@ -36,9 +41,9 @@ const COMPOSITIONS = [
     { key: 'message', block: { type: 'callout', title: 'Take note', text: 'Add a key detail.' }, wide: [1, 1, 5, 15] },
   ]),
   composition('metric-strip', 'Metric strip', 'normal', [
-    { key: 'first', block: { type: 'paragraph', text: 'Metric one' }, wide: [1, 1, 4, 8] },
-    { key: 'second', block: { type: 'paragraph', text: 'Metric two' }, wide: [1, 8, 4, 15] },
-    { key: 'third', block: { type: 'paragraph', text: 'Metric three' }, wide: [1, 15, 4, 22] },
+    metric('first', '48%', 'Readers who finish the page', 1),
+    metric('second', '3 min', 'Time spent reading', 8),
+    metric('third', '12', 'Pages in the guide', 15),
   ]),
   composition('list', 'List', 'normal', [
     { key: 'items', block: { type: 'list', items: ['First point', 'Second point', 'Third point'] },

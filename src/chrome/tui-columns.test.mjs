@@ -54,8 +54,9 @@ test('a Metric strip draws three columns at 100 and 120; the heavy focus border 
   for (const cols of [100, 120]) {
     const { lines, findings } = draw(section, cols, ids[1]);
     deepEqual(findings, []);
-    const row = lines.findIndex((line) => line.includes('Metric one'));
-    match(lines[row], /^│ {3}Metric one +│ {2}┃ {3}Metric two +┃ {2}│ {3}Metric three +│$/);
+    const row = lines.findIndex((line) => line.includes('48%'));
+    match(lines[row], /^│ {3}▌ 48% +│ {2}┃ {3}▌ 3 min +┃ {2}│ {3}▌ 12 +│$/);
+    match(lines[row + 2], /^│ {3}▌ Readers who finish the\b.*┃ {3}▌ Time spent reading +┃ {2}│ {3}▌ Pages in/);
     match(lines[row - 1], /^┌─+┐ {2}┏━+┓ {2}┌─+┐$/);
   }
 });

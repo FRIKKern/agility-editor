@@ -20,7 +20,8 @@ const TEMPLATES = {
   hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.']],
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.', 'Add a feature image']],
   'callout-card': [['message'], ['Take note']],
-  'metric-strip': [['first', 'second', 'third'], ['Metric one', 'Metric two', 'Metric three']],
+  'metric-strip': [['first', 'second', 'third'],
+    ['48%', 'Readers who finish the page', '3 min', 'Time spent reading', 'Pages in the guide']],
   list: [['items'], ['First point', 'Second point', 'Third point']],
   'bound-form-group': [['title', 'instructions', 'form'], ['Form title', 'Add form instructions.', 'Your response']],
 };
