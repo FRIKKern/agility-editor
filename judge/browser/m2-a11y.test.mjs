@@ -29,6 +29,10 @@ describe('M2 accessibility proof in headless Chrome', { skip: !findChrome() }, (
       ['Wide', 'checked', 'true'], ['Compact', 'checked', 'false'],
       ['Publish request', 'disabled', true], ['Figure width', 'focused', true],
     ]);
+    // A block is found by its words; the name it was found by may add its type or cut them (ax-said.mjs).
+    assert.equal(proof.names.ok, true);
+    assert.deepEqual(proof.names.blocks.map(({ block, type, words, apart }) => [block, type, words, apart]),
+      ['h1', 'p1', 'img', 'a1'].map((block) => [block, true, true, true]));
     assert.equal(proof.keyboard.ok, true);
     if (roving) {
       // One Tab stop: Tab enters on Hero and leaves from it; End, Home and ArrowDown reach every block.
@@ -63,5 +67,16 @@ describe('M2 accessibility proof in headless Chrome', { skip: !findChrome() }, (
       ok: false, headings: [{ level: 1, text: 'Welcome' }, { level: 3, text: 'Details' }], skippedLevels: 1,
     });
     assert.ok(proof.ax.ok && proof.keyboard.ok && proof.contrast.ok, JSON.stringify(proof, null, 2));
+  });
+
+  test('planted: two blocks named Hero cannot be told apart, so the names audit and the Hero check fail', async () => {
+    const section = createM1Page();
+    section.blocks.push({ type: 'heading', id: 'h2', level: 2, label: 'Hero', heading: 'More' });
+    const proof = await runM2A11yProof({ port, section });
+    assert.equal(proof.ok, false);
+    assert.equal(proof.names.ok, false);
+    assert.deepEqual(proof.names.blocks.filter(({ apart }) => !apart).map(({ block }) => block), ['h1', 'h2']);
+    assert.deepEqual(proof.ax.checks.filter(({ ok }) => !ok).map(({ name }) => name), ['Hero']);
+    assert.ok(proof.keyboard.ok && proof.outline.ok && proof.contrast.ok, JSON.stringify(proof, null, 2));
   });
 });

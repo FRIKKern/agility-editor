@@ -9,6 +9,7 @@ import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 import { anchorCount, linkFragment } from './mail-fragments.js';
 import { LEAD_ACTION, LEAD_INTRO, LEAD_STYLE, LEAD_TITLE } from './mail-lead.js';
 import { METRIC_CELL, TITLE } from './mail-metric.js';
+import { ESCAPED, ESCAPED_CHAR, LEADING_PREHEADER } from './mail-preheader.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {{ id: string, boundFieldRefs: string[], sourceType: string }} MailEntry */
@@ -23,8 +24,6 @@ export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
 export { CALLOUT_GAP, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE };
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
-const ESCAPED_CHAR = String.raw`[^<>&\x22\x27\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]`;
-const ESCAPED = `(?:${ESCAPED_CHAR}|&(?:lt|gt|amp|quot|#39|#13);)*`;
 const ATTRIBUTE_VALUE = String.raw`(?:[^<>&\x22\x27]|${ATTRIBUTE_REFERENCE})*`;
 const ID = `(?: id="${ATTRIBUTE_VALUE}")`;
 const NAME = `(?: name="${ATTRIBUTE_VALUE}")`;
@@ -122,6 +121,8 @@ export function validateMailHtml(input, expectedSpec) {
     return { ok: false, findings };
   };
   const malformed = () => invalid('mail-markup', 'html', 'expected a Tier-1 mail table');
+  // A message may open with its hidden preheader (mail-preheader.js); the table follows it.
+  if (typeof input === 'string') input = input.replace(LEADING_PREHEADER, '');
   if (typeof input !== 'string' || !input.startsWith(OPEN) || !input.endsWith(CLOSE)) return malformed();
   const html = input.toWellFormed();
   const expected = expectedSpec === undefined ? undefined : expectedEntries(expectedSpec);

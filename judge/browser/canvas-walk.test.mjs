@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { modelOf, stepKey, walkPlan } from './canvas-walk.mjs';
+import { modelOf, placesSaid, stepKey, walkPlan } from './canvas-walk.mjs';
 
 const ORDER = ['h1', 'p1', 'img', 'a1'];
 const walk = (/** @type {string} */ model, entry = 'h1') => walkPlan(model, ORDER, entry, 'exit')
@@ -29,4 +29,19 @@ test('a step on or back is Tab or Shift+Tab per block, ArrowDown or ArrowUp rovi
     [{ key: 'Tab', modifiers: 0 }, { key: 'Tab', modifiers: 8 }]);
   assert.deepEqual([false, true].map((back) => stepKey('roving', back)),
     [{ key: 'ArrowDown', modifiers: 0 }, { key: 'ArrowUp', modifiers: 0 }]);
+});
+
+test('a block says its place, and selected only when it is; planted: a missing or wrong place fails', () => {
+  const said = (/** @type {Record<string, string | null>} */ change = {}) => new Map(ORDER.map((id, i) =>
+    [id, { description: id in change ? change[id] : `${i + 1} of 4${id === 'img' ? ', selected' : ''}` }]));
+  const oks = (/** @type {Map<string, any>} */ map) => placesSaid(map, ORDER, ['img']).map(({ ok }) => ok);
+  assert.deepEqual(oks(said()), [true, true, true, true]);
+  assert.deepEqual(oks(said({ img: '3 of 4, selected with 1 other. Drag to move' })), [true, true, true, true]);
+  assert.deepEqual(oks(said({ p1: null })), [true, false, true, true]);
+  assert.deepEqual(oks(said({ p1: '' })), [true, false, true, true]);
+  assert.deepEqual(oks(said({ p1: '3 of 4' })), [true, false, true, true]);
+  assert.deepEqual(oks(said({ p1: '2 of 40' })), [true, false, true, true]);
+  assert.deepEqual(oks(said({ img: '3 of 4' })), [true, true, false, true], 'the selection is not said');
+  assert.deepEqual(oks(said({ h1: '1 of 4, selected' })), [false, true, true, true], 'said selected, but is not');
+  assert.deepEqual(oks(new Map()), [false, false, false, false]);
 });

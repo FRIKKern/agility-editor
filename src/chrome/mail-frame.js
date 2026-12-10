@@ -1,5 +1,5 @@
-// The email as a reader's mail app draws it: the exact HTML that renderMailHtml returned and validateMailHtml passed,
-// in a frame that can run, send or load nothing of its own.
+// The email as a reader's mail app draws it: the exact HTML that validateMailHtml passed (the hidden preheader, then
+// what renderMailHtml returned), in a frame that can run, send or load nothing of its own.
 //   sandbox=""   no scripts, no forms, no popups, no top navigation, and an opaque origin with no access to the
 //                editor's page, storage or cookies.
 //   CSP meta     default-src 'none': no fonts, frames, media or fetches. Inline styles only (the mail's own).
