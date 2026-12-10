@@ -3,6 +3,7 @@ import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } f
 import { createFieldLedger } from './field-ledger.js';
 import { cleanHeadline, layoutLine, publishNote } from './proof-headline.js';
 import { createProofIssueRows } from './proof-issue-rows.js';
+import { HISTORY_CLEARED, mountStandaloneHistory } from './standalone-history.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
@@ -10,7 +11,7 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
-/** @typedef {{ section: Section, rev: string, fields?: DocField[], start?: boolean }} Draft */
+/** @typedef {{ id?: string, section: Section, rev: string, fields?: DocField[], start?: boolean }} Draft */
 /** @typedef {'save' | 'reset' | 'restore'} SaveKind */
 /** @typedef {(draft: Draft) => void} OnSaved */
 /** @typedef {(busy: boolean) => void} OnBusy */
@@ -49,6 +50,7 @@ export async function bootStandalone(el, panels = []) {
   /** @type {Draft} */
   let saved;
   const ledger = createFieldLedger();
+  const history = mountStandaloneHistory(el, ledger);
   const retry = byId('retry-save');
   const saveState = createSaveState(el, retry, byId('draft-error'));
   let saving = false;
@@ -69,6 +71,7 @@ export async function bootStandalone(el, panels = []) {
     const locked = !saved || saving;
     el.toggleAttribute('draft-unsaved', saveState.hasError);
     el.readOnly = locked;
+    history?.sync(locked);
     if (locked !== busy) {
       busy = locked;
       for (const { id, cb } of [...busySubscribers]) {
@@ -160,9 +163,13 @@ export async function bootStandalone(el, panels = []) {
         headers: { 'content-type': 'application/json' },
         body: payload,
       }) : await requestStandalone('/api/reset', { method: 'POST' });
+      const cleared = !isSave && history?.hasSteps();
+      if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
+      if (isSave) history?.save(next);
       draft = next;
       saveState.succeeded();
+      if (cleared) saveState.showEditorError(HISTORY_CLEARED);
       if (isSave) reset.edited();
     } catch (error) {
       if (isSave && runId) showProof('Unchecked');
@@ -257,6 +264,7 @@ export async function bootStandalone(el, panels = []) {
 
   try {
     setDraft(await requestStandalone('/api/draft'));
+    if (history?.load(saved)) saveState.showEditorError(HISTORY_CLEARED);
     syncControls();
     notifySaved(saved);
   } catch (error) {

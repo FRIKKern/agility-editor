@@ -61,7 +61,7 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
     ['converted', ['Updates', 'Details']],
   ]) {
     const tile = canvas.querySelector(`[data-block-id=${id}]`);
-    equal(tile.getAttribute('aria-label'), words[0]);
+    equal(tile.getAttribute('aria-label'), `Cards: ${words[0]}`);
     for (const cards of [tile, document.querySelector(`[data-block=${id}]`)]) {
       deepEqual([...cards.querySelectorAll('p')].map((line) => line.textContent), words);
     }

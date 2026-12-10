@@ -100,7 +100,7 @@ test('a URL-less Action stays on the canvas and its omission is explained across
         await key('ArrowDown');
         equal(await evaluate(`document.activeElement === ${q(WEB)} && ${q(WEB)}.matches(':focus-visible')`), true, tag);
         const { nodes } = await send('Accessibility.getFullAXTree');
-        const group = nodes.find((node) => node.role?.value === 'group' && node.name?.value === 'Join');
+        const group = nodes.find((node) => node.role?.value === 'group' && node.name?.value === 'Action: Join');
         ok(group?.properties.some(({ name, value }) => name === 'focused' && value.value), tag);
         equal(group.description?.value, `3 of 3, selected${href ? '' : '. No URL yet'}`, tag);
         await capture('canvas-focus', tag);

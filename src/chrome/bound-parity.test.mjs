@@ -54,7 +54,8 @@ test('a bound block with no value shows its placeholder on Web; Email and Termin
     ok(words.indexOf('A study in simple shapes.') < words.indexOf('Return to the top'), `${surface} keeps order`);
   }
   ok(!shown.email.includes('absent from the schema'));
-  deepEqual(shown.labels.slice(0, 2), ['Hero', intro], 'a title fallback names the block when it has no label');
+  deepEqual(shown.labels.slice(0, 2), ['Heading: Hero', `Paragraph: ${intro}`],
+    'a title fallback names the block when it has no label, after its type');
   // An unbound block keeps its stored words on all three.
   const words = 'Return to the top';
   ok(shown.web.includes(words) && shown.email.includes(words) && shown.terminal.includes(words), words);
@@ -68,7 +69,7 @@ test('a bound action with no value shows its placeholder on Web and names its ca
     const shown = surfaces(section); // An older draft without any saved fields.
     const words = '[cta: no value yet]';
     equal(shown.web[index], words);
-    equal(shown.labels[index], words, 'the canvas group name matches the words inside it');
+    equal(shown.labels[index], `Action: ${words}`, 'the canvas group name says its type, then the words inside it');
     for (const surface of ['email', 'terminal']) {
       const seen = shown[/** @type {'email' | 'terminal'} */ (surface)];
       ok(!seen.includes(words) && !seen.includes('Return to the top'), `${surface} leaves the action out: ${seen}`);
@@ -81,7 +82,7 @@ test('a saved field title with controls names the block on Web; Email and Termin
   const shown = surfaces(section, [{ name: 'intro', title: 'A\u001b\u202e\nB', type: 'text' }]);
   const words = '[A B: no value yet]';
   equal(shown.web[1], words);
-  equal(shown.labels[1], words);
+  equal(shown.labels[1], `Paragraph: ${words}`);
   for (const seen of [shown.email, shown.terminal]) ok(!/A B|intro|\[field/.test(seen), seen);
 });
 
