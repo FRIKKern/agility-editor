@@ -20,13 +20,14 @@ export const REQUIRED = /** @type {Record<string, string>} */ ({
   href: 'Link URL cannot be empty.',
   body: 'Body cannot be empty.',
   quote: 'Text cannot be empty.',
+  metricLabel: 'Label cannot be empty.',
 });
 export const LEVEL_ERROR = 'Level must be 1 to 6.';
 export const IMAGE_URL_ERROR = 'Enter an image URL or paste a supported image data URL.';
 
-// A callout's body (`body`) and a quote's text (`quote`): the one part block-words.js reads from text, content or
-// slots.body.
-export const BODY = new Set(['body', 'quote']);
+// A callout's body (`body`), a metric's label under its figure (`metricLabel`) and a quote's text (`quote`): the one
+// part block-words.js reads from text, content or slots.body.
+export const BODY = new Set(['body', 'metricLabel', 'quote']);
 
 /**
  * The block key a field writes. A link keeps its text under whichever key it already stores, the one the canvas

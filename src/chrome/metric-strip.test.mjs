@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { blockName, canvasLabel } from '../model/block-name.js';
 import { createM1Page } from '../model/m1-page.js';
-import { FIGURE } from '../ops/mail-metric.js';
+import { CALLOUT_CELL } from '../ops/mail-markup.js';
+import { FIGURE, METRIC_CELL } from '../ops/mail-metric.js';
 import { renderMailHtml, validateMailHtml } from '../ops/mail-render.js';
 import { transformWebToMail } from '../ops/mail-transform.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
@@ -40,7 +41,7 @@ test('the metric strip starts at the page edge and each metric spans one row', (
     [[14, 1, 15, 9], [15, 1, 16, 9], [16, 1, 17, 9]]);
 });
 
-test('Email keeps the three metrics as columns, each figure large over its label, and reads them back', () => {
+test('Email keeps three metric columns, each figure large over its label on a plain tile, and reads them back', () => {
   const ir = transformWebToMail(strip().state.section);
   const nodes = ir.chunks.flatMap(({ nodes }) => nodes);
   const html = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands });
@@ -53,7 +54,12 @@ test('Email keeps the three metrics as columns, each figure large over its label
   equal(validateMailHtml(plain, ir.ledger).ok, true, 'a plain callout title still reads back');
   const odd = html.replace(`<p${FIGURE}><strong>00%`, '<p style="font-size: 9px;"><strong>00%');
   deepEqual(validateMailHtml(odd, ir.ledger).findings.map(({ code }) => code), ['mail-markup']);
-  ok(!renderMailHtml([{ id: 'n', type: 'callout', content: { title: 'Note', text: 'Words.' } }]).includes(FIGURE));
+  const note = renderMailHtml([{ id: 'n', type: 'callout', content: { title: 'Note', text: 'Words.' } }]);
+  ok(!note.includes(FIGURE));
+  // As on Web, a metric is a tile with no accent rule: a plain border stands in for the tint mail cannot draw.
+  equal(html.split(METRIC_CELL).length - 1, 3, 'each metric sits in a bordered cell');
+  ok(!html.includes('border-left'), 'no metric carries the callout accent rule');
+  ok(note.includes(CALLOUT_CELL) && !note.includes(METRIC_CELL), 'other callouts keep their accent rule');
 });
 
 test('Terminal draws the metrics as three columns at 100 and 120 and one stack at 80', () => {

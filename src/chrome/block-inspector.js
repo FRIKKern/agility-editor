@@ -177,8 +177,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean,
    fields?: import('../model/bound-display.js').FieldTitles }} state */
   function sync({ block, readOnly = false, onlyBlock = false, fields }) {
-    // patch-block edits an image block as a figure.
-    const kind = block?.type === 'image' ? 'figure' : block?.type;
+    // patch-block edits an image block as a figure; a metric callout names its parts Figure and Label.
+    const kind = block?.type === 'image' ? 'figure'
+      : block?.type === 'callout' && block.tone === 'metric' ? 'metric' : block?.type;
     const next = groups.find(({ type }) => type === kind);
     const changed = id !== block?.id || active !== next;
     id = block?.id;

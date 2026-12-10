@@ -9,7 +9,14 @@ import { createChromeButton } from './button.js';
  * frame?: TemplateOptions['frame'], readOnly?: boolean }} View */
 
 const FILTER_LABEL = 'Filter blocks';
+// The basics show as one row of named buttons; their categories and descriptions only feed the filter.
+const GROUPS = [['basics', 'Basics'], ['layouts', 'Layouts']];
 const DETAILS = {
+  heading: { category: 'Text', description: 'A title for a part of the page.' },
+  paragraph: { category: 'Text', description: 'A block of running text.' },
+  image: { category: 'Media', description: 'A picture with a caption.' },
+  quote: { category: 'Text', description: 'Quoted words and who said them.' },
+  action: { category: 'Links', description: 'A link styled as a button.' },
   hero: { category: 'Introduction', description: 'A headline, opening text, and an action link.' },
   'split-feature': { category: 'Media', description: 'Feature text alongside an image.' },
   'callout-card': { category: 'Highlights', description: 'A card that draws attention to a key detail.' },
@@ -49,12 +56,23 @@ export function createBlockPalette(doc, { onInsert }) {
   panel.dataset.slot = 'agility-block-palette';
   panel.setAttribute('aria-label', 'Block palette');
   const { field, input } = createFilter(doc);
-  const list = doc.createElement('ul');
-  list.dataset.slot = 'agility-block-palette-list';
   const status = doc.createElement('p');
   status.dataset.slot = 'agility-block-palette-status';
   status.setAttribute('role', 'status');
-  panel.append(field, list, status);
+  const groups = GROUPS.map(([name, title]) => {
+    const node = doc.createElement('div');
+    node.dataset.slot = 'agility-block-palette-group';
+    node.dataset.group = name;
+    const heading = doc.createElement('h3');
+    heading.textContent = title;
+    const list = doc.createElement('ul');
+    list.dataset.slot = 'agility-block-palette-list';
+    list.setAttribute('aria-label', title);
+    node.append(heading, list);
+    return { name, node, list };
+  });
+  // the status sits under the filter, where a refusal is seen without scrolling the list
+  panel.append(field, status, ...groups.map(({ node }) => node));
 
   /** @type {TemplateState | null} */ let target = null;
   /** @type {TemplateOptions['frame']} */ let activeFrame;
@@ -75,30 +93,38 @@ export function createBlockPalette(doc, { onInsert }) {
     onInsert(insertion);
   }
 
-  const entries = listBlockTemplates().map(({ id, title: catalogTitle }) => {
+  const entries = listBlockTemplates().map(({ id, title: catalogTitle, group }) => {
     const { title = catalogTitle, category = 'Layouts', description = 'A reusable block layout.' } = DETAILS[id] ?? {};
     const item = doc.createElement('li');
     item.dataset.templateId = id;
-    const heading = doc.createElement('h3');
-    heading.textContent = title;
-    const summary = doc.createElement('p');
-    summary.textContent = description;
     const add = createChromeButton(doc, `Add ${title}`, () => insert(id, title));
-    item.append(heading, summary, add.host);
-    list.append(item);
-    return { item, add, searchText: `${title} ${category} ${description}`.toLowerCase() };
+    const owner = groups.find(({ name }) => name === group) ?? groups[1];
+    if (owner === groups[0]) {
+      // one word on the button; its name still says what it does
+      add.slot.textContent = title;
+      item.append(add.host);
+    } else {
+      const heading = doc.createElement('h4');
+      heading.textContent = title;
+      const summary = doc.createElement('p');
+      summary.textContent = description;
+      item.append(heading, summary, add.host);
+    }
+    owner.list.append(item);
+    return { item, add, owner, searchText: `${title} ${category} ${owner.name} ${description}`.toLowerCase() };
   });
 
   function refresh() {
     const terms = input.value.trim().toLowerCase().split(/\s+/);
     let hasMatches = false;
-    for (const { item, add, searchText } of entries) {
+    for (const group of groups) group.node.hidden = true;
+    for (const { item, add, owner, searchText } of entries) {
       const matches = terms.every((term) => searchText.includes(term));
       item.hidden = !matches;
       add.setDisabled(!target || !matches);
+      if (matches) owner.node.hidden = false;
       hasMatches ||= matches;
     }
-    list.hidden = !hasMatches;
     const filterMessage = hasMatches ? '' : 'No blocks match your filter.';
     const message = [availabilityMessage, filterMessage].filter(Boolean).join(' ');
     if (status.textContent !== message) status.textContent = message;

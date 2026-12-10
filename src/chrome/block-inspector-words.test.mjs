@@ -194,3 +194,24 @@ test('a callout\'s rich text is what every surface shows, so the body is view-on
   assert.match(renderMailHtml([{ id: 'c1', type: 'callout', content: block }]), /<p>Rich words<\/p>/);
   assert.deepEqual(patchSet(block, 'body', 'New'), { text: 'New' }, 'never behind the array Email reads');
 });
+
+test('a selected metric names its parts Figure and Label, and edits them as a callout title and text', () => {
+  const i = mount();
+  const metric = { id: 'm1', type: 'callout', tone: 'metric', title: '00%', text: 'Say what this figure counts' };
+  i.sync({ block: metric });
+  assert.deepEqual(i.boxes(), [['Figure', '00%', false], ['Label', 'Say what this figure counts', false]]);
+  i.edit('metricLabel', '');
+  assert.equal(i.error('metricLabel').textContent, 'Label cannot be empty.');
+  assert.equal(i.disabled(), true);
+  // the callout group's Title shares the name `title`, hidden meanwhile
+  const figure = /** @type {HTMLInputElement} */ (i.panel.querySelector('[data-block-type=metric] [name=title]'));
+  figure.value = '48%';
+  figure.dispatchEvent(new figure.ownerDocument.defaultView.Event('input'));
+  i.edit('metricLabel', 'of readers finish the page');
+  i.apply();
+  assert.deepEqual(i.calls.at(-1).set, { title: '48%', text: 'of readers finish the page' });
+  assert.deepEqual(blockWords(patched(metric, i.calls.at(-1).set)),
+    { title: '48%', text: 'of readers finish the page', attribution: '' });
+  i.sync({ block: callout });
+  assert.deepEqual(i.boxes().map(([label]) => label), ['Title', 'Body'], 'other callouts keep Title and Body');
+});

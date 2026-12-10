@@ -91,6 +91,23 @@ export const MARKUP = `
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.body}</ui-field-error>
     </ui-field>
   </div>
+  <div data-block-type="metric" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Figure</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="title" aria-label="Figure">
+      </ui-input>
+      <ui-field-description data-slot="field-description">The number or short fact, drawn large.</ui-field-description>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Label</ui-field-label>
+      <ui-textarea>
+        <textarea data-slot="textarea" name="metricLabel" aria-label="Label" required></textarea>
+      </ui-textarea>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.metricLabel}</ui-field-error>
+    </ui-field>
+  </div>
   <div data-block-type="quote" hidden>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Text</ui-field-label>
