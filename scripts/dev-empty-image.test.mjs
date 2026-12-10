@@ -10,7 +10,11 @@ import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const ID = 'split-feature-media-1';
-const CAPTION = 'Add a feature image';
+// The Split feature's image starts with no caption, so the canvas names it by its type.
+const NAME = 'Figure';
+// Panels number blocks that share a name: the starting page's own figure is Figure 1.
+const ROW = `${NAME} 2`;
+const OLD = 'Add a feature image';
 const WORDS = 'No image yet';
 const GAP = 'No picture yet. Readers won’t see it.';
 const WEB = `bp-agility [data-block-id=${ID}]`;
@@ -20,8 +24,8 @@ const MAIL = '#mail-preview [data-slot=agility-surface-differences] ul';
 const MAIL_PANEL = '#mail-preview [data-slot=agility-mail-preview-panel]';
 const TUI = '#tui-preview pre';
 const SUMMARY = '[data-slot=agility-surface-parity]';
-// Rows and buttons name a block by its canvas words (here the figure's caption), never its id.
-const BUTTON_NAME = `Show ${CAPTION} on the Web canvas`;
+// Rows and buttons name a block by its canvas words (here, with none, its type), never its id.
+const BUTTON_NAME = `Show ${ROW} on the Web canvas`;
 const DIFFERENCES = '[data-slot=agility-surface-differences]';
 const SHOW = `ui-button[aria-label="${BUTTON_NAME}"] [data-slot=button]`;
 const MAIL_SHOW = `#mail-preview ${DIFFERENCES} ${SHOW}`;
@@ -83,7 +87,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
   // Readers miss an image with no source: the live page leaves its cell empty, and the cell collapses.
   const readLive = () => evaluate(`(() => { const cells = [...document.querySelectorAll('[data-slot=agility-block]')];
     return [!!${query(LIVE)}, document.body.innerText.includes(${JSON.stringify(WORDS)}),
-      document.body.innerText.includes(${JSON.stringify(CAPTION)}),
+      document.body.innerText.includes(${JSON.stringify(OLD)}),
       cells.filter((cell) => !cell.firstElementChild).map((cell) => cell.getBoundingClientRect().height)]; })()`);
   const editable = "document.querySelector('bp-agility')?.readOnly === false";
   await size(1280);
@@ -98,7 +102,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
   const draft = () => fetch(new URL('/api/draft', server.url)).then((response) => response.json());
   const saved = await until(draft, ({ section }) => section.blocks.some((block) => block.id === ID));
   const block = saved.section.blocks.find(({ id }) => id === ID);
-  deepEqual([block.src, block.alt, block.caption], [undefined, undefined, CAPTION]);
+  deepEqual([block.src, block.alt, block.caption], [undefined, undefined, '']);
 
   for (const width of [375, 1280]) {
     await size(width);
@@ -108,8 +112,9 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       await open('/', `${editable} && !!${query(WEB)}`);
       await scheme(theme);
       await summary('Email · 2 differences; Terminal · 3 differences at 80 columns');
-      deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', CAPTION, false]);
-      equal(await evaluate(`${query(WEB)}.ariaLabel`), CAPTION);
+      // An empty caption, as the inspector writes one when cleared, draws an empty figcaption.
+      deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', '', false]);
+      equal(await evaluate(`${query(WEB)}.ariaLabel`), NAME);
       await capture(`web-${tag}`, WEB);
 
       await choose('email');
@@ -118,10 +123,10 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
         .map((row) => row.querySelector(':scope > span').innerText)`), (rows) => rows?.length >= 2);
       // The text and figure pairs stay side by side as email columns, and the start image shows, so neither is listed.
       deepEqual(mailRows.slice(0, 2), [
-        `${CAPTION} — ${GAP}`,
+        `${ROW} — ${GAP}`,
         'Return to the top — Link to the top of the page left out: an email has no page top.',
       ]);
-      equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${CAPTION}`,
+      equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${ROW}`,
         'the Email figure has a Show button named for its canvas label');
       equal(await evaluate(`${query(`${MAIL_PANEL} > [role=status]`)}.textContent`),
         'Email preview ready.');
@@ -151,12 +156,12 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       Boolean);
 
       await choose('tui');
-      equal(await evaluate(`${query(TUI_SHOW)}?.textContent`), `Show ${CAPTION}`);
+      equal(await evaluate(`${query(TUI_SHOW)}?.textContent`), `Show ${ROW}`);
       const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`),
         (words) => words?.includes('Describe the feature.'));
       equal(terminal.includes(ID), false, 'the Terminal draws no block id');
       doesNotMatch(terminal, /No image yet|Add a feature image/);
-      match(await evaluate(`${query(`#tui-preview ${DIFFERENCES}`)}.innerText`), new RegExp(`${CAPTION} — ${GAP}`));
+      match(await evaluate(`${query(`#tui-preview ${DIFFERENCES}`)}.innerText`), new RegExp(`${ROW} — ${GAP}`));
       if (CAPTURES) {
         await evaluate(`${query(TUI)}.scrollTop = ${query(TUI)}.scrollHeight`);
         await capture(`terminal-${tag}`, TUI);

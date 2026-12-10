@@ -16,8 +16,8 @@ test('every catalogue block with words or a link is named as inserted, Basics an
     for (const { key, block } of members) {
       if (block.type === 'form') continue; // a form's words are its kind's, not the author's to replace
       const placed = { id: `${metadata.id}-${key}`, src: 'https://example.test/a.png', ...block };
-      // The Image basic starts with no caption: its canvas says "No image yet", and readers never see an instruction.
-      equal(starterNotes([placed]).length, metadata.id === 'image' ? 0 : 1, `${metadata.id} ${key}`);
+      // An image starts with no caption, its one word slot: its canvas says "No image yet" until it has a picture.
+      equal(starterNotes([placed]).length, block.type === 'figure' ? 0 : 1, `${metadata.id} ${key}`);
     }
   }
 });
@@ -51,7 +51,7 @@ test('the starter link counts as the browser reads it, and only on the type and 
   ]), []);
 });
 
-test('a metric reads as the palette names it, by its figure; a figure reads as an Image', () => {
+test('a metric reads as the palette names it, by its figure; Optional fields start empty, so never count', () => {
   const { state, blockIds } = instantiateTemplate('metric-strip', { section: createM1Page(), ...EMPTY });
   deepEqual(alone(state.section.blocks.filter(({ id }) => blockIds.includes(id))), [
     'Metric “00%” still says its starter words.', 'Metric “0 min” still says its starter words.',
@@ -59,15 +59,18 @@ test('a metric reads as the palette names it, by its figure; a figure reads as a
   ]);
   deepEqual(alone([{ id: 'm', type: 'callout', tone: 'metric', title: '48%', text: 'Say what this figure counts' }]),
     ['Metric “48%” still says its starter words.']);
-  deepEqual(alone([{ id: 'f', type: 'figure', src: '/a.png', caption: 'Add a feature image' }]),
-    ['Image “Add a feature image” still says its starter words.']);
-  deepEqual(alone([{ id: 'c', type: 'callout', title: 'Name this note', text: 'Ready.' }]),
-    ['Callout “Name this note” still says its starter words.']);
+  deepEqual(alone([{ id: 'c', type: 'callout', title: '', text: 'Add a key detail.' }]),
+    ['Callout “Add a key detail.” still says its starter words.']);
+  deepEqual(starterNotes([
+    { id: 'f', type: 'figure', src: '/a.png', caption: '' },
+    { id: 'q', type: 'quote', text: 'Walk slowly.', attribution: '' },
+    { id: 'n', type: 'callout', title: '', text: 'Ready.' },
+  ]), [], 'an empty caption, attribution or title is no starter');
 });
 
 test('one starter among changed words still counts; words that merely contain them do not', () => {
   deepEqual(starterNotes([
-    { id: 'q', type: 'quote', text: 'Walk slowly.', attribution: 'Name who said it' },
+    { id: 'q', type: 'quote', text: 'Add a quotation', attribution: 'Ada' },
     { id: 'l', type: 'list', items: ['Bring water', 'Second point'] },
     { id: 'p', type: 'paragraph', text: 'Write a paragraph. Then another.' },
     { id: 'h', type: 'paragraph', text: 'Write a heading' },

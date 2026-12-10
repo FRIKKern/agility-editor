@@ -12,7 +12,7 @@ import { surfaceParity } from './surface-parity-checks.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const [TITLE, BODY, NONE] = ['Name this note', 'Add a key detail.', '[note: no value yet]'];
+const [TITLE, BODY, NONE] = ['Before you go', 'Add a key detail.', '[note: no value yet]'];
 
 /** The starting page, mail-ready, with a Callout card added from the block menu. */
 function page() {
@@ -21,10 +21,12 @@ function page() {
   Object.assign(section.blocks[3], { href: '/guide' });
   const { state, blockIds: [callout] } = instantiateTemplate('callout-card',
     { section, doc: {}, schema: { type: 'document', fields: [] } });
+  // The card's Optional title starts empty; the author gives it one.
+  Object.assign(state.section.blocks.find(({ id }) => id === callout), { title: TITLE });
   return { section: state.section, callout };
 }
 
-/** A card's lines as tag paths and words, e.g. 'p>strong: Name this note'; an email cell's field markers draw nothing.
+/** A card's lines as tag paths and words, e.g. 'p>strong: Before you go'; an email cell's field markers draw nothing.
  * @param {Element | null | undefined} node */
 const lines = (node) => [...node?.children ?? []].filter((line) => line.localName !== 'span')
   .map((line) => [line, ...line.querySelectorAll('*')].map((part) => part.localName).join('>')
