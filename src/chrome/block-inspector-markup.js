@@ -68,7 +68,7 @@ export const MARKUP = `
       <ui-field-error data-slot="field-error" hidden>${IMAGE_URL_ERROR}</ui-field-error>
     </ui-field>
     <ui-input hidden>
-      <input data-slot="input" type="file" name="file" accept="${IMAGE_TYPES}" aria-label="Image file" tabindex="-1">
+      <input data-slot="input" type="file" accept="${IMAGE_TYPES}" aria-label="Image file" tabindex="-1">
     </ui-input>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Alt text</ui-field-label>

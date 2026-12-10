@@ -26,7 +26,7 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   let words = '', replacing = false, checked = '';
   const win = /** @type {Window & typeof globalThis} */ (doc.defaultView);
   const group = /** @type {HTMLElement} */ (draft.field.parentElement);
-  const file = /** @type {HTMLInputElement} */ (group.querySelector('[name="file"]'));
+  const file = /** @type {HTMLInputElement} */ (group.querySelector('input[type="file"]'));
   const alt = /** @type {HTMLInputElement} */ (group.querySelector('[name="alt"]'));
   const problem = doc.createElement('ui-field-error');
   problem.dataset.slot = 'field-error';

@@ -31,11 +31,11 @@ function mount({ readOnly = false, issue = '' } = {}) {
   const { panel } = inspector;
   window.document.body.append(panel);
   inspector.sync({ block: { type: 'figure', id: 'img', caption: '' }, readOnly });
-  const file = /** @type {HTMLInputElement} */ (panel.querySelector('[name=file]'));
+  const file = /** @type {HTMLInputElement} */ (panel.querySelector('input[type=file]'));
   const field = panel.querySelector('ui-field:has([name=src])');
   const choose = /** @type {HTMLElement} */ (panel.querySelector('ui-button[aria-label="Choose image…"]'));
   return {
-    calls, file, choose, window,
+    calls, file, choose, window, inspector, panel,
     alt: panel.querySelector('[name=alt]'),
     problem: () => /** @type {HTMLElement} */ (field.querySelector('[role=alert]')),
     async pick(parts, name, type) {
@@ -67,6 +67,30 @@ test('a chosen PNG is one patch-block with its data URL, and focus moves to Alt 
   assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'img', set: { src } }]);
   assert.equal(i.window.document.activeElement, i.alt);
   assert.equal(i.problem().hidden, true);
+});
+
+test('the file input is no field: no file key reaches a patch, a kept draft or the named fields', async () => {
+  const i = mount();
+  const named = () => [...i.panel.querySelectorAll('div[data-block-type]:not([hidden]) [name]')].map((n) => n.name);
+  assert.deepEqual(named(), ['src', 'alt', 'caption']);
+  await i.pick([PIXEL], 'pixel.png', 'image/png');
+  const edit = (name, value) => {
+    const input = i.panel.querySelector(`[name=${name}]`);
+    input.value = value;
+    input.dispatchEvent(new i.window.Event('input'));
+  };
+  // An address that is not an image keeps the edit as a draft when another block is selected, then comes back.
+  edit('src', 'javascript:alert(1)');
+  edit('caption', 'Harbour at dawn');
+  i.inspector.sync({ block: { type: 'paragraph', id: 'p1', text: 'Hello' } });
+  i.inspector.sync({ block: { type: 'figure', id: 'img', caption: '' } });
+  assert.equal(i.panel.querySelector('[name=caption]').value, 'Harbour at dawn', 'the draft was kept');
+  edit('src', 'https://example.com/harbour.png');
+  i.panel.querySelector('ui-button[aria-label=Apply] [data-slot=button]').dispatchEvent(new i.window.Event('click'));
+  assert.equal(i.calls.length, 2);
+  assert.deepEqual(i.calls.map(({ set }) => Object.keys(set).filter((key) => key === 'file')), [[], []]);
+  assert.deepEqual(i.calls[1].set, { src: 'https://example.com/harbour.png', caption: 'Harbour at dawn' });
+  assert.deepEqual(named(), ['src', 'alt', 'caption']);
 });
 
 test('a file that is not an image, or too large, is refused in words and patches nothing', async () => {
