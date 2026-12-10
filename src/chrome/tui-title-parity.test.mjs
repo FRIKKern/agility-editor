@@ -54,7 +54,7 @@ test('invisible-only paragraph words keep a canvas layer name and leave no Termi
   for (const name of [undefined, 'Introduction']) {
     const { web, frame, audit, focus } = draw(1, { text: '\u200b', name });
     equal(web.querySelector('p').textContent, '\u200b');
-    equal(web.getAttribute('aria-label'), name ?? 'Paragraph');
+    equal(web.getAttribute('aria-label'), name ? `Paragraph: ${name}` : 'Paragraph');
     doesNotMatch(frame, /Introduction|Paragraph|p1/);
     equal(focus, 'Focused: Figure (2 of 3)');
     match(audit, /Terminal layout looks good\./);
@@ -92,8 +92,8 @@ test('the Terminal title uses the same label-first fallback as Web', () => {
 test('empty paragraph words leave no Terminal pane and keep a descriptive canvas name', () => {
   for (const fields of [{ text: undefined, content: [] }, { text: '', content: 'Hidden' }]) {
     for (const [name, label, expected] of [
-      [undefined, undefined, 'Paragraph'], ['Introduction', undefined, 'Introduction'],
-      ['Introduction', 'First paragraph', 'First paragraph'],
+      [undefined, undefined, 'Paragraph'], ['Introduction', undefined, 'Paragraph: Introduction'],
+      ['Introduction', 'First paragraph', 'Paragraph: First paragraph'],
     ]) {
       const { web, frame, focus, audit } = draw(1, { ...fields, name, label });
       equal(web.querySelector('p').textContent, '');

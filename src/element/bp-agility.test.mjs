@@ -128,9 +128,9 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
     assert.equal(s.undoText, 'Undo');
     assert.deepEqual(s.blocks.map(({ id, role, label, area, gridRow, gridColumn, selected }) =>
       ({ id, role, label, area, gridRow, gridColumn, selected })), [
-      { id: 'h1', role: 'group', label: 'Hero', area: '1,2,5,16', gridRow: '1 / 5', gridColumn: '2 / 16',
+      { id: 'h1', role: 'group', label: 'Heading: Hero', area: '1,2,5,16', gridRow: '1 / 5', gridColumn: '2 / 16',
         selected: 'false' },
-      { id: 'img', role: 'group', label: 'Figure', area: '1,14,12,25', gridRow: '1 / 12', gridColumn: '14 / 25',
+      { id: 'img', role: 'group', label: 'Image: Figure', area: '1,14,12,25', gridRow: '1 / 12', gridColumn: '14 / 25',
         selected: 'false' },
     ]);
   });
