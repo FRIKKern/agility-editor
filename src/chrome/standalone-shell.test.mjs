@@ -5,7 +5,7 @@ import { standaloneFixture as fixture } from '../../test-support/standalone-shel
 import { bootStandalone } from './standalone-shell.js';
 
 test('mounts panels in list order and gives them the standalone context', async (t) => {
-  const { doc, editor, details, nav, initial, fetch, log } = fixture(t);
+  const { doc, editor, details, inspector, nav, initial, fetch, log } = fixture(t);
   const called = [];
   const mounts = ['third', 'first', 'second'].map((id) => ({
     id,
@@ -18,6 +18,7 @@ test('mounts panels in list order and gives them the standalone context', async 
     assert.equal(ctx.doc, doc);
     assert.equal(ctx.editor, editor);
     assert.equal(ctx.details, details);
+    assert.equal(ctx.inspector, inspector);
     assert.equal(ctx.nav, nav);
     assert.equal(draft, undefined);
     assert.equal(requests, 0);

@@ -118,6 +118,9 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
       'Block palette did not open');
     await until(() => evaluate(`!!document.querySelector('${CALLOUT}')?.getClientRects().length`),
       Boolean, 'Add Callout card did not become visible');
+    await evaluate(`document.querySelector('${CALLOUT}')
+      .scrollIntoView({ block: 'nearest', container: 'nearest' })`);
+    await evaluate(AFTER_PAINT);
     await click(CALLOUT);
     const added = await until(() => api('/api/draft'),
       ({ section }) => section.blocks.some((block) => block.type === 'callout'));

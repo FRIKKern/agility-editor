@@ -53,6 +53,11 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
       described: (input.getAttribute('aria-describedby') ?? '').split(' ').includes(note.id),
       show: !!document.querySelector(${JSON.stringify(SHOW)}) };
   })()`);
+  // The panels sit below the canvas and the inspector, so a button is brought into view before it is pressed.
+  const press = async (selector) => {
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'nearest' })`);
+    await click(selector);
+  };
   await click('[data-block-id=h1]');
   deepEqual(await until(heading, ({ value }) => value === 'Welcome'),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
@@ -65,7 +70,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
   })()`);
-  await click(BUTTON('Create and bind field'));
+  await press(BUTTON('Create and bind field'));
   deepEqual(await until(heading, ({ readOnly }) => readOnly),
     { value: '[Title: no value yet]', readOnly: true, note: NOTE, described: true, show: true });
   // Once the save settles (the page locks the editor while it saves), the level stays editable.
@@ -119,7 +124,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
     level.value = '2';
     level.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  await click(`${INSPECTOR} ui-button[aria-label=Apply] [data-slot=button]`);
+  await press(`${INSPECTOR} ui-button[aria-label=Apply] [data-slot=button]`);
   const applied = await until(() => api('/api/draft'), ({ section }) => section.blocks[0].level === 2);
   equal(applied.section.blocks[0].heading, 'Welcome');
   equal(applied.section.blocks[0].binding.field, 'title');
@@ -127,7 +132,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   // Unbind: the words are the block's again and editable at once. Unbind waits out Apply's save in flight.
   const UNBIND = JSON.stringify(BUTTON('Unbind field'));
   await until(() => evaluate(`!document.querySelector(${UNBIND}).hasAttribute('data-disabled')`), Boolean);
-  await click(BUTTON('Unbind field'));
+  await press(BUTTON('Unbind field'));
   deepEqual(await until(heading, ({ readOnly }) => !readOnly),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
   await until(() => api('/api/draft'), ({ section }) => section.blocks[0].binding === undefined);
