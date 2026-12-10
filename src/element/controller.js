@@ -2,60 +2,55 @@ import { validateSection } from '../model/place.js';
 import { createStack } from '../history/stack.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { closeGestureRows, createOutbox, errorDetail, tagOps } from './commit.js';
-import { acceptHostBatch } from './host-local.js';
-import { createKeyboardLift, handleMoveKey } from './keyboard.js';
+import { closeGestureRows, errorDetail, tagOps } from './commit.js';
+import { createSubmission } from './host-local.js';
+import { createKeyboardLift, createKeyRun, handleMoveKey, keyChord } from './keyboard.js';
 import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
 import { stepLabel } from './step-label.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
-/** @import { Deletion, PostEvent } from './commit.js' */
 
-/** @param {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
- *   getFields?: Parameters<typeof createKeyboardLift>[0],
- *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
- *   onSyncSelection: () => void, onFocusSelected: () => void, onEmit: (name: string, detail: object) => void }} host */
+/** @param {import('./host-local.js').ControllerHost} host */
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
   /** @type {any[] | null} */ let capture = null;
   /** @type {((ops: any[], rev: string) => any) | null} */ let accept = null;
   let rev = editorRev();
-  let pendingReq = null;
-  /** @type {(() => void) | null} */ let onAbortPending = null;
   let epoch = 0, selGen = 0, lastEmittedSel = '';
-  const selKey = (/** @type {string[]} */ ids) => ids.join('\0');
-  const busy = () => pendingReq !== null;
-  const clearRequest = () => { pendingReq = null; onAbortPending = null; };
   const emitHost = (/** @type {string} */ name, /** @type {any} */ detail) => {
-    if (name === 'select' && Array.isArray(detail?.ids)) lastEmittedSel = selKey(detail.ids);
+    if (name === 'select' && Array.isArray(detail?.ids)) lastEmittedSel = detail.ids.join('\0');
     host.onEmit(name, detail);
   };
-  const settle = createOutbox(emitHost, () => epoch);
+  const request = createSubmission({
+    epoch: () => epoch, rev: () => rev, accept: () => accept, requiresAccept: host.requiresAccept,
+    sync: () => host.onSyncChrome(), emit: emitHost,
+  });
+  const { busy, settle, submit } = request;
   const proof = createProofState(host.onSyncChrome, host.onEmit);
-  const local = () => !accept && !host.requiresAccept?.();
   const apply = (sec, op) => {
-    const res = applyEditorOp(sec, op, local(), capture !== null);
+    const res = applyEditorOp(sec, op, !accept && !host.requiresAccept?.(), capture !== null);
     capture?.push(op);
     return res;
   };
   let history = createStack({ apply });
   let keys = createKeyboardLift(host.getFields);
+  const run = createKeyRun(finishKeyRun);
 
   function reset() {
     epoch += 1; selGen += 1; lastEmittedSel = '';
     proof.clear();
     history = createStack({ apply });
     keys = createKeyboardLift(host.getFields);
-    clearRequest();
+    request.clear(); run.clear();
   }
 
   const activeFrame = () => effectiveFrame(section, host.getFrame());
   const selObj = (ids = selected) => (section && ids.length ? { section: section.id, ids: [...ids] } : null);
   const postSelect = (post, at, compare = true) => {
     const ids = [...selected];
-    const want = () => selGen === at && (!compare || selKey(ids) !== lastEmittedSel);
+    const want = () => selGen === at && (!compare || ids.join('\0') !== lastEmittedSel);
     if (want()) post('select', { ids }, want);
   };
 
@@ -68,27 +63,11 @@ export function createController(host) {
     return reqEpoch === epoch;
   }
 
-  /** @param {any[]} ops @param {(post: PostEvent, rev: string) => void} onAccepted
-   * @param {(post: PostEvent, err: unknown) => void} onRejected */
-  function submit(ops, onAccepted, onRejected, onAbort = null) {
-    const reqEpoch = epoch, req = {};
-    pendingReq = req; onAbortPending = onAbort;
-    const live = () => reqEpoch === epoch && pendingReq === req;
-    const run = (/** @type {(post: any, arg: any) => void} */ body) => (/** @type {any} */ arg) => {
-      if (!live()) return;
-      clearRequest();
-      settle(reqEpoch, (post) => body(post, arg));
-    };
-    const opts = { requireAccept: host.requiresAccept?.() };
-    const st = acceptHostBatch(accept, ops, rev, opts, run(onAccepted), run(onRejected));
-    if (!st.pending && pendingReq === req) clearRequest();
-    else if (live()) host.onSyncChrome();
-    return st.ok;
-  }
-
   function setSelection(/** @type {string[]} */ ids) {
-    const at = epoch;
+    const at = epoch, gen = selGen;
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
+    if (changed) finishKeyRun();
+    if (epoch !== at || selGen !== gen) return;
     if (changed) selGen += 1;
     const mySelGen = selGen;
     selected = [...ids];
@@ -106,7 +85,7 @@ export function createController(host) {
   }
 
   /** @param {Section} base @param {string} label @param {EditorOp[]} rawOps */
-  function commitForward(base, label, rawOps, refocus, arrange, deletion = null) {
+  function commitForward(base, label, rawOps, refocus, arrange, deletion = null, rollback = null) {
     if (busy()) return false;
     let plan = structuredClone(rawOps);
     const reject = (emit, err, code) => {
@@ -115,13 +94,13 @@ export function createController(host) {
     };
     try {
       if (arrange && plan.every((op) => op.op === 'place')) plan = closeGestureRows(base, plan);
-      checkEditorOps(base, plan, local());
+      checkEditorOps(base, plan, !accept && !host.requiresAccept?.());
     } catch (err) {
+      rollback?.();
       reject(host.onEmit, err, 'apply-failed');
       return false;
     }
-    const at = epoch, reqSel = selGen;
-    const sel = selObj();
+    const at = epoch, reqSel = selGen, sel = selObj();
     const ops = tagOps(plan, base.id, rev);
     return submit(ops, (post, nextRev) => {
       const after = deletion ? selObj(deletion.after) : sel;
@@ -144,17 +123,25 @@ export function createController(host) {
     }, (post, err) => {
       section = base;
       if (syncView(at, refocus)) reject(post, err, 'rejected');
-    });
+    }, rollback);
   }
 
   function dropLift(refocus = false) {
+    if (run.preview) { finishKeyRun(); return; }
     if (!keys.lifted() || !section) return;
-    const at = epoch;
-    const writable = !host.isReadOnly();
+    const at = epoch, writable = !host.isReadOnly();
     const { base, ops, label } = keys.finish(section, writable);
     section = base;
     if (!ops.length) { syncView(at, refocus); return; }
     commitForward(base, label, ops, refocus, true);
+  }
+
+  function finishKeyRun() {
+    const batch = run.take(section);
+    if (!batch) return;
+    if (!batch.ops.length) { host.onSyncChrome(); return; }
+    if (host.isReadOnly()) host.onRender();
+    else commitForward(section, batch.label, batch.ops, true, true, null, () => host.onRender());
   }
 
   function takeHistory(/** @type {'undo' | 'redo'} */ side) {
@@ -200,7 +187,7 @@ export function createController(host) {
       return () => {
         if (at !== epoch || busy()) return false;
         section = base;
-        restore();
+        run.clear(); restore();
         this.select(selected);
         return syncView(at, false);
       };
@@ -217,7 +204,9 @@ export function createController(host) {
     get rev() { return rev; },
     set rev(v) {
       const next = editorRev(v);
-      if (next !== rev) { rev = next; proof.clear(); host.onSyncChrome(); }
+      if (next === rev) return;
+      rev = next; proof.clear();
+      if (run.clear()) host.onRender(); else host.onSyncChrome();
     },
     get accept() { return accept; },
     set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
@@ -229,11 +218,13 @@ export function createController(host) {
     activeFrame,
     availableFrames: () => availableFrames(section),
     lifted: () => keys.lifted(),
+    historySteps: (/** @type {'undo' | 'redo'} */ side) => history.steps(side),
     canUndo: () => !busy() && history.steps('undo').length > 0,
     undoTitle: () => history.title('undo'),
     canRedo: () => !busy() && history.steps('redo').length > 0,
     redoTitle: () => history.title('redo'),
-    proofBlock: () => proof.blocker(rev, !!section && !busy() && !keys.lifted()),
+    proofBlock: () => proof.blocker(rev, !!section && !busy() && !keys.lifted() && !run.preview),
+    keyRunActive: () => !!run.preview, releaseKey: run.release, finishKeyRun, cancelKeyRun: run.clear,
     proof,
     setSelection,
     select(/** @type {string[]} */ ids) {
@@ -246,10 +237,8 @@ export function createController(host) {
     cancelLift,
     dropLift,
     rebind() {
-      const abort = onAbortPending;
-      epoch += 1; clearRequest(); proof.clear();
-      abort?.();
-      return cancelLift();
+      epoch += 1; proof.clear(); request.clear(true);
+      return run.clear() || cancelLift();
     },
     setSection(/** @type {Section | null} */ value) {
       const fault = value == null ? null : validateSection(value)[0];
@@ -257,7 +246,8 @@ export function createController(host) {
       section = structuredClone(value ?? null); selected = []; rev = editorRev(value?._rev);
       reset(); host.onRender();
     },
-    apply(/** @type {EditorOp | EditorOp[]} */ ops, label, /** @type {Deletion} */ deletion = null, arrange = false) {
+    /** @param {EditorOp | EditorOp[]} ops @param {import('./commit.js').Deletion} deletion */
+    apply(ops, label, deletion = null, arrange = false) {
       if (!section || busy()) return false;
       const refuseRo = () => (host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' }), false);
       if (host.isReadOnly()) return refuseRo();
@@ -282,12 +272,21 @@ export function createController(host) {
     },
     handleKey(/** @type {import('./keyboard.js').Key} */ ev) {
       if (!section || host.isReadOnly() || busy() || !selected.length) return false;
+      const at = epoch, gen = selGen;
+      if (run.interrupts(ev)) finishKeyRun();
+      if (epoch !== at || selGen !== gen || host.isReadOnly() || busy()) return false;
       return handleMoveKey(keys, ev, {
-        section, ids: selected, frame: activeFrame, fields: host.getFields,
+        section: run.preview ?? section, ids: selected, frame: activeFrame, fields: host.getFields,
         drop: () => dropLift(true),
         cancel: () => { cancelLift(); syncView(epoch, true); },
         nudge: (next) => { section = next; syncView(epoch, true); },
-        move: (ops, label) => commitForward(section, label, ops, true, true),
+        move(ops, label) {
+          const chord = keyChord(ev);
+          if (!chord) { commitForward(section, label, ops, true, true); return; }
+          try { run.push(section, ops, label, chord); }
+          catch (err) { host.onEmit('error', errorDetail(err, 'apply-failed')); return; }
+          if (ops.length) host.onPreview?.(run.preview, activeFrame(), selected);
+        },
         begin: () => {
           host.onSyncSelection();
           if (proof.isClean(rev)) host.onSyncChrome();

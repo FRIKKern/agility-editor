@@ -3,7 +3,9 @@ import {
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { createChromeBar } from '../chrome/bar.js';
-import { createCanvas, deleteFromCanvas, handleCanvasKey, isNode, isTextInput, syncSelection } from './canvas-input.js';
+import {
+  bindCanvasKeys, createCanvas, deleteFromCanvas, isNode, isTextInput, previewPlaces, syncSelection,
+} from './canvas-input.js';
 import { createController } from './controller.js';
 import { proofScope, requestPublish } from './proof.js';
 
@@ -33,6 +35,11 @@ export class BpAgility extends HTMLElement {
       hasFocus: () => hasCanvasFocus(this.#canvas),
       canFocus: () => this.#canFocus(),
       onRender: () => { if (this.#mounted) this.#render(); },
+      onPreview: (section, frame, ids) => {
+        this.#pointer?.cancel();
+        previewPlaces(this.#canvas, section, frame, ids);
+        if (this.#ctrl.proof.isClean(this.rev)) this.#syncChrome();
+      },
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
       onFocusSelected: () => this.#focusSelected(),
@@ -59,7 +66,7 @@ export class BpAgility extends HTMLElement {
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
       this.#canvas.addEventListener('focusin', this.#onFocusIn);
       this.#canvas.addEventListener('focusout', this.#onFocusOut);
-      this.addEventListener('keydown', this.#onKeyDown);
+      bindCanvasKeys(this, this.#canvas, this.#ctrl, () => this.#pointer?.cancel());
       this.append(this.#chrome.bar, this.#canvas);
       this.#mounted = true;
     }
@@ -70,6 +77,7 @@ export class BpAgility extends HTMLElement {
 
   disconnectedCallback() {
     this.#pointer?.cancel();
+    this.#ctrl.cancelKeyRun();
     this.#readySent = false;
   }
 
@@ -79,6 +87,8 @@ export class BpAgility extends HTMLElement {
     let rerender = name === 'frame';
     if (name === 'doc-id' || name === 'dataset') rerender = this.#ctrl.rebind();
     else if (rerender || (name === 'readonly' && this.readOnly)) {
+      if (rerender) this.#ctrl.finishKeyRun();
+      else rerender = this.#ctrl.cancelKeyRun();
       rerender = this.#ctrl.cancelLift() || rerender;
     }
     this.#syncHostAttrs();
@@ -217,24 +227,24 @@ export class BpAgility extends HTMLElement {
 
   #onFocusIn = (/** @type {Event} */ ev) => {
     if (this.#renderDepth || !this.#inCanvas(ev.target)) return;
+    const ctrl = this.#ctrl;
     const id = this.#liveBlockId(deepActiveElement(this.#canvas));
-    if (!id || this.#ctrl.selected.includes(id)) return;
-    if (this.#ctrl.lifted()) {
-      const beforeEpoch = this.#ctrl.epoch, beforeSel = this.#ctrl.selGen, beforeFocus = this.#focusGen;
-      this.#ctrl.dropLift(false);
-      if (this.#ctrl.epoch !== beforeEpoch || this.#ctrl.selGen !== beforeSel
-        || this.#focusGen !== beforeFocus || !this.#ctrl.hasBlock(id) || !this.#canFocus()) return;
-      this.#ctrl.setSelection([id]);
-      if (this.#ctrl.epoch === beforeEpoch && this.#ctrl.selected[0] === id
+    if (!id || ctrl.selected.includes(id)) { ctrl.finishKeyRun(); return; }
+    if (ctrl.lifted() || ctrl.keyRunActive()) {
+      const beforeEpoch = ctrl.epoch, beforeSel = ctrl.selGen, beforeFocus = this.#focusGen;
+      ctrl.dropLift(false);
+      if (ctrl.epoch !== beforeEpoch || ctrl.selGen !== beforeSel
+        || this.#focusGen !== beforeFocus || !ctrl.hasBlock(id) || !this.#canFocus()) return;
+      ctrl.setSelection([id]);
+      if (ctrl.epoch === beforeEpoch && ctrl.selected[0] === id
         && this.#focusGen === beforeFocus && this.#canFocus()) this.#focusSelected();
       return;
     }
-    this.#ctrl.setSelection([id]);
+    ctrl.setSelection([id]);
   };
 
   #onFocusOut = (/** @type {FocusEvent} */ ev) => {
-    if (this.#renderDepth || !this.#ctrl.lifted() || !this.#inCanvas(ev.target)) return;
-    if (this.#inCanvas(ev.relatedTarget)) return;
+    if (this.#renderDepth || !this.#inCanvas(ev.target) || this.#inCanvas(ev.relatedTarget)) return;
     this.#ctrl.dropLift(false);
   };
 
@@ -245,42 +255,35 @@ export class BpAgility extends HTMLElement {
       return;
     }
     if (isTextInput(ev)) return;
-    const target = this.#liveBlockId(ev.target);
+    const ctrl = this.#ctrl, target = this.#liveBlockId(ev.target);
     const beforeActive = deepActiveElement(this.#canvas);
-    const beforeEpoch = this.#ctrl.epoch, beforeSel = this.#ctrl.selGen, beforeFocus = this.#focusGen;
-    if (this.#ctrl.lifted()) {
-      this.#ctrl.dropLift(false);
-      if (this.#ctrl.epoch !== beforeEpoch || this.#ctrl.selGen !== beforeSel
+    const beforeEpoch = ctrl.epoch, beforeSel = ctrl.selGen, beforeFocus = this.#focusGen;
+    if (ctrl.lifted() || ctrl.keyRunActive()) {
+      ctrl.dropLift(false);
+      if (ctrl.epoch !== beforeEpoch || ctrl.selGen !== beforeSel
         || this.#focusGen !== beforeFocus || !this.#canFocus()) {
         ev.preventDefault();
         return;
       }
     }
-    if (!target || !this.#ctrl.hasBlock(target)) { this.select([]); return; }
+    if (!target || !ctrl.hasBlock(target)) { this.select([]); return; }
     const toggle = ev.button === 0 && ev.shiftKey && !/** @type {Element} */ (ev.target).closest('[data-resize]');
-    const ids = this.#ctrl.selected;
+    const ids = ctrl.selected;
     if (!toggle && ids.length > 1 && this.#pointer?.start(ev, target)) {
       this.#focusSelected();
       if (!hasCanvasFocus(this.#canvas)) this.#pointer.cancel();
       return;
     }
     const expected = beforeSel + Number(toggle || ids.length !== 1 || ids[0] !== target);
-    if (toggle) { ev.preventDefault(); this.#ctrl.toggleBlock(target); }
-    else this.#ctrl.setSelection([target]);
+    if (toggle) { ev.preventDefault(); ctrl.toggleBlock(target); }
+    else ctrl.setSelection([target]);
     const movedOut = deepActiveElement(this.#canvas) !== beforeActive && !this.#canFocus();
-    if (this.#ctrl.epoch !== beforeEpoch || this.#ctrl.selGen !== expected || this.#focusGen !== beforeFocus
+    if (ctrl.epoch !== beforeEpoch || ctrl.selGen !== expected || this.#focusGen !== beforeFocus
       || movedOut) { ev.preventDefault(); return; }
     this.#focusSelected();
-    if (!toggle && this.#ctrl.epoch === beforeEpoch && this.#focusGen === beforeFocus && hasCanvasFocus(this.#canvas)) {
+    if (!toggle && ctrl.epoch === beforeEpoch && this.#focusGen === beforeFocus && hasCanvasFocus(this.#canvas)) {
       this.#pointer?.start(ev, target);
     }
-  };
-
-  #onKeyDown = (/** @type {KeyboardEvent} */ ev) => {
-    if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !this.contains(ev.target)) return;
-    if ((ev.target !== this && !this.#canvas?.contains(ev.target)) || isTextInput(ev)) return;
-    if (ev.key === 'Escape' && this.#pointer?.cancel()) { ev.preventDefault(); return; }
-    handleCanvasKey(ev, this, this.#ctrl.handleKey);
   };
 
   #emit = (/** @type {string} */ name, /** @type {object} */ detail) => {

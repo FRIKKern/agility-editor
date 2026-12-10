@@ -1,15 +1,14 @@
-// Unit regression tests for <bp-agility> controller, Seam 4 { ops, rev } acceptance timing, stale-section
-// invalidation, deep-snapshotted ops, doc/dataset server-acceptance requirement, readonly lift abort,
-// wide-only effective frame consistency, and Seam 5 BarkUI manifest loading.
-
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { availableFrames, effectiveFrame, resolvePlaces } from '../canvas/grid.js';
 import { createController } from './controller.js';
 import { startServer } from './chrome-harness.mjs';
 
-// Alt+arrows move a block; plain arrows move focus between blocks.
 const ALT_RIGHT = { key: 'ArrowRight', altKey: true };
+const tap = (ctrl, ev) => {
+  ctrl.handleKey(ev);
+  ctrl.releaseKey({ key: 'Alt' });
+};
 
 /** @type {import('../model/types.js').Section} */
 const TWO_FRAME = {
@@ -59,7 +58,7 @@ test('seam 4: standalone move, undo and redo emit { ops, rev } with ifRev after 
   const { ctrl, events } = makeHarness();
   ctrl.setSection(TWO_FRAME);
   ctrl.setSelection(['h1']);
-  ctrl.handleKey(ALT_RIGHT);
+  tap(ctrl, ALT_RIGHT);
   assert.equal(ctrl.undoTitle(), 'Undo Moved Hero');
   ctrl.undo();
   assert.equal(ctrl.redoTitle(), 'Redo Moved Hero');
@@ -89,7 +88,7 @@ test('seam 4: async acceptance holds bp-agility:ops until resolved and rolls bac
   /** @type {(v: any) => void} */ let resolveAccept = () => {};
   ctrl.accept = () => new Promise((res) => { resolveAccept = res; });
 
-  ctrl.handleKey(ALT_RIGHT);
+  tap(ctrl, ALT_RIGHT);
   assert.equal(events.filter((e) => e.name === 'ops').length, 0);
   resolveAccept({ rev: 'srv-42' });
   await flush();
@@ -113,14 +112,14 @@ test('doc/dataset-bound editor requires server acceptor instead of fabricating a
   ctrl.setSection({ ...TWO_FRAME, _rev: 'server-original' });
   ctrl.setSelection(['h1']);
 
-  ctrl.handleKey(ALT_RIGHT);
+  tap(ctrl, ALT_RIGHT);
   assert.equal(ctrl.rev, 'server-original');
   assert.deepEqual(ctrl.section.layout.frames.wide.places.h1.area, [1, 2, 5, 16]);
   assert.equal(events.filter((e) => e.name === 'ops').length, 0);
   assert.equal(events.filter((e) => e.name === 'error')[0].detail.code, 'no-acceptor');
 
   ctrl.accept = async () => ({ rev: 'server-2' });
-  ctrl.handleKey(ALT_RIGHT);
+  tap(ctrl, ALT_RIGHT);
   await flush();
   assert.equal(ctrl.rev, 'server-2');
   assert.equal(events.filter((e) => e.name === 'ops').length, 1);
@@ -193,7 +192,7 @@ test('re-entrant setSection during focus or bp-agility:select aborts stale ops e
   ctrl.setSelection(['h1']);
   /** @type {(v: any) => void} */ let finish = () => {};
   ctrl.accept = () => new Promise((r) => { finish = r; });
-  ctrl.handleKey(ALT_RIGHT);
+  tap(ctrl, ALT_RIGHT);
   swapOnFocus = true;
   finish({ rev: 's1-accepted' });
   await flush();
@@ -207,7 +206,7 @@ test('re-entrant setSection during focus or bp-agility:select aborts stale ops e
     ctrl.accept = null;
     ctrl.setSection(TWO_FRAME);
     ctrl.setSelection(['h1']);
-    ctrl.handleKey(ALT_RIGHT);
+    tap(ctrl, ALT_RIGHT);
     if (mode === 'redo') ctrl.undo();
     ctrl.setSelection(['img']);
     events.length = 0;
@@ -228,7 +227,7 @@ test('readonly cancels pending lift, Tab does not bypass dropLift, and wide-only
   ctrl.setSection(TWO_FRAME);
   ctrl.setSelection(['h1']);
   ctrl.handleKey({ key: ' ' });
-  ctrl.handleKey(ALT_RIGHT);
+  tap(ctrl, ALT_RIGHT);
   assert.equal(ctrl.handleKey({ key: 'Tab' }), false);
   assert.deepEqual(ctrl.lifted(), { frame: 'wide', id: 'h1' });
 
