@@ -1,4 +1,5 @@
 import { bindingFinding, fieldPath, isFieldType, isRecord, projectBlock } from '../model/binding.js';
+import { wrap } from '../ops/tui-cells.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').DocSchema} Schema */
@@ -21,10 +22,6 @@ const LINK_BYTES = 16;
 const FIELD_BYTES = 35;
 const DEFAULT_MAIL_BYTES = 102 * 1024;
 const DEFAULT_TUI_ROWS = 24;
-
-// Common double-width CJK and fullwidth forms, plus emoji displayed as a single grapheme.
-const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff01-\uff60\uffe0-\uffe6]/u;
-const WIDE_SUPPLEMENT = /[\u{20000}-\u{3fffd}\p{Emoji_Presentation}\ufe0f\u20e3]/u;
 
 /** @param {unknown} value */
 function record(value) {
@@ -92,25 +89,12 @@ function contentOf(block, view) {
 /** Count UTF-8 bytes of character data in the estimated HTML. @param {unknown} value */
 function htmlBytes(value) {
   return typeof value === 'string'
-    ? UTF8.encode(value.replace(/[&<>"'\r]/g, (char) => ESCAPED[char])).length : 0;
+    ? UTF8.encode(value.replace(/[&<>\x22\x27\r]/g, (char) => ESCAPED[char])).length : 0;
 }
 
-/** Estimate hard wrapping by terminal cells, preserving explicit line breaks. @param {string} text */
+/** Wrap copy using pane cell widths, preserving explicit line breaks. @param {string} text */
 function wrappedRows(text, /** @type {number} */ columns) {
-  let rows = 0;
-  for (const line of text.split(/\r\n|[\n\r\u2028\u2029]/u)) {
-    let cells = 0;
-    rows++;
-    for (const { segment } of GRAPHEMES.segment(line)) {
-      const width = Math.min(columns, WIDE.test(segment) || WIDE_SUPPLEMENT.test(segment) ? 2 : 1);
-      if (cells + width > columns) {
-        rows++;
-        cells = 0;
-      }
-      cells += width;
-    }
-  }
-  return rows;
+  return text.split(/\r\n|[\n\r\u2028\u2029]/u).reduce((rows, line) => rows + wrap(line, columns).length, 0);
 }
 
 /**
@@ -136,9 +120,9 @@ export function reportDocStats(source, { doc = {}, schema, wordsPerMinute = 200,
   const mail = { estimatedHtmlBytes: 0, estimatedTables: 0 };
   const tui = { columns: tuiColumns, estimatedRows: 0 };
 
-  /** @param {readonly Block[]} blocks @param {boolean} [wrap] */
-  function visit(blocks, wrap = false) {
-    if (wrap && blocks.some(({ type }) => type !== 'section')) {
+  /** @param {readonly Block[]} blocks @param {boolean} [tableWrapper] */
+  function visit(blocks, tableWrapper = false) {
+    if (tableWrapper && blocks.some(({ type }) => type !== 'section')) {
       mail.estimatedTables++;
       mail.estimatedHtmlBytes += TABLE_BYTES;
     }
