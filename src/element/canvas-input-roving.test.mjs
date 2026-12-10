@@ -53,7 +53,7 @@ test('the canvas is a labelled group that says which keys do what', () => {
   assert.match(canvas.getAttribute('aria-description') ?? '', /Arrow keys go from block to block.*Alt with an arrow/);
 });
 
-test('not lifted, a plain arrow is left for focus; Alt+arrow moves one cell and Shift+arrow resizes', () => {
+test('not lifted, a plain arrow is left for focus; Alt+arrow moves one cell, Shift or Alt+Shift+arrow resizes', () => {
   /** @type {import('../model/types.js').Section} */
   const section = { type: 'section', id: 's', blocks: [{ id: 'a', type: 'text' }],
     layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [],
@@ -66,8 +66,8 @@ test('not lifted, a plain arrow is left for focus; Alt+arrow moves one cell and 
   assert.equal(handleMoveKey(keys, { key: 'ArrowUp' }, state), false);
   assert.equal(handleMoveKey(keys, { key: 'ArrowUp', altKey: true }, state), true);
   assert.equal(handleMoveKey(keys, { key: 'ArrowRight', shiftKey: true }, state), true);
-  assert.equal(handleMoveKey(keys, { key: 'ArrowUp', altKey: true, shiftKey: true }, state), false);
+  assert.equal(handleMoveKey(keys, { key: 'ArrowUp', altKey: true, shiftKey: true }, state), true);
   assert.deepEqual(moves.map(([ops, label]) => [ops[0].area, label]), [
-    [[1, 2, 3, 6], 'Moved Text'], [[2, 2, 4, 7], 'Resized Text'],
+    [[1, 2, 3, 6], 'Moved Text'], [[2, 2, 4, 7], 'Resized Text'], [[2, 2, 3, 6], 'Resized Text'],
   ]);
 });

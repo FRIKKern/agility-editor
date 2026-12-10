@@ -148,8 +148,8 @@ export function proofNoteText(parity, cols) {
   const findings = counts.map(({ name, where, count }) =>
     `${name} shows ${count} ${other}${count === 1 ? 'difference' : 'differences'}${where}`);
   const previews = `${counts.map(({ name }) => name).join(' and ')} preview${counts.length === 1 ? '' : 's'}`;
-  const note = findings.length && `${findings.join(' and ')}. This doesn’t block publishing. See the ${previews}.`;
-  return [...missing, starterText(parity.starters ?? []), note].filter(Boolean).join(' ');
+  const note = findings.length && `${findings.join(' and ')}.\nThis doesn’t block publishing. See the ${previews}.`;
+  return [...missing, starterText(parity.starters ?? []), note].filter(Boolean).join('\n');
 }
 
 /** @param {unknown} section @param {number} [cols] */

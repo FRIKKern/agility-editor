@@ -272,8 +272,8 @@ test('a rejected group drop leaves no step, and a retry records the selection at
   assert.deepEqual(ctrl.selected, ['img']);
   assert.deepEqual(events.filter((event) => event.name === 'ops').map(({ detail }) => detail), [{
     rev: '11', ops: [
-      { op: 'place', section: 's1', frame: 'wide', id: 'h1', area: [2, 1, 6, 15], ifRev: '10' },
-      { op: 'place', section: 's1', frame: 'wide', id: 'img', area: [2, 13, 13, 24], ifRev: '10' },
+      { op: 'place', section: 's1', frame: 'wide', id: 'h1', area: [1, 1, 5, 15], ifRev: '10' },
+      { op: 'place', section: 's1', frame: 'wide', id: 'img', area: [1, 13, 12, 24], ifRev: '10' },
     ],
   }]);
   ctrl.accept = () => ({ rev: '12' });

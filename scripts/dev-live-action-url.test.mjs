@@ -154,5 +154,5 @@ test('a URL-less Action stays on the canvas and its omission is explained across
   await openEditor();
   await check();
   await ready(`${q('#proof-state')}.textContent === 'Blocked'`);
-  ok((await evaluate(`${q('#proof-warnings')}.textContent`)).includes(NOTE));
+  ok((await evaluate(`${q('#proof-warnings')}.innerText`)).split('\n').includes(NOTE));
 });

@@ -109,10 +109,14 @@ async function proveGroupMove(/** @type {Tab} */ tab) {
   assert.deepEqual(preview, { ...before, ghosts: GROUP.length }, 'both blocks preview before any write');
   await mouse('mouseReleased', x + dx, y + dy);
 
-  const assertCommit = (state, rev, rows, cols) => {
+  const assertCommit = (state, rev, cols) => {
     const expected = structuredClone(SECTION.layout.frames);
-    for (const id of GROUP) {
-      expected.wide.places[id].area = expected.wide.places[id].area.map((edge, i) => edge + (i % 2 ? cols : rows));
+    const { places } = expected.wide;
+    if (cols) {
+      // The drop closes the leading row and the gaps between the blocks.
+      places.hero.area = [1, 2 + cols, 4, 5 + cols];
+      places.figure.area = [4, 5 + cols, 6, 9 + cols];
+      places.note.area = [6, 2, 8, 5];
     }
     assert.deepEqual(state.frames, expected);
     assert.deepEqual(state.selection, GROUP);
@@ -122,32 +126,33 @@ async function proveGroupMove(/** @type {Tab} */ tab) {
     assert.equal(state.commits.length, rev);
     const last = state.commits.at(-1);
     assert.equal(last.rev, String(rev));
-    assert.deepEqual(last.ops.map(({ id }) => id).sort(), [...GROUP].sort());
+    const edited = [1, 4, 5].includes(rev) ? [...GROUP, 'note'] : [...GROUP];
+    assert.deepEqual(last.ops.map(({ id }) => id).sort(), edited.sort());
     for (const { op, section, frame, area, id, ifRev } of last.ops) {
       assert.deepEqual({ op, section, frame, area, ifRev }, {
         op: 'place', section: 's', frame: 'wide', area: expected.wide.places[id].area, ifRev: String(rev - 1),
       });
     }
     const near = (actual, target, label) => assert.ok(Math.abs(actual - target) <= 1 / 32, `${label}: ${actual}`);
-    for (const id of GROUP) {
+    for (const [id, { area }] of Object.entries(places)) {
       const home = before.boxes[id], moved = state.boxes[id];
-      near(moved.x - home.x, cols * dx, `${id} horizontal translation`);
-      near(moved.y - home.y, rows * dy, `${id} vertical translation`);
+      const [row, col] = SECTION.layout.frames.wide.places[id].area;
+      near(moved.x - home.x, (area[1] - col) * dx, `${id} horizontal translation`);
+      near(moved.y - home.y, (area[0] - row) * dy, `${id} vertical translation`);
       near(moved.width, home.width, `${id} width`);
       near(moved.height, home.height, `${id} height`);
     }
-    assert.deepEqual(state.boxes.note, before.boxes.note);
   };
-  assertCommit(await snap(), 1, 1, 1);
+  assertCommit(await snap(), 1, 1);
   await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
-  assertCommit(await snap(), 2, 1, 2);
+  assertCommit(await snap(), 2, 2);
 
-  for (const [modifier, rev, rows, cols] of [[META, 3, 1, 1], [CTRL, 4, 0, 0],
-    [META | SHIFT, 5, 1, 1], [CTRL | SHIFT, 6, 1, 2]]) {
+  for (const [modifier, rev, cols] of [[META, 3, 1], [CTRL, 4, 0],
+    [META | SHIFT, 5, 1], [CTRL | SHIFT, 6, 2]]) {
     const key = { key: modifier & SHIFT ? 'Z' : 'z', code: 'KeyZ', modifiers: modifier };
     await tab.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
-    assertCommit(await snap(), rev, rows, cols);
+    assertCommit(await snap(), rev, cols);
   }
 }
 

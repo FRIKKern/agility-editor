@@ -4,6 +4,7 @@ import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome
 import { openTab, startServer } from '../../src/element/chrome-harness.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { contrastRatio, hexColour } from '../judge.mjs';
+import { canvasModel, positions, press, walkPlan } from './canvas-walk.mjs';
 import { rgbHex } from './measure.mjs';
 
 /** @typedef {Awaited<ReturnType<typeof openTab>>} Tab */
@@ -30,8 +31,8 @@ function axProperty(node, name) {
   return node?.properties?.find((p) => p.name === name)?.value.value;
 }
 
-/** @param {Tab} tab @param {AXNode[]} nodes */
-async function checkParts(tab, nodes) {
+/** @param {Tab} tab @param {AXNode[]} nodes @param {string} model */
+async function checkParts(tab, nodes, model) {
   const { root } = await tab.send('DOM.getDocument');
   const byId = new Map(nodes.map((n) => [n.nodeId, n]));
   const byBackendId = new Map(nodes.filter((n) => !n.ignored).map((n) => [n.backendDOMNodeId, n]));
@@ -61,6 +62,8 @@ async function checkParts(tab, nodes) {
   await check(BUTTON, 'button', 'Undo', { within: 'Edit' });
   await check(BUTTON, 'button', 'Redo', { within: 'Edit' });
   await check(BUTTON, 'button', 'Publish request', { state: ['disabled', true] });
+  // The roving canvas is one labelled group.
+  if (model === 'roving') await check(CANVAS, 'group', 'Canvas');
   await check(BLOCK, 'group', 'Hero');
   await check(BLOCK, 'group', 'Figure');
   await check(`${BLOCK} [data-resize="e"]`, 'slider', 'Figure width', {
@@ -93,33 +96,41 @@ async function readFocus(tab) {
   }
 }
 
-/** @param {Tab} tab @param {Section} section */
+/** Walks the canvas by its own model (canvas-walk.mjs), with F2 on the Figure the first time.
+ * @param {Tab} tab @param {Section} section */
 async function traverse(tab, section) {
   const figure = section.blocks.find((block) => block.type === 'figure');
-  const expected = ['frame:wide', ...section.blocks.map(({ id }) => `block:${id}`), EXIT];
-  const stops = [];
-  const seen = new Set();
-  let traps = 0, bodyDrops = 0, returnedFromSlider = false;
+  const order = section.blocks.map(({ id }) => id);
+  const { model, tabStops } = await canvasModel(tab.evaluate, CANVAS);
+  const selected = await tab.evaluate(`document.querySelector('bp-agility').selected`);
+  const entry = order.find((id) => selected.includes(id)) ?? order[0];
+  const plan = [{ key: 'Tab', modifiers: 0, stop: 'frame:wide' }, ...walkPlan(model, order, entry, EXIT)];
+  const expected = plan.map(({ stop }) => stop);
+  const stops = [], seen = new Set();
+  let traps = 0, bodyDrops = 0, returnedFromSlider = false, last;
   /** @type {AXNode[] | undefined} */ let nodes;
-  for (const _ of expected) {
-    await tab.key('Tab');
+  for (const { key, modifiers } of plan) {
+    await press(tab, key, modifiers);
     const { id, stop } = await readFocus(tab);
     stops.push(stop);
+    // A trap: a key that leaves focus put, or a forward Tab back to a visited stop.
     if (stop === 'body') bodyDrops++;
-    else if (seen.has(id)) traps++;
-    seen.add(id);
+    else if (id === last || (key === 'Tab' && !modifiers && seen.has(id))) traps++;
+    seen.add(last = id);
     if (!nodes && figure && stop === `block:${figure.id}`) {
-      // The width handle is exposed when the block is selected and takes focus on F2.
+      // The selected block's width handle takes focus on F2.
       await tab.key('F2');
       nodes = await axTree(tab);
       await tab.key('Escape');
       returnedFromSlider = (await readFocus(tab)).id === id;
     }
-    if (stop === EXIT) break;
   }
-  const ok = !traps && !bodyDrops && returnedFromSlider
+  nodes ??= await axTree(tab);
+  const placed = model === 'roving' ? await positions(tab, nodes, BLOCK, order) : null;
+  const ok = !traps && !bodyDrops && returnedFromSlider && (!placed || placed.every((p) => p.ok))
     && stops.length === expected.length && expected.every((stop, i) => stop === stops[i]);
-  return { keyboard: { ok, stops, expected, traps, bodyDrops, returnedFromSlider }, nodes: nodes ?? await axTree(tab) };
+  const keyboard = { ok, model, tabStops, stops, expected, traps, bodyDrops, returnedFromSlider, positions: placed };
+  return { keyboard, nodes };
 }
 
 /** @param {AXNode[]} nodes */
@@ -221,7 +232,7 @@ export async function runM2A11yProof({ port, section = createM1Page(), timeoutMs
     });
     const contrast = { ok: samples.length > 0 && samples.every((sample) => sample.ok), samples };
     const { keyboard, nodes } = await traverse(tab, section);
-    const ax = await checkParts(tab, nodes);
+    const ax = await checkParts(tab, nodes, keyboard.model);
     const outline = headingOutline(nodes);
     return { ok: ax.ok && keyboard.ok && outline.ok && contrast.ok, ax, keyboard, outline, contrast };
   } finally {
