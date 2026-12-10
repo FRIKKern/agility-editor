@@ -42,12 +42,12 @@ test('Email and Terminal Show buttons share one rule: a short visible label, the
     return [li.querySelector(':scope > span')?.textContent?.split(' — ')[0], visible, name];
   });
   deepEqual(rows('mail-preview'), [
-    ['Figure', 'Show Figure', 'Show Figure on the Web canvas'],
+    ['Image', 'Show Image', 'Show Image on the Web canvas'],
     ['Return to the top', 'Show Return to the top', 'Show Return to the top on the Web canvas'],
     [LINK, 'Show Action', `Show Action “${LINK}” on the Web canvas`],
   ]);
   deepEqual(rows('tui-preview'), [
-    ['Figure', 'Show Figure', 'Show Figure on the Web canvas'],
+    ['Image', 'Show Image', 'Show Image on the Web canvas'],
     [CUT, 'Show Paragraph', `Show Paragraph “${CUT}” on the Web canvas`],
   ]);
 });
