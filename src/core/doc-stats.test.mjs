@@ -141,6 +141,12 @@ test('TUI height plant preserves hard breaks and wraps whole wide graphemes', ()
   assert.equal(tui.estimatedRows, 3);
 });
 
+test('TUI height counts the rows needed for word wrapping', () => {
+  const source = { blocks: [paragraph('one two three')] };
+  assert.equal(reportDocStats(source, { tuiColumns: 7 }).tui.estimatedRows, 3);
+  assert.equal(reportDocStats(source, { tuiColumns: 6 }).tui.estimatedRows, 4);
+});
+
 test('budget plant distinguishes an exact fit from an excess on each surface', () => {
   const source = { blocks: [paragraph('Two words')] };
   const report = reportDocStats(source);
