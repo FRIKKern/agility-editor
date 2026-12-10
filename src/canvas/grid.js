@@ -1,4 +1,4 @@
-import { canvasLabel } from '../model/block-name.js';
+import { blockRole, canvasLabel } from '../model/block-name.js';
 import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { isAction } from '../model/reader-words.js';
@@ -191,6 +191,8 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     node.dataset.blockId = block.id;
     node.setAttribute('role', 'group');
     const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
+    // Said as "<words>, <type> block" in place of "<words>, group"; roving.js describes its place and selection.
+    node.setAttribute('aria-roledescription', blockRole(shown));
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
@@ -235,6 +237,8 @@ function applyBlockState(
   /** @type {boolean} */ isSelected,
   /** @type {boolean} */ grabbed,
 ) {
+  // A group has no selected state, so assistive tech skips aria-selected here; it stays as the state hook that styles
+  // and tests read, and roving.js says "selected" in the block's description.
   node.setAttribute('aria-selected', isSelected ? 'true' : 'false');
   node.toggleAttribute('data-selected', isSelected);
   if (grabbed) node.setAttribute('aria-grabbed', 'true');
@@ -242,23 +246,8 @@ function applyBlockState(
 }
 
 /** @param {HTMLElement} node @param {number[]} area */
-function paintArea(node, area) {
+export function paintArea(node, area) {
   node.dataset.area = area.join(',');
   node.style.gridRow = `${area[0]} / ${area[2]}`;
   node.style.gridColumn = `${area[1]} / ${area[3]}`;
-}
-
-/** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
- * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
-export function previewPlaces(canvas, section, frame, ids) {
-  const places = resolvePlaces(section, frame);
-  for (const id of ids) {
-    const node = selectionFocusTarget(canvas, id, null);
-    const area = places[id]?.area;
-    if (!node || !area) continue;
-    paintArea(node, area);
-    const width = node.querySelector('[data-resize="e"]');
-    width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
-    width?.setAttribute('aria-valuemax', String(section.layout.frames[frame].cols + 1 - area[1]));
-  }
 }

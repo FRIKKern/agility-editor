@@ -19,20 +19,20 @@ test('plain-text action placeholders use the same field titles as HTML', () => {
   assert.ok(html.includes(`<p>${expected}</p>`));
 });
 
-test('legacy text-mode actions keep their authored destination and bind their words', () => {
+test('legacy text-mode actions keep their bound words on the relative path fallback', () => {
   const content = { href: '/guide', binding: { field: 'cta', mode: 'text' } };
   const field = { name: 'cta', title: 'Guide label' };
   const missing = { ...action, content, boundFields: [{ field, placeholder: true }] };
-  assert.ok(renderMailHtml([missing]).includes('<a href="/guide">[Guide label: no value yet]</a>'));
+  assert.ok(renderMailHtml([missing]).includes('<p>[Guide label: no value yet]</p>'));
   const valued = { ...missing, boundFields: [{ field, placeholder: false, value: 'Read the guide' }] };
-  assert.ok(renderMailHtml([valued]).includes('<a href="/guide">Read the guide</a>'));
+  assert.ok(renderMailHtml([valued]).includes('<p>Read the guide</p>'));
   const noLink = { ...missing, content: { ...content, href: undefined } };
   assert.ok(renderMailHtml([noLink]).includes('<p>[Guide label: no value yet]</p>'));
 });
 
-test('plain text gives a legacy text-mode action its bound words and keeps the saved destination', () => {
+test('plain text gives a legacy text-mode action its bound words without the website path', () => {
   const block = { ...action, href: '/guide', label: 'Old', binding: { field: 'cta', mode: 'text' } };
   const titles = [{ name: 'cta', title: 'Guide label' }];
-  assert.equal(renderMailPlainText({ blocks: [block] }, titles), '[Guide label: no value yet] (/guide)');
-  assert.equal(renderMailPlainText({ blocks: [block], fields: { cta: 'Read now' } }, titles), 'Read now (/guide)');
+  assert.equal(renderMailPlainText({ blocks: [block] }, titles), '[Guide label: no value yet]');
+  assert.equal(renderMailPlainText({ blocks: [block], fields: { cta: 'Read now' } }, titles), 'Read now');
 });

@@ -1,9 +1,13 @@
-import { canvasLabel, liveBlock, syncSelection as syncBlocks } from '../canvas/grid.js';
+import {
+  canvasLabel, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+} from '../canvas/grid.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
 import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { isDeleteKey } from './keyboard.js';
+
+/** @import { Section } from '../model/types.js' */
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 
@@ -138,11 +142,54 @@ export function createCanvas(doc, ctrl) {
   return canvas;
 }
 
-/** Updates the blocks' selection state, then which block is the canvas's Tab stop and what each block says.
+const counts = new WeakMap();
+
+/** The polite status beside the canvas that says the selection count; there before it first speaks, so it is heard.
+ * @param {HTMLElement} canvas @returns {HTMLElement} */
+function countStatus(canvas) {
+  let status = counts.get(canvas)?.status;
+  if (!status) {
+    status = canvas.ownerDocument.createElement('div');
+    status.dataset.slot = 'agility-count';
+    status.setAttribute('role', 'status');
+    status.style.cssText = `position:absolute;${VISUALLY_HIDDEN}`;
+    counts.set(canvas, { status, n: 0 });
+  }
+  if (status.parentNode !== canvas.parentNode) canvas.parentElement?.append(status);
+  return status;
+}
+
+/** Says how many blocks are selected when a selection of more than one grows, shrinks or ends. One block selected
+ * by moving focus is already said by that block's description. @param {HTMLElement} canvas @param {number} n */
+function sayCount(canvas, n) {
+  const status = countStatus(canvas), before = counts.get(canvas).n;
+  counts.get(canvas).n = n;
+  if (n === before || (n < 2 && before < 2)) return;
+  status.textContent = n ? `${n} block${n > 1 ? 's' : ''} selected` : 'No blocks selected';
+}
+
+/** Updates the blocks' selection state, then which block is the canvas's Tab stop and what each block says, and
+ * says the count when more than one block is selected.
  * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1]} state */
 export function syncSelection(canvas, state) {
   syncBlocks(canvas, state);
   syncRoving(canvas);
+  sayCount(canvas, state.selected.length);
+}
+
+/** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
+ * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
+export function previewPlaces(canvas, section, frame, ids) {
+  const places = resolvePlaces(section, frame);
+  for (const id of ids) {
+    const node = selectionFocusTarget(canvas, id, null);
+    const area = places[id]?.area;
+    if (!node || !area) continue;
+    paintArea(node, area);
+    const width = node.querySelector('[data-resize="e"]');
+    width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
+    width?.setAttribute('aria-valuemax', String(section.layout.frames[frame].cols + 1 - area[1]));
+  }
 }
 
 /** Moves focus between blocks for a navigation key on a block, or on the canvas itself to its Tab stop. A key with

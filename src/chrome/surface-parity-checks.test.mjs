@@ -36,7 +36,9 @@ test('a clean page matches Email and Terminal; a page with known differences nam
   const { email, tui } = surfaceParity(DIFFERENT);
   equal(email.state, 'differs');
   deepEqual(email.differences, [{ blockId: 'img', message: DESCRIBED },
-    { blockId: 'a1', message: '“Back up” links to #nowhere, which has no target in this email. Sent as plain text.' }]);
+    { blockId: 'a1', message: '“Back up” links to #nowhere, which has no target in this email.'
+      + ' Sent as plain text.' },
+  ]);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
     { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
 });
@@ -177,7 +179,7 @@ const GAP = 'No picture yet. Readers won’t see it.';
 test('an empty item in a column band is left out, and its partner reads as a plain stack in Email and Terminal', () => {
   const start = createM1Page();
   Object.assign(start.blocks[2], { src: '/favicon.svg' });
-  Object.assign(start.blocks[3], { href: '/guide' });
+  Object.assign(start.blocks[3], { href: 'https://example.test/guide' });
   const { state, blockIds } = instantiateTemplate('split-feature',
     { section: start, schema: { type: 'document', fields: [] }, doc: {} }, { frame: 'wide' });
   const media = blockIds.at(-1);

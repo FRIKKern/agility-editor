@@ -10,8 +10,8 @@ const section = {
   id: 'story', type: 'section', preheader: markup + ' Trail notes.'.repeat(12) + '\u200b',
   layout: { mode: 'place' },
   blocks: [
-    { id: 'heading', type: 'heading', heading: markup },
-    { id: 'read', type: 'action', label: 'Read the guide', href: '/guide', features: ['rounded-borders'] },
+    { id: 'heading', type: 'heading', heading: markup, anchor: 'guide' },
+    { id: 'read', type: 'action', label: 'Read the guide', href: '#guide', features: ['rounded-borders'] },
     { id: 'image', type: 'figure', alt: 'Trail map', src: '/preview-probe', intent: { fallbackKind: 'linked-image' } },
   ],
 };
