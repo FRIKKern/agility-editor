@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
+import { openFullSizeEmail } from '../../test-support/mail-frame.mjs';
 import { openChrome } from './chrome-test.mjs';
 import { FRAME_HEIGHT } from './mail-frame.js';
 
@@ -11,7 +12,8 @@ const openButton = 'ui-dialog-trigger button';
 const closeButton = 'ui-dialog-close button';
 
 test('Email preview keeps its controls usable across widths and sections', { skip, timeout: 60000 }, async (t) => {
-  const { evaluate, click, send, listen } = await openChrome(t, ['button', 'segmented-control', 'dialog'], 1400);
+  const tab = await openChrome(t, ['button', 'segmented-control', 'dialog'], 1400);
+  const { evaluate, click, send, listen } = tab;
   const emulate = (value) =>
     send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
   await emulate('light');
@@ -140,10 +142,6 @@ test('Email preview keeps its controls usable across widths and sections', { ski
   await t.test('opens the same email at its selected width, with horizontal scrolling inside the dialog', async () => {
     const snippet = '[data-slot=agility-mail-snippet]';
     const fullSizeFrame = '[data-slot=agility-mail-full-size] iframe';
-    const openFullSize = async (checkHit = false) => {
-      await click(openButton, { checkHit });
-      await evaluate(`waitForEmail(() => q('${fullSizeFrame}'), 'The full-size Email frame did not appear')`);
-    };
     await click(snippet, { checkHit: true });
     assert.equal(await evaluate('document.activeElement === panel.element'), false);
     await evaluate("document.querySelector('main').style.width = 'min(270px, 100%)'");
@@ -152,7 +150,7 @@ test('Email preview keeps its controls usable across widths and sections', { ski
     for (const [width, frameWidth, mode] of [[1280, 600, 'desktop'], [375, 600, 'desktop'], [375, 375, 'mobile']]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
       await click(`ui-segmented-control-item[value=${mode}]`);
-      await openFullSize(true);
+      await openFullSizeEmail(tab);
       const state = await evaluate(`(() => {
         const dialog = q('ui-dialog-content');
         const scroll = dialog.querySelector('[data-slot=agility-mail-full-size]');
@@ -185,7 +183,7 @@ test('Email preview keeps its controls usable across widths and sections', { ski
       assert.deepEqual(await evaluate(`[q('ui-dialog').open, document.activeElement === q('${openButton}'),
         q('${fullSizeFrame}') === null]`), [false, true, true]);
     }
-    await openFullSize();
+    await openFullSizeEmail(tab);
     await evaluate("panel.sync({ section: { ...section, id: 'next' } })");
     assert.equal(await evaluate(`q('${fullSizeFrame}').srcdoc.includes("img-src 'none'")`),
       true, 'the replacement section starts with images blocked in the open dialog');
@@ -205,7 +203,7 @@ test('Email preview keeps its controls usable across widths and sections', { ski
       main.setAttribute('aria-labelledby', heading.id);
       panel.sync({ section });
     })()`);
-    await openFullSize();
+    await openFullSizeEmail(tab);
     await evaluate(`q('${fullSizeFrame}').focus(); panel.sync()`);
     assert.equal(await evaluate('document.activeElement.id'), 'mail-preview-heading');
   });

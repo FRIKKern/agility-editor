@@ -4,7 +4,7 @@ import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import {
   INSPECTOR, LOOKS, PANEL, PICKER, dead, inDialogFrame, openProduct, q,
 } from '../test-support/heading-anchor-page.mjs';
-import { mailBodyIn } from '../test-support/mail-frame.mjs';
+import { mailBodyIn, openFullSizeEmail } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const ANCHOR = `${INSPECTOR} input[name=anchor]`;
@@ -96,8 +96,7 @@ test('a heading takes a link target an Action picks by keyboard, and the link la
           body.querySelector('a[href$="#specifications"]')?.textContent]; })()`), ['p-specs', 'See the specs']);
       ok((await differences(PANEL)).every((row) => !row.includes('See the specs')), 'Email lists no dead link');
       await fits();
-      await press(`${PANEL} ui-button[aria-label="Open at 100 %"] button`);
-      await waitFor(`${q('[data-slot=agility-mail-full-size] iframe')}?.checkVisibility()`, 'the dialog');
+      await openFullSizeEmail(page, PANEL);
       await send('DOM.getDocument', { depth: 0 });
       await shot('8-email-fullsize');
       // Under load a press can land before the dialog's frame takes input, so it is tried again until the link moves.
