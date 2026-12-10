@@ -2,6 +2,7 @@ import { auditMailContrast } from '../ops/mail-darkmode.js';
 import { evaluateMailMatrix } from '../ops/mail-matrix.js';
 import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
+import { createInboxRow } from './mail-inbox-row.js';
 import { createMailFrameDialog } from './mail-frame-dialog.js';
 import { createMailFrame } from './mail-frame.js';
 import { MAIL_PREVIEW_MARKUP } from './mail-preview-markup.js';
@@ -13,8 +14,8 @@ import {
 /** @import { BindingContext } from '../ops/mail-transform.js' */
 /** @typedef {{ section?: unknown, context?: BindingContext, readOnly?: boolean, darkModeSpec?: unknown,
  * gaps?: import('../model/bound-display.js').ReaderGap[] }} State */
-/** @typedef {{ onSelectBlock?: (id: string) => void, listDifferences?: boolean,
- * onExportHtml?: (result: { html: string, valid: boolean }) => void }} Options */
+/** @typedef {{ onSelectBlock?: (id: string) => void, listDifferences?: boolean, onExportHtml?: (result: {
+ * html: string, envelope: import('./mail-inbox-row.js').Envelope, valid: boolean }) => void }} Options */
 /** @typedef {import('./mail-preview-view.js').Finding} Finding */
 
 let nextDarkDescriptionId = 0;
@@ -40,7 +41,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   const controls = part('controls');
   const sheet = part('sheet');
   const title = sheet.querySelector('h3');
-  const snippet = part('snippet');
+  const inbox = createInboxRow(part('snippet'), part('inbox-note'));
   const content = part('content');
   const images = part('images');
   const imagesNote = images.querySelector('p');
@@ -76,7 +77,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
 
   const exportButton = onExportHtml && createChromeButton(doc, 'Export email HTML', () => {
     if (owns(controls, exportButton.host, exportButton.slot) && !readOnly && preview?.html) {
-      onExportHtml({ html: preview.html, valid: true });
+      onExportHtml({ html: preview.html, envelope: preview.envelope, valid: true });
     }
   });
   if (exportButton) controls.append(exportButton.host);
@@ -121,8 +122,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     sheet.hidden = !current;
     title.textContent = current ? `${mode === 'mobile' ? 'Mobile' : 'Desktop'} preview (${current.width} px)` : '';
     sheet.style.maxWidth = current ? `${current.width}px` : '';
-    const text = current?.snippet.text;
-    snippet.textContent = text ? `Inbox preview: ${text}` : 'No inbox preview text.';
+    inbox.show(current && preview);
     // The frame uses the checked HTML. Findings explain a refusal.
     const html = (current && preview?.html) || '';
     images.hidden = !html.includes('<img ');
