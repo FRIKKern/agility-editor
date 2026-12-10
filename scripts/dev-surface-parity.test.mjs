@@ -2,12 +2,13 @@ import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { resetPage } from '../test-support/reset.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PORT = 26500 + process.pid % 1500;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
-// This id fits in the frame at 120 columns, but at 80 or 100 its pane cannot be drawn.
+// This id fits the frame at 120 columns; at 80 or 100 its pane cannot be drawn.
 const LONG = `note-${'x'.repeat(94)}`;
 const NOTE = 'A note with a long id. Its words also run longer than one line.';
 const SHORT_NOTE = 'A note with a long id. Its words also run…';
@@ -83,7 +84,7 @@ test('the editor page says next to the surface switch how the saved page transla
     const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
-    // Each reason sits beside its button, as in Terminal.
+    // Each reason sits by its button, as in Terminal.
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
       [TOP, SHOW('Return to the top')],
@@ -169,12 +170,12 @@ test('the editor page says next to the surface switch how the saved page transla
     }
     await showOnWeb('tui-preview', LONG, PARA(SHORT_NOTE));
 
-    // Hold the next comparison to see the previous save's buttons disabled.
+    // Hold the next check: the save disables the buttons.
     await evaluate(`window.requestIdleCallback = (run) => { window.finishParityCheck = run; }`);
     const buttons = () => evaluate(`[...document.querySelectorAll('[data-slot=agility-surface-differences] ui-button')]
       .map((button) => [button.hasAttribute('disabled'),
         getComputedStyle(button.firstElementChild).cursor === 'not-allowed'])`);
-    await click('#reset button');
+    await resetPage(evaluate, click);
     await until(() => evaluate(`typeof window.finishParityCheck === 'function'`), Boolean);
     deepEqual(await buttons(), Array(4).fill([true, true]));
     await evaluate('window.finishParityCheck()');
@@ -195,7 +196,7 @@ test('the editor page says next to the surface switch how the saved page transla
       window.parityChecks = [];
       window.requestIdleCallback = (run) => { window.parityChecks.push(run); };
     `);
-    // Save twice before either parity comparison can run, without taking focus off the open preview.
+    // Save twice before either comparison runs, keeping focus on the open preview.
     for (const [count, heading] of ['First save', 'Second save'].entries()) {
       equal(await evaluate(`document.querySelector('bp-agility')
         .apply({ op: 'patch-block', id: 'h1', set: { heading: ${JSON.stringify(heading)} } })`), true);

@@ -7,6 +7,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
+import { resetPage } from '../test-support/reset.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -118,8 +119,11 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
 
   for (const templates of [['hero', 'list'], Object.keys(TEMPLATES)]) {
     let saved = await draft();
-    await press('#reset button');
-    saved = await savedAfter(saved.rev, 'Reset');
+    // A page still at the start has nothing to reset; an edited one asks first.
+    if (!saved.start) {
+      await resetPage(evaluate, press);
+      saved = await savedAfter(saved.rev, 'Reset');
+    }
     await ready(saved.rev);
     deepEqual(ids(saved), START);
     equal(await evaluate(`${query('[data-block-id=h1]')}.ariaLabel`), 'Welcome', 'Reset restores the heading name');

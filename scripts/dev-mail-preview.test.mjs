@@ -6,6 +6,7 @@ import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { resetPage } from '../test-support/reset.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. See Differences from Web above.';
@@ -181,8 +182,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await ready();
 
     // Reset restores the starting page. Its email draws the served starting image and leaves the page-top link out
-    // (ADR 0008), and says so; it is not blocked.
-    await tap('#reset button');
+    // (ADR 0008), and says so; not blocked.
+    await resetPage(evaluate, tap);
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
     const reset = await until(preview, ({ findings, content }) => findings?.includes(TOP)
       && !content?.includes('Stored elsewhere'));

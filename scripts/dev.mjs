@@ -139,8 +139,12 @@ export async function startDevServer(port = 4173, runProof = prove) {
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
-  let draft = { section: startPage(), fields: [], rev: '1' };
-  const update = (section, fields = []) => (draft = { section, fields, rev: String(Number(draft.rev) + 1) });
+  // `start` marks a draft that is still the starting page, so Reset can skip its confirmation.
+  const START = JSON.stringify(startPage());
+  let draft = { section: startPage(), fields: [], rev: '1', start: true };
+  const update = (section, fields = []) => (draft = {
+    section, fields, rev: String(Number(draft.rev) + 1), start: !fields.length && JSON.stringify(section) === START,
+  });
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
