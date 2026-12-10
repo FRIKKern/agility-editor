@@ -17,10 +17,12 @@ describe('M2 accessibility proof in headless Chrome', { skip: !findChrome() }, (
     const proof = await runM2A11yProof({ port });
     assert.equal(proof.ok, true, JSON.stringify(proof, null, 2));
     assert.equal(proof.ax.ok, true);
+    // The canvas's model is read from its blocks, and each model has its own walk (canvas-walk.mjs).
+    const roving = proof.keyboard.model === 'roving';
     assert.deepEqual(proof.ax.checks.map(({ role, name }) => [role, name]), [
       ['radiogroup', 'Frame'], ['radio', 'Wide'], ['radio', 'Compact'],
       ['toolbar', 'Edit'], ['button', 'Undo'], ['button', 'Redo'], ['button', 'Publish request'],
-      ['group', 'Hero'], ['group', 'Figure'], ['slider', 'Figure width'],
+      ...roving ? [['group', 'Canvas']] : [], ['group', 'Hero'], ['group', 'Figure'], ['slider', 'Figure width'],
     ]);
     assert.deepEqual(proof.ax.checks.filter(({ state }) => state).map(({ name, state, actual }) =>
       [name, state, actual]), [
@@ -28,8 +30,20 @@ describe('M2 accessibility proof in headless Chrome', { skip: !findChrome() }, (
       ['Publish request', 'disabled', true], ['Figure width', 'focused', true],
     ]);
     assert.equal(proof.keyboard.ok, true);
-    assert.deepEqual(proof.keyboard.stops, ['frame:wide', 'block:h1', 'block:p1', 'block:img', 'block:a1',
-      'after-editor']);
+    if (roving) {
+      // One Tab stop: Tab enters on Hero and leaves from it; End, Home and ArrowDown reach every block.
+      assert.equal(proof.keyboard.tabStops, 1);
+      assert.deepEqual(proof.keyboard.stops, ['frame:wide', 'block:h1', 'block:a1', 'block:h1', 'block:p1',
+        'block:img', 'block:a1', 'block:h1', 'after-editor', 'block:h1']);
+      assert.deepEqual(proof.keyboard.positions.map(({ block, description, ok }) => [block, description, ok]), [
+        ['h1', '1 of 4', true], ['p1', '2 of 4', true], ['img', '3 of 4, selected', true], ['a1', '4 of 4', true],
+      ]);
+    } else {
+      assert.equal(proof.keyboard.tabStops, 4);
+      assert.deepEqual(proof.keyboard.stops, ['frame:wide', 'block:h1', 'block:p1', 'block:img', 'block:a1',
+        'after-editor']);
+      assert.equal(proof.keyboard.positions, null);
+    }
     assert.equal(proof.keyboard.traps, 0);
     assert.equal(proof.keyboard.bodyDrops, 0);
     assert.equal(proof.keyboard.returnedFromSlider, true);
