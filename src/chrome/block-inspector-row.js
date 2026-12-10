@@ -71,7 +71,11 @@ function keepSelectedClear(doc, editor, aside) {
 export function mountBlockInspector({ doc, editor, inspector: aside, getDraft }) {
   const inspector = createBlockInspector(doc, {
     onDelete: editor.deleteBlock && (() => editor.deleteBlock(true)),
-    onPatch: (patch) => { if (editor.apply(patch)) editor.focusBlock(patch.id); },
+    onPatch: (patch, explicit) => {
+      const accepted = editor.apply(patch);
+      if (accepted && explicit) editor.focusBlock(patch.id);
+      return accepted;
+    },
     imageIssue: ({ id, set }) => {
       const section = editor.section;
       if (!section) return '';
@@ -92,19 +96,20 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   panel.prepend(title);
   aside.prepend(panel);
 
-  const sync = () => {
+  const sync = (selectionChanged = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
-    inspector.sync({ block, readOnly: editor.readOnly, onlyBlock: blocks.length === 1, fields: editor.fields });
+    const state = { block, readOnly: editor.readOnly, onlyBlock: blocks.length === 1, fields: editor.fields };
+    inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   };
 
-  editor.addEventListener('bp-agility:select', sync);
+  editor.addEventListener('bp-agility:select', () => sync(true));
   keepSelectedClear(doc, editor, aside);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
-  editor.addEventListener('bp-agility:ops', sync);
+  editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;
-  if (Observer) new Observer(sync).observe(editor, { attributes: true, attributeFilter: ['readonly'] });
+  if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter: ['readonly'] });
   sync();
-  return sync;
+  return () => sync();
 }

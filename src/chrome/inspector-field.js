@@ -33,11 +33,12 @@ export function bindingNote(note, field, fields, hint = '', end = BOUND_END) {
   note.hidden = !text;
 }
 
-/** @typedef {{ refresh: () => void, onShowBinding?: () => void }} InspectorOptions */
+/** @typedef {{ refresh: () => void, onShowBinding?: () => void,
+ * watchInput?: (input: HTMLInputElement | HTMLTextAreaElement) => void }} InspectorOptions */
 
 /** @param {Document} doc @param {string} name @param {string} label @param {InspectorOptions} options
  * @param {{ type?: 'number', multiline?: boolean, binding?: boolean }} [settings] */
-export function inspectorField(doc, name, label, { refresh, onShowBinding }, settings = {}) {
+export function inspectorField(doc, name, label, { refresh, onShowBinding, watchInput }, settings = {}) {
   const box = settings.multiline
     ? '<ui-textarea><textarea data-slot="textarea" aria-label="Content" rows="2"></textarea></ui-textarea>'
     : '<ui-input><input data-slot="input"></ui-input>';
@@ -58,6 +59,7 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding }, set
   }
   nameField(label);
   input.addEventListener('input', refresh);
+  watchInput?.(input);
   const binding = settings.binding && onShowBinding && createChromeButton(doc, 'Show field binding', onShowBinding);
   if (binding) {
     Object.assign(binding.slot.dataset, { variant: 'ghost', size: 'sm' });

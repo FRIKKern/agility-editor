@@ -2,8 +2,10 @@ import {
   BODY, blockDeleteLock, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
 import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
+import { blockName } from '../model/block-name.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
+import { watchInspectorInput } from './block-inspector-input.js';
 import { MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
@@ -17,8 +19,7 @@ const inputWords = (key, value) => key === 'src' || key === 'href' || key === 'l
 let nextDeleteNoteId = 0;
 
 /**
- * `onShowBinding` moves focus to the binding panel's control for the bound field; without it, no button shows.
- * @param {Document} doc @param {{ onPatch: (patch: Patch) => void, onShowBinding?: () => void,
+ * @param {Document} doc @param {{ onPatch: (patch: Patch, explicit: boolean) => unknown, onShowBinding?: () => void,
  *   onDelete?: () => void, imageIssue?: (patch: Patch) => string }} options
  */
 export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, imageIssue }) {
@@ -35,8 +36,6 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const note = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-description'));
       const hint = note?.textContent ?? '';
       const key = input.name;
-      // After the description, so focus goes from the read-only words to the way to change them; quiet and small,
-      // in a row of its own so it sizes to its words and never outranks Apply.
       const show = onShowBinding && note ? createChromeButton(doc, 'Show field binding', onShowBinding) : null;
       if (show) {
         Object.assign(show.slot.dataset, { variant: 'ghost', size: 'sm' });
@@ -51,12 +50,13 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {Block | null} */ let current = null;
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true;
-  const refresh = () => apply.setDisabled(!readPatch());
-  const options = { refresh, onShowBinding };
+  let submitting = false, switching = false;
   const factories = { list: createListInspector, form: createFormInspector };
-  /** @type {Map<string, ReturnType<typeof createListInspector | typeof createFormInspector>>} */
-  const editors = new Map();
-  /** @type {ReturnType<typeof createListInspector | typeof createFormInspector> | undefined} */ let collection;
+  /** @typedef {ReturnType<typeof createListInspector | typeof createFormInspector>} Collection */
+  /** @type {Collection | undefined} */ let collection;
+  /** @type {Map<string, { kind: string, values: Map<string, string>, collection?: Collection, notice: string }>} */
+  const drafts = new Map();
+  const composing = new Set();
 
   function showIssue({ field, input, error }, issue) {
     if (error) {
@@ -87,20 +87,52 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       showIssue(active.fields.find(({ key }) => key === 'src'), issue);
       if (issue) issues++;
     }
+    return { set, issues };
+  }
+
+  function refresh() {
+    const { set, issues } = readPatch();
     const message = issues === 1 ? 'Fix the marked field before applying.' : 'Fix the marked fields before applying.';
-    const status = issues ? message : '';
+    const notice = [...drafts.values()].at(-1)?.notice;
+    const status = [issues ? message : '', notice].filter(Boolean).join(' ');
     if (summary.textContent !== status) summary.textContent = status;
-    if (!locked && !issues && Object.keys(set).length) return set;
-    return null;
+    const ready = !locked && !composing.size && !issues && Object.keys(set).length > 0;
+    apply.setDisabled(!ready);
+    return { set, issues, ready };
   }
 
-  function submit() {
-    const set = readPatch();
-    apply.setDisabled(!set);
-    if (set) onPatch({ op: 'patch-block', id, set });
+  function submit(explicit = false, { set, ready } = refresh()) {
+    if (submitting || !ready) return false;
+    submitting = true;
+    const block = current;
+    try {
+      if (onPatch({ op: 'patch-block', id, set }, explicit) === false) return false;
+      if (current === block) for (const draft of active?.fields ?? []) {
+        if (!draft.bound && !draft.rich) draft.baseline = inputWords(draft.key, draft.input.value);
+      }
+      return true;
+    } finally { submitting = false; }
   }
 
-  const apply = createChromeButton(doc, 'Apply', submit);
+  function leave() {
+    const change = refresh();
+    const { set, issues } = change;
+    if ((!issues && !Object.keys(set).length && !composing.size) || submit(false, change)) return;
+    const node = active?.node ?? collection?.node;
+    const invalid = node?.querySelector('[data-invalid]');
+    const field = invalid?.closest('ui-field');
+    const reason = field?.querySelector('ui-field-error')?.textContent
+      || (composing.size ? 'Text composition was in progress.' : 'The editor could not apply the change.');
+    const label = field?.querySelector('ui-field-label')?.textContent || 'Block content';
+    const notice = `Your edit to ${label} on “${blockName(current)}” wasn’t applied. ${reason}`;
+    const values = new Map(active?.fields.filter(({ bound, rich, input, key, baseline }) =>
+      !bound && !rich && inputWords(key, input.value) !== baseline).map(({ key, input }) => [key, input.value]));
+    drafts.set(id, { kind: current.type, values, collection, notice: notice + ' Select the block to return to it.' });
+  }
+
+  const apply = createChromeButton(doc, 'Apply', () => submit(true));
+  // A pointer click on Apply keeps the field focused until the explicit action runs.
+  apply.slot.addEventListener('mousedown', (event) => event.preventDefault());
   const actions = doc.createElement('div');
   actions.dataset.slot = 'agility-block-actions';
   actions.append(apply.host);
@@ -115,41 +147,49 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     panel.append(deleteNote);
   }
 
+  const watchInput = watchInspectorInput({ composing, refresh, submit, canBlur: () => !switching && !submitting });
+  const options = { refresh, onShowBinding, watchInput };
   for (const { fields } of groups) {
-    for (const { input, key } of fields) {
+    for (const { input } of fields) {
       input.addEventListener('input', refresh);
-      if (key !== 'href') continue;
-      const textarea = /** @type {HTMLTextAreaElement} */ (input);
-      textarea.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' || event.isComposing) return;
-        event.preventDefault();
-        submit();
-      });
+      watchInput(input);
     }
   }
 
   /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean,
-   fields?: import('../model/bound-display.js').FieldTitles }} state */
-  function sync({ block, readOnly = false, onlyBlock = false, fields }) {
+   fields?: import('../model/bound-display.js').FieldTitles }} state
+   @param {ReadonlySet<string>} [available] */
+  function sync({ block, readOnly = false, onlyBlock = false, fields }, available, selectionChanged = true) {
+    if (switching) return;
     // patch-block edits an image block as a figure.
     const kind = block?.type === 'image' ? 'figure' : block?.type;
     const next = groups.find(({ type }) => type === kind);
-    const changed = id !== block?.id || active !== next;
+    const changed = id !== block?.id || current?.type !== block?.type;
+    const saved = changed && drafts.get(block?.id);
+    const restore = saved && saved.kind === block?.type ? saved : undefined;
+    if (changed) {
+      switching = true;
+      try {
+        if (id && id !== block?.id && selectionChanged && (!available || available.has(id))) leave();
+        if (!selectionChanged && !block) drafts.clear();
+        composing.clear();
+        collection?.node.remove();
+        const factory = Object.hasOwn(factories, kind) && factories[kind];
+        collection = restore?.collection ?? (factory ? factory(doc, options) : undefined);
+        if (collection) {
+          collection.node.hidden = false;
+          summary.before(collection.node);
+        }
+        drafts.delete(block?.id);
+      } finally { switching = false; }
+    }
+    if (available) for (const key of drafts.keys()) if (!available.has(key)) drafts.delete(key);
     id = block?.id;
     current = block;
     active = next;
-    if (Object.hasOwn(factories, kind) && !editors.has(kind)) {
-      const editor = factories[kind](doc, options);
-      summary.before(editor.node);
-      editors.set(kind, editor);
-    }
-    collection = editors.get(kind);
     locked = readOnly || !(active || collection);
     empty.hidden = Boolean(active || collection);
-    for (const editor of editors.values()) {
-      editor.node.hidden = editor !== collection;
-      editor.sync(editor === collection ? block : null, locked, fields);
-    }
+    collection?.sync(block, locked, fields);
     if (remove) {
       const reason = block ? blockDeleteLock(block, { readOnly, onlyBlock }) : '';
       remove.host.hidden = !block;
@@ -185,10 +225,11 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
           const singleLine = draft.input.getAttribute('data-slot') === 'input';
           draft.input.value = singleLine ? source.replace(/[\r\n]+/g, ' ') : source;
           draft.baseline = inputWords(draft.key, draft.input.value);
+          if (visible && !viewOnly && restore?.values.has(draft.key)) draft.input.value = restore.values.get(draft.key);
         }
       }
     }
-    apply.setDisabled(!readPatch());
+    refresh();
   }
 
   return { panel, sync };
