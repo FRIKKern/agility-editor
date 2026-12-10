@@ -83,7 +83,12 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
     // The button that asked is gone with its region; never leave focus on the page body.
     if (!shown) focusCanvas();
     back.show(label, onBack);
-    if (shown) focusDifference(inspector, difference, (parent) => back.show(label, onBack, parent));
+    if (shown) {
+      const block = editor.ownerDocument.activeElement?.closest(BLOCK);
+      if (editor.contains(block)) block.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+      focusDifference(inspector, difference, (parent) => back.show(label, onBack, parent));
+    }
+    return () => back.hide(onBack);
   }
 
   /** The selected block, else the first: where Web puts focus. */
@@ -146,7 +151,7 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
     /** A Proof issue's Show: its block, at the field that fixes it. @param {string} id @param {() => void} onBack
      * @param {string} [fix] */
     showProofIssue(id, onBack, fix) {
-      showOnCanvas(id, fix ? { fix } : {}, 'Back to Proof', onBack);
+      return showOnCanvas(id, fix ? { fix } : {}, 'Back to Proof', onBack);
     },
     /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields) {

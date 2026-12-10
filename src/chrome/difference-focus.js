@@ -23,11 +23,35 @@ export function focusBinding(doc, beforeFocus) {
   revealField(panel);
 }
 
-/** Fit the label and control into the scrollport after focusing it. @param {HTMLElement} target */
-function revealField(target) {
+/**
+ * Fit the label and control into the scrollport after focusing it. Scroll inside the inspector first so the
+ * canvas keeps its position. If the page must move as well, keep the focused control visible.
+ * @param {HTMLElement} target @param {Element} [inspector]
+ */
+function revealField(target, inspector) {
   target.focus({ preventScroll: true });
-  if (target.ownerDocument.activeElement !== target) return false;
-  (target.closest('ui-field') ?? target).scrollIntoView?.({ block: 'center', behavior: 'instant' });
+  const doc = target.ownerDocument;
+  if (doc.activeElement !== target) return false;
+  const field = target.closest('ui-field') ?? target;
+  const win = doc.defaultView;
+  if (inspector && win) {
+    if (inspector.scrollHeight > inspector.clientHeight) {
+      const style = win.getComputedStyle(inspector);
+      const edge = inspector.getBoundingClientRect().top + inspector.clientTop;
+      const top = edge + (parseFloat(style.scrollPaddingTop) || 0);
+      const bottom = edge + inspector.clientHeight - (parseFloat(style.scrollPaddingBottom) || 0);
+      const box = field.getBoundingClientRect();
+      const fit = box.height <= bottom - top ? box : target.getBoundingClientRect();
+      const delta = fit.top < top ? fit.top - top : Math.max(0, fit.bottom - bottom);
+      inspector.scrollBy({ top: delta, behavior: 'instant' });
+    }
+    const { top, bottom } = target.getBoundingClientRect();
+    if (top < 0 || bottom > win.innerHeight) {
+      target.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    }
+  } else {
+    field.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+  }
   return true;
 }
 
@@ -44,7 +68,7 @@ export function focusDifference(inspector, { fix, fieldIndex = 0 }, putBackIn) {
   if (fix === 'binding' || bound) {
     focusBinding(doc, putBackIn);
   } else if (field && !field.matches(LOCKED)) {
-    revealField(field);
+    revealField(field, inspector);
   }
 }
 
@@ -62,7 +86,9 @@ export function mountDifferenceReturn(home) {
   back.setDisabled(false);
   row.append(back.host);
 
-  function hide() {
+  /** @param {() => void} [origin] */
+  function hide(origin) {
+    if (origin && origin !== onBack) return;
     onBack = undefined;
     row.remove();
   }

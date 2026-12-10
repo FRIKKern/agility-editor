@@ -43,7 +43,9 @@ function keepSelectedClear(doc, editor, aside) {
   win.addEventListener('pointercancel', release);
   win.addEventListener('blur', release);
   editor.addEventListener('bp-agility:select', queueReveal);
-  editor.addEventListener('focusin', queueReveal);
+  editor.addEventListener('focusin', (event) => {
+    if (event.target instanceof win.Element && event.target.closest('[data-slot=agility-canvas]')) queueReveal();
+  });
 }
 
 /**

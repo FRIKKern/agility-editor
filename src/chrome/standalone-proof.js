@@ -5,8 +5,8 @@ import { createShowButton } from './show-label.js';
 
 /**
  * Shows an issue's block on the Web canvas and lands on the field that fixes it (none: the block itself); Back to
- * Proof runs `onBack`.
- * @typedef {(id: string, onBack: () => void, fix?: string) => void} ShowIssue
+ * Proof runs `onBack`. The returned callback retires that button when the proof is replaced.
+ * @typedef {(id: string, onBack: () => void, fix?: string) => (() => void) | void} ShowIssue
  */
 
 /**
@@ -36,9 +36,16 @@ export function mountStandaloneProof(doc, showIssue) {
   const byId = (id) => doc.getElementById(id);
   const proofSurfaces = byId('proof-surfaces');
   const proofIssues = byId('proof-issues');
+  /** @type {(() => void) | void} */ let retireReturn;
+
+  function clearReturn() {
+    if (retireReturn) retireReturn();
+    retireReturn = undefined;
+  }
 
   /** The next step after a publish request sits outside the status region: focus reads it, once. */
   function showNext(text = '') {
+    if (text) clearReturn();
     const next = byId('proof-next');
     next.textContent = text;
     next.hidden = !text;
@@ -46,6 +53,7 @@ export function mountStandaloneProof(doc, showIssue) {
 
   /** @param {...string} values */
   function showProof(...values) {
+    clearReturn();
     proofSurfaces.hidden = true;
     if (proofIssues) proofIssues.textContent = '';
     showNext();
@@ -82,7 +90,10 @@ export function mountStandaloneProof(doc, showIssue) {
     showProof('Blocked', blockedSummary(issues.length), parity,
       [...headingWarnings, videoNote].filter(Boolean).join('\n'), emptyNote);
     proofSurfaces.hidden = false;
-    showIssueRows(proofIssues, issues, showIssue);
+    showIssueRows(proofIssues, issues, (id, onBack, fix) => {
+      clearReturn();
+      retireReturn = showIssue(id, onBack, fix);
+    });
   }
 
   return { showNext, showProof, showBundle };
