@@ -78,7 +78,9 @@ export const MARKUP = `
       <ui-textarea>
         <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required></textarea>
       </ui-textarea>
-      <ui-field-description data-slot="field-description">Use #, /, http://, or https://.</ui-field-description>
+      <ui-field-description data-slot="field-description">
+        In Email, http:// and https:// make buttons. # needs a target in the email. / paths become plain text.
+      </ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.href}</ui-field-error>
     </ui-field>
   </div>

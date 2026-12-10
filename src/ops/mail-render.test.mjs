@@ -37,7 +37,7 @@ test('preserves reading order and heading levels in one responsive presentation 
   assert.equal(rows[1][2], '<h3>Schedule</h3>');
   assert.equal(rows[2][2], '<p>Coming soon</p>');
   assert.match(rows[3][2], /^<img src="\/media\/cover\.png" alt="An open book" style="[^"]+"><p>This month<\/p>$/);
-  assert.equal(rows[4][2], '<a href="/next">Read more</a>');
+  assert.equal(rows[4][2], '<p>Read more</p>');
   assert.equal([...html.matchAll(/<td\b/g)].length, nodes.length);
   accept(html);
   assert.deepEqual(nodes, snapshot);
@@ -93,7 +93,7 @@ test('resolves links to explicit block anchors in later rows', () => {
 
 test('resolves unique fragment targets and reports collisions', () => {
   const cell = 'data-block-id="headline"';
-  const linked = renderMailHtml([title, action]).replace('/next', '#chapter');
+  const linked = renderMailHtml([title, action]).replace('<p>Read more</p>', '<a href="#chapter">Read more</a>');
   accept(linked.replace(cell, '$& id="chapter"'));
   for (const target of ['<h1 id="chapter">', '<a name="chapter"></a><h1>',
     '<a id="chapter" name="chapter"></a><h1>']) accept(linked.replace('<h1>', target));
@@ -119,7 +119,7 @@ test('reports missing fragments and ignores row metadata', () => {
 });
 
 test('rejects active markup, unexpected attributes, and encoded unsafe URLs', () => {
-  const html = renderMailHtml([title, figure, action]);
+  const html = renderMailHtml([title, figure, action]).replace('<p>Read more</p>', '<a href="/next">Read more</a>');
   for (const extra of ['<script>run</script>', '<IFRAME src="/elsewhere"></IFRAME>',
     '<img src="/other.png" alt="Cover" onerror="run">', '<svg onload="run"></svg>',
     '<p id="chapter" onclick="run">Hidden</p>',

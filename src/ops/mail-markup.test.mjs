@@ -4,6 +4,9 @@ import { renderMailHtml, validateMailHtml } from './mail-render.js';
 
 const heading = (id, anchor) => ({ id, type: 'heading', content: { heading: 'Updates', anchor } });
 const action = (href) => ({ id: 'jump', type: 'action', content: { label: 'Read more', href } });
+// The validator also accepts raw mail HTML. Seed its unstyled link without using the action renderer.
+const next = { id: 'jump', type: 'paragraph', content: { text: 'Read more' } };
+const rawMail = (nodes) => renderMailHtml(nodes).replace('<p>Read more</p>', '<a href="/next">Read more</a>');
 const figure = { id: 'figure', type: 'image', content: { src: '/image', alt: 'A map' } };
 const utf8 = (html) => Buffer.from(html, 'utf8').toString('utf8');
 const codes = (html) => validateMailHtml(html).findings.map(({ code }) => code);
@@ -43,7 +46,7 @@ test('renders and compares block IDs in the same form as the UTF-8 ledger', () =
 test('invalid URLs and duplicate anchors are reported in either row order', () => {
   const first = heading('first', 'chapter');
   const second = heading('second', 'chapter');
-  const raw = renderMailHtml([first, heading('second', 'unique'), action('/next')])
+  const raw = rawMail([first, heading('second', 'unique'), next])
     .replace('id="unique"', 'id="chapter"').replace('href="/next"', 'href="bad url"');
   assert.deepEqual(codes(raw), ['duplicate-anchor', 'mail-url']);
   assert.throws(() => renderMailHtml([first, action('bad url'), second]), {
@@ -61,7 +64,7 @@ test('control characters and missing URLs do not hide duplicate anchors', () => 
   for (const href of ['bad\u0000url', null]) {
     for (const actionFirst of [true, false]) {
       const rows = (link, lastHeading) => actionFirst ? [link, first, lastHeading] : [first, lastHeading, link];
-      const html = renderMailHtml(rows(action('/next'), unique))
+      const html = rawMail(rows(next, unique))
         .replace('id="unique"', 'id="chapter"').replace('href="/next"', `href="${href ?? ''}"`);
       const expected = actionFirst ? ['mail-url', 'duplicate-anchor'] : ['duplicate-anchor', 'mail-url'];
       assert.deepEqual(codes(html), expected);
@@ -78,7 +81,7 @@ test('looks up the URL-serialized fragment before decoding it', () => {
   const encoded = heading('first', '%C3%A9');
   const decoded = heading('second', 'é');
   const jump = action('#é');
-  const html = renderMailHtml([encoded, action('/next')]).replace('href="/next"', 'href="#é"');
+  const html = rawMail([encoded, next]).replace('href="/next"', 'href="#é"');
   assert.match(html, / id="%C3%A9"/);
   assert.deepEqual(codes(html), []);
   assert.equal(renderMailHtml([encoded, jump]), html);
@@ -90,7 +93,7 @@ test('looks up the URL-serialized fragment before decoding it', () => {
 });
 
 test('rejects forbidden mail IDs and legacy anchor names without fragment links', () => {
-  const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
+  const base = rawMail([heading('first', 'chapter'), next]);
   const forbidden = ['', 'two words', 'two\u00a0words', 'two\x00words', 'two\x1fwords', 'two\x7fwords',
     'two\x85words', 'two\x9fwords', 'two\rwords', 'two&#13;words'];
   for (const value of forbidden) {
@@ -106,7 +109,7 @@ test('rejects forbidden mail IDs and legacy anchor names without fragment links'
 });
 
 test('percent-encoded whitespace cannot target a mail ID or legacy anchor name', () => {
-  const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
+  const base = rawMail([heading('first', 'chapter'), next]);
   for (const gap of ['\u00a0', ' ', '\t', '\n', '\r', '\u2003', '\uFEFF']) {
     const slug = `two${gap}words`;
     const attribute = slug.replace('\r', '&#13;');
@@ -121,7 +124,7 @@ test('percent-encoded whitespace cannot target a mail ID or legacy anchor name',
 });
 
 test('percent-encoded C0 and C1 controls cannot target mail IDs', () => {
-  const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
+  const base = rawMail([heading('first', 'chapter'), next]);
   for (const control of ['\x00', '\x1f', '\x7f', '\x85', '\x9f']) {
     const slug = `two${control}words`;
     const href = `#${encodeURIComponent(slug)}`;
@@ -148,7 +151,7 @@ test('fragment decoding preserves an encoded leading byte order mark', () => {
 });
 
 test('entity-encoded NBSP reaches anchor and URL validation', () => {
-  const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
+  const base = rawMail([heading('first', 'chapter'), next]);
   for (const entity of ['&nbsp;', '&#160;', '&#xA0;']) {
     const id = base.replace('id="chapter"', `id="a${entity}b"`);
     const name = base.replace('<h2>', `<a name="a${entity}b"></a><h2>`);
@@ -162,7 +165,7 @@ test('entity-encoded NBSP reaches anchor and URL validation', () => {
 });
 
 test('entity-encoded whitespace and controls are rejected in targets and URLs', () => {
-  const base = renderMailHtml([heading('first', 'chapter'), action('/next'), figure]);
+  const base = rawMail([heading('first', 'chapter'), next, figure]);
   for (const entity of ['&#9;', '&#10;', '&#32;', '&#x09;', '&#x81;', '&Tab;', '&NewLine;', '&ThinSpace;']) {
     assert.deepEqual(codes(base.replace('id="chapter"', `id="a${entity}b"`)), ['mail-anchor'], entity);
     assert.deepEqual(codes(base.replace('<h2>', `<a name="a${entity}b"></a><h2>`)), ['mail-anchor'], entity);
@@ -172,7 +175,7 @@ test('entity-encoded whitespace and controls are rejected in targets and URLs', 
 });
 
 test('decodes scheme separators and fragment markers in mail attributes', () => {
-  const base = renderMailHtml([heading('first', 'chapter'), action('/next'), figure]);
+  const base = rawMail([heading('first', 'chapter'), next, figure]);
   for (const colon of ['&#58;', '&#X3A;', '&colon;']) {
     const linked = base.replace('href="/next"', 'href="&num;a%3Ab"');
     assert.deepEqual(codes(linked.replace('id="chapter"', `id="a${colon}b"`)), [], colon);
@@ -187,7 +190,7 @@ test('decodes scheme separators and fragment markers in mail attributes', () => 
 });
 
 test('applies HTML numeric reference replacements and decodes attributes once', () => {
-  const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
+  const base = rawMail([heading('first', 'chapter'), next]);
   const cases = [
     ['&#0;', '\uFFFD'], ['&#xD800;', '\uFFFD'], ['&#x110000;', '\uFFFD'], ['&#999999999999999999999;', '\uFFFD'],
     ['&#128;', '€'], ['&#x85;', '…'], ['&#x9F;', 'Ÿ'], ['&#x1F43E;', '🐾'], ['&#x10FFFF;', '\u{10FFFF}'],
@@ -201,7 +204,7 @@ test('applies HTML numeric reference replacements and decodes attributes once', 
 });
 
 test('retains markup errors for malformed references and rejects stray names as targets', () => {
-  const base = renderMailHtml([heading('first', 'chapter'), action('/next')]);
+  const base = rawMail([heading('first', 'chapter'), next]);
   for (const malformed of ['&unknown;', '&nbsp', '&#160', '&#;', '&#xG0;']) {
     assert.deepEqual(codes(base.replace('id="chapter"', `id="${malformed}"`)), ['mail-markup'], malformed);
     assert.deepEqual(codes(base.replace('href="/next"', `href="/a${malformed}b"`)), ['mail-markup'], malformed);

@@ -64,14 +64,15 @@ test('plans opt-in metadata and paired client rules on the existing email target
 });
 
 test('retains the rendered link and body fallback when adding only the head markup', () => {
-  const node = { id: 'subscribe', type: 'action', content: { href: '/subscribe', label: 'Subscribe' } };
+  const content = { href: '#subscribe', anchor: 'subscribe', label: 'Subscribe' };
+  const node = { id: 'subscribe', type: 'action', content };
   const html = renderMailHtml([node]);
   const cta = block(node.id, 'cta');
   delete cta.inverted;
   const result = planMailDarkMode({ blocks: [cta], html, plainText: 'Subscribe' });
   assert.equal(result.ok, true);
   assert.ok(!result.plan.headHtml.includes('Subscribe'));
-  assert.match(html, /<td data-block-id="subscribe"><a href="\/subscribe">Subscribe<\/a>/);
+  assert.match(html, /<td data-block-id="subscribe" id="subscribe"><a href="#subscribe">Subscribe<\/a>/);
   assert.equal(renderMailHtml([node]), html);
 });
 

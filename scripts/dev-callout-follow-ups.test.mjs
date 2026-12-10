@@ -123,16 +123,17 @@ test('the dev surfaces agree on callout content; an unresolved action is a place
           if (!first) return null;
           const second = doc.querySelector('[data-block-id=next]');
           const bare = doc.querySelector('[data-block-id=bare]');
+          const backed = doc.querySelector('[data-block-id=backed]');
           return { title: first.querySelector('strong')?.textContent ?? null, body: first.textContent,
             secondTitle: second.querySelector('strong')?.textContent,
             scheme: doc.querySelector('meta[name=color-scheme]').content,
             gap: second.getBoundingClientRect().top - first.getBoundingClientRect().bottom,
             bare: !!bare,
-            backed: doc.querySelector('[data-block-id=backed] a')?.getAttribute('href') };
+            backed: [backed.textContent, !!backed.querySelector('a')] };
         })()`);
         // Readers miss an action whose link has no value yet: Email, Terminal and /live leave it out.
         deepEqual(mail, { title: null, body: BODY, secondTitle: TITLE, gap: 12, bare: false,
-          backed: '/fallback', scheme: theme }, `${label} Email`);
+          backed: ['Read the guide', false], scheme: theme }, `${label} Email`);
         await shoot(`email-${label}`, MAIL);
 
         await open('/', editorReady);

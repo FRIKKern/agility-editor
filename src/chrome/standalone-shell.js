@@ -2,6 +2,7 @@ import { proofIssues } from '../core/proof-issues.js';
 import { readerGap } from '../model/bound-display.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createFieldLedger } from './field-ledger.js';
+import { cleanHeadline, layoutLine, publishNote } from './proof-headline.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
@@ -80,9 +81,17 @@ export async function bootStandalone(el, panels = []) {
     saveState.syncRetry(locked);
   }
 
+  /** The next step after a publish request sits outside the status region: focus reads it, once. */
+  function showNext(text = '') {
+    const next = byId('proof-next');
+    next.textContent = text;
+    next.hidden = !text;
+  }
+
   /** @param {...string} values */
   function showProof(...values) {
     proofSurfaces.hidden = true;
+    showNext();
     byId('proof-empty').hidden = !values[4];
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
       byId(`proof-${key}`).textContent = values[i] ?? '';
@@ -103,11 +112,8 @@ export async function bootStandalone(el, panels = []) {
       ? 'Readers would see an empty page. Every block is left out.' : '';
     if (bundle.status === 'pass') {
       // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
-      const unfilled = omitted - videoOmitted;
-      const unmeasured = unfilled === 1 ? ' (1 block left out until filled was not measured)'
-        : unfilled > 1 ? ` (${unfilled} blocks left out until filled were not measured)` : '';
-      const summary = `Layout holds at all 5 widths${unmeasured}.`;
-      showProof('Clean on Web', summary, maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
+      showProof(cleanHeadline(saved.section.blocks, saved.fields, omitted), layoutLine(omitted - videoOmitted),
+        maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
       proofSurfaces.hidden = false;
       return;
     }
@@ -211,9 +217,8 @@ export async function bootStandalone(el, panels = []) {
   el.addEventListener('bp-agility:publish-request', (event) => {
     const rev = /** @type {CustomEvent} */ (event).detail?.rev;
     if (event.target !== el || el.readOnly || rev !== saved?.rev || rev !== el.rev || !el.isProofClean()) return;
-    const state = byId('proof-state');
-    state.textContent = 'Ready to publish';
-    byId('proof-summary').textContent = 'Publishing happens on the server. Nothing was sent from here.';
+    // The layout result stays; the status region does not change, so moving focus announces it once.
+    showNext(publishNote(rev));
     byId('proof-status').focus();
   });
 

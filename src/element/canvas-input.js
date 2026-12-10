@@ -138,11 +138,39 @@ export function createCanvas(doc, ctrl) {
   return canvas;
 }
 
-/** Updates the blocks' selection state, then which block is the canvas's Tab stop and what each block says.
+const counts = new WeakMap();
+
+/** The polite status beside the canvas that says the selection count; there before it first speaks, so it is heard.
+ * @param {HTMLElement} canvas @returns {HTMLElement} */
+function countStatus(canvas) {
+  let status = counts.get(canvas)?.status;
+  if (!status) {
+    status = canvas.ownerDocument.createElement('div');
+    status.dataset.slot = 'agility-count';
+    status.setAttribute('role', 'status');
+    status.style.cssText = `position:absolute;${VISUALLY_HIDDEN}`;
+    counts.set(canvas, { status, n: 0 });
+  }
+  if (status.parentNode !== canvas.parentNode) canvas.parentElement?.append(status);
+  return status;
+}
+
+/** Says how many blocks are selected when a selection of more than one grows, shrinks or ends. One block selected
+ * by moving focus is already said by that block's description. @param {HTMLElement} canvas @param {number} n */
+function sayCount(canvas, n) {
+  const status = countStatus(canvas), before = counts.get(canvas).n;
+  counts.get(canvas).n = n;
+  if (n === before || (n < 2 && before < 2)) return;
+  status.textContent = n ? `${n} block${n > 1 ? 's' : ''} selected` : 'No blocks selected';
+}
+
+/** Updates the blocks' selection state, then which block is the canvas's Tab stop and what each block says, and
+ * says the count when more than one block is selected.
  * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1]} state */
 export function syncSelection(canvas, state) {
   syncBlocks(canvas, state);
   syncRoving(canvas);
+  sayCount(canvas, state.selected.length);
 }
 
 /** Moves focus between blocks for a navigation key on a block, or on the canvas itself to its Tab stop. A key with

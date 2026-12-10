@@ -1,4 +1,4 @@
-import { canvasLabel } from '../model/block-name.js';
+import { blockRole, canvasLabel } from '../model/block-name.js';
 import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { isAction } from '../model/reader-words.js';
@@ -192,6 +192,8 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     node.dataset.area = area.join(',');
     node.setAttribute('role', 'group');
     const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
+    // Said as "<words>, <type> block" in place of "<words>, group"; roving.js describes its place and selection.
+    node.setAttribute('aria-roledescription', blockRole(shown));
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
@@ -237,6 +239,8 @@ function applyBlockState(
   /** @type {boolean} */ isSelected,
   /** @type {boolean} */ grabbed,
 ) {
+  // A group has no selected state, so assistive tech skips aria-selected here; it stays as the state hook that styles
+  // and tests read, and roving.js says "selected" in the block's description.
   node.setAttribute('aria-selected', isSelected ? 'true' : 'false');
   node.toggleAttribute('data-selected', isSelected);
   if (grabbed) node.setAttribute('aria-grabbed', 'true');

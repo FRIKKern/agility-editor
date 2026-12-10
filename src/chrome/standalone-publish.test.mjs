@@ -9,8 +9,9 @@ const clean = (rev) => ({
   diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })),
 });
 
-async function fixture(t) {
+async function fixture(t, edit = (initial) => initial) {
   const { doc, editor, elements, initial, fetch } = standaloneFixture(t);
+  edit(initial);
   const proofs = [];
   fetch.mock.mockImplementation(async (path, options) => {
     if (path === '/api/proof') return new Promise((resolve) => proofs.push(resolve));
@@ -25,20 +26,22 @@ async function fixture(t) {
     elements.get('check').dispatchEvent(new CustomEvent('action', { detail }));
     return completed;
   };
-  const result = (bundle) => {
+  const result = (bundle, omitted = 0) => {
     assert.ok(proofs.length, 'waiting for a judge response');
-    proofs.shift()(Response.json({ bundle }));
+    proofs.shift()(Response.json({ bundle, omitted }));
   };
   const publish = (rev = editor.rev) =>
     editor.dispatchEvent(new CustomEvent('bp-agility:publish-request', { detail: { rev } }));
   return { doc, editor, elements, check, result, publish };
 }
 
-test('a matching clean proof is handed to the element and opens a focused readiness state', async (t) => {
+test('a publish request keeps the clean proof and focuses it with the next step', async (t) => {
   const { doc, editor, elements, check, result, publish } = await fixture(t);
   const state = elements.get('proof-state');
+  const next = elements.get('proof-next');
+  const layout = 'Layout holds at all 5 widths.';
   publish();
-  assert.notEqual(state.textContent, 'Ready to publish');
+  assert.equal(next.textContent, '', 'an unchecked draft has no next step');
 
   const checking = check();
   assert.equal(state.textContent, 'Checking');
@@ -50,16 +53,19 @@ test('a matching clean proof is handed to the element and opens a focused readin
   publish('0');
   assert.equal(state.textContent, 'Clean on Web');
   assert.notEqual(doc.activeElement, state);
+  assert.deepEqual([next.hidden, next.textContent], [true, '']);
   publish();
-  assert.equal(state.textContent, 'Ready to publish');
+  assert.deepEqual([state.textContent, elements.get('proof-summary').textContent], ['Clean on Web', layout]);
   assert.equal(doc.activeElement, elements.get('proof-status'));
-  assert.equal(elements.get('proof-summary').textContent,
-    'Publishing happens on the server. Nothing was sent from here.');
+  assert.deepEqual([next.hidden, next.textContent], [false, 'Revision 1 and its proof are ready to publish. '
+    + 'The site that embeds this editor publishes it; this dev server doesn\'t, so nothing was sent.']);
 
   const again = check();
   assert.equal(editor.proofBundle, null);
+  assert.deepEqual([next.hidden, next.textContent], [true, '']);
   publish();
   assert.equal(state.textContent, 'Checking');
+  assert.equal(next.hidden, true);
   const fail = { ...clean(1), status: 'fail', laws: [{ id: 'missing-alt', status: 'fail', measured: 1 }] };
   result(fail);
   await again;
@@ -95,10 +101,25 @@ test('a proof in flight during an edit cannot make the saved draft ready', async
   result(clean('2'));
   await current;
   publish();
-  assert.equal(state.textContent, 'Ready to publish');
+  assert.equal(state.textContent, 'Clean on Web');
+  assert.equal(elements.get('proof-next').hidden, false);
   pressReset(elements);
   await setImmediate();
   assert.equal(editor.rev, '3');
   assert.equal(editor.proofBundle, null);
   assert.equal(state.textContent, 'Unchecked');
+  assert.equal(elements.get('proof-next').hidden, true);
 });
+
+test('a clean layout whose only heading has no value yet is clean with gaps, and its width line parses',
+  async (t) => {
+    const { elements, check, result } = await fixture(t, ({ section }) => {
+      section.blocks[0].binding = { field: 'title' };
+    });
+    const running = check();
+    result(clean(1), 1);
+    await running;
+    assert.equal(elements.get('proof-state').textContent, 'Clean on Web, with gaps');
+    assert.equal(elements.get('proof-summary').textContent,
+      "Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn't measured.");
+  });

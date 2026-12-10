@@ -90,7 +90,13 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
     const { html, findings } = inspectSection(section, undefined, section.blocks);
     const row = parser.parseFromString(html, 'text/html').querySelector(`td[data-block-id="${id}"]`);
     ok(row, `Email keeps the action row: ${input}`);
-    equal(row.querySelector('a')?.getAttribute('href') ?? null, pageTop ? null : destination, `Email: ${input}`);
+    const emailHref = pageTop || destination.startsWith('/') ? null : destination;
+    equal(row.querySelector('a')?.getAttribute('href') ?? null, emailHref, `Email: ${input}`);
+    if (destination.startsWith('/')) {
+      equal(row.textContent, block.label, `Email keeps the action words: ${input}`);
+      ok(findings.some(({ blockId, message }) =>
+        blockId === id && message.includes(`links to ${destination}, which only works on the website`)));
+    }
     if (pageTop) {
       equal(row.textContent, '', `Email leaves the action label out: ${input}`);
       deepEqual(findings.filter(({ blockId }) => blockId === id), [{

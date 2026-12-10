@@ -3,7 +3,9 @@
 // canvas on that block and the next Tab leaves it. Arrows move focus without moving anything: Up and Down go to the
 // block before or after in reading order (block order is reading order), Left and Right to the nearest block beside
 // this one whose rows overlap it, Home and End to the first and last block. A key with nowhere to go does nothing.
-// Each block's description says where it sits ("3 of 12") and whether it is selected.
+// Each block's description says where it sits ("3 of 12") and whether it is selected, and with how many others.
+// The state is in words because a group has no selected state that assistive tech reads (aria-selected is not
+// allowed on it), and the block has to stay a group: it holds its own controls and editable text.
 
 const BLOCK = '[data-slot="agility-block"]';
 const SLOT = 'agility-block-positions';
@@ -14,6 +16,10 @@ const RESIZE = 'Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown';
 export const CANVAS_KEYS = 'Arrow keys go from block to block, Home and End to the first and last. '
   + 'Enter or F2 edits the block. Alt with an arrow key moves it, or Space lifts it to move with arrows. '
   + 'Shift with an arrow key resizes it.';
+
+/** A selected block's state: 'selected', or 'selected with 1 other' when more blocks are selected.
+ * @param {number} others */
+const selectedWith = (others) => `selected${others < 1 ? '' : ` with ${others} other${others > 1 ? 's' : ''}`}`;
 
 /** The keys a block lists in aria-keyshortcuts: only a placed block moves and resizes, and only one in a frame of
  * more than one column has Shift+F2 for its width.
@@ -98,12 +104,13 @@ export function syncRoving(canvas) {
   const stop = blocks.find((node) => node === active || node.contains?.(active))
     ?? blocks.find((node) => node.getAttribute('aria-selected') === 'true') ?? blocks[0];
   const list = positionNotes(canvas, blocks.length);
+  const picked = blocks.filter((node) => node.getAttribute('aria-selected') === 'true').length;
   blocks.forEach((node, i) => {
     node.tabIndex = node === stop ? 0 : -1;
     const keys = blockShortcuts(node.hasAttribute('data-arrangeable'), Number(canvas.dataset.cols));
     if (node.getAttribute('aria-keyshortcuts') !== keys) node.setAttribute('aria-keyshortcuts', keys);
     const note = list[i], own = node.getAttribute('aria-description');
-    const selected = node.getAttribute('aria-selected') === 'true' ? ', selected' : '';
+    const selected = node.getAttribute('aria-selected') !== 'true' ? '' : `, ${selectedWith(picked - 1)}`;
     const text = `${i + 1} of ${blocks.length}${selected}${own ? `. ${own}` : ''}`;
     if (note.textContent !== text) note.textContent = text;
     if (node.getAttribute('aria-describedby') !== note.id) node.setAttribute('aria-describedby', note.id);

@@ -155,14 +155,14 @@ test('plain text follows section and block order with links, nested lists and re
   };
   const expected = [
     'Resolved heading', 'Read the guide (/guide) or the FAQ (/faq)', '1. Register\n2. Prepare\n   - Bring a notebook',
-    'Venue entrance\nEntrance from the courtyard', 'Reserve a seat (/reserve)', `Contact (mailto:${replyTo})`,
+    'Venue entrance\nEntrance from the courtyard', 'Reserve a seat', `Contact (mailto:${replyTo})`,
     'Until next time',
   ].join('\n\n');
   assert.equal(renderMailPlainText(doc), expected);
   assert.equal(planMailEnvelope(doc, settings).multipart.plainText.body, expected);
 });
 
-test('card slots preserve bound media and actions and omit unsafe destinations', () => {
+test('card slots preserve bound media and action labels while omitting relative and unsafe destinations', () => {
   const text = renderMailPlainText({ fields: { venue: { alt: 'Auditorium' }, url: '/register' }, blocks: [
     { type: 'cards', items: [{ slots: { title: 'Events', body: 'Upcoming dates',
       media: { binding: { field: 'venue' }, caption: 'Main hall' },
@@ -171,7 +171,7 @@ test('card slots preserve bound media and actions and omit unsafe destinations',
     { type: 'link', label: 'Details', href: 'javascript:run()' },
   ] });
   assert.equal(text, [
-    'Events\nUpcoming dates\nAuditorium\nMain hall\nRegister (/register)', 'Next session\nSchedule pending', 'Details',
+    'Events\nUpcoming dates\nAuditorium\nMain hall\nRegister', 'Next session\nSchedule pending', 'Details',
   ].join('\n\n'));
 });
 

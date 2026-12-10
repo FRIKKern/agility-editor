@@ -7,9 +7,10 @@ import { escape, isAnchorSlug, safeUrl } from './mail-markup.js';
 /** @typedef {'image-omitted' | 'image-description' | 'page-top-link'} SimpleFallback */
 /** @typedef {{ kind: 'broken-anchor' | 'ambiguous-anchor', href: string, label: string }
  *   | { kind: 'duplicate-anchor', slug: string }} AnchorFallback */
-/** @typedef {{ blockId: string } & ({ kind: SimpleFallback } | AnchorFallback)} MailFallback */
+/** @typedef {{ kind: 'relative-action', href: string, label: string }} RelativeFallback */
+/** @typedef {{ blockId: string } & ({ kind: SimpleFallback } | AnchorFallback | RelativeFallback)} MailFallback */
 /** @typedef {{ sectionId?: string, targets?: ReadonlyMap<string, number>,
- *   note: (reason: SimpleFallback | AnchorFallback) => void }} Row */
+ *   note: (reason: SimpleFallback | AnchorFallback | RelativeFallback) => void }} Row */
 
 /** @param {unknown} value */
 export function urlAttribute(value) {

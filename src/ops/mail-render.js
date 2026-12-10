@@ -11,8 +11,8 @@ import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, cellOf, RULED } from './mail-cells.js';
 import { FIGURE } from './mail-metric.js';
 import {
-  ABSOLUTE, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, LEAD_INTRO, LEAD_TITLE, MISSING_ALT, OPEN,
-  validateMailHtml, visible,
+  ABSOLUTE, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE,
+  MISSING_ALT, OPEN, relativeMailUrl, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -84,21 +84,26 @@ function image({ src, alt, caption }, row) {
   return media + optionalParagraph(caption);
 }
 
-/** @param {unknown} href @param {unknown} label @param {Row} row */
-function action(href, label, row) {
+/** @param {unknown} href @param {unknown} label @param {Row} row @param {boolean} [lead] */
+function action(href, label, row, lead) {
   if (isPageTopLink(href, row.sectionId)) {
     row.note('page-top-link');
     return '';
   }
   const words = plain(label);
   if (anchorFallback(href, words, row)) return paragraph(words);
+  const relative = relativeMailUrl(href);
+  if (relative) {
+    row.note({ kind: 'relative-action', href: relative.toWellFormed(), label: words });
+    return paragraph(words, lead ? LEAD_ACTION : '');
+  }
   if (typeof href === 'string' && ABSOLUTE.test(href) && visible(words))
     return `${BUTTON_OPEN}<a href="${escape(href)}"${BUTTON_LINK}>${escape(words)}${BUTTON_CLOSE}`;
   return `<a href="${urlAttribute(href)}">${escape(words)}</a>`;
 }
 
-/** @param {Data} content @param {Row} row @param {unknown} [value] */
-function card(content, row, value) {
+/** @param {Data} content @param {Row} row @param {unknown} [value] @param {boolean} [lead] */
+function card(content, row, value, lead) {
   const { title, body, media, action: link } = record(content.slots);
   const name = value ?? content.heading ?? content.title ?? title;
   const picture = record(content.media ?? media);
@@ -106,7 +111,7 @@ function card(content, row, value) {
   return (name == null ? '' : heading(name, content.level ?? 2))
     + optionalParagraph(content.text ?? content.body ?? content.content ?? body)
     + (Object.keys(picture).length ? image(picture, row) : '')
-    + (Object.keys(call).length ? action(call.href, call.label, row) : '');
+    + (Object.keys(call).length ? action(call.href, call.label, row, lead) : '');
 }
 
 /** @param {MailNode} node @param {unknown} value @param {Row} row */
@@ -133,14 +138,14 @@ function renderContent(node, value, row) {
       const missing = field && value == null ? noValueText(field, node.boundFields?.map(({ field }) => field)) : '';
       if (field && record(content.binding).mode === 'text') {
         const label = missing || value;
-        return content.href === undefined ? paragraph(label) : action(content.href, label, row);
+        return content.href === undefined ? paragraph(label) : action(content.href, label, row, lead);
       }
       if (missing) return paragraph(missing);
       const label = typeOf(node) === 'action' ? actionWords(content) : content.label ?? content.text;
-      return action(value ?? content.href, label, row);
+      return action(value ?? content.href, label, row, lead);
     }
-    case 'card':
-    case 'hero': return card(content, row, value);
+    case 'hero': return card(content, row, value, true);
+    case 'card': return card(content, row, value);
     case 'cards': return Array.isArray(content.items) ? content.items.map((item) => card(record(item), row)).join('')
       : card(content, row);
     case 'form': return mailForm(content);

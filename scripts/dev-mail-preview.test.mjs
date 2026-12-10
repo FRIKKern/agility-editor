@@ -39,7 +39,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     // Begin from a copy with a served image and a real link, so the email draws an <img> and a link.
     const start = await api('/api/draft');
     Object.assign(start.section.blocks[2], { src: '/favicon.svg' });
-    Object.assign(start.section.blocks[3], { href: '/guide' });
+    Object.assign(start.section.blocks[3], { href: 'https://example.test/guide' });
     equal((await put(start)).rev, '2');
 
     port = await freePort();
