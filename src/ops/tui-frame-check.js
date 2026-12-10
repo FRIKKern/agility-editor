@@ -1,13 +1,14 @@
 // The Terminal frame check: reads a frame drawn by renderTuiFrame back into panes and compares each with what its block
 // must show. Every row starts at the pane's one indent, so a pane's parts are told apart by what they say, not where
-// they start: a known label is read until it is spelled out, and an unknown one stops at a link, a rule or the list.
+// they start: known words must match their expected wrapped rows, and unknown labels stop at a link, rule or list.
 import { fieldPath } from '../model/binding.js';
 import { readBands } from './tui-bands.js';
 import { leads } from './tui-callout.js';
+import { wrap } from './tui-cells.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { firstText } from './tui-detail.js';
 import { listRows, paneList } from './tui-list.js';
-import { ART, DESTINATION, FIGURE, INDENT, fieldRows, headingRule, validCols, validId } from './tui-rows.js';
+import { ART, DESTINATION, FIGURE, INDENT, fieldRows, hang, headingRule, validCols, validId } from './tui-rows.js';
 import { hasText } from './tui-title.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -47,20 +48,25 @@ function checkPane(rows, block, cols, fields) {
     }
   }
   const want = label === undefined ? undefined : actionLabel(type, firstText([label]));
-  const marker = () => {
-    let words = shown[index++];
-    while (shown[index]?.startsWith(INDENT)) words += shown[index++].slice(INDENT.length);
-    return words;
+  const matchRows = (/** @type {string[]} */ wanted) => wanted.every((row) => shown[index++] === row);
+  const readMarker = () => {
+    const lines = [shown[index++]];
+    while (shown[index]?.startsWith(INDENT)) lines.push(shown[index++].slice(INDENT.length));
+    return lines.join(' ');
   };
+  const figureStart = shown[index]?.startsWith(FIGURE) || shown[index] === FIGURE.trimEnd();
   if (figure && ART.test(shown[index] ?? '')) {
     // The image's art comes first, above its caption, as Web draws it.
     while (ART.test(shown[index] ?? '')) index++;
   } else if (figure || alt !== undefined) {
-    // The image's stand-in comes first, above its caption, as Web draws it.
-    const words = shown[index]?.startsWith(FIGURE) ? marker() : '', description = words.slice(FIGURE.length, -1);
-    if (!words.endsWith(']') || !hasText(description) || (alt !== undefined && description !== firstText([alt])))
+    const description = alt === undefined ? undefined : firstText([alt]);
+    const words = description === undefined && figureStart ? readMarker() : '';
+    const valid = description === undefined
+      ? words.endsWith(']') && hasText(words.slice(FIGURE.length, -1))
+      : description && matchRows(hang(FIGURE + description + ']', cols));
+    if (!valid)
       return finding('pane-content', 'the pane has an unexpected marker or an invalid figure fallback');
-  } else if (shown[index]?.startsWith(FIGURE) && !want?.startsWith(FIGURE)) {
+  } else if (figureStart && want !== FIGURE.trimEnd() && !want?.startsWith(FIGURE)) {
     return finding('pane-content', 'the pane has an unexpected marker or an invalid figure fallback');
   }
 
@@ -69,39 +75,35 @@ function checkPane(rows, block, cols, fields) {
   const items = list ? listRows(list, cols) : [];
   const ends = (/** @type {number} */ at) => shown[at].startsWith(DESTINATION) || UNDERLINE.test(shown[at])
     || (items.length > 0 && shown[at] === items[0]);
-  /** The rows that spell `words` when known, else those up to a link, a rule or the list. @param {string} [words] */
-  const read = (words) => {
+  const fit = (/** @type {string} */ words) => wrap(words, cols - lead.length);
+  const read = () => {
     const lines = [];
-    let text = '';
-    while (led(shown[index]) && (words !== undefined || !ends(index))) {
-      const piece = shown[index].slice(lead.length);
-      if (words !== undefined && (text === words || !words.startsWith(text + piece))) break;
-      text += piece;
-      lines.push(piece);
-      index++;
-    }
-    return { text, lines };
+    while (led(shown[index]) && !ends(index)) lines.push(shown[index++].slice(lead.length));
+    return lines;
   };
-  const title = read(want);
-  if (want === undefined ? !hasText(title.text) : title.text !== want) {
+  const title = want === undefined ? read() : want ? fit(want) : [];
+  if (want === undefined ? !hasText(title.join('')) : !matchRows(title.map((row) => lead + row))) {
     return finding('label', 'the pane needs its full label');
   }
-  if (type === 'heading' && title.lines.length && shown[index++] !== headingRule(level, title.lines))
+  if (type === 'heading' && title.length && shown[index++] !== headingRule(level, title))
     return finding('heading', 'a heading needs the rule its level draws under it');
-  let shownDestination = '';
-  if (shown[index]?.startsWith(DESTINATION)) shownDestination = marker().slice(DESTINATION.length);
-  if (destination !== undefined && destination !== shownDestination) {
+  if (destination ? !matchRows(hang(destination, cols, DESTINATION))
+    : destination === '' && shown[index]?.startsWith(DESTINATION)) {
     return finding('destination', 'Link destination is missing or incomplete.');
   }
-  const rowsOf = (/** @type {string} */ words) => words.split('\n').map((row) => firstText([row])).join('');
-  const parts = [];
+  if (destination === undefined && shown[index]?.startsWith(DESTINATION)) readMarker();
+  const missingDetail = () => finding('detail',
+    'the pane needs every part: a callout\'s title and body, a quote\'s attribution');
+  let part = 0;
   while (shown[index] === between && led(shown[index + 1])) {
     index++;
-    parts.push(read(detail?.[parts.length] === undefined ? undefined : rowsOf(detail[parts.length])).text);
+    if (detail === undefined) read();
+    else if (part >= detail.length || !matchRows(detail[part].split('\n')
+      .flatMap((row) => fit(firstText([row])).map((line) => lead + line))))
+      return missingDetail();
+    part++;
   }
-  if (detail && (parts.length !== detail.length || parts.some((words, i) => words !== rowsOf(detail[i])))) {
-    return finding('detail', 'the pane needs every part: a callout\'s title and body, a quote\'s attribution');
-  }
+  if (detail && part !== detail.length) return missingDetail();
   if (items.some((row, i) => shown[index + i] !== row)) {
     return finding('list', 'the pane needs every list item, in order');
   }
