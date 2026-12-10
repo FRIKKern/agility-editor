@@ -131,7 +131,7 @@ describe('<bp-agility> reentrant select ordering & deferred external-focus regre
     assert.deepEqual(res.selected, ['c']);
     assert.deepEqual(res.aArea, [1, 3, 4, 9]);
     assert.deepEqual(res.bArea, [1, 10, 4, 16]);
-    assert.deepEqual(res.cArea, [5, 3, 8, 9]);
+    assert.deepEqual(res.cArea, [4, 3, 7, 9]);
   });
 
   test('2. Native click on B with two select listeners: second listener sees [b] then [c]', async () => {
@@ -197,6 +197,6 @@ describe('<bp-agility> reentrant select ordering & deferred external-focus regre
     assert.equal(res.rev, '1');
     assert.equal(res.ops.length, 1);
     assert.equal(res.ops[0].rev, '1');
-    assert.deepEqual(res.cArea, [5, 3, 8, 9]);
+    assert.deepEqual(res.cArea, [4, 3, 7, 9]);
   });
 });

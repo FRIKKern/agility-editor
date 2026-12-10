@@ -158,7 +158,7 @@ describe('<bp-agility> outbox select & post-dropLift focus regressions in Chrome
     })()`);
 
     assert.deepEqual(afterArrow.bArea, [1, 10, 4, 16]);
-    assert.deepEqual(afterArrow.cArea, [5, 3, 8, 9]);
+    assert.deepEqual(afterArrow.cArea, [4, 3, 7, 9]);
   });
 
   test('3. Clicking B while lifted keeps C focused/selected when bp-agility:ops calls focusBlock(c)', async () => {
@@ -189,6 +189,6 @@ describe('<bp-agility> outbox select & post-dropLift focus regressions in Chrome
     assert.deepEqual(res.selected, ['c']);
     assert.deepEqual(res.selects, [['c']]);
     assert.deepEqual(res.bArea, [1, 10, 4, 16]);
-    assert.deepEqual(res.cArea, [5, 3, 8, 9]);
+    assert.deepEqual(res.cArea, [4, 3, 7, 9]);
   });
 });

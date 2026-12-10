@@ -2,7 +2,7 @@ import { validateSection } from '../model/place.js';
 import { createStack } from '../history/stack.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { createOutbox, errorDetail, tagOps } from './commit.js';
+import { closeGestureRows, createOutbox, errorDetail, tagOps } from './commit.js';
 import { acceptHostBatch } from './host-local.js';
 import { createKeyboardLift, handleMoveKey } from './keyboard.js';
 import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
@@ -105,25 +105,27 @@ export function createController(host) {
     return true;
   }
 
-  /** @param {Section} base @param {string} label @param {EditorOp[]} rawOps @param {boolean} refocus
-   * @param {Deletion} [deletion] */
-  function commitForward(base, label, rawOps, refocus, deletion) {
+  /** @param {Section} base @param {string} label @param {EditorOp[]} rawOps */
+  function commitForward(base, label, rawOps, refocus, arrange, deletion = null) {
     if (busy()) return false;
-    const snapshotOps = structuredClone(rawOps);
+    let plan = structuredClone(rawOps);
     const reject = (emit, err, code) => {
       if (deletion) deletion.report(errorDetail(err, code));
       else emit('error', errorDetail(err, code));
     };
-    try { checkEditorOps(base, snapshotOps, local()); } catch (err) {
+    try {
+      if (arrange && plan.every((op) => op.op === 'place')) plan = closeGestureRows(base, plan);
+      checkEditorOps(base, plan, local());
+    } catch (err) {
       reject(host.onEmit, err, 'apply-failed');
       return false;
     }
     const at = epoch, reqSel = selGen;
     const sel = selObj();
-    const ops = tagOps(snapshotOps, base.id, rev);
+    const ops = tagOps(plan, base.id, rev);
     return submit(ops, (post, nextRev) => {
       const after = deletion ? selObj(deletion.after) : sel;
-      section = history.gesture(base, label, snapshotOps, { before: sel, after }).section;
+      section = history.gesture(base, label, plan, { before: sel, after }).section;
       const follow = deletion && selGen === reqSel;
       if (deletion) {
         selected = follow ? deletion.after : selected.filter((id) => id !== sel.ids[0]);
@@ -152,7 +154,7 @@ export function createController(host) {
     const { base, ops, label } = keys.finish(section, writable);
     section = base;
     if (!ops.length) { syncView(at, refocus); return; }
-    commitForward(base, label, ops, refocus);
+    commitForward(base, label, ops, refocus, true);
   }
 
   function takeHistory(/** @type {'undo' | 'redo'} */ side) {
@@ -255,7 +257,7 @@ export function createController(host) {
       section = structuredClone(value ?? null); selected = []; rev = editorRev(value?._rev);
       reset(); host.onRender();
     },
-    apply(/** @type {EditorOp | EditorOp[]} */ ops, label, /** @type {Deletion} */ deletion = null) {
+    apply(/** @type {EditorOp | EditorOp[]} */ ops, label, /** @type {Deletion} */ deletion = null, arrange = false) {
       if (!section || busy()) return false;
       const refuseRo = () => (host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' }), false);
       if (host.isReadOnly()) return refuseRo();
@@ -265,7 +267,7 @@ export function createController(host) {
       dropLift();
       if (busy() || !section || epoch !== at) return false;
       if (host.isReadOnly()) return refuseRo();
-      return commitForward(section, stepLabel(label), list, !!deletion, deletion);
+      return commitForward(section, stepLabel(label), list, !!deletion, arrange, deletion);
     },
     undo: () => takeHistory('undo'),
     redo: () => takeHistory('redo'),
@@ -285,7 +287,7 @@ export function createController(host) {
         drop: () => dropLift(true),
         cancel: () => { cancelLift(); syncView(epoch, true); },
         nudge: (next) => { section = next; syncView(epoch, true); },
-        move: (ops, label) => commitForward(section, label, ops, true),
+        move: (ops, label) => commitForward(section, label, ops, true, true),
         begin: () => {
           host.onSyncSelection();
           if (proof.isClean(rev)) host.onSyncChrome();

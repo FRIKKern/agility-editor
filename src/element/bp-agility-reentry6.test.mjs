@@ -129,7 +129,7 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
 
     assert.equal(afterResolve.rev, '1');
     assert.equal(afterResolve.opsCount, 1);
-    assert.deepEqual(afterResolve.cArea, [5, 3, 8, 9]);
+    assert.deepEqual(afterResolve.cArea, [4, 3, 7, 9]);
     assert.equal(afterResolve.blockId, null, 'resolving deferred C move must not jump focus to block A');
     assert.equal(afterResolve.frameVal, 'wide', 'focus must stay on Wide frame control');
 
@@ -201,7 +201,7 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
     assert.equal(afterResolve.afterFocusBlockId, 'c', 'focusBlock(c) must focus C inside iframe');
     assert.equal(afterResolve.rev, '1');
     assert.equal(afterResolve.opsCount, 1);
-    assert.deepEqual(afterResolve.cArea, [5, 3, 8, 9]);
+    assert.deepEqual(afterResolve.cArea, [4, 3, 7, 9]);
 
     await tab.key('ArrowRight');
     const afterArrow = await tab.evaluate(`(() => {
@@ -219,6 +219,6 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
     assert.equal(afterArrow.rev, '2');
     assert.equal(afterArrow.opsCount, 2);
     assert.equal(afterArrow.activeId, 'c');
-    assert.deepEqual(afterArrow.cArea, [5, 4, 8, 10]);
+    assert.deepEqual(afterArrow.cArea, [4, 4, 7, 10]);
   });
 });

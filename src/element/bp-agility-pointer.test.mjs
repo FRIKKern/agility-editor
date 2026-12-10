@@ -11,7 +11,7 @@ const SECTION = {
   type: 'section', id: 's',
   blocks: [{ type: 'heading', id: 'hero', label: 'Hero' }, { type: 'figure', id: 'figure', label: 'Figure' }],
   layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [], frames: {
-    wide: { cols: 12, ref: true, places: { hero: { area: [1, 2, 4, 6] }, figure: { area: [5, 4, 8, 8] } } },
+    wide: { cols: 12, ref: true, places: { hero: { area: [1, 2, 4, 6] }, figure: { area: [4, 4, 7, 8] } } },
     compact: { cols: 8, places: { hero: { area: [1, 1, 3, 7] }, figure: { area: [3, 1, 6, 8] } } },
   } },
 };
@@ -146,9 +146,9 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     const resized = await snap();
     assert.equal(resized.ghost, null);
     assert.equal(resized.width, 6);
-    assert.deepEqual(resized.frames.wide.places.figure.area, [5, 4, 8, 10]);
+    assert.deepEqual(resized.frames.wide.places.figure.area, [4, 4, 7, 10]);
     assert.deepEqual(resized.events, [{ rev: '1', ops: [{ op: 'place', frame: 'wide', section: 's',
-      id: 'figure', area: [5, 4, 8, 10], ifRev: '0' }] }]);
+      id: 'figure', area: [4, 4, 7, 10], ifRev: '0' }] }]);
     await tab.click(UNDO);
     const undone = await snap();
     assert.deepEqual(undone.frames.wide.places.figure.area, places.figure.area);
@@ -158,7 +158,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     await tab.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
     const redone = await snap();
-    assert.deepEqual(redone.frames.wide.places.figure.area, [5, 4, 8, 10]);
+    assert.deepEqual(redone.frames.wide.places.figure.area, [4, 4, 7, 10]);
     assert.equal(redone.events.length, 3);
   });
 
