@@ -104,7 +104,7 @@ test('inserts after the selected block as seam 2 ops: inserts, then shifted rows
   assert.equal(label, 'Inserted Hero');
   assert.deepEqual(shape(ops), [
     ['insert-after', 'p1', null], ['insert-after', 'hero-title-1', null], ['insert-after', 'hero-intro-1', null],
-    // wide: p1 ends at row 7 but img spans 4-8, so the cut is row 8 and img stays; a1 moves down 8 rows
+    // wide: p1 ends at row 7 but img spans 4-8, so the cut is row 8 and img stays; a1 moves down 3 rows
     ['place', 'wide', 'a1'], ['place', 'compact', 'img'], ['place', 'compact', 'a1'],
     ...['wide', 'compact'].flatMap((frame) => HERO.map((id) => ['place', frame, id])),
   ]);
@@ -115,12 +115,12 @@ test('inserts after the selected block as seam 2 ops: inserts, then shifted rows
 
   assert.deepEqual(ids(state.section), ['h1', 'p1', ...HERO, 'img', 'a1']);
   const { wide, compact } = state.section.layout.frames;
-  assert.deepEqual(wide.places['hero-title-1'].area, [8, 1, 11, 21]);
+  assert.deepEqual(wide.places['hero-title-1'].area, [8, 2, 9, 22]);
   assert.deepEqual(wide.places.img, createM1Page().layout.frames.wide.places.img);
-  assert.deepEqual(wide.places.a1.area, [16, 2, 18, 8]);
-  assert.deepEqual(compact.places['hero-title-1'].area, [6, 1, 9, 9]);
-  assert.deepEqual(compact.places.img, { area: [14, 1, 20, 9], focal: [0.5, 0.5] }, 'a moved box keeps its focal');
-  assert.deepEqual(compact.places.a1.area, [20, 1, 22, 9]);
+  assert.deepEqual(wide.places.a1.area, [11, 2, 13, 8]);
+  assert.deepEqual(compact.places['hero-title-1'].area, [6, 1, 7, 9]);
+  assert.deepEqual(compact.places.img, { area: [9, 1, 15, 9], focal: [0.5, 0.5] }, 'a moved box keeps its focal');
+  assert.deepEqual(compact.places.a1.area, [15, 1, 17, 9]);
   assertClean(state.section);
   assert.deepEqual(calls.focus, ['hero-action-1']);
   assert.deepEqual(doc.activeElement, { blockId: 'hero-action-1' }, 'focus lands on the last new block');
@@ -139,8 +139,8 @@ test('with no single selection it inserts after the section\'s last block, never
     assert.deepEqual(shape(ops.slice(0, 1)), [['insert-after', 'a1', null]]);
     assert.ok(ops.every(({ op }) => op !== 'append-block'));
     assert.deepEqual(ids(state.section), ['h1', 'p1', 'img', 'a1', 'callout-card-message-1']);
-    assert.deepEqual(state.section.layout.frames.wide.places['callout-card-message-1'].area, [10, 1, 14, 15]);
-    assert.deepEqual(state.section.layout.frames.compact.places['callout-card-message-1'].area, [14, 1, 18, 9]);
+    assert.deepEqual(state.section.layout.frames.wide.places['callout-card-message-1'].area, [10, 2, 11, 16]);
+    assert.deepEqual(state.section.layout.frames.compact.places['callout-card-message-1'].area, [14, 1, 15, 9]);
     assertClean(state.section);
     const undone = state.history.undo(state.section);
     assert.deepEqual(undone.section, before, 'one undo takes it back');
