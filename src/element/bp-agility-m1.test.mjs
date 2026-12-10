@@ -93,7 +93,7 @@ test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
     await tab.key('ArrowDown');
     await tab.key('Enter');
     assert.deepEqual(await evaluate('events.ops.map(({ ops }) => ops.map(({ id, area }) => [id, area]))'), [
-      [['h1', [2, 3, 5, 13]], ['p1', [5, 3, 8, 13]]],
+      [['h1', [1, 3, 4, 13]], ['p1', [4, 3, 7, 13]], ['img', [3, 14, 7, 22]], ['a1', [7, 2, 9, 8]]],
     ]);
     await tab.click(undo);
     assert.deepEqual(await evaluate('el.section'), await evaluate('createM1Page()'));

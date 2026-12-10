@@ -123,12 +123,16 @@ for (const dropKey of ['Enter', ' ']) {
     assert.deepEqual(details('ops'), []);
     assert.equal(el.rev, '0');
 
+    const after = structuredClone(preview);
+    /** @type {Record<string, import('../model/types.js').Area>} */
+    const closed = { h1: [1, 4, 4, 14], p1: [4, 4, 7, 14], img: [3, 14, 7, 22], a1: [7, 2, 9, 8] };
+    for (const [id, area] of Object.entries(closed)) after.layout.frames.wide.places[id].area = area;
     assert.equal(key(doc, dropKey).defaultPrevented, true);
-    assert.deepEqual(el.section, preview);
+    assert.deepEqual(el.section, after);
     assert.deepEqual(el.selected, ids);
     assert.ok(ids.every((id) => !block(el, id).hasAttribute('aria-grabbed')));
-    assert.deepEqual(details('ops'), [{ rev: '1', ops: ids.map((id) => ({
-      op: 'place', section: 's1', frame: 'wide', id, area: places[id].area, ifRev: '0',
+    assert.deepEqual(details('ops'), [{ rev: '1', ops: Object.entries(closed).map(([id, area]) => ({
+      op: 'place', section: 's1', frame: 'wide', id, area, ifRev: '0',
     })) }]);
 
     el.select([]);
@@ -139,9 +143,9 @@ for (const dropKey of ['Enter', ' ']) {
     el.select(['img']);
     assert.equal(el.redo(), true);
     assert.equal(el.redo(), false);
-    assert.deepEqual(el.section, preview);
+    assert.deepEqual(el.section, after);
     assert.deepEqual(el.selected, ids);
-    assert.deepEqual(details('ops').map(({ ops }) => ops.length), [2, 2, 2]);
+    assert.deepEqual(details('ops').map(({ ops }) => ops.length), [4, 4, 4]);
   });
 }
 

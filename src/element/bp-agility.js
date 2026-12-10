@@ -53,7 +53,7 @@ export class BpAgility extends HTMLElement {
       this.#canvas = createCanvas(doc, this.#ctrl);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
-        commit: (ops, label) => this.#ctrl.apply(ops, label),
+        commit: (ops, label) => this.#ctrl.apply(ops, label, null, true),
         click: (id) => this.#ctrl.focusBlock(id),
       });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);

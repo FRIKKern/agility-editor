@@ -97,7 +97,7 @@ export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, can
     drop();
     return false;
   }
-  if (arrow) {
+  if (arrow || (ev.altKey && !ev.ctrlKey && !ev.metaKey && isArrow(ev.key))) {
     const { ops, label } = moveByKey(section, frame(), ids, ev, fields?.());
     if (ops.length) move(ops, label);
     return true;
