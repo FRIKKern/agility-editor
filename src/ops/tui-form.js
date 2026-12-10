@@ -1,6 +1,6 @@
 // A form in the Terminal preview (decision 0008, Stage 1): a terminal cannot fill in a Web form, so its pane lists
 // what the form asks, one row per question (`label: [ value ]`, a dash when nothing is filled in), then its submit
-// action as `[ label ]` with `→ destination` when the destination is safe to show, as an action pane's link row does.
+// label and safe destination. An empty form gives a plain prompt to open the page.
 import { formWords } from '../model/form-words.js';
 import { CONTROLS } from './tui-cells.js';
 
@@ -13,8 +13,11 @@ export function formDetail(block) {
   const form = formWords(block);
   if (!form) return null;
   const { intro, fields, submit, href } = form;
+  if (!fields.length) return [intro, 'Open the page to fill in this form.'].filter(Boolean);
   // The pane cannot show format characters visibly or round-trip whitespace through wrapping and padding.
   const shown = CONTROLS.test(href) || /[\s\p{Cf}]/u.test(href) ? '' : href;
   return [intro, fields.map(({ label, value }) => `${label}${/[?:]$/.test(label) ? '' : ':'} [ ${value} ]`).join('\n'),
     `[ ${submit} ]${shown ? ` → ${shown}` : ''}`].filter(Boolean);
 }
+
+export const FORM_DIFFERENCE = 'The form is shown as text. Open the page to fill it in.';

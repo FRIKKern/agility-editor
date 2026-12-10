@@ -264,6 +264,6 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     await navigate('/');
     await ready();
     equal(await check(), `Blocked: ${total} found. Fix ${pronoun} and check again.`);
-    ok((await text('#proof-warnings')).startsWith(`${total}: `));
+    equal((await text('#proof-warnings')).startsWith(`${total}: `), level === 3);
   }
 });

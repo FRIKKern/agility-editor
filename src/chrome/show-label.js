@@ -1,4 +1,5 @@
 import { shortLabel } from '../model/short-label.js';
+import { createChromeButton } from './button.js';
 
 /** The longest block name a Show button reads out as it is, in graphemes; a longer one is cut short at a word. */
 export const SHOW_NAME_MAX = 24;
@@ -29,4 +30,17 @@ export function stackNote(message, groups, names) {
   const quoted = (/** @type {string} */ id) => names.has(id) ? [`“${shortShowName(names.get(id) ?? '')}”`] : [];
   const lists = groups.map((ids) => listed(ids.flatMap(quoted))).filter(Boolean);
   return lists.length ? `${message} ${lists.join('; ')}.` : message;
+}
+
+/** @param {Document} doc @param {string} blockName @param {() => void} show */
+export function createShowButton(doc, blockName, show) {
+  const { label, name } = showLabels(blockName);
+  const button = createChromeButton(doc, name, show);
+  button.slot.textContent = label;
+  button.slot.setAttribute('aria-label', name);
+  button.slot.title = name;
+  button.slot.style.cssText = 'box-sizing: border-box; max-width: 100%; height: auto;'
+    + ' min-height: var(--bark-button-height); padding-block: var(--ui-spacing, 0.25rem); white-space: normal;'
+    + ' overflow-wrap: anywhere; text-align: start;';
+  return button;
 }

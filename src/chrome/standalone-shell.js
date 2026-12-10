@@ -1,9 +1,8 @@
-import { proofIssues } from '../core/proof-issues.js';
-import { readerGap } from '../model/bound-display.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createFieldLedger } from './field-ledger.js';
-import { blockedLayoutLine, cleanHeadline, layoutLine, publishNote } from './proof-headline.js';
+import { publishNote } from './proof-headline.js';
 import { HISTORY_CLEARED, mountStandaloneHistory } from './standalone-history.js';
+import { mountStandaloneProof } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
@@ -39,12 +38,13 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
  * @template {ShellEditor} Editor
  * @param {Editor} el
  * @param {ReadonlyArray<{ id: string, mount: (ctx: PanelContext<Editor>) => OnSaved | void }>} [panels]
+ * @param {import('./standalone-proof.js').ShowImage} [showImage]
  */
-export async function bootStandalone(el, panels = []) {
+export async function bootStandalone(el, panels = [], showImage = (id) => el.focusBlock(id)) {
   const doc = el.ownerDocument;
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
-  const proofSurfaces = byId('proof-surfaces');
+  const { showNext, showProof, showBundle } = mountStandaloneProof(doc, showImage);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -82,51 +82,6 @@ export async function bootStandalone(el, panels = []) {
     byId('reset').toggleAttribute('disabled', locked);
     reset.sync(locked);
     saveState.syncRetry(locked);
-  }
-
-  /** The next step after a publish request sits outside the status region: focus reads it, once. */
-  function showNext(text = '') {
-    const next = byId('proof-next');
-    next.textContent = text;
-    next.hidden = !text;
-  }
-
-  /** @param {...string} values */
-  function showProof(...values) {
-    proofSurfaces.hidden = true;
-    showNext();
-    byId('proof-empty').hidden = !values[4];
-    ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
-      byId(`proof-${key}`).textContent = values[i] ?? '';
-    });
-  }
-
-  function showBundle({ bundle, omitted = 0, videoOmitted = 0, headingWarnings = [] }) {
-    const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
-    const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
-      { changed_px: 0 });
-    const maxPx = Number(worst.changed_px.toFixed(4));
-    const parity = blockedLayoutLine(widths, maxPx, worst.width, worst.changed_px > 1);
-
-    const videoNote = videoOmitted ? "Video isn't shown on the live page yet." : '';
-    const emptyNote = omitted === saved.section.blocks.length
-      ? 'Readers would see an empty page. Every block is left out.' : '';
-    if (bundle.status === 'pass') {
-      // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
-      showProof(cleanHeadline(saved.section.blocks, saved.fields, omitted), layoutLine(omitted - videoOmitted),
-        maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
-      proofSurfaces.hidden = false;
-      return;
-    }
-    const { failed, count, warnings } = proofIssues(bundle.laws);
-    const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
-      : 'Blocked: the Web canvas and live page differ in layout.';
-    const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
-    const actionWarnings = saved.section.blocks.filter(({ type }) => type === 'action')
-      .map((block) => readerGap(block, {}, saved.fields).alone);
-    showProof('Blocked', summary, parity, [
-      ...headingWarnings, ...actionWarnings, count ? `${warnings}: ${detail}` : '', videoNote,
-    ].filter(Boolean).join('\n'), emptyNote);
   }
 
   /** @param {Draft} draft */
@@ -209,7 +164,7 @@ export async function bootStandalone(el, panels = []) {
       if (run !== runId) return;
       const { bundle } = result;
       if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof('Unchecked', stale);
-      showBundle(result);
+      showBundle(saved, result);
       el.setProof(bundle);
     } catch (error) {
       if (run === runId) showProof('Blocked', error.message);

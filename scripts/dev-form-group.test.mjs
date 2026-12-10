@@ -21,7 +21,7 @@ const MAIL = '#mail-preview [data-slot=agility-mail-stage]';
 const FINDINGS = '#mail-preview [data-slot=agility-surface-differences] ul';
 const TUI = '#tui-preview pre';
 const PAGE = 'https://example.test/rsvp';
-const NOTE = 'Form “Garden party” shown as a summary — open the page to fill it in.';
+const NOTE = 'The form is shown as a summary with a link to the page.';
 const CAPTURES = process.env.AGILITY_FORM_CAPTURES;
 const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
@@ -174,7 +174,7 @@ test('"+ Block → Form group" adds one form with its own words, and it reads so
       const email = await until(() => evaluate(`${mailBodyIn()}.textContent`),
         (text) => text?.includes('Your name: —'));
       for (const part of ['Garden party', 'Will you come to the garden party? Yes / No', 'Meal: Fish / Vegetarian',
-        'Send RSVP on the page →']) ok(email.includes(part), part);
+        'Open the page to fill in this form.']) ok(email.includes(part), part);
       ok(!NO_VALUE.test(email) && !NO_VALUE.test(await words(FINDINGS)), 'Email: no placeholders');
       equal(email.includes(ID), false, 'Email: no id');
       const findings = await mailFindings();
