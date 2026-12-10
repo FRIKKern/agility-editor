@@ -48,9 +48,17 @@ export async function openProduct(t, width, scheme, specs, href) {
     await waitFor(`${q('bp-agility')}.selected?.[0] === '${id}'`, `${id} selected`);
   };
   /** Runs Check and returns the Web proof's note on the other surfaces. */
+  // A save locks the editor and disables Check for a moment; a press then does nothing, so it is pressed again.
+  const checked = `!${q('#proof-surfaces')}.hidden && !/^(Unchecked|Checking)/.test(${q('#proof-state')}.textContent)`;
   const check = async () => {
-    await press('#check [data-slot=button]');
-    await waitFor(`!${q('#proof-surfaces')}.hidden && !/^(Unchecked|Checking)/.test(${q('#proof-state')}.textContent)`);
+    for (let attempt = 1; ; attempt++) {
+      await waitFor(`!${q('#check')}.hasAttribute('disabled') && ${q('bp-agility')}.readOnly === false`, 'Check');
+      await press('#check [data-slot=button]');
+      try {
+        await waitFor(checked, 'the check');
+        break;
+      } catch (error) { if (attempt === 3) throw error; }
+    }
     return evaluate(`${q('#proof-surfaces')}.textContent`);
   };
   /** Shows a surface preview, at its narrow width and with dark checks to match the look. @param {string} value */
