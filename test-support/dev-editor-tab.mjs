@@ -17,9 +17,9 @@ const CODES = {
   F2: 113, '.': 190,
 };
 
-/** @param {() => Promise<unknown>} read @param {string} what */
-export async function until(read, what) {
-  const deadline = performance.now() + 8000;
+/** @param {() => Promise<unknown>} read @param {string} what @param {number} [ms] */
+export async function until(read, what, ms = 8000) {
+  const deadline = performance.now() + ms;
   do {
     if (await read()) return;
     await setTimeout(50);

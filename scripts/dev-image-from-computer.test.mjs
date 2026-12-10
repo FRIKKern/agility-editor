@@ -136,7 +136,9 @@ for (const [width, height, scheme] of LOOKS) {
     // Proof still asks for alt text, as it does for any image without it.
     await reveal('#check [data-slot=button]');
     await tab.click('#check [data-slot=button]');
-    await until(() => evaluate(`!/^(Unchecked|Checking)/.test(${query('#proof-state')}.textContent)`), 'the Proof');
+    // The server renders the page at 5 widths, which under load takes longer than a click's 8 s.
+    const proved = `!/^(Unchecked|Checking)/.test(${query('#proof-state')}.textContent)`;
+    await until(() => evaluate(proved), 'the Proof', 30000);
     equal(await evaluate(`${query('#proof-state')}.textContent`), 'Blocked');
     match(await evaluate(`${query('#proof-status')}.innerText`), /has no alt text/);
     await reveal('#proof-status');
