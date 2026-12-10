@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
 import { prove, startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const CHECK = '#check [data-slot=button]';
@@ -19,7 +19,7 @@ test('Check page unlocks Publish request for the saved revision only',
         try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
       }
     });
-    pid = await startChrome(port);
+    pid = await startTestChrome(t, port);
     tab = await openTab(port);
     const { evaluate, send, click, key } = tab;
     await send('Emulation.setDeviceMetricsOverride', {

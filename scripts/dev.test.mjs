@@ -9,7 +9,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { judgeLivePage, prove, startDevServer } from './dev.mjs';
 import { PARTS } from './lib/barkui-parts.mjs';
 import { freePort, useChrome } from '../test-support/chrome-env.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
 const WIDTHS = [375, 430, 768, 1280, 1440];
@@ -153,7 +153,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); }
     equal(await chromeUp(port), false);
   });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;

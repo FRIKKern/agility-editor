@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PARAGRAPH = '[data-block-id=p1] p';
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
@@ -45,7 +45,7 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   const draft = await (await fetch(draftUrl)).json();
   draft.section.blocks.push(...LABELS.map(([block]) => block));
   equal((await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(draft) })).status, 200);
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });

@@ -9,7 +9,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 import { inMailFrame } from '../test-support/mail-frame.mjs';
 import { afterPaint, columnWords } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { START_IMAGE, startImage } from './lib/start-page.mjs';
 
 const ALT = 'A triangle centered on a plain background.';
@@ -44,7 +44,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
     asked.length = 0;
 
-    pid = await startChrome(port);
+    pid = await startTestChrome(t, port);
     tab = await openTab(port);
     const { send, evaluate, click } = tab;
     const nextFrame = 'new Promise((done) => requestAnimationFrame(() => done()))';

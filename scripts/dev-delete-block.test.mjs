@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { openTab, freePort } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const BLOCK = (id) => `bp-agility [data-block-id=${id}]`;
 const DELETE = 'ui-button[aria-label="Delete block"] [data-slot=button]';
@@ -20,7 +20,7 @@ test('standalone deletion by key and button preserves the only block and Undo re
         try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
       }
     });
-    pid = await startChrome(port);
+    pid = await startTestChrome(t, port);
     tab = await openTab(port);
     const { evaluate, send, click, key } = tab;
     await send('Emulation.setDeviceMetricsOverride', {

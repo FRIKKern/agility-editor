@@ -8,7 +8,7 @@ import { readBands } from '../src/ops/tui-bands.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_COLUMNS_CAPTURES;
 const STACK = 'Web placement becomes a single-column stack.';
@@ -48,7 +48,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const theme = (value) => send('Emulation.setEmulatedMedia',

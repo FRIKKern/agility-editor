@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
-import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, startTestChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort } from '../../test-support/chrome-env.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -62,8 +62,7 @@ export async function openChrome(t, parts, height) {
 
   const port = await freePort();
   if (await chromeUp(port)) throw new Error(`Chrome port ${port} is already in use`);
-  const pid = await startChrome(port, { waitMs: 25000 });
-  t.after(() => stopOwnedChrome(port, pid));
+  await startTestChrome(t, port, { waitMs: 25000 });
   const signal = AbortSignal.any([t.signal, AbortSignal.timeout(10000)]);
   const [target] = await fetch(`http://127.0.0.1:${port}/json/list`, { signal }).then((response) => response.json())
     .catch((error) => {

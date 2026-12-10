@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { afterPaint, frameShaded, scrollFrame } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome } from './lib/chrome.mjs';
 
 const PORT = 23700 + process.pid % 1500;
 const TERMINAL = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=tui]';
@@ -16,9 +16,9 @@ test('the editor page shows every column of the terminal frame at each offered w
   skip: !findChrome() }, async (t) => {
   const server = await startDevServer(0);
   equal(await chromeUp(PORT), false);
-  let pid, tab;
+  let tab;
   t.after(async () => {
-    try { await tab?.close(); } finally { await stopOwnedChrome(PORT, pid); await server.close(); }
+    try { await tab?.close(); } finally { await server.close(); }
   });
   const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
   const start = await api('/api/draft');
@@ -27,7 +27,7 @@ test('the editor page shows every column of the terminal frame at each offered w
   Object.assign(start.section.blocks[2], { alt: ALT, src: 'https://images.example/shape.png' });
   equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) })).rev, '2');
 
-  pid = await startChrome(PORT);
+  await startTestChrome(t, PORT);
   tab = await openTab(PORT);
   const { send, evaluate, click } = tab;
   const nextFrame = () => evaluate('new Promise((done) => requestAnimationFrame(() => done()))');

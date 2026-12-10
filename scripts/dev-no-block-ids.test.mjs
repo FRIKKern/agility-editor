@@ -11,7 +11,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { everyBlockPage, shownIds } from '../test-support/every-block-page.mjs';
 import { prove, startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_NO_IDS_CAPTURES;
 const TUI = '#tui-preview pre';
@@ -42,7 +42,7 @@ test('no block id shows on Web, live or Terminal for the starting page and every
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const api = async (path, init) => (await fetch(new URL(path, server.url), init)).json();

@@ -8,7 +8,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_DRAFT_CAPTURES;
 const SOURCE = 'input[name=src]';
@@ -57,7 +57,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   t.after(async () => {
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); }
   });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const draftUrl = new URL(PUT, server.url);

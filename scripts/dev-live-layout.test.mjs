@@ -7,7 +7,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const TOLERANCE = 1; // CSS px, including subpixel rounding.
 const GRID = '[data-slot=agility-canvas]';
@@ -43,7 +43,7 @@ test('/live keeps Web placement and fits its blocks to their content without edi
   t.after(async () => {
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate } = tab;
   const open = async (path, ready) => {

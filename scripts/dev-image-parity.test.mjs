@@ -7,7 +7,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { REFUSED } from '../src/canvas/figure.js';
 import { prove, startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const WIDTHS = [375, 1280];
 const NO_VALUE = '[hero: no value yet]';
@@ -106,7 +106,7 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
   }
   const saved = await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) });
   equal(saved.rev, '2', saved.error);
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
 
   // Measure the canvas content in the published grid at both widths.
   const sizes = WIDTHS.map((w) => ({ ...FRAMES.findLast((frame) => frame.w <= w), w }));

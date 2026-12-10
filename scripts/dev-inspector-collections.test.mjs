@@ -6,7 +6,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 import { inspectorCapture, checkAddItemStyle } from '../test-support/inspector-capture.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PANEL = '[data-slot=agility-block-inspector]';
 const ACTION = (label) => `${PANEL} ui-button[aria-label="${label}"] [data-slot=button]`;
@@ -43,7 +43,7 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
     base.section.blocks.find(({ id }) => id === 'a1').href = '/guide';
     equal((await put(base)).status, 200);
 
-    pid = await startChrome(port);
+    pid = await startTestChrome(t, port);
     tab = await openTab(port);
     const { send, evaluate, click, key } = tab;
     const size = (width, height = 1150) => send('Emulation.setDeviceMetricsOverride',
