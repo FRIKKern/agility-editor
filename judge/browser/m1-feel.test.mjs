@@ -36,6 +36,17 @@ describe('M1 feel laws in headless Chrome', { skip: !findChrome() }, () => {
     assert.equal(existsSync(profileDir(port)), false);
   });
 
+  test('the walk steps one block at a time by the canvas model: Tab and Shift+Tab, or ArrowDown and ArrowUp', () => {
+    const steps = result.trace.events.filter(({ type }) => type === 'tab');
+    assert.deepEqual(steps.map(({ focus, selected }) => [...focus, selected]), [
+      ['img', 'p1', 'p1'], ['p1', 'h1', 'h1'], ['h1', 'p1', 'p1'], ['p1', 'img', 'img'], ['img', 'a1', 'a1'],
+    ]);
+    const back = [true, true, false, false, false];
+    const keys = JSON.stringify(steps.map(({ key, shift_key }) => [key, shift_key]));
+    assert.ok([back.map((b) => ['Tab', b]), back.map((b) => [b ? 'ArrowUp' : 'ArrowDown', b])]
+      .some((expected) => JSON.stringify(expected) === keys), keys);
+  });
+
   test('UNDO-1 rejects a split drag in that browser trace', () => {
     const { proof, trace } = structuredClone(result);
     const index = trace.events.findIndex((event) => event.type === 'gesture' && event.input === 'pointer');
