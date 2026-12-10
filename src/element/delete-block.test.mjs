@@ -113,7 +113,7 @@ test('host-bound removal keeps the Patch constraints and preserves the selection
   };
   el.focusBlock('img');
   key('Delete');
-  assert.equal(status(), 'Could not delete this block. Figure has a custom placement. Clear it before deleting.');
+  assert.equal(status(), 'Could not delete this block. Image has a custom placement. Clear it before deleting.');
   assert.deepEqual(submissions, []);
 
   el.focusBlock('extra');

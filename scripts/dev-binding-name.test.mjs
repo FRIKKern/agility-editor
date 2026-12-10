@@ -18,7 +18,7 @@ const LABELS = [
   [{ id: 'empty-q', type: 'quote', text: '' }, 'Quote'],
   [{ id: 'rich-q', type: 'quote', content: [{ text: 'Guide' }] }, 'Guide'],
   [{ id: 'rich-c', type: 'callout', content: ['Caution'] }, 'Caution'],
-  [{ id: 'unnamed-f', type: 'figure', src: '/favicon.svg' }, 'Figure'],
+  [{ id: 'unnamed-f', type: 'figure', src: '/favicon.svg' }, 'Image'],
 ];
 
 async function until(read, matches) {

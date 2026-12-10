@@ -2,11 +2,11 @@
 
 const NAMES = {
   action: 'Action', button: 'Button', callout: 'Callout', card: 'Card', cards: 'Cards', divider: 'Divider',
-  embed: 'Embed', figure: 'Figure', form: 'Form', heading: 'Heading', image: 'Image', link: 'Link', list: 'List',
+  embed: 'Embed', figure: 'Image', form: 'Form', heading: 'Heading', image: 'Image', link: 'Link', list: 'List',
   media: 'Media', paragraph: 'Paragraph', quote: 'Quote', table: 'Table', text: 'Text', video: 'Video',
 };
 
-/** The human name of a block type: 'Paragraph', 'Figure', 'List'; a type of words such as 'rich-text' as 'Rich text';
+/** The human name of a block type: 'Paragraph', 'Image', 'List'; a type of words such as 'rich-text' as 'Rich text';
  * 'Block' for anything else. @param {unknown} type @returns {string} */
 export function typeName(type) {
   if (typeof type !== 'string') return 'Block';

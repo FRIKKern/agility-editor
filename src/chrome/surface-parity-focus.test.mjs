@@ -33,15 +33,15 @@ test('figures with the same name get matching ordinals in parity rows and Show b
     [...document.querySelectorAll(`#${region} li ui-button`)].map((button) => button.getAttribute('aria-label'));
   const buttons = (/** @type {string[]} */ names) => names.map((name) => `Show ${name} on the Web canvas`);
   await sync(page([first, second]));
-  for (const region of ['email', 'tui']) deepEqual(labels(region), buttons(['Figure 1', 'Figure 2']));
+  for (const region of ['email', 'tui']) deepEqual(labels(region), buttons(['Image 1', 'Image 2']));
   deepEqual([...document.querySelectorAll('#tui li > span')].map((row) => row.textContent),
-    ['Figure 1 — Shown as a text stand-in.', 'Figure 2 — Shown as a text stand-in.']);
+    ['Image 1 — Shown as a text stand-in.', 'Image 2 — Shown as a text stand-in.']);
   $('#email li:nth-child(2) [data-slot=button]').click();
   $('#tui li:first-child [data-slot=button]').click();
   deepEqual(shown, ['second-img', 'first-img']);
 
-  await sync(page([first, second, { ...first, id: 'named-img', label: 'Figure 2' }]));
-  for (const region of ['email', 'tui']) deepEqual(labels(region), buttons(['Figure 1', 'Figure 3', 'Figure 2']));
+  await sync(page([first, second, { ...first, id: 'named-img', label: 'Image 2' }]));
+  for (const region of ['email', 'tui']) deepEqual(labels(region), buttons(['Image 1', 'Image 3', 'Image 2']));
 });
 
 test('a refreshed difference list keeps focus on the same block, then the first button, then its heading', async () => {

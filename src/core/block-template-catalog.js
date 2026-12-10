@@ -17,27 +17,28 @@ const metric = (key, title, col) => ({
 const basic = (id, title, block, cols) =>
   composition(id, title, 'normal', [{ key: 'block', block, wide: [1, 1, 2, cols + 1] }], undefined, 'basics');
 
+// An Optional field (a caption, a callout title, an attribution) starts empty: words left in it would publish.
 // Picker order: the one-block basics, then the layouts. One row per block; content grows it. A block across several
 // rows leaves a spare row only it covers, which takes its extra height on /live and keeps the others together.
 export const COMPOSITIONS = [
   basic('heading', 'Heading', { type: 'heading', text: 'Write a heading', level: 2 }, 20),
   basic('paragraph', 'Paragraph', { type: 'paragraph', text: 'Write a paragraph.' }, 16),
-  basic('image', 'Image', { type: 'figure', caption: 'Add an image' }, 11),
-  basic('quote', 'Quote', { type: 'quote', text: 'Add a quotation', attribution: 'Name who said it' }, 16),
+  basic('image', 'Image', { type: 'figure', caption: '' }, 11),
+  basic('quote', 'Quote', { type: 'quote', text: 'Add a quotation', attribution: '' }, 16),
   basic('action', 'Action', { type: 'action', label: 'Name this link', href: 'https://example.com/' }, 8),
   composition('hero', 'Hero', 'high', [
     { key: 'title', block: { type: 'heading', text: 'Introduce your page', level: 2 }, wide: [1, 1, 2, 21] },
     { key: 'intro', block: { type: 'paragraph', text: 'Explain what readers will find here.' }, wide: [2, 1, 3, 17] },
-    { key: 'action', block: { type: 'action', label: 'Learn more', href: 'https://example.com/' },
+    { key: 'action', block: { type: 'action', label: 'Name this link', href: 'https://example.com/' },
       wide: [3, 1, 4, 9] },
   ]),
   composition('split-feature', 'Split feature', 'normal', [
     { key: 'title', block: { type: 'heading', text: 'Feature title', level: 2 }, wide: [1, 1, 2, 11] },
     { key: 'detail', block: { type: 'paragraph', text: 'Describe the feature.' }, wide: [2, 1, 3, 11] },
-    { key: 'media', block: { type: 'figure', caption: 'Add a feature image' }, wide: [1, 12, 4, 23] },
+    { key: 'media', block: { type: 'figure', caption: '' }, wide: [1, 12, 4, 23] },
   ]),
   composition('callout-card', 'Callout card', 'normal', [
-    { key: 'message', block: { type: 'callout', title: 'Take note', text: 'Add a key detail.' }, wide: [1, 1, 2, 15] },
+    { key: 'message', block: { type: 'callout', title: '', text: 'Add a key detail.' }, wide: [1, 1, 2, 15] },
   ]),
   composition('metric-strip', 'Metric strip', 'normal', [
     metric('first', '00%', 1),
