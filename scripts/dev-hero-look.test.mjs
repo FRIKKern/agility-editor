@@ -1,7 +1,7 @@
 // A Hero from + Block reads as the page's lead on Web (the canvas and /live alike), Email and Terminal, light and dark,
 // at 390 and 1280: a level-1 title drawn larger, a larger intro, a larger primary button. Check page keeps the 1px
-// parity proof clean. With no link, its action is no button. Below another heading its title is level 2 at its own
-// size, and the proof is clean about it. The /live button shows the focus ring.
+// parity proof clean. With no link, the canvas flags the action and readers miss it. Below another heading its
+// title is level 2 at its own size, and the proof is clean about it. The /live button shows the focus ring.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { instantiateTemplate } from '../src/core/block-templates.js';
@@ -143,12 +143,16 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
       await capture(`hero-live-focus-1280-${theme}`, `[data-block=${action}]`);
     }
 
-    // With no link the action is no button on any surface, and Email says what is missing.
+    // The canvas keeps the unlinked action with a hint; reader surfaces keep the title and intro.
     const unlinked = heroPage().map((block) => block.type === 'action' ? { ...block, href: '' } : block);
     await seed(unlinked);
     for (const [width, theme] of [[1280, 'light'], [390, 'dark']]) {
       await view(width, theme);
       await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
+      const group = query(`[data-block-id=${action}]`);
+      deepEqual(await evaluate(`[${group}.firstElementChild.getAttribute('href'),
+        ${group}.querySelector('small')?.textContent, ${group}.getAttribute('aria-description')]`),
+      [null, 'No URL yet', 'No URL yet']);
       await capture(`hero-no-url-canvas-${width}-${theme}`, '[data-slot=agility-canvas]');
       await choose('email');
       await capture(`hero-no-url-email-${width}-${theme}`, '#mail-preview');
@@ -156,13 +160,15 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
       await capture(`hero-no-url-terminal-${width}-${theme}`, '#tui-preview pre');
       await choose('web');
       await open('/live', `!!${query(`[data-block=${title}]`)}`, theme);
+      equal(await evaluate(`!!${query(`[data-block=${action}]`)}`), false);
       await capture(`hero-no-url-live-${width}-${theme}`, 'main[data-live]');
     }
     await view(1280, 'light');
     await open('/', "document.querySelector('bp-agility')?.readOnly === false", 'light');
-    const unsafe = await proof('hero-no-url-proof');
-    ok(unsafe[0] !== 'Clean on Web' || unsafe.join(' ').length, `no-url proof: ${unsafe}`);
-    t.diagnostic(`no-url proof: ${JSON.stringify(unsafe)}`);
+    const unlinkedProof = await proof('hero-no-url-proof');
+    equal(unlinkedProof[0], 'Clean on Web');
+    await until(() => evaluate(`${query('#proof-surfaces')}.innerText`),
+      (note) => note.includes('Action “Name this link” has no URL yet.'));
 
     // Below the start page's level-1 heading, a Hero's title is level 2 at its own size, and the proof is clean.
     const welcome = { type: 'heading', id: 'welcome', level: 1, heading: 'Welcome' };
