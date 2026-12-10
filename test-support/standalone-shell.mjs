@@ -19,6 +19,9 @@ class TestElement extends EventTarget {
   }
 
   hasAttribute(name) { return this.attributes.get(name) === true; }
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+  removeAttribute(name) { this.attributes.delete(name); }
   querySelectorAll() { return []; }
   contains(node) { return this === node; }
   focus() { this.ownerDocument.activeElement = this; }

@@ -1,6 +1,6 @@
 import { isRecord, projectBlock, projectSectionWithDoc, validateBindings } from '../model/binding.js';
 import { copyData, IntentError, isDataRecord } from '../model/intent.js';
-import { analyzeMailCompatibility, MAIL_STACK_WIDTH_PX } from '../ops/mail-compat.js';
+import { analyzeMailCompatibility, mailMessage } from '../ops/mail-compat.js';
 import { headingWords } from '../model/block-words.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 import { MailTransformError, verifyMailIntegrity } from '../ops/mail-transform.js';
@@ -71,9 +71,7 @@ function emailMessage(stack, theme) {
       '@media (prefers-color-scheme: dark) {' +
       ' body { color: var(--bark-mail-ink); background-color: var(--bark-mail-paper); } }' + `</${tag}>`;
   }
-  const open = `<!--[if mso]><table role="presentation" width="${MAIL_STACK_WIDTH_PX}"><tr><td><![endif]-->`;
-  const close = '<!--[if mso]></td></tr></table><![endif]-->';
-  return `<!doctype html><html><head>${head}</head><body>${open}${stack}${close}</body></html>`;
+  return mailMessage(stack, head);
 }
 
 /** @param {Block} block */

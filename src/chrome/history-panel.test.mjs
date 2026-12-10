@@ -159,8 +159,8 @@ test('names the Undo and Redo actions and respects locks', () => {
   const p = mount();
   for (const lock of [{}, { busy: true }, { readOnly: true }]) {
     p.sync({ ...state, ...lock });
-    equal(p.undo.children[0].title, 'Undo Moved block');
-    equal(p.redo.children[0].title, 'Redo Renamed section');
+    equal(p.undo.children[0].title, 'Undo: move block');
+    equal(p.redo.children[0].title, 'Redo: rename section');
     for (const control of [p.undo, p.redo]) expectDisabled(control, Boolean(lock.busy || lock.readOnly));
     press(p.undo, p.redo);
   }
@@ -188,7 +188,7 @@ test('confirms a fenced agent restore after a human edit', () => {
   const view = { undoSteps: agent.steps(), currentRev: agent.rev, restoreOffer };
   p.sync(view);
   deepEqual(p.timeline.children.map(current), ['step', null]);
-  equal(p.undo.children[0].title, agent.title());
+  equal(p.undo.children[0].title, 'Undo: copy-agent');
   press(p.button(label));
   match(p.preview.textContent, /before “Updated heading”.*revert 1 recorded edit/);
   deepEqual(p.preview.children[1].children.map((item) => item.textContent), [

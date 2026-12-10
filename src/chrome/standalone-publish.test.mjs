@@ -43,11 +43,15 @@ test('a publish request keeps the clean proof and focuses it with the next step'
   publish();
   assert.equal(next.textContent, '', 'an unchecked draft has no next step');
 
+  const status = elements.get('proof-status');
+  const stop = () => status.getAttribute('tabindex');
   const checking = check();
   assert.equal(state.textContent, 'Checking');
+  assert.equal(stop(), null, 'no Tab stop while there is no result to read');
   result(clean(1));
   await checking;
   assert.equal(state.textContent, 'Clean on Web');
+  assert.equal(stop(), '0', 'a result is a Tab stop');
   assert.equal(elements.get('proof-summary').textContent, 'Layout holds at all 5 widths.');
   assert.deepEqual(editor.proofBundle, clean(1));
   publish('0');
@@ -57,20 +61,22 @@ test('a publish request keeps the clean proof and focuses it with the next step'
   publish();
   assert.deepEqual([state.textContent, elements.get('proof-summary').textContent], ['Clean on Web', layout]);
   assert.equal(doc.activeElement, elements.get('proof-status'));
-  assert.deepEqual([next.hidden, next.textContent], [false, 'Revision 1 and its proof are ready to publish. '
-    + 'The site that embeds this editor publishes it; this dev server doesn\'t, so nothing was sent.']);
+  assert.deepEqual([next.hidden, next.textContent], [false, 'This version of the page passed Check page and is ready '
+    + 'to publish. Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.']);
 
   const again = check();
   assert.equal(editor.proofBundle, null);
   assert.deepEqual([next.hidden, next.textContent], [true, '']);
   publish();
   assert.equal(state.textContent, 'Checking');
+  assert.equal(stop(), null);
   assert.equal(next.hidden, true);
   const fail = { ...clean(1), status: 'fail', laws: [{ id: 'missing-alt', status: 'fail', measured: 1 }] };
   result(fail);
   await again;
   publish();
   assert.equal(state.textContent, 'Blocked');
+  assert.equal(stop(), '0', 'a blocked result is read too');
   assert.deepEqual(editor.proofBundle, fail);
 });
 

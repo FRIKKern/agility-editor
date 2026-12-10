@@ -71,8 +71,26 @@ test('beside a Differences from Web list, the panel lists only what mail apps do
     return items.map((item) => [item.querySelector(':scope > span')?.textContent,
       item.querySelector('details > summary')?.textContent ?? null]);
   };
-  deepEqual(rows(false), [[STRETCH, 'Details']]);
-  deepEqual(rows(true), [[`Up — ${TOP}`, null], [STRETCH, 'Details']]);
+  deepEqual(rows(false), [['The differences from Web are listed above.', null]]);
+  deepEqual(rows(true), [[`Up — ${TOP}`, null]]);
+});
+
+test('mail apps are checked against the email as sent, so a plain page asks nothing of Outlook desktop', () => {
+  const { document } = new JSDOM('').window;
+  const panel = createMailPreviewPanel(document);
+  document.body.append(panel.element);
+  const plain = { ...section, blocks: [section.blocks[0]] };
+  panel.sync({ section: plain });
+  const clients = [...panel.element.querySelectorAll('[data-slot=agility-mail-clients] > li')]
+    .map((li) => li.textContent);
+  panel.destroy();
+  ok(clients.length > 0, 'the clients are listed');
+  deepEqual(clients.filter((line) => !line.endsWith(': No issues')), []);
+  const { sent, html: stack } = inspectSection(plain, undefined, plain.blocks);
+  ok(sent?.includes('<!--[if mso]>') && sent.includes(stack), 'the checked email wraps the stack for Outlook');
+  deepEqual(evaluateMailMatrix({ html: sent }).blockers.map(({ code }) => code), []);
+  const bare = evaluateMailMatrix({ html: stack }).blockers.map(({ code }) => code);
+  deepEqual(bare, ['outlook-mso-wrap'], 'the bare stack is what flagged Outlook desktop before');
 });
 
 test('a blocked preview directs the author to where the findings are shown', () => {

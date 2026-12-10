@@ -1,4 +1,4 @@
-import { blockName } from '../model/block-name.js';
+import { stepName } from '../model/block-said.js';
 import { snapshot } from '../geometry/snapshot.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { dropGroupOps, startGroupMove, updateGroupMove } from '../core/gesture/group-move.js';
@@ -81,7 +81,7 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
   const end = Math.max(c0 + 1, Math.min(section.layout.frames[frame].cols + 1, c1 + WIDTH_STEP[ev.key]));
   const op = dropOp({ sid: section.id, frame, id, orig, target: [r0, c0, r1, end], derived });
   if (op) {
-    const name = blockName(section.blocks.find((item) => item.id === id), undefined, fields);
+    const name = stepName(section.blocks.find((item) => item.id === id), undefined, fields);
     commit(op, `Resized ${name}`);
   }
 }
@@ -201,7 +201,7 @@ export function createPointer(canvas, host) {
     } else {
       const op = dropOp(state);
       if (op) {
-        const name = blockName(section.blocks.find((item) => item.id === op.id), undefined, fields);
+        const name = stepName(section.blocks.find((item) => item.id === op.id), undefined, fields);
         host.commit(op, `${'dir' in state ? 'Resized' : 'Moved'} ${name}`);
       }
     }

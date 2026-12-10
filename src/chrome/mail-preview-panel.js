@@ -176,7 +176,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     const html = preview.html || undefined;
     const features = darkMode && Array.isArray(sectionFeatures)
       ? [...sectionFeatures, 'dark-mode-token-switching'] : sectionFeatures;
-    const matrix = evaluateMailMatrix({ html, features, blocks: blockFeatures });
+    const matrix = evaluateMailMatrix({ html: html && preview.sent, features, blocks: blockFeatures });
     const blockers = matrix.blockers.filter(({ code }) => html || code !== 'mail-html');
     const warnings = matrix.warnings.filter(({ code }) => darkMode || code !== 'apple-mail-dark-tokens');
     clients.replaceChildren(...matrix.clients.map(({ client }) => {

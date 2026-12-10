@@ -42,7 +42,7 @@ test('BarkUI Redo and Publish request follow history, proof, and read-only state
   ]);
   await evaluate('syncBar({ canRedo: true, redoTitle: "Redo resize" })');
   assert.deepEqual((await states()).slice(1), [
-    ['Redo', 'button', false, false, 'Redo resize'],
+    ['Redo', 'button', false, false, 'Redo: resize'],
     ['Publish request', 'button', true, true, 'Run Check page first'],
   ]);
   await evaluate(`document.querySelector(${JSON.stringify(redo)}).focus()`);
@@ -67,7 +67,7 @@ test('BarkUI Redo and Publish request follow history, proof, and read-only state
     syncBar({ canUndo: true, undoTitle: 'Undo resize' });
   })()`);
   const undo = 'ui-toolbar ui-button[aria-label="Undo"] [data-slot="button"]';
-  assert.deepEqual((await states())[0], ['Undo', 'button', false, false, 'Undo resize']);
+  assert.deepEqual((await states())[0], ['Undo', 'button', false, false, 'Undo: resize']);
   await click(undo);
   await click('[data-slot="segmented-control-item"][value="compact"]');
   assert.deepEqual(await evaluate('calls'), ['redo', 'publish', 'undo', 'compact']);

@@ -1,5 +1,6 @@
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createFieldLedger } from './field-ledger.js';
+import { mountLiveLink } from './live-link.js';
 import { publishNote } from './proof-headline.js';
 import { HISTORY_CLEARED, mountStandaloneHistory } from './standalone-history.js';
 import { mountStandaloneProof } from './standalone-proof.js';
@@ -44,6 +45,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const doc = el.ownerDocument;
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
+  mountLiveLink(doc);
   const { showNext, showProof, showBundle } = mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
@@ -178,7 +180,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     const rev = /** @type {CustomEvent} */ (event).detail?.rev;
     if (event.target !== el || el.readOnly || rev !== saved?.rev || rev !== el.rev || !el.isProofClean()) return;
     // The layout result stays; the status region does not change, so moving focus announces it once.
-    showNext(publishNote(rev));
+    showNext(publishNote());
     byId('proof-status').focus();
   });
 

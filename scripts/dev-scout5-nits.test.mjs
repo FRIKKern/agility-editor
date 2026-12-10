@@ -113,7 +113,7 @@ for (const width of [390, 1280]) {
         await press('Enter');
         const title = `${query(BUTTON('bp-agility', 'Undo'))}.title`;
         await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome to the trail'`);
-        equal(await evaluate(title), 'Undo Edited Welcome');
+        equal(await evaluate(title), 'Undo: edit to Heading “Welcome to the trail”');
         await reveal(BUTTON('bp-agility', 'Undo'));
         await shot('06-history');
         t.diagnostic(await evaluate(title));
@@ -126,7 +126,7 @@ for (const width of [390, 1280]) {
         await insert('Welcome to the trail');
         await press('Enter');
         await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome to the trail'`);
-        equal(await evaluate(title), 'Undo Edited Welcome');
+        equal(await evaluate(title), 'Undo: edit to Heading “Welcome to the trail”');
       });
 
       await t.test('Replace image is a button and SVG paste names the allowed formats', async () => {

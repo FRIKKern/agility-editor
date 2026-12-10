@@ -76,9 +76,8 @@ test('a bound heading, paragraph and action with no value: Email and Terminal le
     deepEqual([...mailDifferences.querySelectorAll('li > span')].map((row) => row.textContent),
       names.map((name, i) => `${name} — ${GAPS[i]}`));
     deepEqual([...$('[data-slot=agility-mail-findings]').querySelectorAll('li > span')].map((row) => row.textContent),
-      ['Outlook desktop: The email may stretch across the whole window instead of keeping its width.',
-        // The page's image is an SVG, which Gmail and Outlook do not draw.
-        'A square — Gmail and Outlook desktop: Does not support SVG images.']);
+      // The page's image is an SVG, which Gmail and Outlook do not draw.
+      ['A square — Gmail and Outlook desktop: Does not support SVG images.']);
     deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
       names.map((name) => `Show ${name} on the Web canvas`));
     // The Terminal lists them before the stand-in it draws, and each button targets its block.

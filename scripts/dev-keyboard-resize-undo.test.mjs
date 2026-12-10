@@ -61,7 +61,7 @@ for (const [width, frame] of /** @type {const} */ ([[390, 'compact'], [1280, 'wi
       p1.area[0] = 2;
       p1.area[2] = 4;
       assert.deepEqual((await tab.draft()).section, after);
-      assert.equal(await evaluate(`${undo}.title`), 'Undo Resized Welcome');
+      assert.equal(await evaluate(`${undo}.title`), 'Undo: resize Heading “Welcome”');
       assert.equal(await evaluate(focus), 'h1');
       await shot('02-after-three');
 
@@ -70,7 +70,7 @@ for (const [width, frame] of /** @type {const} */ ([[390, 'compact'], [1280, 'wi
       assert.deepEqual((await tab.draft()).section, before.section);
       assert.deepEqual(await evaluate(AREAS), start);
       assert.equal(await evaluate(`${undo}.title`), 'Undo');
-      assert.equal(await evaluate(`${EDITOR}.redoTitle()`), 'Redo Resized Welcome');
+      assert.equal(await evaluate(`${EDITOR}.redoTitle()`), 'Redo Resized Heading “Welcome”');
       assert.equal(await evaluate(focus), 'h1');
       await shot('03-after-undo');
     });
@@ -88,5 +88,5 @@ test('moving focus to another block commits the open keyboard gesture', { timeou
   await press('ArrowDown');
   assert.equal(await evaluate(focus), 'p1');
   assert.equal(await evaluate(`${EDITOR}.rev`), String(Number(rev) + 1));
-  assert.equal(await evaluate(`${undo}.title`), 'Undo Resized Welcome');
+  assert.equal(await evaluate(`${undo}.title`), 'Undo: resize Heading “Welcome”');
 });

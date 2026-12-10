@@ -59,7 +59,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
     onDelete: editor.deleteBlock && (() => editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
       const block = editor.section?.blocks.find(({ id }) => id === patch.id);
-      const accepted = editor.apply(patch, block && blockEditLabel(block));
+      const accepted = editor.apply(patch, block && blockEditLabel(block, patch.set));
       if (accepted && explicit) editor.focusBlock(patch.id);
       return accepted;
     },

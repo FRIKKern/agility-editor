@@ -5,6 +5,13 @@ import { PREHEADER } from './mail-preheader.js';
 export const GMAIL_CLIP_LIMIT_BYTES = 102_400;
 export const MAIL_STACK_WIDTH_PX = 600;
 
+/** The message as it is sent: the stack inside one fixed-width cell for Outlook desktop, which reads no max-width.
+ * The email preview checks the clients against this too, as the author never writes the wrapper.
+ * @param {string} stack @param {string} [head] */
+export const mailMessage = (stack, head = '') => `<!doctype html><html><head>${head}</head><body>`
+  + `<!--[if mso]><table role="presentation" width="${MAIL_STACK_WIDTH_PX}"><tr><td><![endif]-->${stack}`
+  + '<!--[if mso]></td></tr></table><![endif]--></body></html>';
+
 /** @typedef {{ tag: string, attrs: Map<string, string>, children: Part[], text?: string }} Part */
 /** @typedef {{ selector: string, mode: 'base' | 'dark' | 'other', styles: string[][] }} Rule */
 /** @typedef {import('../model/types.js').Finding & { client: string }} Finding */

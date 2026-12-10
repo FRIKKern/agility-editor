@@ -1,7 +1,7 @@
 // Where Block content's fields keep their words: which block key each field reads and writes, what it refuses, and
 // the patch-block set that writes it back. A callout's and a quote's words go through block-words.js, the reader Web,
 // the live page and Terminal draw with, so an edit lands in the very key every surface (Email too) reads.
-import { canvasLabel } from '../model/block-name.js';
+import { stepName } from '../model/block-said.js';
 import { blockWords, bodyKey, hasWordSource, headingWords, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { anchorOf, anchorShapeIssue } from '../model/heading-anchor.js';
@@ -30,8 +30,9 @@ export const LEVEL_ERROR = 'Level must be 1 to 6.';
 export const IMAGE_URL_ERROR = 'Enter an image URL or paste a PNG, JPEG, GIF, WebP, or AVIF data URL.';
 export const CONTACT_ERROR = 'A mailto: link needs an email address, and a tel: link a phone number.';
 
-/** @param {Block} block */
-export const blockEditLabel = (block) => `Edited ${canvasLabel(block)}`;
+/** The undo step of an edit, naming the block by the words the edit leaves it: 'Edited Heading “Harbour notes”'.
+ * @param {Block} block @param {Record<string, unknown>} [set] the patch-block set */
+export const blockEditLabel = (block, set) => `Edited ${stepName({ ...block, ...set })}`;
 
 // A callout's body (`body`), a metric's label under its figure (`metricLabel`) and a quote's text (`quote`): the one
 // part block-words.js reads from text, content or slots.body.

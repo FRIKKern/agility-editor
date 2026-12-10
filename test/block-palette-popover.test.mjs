@@ -204,7 +204,7 @@ test('an insert closes the palette, focuses the new block and saves one undo ste
   const ids = (d) => d?.section.blocks.map(({ id }) => id);
   await until(draft, (d) => ids(d)?.includes('hero-title-1'), 'the insert was not saved');
   equal(await tab.evaluate(`document.querySelector('ui-button[aria-label=Undo] [data-slot=button]').title`),
-    'Undo Inserted Hero');
+    'Undo: insert Hero');
   await until(() => tab.evaluate(`document.querySelector('bp-agility').readOnly === false`), Boolean, 'save hung');
   // The new block is lifted clear of the inspector's sheet, which can scroll the editor's bar away: bring Undo back.
   await tab.evaluate(`document.querySelector('ui-button[aria-label=Undo] [data-slot=button]')

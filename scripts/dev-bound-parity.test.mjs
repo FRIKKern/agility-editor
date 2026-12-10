@@ -107,7 +107,7 @@ test('a bound heading shows its placeholder on Web; Email, Terminal and /live le
   await until(() => api('/api/draft'), ({ rev }) => rev === '4');
   await ready();
   equal(await evaluate(`document.querySelector(${JSON.stringify(UNDO)}).title`),
-    `Undo Moved ${NO_VALUE} by keyboard`);
+    `Undo: move Heading “${NO_VALUE}” by keyboard`);
   await click(UNDO);
   await until(() => api('/api/draft'), ({ rev }) => rev === '5');
   await ready();

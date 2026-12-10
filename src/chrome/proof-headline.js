@@ -55,9 +55,9 @@ export function blockedLayoutLine(widths, shift, at, over = shift > 1) {
 }
 
 /**
- * The next step after a publish request on the dev server. The editor only hands the request to the page that hosts
- * it; this server has no publish step, so nothing leaves the browser.
- * @param {string} rev
+ * The next step after a publish request on the dev server, in an author's words: no revision number and no "proof".
+ * The editor only hands the request to the page that hosts it; this server has no publish step, so nothing leaves
+ * the browser.
  */
-export const publishNote = (rev) => `Revision ${rev} and its proof are ready to publish. `
-  + 'The site that embeds this editor publishes it; this dev server doesn\'t, so nothing was sent.';
+export const publishNote = () => 'This version of the page passed Check page and is ready to publish. '
+  + 'Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.';

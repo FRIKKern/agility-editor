@@ -1,5 +1,5 @@
-import { titleOf } from '../history/labels.js';
 import { PERSON } from '../history/stack.js';
+import { saidOf } from '../history/step-said.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {{ rev?: string, prevRev?: string, label?: string, editLabel?: string, actor?: string }} Step */
@@ -171,8 +171,12 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
 
     undo.setDisabled(locked || !onUndo || !applied.length);
     redo.setDisabled(locked || !onRedo || !undone.length);
-    undo.slot.title = titleOf('undo', applied[0]?.actionLabel ?? '');
-    redo.slot.title = titleOf('redo', undone[0]?.actionLabel ?? '');
+    for (const [button, side, step] of /** @type {const} */ ([[undo, 'undo', applied[0]], [redo, 'redo', undone[0]]])) {
+      const said = saidOf(side, step?.actionLabel ?? '');
+      button.slot.title = said;
+      // An empty description is no description: a button with no step is just its name.
+      button.slot.setAttribute('aria-description', step?.actionLabel ? said : '');
+    }
 
     const offer = head && restoreOffer?.ifRev === head && named(restoreOffer.targetRev)
       && restoreOffer.targetRev !== head ? restoreOffer : undefined;

@@ -50,6 +50,10 @@ export function mountStandaloneProof(doc, showIssue) {
     if (proofIssues) proofIssues.textContent = '';
     showNext();
     byId('proof-empty').hidden = !values[4];
+    // The status is a Tab stop only while it has a result to read; it is announced as a status either way.
+    const status = byId('proof-status');
+    if (/^(Unchecked|Checking)$/.test(values[0])) status.removeAttribute('tabindex');
+    else status.setAttribute('tabindex', '0');
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
       byId(`proof-${key}`).textContent = values[i] ?? '';
     });

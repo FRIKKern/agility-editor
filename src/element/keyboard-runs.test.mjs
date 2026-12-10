@@ -43,7 +43,7 @@ test('a resize and a move produce one labelled History row each, and Undo restor
     ctrl.releaseKey(shiftUp);
     assert.deepEqual(rows(), [], 'release of an unrelated modifier leaves the move open');
     ctrl.releaseKey(altUp);
-    assert.deepEqual(rows(), ['Moved Hero · Human · Current revision']);
+    assert.deepEqual(rows(), ['Moved Heading “Hero” · Human · Current revision']);
     const moved = ctrl.section;
     assert.deepEqual(moved.layout.frames.wide.places.h1.area, [1, 5, 4, 15]);
 
@@ -51,10 +51,12 @@ test('a resize and a move produce one labelled History row each, and Undo restor
     ctrl.handleKey(resize);
     ctrl.releaseKey(shiftUp);
     assert.equal(events.filter(({ name }) => name === 'ops').length, 2);
-    assert.deepEqual(rows(), ['Resized Hero · Human · Current revision', 'Moved Hero · Human']);
+    assert.deepEqual(rows(), ['Resized Heading “Hero” · Human · Current revision', 'Moved Heading “Hero” · Human']);
     panel.panel.querySelector('[aria-label=Undo] [data-slot=toolbar-button]').dispatchEvent(new window.Event('click'));
     assert.deepEqual(ctrl.section, moved);
-    assert.deepEqual(rows(), ['Resized Hero · Human · Undone', 'Moved Hero · Human · Current revision']);
+    assert.deepEqual(rows(), [
+      'Resized Heading “Hero” · Human · Undone', 'Moved Heading “Hero” · Human · Current revision',
+    ]);
     assert.equal(ctrl.undo(), true);
     assert.deepEqual(ctrl.section, section);
     assert.equal(ctrl.undo(), false);
@@ -75,10 +77,10 @@ test('selection, a different edit and idle each close a run', async (t) => {
   ctrl.handleKey({ ...move, key: 'ArrowLeft' });
   t.mock.timers.tick(1000);
   assert.deepEqual(ctrl.historySteps('undo').map(({ label, before }) => [label, before.ids[0]]), [
-    ['Moved Note', 'p1'],
+    ['Moved Paragraph “Note”', 'p1'],
     ['Edited note', 'p1'],
-    ['Moved Note', 'p1'],
-    ['Moved Hero', 'h1'],
+    ['Moved Paragraph “Note”', 'p1'],
+    ['Moved Heading “Hero”', 'h1'],
   ]);
   for (let i = 0; i < 4; i++) assert.equal(ctrl.undo(), true);
   assert.deepEqual(ctrl.section, section);
@@ -131,5 +133,5 @@ test('an async rejection rolls back the whole run and a retry uses one submitted
   assert.equal(requests.length, 2);
   assert.deepEqual(requests[1], requests[0]);
   assert.equal(requests[1].filter(({ id }) => id === 'h1').length, 1);
-  assert.equal(ctrl.undoTitle(), 'Undo Resized Hero');
+  assert.equal(ctrl.undoTitle(), 'Undo Resized Heading “Hero”');
 });
