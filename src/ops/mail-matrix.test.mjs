@@ -45,6 +45,7 @@ test('reports correct capability rows even without requested features', () => {
     'background-images': [n, n, d, f, n],
     'filled-buttons': [n, f, f, f, n],
     'interactive-widgets': Array(5).fill('unsupported'),
+    'svg-images': [n, 'unsupported', 'unsupported', 'unsupported', n],
   };
   for (const { capabilities, features } of clients) {
     assert.deepEqual(Object.keys(capabilities).sort(), Object.keys(expected).sort());

@@ -7,6 +7,7 @@ import { leadStyle } from '../../src/canvas/lead.js';
 import { missingAltBlockIds } from '../../src/core/proof-issues.js';
 import { cleanWords } from '../../src/model/block-words.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
+import { anchorOf, uniqueAnchors } from '../../src/model/heading-anchor.js';
 import {
   EMPTY_READER_COPY, actionWords, headingWords, isAction, isHeading, liveReaderBlock, readerSectionTitle,
 } from '../../src/model/reader-words.js';
@@ -71,9 +72,10 @@ export const liveSurface = (content) => `<main data-live>${content}</main>`;
  * @param {string} style */
 const styled = (style) => style ? ` style="${style}"` : '';
 
-/** A block readers miss leaves its grid cell empty, so its track can collapse.
- * @param {import('../../src/model/types.js').Block | undefined} block */
-function liveBlock(block, fields) {
+/** A block readers miss leaves its grid cell empty, so its track can collapse. A heading's link target is its id
+ * when it names no other heading and not the page. @param {import('../../src/model/types.js').Block | undefined} block
+ * @param {ReadonlySet<string>} anchors */
+function liveBlock(block, fields, anchors) {
   if (!block) return '';
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
@@ -87,7 +89,9 @@ function liveBlock(block, fields) {
   }
   const level = headingLevel(block);
   if (level) {
-    return `<h${level} ${mark}${styled(leadStyle(block))}>${escapeHtml(headingWords(block))}</h${level}>`;
+    const anchor = anchorOf(block);
+    const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
+    return `<h${level} ${mark}${id}${styled(leadStyle(block))}>${escapeHtml(headingWords(block))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { mark, escape: escapeHtml });
@@ -169,7 +173,8 @@ export function renderLive({ section, fields }, frame, links) {
   const headings = shown.filter((block) => block && isHeading(block));
   const heading = headings.find((block) => headingLevel(block) === 1) ?? headings[0];
   const title = (heading && cleanWords(headingWords(heading))) || readerSectionTitle(section) || undefined;
-  const content = shown.map((block) => liveBlock(block, fields));
+  const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
+  const content = shown.map((block) => liveBlock(block, fields, anchors));
   if (!content.some(Boolean)) {
     return assetDocument(liveSurface(liveEmptySection(section)), {
       css: LIVE_CSS, links, title,

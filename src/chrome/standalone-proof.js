@@ -1,7 +1,7 @@
 import { imageProofIssues, proofIssues, proofLawDetails } from '../core/proof-issues.js';
 import { typeName } from '../model/block-type-name.js';
 import { readerGap } from '../model/bound-display.js';
-import { cleanHeadline, layoutLine } from './proof-headline.js';
+import { blockedLayoutLine, cleanHeadline, layoutLine } from './proof-headline.js';
 import { createShowButton } from './show-label.js';
 
 /** @typedef {(id: string, onBack: () => void) => void} ShowImage */
@@ -16,7 +16,7 @@ function appendProofImageRows(list, issues, show) {
   const doc = list.ownerDocument;
   list.append(...issues.map(({ block, label, message }) => {
     const row = doc.createElement('li');
-    const button = createShowButton(doc, label || typeName(block.type), block.type, () => {
+    const button = createShowButton(doc, label || typeName(block.type), () => {
       show(block.id, () => (button.slot.isConnected ? button.slot : doc.getElementById('proof-status'))?.focus());
     });
     button.setDisabled(false);
@@ -55,9 +55,7 @@ export function mountStandaloneProof(doc, showImage) {
     const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
       { changed_px: 0 });
     const maxPx = Number(worst.changed_px.toFixed(4));
-    let parity = `1px parity holds across all 5 widths${maxPx ? ` (max drift ${maxPx}px)` : ''}.`;
-    if (widths < 5) parity = `1px parity incomplete: measured ${widths} of 5 widths.`;
-    else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
+    const parity = blockedLayoutLine(widths, maxPx, worst.width, worst.changed_px > 1);
 
     const videoNote = videoOmitted ? "Video isn't shown on the live page yet." : '';
     const emptyNote = omitted === saved.section.blocks.length

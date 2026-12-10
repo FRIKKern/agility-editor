@@ -88,7 +88,7 @@ test('Terminal width changes reuse one Email check per saved snapshot and keep t
   for (const cols of [100, 120]) {
     parity.setTerminalWidth(cols);
     await parity.settled();
-    equal(parity.line.textContent, `Email · 2 differences; Terminal · 1 difference at ${cols} columns`);
+    equal(parity.line.textContent, `Email · 2 differences; Terminal · 2 differences at ${cols} columns`);
     equal(snippets(), 3);
     equal(document.activeElement, button('Back up'));
   }

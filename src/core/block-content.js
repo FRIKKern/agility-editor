@@ -4,6 +4,7 @@
 import { canvasLabel } from '../model/block-name.js';
 import { blockWords, bodyKey, hasWordSource, headingWords, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
+import { anchorOf, anchorShapeIssue } from '../model/heading-anchor.js';
 import { isContactUrl, safeContactUrl } from '../model/page-url.js';
 import { actionTextKey, isImageSrc } from '../ops/patch-block.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../ops/remove-block.js';
@@ -62,6 +63,7 @@ export function fieldSource(block, key) {
     return key === 'attribution' ? parts.attribution : parts.text;
   }
   if (key === 'text') return paragraphWords(block) ?? '';
+  if (key === 'anchor') return anchorOf(block);
   const value = key === 'heading' ? headingWords(block) : block[blockKey(block, key)];
   if (key === 'level') return String(value ?? 2);
   if (typeof value === 'string') return value;
@@ -75,6 +77,7 @@ export function fieldIssue(key, value) {
     return Number.isInteger(level) && level >= 1 && level <= 6 ? '' : LEVEL_ERROR;
   }
   if (key === 'src') return isImageSrc(value) ? '' : IMAGE_URL_ERROR;
+  if (key === 'anchor') return anchorShapeIssue(value);
   if (key !== 'href') return value.trim() ? '' : REQUIRED[key] ?? '';
   if (!value) return REQUIRED.href;
   if (!/[\s\p{Cc}\p{Cf}\p{Cs}]/u.test(value) && /^(?:#|\/(?!\/)|https?:\/\/)/i.test(value)) {
@@ -89,8 +92,10 @@ export function fieldIssue(key, value) {
   return 'Link URL must start with #, /, http://, https://, mailto: or tel:.';
 }
 
-/** A field's words as the block stores them. @param {string} key @param {string} value */
+/** A field's words as the block stores them; an empty link target removes it.
+ * @param {string} key @param {string} value */
 export function patchValue(key, value) {
+  if (key === 'anchor') return value || undefined;
   return key === 'level' ? Number(value) : value;
 }
 

@@ -7,12 +7,12 @@ import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import { anchorFallback, anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor, urlAttribute }
   from './mail-links.js';
-import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, cellOf, RULED } from './mail-cells.js';
+import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, cellOf, chip, RULED } from './mail-cells.js';
 import { FIGURE } from './mail-metric.js';
 import { MailRenderRefusal, optionalParagraph, paragraph, plain, refuse } from './mail-text.js';
 import {
   ABSOLUTE, CALLOUT_GAP, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE,
-  OPEN, relativeMailUrl, validateMailHtml, visible,
+  OPEN, relativeMailUrl, safeUrl, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -75,8 +75,12 @@ function action(href, label, row, lead) {
     row.note({ kind: 'relative-action', href: relative.toWellFormed(), label: words });
     return paragraph(words, lead ? LEAD_ACTION : '');
   }
-  if (typeof href === 'string' && ABSOLUTE.test(href) && visible(words))
+  const outside = typeof href === 'string' && ABSOLUTE.test(href);
+  // A Hero's action is the filled button; any other is Web's smaller chip, also for a fragment inside the message.
+  if (lead && outside && visible(words))
     return `${BUTTON_OPEN}<a href="${escape(href)}"${BUTTON_LINK}>${escape(words)}${BUTTON_CLOSE}`;
+  if ((outside || (typeof href === 'string' && href.startsWith('#') && safeUrl(href, true))) && visible(words))
+    return chip(escape(href), escape(words));
   return `<a href="${urlAttribute(href)}">${escape(words)}</a>`;
 }
 

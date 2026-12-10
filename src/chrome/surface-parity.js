@@ -1,7 +1,7 @@
 import { blockNames } from './block-name.js';
 import { own } from './mail-preview-view.js';
 import { createSurfaceParity, directBlocks, proofNoteText, shortCopy, UNCHECKED } from './surface-parity-checks.js';
-import { createShowButton } from './show-label.js';
+import { createShowButton, stackNote } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
@@ -75,7 +75,6 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** Each block a row may name, by id: its canvas words, never the id. */
   /** @type {Map<string, string>} */ let blockLabels = new Map();
-  /** @type {Map<unknown, unknown>} */ let blockTypes = new Map();
   /** @type {(ReturnType<typeof createShowButton> & { blockId: string, difference: Difference })[]} */
   const buttons = [];
 
@@ -115,7 +114,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   /** @param {string} blockId @param {Difference} difference @param {'email' | 'tui'} surface */
   function showButton(blockId, difference, surface) {
     const atRevision = revision;
-    const button = createShowButton(doc, blockLabels.get(blockId) ?? '', blockTypes.get(blockId), () => {
+    const button = createShowButton(doc, blockLabels.get(blockId) ?? '', () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId, surface, difference);
     });
     // Restore focus as soon as the row is inserted, before BarkUI sets its tab order.
@@ -126,12 +125,12 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
 
   /** @param {Difference} difference @param {'email' | 'tui'} surface */
   function item(difference, surface) {
-    const { message, blockId } = difference;
+    const { message, blockId, groups } = difference;
     const row = doc.createElement('li');
     row.style.marginBlock = 'var(--ui-spacing, 0.25rem)';
     const text = doc.createElement('span');
     const label = blockId && blockLabels.get(blockId);
-    text.textContent = label ? `${label} — ${message}` : message;
+    text.textContent = label ? `${label} — ${message}` : groups ? stackNote(message, groups, blockLabels) : message;
     text.style.overflowWrap = 'anywhere';
     row.append(text);
     if (label) row.append(' ', showButton(blockId, difference, surface));
@@ -214,7 +213,6 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
           const parity = compare(terminalCols, terminalArt);
           const blocks = directBlocks(section);
           blockLabels = blockNames(blocks, (block) => own(block, 'id'), parity.doc, fields, parity.gaps);
-          blockTypes = new Map(blocks.map((block) => [own(block, 'id'), own(block, 'type')]));
           render(parity, focus);
         } catch {
           showFailure(focus);
