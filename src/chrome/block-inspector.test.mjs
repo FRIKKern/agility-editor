@@ -4,7 +4,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
 import { MockElement } from '../../test-support/inspector-dom.mjs';
 import { createBlockInspector } from './block-inspector.js';
-import { ANCHOR_HINT, LINK_HINT } from './block-inspector-markup.js';
+import { ANCHOR_HINT, IMAGE_HINT, IMAGE_URL_ERROR, LINK_HINT } from './block-inspector-markup.js';
 
 function mount() {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
@@ -34,7 +34,7 @@ function mount() {
     }
   } });
 
-  const doc = { importNode: (node) => node, createElement: (tag) => new MockElement(tag) };
+  const doc = { importNode: (n) => n, createElement: (t) => new MockElement(t), defaultView: { Image: EventTarget } };
   const calls = [];
   let inspector;
   try {
@@ -53,7 +53,7 @@ function mount() {
     empty: panel.querySelector('[data-slot="agility-block-empty"]'),
     summary: panel.querySelector('[data-slot="agility-block-errors"]'),
     fields: () => panel.querySelectorAll('input, textarea')
-      .filter((node) => !node.closest('div[data-block-type]').hidden)
+      .filter((node) => node.closest('ui-field') && !node.closest('div[data-block-type]').hidden)
       .map((node) => node.getAttribute('aria-label')),
     disabled: () => apply.hasAttribute('data-disabled'),
     apply: () => apply.dispatchEvent(new Event('click')),
@@ -80,7 +80,7 @@ const actionText = { type: 'action', id: 'a1', text: '  Read more  ', href: '#ma
 const link = ['Link text', 'Link URL'];
 const hints = { 'Alt text': 'Describe what the image shows.', Caption: 'Optional.',
   'Link URL': LINK_HINT,
-  'Image URL': 'Enter a URL or paste an image data URL.',
+  'Image URL': IMAGE_HINT,
   'Link target': ANCHOR_HINT };
 /** @typedef {import('../model/types.js').Block} Block */
 
@@ -194,7 +194,7 @@ test('validates an image URL as pasted', () => {
   i.sync({ block: figure });
   for (const value of [' /trail.png', 'data:image/png;base64, AAAA', 'javascript:alert(1)']) {
     i.edit('Image URL', value);
-    i.assertIssue('Image URL', 'Enter an image URL or paste a PNG, JPEG, GIF, WebP, or AVIF data URL.');
+    i.assertIssue('Image URL', IMAGE_URL_ERROR);
     assert.ok(i.disabled());
   }
   i.apply();

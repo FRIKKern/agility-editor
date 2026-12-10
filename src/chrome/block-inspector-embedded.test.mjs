@@ -5,14 +5,15 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { startImage } from '../../scripts/lib/start-page.mjs';
 import { DRAFT_IMAGE_TOO_LARGE } from '../model/draft-size.js';
+import { IMAGE_HINT } from './block-inspector-markup.js';
 import { createBlockInspector } from './block-inspector.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const SAVED = `data:image/png;base64,${startImage().body.toString('base64')}`;
 const WORDS = 'Embedded image (PNG, 360 × 240)';
-const NOTE = 'Saved inside the page. Replace it with a URL or an image data URL.';
-const HINT = 'Enter a URL or paste an image data URL.';
+const NOTE = 'Saved inside the page. Choose another image, or use Replace image to paste a web address.';
+const HINT = IMAGE_HINT;
 const BIG = `data:image/png;base64,${'A'.repeat(4096)}`;
 
 function mount() {

@@ -32,6 +32,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
   const composing = new Set();
+  const place = { onPatch, imageIssue, id: () => id };
   const groups = [...panel.querySelectorAll('div[data-block-type]')].map((node) => ({
     node: /** @type {HTMLDivElement} */ (node),
     type: node.getAttribute('data-block-type'),
@@ -49,15 +50,14 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       }
       const draft = { field, input, error, note, hint, show, key, bound: false, rich: false, source: '', baseline: '' };
       if (key !== 'src') return { ...draft, image: undefined };
-      return Object.assign(draft, { image: createInspectorImage(doc, draft, refresh, () => locked, composing) });
+      return Object.assign(draft, { image: createInspectorImage(doc, draft, refresh, () => locked, composing, place) });
     }),
   }));
 
   /** @type {string | undefined} */ let id;
   /** @type {Block | null} */ let current = null;
   /** @type {typeof groups[number] | undefined} */ let active;
-  let locked = true;
-  let submitting = false, switching = false;
+  let locked = true, submitting = false, switching = false;
   const factories = { list: createListInspector, form: createFormInspector };
   /** @typedef {ReturnType<typeof createListInspector | typeof createFormInspector>} Collection */
   /** @type {Collection | undefined} */ let collection;
@@ -98,7 +98,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
 
   function refresh() {
     const { set, issues } = readPatch();
-    const message = issues === 1 ? 'Fix the marked field before applying.' : 'Fix the marked fields before applying.';
+    const message = `Fix the marked field${issues === 1 ? '' : 's'} before applying.`;
     const notice = [...drafts.values()].at(-1)?.notice;
     const status = [issues && message, notice].filter(Boolean).join(' ');
     if (summary.textContent !== status) summary.textContent = status;
@@ -128,13 +128,11 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     const values = new Map(active?.fields.filter(editable)
       .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
       .map(({ key, input }) => [key, input.value]));
-    drafts.set(id, {
-      kind: inspectorKind(current), values, collection, notice,
-    });
+    drafts.set(id, { kind: inspectorKind(current), values, collection, notice });
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
-  apply.slot.addEventListener('mousedown', (event) => event.preventDefault());
+  apply.slot.addEventListener('mousedown', (e) => e.preventDefault());
   const actions = doc.createElement('div');
   actions.dataset.slot = 'agility-block-actions';
   actions.append(apply.host);
@@ -228,7 +226,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {
           draft.source = source;
-          const singleLine = draft.input.getAttribute('data-slot') === 'input';
+          const singleLine = draft.input.dataset.slot === 'input';
           draft.input.value = image?.value ?? (singleLine ? source.replace(/[\r\n]+/g, ' ') : source);
           draft.baseline = inputWords(draft.key, draft.input.value);
           if (!viewOnly && restoreValue !== undefined) draft.input.value = restoreValue;
