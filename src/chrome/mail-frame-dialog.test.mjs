@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
+import { openFullSizeEmail } from '../../test-support/mail-frame.mjs';
 import { openChrome } from './chrome-test.mjs';
 
 const skip = !findChrome() && 'no Chrome found (set CHROME)';
@@ -10,7 +11,8 @@ const SCROLL = '[data-slot=agility-mail-full-size]';
 const FRAME = `${SCROLL} iframe`;
 
 test('the full-size Email dialog wraps Tab and explains where Escape works', { skip, timeout: 60000 }, async (t) => {
-  const { evaluate, click, send } = await openChrome(t, ['button', 'segmented-control', 'dialog'], 900);
+  const tab = await openChrome(t, ['button', 'segmented-control', 'dialog'], 900);
+  const { evaluate, click, send } = tab;
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await evaluate(`(async () => {
     const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
@@ -39,7 +41,7 @@ test('the full-size Email dialog wraps Tab and explains where Escape works', { s
         window.fullEmailLoaded = true;
       }, true);
     })()`);
-    await click(OPEN, { checkHit: true });
+    await openFullSizeEmail(tab);
     await evaluate("waitFrames(() => fullEmailLoaded, 'The full-size sandboxed Email frame did not load')");
     await focused(CLOSE);
   };

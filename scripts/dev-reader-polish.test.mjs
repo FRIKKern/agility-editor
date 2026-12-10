@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
+import { openFullSizeEmail } from '../test-support/mail-frame.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -158,14 +159,7 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     await scheme('light');
     await navigate('/', ready);
     await click(surface('email'));
-    const open = '#mail-preview ui-dialog-trigger button';
-    await settle(`!!document.querySelector('${open}')?.getClientRects().length`);
-    await evaluate(`(async () => {
-      document.querySelector('${open}').scrollIntoView({ block: 'center' });
-      for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
-    })()`);
-    await click(open);
-    await settle("!!document.querySelector('[data-slot=agility-mail-full-size] iframe')");
+    await openFullSizeEmail(tab, '#mail-preview');
     await saveShot('13-email-dialog-375.png', '#mail-preview ui-dialog-content');
   });
 

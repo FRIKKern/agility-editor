@@ -1,3 +1,5 @@
+import { until } from './dev-editor-tab.mjs';
+
 // The email a preview shows lives in a sandboxed frame. Tests read it from the frame's srcdoc, parsed inert (nothing
 // in it loads or runs): the body holds the checked mail table, one <td> per block.
 
@@ -76,4 +78,35 @@ export async function pointerClick({ send, evaluate }, selector) {
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
   }
   throw new Error(`No press reached ${selector}`);
+}
+
+/** Opens the full-size Email dialog once its trigger can take a pointer press.
+ * @param {Parameters<typeof pointerClick>[0]} tab @param {string} [scope] */
+export async function openFullSizeEmail(tab, scope = 'body') {
+  const { evaluate } = tab;
+  const trigger = `${scope} ui-button[aria-label="Open at 100 %"] button`;
+  const frame = `${scope} [data-slot=agility-mail-full-size] iframe`;
+  const visible = `document.querySelector(${JSON.stringify(frame)})?.checkVisibility()`;
+  const ready = `(async () => {
+    const button = document.querySelector(${JSON.stringify(trigger)});
+    const enabled = () => button?.checkVisibility() && !button.matches(':disabled')
+      && button.closest('ui-dialog')?.open === false;
+    if (!enabled()) return false;
+    button.scrollIntoView({ block: 'center' });
+    const before = button.getBoundingClientRect();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    if (!enabled()) return false;
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return x === before.x && y === before.y && width === before.width && height === before.height
+      && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })()`;
+  let retryAfter = 0;
+  await until(async () => {
+    if (await evaluate(visible)) return true;
+    if (performance.now() < retryAfter || !await evaluate(ready)) return false;
+    await pointerClick(tab, trigger);
+    // Give the dialog's frame time to mount before another press.
+    retryAfter = performance.now() + 1000;
+    return false;
+  }, 'the full-size Email dialog');
 }
