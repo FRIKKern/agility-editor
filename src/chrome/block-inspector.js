@@ -43,7 +43,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const key = input.name;
       const show = onShowBinding && note ? createChromeButton(doc, 'Show field binding', onShowBinding) : null;
       if (show) {
-        Object.assign(show.slot.dataset, { variant: 'ghost', size: 'sm' });
+        show.slot.dataset.size = 'sm';
         show.host.hidden = true;
         field.appendChild(doc.createElement('div')).append(show.host);
       }
@@ -146,11 +146,10 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     remove.host.setAttribute('focusable-when-disabled', '');
     deleteNote.id = `agility-delete-note-${++nextDeleteNoteId}`;
     actions.append(remove.host);
-    panel.append(deleteNote);
+    actions.append(deleteNote);
   }
 
-  const page = linkPage ?? (() => ({ blocks: current ? [current] : [] }));
-  const anchors = createAnchorTools(doc, panel, { page, submit: () => !switching && submit() });
+  const anchors = createAnchorTools(doc, panel, { page: linkPage, submit: () => !switching && submit() });
   const watchInput = watchInspectorInput({ composing, refresh, submit, canBlur: () => !switching && !submitting });
   const options = { refresh, submit: () => !switching && submit(), onShowBinding, watchInput };
   for (const { fields } of groups) {
@@ -192,6 +191,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     active = next;
     locked = readOnly || !(active || collection);
     empty.hidden = Boolean(active || collection);
+    apply.host.hidden = !(active || collection);
+    actions.hidden = apply.host.hidden && !(remove && block);
     collection?.sync(block, locked, fields);
     if (remove) {
       const reason = block ? blockDeleteLock(block, { readOnly, onlyBlock }) : '';

@@ -152,7 +152,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     const reads = async (words) => (await send('Accessibility.getFullAXTree')).nodes
       .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value === words).length;
     const narrow = await until(terminal, (v) => v?.text.includes('Welcome'), 'terminal frame');
-    match(narrow.text, new RegExp(`\\[figure: ${ALT.replace('.', '\\.')}\\]`));
+    match(narrow.text, new RegExp(`\\[image: ${ALT.replace('.', '\\.')}\\]`));
     deepEqual([narrow.picture, narrow.cells, /▀/u.test(narrow.text)], [null, 0, false]);
     await capture('terminal-80', '#tui-preview');
     const widen = async () => {
@@ -165,7 +165,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     deepEqual({ picture: wide.picture, cells: wide.cells, painted: wide.painted },
       { picture: ALT, cells: 24 * 8, painted: true });
     await until(() => reads('Triangle study — Drawn as block art, coarser than on Web.'), (count) => count === 1);
-    ok(!wide.text.includes('[figure: '), 'the art takes the stand-in\'s place');
+    ok(!wide.text.includes('[image: '), 'the art takes the stand-in\'s place');
     match(wide.text, /▀{24} +[│┃]\n[│┃] [^\n]*[│┃]  [│┃] {3}A study in simple shapes\./u, 'caption, right column');
     await until(terminal, (view) => view?.status === 'Keyboard order looks good. ' + (view?.scrolls
       ? 'Scroll sideways to see all 120 columns.' : 'Terminal layout looks good.'), '120-column layout status');
@@ -206,7 +206,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await until(() => evaluate(`document.querySelector('${parity}:not([aria-busy])')?.textContent`),
       (text) => text?.includes('at 120 columns'), '120-column comparison');
     const missing = await terminal();
-    ok(columnWords(missing.text, '[figure: ').includes(`[figure: ${ALT}]`.replace(/\s+/g, '')));
+    ok(columnWords(missing.text, '[image: ').includes(`[image: ${ALT}]`.replace(/\s+/g, '')));
     deepEqual([missing.picture, missing.cells], [null, 0]);
     equal(await reads('Triangle study — Shown as a text stand-in.'), 1);
     await capture('terminal-120-missing', '#tui-preview');

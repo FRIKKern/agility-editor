@@ -35,7 +35,7 @@ export const MARKUP = `
         <input data-slot="input" name="anchor" aria-label="Link target" autocomplete="off" spellcheck="false">
       </ui-input>
       <ui-field-description data-slot="field-description">
-        Optional. Actions link here with #name, on Web and in Email.
+        Optional. An Action links here with #name.
       </ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${ANCHOR_SHAPE_ERROR}</ui-field-error>
     </ui-field>

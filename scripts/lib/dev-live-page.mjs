@@ -4,6 +4,7 @@ import {
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
 import { leadStyle } from '../../src/canvas/lead.js';
+import { cleanWords } from '../../src/model/block-words.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
 import { anchorOf, uniqueAnchors } from '../../src/model/heading-anchor.js';
 import {
@@ -71,10 +72,9 @@ export const liveSurface = (content) => `<main data-live>${content}</main>`;
 const styled = (style) => style ? ` style="${style}"` : '';
 
 /** A block readers miss leaves its grid cell empty, so its track can collapse. A heading's link target is its id
- * when it names no other heading and not the page. @param {import('../../src/model/types.js').Block} source
+ * when it names no other heading and not the page. @param {import('../../src/model/types.js').Block | undefined} block
  * @param {ReadonlySet<string>} anchors */
-function liveBlock(source, fields, anchors) {
-  const block = liveReaderBlock(source, fields);
+function liveBlock(block, fields, anchors) {
   if (!block) return '';
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
@@ -168,12 +168,15 @@ export function liveEmptySection(section) {
  *   fields?: import('../../src/model/bound-display.js').FieldTitles }} draft
  */
 export function renderLive({ section, fields }, frame, links) {
-  const shown = section.blocks.filter((block) => liveReaderBlock(block, fields));
-  const anchors = uniqueAnchors(shown, section.id);
-  const content = section.blocks.map((block) => liveBlock(block, fields, anchors));
+  const shown = section.blocks.map((block) => liveReaderBlock(block, fields));
+  const headings = shown.filter((block) => block && isHeading(block));
+  const heading = headings.find((block) => headingLevel(block) === 1) ?? headings[0];
+  const title = (heading && cleanWords(headingWords(heading))) || readerSectionTitle(section) || undefined;
+  const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
+  const content = shown.map((block) => liveBlock(block, fields, anchors));
   if (!content.some(Boolean)) {
     return assetDocument(liveSurface(liveEmptySection(section)), {
-      css: LIVE_CSS, links, title: readerSectionTitle(section) || undefined,
+      css: LIVE_CSS, links, title,
     });
   }
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
@@ -188,5 +191,5 @@ ${layout}`;
   const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas">
 ${blocks}
 </section>`;
-  return assetDocument(liveSurface(body), { css: style, links });
+  return assetDocument(liveSurface(body), { css: style, links, title });
 }

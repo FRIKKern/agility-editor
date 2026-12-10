@@ -20,10 +20,11 @@ export function createInspectorImage(doc, draft, refresh, locked, composing) {
   cancel.host.dataset.inspectorCancel = '';
   const row = doc.createElement('div');
   for (const button of [replace, cancel]) {
-    Object.assign(button.slot.dataset, { variant: 'ghost', size: 'sm' });
+    button.slot.dataset.size = 'sm';
     button.host.hidden = true;
     row.append(button.host);
   }
+  cancel.slot.dataset.variant = 'ghost';
   draft.field.append(row);
   draft.field.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || event.isComposing || composing.size || !replacing) return;

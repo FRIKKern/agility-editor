@@ -47,15 +47,17 @@ function syncSelect(select, items, value, disabled) {
 
 /**
  * @param {Document} doc @param {HTMLElement} panel
- * @param {{ page: () => LinkPage, submit: () => unknown }} options
+ * @param {{ page?: () => LinkPage, submit: () => unknown }} options
  */
-export function createAnchorTools(doc, panel, { page, submit }) {
+export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
   const heading = /** @type {HTMLElement} */ (panel.querySelector('div[data-block-type="heading"]'));
   const anchor = /** @type {HTMLInputElement} */ (heading.querySelector('input[name="anchor"]'));
   const action = /** @type {HTMLElement} */ (panel.querySelector('div[data-block-type="action"]'));
   const href = /** @type {HTMLTextAreaElement} */ (action.querySelector('textarea[name="href"]'));
   const Input = doc.defaultView?.Event ?? Event;
   /** @type {Block | null} */ let block = null;
+  /** The page the inspector edits; without one, the selected block alone. @returns {LinkPage} */
+  const page = () => linkPage?.() ?? { blocks: block ? [block] : [] };
   let suggestion = '';
 
   const use = createChromeButton(doc, 'Use suggested link target', () => {

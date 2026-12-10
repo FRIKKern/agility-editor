@@ -151,7 +151,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   }
 
   function newField() {
-    if (locked || atLimit || !compatibleTypes.has(typeSelect.value)) return null;
+    if (locked || block.binding || atLimit || !compatibleTypes.has(typeSelect.value)) return null;
     const name = nameInput.value.trim();
     const title = titleInput.value.trim();
     if (!title || fieldNameIssue(name)) return null;
@@ -217,7 +217,8 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     atLimit = fields.length >= MAX_DOC_FIELDS;
     limitHint.hidden = !atLimit;
     compatibleTypes = new Set(block?.compatibleTypes ?? []);
-    creation.hidden = !compatibleTypes.size;
+    const focusWasInCreation = creation.contains(doc.activeElement);
+    creation.hidden = Boolean(boundName) || !compatibleTypes.size;
     const fieldsForBlock = fields.filter(({ name, type }) => fieldNames.has(name) && compatibleTypes.has(type));
     compatibleNames = new Set(fieldsForBlock.map(({ name }) => name));
     picker.hidden = !compatibleNames.size;
@@ -229,8 +230,9 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
 
     syncSelect(fieldSelect, fieldsForBlock.map(({ name }) => ({ value: name, label: labels.get(name) })),
       compatibleNames.has(field) ? field : null, locked, changedBlock);
+    const creationLocked = locked || atLimit || creation.hidden;
     syncSelect(typeSelect, [...compatibleTypes].map((value) => ({ value, label: fieldTypeName(value) })),
-      compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null, locked || atLimit, changedBlock);
+      compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null, creationLocked, changedBlock);
 
     const created = submittedName && fieldNames.has(submittedName);
     if (changedBlock || (created && nameInput.value.trim() === submittedName)) {
@@ -238,9 +240,10 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
       titleInput.value = '';
     }
     if (changedBlock || created) submittedName = null;
-    nameInput.disabled = locked || atLimit || !compatibleTypes.size;
+    nameInput.disabled = creationLocked;
     titleInput.disabled = nameInput.disabled;
     syncActions();
+    if (boundName && focusWasInCreation) (locked ? summary : unbind.slot).focus();
   }
 
   return { panel, sync };

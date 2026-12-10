@@ -80,6 +80,8 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
     await send('Input.insertText', { text: value });
   }
 
+  const creationVisible = () => read(
+    "mount.host.querySelector('[data-slot=agility-field-creation]').checkVisibility()");
   const panelHidden = () => read('mount.host.querySelector(\'[data-slot="agility-binding-panel"]\').hidden');
   // One named region, as the page's other panels: the heading names it and the inner panel adds no second name.
   assert.deepEqual(await read(`(() => {
@@ -100,12 +102,14 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await disabled('Create and bind field'), false);
   await click(button('Create and bind field'));
   assert.deepEqual(await binding('h1'), { field: 'headline' });
+  assert.equal(await creationVisible(), false);
   assert.equal(await summary(), `Hero ↔ ${short}`);
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline']);
   assert.equal(await undoTitle(), `Undo Bound to ${short}`);
 
   assert.equal(await read('el.undo()'), true);
   assert.equal(await binding('h1'), null);
+  assert.equal(await creationVisible(), true);
   assert.equal(await summary(), 'Hero — not bound to a field');
   assert.equal(await read('el.redo()'), true);
   assert.equal(await summary(), `Hero ↔ ${short}`);
@@ -121,7 +125,8 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await summary(), 'Hero ↔ Title');
   assert.equal(await read('el.redoTitle()'), 'Redo Unbound from Title', 'the step names the field by its title');
 
-  // Read-only (the shell locks the editor around a save, then syncs the panel): nothing can be bound or created.
+  // Read-only disables binding and field creation during a save.
+  await read(`el.select(['p1'])`);
   await enterText('Field name', 'lead');
   await enterText('Field title', 'Lead');
   assert.equal(await disabled('Create and bind field'), false);
@@ -129,12 +134,12 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   for (const name of ['Bind field', 'Unbind field', 'Create and bind field']) assert.equal(await disabled(name), true);
   assert.equal(await read(`mount.host.querySelector('input[aria-label="Field name"]').disabled`), true);
   await read('el.readOnly = false; mount.sync()');
-  assert.equal(await disabled('Unbind field'), false);
   assert.equal(await disabled('Create and bind field'), false);
 
   // An apply error rolls create-and-bind back: here an acceptor is set, which refuses the host-local verbs.
   await read(`el.accept = () => ({ rev: 'server-1' })`);
   await click(button('Create and bind field'));
+  await read(`el.select(['h1'])`);
   await click(button('Unbind field'));
   assert.deepEqual(await read('errors'), ['unsupported-op', 'unsupported-op']);
   assert.deepEqual(await binding('h1'), { field: 'title' });
@@ -179,6 +184,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['headline']);
 
   // The 500th field can be created. The 501st is disabled and explained, and existing fields stay available.
+  await click(button('Unbind field'));
   await read(`mount.load({ fields: Array.from({ length: 499 }, (_, i) =>
     ({ name: 'field' + i, title: 'Field ' + i, type: 'string' })) })`);
   await enterText('Field name', 'last');
@@ -187,11 +193,14 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   await click(button('Create and bind field'));
   assert.equal(await read('mount.fields.length'), 500);
   assert.deepEqual(await binding('h1'), { field: 'last' });
+  assert.equal(await creationVisible(), false);
+  assert.equal(await disabled('Unbind field'), false);
+  await read(`el.select(['p1'])`);
+  assert.equal(await creationVisible(), true);
   assert.equal(await disabled('Create and bind field'), true);
   assert.equal(await read(`mount.host.querySelector('[data-slot="agility-field-creation"] p:not([hidden])')
     .textContent`), 'A draft can have at most 500 document fields.');
   assert.equal(await read(`mount.host.querySelector('${fieldSelect}').hasAttribute('disabled')`), false);
-  assert.equal(await disabled('Unbind field'), false);
 
   await read('mount.load({ section: el.section, fields: mount.fields.slice(1) })');
   assert.equal(await read('mount.fields.length'), 499);

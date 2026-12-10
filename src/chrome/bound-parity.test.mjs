@@ -148,7 +148,7 @@ const UNBOUND_FIGURE = {
   email: ['img: A triangle centered on a plain background.', 'A study in simple shapes.'],
   // Terminal draws the image's stand-in above its caption, as Web does.
   terminal: [
-    '[figure: A triangle centered on a plain background.]', 'A study in simple shapes.',
+    '[image: A triangle centered on a plain background.]', 'A study in simple shapes.',
   ],
 };
 

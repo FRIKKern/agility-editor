@@ -18,8 +18,8 @@ function fixture({ accept = true } = {}) {
     section: createM1Page(), selected: [],
     get readOnly() { return host.hasAttribute('readonly'); },
     set readOnly(value) { host.toggleAttribute('readonly', value); },
-    apply(op) {
-      calls.push(['apply', op]);
+    apply(op, label) {
+      calls.push(['apply', op, label]);
       if (accept) this.section = applyBlockPatch(this.section, op).section;
       return accept;
     },
@@ -104,7 +104,7 @@ test('Apply commits one patch-block through the editor and refocuses the block',
   edit('level', '2');
   apply();
   assert.deepEqual(calls, [
-    ['apply', { op: 'patch-block', id: 'h1', set: { heading: 'Edited welcome', level: 2 } }],
+    ['apply', { op: 'patch-block', id: 'h1', set: { heading: 'Edited welcome', level: 2 } }, 'Edited Hero'],
     ['focus', 'h1'],
   ]);
   onSaved();
@@ -121,7 +121,7 @@ test('a link that stores its text under text is patched under text, as the canva
   edit('label', 'Read the story');
   apply();
   assert.deepEqual(calls, [
-    ['apply', { op: 'patch-block', id: 'a1', set: { text: 'Read the story' } }],
+    ['apply', { op: 'patch-block', id: 'a1', set: { text: 'Read the story' } }, 'Edited Read more'],
     ['focus', 'a1'],
   ]);
   assert.equal(editor.section.blocks[3].text, 'Read the story');
@@ -134,7 +134,9 @@ test('an image block is edited as a figure', () => {
   select('img');
   edit('alt', 'A trail fork');
   apply();
-  assert.deepEqual(calls[0], ['apply', { op: 'patch-block', id: 'img', set: { alt: 'A trail fork' } }]);
+  assert.deepEqual(calls[0], [
+    'apply', { op: 'patch-block', id: 'img', set: { alt: 'A trail fork' } }, 'Edited Figure',
+  ]);
 });
 
 test('a refused apply keeps the edit and does not move focus', () => {
@@ -146,7 +148,9 @@ test('a refused apply keeps the edit and does not move focus', () => {
   assert.deepEqual(calls, []);
   edit('href', '/map');
   apply();
-  assert.deepEqual(calls, [['apply', { op: 'patch-block', id: 'a1', set: { href: '/map' } }]]);
+  assert.deepEqual(calls, [
+    ['apply', { op: 'patch-block', id: 'a1', set: { href: '/map' } }, 'Edited Return to the top'],
+  ]);
   assert.equal(control('href').value, '/map');
 });
 

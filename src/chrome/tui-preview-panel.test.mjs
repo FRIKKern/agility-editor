@@ -159,7 +159,7 @@ test('renders text at the selected width and navigates in read-only mode', () =>
   equal(p.pre.textContent, frame);
   match(frame, /<img src=x> is literal text\./);
   match(frame, /\[field:intro\]/);
-  match(frame, /\[figure: A map of the trail\]/);
+  match(frame, /\[image: A map of the trail\]/);
   equal(p.pre.children.length, 0);
   equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
   deepEqual(p.calls, []);
