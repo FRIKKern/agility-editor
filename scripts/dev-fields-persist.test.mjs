@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PANEL = '#field-binding';
 const SUMMARY = `${PANEL} [data-slot=agility-current-binding]`;
@@ -33,7 +33,7 @@ test('a field made with "Create and bind field" is still the document\'s after a
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   const api = (path) => fetch(new URL(path, server.url)).then((res) => res.json());
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });

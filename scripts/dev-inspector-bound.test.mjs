@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const INSPECTOR = '[data-slot=agility-block-inspector]';
 const HEADING = `${INSPECTOR} input[name=heading]`;
@@ -32,7 +32,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   const api = (path) => fetch(new URL(path, server.url)).then((res) => res.json());
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click, key } = tab;
   await send('Page.enable');

@@ -6,7 +6,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const FIELD = 'someVeryLongGroupName.anotherLongSectionName.andOneMoreLongSection.aFinalLongFieldName';
 const TITLE = 'Take note';
@@ -86,7 +86,7 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
     });
     await seed(server);
     if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-    pid = await startChrome(port);
+    pid = await startTestChrome(t, port);
     tab = await openTab(port);
     const { send, evaluate, click } = tab;
 
