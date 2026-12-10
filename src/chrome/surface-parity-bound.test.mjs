@@ -103,15 +103,18 @@ test('a difference on a bound block still shows that block on the canvas', async
   deepEqual(shown, [ACTION]);
 });
 
-test('an Email preview with only an empty field points to the difference named by its field title', async () => {
-  const page = { ...BOUND, blocks: [BOUND.blocks[0]] };
+test('Email and Terminal give an all-gaps page a reader message and keep its section title', async () => {
+  const page = { ...BOUND, title: 'Trail notes', blocks: [
+    BOUND.blocks[0], { id: 'picture', type: 'image' }, { id: 'words', type: 'paragraph', text: '  ' },
+  ] };
   const { $, buttons } = await saved(page, [{ name: 'title', title: 'Trip\u001b\u202e\nname' }]);
   equal($('#mail-preview [data-slot=agility-surface-differences] li > span').textContent,
     'Trip name — Trip name has no value yet. Readers won’t see it.');
   equal(buttons('mail-preview')[0].getAttribute('aria-label'), 'Show Trip name on the Web canvas');
-  equal($('[data-slot=agility-mail-preview-panel] > [role=status]').textContent,
-    'Email preview unavailable. See Differences from Web above.');
-  equal($('[data-slot=agility-mail-findings]').textContent, 'The differences from Web are listed above.');
+  for (const id of ['mail-preview', 'tui-preview']) {
+    equal($(`#${id} > h3`).textContent, 'Trail notes');
+    equal($(`#${id} > [role=status]`).textContent, 'This page has nothing to show yet.');
+  }
 });
 
 test('the Email panel names a bound heading from its document values', () => {
