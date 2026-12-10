@@ -12,8 +12,19 @@ const metric = (key, title, col) => ({
   wide: [1, col, 2, col + 7],
 });
 
-// One row per block; content grows it. A spare row by a tall block keeps the others together.
+/** One block, one row, `cols` tracks wide from the page's left edge; its words say what to write.
+ * @param {string} id @param {string} title @param {Member['block']} block @param {number} cols */
+const basic = (id, title, block, cols) =>
+  composition(id, title, 'normal', [{ key: 'block', block, wide: [1, 1, 2, cols + 1] }], undefined, 'basics');
+
+// Picker order: the one-block basics, then the layouts. One row per block; content grows it. A block across several
+// rows leaves a spare row only it covers, which takes its extra height on /live and keeps the others together.
 export const COMPOSITIONS = [
+  basic('heading', 'Heading', { type: 'heading', text: 'Write a heading', level: 2 }, 20),
+  basic('paragraph', 'Paragraph', { type: 'paragraph', text: 'Write a paragraph.' }, 16),
+  basic('image', 'Image', { type: 'figure', caption: 'Add an image' }, 11),
+  basic('quote', 'Quote', { type: 'quote', text: 'Add a quotation', attribution: 'Name who said it' }, 16),
+  basic('action', 'Action', { type: 'action', label: 'Name this link', href: 'https://example.com/' }, 8),
   composition('hero', 'Hero', 'high', [
     { key: 'title', block: { type: 'heading', text: 'Introduce your page', level: 2 }, wide: [1, 1, 2, 21] },
     { key: 'intro', block: { type: 'paragraph', text: 'Explain what readers will find here.' }, wide: [2, 1, 3, 17] },
@@ -57,9 +68,9 @@ function freezeMetadata(/** @type {object} */ value) {
 }
 
 /** @param {string} id @param {string} title @param {'normal' | 'high'} priority
- * @param {Member[]} members @param {TemplateField[]} [fields]
+ * @param {Member[]} members @param {TemplateField[]} [fields] @param {'basics' | 'layouts'} [group]
  */
-function composition(id, title, priority, members, fields) {
+function composition(id, title, priority, members, fields, group = 'layouts') {
   let row = 1;
   const compact = members.map(({ wide: [top, , bottom] }) =>
     /** @type {Area} */ ([row, 1, row += bottom - top, COMPACT_COLS + 1]));
@@ -70,7 +81,7 @@ function composition(id, title, priority, members, fields) {
     },
     compact: { rows: row - 1, cols: COMPACT_COLS },
   };
-  const metadata = { id, title, defaultSize, keepTogether: true, priority, ...(fields && { fields }) };
+  const metadata = { id, title, group, defaultSize, keepTogether: true, priority, ...(fields && { fields }) };
   freezeMetadata(metadata);
   const stems = members.map(({ key }) => `${id}-${key}`);
   return { metadata, members, stems, areas: { wide: members.map(({ wide }) => wide), compact } };

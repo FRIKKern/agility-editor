@@ -4,7 +4,7 @@ import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
 import { applyInsertAfter } from '../ops/insert-after.js';
 import { applyOp } from '../ops/place.js';
-import { insertionOps } from './palette-mount.js';
+import { insertionOps } from './palette-insertion.js';
 
 test('insertionOps inserts after the whole saved group when a middle block is selected', () => {
   const initial = { section: createM1Page(), doc: {}, schema: { type: 'page', fields: [] } };
@@ -35,10 +35,28 @@ test('insertionOps inserts after the whole saved group when a middle block is se
   }
 });
 
-test('insertionOps starts a new group at the page left edge in each frame', () => {
+const placesOf = (ops, id) => Object.fromEntries(ops.flatMap((op) => op.op === 'place' && op.id === id
+  ? [[op.frame, op.area]] : []));
+
+test('insertionOps starts a new group at the leftmost column a placed block starts at, in each frame', () => {
   const initial = { section: createM1Page(), doc: {}, schema: { type: 'page', fields: [] } };
+  for (const id of ['hero', 'heading', 'paragraph', 'image', 'quote', 'action']) {
+    const plan = instantiateTemplate(id, initial);
+    const { wide, compact } = placesOf(insertionOps(initial.section, plan), plan.blockIds[0]);
+    assert.deepEqual([wide.slice(0, 3), compact], [[10, 2, 11], [14, 1, 15, 9]], `${id}: a new row at the left edge`);
+  }
+});
+
+test('on a pinned frame with unplaced blocks, "+ Block" starts where the planner does', () => {
+  const section = createM1Page();
+  // a block wide never placed: the planner lays it out as a full-width row from column 1, which is not a place
+  section.blocks.push({ id: 'loose', type: 'paragraph', text: 'Not placed in wide.' });
+  section.layout.frames.wide.pin = { by: 'owner', reason: 'Keep the boxes where they are.' };
+  const initial = { section, doc: {}, schema: { type: 'page', fields: [] } };
   const plan = instantiateTemplate('hero', initial);
-  const lefts = insertionOps(initial.section, plan)
-    .flatMap((op) => op.op === 'place' && op.id === plan.blockIds[0] ? [[op.frame, op.area[1]]] : []);
-  assert.deepEqual(Object.fromEntries(lefts), { wide: 2, compact: 1 });
+  const planned = plan.state.section.layout.frames.wide.places;
+  assert.deepEqual([planned.loose.area[1], planned.loose.area[3]], [1, 25], 'the plan has a full-width fallback row');
+  const { wide } = placesOf(insertionOps(section, plan), plan.blockIds[0]);
+  assert.equal(wide[1], planned[plan.blockIds[0]].area[1], 'both start the group at column 2');
+  assert.equal(wide[1], 2);
 });

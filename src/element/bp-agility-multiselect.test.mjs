@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { chromeUp, findChrome, profileDir, startChrome, stopChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const CANVAS = '[data-slot="agility-canvas"]';
@@ -150,24 +149,19 @@ async function proveGroupMove(/** @type {Tab} */ tab) {
 }
 
 test('M2 multi-select, pointer drag and Arrow nudge each move the group with atomic Undo and Redo',
-  { skip: findChrome() ? false : 'no Chrome found (set CHROME)' }, async () => {
+  { skip: findChrome() ? false : 'no Chrome found (set CHROME)' }, async (t) => {
     const port = await freePort();
     assert.equal(await chromeUp(port), false, `CDP port ${port} is already in use`);
-    const dir = profileDir(port);
-    mkdirSync(dir);
-    let pid, server, tab;
-    try {
-      server = await startServer();
-      pid = await startChrome(port);
-      assert.ok(pid, 'Chrome started with a process ID');
-      tab = await openTab(port);
-      await mount(tab, server.url);
-      await proveGroupMove(tab);
-    } finally {
+    let pid, tab;
+    const server = await startServer();
+    t.after(async () => {
       try { await tab?.close(); } finally {
-        try { if (pid) await stopChrome(pid); } finally {
-          try { await server?.close(); } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
-        }
+        try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
       }
-    }
+    });
+    pid = await startTestChrome(t, port);
+    assert.ok(pid, 'Chrome started with a process ID');
+    tab = await openTab(port);
+    await mount(tab, server.url);
+    await proveGroupMove(tab);
   });

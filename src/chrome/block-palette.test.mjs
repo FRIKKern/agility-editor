@@ -51,14 +51,16 @@ function mount() {
     onInsert: (plan) => plans.push(plan),
   });
   const panel = /** @type {MockElement} */ (/** @type {unknown} */ (palette.panel));
-  const [field, list, status] = panel.children;
+  const [field, status, basics, layouts] = panel.children;
   const [label, host] = field.children;
   const [input] = host.children;
+  const groups = [basics, layouts];
+  const items = () => groups.flatMap((group) => group.children[1].children);
   /** @param {string} id */
-  const button = (id) => list.children.find((item) => item.dataset.templateId === id).children[2];
+  const button = (id) => items().find((item) => item.dataset.templateId === id).children.at(-1);
   return {
-    panel, field, list, status, label, host, input, button, plans, sync: palette.sync,
-    visible: () => list.children.filter(({ hidden }) => !hidden).map((item) => item.dataset.templateId),
+    panel, field, groups, status, label, host, input, button, plans, sync: palette.sync,
+    visible: () => items().filter(({ hidden }) => !hidden).map((item) => item.dataset.templateId),
     press: (id) => button(id).children[0].dispatchEvent(new Event('click')),
     filter(value) {
       input.value = value;
@@ -79,7 +81,7 @@ const templateIds = catalog.map(({ id }) => id);
 
 test('renders the catalog in order with named BarkUI controls and a slotted search input', () => {
   const palette = mount();
-  const { panel, field, list, label, host, input, status } = palette;
+  const { panel, field, groups, label, host, input, status } = palette;
   assert.equal(panel.dataset.slot, 'agility-block-palette');
   assert.equal(panel.getAttribute('aria-label'), 'Block palette');
   assert.equal(field.tag, 'ui-field');
@@ -97,15 +99,16 @@ test('renders the catalog in order with named BarkUI controls and a slotted sear
   assert.deepEqual(panel.descendants().filter(({ tag }) => ['input', 'button', 'select', 'textarea'].includes(tag)),
     [input]);
   assert.equal(status.getAttribute('role'), 'status');
-  assert.equal(list.tag, 'ul');
   assert.deepEqual(palette.visible(), templateIds);
-  for (const [index, template] of catalog.entries()) {
+  const layouts = groups[1].children[1].children;
+  assert.deepEqual(layouts.map((item) => item.dataset.templateId), templateIds.slice(5));
+  for (const item of layouts) {
+    const template = catalog.find(({ id }) => id === item.dataset.templateId);
     const isFormGroup = template.id === 'bound-form-group';
     const title = isFormGroup ? 'Form group' : template.title;
-    const item = list.children[index];
     const [heading, summary, add] = item.children;
     assert.equal(item.tag, 'li');
-    assert.equal(heading.tag, 'h3');
+    assert.equal(heading.tag, 'h4');
     assert.equal(heading.textContent, title);
     assert.equal(summary.tag, 'p');
     assert.ok(summary.textContent.trim());
@@ -144,12 +147,12 @@ test('announces no matches, refuses hidden actions, and recovers when the filter
   palette.sync({ section: emptySection(), frame: 'wide' });
   palette.filter('unmatched search');
   assert.deepEqual(palette.visible(), []);
-  assert.equal(palette.list.hidden, true);
+  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [true, true]);
   assert.equal(palette.status.textContent, 'No blocks match your filter.');
   palette.press('hero');
   assert.deepEqual(palette.plans, []);
   palette.filter('');
-  assert.equal(palette.list.hidden, false);
+  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [false, false]);
   assert.deepEqual(palette.visible(), templateIds);
   assert.equal(palette.status.textContent, '');
   palette.press('hero');

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inspectSection } from './mail-preview-view.js';
+import { surfaceParity } from './surface-parity-checks.js';
 
 const intro = { id: 'intro', type: 'heading', heading: 'Intro', anchor: 'chapter' };
 const jump = { id: 'jump', type: 'action', label: 'Read more', href: '#chapter' };
@@ -91,4 +92,24 @@ test('a refused image keeps its row and anchor while the preview checks the othe
     { blockId: 'missing-alt', message: 'A figure needs nonempty alt text.' },
   ]);
   assert.equal(inspect([intro, missingAlt, jump]).anchorConflict, false, 'the render refusal still blocks export');
+});
+
+test('Email parity reports every omission and keeps the rendered preview', () => {
+  const blocks = [intro, { id: 'line', type: 'divider' }, { id: 'clip', type: 'video' }, jump];
+  const { html, findings, anchorConflict } = inspect(blocks);
+  const expected = ['line', 'clip'].map((blockId) => ({ blockId, message: 'not sent in email' }));
+  assert.deepEqual(findings, expected);
+  assert.deepEqual(surfaceParity({ id: 'story', type: 'section', blocks }).email,
+    { state: 'differs', differences: expected });
+  assert.match(html, /<h2>Intro<\/h2>/);
+  assert.equal(anchorConflict, false);
+
+  const empty = inspect(blocks.slice(1, 3));
+  assert.equal(empty.omittedAll, true);
+  assert.equal(empty.html, '');
+  assert.deepEqual(empty.findings, expected);
+
+  const broken = inspect([...blocks, { ...jump, id: 'broken', href: '#missing' }]);
+  assert.equal(broken.html, '');
+  assert.deepEqual(broken.findings, [...expected, { blockId: 'broken', message: 'This link has no anchor target' }]);
 });

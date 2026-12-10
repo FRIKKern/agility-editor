@@ -9,10 +9,9 @@ import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transfo
 import { auditSurfaceParity } from './surface-parity.js';
 import { buildWebSnapshot } from './web-snapshot.js';
 
-/** @typedef {import('../model/types.js').Section} Section */
-/** @typedef {import('../model/types.js').Finding} Finding */
-/** @typedef {import('../model/binding.js').BindingBlock} Block */
-/** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
+/** @import { Section, Finding } from '../model/types.js' */
+/** @import { BindingBlock as Block } from '../model/binding.js' */
+/** @import { BindingContext } from '../ops/mail-transform.js' */
 /** @typedef {ReturnType<typeof buildWebSnapshot>} Snapshot */
 /** @typedef {ReturnType<typeof transformWebToMail>} Mail */
 /** @typedef {ReturnType<typeof transformWebToTui>} Terminal */
@@ -127,12 +126,8 @@ function renderArt(ir, { media = {}, artMode }) {
   });
 }
 
-/**
- * Build all three Tier-1 exports from a placed Web section. Each surface exposes its artifact after its own
- * checks pass. A failed bundle keeps diagnostics and any independently valid artifacts. Supply the Email dark
- * theme as two channel triples. TUI rasters are optional, keyed by block ID.
- * @param {unknown} input @param {ExportOptions} [options]
- */
+// Build and check each Tier-1 export from the same placed Web section.
+/** @param {unknown} input @param {ExportOptions} [options] */
 export function buildSurfaceExport(input, options = {}) {
   /** @type {WebExport} */ const web = { snapshot: null, findings: [] };
   /** @type {EmailExport} */ const email = { ir: null, html: null, compatibility: null, findings: [] };
@@ -168,7 +163,9 @@ export function buildSurfaceExport(input, options = {}) {
     const nodes = ir.chunks.flatMap(({ nodes }) => nodes);
     const projected = { blocks: nodes.map(({ id, sourceType, content }) =>
       parityBlock(projectBlock({ ...content, id, type: sourceType }, doc))) };
-    parity.email = auditSurfaceParity(source, 'mail', projected, { schema });
+    const omitted = new Set(ir.ledger.losses.flatMap(({ path, blockId }) => path === 'blocks' ? [blockId] : []));
+    const mailSource = { blocks: source.blocks.filter(({ id }) => !omitted.has(id)) };
+    if (nodes.length) parity.email = auditSurfaceParity(mailSource, 'mail', projected, { schema });
     email.findings = verifyMailIntegrity(section, ir, context).findings;
     for (const [index, { id, boundFieldRefs }] of ir.ledger.entries.entries()) {
       mailRefs.set(id, boundFieldRefs);
@@ -177,7 +174,7 @@ export function buildSurfaceExport(input, options = {}) {
           message: 'The email ledger must carry every Web field reference for this block' });
       }
     }
-    if (parity.email.ok && !email.findings.length) {
+    if (parity.email?.ok && !email.findings.length) {
       const stack = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands });
       const html = emailMessage(stack, emailTheme);
       email.compatibility = analyzeMailCompatibility(html);

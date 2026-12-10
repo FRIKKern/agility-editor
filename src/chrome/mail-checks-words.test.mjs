@@ -77,7 +77,7 @@ test('beside a Differences from Web list, the panel lists only what mail apps do
 
 test('a blocked preview directs the author to where the findings are shown', () => {
   const { document } = new JSDOM('').window;
-  const blocked = { ...section, blocks: [{ id: 'widget', type: 'widget' }] };
+  const blocked = { ...section, blocks: [{ id: 'link', type: 'link', label: 'Jump', href: '#missing' }] };
   for (const listDifferences of [false, true]) {
     const panel = createMailPreviewPanel(document, { listDifferences });
     document.body.append(panel.element);
@@ -86,8 +86,20 @@ test('a blocked preview directs the author to where the findings are shown', () 
     equal(text('[role=status]'), listDifferences ? 'Email preview unavailable. Fix the issues below.'
       : 'Email preview unavailable. See Differences from Web above.');
     const findings = text('[data-slot=agility-mail-findings]');
-    if (listDifferences) ok(findings.includes('this block type has no mail representation'));
+    if (listDifferences) ok(findings.includes('This link has no anchor target'));
     else equal(findings, 'The differences from Web are listed above.');
     panel.destroy();
   }
+});
+
+test('a page with only omitted blocks shows an empty Email state and names the omissions', () => {
+  const { document } = new JSDOM('').window;
+  const panel = createMailPreviewPanel(document);
+  document.body.append(panel.element);
+  panel.sync({ section: { ...section, blocks: [{ id: 'widget', type: 'widget' }] } });
+  equal(panel.element.querySelector('[role=status]').textContent, 'No blocks to show in email.');
+  ok(panel.element.querySelector('[data-slot=agility-mail-sheet]').hasAttribute('hidden'));
+  equal(panel.element.querySelector('[data-slot=agility-mail-findings] li > span').textContent,
+    'Widget — not sent in email');
+  panel.destroy();
 });

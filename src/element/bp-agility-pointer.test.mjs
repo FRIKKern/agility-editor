@@ -1,7 +1,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
-import { chromeUp, findChrome, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const HERO = '[data-block-id="hero"]';
@@ -22,10 +21,10 @@ const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
 describe('pointer arrangement in headless Chrome', { skip }, () => {
   let port, pid, srv, tab;
 
-  before(async () => {
+  before(async (t) => {
     port = await freePort();
     if (await chromeUp(port)) throw new Error(`port ${port} already has a Chrome`);
-    pid = await startChrome(port);
+    pid = await startChrome(port, { signal: t.signal });
     srv = await startServer();
     tab = await openTab(port);
     await tab.send('Page.enable');
@@ -37,12 +36,11 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
   });
 
   after(async () => {
-    if (tab) await tab.close();
-    if (srv) await srv.close();
-    if (!pid) return;
-    try { process.kill(-pid, 'SIGTERM'); } catch { /* gone */ }
-    for (let i = 0; i < 50 && await chromeUp(port); i++) await new Promise((r) => setTimeout(r, 100));
-    rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
+    try {
+      try { await tab?.close(); } finally { await srv?.close(); }
+    } finally {
+      await stopOwnedChrome(port, pid);
+    }
   });
 
   const mount = (readOnly = false, section = SECTION) => tab.evaluate(`(() => {
