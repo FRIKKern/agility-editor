@@ -37,7 +37,7 @@
     [data-slot=agility-block-inspector] > div {
       display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem;
     }
-    [data-slot=agility-block-inspector] > ui-button { margin-top: 0.75rem; }
+    [data-slot=agility-block-inspector] > [data-slot=agility-block-actions] { margin-top: 0.75rem; }
     #draft-error:not([data-saving]), [data-slot=agility-block-errors] { color: var(--bark-danger-text); }
     #draft-error:not(:empty) { margin: 0.75rem 1rem; }
     #draft-error:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 2px; }
@@ -72,8 +72,9 @@
       <section class="panel" aria-labelledby="proof-label">
         <h2 id="proof-label">Proof</h2>
         <div role="status">
-          <p id="proof-state">Unchecked</p>
+          <p id="proof-state" tabindex="-1">Unchecked</p>
           <p id="proof-summary"></p>
+          <div id="proof-surfaces" hidden></div>
           <p id="proof-parity"></p>
           <p id="proof-warnings"></p>
         </div>

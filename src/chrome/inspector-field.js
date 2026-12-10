@@ -1,3 +1,5 @@
+import { shortLabel } from '../model/block-name.js';
+import { fieldTitle } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
 
@@ -13,16 +15,21 @@ export function setReadOnly(input, locked, viewOnly) {
   input.style.setProperty(`--bark-${input.dataset.slot}-fg`, foreground);
 }
 
-/** `field` is the name an author reads: the field's title, or its path when it has none.
- * @param {HTMLElement} note @param {string} field @param {string} hint @param {string} [end] */
-export function bindingNote(note, field, hint = '', end = BOUND_END) {
-  const text = field ? BOUND_START + field + end : hint;
-  if (note.textContent !== text) {
-    // A path may break after a dot; a title is words and wraps on its own.
-    if (field.includes('.') && !/\s/.test(field)) {
-      note.replaceChildren(BOUND_START, fieldPathText(note.ownerDocument, field), end);
-    } else note.textContent = text;
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
+
+/** @param {HTMLElement} note @param {string} field @param {FieldTitles} fields
+ * @param {string} hint @param {string} [end] */
+export function bindingNote(note, field, fields, hint = '', end = BOUND_END) {
+  const title = field ? fieldTitle(field, fields) : '';
+  const wrapPath = title === field && field.includes('.');
+  const label = title === field ? field : shortLabel(title);
+  const text = field ? BOUND_START + label + end : hint;
+  if (note.textContent !== text || Boolean(note.firstElementChild) !== wrapPath) {
+    if (wrapPath) note.replaceChildren(BOUND_START, fieldPathText(note.ownerDocument, field), end);
+    else note.textContent = text;
   }
+  if (label !== title) note.title = BOUND_START + title + end;
+  else if (note.title) note.removeAttribute('title');
   note.hidden = !text;
 }
 
@@ -58,9 +65,10 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding }, set
   }
   return {
     field, input, nameField,
-    lock(/** @type {boolean} */ locked, /** @type {string} */ bound = '', /** @type {string} */ hint = '') {
+    /** @param {boolean} locked @param {string} bound @param {FieldTitles} [fields] @param {string} [hint] */
+    lock(locked, bound = '', fields, hint = '') {
       setReadOnly(input, locked || Boolean(bound || hint), Boolean(bound || hint));
-      bindingNote(note, bound, hint);
+      bindingNote(note, bound, fields, hint);
       if (binding) {
         binding.host.hidden = !bound;
         binding.setDisabled(!bound);

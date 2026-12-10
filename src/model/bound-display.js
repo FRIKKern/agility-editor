@@ -3,6 +3,7 @@
 // Email and Terminal all show one honest placeholder instead, made here, so the three can never drift apart.
 import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
+import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./binding.js').BindingBlock} BindingBlock */
 /** @typedef {import('./binding.js').DocValues} DocValues */
@@ -19,9 +20,16 @@ export function fieldTitle(field, fields) {
   return (typeof title === 'string' && title.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim()) || field;
 }
 
+/** The display title, preserving raw paths for fields whose titles have yet to be set.
+ * @param {string} field @param {FieldTitles} [fields] */
+export function shortFieldTitle(field, fields) {
+  const title = fieldTitle(field, fields);
+  return title === field ? field : shortLabel(title);
+}
+
 /** The words a bound field with no value shows on every surface. @param {string} field @param {FieldTitles} [fields] */
 export function noValueText(field, fields) {
-  return `[${fieldTitle(field, fields)}: no value yet]`;
+  return `[${shortFieldTitle(field, fields)}: no value yet]`;
 }
 
 /** The field a block is bound to, or '' when it is not bound to a safe field path. @param {unknown} block */

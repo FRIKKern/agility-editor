@@ -4,6 +4,7 @@
 // keystroke costs no render (LAT-2). The words leave once, when the edit ends: Enter (a heading), Cmd/Ctrl+Enter
 // (a paragraph) or blur commits, Esc cancels. A commit the editor refuses keeps the box open with its words.
 
+import { shortLabel } from '../model/block-name.js';
 import { isRichParagraph } from '../model/block-words.js';
 import { fieldTitle } from '../model/bound-display.js';
 
@@ -35,20 +36,22 @@ export function textField(/** @type {Block | undefined} */ block) {
 
 /** Why `block` is read-only on the canvas, or '' when it is not. A field binding owns its block's words; the note
  * names the field by its title in `fields`, else by its path.
- * @param {Block | undefined} block @param {import('../model/bound-display.js').FieldTitles} [fields] */
-export function boundNote(block, fields) {
+ * @param {Block | undefined} block @param {import('../model/bound-display.js').FieldTitles} [fields]
+ * @param {boolean} [full] */
+export function boundNote(block, fields, full = false) {
   const binding = block?.binding;
   if (binding === undefined || binding === null) return '';
   const field = typeof binding === 'object' ? /** @type {{ field?: unknown }} */ (binding).field : undefined;
   const name = typeof field === 'string' && field ? fieldTitle(field, fields) : 'a document field';
-  return `Bound to ${name}: edit the field, not the canvas`;
+  const label = full || name === field ? name : shortLabel(name);
+  return `Bound to ${label}: edit the field, not the canvas`;
 }
 
 /** @param {HTMLElement} node @param {Block} block @param {import('../model/bound-display.js').FieldTitles} [fields] */
 export function applyBoundNote(node, block, fields) {
   const note = boundNote(block, fields);
   if (note) {
-    node.title = note;
+    node.title = boundNote(block, fields, true);
     node.setAttribute('aria-description', note);
   }
 }

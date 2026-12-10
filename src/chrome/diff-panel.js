@@ -1,5 +1,6 @@
 import { blockLabel } from '../canvas/grid.js';
 import { isRecord } from '../model/binding.js';
+import { shortLabel as cutTitle } from '../model/block-name.js';
 import { detectConcurrentConflicts, diffDocs } from '../ops/doc-diff.js';
 import { createChromeButton } from './button.js';
 
@@ -226,7 +227,7 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
     /** @type {Map<string, string>} */ const fieldTitles = new Map();
     for (const version of [right, left, base]) {
       for (const { name, title } of version?.snapshot.schema?.fields ?? []) {
-        if (typeof title === 'string' && title.trim()) fieldTitles.set(name, title.trim().replace(/\s+/g, ' '));
+        if (typeof title === 'string' && title.trim()) fieldTitles.set(name, cutTitle(title.trim()));
       }
     }
     const contexts = conflicts.map(({ kind, left: mine, right: incoming }, index) => {
@@ -248,7 +249,6 @@ export function createDiffPanel(doc, { onSelectBlock, onResolveConflict } = {}) 
       const row = doc.createElement('li');
       let context = labels[index];
       if (contextCounts.get(context) > 1) {
-        // Avoid collisions with literal labels.
         while (contextCounts.has(context)) context += ` (conflict ${index + 1})`;
       }
       const suffix = labels[index] !== contexts[index].label ? ` — ${context}` : '';

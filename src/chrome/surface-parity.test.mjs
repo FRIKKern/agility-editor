@@ -33,8 +33,9 @@ function setup() {
   const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
   const region = (/** @type {string} */ id) => ({ region: $(`#${id}`) });
   /** @type {string[]} */ const shown = [];
+  const proofNote = document.createElement('div');
   const mounted = mountSurfaceParity($('[data-slot=agility-surface-bar]'),
-    { email: region('mail-preview'), tui: region('tui-preview') }, (id) => shown.push(id));
+    { email: region('mail-preview'), tui: region('tui-preview') }, (id) => shown.push(id), proofNote);
   // Each save is compared once the page is idle; these tests wait for it.
   const parity = { ...mounted, sync: async (/** @type {unknown} */ saved) => {
     mounted.sync(saved);
@@ -47,19 +48,20 @@ function setup() {
   const status = (/** @type {string} */ key) => ({
     text: $(`[data-surface=${key}]`).textContent, state: $(`[data-surface=${key}]`).dataset.parity,
   });
-  return { document, $, parity, mounted, shown, differences, status };
+  return { document, $, parity, mounted, shown, differences, status, proofNote };
 }
 
 const STAND_IN = 'Shown as a text stand-in.';
 
 test('each surface item is described by its status, which sits next to the switch and is polite', async () => {
-  const { $, parity, status } = setup();
+  const { $, parity, status, proofNote } = setup();
   const line = $('[data-slot=agility-surface-parity]');
   deepEqual([line.previousElementSibling.localName, line.getAttribute('aria-live'),
     line.getAttribute('aria-atomic')], ['ui-segmented-control', 'polite', 'true']);
   equal(line.textContent, 'Email · not checked yet; Terminal · not checked yet');
   await parity.sync(CLEAN);
   equal(line.textContent, 'Email · no differences found; Terminal · no differences found at 80 columns');
+  equal(proofNote.textContent, '');
   await parity.sync(DIFFERENT);
   deepEqual([status('email'), status('tui')], [{ text: 'Email · 2 differences', state: 'differs' },
     { text: 'Terminal · 2 differences at 80 columns', state: 'differs' }]);
@@ -158,7 +160,7 @@ test('a repeated block id gets no button', async () => {
 });
 
 test('only saved sections count: later edits to the object handed over change nothing', async () => {
-  const { parity, mounted, status } = setup();
+  const { parity, mounted, status, proofNote } = setup();
   const draft = structuredClone(CLEAN);
   mounted.sync(draft);
   draft.blocks.push(structuredClone(DIFFERENT.blocks[2]));
@@ -166,6 +168,10 @@ test('only saved sections count: later edits to the object handed over change no
   equal(status('email').text, 'Email · no differences found', 'an edit before the idle compare does not count');
   await parity.sync(draft);
   equal(status('email').text, 'Email · 1 difference');
+  await parity.sync(page([...CLEAN.blocks, ...DIFFERENT.blocks.slice(3)]));
+  mounted.setTerminalWidth(120);
+  await mounted.settled();
+  equal(proofNote.textContent, 'Email shows 1 difference. This doesn’t block publishing. See the Email preview.');
 });
 
 test('a section that cannot be copied says it could not check, never throws, and recovers', async () => {

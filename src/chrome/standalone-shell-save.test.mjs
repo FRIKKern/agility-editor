@@ -28,6 +28,7 @@ test('a failed save keeps the working draft and retry sends its latest local fie
   assert.match(elements.get('draft-error').textContent, /Draft not saved.*Your edits are still here.*Try again/);
   assert.equal(retry.hidden, false);
   assert.equal(elements.get('check').attributes.get('disabled'), true);
+  assert.equal(editor.hasAttribute('draft-unsaved'), true);
   assert.equal(canUnload(), false);
 
   assert.deepEqual(editor.selected, []);
@@ -45,6 +46,7 @@ test('a failed save keeps the working draft and retry sends its latest local fie
   assert.equal(retry.hidden, true);
   assert.equal(doc.activeElement, editor, 'focus returns to the editor with no selected block');
   assert.equal(elements.get('check').attributes.get('disabled'), false);
+  assert.equal(editor.hasAttribute('draft-unsaved'), false);
   assert.equal(canUnload(), true);
 });
 

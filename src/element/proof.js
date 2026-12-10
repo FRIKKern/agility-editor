@@ -1,11 +1,12 @@
 import { applyReplaceOp } from '../core/doc-search.js';
+import { proofIssues } from '../core/proof-issues.js';
 import { isDataRecord } from '../model/intent.js';
 import { applyBlockBinding, isBlockBindingOp } from '../ops/block-binding.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
 import { applyOp, OpRefused } from '../ops/place.js';
 import { applyAppendBlock } from '../ops/append-block.js';
 import { applyInsertAfter } from '../ops/insert-after.js';
-import { applyRemoveBlock } from '../ops/remove-block.js';
+import { applyRemoveBlock, restoreRemovedBlock } from '../ops/remove-block.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../core/doc-search.js').Patch & { section?: string }} PatchOp */
@@ -14,23 +15,26 @@ import { applyRemoveBlock } from '../ops/remove-block.js';
 /** @typedef {import('../ops/block-binding.js').BlockBindingOp} BlockBindingOp */
 /** @typedef {import('../ops/place.js').ArrangeOp | import('../ops/patch-block.js').PatchBlockOp | PatchOp
  *   | BlockBindingOp | BlockListOp} EditorOp */
+/** @typedef {import('../ops/remove-block.js').RestoreOp} RestoreOp */
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {{ docId: string, dataset: string, rev: string }} ProofScope */
 /** @typedef {(scope: ProofScope) => ProofBundle | null | Promise<ProofBundle | null>} ProofProvider */
 
 // The seam 2 verbs that add or take out a block; a + Block gesture sends insert-afters with its place ops as one
 // batch. append-block is listed so it is refused with its reason (it goes to the document's top level, not here).
-/** @type {Record<string, (section: Section, op: any) => { section: Section, inverse: EditorOp }>} */
 const BLOCK_VERBS = {
   'insert-after': applyInsertAfter, 'append-block': applyAppendBlock, 'remove-block': applyRemoveBlock,
 };
 /** @param {EditorOp} op @returns {op is BlockListOp} */
 const isBlockListOp = (op) => typeof op?.op === 'string' && Object.hasOwn(BLOCK_VERBS, op.op);
 
-/** @param {Section} section @param {EditorOp} op @returns {{ section: Section, inverse: EditorOp }} */
-export function applyEditorOp(section, op) {
+/** @param {Section} section @param {EditorOp | RestoreOp} op @param {boolean} [local] @param {boolean} [replaying]
+ * @returns {{ section: Section, inverse: EditorOp | RestoreOp }} */
+export function applyEditorOp(section, op, local = false, replaying = false) {
+  if (op?.op === 'restore-removed-block') return restoreRemovedBlock(section, op);
   if (isBlockBindingOp(op)) return applyBlockBinding(section, op);
-  if (isBlockListOp(op)) return BLOCK_VERBS[op.op](section, op);
+  if (isBlockListOp(op)) return op.op === 'remove-block'
+    ? applyRemoveBlock(section, op, local, replaying) : BLOCK_VERBS[op.op](section, op);
   if (op?.op !== 'patch-block') return applyOp(section, op);
   if ('set' in op) return applyBlockPatch(section, op);
   if (op.section !== undefined && op.section !== section.id)
@@ -47,8 +51,12 @@ export function applyEditorOp(section, op) {
   };
 }
 
-export function checkEditorOps(/** @type {Section} */ base, /** @type {EditorOp[]} */ ops) {
-  ops.reduce((section, op) => applyEditorOp(section, op).section, base);
+export function checkEditorOps(/** @type {Section} */ base, /** @type {EditorOp[]} */ ops, local = false) {
+  ops.reduce((section, op) => {
+    if (/** @type {{ op: string }} */ (op)?.op === 'restore-removed-block')
+      throw new OpRefused('unsupported-op', 'Restoring a removed block is only available through Undo.');
+    return applyEditorOp(section, op, local).section;
+  }, base);
 }
 
 export const editorRev = (/** @type {unknown} */ value = null) => typeof value === 'string' && value ? value : '0';
@@ -85,6 +93,9 @@ export function createProofState(sync, emit) {
     } finally { sync(); }
   }
 
+  const matches = (/** @type {string} */ rev) =>
+    (typeof bundle?.rev === 'string' || typeof bundle?.rev === 'number') && String(bundle.rev) === rev;
+
   return {
     clear,
     get proofBundle() { return structuredClone(bundle); },
@@ -96,8 +107,13 @@ export function createProofState(sync, emit) {
     },
     setProof,
     isClean(/** @type {string} */ rev) {
-      return bundle?.status === 'pass' && (typeof bundle.rev === 'string' || typeof bundle.rev === 'number')
-        && String(bundle.rev) === rev;
+      return bundle?.status === 'pass' && matches(rev);
+    },
+    blocker(/** @type {string} */ rev, /** @type {boolean} */ ready) {
+      if (!matches(rev)) return 'Run Check page first';
+      if (bundle.status === 'pass') return ready ? '' : 'Finish the current edit first';
+      const { count, warnings } = proofIssues(bundle.laws);
+      return count ? `Fix ${warnings} first` : 'Fix the proof warnings first';
     },
     async run(/** @type {ProofScope} */ scope) {
       const request = provider, started = clear();
