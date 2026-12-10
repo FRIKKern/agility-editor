@@ -4,7 +4,7 @@ import {
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
 import { leadStyle } from '../../src/canvas/lead.js';
-import { missingAltBlockIds } from '../../src/core/proof-issues.js';
+import { proofFindings } from '../../src/core/proof-findings.js';
 import { cleanWords } from '../../src/model/block-words.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
 import { anchorOf, uniqueAnchors } from '../../src/model/heading-anchor.js';
@@ -195,7 +195,7 @@ ${blocks}
   return assetDocument(liveSurface(body), { css: style, links, title });
 }
 
-/** Feed the judge and the named findings the same measured images, including the author's decorative flags.
+/** Feed the judge and the named findings (proof-findings.js) the same measurement, with the author's decorative flags.
  * @param {Pick<import('../../src/model/types.js').Section, 'id' | 'blocks'>} section
  */
 export function liveProofInput(snapshot, section) {
@@ -205,5 +205,6 @@ export function liveProofInput(snapshot, section) {
   const blocks = snapshot.blocks.map((block) =>
     block.kind === 'image' && block.section === section.id && decorative.has(block.id)
       ? { ...block, decorative: true } : block);
-  return { input: { ...snapshot, blocks }, missingAltIds: missingAltBlockIds(blocks) };
+  const input = { ...snapshot, blocks };
+  return { input, findings: proofFindings(input) };
 }

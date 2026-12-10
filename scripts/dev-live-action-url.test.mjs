@@ -147,12 +147,14 @@ test('a URL-less Action stays on the canvas and its omission is explained across
     }
   }
 
-  // A skipped heading level blocks the Web proof. The Action still needs its own note.
+  // A skipped heading level blocks the Web proof. The Action keeps its note, once, with the other reader notes.
   action.href = '';
   section.blocks.find(({ id }) => id === 'h1').level = 2;
   await save();
   await openEditor();
   await check();
   await ready(`${q('#proof-state')}.textContent === 'Blocked'`);
-  ok((await evaluate(`${q('#proof-warnings')}.innerText`)).split('\n').includes(NOTE));
+  const findings = (await evaluate(`${q('#proof-findings')}.innerText`)).split('\n');
+  equal(findings.filter((line) => line === NOTE).length, 1, findings.join('\n'));
+  ok((await evaluate(`${q(CHECK)}.innerText`)).split('\n').includes(NOTE));
 });
