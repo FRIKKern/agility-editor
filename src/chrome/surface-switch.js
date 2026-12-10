@@ -9,6 +9,8 @@ import { createTuiPreviewPanel } from './tui-preview-panel.js';
 
 const BLOCK = '[data-slot="agility-block"]';
 const ITEM = 'ui-segmented-control-item';
+const SHEET = '[data-slot=agility-mail-sheet]';
+const STAGE = '[data-slot=agility-mail-stage]';
 
 /** @type {import('./preview-region.js').PreviewKind} */
 export const MAIL_PREVIEW = {
@@ -74,6 +76,26 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
       ?? editor.querySelector(BLOCK))?.focus();
   }
 
+  /**
+   * Focuses the Email heading and shows the drawn email, not the space before it: when the email's top is not in the
+   * upper half of the window, the region moves to the top, or, where its text and controls stack above the email,
+   * the email itself does. An email that is in view already stays put.
+   * @param {{ region: HTMLElement, heading: HTMLElement }} preview
+   */
+  function revealEmail({ region, heading }) {
+    const view = region.ownerDocument.defaultView;
+    const sheet = region.querySelector(SHEET);
+    const stage = sheet?.querySelector(STAGE);
+    if (!view || !sheet || !stage || stage.closest('[hidden]')) return heading.focus();
+    const shown = () => sheet.getBoundingClientRect().top >= 0 &&
+      stage.getBoundingClientRect().top <= view.innerHeight / 2;
+    for (const target of [region, sheet]) {
+      if (shown()) break;
+      view.scrollBy({ top: target.getBoundingClientRect().top, behavior: 'instant' });
+    }
+    heading.focus({ preventScroll: true });
+  }
+
   function syncBar() {
     // The status line is a courtesy: a saved tree it cannot read falls back to a status without it.
     for (const state of [{ surface, section }, { surface }]) {
@@ -94,6 +116,7 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
     if (!item || item.hasAttribute('disabled') || item.parentElement?.hasAttribute('disabled')) return;
     // The bar requests the surface in a microtask; this one follows it, so it focuses the surface just chosen.
     queueMicrotask(() => {
+      if (surface === 'email') return revealEmail(previews.email);
       if (surface !== 'web') return previews[surface].heading.focus();
       focusCanvas();
     });
