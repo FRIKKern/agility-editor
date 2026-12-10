@@ -13,7 +13,7 @@ import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/ch
 
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
 const WIDTHS = [375, 430, 768, 1280, 1440];
-// Scroll law needs 320px.
+// Scroll law: 320px.
 const FRAMES_TO_TEST = [FRAMES[0], ...FRAMES.map((frame, i) => ({ ...frame, w: WIDTHS[i] }))];
 let server, proof, proofPort;
 

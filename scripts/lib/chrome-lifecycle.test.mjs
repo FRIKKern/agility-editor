@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, utimesSync } from 'node:fs';
+import { existsSync, rmSync, utimesSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { freePort } from '../../test-support/chrome-env.mjs';
@@ -62,6 +62,7 @@ for (const mode of ['failure', 'timeout', 'SIGINT', 'SIGTERM', 'exit', 'stale'])
     t.after(async () => {
       if (runner.exitCode === null && runner.signalCode === null) runner.kill('SIGTERM');
       if (pid && running(dir, pid)) await stopChrome(pid);
+      rmSync(dir, { recursive: true, force: true });
     });
     [pid] = await Promise.race([
       once(runner, 'message', { signal: AbortSignal.timeout(35000) }),

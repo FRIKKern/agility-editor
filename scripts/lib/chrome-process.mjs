@@ -146,7 +146,9 @@ export function reapStaleChrome(prefix) {
         if (!removed) rmSync(lock, { force: true, recursive: true });
       }
     } catch (error) {
-      if (!['ENOENT', 'ESRCH', 'EACCES', 'EPERM'].includes(error.code) && !(error instanceof SyntaxError)) throw error;
+      // A stale dir that will not go away (busy, not empty) is skipped, never a reason to refuse every start.
+      const skip = ['ENOENT', 'ESRCH', 'EACCES', 'EPERM', 'ENOTEMPTY', 'EBUSY'];
+      if (!skip.includes(error.code) && !(error instanceof SyntaxError)) throw error;
     }
   }
 }
