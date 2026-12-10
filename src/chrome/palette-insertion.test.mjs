@@ -34,3 +34,11 @@ test('insertionOps inserts after the whole saved group when a middle block is se
     assert.equal(places[callout].area[0], places['list-items-1'].area[2]);
   }
 });
+
+test('insertionOps starts a new group at the page left edge in each frame', () => {
+  const initial = { section: createM1Page(), doc: {}, schema: { type: 'page', fields: [] } };
+  const plan = instantiateTemplate('hero', initial);
+  const lefts = insertionOps(initial.section, plan)
+    .flatMap((op) => op.op === 'place' && op.id === plan.blockIds[0] ? [[op.frame, op.area[1]]] : []);
+  assert.deepEqual(Object.fromEntries(lefts), { wide: 2, compact: 1 });
+});
