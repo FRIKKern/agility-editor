@@ -74,7 +74,9 @@ test('one callout looks set apart on every surface: a tinted card, a bordered ce
   deepEqual(shown.email, [{ style: CALLOUT_STYLE, lines: card }], 'Email: only the callout has a cell');
   deepEqual(shown.terminal, [RULE + TITLE, RULE.trimEnd(), RULE + BODY], 'Terminal');
   const { email, tui } = surfaceParity(section);
-  deepEqual([...email.differences, ...tui.differences].filter(({ blockId }) => blockId === callout), []);
+  const starter = { blockId: callout, fix: 'body', message: 'Still uses starter words.' };
+  const findings = [...email.differences, ...tui.differences].filter(({ blockId }) => blockId === callout);
+  deepEqual(findings, [starter, starter]);
 });
 
 test('a bound callout keeps its placeholder in the same look on Web; readers miss it until it has a value', () => {
@@ -87,7 +89,7 @@ test('a bound callout keeps its placeholder in the same look on Web; readers mis
   const { email, tui } = surfaceParity(section);
   for (const { differences } of [email, tui]) {
     deepEqual(differences.filter(({ blockId }) => blockId === callout),
-      [{ blockId: callout, message: 'note has no value yet. Readers won’t see it.' }]);
+      [{ blockId: callout, fix: 'binding', message: 'note has no value yet. Readers won’t see it.' }]);
   }
 });
 

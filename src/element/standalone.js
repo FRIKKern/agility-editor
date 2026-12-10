@@ -21,9 +21,9 @@ if (editor instanceof BpAgility) {
     // The previews join the details after the editing panels, so the full-row Terminal frame never pushes them down.
     {
       id: 'surface-switch',
-      mount({ doc, nav, details, editor: canvas }) {
+      mount({ doc, nav, details, inspector, editor: canvas }) {
         if (!nav || !details) return;
-        const surfaces = mountSurfaceSwitch(nav, details, canvas, doc.getElementById('proof-surfaces'));
+        const surfaces = mountSurfaceSwitch(nav, details, canvas, doc.getElementById('proof-surfaces'), inspector);
         return ({ section, fields }) => surfaces.sync(section, fields);
       },
     },
