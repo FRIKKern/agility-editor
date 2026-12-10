@@ -109,6 +109,10 @@ test('accepts safe URL forms and permits empty alt for an explicitly decorative 
   for (const src of ['/study.png', 'https://example.test/study.png', 'http://example.test/study.png', png]) {
     assert.equal(applyBlockPatch(start, raw('img', { src })).section.blocks[2].src, src);
   }
+  for (const type of ['jpeg', 'gif', 'webp', 'avif']) {
+    const src = `data:image/${type};base64,AAAA`;
+    assert.equal(applyBlockPatch(start, raw('img', { src })).section.blocks[2].src, src);
+  }
   for (const href of ['#details', '/details', '/two%20words', 'http://example.test/', 'https://example.test/']) {
     assert.equal(isActionHref(href), true);
     assert.equal(applyBlockPatch(start, raw('a1', { href })).section.blocks[3].href, href);

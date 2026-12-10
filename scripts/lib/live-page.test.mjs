@@ -105,10 +105,18 @@ test('compact is the default and wide starts at 768px with its own placements an
   assert.match(compact, /object-fit: cover/);
   assert.match(compact, /--agility-cols: 8;/);
   assert.match(compact, /:nth-child\(3\) \{ grid-area: 6 \/ 1 \/ 12 \/ 9;/);
-  assert.match(compact, /:nth-child\(3\) > img\[data-block\] \{ object-position: 50% 50%/);
+  assert.match(compact, /:nth-child\(3\) > :is\(img\[data-block\], img\.live-image-size\) \{[^}]+50% 50%/);
   assert.match(wide, /--agility-cols: 24;/);
   assert.match(wide, /:nth-child\(3\) \{ grid-area: 4 \/ 14 \/ 8 \/ 22;/);
-  assert.match(wide, /:nth-child\(3\) > img\[data-block\] \{ object-position: 50% 40%/);
+  assert.match(wide, /:nth-child\(3\) > :is\(img\[data-block\], img\.live-image-size\) \{[^}]+50% 40%/);
+});
+
+test('only the frame with a focal point styles a crop', () => {
+  const section = createM1Page();
+  delete section.layout.frames.wide.places.img.focal;
+  const [compact, wide] = renderLiveCss(section).split('@media (min-width: 768px) {');
+  assert.match(compact, /aspect-ratio: 2 \/ 1; object-fit: cover; object-position: 50% 50%;/);
+  assert.doesNotMatch(wide, /aspect-ratio|object-fit|object-position/);
 });
 
 test('fixed frames emit only the chosen placements, focal points and stacking', () => {
@@ -137,5 +145,5 @@ test('an unpinned compact frame derives from wide and unplaced blocks stack afte
   assert.match(compact, /:nth-child\(1\) \{ grid-area: 1 \/ 1 \/ 4 \/ 9;/);
   assert.match(compact, /:nth-child\(3\) \{ grid-area: 7 \/ 1 \/ 11 \/ 9;/);
   assert.match(compact, /:nth-child\(4\) \{ grid-area: 11 \/ 1 \/ 12 \/ 9;/);
-  assert.match(compact, /object-position: 50% 50%/);
+  assert.doesNotMatch(compact, /aspect-ratio|object-fit|object-position/);
 });

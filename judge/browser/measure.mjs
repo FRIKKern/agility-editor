@@ -18,6 +18,28 @@ export const FRAMES = [
   { name: 'desktop', w: 1440, h: 900 },
 ];
 
+/** Visible image rectangle in fractions of its natural dimensions. Runs in the browser.
+ * @param {HTMLImageElement} img @param {Window} view */
+export function imageCrop(img, view) {
+  const { naturalWidth, naturalHeight } = img;
+  if (!naturalWidth || !naturalHeight) return;
+  const { objectFit, objectPosition } = view.getComputedStyle(img);
+  if (objectFit === 'fill') return { x: 0, y: 0, w: 1, h: 1 };
+  const match = /^([\d.]+)% ([\d.]+)%$/.exec(objectPosition);
+  const { width, height } = img.getBoundingClientRect();
+  if (objectFit !== 'cover' || !match || width <= 0 || height <= 0) return;
+  const scale = Math.max(width / naturalWidth, height / naturalHeight);
+  // CSS aligns the given percentage in the box with the same percentage on the scaled image.
+  const axis = (size, natural, pct) => {
+    const scaled = natural * scale;
+    const start = Math.max(0, (scaled - size) * pct / 100) / scaled;
+    return [start, Math.min(size / scaled, 1 - start)];
+  };
+  const [x, w] = axis(width, naturalWidth, Number(match[1]));
+  const [y, h] = axis(height, naturalHeight, Number(match[2]));
+  return { x, y, w, h };
+}
+
 // Runs in the page. Text and heading content sizes are the box plus any overflow (scroll size past client size), so
 // a block whose content fits reads exactly its box, never a pixel over from rounding.
 const IN_PAGE = `(async () => {

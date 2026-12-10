@@ -6,7 +6,7 @@ import { resolvePlaces } from '../../src/canvas/grid.js';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { judge } from '../judge.mjs';
 import { openPage } from './cdp.mjs';
-import { FRAMES, rgbHex } from './measure.mjs';
+import { FRAMES, imageCrop, rgbHex } from './measure.mjs';
 
 /** @typedef {import('../../src/model/types.js').Section} Section */
 /** @typedef {readonly [number, number]} Focal */
@@ -56,8 +56,8 @@ function fixtureServer() {
   });
 }
 
-/** @param {Section} section @param {Frame} frame @param {Window} browser */
-async function inChrome(section, frame, browser) {
+/** @param {Section} section @param {Frame} frame @param {Window} browser @param {typeof imageCrop} readCrop */
+async function inChrome(section, frame, browser, readCrop) {
   const { document, scrollX, scrollY } = browser;
   /** @param {Element} el */
   function rect(el) {
@@ -70,24 +70,14 @@ async function inChrome(section, frame, browser) {
     const image = rect(img);
     const { naturalWidth: w, naturalHeight: h } = img;
     const { objectFit, objectPosition } = browser.getComputedStyle(img);
-    const match = /^([\d.]+)% ([\d.]+)%$/.exec(objectPosition);
-    if (objectFit !== 'cover' || !match || Math.min(image.w, image.h, w, h) <= 0) {
+    const crop = readCrop(img, browser);
+    if (objectFit !== 'cover' || !crop) {
       throw new Error(`cannot measure image crop: ${objectFit} ${objectPosition}`);
     }
-    const scale = Math.max(image.w / w, image.h / h);
-    // CSS aligns each percentage in the content box with the same percentage on the scaled image.
-    /** @param {number} size @param {number} natural @param {number} pct */
-    function axis(size, natural, pct) {
-      const scaled = natural * scale;
-      const start = Math.max(0, (scaled - size) * pct / 100) / scaled;
-      return [start, Math.min(size / scaled, 1 - start)];
-    }
-    const [x, width] = axis(image.w, w, Number(match[1]));
-    const [y, height] = axis(image.h, h, Number(match[2]));
     return {
-      crop: { x, y, w: width, h: height },
+      crop,
       media: { image, natural: { w, h }, objectFit, objectPosition,
-        cropPx: { x: x * w, y: y * h, w: width * w, h: height * h } },
+        cropPx: { x: crop.x * w, y: crop.y * h, w: crop.w * w, h: crop.h * h } },
     };
   }
 
@@ -141,7 +131,7 @@ async function capture(section, url, port, timeoutMs) {
         { width: w, height: h, deviceScaleFactor: 1, mobile: false });
       const args = `${JSON.stringify(section)}, ${JSON.stringify(frame)}, window`;
       /** @type {Awaited<ReturnType<typeof inChrome>>} */
-      const m = await page.evaluate(`(${inChrome})(${args})`);
+      const m = await page.evaluate(`(${inChrome})(${args}, ${imageCrop})`);
       if (!rows.length) rows = m.rows;
       frames[frame][w] = { viewport: { w, h }, scroll_w: m.scroll_w,
         sections: { [section.id]: m.sectionBox }, boxes: m.rows.map(({ box }) => box) };

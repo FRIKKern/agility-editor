@@ -17,13 +17,15 @@ describe('M1 live page and editor canvas in headless Chrome', { skip: !findChrom
     assert.equal(existsSync(profileDir(port)), false);
   });
 
-  test('all laws and five widths pass with at most one pixel of drift', () => {
+  test('all laws and five widths pass with at most one pixel of drift', (t) => {
     const { snapshot, bundle } = proof;
     assert.deepEqual(bundle.laws.map(({ id }) => id), LAWS);
     assert.deepEqual(bundle.laws.filter(({ status }) => status !== 'pass'), []);
     assert.equal(bundle.status, 'pass', JSON.stringify(bundle.diffs));
     assert.equal(bundle.diffs.length, 5);
     assert.deepEqual(bundle.diffs.map(({ width }) => width), [320, 480, 768, 1280, 1440]);
+    const drift = bundle.diffs.map(({ width, changed_px }) => [width, changed_px]);
+    t.diagnostic(`changed_px by width: ${JSON.stringify(drift)}`);
     assert.ok(bundle.diffs.every(({ changed_px }) => changed_px <= 1));
 
     assert.deepEqual(snapshot.reading_order, ['h1', 'p1', 'img', 'a1']);
@@ -36,7 +38,10 @@ describe('M1 live page and editor canvas in headless Chrome', { skip: !findChrom
         assert.deepEqual(measurement.boxes.map(({ block }) => block), snapshot.reading_order);
         const image = measurement.boxes.find(({ block }) => block === 'img');
         assert.deepEqual(image.focal, { x: 0.5, y: name === 'compact' ? 0.5 : 0.4 });
-        assert.deepEqual(image.crop, { x: 0, y: 0, w: 1, h: 1 });
+        const expectedCrop = { x: 0, y: image.focal.y / 4, w: 1, h: 0.75 };
+        for (const [axis, expected] of Object.entries(expectedCrop)) {
+          assert.ok(Math.abs(image.crop[axis] - expected) < 0.001, `${w}px crop ${axis}: ${image.crop[axis]}`);
+        }
       }
     }
 

@@ -11,8 +11,8 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const SAVED = `data:image/png;base64,${startImage().body.toString('base64')}`;
 const WORDS = 'Embedded image (PNG, 360 × 240)';
-const NOTE = 'Saved inside the page. Replace it with a URL or a PNG data URL.';
-const HINT = 'Enter a URL or paste a PNG data URL.';
+const NOTE = 'Saved inside the page. Replace it with a URL or an image data URL.';
+const HINT = 'Enter a URL or paste an image data URL.';
 const BIG = `data:image/png;base64,${'A'.repeat(4096)}`;
 
 function mount() {
@@ -33,11 +33,13 @@ function mount() {
   const src = /** @type {HTMLInputElement} */ (panel.querySelector('[name=src]'));
   const field = src.closest('ui-field');
   const button = (name) => panel.querySelector(`ui-button[aria-label="${name}"] [data-slot=button]`);
+  button('Replace image').setAttribute('tabindex', '0'); // BarkUI supplies this in the browser.
   return {
     ...inspector, calls, src, window,
     note: () => field.querySelector('ui-field-description').textContent,
     error: () => /** @type {HTMLElement} */ (field.querySelector('ui-field-error')),
     replace: () => /** @type {HTMLElement} */ (panel.querySelector('ui-button[aria-label="Replace image"]')),
+    cancel: () => /** @type {HTMLElement} */ (button('Cancel').parentElement),
     press: (name) => button(name).dispatchEvent(new window.Event('click')),
     disabled: () => button('Apply').hasAttribute('data-disabled'),
     type(value) {
@@ -93,6 +95,39 @@ test('a pasted data URL keeps its size warning, then shows as its description on
   assert.deepEqual(i.calls.at(-1).set, { src: small });
   i.sync({ block: figure(small) });
   assert.deepEqual([i.src.value, i.src.readOnly], ['Embedded image (PNG, 2 × 1)', true]);
+});
+
+test('Cancel and Escape restore the stored image, clear errors and return focus to Replace image', () => {
+  const i = mount();
+  i.sync({ block: figure(SAVED) });
+  assert.equal(i.cancel().hidden, true);
+  for (const dismiss of [() => i.press('Cancel'),
+    () => i.src.dispatchEvent(new i.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))]) {
+    i.press('Replace image');
+    i.type(BIG);
+    i.sync({ block: figure(SAVED) });
+    assert.equal(i.error().hidden, false);
+    assert.equal(i.cancel().hidden, false);
+    dismiss();
+    assert.deepEqual([i.src.value, i.src.readOnly, i.note()], [WORDS, true, NOTE]);
+    assert.equal(i.error().hidden, true);
+    assert.equal(i.cancel().hidden, true);
+    assert.equal(i.window.document.activeElement, i.replace().firstElementChild);
+    assert.equal(i.disabled(), true);
+    assert.deepEqual(i.calls, []);
+  }
+});
+
+test('an embedded SVG explains that it cannot be shown and can be replaced with a raster image', () => {
+  const i = mount();
+  i.sync({ block: figure('data:image/svg+xml;base64,PHN2Zy8+') });
+  assert.equal(i.src.value, 'Embedded image (SVG)');
+  assert.ok(i.note().includes("can't be shown"));
+  i.press('Replace image');
+  const gif = 'data:image/gif;base64,R0lGODlhAgABAIAAAAAAAP///yH5BAEAAAAALAAAAAACAAEAAAICBAoAOw==';
+  i.type(gif);
+  i.press('Apply');
+  assert.deepEqual(i.calls.at(-1).set, { src: gif });
 });
 
 test('a read-only editor shows the description and cannot replace it', () => {
