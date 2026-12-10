@@ -3,7 +3,9 @@
 // canvas shows one honest placeholder instead, made here, for the author to fill. Readers (the live page, Email and
 // Terminal) miss a block with nothing to show yet (`readerGap`), and the checks name it, so neither can drift.
 import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
+import { actionWords } from './block-words.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
+import { actionUrlIssue } from './page-url.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./binding.js').BindingBlock} BindingBlock */
@@ -163,19 +165,28 @@ export function figureSource({ src, child, content }) {
 }
 
 /**
- * Why readers miss a block: the canvas's placeholders are the author's to fill, so a reader surface (the live page,
- * Email, Terminal) leaves out a block bound to a field with no value (or fallback) yet, and an image with no source.
- * Both are '' when readers see the block; `alone` names the block in a sentence of its own, as a proof note reads it.
+ * Why readers miss a block on the live page, Email and Terminal. Both messages are empty when readers see it.
+ * `alone` names the block in a sentence of its own for the proof note.
  * @param {BindingBlock} block @param {DocValues} [doc] @param {FieldTitles} [fields]
  */
 export function readerGap(block, doc = {}, fields) {
   const field = boundField(block);
-  if (field) {
-    const projected = projectBlock(block, doc);
-    const empty = projected === block || (typeof projected.content === 'string' && !filled(projected.content));
-    const words = empty ? `${shortFieldTitle(field, fields)} has no value yet. ${UNSEEN}` : '';
+  const projected = field ? projectBlock(block, doc) : block;
+  if (field && (projected === block || (typeof projected.content === 'string' && !filled(projected.content)))) {
+    const words = `${shortFieldTitle(field, fields)} has no value yet. ${UNSEEN}`;
     return { message: words, alone: words };
   }
+  if (block.type === 'action') {
+    const issue = actionUrlIssue(projected.href);
+    if (issue) {
+      const label = [actionWords(block), block.label].find(filled);
+      const name = label ? `Action “${shortLabel(label.trim())}”` : 'An action';
+      const reason = issue === 'missing' ? 'has no URL yet' : 'has an invalid URL';
+      const hint = issue === 'missing' ? 'No URL yet' : 'Invalid URL';
+      return { message: `${hint}. ${UNSEEN}`, alone: `${name} ${reason}. ${UNSEEN}` };
+    }
+  }
+  if (field) return { message: '', alone: '' };
   const { type, alt, caption } = block;
   if ((type !== 'figure' && type !== 'image') || figureSource(block)) return { message: '', alone: '' };
   const name = [alt, caption].find(filled);

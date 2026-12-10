@@ -113,8 +113,7 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   equal((await put(initial)).status, 409);
   const live = await readHtml();
   match(live, /&lt;script&gt;test&lt;\/script&gt; &amp; &quot;text&quot;/);
-  match(live, /data-slot="agility-action" href="#"/);
-  doesNotMatch(live, /<script\b|javascript:/i);
+  doesNotMatch(live, /data-block="a1"|<script\b|javascript:/i);
   deepEqual(await (await post('/api/reset')).json(), { ...initial, rev: '3' });
   match(await readHtml(), /<h1 data-block="h1">Welcome<\/h1>/);
 });

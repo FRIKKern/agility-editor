@@ -60,7 +60,8 @@ test('Terminal parity explains which Web destinations it cannot safely show at e
   const message = "Terminal can't safely show this link's destination.";
   for (const cols of [80, 100, 120]) {
     deepEqual(surfaceParity(section, cols).tui, { state: 'differs',
-      differences: [{ blockId: 'bidi', message }, { blockId: 'zero-width', message }] });
+      differences: [{ blockId: 'unsafe', message: 'Invalid URL. Readers won’t see it.' },
+        { blockId: 'bidi', message }, { blockId: 'zero-width', message }] });
   }
 });
 
