@@ -131,6 +131,7 @@ test('Proof shows only its findings and exposes them as one keyboard-focusable s
     });
     const long = state.section;
     const additions = [{ id: 'empty-image', type: 'figure', caption: 'A field sketch' },
+      { id: 'missing-url', type: 'action', label: 'Join the trail crew' },
       { id: 'video', type: 'video' }];
     long.blocks.push(...additions);
     for (const frame of Object.values(long.layout.frames)) {
@@ -150,6 +151,7 @@ test('Proof shows only its findings and exposes them as one keyboard-focusable s
       } else {
         for (const finding of [/^Layout holds/, /^Email shows .*Terminal shows/, /^Heading .*starter words/,
           /^Paragraph .*starter words/, /^Action .*starter words/, /^“A field sketch” has no picture/,
+          /^Action “Join the trail crew” has no URL yet\. Readers won’t see it\.$/,
           /^Video isn't/]) {
           ok(lines.some((line) => finding.test(line)),
             `missing a separate line for ${finding}: ${lines.join(' | ')}`);

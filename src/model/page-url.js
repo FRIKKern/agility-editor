@@ -20,3 +20,9 @@ export function safeActionUrl(href) {
   if (/^(?:#|\/(?!\/))/.test(href)) return href;
   return /^https?:\/\/[^/]/i.test(href) && URL.canParse(href) ? href : '';
 }
+
+/** Why an Action has no usable destination. @param {unknown} href */
+export function actionUrlIssue(href) {
+  if (safeActionUrl(href)) return '';
+  return typeof href === 'string' && href.trim() ? 'invalid' : 'missing';
+}

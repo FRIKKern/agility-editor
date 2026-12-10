@@ -77,6 +77,31 @@
       display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem;
     }
     [data-slot=agility-block-inspector] > [data-slot=agility-block-actions] { margin-top: 0.75rem; }
+    /* When a block's fields outrun the sheet or column, Apply and Delete stay pinned at its foot while the rest
+       scrolls. An edge with more past it fades, only while the inspector scrolls; focus stops clear of the fades and
+       the pinned row, so a field reached by Tab shows whole. */
+    .inspector {
+      scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 5rem);
+      & > .panel::before, & [data-slot=agility-block-actions]::before {
+        content: ''; display: block; block-size: 2rem; pointer-events: none; opacity: 0;
+        background: linear-gradient(var(--ui-background), transparent);
+      }
+      & > .panel::before { position: sticky; top: -1rem; z-index: 1; margin-block-end: -2rem; }
+      & [data-slot=agility-block-actions] {
+        position: sticky; bottom: -1rem; z-index: 1; padding-block: 0.75rem 1.75rem; margin-top: 0;
+        background: var(--ui-background);
+      }
+      & [data-slot=agility-block-actions]::before { position: absolute; inset: auto 0 100%; rotate: 180deg; }
+    }
+    @supports (animation-timeline: scroll()) {
+      .inspector > .panel::before {
+        animation: inspector-fade linear both reverse; animation-timeline: --inspector; animation-range: 0 2rem;
+      }
+      .inspector [data-slot=agility-block-actions]::before {
+        animation: inspector-fade linear both; animation-timeline: --inspector; animation-range: calc(100% - 2rem) 100%;
+      }
+    }
+    @keyframes inspector-fade { from { opacity: 1; } to { opacity: 0; } }
     #draft-error:not([data-saving]), [data-slot=agility-block-errors] { color: var(--bark-danger-text); }
     #draft-error:not(:empty), #reset-status:not(:empty) { margin: 0.75rem 1rem; }
     bp-agility [data-slot=agility-block]:focus-visible {

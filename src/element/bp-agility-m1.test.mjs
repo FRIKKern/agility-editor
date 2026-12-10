@@ -72,7 +72,7 @@ test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
         section.blocks.find(block => block.type === 'action').href = href;
         el.section = section;
         return ${q(ACTION)}.getAttribute('href');
-      })`), ['/page', 'https://example.test/', '#', '#']);
+      })`), ['/page', 'https://example.test/', null, null]);
     await evaluate('el.section = null');
     assert.equal(await evaluate(`${q(CANVAS)}.hasAttribute('data-section')`), false);
   });

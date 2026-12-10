@@ -5,14 +5,12 @@ import { formName } from '../model/form-words.js';
 import { isPinned } from '../model/place.js';
 import { isAction } from '../model/reader-words.js';
 import { suggestCompact } from '../geometry/derive.js';
-import { buildAction } from './action.js';
+import { appendActionHint, buildAction } from './action.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
 import { buildForm, formHtml } from './form.js';
 import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
-// Share the displayed blocks and markup with the live page.
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT };
-// A divider: one solid foreground rule, which the proof checks like text. An inset rule fades on dark.
 export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
 
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -216,6 +214,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
     node.append(buildBlockContent(doc, shown, place, contentLabel, fields));
+    appendActionHint(node, shown);
     if (place) appendResizeHandles(node, label, place, cols);
     else node.setAttribute('aria-keyshortcuts', 'Enter F2');
     nodes.push(node);

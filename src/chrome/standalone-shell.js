@@ -1,4 +1,5 @@
 import { proofIssues } from '../core/proof-issues.js';
+import { readerGap } from '../model/bound-display.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
@@ -112,8 +113,11 @@ export async function bootStandalone(el, panels = []) {
     const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
       : 'Blocked: the Web canvas and live page differ in layout.';
     const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
-    showProof('Blocked', summary, parity, [...headingWarnings, count ? `${warnings}: ${detail}` : '', videoNote]
-      .filter(Boolean).join('\n'), emptyNote);
+    const actionWarnings = saved.section.blocks.filter(({ type }) => type === 'action')
+      .map((block) => readerGap(block, {}, saved.fields).alone);
+    showProof('Blocked', summary, parity, [
+      ...headingWarnings, ...actionWarnings, count ? `${warnings}: ${detail}` : '', videoNote,
+    ].filter(Boolean).join('\n'), emptyNote);
   }
 
   /** @param {Draft} draft */

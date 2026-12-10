@@ -69,8 +69,7 @@ export const liveSurface = (content) => `<main data-live>${content}</main>`;
  * @param {string} style */
 const styled = (style) => style ? ` style="${style}"` : '';
 
-/** A block readers miss (`readerGap`: a field with no value yet, an image with no source) leaves its grid cell
- * empty, so its track collapses as an empty block's does; its placeholder is the canvas's alone.
+/** A block readers miss leaves its grid cell empty, so its track can collapse.
  * @param {import('../../src/model/types.js').Block} source */
 function liveBlock(source, fields) {
   const block = liveReaderBlock(source, fields);

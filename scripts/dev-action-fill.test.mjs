@@ -2,7 +2,7 @@
 // on a light page, a light face with dark words on a dark one, with the words at 4.5:1 or more against the face. The
 // email button stays a bulletproof table cell and link, Email's dark-mode checks flip it with the reader's scheme,
 // and Client support names the apps that may keep it outlined. /live's button shows BarkUI's focus ring. An Action
-// with no URL is Email's error state: the preview says why and exports nothing.
+// with no URL stays on the canvas and reader surfaces leave it out.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
@@ -116,27 +116,26 @@ test('an action is the same filled button on Web, /live and Email, light and dar
       ok(!findings.some((item) => /contrast/i.test(item)), `${label}: no contrast finding: ${findings}`);
     }
 
-    // An Action with no URL: Email's error state says why and draws nothing; /live still shows the button.
+    // The unfinished Action leaves the rest of the Email and live page readable.
     await seed([PARAGRAPH, ACTION, NO_URL]);
     for (const width of [390, 1280]) {
       await view(width, 'light');
       await open('/', "document.querySelector('bp-agility')?.readOnly === false", 'light');
       await capture(`action-no-url-canvas-${width}`, '[data-block-id=a2]');
       await choose('email');
-      // The panel's status says the preview is unavailable; the missing URL is listed with the differences above it.
-      const status = await until(() => evaluate(
-        `${query('#mail-preview [data-slot=agility-mail-preview-panel] [role=status]')}?.textContent`),
-      (text) => /unavailable/.test(text ?? ''));
-      match(status, /^Email preview unavailable\./);
+      const mail = await until(() => evaluate(emailRead), Boolean);
+      equal(mail.href, ACTION.href);
+      equal(await evaluate(`(async () => !!(await ${mailCopyIn()})?.querySelector('[data-block-id=a2]'))()`), false);
       // The differences load after the status (they compare the saved page), so wait for the row itself.
       const listed = await until(() => evaluate(
         `${query('#mail-preview [data-slot=agility-surface-differences]')}.textContent`),
       (text) => /No link yet/.test(text ?? ''));
-      match(listed, /No link yet — the link has no URL yet; add one to send it in Email/,
+      match(listed, /No link yet — No URL yet\. Readers won’t see it\./,
         `${width}: the difference names the button and its missing URL`);
       await capture(`action-no-url-email-${width}`, '#mail-preview');
       await choose('web');
-      await open('/live', `!!${query('[data-block=a2]')}`, 'light');
-      await capture(`action-no-url-live-${width}`, '[data-block=a2]');
+      await open('/live', `!!${query('[data-block=a1]')}`, 'light');
+      equal(await evaluate(`!!${query('[data-block=a2]')}`), false);
+      await capture(`action-no-url-live-${width}`, '[data-block=a1]');
     }
   });
