@@ -13,7 +13,7 @@ import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-
 import { findChrome } from './lib/chrome.mjs';
 
 const PANEL = '[data-slot=agility-block-inspector]';
-const SRC = `${PANEL} [name=src]`, ALT = `${PANEL} [name=alt]`, FILE = `${PANEL} [name=file]`;
+const SRC = `${PANEL} [name=src]`, ALT = `${PANEL} [name=alt]`, FILE = `${PANEL} input[type=file]`;
 const BUTTON = (scope, name) => `${scope} ui-button[aria-label="${name}"] [data-slot=button]`;
 const CHOOSE = BUTTON(PANEL, 'Choose image…');
 const IMAGE_FIELD = `${PANEL} ui-field:has([name=src])`, PROBLEM = `${IMAGE_FIELD} [role=alert]`;
