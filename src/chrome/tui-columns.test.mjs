@@ -30,7 +30,7 @@ test('at 80 columns and below every pane keeps the full width, one under another
 
 test('at 100 and 120 columns the text and its figure stand side by side, top-aligned and level', () => {
   for (const cols of [100, 120]) {
-    const { lines, panes, findings } = draw(createM1Page(), cols);
+    const { frame, lines, panes, findings } = draw(createM1Page(), cols);
     deepEqual(findings, [], `${cols} reads back clean`);
     const [band] = tuiBands(panes, cols);
     deepEqual(band.columns, [['p1'], ['img']]);
@@ -41,6 +41,10 @@ test('at 100 and 120 columns the text and its figure stand side by side, top-ali
     ok(top > 0 && lines[bottom].includes('┘  └'), 'both columns close on one line');
     match(lines[top + 1], /^│ {3}Start with a shape\..*│ {2}│ {3}\[figure: /);
     ok(lines.every((line) => width(line) === cols));
+    const [, , figure] = readBands(frame, cols, () => {});
+    deepEqual(figure.rows.slice(0, 2), cols === 100
+      ? ['  [figure: A triangle centered on a', '    plain background.]']
+      : ['  [figure: A triangle centered on a plain', '    background.]']);
   }
 });
 
@@ -69,12 +73,11 @@ test('a column of two panes beside one tall pane pads the shorter column to end 
   match(lines[0], /^┌─+┐ {2}┏━+┓$/);
   match(lines.at(-1), /^└─+┘ {2}┗━+┛$/);
   const read = readBands(frame, 120, () => {});
-  // A wrapped row keeps its space with the next glyph, so the rows join back into the words.
-  deepEqual(read?.map(({ rows }) => rows.map((row) => row.slice(2)).join('')),
-    ['One', 'Two', 'A long note that wraps over several rows in its narrower column here.'],
+  deepEqual(read?.map(({ rows }) => rows.map((row) => row.slice(2))),
+    [['One'], ['Two'], ['A long note that wraps over several rows in its', 'narrower column here.']],
     'down the first column, then the next');
   deepEqual(validateTuiFrame(frame, 120, { focusId: 'tall', blocks: [{ id: 'one', label: 'One' },
-    { id: 'two', label: 'Two' }, { id: 'tall' }] }), []);
+    { id: 'two', label: 'Two' }, { id: 'tall', label: panes[2].title }] }), []);
 });
 
 test('the frame check refuses a band drawn out of line', () => {

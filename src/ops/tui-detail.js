@@ -2,7 +2,7 @@ import { typeName } from '../model/block-type-name.js';
 import { attributionLine, blockWords, hasText } from '../model/block-words.js';
 import { leads } from './tui-callout.js';
 import { wrap } from './tui-cells.js';
-import { formDetail, wrapWords } from './tui-form.js';
+import { formDetail } from './tui-form.js';
 import { listRows, paneList } from './tui-list.js';
 
 /** @typedef {import('./tui-render.js').TuiNode} TuiNode */
@@ -45,10 +45,9 @@ export function paneDetail(node) {
 export function* detailRows(node, cols) {
   const { block } = node;
   const [lead, between] = leads(node.type ?? block?.type);
-  const fit = (block ?? node).type === 'form' ? wrapWords : wrap;
   for (const words of paneDetail(node)) {
     yield between;
-    for (const line of words.split('\n').flatMap((row) => fit(row, cols - lead.length))) yield lead + line;
+    for (const line of words.split('\n').flatMap((row) => wrap(row, cols - lead.length))) yield lead + line;
   }
   const list = paneList(node);
   if (list) yield* listRows(list, cols);

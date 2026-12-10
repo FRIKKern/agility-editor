@@ -1,7 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { CONTROLS } from '../ops/tui-cells.js';
-import { formDetail, wrapWords } from '../ops/tui-form.js';
+import { formDetail } from '../ops/tui-form.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { project } from './tui-preview-panel.js';
 
@@ -51,13 +51,11 @@ test('form detail keeps controls out of an 80-column Terminal frame', () => {
   equal(frame.includes('[ Send RSVP ] → /rsvp'), true);
 });
 
-test('form rows wrap at words, continuing one cell in; a word wider than the pane still breaks', () => {
-  deepEqual(wrapWords('Meal: [ Fish / Vegetarian ]', 14), ['Meal: [ Fish /', ' Vegetarian ]']);
-  deepEqual(wrapWords('abcdefghij', 4), ['abcd', 'efgh', 'ij']);
-  deepEqual(wrapWords('ab abcdefghij', 4), ['ab', ' abc', 'defg', 'hij']);
-  const rows = wrapWords('Will you join the long autumn walk from the old station?', 20);
-  equal(rows.join(''), 'Will you join the long autumn walk from the old station?');
-  equal(rows.every((row) => row.length <= 20), true);
+test('form detail wraps on the pane indent and hides destinations with invisible characters', () => {
+  const frame = renderTuiFrame([{ id: 'rsvp', block: form }], { cols: 28 });
+  const rows = frame.split('\n').map((line) => line.slice(4, -2).trimEnd());
+  ok(rows.includes('Meal: [ Fish /'));
+  ok(rows.includes('Vegetarian ]'));
   equal(formDetail({ id: 'x', type: 'form', href: 'https://example.test/a​b' })?.at(-1), '[ Submit ]');
   equal(formDetail({ id: 'p', type: 'paragraph' }), null);
 });

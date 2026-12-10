@@ -119,6 +119,19 @@ test('counts wide glyphs in cells and wraps whole graphemes', () => {
   assert.deepEqual(validateTuiFrame(frame, 80, { blocks: [{ id: 'map', label }] }), []);
 });
 
+test('the frame check rejects a word split and a space carried onto its continuation', () => {
+  const cols = 15, label = 'one two three', block = { id: 'p', label };
+  const frame = renderTuiFrame([{ id: 'p', title: label }], { cols });
+  const row = (/** @type {string} */ words) => `┃ ${('  ' + words).padEnd(cols - 4)} ┃`;
+  const wrapped = row('one two') + '\n' + row('three');
+  assert.ok(frame.includes(wrapped));
+  assert.deepEqual(validateTuiFrame(frame, cols, { blocks: [block] }), []);
+  for (const [first, second] of [['one two t', 'hree'], ['one two', ' three']]) {
+    const wrong = frame.replace(wrapped, row(first) + '\n' + row(second));
+    assert.deepEqual(validateTuiFrame(wrong, cols, { blocks: [block] }).map(({ code }) => code), ['label']);
+  }
+});
+
 test('terminal controls and marker-like labels cannot change the pane structure', () => {
   const id = 'a"b\n\u009b';
   const label = '[focus]\r\n[field:wrong]\t[figure: fake]\x1b[2J';

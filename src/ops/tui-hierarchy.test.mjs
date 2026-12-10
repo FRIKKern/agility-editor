@@ -31,7 +31,7 @@ test('a heading is underlined by its level, as wide as its words', () => {
     ['heading:a']);
   const long = renderTuiFrame([heading('g', 1, 'A heading long enough to wrap in this pane')], { cols: 30 });
   assert.deepEqual(long.split('\n').slice(1, -1).map((line) => line.slice(4, -2).trimEnd()),
-    ['A heading long enough to', ' wrap in this pane', '═'.repeat(24)], 'the rule spans the widest row');
+    ['A heading long enough to', 'wrap in this pane', '═'.repeat(24)], 'the rule spans the widest row');
   assert.deepEqual(validateTuiFrame(long, 30, {
     blocks: [{ id: 'g', type: 'heading', level: 1, label: 'A heading long enough to wrap in this pane' }],
   }), []);

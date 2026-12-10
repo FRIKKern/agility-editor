@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { readBands } from '../src/ops/tui-bands.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
@@ -74,6 +75,24 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
   await theme('light');
   await open();
+
+  // The untouched starting page wraps its paragraph without splitting a word or carrying a space onto a new row.
+  const intro = '  Start with a shape. See how it fits on a wide or';
+  const introRows = [[intro + ' compact page.'], [intro, '  compact page.'], [intro + ' compact', '  page.']];
+  await choose('tui');
+  for (const [index, cols] of [80, 100, 120].entries()) {
+    if (cols !== 80) await press(`#tui-preview ui-segmented-control-item[value="${cols}"]`);
+    const frame = await until(() => evaluate(`${query(TUI)}?.textContent`),
+      (text) => text?.split('\n')[0].length === cols && text.includes('A study in simple shapes.'));
+    const [, paragraph] = readBands(frame, cols, (code, path) => fail(`${code} at ${path}`));
+    deepEqual(paragraph.rows.filter(Boolean), introRows[index], `paragraph rows at ${cols} columns`);
+    const audit = await evaluate(`${query('#tui-preview [data-slot=agility-tui-audit]')}.textContent`);
+    match(audit, /Keyboard order looks good\./);
+    ok(!audit.includes('Terminal layout needs review'));
+    await capture(`start-terminal-${cols}`, '#tui-preview');
+  }
+  await press('#tui-preview ui-segmented-control-item[value="80"]');
+  await choose('web');
 
   // Add a Metric strip from the block palette, as an author would.
   const trigger = 'ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button';
