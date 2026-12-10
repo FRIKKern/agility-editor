@@ -92,8 +92,8 @@ function card(content, row, value, lead) {
     + (Object.keys(call).length ? action(call.href, call.label, row, lead) : '');
 }
 
-/** @param {MailNode} node @param {unknown} value @param {Row} row */
-function renderContent(node, value, row) {
+/** @param {MailNode} node @param {unknown} value @param {Row} row @param {unknown} pageUrl */
+function renderContent(node, value, row, pageUrl) {
   const { content } = node, lead = isLead({ ...content, type: typeOf(node) });
   switch (typeOf(node)) {
     case 'heading':
@@ -127,7 +127,7 @@ function renderContent(node, value, row) {
     case 'card': return card(content, row, value);
     case 'cards': return Array.isArray(content.items) ? content.items.map((item) => card(record(item), row)).join('')
       : card(content, row);
-    case 'form': return mailForm(content);
+    case 'form': return mailForm(content, pageUrl);
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
     case 'list': return mailList(content) ?? paragraph(value ?? content.text ?? content.content);
@@ -151,8 +151,9 @@ function renderContent(node, value, row) {
   }
 }
 
-/** @param {MailNode} node @param {number} index @param {Finding[]} refusals @param {Row} row */
-function renderRow(node, index, refusals, row) {
+/** @param {MailNode} node @param {number} index @param {Finding[]} refusals @param {Row} row
+ * @param {unknown} pageUrl */
+function renderRow(node, index, refusals, row, pageUrl) {
   if (!visible(node?.id) || !isRecord(node.content)) refuse('mail-node', 'a mail node needs an id and content data');
   const { id, content, intent, boundFields = [] } = node;
   const child = record(content.child);
@@ -174,7 +175,7 @@ function renderRow(node, index, refusals, row) {
   const cell = cellOf(typeOf(node), isMetric({ ...content, type: 'callout' }));
   let body;
   try {
-    body = renderContent(node, value, row);
+    body = renderContent(node, value, row, pageUrl);
   } catch (error) {
     if (!(error instanceof MailRenderRefusal)) throw error;
     refusals.push({ code: error.code, path: `rows[${index}]`, message: error.message });
@@ -188,7 +189,8 @@ function renderRow(node, index, refusals, row) {
  * Stage 1 fallbacks are pushed to `fallbacks` so the preview can list them as differences from Web. The transform's
  * `bands` lay side-by-side blocks out as columns (mail-columns.js).
  * @param {MailNode[]} mailNodes @param {{ expectedSpec?: MailSpec, sectionId?: string, fallbacks?: MailFallback[],
- *   degradeAnchors?: boolean, bands?: import('./mail-columns.js').MailBand[] }} [opts] @returns {string}
+ *   degradeAnchors?: boolean, pageUrl?: unknown, bands?: import('./mail-columns.js').MailBand[] }} [opts]
+ * @returns {string}
  */
 export function renderMailHtml(mailNodes, opts = {}) {
   if (!Array.isArray(mailNodes) || !mailNodes.length) refuse('mail-empty', 'expected at least one mail node');
@@ -203,7 +205,7 @@ export function renderMailHtml(mailNodes, opts = {}) {
     return (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
       sectionId, targets, note: (reason) =>
         fallbacks?.push({ blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
-    });
+    }, opts.pageUrl);
   });
   const html = OPEN + joinColumnRows(ids, rows, opts.bands) + CLOSE;
   const { findings } = validateMailHtml(html, opts.expectedSpec);

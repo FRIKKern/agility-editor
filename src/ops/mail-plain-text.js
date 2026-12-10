@@ -4,6 +4,7 @@ import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/bindin
 import { attributionLine, titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
 import { isDataRecord } from '../model/intent.js';
+import { FORM_NOTE, mailFormWords } from './mail-form.js';
 import { relativeMailUrl } from './mail-markup.js';
 import { OpRefused } from './place.js';
 
@@ -76,6 +77,10 @@ export function plainText(doc, fields, titles) {
       if (field && record(node.binding).mode === 'text') return link(words || render(bound), href);
       return words || link(render(node.label ?? inline), bound ?? href);
     }
+    if (type === 'form') {
+      const { title, intro, fields, href } = mailFormWords(node, doc.pageUrl);
+      return join([title, intro, ...fields, linked(FORM_NOTE, href)], '\n');
+    }
     if (MEDIA.has(type)) {
       const media = record(bound), child = record(node.child), data = record(content);
       return join([render(media.alt ?? node.alt ?? data.alt ?? child.alt),
@@ -123,4 +128,3 @@ export function plainText(doc, fields, titles) {
   if (!Array.isArray(list)) refuse('mail-blocks', 'doc', 'expected blocks or sections');
   return blocks(list);
 }
-

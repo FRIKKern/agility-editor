@@ -56,6 +56,6 @@ test('form detail wraps on the pane indent and hides destinations with invisible
   const rows = frame.split('\n').map((line) => line.slice(4, -2).trimEnd());
   ok(rows.includes('Meal: [ Fish /'));
   ok(rows.includes('Vegetarian ]'));
-  equal(formDetail({ id: 'x', type: 'form', href: 'https://example.test/a​b' })?.at(-1), '[ Submit ]');
+  equal(formDetail({ ...form, submit: { href: 'https://example.test/a​b' } })?.at(-1), '[ Submit ]');
   equal(formDetail({ id: 'p', type: 'paragraph' }), null);
 });

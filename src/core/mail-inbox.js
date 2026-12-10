@@ -57,7 +57,8 @@ export function startsAsTemplate(node, context) {
  * element that opens the HTML, warnings for a subject a phone cuts short, and the text/plain part, which leads with
  * the preheader and leaves out what the HTML leaves out (a link to the page top). Authored copy is a template; copy
  * read from the page is taken as words. The sender adds From.
- * @param {{ mail: { id: string, chunks: { nodes: MailNode[] }[] }, subject: Copy, preheader: Copy }} inbox
+ * @param {{ mail: { id: string, chunks: { nodes: MailNode[] }[], sectionData?: { pageUrl?: unknown } },
+ *   subject: Copy, preheader: Copy }} inbox
  * @param {BindingContext} [context]
  */
 export function planInbox({ mail, subject, preheader }, context) {
@@ -68,6 +69,7 @@ export function planInbox({ mail, subject, preheader }, context) {
   /** @param {Copy} copy */
   const copy = ({ text, source }) => source === 'explicit' ? text : { text };
   const fieldTitles = context?.schema?.fields;
-  return planMailEnvelope({ blocks, fields: context?.doc ?? {} },
+  const pageUrl = mail.sectionData?.pageUrl;
+  return planMailEnvelope({ blocks, fields: context?.doc ?? {}, ...(typeof pageUrl === 'string' && { pageUrl }) },
     { subject: copy(subject), preheader: copy(preheader), ...(fieldTitles && { fieldTitles }) });
 }

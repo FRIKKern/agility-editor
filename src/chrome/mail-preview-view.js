@@ -1,4 +1,5 @@
 import { planMailPreview } from '../core/mail-preview.js';
+import { missingAltText } from '../model/image-name.js';
 import { shortLabel } from '../model/short-label.js';
 import { MAIL_STACK_WIDTH_PX } from '../ops/mail-compat.js';
 import { formSummaryNote } from '../ops/mail-form.js';
@@ -75,9 +76,7 @@ function fallbackCopy(fallback) {
     return `${action} links to ${href}, which only works on the website. Sent as plain text.`;
   }
   if (fallback.kind === 'image-no-alt') {
-    const label = fallback.label.trim();
-    const image = label ? `Image “${shortLabel(label)}”` : 'An image';
-    return `${image} has no alt text, so it is left out of the email. Add alt text to send it.`;
+    return `${missingAltText(fallback.label.trim())}, so it is left out of the email. Add alt text to send it.`;
   }
   if (fallback.kind === 'duplicate-anchor') {
     return `Anchor “${fallback.slug}” is shared by several blocks, so it is left out of the email.`;
@@ -123,18 +122,19 @@ export function inspectSection(section, context, blocks, gaps = []) {
   try {
     ({ checkpoint } = planMailPreview(section, context));
     const { mail, preheader } = checkpoint;
+    const { pageUrl } = mail.sectionData;
     for (const { reason, blockId } of mail.ledger.losses) findings.push({ message: reason, blockId });
     if (preheader.hiddenPadding) findings.push({ message: 'Inbox preview text ends with hidden spacer characters.' });
     nodes = mail.chunks.flatMap(({ nodes }) => nodes);
     if (!nodes.length) return { checkpoint: undefined, html, findings, omittedAll: true };
     for (const { id, intent, sourceType, content } of nodes) {
-      if (sourceType === 'form') findings.push({ blockId: id, message: formSummaryNote(content) });
+      if (sourceType === 'form') findings.push({ blockId: id, message: formSummaryNote(content, pageUrl) });
       if (intent.fallbackKind) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
     const stack = renderMailHtml(nodes, {
-      expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands, degradeAnchors: true,
+      expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands, degradeAnchors: true, pageUrl,
     });
     // The message as sent opens with its hidden preheader (mail-inbox.js); the envelope says what the inbox shows.
     envelope = checkpoint.envelope;
