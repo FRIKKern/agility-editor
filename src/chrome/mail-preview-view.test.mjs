@@ -84,9 +84,11 @@ test('email preview checks the hero action that appears in the HTML', () => {
 test('email preview retains duplicate-anchor conflicts alongside invalid URLs', () => {
   const second = { ...intro, id: 'second' };
   const duplicates = [intro, second].map(({ id: blockId }) => ({ blockId, message: shared('chapter') }));
-  const invalidUrl = { blockId: 'jump', message: 'the URL is outside the allowed mail URL schemes' };
   for (const href of ['bad url', 'bad\u0000url', null]) {
     const action = { ...jump, href };
+    // A link with no URL at all says so; a URL Email cannot carry is called disallowed.
+    const invalidUrl = { blockId: 'jump', message: href === null
+      ? 'the link has no URL yet; add one to send it in Email' : 'the URL is outside the allowed mail URL schemes' };
     for (const [blocks, expected] of [
       [[action, intro, second], [invalidUrl, ...duplicates]],
       [[intro, second, action], [...duplicates, invalidUrl]],

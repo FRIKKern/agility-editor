@@ -182,7 +182,9 @@ export function validateMailHtml(input, expectedSpec) {
         return invalid('mail-link-label', path, 'a button needs nonempty text');
       const url = decode(button ?? href ?? src ?? '');
       if ((button !== undefined || href !== undefined || src !== undefined) && !safeUrl(url, src === undefined)) {
-        findings.push({ code: 'mail-url', path, message: 'the URL is outside the allowed mail URL schemes' });
+        // A link with no URL at all (an Action not given one yet) says so, rather than calling its URL disallowed.
+        findings.push({ code: 'mail-url', path, message: url ? 'the URL is outside the allowed mail URL schemes'
+          : 'the link has no URL yet; add one to send it in Email' });
       } else if (button !== undefined && !ABSOLUTE.test(url)) {
         findings.push({ code: 'mail-url', path, message: 'a button needs an absolute link' });
       } else if (href !== undefined && url.startsWith('#')) {

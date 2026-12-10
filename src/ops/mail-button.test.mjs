@@ -46,3 +46,11 @@ test('Client support names the apps that may keep the button outlined, and only 
   const { blockers } = evaluateMailMatrix({ html: renderMailHtml([action('https://example.com/read')]) });
   assert.deepEqual(blockers.filter(({ feature }) => feature === 'filled-buttons'), [], 'a fallback is never a blocker');
 });
+
+test('a link with no URL says it has none; a bad URL is still called disallowed', () => {
+  const none = { id: 'a', type: 'action', content: { label: 'No link yet' } };
+  assert.throws(() => renderMailHtml([none]),
+    { code: 'mail-url', message: 'the link has no URL yet; add one to send it in Email' });
+  assert.throws(() => renderMailHtml([{ ...none, content: { label: 'Bad', href: 'bad url' } }]),
+    { code: 'mail-url', message: 'the URL is outside the allowed mail URL schemes' });
+});
