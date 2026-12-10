@@ -264,6 +264,6 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     await navigate('/');
     await ready();
     equal(await check(), `${total} a fix before this page can publish.`);
-    equal((await text('#proof-issues')).includes('Hero” starts at level 3'), level === 3);
+    equal((await text('#proof-issues')).includes('“Welcome” starts at level 3'), level === 3);
   }
 });
