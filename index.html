@@ -68,7 +68,7 @@
     .panel h2 { font-size: 1rem; margin: 0 0 0.75rem; }
     #proof-state { font-weight: 600; }
     #proof-status:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 4px; }
-    #proof-findings > * { margin-block-start: 0.25rem; }
+    #proof-findings > *, #proof-next { margin-block-start: 0.25rem; }
     #proof-findings > :empty { display: none; }
     #proof-surfaces, #proof-warnings { overflow-wrap: anywhere; }
     #proof-surfaces > p + p { margin-block-start: 0.25rem; }
@@ -183,7 +183,7 @@
       <section class="panel" aria-labelledby="proof-label">
         <h2 id="proof-label">Proof</h2>
         <div id="proof-status" role="status" tabindex="0" aria-labelledby="proof-label"
-          aria-describedby="proof-state proof-findings">
+          aria-describedby="proof-state proof-findings proof-next">
           <p id="proof-state">Unchecked</p>
           <div id="proof-findings">
             <p id="proof-summary"></p>
@@ -193,6 +193,7 @@
             <p id="proof-warnings"></p>
           </div>
         </div>
+        <p id="proof-next" hidden></p>
       </section>
     </div>
   </main>
