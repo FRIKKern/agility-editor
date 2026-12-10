@@ -51,7 +51,7 @@ test('Email and Terminal Show buttons share one rule: a short visible label, the
   // Terminal names the same links: no heading on the page carries #nowhere.
   deepEqual(rows('tui-preview'), [
     ['Return to the top', 'Show Return to the top', 'Show Return to the top on the Web canvas'],
-    [LINK, 'Show Action', `Show Action “${LINK}” on the Web canvas`],
+    [LINK, 'Show Go back up to where…', `Show ${LINK} on the Web canvas`],
     ['Image', 'Show Image', 'Show Image on the Web canvas'],
     [CUT, 'Show Start with a shape.…', `Show ${CUT} on the Web canvas`],
   ]);
