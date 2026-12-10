@@ -56,7 +56,7 @@ test('invisible-only paragraph words keep a canvas layer name and leave no Termi
     equal(web.querySelector('p').textContent, '\u200b');
     equal(web.getAttribute('aria-label'), name ?? 'Paragraph');
     doesNotMatch(frame, /Introduction|Paragraph|p1/);
-    equal(focus, 'Focused: A study in simple shapes. (2 of 3)');
+    equal(focus, 'Focused: Figure (2 of 3)');
     match(audit, /Terminal layout looks good\./);
   }
 });
@@ -99,7 +99,7 @@ test('empty paragraph words leave no Terminal pane and keep a descriptive canvas
       equal(web.querySelector('p').textContent, '');
       equal(web.getAttribute('aria-label'), expected);
       doesNotMatch(frame, /Hidden|Introduction|First paragraph|Paragraph|p1/);
-      equal(focus, 'Focused: A study in simple shapes. (2 of 3)');
+      equal(focus, 'Focused: Figure (2 of 3)');
       match(audit, /Terminal layout looks good\./);
     }
   }

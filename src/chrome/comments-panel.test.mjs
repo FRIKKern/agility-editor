@@ -223,7 +223,7 @@ test('filters in source order and shows each empty state', () => {
   }
 });
 
-test('shows plain text and links to attached direct blocks', () => {
+test('shows text and links to direct blocks', () => {
   const picks = [];
   const ui = mount({ onSelectBlock: (id) => picks.push(id) });
   const prefix = '🌱'.repeat(38);
@@ -244,7 +244,7 @@ test('shows plain text and links to attached direct blocks', () => {
   const select = namedButton(ui.row('range'), `Select block “${prefix}…”`, `Select block “${prefix} ahead”`);
   equal(select.children[0].textContent, 'Select block');
   press(select);
-  press(namedButton(ui.row('figure'), 'Select block'));
+  press(namedButton(ui.row('figure'), 'Select block “Image”'));
   deepEqual(picks, [block.id, figure.id]);
 });
 

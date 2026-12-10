@@ -2,12 +2,25 @@ import { blockWords, cardWords, hasText, isMetric, paragraphWords } from './bloc
 import { typeName } from './block-type-name.js';
 import { displayBlock } from './bound-display.js';
 import { formName } from './form-words.js';
+import { imageName, isImageBlock } from './image-name.js';
 import { listName, listOf } from './list-items.js';
 import { shortLabel } from './short-label.js';
 
 export { shortLabel };
 
-export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
+const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
+
+/** The editor panel label, falling back to the block ID for other block types.
+ * @param {import('./types.js').Block} block */
+export function blockLabel(block) {
+  if (isImageBlock(block)) return blockName(block);
+  if (block.type === 'form') return formName(block);
+  for (const key of NAME_KEYS) {
+    const val = block[key];
+    if (typeof val === 'string' && val.trim()) return val.trim();
+  }
+  return paragraphWords(block)?.trim() || block.id;
+}
 
 /**
  * The canvas block group's accessible name, using its type when there are no words.
@@ -15,6 +28,7 @@ export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
  * @param {import('./types.js').Block} block @param {string} [fallback]
  */
 export function canvasLabel(block, fallback = typeName(block.type)) {
+  if (isImageBlock(block)) return imageName(block, fallback);
   if (block.type === 'form') return formName(block, fallback);
   if (isMetric(block)) {
     // A metric is named by its figure and its label together, in plain words: "48%, Readers who finish the page".
@@ -31,9 +45,6 @@ export function canvasLabel(block, fallback = typeName(block.type)) {
   if (block.type === 'cards') return cardWords(block)[0] ?? fallback;
   const list = listOf(block);
   if (list) return listName(list, fallback);
-  if (block.type === 'figure' || block.type === 'image') {
-    return [block.alt, block.caption].find(hasText)?.trim() ?? fallback;
-  }
   return fallback;
 }
 

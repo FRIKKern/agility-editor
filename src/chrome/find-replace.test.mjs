@@ -147,7 +147,7 @@ test('labels controls and places Replace all before the results', () => {
   assert.equal(ui.disabled(), true);
 });
 
-test('supports finding and selecting blocks in read-only mode', () => {
+test('finds and selects blocks in read-only mode', () => {
   const ui = mount();
   const section = { blocks: [
     { id: 'title', type: 'heading', heading: 'Trail trail', label: ' <Map> ' },
@@ -157,7 +157,7 @@ test('supports finding and selecting blocks in read-only mode', () => {
   ui.edit('find', 'TRAIL');
   assert.equal(ui.status.textContent, '3 matches. Replacing is unavailable in read-only mode.');
   assert.equal(ui.input('replace').disabled, true);
-  assert.deepEqual(ui.labels(), ['Select <Map>', 'Select nested']);
+  assert.deepEqual(ui.labels(), ['Select <Map>', 'Select Trail marker']);
   const [title, nested] = ui.buttons();
   ui.click(nested);
   assert.deepEqual(ui.selections, ['nested']);

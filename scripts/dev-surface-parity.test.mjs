@@ -84,7 +84,6 @@ test('the editor page says next to the surface switch how the saved page transla
     const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
-    // Each reason sits by its button, as in Terminal.
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
       [TOP, SHOW('Return to the top')],
@@ -100,7 +99,7 @@ test('the editor page says next to the surface switch how the saved page transla
       + ' support.');
 
     const startingRows = [
-      ['Figure — Shown as a text stand-in.', SHOW('Figure')],
+      ['Triangle study — Shown as a text stand-in.', SHOW('Triangle study')],
       [`${P1} — Web placement becomes a single-column stack.`, SHOW(PARA(P1))],
     ];
     const showBlock = (panel, name) => `#${panel} [data-slot=agility-surface-differences] `
@@ -159,7 +158,7 @@ test('the editor page says next to the surface switch how the saved page transla
       equal(await until(summary, (text) => text.endsWith(`at ${cols} columns.`)),
         `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} columns.`);
       equal(await line(), `Email · 1 difference; Terminal · ${count} at ${cols} columns`);
-      const art = 'Figure — Drawn as block art, coarser than on Web.';
+      const art = 'Triangle study — Drawn as block art, coarser than on Web.';
       // The long note prevents the whole frame from drawing below 120 columns.
       const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);
       deepEqual(rows.map(([message]) => message), [

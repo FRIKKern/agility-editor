@@ -118,6 +118,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
     button.slot.textContent = label;
+    button.slot.setAttribute('aria-label', name);
     button.slot.title = name;
     button.slot.style.cssText = 'box-sizing: border-box; max-width: 100%; height: auto;'
       + ' min-height: var(--bark-button-height); padding-block: var(--ui-spacing, 0.25rem); white-space: normal;'

@@ -5,6 +5,7 @@
 import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
 import { actionWords } from './block-words.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
+import { imageName, isImageBlock } from './image-name.js';
 import { actionUrlIssue } from './page-url.js';
 import { shortLabel } from './short-label.js';
 
@@ -187,10 +188,9 @@ export function readerGap(block, doc = {}, fields) {
     }
   }
   if (field) return { message: '', alone: '' };
-  const { type, alt, caption } = block;
-  if ((type !== 'figure' && type !== 'image') || figureSource(block)) return { message: '', alone: '' };
-  const name = [alt, caption].find(filled);
-  const named = name ? `“${shortLabel(name.trim())}”` : 'An image';
+  if (!isImageBlock(block) || figureSource(block)) return { message: '', alone: '' };
+  const name = imageName(block, '');
+  const named = name ? `“${name}”` : 'An image';
   return { message: `No picture yet. ${UNSEEN}`, alone: `${named} has no picture yet. ${UNSEEN}` };
 }
 
