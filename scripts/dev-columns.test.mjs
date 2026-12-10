@@ -92,7 +92,8 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     await open();
     await choose('email');
     const findings = await until(() => evaluate(`[...document.querySelectorAll(
-      '#mail-preview [data-slot=agility-mail-findings] li')].map((li) => li.innerText)`), (rows) => rows?.length > 0);
+      '#mail-preview :is([data-slot=agility-mail-findings], [data-slot=agility-surface-differences]) li')]
+      .map((li) => li.innerText)`), (rows) => rows?.length > 0);
     ok(findings.every((row) => !row.includes(STACK)), 'Email lists no stack: its columns hold');
 
     // Desktop: the text and its figure share a top, the figure to the right; the metrics share one line.

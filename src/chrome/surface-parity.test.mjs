@@ -16,6 +16,8 @@ const CLEAN = page([
 const LONG = 'note';
 // The canvas names the bound note by its placeholder.
 const NOTE = `[${'n'.repeat(46)}…`;
+const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
+  + 'Give the image a web address to show it.';
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
@@ -108,25 +110,24 @@ test('the Terminal region lists its differences, each with a way to show the blo
   [[], true, 'No differences found by the Terminal checks at 80 columns.']);
 });
 
-test('the Email region refers to the panel\'s own list and names each block once, so nothing is read twice',
-  async () => {
-    const { $, parity, shown, differences } = setup();
-    await parity.sync({ ...DIFFERENT, layout: { mode: 'place' } });
-    const box = $('#mail-preview [data-slot=agility-surface-differences]');
-    deepEqual([box.querySelector('p').textContent, box.querySelector('ul').getAttribute('aria-label')],
-      ['2 differences between the saved Web page and Email, listed under Email checks to review.',
-        'Blocks with differences']);
-    deepEqual(differences('mail-preview'), [{ text: null, button: 'Show A square on the Web canvas' },
-      { text: null, button: 'Show Back up on the Web canvas' }], 'no message repeats');
-    equal(box.textContent.includes('Image shown as its description'), false);
-    deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
-      ['Show A square', 'Show Back up'], 'the visible labels name the blocks');
-    $('#mail-preview li:nth-child(2) [data-slot=button]').click();
-    deepEqual(shown, ['a1']);
-    await parity.sync({ ...CLEAN, layout: { mode: 'place' } });
-    deepEqual([differences('mail-preview'), $('#mail-preview ul').hidden, box.querySelector('p').textContent],
-      [[], true, 'No differences found by the Email checks.']);
-  });
+test('the Email region lists each difference beside its button and points on to Client support', async () => {
+  const { $, parity, shown, differences } = setup();
+  await parity.sync({ ...DIFFERENT, layout: { mode: 'place' } });
+  const box = $('#mail-preview [data-slot=agility-surface-differences]');
+  deepEqual([box.querySelector('p').textContent, box.querySelector('ul').getAttribute('aria-labelledby')],
+    ['2 differences between the saved Web page and Email. Mail apps are checked under Client support.',
+      'mail-preview-differences']);
+  deepEqual(differences('mail-preview'), [
+    { text: `A square — ${DESCRIBED}`, button: 'Show A square on the Web canvas' },
+    { text: 'Back up — This link has no anchor target', button: 'Show Back up on the Web canvas' }]);
+  deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
+    ['Show A square', 'Show Back up'], 'the visible labels name the blocks');
+  $('#mail-preview li:nth-child(2) [data-slot=button]').click();
+  deepEqual(shown, ['a1']);
+  await parity.sync({ ...CLEAN, layout: { mode: 'place' } });
+  deepEqual([differences('mail-preview'), $('#mail-preview ul').hidden, box.querySelector('p').textContent],
+    [[], true, 'No differences found by the Email checks. Mail apps are checked under Client support.']);
+});
 
 test('difference buttons are disabled while a save is pending and fresh buttons work after it settles', async () => {
   const { document, parity, mounted, shown } = setup();
@@ -155,7 +156,7 @@ test('a repeated block id gets no button', async () => {
   const { parity, differences } = setup();
   const twice = page([...DIFFERENT.blocks.slice(0, 2), DIFFERENT.blocks[2], { ...DIFFERENT.blocks[2] }]);
   await parity.sync(twice);
-  equal(differences('mail-preview').length, 0);
+  equal(differences('mail-preview').every(({ button }) => button === null), true);
   equal(differences('tui-preview').every(({ button }) => button === null), true);
 });
 

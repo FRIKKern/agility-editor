@@ -5,19 +5,23 @@ import { createChromeButton } from './button.js';
 import { createMailFrameDialog } from './mail-frame-dialog.js';
 import { createMailFrame } from './mail-frame.js';
 import {
-  clientLabel, compatibilityCopy, exportCopy, gmailSizeCopy, IMAGES_COPY, inspectSection, MAIL_PREVIEW_MARKUP, own,
+  clientSupport, compatibilityCopy, DARK_DESCRIPTION, exportCopy, gmailSizeCopy, IMAGES_COPY, inspectSection,
+  MAIL_PREVIEW_MARKUP, own,
 } from './mail-preview-view.js';
 
 /** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
 /** @typedef {{ section?: unknown, context?: BindingContext, readOnly?: boolean, darkModeSpec?: unknown }} State */
-/** @typedef {{ onSelectBlock?: (id: string) => void,
+/** @typedef {{ onSelectBlock?: (id: string) => void, listDifferences?: boolean,
  * onExportHtml?: (result: { html: string, valid: boolean }) => void }} Options */
 /** @typedef {import('./mail-preview-view.js').Finding} Finding */
 
 let nextDarkDescriptionId = 0;
 
-/** @param {Document} doc @param {Options} [options] */
-export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}) {
+/**
+ * `listDifferences: false` leaves what the email loses against Web to a list beside the panel; it lists the rest.
+ * @param {Document} doc @param {Options} [options]
+ */
+export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listDifferences = true } = {}) {
   const parser = new (doc.defaultView?.DOMParser ?? DOMParser)();
   const page = parser.parseFromString(MAIL_PREVIEW_MARKUP, 'text/html');
   const element = doc.importNode(/** @type {HTMLElement} */ (page.body.firstElementChild), true);
@@ -26,8 +30,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   const darkField = darkControl.parentNode;
   const darkDescription = doc.createElement('p');
   darkDescription.id = `agility-mail-dark-description-${++nextDarkDescriptionId}`;
-  darkDescription.textContent = 'Shows how clients like Apple Mail draw a message without its own colors. ' +
-    'Gmail and Outlook use their own color inversion.';
+  darkDescription.textContent = DARK_DESCRIPTION;
   darkControl.setAttribute('aria-describedby', darkDescription.id);
   darkField.appendChild(darkDescription);
   const status = element.querySelector('p[role="status"]');
@@ -133,7 +136,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
   }
 
   /** @param {Finding} finding */
-  function findingItem({ message, blockId }) {
+  function findingItem({ message, blockId, details }) {
     const item = doc.createElement('li');
     const label = doc.createElement('span');
     const name = blockId && directNames.get(blockId);
@@ -152,6 +155,11 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
       select.slot.title = `Select ${name} on the canvas`;
       select.setDisabled(false);
       item.append(select.host);
+    }
+    if (details) {
+      const more = item.appendChild(doc.createElement('details'));
+      more.append(doc.createElement('summary'), details);
+      more.firstChild.textContent = 'Details';
     }
     return item;
   }
@@ -173,17 +181,14 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     const blockers = matrix.blockers.filter(({ code }) => html || code !== 'mail-html');
     const warnings = matrix.warnings.filter(({ code }) => darkMode || code !== 'apple-mail-dark-tokens');
     clients.replaceChildren(...matrix.clients.map(({ client }) => {
-      const applies = (finding) => finding.client === client || finding.client === 'all';
-      const support = blockers.some(applies) ? 'Needs review' : warnings.some(applies) ? 'Limited support'
-        : html ? 'No issues' : 'Not checked yet';
       const item = doc.createElement('li');
-      item.textContent = clientLabel(client, support);
+      item.textContent = clientSupport(client, blockers, warnings, Boolean(html));
       return item;
     }));
     budget.textContent = gmailSizeCopy(matrix.gmail);
     const contrast = darkMode && darkModeSpec != null ? auditMailContrast(darkModeSpec).findings : [];
-    const compatibility = [...blockers, ...warnings].filter(({ code }) => code !== 'gmail-clip').map(compatibilityCopy);
-    const review = [...preview.findings, ...compatibility, ...contrast];
+    const compatibility = compatibilityCopy([...blockers, ...warnings].filter(({ code }) => code !== 'gmail-clip'));
+    const review = [...(listDifferences ? preview.findings : []), ...compatibility, ...contrast];
     findings.replaceChildren(...(review.length ? review : [{ message: 'No issues found.' }]).map(findingItem));
   }
 
