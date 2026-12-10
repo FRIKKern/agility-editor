@@ -1,5 +1,6 @@
 import { boundSlots } from '../model/bound-display.js';
 import { isDataRecord } from '../model/intent.js';
+import { safeContactUrl } from '../model/page-url.js';
 import { validateSection } from '../model/place.js';
 import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
 import { applyOp, OpRefused } from './place.js';
@@ -80,7 +81,7 @@ function safeUrl(value, image) {
   return payload.length % 4 !== 1 && (!padding || (payload.length + padding.length) % 4 === 0);
 }
 
-export const isActionHref = (value) => safeUrl(value, false);
+export const isActionHref = (value) => safeUrl(value, false) || !!safeContactUrl(value);
 export const isImageSrc = (value) => safeUrl(value, true);
 
 /** @param {import('../model/types.js').Block} block */

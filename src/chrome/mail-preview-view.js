@@ -74,6 +74,11 @@ function fallbackCopy(fallback) {
     const action = label.trim() ? `Action “${shortLabel(label)}”` : 'An action';
     return `${action} links to ${href}, which only works on the website. Sent as plain text.`;
   }
+  if (fallback.kind === 'image-no-alt') {
+    const label = fallback.label.trim();
+    const image = label ? `Image “${shortLabel(label)}”` : 'An image';
+    return `${image} has no alt text, so it is left out of the email. Add alt text to send it.`;
+  }
   if (fallback.kind === 'duplicate-anchor') {
     return `Anchor “${fallback.slug}” is shared by several blocks, so it is left out of the email.`;
   }

@@ -3,6 +3,7 @@
 // the live page and Terminal draw with, so an edit lands in the very key every surface (Email too) reads.
 import { blockWords, bodyKey, hasWordSource, headingWords, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
+import { isContactUrl, safeContactUrl } from '../model/page-url.js';
 import { actionTextKey, isImageSrc } from '../ops/patch-block.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../ops/remove-block.js';
 
@@ -25,6 +26,7 @@ export const REQUIRED = /** @type {Record<string, string>} */ ({
 });
 export const LEVEL_ERROR = 'Level must be 1 to 6.';
 export const IMAGE_URL_ERROR = 'Enter an image URL or paste a supported image data URL.';
+export const CONTACT_ERROR = 'A mailto: link needs an email address, and a tel: link a phone number.';
 
 // A callout's body (`body`), a metric's label under its figure (`metricLabel`) and a quote's text (`quote`): the one
 // part block-words.js reads from text, content or slots.body.
@@ -79,7 +81,8 @@ export function fieldIssue(key, value) {
       // The shared URL rules also check the destination after the prefix.
     }
   }
-  return 'Link URL must start with #, /, http://, or https://.';
+  if (isContactUrl(value)) return safeContactUrl(value) ? '' : CONTACT_ERROR;
+  return 'Link URL must start with #, /, http://, https://, mailto: or tel:.';
 }
 
 /** A field's words as the block stores them. @param {string} key @param {string} value */

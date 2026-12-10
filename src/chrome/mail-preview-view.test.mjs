@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inspectSection } from './mail-preview-view.js';
-import { surfaceParity } from './surface-parity-checks.js';
+import { shortCopy, surfaceParity } from './surface-parity-checks.js';
 
 const intro = { id: 'intro', type: 'heading', heading: 'Intro', anchor: 'chapter' };
 const jump = { id: 'jump', type: 'action', label: 'Read more', href: '#chapter' };
@@ -100,17 +100,39 @@ test('email preview retains duplicate-anchor conflicts alongside invalid URLs', 
   }
 });
 
-test('a refused image keeps its row and anchor while the preview checks the other rows', () => {
+const NO_ALT = 'has no alt text, so it is left out of the email. Add alt text to send it.';
+
+test('an image without alt text is left out and listed once, keeping its anchor, while Email still builds', () => {
   const missingAlt = { id: 'missing-alt', type: 'figure', src: '/cover.png', alt: '', anchor: 'chapter' };
+  const captioned = { id: 'captioned', type: 'figure', src: '/map.png', caption: 'The  trail map\n' };
+  const decorative = { id: 'flourish', type: 'image', src: '/flourish.png', decorative: true };
   const img = { id: 'img', type: 'figure', alt: 'A square', src: 'data:image/png;base64,AAAA' };
   const broken = { ...jump, id: 'missing', href: '#missing' };
-  const { html, findings } = inspect([broken, img, jump, missingAlt]);
-  assert.equal(html, '');
+  const { html, findings } = inspect([broken, img, jump, missingAlt, captioned, decorative]);
+  assert.match(html, /<td data-block-id="missing-alt" id="chapter"><p><\/p><\/td>/);
+  assert.match(html, /<td data-block-id="captioned"><p>The {2}trail map\n<\/p><\/td>/);
+  assert.match(html, /<td data-block-id="flourish"><img src="\/flourish\.png" alt="" style="[^"]+"><\/td>/);
+  assert.match(html, /<a href="#chapter">Read more<\/a>/);
   assert.deepEqual(findings, [
     { blockId: 'missing', message: missing('#missing') },
     { blockId: 'img', message: DESCRIBED },
-    { blockId: 'missing-alt', message: 'A figure needs nonempty alt text.' },
+    { blockId: 'missing-alt', message: `An image ${NO_ALT}` },
+    { blockId: 'captioned', message: `Image “The trail map” ${NO_ALT}` },
   ]);
+  const parity = surfaceParity({ id: 'story', type: 'section', blocks: [intro, captioned] }).email;
+  assert.deepEqual(parity, { state: 'differs',
+    differences: [{ blockId: 'captioned', message: `Image “The trail map” ${NO_ALT}` }] });
+});
+
+test('Email that cannot be built says so, rather than counting differences', () => {
+  const hostile = { id: 'hostile', type: 'figure', src: 'javascript:alert(1)', alt: 'A trap' };
+  const { html, findings } = inspect([intro, hostile]);
+  assert.equal(html, '');
+  assert.deepEqual(findings, [{ blockId: 'hostile', message: 'the URL is outside the allowed mail URL schemes' }]);
+  const parity = surfaceParity({ id: 'story', type: 'section', blocks: [intro, hostile] }).email;
+  assert.deepEqual(parity, { state: 'differs', differences: findings, blocked: true });
+  assert.equal(shortCopy(parity, ''), 'can’t be built until the issues are fixed');
+  assert.equal(shortCopy({ ...parity, blocked: undefined }, ''), '1 difference');
 });
 
 test('Email parity reports every omission and keeps the rendered preview', () => {

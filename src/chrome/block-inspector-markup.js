@@ -1,6 +1,9 @@
 import { IMAGE_URL_ERROR, LEVEL_ERROR, REQUIRED } from '../core/block-content.js';
 import { isMetric } from '../model/block-words.js';
 
+export const LINK_HINT = 'In Email, http://, https://, mailto: and tel: make buttons. '
+  + '# needs a target in the email. / paths become plain text.';
+
 /** Images share the figure fields, and metrics have their own labels.
  * @param {import('../model/types.js').Block | null} block */
 export function inspectorKind(block) {
@@ -79,7 +82,7 @@ export const MARKUP = `
         <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required></textarea>
       </ui-textarea>
       <ui-field-description data-slot="field-description">
-        In Email, http:// and https:// make buttons. # needs a target in the email. / paths become plain text.
+        ${LINK_HINT}
       </ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.href}</ui-field-error>
     </ui-field>

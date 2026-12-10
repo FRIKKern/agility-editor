@@ -171,7 +171,7 @@ test('nothing to compare is "not checked yet", and a check that throws marks onl
   doesNotThrow(() => surfaceParity(hostile));
   // The Email preview reports its own build error as a finding, as its panel does; the Terminal check throws.
   deepEqual(surfaceParity(hostile), { tui: { state: 'failed', differences: [] },
-    email: { state: 'differs', differences: [{ message: 'expected enumerable data properties' }] } });
+    email: { state: 'differs', differences: [{ message: 'expected enumerable data properties' }], blocked: true } });
 });
 
 const GAP = 'No picture yet. Readers won’t see it.';
