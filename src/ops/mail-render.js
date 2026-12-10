@@ -1,5 +1,5 @@
 import { fieldPath, isRecord } from '../model/binding.js';
-import { actionWords, attributionLine, blockWords, headingWords, isMetric } from '../model/block-words.js';
+import { actionWords, attributionLine, blockWords, headingWords, isLead, isMetric } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 import { columnStacks, joinColumnRows } from './mail-columns.js';
@@ -11,7 +11,8 @@ import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, cellOf, RULED } from './mail-cells.js';
 import { FIGURE } from './mail-metric.js';
 import {
-  ABSOLUTE, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, MISSING_ALT, OPEN, validateMailHtml, visible,
+  ABSOLUTE, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, LEAD_INTRO, LEAD_TITLE, MISSING_ALT, OPEN,
+  validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -57,11 +58,11 @@ function plain(value) {
 const paragraph = (value, style = '') => `<p${style}>${escape(plain(value))}</p>`;
 const optionalParagraph = (value) => value == null ? '' : paragraph(value);
 
-/** @param {unknown} value @param {unknown} [level] */
-function heading(value, level = 2) {
+/** @param {unknown} value @param {unknown} [level] @param {string} [style] */
+function heading(value, level = 2, style = '') {
   if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 6)
     refuse('mail-heading', 'heading level must be from 1 to 6');
-  return `<h${level}>${escape(plain(value))}</h${level}>`;
+  return `<h${level}${style}>${escape(plain(value))}</h${level}>`;
 }
 
 // Mail never carries a data: URL. An image Web can show inline reads as its description (Stage 1, ADR 0008).
@@ -110,10 +111,11 @@ function card(content, row, value) {
 
 /** @param {MailNode} node @param {unknown} value @param {Row} row */
 function renderContent(node, value, row) {
-  const { content } = node;
+  const { content } = node, lead = isLead({ ...content, type: typeOf(node) });
   switch (typeOf(node)) {
     case 'heading':
-      return heading(value ?? headingWords(content) ?? content.label, content.level ?? 2);
+      return heading(value ?? headingWords(content) ?? content.label, content.level ?? 2,
+        lead && content.level === 1 ? LEAD_TITLE : '');
     case 'figure':
     case 'image': {
       const child = record(content.child);
@@ -160,7 +162,7 @@ function renderContent(node, value, row) {
     case 'text':
     case 'rich-text':
       return optionalParagraph(content.title) +
-        paragraph(value ?? content.text ?? content.content ?? record(content.slots).body);
+        paragraph(value ?? content.text ?? content.content ?? record(content.slots).body, lead ? LEAD_INTRO : '');
     default: return refuse('mail-node', 'unsupported mail node type');
   }
 }

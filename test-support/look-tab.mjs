@@ -50,11 +50,11 @@ export const BACKDROP = `(node) => { for (let at = node; at; at = at.parentEleme
 /**
  * A dev server holding `blocks` (each with its wide and compact area) and a tab on it.
  * @param {import('node:test').TestContext} t @param {{ id: string, wide: number[], compact: number[] }[]} blocks
- * @param {string} [captures]
+ * @param {string} [captures] @param {{ prove?: Function }} [opts] `prove` (dev.mjs) lets Check page run the proof
  */
-export async function lookTab(t, blocks, captures) {
+export async function lookTab(t, blocks, captures, { prove } = {}) {
   const port = await freePort();
-  const server = await startDevServer(0);
+  const server = await startDevServer(0, prove && ((origin, draft) => prove(origin, draft, undefined, port)));
   let pid, tab;
   t.after(async () => {
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
