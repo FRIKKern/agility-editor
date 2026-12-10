@@ -113,7 +113,7 @@ test('an image without alt text is left out and listed once, keeping its anchor,
   assert.match(html, /<td data-block-id="missing-alt" id="chapter"><p><\/p><\/td>/);
   assert.match(html, /<td data-block-id="captioned"><p>The {2}trail map\n<\/p><\/td>/);
   assert.match(html, /<td data-block-id="flourish"><img src="\/flourish\.png" alt="" style="[^"]+"><\/td>/);
-  assert.match(html, /<a href="#chapter">Read more<\/a>/);
+  assert.match(html, /<a href="#chapter" style="[^"]*">Read more<\/a>/);
   assert.deepEqual(findings, [
     { blockId: 'missing', message: missing('#missing'), fix: 'href' },
     { blockId: 'img', message: DESCRIBED },

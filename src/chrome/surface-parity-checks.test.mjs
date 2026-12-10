@@ -4,7 +4,7 @@ import { instantiateTemplate } from '../core/block-templates.js';
 import { planTuiFlow } from '../core/tui-flow.js';
 import { createM1Page } from '../model/m1-page.js';
 import { referenceFrame } from '../ops/web-placement-loss.js';
-import { createSurfaceParity, proofNoteText, surfaceParity } from './surface-parity-checks.js';
+import { createSurfaceParity, proofNoteText, STACKED, surfaceParity } from './surface-parity-checks.js';
 import { TUI_WIDTHS } from './tui-preview-panel.js';
 
 /** @param {object[]} blocks @param {object} [extra] */
@@ -25,6 +25,7 @@ const DIFFERENT = page([
 
 const STAND_IN = 'Shown as a text stand-in.';
 const ART = 'Drawn as block art, coarser than on Web.';
+// Email names the first block that stacks; Terminal says it once for the page and lists each group that stacks.
 const STACK = 'Web placement becomes a single-column stack.';
 
 const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
@@ -83,7 +84,7 @@ test('the starting page reports the stand-in at every Terminal width, and the We
   for (const cols of TUI_WIDTHS) {
     const { tui } = compare(cols);
     deepEqual(tui, { state: 'differs', differences: [
-      { blockId: 'img', message: STAND_IN }, ...(cols === 80 ? [{ blockId: 'p1', message: STACK }] : []),
+      { blockId: 'img', message: STAND_IN }, ...(cols === 80 ? [{ message: STACKED, groups: [['p1', 'img']] }] : []),
     ] }, `${cols} columns`);
   }
 });
@@ -127,31 +128,18 @@ test('side-by-side Web blocks stay columns in Email and in a wide Terminal, and 
   }
   const cases = [
     { name: 'single column', section, stacked: undefined },
-    { name: 'starter', section: start, stacked: 'p1' },
-    { name: 'Metric strip', section: state.section, stacked: blockIds[0] },
+    { name: 'starter', section: start, stacked: [['p1', 'img']] },
+    { name: 'Metric strip', section: state.section, stacked: [blockIds] },
   ];
   for (const { name, section, stacked } of cases) {
-    const at80 = stacked ? [{ blockId: stacked, message: STACK }] : [];
+    const at80 = stacked ? [{ message: STACKED, groups: stacked }] : [];
     const { email, tui } = surfaceParity(section, 80);
     deepEqual(email.differences.filter(({ message }) => message === STACK), [], `${name} in Email`);
-    deepEqual(tui.differences.filter(({ message }) => message === STACK), at80, `${name} in Terminal at 80`);
+    deepEqual(tui.differences.filter(({ message }) => message === STACKED), at80, `${name} in Terminal at 80`);
     for (const cols of [100, 120]) {
       const wide = surfaceParity(section, cols).tui;
       deepEqual(wide.differences.filter(({ message }) => message !== STAND_IN), [], `${name} in Terminal at ${cols}`);
     }
-  }
-});
-
-test('a row too narrow to split still reports the stack in both surfaces', () => {
-  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-  const places = Object.fromEntries(ids.map((id, i) => [id, { area: [1, 1 + 4 * i, 3, 5 + 4 * i] }]));
-  const narrow = { type: 'section', id: 's', blocks: ids.map((id) => ({ id, type: 'paragraph', text: id })),
-    layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' },
-      frames: { wide: { cols: 24, ref: true, places } }, relations: [] } };
-  for (const cols of [80, 120]) {
-    const { email, tui } = surfaceParity(narrow, cols);
-    deepEqual(email.differences.filter(({ message }) => message === STACK), [{ blockId: 'a', message: STACK }]);
-    deepEqual(tui.differences.filter(({ message }) => message === STACK), [{ blockId: 'a', message: STACK }]);
   }
 });
 

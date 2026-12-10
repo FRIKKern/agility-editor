@@ -59,7 +59,8 @@ test('Email keeps a relative hero action readable and lists where it changed',
               value?.scheme === scheme && value.width === width);
             deepEqual(mail.lead, ['p', 'Read the guide', false], at);
             ok(mail.emphasis, `${at}: the lead words keep their emphasis`);
-            deepEqual(mail.button, [DESTINATION, 'Get the planting list', '2px'], at);
+            // A non-lead Action is Web's chip, with its 1px outline (mail-cells.js).
+            deepEqual(mail.button, [DESTINATION, 'Get the planting list', '1px'], at);
             deepEqual(mail.anchor, ['about:srcdoc#notes', 'Jump to notes', 'Shade first'], at);
             equal(await evaluate('document.documentElement.scrollWidth'), viewport, at);
             await capture(`email-${at}`, STAGE);

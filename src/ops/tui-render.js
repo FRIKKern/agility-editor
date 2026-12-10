@@ -48,13 +48,16 @@ function paneRows(node, cols, sectionId, fields, art) {
   if (key) rows.push(...fieldRows(key, cols, fields));
 
   const type = node.type ?? block?.type, [lead] = leads(type);
+  const label = actionLabel(type, paneLabel(node));
   if (fallback?.kind === 'media' || MEDIA.has(type) || (node.binding ?? block?.binding)?.mode === 'media') {
-    const alt = firstText([fallback?.alt, node.alt, block?.alt, fallback?.caption, node.caption, block?.caption])
-      || 'Media unavailable';
+    const caption = firstText([fallback?.caption, node.caption, block?.caption]);
+    // A caption is not a description: one the label already shows reads once, below a stand-in that says so.
+    const bare = caption && caption === firstText([label])
+      && (block?.decorative === true || block?.decorative === 'yes' ? 'decorative' : 'no description');
+    const alt = firstText([fallback?.alt, node.alt, block?.alt]) || bare || caption || 'Media unavailable';
     if (art?.length && art.every((row) => ART.test(row) && row.length <= cols)) rows.push(...art);
     else rows.push(...hang(mediaMarker(type) + alt + ']', cols));
   }
-  const label = actionLabel(type, paneLabel(node));
   if (label) {
     const lines = wrap(label, cols - lead.length);
     rows.push(...lines.map((line) => lead + line));

@@ -1,18 +1,32 @@
-import { typeName } from '../model/block-type-name.js';
+import { shortLabel } from '../model/short-label.js';
 
-const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
-/** The longest block name a Show button reads out as it is, in graphemes. */
+/** The longest block name a Show button reads out as it is, in graphemes; a longer one is cut short at a word. */
 export const SHOW_NAME_MAX = 24;
 
+/** A block's name cut short as its Show button cuts it, also for a row that lists several. @param {string} name */
+export const shortShowName = (name) => shortLabel(name.replace(/\s+/g, ' ').trim(), SHOW_NAME_MAX);
+
 /**
- * What a Differences row's Show button says, one rule for Email and Terminal. A short block name reads on the button
- * as it is: "Show Figure", "Show Return to the top". A longer one, a block's own words, reads as its type, "Show
- * Paragraph", and keeps the words in the accessible name, which starts with the visible label.
- * @param {string} name the block's name as its row shows it @param {unknown} type the block's type
- * @returns {{ label: string, name: string }}
+ * What a Differences row's Show button says, one rule for Email and Terminal: the name its row shows, so the button
+ * and the row name one block alike. A short name reads as it is, "Show Figure"; a longer one, a block's own words, is
+ * cut short at a word, "Show The Old Library, side…", by the rule every short label follows (short-label.js). The
+ * accessible name holds the whole name, and starts with the visible label up to its cut.
+ * @param {string} name the block's name as its row shows it @returns {{ label: string, name: string }}
  */
-export function showLabels(name, type) {
-  const short = Array.from(GRAPHEMES.segment(name)).length <= SHOW_NAME_MAX;
-  const label = `Show ${short ? name : typeName(type)}`;
-  return { label, name: short ? `${label} on the Web canvas` : `${label} “${name}” on the Web canvas` };
+export function showLabels(name) {
+  return { label: `Show ${shortShowName(name)}`, name: `Show ${name.replace(/\s+/g, ' ').trim()} on the Web canvas` };
+}
+
+/** @param {string[]} names "A, B and C" */
+const listed = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
+
+/**
+ * A page-wide difference naming the groups of blocks it is about (Terminal's stacking note), each block quoted (a
+ * name may hold a comma) and cut short as its Show button cuts it; a block with no name is left out.
+ * @param {string} message @param {readonly (readonly string[])[]} groups @param {ReadonlyMap<string, string>} names
+ */
+export function stackNote(message, groups, names) {
+  const quoted = (/** @type {string} */ id) => names.has(id) ? [`“${shortShowName(names.get(id) ?? '')}”`] : [];
+  const lists = groups.map((ids) => listed(ids.flatMap(quoted))).filter(Boolean);
+  return lists.length ? `${message} ${lists.join('; ')}.` : message;
 }

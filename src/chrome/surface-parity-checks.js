@@ -5,17 +5,21 @@ import { deadAnchorLinks } from '../model/heading-anchor.js';
 import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
-import { referenceFrame, webPlacementLoss } from '../ops/web-placement-loss.js';
+import { referenceFrame, webStackGroups } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
 import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 
-/** @typedef {{ message: string, blockId?: string, fix?: string, fieldIndex?: number }} Difference */
+/** `groups`: the blocks a page-wide difference is about, by id, in groups; the row names them (surface-parity.js). */
+/** @typedef {{ message: string, blockId?: string, fix?: string, fieldIndex?: number, groups?: string[][] }}
+ *   Difference */
 /** @typedef {'matches' | 'differs' | 'unchecked' | 'failed'} ParityState */
 /** `blocked`: Email could not be built at all, so its differences say what to fix first. */
 /** @typedef {{ state: ParityState, differences: Difference[], blocked?: true }} Parity */
 /** @typedef {import('../model/bound-display.js').ReaderGap} ReaderGap */
 
 const ART = 'Drawn as block art, coarser than on Web.';
+/** One note for the page, before the groups of blocks it names. */
+export const STACKED = 'Web places these side by side; here they stack in one column:';
 
 /** @param {unknown} value @returns {value is string} */
 export const isId = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -70,7 +74,7 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   const { plan, panes, blocks: expected, shown } = project(/** @type {any} */ (tree), options, undefined);
   // Blocks the frame draws side by side at this width keep Web's placement.
   const columnIds = tuiBands(panes, cols).flatMap(({ columns }) => columns.flat());
-  const placementLoss = webPlacementLoss(shown, new Set(columnIds));
+  const groups = webStackGroups(shown, new Set(columnIds));
   /** @type {Difference[]} */
   const differences = [
     ...missed(gaps),
@@ -79,7 +83,7 @@ function tuiParity(section, cols, fields, artIds, gaps) {
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({
       blockId: id, message: artIds.has(id) ? ART : 'Shown as a text stand-in.',
     })),
-    ...(placementLoss ? [{ blockId: placementLoss.blockId, message: placementLoss.reason }] : []),
+    ...(groups.length ? [{ message: STACKED, groups }] : []),
     ...auditTuiFocus(plan).map(({ blockId, message }) => ({ blockId, message })),
   ];
   const focusId = plan.focusOrder[0];
