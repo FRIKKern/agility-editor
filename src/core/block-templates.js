@@ -3,7 +3,6 @@ import { suggestCompact } from '../geometry/derive.js';
 import { isRecord } from '../model/binding.js';
 import { isPinned, validateSection } from '../model/place.js';
 import { isHeading } from '../model/reader-words.js';
-import { applyBindingOp } from '../ops/binding.js';
 import { OpRefused } from '../ops/place.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { mint, mintGroup, reservedNames } from './block-template-ids.js';
@@ -153,7 +152,7 @@ export function instantiateTemplate(templateId, doc, opts = {}) {
   const { metadata, members, stems, areas } = template;
   const names = reservedNames(doc);
   const blockIds = mintGroup(names, stems);
-  let state = structuredClone(doc);
+  const state = structuredClone(doc);
   for (const [name, original] of Object.entries(frames)) {
     if (name !== frame && !isPinned(original)) continue;
     const options = name === frame ? { row, col, maxRows } : { maxRows };
@@ -174,13 +173,5 @@ export function instantiateTemplate(templateId, doc, opts = {}) {
     }
     state.section.blocks.push(next);
   }
-
-  const fieldNames = [];
-  for (const { block, field, initialValue } of metadata.fields ?? []) {
-    const name = mint(names, `${templateId}-${field.name}-field`);
-    const bindBlockId = blockIds[members.findIndex(({ key }) => key === block)];
-    state = applyBindingOp(state, { op: 'add-doc-field', field: { ...field, name }, bindBlockId, initialValue }).state;
-    fieldNames.push(name);
-  }
-  return { label: `Inserted ${metadata.title}`, state, inverse: doc, blockIds, fieldNames, frame };
+  return { label: `Inserted ${metadata.title}`, state, inverse: doc, blockIds, frame };
 }

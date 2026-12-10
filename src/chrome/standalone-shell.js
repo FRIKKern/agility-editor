@@ -1,6 +1,7 @@
 import { proofIssues } from '../core/proof-issues.js';
 import { readerGap } from '../model/bound-display.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { createFieldLedger } from './field-ledger.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
@@ -45,6 +46,7 @@ export async function bootStandalone(el, panels = []) {
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
+  const ledger = createFieldLedger();
   const retry = byId('retry-save');
   const saveState = createSaveState(el, retry, byId('draft-error'));
   let saving = false;
@@ -123,6 +125,7 @@ export async function bootStandalone(el, panels = []) {
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
     saved = draft;
+    if (replace) ledger.clear();
     el.fields = draft.fields;
     if (replace) el.section = draft.section;
     el.rev = draft.rev;
@@ -168,10 +171,13 @@ export async function bootStandalone(el, panels = []) {
   }
 
   el.frame = win.matchMedia('(min-width: 768px)').matches ? 'wide' : 'compact';
-  el.addEventListener('bp-agility:ops', () => {
+  el.addEventListener('bp-agility:ops', (event) => {
     if (!saved || saving || saveState.conflicted) return;
     const section = el.section;
-    if (section) void save(section);
+    if (!section) return;
+    // an Undo takes out the fields its edit added, a Redo brings them back (field-ledger.js), in this same save
+    el.fields = ledger.settle(el.fields, section, /** @type {CustomEvent} */ (event).detail?.history);
+    void save(section);
   });
   el.addEventListener('bp-agility:error', (event) => {
     const message = /** @type {CustomEvent} */ (event).detail.message;
@@ -214,7 +220,8 @@ export async function bootStandalone(el, panels = []) {
   const base = {
     doc, editor: el, details: doc.querySelector('.details'), inspector: doc.querySelector('.inspector'),
     nav: doc.querySelector('.top nav'),
-    getDraft: () => saved, isBusy: () => busy, setFields: (list) => { el.fields = list; },
+    getDraft: () => saved, isBusy: () => busy,
+    setFields: (list) => { ledger.note(el.fields, list); el.fields = list; },
   };
   /** @type {{ id: string, onSaved: OnSaved }[]} */
   const listeners = [];

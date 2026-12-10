@@ -179,17 +179,18 @@ test('the insertion is one history entry and one undo takes it back exactly', ()
   assert.deepEqual(state.history.redo(undone.section).section, state.section);
 });
 
-test('a template that adds document fields is refused, with or without a schema', () => {
-  const schema = { type: 'page', fields: [{ name: 'title', type: 'string', title: 'Title' }] };
-  for (const options of [{}, { schema }]) {
-    const { state, calls, click, press, ui, status } = setup({ selected: ['p1'], ...options });
-    const before = structuredClone(state.section);
+test('Form group adds one form, its title and intro its own words, in any host', () => {
+  for (const options of [{}, { schema: { type: 'page', fields: [] } }]) {
+    const { state, calls, click, press, ui, doc } = setup({ selected: ['p1'], ...options });
     click();
-    press('bound-form-group');
-    assert.match(status.textContent, /adds document fields/, JSON.stringify(options));
-    assert.deepEqual(state.section, before);
-    assert.deepEqual(calls.batches, []);
-    assert.equal(ui.isOpen(), true, 'the palette stays open to say why');
+    press('form-group');
+    const added = state.section.blocks.filter(({ id }) => id.startsWith('form-group-'));
+    assert.deepEqual(added.map(({ type, title, intro, binding }) => [type, title, intro, binding]),
+      [['form', 'Form title', 'Add form instructions.', undefined]]);
+    assert.deepEqual(calls.batches.map(({ label }) => label), ['Inserted Form group']);
+    assert.deepEqual(doc.activeElement, { blockId: 'form-group-form-1' }, 'focus goes to the new form');
+    assert.equal(ui.isOpen(), false);
+    assertClean(state.section);
   }
 });
 

@@ -1,5 +1,6 @@
-// "+ Block → Form group" saves three blocks and their fields. Web, /live, Email and Terminal show the form's words.
-// Set AGILITY_FORM_CAPTURES to capture the surfaces at 375 and 1280 px, light and dark, and three Terminal widths.
+// "+ Block → Form group" saves one form whose own title and intro are its words, bound to no field. Web, /live,
+// Email and Terminal show those words. Set AGILITY_FORM_CAPTURES to capture the surfaces at 375 and 1280 px, light
+// and dark, and three Terminal widths.
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -11,18 +12,16 @@ import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
-const ID = 'bound-form-group-form-1';
+const ID = 'form-group-form-1';
 const WEB = `bp-agility [data-block-id=${ID}]`;
-const BOUND = ['title', 'instructions'].map((part) => `[data-block-id=bound-form-group-${part}-1]`);
-const PLACEHOLDERS = ['[Form title: no value yet]', '[Form instructions: no value yet]'];
-// Only Web shows a field with no value; the others leave it out and name it.
-const named = (text) => ['title', 'instructions'].every((f) => text.includes(`Form ${f} has no value yet. Readers`));
+const WORDS = ['Form title', 'Add form instructions.'];
+const NO_VALUE = /no value yet/;
 const LIVE = `[data-block=${ID}]`;
 const MAIL = '#mail-preview [data-slot=agility-mail-stage]';
 const FINDINGS = '#mail-preview [data-slot=agility-surface-differences] ul';
 const TUI = '#tui-preview pre';
 const PAGE = 'https://example.test/rsvp';
-const NOTE = 'Form shown as a summary — open the page to fill it in.';
+const NOTE = 'Form “Garden party” shown as a summary — open the page to fill it in.';
 const CAPTURES = process.env.AGILITY_FORM_CAPTURES;
 const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
@@ -36,7 +35,7 @@ async function until(read, matches) {
   }
 }
 
-test('"+ Block → Form group" adds its fields, and the form reads as its words on Web, /live, Email and Terminal', {
+test('"+ Block → Form group" adds one form with its own words, and it reads so on Web, /live, Email and Terminal', {
   timeout: 180000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -79,7 +78,7 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
   const draftUrl = new URL('/api/draft', server.url);
   const draft = () => fetch(draftUrl).then((response) => response.json());
 
-  // The palette path: one press adds the heading, the instructions and the form, and saves both new fields.
+  // The palette path: one press adds the form, its title and intro its own words, and focus goes to it.
   const editable = "document.querySelector('bp-agility')?.readOnly === false";
   await size(1280);
   await open('/', editable);
@@ -96,29 +95,32 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
     return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
   })()`), Boolean);
   await press(trigger);
-  const template = 'li[data-template-id=bound-form-group] [data-slot=button]';
+  const template = 'li[data-template-id=form-group] [data-slot=button]';
   await until(() => evaluate(`!!${query(template)}?.getClientRects().length`), Boolean);
   await press(template);
   const saved = await until(draft, ({ section }) => section.blocks.some((block) => block.id === ID));
-  deepEqual(saved.section.blocks.slice(-3).map(({ type, binding }) => [type, binding?.field ?? null]), [
-    ['heading', 'bound-form-group-title-field-1'], ['paragraph', 'bound-form-group-instructions-field-1'],
-    ['form', null],
-  ]);
-  deepEqual(saved.fields, [
-    { name: 'bound-form-group-title-field-1', title: 'Form title', type: 'string' },
-    { name: 'bound-form-group-instructions-field-1', title: 'Form instructions', type: 'text' },
-  ], 'the fields are saved with their titles, not recovered from bare names');
-  const placeholders = () => Promise.all(BOUND.map(words));
-  await until(placeholders, (seen) => seen.every((part, i) => part === PLACEHOLDERS[i]));
-  await press(BOUND[0]);
-  const binding = '#field-binding [data-slot=agility-current-binding]';
-  await until(() => words(binding), (text) => text.startsWith(PLACEHOLDERS[0]));
+  const added = saved.section.blocks.filter(({ id }) => id.startsWith('form-group-'));
+  deepEqual(added.map(({ type, title, intro, binding }) => [type, title, intro, binding ?? null]),
+    [['form', ...WORDS, null]], 'one form, its words its own, bound to nothing');
+  deepEqual(saved.fields, [], 'no document field is added');
+  equal(await evaluate('document.activeElement?.dataset.blockId'), ID, 'focus is on the new form');
+  const canvas = await until(() => words('bp-agility'), (text) => WORDS.every((part) => text.includes(part)));
+  ok(!NO_VALUE.test(canvas), 'Web: no placeholder');
+  equal(canvas.split(WORDS[0]).length, 2, 'Web: one title');
+  const inspector = await until(() => evaluate(`['title', 'intro'].map((name) =>
+    document.querySelector('.inspector [name=form-' + name + ']')?.value)`), (values) => values?.[0] !== undefined);
+  deepEqual(inspector, WORDS, 'the inspector edits the words in place');
+  ok(!/Unbind it/.test(await words('.inspector')), 'nothing asks to unbind first');
   if (CAPTURES) {
-    await size(375);
-    await open('/', `${editable} && !!${query(WEB)}`);
-    for (const theme of ['light', 'dark']) {
-      await scheme(theme);
-      await capture(`insert-375-${theme}`, WEB);
+    for (const width of [375, 1280]) {
+      await size(width);
+      await open('/', `${editable} && !!${query(WEB)}`);
+      await evaluate(`document.querySelector('bp-agility').focusBlock(${JSON.stringify(ID)})`);
+      for (const theme of ['light', 'dark']) {
+        await scheme(theme);
+        await capture(`insert-${width}-${theme}`, WEB);
+        await capture(`inspector-${width}-${theme}`, '.inspector');
+      }
     }
   }
 
@@ -126,6 +128,7 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
   // faults (an image URL and a missing anchor) are fixed so the Email preview renders.
   const form = saved.section.blocks.find(({ id }) => id === ID);
   Object.assign(form, {
+    title: 'Garden\u001b party',
     intro: 'Tell\u001b us if you can come.',
     submit: { label: 'Send\u001b\u0007\u202eRSVP', href: PAGE },
     questions: [
@@ -149,14 +152,14 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
       const web = await evaluate(`(() => { const block = ${query(WEB)};
         return [block.ariaLabel, block.innerText, !!block.querySelector('input, textarea, select, form'),
           getComputedStyle(block.querySelector('dd')).borderTopStyle]; })()`);
-      equal(web[0], 'Form', 'Web: named by its canvas label');
-      for (const part of ['Tell us if you can come.', 'Your name', '—', 'Yes / No', 'Fish / Vegetarian',
-        'Send RSVP']) {
+      equal(web[0], 'Garden party', 'Web: named by its own title');
+      for (const part of ['Garden party', 'Tell us if you can come.', 'Your name', '—', 'Yes / No',
+        'Fish / Vegetarian', 'Send RSVP']) {
         ok(web[1].includes(part), part);
       }
       deepEqual([web[1].includes(ID), web[2]], [false, false], 'Web: no id, no input');
       equal(web[3], 'dashed', 'Web: field summaries use a dashed outline');
-      deepEqual(await placeholders(), PLACEHOLDERS);
+      ok(!NO_VALUE.test(await words('bp-agility')), 'Web: no placeholder');
       await capture(`web-${name}`, WEB);
 
       await choose('email');
@@ -170,13 +173,13 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
       }
       const email = await until(() => evaluate(`${mailBodyIn()}.textContent`),
         (text) => text?.includes('Your name: —'));
-      for (const part of ['Will you come to the garden party? Yes / No', 'Meal: Fish / Vegetarian',
+      for (const part of ['Garden party', 'Will you come to the garden party? Yes / No', 'Meal: Fish / Vegetarian',
         'Send RSVP on the page →']) ok(email.includes(part), part);
-      ok(!/no value yet|Form (title|instr)/.test(email) && named(await words(FINDINGS)), 'Email: no placeholders');
+      ok(!NO_VALUE.test(email) && !NO_VALUE.test(await words(FINDINGS)), 'Email: no placeholders');
       equal(email.includes(ID), false, 'Email: no id');
       const findings = await mailFindings();
-      deepEqual(findings.split('\n').filter((line) => line.startsWith('Form — ')).map((line) => line.trimEnd()),
-        [`Form — ${NOTE} Show Form`],
+      deepEqual(findings.split('\n').filter((line) => line.startsWith('Garden party — '))
+        .map((line) => line.trimEnd()), [`Garden party — ${NOTE} Show Garden party`],
         'Email: the form has one summary finding');
       equal(findings.includes(ID), false, 'Email: the finding uses the canvas label');
       equal(findings.includes('no mail representation'), false, 'Email no longer refuses the page');
@@ -185,8 +188,7 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
       await choose('tui');
       const frame = await until(() => words(TUI), (text) => text?.includes('Your name: [ — ]'));
       const rows = frame.split('\n');
-      ok(!/no value yet|\[field|Form (title|instr)/.test(frame) && named(await words('#tui-preview')), 'Terminal');
-      ok(saved.fields.every(({ name }) => !frame.includes(name)), 'Terminal: no raw field names');
+      ok(frame.includes('Garden party') && !NO_VALUE.test(await words('#tui-preview')), 'Terminal: its title');
       ok(rows.some((line) => line.includes(`[ Send RSVP ] → ${PAGE}`)), 'Terminal: submit row and destination');
       equal(rows.some((line) => line.includes(ID)), false, 'Terminal: no id');
       await capture(`terminal-80-${name}`, TUI);
@@ -200,11 +202,10 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
 
       await open('/live', `!!${query(LIVE)}`);
       await scheme(theme);
-      ok(!/no value yet|Form (title|instr)/.test(await words('main')), '/live: no placeholders');
+      ok(!NO_VALUE.test(await words('main')), '/live: no placeholders');
       const live = await words(LIVE);
-      for (const part of ['Tell us if you can come.', 'Your name', 'Meal', 'Fish / Vegetarian', 'Send RSVP']) {
-        ok(live.includes(part), part);
-      }
+      for (const part of ['Garden party', 'Tell us if you can come.', 'Your name', 'Meal', 'Fish / Vegetarian',
+        'Send RSVP']) ok(live.includes(part), part);
       equal(live.includes(ID), false, '/live: no id');
       equal(await evaluate(`getComputedStyle(${query(`${LIVE} dd`)}).borderTopStyle`), 'dashed');
       await capture(`live-${name}`, LIVE);
