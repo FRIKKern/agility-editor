@@ -164,8 +164,8 @@ export function buildSurfaceExport(input, options = {}) {
     const projected = { blocks: nodes.map(({ id, sourceType, content }) =>
       parityBlock(projectBlock({ ...content, id, type: sourceType }, doc))) };
     const omitted = new Set(ir.ledger.losses.flatMap(({ path, blockId }) => path === 'blocks' ? [blockId] : []));
-    const mailSource = { blocks: source.blocks.filter(({ id }) => !omitted.has(id)) };
-    if (nodes.length) parity.email = auditSurfaceParity(mailSource, 'mail', projected, { schema });
+    const shown = { blocks: source.blocks.filter(({ id }) => !omitted.has(id)) };
+    if (nodes.length) parity.email = auditSurfaceParity(shown, 'mail', projected, { schema });
     email.findings = verifyMailIntegrity(section, ir, context).findings;
     for (const [index, { id, boundFieldRefs }] of ir.ledger.entries.entries()) {
       mailRefs.set(id, boundFieldRefs);
@@ -175,9 +175,8 @@ export function buildSurfaceExport(input, options = {}) {
       }
     }
     if (parity.email?.ok && !email.findings.length) {
-      const stack = renderMailHtml(nodes, {
-        expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands, degradeAnchors: true,
-      });
+      const stack = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands,
+        degradeAnchors: true, pageUrl: section.pageUrl });
       const html = emailMessage(envelope.preheader.html + stack, emailTheme);
       email.compatibility = analyzeMailCompatibility(html);
       if (email.compatibility.ok) Object.assign(email, { ir, html });

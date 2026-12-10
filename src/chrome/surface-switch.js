@@ -1,4 +1,4 @@
-import { mountDifferenceReturn, focusDifference } from './difference-focus.js';
+import { fixingField, focusDifference, mountDifferenceReturn } from './difference-focus.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { createSurfaceBar } from './surface-bar.js';
@@ -61,11 +61,19 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
     onSurfaceChange: choose,
   });
   nav.append(bar.bar);
-  const back = mountDifferenceReturn(inspector ?? bar.bar, (origin) => {
-    choose(origin);
-    parity.focusDifferences(origin);
-  });
+  const back = mountDifferenceReturn(inspector ?? bar.bar);
   const parity = mountSurfaceParity(bar.bar, previews, (id, origin, difference) => {
+    showOnCanvas(id, difference, origin === 'email' ? 'Back to Email' : 'Back to Terminal', () => {
+      choose(origin);
+      parity.focusDifferences(origin);
+    });
+  }, proofNote);
+
+  /**
+   * @param {string} id @param {import('./difference-focus.js').FixTarget} difference
+   * @param {string} label @param {() => void} onBack
+   */
+  function showOnCanvas(id, difference, label, onBack) {
     choose('web');
     let shown = false;
     try {
@@ -74,9 +82,9 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
     } catch { /* fall back to the canvas */ }
     // The button that asked is gone with its region; never leave focus on the page body.
     if (!shown) focusCanvas();
-    back.show(origin);
-    if (shown) focusDifference(inspector, difference, (parent) => back.show(origin, parent));
-  }, proofNote);
+    back.show(label, onBack);
+    if (shown) focusDifference(inspector, difference, (parent) => back.show(label, onBack, parent));
+  }
 
   /** The selected block, else the first: where Web puts focus. */
   function focusCanvas() {
@@ -135,6 +143,10 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
   return {
     bar: bar.bar,
     previews,
+    /** @param {string} id @param {() => void} onBack */
+    showProofImage(id, onBack) {
+      showOnCanvas(id, { fix: fixingField('missing-alt') }, 'Back to Proof', onBack);
+    },
     /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields) {
       try { section = structuredClone(saved); } catch { section = undefined; }

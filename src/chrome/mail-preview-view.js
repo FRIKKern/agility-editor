@@ -1,8 +1,10 @@
 import { planMailPreview } from '../core/mail-preview.js';
+import { missingAltText } from '../model/image-name.js';
 import { shortLabel } from '../model/short-label.js';
 import { MAIL_STACK_WIDTH_PX, mailMessage } from '../ops/mail-compat.js';
 import { formSummaryNote } from '../ops/mail-form.js';
 import { renderMailHtml } from '../ops/mail-render.js';
+import { fixingField } from './difference-focus.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
 /** @typedef {{ message: string, blockId?: string, details?: string, fix?: string }} Finding */
@@ -76,9 +78,7 @@ function fallbackCopy(fallback) {
     return `${action} links to ${href}, which only works on the website. Sent as plain text.`;
   }
   if (fallback.kind === 'image-no-alt') {
-    const label = fallback.label.trim();
-    const image = label ? `Image “${shortLabel(label)}”` : 'An image';
-    return `${image} has no alt text, so it is left out of the email. Add alt text to send it.`;
+    return `${missingAltText(fallback.label.trim())}, so it is left out of the email. Add alt text to send it.`;
   }
   if (fallback.kind === 'duplicate-anchor') {
     return `Anchor “${fallback.slug}” is shared by several blocks, so it is left out of the email.`;
@@ -101,13 +101,6 @@ function blockAt(path, blocks) {
   return match ? blocks[Number(match[1])] : undefined;
 }
 
-/** @param {string | undefined} code @param {unknown} [type] */
-function mailFix(code, type) {
-  if (code === 'mail-alt' || code === 'image-no-alt') return 'alt';
-  if (code === 'broken-anchor' || (code === 'mail-url' && type === 'action')) return 'href';
-  return '';
-}
-
 /**
  * The email checkpoint of a section as a reader gets it, with its findings: first each block readers miss (`gaps`,
  * from `readerState`), then what the email loses or falls back on.
@@ -126,25 +119,26 @@ export function inspectSection(section, context, blocks, gaps = []) {
   const noteFallbacks = () => {
     for (const fallback of fallbacks.splice(0)) {
       const { blockId, kind } = fallback;
-      const fix = mailFix(kind);
+      const fix = fixingField(kind);
       findings.push({ blockId, message: fallbackCopy(fallback), ...(fix && { fix }) });
     }
   };
   try {
     ({ checkpoint } = planMailPreview(section, context));
     const { mail, preheader } = checkpoint;
+    const { pageUrl } = mail.sectionData;
     for (const { reason, blockId } of mail.ledger.losses) findings.push({ message: reason, blockId });
     if (preheader.hiddenPadding) findings.push({ message: 'Inbox preview text ends with hidden spacer characters.' });
     nodes = mail.chunks.flatMap(({ nodes }) => nodes);
     if (!nodes.length) return { checkpoint: undefined, html, findings, omittedAll: true };
     for (const { id, intent, sourceType, content } of nodes) {
-      if (sourceType === 'form') findings.push({ blockId: id, message: formSummaryNote(content) });
+      if (sourceType === 'form') findings.push({ blockId: id, message: formSummaryNote(content, pageUrl) });
       if (intent.fallbackKind) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
     const stack = renderMailHtml(nodes, {
-      expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands, degradeAnchors: true,
+      expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands, degradeAnchors: true, pageUrl,
     });
     // The message as sent opens with its hidden preheader (mail-inbox.js); the envelope says what the inbox shows.
     envelope = checkpoint.envelope;
@@ -156,7 +150,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
       for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
         const node = row ? nodes[Number(row[1])] : undefined;
-        const fix = mailFix(code, node?.sourceType);
+        const fix = fixingField(code, node?.sourceType);
         findings.push({ message, blockId: node?.id, ...(fix && { fix }) });
       }
       const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
@@ -168,7 +162,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
       const message = finding?.message ??
         (error instanceof Error ? error.message : 'Could not build the email preview.');
       const block = blockAt(finding?.path ?? '', blocks);
-      const fix = mailFix(finding?.code, own(block, 'type'));
+      const fix = fixingField(finding?.code, own(block, 'type'));
       findings.push({ message, blockId: own(block, 'id'), ...(fix && { fix }) });
     }
   }

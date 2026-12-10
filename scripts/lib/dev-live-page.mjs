@@ -4,6 +4,7 @@ import {
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
 import { leadStyle } from '../../src/canvas/lead.js';
+import { missingAltBlockIds } from '../../src/core/proof-issues.js';
 import { cleanWords } from '../../src/model/block-words.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
 import { anchorOf, uniqueAnchors } from '../../src/model/heading-anchor.js';
@@ -192,4 +193,17 @@ ${layout}`;
 ${blocks}
 </section>`;
   return assetDocument(liveSurface(body), { css: style, links, title });
+}
+
+/** Feed the judge and the named findings the same measured images, including the author's decorative flags.
+ * @param {Pick<import('../../src/model/types.js').Section, 'id' | 'blocks'>} section
+ */
+export function liveProofInput(snapshot, section) {
+  const decorative = new Set(section.blocks
+    .filter((block) => block.decorative === true || block.decorative === 'yes')
+    .map((block) => block.id));
+  const blocks = snapshot.blocks.map((block) =>
+    block.kind === 'image' && block.section === section.id && decorative.has(block.id)
+      ? { ...block, decorative: true } : block);
+  return { input: { ...snapshot, blocks }, missingAltIds: missingAltBlockIds(blocks) };
 }

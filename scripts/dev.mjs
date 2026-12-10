@@ -10,7 +10,7 @@ import {
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import {
-  BREAKPOINT, LIVE_CSS, liveEmptySection, liveSurface, readerProofNotes, renderLive,
+  BREAKPOINT, LIVE_CSS, liveEmptySection, liveProofInput, liveSurface, readerProofNotes, renderLive,
 } from './lib/dev-live-page.mjs';
 import { readDraftBody, readDraftJson } from './lib/draft.mjs';
 import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
@@ -68,15 +68,8 @@ async function captureCanvases(origin, port, { section, fields }) {
   }
 }
 
-/** @param {Pick<import('../src/model/types.js').Section, 'id' | 'blocks'>} section */
 export function judgeLivePage(snapshot, section) {
-  const decorative = new Set(section.blocks
-    .filter((block) => block.decorative === true || block.decorative === 'yes')
-    .map((block) => block.id));
-  const blocks = snapshot.blocks.map((block) =>
-    block.kind === 'image' && block.section === section.id && decorative.has(block.id)
-      ? { ...block, decorative: true } : block);
-  return judge({ ...snapshot, blocks });
+  return judge(liveProofInput(snapshot, section).input);
 }
 
 export async function prove(origin, { section, fields, rev }, frames = FRAMES, port = undefined) {
@@ -116,9 +109,11 @@ export async function prove(origin, { section, fields, rev }, frames = FRAMES, p
         (canvasFrames[name] ??= {})[w] = canvas[name][w];
       }
     }
-    const bundle = judgeLivePage({ ...snapshot, rev, canvas_frames: canvasFrames }, section);
+    const { input, missingAltIds } = liveProofInput({ ...snapshot, rev, canvas_frames: canvasFrames }, section);
+    const bundle = judge(input);
     const skipped = bundle.laws.some(({ id, status }) => id === 'skipped-heading-level' && status === 'fail');
-    result = { bundle, liveUrl, ...readerProofNotes({ section, fields }, snapshot.blocks, skipped) };
+    result = { bundle, liveUrl, missingAltIds,
+      ...readerProofNotes({ section, fields }, snapshot.blocks, skipped) };
   } finally {
     let cleanup;
     try { if (ownChrome) await stopOwnedChrome(port, pid); }
