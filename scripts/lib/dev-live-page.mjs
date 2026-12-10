@@ -1,6 +1,6 @@
 import { figureCropStyle } from '../../src/canvas/figure.js';
 import {
-  effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
+  DIVIDER_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
@@ -42,7 +42,7 @@ main[data-live] a:is([data-slot=agility-link], [data-slot=agility-action]) {
   max-width: 100%;
 }
 main[data-live] a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration: underline; }
-main[data-live] hr { color: var(--ui-foreground); }
+main[data-live] hr { ${DIVIDER_STYLE} }
 main[data-live] a[data-slot=agility-action] {
   padding: var(--agility-unit) calc(var(--agility-unit) * 2);
   background: var(--ui-primary);

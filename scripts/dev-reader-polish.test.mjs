@@ -107,8 +107,15 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     })`), [['a', 'Sign up', '/join'], ['a', 'Read more', '/details'], ['div', 'One cardDetails go here.', null],
       ['div', 'UpdatesDetails', null], ['hr', '', null], null, null, null]);
     await saveShot('10-live-converted-card.png', 'main[data-live]');
+    // A divider is one solid rule on both pages, never the browser's inset line, which fades on a dark page.
+    const rule = (selector) => evaluate(`(() => {
+      const style = getComputedStyle(document.querySelector('${selector}'));
+      return [style.borderTopStyle, style.borderTopWidth, style.borderBottomStyle];
+    })()`);
+    deepEqual(await rule('hr[data-block=divider]'), ['solid', '1px', 'none']);
 
     await navigate('/', ready);
+    deepEqual(await rule('[data-block-id=divider] hr'), ['solid', '1px', 'none']);
     await click('#check [data-slot=button]');
     await settle(`['Clean on Web', 'Blocked'].includes(document.querySelector('#proof-state').textContent)`);
     const bundle = await evaluate("document.querySelector('bp-agility').proofBundle");

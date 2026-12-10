@@ -100,7 +100,9 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   equal(nodes.filter(({ ignored }) => !ignored).map(({ name }) => name?.value).join(''),
     `${canvas} bound to Summary`, 'the live line exposes the displayed name to assistive tech');
 
-  await until(() => ready().catch(() => false), Boolean);
+  // Unbind is disabled while the bind is saved.
+  await until(() => evaluate(`document.querySelector('bp-agility')?.readOnly === false
+    && document.querySelector('${UNBIND}')?.hasAttribute('data-disabled') === false`).catch(() => false), Boolean);
   await evaluate(`document.querySelector('${UNBIND}').focus()`);
   equal(await evaluate(`document.activeElement.matches('${UNBIND}')`), true);
   await click(UNBIND);
