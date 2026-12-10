@@ -1,4 +1,12 @@
 import { IMAGE_URL_ERROR, LEVEL_ERROR, REQUIRED } from '../core/block-content.js';
+import { isMetric } from '../model/block-words.js';
+
+/** Images share the figure fields, and metrics have their own labels.
+ * @param {import('../model/types.js').Block | null} block */
+export function inspectorKind(block) {
+  if (block?.type === 'image') return 'figure';
+  return isMetric(block) ? 'metric' : block?.type;
+}
 
 // The URL textarea keeps pasted line breaks available for validation.
 export const MARKUP = `
@@ -89,6 +97,24 @@ export const MARKUP = `
       </ui-textarea>
       <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.body}</ui-field-error>
+    </ui-field>
+  </div>
+  <div data-block-type="metric" hidden>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Figure</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="metricFigure" aria-label="Figure" required>
+      </ui-input>
+      <ui-field-description data-slot="field-description">The number or short fact, drawn large.</ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.metricFigure}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Label</ui-field-label>
+      <ui-textarea>
+        <textarea data-slot="textarea" name="metricLabel" aria-label="Label" required></textarea>
+      </ui-textarea>
+      <ui-field-description data-slot="field-description" hidden></ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${REQUIRED.metricLabel}</ui-field-error>
     </ui-field>
   </div>
   <div data-block-type="quote" hidden>

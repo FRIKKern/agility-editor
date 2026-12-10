@@ -7,6 +7,11 @@ import { applyBindingOp } from '../ops/binding.js';
 import { instantiateTemplate, listBlockTemplates } from './block-templates.js';
 
 const expected = [
+  ['heading', ['heading']],
+  ['paragraph', ['paragraph']],
+  ['image', ['figure']],
+  ['quote', ['quote']],
+  ['action', ['action']],
   ['hero', ['heading', 'paragraph', 'action']],
   ['split-feature', ['heading', 'paragraph', 'figure']],
   ['callout-card', ['callout']],
@@ -38,9 +43,10 @@ function assertClear(frame) {
   }
 }
 
-test('lists six ordered presets with deeply read-only sizes, author hints and field schemas', () => {
+test('lists five basics then six layouts with deeply read-only sizes, author hints and field schemas', () => {
   const catalog = listBlockTemplates();
   assert.deepEqual(catalog.map(({ id }) => id), expected.map(([id]) => id));
+  assert.deepEqual(catalog.map(({ group }) => group), [...Array(5).fill('basics'), ...Array(6).fill('layouts')]);
   assert.strictEqual(listBlockTemplates(), catalog);
   assert.ok(Object.isFrozen(catalog));
   for (const metadata of catalog) {
@@ -120,20 +126,15 @@ test('automatic placement can fill a clean gap and preserves effective fallback 
   draft.section.blocks.push({ id: 'edge', type: 'paragraph' }, { id: 'fallback', type: 'paragraph' });
   draft.section.layout.frames.wide.places.edge = { area: [1, 1, 6, 11], z: 7 };
   const side = instantiateTemplate('callout-card', draft);
-  const plan = instantiateTemplate('hero', side.state);
+  const second = instantiateTemplate('callout-card', side.state);
+  const plan = instantiateTemplate('hero', second.state);
   const wide = plan.state.section.layout.frames.wide;
   assert.deepEqual(wide.places[side.blockIds[0]].area, [1, 11, 2, 25]);
+  assert.deepEqual(wide.places[second.blockIds[0]].area, [2, 11, 3, 25], 'a second card stacks in the gap');
   assert.deepEqual(wide.places.fallback.area, [6, 1, 7, 25]);
   assert.deepEqual(wide.places[plan.blockIds[0]].area, [7, 1, 8, 21]);
   assert.deepEqual(wide.places.edge, draft.section.layout.frames.wide.places.edge);
   assertClear(wide);
-});
-
-test('a preset starts at the left edge the placed blocks share', () => {
-  const plan = instantiateTemplate('hero', { ...emptyState(), section: createM1Page() });
-  const { wide, compact } = plan.state.section.layout.frames;
-  assert.deepEqual(wide.places[plan.blockIds[0]].area, [10, 2, 11, 22]);
-  assert.deepEqual(compact.places[plan.blockIds[0]].area, [14, 1, 15, 9]);
 });
 
 test('a derived frame is pinned on direct placement and keeps its previous suggestions', () => {

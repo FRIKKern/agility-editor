@@ -6,7 +6,7 @@ import { columnStacks, joinColumnRows } from './mail-columns.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import { CALLOUT_GAP } from './mail-callout-gap.js';
-import { FIGURE } from './mail-metric.js';
+import { FIGURE, METRIC_CELL } from './mail-metric.js';
 import {
   ABSOLUTE, BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW,
   escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
@@ -197,7 +197,7 @@ function renderRow(node, index, refusals, row) {
   const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
   const slug = record(content.anchor).slug ?? content.anchor;
   const target = isAnchorSlug(slug) ? ` id="${escape(slug)}"` : '';
-  const cell = isCallout(node) ? CALLOUT_CELL : '';
+  const cell = !isCallout(node) ? '' : isMetric({ ...content, type: 'callout' }) ? METRIC_CELL : CALLOUT_CELL;
   let body;
   try {
     body = renderContent(node, value, row);
