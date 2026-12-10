@@ -139,12 +139,13 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     assert.equal(await copy('snippet'), 'Inbox preview: ' + sheets.mobile.snippet.text);
     await click(choice('on'));
     assert.equal(await evaluate('part("dark-note").hidden'), false);
-    assert.equal(await copy('dark-note'), 'Dark-mode color contrast could not be checked for this preview.');
+    assert.match(await copy('dark-note'), /isn’t checked here.*open it in dark mode\.$/);
     await evaluate(`sync({ darkModeSpec: { blocks: [] } })`);
     assert.equal(await evaluate('part("dark-note").hidden'), true);
-    assert.match(await copy('findings'), /Uses a fallback for automatic dark-mode colors/);
+    const darkFinding = /In dark mode, the app (picks|ignores)/;
+    assert.match(await copy('findings'), darkFinding);
     await click(choice('off'));
-    assert.doesNotMatch(await copy('findings'), /automatic dark-mode colors/);
+    assert.doesNotMatch(await copy('findings'), darkFinding);
     assert.deepEqual(await evaluate('[exports, selections.splice(0)]'), [[], ['read']]);
   });
 

@@ -61,7 +61,7 @@ test('wraps the cleaned, shortened field title at 40 columns', () => {
   assert.equal(ok, true);
   const rows = tui.frame.split('\n').map((line) => line.slice(4, -2).trimEnd());
   const at = rows.findIndex((row) => row.startsWith('[field: '));
-  assert.equal(rows[at] + rows[at + 1].slice(2), '[field: Trail ' + 'name '.repeat(7) + 'name…]');
+  assert.deepEqual(rows.slice(at, at + 2), ['[field: Trail name name name', '  name name name name name…]']);
   assert.ok(!tui.frame.includes(KEY));
 });
 
