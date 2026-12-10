@@ -120,7 +120,7 @@ test('renders layers in reading order with literal labels and selection state', 
     return [button.dataset.blockId, slot.textContent, detail.textContent, slot.getAttribute('aria-current')];
   }), [
     ['title', '<Plans & notes>', ' · heading · doc.hero.title', 'true'],
-    ['photo', 'photo', ' · figure', null],
+    ['photo', 'Portrait', ' · figure', null],
     ['legacy', 'legacy', ' · legacy', 'true'],
   ]);
 });

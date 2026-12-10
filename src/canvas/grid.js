@@ -1,7 +1,5 @@
-import { NAME_KEYS, canvasLabel } from '../model/block-name.js';
-import { paragraphWords } from '../model/block-words.js';
+import { canvasLabel } from '../model/block-name.js';
 import { displayBlock } from '../model/bound-display.js';
-import { formName } from '../model/form-words.js';
 import { isPinned } from '../model/place.js';
 import { isAction } from '../model/reader-words.js';
 import { suggestCompact } from '../geometry/derive.js';
@@ -11,6 +9,7 @@ import { buildForm, formHtml } from './form.js';
 import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT };
+export { blockLabel } from '../model/block-name.js';
 export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
 
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -60,16 +59,6 @@ export function resolvePlaces(section, frameName) {
   if (isPinned(frame)) return frame.places ?? {};
   const ref = Object.values(frames).find((f) => f?.ref === true);
   return ref ? suggestCompact(section, ref, frame.cols) : {};
-}
-
-/** The editor panel label, falling back to the block ID. */
-export function blockLabel(/** @type {Block} */ block) {
-  if (block.type === 'form') return formName(block);
-  for (const key of NAME_KEYS) {
-    const val = block[key];
-    if (typeof val === 'string' && val.trim()) return val.trim();
-  }
-  return paragraphWords(block)?.trim() || block.id;
 }
 
 function buildBlockContent(
