@@ -220,7 +220,7 @@ test('validates raw Link URLs and applies valid drafts on Enter', () => {
   i.edit(label, '/map');
   assert.equal(enter(true), false);
   i.sync({ block: action, readOnly: true });
-  assert.equal(enter(), true);
+  assert.equal(enter(), false);
   assert.deepEqual(i.calls, []);
   i.sync({ block: action });
   for (const url of ['/map', '#trail', 'http://example.test', 'https://example.test/a%20b']) {

@@ -11,6 +11,7 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome
 const CAPTURES = process.env.AGILITY_APPLY_CAPTURES;
 const PANEL = '[data-slot=agility-block-inspector]';
 const STATUS = PANEL + ' [data-slot=agility-block-errors]';
+const DELETE = PANEL + ' ui-button[aria-label="Delete block"] [data-slot=button]';
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id=${id}]`;
 const field = (name) => `${PANEL} [name=${name}]`;
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
@@ -30,12 +31,28 @@ async function openEditor(t, width) {
   const server = await startDevServer(0);
   let pid, tab;
   t.after(async () => {
-    try { await tab?.close(); }
+    try { if (tab) await Promise.race([tab.close(), setTimeout(4000, undefined, { ref: false })]); }
     finally {
       try { await stopOwnedChrome(port, pid); }
       finally { await server.close(); }
     }
   });
+  const draftUrl = new URL('/api/draft', server.url);
+  const draft = () => fetch(draftUrl, { signal: AbortSignal.timeout(4000) }).then((res) => res.json());
+  const start = await draft();
+  start.section.blocks.push(
+    { id: 'form', type: 'form', title: 'Garden signup', intro: 'Join the garden day.' },
+    { id: 'list', type: 'list', items: ['Plant seeds', 'Clean tools'] },
+  );
+  const { compact, wide } = start.section.layout.frames;
+  compact.places.form = { area: [14, 1, 18, 9] };
+  wide.places.form = { area: [10, 2, 14, 12] };
+  compact.places.list = { area: [18, 1, 22, 9] };
+  wide.places.list = { area: [14, 2, 18, 12] };
+  const seeded = await fetch(draftUrl, {
+    method: 'PUT', body: JSON.stringify(start), signal: AbortSignal.timeout(4000),
+  });
+  assert.equal(seeded.status, 200);
   pid = await startChrome(port, { waitMs: 15000 });
   tab = await openTab(port, { timeoutMs: 4000 });
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
@@ -46,11 +63,7 @@ async function openEditor(t, width) {
     && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')`)
     .catch(() => false), 'the editor to become editable');
   await ready();
-  return {
-    ...tab, ready,
-    draft: () => fetch(new URL('/api/draft', server.url), { signal: AbortSignal.timeout(4000) })
-      .then((res) => res.json()),
-  };
+  return { ...tab, ready, draft };
 }
 
 for (const width of [390, 1700]) {
@@ -84,10 +97,11 @@ for (const width of [390, 1700]) {
     };
     const canvas = (id) => evaluate(`${query(block(id))}.textContent`);
     const status = () => evaluate(`${query(STATUS)}.textContent`);
+    const focused = (selector) => evaluate(`document.activeElement === ${query(selector)}`);
     const saved = async (id, name, expected) => {
       await ready();
       const { section } = await draft();
-      assert.equal(section.blocks.find((block) => block.id === id)[name], expected, name);
+      assert.deepEqual(section.blocks.find((block) => block.id === id)[name], expected, name);
     };
     const media = (value) => send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-color-scheme', value }],
@@ -161,5 +175,27 @@ for (const width of [390, 1700]) {
     await saved('img', 'alt', 'A garden sign');
     assert.equal(await evaluate(`document.activeElement === ${query(field('caption'))}`), true);
     assert.equal(await evaluate(`${query(block('img') + ' img')}.alt`), 'A garden sign');
+
+    await select('form');
+    await edit('form-title', 'Volunteer signup');
+    await key('Tab', 9);
+    await saved('form', 'title', 'Volunteer signup');
+    assert.equal(await focused(field('form-intro')), true, 'Tab reaches the rebuilt intro');
+    await shot('form-tab-focus');
+
+    await edit('form-submit', 'Count me in');
+    await key('Tab', 9);
+    await saved('form', 'submit', 'Count me in');
+    assert.equal(await focused(DELETE), true, 'Tab skips Apply after committing on blur');
+
+    await select('list');
+    await edit('list-item', 'Water seedlings');
+    await key('Enter', 13);
+    assert.equal(await focused(`${field('list-item')}[aria-label="Blank item 1"]`), true);
+    await saved('list', 'items', ['Plant seeds', 'Clean tools']);
+    await send('Input.insertText', { text: 'Check seedlings' });
+    await key('Enter', 13, width === 390 ? 2 : 4);
+    await saved('list', 'items', ['Water seedlings', 'Check seedlings', 'Clean tools']);
+    assert.equal(await focused(`${field('list-item')}[aria-label="Item 2"]`), true);
   });
 }

@@ -7,7 +7,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 function mount(t, accept = true) {
   const { window } = new JSDOM();
-  const { document, KeyboardEvent, Event, CompositionEvent } = window;
+  const { document, KeyboardEvent, Event, CompositionEvent, FocusEvent } = window;
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   t.after(() => {
     Reflect.deleteProperty(globalThis, 'DOMParser');
@@ -17,7 +17,8 @@ function mount(t, accept = true) {
     { id: 'h1', type: 'heading', heading: 'Welcome', level: 1 },
     { id: 'h2', type: 'heading', heading: 'Directions', level: 2 },
     { id: 'p1', type: 'paragraph', text: 'Walk north.' },
-    { id: 'list', type: 'list', items: ['One'] },
+    { id: 'list', type: 'list', items: ['One', 'Two'] },
+    { id: 'form', type: 'form', title: 'Sign up', text: 'Old intro', binding: { field: 'page.words' } },
   ];
   const calls = [];
   const { panel, sync } = createBlockInspector(document, {
@@ -40,20 +41,22 @@ function mount(t, accept = true) {
     selected = id;
     sync({ block: blocks.find((block) => block.id === id) ?? null });
   }
-  function edit(name, value) {
-    const box = input(name);
-    box.focus();
+  function edit(field, value, focus = true) {
+    const box = typeof field === 'string' ? input(field) : field;
+    if (focus) box.focus();
     box.value = value;
     box.dispatchEvent(new Event('input'));
   }
-  function enter(name, options = {}) {
-    return input(name).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, ...options }));
+  function enter(field, options = {}) {
+    const target = typeof field === 'string' ? input(field) : field;
+    return target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, ...options }));
   }
   function composition(name, phase) {
     input(name).dispatchEvent(new CompositionEvent('composition' + phase));
   }
   select('h1');
-  return { blocks, calls, composition, edit, enter, input, outside, panel, select, status };
+  const windowBlur = (name) => input(name).dispatchEvent(new FocusEvent('blur'));
+  return { blocks, calls, composition, edit, enter, input, outside, panel, select, status, windowBlur };
 }
 
 test('Enter and blur apply once and keep keyboard focus on its intended target', (t) => {
@@ -123,7 +126,29 @@ test('a refused automatic patch remains recoverable', (t) => {
   assert.equal(i.input('heading').value, 'New heading');
 });
 
-test('an invalid list item survives changing selection and Enter applies it once fixed', (t) => {
+test('window blur retains the focused draft until an in-page blur', (t) => {
+  const i = mount(t);
+  i.edit('heading', 'New heading');
+  i.windowBlur('heading');
+  assert.equal(i.input('heading').matches(':focus'), true);
+  assert.equal(i.input('heading').value, 'New heading');
+  assert.deepEqual(i.calls, []);
+  i.outside.focus();
+  assert.equal(i.calls.length, 1);
+  assert.equal(i.blocks[0].heading, 'New heading');
+});
+
+test('Enter on a bound field leaves another field’s draft alone', (t) => {
+  const i = mount(t);
+  i.select('form');
+  assert.equal(i.input('form-intro').readOnly, true);
+  i.input('form-intro').focus();
+  i.edit('form-title', 'Trail survey', false);
+  assert.equal(i.enter('form-intro', { ctrlKey: true }), true);
+  assert.deepEqual(i.calls, []);
+});
+
+test('an invalid list draft survives selection, and plain Enter adds a row even after an edit', (t) => {
   const i = mount(t);
   i.select('list');
   i.edit('list-item', '');
@@ -132,8 +157,17 @@ test('an invalid list item survives changing selection and Enter applies it once
   i.select('list');
   assert.equal(i.input('list-item').value, '');
   assert.equal(i.input('list-item').hasAttribute('data-invalid'), true);
-  i.edit('list-item', 'Two');
+  i.edit('list-item', 'First');
   assert.equal(i.enter('list-item'), false);
-  assert.deepEqual(i.blocks[3].items, ['Two']);
-  assert.equal(i.panel.querySelectorAll('[name=list-item]').length, 1);
+  assert.deepEqual(i.calls, []);
+  const rows = () => /** @type {HTMLInputElement[]} */ ([...i.panel.querySelectorAll('input[name=list-item]')]);
+  assert.deepEqual(rows().map((row) => row.value), ['First', '', 'Two']);
+  const added = rows()[1];
+  assert.equal(added.matches(':focus'), true);
+  i.edit(added, 'Between');
+  assert.equal(i.enter(added, { ctrlKey: true }), false);
+  assert.deepEqual(i.blocks[3].items, ['First', 'Between', 'Two']);
+  assert.equal(i.calls.length, 1);
+  assert.equal(added.isConnected, false);
+  assert.equal(rows()[1].matches(':focus'), true);
 });
