@@ -14,14 +14,15 @@ const section = { id: 'story', type: 'section', blocks: [
 const { html } = inspectSection(section, undefined, section.blocks);
 const DARK = ['dark-mode-token-switching'];
 const STRETCH = 'Outlook desktop: The email may stretch across the whole window instead of keeping its width.';
+const DARK_FALLBACK = "In dark mode, the app ignores this email's dark colors and may pick its own.";
 
 test('a finding several clients share is said once, in plain words, with the fix under Details', () => {
   const { blockers, warnings } = evaluateMailMatrix({ html, features: DARK });
   const rows = compatibilityCopy([...blockers, ...warnings]);
   deepEqual(rows.map(({ message }) => message), [
     STRETCH,
-    'Apple Mail: In dark mode, the app may recolor this email, as it sets no dark colors of its own.',
-    'Gmail, Outlook desktop and Fastmail: In dark mode, the app picks its own text and background colors.',
+    "Apple Mail: This email doesn't set a complete dark color scheme, so the app may recolor it.",
+    `Gmail, Outlook desktop and Fastmail: ${DARK_FALLBACK}`,
   ]);
   deepEqual(rows.map(({ details }) => details), [
     'Use a one-cell MSO wrapper with a fixed width of at most 600px.',
@@ -30,7 +31,23 @@ test('a finding several clients share is said once, in plain words, with the fix
   ]);
   ok(rows.every(({ message }) => !/MSO|token/.test(message)), 'no developer words outside Details');
   const one = compatibilityCopy(warnings.filter(({ client }) => client === 'gmail-web'));
-  equal(one[0].message, 'Gmail web: In dark mode, the app picks its own text and background colors.');
+  equal(one[0].message, `Gmail web: ${DARK_FALLBACK}`);
+});
+
+test('an unmapped finding keeps its message and recommendation', () => {
+  const finding = /** @type {const} */ ({ client: 'fastmail', code: 'new-check', path: 'html',
+    message: 'Something new', recommendation: 'Do X.' });
+  deepEqual(compatibilityCopy([finding]), [{ message: 'Fastmail: Something new', details: 'Do X.' }]);
+});
+
+test('dark-mode blockers keep their support wording and their own row', () => {
+  const { warnings } = evaluateMailMatrix({ html, features: DARK });
+  const fallback = warnings.find(({ client }) => client === 'fastmail');
+  const blocker = { ...fallback, client: /** @type {const} */ ('gmail-web'), code: 'mail-feature-unsupported' };
+  deepEqual(compatibilityCopy([blocker, fallback]).map(({ message }) => message), [
+    'Gmail web: Does not support automatic dark-mode colors.', `Fastmail: ${DARK_FALLBACK}`,
+  ]);
+  equal(clientSupport('gmail-web', [blocker], [fallback], true), 'Gmail web: Needs review');
 });
 
 test('dark-mode findings alone read as such under Client support, never as limited support', () => {
@@ -56,4 +73,21 @@ test('beside a Differences from Web list, the panel lists only what mail apps do
   };
   deepEqual(rows(false), [[STRETCH, 'Details']]);
   deepEqual(rows(true), [[`Up — ${TOP}`, null], [STRETCH, 'Details']]);
+});
+
+test('a blocked preview directs the author to where the findings are shown', () => {
+  const { document } = new JSDOM('').window;
+  const blocked = { ...section, blocks: [{ id: 'widget', type: 'widget' }] };
+  for (const listDifferences of [false, true]) {
+    const panel = createMailPreviewPanel(document, { listDifferences });
+    document.body.append(panel.element);
+    panel.sync({ section: blocked });
+    const text = (selector) => panel.element.querySelector(selector).textContent;
+    equal(text('[role=status]'), listDifferences ? 'Email preview unavailable. Fix the issues below.'
+      : 'Email preview unavailable. See Differences from Web above.');
+    const findings = text('[data-slot=agility-mail-findings]');
+    if (listDifferences) ok(findings.includes('this block type has no mail representation'));
+    else equal(findings, 'The differences from Web are listed above.');
+    panel.destroy();
+  }
 });

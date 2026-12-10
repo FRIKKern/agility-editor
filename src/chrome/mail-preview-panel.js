@@ -18,7 +18,7 @@ import {
 let nextDarkDescriptionId = 0;
 
 /**
- * `listDifferences: false` leaves what the email loses against Web to a list beside the panel; it lists the rest.
+ * `listDifferences: false` puts Web differences above the panel.
  * @param {Document} doc @param {Options} [options]
  */
 export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listDifferences = true } = {}) {
@@ -64,7 +64,6 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   let darkModeSpec;
   let sectionFeatures;
   let blockFeatures = [];
-  /** The direct blocks a finding may name, by id: their canvas words, never the id. */
   /** @type {Map<string, string>} */ let directNames = new Map();
   let findingsRevision = 0;
 
@@ -189,7 +188,9 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     const contrast = darkMode && darkModeSpec != null ? auditMailContrast(darkModeSpec).findings : [];
     const compatibility = compatibilityCopy([...blockers, ...warnings].filter(({ code }) => code !== 'gmail-clip'));
     const review = [...(listDifferences ? preview.findings : []), ...compatibility, ...contrast];
-    findings.replaceChildren(...(review.length ? review : [{ message: 'No issues found.' }]).map(findingItem));
+    const empty = !listDifferences && preview.findings.length
+      ? 'The differences from Web are listed above.' : 'No issues found.';
+    findings.replaceChildren(...(review.length ? review : [{ message: empty }]).map(findingItem));
   }
 
   /** @param {Event} event */
@@ -245,7 +246,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     source.hidden = !html;
     sourceButton.setDisabled(!html);
     code.textContent = html;
-    const [message, tooltip] = exportCopy(active, html, readOnly, Boolean(exportButton));
+    const [message, tooltip] = exportCopy(active, html, readOnly, Boolean(exportButton), listDifferences);
     if (status.textContent !== message) status.textContent = message;
     if (exportButton) {
       exportButton.slot.title = tooltip;

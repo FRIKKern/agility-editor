@@ -8,8 +8,7 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome
 import { freePort } from '../test-support/chrome-env.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
-const BLOCKED = 'Email preview unavailable. Fix the issues below.';
-// Rows and their buttons name a block by its canvas label: here the paragraph's words, cut at a word.
+const BLOCKED = 'Email preview unavailable. See Differences from Web above.';
 const ALT = 'A triangle centered on a plain background.';
 
 async function until(read, matches) {
@@ -192,5 +191,18 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await choose('web', 'canvas');
     deepEqual([(await preview()).surface, (await preview()).hidden], ['web', true]);
     equal(await evaluate(`document.getElementById('tui-preview').hidden`), true);
+
+    const blocked = await api('/api/draft');
+    const [first, second] = blocked.section.blocks;
+    first.anchor = 'chapter';
+    Object.assign(second, { type: 'heading', heading: 'Second heading', anchor: first.anchor });
+    ok((await put(blocked)).rev);
+    await send('Page.navigate', { url: server.url });
+    await ready();
+    await choose('email', 'mail-preview-heading');
+    const conflict = 'Anchor "chapter" has multiple targets';
+    equal((await until(preview, ({ findings }) => findings?.includes(conflict))).status, BLOCKED);
+    equal(await evaluate(`document.querySelector('[data-slot=agility-mail-findings]').textContent`),
+      'The differences from Web are listed above.');
     deepEqual(await evaluate('pageErrors'), []);
   });

@@ -142,9 +142,10 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     assert.match(await copy('dark-note'), /isn’t checked here.*open it in dark mode\.$/);
     await evaluate(`sync({ darkModeSpec: { blocks: [] } })`);
     assert.equal(await evaluate('part("dark-note").hidden'), true);
-    assert.match(await copy('findings'), /Gmail, Outlook desktop and Fastmail: In dark mode, the app picks/);
+    const darkFinding = /In dark mode, the app (picks|ignores)/;
+    assert.match(await copy('findings'), darkFinding);
     await click(choice('off'));
-    assert.doesNotMatch(await copy('findings'), /automatic dark-mode colors/);
+    assert.doesNotMatch(await copy('findings'), darkFinding);
     assert.deepEqual(await evaluate('[exports, selections.splice(0)]'), [[], ['read']]);
   });
 
