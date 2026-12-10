@@ -141,7 +141,8 @@ test('a broken Email anchor and a rewritten heading remain readable on each surf
     const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
     await send('Input.dispatchKeyEvent', { type: 'keyDown', ...enter, text: '\r' });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
-    await ready(`document.activeElement.closest('[data-block-id]')?.dataset.blockId === '${action.id}'`);
+    await ready(`${q('[data-slot=agility-block][aria-selected=true]')}?.dataset.blockId === '${action.id}'`);
+    equal(await evaluate("document.activeElement.getAttribute('aria-label')"), 'Link URL');
     equal(await evaluate(`${q(PANEL)}.hidden`), true);
 
     await press(SURFACE('tui'));

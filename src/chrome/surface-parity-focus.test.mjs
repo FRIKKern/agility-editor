@@ -95,3 +95,18 @@ test('Terminal width changes reuse one Email check per saved snapshot and keep t
   await sync(draft);
   equal(snippets(), 6);
 });
+
+test('a refresh preserves the focused finding when two rows show the same block', async () => {
+  const seen = [];
+  const { document, $, sync } = setup((/** @type {string} */ id, ...args) => seen.push([id, ...args]));
+  const draft = page([{ ...action, label: 'Name this link' }]);
+  const starter = () => $('#email li:last-child [data-slot=button]');
+  await sync(draft);
+  starter().focus();
+  await sync(draft);
+  equal(document.activeElement, starter());
+  starter().click();
+  deepEqual(seen, [[action.id, 'email', {
+    blockId: action.id, message: 'Still uses starter words.', fix: 'label',
+  }]]);
+});

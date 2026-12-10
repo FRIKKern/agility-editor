@@ -68,7 +68,8 @@ test('a callout shows its title and body, a quote its text and attribution, on W
     ok(words.indexOf(QUOTE) < words.indexOf(BY), `${surface}: the attribution reads last`);
   }
   ok(shown.tuiStatus.includes('Terminal layout looks good.'), shown.tuiStatus);
-  deepEqual(named(section, [callout, 'quote']), []);
+  const starter = { blockId: callout, fix: 'body', message: 'Still uses starter words.' };
+  deepEqual(named(section, [callout, 'quote']), [starter, starter]);
 });
 
 test('a bound callout keeps its title and shows its placeholder as the body on Web; readers miss it', () => {
@@ -81,7 +82,7 @@ test('a bound callout keeps its title and shows its placeholder as the body on W
     ok(!shown[surface].includes(TITLE) && !shown[surface].includes(words), `${surface}: ${shown[surface]}`);
     ok(!shown[surface].includes(BODY) && shown[surface].includes(QUOTE), `${surface} keeps the rest`);
   }
-  const missed = { blockId: callout, message: 'note has no value yet. Readers won’t see it.' };
+  const missed = { blockId: callout, fix: 'binding', message: 'note has no value yet. Readers won’t see it.' };
   deepEqual(named(section, [callout]), [missed, missed]);
 });
 

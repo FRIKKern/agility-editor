@@ -1,3 +1,4 @@
+import { mountDifferenceReturn, focusDifference } from './difference-focus.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { createSurfaceBar } from './surface-bar.js';
@@ -36,8 +37,9 @@ export const TUI_PREVIEW = {
  * @param {Element} details the container the preview regions join
  * @param {HTMLElement} editor the canvas Web controls; it gets an ID if it has none
  * @param {HTMLElement | null} [proofNote] where the Web proof shows surface differences
+ * @param {Element | null} [inspector] the standalone inspector
  */
-export function mountSurfaceSwitch(nav, details, editor, proofNote) {
+export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
   editor.id ||= 'agility-canvas';
   const previews = {
     email: mountPreviewRegion(details, MAIL_PREVIEW, 'mail-preview'),
@@ -59,7 +61,11 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
     onSurfaceChange: choose,
   });
   nav.append(bar.bar);
-  const parity = mountSurfaceParity(bar.bar, previews, (id) => {
+  const back = mountDifferenceReturn(inspector ?? bar.bar, (origin) => {
+    choose(origin);
+    parity.focusDifferences(origin);
+  });
+  const parity = mountSurfaceParity(bar.bar, previews, (id, origin, difference) => {
     choose('web');
     let shown = false;
     try {
@@ -68,6 +74,8 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
     } catch { /* fall back to the canvas */ }
     // The button that asked is gone with its region; never leave focus on the page body.
     if (!shown) focusCanvas();
+    back.show(origin);
+    if (shown) focusDifference(inspector, difference, (parent) => back.show(origin, parent));
   }, proofNote);
 
   /** The selected block, else the first: where Web puts focus. */
@@ -104,6 +112,7 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
   /** @param {Surface} next */
   function choose(next) {
     surface = next;
+    if (next !== 'web') back.hide();
     for (const [key, preview] of Object.entries(previews)) preview.setOpen(key === next);
     syncBar();
   }

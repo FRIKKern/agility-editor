@@ -113,8 +113,9 @@ test('Email sends an image without alt text as its caption, and mail and phone A
         ok(await evaluate(`${focused} && ${query(show)}.matches(':focus-visible')`), at);
         await capture(`differences-${at}`, DIFFERENCES);
         await key('Enter');
-        await until(() => evaluate("document.activeElement.closest('[data-block-id]')?.dataset.blockId"),
-          (id) => id === 'no-alt');
+        const selected = '[data-slot=agility-block][aria-selected=true]';
+        deepEqual(await evaluate(`[${query(selected)}?.dataset.blockId,
+          document.activeElement.getAttribute('aria-label')]`), ['no-alt', 'Alt text'], at);
         await page(`show-no-alt-${at}`);
 
         await choose('tui');
