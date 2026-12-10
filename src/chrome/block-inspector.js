@@ -2,7 +2,6 @@ import {
   BODY, blockDeleteLock, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
 import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
-import { blockName } from '../model/block-name.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 import { createInspectorImage } from './block-inspector-image.js';
@@ -10,6 +9,7 @@ import { watchInspectorInput } from './block-inspector-input.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
+import { unappliedNotice } from './inspector-notice.js';
 import { createListInspector } from './list-inspector.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -122,18 +122,12 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     const change = refresh();
     const { set, issues } = change;
     if ((!issues && !Object.keys(set).length && !composing.size) || submit(false, change)) return;
-    const node = active?.node ?? collection?.node;
-    const invalid = node?.querySelector('[data-invalid]');
-    const field = invalid?.closest('ui-field');
-    const reason = field?.querySelector('ui-field-error')?.textContent
-      || (composing.size ? 'Text composition was in progress.' : 'The editor could not apply the change.');
-    const label = field?.querySelector('ui-field-label')?.textContent || 'Block content';
-    const notice = `Your edit to ${label} on “${blockName(current)}” wasn’t applied. ${reason}`;
+    const notice = unappliedNotice(active?.node ?? collection?.node, current, composing.size > 0, collection);
     const values = new Map(active?.fields.filter(editable)
       .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
       .map(({ key, input }) => [key, input.value]));
     drafts.set(id, {
-      kind: inspectorKind(current), values, collection, notice: notice + ' Select the block to return to it.',
+      kind: inspectorKind(current), values, collection, notice,
     });
   }
 
@@ -155,7 +149,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   const watchInput = watchInspectorInput({ composing, refresh, submit, canBlur: () => !switching && !submitting });
-  const options = { refresh, onShowBinding, watchInput };
+  const options = { refresh, submit: () => !switching && submit(), onShowBinding, watchInput };
   for (const { fields } of groups) {
     for (const { input } of fields) {
       input.addEventListener('input', refresh);

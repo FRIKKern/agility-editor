@@ -26,7 +26,7 @@ async function until(read, matches, label = 'Unexpected value') {
   }
 }
 
-test('List and Form group Apply updates Web, /live, Email and Terminal, and one Undo restores each block',
+test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo restores each block',
   { timeout: 90000, skip: !findChrome() }, async (t) => {
     const port = await freePort();
     const server = await startDevServer(0);
@@ -162,7 +162,14 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
     await key('Enter');
     equal(await focused(item('Blank item 1')), true);
     await edit(item('Blank item 1'), ' Pack\u202e a\u001bmap ');
+    // A click on a row action from an item applies both once the click lands, drops the stored blank item and
+    // keeps the row's focus.
     await press(ACTION('Move up item 3'));
+    const packedDraft = await until(draft, (state) => state.section.blocks.find(({ id }) => id === listId)
+      .items.includes('Pack a map'), 'Item applied on leaving it');
+    const packed = packedDraft.section.blocks.find(({ id }) => id === listId);
+    equal(packed.items.includes(' '), false);
+    await ready(packedDraft.rev);
     equal(await focused(ACTION('Move up item 2')), true);
     await key('Enter');
     equal(await focused(ACTION('Move down item 1')), true);
@@ -179,10 +186,11 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
     await edit(`${PANEL} [name=list-start]`, '3');
     const points = ['Bring water', 'Pack a map', 'Second point', 'Third point'];
     const updated = await applied(list.id, (block) => block.start === 3);
-    deepEqual([updated.ordered, updated.items], [true, [{ text: points[0], checked: false }, ...points.slice(1), ' ']]);
+    deepEqual([updated.ordered, updated.items], [true, [{ text: points[0], checked: false }, ...points.slice(1)]]);
     await surfaces(list.id, points, 'First point');
     await select(list.id);
     await capture('list');
+    await undo(packed);
     await undo(list);
     await until(() => read(BLOCK(list.id)), (text) => text.includes('First point') && !text.includes('Pack a map'));
 

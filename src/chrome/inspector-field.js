@@ -33,7 +33,7 @@ export function bindingNote(note, field, fields, hint = '', end = BOUND_END) {
   note.hidden = !text;
 }
 
-/** @typedef {{ refresh: () => void, onShowBinding?: () => void,
+/** @typedef {{ refresh: () => void, submit?: () => boolean, onShowBinding?: () => void,
  * watchInput?: (input: HTMLInputElement | HTMLTextAreaElement) => void }} InspectorOptions */
 
 /** @param {Document} doc @param {string} name @param {string} label @param {InspectorOptions} options
