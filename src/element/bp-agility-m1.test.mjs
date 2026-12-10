@@ -55,10 +55,10 @@ test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
       return [block.dataset.blockId, block.getAttribute('aria-label'), block.getAttribute('role'), content.tagName];
     })`);
     assert.deepEqual(blocks, [
-      ['h1', 'Hero', 'group', 'H1'],
-      ['p1', 'Start with a shape. See how it fits on a wide or compact page.', 'group', 'P'],
-      ['img', 'Figure', 'group', 'FIGURE'],
-      ['a1', 'Return to the top', 'group', 'A'],
+      ['h1', 'Heading: Hero', 'group', 'H1'],
+      ['p1', 'Paragraph: Start with a shape. See how it fits on a wide…', 'group', 'P'],
+      ['img', 'Image: Figure', 'group', 'FIGURE'],
+      ['a1', 'Action: Return to the top', 'group', 'A'],
     ]);
     assert.equal(await evaluate(`q('${HERO} h1').textContent`), 'Welcome');
     assert.deepEqual(await evaluate(`[${q(ACTION)}.textContent, ${q(ACTION)}.getAttribute('href')]`),

@@ -2,14 +2,14 @@ import {
   canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
+import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createChromeBar } from '../chrome/bar.js';
 import {
   bindCanvasKeys, createCanvas, deleteFromCanvas, isNode, isTextInput, previewPlaces, syncSelection,
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { proofScope, requestPublish } from './proof.js';
-
-/** @import {EditorOp} from './proof.js' */
+/** @import { EditorOp } from './proof.js' */
 
 export class BpAgility extends HTMLElement {
   static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly', 'draft-unsaved'];
@@ -25,7 +25,6 @@ export class BpAgility extends HTMLElement {
   #pointer = null;
   #ctrl;
   /** @type {import('../model/bound-display.js').FieldTitles} */ fields;
-
   constructor() {
     super();
     this.#ctrl = createController({
@@ -94,7 +93,6 @@ export class BpAgility extends HTMLElement {
     this.#syncHostAttrs();
     if (this.#mounted) rerender ? this.#render() : this.#syncChrome();
   }
-
   get docId() { return this.getAttribute('doc-id') ?? ''; }
   set docId(v) { v ? this.setAttribute('doc-id', v) : this.removeAttribute('doc-id'); }
   get frame() { return this.getAttribute('frame') || 'wide'; }
@@ -106,7 +104,7 @@ export class BpAgility extends HTMLElement {
   get contract() { return this.getAttribute('contract') || '0.1'; }
   set contract(v) { this.setAttribute('contract', v || '0.1'); }
   get readOnly() { return this.hasAttribute('readonly'); }
-  set readOnly(v) { this.toggleAttribute('readonly', Boolean(v)); }
+  set readOnly(v) { this.toggleAttribute('readonly', !!v); }
   get rev() { return this.#ctrl.rev; }
   set rev(v) { this.#ctrl.rev = v; }
   get accept() { return this.#ctrl.accept; }
@@ -117,7 +115,7 @@ export class BpAgility extends HTMLElement {
   get section() { return this.#ctrl.section; }
   set section(value) { this.#ctrl.setSection(value); }
   checkpoint() { return this.#ctrl.checkpoint(); }
-
+  [STANDALONE_HISTORY]() { return this.#ctrl.history(); }
   get proofBundle() { return this.#ctrl.proof.proofBundle; }
   get proofProvider() { return this.#ctrl.proof.proofProvider; }
   set proofProvider(fn) { this.#ctrl.proof.proofProvider = fn; }
@@ -143,9 +141,7 @@ export class BpAgility extends HTMLElement {
     if (next && next !== this.frame && (!avail.length || avail.includes(next))) this.frame = next;
   }
 
-  #publishBlock() {
-    return this.hasAttribute('draft-unsaved') ? 'Save the draft first' : this.#ctrl.proofBlock();
-  }
+  #publishBlock() { return this.hasAttribute('draft-unsaved') ? 'Save the draft first' : this.#ctrl.proofBlock(); }
 
   #syncHostAttrs() {
     this.setAttribute('data-skin', this.skin);

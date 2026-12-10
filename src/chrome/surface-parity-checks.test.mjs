@@ -13,13 +13,13 @@ const CLEAN = page([
   { id: 'title', type: 'heading', heading: 'Trail guide', level: 1 },
   { id: 'intro', type: 'paragraph', text: 'Plain words about the trail.' },
 ]);
-// Email shows the data: image as its description and refuses the missing anchor. Terminal draws the image as a
+// Email shows the data: image as its description and sends the /path link as text. Terminal draws the image as a
 // text stand-in and cannot fit the field badge in 80 columns. Block ids take up no space.
 const LONG = 'note';
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
-  { id: 'a1', type: 'action', label: 'Back up', href: '#nowhere' },
+  { id: 'a1', type: 'action', label: 'Back up', href: '/back' },
   { id: LONG, type: 'paragraph', text: 'A note.', binding: { field: 'n'.repeat(72), fallback: 'A note.' } },
 ]);
 
@@ -27,7 +27,6 @@ const STAND_IN = 'Shown as a text stand-in.';
 const ART = 'Drawn as block art, coarser than on Web.';
 const STACK = 'Web placement becomes a single-column stack.';
 
-const DEAD = '“Back up” links to #nowhere, but no heading on this page has that link target.';
 const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
   + 'Give the image a web address to show it.';
 
@@ -37,11 +36,11 @@ test('a clean page matches Email and Terminal; a page with known differences nam
   const { email, tui } = surfaceParity(DIFFERENT);
   equal(email.state, 'differs');
   deepEqual(email.differences, [{ blockId: 'img', message: DESCRIBED },
-    { blockId: 'a1', message: '“Back up” links to #nowhere, which has no target in this email.'
+    { blockId: 'a1', message: 'Action “Back up” links to /back, which only works on the website.'
       + ' Sent as plain text.' },
   ]);
-  deepEqual(tui, { state: 'differs', differences: [{ blockId: 'a1', message: DEAD },
-    { blockId: 'img', message: STAND_IN }, { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
+  deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
+    { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
 });
 
 test('the same pane fails at 100 columns and fits at 120', () => {
@@ -63,7 +62,7 @@ test('Terminal parity explains which Web destinations it cannot safely show at e
   const message = "Terminal can't safely show this link's destination.";
   for (const cols of [80, 100, 120]) {
     deepEqual(surfaceParity(section, cols).tui, { state: 'differs',
-      differences: [{ blockId: 'unsafe', message: 'Invalid URL. Readers won’t see it.' },
+      differences: [{ blockId: 'unsafe', fix: 'href', message: 'Invalid URL. Readers won’t see it.' },
         { blockId: 'bidi', message }, { blockId: 'zero-width', message }] });
   }
 });
@@ -122,6 +121,10 @@ test('side-by-side Web blocks stay columns in Email and in a wide Terminal, and 
   const { state, blockIds } = instantiateTemplate('metric-strip', {
     section, schema: { type: 'document', fields: [] }, doc: {},
   });
+  for (const [index, id] of blockIds.entries()) {
+    Object.assign(state.section.blocks.find((block) => block.id === id),
+      { title: String(index + 8), text: 'Seedlings planted' });
+  }
   const cases = [
     { name: 'single column', section, stacked: undefined },
     { name: 'starter', section: start, stacked: 'p1' },
@@ -183,7 +186,9 @@ test('an empty item in a column band is left out, and its partner reads as a pla
   Object.assign(start.blocks[3], { href: 'https://example.test/guide' });
   const { state, blockIds } = instantiateTemplate('split-feature',
     { section: start, schema: { type: 'document', fields: [] }, doc: {} }, { frame: 'wide' });
-  const media = blockIds.at(-1);
+  const [title, detail, media] = blockIds;
+  Object.assign(state.section.blocks.find(({ id }) => id === title), { heading: 'Trail notices' });
+  Object.assign(state.section.blocks.find(({ id }) => id === detail), { text: 'Bring a map for the detour.' });
   for (const cols of TUI_WIDTHS) {
     const { email, tui } = surfaceParity(state.section, cols);
     const missed = { blockId: media, message: GAP };
@@ -203,8 +208,8 @@ test('the proof note names what readers miss, each in a sentence of its own, bef
   equal(proofNoteText(parity, 120), missing);
   const withDifferences = createSurfaceParity(page([...section.blocks, ...DIFFERENT.blocks.slice(2)]),
     [{ name: 'cta', title: 'Guide URL' }])(80);
-  equal(proofNoteText(withDifferences, 80), `${missing}\nAction ${DEAD}`
-    + '\nEmail shows 2 other differences and Terminal shows 3 other differences at 80 columns.\n'
+  equal(proofNoteText(withDifferences, 80), missing
+    + '\nEmail shows 2 other differences and Terminal shows 2 other differences at 80 columns.\n'
     + 'This doesn’t block publishing. See the Email and Terminal previews.');
   equal(proofNoteText(createSurfaceParity(CLEAN)(80), 80), '');
   // A page whose every block readers miss still says so, and builds no email.

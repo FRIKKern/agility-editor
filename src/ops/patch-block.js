@@ -228,3 +228,26 @@ export function applySectionOp(section, op) {
       throw new OpRefused('op', 'expected a section op');
   }
 }
+
+/** Encode a history op, including patch slots JSON would omit and the private inverse's restoration permission. */
+export function encodeHistoryOp(op) {
+  if (op.op !== 'patch-block' || !op.set) return { op };
+  const restore = restorations.get(op);
+  const unset = Object.keys(op.set).filter((key) => op.set[key] === undefined);
+  return { op, ...(unset.length && { unset }), ...(restore && { restore: {
+    type: restore.type, slots: [...restore.slots].map(([key, slot]) => [key, Boolean(slot)]),
+  } }) };
+}
+
+/** Reattach the private restoration to an inverse read from the standalone history store. */
+export function decodeHistoryOp({ op, unset = [], restore }) {
+  if (!op || typeof op.op !== 'string') throw new Error('Invalid stored history op');
+  for (const key of unset) Object.defineProperty(op.set, key, { value: undefined, enumerable: true });
+  if (restore) {
+    const { type, slots } = restore;
+    restorations.set(op, { type, slots: new Map(slots.map(([key, present]) => [key, present ? {
+      value: op.set[key], enumerable: true, configurable: true, writable: true,
+    } : undefined])) });
+  }
+  return op;
+}

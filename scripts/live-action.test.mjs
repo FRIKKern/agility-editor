@@ -79,7 +79,7 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
       ok(!shown.section.blocks.some((block) => block.id === id));
       const message = hint + '. Readers won’t see it.';
       for (const result of [parity.email, parity.tui]) {
-        deepEqual(result.differences.find(({ blockId }) => blockId === id), { blockId: id, message });
+        deepEqual(result.differences.find(({ blockId }) => blockId === id), { blockId: id, message, fix: 'href' });
       }
       const reason = empty ? 'has no URL yet' : 'has an invalid URL';
       ok(proofNoteText(parity, 80).startsWith(`Action “Return to the top” ${reason}. Readers won’t see it.`));

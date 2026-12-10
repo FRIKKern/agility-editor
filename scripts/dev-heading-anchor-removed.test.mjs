@@ -63,6 +63,16 @@ test('removing a linked heading lists the dead link on the Check page, in Email 
       await evaluate(`${q('#tui-preview [data-slot=agility-surface-differences]')}.scrollIntoView({ block: 'start' })`);
       await fits();
       await shot('14-removed-terminal');
+
+      // Its Show leads to the Action's Link URL, where the list of headings sits right below.
+      const rows = '#tui-preview [data-slot=agility-surface-differences] li';
+      const show = await evaluate(`[...document.querySelectorAll(${JSON.stringify(rows)})]
+        .findIndex((row) => row.textContent.includes(${JSON.stringify(dead(HREF))})) + 1`);
+      ok(show > 0, 'the dead link has a row');
+      await press(`${rows}:nth-child(${show}) [data-slot=button]`);
+      await waitFor(`document.activeElement === ${q(`${INSPECTOR} textarea[name=href]`)}`, 'Link URL focused');
+      equal(await evaluate('document.activeElement.value'), HREF);
+      await shot('15-removed-show-link-url');
     });
   }
 });

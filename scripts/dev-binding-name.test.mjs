@@ -13,13 +13,14 @@ const UNBIND = '#field-binding ui-button[aria-label="Unbind field"] [data-slot=b
 const STORED = 'Start with a shape. See how it fits on a wide or compact page.';
 const PLACEHOLDER = '[Summary: no value yet]';
 
-/** @type {[import('../src/model/types.js').Block, string][]} */
+// Each block, its name in the panel, and its canvas group's name (type first when it has words).
+/** @type {[import('../src/model/types.js').Block, string, string][]} */
 const LABELS = [
-  [{ id: 'empty-p', type: 'paragraph', text: '' }, 'Paragraph'],
-  [{ id: 'empty-q', type: 'quote', text: '' }, 'Quote'],
-  [{ id: 'rich-q', type: 'quote', content: [{ text: 'Guide' }] }, 'Guide'],
-  [{ id: 'rich-c', type: 'callout', content: ['Caution'] }, 'Caution'],
-  [{ id: 'unnamed-f', type: 'figure', src: '/favicon.svg' }, 'Image'],
+  [{ id: 'empty-p', type: 'paragraph', text: '' }, 'Paragraph', 'Paragraph'],
+  [{ id: 'empty-q', type: 'quote', text: '' }, 'Quote', 'Quote'],
+  [{ id: 'rich-q', type: 'quote', content: [{ text: 'Guide' }] }, 'Guide', 'Quote: Guide'],
+  [{ id: 'rich-c', type: 'callout', content: ['Caution'] }, 'Caution', 'Callout: Caution'],
+  [{ id: 'unnamed-f', type: 'figure', src: '/favicon.svg' }, 'Image', 'Image'],
 ];
 
 async function until(read, matches) {
@@ -109,9 +110,9 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   await until(words, ([text, binding]) => text === STORED && binding.endsWith('not bound to a field'));
   equal(await evaluate(`document.activeElement.matches('${SUMMARY}')`), true);
 
-  for (const [{ id }, label] of LABELS) {
+  for (const [{ id }, label, group] of LABELS) {
     const selector = `[data-block-id=${id}]`;
     await evaluate(`document.querySelector('bp-agility').select(['${id}'])`);
-    deepEqual((await words(selector, 'ariaLabel')).slice(0, 2), [label, `${label} — not bound to a field`], id);
+    deepEqual((await words(selector, 'ariaLabel')).slice(0, 2), [group, `${label} — not bound to a field`], id);
   }
 });

@@ -20,6 +20,8 @@ import { copySel, selFor } from './select.js';
  * @typedef {{ label: string, actor: string, before: Selection | null, after: Selection | null }} Step
  */
 
+export const STANDALONE_HISTORY = Symbol('standalone history');
+
 /** The actor of a step a person made. Any other actor is an agent's name. */
 export const PERSON = 'person';
 
@@ -69,6 +71,13 @@ export function createStack({ apply = applyOp, limit = UNDO_LIMIT } = {}) {
   };
 
   const stack = {
+    /** The closed entries, oldest first, for the standalone history store. */
+    snapshot(/** @type {number} */ count) { return { undo: undos.slice(-count), redo: redos.slice(-count) }; },
+    /** @param {{ undo: Entry[], redo: Entry[] }} snapshot */
+    restoreSnapshot({ undo, redo }) {
+      undos.splice(0, undos.length, ...undo);
+      redos.splice(0, redos.length, ...redo);
+    },
     /** Captures the closed undo and redo stacks for restoring a saved editor state. */
     checkpoint() {
       const undo = [...undos], redo = [...redos];

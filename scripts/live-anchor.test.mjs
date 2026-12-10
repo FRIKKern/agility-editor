@@ -55,14 +55,14 @@ test('a link to a removed heading is listed in Email, in Terminal and on the Che
 
   const removed = page([title, see]);
   const gone = createSurfaceParity(removed)();
-  deepEqual(gone.email.differences, [{ blockId: 'see',
+  deepEqual(gone.email.differences, [{ blockId: 'see', fix: 'href',
     message: '“See the specs” links to #specs, which has no target in this email. Sent as plain text.' }]);
-  deepEqual(gone.tui.differences, [{ blockId: 'see', message: DEAD }]);
+  deepEqual(gone.tui.differences, [{ blockId: 'see', message: DEAD, fix: 'href' }]);
   ok(proofNoteText(gone, 80).startsWith(`Action ${DEAD}\n`), proofNoteText(gone, 80));
   // A heading readers miss takes its link target with it.
   const unbound = { ...specs, heading: undefined, binding: { field: 'specsTitle' } };
   const missed = page([title, see, unbound]);
   ok(readerState(/** @type {any} */ (missed)).gaps.length);
   deepEqual(createSurfaceParity(missed)().tui.differences.filter(({ blockId }) => blockId === 'see'),
-    [{ blockId: 'see', message: DEAD }]);
+    [{ blockId: 'see', message: DEAD, fix: 'href' }]);
 });

@@ -96,7 +96,7 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
       const web = await evaluate(`(() => { const block = ${query(BLOCK)};
         return [block.ariaLabel, !!block.querySelector('figcaption'), block.innerText.includes('${ID}'),
           block.querySelector('figure').outerHTML]; })()`);
-      deepEqual(web.slice(0, 3), [ALT, false, false], 'Web: named by its alt, no caption, no id');
+      deepEqual(web.slice(0, 3), [`Image: ${ALT}`, false, false], 'Web: named by its alt, no caption, no id');
       await capture(`web-${name}`, BLOCK);
 
       await choose('email');
@@ -133,7 +133,7 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
     const frame = block.querySelector('figure > [role=img]');
     return [frame?.ariaLabel, frame?.innerText, !!block.querySelector('figcaption'), block.ariaLabel,
       block.innerText.includes('${ID}'), block.querySelector('figure').outerHTML]; })()`);
-  deepEqual(bound.slice(0, 5), [NO_VALUE, NO_VALUE, false, NO_VALUE, false]);
+  deepEqual(bound.slice(0, 5), [NO_VALUE, NO_VALUE, false, `Image: ${NO_VALUE}`, false]);
   await capture('web-bound-1280-light', BLOCK);
   // Readers miss it until the field has a value: the Terminal and the live page leave it out.
   await choose('tui');
