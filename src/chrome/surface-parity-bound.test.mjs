@@ -23,8 +23,10 @@ const BOUND = {
   ],
 };
 
-/** The previews and the parity line as the standalone editor mounts them, after one save of `section`. */
-async function saved(/** @type {unknown} */ section) {
+/** The previews and the parity line as the standalone editor mounts them, after one save of `section`.
+ * @param {unknown} section @param {import('../model/bound-display.js').FieldTitles} [fields]
+ */
+async function saved(section, fields) {
   const { document } = new JSDOM(`<!doctype html><nav><ui-segmented-control>${['web', 'email', 'tui'].map((value) =>
     `<ui-segmented-control-item value="${value}">${value}</ui-segmented-control-item>`).join('')}
     </ui-segmented-control></nav><div class="details"></div>`).window;
@@ -35,10 +37,10 @@ async function saved(/** @type {unknown} */ section) {
   const parity = mountSurfaceParity(/** @type {HTMLElement} */ (document.querySelector('nav')), previews,
     (id) => shown.push(id));
   for (const preview of Object.values(previews)) {
-    preview.sync(section);
+    preview.sync(section, fields);
     preview.setOpen(true);
   }
-  parity.sync(section);
+  parity.sync(section, fields);
   await parity.settled();
   const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
   const buttons = (/** @type {string} */ id) => [...document.querySelectorAll(`#${id} li ui-button`)];
@@ -54,38 +56,62 @@ test('parity reads the same display state the previews draw, from one shared hel
   deepEqual(surfaceParity(BOUND), surfaceParity(drawn.section));
 });
 
-test('a bound heading, paragraph and action: Email lists no binding refusal, Terminal only what the panel draws',
+const GAPS = ['title', 'intro', 'cta'].map((field) => `${field} has no value yet. Readers won’t see it.`);
+
+test('a bound heading, paragraph and action with no value: Email and Terminal leave them out and name each one',
   async () => {
     const { $, shown, buttons, line } = await saved(BOUND);
-    equal(line, 'Email · no differences found; Terminal · 1 difference at 80 columns');
+    equal(line, 'Email · 3 differences; Terminal · 4 differences at 80 columns');
     const body = mailBody($('#mail-preview'));
     const mail = body.textContent ?? '';
-    equal(body.querySelector('td[data-block-id=back-up] a'), null);
+    equal(body.querySelector('td[data-block-id=back-up]'), null);
     ok(!/schema|binding/i.test($('#mail-preview').textContent ?? ''), 'no binding refusal on Email');
-    ok(['title', 'intro', 'cta'].every((field) => mail.includes(`[${field}: no value yet]`)), `Email draws: ${mail}`);
     const terminal = $('#tui-preview pre').textContent ?? '';
-    ok(['title', 'intro', 'cta'].every((field) => terminal.includes(`[${field}: no value yet]`)), terminal);
-    ok(!terminal.includes('/guide') && !terminal.includes('→ '), 'Terminal keeps the bound action as a placeholder');
-    ok(!/Trail guide|Plain words|Back up/.test(`${mail} ${terminal}`), 'neither draws the stored words');
-    // The Terminal names only the stand-in it draws, and its button targets that block.
+    ok(!/no value yet|\[field|Trail guide|Plain words|Back up|\/guide/.test(`${mail} ${terminal}`),
+      'neither draws a placeholder, a field badge or the stored words');
+    ok(terminal.includes('[figure: A square]'), terminal);
+    const names = ['title', 'intro', 'cta'];
+    // The differences above the Email panel name each left-out field and link to its block.
+    const mailDifferences = $('#mail-preview [data-slot=agility-surface-differences]');
+    deepEqual([...mailDifferences.querySelectorAll('li > span')].map((row) => row.textContent),
+      names.map((name, i) => `${name} — ${GAPS[i]}`));
+    deepEqual([...$('[data-slot=agility-mail-findings]').querySelectorAll('li > span')].map((row) => row.textContent),
+      ['Outlook desktop: The email may stretch across the whole window instead of keeping its width.']);
+    deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
+      names.map((name) => `Show ${name} on the Web canvas`));
+    // The Terminal lists them before the stand-in it draws, and each button targets its block.
     deepEqual([...$('#tui-preview ul').children].map((li) => li.firstElementChild?.textContent),
-      ['A square — Shown as a text stand-in.']);
-    /** @type {HTMLElement} */ (buttons('tui-preview')[0].querySelector('[data-slot=button]')).click();
-    deepEqual(shown, ['img']);
+      [...names.map((name, i) => `${name} — ${GAPS[i]}`), 'A square — Shown as a text stand-in.']);
+    /** @type {HTMLElement} */ (buttons('tui-preview')[3].querySelector('[data-slot=button]')).click();
+    /** @type {HTMLElement} */ (buttons('tui-preview')[1].querySelector('[data-slot=button]')).click();
+    deepEqual(shown, ['img', 'intro']);
   });
 
 test('a difference on a bound block still shows that block on the canvas', async () => {
   const page = structuredClone(BOUND);
-  // The binding fallback is a link with no matching anchor; the finding names the bound action.
+  // A blank fallback still leaves the heading out. The link fallback names an anchor that doesn't exist.
+  Object.assign(page.blocks[0], { binding: { field: 'title', fallback: '' } });
   Object.assign(page.blocks[2], { binding: { field: 'cta', fallback: '#nowhere' } });
   const { $, shown, buttons, line } = await saved(page);
-  equal(line, 'Email · 1 difference; Terminal · 1 difference at 80 columns');
-  equal($('#mail-preview [data-slot=agility-surface-differences] li > span').textContent,
-    'Back up — This link has no anchor target');
-  deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
-    ['Show Back up on the Web canvas']);
-  /** @type {HTMLElement} */ (buttons('mail-preview')[0].querySelector('[data-slot=button]')).click();
+  equal(line, 'Email · 3 differences; Terminal · 3 differences at 80 columns');
+  const list = $('#mail-preview [data-slot=agility-surface-differences]');
+  deepEqual([...list.querySelectorAll('li > span')].map((row) => row.textContent),
+    [...GAPS.slice(0, 2).map((gap, i) => `${['title', 'intro'][i]} — ${gap}`),
+      'Back up — This link has no anchor target']);
+  equal(buttons('mail-preview').at(-1)?.getAttribute('aria-label'), 'Show Back up on the Web canvas');
+  /** @type {HTMLElement} */ (buttons('mail-preview').at(-1)?.querySelector('[data-slot=button]')).click();
   deepEqual(shown, [ACTION]);
+});
+
+test('an Email preview with only an empty field points to the difference named by its field title', async () => {
+  const page = { ...BOUND, blocks: [BOUND.blocks[0]] };
+  const { $, buttons } = await saved(page, [{ name: 'title', title: 'Trip\u001b\u202e\nname' }]);
+  equal($('#mail-preview [data-slot=agility-surface-differences] li > span').textContent,
+    'Trip name — Trip name has no value yet. Readers won’t see it.');
+  equal(buttons('mail-preview')[0].getAttribute('aria-label'), 'Show Trip name on the Web canvas');
+  equal($('[data-slot=agility-mail-preview-panel] > [role=status]').textContent,
+    'Email preview unavailable. See Differences from Web above.');
+  equal($('[data-slot=agility-mail-findings]').textContent, 'The differences from Web are listed above.');
 });
 
 test('the Email panel names a bound heading from its document values', () => {

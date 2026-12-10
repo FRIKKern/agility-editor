@@ -152,10 +152,11 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
       }
     };
     const allSix = templates.length === 6;
-    // Supply the figure description required by Email and readable fallbacks for the unfilled form fields.
+    // Fill the empty image (a picture and its description) and give the unfilled form fields fallbacks: readers miss
+    // what is still empty, and this test reads every block on every surface.
     if (allSix) {
       equal(await evaluate(`document.querySelector('bp-agility').apply([
-        { op: 'patch-block', id: 'split-feature-media-1', set: { alt: 'A garden path' } },
+        { op: 'patch-block', id: 'split-feature-media-1', set: { alt: 'A garden path', src: '/favicon.svg' } },
         { op: 'set-block-binding', id: 'bound-form-group-title-1',
           field: 'bound-form-group-title-field-1', fallback: 'Form title' },
         { op: 'set-block-binding', id: 'bound-form-group-instructions-1',

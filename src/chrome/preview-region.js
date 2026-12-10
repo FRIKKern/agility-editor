@@ -1,9 +1,11 @@
-import { displayState } from '../model/bound-display.js';
+import { readerState } from '../model/bound-display.js';
 
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ doc: {}, schema: DocSchema }} PreviewContext */
-/** @typedef {{ section: unknown, context: PreviewContext, fields?: FieldTitles, readOnly: boolean }} PreviewState */
+/** @typedef {import('../model/bound-display.js').ReaderGap} ReaderGap */
+/** @typedef {{ section: unknown, context: PreviewContext, fields?: FieldTitles, readOnly: boolean,
+ * gaps?: ReaderGap[] }} PreviewState */
 /**
  * @typedef {{ element: HTMLElement, controls?: HTMLElement, sync: (state?: PreviewState) => void }} PreviewPanel
  * `controls`, if any, go first, under the heading and above anything that updates on its own, so they never move.
@@ -15,10 +17,11 @@ import { displayState } from '../model/bound-display.js';
 
 /**
  * A read-only preview of a saved section, in a region named by its heading. The panel is built on first open, has no
- * export or block-selection hooks, and shows only what `sync` hands it, as the canvas shows it: each bound block
- * through `displayState` (the page keeps no field values, so a bound block shows its no-value placeholder), with a
- * schema naming the bound fields, so a preview that checks bindings reads them instead of refusing the page. A
- * preview that cannot be built says so in the region and never throws into the caller, so saving is unaffected.
+ * export or block-selection hooks, and shows only what `sync` hands it, as a reader sees it (`readerState`): the
+ * page keeps no field values, so a bound block with no fallback and an image with no source are left out and listed
+ * in `gaps`, with a schema naming the bound fields, so a preview that checks bindings reads them instead of refusing
+ * the page. A preview that cannot be built says so in the region and never throws into the caller, so saving is
+ * unaffected.
  * @param {Element} dock the container the region joins
  * @param {PreviewKind} kind
  * @param {string} regionId a unique ID when several previews share a document
@@ -62,7 +65,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       if (!failed) {
         try {
           const { section, fields } = snapshot;
-          panel.sync({ ...displayState(/** @type {any} */ (section), fields), fields, readOnly: true });
+          panel.sync({ ...readerState(/** @type {any} */ (section), fields), fields, readOnly: true });
         } catch { failed = true; }
       }
       if (failed) panel.sync();

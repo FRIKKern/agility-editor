@@ -12,6 +12,7 @@ import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const ID = 'split-feature-media-1';
 const CAPTION = 'Add a feature image';
 const WORDS = 'No image yet';
+const GAP = 'No picture yet. Readers won’t see it.';
 const WEB = `bp-agility [data-block-id=${ID}]`;
 const LIVE = `[data-block=${ID}]`;
 // Email lists each difference beside its Show button, as Terminal does.
@@ -38,7 +39,7 @@ async function until(read, matches) {
   }
 }
 
-test('Split feature previews in Email with an omitted image at 375 and 1280, light and dark', {
+test('Split feature: its empty image stays on the canvas; Email, Terminal and /live leave it out, at 375 and 1280', {
   timeout: 120000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -79,6 +80,11 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
       figure.querySelector('figcaption')?.innerText, Boolean(figure.querySelector('img'))];
   })()`);
 
+  // Readers miss an image with no source: the live page leaves its cell empty, and the cell collapses.
+  const readLive = () => evaluate(`(() => { const cells = [...document.querySelectorAll('[data-slot=agility-block]')];
+    return [!!${query(LIVE)}, document.body.innerText.includes(${JSON.stringify(WORDS)}),
+      document.body.innerText.includes(${JSON.stringify(CAPTION)}),
+      cells.filter((cell) => !cell.firstElementChild).map((cell) => cell.getBoundingClientRect().height)]; })()`);
   const editable = "document.querySelector('bp-agility')?.readOnly === false";
   await size(1280);
   await open('/', editable);
@@ -112,8 +118,8 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
         .map((row) => row.querySelector(':scope > span').innerText)`), (rows) => rows?.length >= 2);
       // The text and figure pairs stay side by side as email columns, and the start image shows, so neither is listed.
       deepEqual(mailRows.slice(0, 2), [
+        `${CAPTION} — ${GAP}`,
         'Return to the top — Link to the top of the page left out: an email has no page top.',
-        `${CAPTION} — Image left out. Add one to show it in Email.`,
       ]);
       equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${CAPTION}`,
         'the Email figure has a Show button named for its canvas label');
@@ -146,20 +152,20 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
 
       await choose('tui');
       equal(await evaluate(`${query(TUI_SHOW)}?.textContent`), `Show ${CAPTION}`);
-      const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`), (words) => words?.includes(WORDS));
+      const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`),
+        (words) => words?.includes('Describe the feature.'));
       equal(terminal.includes(ID), false, 'the Terminal draws no block id');
-      const mediaPane = terminal.split(/[└┗]/u).find((pane) => pane.includes(`[figure: ${WORDS}]`));
-      match(mediaPane, /Add a feature image/);
-      match(mediaPane, /\[figure: No image yet\]/);
+      doesNotMatch(terminal, /No image yet|Add a feature image/);
+      match(await evaluate(`${query(`#tui-preview ${DIFFERENCES}`)}.innerText`), new RegExp(`${CAPTION} — ${GAP}`));
       if (CAPTURES) {
         await evaluate(`${query(TUI)}.scrollTop = ${query(TUI)}.scrollHeight`);
         await capture(`terminal-${tag}`, TUI);
       }
 
-      await open('/live', `!!${query(LIVE)}`);
+      await open('/live', `!!${query('main[data-live]')}`);
       await scheme(theme);
-      deepEqual(await readFrame(LIVE), [WORDS, WORDS, 'dashed', CAPTION, false]);
-      await capture(`live-${tag}`, LIVE);
+      deepEqual(await readLive(), [false, false, false, [0]]);
+      await capture(`live-${tag}`);
     }
   }
 
@@ -168,6 +174,7 @@ test('Split feature previews in Email with an omitted image at 375 and 1280, lig
     .apply({ op: 'patch-block', id: '${ID}', set: { alt: 'A path through the trees' } })`), true);
   await until(draft, ({ section }) =>
     section.blocks.find((block) => block.id === ID)?.alt === 'A path through the trees');
-  await open('/live', `!!${query(LIVE)}`);
-  deepEqual(await readFrame(LIVE), ['A path through the trees', 'A path through the trees', 'dashed', CAPTION, false]);
+  // Alt words describe a picture; with none yet, readers still miss the image.
+  await open('/live', `!!${query('main[data-live]')}`);
+  deepEqual(await readLive(), [false, false, false, [0]]);
 });

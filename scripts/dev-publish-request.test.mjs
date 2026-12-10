@@ -57,9 +57,12 @@ test('Check page unlocks Publish request for the saved revision only',
     const canvasTop = () => evaluate(
       'editor.querySelector("[data-slot=agility-canvas]").getBoundingClientRect().top + scrollY',
     );
-    const screenshot = async (name) => {
+    const screenshot = async (name, selector = undefined) => {
       const dir = process.env.AGILITY_EVIDENCE_DIR;
       if (!dir) return;
+      if (selector) {
+        await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`);
+      }
       await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(dir, name), Buffer.from(data, 'base64'));
@@ -135,4 +138,42 @@ test('Check page unlocks Publish request for the saved revision only',
     assert.deepEqual(await publishState(), [true, 'true', -1, 'Fix 1 warning first', true, 'visible']);
     assert.equal(await evaluate('note.textContent'), 'Fix 1 warning first');
     await screenshot('05-blocked-proof.png');
+
+    const draftUrl = new URL('/api/draft', server.url);
+    const draft = await fetch(draftUrl).then((response) => response.json());
+    const saveAndCheck = async (state) => {
+      const res = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(draft) });
+      assert.equal(res.status, 200);
+      draft.rev = (await res.json()).rev;
+      assert.equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+      await wait(`document.querySelector('bp-agility')?.rev === ${JSON.stringify(draft.rev)}
+        && !document.querySelector('bp-agility').readOnly`);
+      await evaluate(`window.editor = document.querySelector('bp-agility');
+        window.publish = document.querySelector(${JSON.stringify(PUBLISH)});
+        window.proofState = document.querySelector('#proof-state');`);
+      await click(CHECK);
+      await proofState(state);
+    };
+
+    const [title, intro, image] = draft.section.blocks;
+    Object.assign(title, { level: 1, binding: { field: 'title' } });
+    draft.fields = [{ name: 'title', title: 'Page title', type: 'string' }];
+    draft.section.blocks.push({ id: 'feature', type: 'heading', level: 2, heading: 'Feature title' });
+    await saveAndCheck('Blocked');
+    const warning = "Page title has no value yet, so readers' headings start at level 2. Give it a fallback.";
+    assert.deepEqual(await evaluate('editor.proofBundle.outline'), [{ level: 2, text: 'Feature title' }]);
+    assert.equal(await evaluate(`editor.proofBundle.laws.find(({ id }) => id === 'skipped-heading-level').status`),
+      'fail');
+    assert.ok((await evaluate("document.querySelector('#proof-warnings').textContent")).includes(warning));
+    assert.equal(await evaluate("publish.getAttribute('aria-disabled')"), 'true');
+    await screenshot('06-omitted-heading.png', '#proof-warnings');
+
+    title.binding.fallback = 'Welcome';
+    intro.binding = { field: 'intro', fallback: '' };
+    delete image.src;
+    await saveAndCheck('Clean on Web');
+    assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
+      'Layout holds at all 5 widths (2 blocks left out until filled were not measured).');
+    assert.equal(await evaluate("publish.hasAttribute('aria-disabled')"), false);
+    await screenshot('07-omitted-blocks.png', '#proof-summary');
   });

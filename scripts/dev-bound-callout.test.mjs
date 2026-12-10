@@ -76,7 +76,7 @@ function pathRead(selector, path, copyFrom = selector) {
   })()`;
 }
 
-test('a bound callout and both binding panels wrap long paths without changing their words',
+test('a bound callout and both binding panels wrap long paths; /live leaves the empty callout out',
   { timeout: 90000, skip: !findChrome() }, async (t) => {
     const port = await freePort();
     const server = await startDevServer(0);
@@ -135,19 +135,19 @@ test('a bound callout and both binding panels wrap long paths without changing t
         const panelsFit = await evaluate('document.documentElement.scrollWidth === innerWidth');
         await capture(`panels-${label}`);
 
-        await open('/live', `!!${query(LIVE)}`, theme);
-        const live = await evaluate(cardRead(LIVE));
+        // Readers miss the callout until its field has a value: the live page leaves its cell empty, and it collapses.
+        await open('/live', `!!${query('main[data-live] [data-slot=agility-block]')}`, theme);
+        const live = await evaluate(`(() => ({ marked: !!${query(LIVE)}, words: document.body.innerText.trim(),
+          height: ${query('main[data-live] [data-slot=agility-block]')}.getBoundingClientRect().height }))()`);
         await capture(`live-${label}`);
         results.push({ label, canvas, live, summary, lock, spoken, control, panelsFit });
       }
     }
 
     for (const { label, canvas, live, summary, lock, spoken, control, panelsFit } of results) {
-      for (const card of [canvas, live]) {
-        equal(card.words, PLACEHOLDER, label);
-        ok(card.count > 1 && card.fits && card.pageFits, `${label}: ${JSON.stringify(card)}`);
-      }
-      equal(canvas.html, live.html, label);
+      equal(canvas.words, PLACEHOLDER, label);
+      ok(canvas.count > 1 && canvas.fits && canvas.pageFits, `${label}: ${JSON.stringify(canvas)}`);
+      deepEqual(live, { marked: false, words: '', height: 0 }, label);
       ok(panelsFit, `${label}: binding panels fit the page`);
       equal(summary.text, FIELD, label);
       equal(summary.copied, `${TITLE} ↔ ${FIELD}`, label);

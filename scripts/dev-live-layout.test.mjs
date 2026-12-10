@@ -2,6 +2,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { readerGap } from '../src/model/bound-display.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { everyBlockPage } from '../test-support/every-block-page.mjs';
@@ -24,8 +25,9 @@ const layout = (selector) => `(async () => {
   };
   const blocks = [...grid.children].map((block) => {
     const style = getComputedStyle(block), box = block.getBoundingClientRect();
-    const content = block.firstElementChild.getBoundingClientRect();
-    return { id: block.dataset.blockId ?? block.querySelector('[data-block]').dataset.block,
+    // A block readers miss is an empty cell on the live page: no id, no content, no height.
+    const content = block.firstElementChild?.getBoundingClientRect() ?? { height: 0 };
+    return { id: block.dataset.blockId ?? block.querySelector('[data-block]')?.dataset.block ?? null,
       area: style.gridArea, z: style.zIndex, frame: frame(block), top: box.top, bottom: box.bottom,
       excess: box.height - content.height };
   });
@@ -55,10 +57,16 @@ test('/live keeps Web placement and fits its blocks to their content without edi
     }
   };
   const noFrame = { border: ['none', 'none', 'none', 'none'], outline: 'none', shadow: 'none', background: 'none' };
-  const placed = ({ cols, blocks }) => [cols, blocks.map(({ id, area, z }) => [id, area, z])];
-  for (const [name, draft] of [['start', { section: createM1Page(), fields: [] }], ['every-block', everyBlockPage()]]) {
+  const placed = ({ cols, blocks }, gone = new Set()) =>
+    [cols, blocks.map(({ id, area, z }) => [gone.has(id) ? null : id, area, z])];
+  /** @type {[string, { section: any, fields: any[] }][]} */
+  const drafts = [['start', { section: createM1Page(), fields: [] }], ['every-block', everyBlockPage()]];
+  for (const [name, draft] of drafts) {
     const saved = await fetch(new URL('/api/draft', server.url), { method: 'PUT', body: JSON.stringify(draft) });
     equal(saved.status, 200);
+    const gone = new Set(draft.section.blocks.filter((block) => readerGap(block, {}, draft.fields).message)
+      .map(({ id }) => id));
+    equal(gone.size, name === 'start' ? 0 : 4, `${name}: the blocks readers miss`);
     for (const [width, frame] of [[375, 'compact'], [1280, 'wide']]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       await open('/', "document.querySelector('bp-agility')?.readOnly === false");
@@ -70,7 +78,7 @@ test('/live keeps Web placement and fits its blocks to their content without edi
         await open('/live', `!!document.querySelector('${LIVE} [data-block]')`);
         const live = await evaluate(layout(LIVE));
         const label = `${name} ${width} ${theme}`;
-        deepEqual(placed(live), placed(canvas), `${label}: order, columns and placement`);
+        deepEqual(placed(live), placed(canvas, gone), `${label}: order, columns and placement`);
         deepEqual(live.frame, noFrame, `${label}: the grid has no frame or guides`);
         for (const block of live.blocks) {
           deepEqual(block.frame, noFrame, `${label} ${block.id}: the block has no frame`);
