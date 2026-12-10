@@ -47,7 +47,7 @@ test('choosing Email shows the desktop email at 100 % in view beside its control
       try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
     }
   });
-  pid = await startChrome(port);
+  pid = await startChrome(port, { signal: t.signal });
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
 
@@ -83,10 +83,14 @@ test('choosing Email shows the desktop email at 100 % in view beside its control
     sideways: 0,
   });
 
-  // A phone: the parts stack, the email scales to fit, and it is scrolled into view with nothing scrolling sideways.
-  const phone = await open(375, 812, 'dark');
-  assert.deepEqual({ ...phone, scrollY: phone.scrollY > 0, width: phone.width < 375 }, {
-    focus: 'mail-preview-heading', scrollY: true, stageInView: true, width: true, scaled: true, beside: false,
+  // A phone: the parts stack, the heading stays in view, and the email scales to fit without sideways scrolling.
+  const { focus, scrollY, width, scaled, beside, sideways } = await open(375, 812, 'dark');
+  assert.equal(await evaluate(`(() => {
+    const { top, bottom } = document.activeElement.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight;
+  })()`), true, 'focused Email heading is in view');
+  assert.deepEqual({ focus, scrollY: scrollY > 0, width: width < 375, scaled, beside, sideways }, {
+    focus: 'mail-preview-heading', scrollY: true, width: true, scaled: true, beside: false,
     sideways: 0,
   });
 });

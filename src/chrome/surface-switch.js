@@ -77,9 +77,8 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
   }
 
   /**
-   * Focuses the Email heading and shows the drawn email, not the space before it: when the email's top is not in the
-   * upper half of the window, the region moves to the top, or, where its text and controls stack above the email,
-   * the email itself does. An email that is in view already stays put.
+   * Focuses the Email heading. In a stacked layout, normal focus scrolling brings the heading into view.
+   * When the email sits beside the heading, the region moves to the top if the email is out of view.
    * @param {{ region: HTMLElement, heading: HTMLElement }} preview
    */
   function revealEmail({ region, heading }) {
@@ -87,12 +86,11 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
     const sheet = region.querySelector(SHEET);
     const stage = sheet?.querySelector(STAGE);
     if (!view || !sheet || !stage || stage.closest('[hidden]')) return heading.focus();
+    const beside = sheet.getBoundingClientRect().left > heading.getBoundingClientRect().right;
+    if (!beside) return heading.focus();
     const shown = () => sheet.getBoundingClientRect().top >= 0 &&
       stage.getBoundingClientRect().top <= view.innerHeight / 2;
-    for (const target of [region, sheet]) {
-      if (shown()) break;
-      view.scrollBy({ top: target.getBoundingClientRect().top, behavior: 'instant' });
-    }
+    if (!shown()) view.scrollBy({ top: region.getBoundingClientRect().top, behavior: 'instant' });
     heading.focus({ preventScroll: true });
   }
 

@@ -75,8 +75,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
           .map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
-    // With a served image and a real link, and its text and figure kept side by side as columns, this page has no
-    // difference from Web in Email.
+    // A served image, real link and side-by-side columns stay the same in Email.
     await until(() => evaluate(`document.querySelector('[data-slot=agility-surface-parity]').textContent`),
       (line) => line.startsWith('Email · no differences found'));
     const closed = await preview();
@@ -104,9 +103,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await preview()).hidden, true, 'one preview at a time');
     await until(terminal, (content) => content.includes('Welcome'));
 
-    // Both previews fit on a phone and a desktop, each in a row of its own. On a desktop the terminal shows every
-    // column and the email draws at 600 px; narrower, only the terminal frame scrolls and the email scales. The last
-    // pass squeezes the details into a 14rem column, where the width options wrap.
+    // Each preview fits in a row of its own: on a desktop the terminal shows every column and the email draws at
+    // 600 px. The last pass squeezes the details into a 14rem column, where the width options wrap.
     const assertFits = async (id, size) => {
       const fits = await until(() => evaluate(`(() => {
         const fit = (el) => el.scrollWidth <= el.clientWidth;
