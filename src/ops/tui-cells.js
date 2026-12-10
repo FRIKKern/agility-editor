@@ -73,10 +73,12 @@ export function wrap(/** @type {string} */ text, /** @type {number} */ cols) {
   if (!items.length) return [''];
   const lines = [];
   for (let start = 0; start < items.length;) {
-    let end = start, used = 0, lastBreak = -1;
+    let end = start, used = 0, lastBreak = -1, lastNumber = -1;
     for (; end < items.length; end++) {
       const { size, gapCells, suffix } = items[end];
       if (end > start && suffix !== undefined && used + suffix.length <= cols) lastBreak = end;
+      const joined = end > start && suffix === undefined && joinsNumber(items[end - 1].segment, items[end].segment);
+      if (joined) lastNumber = end;
       const cells = end === start ? size : size + gapCells;
       // A pane narrower than one wide grapheme still gives that grapheme its own row.
       if (end > start && used + cells > cols) break;
@@ -86,12 +88,10 @@ export function wrap(/** @type {string} */ text, /** @type {number} */ cols) {
     if (end < items.length && lastBreak !== -1) {
       end = lastBreak;
       suffix = items[end].suffix ?? '';
-    } else if (end < items.length && end > start + 1) {
-      const next = items[end];
-      // If an emergency split lands on one of these boundaries, carry the preceding grapheme forward.
-      if (next.suffix === '-' || (next.suffix === undefined && joinsNumber(items[end - 1].segment, next.segment)))
-        end--;
-    }
+    } else if (end < items.length && lastNumber !== -1) {
+      // An oversized number splits after its hyphen, so no row starts with what reads as a minus sign.
+      end = lastNumber;
+    } else if (end < items.length && end > start + 1 && items[end].suffix === '-') end--;
     let line = items[start].segment;
     for (let index = start + 1; index < end; index++) line += items[index].space + items[index].segment;
     lines.push(line + suffix);
