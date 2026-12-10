@@ -127,9 +127,10 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
     const id = added.section.blocks.find(({ type }) => type === 'callout').id;
     await ready();
     await scrollClick(`bp-agility [data-block-id="${id}"]`);
-    deepEqual(await until(boxes, Array.isArray), [['Title', 'Take note', false], ['Body', 'Add a key detail.', false]]);
+    deepEqual(await until(boxes, Array.isArray),
+      [['Title', '', false], ['Body', 'Add a key detail.', false]], 'the Optional title starts empty');
 
-    await edit('title', ' Take\u202e note ');
+    await edit('title', ' \u202e ');
     equal(await applyOff(), true);
     await edit('title', ' Heads\u202eup ');
     await edit('body', 'The trail\ncloses\u001bat dusk.');
@@ -166,7 +167,7 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
       ok(all(live), `the live page shows ${words.join(', ')}`);
     };
     await every(id, [TITLE, BODY]);
-    ok(!(await read.web(id)).includes('Take note'), 'the old title is gone');
+    ok(!(await read.web(id)).includes('Add a key detail.'), 'the starter body is gone');
 
     // A quote's text and attribution, the same way.
     await scrollClick('bp-agility [data-block-id=quote]');

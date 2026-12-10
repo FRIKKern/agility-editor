@@ -11,7 +11,7 @@ import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
 import { mailBody } from '../../test-support/mail-frame.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const [TITLE, BODY] = ['Take note', 'Add a key detail.'];
+const [TITLE, BODY] = ['Before you go', 'Add a key detail.'];
 const [QUOTE, BY] = ['Good tools stay out of the way.', 'A designer'];
 
 /** The starting page, mail-ready, with a Callout card added from the block menu and a quote after it. */
@@ -21,6 +21,8 @@ function page() {
   Object.assign(section.blocks[3], { href: '/guide' });
   const { state, blockIds: [callout] } = instantiateTemplate('callout-card',
     { section, doc: {}, schema: { type: 'document', fields: [] } });
+  // The card's Optional title starts empty; the author gives it one.
+  Object.assign(state.section.blocks.find(({ id }) => id === callout), { title: TITLE });
   state.section.blocks.push({ id: 'quote', type: 'quote', text: QUOTE, attribution: BY });
   return { section: state.section, callout };
 }

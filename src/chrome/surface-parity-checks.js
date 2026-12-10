@@ -1,3 +1,4 @@
+import { starterNotes, starterText } from '../core/starter-words.js';
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
 import { tuiBands } from '../ops/tui-bands.js';
@@ -119,7 +120,8 @@ export function createSurfaceParity(section, fields) {
   return (cols = DEFAULT_TUI_COLS, /** @type {ReadonlySet<string>} */ artIds = new Set()) => {
     email ??= run(emailParity);
     const tui = run((section, _, gaps) => tuiParity(section, cols, fields, artIds, gaps));
-    return { email, tui, doc: shown?.context.doc, gaps: shown?.gaps ?? [] };
+    const starters = starterNotes(directBlocks(shown?.section), shown?.context.doc, fields);
+    return { email, tui, doc: shown?.context.doc, gaps: shown?.gaps ?? [], starters };
   };
 }
 
@@ -130,9 +132,10 @@ export function shortCopy({ state, differences: { length } }, where) {
 }
 
 /**
- * The Web proof's note on the other surfaces: what readers miss, each in a sentence of its own, then which previews
- * differ beyond those omissions.
- * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[] }} parity @param {number} cols
+ * The Web proof's note on the other surfaces: what readers miss, then the blocks still carrying a template's starter
+ * words or link (a sentence each, past three one for all), then which previews differ beyond those omissions.
+ * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: ReturnType<typeof starterNotes> }} parity
+ * @param {number} cols
  */
 export function proofNoteText(parity, cols) {
   const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} columns`]]);
@@ -146,7 +149,7 @@ export function proofNoteText(parity, cols) {
     `${name} shows ${count} ${other}${count === 1 ? 'difference' : 'differences'}${where}`);
   const previews = `${counts.map(({ name }) => name).join(' and ')} preview${counts.length === 1 ? '' : 's'}`;
   const note = findings.length && `${findings.join(' and ')}. This doesn’t block publishing. See the ${previews}.`;
-  return [...missing, note].filter(Boolean).join(' ');
+  return [...missing, starterText(parity.starters ?? []), note].filter(Boolean).join(' ');
 }
 
 /** @param {unknown} section @param {number} [cols] */

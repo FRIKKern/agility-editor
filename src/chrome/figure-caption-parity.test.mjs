@@ -82,7 +82,7 @@ test('the Web group names a figure label first, then alt, then the kind of block
     surfaces(page(fields)).group.getAttribute('aria-label');
   equal(name({ label: 'Shapes' }), 'Shapes');
   equal(name({}), ALT);
-  equal(name({ alt: undefined }), 'Figure');
+  equal(name({ alt: undefined }), 'Image');
   equal(name({ alt: ' ', type: 'image' }), 'Image');
   equal(name({ alt: undefined, caption: 'A study' }), 'A study');
 });

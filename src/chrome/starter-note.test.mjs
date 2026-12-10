@@ -1,0 +1,36 @@
+import { equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { instantiateTemplate } from '../core/block-templates.js';
+import { createM1Page } from '../model/m1-page.js';
+import { createSurfaceParity, proofNoteText } from './surface-parity-checks.js';
+
+const EMPTY = { schema: { type: 'document', fields: [] }, doc: {} };
+/** @param {object[]} blocks */
+const note = (blocks) => proofNoteText(createSurfaceParity({ id: 's', type: 'section', blocks })(80), 80);
+/** @param {string} id */
+const inserted = (id) => {
+  const { state, blockIds } = instantiateTemplate(id, { section: createM1Page(), ...EMPTY });
+  return state.section.blocks.filter((block) => blockIds.includes(block.id));
+};
+
+test('a Hero names each of its blocks in page order, in the proof note after what readers miss', () => {
+  equal(note([{ id: 'gap', type: 'figure', caption: 'A study' }, ...inserted('hero')]),
+    '“A study” has no picture yet. Readers won’t see it. '
+    + 'Heading “Introduce your page” still says its starter words. '
+    + 'Paragraph “Explain what readers will find here.” still says its starter words. '
+    + 'Action “Name this link” still says its starter words and links to example.com.');
+});
+
+test('past three starter blocks the note names them in one sentence, before the surface counts', () => {
+  const text = note([...inserted('hero'), ...inserted('metric-strip')]);
+  ok(text.startsWith('6 blocks still have their starter words: Heading “Introduce your page”, '
+    + 'Paragraph “Explain what readers will find here.”, Action “Name this link” (also links to example.com), '
+    + 'Metric “00%”, Metric “0 min”, Metric “00”.'), text);
+});
+
+test('the Image basic starts without a caption: a reader gap once, never a starter caption', () => {
+  const [image] = inserted('image');
+  equal(image.caption, '');
+  equal(note([image]), 'An image has no picture yet. Readers won’t see it.');
+  ok(note([{ ...image, src: 'https://example.test/trail.png' }]).startsWith('Email shows'));
+});
