@@ -80,7 +80,7 @@ const latest = { rev: 'r3', label: 'Moved block', actor: 'person' };
 const middle = { rev: 'r2', label: 'Aligned cards', actor: 'layout-agent' };
 const oldest = { rev: 'r1', label: 'Added section', actor: 'person' };
 const future = { rev: 'r4', label: 'Renamed section', actor: 'person' };
-const oldestLabel = 'Added section · Human';
+const oldestLabel = 'Added section';
 const state = { undoSteps: [latest, middle, oldest], redoSteps: [future], currentRev: latest.rev };
 const request = (targetRev, stepIndex, revertedCount) => ({ targetRev, stepIndex, revertedCount });
 
@@ -142,8 +142,8 @@ test('shows order, actors, and one current step', () => {
   equal(p.timeline.hidden, false);
   deepEqual(p.timeline.children.map((row) => row.textContent), [
     'Moved section · Agent layout-agent · Undone',
-    'Renamed section · Human · Undone',
-    'Moved block · Human · Current revision',
+    'Renamed section · Undone',
+    'Moved block · Current revision',
     'Aligned cards · Agent layout-agent',
     oldestLabel,
   ]);
@@ -266,7 +266,7 @@ test('marks the explicit current revision and the base', () => {
   const p = mount();
   p.sync({ ...state, currentRev: middle.rev });
   match(p.timeline.children.find((row) => current(row) === 'step').textContent, /Aligned cards/);
-  equal(p.button('Moved block · Human'), undefined);
+  equal(p.button('Moved block'), undefined);
   press(p.button(oldestLabel), p.restore);
   deepEqual(p.calls, [request('r1', 2, 1)]);
 
@@ -284,11 +284,11 @@ test('handles sparse fields and preserves original indices', () => {
   const undoSteps = [latest, null, { label: ' ', actor: ' ' }, , { ...oldest, label }];
   p.sync({ currentRev: latest.rev, undoSteps, redoSteps: [null, , undefined] });
   deepEqual(p.timeline.children.map((row) => row.textContent), [
-    'Moved block · Human · Current revision', 'Edit', `${label} · Human`,
+    'Moved block · Current revision', 'Edit', label,
   ]);
   equal(p.button('Edit'), undefined);
   expectDisabled(p.redo, true);
-  press(p.button(`${label} · Human`));
+  press(p.button(label));
   match(p.preview.textContent, /2 newer edits/);
   press(p.restore);
   deepEqual(p.calls, [request('r1', 4, 2)]);

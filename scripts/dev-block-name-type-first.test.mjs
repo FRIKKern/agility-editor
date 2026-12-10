@@ -11,9 +11,10 @@ import { keyboard, openEditor } from '../test-support/dev-editor-tab.mjs';
 const CAPTURES = process.env.AGILITY_TYPE_FIRST_CAPTURES;
 const BLOCK = 'bp-agility [data-slot=agility-canvas] > [data-slot=agility-block]';
 const CUT = 'Start with a shape. See how it fits on a wide…';
+const ALT = 'A triangle centered on a plain background.';
 /** What each block of the start page is named, type first. */
 const NAMES = {
-  h1: 'Heading: Welcome', p1: `Paragraph: ${CUT}`, img: 'Image: Triangle study', a1: 'Action: Return to the top',
+  h1: 'Heading: Welcome', p1: `Paragraph: ${CUT}`, img: `Image: ${ALT}`, a1: 'Action: Return to the top',
 };
 const TYPES = { h1: 'Heading', p1: 'Paragraph', img: 'Image', a1: 'Action' };
 

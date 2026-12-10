@@ -140,7 +140,8 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
    */
   function rowFor(step, { current = false, undone = false, request } = {}) {
     const row = doc.createElement('li');
-    const actor = step.actor === PERSON ? 'Human' : step.actor ? `Agent ${step.actor}` : '';
+    // The person reading made their own edits, so only an agent's edits name who made them.
+    const actor = step.actor && step.actor !== PERSON ? `Agent ${step.actor}` : '';
     const label = actor ? `${step.label} · ${actor}` : step.label;
     if (request) {
       const pick = createChromeButton(doc, label, () => {

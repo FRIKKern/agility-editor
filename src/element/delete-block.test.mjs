@@ -40,7 +40,7 @@ test('Backspace focuses the previous block and refuses to remove the only block'
   key('Backspace');
   assert.equal(active().dataset.blockId, 'img');
   for (let i = 0; i < 3; i++) key('Backspace');
-  assert.equal(status(), "This is the section's only block. Add another block before deleting it.");
+  assert.equal(status(), "This is the page's only block. Add another block before deleting it.");
   assert.deepEqual(el.selected, ['h1']);
   assert.deepEqual(el.section.blocks.map(({ id }) => id), ['h1']);
   assert.equal(active().dataset.blockId, 'h1');

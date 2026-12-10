@@ -3,8 +3,8 @@ import { isMetric } from '../model/block-words.js';
 import { ANCHOR_SHAPE_ERROR } from '../model/heading-anchor.js';
 
 export const ANCHOR_HINT = 'Optional. An Action links here with #name.';
-export const LINK_HINT = 'In Email, http://, https://, mailto: and tel: make buttons. '
-  + '# needs a target in the email. / paths become plain text.';
+export const LINK_HINT = 'Paste a web address, mailto: or tel: link (a button in Email), # for the top of the page, '
+  + '#name for a heading with that link target, or a /path (plain text in Email).';
 
 /** Images share the figure fields, and metrics have their own labels.
  * @param {import('../model/types.js').Block | null} block */

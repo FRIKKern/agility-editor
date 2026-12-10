@@ -23,7 +23,7 @@ import { OpRefused } from './place.js';
  *   block: import('../model/types.js').Block, places: Record<string, import('../model/types.js').Place>,
  *   rows?: Record<string, Record<string, Area>> }} RestoreOp */
 
-export const ONLY_BLOCK = "This is the section's only block. Add another block before deleting it.";
+export const ONLY_BLOCK = "This is the page's only block. Add another block before deleting it.";
 export const BOUND_BLOCK = 'Unbind the block from its field before deleting it.';
 
 /** @param {Section} section @param {unknown} op @param {boolean} [local] @param {boolean} [replaying]

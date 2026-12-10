@@ -54,7 +54,7 @@ class ValuePart extends Element {
 }
 
 const widths = [375, 430, 768, 1280, 1440];
-const labels = ['Off', 'Text +40%', 'Heading ×3', 'Right-to-left',
+const labels = ['Your own text', 'Text 40% longer', 'Headings 3× longer', 'Right-to-left text',
   'Long unbroken words', 'Missing values', 'Empty values'];
 const modes = ['off', ...synthesizeCopyStressVariants({ type: 'section', id: 'preview', blocks: [] })
   .map(({ name }) => name)];
@@ -138,10 +138,10 @@ test('builds named BarkUI parts and all canonical choices with usable defaults',
   assert.equal(field.getAttribute('data-slot'), 'field');
   assert.equal(label.localName, 'ui-field-label');
   assert.equal(label.getAttribute('data-slot'), 'field-label');
-  assert.equal(label.textContent, 'Test page text');
+  assert.equal(label.textContent, 'Preview with');
   assert.equal(stress.localName, 'ui-select');
   assert.equal(stress.getAttribute('data-slot'), 'select');
-  assert.equal(stress.getAttribute('aria-label'), 'Test page text');
+  assert.equal(stress.getAttribute('aria-label'), 'Preview with');
   const [trigger] = stress.children;
   const [slot] = trigger.children;
   const [value] = slot.children;
@@ -168,7 +168,7 @@ test('sets values before BarkUI upgrades the controls', () => {
   sync({ width: 375, showGuides: false, stress: 'missing' });
   assert.equal(width.getAttribute('value'), '375');
   assert.equal(stress.getAttribute('value'), 'missing');
-  assert.equal(status.textContent, '375 px · Compact · Test page text: Missing values · Read-only');
+  assert.equal(status.textContent, '375 px · Compact · Preview with missing values · Read-only');
 });
 
 test('sync updates selected values, the 768 px frame boundary, and the guide slot without callbacks', async () => {
@@ -177,7 +177,7 @@ test('sync updates selected values, the 768 px frame boundary, and the guide slo
   assert.equal(width.value, null);
   assert.equal(width.hasAttribute('value'), false);
   assert.equal(stress.value, 'rtl');
-  assert.equal(status.textContent, '767 px · Compact · Test page text: Right-to-left · Read-only');
+  assert.equal(status.textContent, '767 px · Compact · Preview with right-to-left text · Read-only');
   assert.equal(guideSlot.getAttribute('aria-pressed'), 'true');
   assert.equal(guideSlot.hasAttribute('data-pressed'), true);
   assert.equal(guideSlot.title, 'Hide grid guides');
@@ -246,7 +246,7 @@ test('requests the inverse of the last synced guide state on each activation', (
   assert.deepEqual(calls, [['guides', true], ['guides', true], ['guides', false]]);
 });
 
-test('requests each committed stress mode after dispatch, including turning copy stress off', async () => {
+test('requests each committed stress mode after dispatch, including turning it off', async () => {
   const { stress, status, calls } = mount({
     acceptStress: (mode, sync) => sync({ width: 430, showGuides: false, stress: mode }),
   });
@@ -259,7 +259,7 @@ test('requests each committed stress mode after dispatch, including turning copy
     await Promise.resolve();
     assert.deepEqual(calls.at(-1), ['stress', mode]);
     assert.equal(stress.value, mode);
-    const suffix = mode === 'off' ? '' : ` · Test page text: ${labels[modes.indexOf(mode)]} · Read-only`;
+    const suffix = mode === 'off' ? '' : ` · Preview with ${labels[index + 1].toLowerCase()} · Read-only`;
     assert.equal(status.textContent, `430 px · Compact${suffix}`);
   }
   assert.deepEqual(calls, selections.map((mode) => ['stress', mode]));

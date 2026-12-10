@@ -224,7 +224,7 @@ test('Delete block stays in Block content and explains when the selection is loc
   editor.section.blocks.splice(1);
   editor.dispatchEvent(new window.Event('bp-agility:ops'));
   assert.ok(button.hasAttribute('disabled'));
-  assert.equal(reason(), "This is the section's only block. Add another block before deleting it.");
+  assert.equal(reason(), "This is the page's only block. Add another block before deleting it.");
   press();
   assert.deepEqual(calls, [['delete', true]]);
 });

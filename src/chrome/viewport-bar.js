@@ -10,10 +10,10 @@ import { createChromeButton } from './button.js';
 const WIDTHS = new Map([375, 430, 768, 1280, 1440].map((width) => [String(width), width]));
 /** @type {Record<StressMode, string>} */
 const STRESS_LABELS = {
-  off: 'Off',
-  'text+40%': 'Text +40%',
-  'heading-3x': 'Heading ×3',
-  rtl: 'Right-to-left',
+  off: 'Your own text',
+  'text+40%': 'Text 40% longer',
+  'heading-3x': 'Headings 3× longer',
+  rtl: 'Right-to-left text',
   'unbroken-tokens': 'Long unbroken words',
   missing: 'Missing values',
   empty: 'Empty values',
@@ -21,8 +21,8 @@ const STRESS_LABELS = {
 
 const STRESS_MARKUP = `
 <ui-field data-slot="field">
-  <ui-field-label data-slot="field-label">Test page text</ui-field-label>
-  <ui-select data-slot="select" aria-label="Test page text">
+  <ui-field-label data-slot="field-label">Preview with</ui-field-label>
+  <ui-select data-slot="select" aria-label="Preview with">
     <ui-select-trigger>
       <button type="button" data-slot="select-trigger">
         <ui-select-value></ui-select-value>
@@ -163,7 +163,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     const frame = selectFrame(width) === 'compact' ? 'Compact' : 'Wide';
     const message = stress === 'off'
       ? `${width} px · ${frame}`
-      : `${width} px · ${frame} · Test page text: ${STRESS_LABELS[stress]} · Read-only`;
+      : `${width} px · ${frame} · Preview with ${STRESS_LABELS[stress].toLowerCase()} · Read-only`;
     if (status.textContent !== message) status.textContent = message;
   }
 

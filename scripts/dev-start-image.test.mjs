@@ -15,7 +15,7 @@ import { START_IMAGE, startImage } from './lib/start-page.mjs';
 const ALT = 'A triangle centered on a plain background.';
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const CAPTURES = process.env.AGILITY_START_IMAGE_CAPTURES;
-const DESCRIBED = 'Triangle study — Image shown as its description: an email cannot carry an image saved inside '
+const DESCRIBED = `${ALT} — Image shown as its description: an email cannot carry an image saved inside `
   + 'the page. Give the image a web address to show it.';
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
@@ -164,7 +164,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     const wide = await until(terminal, (v) => v?.cells > 0, 'terminal art');
     deepEqual({ picture: wide.picture, cells: wide.cells, painted: wide.painted },
       { picture: ALT, cells: 24 * 8, painted: true });
-    await until(() => reads('Triangle study — Drawn as block art, coarser than on Web.'), (count) => count === 1);
+    await until(() => reads(`${ALT} — Drawn as block art, coarser than on Web.`), (count) => count === 1);
     ok(!wide.text.includes('[image: '), 'the art takes the stand-in\'s place');
     match(wide.text, /▀{24} +[│┃]\n[│┃] [^\n]*[│┃]  [│┃] {3}A study in simple shapes\./u, 'caption, right column');
     await until(terminal, (view) => view?.status === 'Keyboard order looks good. ' + (view?.scrolls
@@ -208,6 +208,6 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     const missing = await terminal();
     ok(columnWords(missing.text, '[image: ').includes(`[image: ${ALT}]`.replace(/\s+/g, '')));
     deepEqual([missing.picture, missing.cells], [null, 0]);
-    equal(await reads('Triangle study — Shown as a text stand-in.'), 1);
+    equal(await reads(`${ALT} — Shown as a text stand-in.`), 1);
     await capture('terminal-120-missing', '#tui-preview');
   });

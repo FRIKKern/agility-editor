@@ -94,7 +94,7 @@ test('a figure bound in the Field binding panel shows its placeholder on Web; re
     await choose('web');
     await click('[data-block-id=img] figcaption');
     await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding]')?.innerText ?? ''`),
-      (summary) => summary === 'Triangle study — not bound to a field');
+      (summary) => summary === `${ALT} — not bound to a field`);
     const enter = async (name, text) => {
       await evaluate(`(() => { const input = document.querySelector('#field-binding input[aria-label="${name}"]');
       input.scrollIntoView({ block: 'center' }); input.focus(); input.select(); })()`);

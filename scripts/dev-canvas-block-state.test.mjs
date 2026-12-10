@@ -81,7 +81,8 @@ for (const width of [390, 1280]) {
       assert.equal(callout.said.description, '2 of 4, selected');
       assert.equal(callout.tree.h1.description, '1 of 4', 'a block left behind is no longer said as selected');
       await tab.shot('focus-callout');
-      const image = { name: 'Image: Triangle study', roledescription: 'block', description: '3 of 4, selected' };
+      const image = { name: 'Image: A triangle centered on a plain background.', roledescription: 'block',
+        description: '3 of 4, selected' };
       await stop('ArrowDown', 'img', image);
       await stop('ArrowDown', 'a1', { name: 'Action: ', roledescription: 'block', description: '4 of 4, selected' });
       await stop('Home', 'h1', { name: 'Heading: Welcome', roledescription: 'block', description: '1 of 4, selected' });

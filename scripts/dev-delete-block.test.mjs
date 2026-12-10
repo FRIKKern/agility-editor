@@ -127,7 +127,7 @@ test('standalone deletion by key and button preserves the only block and Undo re
       await key('Delete');
       await settled(rev);
     }
-    const refusal = "This is the section's only block. Add another block before deleting it.";
+    const refusal = "This is the page's only block. Add another block before deleting it.";
     await key('Backspace');
     assert.equal(await status(), refusal);
     assert.equal(await focus(), 'h1');

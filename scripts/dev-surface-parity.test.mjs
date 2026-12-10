@@ -13,6 +13,7 @@ const LONG = `note-${'x'.repeat(94)}`;
 const NOTE = 'A note with a long id. Its words also run longer than one line.';
 const SHORT_NOTE = 'A note with a long id. Its words also run…';
 const SHOW = (name) => `Show ${name} on the Web canvas`;
+const IMAGE = 'A triangle centered on a plain background.';
 // A block id is never drawn, so what cannot fit is the note's field badge.
 const FIELD = `note${'x'.repeat(90)}`;
 
@@ -97,9 +98,10 @@ test('the editor page says next to the surface switch how the saved page transla
       + ' support.');
 
     const startingRows = [
-      ['Triangle study — Shown as a text stand-in.', SHOW('Triangle study')],
+      [`${IMAGE} — Shown as a text stand-in.`, SHOW(IMAGE)],
       // One note for the page, with no button.
-      ['Web places these side by side; here they stack in one column: “Start with a shape.…” and “Triangle study”.',
+      ['Web places these side by side; here they stack in one column: “Start with a shape.…” and '
+        + '“A triangle centered on…”.',
         null],
     ];
     const showBlock = (panel, name) => `#${panel} [data-slot=agility-surface-differences] `
@@ -119,7 +121,7 @@ test('the editor page says next to the surface switch how the saved page transla
     await showOnWeb('mail-preview', 'a1', 'Return to the top');
     await click(SURFACE('tui'));
     deepEqual(await list('tui-preview'), startingRows);
-    await showOnWeb('tui-preview', 'img', 'Triangle study');
+    await showOnWeb('tui-preview', 'img', IMAGE);
 
     // A block Terminal cannot draw: its Show button selects it on the Web canvas.
     const draft = await api('/api/draft');
@@ -158,7 +160,7 @@ test('the editor page says next to the surface switch how the saved page transla
       equal(await until(summary, (text) => text.endsWith(`at ${cols} columns.`)),
         `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} columns.`);
       equal(await line(), `Email · 1 difference; Terminal · ${count} at ${cols} columns`);
-      const art = 'Triangle study — Drawn as block art, coarser than on Web.';
+      const art = `${IMAGE} — Drawn as block art, coarser than on Web.`;
       // The long note prevents the whole frame from drawing below 120 columns.
       const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);
       deepEqual(rows.map(([message]) => message), [
