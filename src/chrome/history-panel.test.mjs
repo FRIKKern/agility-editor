@@ -190,7 +190,7 @@ test('confirms a fenced agent restore after a human edit', () => {
   deepEqual(p.timeline.children.map(current), ['step', null]);
   equal(p.undo.children[0].title, 'Undo: copy-agent');
   press(p.button(label));
-  match(p.preview.textContent, /before “Updated heading”.*revert 1 recorded edit/);
+  match(p.preview.textContent, /before “Updated heading”.*revert 1 recorded edit\. Your changes that will be lost/);
   deepEqual(p.preview.children[1].children.map((item) => item.textContent), [
     'text changes from "Published" to "Draft"', 'note changes from "Keep me" to (absent)',
   ]);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { closeEmptyRows } from './remove-block.js';
+import { createM1Page } from '../model/m1-page.js';
+import { applyRemoveBlock, closeEmptyRows } from './remove-block.js';
 
 // Loose arrays, as stored drafts hold them.
 const close = (/** @type {any} */ places) => closeEmptyRows(places);
@@ -13,4 +14,10 @@ test('closeEmptyRows moves whole rows, never columns, and leaves a frame it cann
   const odd = { a: { area: [4, 1, 5, 2] }, b: { area: 'top' } };
   assert.deepEqual(close(odd), {});
   assert.deepEqual(odd.a.area, [4, 1, 5, 2]);
+});
+
+test('a Patch host cannot delete the block that starts the page, since Undo could not put it back', () => {
+  const page = createM1Page();
+  assert.throws(() => applyRemoveBlock(page, { op: 'remove-block', id: 'h1' }),
+    { message: 'Heading starts the page. Deleting it here would prevent Undo.' });
 });

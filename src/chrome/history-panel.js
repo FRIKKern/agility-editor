@@ -121,7 +121,7 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
     let message = '';
     if (losses) {
       message = `Restore the revision before “${label}”? This will revert ${count} recorded ${edits}. `;
-      message += losses.length ? 'Human changes that will be lost' : 'No human changes will be lost.';
+      message += losses.length ? 'Your changes that will be lost' : 'None of your changes will be lost.';
     } else if (selected) {
       message = `Restore “${label}”? This will revert ${count} newer ${edits}.`;
     }
