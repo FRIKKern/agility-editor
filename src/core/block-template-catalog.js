@@ -22,13 +22,13 @@ const basic = (id, title, block, cols) =>
 export const COMPOSITIONS = [
   basic('heading', 'Heading', { type: 'heading', text: 'Write a heading', level: 2 }, 20),
   basic('paragraph', 'Paragraph', { type: 'paragraph', text: 'Write a paragraph.' }, 16),
-  basic('image', 'Image', { type: 'figure', caption: 'Add an image' }, 11),
+  basic('image', 'Image', { type: 'figure', caption: '' }, 11),
   basic('quote', 'Quote', { type: 'quote', text: 'Add a quotation', attribution: 'Name who said it' }, 16),
   basic('action', 'Action', { type: 'action', label: 'Name this link', href: 'https://example.com/' }, 8),
   composition('hero', 'Hero', 'high', [
     { key: 'title', block: { type: 'heading', text: 'Introduce your page', level: 2 }, wide: [1, 1, 2, 21] },
     { key: 'intro', block: { type: 'paragraph', text: 'Explain what readers will find here.' }, wide: [2, 1, 3, 17] },
-    { key: 'action', block: { type: 'action', label: 'Learn more', href: 'https://example.com/' },
+    { key: 'action', block: { type: 'action', label: 'Name this link', href: 'https://example.com/' },
       wide: [3, 1, 4, 9] },
   ]),
   composition('split-feature', 'Split feature', 'normal', [
@@ -37,7 +37,8 @@ export const COMPOSITIONS = [
     { key: 'media', block: { type: 'figure', caption: 'Add a feature image' }, wide: [1, 12, 4, 23] },
   ]),
   composition('callout-card', 'Callout card', 'normal', [
-    { key: 'message', block: { type: 'callout', title: 'Take note', text: 'Add a key detail.' }, wide: [1, 1, 2, 15] },
+    { key: 'message', block: { type: 'callout', title: 'Name this note', text: 'Add a key detail.' },
+      wide: [1, 1, 2, 15] },
   ]),
   composition('metric-strip', 'Metric strip', 'normal', [
     metric('first', '00%', 1),

@@ -11,7 +11,7 @@ import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
 import { mailBody } from '../../test-support/mail-frame.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const [TITLE, BODY] = ['Take note', 'Add a key detail.'];
+const [TITLE, BODY] = ['Name this note', 'Add a key detail.'];
 const [QUOTE, BY] = ['Good tools stay out of the way.', 'A designer'];
 
 /** The starting page, mail-ready, with a Callout card added from the block menu and a quote after it. */

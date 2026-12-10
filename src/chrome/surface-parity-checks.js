@@ -1,4 +1,4 @@
-import { starterNotes } from '../core/starter-words.js';
+import { starterNotes, starterText } from '../core/starter-words.js';
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
 import { tuiBands } from '../ops/tui-bands.js';
@@ -132,8 +132,8 @@ export function shortCopy({ state, differences: { length } }, where) {
 
 /**
  * The Web proof's note on the other surfaces: what readers miss, then the blocks still carrying a template's starter
- * words or link, each in a sentence of its own, then which previews differ beyond those omissions.
- * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: { alone: string }[] }} parity
+ * words or link (a sentence each, past three one for all), then which previews differ beyond those omissions.
+ * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: ReturnType<typeof starterNotes> }} parity
  * @param {number} cols
  */
 export function proofNoteText(parity, cols) {
@@ -148,7 +148,7 @@ export function proofNoteText(parity, cols) {
     `${name} shows ${count} ${other}${count === 1 ? 'difference' : 'differences'}${where}`);
   const previews = `${counts.map(({ name }) => name).join(' and ')} preview${counts.length === 1 ? '' : 's'}`;
   const note = findings.length && `${findings.join(' and ')}. This doesn’t block publishing. See the ${previews}.`;
-  return [...missing, ...(parity.starters ?? []).map(({ alone }) => alone), note].filter(Boolean).join(' ');
+  return [...missing, starterText(parity.starters ?? []), note].filter(Boolean).join(' ');
 }
 
 /** @param {unknown} section @param {number} [cols] */

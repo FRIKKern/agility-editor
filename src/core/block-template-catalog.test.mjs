@@ -9,7 +9,7 @@ import { instantiateTemplate } from './block-templates.js';
 const BASICS = [
   ['heading', 'heading', { text: 'Write a heading', level: 2 }],
   ['paragraph', 'paragraph', { text: 'Write a paragraph.' }],
-  ['image', 'figure', { caption: 'Add an image' }],
+  ['image', 'figure', { caption: '' }],
   ['quote', 'quote', { text: 'Add a quotation', attribution: 'Name who said it' }],
   ['action', 'action', { label: 'Name this link', href: 'https://example.com/' }],
 ];

@@ -19,12 +19,12 @@ const LEARN_MORE = 'https://example.com/';
 const TEMPLATES = {
   heading: [['block'], ['Write a heading']],
   paragraph: [['block'], ['Write a paragraph.']],
-  image: [['block'], ['Add an image']],
+  image: [['block'], []],
   quote: [['block'], ['Add a quotation', 'Name who said it']],
   action: [['block'], ['Name this link']],
   hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.']],
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.', 'Add a feature image']],
-  'callout-card': [['message'], ['Take note']],
+  'callout-card': [['message'], ['Name this note']],
   'metric-strip': [['first', 'second', 'third'],
     ['00%', '0 min', '00'].flatMap((figure) => [figure, 'Say what this figure counts'])],
   list: [['items'], ['First point', 'Second point', 'Third point']],
@@ -183,9 +183,9 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     deepEqual(mailRows.map(([id]) => id), ids(saved), 'Email: row order, including omitted page-top links');
     deepEqual(mailRows.find(([id]) => id === 'a1'), ['a1', '', null], 'Email leaves out the page-top link');
     deepEqual(mailRows.find(([id]) => id === 'hero-action-1'),
-      ['hero-action-1', 'Learn more', LEARN_MORE], 'Email keeps the Hero action');
+      ['hero-action-1', 'Name this link', LEARN_MORE], 'Email keeps the Hero action');
     const mailMarkers = templates.flatMap((id) => id === 'hero'
-      ? [...TEMPLATES.hero[1], 'Learn more'] : TEMPLATES[id][1]);
+      ? [...TEMPLATES.hero[1], 'Name this link'] : TEMPLATES[id][1]);
     assertReadingOrder(mailRows.map(([, text]) => text).join('\n'), mailMarkers, 'Email');
 
     await choose('tui');
@@ -193,7 +193,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     const terminalRows = frame.replace(/^([│┃]) (.*) \1$/gmu, (_, side, row) => row.trim());
     // Retain pane borders so the destination must follow the button in the same pane.
     const terminalMarkers = templates.flatMap((id) => id === 'hero'
-      ? [...TEMPLATES.hero[1], `[ Learn more ]\n→ ${LEARN_MORE}`] : TEMPLATES[id][1]);
+      ? [...TEMPLATES.hero[1], `[ Name this link ]\n→ ${LEARN_MORE}`] : TEMPLATES[id][1]);
     assertReadingOrder(terminalRows, terminalMarkers, 'Terminal');
     if (CAPTURES && everyTemplate) {
       // Unclip the scrollable preview for a single evidence image with every pane.

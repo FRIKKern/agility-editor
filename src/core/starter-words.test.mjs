@@ -3,10 +3,11 @@ import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { instantiateTemplate } from './block-templates.js';
-import { starterNotes } from './starter-words.js';
+import { starterNotes, starterText } from './starter-words.js';
 
 const LINK = 'https://example.com/';
 const EMPTY = { schema: { type: 'document', fields: [] }, doc: {} };
+const alone = (/** @type {unknown} */ blocks) => starterNotes(blocks).map((note) => note.alone);
 
 test('every catalogue block with words or a link is named as inserted, Basics and Layouts alike', () => {
   const ids = COMPOSITIONS.map(({ metadata }) => metadata.id);
@@ -15,7 +16,8 @@ test('every catalogue block with words or a link is named as inserted, Basics an
     for (const { key, block } of members) {
       if (block.type === 'form') continue; // a form's words are its kind's, not the author's to replace
       const placed = { id: `${metadata.id}-${key}`, src: 'https://example.test/a.png', ...block };
-      equal(starterNotes([placed]).length, 1, `${metadata.id} ${key}`);
+      // The Image basic starts with no caption: its canvas says "No image yet", and readers never see an instruction.
+      equal(starterNotes([placed]).length, metadata.id === 'image' ? 0 : 1, `${metadata.id} ${key}`);
     }
   }
 });
@@ -23,15 +25,44 @@ test('every catalogue block with words or a link is named as inserted, Basics an
 test('the Basics Action names its starter words and its link, and goes quiet once both change', () => {
   const { state, blockIds } = instantiateTemplate('action', { section: createM1Page(), ...EMPTY });
   const [id] = blockIds;
-  deepEqual(starterNotes(state.section.blocks),
-    [{ blockId: id, alone: 'Action “Name this link” still says its starter words and links to example.com.' }]);
+  deepEqual(starterNotes(state.section.blocks), [{
+    blockId: id, alone: 'Action “Name this link” still says its starter words and links to example.com.',
+    item: 'Action “Name this link” (also links to example.com)', words: true,
+  }]);
   const action = { id, type: 'action', label: 'Name this link', href: LINK };
-  deepEqual(starterNotes([{ ...action, label: 'Book a visit' }]).map(({ alone }) => alone),
-    ['Action “Book a visit” still links to example.com.']);
-  deepEqual(starterNotes([{ ...action, href: 'https://trail.example.test/' }]).map(({ alone }) => alone),
+  deepEqual(alone([{ ...action, label: 'Book a visit' }]), ['Action “Book a visit” still links to example.com.']);
+  deepEqual(alone([{ ...action, href: 'https://trail.example.test/' }]),
     ['Action “Name this link” still says its starter words.']);
   deepEqual(starterNotes([{ ...action, label: 'Book a visit', href: 'https://trail.example.test/' }]), []);
   deepEqual(starterNotes(createM1Page().blocks), [], 'the starting page carries no starter words');
+});
+
+test('the starter link counts as the browser reads it, and only on the type and field it came from', () => {
+  for (const href of ['https://example.com', ' HTTPS://EXAMPLE.COM/ ', 'https://example.com:443/']) {
+    deepEqual(alone([{ id: 'a', type: 'action', label: 'Book a visit', href }]),
+      ['Action “Book a visit” still links to example.com.'], href);
+  }
+  deepEqual(starterNotes([
+    { id: 'l', type: 'link', label: 'Our sponsor', href: LINK },
+    { id: 'b', type: 'button', label: 'Visit', href: LINK },
+    { id: 'p', type: 'action', label: 'Book a visit', src: LINK },
+    { id: 'x', type: 'action', label: 'Book a visit', href: 'https://example.com/visit' },
+    { id: 'y', type: 'action', label: 'Book a visit', href: 'not a url' },
+  ]), []);
+});
+
+test('a metric reads as the palette names it, by its figure; a figure reads as an Image', () => {
+  const { state, blockIds } = instantiateTemplate('metric-strip', { section: createM1Page(), ...EMPTY });
+  deepEqual(alone(state.section.blocks.filter(({ id }) => blockIds.includes(id))), [
+    'Metric “00%” still says its starter words.', 'Metric “0 min” still says its starter words.',
+    'Metric “00” still says its starter words.',
+  ]);
+  deepEqual(alone([{ id: 'm', type: 'callout', tone: 'metric', title: '48%', text: 'Say what this figure counts' }]),
+    ['Metric “48%” still says its starter words.']);
+  deepEqual(alone([{ id: 'f', type: 'figure', src: '/a.png', caption: 'Add a feature image' }]),
+    ['Image “Add a feature image” still says its starter words.']);
+  deepEqual(alone([{ id: 'c', type: 'callout', title: 'Name this note', text: 'Ready.' }]),
+    ['Callout “Name this note” still says its starter words.']);
 });
 
 test('one starter among changed words still counts; words that merely contain them do not', () => {
@@ -41,6 +72,26 @@ test('one starter among changed words still counts; words that merely contain th
     { id: 'p', type: 'paragraph', text: 'Write a paragraph. Then another.' },
     { id: 'h', type: 'paragraph', text: 'Write a heading' },
   ]).map(({ blockId }) => blockId), ['q', 'l'], 'a starter counts only in the slot and type it came from');
+});
+
+test('up to three blocks get a sentence each; past three, one sentence names them all in order', () => {
+  const blocks = [
+    { id: 'h', type: 'heading', text: 'Introduce your page', level: 2 },
+    { id: 'p', type: 'paragraph', text: 'Explain what readers will find here.' },
+    { id: 'a', type: 'action', label: 'Name this link', href: LINK },
+    { id: 'b', type: 'action', label: 'Book a visit', href: LINK },
+  ];
+  equal(starterText(starterNotes(blocks.slice(0, 3))), 'Heading “Introduce your page” still says its starter words. '
+    + 'Paragraph “Explain what readers will find here.” still says its starter words. '
+    + 'Action “Name this link” still says its starter words and links to example.com.');
+  equal(starterText(starterNotes(blocks.slice(0, 3).concat({ id: 'q', type: 'quote', text: 'Add a quotation' }))),
+    '4 blocks still have their starter words: Heading “Introduce your page”, '
+    + 'Paragraph “Explain what readers will find here.”, '
+    + 'Action “Name this link” (also links to example.com), Quote “Add a quotation”.');
+  equal(starterText(starterNotes(blocks)), '4 blocks still have their starter words or link: '
+    + 'Heading “Introduce your page”, Paragraph “Explain what readers will find here.”, '
+    + 'Action “Name this link” (also links to example.com), Action “Book a visit” (links to example.com).');
+  equal(starterText([]), '');
 });
 
 test('never throws on what it cannot read', () => {

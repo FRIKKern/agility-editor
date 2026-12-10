@@ -1,6 +1,8 @@
-// The Check page names a block that still carries its template's starter words or link, in headless Chrome against
-// the dev server: the Basics Action as inserted is named on a clean proof at 1280 and 375, and the note goes once its
-// link text and URL change. Set AGILITY_STARTER_NOTE_CAPTURES to save the note at each width in light and dark.
+// The Check page names blocks that still carry their template's starter words or link, in headless Chrome against
+// the dev server, at 1280 and 390 in light and dark: none on the starting page, a sentence each for one Action and a
+// Hero's three blocks, one sentence for a Hero and a Metric strip; the note goes once the Action's link text and URL
+// change. Check page works from the keyboard, and the Image basic starts with no caption on canvas and in the
+// inspector. Set AGILITY_STARTER_NOTE_CAPTURES to a folder to save each look there as <what>-<width>-<scheme>.png.
 import { equal, fail, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -14,8 +16,14 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_STARTER_NOTE_CAPTURES;
 const CHECK = '#check [data-slot=button]';
-const INSPECTOR = '[data-slot=agility-block-inspector] [data-block-type=action]';
-const NOTE = 'Action “Name this link” still says its starter words and links to example.com.';
+const INSPECTOR = '[data-slot=agility-block-inspector]';
+const EMPTY = { schema: { type: 'document', fields: [] }, doc: {} };
+const ACTION = 'Action “Name this link” still says its starter words and links to example.com.';
+const HERO = ['Heading “Introduce your page” still says its starter words.',
+  'Paragraph “Explain what readers will find here.” still says its starter words.', ACTION];
+const MANY = '6 blocks still have their starter words: Heading “Introduce your page”, Paragraph “Explain what readers '
+  + 'will find here.”, Action “Name this link” (also links to example.com), Metric “00%”, Metric “0 min”, Metric “00”.';
+const LOOKS = [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']];
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 async function until(read, matches, what, signal) {
@@ -28,8 +36,8 @@ async function until(read, matches, what, signal) {
   fail(`${what}: ${JSON.stringify(value)}`);
 }
 
-test('Check page names an untouched Action and drops the note once its words and link change',
-  { timeout: 300000, skip: !findChrome() }, async (t) => {
+test('Check page names starter blocks one by one up to three, then in one sentence, and drops them once changed',
+  { timeout: 600000, skip: !findChrome() }, async (t) => {
     const port = await freePort();
     const server = await startDevServer(0, (origin, draft) => prove(origin, draft, undefined, port));
     let pid, tab;
@@ -38,74 +46,131 @@ test('Check page names an untouched Action and drops the note once its words and
         try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
       }
     });
-    // Seed the page as "+ Block" → Basics → Action leaves it: the catalogue's template, placed by the same planner.
     const url = new URL('/api/draft', server.url);
-    const draft = await fetch(url).then((response) => response.json());
-    const { state, blockIds: [id] } = instantiateTemplate('action',
-      { section: draft.section, schema: { type: 'document', fields: [] }, doc: {} });
-    const put = await fetch(url, { method: 'PUT', body: JSON.stringify({ ...draft, section: state.section }) });
-    equal(put.status, 200);
+    const get = () => fetch(url).then((response) => response.json());
+    const start = await get();
+    /** Saves the starting page with these templates added as "+ Block" adds them, by the same planner. */
+    const seed = async (/** @type {string[]} */ ids) => {
+      let { section } = start;
+      for (const id of ids) section = instantiateTemplate(id, { section, ...EMPTY }).state.section;
+      const put = await fetch(url, { method: 'PUT', body: JSON.stringify({ ...(await get()), section }) });
+      equal(put.status, 200);
+    };
     if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
     pid = await startTestChrome(t, port);
     tab = await openTab(port, { timeoutMs: 60000 });
-    const { send, evaluate, click } = tab;
+    const { send, evaluate, click, key } = tab;
     const ready = (expression, what = expression) => until(() => evaluate(expression), Boolean, what, t.signal);
     const proof = () => evaluate(`({ state: ${q('#proof-state')}.textContent,
       hidden: ${q('#proof-surfaces')}.hidden, note: ${q('#proof-surfaces')}.textContent })`);
+    const shoot = async (/** @type {string} */ name, /** @type {string} */ selector) => {
+      if (!CAPTURES) return;
+      await evaluate(`${q(selector)}.scrollIntoView({ block: 'center' })`);
+      await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
+    };
 
-    /** Opens the page at `width` in `scheme`, runs Check page and returns the clean proof's note. */
-    async function check(width, scheme) {
+    /** Opens the page at `width` in `scheme`, ready to edit. */
+    async function open(width, scheme) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
       equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
       await ready(`document.readyState === 'complete' && ${q('bp-agility')}?.readOnly === false
         && !${q('#check')}.hasAttribute('disabled')
         && !${q('[data-slot=agility-surface-parity]')}?.hasAttribute('aria-busy')`, `${width} editor ready`);
+      equal(await evaluate('document.documentElement.scrollWidth - innerWidth'), 0, `${width}: no sideways scroll`);
+    }
+
+    /** Runs Check page with a click, or from the keyboard, and returns the clean proof's note. */
+    async function check(width, scheme, { keyboard = false } = {}) {
       await evaluate(`${q(CHECK)}.scrollIntoView({ block: 'center' })`);
-      await click(CHECK);
+      if (keyboard) {
+        // From the Live page link, Tab reaches Check page and Enter runs it.
+        await evaluate(`${q('.top nav a[href="/live"]')}.focus()`);
+        await key('Tab');
+        ok(await evaluate(`document.activeElement === ${q(CHECK)}`), `${width}: Tab reaches Check page`);
+        const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', ...enter, text: '\r' });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
+      } else await click(CHECK);
       const shown = await until(proof, (value) => value && !/^(Unchecked|Checking)/.test(value.state),
         `${width} ${scheme} proof`, t.signal);
       equal(shown.state, 'Clean on Web', `${width} ${scheme}: ${JSON.stringify(shown)}`);
       equal(shown.hidden, false);
+      equal(await evaluate('document.documentElement.scrollWidth - innerWidth'), 0, `${width}: no sideways scroll`);
       return shown.note;
     }
 
-    const shoot = async (name) => {
-      if (!CAPTURES) return;
-      await evaluate(`${q('#proof-surfaces')}.scrollIntoView({ block: 'center' })`);
-      await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
-      const shot = await send('Page.captureScreenshot', { format: 'png' });
-      await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
-    };
-
-    const looks = CAPTURES ? [[1280, 'light'], [1280, 'dark'], [375, 'light'], [375, 'dark']]
-      : [[1280, 'light'], [375, 'dark']];
-    for (const [width, scheme] of looks) {
-      const note = await check(width, scheme);
-      ok(note.includes(NOTE), `${width} ${scheme}: ${note}`);
-      equal(await evaluate('document.documentElement.scrollWidth - innerWidth'), 0, `${width}: no sideways scroll`);
-      await shoot(`starter-note-${width}-${scheme}`);
+    // No starter blocks: no starter sentence. Check page runs from the keyboard, keeps focus on its button, and the
+    // note is read out from the proof's status region; Tab goes on to Reset.
+    await seed([]);
+    for (const [width, scheme] of LOOKS) {
+      await open(width, scheme);
+      const note = await check(width, scheme, { keyboard: true });
+      ok(!/starter|example\.com/.test(note), `${width} ${scheme}: ${note}`);
+      ok(await evaluate(`document.activeElement === ${q(CHECK)}`), `${width}: focus stays on Check page`);
+      ok(await evaluate(`!!${q('#proof-surfaces')}.closest('[role=status]')`), 'the note is in a status region');
+      await shoot(`note-none-${width}-${scheme}`, '#proof-surfaces');
+      await key('Tab');
+      equal(await evaluate('document.activeElement?.textContent.trim()'), 'Reset', `${width}: Tab after Check page`);
     }
 
-    // The author renames the link and points it somewhere real in the inspector; the saved page is checked again.
-    const { rev } = await fetch(url).then((response) => response.json());
+    for (const [what, ids, words] of /** @type {const} */ ([
+      ['1', ['action'], [ACTION]], ['3', ['hero'], HERO], ['6', ['hero', 'metric-strip'], [MANY]],
+    ])) {
+      await seed([...ids]);
+      for (const [width, scheme] of LOOKS) {
+        await open(width, scheme);
+        const note = await check(width, scheme);
+        ok(note.includes(words.join(' ')), `${what} at ${width} ${scheme}: ${note}`);
+        await shoot(`note-${what}-${width}-${scheme}`, '#proof-surfaces');
+      }
+    }
+
+    // The author renames the Action and points it somewhere real in the inspector; the saved page is checked again.
+    await seed(['action']);
+    await open(390, 'dark');
+    const id = 'action-block-1';
+    const { rev } = await get();
     await evaluate(`${q(`[data-block-id=${id}]`)}.scrollIntoView({ block: 'center' })`);
     await click(`[data-block-id=${id}]`);
-    await ready(`!${q(INSPECTOR)}.hidden`, 'the action inspector did not open');
+    const fields = `${INSPECTOR} [data-block-type=action]`;
+    await ready(`!${q(fields)}.hidden`, 'the action inspector did not open');
     await evaluate(`(() => {
       for (const [name, value] of [['label', 'Plan a visit'], ['href', 'https://trail.example.test/visit']]) {
-        const input = ${q(INSPECTOR)}.querySelector('[name=' + name + ']');
+        const input = ${q(fields)}.querySelector('[name=' + name + ']');
         input.value = value;
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
     })()`);
     await click('ui-button[aria-label=Apply] [data-slot=button]');
-    const saved = await until(() => fetch(url).then((response) => response.json()), (d) => d?.rev !== rev,
-      'Apply did not save', t.signal);
+    const saved = await until(get, (d) => d?.rev !== rev, 'Apply did not save', t.signal);
     const action = saved.section.blocks.find((block) => block.id === id);
     equal(`${action.label} ${action.href}`, 'Plan a visit https://trail.example.test/visit');
-    const note = await check(375, 'dark');
-    ok(!note.includes('starter'), note);
-    ok(!note.includes('example.com'), note);
-    await shoot('starter-note-gone-375-dark');
+    for (const [width, scheme] of LOOKS) {
+      await open(width, scheme);
+      const note = await check(width, scheme);
+      ok(!/starter|example\.com/.test(note), `${width} ${scheme}: ${note}`);
+      await shoot(`note-gone-${width}-${scheme}`, '#proof-surfaces');
+    }
+
+    // The Image basic starts with no caption: the canvas says "No image yet", the inspector's Caption is empty, and
+    // the note names it once, as an image readers miss.
+    await seed(['image']);
+    const figure = '[data-block-id=image-block-1]';
+    for (const [width, scheme] of LOOKS) {
+      await open(width, scheme);
+      equal((await get()).section.blocks.find((block) => block.id === 'image-block-1').caption, '');
+      ok((await evaluate(`${q(figure)}.innerText`)).includes('No image yet'), `${width}: canvas words`);
+      await shoot(`image-canvas-${width}-${scheme}`, figure);
+      await evaluate(`${q(figure)}.scrollIntoView({ block: 'center' })`);
+      await click(figure);
+      const caption = `${INSPECTOR} [data-block-type=figure] [name=caption]`;
+      await ready(`${q(caption)}?.checkVisibility()`, `${width}: the image inspector did not open`);
+      equal(await evaluate(`${q(caption)}.value`), '', `${width}: the Caption starts empty`);
+      await shoot(`image-inspector-${width}-${scheme}`, caption);
+      const note = await check(width, scheme);
+      ok(note.startsWith('An image has no picture yet.') && !/starter/.test(note), `${width} ${scheme}: ${note}`);
+    }
   });
