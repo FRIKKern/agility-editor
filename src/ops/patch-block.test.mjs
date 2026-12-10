@@ -113,7 +113,8 @@ test('accepts safe URL forms and permits empty alt for an explicitly decorative 
     const src = `data:image/${type};base64,AAAA`;
     assert.equal(applyBlockPatch(start, raw('img', { src })).section.blocks[2].src, src);
   }
-  for (const href of ['#details', '/details', '/two%20words', 'http://example.test/', 'https://example.test/']) {
+  for (const href of ['#details', '/details', '/two%20words', 'http://example.test/', 'https://example.test/',
+    'mailto:team@example.test', 'tel:+4712345678']) {
     assert.equal(isActionHref(href), true);
     assert.equal(applyBlockPatch(start, raw('a1', { href })).section.blocks[3].href, href);
   }
@@ -129,7 +130,8 @@ test('refuses unsafe and malformed URLs', () => {
   for (const value of ['javascript:run()', 'VbScRiPt:run', 'data:text/html,unsafe', 'java\tscript:run()',
     '//example.test/asset', '/\\example.test/asset', 'https:///example.test/', 'https://', 'https://[',
     '/pa\u0000th', '/pa\u009fth', '/pa%0ath', '/a"b', '/return%0Ahere', '/two words', ' https://example.test/',
-    ' /trimmed ', '/boundary\t']) {
+    ' /trimmed ', '/boundary\t', 'mailto:', 'mailto:team', 'mailto:a@example.test?attach=/x', 'tel:12',
+    'mailto:a@example.test?subject=a%0D%0Abcc:b@example.test', 'mailto:<a@example.test>']) {
     assert.equal(isActionHref(value), false, value);
     for (const [id, field] of [['img', 'src'], ['a1', 'href']]) {
       assert.throws(() => applyBlockPatch(start, raw(id, { [field]: value })), OpRefused, value);

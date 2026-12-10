@@ -39,6 +39,16 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
     ['/a b', ''],
     ['//example.test/guide', ''],
     ['javascript:alert(1)', ''],
+    ['mailto:team@example.test', 'mailto:team@example.test'],
+    ['mailto:team@example.test?subject=Trail%20map', 'mailto:team@example.test?subject=Trail%20map'],
+    ['tel:+47-123-45-678', 'tel:+47-123-45-678'],
+    ['mailto:', ''],
+    ['mailto:team', ''],
+    ['mailto:team@example.test?attach=/etc/passwd', ''],
+    ['mailto:team@example.test?subject=Hi%0D%0Abcc:x@example.test', ''],
+    ['tel:12', ''],
+    ['tel:call-me', ''],
+    ['data:text/html,hello', ''],
   ];
   const parser = new window.DOMParser();
   for (const [href, destination, pageTop] of cases) {

@@ -2,6 +2,10 @@ import { IMAGE_URL_ERROR, LEVEL_ERROR, REQUIRED } from '../core/block-content.js
 import { isMetric } from '../model/block-words.js';
 import { ANCHOR_SHAPE_ERROR } from '../model/heading-anchor.js';
 
+export const ANCHOR_HINT = 'Optional. An Action links here with #name.';
+export const LINK_HINT = 'In Email, http://, https://, mailto: and tel: make buttons. '
+  + '# needs a target in the email. / paths become plain text.';
+
 /** Images share the figure fields, and metrics have their own labels.
  * @param {import('../model/types.js').Block | null} block */
 export function inspectorKind(block) {
@@ -35,7 +39,7 @@ export const MARKUP = `
         <input data-slot="input" name="anchor" aria-label="Link target" autocomplete="off" spellcheck="false">
       </ui-input>
       <ui-field-description data-slot="field-description">
-        Optional. An Action links here with #name.
+        ${ANCHOR_HINT}
       </ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${ANCHOR_SHAPE_ERROR}</ui-field-error>
     </ui-field>
@@ -90,7 +94,7 @@ export const MARKUP = `
         <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required></textarea>
       </ui-textarea>
       <ui-field-description data-slot="field-description">
-        In Email, http:// and https:// make buttons. # needs a target in the email. / paths become plain text.
+        ${LINK_HINT}
       </ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.href}</ui-field-error>
     </ui-field>

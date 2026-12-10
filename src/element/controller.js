@@ -173,7 +173,7 @@ export function createController(host) {
       const gen = selGen;
       if (!syncView(at, true)) return;
       postSelect(post, gen);
-      if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev });
+      if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev, history: side });
     }, (post, err) => {
       restoreHistory();
       section = prev;

@@ -4,6 +4,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
 import { MockElement } from '../../test-support/inspector-dom.mjs';
 import { createBlockInspector } from './block-inspector.js';
+import { ANCHOR_HINT, LINK_HINT } from './block-inspector-markup.js';
 
 function mount() {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
@@ -78,9 +79,9 @@ const action = { type: 'action', id: 'a1', label: '  Trail map  ', href: '#map' 
 const actionText = { type: 'action', id: 'a1', text: '  Read more  ', href: '#map' };
 const link = ['Link text', 'Link URL'];
 const hints = { 'Alt text': 'Describe what the image shows.', Caption: 'Optional.',
-  'Link URL': 'In Email, http:// and https:// make buttons. # needs a target in the email. / paths become plain text.',
+  'Link URL': LINK_HINT,
   'Image URL': 'Enter a URL or paste an image data URL.',
-  'Link target': 'Optional. An Action links here with #name.' };
+  'Link target': ANCHOR_HINT };
 /** @typedef {import('../model/types.js').Block} Block */
 
 test('shows the empty state before and after selecting a block', () => {
@@ -211,11 +212,11 @@ test('validates raw Link URLs and applies valid drafts on Enter', () => {
   };
   assert.equal(enter(), true);
   for (const url of ['javascript:1', ' JaVaScRiPt:1', 'data:text/plain,x', '//example.test', '/\\example.test',
-    'https://', 'https://user@example.test', '/%0d', 'mailto:a@example.test', ' #map', '#map ',
+    'https://', 'https://user@example.test', '/%0d', 'ftp://example.test', ' #map', '#map ',
     '/trail\t', '\n/trail', '/map\nfoo', '/a b', '/a\u0001', '/a\u0085', '/a\u00a0', '/a\u200b']) {
     i.edit(label, url);
     assert.equal(input.value, url);
-    i.assertIssue(label, 'Link URL must start with #, /, http://, or https://.');
+    i.assertIssue(label, 'Link URL must start with #, /, http://, https://, mailto: or tel:.');
     assert.ok(i.disabled());
     assert.equal(enter(), true);
   }
@@ -225,7 +226,8 @@ test('validates raw Link URLs and applies valid drafts on Enter', () => {
   assert.equal(enter(), false);
   assert.deepEqual(i.calls, []);
   i.sync({ block: action });
-  for (const url of ['/map', '#trail', 'http://example.test', 'https://example.test/a%20b']) {
+  for (const url of ['/map', '#trail', 'http://example.test', 'https://example.test/a%20b', 'mailto:a@example.test',
+    'tel:+47-123-45-678']) {
     i.edit(label, url);
     i.assertIssue(label);
     assert.ok(!i.disabled());

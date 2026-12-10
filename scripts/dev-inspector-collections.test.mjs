@@ -194,12 +194,9 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo
     await undo(list);
     await until(() => read(BLOCK(list.id)), (text) => text.includes('First point') && !text.includes('Pack a map'));
 
-    const formId = 'bound-form-group-form-1';
-    const formDraft = await insert('bound-form-group', 'Form group', formId);
-    deepEqual(formDraft.fields, [
-      { name: 'bound-form-group-title-field-1', title: 'Form title', type: 'string' },
-      { name: 'bound-form-group-instructions-field-1', title: 'Form instructions', type: 'text' },
-    ]);
+    const formId = 'form-group-form-1';
+    const formDraft = await insert('form-group', 'Form group', formId);
+    deepEqual(formDraft.fields, [], 'the form group adds no document field');
     // Email shows the submit label only when it can link to an absolute page destination.
     const form = formDraft.section.blocks.find(({ id }) => id === formId);
     form.href = 'https://example.test/trail-survey';

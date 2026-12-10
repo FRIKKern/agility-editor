@@ -22,9 +22,7 @@ const DETAILS = {
   'callout-card': { category: 'Highlights', description: 'A card that draws attention to a key detail.' },
   'metric-strip': { category: 'Data', description: 'Three columns for numbers or short facts.' },
   list: { category: 'Text', description: 'Short points as a bulleted list.' },
-  'bound-form-group': {
-    title: 'Form group', category: 'Forms', description: 'A form with an editable title and instructions.',
-  },
+  'form-group': { category: 'Forms', description: 'A form with an editable title and instructions.' },
 };
 
 /** @param {Document} doc */
@@ -47,7 +45,6 @@ function createFilter(doc) {
 
 /**
  * Builds a controlled palette. Commit the insertion plan as one edit, then sync the committed state.
- * Supply the current document values and schema when the section has document fields.
  * @param {Document} doc
  * @param {{ onInsert: (insertion: Insertion) => void }} options
  */

@@ -31,7 +31,7 @@ function fakeDoc() {
 }
 
 const form = {
-  id: 'bound-form-group-form-1', type: 'form', kind: 'questionnaire',
+  id: 'form-group-form-1', type: 'form', kind: 'questionnaire',
   questions: [{ id: 'q', type: 'text', prompt: 'Your response' }, { id: 'q2', type: 'yesno', prompt: 'Coming?' }],
 };
 

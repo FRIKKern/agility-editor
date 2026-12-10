@@ -143,7 +143,8 @@ touched.
   `readonly`. `skin` takes the names of BarkUI's final theme set (its theme overhaul waits on the owner's choice).
   Adding a skin is additive; renaming or removing one is not.
 - **Events (CustomEvent, `detail` is JSON):** `bp-agility:ready {contract}`, `bp-agility:select {ids}`,
-  `bp-agility:ops {ops, rev}` (seam 2 ops, after the server accepted them), `bp-agility:proof {bundle}` (seam 3),
+  `bp-agility:ops {ops, rev, history?}` (seam 2 ops, after the server accepted them; `history` is `undo` or `redo`
+  when Undo or Redo made the batch, additive), `bp-agility:proof {bundle}` (seam 3),
   `bp-agility:error {code, message}`.
 - **Host-local ops:** `set-block-binding` and `clear-block-binding` change a block's page-local field binding.
   `restore-removed-block` lets Undo put back a block at its original index and restore its frame placements.

@@ -1,5 +1,6 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { LINK_HINT } from '../src/chrome/block-inspector-markup.js';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -81,8 +82,7 @@ test('Email keeps a relative hero action readable and lists where it changed',
         equal(await evaluate(`${query(PANEL)}.hidden`), true);
         equal(await evaluate(`${query('[data-block-id=lead-action] a')}?.getAttribute('href')`), '/guide');
         const hint = '[data-slot=agility-block-inspector] [data-block-type=action] ui-textarea + ui-field-description';
-        equal(await evaluate(`${query(hint)}?.textContent.replace(/\\s+/g, ' ').trim()`),
-          'In Email, http:// and https:// make buttons. # needs a target in the email. / paths become plain text.');
+        equal(await evaluate(`${query(hint)}?.textContent.replace(/\\s+/g, ' ').trim()`), LINK_HINT);
         if (viewport === 1280 && theme === 'light') await capture('action-inspector-hint', hint);
       }
     }

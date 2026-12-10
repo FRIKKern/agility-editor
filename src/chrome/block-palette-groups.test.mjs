@@ -36,7 +36,7 @@ test('Basics come first as one-word buttons named for what they add; Layouts fol
   const [basics, layouts] = groups.map(({ children: [, list] }) => list.children);
   assert.deepEqual(basics.map((item) => item.dataset.templateId), BASICS);
   assert.deepEqual(layouts.map((item) => item.dataset.templateId),
-    ['hero', 'split-feature', 'callout-card', 'metric-strip', 'list', 'bound-form-group']);
+    ['hero', 'split-feature', 'callout-card', 'metric-strip', 'list', 'form-group']);
   for (const item of basics) {
     const { title } = listBlockTemplates().find(({ id }) => id === item.dataset.templateId);
     const [add, ...rest] = item.children;
@@ -59,7 +59,7 @@ test('the filter reaches the basics by name, kind and group, and hides a group w
   filter('picture');
   assert.deepEqual(visible(), ['image']);
   filter('forms instructions');
-  assert.deepEqual(visible(), ['bound-form-group']);
+  assert.deepEqual(visible(), ['form-group']);
   assert.deepEqual(hidden(), [true, false]);
   filter('');
   assert.deepEqual(hidden(), [false, false]);

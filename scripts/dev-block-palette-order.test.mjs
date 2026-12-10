@@ -29,7 +29,7 @@ const TEMPLATES = {
   'metric-strip': [['first', 'second', 'third'],
     ['00%', '0 min', '00'].flatMap((figure) => [figure, 'Say what this figure counts'])],
   list: [['items'], ['First point', 'Second point', 'Third point']],
-  'bound-form-group': [['title', 'instructions', 'form'], ['Form title', 'Add form instructions.', 'Your response']],
+  'form-group': [['form'], ['Form title', 'Add form instructions.', 'Your response']],
 };
 const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const ids = (draft) => draft.section.blocks.map(({ id }) => id);
@@ -162,18 +162,14 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
       }
     };
     const everyTemplate = templates.length === Object.keys(TEMPLATES).length;
-    // Fill the empty image (a picture and its description) and give the unfilled form fields fallbacks: readers miss
-    // what is still empty, and this test reads every block on every surface.
+    // Fill the empty images (a picture and its description): readers miss what is still empty, and this test reads
+    // every block on every surface.
     if (everyTemplate) {
       equal(await evaluate(`document.querySelector('bp-agility').apply([
         { op: 'patch-block', id: 'split-feature-media-1', set: { alt: 'A garden path', src: '/favicon.svg' } },
         { op: 'patch-block', id: 'image-block-1', set: { alt: 'A garden gate', src: '/favicon.svg' } },
-        { op: 'set-block-binding', id: 'bound-form-group-title-1',
-          field: 'bound-form-group-title-field-1', fallback: 'Form title' },
-        { op: 'set-block-binding', id: 'bound-form-group-instructions-1',
-          field: 'bound-form-group-instructions-field-1', fallback: 'Add form instructions.' },
       ])`), true);
-      saved = await savedAfter(saved.rev, 'alt text and form fallbacks');
+      saved = await savedAfter(saved.rev, 'alt text');
       await ready(saved.rev);
       equal(await evaluate(`${query('[data-slot=agility-surface-status]')}.textContent`),
         'Web preview. Standard layout. Some blocks are read-only here.');
