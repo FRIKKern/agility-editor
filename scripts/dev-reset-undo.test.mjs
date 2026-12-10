@@ -3,14 +3,14 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openTab, freePort } from '../src/element/chrome-harness.mjs';
-import { resetPage } from '../test-support/reset.mjs';
+import { MORE, resetPage } from '../test-support/reset.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
-// An author builds a 17-block page and presses Reset. Reset asks first, Escape keeps the page, a confirmed reset says
-// what happened, and Undo reset brings the 17 blocks back; a page still at the start resets without a question, and
-// a failed reset says so and keeps the page. With AGILITY_EVIDENCE_DIR set it runs at both widths in both schemes and
-// saves <what>-<width>-<scheme>.png there.
+// An author builds a 17-block page and presses Reset, which waits in More. Reset asks first, Escape keeps the page,
+// a confirmed reset says what happened, and Undo reset brings the 17 blocks back; a page still at the start resets
+// without a question, and a failed reset says so and keeps the page. With AGILITY_EVIDENCE_DIR set it runs at both
+// widths in both schemes and saves <what>-<width>-<scheme>.png there.
 const DIR = process.env.AGILITY_EVIDENCE_DIR;
 const RUNS = DIR ? [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']] : [[1280, 'light'], [390, 'dark']];
 const RESET = '#reset [data-slot=button]';
@@ -45,6 +45,12 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
       await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
       await key(' ', 'Space');
     };
+    // Reset waits in More, away from Check page: open More from the keyboard, then press Reset.
+    const pressReset = async () => {
+      await press(MORE);
+      await wait(`document.querySelector('${RESET}').getClientRects().length > 0`);
+      await press(RESET);
+    };
 
     for (const [width, scheme] of RUNS) {
       const server = await startDevServer(0);
@@ -63,7 +69,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await evaluate("window.editor = document.querySelector('bp-agility'); document.fonts.ready");
 
         // Nothing to reset: no question, no request, and the page says why.
-        await press(RESET);
+        await pressReset();
         assert.equal(await dialogOpen(), false, `${width} ${scheme}: the starting page needs no confirmation`);
         assert.equal(await text('reset-status'), 'Nothing to reset: the page already has its 4 blocks.');
         assert.equal((await draft()).rev, '1');
@@ -76,8 +82,8 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await wait("!editor.readOnly && editor.rev === '2'");
         assert.equal((await draft()).section.blocks.length, 17);
 
-        // Reset asks; the dialog takes focus and Escape keeps the page, with focus back on Reset.
-        await press(RESET);
+        // Reset asks; the dialog takes focus and Escape keeps the page, with focus back on More.
+        await pressReset();
         await wait(`document.activeElement?.closest('${CONTENT}')`);
         assert.equal(await dialogOpen(), true);
         assert.equal(await text('reset-detail'), 'Your 17 blocks will be removed. Undo reset brings them back.');
@@ -89,13 +95,13 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await shot('dialog');
         await key('Escape');
         await wait(`!document.querySelector('${CONTENT}').hasAttribute('data-open')`);
-        assert.equal(await focusIn('#reset'), true, 'Escape returns focus to Reset');
+        assert.equal(await focusIn('#more'), true, 'Escape returns focus to More, where Reset waits');
         const kept = await draft();
         assert.equal(kept.rev, '2');
         assert.equal(kept.section.blocks.length, 17);
 
         // Confirmed: Tab from Cancel to Reset, the page goes back to the start, and the status says how to undo it.
-        await key(' ', 'Space');
+        await pressReset();
         await wait(`document.activeElement?.closest('${CONTENT}')`);
         assert.equal(await evaluate('document.activeElement.textContent'), 'Cancel', 'the safe answer has focus');
         await key('Tab');
@@ -106,7 +112,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         assert.equal(await text('reset-status'),
           'The page is back to its 4 blocks. Undo reset brings back your 17 blocks.');
         assert.equal(await evaluate("document.getElementById('reset-status').getAttribute('role')"), 'status');
-        assert.equal(await focusIn('#reset'), true, 'focus is back on Reset after the reset');
+        assert.equal(await focusIn('#more'), true, 'focus is back on More after the reset');
         await evaluate('scrollTo(0, 0)');
         await shot('reset');
 

@@ -67,6 +67,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const redo = createChromeButton(doc, 'Redo', () => onRedo?.());
   const publish = createChromeButton(doc, 'Publish request', () => onPublishRequest?.());
   const publishGroup = doc.createElement('div');
+  publishGroup.dataset.slot = 'agility-publish';
   const note = doc.createElement('small');
   note.id = `agility-publish-note-${++publishNotes}`;
   note.textContent = '\u00a0';
