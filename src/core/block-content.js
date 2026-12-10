@@ -20,6 +20,7 @@ export const REQUIRED = /** @type {Record<string, string>} */ ({
   href: 'Link URL cannot be empty.',
   body: 'Body cannot be empty.',
   quote: 'Text cannot be empty.',
+  metricFigure: 'Figure cannot be empty.',
   metricLabel: 'Label cannot be empty.',
 });
 export const LEVEL_ERROR = 'Level must be 1 to 6.';
@@ -36,6 +37,7 @@ export const BODY = new Set(['body', 'metricLabel', 'quote']);
  */
 export function blockKey(block, key) {
   if (key === 'label') return actionTextKey(block);
+  if (key === 'metricFigure') return 'title';
   return BODY.has(key) ? bodyKey(block) : key;
 }
 
@@ -49,7 +51,10 @@ export const slotKey = (block, key) => BODY.has(key) ? 'text' : blockKey(block, 
 /** The words a field shows for a block. @param {Block} block @param {string} key */
 export function fieldSource(block, key) {
   const parts = blockWords(block);
-  if (parts) return key === 'title' ? parts.title : key === 'attribution' ? parts.attribution : parts.text;
+  if (parts) {
+    if (key === 'title' || key === 'metricFigure') return parts.title;
+    return key === 'attribution' ? parts.attribution : parts.text;
+  }
   if (key === 'text') return paragraphWords(block) ?? '';
   const value = block[blockKey(block, key)];
   if (key === 'level') return String(value ?? 2);

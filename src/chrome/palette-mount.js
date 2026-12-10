@@ -27,6 +27,7 @@ import { insertionOps } from './palette-insertion.js';
  */
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
+const EMPTY_SECTION = 'This section is empty. Blocks cannot be added to it here yet.';
 // under the trigger, its end edge on the trigger's, kept 16px inside the window; the filter takes focus first
 const PLACEMENT = { side: 'bottom', align: 'end', 'side-offset': '8', 'collision-padding': '16' };
 let mounts = 0;
@@ -104,6 +105,7 @@ export function mount({ doc, editor, nav, getDraft, setFields }) {
     const schema = editor.schema ?? (setFields && { type: 'page', fields: workingFields() });
     palette.sync({
       section, frame: frame === 'compact' ? 'compact' : 'wide', readOnly: Boolean(readOnly),
+      unavailableReason: section?.blocks.length === 0 ? EMPTY_SECTION : '',
       ...(editor.doc && { doc: editor.doc }), ...(schema && { schema }),
     });
   }
@@ -121,12 +123,12 @@ export function mount({ doc, editor, nav, getDraft, setFields }) {
     if (!now.section || now.readOnly) return refuse('Read-only. Blocks cannot be added.');
     if (now.key !== planned) {
       sync();
-      return refuse('The page changed. Choose the block again.');
+      if (now.section.blocks.length) refuse('The page changed. Choose the block again.');
+      return;
     }
     const { fieldNames } = insertion;
     // with no field list to save them in, its document fields and their bindings would be lost
     if (fieldNames.length && !setFields) return refuse('This block adds document fields, which cannot be added here.');
-    if (!now.section.blocks.length) return refuse('This section is empty. Blocks cannot be added to it here yet.');
     const selected = now.selected.length === 1 ? now.selected[0] : undefined;
     const fields = fieldNames.length ? workingFields() : [];
     if (fields.length + fieldNames.length > MAX_DOC_FIELDS) return refuse(TOO_MANY_FIELDS);

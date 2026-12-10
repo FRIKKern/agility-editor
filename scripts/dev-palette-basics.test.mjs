@@ -9,7 +9,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_PALETTE_CAPTURES;
 const TRIGGER = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
@@ -32,12 +32,13 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
 }, async (t) => {
   const port = await freePort();
   const server = await startDevServer(0);
-  let pid, tab;
+  const chrome = startTestChrome(t, port);
+  /** @type {Awaited<ReturnType<typeof openTab>> | undefined} */ let tab;
   t.after(async () => {
-    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+    try { await tab?.close(); } finally { await server.close(); }
   });
+  await chrome;
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-  pid = await startChrome(port);
   tab = await openTab(port, { timeoutMs: 60000 });
   const { send, evaluate, click, key } = tab;
   const draft = () => fetch(new URL('/api/draft', server.url)).then((response) => response.json());
@@ -149,13 +150,15 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
   const layout = structuredClone(saved.section.layout);
   for (const frame of Object.values(layout.frames)) frame.places = {};
   await load(375, 'dark', { ...saved.section, blocks: [], layout });
-  await click(`${CONTENT} [data-template-id=paragraph] [data-slot=button]`);
   const refusal = await until(() => evaluate(`(() => {
     const status = ${q(`${CONTENT} [role=status]`)};
     const { top, bottom } = status.getBoundingClientRect(), frame = ${q(CONTENT)}.getBoundingClientRect();
     return status.textContent && { words: status.textContent, inView: top >= frame.top && bottom <= frame.bottom };
   })()`), Boolean, 'no refusal on an empty page');
   deepEqual(refusal, { words: 'This section is empty. Blocks cannot be added to it here yet.', inView: true });
+  const disabled = await evaluate(`[...document.querySelectorAll('${CONTENT} [data-group=basics] [data-slot=button]')]
+    .map((button) => [button.closest('[data-template-id]').dataset.templateId, button.getAttribute('aria-disabled')])`);
+  deepEqual(disabled, BASICS.map((id) => [id, 'true']));
   if (CAPTURES) {
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(CAPTURES, 'palette-empty-375-dark.png'), Buffer.from(shot.data, 'base64'));

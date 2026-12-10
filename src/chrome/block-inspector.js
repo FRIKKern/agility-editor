@@ -6,7 +6,7 @@ import { boundField, boundSlots, displayBlock } from '../model/bound-display.js'
 import { embeddedImageWords } from '../model/embedded-image.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
-import { MARKUP } from './block-inspector-markup.js';
+import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
 import { createListInspector } from './list-inspector.js';
@@ -177,11 +177,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean,
    fields?: import('../model/bound-display.js').FieldTitles }} state */
   function sync({ block, readOnly = false, onlyBlock = false, fields }) {
-    // patch-block edits an image block as a figure; a metric callout names its parts Figure and Label.
-    const kind = block?.type === 'image' ? 'figure'
-      : block?.type === 'callout' && block.tone === 'metric' ? 'metric' : block?.type;
+    const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
-    const changed = id !== block?.id || active !== next;
+    const changed = id !== block?.id || inspectorKind(current) !== kind;
     id = block?.id;
     current = block;
     active = next;

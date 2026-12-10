@@ -6,7 +6,7 @@ import { createChromeButton } from './button.js';
 /** @typedef {Parameters<typeof instantiateTemplate>[2]} TemplateOptions */
 /** @typedef {ReturnType<typeof instantiateTemplate>} Insertion */
 /** @typedef {Partial<Omit<TemplateState, 'section'>> & { section?: TemplateState['section'] | null,
- * frame?: TemplateOptions['frame'], readOnly?: boolean }} View */
+ * frame?: TemplateOptions['frame'], readOnly?: boolean, unavailableReason?: string }} View */
 
 const FILTER_LABEL = 'Filter blocks';
 // The basics show as one row of named buttons; their categories and descriptions only feed the filter.
@@ -131,11 +131,13 @@ export function createBlockPalette(doc, { onInsert }) {
   }
 
   /** @param {View} [view] */
-  function sync({ section, frame, readOnly = false, doc: values = {}, schema = { type: 'page', fields: [] } } = {}) {
-    target = section && !readOnly ? { section, doc: values, schema } : null;
+  function sync(view = {}) {
+    const { section, frame, readOnly = false, unavailableReason = '', doc: values = {},
+      schema = { type: 'page', fields: [] } } = view;
+    target = section && !readOnly && !unavailableReason ? { section, doc: values, schema } : null;
     activeFrame = frame;
     if (readOnly) availabilityMessage = 'Read-only. Blocks cannot be added.';
-    else availabilityMessage = section ? '' : 'Select a section to add blocks.';
+    else availabilityMessage = section ? unavailableReason : 'Select a section to add blocks.';
     refresh();
   }
 

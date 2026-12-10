@@ -200,18 +200,24 @@ test('a selected metric names its parts Figure and Label, and edits them as a ca
   const metric = { id: 'm1', type: 'callout', tone: 'metric', title: '00%', text: 'Say what this figure counts' };
   i.sync({ block: metric });
   assert.deepEqual(i.boxes(), [['Figure', '00%', false], ['Label', 'Say what this figure counts', false]]);
+  assert.equal(i.control('metricFigure').required, true);
+  assert.equal(i.control('metricLabel').required, true);
+  i.edit('metricFigure', '');
+  assert.equal(i.error('metricFigure').hidden, false);
+  assert.equal(i.error('metricFigure').textContent, 'Figure cannot be empty.');
+  assert.equal(i.disabled(), true);
+  i.edit('metricFigure', '48%');
   i.edit('metricLabel', '');
   assert.equal(i.error('metricLabel').textContent, 'Label cannot be empty.');
   assert.equal(i.disabled(), true);
-  // the callout group's Title shares the name `title`, hidden meanwhile
-  const figure = /** @type {HTMLInputElement} */ (i.panel.querySelector('[data-block-type=metric] [name=title]'));
-  figure.value = '48%';
-  figure.dispatchEvent(new figure.ownerDocument.defaultView.Event('input'));
   i.edit('metricLabel', 'of readers finish the page');
   i.apply();
   assert.deepEqual(i.calls.at(-1).set, { title: '48%', text: 'of readers finish the page' });
   assert.deepEqual(blockWords(patched(metric, i.calls.at(-1).set)),
     { title: '48%', text: 'of readers finish the page', attribution: '' });
-  i.sync({ block: callout });
-  assert.deepEqual(i.boxes().map(([label]) => label), ['Title', 'Body'], 'other callouts keep Title and Body');
+  i.sync({ block: { ...metric, tone: undefined } });
+  assert.deepEqual(i.boxes(), [['Title', '00%', false], ['Body', 'Say what this figure counts', false]]);
+  assert.equal(i.control('title').required, false, 'a plain callout title stays optional');
+  i.sync({ block: metric });
+  assert.deepEqual(i.boxes(), [['Figure', '00%', false], ['Label', 'Say what this figure counts', false]]);
 });
