@@ -127,7 +127,7 @@ test('proof returns 503 without Chrome', async (t) => {
 });
 
 for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {
-  test(`proof preserves startup error on ${dir} cleanup failure`, async (t) => {
+  test(`proof keeps startup error on ${dir} cleanup failure`, async (t) => {
     useChrome(t, '/usr/bin/false');
     const remove = fs.rm;
     const rm = t.mock.method(fs, 'rm', async (path, options) => {
@@ -138,7 +138,7 @@ for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {
     t.after(() => { rm.mock.restore(); syncBuiltinESMExports(); });
     const res = await post('/api/proof');
     equal(res.status, 500);
-    equal(rm.mock.callCount(), 2);
+    equal(rm.mock.callCount(), 3 - index);
     await rejects(rm.mock.calls[index].result, { code: 'EACCES' });
     match((await res.json()).error, /^headless Chrome on \d+ exited before it came up$/);
   });

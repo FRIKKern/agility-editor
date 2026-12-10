@@ -1,8 +1,6 @@
 import { deepEqual, equal } from 'node:assert/strict';
-import { rmSync } from 'node:fs';
 import { after, before, test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
-import { chromeUp, findChrome, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { openTab, startServer } from '../../src/element/chrome-harness.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
 
@@ -77,15 +75,14 @@ async function mount(section, docId, agentUndo) {
 const noChrome = !findChrome();
 const journey = (name, run) => test(name, { skip: noChrome }, run);
 const port = 25000 + (process.pid % 1500);
-let ownProfile = false, pid;
+let pid;
 /** @type {Awaited<ReturnType<typeof startServer>>} */ let server;
 /** @type {Awaited<ReturnType<typeof openTab>>} */ let tab;
 
-before(async () => {
+before(async (t) => {
   if (noChrome) return;
   if (await chromeUp(port)) throw new Error(`Chrome already on CDP port ${port}`);
-  ownProfile = true;
-  pid = await startChrome(port);
+  pid = await startChrome(port, { signal: t.signal });
   server = await startServer();
   tab = await openTab(port);
   await tab.send('Page.navigate', { url: server.url });
@@ -94,22 +91,10 @@ before(async () => {
 });
 
 after(async () => {
-  if (!ownProfile) return;
   try {
     try { await tab?.close(); } finally { await server?.close(); }
   } finally {
-    const stop = (/** @type {NodeJS.Signals} */ signal) => {
-      try { process.kill(-pid, signal); } catch {
-        try { process.kill(pid, signal); } catch (error) { if (error.code !== 'ESRCH') throw error; }
-      }
-    };
-    try {
-      if (pid) {
-        stop('SIGTERM');
-        for (let i = 0; i < 50 && await chromeUp(port); i++) await delay(100);
-        stop('SIGKILL');
-      }
-    } finally { rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 }); }
+    await stopOwnedChrome(port, pid);
   }
 });
 

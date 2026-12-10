@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { chromeUp, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { resolvePlaces } from '../../src/canvas/grid.js';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { judge } from '../judge.mjs';
@@ -210,12 +210,6 @@ export async function measureFocalCrops({ port, section = createM1Page(), focalO
   }
 }
 
-/** @param {number} pid @param {NodeJS.Signals | 0} signal */
-function signalChrome(pid, signal) {
-  try { process.kill(pid, signal); return true; }
-  catch (error) { if (error.code === 'ESRCH') return false; throw error; }
-}
-
 /**
  * Own a dedicated Chrome process and its profile for the duration of a run.
  * @template T
@@ -224,27 +218,13 @@ function signalChrome(pid, signal) {
  */
 export async function withFocalChrome(port, run) {
   if (await chromeUp(port)) throw new Error(`CDP port ${port} already has a Chrome`);
-  const dir = profileDir(port);
-  mkdirSync(dir);
   let pid;
   try {
     pid = await startChrome(port);
     if (!pid) throw new Error(`no owned Chrome on ${port}`);
     return await run(pid);
   } finally {
-    try {
-      if (pid) {
-        for (const signal of /** @type {const} */ (['SIGTERM', 'SIGKILL'])) {
-          if (!signalChrome(-pid, signal)) signalChrome(pid, signal);
-          const end = Date.now() + 5000;
-          while (signalChrome(pid, 0) && Date.now() < end) await pause(50);
-          if (!signalChrome(pid, 0)) break;
-        }
-        if (signalChrome(pid, 0)) throw new Error(`Chrome on ${port} did not exit`);
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
-    }
+    await stopOwnedChrome(port, pid);
   }
 }
 
