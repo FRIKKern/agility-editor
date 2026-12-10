@@ -185,7 +185,6 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     const section = state?.section;
     if (!section) return clear('Select a section to preview it in the terminal.');
     const blocks = Array.isArray(section.blocks) ? section.blocks.filter(hasId) : [];
-    if (!blocks.length) return clear('This section has no blocks to preview.');
     const options = { cols, frame: state.frame, readOnly: state.readOnly };
     try {
       preview = project({ ...section, type: 'section', id: section.id ?? '', blocks }, options, state.focusLinks);
@@ -193,6 +192,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
       return clear('Could not build a terminal preview for this section.');
     }
     const { plan } = preview;
+    if (!plan.focusOrder.length) return clear('This section has no blocks to preview.');
     const from = preferredId !== null && preview.byId.has(preferredId) ? plan.focusLinks[preferredId].previous : null;
     focus = moveTuiFocus(plan, 'Tab', { blockId: from, scrollTop: focus?.scrollTop });
     render();

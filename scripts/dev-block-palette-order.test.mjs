@@ -176,7 +176,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
       saved = await savedAfter(saved.rev, 'alt text and form fallbacks');
       await ready(saved.rev);
       equal(await evaluate(`${query('[data-slot=agility-surface-status]')}.textContent`),
-        'Web preview. Standard layout. This preview shows Form as read-only.');
+        'Web preview. Standard layout. Some blocks are read-only here.');
     }
     await assertLayout(WEB, 'data-block-id');
     equal(await evaluate(`document.querySelector('[data-block-id=hero-action-1] a').getAttribute('href')`), LEARN_MORE);

@@ -2,6 +2,7 @@ import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
 import { createSurfaceParity, directBlocks, proofNoteText, shortCopy, UNCHECKED } from './surface-parity-checks.js';
+import { showLabels } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
@@ -74,6 +75,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** Each block a row may name, by id: its canvas words, never the id. */
   /** @type {Map<string, string>} */ let blockLabels = new Map();
+  /** @type {Map<unknown, unknown>} */ let blockTypes = new Map();
   /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
@@ -111,8 +113,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
 
   /** @param {string} blockId @param {number} atRevision */
   function showButton(blockId, atRevision) {
-    const label = `Show ${blockLabels.get(blockId)}`;
-    const name = `${label} on the Web canvas`;
+    const { label, name } = showLabels(blockLabels.get(blockId) ?? '', blockTypes.get(blockId));
     const button = createChromeButton(doc, name, () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
@@ -201,7 +202,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
         const focus = focusedView();
         try {
           const parity = compare(terminalCols, terminalArt);
-          blockLabels = blockNames(directBlocks(section), (block) => own(block, 'id'), parity.doc, fields, parity.gaps);
+          const blocks = directBlocks(section);
+          blockLabels = blockNames(blocks, (block) => own(block, 'id'), parity.doc, fields, parity.gaps);
+          blockTypes = new Map(blocks.map((block) => [own(block, 'id'), own(block, 'type')]));
           render(parity, focus);
         } catch {
           showFailure(focus);

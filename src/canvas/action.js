@@ -13,10 +13,11 @@ export function buildAction(doc, block, label) {
   const href = actionHref(block);
   const link = href ? doc.createElement('a') : null;
   const node = link ?? doc.createElement('span');
-  node.dataset.slot = 'agility-action';
+  node.dataset.slot = block.type === 'link' ? 'agility-link' : 'agility-action';
   node.textContent = typeof block.text === 'string' ? block.text : label;
   if (link) {
     link.href = href;
+    if (block.type === 'link') link.style.cssText = 'color: inherit; text-decoration: underline;';
     link.tabIndex = -1;
     link.draggable = false;
     for (const event of ['click', 'auxclick']) link.addEventListener(event, (e) => e.preventDefault());

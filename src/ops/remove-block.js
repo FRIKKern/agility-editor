@@ -6,6 +6,9 @@
 // (append-block goes to the document's top level, and Patch ignores keys it does not know), so a remove whose undo
 // would need one is refused by a Patch host. The standalone draft saves its section directly, so it
 // can use a host-local inverse that restores the block's index and places.
+// /live sizes rows to their content, so a row no block covers is not there for readers. A local remove therefore
+// closes the rows it leaves empty in each frame it held a place in: later blocks move up by whole rows and keep
+// their columns, so side-by-side blocks stay side by side. The inverse holds the old rows, so Undo is exact.
 
 import { typeName } from '../model/block-type-name.js';
 import { isPinned } from '../model/place.js';
@@ -15,8 +18,10 @@ import { OpRefused } from './place.js';
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./insert-after.js').InsertAfterOp} InsertAfterOp */
 
+/** @typedef {import('../model/types.js').Area} Area */
 /** @typedef {{ op: 'restore-removed-block', section: string, index: number,
- *   block: import('../model/types.js').Block, places: Record<string, import('../model/types.js').Place> }} RestoreOp */
+ *   block: import('../model/types.js').Block, places: Record<string, import('../model/types.js').Place>,
+ *   rows?: Record<string, Record<string, Area>> }} RestoreOp */
 
 export const ONLY_BLOCK = "This is the section's only block. Add another block before deleting it.";
 export const BOUND_BLOCK = 'Unbind the block from its field before deleting it.';
@@ -47,9 +52,12 @@ export function applyRemoveBlock(section, op, local = false, replaying = false) 
       delete frame.places[op.id];
       return [name, place];
     }));
+    const rows = Object.fromEntries(placed.map(([name]) => [name, closeEmptyRows(next.layout.frames[name].places)])
+      .filter(([, moved]) => Object.keys(moved).length));
     return {
       section: refuseNewFaults(section, next, 'remove-block'),
-      inverse: { op: 'restore-removed-block', section: section.id, index, block, places },
+      inverse: { op: 'restore-removed-block', section: section.id, index, block, places,
+        ...(Object.keys(rows).length && { rows }) },
     };
   }
   return {
@@ -59,14 +67,44 @@ export function applyRemoveBlock(section, op, local = false, replaying = false) 
   };
 }
 
+/**
+ * Moves every place up past the rows no place covers, in place, and returns the areas it changed as they were.
+ * A place without a whole-number area leaves the frame as it is.
+ * @param {Record<string, import('../model/types.js').Place>} places @returns {Record<string, Area>}
+ */
+export function closeEmptyRows(places) {
+  const list = Object.entries(places);
+  if (!list.every(([, p]) => Array.isArray(p?.area) && p.area.every(Number.isInteger))) return {};
+  const covered = new Set(list.flatMap(([, { area: [r0, , r1] }]) =>
+    Array.from({ length: Math.max(0, r1 - r0) }, (_, k) => r0 + k)));
+  const moved = [];
+  for (const [id, place] of list) {
+    const [r0, c0, r1, c1] = place.area;
+    let up = 0;
+    for (let row = 1; row < r0; row++) if (!covered.has(row)) up++;
+    if (!up) continue;
+    moved.push([id, place.area]);
+    place.area = [r0 - up, c0, r1 - up, c1];
+  }
+  return Object.fromEntries(moved);
+}
+
 /** @param {Section} section @param {RestoreOp} op */
 export function restoreRemovedBlock(section, op) {
   checkTarget(section, op, 'restore-removed-block');
-  const { index, block, places } = op;
+  const { index, block, places, rows = {} } = op;
   if (index > section.blocks.length || section.blocks.some(({ id }) => id === block.id))
     throw new OpRefused('block', 'The removed block no longer fits at its original position.');
   const next = structuredClone(section);
   next.blocks.splice(index, 0, structuredClone(block));
+  for (const [name, areas] of Object.entries(rows)) {
+    const frame = next.layout.frames[name];
+    for (const [id, area] of Object.entries(areas)) {
+      if (!isPinned(frame) || !Object.hasOwn(frame.places, id))
+        throw new OpRefused('places', 'The blocks below the removed one have moved since.');
+      frame.places[id].area = structuredClone(area);
+    }
+  }
   for (const [name, place] of Object.entries(places)) {
     const frame = next.layout.frames[name];
     if (!isPinned(frame)) throw new OpRefused('places', 'The original frame no longer has editable places.');

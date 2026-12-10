@@ -13,6 +13,8 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const TOLERANCE = 1; // CSS px, including subpixel rounding.
 const GRID = '[data-slot=agility-canvas]';
 const LIVE = `main[data-live] ${GRID}`;
+const EMPTY_CELLS = ['xq-video', ...['paragraph', 'heading', 'callout', 'quote', 'action', 'custom', 'list', 'cards']
+  .map((type) => `xq-bare-${type}`)];
 
 const layout = (selector) => `(async () => {
   await document.fonts.ready;
@@ -79,7 +81,8 @@ test('/live keeps Web placement and fits its blocks to their content without edi
         await open('/live', `!!document.querySelector('${LIVE} [data-block]')`);
         const live = await evaluate(layout(LIVE));
         const label = `${name} ${width} ${theme}`;
-        deepEqual(placed(live), placed(canvas, gone), `${label}: order, columns and placement`);
+        const empty = new Set([...gone, ...EMPTY_CELLS]);
+        deepEqual(placed(live), placed(canvas, empty), `${label}: order, columns and placement`);
         deepEqual(live.frame, noFrame, `${label}: the grid has no frame or guides`);
         for (const block of live.blocks) {
           deepEqual(block.frame, noFrame, `${label} ${block.id}: the block has no frame`);

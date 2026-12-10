@@ -33,7 +33,7 @@ function draw(/** @type {number} */ index, /** @type {Record<string, unknown>} *
   const web = canvas.querySelector('[data-block-id=' + JSON.stringify(block.id) + ']');
   const audit = preview.region.querySelector('[data-slot=agility-tui-audit]').textContent;
   const focus = preview.region.querySelector('[data-slot=agility-tui-focus]').textContent;
-  return { web, title, pane, audit, focus };
+  return { web, title, pane, audit, focus, frame };
 }
 
 test('the preview audit catches plain paragraph panes drawn in reverse order', () => {
@@ -50,28 +50,22 @@ test('the preview audit catches plain paragraph panes drawn in reverse order', (
     [['label', 'a'], ['label', 'b']]);
 });
 
-test('invisible-only text uses the Web layer name for the Terminal title', () => {
-  const { web, title } = draw(1, { text: '\u200b', name: 'Introduction' });
-  equal(web.querySelector('p').textContent, '\u200b');
-  equal(title, web.getAttribute('aria-label'));
-  equal(title, 'Introduction');
+test('invisible-only paragraph words keep a canvas layer name and leave no Terminal pane', () => {
+  for (const name of [undefined, 'Introduction']) {
+    const { web, frame, audit, focus } = draw(1, { text: '\u200b', name });
+    equal(web.querySelector('p').textContent, '\u200b');
+    equal(web.getAttribute('aria-label'), name ?? 'Paragraph');
+    doesNotMatch(frame, /Introduction|Paragraph|p1/);
+    equal(focus, 'Focused: A study in simple shapes. (2 of 3)');
+    match(audit, /Terminal layout looks good\./);
+  }
 });
 
-test('invisible-only text without a layer name leaves the Terminal title empty', () => {
-  const { web, title, pane, audit, focus } = draw(1, { text: '\u200b' });
-  equal(web.querySelector('p').textContent, '\u200b');
-  equal(title, '');
-  // No row draws the id.
-  doesNotMatch(pane, /p1/);
-  equal(focus, 'Focused: block 2 of 4');
-  match(audit, /Terminal layout looks good\./);
-});
-
-test('an invisible-only heading does not use the block’s hidden paragraph text', () => {
-  const { web, title, focus } = draw(0, { heading: '\u200b', text: 'Hidden copy', label: undefined });
+test('an invisible-only heading leaves no pane even with stored paragraph text', () => {
+  const { web, frame, focus } = draw(0, { heading: '\u200b', text: 'Hidden copy', label: undefined });
   equal(web.querySelector('h1').textContent, '\u200b');
-  equal(title, '');
-  equal(focus, 'Focused: block 1 of 4');
+  doesNotMatch(frame, /Hidden copy|Heading/);
+  match(focus, /\(1 of 3\)$/);
 });
 
 test('a blank Web figure caption leaves the Terminal title empty', () => {
@@ -95,17 +89,17 @@ test('the Terminal title uses the same label-first fallback as Web', () => {
   equal(title, web.querySelector('p').textContent);
 });
 
-test('empty paragraph words leave an empty Terminal title and a descriptive canvas name', () => {
+test('empty paragraph words leave no Terminal pane and keep a descriptive canvas name', () => {
   for (const fields of [{ text: undefined, content: [] }, { text: '', content: 'Hidden' }]) {
     for (const [name, label, expected] of [
       [undefined, undefined, 'Paragraph'], ['Introduction', undefined, 'Introduction'],
       ['Introduction', 'First paragraph', 'First paragraph'],
     ]) {
-      const { web, title, pane, audit } = draw(1, { ...fields, name, label });
+      const { web, frame, focus, audit } = draw(1, { ...fields, name, label });
       equal(web.querySelector('p').textContent, '');
       equal(web.getAttribute('aria-label'), expected);
-      equal(title, '');
-      doesNotMatch(pane, /p1/);
+      doesNotMatch(frame, /Hidden|Introduction|First paragraph|Paragraph|p1/);
+      equal(focus, 'Focused: A study in simple shapes. (2 of 3)');
       match(audit, /Terminal layout looks good\./);
     }
   }

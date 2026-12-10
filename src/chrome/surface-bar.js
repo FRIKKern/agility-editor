@@ -1,5 +1,4 @@
 import { planPreviewStage, planSurfaceSwitch } from '../core/surface-switcher.js';
-import { typeName } from '../model/block-type-name.js';
 import { isRecord } from '../model/binding.js';
 import { TASTE_PRESETS } from '../ops/taste-presets.js';
 
@@ -13,7 +12,6 @@ import { TASTE_PRESETS } from '../ops/taste-presets.js';
 const LABELS = /** @satisfies {Record<Surface, string>} */ ({ web: 'Web', email: 'Email', tui: 'Terminal' });
 const SURFACES = /** @type {Surface[]} */ (Object.keys(LABELS));
 const EMPTY_CHECKPOINT = { blocks: [] };
-const FORMAT_LIST = new Intl.ListFormat('en');
 const FALLBACK = {
   'missing-taste': 'No styled layout is ready.',
   'stale-revision': 'The styled layout is out of date.',
@@ -131,16 +129,13 @@ function previewStatus(source, from, surface, stage, preview) {
   }
   const shown = plan?.preview ?? planPreviewStage(surface, stage, inputs);
   const layout = shown.stage === 2 ? 'Styled layout.' : 'Standard layout.';
-  const blocks = new Set(), bindings = new Set();
-  for (const warning of plan?.warnings ?? []) {
-    if (!('blockKind' in warning)) continue;
-    if (warning.code === 'block-kind-unavailable') blocks.add(typeName(warning.blockKind));
-    if (warning.code === 'binding-read-only') bindings.add(typeName(warning.blockKind));
-  }
-  const bindingOnly = [...bindings].filter((kind) => !blocks.has(kind)).map((kind) => `${kind} bindings`);
-  const readOnly = [...blocks, ...bindingOnly];
-  return [`${LABELS[surface]} preview.`, layout, shown.reason && FALLBACK[shown.reason],
-    readOnly.length && `This preview shows ${FORMAT_LIST.format(readOnly)} as read-only.`].filter(Boolean).join(' ');
+  const warnings = plan?.warnings ?? [];
+  const blocks = warnings.some(({ code }) => code === 'block-kind-unavailable');
+  const fields = warnings.some(({ code }) => code === 'binding-read-only');
+  const readOnly = blocks && fields ? 'Some blocks and field bindings are read-only here.'
+    : blocks ? 'Some blocks are read-only here.' : fields ? 'Some field bindings are read-only here.' : '';
+  return [`${LABELS[surface]} preview.`, layout, shown.reason && FALLBACK[shown.reason], readOnly]
+    .filter(Boolean).join(' ');
 }
 
 /** @param {ValuePart} control @param {string} value @param {HTMLElement} [item] */

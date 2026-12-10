@@ -53,7 +53,8 @@ test('a matching clean proof is handed to the element and opens a focused readin
   publish();
   assert.equal(state.textContent, 'Ready to publish');
   assert.equal(doc.activeElement, state);
-  assert.equal(elements.get('proof-summary').textContent, 'Nothing has been sent. Publishing is done by the server.');
+  assert.equal(elements.get('proof-summary').textContent,
+    'Publishing happens on the server. Nothing was sent from here.');
 
   const again = check();
   assert.equal(editor.proofBundle, null);
