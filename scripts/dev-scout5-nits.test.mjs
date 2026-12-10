@@ -54,6 +54,8 @@ for (const width of [390, 1280]) {
         await reveal(PANEL);
         await shot('02-no-selection');
         const trigger = `${STRESS} [data-slot=select-trigger]`;
+        // Under 600 px the viewport tools start folded behind View.
+        if (width < 600) await enter(BUTTON(STRESS, 'View'));
         equal(await visible(trigger), true);
         equal(await evaluate(`${query(STRESS + ' [data-slot=field-label]')}.textContent`), 'Test page text');
         await reveal(trigger);

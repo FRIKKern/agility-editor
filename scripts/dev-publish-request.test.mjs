@@ -43,7 +43,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await evaluate(`(async () => {
       window.editor = document.querySelector('bp-agility');
       window.publish = document.querySelector(${JSON.stringify(PUBLISH)});
-      window.note = document.querySelector('[data-slot=agility-bar] small');
+      window.note = document.querySelector('[data-slot=agility-publish] small');
       window.proofState = document.querySelector('#proof-state');
       window.proofSurfaces = document.querySelector('#proof-surfaces');
       await document.fonts.ready;

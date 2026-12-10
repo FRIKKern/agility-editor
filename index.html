@@ -18,20 +18,19 @@
       padding: 1rem;
     }
     .top { border-bottom: 1px solid var(--ui-border); }
-    .top h1 { font-size: 1.25rem; margin: 0; }
+    .top h1 { display: inline-block; font-size: 1.25rem; margin: 0 0.75rem 0 0; }
     .top nav { flex: 1 1 40rem; min-width: 0; align-items: flex-start; gap: 0.75rem; }
-    .top nav > a { align-self: center; }
-    .top nav :is([data-slot=agility-surface-parity], [data-slot=agility-surface-status]) {
-      align-self: center; order: 1; margin: -0.75rem 0 0;
-    }
-    /* The summaries stack below the surface controls. */
+    /* The summary lines start a row under the controls (standalone-header.js). */
     .top nav::before { content: ''; order: 1; flex-basis: 100%; }
     .top nav [data-slot=agility-surface-parity] > span { display: inline-block; }
-    /* UI SDK names a popover's trigger button popover-trigger and draws it smaller than BarkUI's button: in the nav it
-       takes the button's size and type, so "+ Block" sits level with Check page and Reset. */
-    .top nav [data-slot=popover-trigger] {
-      height: calc(var(--ui-spacing)*9); padding-inline: calc(var(--ui-spacing)*3.5);
-      gap: calc(var(--ui-spacing)*2); font-size: 0.875rem; line-height: 1;
+    /* Under 600 px the canvas gets the room: no tagline, and the surface status is unseen. */
+    @media (width < 600px) {
+      .top { padding-block: 0.75rem; row-gap: 0.5rem; }
+      .top nav { gap: 0.5rem; }
+      .top > div > p { display: none; }
+      .top nav [data-slot=agility-surface-status] {
+        position: absolute; inline-size: 1px; overflow: hidden; clip-path: inset(50%);
+      }
     }
     [data-slot=agility-block-popover] [data-slot=popover-content] {
       max-height: min(var(--available-height, 100dvh), 26rem); overscroll-behavior-y: contain;
@@ -158,17 +157,24 @@
   <header class="top">
     <div>
       <h1>Agility</h1>
+      <a href="/live" title="Open the live page">Live page</a>
       <p>Pages ship with their proof.</p>
     </div>
     <nav aria-label="Page">
-      <a href="/live" title="Open the live page">Live page</a>
       <ui-button id="check" disabled>
         <button type="button" data-slot="button" data-variant="solid"
           title="Run the judge at all 5 widths">Check page</button>
       </ui-button>
-      <ui-button id="reset" disabled focusable-when-disabled>
-        <button type="button" data-slot="button" title="Reset the draft to the starting page">Reset</button>
-      </ui-button>
+      <ui-popover id="more">
+        <ui-popover-trigger><button type="button" data-slot="button" title="More page actions">More</button>
+        </ui-popover-trigger>
+        <ui-popover-content side="bottom" align="start" side-offset="8" collision-padding="16">
+          <ui-popover-title>Page</ui-popover-title>
+          <ui-button id="reset" disabled focusable-when-disabled>
+            <button type="button" data-slot="button" title="Reset the draft to the starting page">Reset</button>
+          </ui-button>
+        </ui-popover-content>
+      </ui-popover>
     </nav>
   </header>
   <main>
@@ -202,7 +208,7 @@
   </main>
   <ui-dialog id="reset-dialog" data-slot="dialog">
     <ui-dialog-backdrop data-slot="dialog-backdrop" hidden></ui-dialog-backdrop>
-    <ui-dialog-content data-slot="dialog-content" final-focus="#reset [data-slot=button]" hidden>
+    <ui-dialog-content data-slot="dialog-content" final-focus="#more ui-popover-trigger > *" hidden>
       <ui-dialog-title data-slot="dialog-title">Reset the page to the starting blocks?</ui-dialog-title>
       <ui-dialog-description id="reset-detail" data-slot="dialog-description"></ui-dialog-description>
       <div data-dialog-actions>
