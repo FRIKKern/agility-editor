@@ -90,5 +90,7 @@ export function starterNotes(blocks, doc, fields) {
 export function starterText(notes) {
   if (notes.length <= ALONE_MAX) return notes.map(({ alone }) => alone).join(' ');
   const what = notes.every(({ words }) => words) ? 'starter words' : 'starter words or link';
-  return `${notes.length} blocks still have their ${what}: ${notes.map(({ item }) => item).join(', ')}.`;
+  const list = notes.map(({ item }) => item).join(', ');
+  // A list that ends on quoted words with their own stop keeps that stop: “Write a paragraph.” not “….”.
+  return `${notes.length} blocks still have their ${what}: ${list}${/[.!?]”$/.test(list) ? '' : '.'}`;
 }

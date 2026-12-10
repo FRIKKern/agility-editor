@@ -11,9 +11,9 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const ID = 'split-feature-media-1';
 // The Split feature's image starts with no caption, so the canvas names it by its type.
-const NAME = 'Figure';
-// Panels number blocks that share a name: the starting page's own figure is Figure 1.
-const ROW = `${NAME} 2`;
+const NAME = 'Image';
+// The starting page's own figure keeps its stored label, so the new image's name is not shared or numbered.
+const ROW = NAME;
 const OLD = 'Add a feature image';
 const WORDS = 'No image yet';
 const GAP = 'No picture yet. Readers won’t see it.';

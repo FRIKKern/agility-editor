@@ -102,3 +102,13 @@ test('never throws on what it cannot read', () => {
     deepEqual(starterNotes(blocks), []);
   }
 });
+
+test('a grouped sentence that ends on quoted words with their own stop adds no second stop', () => {
+  const words = ['Write a heading', 'Write a paragraph.'];
+  const blocks = [
+    { id: 'h1', type: 'heading', text: words[0] }, { id: 'h2', type: 'heading', text: words[0] },
+    { id: 'h3', type: 'heading', text: words[0] }, { id: 'p', type: 'paragraph', text: words[1] },
+  ];
+  const text = starterText(starterNotes(blocks));
+  ok(text.endsWith('“Write a paragraph.”'), text);
+});
