@@ -61,8 +61,9 @@ test('changing the terminal width or saving never moves the width control', { ti
   /** One save of several edits. */
   const save = (ops) => evaluate(`document.querySelector('bp-agility').apply(${JSON.stringify(ops)})`);
 
-  // The last run selects a block first, so the inspector is the pinned sheet while the control is watched.
-  for (const [width, fontSize, selected] of [[1024, 20, ''], [1280, 20, ''], [375, 16, ''], [1024, 20, 'h1']]) {
+  const cases = [[1024, 20, ''], [1280, 20, ''], [375, 16, ''], [1024, 20, 'h1'], [375, 16, '', true]];
+  for (const [width, fontSize, selected, paddingInView] of cases) {
+    const scene = `${width}px${selected ? ', block selected' : paddingInView ? ', editor padding in view' : ''}`;
     await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: fontSize } });
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
@@ -76,6 +77,17 @@ test('changing the terminal width or saving never moves the width control', { ti
     await click(TERMINAL);
     await settled(80);
     await evaluate(`document.querySelector(${JSON.stringify(CONTROL)}).scrollIntoView({ block: 'center' })`);
+    if (paddingInView) {
+      // With just the editor's bottom padding visible, Chrome otherwise anchors to the editor's top edge.
+      const [padding, canvas] = await evaluate(`(() => {
+        const editor = document.querySelector('bp-agility');
+        scrollBy(0, editor.getBoundingClientRect().bottom - 5);
+        return [editor.getBoundingClientRect().bottom,
+          editor.querySelector('[data-slot=agility-canvas]').getBoundingClientRect().bottom];
+      })()`);
+      ok(padding > 0 && padding < 10 && canvas < 0,
+        `only editor padding in view: editor ${padding}px, canvas ${canvas}px`);
+    }
     // Every frame from here on records where the control is drawn.
     const centres = await evaluate(`new Promise((done) => {
       const control = document.querySelector(${JSON.stringify(CONTROL)});
@@ -112,11 +124,11 @@ test('changing the terminal width or saving never moves the width control', { ti
       await act();
       await moves();
       equal(await evaluate(`document.querySelector('${CONTROL}').value`), String(cols),
-        `${width}px, ${name}: the click at the recorded centre hits the width control`);
+        `${scene}, ${name}: the click at the recorded centre hits the width control`);
       await settled(cols);
-      equal(await until(rows, (n) => n === count), count, `${width}px, ${name}: the list changes`);
-      ok((await summary()).startsWith(`${count} differences`), `${width}px, ${name}`);
-      deepEqual(await moves(), [], `${width}px, ${name}: the width control never moves`);
+      equal(await until(rows, (n) => n === count), count, `${scene}, ${name}: the list changes`);
+      ok((await summary()).startsWith(`${count} differences`), `${scene}, ${name}`);
+      deepEqual(await moves(), [], `${scene}, ${name}: the width control never moves`);
     }
     // The control comes before the list in the DOM, as it is drawn, so keyboard and screen readers meet it first.
     equal(await evaluate(`(() => {
