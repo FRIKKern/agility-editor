@@ -6,13 +6,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
-import { inMailFrame, pointerClick } from '../test-support/mail-frame.mjs';
+import { inMailFrame, pressMailToggle } from '../test-support/mail-frame.mjs';
 import { afterPaint, columnWords } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { START_IMAGE, startImage } from './lib/start-page.mjs';
 
 const ALT = 'A triangle centered on a plain background.';
+const LOAD_IMAGES = '#mail-preview ui-button[aria-label="Load images"] [data-slot=button]';
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const CAPTURES = process.env.AGILITY_START_IMAGE_CAPTURES;
 const DESCRIBED = 'Triangle study — Image shown as its description: an email cannot carry an image saved inside '
@@ -89,19 +90,6 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
         (surface) => surface === value);
     };
-    const press = async (scope, words) => {
-      const before = await evaluate(`(() => {
-        const button = [...document.querySelectorAll('${scope} [data-slot=button]')]
-          .find((node) => node.textContent.trim() === ${JSON.stringify(words)});
-        button.id = 'pressed';
-        button.scrollIntoView({ block: 'center' });
-        return button.getAttribute('aria-pressed');
-      })()`);
-      await pointerClick(tab, '#pressed');
-      await until(() => evaluate(`document.getElementById('pressed').getAttribute('aria-pressed')`),
-        (state) => state !== before, `${words} pressed`);
-      await evaluate(`document.getElementById('pressed').removeAttribute('id')`);
-    };
     const loaded = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})]
       .map((img) => [img.getAttribute('src'), img.complete && img.naturalWidth])`;
 
@@ -123,7 +111,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     deepEqual(asked.filter((site) => site !== 'same-origin'), [], 'the email frame made no request before Load images');
     await capture('email-1280-images-off', '#mail-preview');
 
-    await press('#mail-preview', 'Load images');
+    await pressMailToggle(tab, LOAD_IMAGES, true);
     await until(() => inMailFrame(port, frameImage), (v) => v?.[0]?.[2] === 360, 'loaded email image');
     deepEqual(asked.filter((site) => site !== 'same-origin'), ['cross-site'], 'one request, once allowed');
     await capture('email-1280-images-on', '#mail-preview');
@@ -133,7 +121,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await until(() => inMailFrame(port, `[innerWidth, document.images[0]?.naturalWidth]`),
       (v) => v?.[0] === 375 && v[1] === 360, 'mobile email image');
     await capture('email-375-images-on', '#mail-preview');
-    await press('#mail-preview', 'Load images');
+    await pressMailToggle(tab, LOAD_IMAGES, false);
     await until(() => inMailFrame(port, frameImage), (v) => v?.[0]?.[2] === 0, 'blocked mobile image');
     await capture('email-375-images-off', '#mail-preview');
 

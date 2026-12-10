@@ -1,3 +1,5 @@
+import { until } from './dev-editor-tab.mjs';
+
 // The email a preview shows lives in a sandboxed frame. Tests read it from the frame's srcdoc, parsed inert (nothing
 // in it loads or runs): the body holds the checked mail table, one <td> per block.
 
@@ -50,6 +52,38 @@ export async function inMailFrame(/** @type {number} */ port, /** @type {string}
     });
     return reply.result.result.value;
   } finally { socket.close(); }
+}
+
+/** Waits for a mail toggle to accept a pointer press and reach the requested state.
+ * @param {Parameters<typeof pointerClick>[0]} tab @param {string} selector @param {boolean} pressed */
+export async function pressMailToggle(tab, selector, pressed) {
+  const { evaluate } = tab;
+  const target = `document.querySelector(${JSON.stringify(selector)})`;
+  const hasExpectedState = `${target}?.getAttribute('aria-pressed') === '${pressed}'`;
+  const ready = `(async () => {
+    const button = ${target};
+    const enabled = () => button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      && !button.closest(':disabled, [disabled], [data-disabled], [aria-disabled=true]');
+    if (!enabled()) return false;
+    button.scrollIntoView({ block: 'center' });
+    const before = button.getBoundingClientRect();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    if (!enabled() || button !== ${target}) return false;
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return width > 0 && height > 0 && x === before.x && y === before.y
+      && width === before.width && height === before.height
+      && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })()`;
+  let retryAfter = 0;
+  await until(async () => {
+    if (await evaluate(hasExpectedState)) return true;
+    if (performance.now() < retryAfter || !await evaluate(ready)) return false;
+    if (await evaluate(hasExpectedState)) return true;
+    await pointerClick(tab, selector);
+    // Give a delivered press time to update the toggle before trying again.
+    retryAfter = performance.now() + 1000;
+    return false;
+  }, `${selector} to have aria-pressed="${pressed}"`);
 }
 
 /** Clicks `selector` with the pointer and checks that the press reached it. Right after a scroll, Chrome can route a
