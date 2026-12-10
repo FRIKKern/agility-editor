@@ -72,7 +72,9 @@ test('retains the rendered link and body fallback when adding only the head mark
   const result = planMailDarkMode({ blocks: [cta], html, plainText: 'Subscribe' });
   assert.equal(result.ok, true);
   assert.ok(!result.plan.headHtml.includes('Subscribe'));
-  assert.match(html, /<td data-block-id="subscribe" id="subscribe"><a href="#subscribe">Subscribe<\/a>/);
+  // An in-message link is an Action's chip (mail-cells.js).
+  assert.match(html, new RegExp('<td data-block-id="subscribe" id="subscribe"><table [^>]*><tr><td [^>]*>'
+    + '<a href="#subscribe" style="[^"]*">Subscribe</a>'));
   assert.equal(renderMailHtml([node]), html);
 });
 

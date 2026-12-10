@@ -11,8 +11,9 @@ test('preserves renderer output including escaped text, links, images and field 
     { id: 'link', type: 'link', content: { href: 'https://example.invalid/?q=1&n=2', label: 'Read' } },
     { id: 'asset', type: 'image', content: { src: 'https://assets.example.invalid/item.png', alt: 'Item' } },
   ]);
+  assert.match(input, /border: 1px solid; mso-padding-alt: 4px 8px;/, 'the link is a chip');
   assert.deepEqual(sanitizeMailMarkup(input), { html: input, findings: [], removed: 0, ok: true });
-  const go = { id: 'go', type: 'action', content: { href: 'https://example.invalid/', label: 'Go' } };
+  const go = { id: 'go', type: 'action', content: { href: 'https://example.invalid/', label: 'Go', tone: 'lead' } };
   const button = renderMailHtml([go]);
   assert.match(button, /border: 2px solid; mso-padding-alt: 12px 24px;/);
   assert.deepEqual(sanitizeMailMarkup(button), { html: button, findings: [], removed: 0, ok: true }, 'a button too');

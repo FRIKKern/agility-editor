@@ -2,7 +2,7 @@ import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
 import { createSurfaceParity, directBlocks, proofNoteText, shortCopy, UNCHECKED } from './surface-parity-checks.js';
-import { showLabels } from './show-label.js';
+import { shortShowName, showLabels } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
@@ -29,6 +29,9 @@ function longCopy({ state, differences: { length }, blocked }, name, where, more
     failed: `Could not compare the saved page with ${name}.`,
   }[state];
 }
+
+/** @param {string[]} names "A, B and C" */
+const listed = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
 
 /** @param {Element} node @param {string} text */
 function write(node, text) {
@@ -76,7 +79,6 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** Each block a row may name, by id: its canvas words, never the id. */
   /** @type {Map<string, string>} */ let blockLabels = new Map();
-  /** @type {Map<unknown, unknown>} */ let blockTypes = new Map();
   /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
@@ -114,7 +116,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
 
   /** @param {string} blockId @param {number} atRevision */
   function showButton(blockId, atRevision) {
-    const { label, name } = showLabels(blockLabels.get(blockId) ?? '', blockTypes.get(blockId));
+    const { label, name } = showLabels(blockLabels.get(blockId) ?? '');
     const button = createChromeButton(doc, name, () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
@@ -131,16 +133,24 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   }
 
   /** @param {Difference} difference @param {number} atRevision */
-  function item({ message, blockId }, atRevision) {
+  function item({ message, blockId, groups }, atRevision) {
     const row = doc.createElement('li');
     row.style.marginBlock = 'var(--ui-spacing, 0.25rem)';
     const text = doc.createElement('span');
     const label = blockId && blockLabels.get(blockId);
-    text.textContent = label ? `${label} — ${message}` : message;
+    text.textContent = label ? `${label} — ${message}` : groups ? stackNote(message, groups) : message;
     text.style.overflowWrap = 'anywhere';
     row.append(text);
     if (label) row.append(' ', showButton(blockId, atRevision));
     return row;
+  }
+
+  /** A page-wide note naming each group of blocks it is about, each block quoted, cut short as its Show button cuts
+   * it (a name may hold a comma). @param {string} message @param {readonly (readonly string[])[]} groups */
+  function stackNote(message, groups) {
+    const quoted = (/** @type {string} */ id) => blockLabels.has(id) ? [`“${shortShowName(blockLabels.get(id))}”`] : [];
+    const names = groups.map((ids) => listed(ids.flatMap(quoted))).filter(Boolean);
+    return names.length ? `${message} ${names.join('; ')}.` : message;
   }
 
   /** @param {typeof views[number]} view @param {Parity} current */
@@ -216,7 +226,6 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
           const parity = compare(terminalCols, terminalArt);
           const blocks = directBlocks(section);
           blockLabels = blockNames(blocks, (block) => own(block, 'id'), parity.doc, fields, parity.gaps);
-          blockTypes = new Map(blocks.map((block) => [own(block, 'id'), own(block, 'type')]));
           render(parity, focus);
         } catch {
           showFailure(focus);

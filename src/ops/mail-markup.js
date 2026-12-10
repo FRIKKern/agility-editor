@@ -2,12 +2,13 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 import { hasText } from '../model/block-words.js';
 import { isContactUrl, safeContactUrl } from '../model/page-url.js';
-import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, QUOTE_CELL } from './mail-cells.js';
+import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, chip, QUOTE_CELL } from './mail-cells.js';
 import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 import { anchorCount, linkFragment } from './mail-fragments.js';
 import { LEAD_ACTION, LEAD_INTRO, LEAD_STYLE, LEAD_TITLE } from './mail-lead.js';
+import { LIST_STYLE } from './mail-list-style.js';
 import { METRIC_CELL, TITLE } from './mail-metric.js';
 import { ESCAPED, ESCAPED_CHAR, LEADING_PREHEADER } from './mail-preheader.js';
 
@@ -34,13 +35,15 @@ const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}`
   + `(?:(${CALLOUT_CELL}|${METRIC_CELL})|${QUOTE_CELL})?>`, 'y');
 const CALLOUT = new RegExp(`(?:${TITLE}(${ESCAPED})</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
+const P_STYLE = [DESCRIPTION_STYLE, LEAD_STYLE, LIST_STYLE].join('|');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 // Both link forms allow only their listed attributes. The preview controls link targets.
 const CONTENT = new RegExp([
-  String.raw`<(?<tag>h[1-6]|p)(?:${DESCRIPTION_STYLE}|${LEAD_STYLE})?${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
+  String.raw`<(?<tag>h[1-6]|p)(?:${P_STYLE})?${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
   `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
   `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
   `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}>(?<label>${ESCAPED})${BUTTON_CLOSE}`,
+  chip(`(?<chip>${ATTRIBUTE_VALUE})`, `(?<word>${ESCAPED})`),
 ].join('|'), 'y');
 
 /** @param {string} value */
@@ -51,7 +54,7 @@ export const visible = (value) => typeof value === 'string' && /[^\s\p{Default_I
 export const isAnchorSlug = (value) =>
   typeof value === 'string' && value !== '' && !/[\s\x00-\x1f\x7f-\x9f]/u.test(value);
 
-// An inbox button needs a destination outside the message. In-message anchors use ordinary links.
+// An inbox button needs a destination outside the message; an in-message link is a chip.
 export const ABSOLUTE = /^(?:https?:\/\/|mailto:|tel:)/i;
 
 /** @param {string} url @param {boolean} link */
@@ -181,7 +184,8 @@ export function validateMailHtml(input, expectedSpec) {
     }
 
     for (let token; (token = match(CONTENT, html, at)); at += token[0].length) {
-      const { tag, text, href, src, alt, button, label } = token.groups;
+      const { tag, text, src, alt, button, chip, word } = token.groups, label = token.groups.label ?? word;
+      const href = token.groups.href ?? chip;
       const opening = token[0].slice(0, token[0].indexOf('>'));
       if (collectTargets(opening, targets, path, findings)) strayName = true;
       if (tag?.startsWith('h') && !visible(decode(text)))
@@ -189,7 +193,7 @@ export function validateMailHtml(input, expectedSpec) {
       // An empty alt marks a decorative image; alt of only spaces describes nothing.
       if (src !== undefined && alt !== '' && !visible(decode(alt)))
         return invalid('mail-alt', path, MISSING_ALT);
-      if (button !== undefined && !visible(decode(label)))
+      if ((button ?? chip) !== undefined && !visible(decode(label)))
         return invalid('mail-link-label', path, 'a button needs nonempty text');
       const url = decode(button ?? href ?? src ?? '');
       if ((button !== undefined || href !== undefined || src !== undefined) && !safeUrl(url, src === undefined)) {

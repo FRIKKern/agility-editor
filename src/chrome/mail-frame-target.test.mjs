@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderMailHtml, validateMailHtml } from '../ops/mail-render.js';
+import { CHIP_LINK } from '../ops/mail-cells.js';
 import { mailFrameDoc } from './mail-frame.js';
 
 test('the mail allowlist rejects target on either form of link', () => {
@@ -20,7 +21,8 @@ test('the mail allowlist rejects target on either form of link', () => {
 test('the frame rejects malformed links and markup outside the allowlist inside a mail table', () => {
   const content = { href: '#notes', label: 'Notes', anchor: 'notes' };
   const html = renderMailHtml([{ id: 'notes', type: 'action', content }]);
-  const link = '<a href="#notes">Notes</a>';
+  // An in-message link is an Action's chip; swap its link for each case.
+  const link = `<a href="#notes"${CHIP_LINK}>Notes</a>`;
   assert.ok(html.includes(link));
   const cases = [
     ['unpaired quote in an unquoted value', "<a href=/notes?title=it's>Notes</a>"],
