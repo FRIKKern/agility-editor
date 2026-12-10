@@ -56,9 +56,10 @@ test('a blocked proof says how its layout holds in the same plain words as a cle
   equal(blockedLayoutLine(5, 0, 1280), layoutLine(0));
 });
 
-test('the publish note names the revision and who publishes, and never says something was sent', () => {
-  const note = publishNote('7');
-  equal(note, 'Revision 7 and its proof are ready to publish. '
-    + 'The site that embeds this editor publishes it; this dev server doesn\'t, so nothing was sent.');
+test('the publish note says who publishes in plain words, and never says something was sent', () => {
+  const note = publishNote();
+  equal(note, 'This version of the page passed Check page and is ready to publish. '
+    + 'Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.');
   doesNotMatch(note.replace('nothing was sent', ''), /\bsent\b/);
+  doesNotMatch(note, /\b(revision|proof|judge|embeds?|dev server)\b/i);
 });

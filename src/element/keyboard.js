@@ -2,7 +2,7 @@ import { resolvePlaces } from '../canvas/grid.js';
 import { createGroupKeyLift, groupPlaceOps } from '../core/keys/group-lift.js';
 import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
 import { createStack } from '../history/stack.js';
-import { blockName } from '../model/block-name.js';
+import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { collapseLiftOps } from './commit.js';
 
@@ -26,7 +26,7 @@ export function moveByKey(section, frame, ids, ev, fields) {
   if (ids.length > 1) return { ops: groupPlaceOps(section, { frame, ids }, ev, resolvePlaces), label: GROUP_LABEL };
   const id = ids[0];
   const op = /** @type {PlaceOp | null} */ (placeOpFor(section, { frame, id }, ev, resolvePlaces));
-  const name = blockName(section.blocks.find((block) => block.id === id), undefined, fields);
+  const name = stepName(section.blocks.find((block) => block.id === id), undefined, fields);
   return { ops: op ? [op] : [], label: `${ev.shiftKey ? 'Resized' : 'Moved'} ${name}` };
 }
 
@@ -69,7 +69,7 @@ export function createKeyboardLift(getFields) {
       single.press(section, target, { key: 'Escape' });
       const ops = drop ? collapseLiftOps(singleOps) : [];
       singleOps = [];
-      const name = blockName(base.blocks.find((block) => block.id === target.id), undefined, getFields?.());
+      const name = stepName(base.blocks.find((block) => block.id === target.id), undefined, getFields?.());
       return { base, ops, label: `Moved ${name} by keyboard` };
     },
   };

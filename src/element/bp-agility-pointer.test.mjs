@@ -171,13 +171,13 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     const focus = () => tab.evaluate(`document.activeElement.getAttribute('aria-label')`);
     assert.equal(await focus(), 'Figure width');
     await tab.key(' ', 'Space');
-    // Let Chrome update focus after paint.
+    // Let focus land after paint.
     await tab.evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     assert.equal(await focus(), 'Figure width');
     assert.equal((await snap()).sliderVisible, true);
     await tab.key('ArrowRight');
     assert.equal(await focus(), 'Figure width');
-    assert.equal(await tab.evaluate(`document.querySelector('${UNDO}').title`), 'Undo Resized Figure');
+    assert.equal(await tab.evaluate(`document.querySelector('${UNDO}').title`), 'Undo: resize Image “Figure”');
     await tab.key('ArrowUp');
     assert.equal((await snap()).width, 6);
     await tab.key('Escape');

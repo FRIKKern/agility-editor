@@ -31,7 +31,7 @@ test('+ Block through the element: one ops batch, one labelled undo step, focus 
   assert.deepEqual(batches[0].ops.slice(0, 3).map(({ op, afterId }) => [op, afterId]),
     [['insert-after', 'h1'], ['insert-after', 'hero-title-1'], ['insert-after', 'hero-intro-1']]);
   assert.ok(batches[0].ops.every(({ section, ifRev }) => section === 's1' && ifRev === '0'));
-  assert.equal(undoSlot().title, 'Undo Inserted Hero', 'apply(ops, label) names the step');
+  assert.equal(undoSlot().title, 'Undo: insert Hero', 'apply(ops, label) names the step');
   assert.deepEqual(el.selected, ['hero-action-1']);
   assert.equal(doc.activeElement?.getAttribute('data-block-id'), 'hero-action-1', 'focus lands on the last new block');
 
@@ -46,11 +46,11 @@ test('+ Block through the element: one ops batch, one labelled undo step, focus 
 test('el.apply keeps its seam 4 shape: no label is an "Edit" step', () => {
   const { el, undoSlot } = setup();
   assert.equal(el.apply({ op: 'place', frame: 'wide', id: 'h1', area: [1, 3, 4, 13] }), true);
-  assert.equal(undoSlot().title, 'Undo Edit');
+  assert.equal(undoSlot().title, 'Undo: edit');
   assert.equal(el.apply({ op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 4, 12] }, 'Moved a block'), true);
-  assert.equal(undoSlot().title, 'Undo Moved a block');
+  assert.equal(undoSlot().title, 'Undo: move a block');
   assert.equal(el.apply({ op: 'place', frame: 'wide', id: 'h1', area: [1, 3, 4, 13] }, /** @type {any} */ (7)), true);
-  assert.equal(undoSlot().title, 'Undo Edit', 'a label that is not a string is ignored');
+  assert.equal(undoSlot().title, 'Undo: edit', 'a label that is not a string is ignored');
 });
 
 test('a derived compact frame is pinned by the insert and unpinned by its undo', () => {

@@ -5,6 +5,7 @@ import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
 import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
+import { stepName } from '../model/block-said.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -57,7 +58,7 @@ export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
     || (ctrl.lifted() ? 'Finish moving this block before deleting it.' : '');
   if (reason) { announce(canvas, reason); return true; }
   const neighbor = blocks[index + 1] ?? blocks[index - 1];
-  ctrl.apply({ op: 'remove-block', id }, 'Deleted block', {
+  ctrl.apply({ op: 'remove-block', id }, `Deleted ${stepName(blocks[index])}`, {
     after: [neighbor.id],
     focus: focusFromPanel,
     report: (error) => announce(canvas, !error ? 'Block deleted' : error.code === 'invalid'
@@ -121,7 +122,8 @@ export function createCanvas(doc, ctrl) {
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
       const set = { [field]: value };
-      return ctrl.apply({ op: 'patch-block', id, set }, blockEditLabel(block)) ? '' : 'the editor refused the edit';
+      const done = ctrl.apply({ op: 'patch-block', id, set }, blockEditLabel(block, set));
+      return done ? '' : 'the editor refused the edit';
     };
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
     return Boolean(editText(node, { multiline, label, words, say, commit, wait }));

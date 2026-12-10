@@ -103,7 +103,8 @@ test('Check page unlocks Publish request for the saved revision only',
     assert.equal(await evaluate('proofState.textContent'), 'Clean on Web');
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       'Layout holds at all 5 widths.');
-    assert.match(await evaluate("document.querySelector('#proof-next').textContent"), /^Revision 1 and its proof/);
+    assert.match(await evaluate("document.querySelector('#proof-next').textContent"),
+      /^This version of the page passed Check page/);
     assert.equal(await evaluate('proofSurfaces.hidden'), false);
     assert.equal(await evaluate("location.pathname === '/' && editor.rev === '1'"), true);
     await screenshot('03-ready-to-publish.png');

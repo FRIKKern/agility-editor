@@ -104,7 +104,8 @@ test('Apply commits one patch-block through the editor and refocuses the block',
   edit('level', '2');
   apply();
   assert.deepEqual(calls, [
-    ['apply', { op: 'patch-block', id: 'h1', set: { heading: 'Edited welcome', level: 2 } }, 'Edited Hero'],
+    ['apply', { op: 'patch-block', id: 'h1', set: { heading: 'Edited welcome', level: 2 } },
+      'Edited Heading “Hero”'],
     ['focus', 'h1'],
   ]);
   onSaved();
@@ -121,7 +122,7 @@ test('a link that stores its text under text is patched under text, as the canva
   edit('label', 'Read the story');
   apply();
   assert.deepEqual(calls, [
-    ['apply', { op: 'patch-block', id: 'a1', set: { text: 'Read the story' } }, 'Edited Read more'],
+    ['apply', { op: 'patch-block', id: 'a1', set: { text: 'Read the story' } }, 'Edited Action “Read the story”'],
     ['focus', 'a1'],
   ]);
   assert.equal(editor.section.blocks[3].text, 'Read the story');
@@ -135,7 +136,7 @@ test('an image block is edited as a figure', () => {
   edit('alt', 'A trail fork');
   apply();
   assert.deepEqual(calls[0], [
-    'apply', { op: 'patch-block', id: 'img', set: { alt: 'A trail fork' } }, 'Edited Figure',
+    'apply', { op: 'patch-block', id: 'img', set: { alt: 'A trail fork' } }, 'Edited Image “Figure”',
   ]);
 });
 
@@ -149,7 +150,7 @@ test('a refused apply keeps the edit and does not move focus', () => {
   edit('href', '/map');
   apply();
   assert.deepEqual(calls, [
-    ['apply', { op: 'patch-block', id: 'a1', set: { href: '/map' } }, 'Edited Return to the top'],
+    ['apply', { op: 'patch-block', id: 'a1', set: { href: '/map' } }, 'Edited Action “Return to the top”'],
   ]);
   assert.equal(control('href').value, '/map');
 });

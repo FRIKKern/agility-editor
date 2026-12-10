@@ -1,6 +1,6 @@
 import { equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { blockSaid } from './block-said.js';
+import { blockSaid, stepName } from './block-said.js';
 
 const LONG = 'Shapes snap to the grid so every edge lines up with its neighbours on a wide page.';
 
@@ -28,4 +28,13 @@ test('a block with no words says its type once; an unknown type says only its wo
   equal(blockSaid({ type: 'figure', id: 'i', decorative: true }), 'Image (decorative)');
   equal(blockSaid({ type: 'paragraph', id: 'p', text: '​' }), 'Paragraph');
   equal(blockSaid(/** @type {any} */ ({ type: 7, id: 'x', text: 'Odd' })), 'Odd');
+});
+
+test('an undo step names its block type first, with the words it shows now in quotes', () => {
+  equal(stepName({ type: 'heading', id: 'h1', heading: 'Harbour notes' }), 'Heading “Harbour notes”');
+  equal(stepName({ type: 'paragraph', id: 'p1', text: LONG }),
+    'Paragraph “Shapes snap to the grid so every edge lines up…”');
+  equal(stepName({ type: 'divider', id: 'd1' }), 'Divider', 'a block with no words by its canvas label');
+  equal(stepName({ type: 'mystery', id: 'm1', text: 'Hi' }), 'Mystery “Hi”');
+  equal(stepName(null), 'Block', 'a block it cannot read is named by its type');
 });

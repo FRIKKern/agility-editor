@@ -105,7 +105,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await creationVisible(), false);
   assert.equal(await summary(), `Hero ↔ ${short}`);
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline']);
-  assert.equal(await undoTitle(), `Undo Bound to ${short}`);
+  assert.equal(await undoTitle(), `Undo: bind to ${short}`);
 
   assert.equal(await read('el.undo()'), true);
   assert.equal(await binding('h1'), null);
@@ -118,7 +118,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   await click('ui-select[aria-label="Document field"] ui-select-item[value="title"]');
   await click(button('Bind field'));
   assert.deepEqual(await binding('h1'), { field: 'title' });
-  assert.equal(await undoTitle(), 'Undo Bound to Title');
+  assert.equal(await undoTitle(), 'Undo: bind to Title');
   await click(button('Unbind field'));
   assert.equal(await binding('h1'), null);
   assert.equal(await read('el.undo()'), true);

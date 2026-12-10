@@ -1,5 +1,6 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
+import { sayTitle } from '../history/step-said.js';
 import { createChromeButton } from './button.js';
 
 let publishNotes = 0;
@@ -93,9 +94,9 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     if ('value' in ctrl && ctrl.value !== nextFrame) ctrl.value = nextFrame;
 
     undo.setDisabled(readOnly || !canUndo);
-    undo.slot.title = undoTitle || 'Undo';
+    say(undo.slot, sayTitle(undoTitle || 'Undo'));
     redo.setDisabled(readOnly || !canRedo || !onRedo);
-    redo.slot.title = redoTitle || 'Redo';
+    say(redo.slot, sayTitle(redoTitle || 'Redo'));
     const reason = readOnly ? 'The editor is read-only'
       : onPublishRequest ? proofBlock : 'Publish requests are unavailable';
     publish.setDisabled(Boolean(reason));
@@ -108,6 +109,14 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     } else {
       publish.slot.removeAttribute('aria-describedby');
     }
+  }
+
+  /** Undo and Redo keep their names; the tooltip and the description say what they would do, in today's words.
+   * @param {HTMLElement} slot @param {string} said */
+  function say(slot, said) {
+    slot.title = said;
+    if (said.includes(':')) slot.setAttribute('aria-description', said);
+    else slot.removeAttribute('aria-description');
   }
 
   return { bar, frameControl, toolbar, undoHost: undo.host, undoSlot: undo.slot, sync };

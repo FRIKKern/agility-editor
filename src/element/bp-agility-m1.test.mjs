@@ -124,8 +124,9 @@ test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
     assert.equal(await disabled(undo), true);
     assert.equal(await disabled(redo), false);
     assert.equal(await evaluate('el.canRedo()'), true);
-    assert.match(await evaluate(`${q(redo)}.title`), /^Redo .+/);
-    assert.equal(await evaluate(`${q(redo)}.title`), await evaluate('el.redoTitle()'));
+    assert.match(await evaluate(`${q(redo)}.title`), /^Redo: .+/);
+    const redoTitle = await evaluate('el.redoTitle()');
+    assert.equal(await evaluate(`${q(redo)}.title`), redoTitle.replace(/^Redo Moved/, 'Redo: move'), redoTitle);
     await tab.click(redo);
     assert.deepEqual(await wideArea(), [1, 3, 4, 13]);
     assert.equal(await disabled(redo), true);

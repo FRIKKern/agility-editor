@@ -59,9 +59,9 @@ test('seam 4: standalone move, undo and redo emit { ops, rev } with ifRev after 
   ctrl.setSection(TWO_FRAME);
   ctrl.setSelection(['h1']);
   tap(ctrl, ALT_RIGHT);
-  assert.equal(ctrl.undoTitle(), 'Undo Moved Hero');
+  assert.equal(ctrl.undoTitle(), 'Undo Moved Heading “Hero”');
   ctrl.undo();
-  assert.equal(ctrl.redoTitle(), 'Redo Moved Hero');
+  assert.equal(ctrl.redoTitle(), 'Redo Moved Heading “Hero”');
   ctrl.redo();
 
   const ops = events.filter((e) => e.name === 'ops').map((e) => e.detail);
@@ -75,9 +75,9 @@ test('seam 4: standalone move, undo and redo emit { ops, rev } with ifRev after 
   assert.equal(ops[2].rev, '13');
   assert.equal(ctrl.rev, '13');
   ctrl.handleKey({ key: 'ArrowRight', shiftKey: true });
-  assert.equal(ctrl.undoTitle(), 'Undo Resized Hero');
+  assert.equal(ctrl.undoTitle(), 'Undo Resized Heading “Hero”');
   for (const key of [' ', 'ArrowRight', 'Enter']) ctrl.handleKey({ key });
-  assert.equal(ctrl.undoTitle(), 'Undo Moved Hero by keyboard');
+  assert.equal(ctrl.undoTitle(), 'Undo Moved Heading “Hero” by keyboard');
 });
 
 test('seam 4: async acceptance holds bp-agility:ops until resolved and rolls back on rejection', async () => {

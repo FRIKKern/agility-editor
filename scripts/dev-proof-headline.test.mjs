@@ -17,8 +17,8 @@ const CHECK = '#check [data-slot=button]';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const LAYOUT = 'Layout holds at all 5 widths.';
 const GAP = "Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn't measured.";
-const NEXT = new RegExp('^Revision \\d+ and its proof are ready to publish\\. The site that embeds this editor '
-  + "publishes it; this dev server doesn't, so nothing was sent\\.$");
+const NEXT = new RegExp('^This version of the page passed Check page and is ready to publish\\. Your site publishes '
+  + "it; this local copy of the editor doesn't, so nothing was sent\\.$");
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 /** Records the status region's read-out text at each change. */

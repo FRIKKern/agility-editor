@@ -73,7 +73,7 @@ test('a press waits for the threshold and tracks only its captured pointer', () 
   assert.equal([...f.ghosts][0].style.left, '173px');
   assert.equal(f.commits.length, 0);
   f.send('pointerup', 80, 0);
-  assert.deepEqual(f.commits, [{ label: 'Moved Welcome',
+  assert.deepEqual(f.commits, [{ label: 'Moved Heading “Welcome”',
     op: { op: 'place', section: 's', frame: 'wide', id: 'hero', area: [2, 6, 5, 9] } }]);
   assert.equal(f.ghosts.size, 0);
   assert.equal(f.capture(), undefined);
@@ -99,7 +99,7 @@ test('resize forwards Shift for corner ratio and Alt for live mirrored pulls', (
   assert.equal([...f.ghosts][0].style.width, '150px');
   assert.equal([...f.ghosts][0].style.height, '150px');
   f.send('pointerup', 40, 0, { shiftKey: true, altKey: true });
-  assert.deepEqual(f.commits, [{ label: 'Resized Welcome',
+  assert.deepEqual(f.commits, [{ label: 'Resized Heading “Welcome”',
     op: { op: 'place', section: 's', frame: 'wide', id: 'hero', area: [1, 3, 6, 8] } }]);
 });
 

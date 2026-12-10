@@ -1,6 +1,6 @@
 import { planMailPreview } from '../core/mail-preview.js';
 import { shortLabel } from '../model/short-label.js';
-import { MAIL_STACK_WIDTH_PX } from '../ops/mail-compat.js';
+import { MAIL_STACK_WIDTH_PX, mailMessage } from '../ops/mail-compat.js';
 import { formSummaryNote } from '../ops/mail-form.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
@@ -172,7 +172,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
       findings.push({ message, blockId: own(block, 'id'), ...(fix && { fix }) });
     }
   }
-  return { checkpoint, html, findings, envelope };
+  return { checkpoint, html, findings, envelope, sent: html && mailMessage(html) };
 }
 
 export function exportCopy(active, html, readOnly, canExport = true, listDifferences = true) {
