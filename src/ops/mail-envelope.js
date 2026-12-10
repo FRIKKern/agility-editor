@@ -2,19 +2,20 @@ import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/bindin
 import { titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
 import { copyData, isDataRecord } from '../model/intent.js';
+import { budget, spacer } from './mail-inbox-copy.js';
 import { isMailbox } from './mail-address.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {Record<string, unknown>} Data */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {string | { template: string, fallback: string }} Copy */
 /** @typedef {{ from: string, replyTo?: string, listUnsubscribe?: string | readonly string[],
- *   subject?: Copy, preheader?: Copy, surface?: 'mail' | 'email' }} Options */
+ *   subject?: Copy, preheader?: Copy, fieldTitles?: FieldTitles, surface?: 'mail' | 'email' }} Options */
 
 const SUBJECT_LIMIT = 78;
 const MOBILE_LIMIT = 45;
 const PREHEADER_LIMIT = 140;
-const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const CONTROL = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/u;
 const REFERENCE = /\{\{([^{}]*)\}\}/g;
 const LINK = new Set(['action', 'button', 'link']);
@@ -91,27 +92,6 @@ function resolveCopy(copy, fields, path) {
   return fallback ?? refuse('mail-template-field', path, 'missing field fallback');
 }
 
-/** @param {string} text @param {number} limit */
-function budget(text, limit) {
-  let sourceGraphemes = 0;
-  let end = text.length;
-  for (const { index } of GRAPHEMES.segment(text)) {
-    if (sourceGraphemes === limit) end = index;
-    sourceGraphemes++;
-  }
-  return { text: text.slice(0, end), graphemes: Math.min(sourceGraphemes, limit), sourceGraphemes, limit };
-}
-
-/** @param {number} count */
-function spacer(count) {
-  return {
-    count,
-    placement: /** @type {const} */ ('after-preheader'),
-    html: count ? '<span aria-hidden="true" style="display:none;max-height:0;max-width:0;overflow:hidden;mso-hide:all">'
-      + '&zwnj;&nbsp;'.repeat(count) + '</span>' : '',
-  };
-}
-
 /** @param {string} label @param {unknown} href */
 function linked(label, href) {
   if (typeof href !== 'string' || !href || /[\s\\]/u.test(href) || CONTROL.test(href) || href.startsWith('//'))
@@ -123,8 +103,8 @@ function linked(label, href) {
   return text === href ? label : `${label.slice(0, end)} (${href})${label.slice(end)}`;
 }
 
-/** @param {Data} doc @param {Data} fields */
-function plainText(doc, fields) {
+/** @param {Data} doc @param {Data} fields @param {FieldTitles} [titles] */
+function plainText(doc, fields, titles) {
   const active = new Set();
 
   /** @param {unknown} value @returns {string} */
@@ -153,7 +133,7 @@ function plainText(doc, fields) {
     const attrs = record(node.attrs);
     const inline = text ?? node.value ?? node.inline ?? node.runs ?? node.children ?? content;
     if (LINK.has(type)) {
-      if (field && bound == null) return noValueText(field);
+      if (field && bound == null) return noValueText(field, titles);
       const label = render(node.label ?? inline);
       return linked(label, bound ?? node.href ?? node.url ?? attrs.href);
     }
@@ -210,10 +190,10 @@ function readDocument(doc) {
   return { source, fields };
 }
 
-/** Render Stage 1 `blocks` or `sections` in order. @param {unknown} doc */
-export function renderMailPlainText(doc) {
+/** Render Stage 1 `blocks` or `sections` in order. @param {unknown} doc @param {FieldTitles} [titles] */
+export function renderMailPlainText(doc, titles) {
   const { source, fields } = readDocument(doc);
-  return plainText(source, fields);
+  return plainText(source, fields, titles);
 }
 
 /** Plan bare-mailbox headers, inbox copy and text/plain. Use `{{ doc.fields.path }}` or a whole-copy fallback.
@@ -222,8 +202,8 @@ export function renderMailPlainText(doc) {
  */
 export function planMailEnvelope(doc, options) {
   const { source, fields } = readDocument(doc);
-  const { surface = 'mail', from, replyTo, listUnsubscribe = [], subject = '', preheader = '' } =
-    snapshot(options, 'options');
+  const { surface = 'mail', from, replyTo, listUnsubscribe = [], subject = '', preheader = '', fieldTitles } =
+    /** @type {Options} */ (snapshot(options, 'options'));
   if (surface !== 'mail' && surface !== 'email') refuse('mail-surface', 'surface', 'expected mail or email');
   const sender = mailbox(from, 'from');
   const reply = replyTo === undefined ? undefined : mailbox(replyTo, 'replyTo');
@@ -247,7 +227,7 @@ export function planMailEnvelope(doc, options) {
     subject: { ...subjectCopy, mobileLimit: MOBILE_LIMIT },
     preheader: { ...preview, spacer: spacer(PREHEADER_LIMIT - preview.graphemes) },
     multipart: { contentType: 'multipart/alternative',
-      plainText: { contentType: 'text/plain', charset: 'UTF-8', body: plainText(source, fields) } },
+      plainText: { contentType: 'text/plain', charset: 'UTF-8', body: plainText(source, fields, fieldTitles) } },
     warnings,
   };
 }

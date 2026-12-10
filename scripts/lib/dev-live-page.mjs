@@ -1,8 +1,8 @@
 import {
   canvasLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
-import { boundField } from '../../src/model/bound-display.js';
-import { assetDocument, escapeHtml, safeActionHref, safePageUrl } from './barkui-serve.mjs';
+import { actionHref } from '../../src/canvas/action.js';
+import { assetDocument, escapeHtml, safePageUrl } from './barkui-serve.mjs';
 
 export const BREAKPOINT = 768;
 
@@ -56,9 +56,10 @@ function liveBlock(block, fields) {
   if (block.type === 'action') {
     const { text } = block;
     const label = typeof text === 'string' ? text : canvasLabel(block, '');
-    const href = label && (block.href !== undefined || !boundField(block))
-      ? ` href="${escapeHtml(safeActionHref(block.href))}"` : '';
-    return `<a ${mark} data-slot="agility-action"${href}>${escapeHtml(label)}</a>`;
+    const href = label && actionHref(block);
+    const slot = `${mark} data-slot="agility-action"`;
+    return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
+      : `<span ${slot}>${escapeHtml(label)}</span>`;
   }
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;

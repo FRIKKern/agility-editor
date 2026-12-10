@@ -82,7 +82,7 @@ test('the dev surfaces agree on callout content and show an unresolved action wi
     };
     const action = (selector) => evaluate(`(() => {
       const node = ${query(selector)};
-      return [node.textContent, node.getAttribute('href')];
+      return [node.textContent, node.getAttribute('href'), node.localName];
     })()`);
     const boxes = () => evaluate(`['label', 'href'].map((name) => {
       const input = ${query(INSPECTOR)}.querySelector('[name=' + name + ']');
@@ -99,8 +99,8 @@ test('the dev surfaces agree on callout content and show an unresolved action wi
         const label = `${width}-${theme}`;
         await open('/', editorReady);
         deepEqual(await lines('[data-block-id=callout] > div'), [['', BODY]], `${label} Web callout`);
-        deepEqual(await action('[data-block-id=bare] a'), [PLACEHOLDER, null], `${label} Web bare action`);
-        deepEqual(await action('[data-block-id=backed] a'), ['Read the guide', '/fallback']);
+        deepEqual(await action('[data-block-id=bare] span'), [PLACEHOLDER, null, 'span'], `${label} Web bare action`);
+        deepEqual(await action('[data-block-id=backed] a'), ['Read the guide', '/fallback', 'a']);
         await click('[data-block-id=bare]');
         await ready(`!${query(INSPECTOR)}.hidden`);
         deepEqual(await boxes(), [[true, PLACEHOLDER], [true, '']]);
@@ -143,8 +143,8 @@ test('the dev surfaces agree on callout content and show an unresolved action wi
 
         await open('/live', `!!${query('[data-block=callout]')}`);
         deepEqual(await lines('[data-block=callout]'), [['', BODY]], `${label} live callout`);
-        deepEqual(await action('[data-block=bare]'), [PLACEHOLDER, null], `${label} live bare action`);
-        deepEqual(await action('[data-block=backed]'), ['Read the guide', '/fallback']);
+        deepEqual(await action('[data-block=bare]'), [PLACEHOLDER, null, 'span'], `${label} live bare action`);
+        deepEqual(await action('[data-block=backed]'), ['Read the guide', '/fallback', 'a']);
         await shoot(`live-${label}`);
       }
     }
