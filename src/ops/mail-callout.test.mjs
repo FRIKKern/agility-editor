@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CALLOUT_GAP } from './mail-markup.js';
+import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
 
 const codes = (html, spec) => validateMailHtml(html, spec).findings.map(({ code }) => code);

@@ -2,7 +2,7 @@ import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { canvasLabel, renderCanvas } from '../src/canvas/grid.js';
-import { buildProse, CARD, proseHtml } from '../src/canvas/prose.js';
+import { buildProse, CARD, METRIC, proseHtml } from '../src/canvas/prose.js';
 import { displayBlock } from '../src/model/bound-display.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { escapeHtml } from './lib/barkui-serve.mjs';
@@ -112,6 +112,17 @@ test('wordless prose keeps its type name on the canvas and an empty element on t
   equal(quote.canvas, '<blockquote><p>Quote</p></blockquote>');
   equal(quote.live, `<blockquote ${MARK}></blockquote>`);
   equal(both({ id: 'b', type: 'cards', label: 'Cards' }).live, `<p ${MARK}>Cards</p>`, 'an authored label stays');
+});
+
+test('a metric draws as a tile, with only its visible figure and label read on the live page', () => {
+  const metric = { ...CALLOUT, tone: 'metric', title: '48%', text: 'Readers who finish the page' };
+  const { live, canvas } = both(metric);
+  equal(live, `<div ${MARK} style="${METRIC}">`
+    + '<p style="font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;"><strong>48%</strong></p>'
+    + `<p${MUTED}>Readers who finish the page</p></div>`);
+  equal(canvas, live.replace(` ${MARK}`, ''));
+  equal(/var\(--ui-muted\)/.test(METRIC) && !/#[0-9a-f]{3}|rgb|hsl|border-inline/i.test(METRIC), true,
+    'BarkUI tokens only, and no callout accent rule');
 });
 
 test('the canvas and live page only render a link element for actions with a displayed destination', () => {

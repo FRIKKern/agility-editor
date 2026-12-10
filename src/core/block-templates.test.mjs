@@ -10,7 +10,7 @@ const expected = [
   ['hero', ['heading', 'paragraph', 'action']],
   ['split-feature', ['heading', 'paragraph', 'figure']],
   ['callout-card', ['callout']],
-  ['metric-strip', ['paragraph', 'paragraph', 'paragraph']],
+  ['metric-strip', ['callout', 'callout', 'callout']],
   ['list', ['list']],
   ['bound-form-group', ['heading', 'paragraph', 'form']],
 ];
