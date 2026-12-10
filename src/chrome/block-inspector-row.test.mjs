@@ -9,8 +9,8 @@ import { mountBlockInspector } from './block-inspector-row.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 function fixture({ accept = true } = {}) {
-  const { window } = new JSDOM('<bp-agility readonly></bp-agility><div class="details"><section id="proof">'
-    + '</section></div>');
+  const { window } = new JSDOM('<bp-agility readonly></bp-agility><aside class="inspector"></aside>'
+    + '<div class="details"><section id="proof"></section></div>');
   const { document: doc } = window;
   const calls = [];
   const host = doc.querySelector('bp-agility');
@@ -27,17 +27,18 @@ function fixture({ accept = true } = {}) {
     deleteBlock(moveFocus) { calls.push(['delete', moveFocus]); return true; },
   }));
   const details = doc.querySelector('.details');
+  const inspector = doc.querySelector('.inspector');
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   let onSaved;
   try {
     onSaved = mountBlockInspector({
-      doc, editor, details, nav: details, getDraft: () => undefined,
+      doc, editor, details, inspector, nav: details, getDraft: () => undefined,
       isBusy: () => editor.readOnly, onBusy: () => () => {}, setFields: () => {},
     });
   } finally {
     Reflect.deleteProperty(globalThis, 'DOMParser');
   }
-  const panel = details.firstElementChild;
+  const panel = inspector.firstElementChild;
   const control = (name) => panel.querySelector(`[name=${name}]`);
   const visible = () => [...panel.querySelectorAll('div[data-block-type]:not([hidden]) [name]')]
     .map(({ name }) => name);
@@ -51,13 +52,13 @@ function fixture({ accept = true } = {}) {
   };
   const apply = () => panel.querySelector('ui-button[aria-label=Apply] [data-slot=button]')
     .dispatchEvent(new window.Event('click'));
-  return { window, editor, details, panel, calls, control, visible, select, edit, apply, onSaved };
+  return { window, editor, details, inspector, panel, calls, control, visible, select, edit, apply, onSaved };
 }
 
-test('mounts first in the details row with the Block content title', () => {
-  const { details, panel } = fixture();
-  assert.deepEqual([...details.children].map((node) => node.id || node.dataset.slot),
-    ['agility-block-inspector', 'proof']);
+test('mounts first in the inspector, not the details row, with the Block content title', () => {
+  const { details, inspector, panel } = fixture();
+  assert.deepEqual([...inspector.children].map((node) => node.dataset.slot), ['agility-block-inspector']);
+  assert.deepEqual([...details.children].map((node) => node.id), ['proof']);
   assert.ok(panel.classList.contains('panel'));
   assert.equal(panel.querySelector('h2').textContent, 'Block content');
   assert.equal(panel.getAttribute('aria-labelledby'), panel.querySelector('h2').id);
@@ -221,4 +222,36 @@ test('Delete block stays in Block content and explains when the selection is loc
   assert.equal(reason(), "This is the section's only block. Add another block before deleting it.");
   press();
   assert.deepEqual(calls, [['delete', true]]);
+});
+
+test('a block picked under the pinned sheet is lifted clear once the pointer lets go', () => {
+  const { window, editor, inspector, select } = fixture();
+  const block = editor.appendChild(window.document.createElement('div'));
+  Object.assign(block.dataset, { slot: 'agility-block', blockId: 'h1' });
+  const lifts = [];
+  block.scrollIntoView = (options) => lifts.push(options);
+  block.getBoundingClientRect = () => ({ bottom: 800 });
+  inspector.getBoundingClientRect = () => ({ top: 700 });
+  const style = window.getComputedStyle;
+  let pinned = true;
+  window.getComputedStyle = (node) => node === inspector
+    ? { position: 'sticky', bottom: pinned ? '0px' : 'auto' } : style(node);
+  const pointer = (type, target = window) => target.dispatchEvent(new window.Event(type, { bubbles: true }));
+
+  // Pressed, the click may become a drag: nothing scrolls until the release has reached the editor and left it.
+  pointer('pointerdown', block);
+  select('h1');
+  let atEditor = -1;
+  editor.addEventListener('pointerup', () => { atEditor = lifts.length; }, { once: true });
+  pointer('pointerup', block);
+  assert.deepEqual([atEditor, lifts], [0, [{ block: 'nearest' }]]);
+  // A keyboard pick lifts at once; a block above the sheet, or the column, never moves.
+  select('h1');
+  assert.equal(lifts.length, 2);
+  block.getBoundingClientRect = () => ({ bottom: 690 });
+  select('h1');
+  block.getBoundingClientRect = () => ({ bottom: 800 });
+  pinned = false;
+  select('h1');
+  assert.equal(lifts.length, 2);
 });
