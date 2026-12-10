@@ -81,7 +81,7 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
   })()`), [true, []]);
   const { nodes } = await send('Accessibility.getFullAXTree');
   assert.ok(nodes.some((node) => !node.ignored && node.role?.value === 'region'
-    && node.name?.value === 'Copy stress preview'));
+    && node.name?.value === 'Test page text preview'));
   assert.ok(nodes.some((node) => !node.ignored && node.role?.value === 'heading'
     && /^Welcome Welcome/.test(node.name?.value ?? '')));
 

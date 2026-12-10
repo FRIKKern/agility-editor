@@ -13,14 +13,14 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     await Promise.all(['ui-button', 'ui-select', 'ui-input', 'ui-field'].map((part) =>
       customElements.whenDefined(part)));
     window.calls = [];
-    window.block = { id: 'heading', label: 'Heading', binding: 'title', compatibleTypes: ['string', 'text'] };
+    window.block = { id: 'heading', label: 'Heading', binding: null, compatibleTypes: ['string', 'text'] };
     window.fields = [
       { name: 'title', title: 'Title', type: 'string' },
       { name: 'subtitle', title: 'Subtitle', type: 'text' },
       { name: 'image', title: 'Image', type: 'image' },
     ];
     window.syncPanel = (state = {}) => inspector.sync({ block, fields, ...state });
-    window.mountPanel = () => {
+    window.mountPanel = (binding = null) => {
       calls.length = 0;
       window.inspector = createBindingPanel(document, {
         onBind: (...args) => calls.push(['bind', ...args]),
@@ -28,7 +28,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
         onCreateField: (request) => calls.push(['create', request]),
       });
       document.querySelector('main').replaceChildren(inspector.panel);
-      syncPanel();
+      syncPanel({ block: { ...block, binding } });
     };
   })()`);
   const label = (name) => JSON.stringify(name);
@@ -66,18 +66,17 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     `document.querySelector(${label(trigger(name))}).getAttribute('aria-expanded') === 'true'`);
 
   await t.test('binds, unbinds, and creates a compatible field for the current block', async () => {
-    await evaluate('mountPanel()');
+    await evaluate("mountPanel('title')");
     assert.equal(await summary(), 'Heading ↔ Title', 'the field is named by its title');
     assert.equal(await evaluate(`document.querySelector(${label(summarySelector)}).lastElementChild.title`),
-      'Title (doc.title)', 'full title and path');
+      'Title (doc.title)');
     assert.equal(await disabled('Bind field'), true);
     assert.equal(await disabled('Unbind field'), false);
     assert.equal(await disabled('Create and bind field'), true);
     const { nodes } = await send('Accessibility.getFullAXTree');
-    for (const [role, name] of [['combobox', 'Document field'], ['combobox', 'Field type'],
-      ['textbox', 'Field name'], ['textbox', 'Field title'], ['button', 'Unbind field']]) {
-      assert.ok(nodes.some((node) => node.role?.value === role && node.name?.value === name), `${role}: ${name}`);
-    }
+    const hasName = (name) => nodes.some((node) => !node.ignored && node.name?.value === name);
+    assert.ok(hasName('Document field') && hasName('Unbind field'));
+    assert.ok(!hasName('Field name') && !hasName('Field title') && !hasName('Field type'));
 
     await click(trigger('Document field'));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll(
@@ -196,7 +195,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     assert.deepEqual(await evaluate('calls'), [['bind', 'heading', 'subtitle']]);
   });
   await t.test('exposes the binding relationship as words in the accessibility tree', async () => {
-    await evaluate('mountPanel()');
+    await evaluate("mountPanel('title')");
     const { root } = await send('DOM.getDocument');
     const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: summarySelector });
     const { nodes } = await send('Accessibility.queryAXTree', { nodeId });

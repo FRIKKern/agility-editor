@@ -69,7 +69,7 @@ test('a bound heading, paragraph and action with no value: Email and Terminal le
     const terminal = $('#tui-preview pre').textContent ?? '';
     ok(!/no value yet|\[field|Trail guide|Plain words|Back up|\/guide/.test(`${mail} ${terminal}`),
       'neither draws a placeholder, a field badge or the stored words');
-    ok(terminal.includes('[figure: A square]'), terminal);
+    ok(terminal.includes('[image: A square]'), terminal);
     const names = ['title', 'intro', 'cta'];
     // The differences above the Email panel name each left-out field and link to its block.
     const mailDifferences = $('#mail-preview [data-slot=agility-surface-differences]');

@@ -1,9 +1,13 @@
-import { canvasLabel, liveBlock, syncSelection as syncBlocks } from '../canvas/grid.js';
+import {
+  canvasLabel, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+} from '../canvas/grid.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
-import { blockDeleteLock } from '../core/block-content.js';
+import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { isDeleteKey } from './keyboard.js';
+
+/** @import { Section } from '../model/types.js' */
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 
@@ -117,7 +121,7 @@ export function createCanvas(doc, ctrl) {
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
       const set = { [field]: value };
-      return ctrl.apply({ op: 'patch-block', id, set }, `Edited ${label}`) ? '' : 'the editor refused the edit';
+      return ctrl.apply({ op: 'patch-block', id, set }, blockEditLabel(block)) ? '' : 'the editor refused the edit';
     };
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
     return Boolean(editText(node, { multiline, label, words, say, commit, wait }));
@@ -173,6 +177,21 @@ export function syncSelection(canvas, state) {
   sayCount(canvas, state.selected.length);
 }
 
+/** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
+ * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
+export function previewPlaces(canvas, section, frame, ids) {
+  const places = resolvePlaces(section, frame);
+  for (const id of ids) {
+    const node = selectionFocusTarget(canvas, id, null);
+    const area = places[id]?.area;
+    if (!node || !area) continue;
+    paintArea(node, area);
+    const width = node.querySelector('[data-resize="e"]');
+    width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
+    width?.setAttribute('aria-valuemax', String(section.layout.frames[frame].cols + 1 - area[1]));
+  }
+}
+
 /** Moves focus between blocks for a navigation key on a block, or on the canvas itself to its Tab stop. A key with
  * nowhere to go is still taken, so the page does not scroll under a block that keeps focus.
  * @param {HTMLElement} canvas @param {KeyboardEvent} ev */
@@ -207,4 +226,16 @@ export function handleCanvasKey(ev, editor, handleKey) {
     return;
   }
   if (handleKey(ev)) ev.preventDefault();
+}
+
+/** @param {import('./bp-agility.js').BpAgility} editor @param {HTMLElement} canvas @param {Controller} ctrl
+ * @param {() => boolean} cancelPointer */
+export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
+  editor.addEventListener('keyup', ctrl.releaseKey);
+  editor.addEventListener('keydown', (ev) => {
+    if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !editor.contains(ev.target)) return;
+    if ((ev.target !== editor && !canvas.contains(ev.target)) || isTextInput(ev)) return;
+    if (ev.key === 'Escape' && cancelPointer()) { ev.preventDefault(); return; }
+    handleCanvasKey(ev, editor, ctrl.handleKey);
+  });
 }

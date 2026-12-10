@@ -193,7 +193,7 @@ test('validates an image URL as pasted', () => {
   i.sync({ block: figure });
   for (const value of [' /trail.png', 'data:image/png;base64, AAAA', 'javascript:alert(1)']) {
     i.edit('Image URL', value);
-    i.assertIssue('Image URL', 'Enter an image URL or paste a supported image data URL.');
+    i.assertIssue('Image URL', 'Enter an image URL or paste a PNG, JPEG, GIF, WebP, or AVIF data URL.');
     assert.ok(i.disabled());
   }
   i.apply();

@@ -3,11 +3,12 @@ import { createGroupKeyLift, groupPlaceOps } from '../core/keys/group-lift.js';
 import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
 import { createStack } from '../history/stack.js';
 import { blockName } from '../model/block-name.js';
+import { applyOp } from '../ops/place.js';
 import { collapseLiftOps } from './commit.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
-/** @typedef {import('./proof.js').EditorOp} EditorOp */
+/** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
 /** @typedef {Parameters<ReturnType<typeof createGroupKeyLift>['press']>[2]} Key */
 
 const GROUP_LABEL = 'Moved selected blocks';
@@ -24,7 +25,7 @@ export function keyFlags({ key, shiftKey, metaKey, ctrlKey, altKey }) {
 export function moveByKey(section, frame, ids, ev, fields) {
   if (ids.length > 1) return { ops: groupPlaceOps(section, { frame, ids }, ev, resolvePlaces), label: GROUP_LABEL };
   const id = ids[0];
-  const op = /** @type {EditorOp | null} */ (placeOpFor(section, { frame, id }, ev, resolvePlaces));
+  const op = /** @type {PlaceOp | null} */ (placeOpFor(section, { frame, id }, ev, resolvePlaces));
   const name = blockName(section.blocks.find((block) => block.id === id), undefined, fields);
   return { ops: op ? [op] : [], label: `${ev.shiftKey ? 'Resized' : 'Moved'} ${name}` };
 }
@@ -36,7 +37,7 @@ export function createKeyboardLift(getFields) {
   const single = createKeyLift({ history, boxes: resolvePlaces, getFields });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
   /** @type {Section | null} */ let before = null;
-  /** @type {EditorOp[]} */ let singleOps = [];
+  /** @type {PlaceOp[]} */ let singleOps = [];
 
   return {
     lifted: () => group.lifted() ?? single.lifted(),
@@ -82,7 +83,7 @@ export function isDeleteKey(ev) {
 /** @param {ReturnType<typeof createKeyboardLift>} keys @param {Key} ev
  * @param {{section: Section, ids: string[], frame: () => string, fields?: () => FieldTitles,
  *   drop: () => void, cancel: () => void, nudge: (next: Section) => void,
- *   move: (ops: EditorOp[], label: string) => void, begin: () => void }} state */
+ *   move: (ops: PlaceOp[], label: string) => void, begin: () => void }} state */
 export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, cancel, nudge, move, begin }) {
   const { plain, arrow, modifier } = keyFlags(ev);
   // Plain arrows move focus between blocks (the canvas takes them first). Alt+arrows move the selection one cell,
@@ -103,9 +104,72 @@ export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, can
   }
   if (alt || (arrow && ev.shiftKey)) {
     const { ops, label } = moveByKey(section, frame(), ids, step, fields?.());
-    if (ops.length) move(ops, label);
+    if (alt || ops.length) move(ops, label);
     return true;
   }
   if (plain && ev.key === ' ' && keys.begin(section, frame(), ids, ev)) { begin(); return true; }
   return false;
+}
+
+// A direct keyboard gesture previews the open grid, like a Space lift, until the chord ends.
+const KEY_IDLE_MS = 600;
+
+/** @param {Key} ev */
+export function keyChord(ev) {
+  if (!ev.altKey || !isArrow(ev.key) || ev.metaKey || ev.ctrlKey) return null;
+  return ev.shiftKey ? 'resize' : 'move';
+}
+
+/** @param {() => void} finish */
+export function createKeyRun(finish) {
+  /** @type {Section | null} */ let preview = null;
+  /** @type {Map<string, PlaceOp>} */ const plan = new Map();
+  /** @type {ReturnType<typeof keyChord>} */ let chord = null;
+  let label = '';
+  /** @type {ReturnType<typeof setTimeout>} */ let timer;
+
+  function clear() {
+    const active = !!preview;
+    clearTimeout(timer);
+    preview = null;
+    plan.clear();
+    return active;
+  }
+
+  return {
+    get preview() { return preview; },
+    /** @param {Key} ev */
+    interrupts: (ev) => !!preview && !MODIFIERS.has(ev.key) && keyChord(ev) !== chord,
+    /** @param {Key} ev */
+    release(ev) {
+      if (preview && ((ev.key === 'Alt' && !ev.altKey)
+        || (chord === 'resize' && ev.key === 'Shift' && !ev.shiftKey))) finish();
+    },
+    clear,
+    /** @param {Section} base @param {PlaceOp[]} ops @param {string} name
+     * @param {NonNullable<ReturnType<typeof keyChord>>} kind */
+    push(base, ops, name, kind) {
+      if (ops.length) {
+        preview = ops.reduce((next, op) => applyOp(next, op).section, preview ?? base);
+        for (const op of ops) {
+          const derived = plan.get(op.id)?.derived ?? op.derived;
+          plan.set(op.id, derived ? { ...op, derived } : op);
+        }
+        chord = kind;
+        label = name;
+      }
+      if (preview) {
+        clearTimeout(timer);
+        timer = setTimeout(finish, KEY_IDLE_MS);
+      }
+    },
+    /** @param {Section} base */
+    take(base) {
+      if (!preview) return null;
+      const start = resolvePlaces(base, plan.values().next().value.frame);
+      const ops = [...plan.values()].filter(({ id, area }) => area.some((edge, i) => edge !== start[id]?.area[i]));
+      clear();
+      return { ops, label };
+    },
+  };
 }

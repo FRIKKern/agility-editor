@@ -10,6 +10,7 @@ const INSPECTOR = '[data-slot=agility-block-inspector]';
 const HEADING = `${INSPECTOR} input[name=heading]`;
 const SHOW = `${INSPECTOR} ui-button[aria-label="Show field binding"]:not([hidden]) [data-slot=button]`;
 const BUTTON = (label) => `#field-binding ui-button[aria-label="${label}"] [data-slot=button]`;
+const CREATION = '#field-binding [data-slot=agility-field-creation]';
 const NOTE = 'Bound to Title. Unbind it to edit these words here.';
 
 async function until(read, matches) {
@@ -77,6 +78,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   deepEqual(await until(() => evaluate(`[document.querySelector('${INSPECTOR} input[name=level]').readOnly,
     document.querySelector('[data-block-id=h1] h1').textContent]`), ([locked]) => !locked),
   [false, '[Title: no value yet]'], 'the inspector shows what the canvas shows');
+  equal(await evaluate(`document.querySelector('${CREATION}').checkVisibility()`), false);
   deepEqual(await evaluate(`(() => {
     const input = document.querySelector('${HEADING}');
     const note = input.closest('ui-field').querySelector('ui-field-description');
@@ -136,5 +138,6 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   deepEqual(await until(heading, ({ readOnly }) => !readOnly),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
   await until(() => api('/api/draft'), ({ section }) => section.blocks[0].binding === undefined);
+  equal(await evaluate(`document.querySelector('${CREATION}').checkVisibility()`), true);
   deepEqual(await evaluate('pageErrors'), []);
 });
