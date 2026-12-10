@@ -21,8 +21,9 @@ async function until(read, matches) {
   }
 }
 
-test('a bound heading reads the same on Web, Email and Terminal in the editor page', { timeout: 60000,
-  skip: !findChrome() }, async (t) => {
+test('a bound heading shows its placeholder on Web; Email, Terminal and /live leave it out until it has a value', {
+  timeout: 60000, skip: !findChrome(),
+}, async (t) => {
   const server = await startDevServer(0);
   equal(await chromeUp(PORT), false);
   let pid, tab;
@@ -66,13 +67,16 @@ test('a bound heading reads the same on Web, Email and Terminal in the editor pa
     await until(() => evaluate(`document.querySelector('[data-slot=agility-surface-bar] ui-segmented-control')
       .value`), (surface) => surface === value);
   };
-  /** Walks Web, Email and Terminal and returns whether each shows `words` and not `not`. */
-  const walk = async (words, not) => {
+  /** Walks Web, Email and Terminal and returns whether each shows `words` and not `not`. A reader surface leaves out a
+   * field with no value: `readers` is what it shows instead, beside the rest of the page. */
+  const walk = async (words, not, readers = words) => {
     const shown = {};
     for (const surface of ['web', 'email', 'tui']) {
       await choose(surface);
-      const text = await until(read[surface], (value) => value.includes(words));
-      shown[surface] = !text.includes(not);
+      const want = surface === 'web' ? words : readers;
+      const rest = surface === 'web' ? '' : 'Return to the top';
+      const text = await until(read[surface], (value) => value.includes(want) && value.includes(rest));
+      shown[surface] = !text.includes(not) && (want === words || !text.includes(words));
     }
     return shown;
   };
@@ -84,11 +88,14 @@ test('a bound heading reads the same on Web, Email and Terminal in the editor pa
     .apply({ op: 'set-block-binding', id: 'h1', field: 'title' })`), true);
   await until(() => api('/api/draft'), ({ section }) => section.blocks[0].binding?.field === 'title');
   await ready();
-  deepEqual(await walk(NO_VALUE, 'Welcome'), { web: true, email: true, tui: true });
+  // The canvas shows the placeholder; Email and Terminal leave the heading out, and name it among their differences.
+  deepEqual(await walk(NO_VALUE, 'Welcome', 'Start with a shape'), { web: true, email: true, tui: true });
   deepEqual(await evaluate(`[...document.querySelectorAll('#mail-preview [role=status]:not(:empty)')]
     .map((note) => note.textContent)`), ['Email preview ready.'], 'the email preview builds the bound page');
+  ok((await evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences]').textContent`))
+    .includes(`Page title — Page title has no value yet. Readers won’t see it.`), 'Terminal names what is empty');
   const live = await fetch(new URL('/live', server.url)).then((res) => res.text());
-  ok(live.includes(`<h1 data-block="h1">${NO_VALUE}</h1>`), 'the live page the proof compares shows it too');
+  ok(!live.includes('no value yet') && !live.includes('data-block="h1"'), 'the live page leaves it out too');
 
   await choose('web');
   await evaluate(`{

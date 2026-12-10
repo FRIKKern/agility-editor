@@ -23,60 +23,79 @@ export function width(/** @type {string} */ text) {
 
 const CJK = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const HYPHEN = /^[-\u2010]/u;
+const DASH = /^[\u2013\u2014]/u;
+const DIGIT = /^\p{Nd}/u;
 const GLUE = /^[\u00a0\u2011\u202f\u2060\ufeff]/u;
 const OPEN = /^[\p{Ps}\p{Pi}]/u;
 const CLOSE = /^[\p{Pe}\p{Pf}!?.,:;、。！？：；…々ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー]/u;
+const IDEOGRAPHIC_SPACE = '\u3000';
+const ZERO_WIDTH_SPACE = '\u200b';
+const SOFT_HYPHEN = '\u00ad';
 
-/** The pane's UAX #14 opportunities within a word: after hyphens and around CJK, keeping punctuation attached. */
+/** @param {string} left @param {string} right */
+const joinsNumber = (left, right) => HYPHEN.test(left) && DIGIT.test(right);
+
+/** The pane's break opportunities within a word, keeping punctuation and numeric hyphens attached. */
 function canBreak(/** @type {string} */ left, /** @type {string} */ right, /** @type {boolean} */ afterInitial) {
-  if (!left || OPEN.test(left) || CLOSE.test(right) || HYPHEN.test(right) || GLUE.test(left) || GLUE.test(right))
-    return false;
-  return (afterInitial && HYPHEN.test(left)) || CJK.test(left) || CJK.test(right);
+  if (!left || OPEN.test(left) || CLOSE.test(right) || HYPHEN.test(right) || DASH.test(right)
+    || GLUE.test(left) || GLUE.test(right) || joinsNumber(left, right)) return false;
+  return DASH.test(left) || (afterInitial && HYPHEN.test(left)) || CJK.test(left) || CJK.test(right);
 }
 
-/** Yield unbreakable runs and the space, if any, between them. @param {string} text */
-function* words(text) {
-  let glyphs = [], cells = 0, gap = '', left = '';
+/** Yield graphemes with the gap and optional line-end suffix before each grapheme. @param {string} text */
+function* glyphs(text) {
+  let space = '', left = '', runLength = 0;
+  /** @type {string | undefined} */ let suffix;
   for (const { segment } of GRAPHEMES.segment(text)) {
-    if (segment === ' ' || (glyphs.length && canBreak(left, segment, glyphs.length > 1))) {
-      if (glyphs.length) yield { glyphs, cells, gap };
-      glyphs = [];
-      cells = 0;
-      gap = segment === ' ' ? ' ' : '';
+    if (segment === ' ' || segment === IDEOGRAPHIC_SPACE) {
+      space = segment;
+      suffix = '';
+      continue;
     }
+    if (segment === ZERO_WIDTH_SPACE || segment === SOFT_HYPHEN) {
+      suffix = segment === ZERO_WIDTH_SPACE ? '' : suffix ?? '-';
+      continue;
+    }
+    if (suffix === undefined && canBreak(left, segment, runLength > 1)) suffix = '';
+    if (suffix !== undefined) runLength = 0;
+    const gapCells = space === IDEOGRAPHIC_SPACE ? 2 : space.length;
+    yield { segment, size: glyphWidth(segment), space, gapCells, suffix };
     left = segment;
-    if (segment === ' ') continue;
-    const size = glyphWidth(segment);
-    glyphs.push({ segment, size });
-    cells += size;
+    runLength++;
+    space = '';
+    suffix = undefined;
   }
-  if (glyphs.length) yield { glyphs, cells, gap };
 }
 
 /** Fill each line at break opportunities. Split an oversized run only at grapheme boundaries. */
 export function wrap(/** @type {string} */ text, /** @type {number} */ cols) {
+  const items = [...glyphs(text)];
+  if (!items.length) return [''];
   const lines = [];
-  let line = '', used = 0;
-  for (const { glyphs, cells, gap } of words(text)) {
-    if (line && used + gap.length + cells > cols) {
-      lines.push(line);
-      line = '';
-      used = 0;
+  for (let start = 0; start < items.length;) {
+    let end = start, used = 0, lastBreak = -1, lastNumber = -1;
+    for (; end < items.length; end++) {
+      const { size, gapCells, suffix } = items[end];
+      if (end > start && suffix !== undefined && used + suffix.length <= cols) lastBreak = end;
+      const joined = end > start && suffix === undefined && joinsNumber(items[end - 1].segment, items[end].segment);
+      if (joined) lastNumber = end;
+      const cells = end === start ? size : size + gapCells;
+      // A pane narrower than one wide grapheme still gives that grapheme its own row.
+      if (end > start && used + cells > cols) break;
+      used += cells;
     }
-    if (line) {
-      line += gap;
-      used += gap.length;
-    }
-    for (const { segment, size } of glyphs) {
-      if (line && used + size > cols) {
-        lines.push(line);
-        line = '';
-        used = 0;
-      }
-      line += segment;
-      used += size;
-    }
+    let suffix = '';
+    if (end < items.length && lastBreak !== -1) {
+      end = lastBreak;
+      suffix = items[end].suffix ?? '';
+    } else if (end < items.length && lastNumber !== -1) {
+      // An oversized number splits after its hyphen, so no row starts with what reads as a minus sign.
+      end = lastNumber;
+    } else if (end < items.length && end > start + 1 && items[end].suffix === '-') end--;
+    let line = items[start].segment;
+    for (let index = start + 1; index < end; index++) line += items[index].space + items[index].segment;
+    lines.push(line + suffix);
+    start = end;
   }
-  lines.push(line);
   return lines;
 }

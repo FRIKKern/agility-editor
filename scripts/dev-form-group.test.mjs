@@ -15,6 +15,8 @@ const ID = 'bound-form-group-form-1';
 const WEB = `bp-agility [data-block-id=${ID}]`;
 const BOUND = ['title', 'instructions'].map((part) => `[data-block-id=bound-form-group-${part}-1]`);
 const PLACEHOLDERS = ['[Form title: no value yet]', '[Form instructions: no value yet]'];
+// Only Web shows a field with no value; the others leave it out and name it.
+const named = (text) => ['title', 'instructions'].every((f) => text.includes(`Form ${f} has no value yet. Readers`));
 const LIVE = `[data-block=${ID}]`;
 const MAIL = '#mail-preview [data-slot=agility-mail-stage]';
 const FINDINGS = '#mail-preview [data-slot=agility-surface-differences] ul';
@@ -170,7 +172,7 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
         (text) => text?.includes('Your name: —'));
       for (const part of ['Will you come to the garden party? Yes / No', 'Meal: Fish / Vegetarian',
         'Send RSVP on the page →']) ok(email.includes(part), part);
-      for (const part of PLACEHOLDERS) ok(email.includes(part), `Email: ${part}`);
+      ok(!/no value yet|Form (title|instr)/.test(email) && named(await words(FINDINGS)), 'Email: no placeholders');
       equal(email.includes(ID), false, 'Email: no id');
       const findings = await mailFindings();
       deepEqual(findings.split('\n').filter((line) => line.startsWith('Form — ')).map((line) => line.trimEnd()),
@@ -182,11 +184,8 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
 
       await choose('tui');
       const frame = await until(() => words(TUI), (text) => text?.includes('Your name: [ — ]'));
-      for (const part of PLACEHOLDERS) ok(frame.includes(part), `Terminal: ${part}`);
       const rows = frame.split('\n');
-      for (const title of ['Form title', 'Form instructions']) {
-        ok(rows.some((line) => line.includes('[field: ' + title + ']')), 'Terminal: field badge uses its title');
-      }
+      ok(!/no value yet|\[field|Form (title|instr)/.test(frame) && named(await words('#tui-preview')), 'Terminal');
       ok(saved.fields.every(({ name }) => !frame.includes(name)), 'Terminal: no raw field names');
       ok(rows.some((line) => line.includes(`[ Send RSVP ] → ${PAGE}`)), 'Terminal: submit row and destination');
       equal(rows.some((line) => line.includes(ID)), false, 'Terminal: no id');
@@ -201,8 +200,7 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
 
       await open('/live', `!!${query(LIVE)}`);
       await scheme(theme);
-      const liveBound = BOUND.map((selector) => selector.replace('data-block-id', 'data-block'));
-      deepEqual(await Promise.all(liveBound.map(words)), PLACEHOLDERS);
+      ok(!/no value yet|Form (title|instr)/.test(await words('main')), '/live: no placeholders');
       const live = await words(LIVE);
       for (const part of ['Tell us if you can come.', 'Your name', 'Meal', 'Fish / Vegetarian', 'Send RSVP']) {
         ok(live.includes(part), part);

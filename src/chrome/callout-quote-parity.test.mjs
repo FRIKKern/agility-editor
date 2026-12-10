@@ -69,17 +69,18 @@ test('a callout shows its title and body, a quote its text and attribution, on W
   deepEqual(named(section, [callout, 'quote']), []);
 });
 
-test('a bound callout keeps its title and shows its placeholder as the body on every surface', () => {
+test('a bound callout keeps its title and shows its placeholder as the body on Web; readers miss it', () => {
   const { section, callout } = page();
   const block = section.blocks.find(({ id }) => id === callout);
   block.binding = { field: 'note' };
   const shown = surfaces(section), words = '[note: no value yet]';
   deepEqual(shown.web[callout], [TITLE, words]);
   for (const surface of /** @type {const} */ (['email', 'terminal'])) {
-    ok(shown[surface].includes(TITLE) && shown[surface].includes(words), `${surface}: ${shown[surface]}`);
-    ok(!shown[surface].includes(BODY), `${surface} hides the stored body`);
+    ok(!shown[surface].includes(TITLE) && !shown[surface].includes(words), `${surface}: ${shown[surface]}`);
+    ok(!shown[surface].includes(BODY) && shown[surface].includes(QUOTE), `${surface} keeps the rest`);
   }
-  deepEqual(named(section, [callout]), []);
+  const missed = { blockId: callout, message: 'note has no value yet. Readers won’t see it.' };
+  deepEqual(named(section, [callout]), [missed, missed]);
 });
 
 test('Terminal parity expects each part, so a pane that drops the body or attribution is reported', () => {

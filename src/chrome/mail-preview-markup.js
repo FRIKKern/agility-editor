@@ -1,0 +1,41 @@
+const DARK_NOTE = 'Text contrast in dark mode isn’t checked here: it depends on the colors each mail app picks. ' +
+  'To check it, send yourself a test email and open it in dark mode.';
+
+export const MAIL_PREVIEW_MARKUP = `
+<section data-slot="agility-mail-preview-panel" aria-label="Email preview">
+  <ui-segmented-control data-slot="segmented-control" aria-label="Preview width" value="desktop">
+    <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
+    <ui-segmented-control-item data-slot="segmented-control-item" value="desktop">Desktop</ui-segmented-control-item>
+    <ui-segmented-control-item data-slot="segmented-control-item" value="mobile">Mobile</ui-segmented-control-item>
+  </ui-segmented-control>
+  <ui-field data-slot="field" title="Show the email dark and check dark-mode client support and color contrast"
+    style="margin-block: calc(var(--ui-spacing, 0.25rem)*3);">
+    <ui-field-label data-slot="field-label">Dark-mode checks</ui-field-label>
+    <ui-segmented-control data-slot="segmented-control" aria-label="Dark-mode checks" value="off">
+      <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
+      <ui-segmented-control-item data-slot="segmented-control-item" value="off">Off</ui-segmented-control-item>
+      <ui-segmented-control-item data-slot="segmented-control-item" value="on">On</ui-segmented-control-item>
+    </ui-segmented-control>
+  </ui-field>
+  <p role="status" aria-live="polite"></p>
+  <div data-slot="agility-mail-controls"></div>
+  <div data-slot="agility-mail-sheet" hidden>
+    <h3></h3>
+    <p data-slot="agility-mail-snippet"></p>
+    <div data-slot="agility-mail-images" hidden style="margin-block-end: calc(var(--ui-spacing, 0.25rem)*3);">
+      <p style="margin-block: 0 calc(var(--ui-spacing, 0.25rem)*2);"></p>
+    </div>
+    <div data-slot="agility-mail-content" role="region" aria-label="Email content preview"></div>
+    <div data-slot="agility-mail-source" hidden
+      style="position: relative; margin-block-start: calc(var(--ui-spacing, 0.25rem)*3);">
+      <pre hidden style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
+    </div>
+  </div>
+  <section aria-label="Email checks" hidden>
+    <h3>Client support</h3>
+    <ul data-slot="agility-mail-clients"></ul>
+    <p data-slot="agility-mail-budget"></p>
+    <p data-slot="agility-mail-dark-note" hidden>${DARK_NOTE}</p>
+    <ul data-slot="agility-mail-findings" aria-label="Email checks to review"></ul>
+  </section>
+</section>`;

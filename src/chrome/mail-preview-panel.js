@@ -4,13 +4,15 @@ import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
 import { createMailFrameDialog } from './mail-frame-dialog.js';
 import { createMailFrame } from './mail-frame.js';
+import { MAIL_PREVIEW_MARKUP } from './mail-preview-markup.js';
 import {
   clientSupport, compatibilityCopy, DARK_DESCRIPTION, exportCopy, gmailSizeCopy, IMAGES_COPY, inspectSection,
-  MAIL_PREVIEW_MARKUP, own,
+  own,
 } from './mail-preview-view.js';
 
 /** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
-/** @typedef {{ section?: unknown, context?: BindingContext, readOnly?: boolean, darkModeSpec?: unknown }} State */
+/** @typedef {{ section?: unknown, context?: BindingContext, readOnly?: boolean, darkModeSpec?: unknown,
+ * gaps?: import('../model/bound-display.js').ReaderGap[] }} State */
 /** @typedef {{ onSelectBlock?: (id: string) => void, listDifferences?: boolean,
  * onExportHtml?: (result: { html: string, valid: boolean }) => void }} Options */
 /** @typedef {import('./mail-preview-view.js').Finding} Finding */
@@ -42,8 +44,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   const content = part('content');
   const images = part('images');
   const imagesNote = images.querySelector('p');
-  // Recipients first see an email light, whatever the editor's scheme (ADR 0010): the frame's own document pins
-  // color-scheme light unless Dark-mode checks is On; the body around it keeps light tokens.
+  // Email starts light (ADR 0010). Dark-mode checks change the frame; its surround stays light.
   Object.assign(content.dataset, { skin: 'neutral', colorScheme: 'light' });
   content.style.marginBlockEnd = 'calc(var(--ui-spacing, 0.25rem)*3)';
   const source = part('source');
@@ -123,7 +124,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     sheet.style.maxWidth = current ? `${current.width}px` : '';
     const text = current?.snippet.text;
     snippet.textContent = text ? `Inbox preview: ${text}` : 'No inbox preview text.';
-    // The frame shows the checked HTML itself; a refused email has none, and its findings say why.
+    // The frame uses the checked HTML. Findings explain a refusal.
     const html = (current && preview?.html) || '';
     images.hidden = !html.includes('<img ');
     imagesButton.setDisabled(images.hidden);
@@ -229,7 +230,9 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     const blocks = active && own(section, 'blocks');
     const direct = Array.isArray(blocks) ? Array.from({ length: blocks.length }, (_, i) => own(blocks, i)) : [];
     const context = state?.context ?? undefined;
-    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc, context?.schema?.fields);
+    const gaps = state?.gaps ?? [];
+    directNames = blockNames([...direct, ...gaps.map(({ block }) => block)], (block) => own(block, 'id'),
+      context?.doc, context?.schema?.fields, gaps);
     blockFeatures = direct.flatMap((block) => {
       const id = own(block, 'id');
       const features = own(block, 'features');
@@ -240,7 +243,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
       : features === undefined ? [] : features;
     readOnly = state?.readOnly === true;
     darkModeSpec = state?.darkModeSpec;
-    preview = active ? inspectSection(section, context, direct) : undefined;
+    preview = active ? inspectSection(section, context, direct, gaps) : undefined;
     const html = preview?.html ?? '';
     setSourceExpanded(Boolean(html) && !code.hidden && code.textContent === html);
     source.hidden = !html;
