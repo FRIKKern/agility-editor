@@ -3,6 +3,7 @@ import {
 } from '../core/block-content.js';
 import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
+import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
 import { createInspectorImage } from './block-inspector-image.js';
 import { watchInspectorInput } from './block-inspector-input.js';
@@ -15,16 +16,17 @@ import { createListInspector } from './list-inspector.js';
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
 
-const inputWords = (key, value) => key === 'src' || key === 'href' || key === 'level'
-  ? value : cleanWords(value, key === 'text' || BODY.has(key));
+const RAW = new Set(['src', 'href', 'level', 'anchor']);
+const inputWords = (key, value) => RAW.has(key) ? value : cleanWords(value, key === 'text' || BODY.has(key));
 const editable = ({ bound, rich, image }) => !bound && !rich && !image?.embedded;
 let nextDeleteNoteId = 0;
 
 /**
  * @param {Document} doc @param {{ onPatch: (patch: Patch, explicit: boolean) => unknown, onShowBinding?: () => void,
- *   onDelete?: () => void, imageIssue?: (patch: Patch) => string }} options
+ *   onDelete?: () => void, imageIssue?: (patch: Patch) => string,
+ *   linkPage?: () => import('./block-inspector-anchor.js').LinkPage }} options
  */
-export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, imageIssue }) {
+export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, imageIssue, linkPage }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
@@ -80,7 +82,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const { input, key, baseline } = draft;
       const value = inputWords(key, input.value);
       const changed = editable(draft) && value !== baseline;
-      const issue = changed ? fieldIssue(key, value) : '';
+      const issue = changed ? fieldIssue(key, value) || anchors.issue(key, value) : '';
       showIssue(draft, issue);
       if (issue) issues++;
       else if (changed && patchValue(key, value) !== patchValue(key, baseline))
@@ -147,6 +149,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     panel.append(deleteNote);
   }
 
+  const page = linkPage ?? (() => ({ blocks: current ? [current] : [] }));
+  const anchors = createAnchorTools(doc, panel, { page, submit: () => !switching && submit() });
   const watchInput = watchInspectorInput({ composing, refresh, submit, canBlur: () => !switching && !submitting });
   const options = { refresh, submit: () => !switching && submit(), onShowBinding, watchInput };
   for (const { fields } of groups) {
@@ -230,6 +234,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         }
       }
     }
+    anchors.sync(active ? block : null, locked);
     refresh();
     return true;
   }

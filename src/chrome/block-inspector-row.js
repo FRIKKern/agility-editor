@@ -85,6 +85,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
       return /^data:/i.test(String(set.src)) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
     },
     onShowBinding: () => showBinding(doc),
+    linkPage: () => ({ sectionId: editor.section?.id, blocks: editor.section?.blocks ?? [] }),
   });
   const { panel } = inspector;
   // The heading names the region once, like the other panels.

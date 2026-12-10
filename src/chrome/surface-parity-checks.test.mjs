@@ -27,6 +27,7 @@ const STAND_IN = 'Shown as a text stand-in.';
 const ART = 'Drawn as block art, coarser than on Web.';
 const STACK = 'Web placement becomes a single-column stack.';
 
+const DEAD = '“Back up” links to #nowhere, but no heading on this page has that link target.';
 const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
   + 'Give the image a web address to show it.';
 
@@ -39,8 +40,8 @@ test('a clean page matches Email and Terminal; a page with known differences nam
     { blockId: 'a1', message: '“Back up” links to #nowhere, which has no target in this email.'
       + ' Sent as plain text.' },
   ]);
-  deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
-    { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
+  deepEqual(tui, { state: 'differs', differences: [{ blockId: 'a1', message: DEAD },
+    { blockId: 'img', message: STAND_IN }, { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
 });
 
 test('the same pane fails at 100 columns and fits at 120', () => {
@@ -202,8 +203,8 @@ test('the proof note names what readers miss, each in a sentence of its own, bef
   equal(proofNoteText(parity, 120), missing);
   const withDifferences = createSurfaceParity(page([...section.blocks, ...DIFFERENT.blocks.slice(2)]),
     [{ name: 'cta', title: 'Guide URL' }])(80);
-  equal(proofNoteText(withDifferences, 80), missing
-    + '\nEmail shows 2 other differences and Terminal shows 2 other differences at 80 columns.\n'
+  equal(proofNoteText(withDifferences, 80), `${missing}\nAction ${DEAD}`
+    + '\nEmail shows 2 other differences and Terminal shows 3 other differences at 80 columns.\n'
     + 'This doesn’t block publishing. See the Email and Terminal previews.');
   equal(proofNoteText(createSurfaceParity(CLEAN)(80), 80), '');
   // A page whose every block readers miss still says so, and builds no email.

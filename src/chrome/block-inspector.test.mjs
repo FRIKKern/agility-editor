@@ -79,7 +79,8 @@ const actionText = { type: 'action', id: 'a1', text: '  Read more  ', href: '#ma
 const link = ['Link text', 'Link URL'];
 const hints = { 'Alt text': 'Describe what the image shows.', Caption: 'Optional.',
   'Link URL': 'In Email, http:// and https:// make buttons. # needs a target in the email. / paths become plain text.',
-  'Image URL': 'Enter a URL or paste an image data URL.' };
+  'Image URL': 'Enter a URL or paste an image data URL.',
+  'Link target': 'Optional. Actions link here with #name, on Web and in Email.' };
 /** @typedef {import('../model/types.js').Block} Block */
 
 test('shows the empty state before and after selecting a block', () => {
@@ -104,7 +105,7 @@ test('shows the empty state before and after selecting a block', () => {
 test('applies only edited content fields through patch-block', () => {
   /** @type {[Block, string[], string[], [string, string][], object][]} */
   const cases = [
-    [heading, ['Heading', 'Level'], ['Trail guide', '2'],
+    [heading, ['Heading', 'Level', 'Link target'], ['Trail guide', '2', ''],
       [['Heading', 'Trail notes'], ['Level', '6']], { heading: 'Trail notes', level: 6 }],
     [paragraph, ['Text'], ['Find the trail.'],
       [['Text', 'First fork\nSecond fork']], { text: 'First fork\nSecond fork' }],
