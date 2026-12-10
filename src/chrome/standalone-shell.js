@@ -80,7 +80,8 @@ export async function bootStandalone(el, panels = []) {
   /** @param {...string} values */
   function showProof(...values) {
     proofSurfaces.hidden = true;
-    ['state', 'summary', 'parity', 'warnings'].forEach((key, i) => {
+    byId('proof-empty').hidden = !values[4];
+    ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
       byId(`proof-${key}`).textContent = values[i] ?? '';
     });
   }
@@ -95,13 +96,15 @@ export async function bootStandalone(el, panels = []) {
     else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
 
     const videoNote = videoOmitted ? "Video isn't shown on the live page yet." : '';
+    const emptyNote = omitted === saved.section.blocks.length
+      ? 'Readers would see an empty page. Every block is left out.' : '';
     if (bundle.status === 'pass') {
       // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
       const unfilled = omitted - videoOmitted;
       const unmeasured = unfilled === 1 ? ' (1 block left out until filled was not measured)'
         : unfilled > 1 ? ` (${unfilled} blocks left out until filled were not measured)` : '';
       const summary = `Layout holds at all 5 widths${unmeasured}.`;
-      showProof('Clean on Web', summary, maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote);
+      showProof('Clean on Web', summary, maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
       proofSurfaces.hidden = false;
       return;
     }
@@ -110,7 +113,7 @@ export async function bootStandalone(el, panels = []) {
       : 'Blocked: the Web canvas and live page differ in layout.';
     const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
     showProof('Blocked', summary, parity, [...headingWarnings, count ? `${warnings}: ${detail}` : '', videoNote]
-      .filter(Boolean).join(' '));
+      .filter(Boolean).join(' '), emptyNote);
   }
 
   /** @param {Draft} draft */

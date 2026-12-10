@@ -128,8 +128,12 @@ test('an action is the same filled button on Web, /live and Email, light and dar
         `${query('#mail-preview [data-slot=agility-mail-preview-panel] [role=status]')}?.textContent`),
       (text) => /unavailable/.test(text ?? ''));
       match(status, /^Email preview unavailable\./);
-      const listed = await evaluate(`${query('#mail-preview [data-slot=agility-surface-differences]')}.textContent`);
-      match(listed, /No link yet.*URL/s, `${width}: the difference names the button and its missing URL`);
+      // The differences load after the status (they compare the saved page), so wait for the row itself.
+      const listed = await until(() => evaluate(
+        `${query('#mail-preview [data-slot=agility-surface-differences]')}.textContent`),
+      (text) => /No link yet/.test(text ?? ''));
+      match(listed, /No link yet — the link has no URL yet; add one to send it in Email/,
+        `${width}: the difference names the button and its missing URL`);
       await capture(`action-no-url-email-${width}`, '#mail-preview');
       await choose('web');
       await open('/live', `!!${query('[data-block=a2]')}`, 'light');

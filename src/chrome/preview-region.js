@@ -1,4 +1,5 @@
 import { readerState } from '../model/bound-display.js';
+import { EMPTY_READER_COPY, emptyReaderBlock, readerSectionTitle } from '../model/reader-words.js';
 
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -39,6 +40,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
   region.setAttribute('aria-labelledby', heading.id);
   const note = doc.createElement('p');
   note.setAttribute('role', 'status');
+  const emptyTitle = doc.createElement('h3');
   region.append(heading, note);
   dock.append(region);
 
@@ -53,7 +55,19 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
 
   function show() {
     if (region.hidden) return;
+    emptyTitle.remove();
     try {
+      const { section, fields } = snapshot;
+      const shown = failed ? undefined : readerState(/** @type {any} */ (section), fields);
+      if (shown?.section?.type === 'section' && Array.isArray(shown.section.blocks)
+        && shown.section.blocks.every(emptyReaderBlock)) {
+        panel?.sync();
+        hide(true);
+        emptyTitle.textContent = readerSectionTitle(shown.section);
+        if (emptyTitle.textContent) note.before(emptyTitle);
+        note.textContent = EMPTY_READER_COPY;
+        return;
+      }
       if (!panel) {
         panel = createPanel(doc);
         // The region's heading names it; a second name on the panel would be read twice.
@@ -62,11 +76,9 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       if (panel.element.parentNode !== region) region.append(panel.element);
       const { controls } = panel;
       if (controls && controls.parentNode !== region) note.after(controls);
-      if (!failed) {
-        try {
-          const { section, fields } = snapshot;
-          panel.sync({ ...readerState(/** @type {any} */ (section), fields), fields, readOnly: true });
-        } catch { failed = true; }
+      if (shown) {
+        try { panel.sync({ ...shown, fields, readOnly: true }); }
+        catch { failed = true; }
       }
       if (failed) panel.sync();
       hide(failed);

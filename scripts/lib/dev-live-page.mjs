@@ -5,7 +5,9 @@ import {
 import { actionHref } from '../../src/canvas/action.js';
 import { leadStyle } from '../../src/canvas/lead.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
-import { actionWords, headingWords, isAction, isHeading, liveReaderBlock } from '../../src/model/reader-words.js';
+import {
+  EMPTY_READER_COPY, actionWords, headingWords, isAction, isHeading, liveReaderBlock, readerSectionTitle,
+} from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 
 export const BREAKPOINT = 768;
@@ -19,6 +21,14 @@ main[data-live] {
   --agility-gap-l: calc(var(--agility-unit) * 6);
   padding: calc(var(--agility-unit) * 3);
 }
+main[data-live] [data-live-empty] {
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 6vw, 4rem) var(--agility-gap-m);
+  overflow-wrap: anywhere;
+}
+main[data-live] [data-live-empty] h1 { margin: 0 0 var(--agility-gap-s); }
+main[data-live] [data-live-empty] p { margin: 0; }
 main[data-live] [data-slot=agility-canvas] {
   isolation: isolate;
   display: grid;
@@ -140,7 +150,27 @@ function frameCss(section, frameName) {
   return `.canvas{--agility-cols:${frame.cols}}\n${rules.join('\n')}`;
 }
 
+/** The live fallback is also the reference for measuring a canvas with no reader content.
+ * @param {import('../../src/model/types.js').Section} section */
+export function liveEmptySection(section) {
+  const id = escapeHtml(section.id);
+  const title = readerSectionTitle(section);
+  const heading = title ? `<h1>${escapeHtml(title)}</h1>` : '';
+  return `<section data-section="${id}" id="${id}" data-live-empty>`
+    + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>`;
+}
+
+/**
+ * @param {{ section: import('../../src/model/types.js').Section,
+ *   fields?: import('../../src/model/bound-display.js').FieldTitles }} draft
+ */
 export function renderLive({ section, fields }, frame, links) {
+  const content = section.blocks.map((block) => liveBlock(block, fields));
+  if (!content.some(Boolean)) {
+    return assetDocument(liveSurface(liveEmptySection(section)), {
+      css: LIVE_CSS, links, title: readerSectionTitle(section) || undefined,
+    });
+  }
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
     : `@media (width < ${BREAKPOINT}px){${frameCss(section, 'compact')}}
 @media (width >= ${BREAKPOINT}px){${frameCss(section, 'wide')}}`;
@@ -148,7 +178,7 @@ export function renderLive({ section, fields }, frame, links) {
 .canvas { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 ${layout}`;
   const id = escapeHtml(section.id);
-  const blocks = section.blocks.map((block) => `<div data-slot="agility-block">${liveBlock(block, fields)}</div>`)
+  const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`)
     .join('\n');
   const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas">
 ${blocks}
