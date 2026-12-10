@@ -36,5 +36,8 @@ test('Email and Terminal explain what readers miss when the form has no public p
   deepEqual(formDetail(form), [form.intro, 'Open the page to fill in this form.']);
   const { tui } = createSurfaceParity(page)();
   equal(tui.state, 'differs');
-  deepEqual(tui.differences, [{ blockId: 'form', message: 'The form is shown as text. Open the page to fill it in.' }]);
+  deepEqual(tui.differences, [
+    { blockId: 'form', message: 'The form is shown as text. Open the page to fill it in.' },
+    { blockId: 'form', fix: 'title', message: 'Still uses starter words.' },
+  ]);
 });

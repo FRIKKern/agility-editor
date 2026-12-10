@@ -16,7 +16,8 @@ test('a missing anchor preserves the Email message and sends the action words as
   assert.match(html, /<p>Read more<\/p>/);
   assert.doesNotMatch(html, /#visit/);
   assert.deepEqual(findings, [{
-    blockId: 'jump', message: '“Read more” links to #visit, which has no target in this email. Sent as plain text.',
+    blockId: 'jump', fix: 'href',
+    message: '“Read more” links to #visit, which has no target in this email. Sent as plain text.',
   }]);
 });
 
@@ -36,7 +37,7 @@ test('only explicit fragment targets count, including in nested actions', () => 
   ]) {
     const { html, findings } = inspect(blocks);
     assert.match(html, /<p>Read more<\/p>/);
-    assert.deepEqual(findings, [{ blockId: blocks.at(-1).id, message: missing(href) }]);
+    assert.deepEqual(findings, [{ blockId: blocks.at(-1).id, message: missing(href), fix: 'href' }]);
   }
 });
 
@@ -87,7 +88,7 @@ test('email preview retains duplicate-anchor conflicts alongside invalid URLs', 
   for (const href of ['bad url', 'bad\u0000url', null]) {
     const action = { ...jump, href };
     // A link with no URL at all says so; a URL Email cannot carry is called disallowed.
-    const invalidUrl = { blockId: 'jump', message: href === null
+    const invalidUrl = { blockId: 'jump', fix: 'href', message: href === null
       ? 'the link has no URL yet; add one to send it in Email' : 'the URL is outside the allowed mail URL schemes' };
     for (const [blocks, expected] of [
       [[action, intro, second], [invalidUrl, ...duplicates]],
@@ -114,14 +115,14 @@ test('an image without alt text is left out and listed once, keeping its anchor,
   assert.match(html, /<td data-block-id="flourish"><img src="\/flourish\.png" alt="" style="[^"]+"><\/td>/);
   assert.match(html, /<a href="#chapter">Read more<\/a>/);
   assert.deepEqual(findings, [
-    { blockId: 'missing', message: missing('#missing') },
+    { blockId: 'missing', message: missing('#missing'), fix: 'href' },
     { blockId: 'img', message: DESCRIBED },
-    { blockId: 'missing-alt', message: `An image ${NO_ALT}` },
-    { blockId: 'captioned', message: `Image “The trail map” ${NO_ALT}` },
+    { blockId: 'missing-alt', message: `An image ${NO_ALT}`, fix: 'alt' },
+    { blockId: 'captioned', message: `Image “The trail map” ${NO_ALT}`, fix: 'alt' },
   ]);
   const parity = surfaceParity({ id: 'story', type: 'section', blocks: [intro, captioned] }).email;
   assert.deepEqual(parity, { state: 'differs',
-    differences: [{ blockId: 'captioned', message: `Image “The trail map” ${NO_ALT}` }] });
+    differences: [{ blockId: 'captioned', message: `Image “The trail map” ${NO_ALT}`, fix: 'alt' }] });
 });
 
 test('Email that cannot be built says so, rather than counting differences', () => {
@@ -151,5 +152,5 @@ test('Email parity reports every omission and keeps the rendered preview', () =>
 
   const broken = inspect([...blocks, { ...jump, id: 'broken', href: '#missing' }]);
   assert.match(broken.html, /<p>Read more<\/p>/);
-  assert.deepEqual(broken.findings, [...expected, { blockId: 'broken', message: missing('#missing') }]);
+  assert.deepEqual(broken.findings, [...expected, { blockId: 'broken', message: missing('#missing'), fix: 'href' }]);
 });

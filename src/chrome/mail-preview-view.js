@@ -4,9 +4,10 @@ import { shortLabel } from '../model/short-label.js';
 import { MAIL_STACK_WIDTH_PX } from '../ops/mail-compat.js';
 import { formSummaryNote } from '../ops/mail-form.js';
 import { renderMailHtml } from '../ops/mail-render.js';
+import { fixingField } from './difference-focus.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
-/** @typedef {{ message: string, blockId?: string, details?: string }} Finding */
+/** @typedef {{ message: string, blockId?: string, details?: string, fix?: string }} Finding */
 /** @typedef {ReturnType<typeof import('../ops/mail-matrix.js').evaluateMailMatrix>} Matrix */
 
 const CLIENT_NAMES = {
@@ -116,7 +117,9 @@ export function inspectSection(section, context, blocks, gaps = []) {
   if (gaps.length && !blocks.length) return { checkpoint, html, findings };
   const noteFallbacks = () => {
     for (const fallback of fallbacks.splice(0)) {
-      findings.push({ blockId: fallback.blockId, message: fallbackCopy(fallback) });
+      const { blockId, kind } = fallback;
+      const fix = fixingField(kind);
+      findings.push({ blockId, message: fallbackCopy(fallback), ...(fix && { fix }) });
     }
   };
   try {
@@ -143,9 +146,11 @@ export function inspectSection(section, context, blocks, gaps = []) {
   } catch (error) {
     noteFallbacks();
     if (Array.isArray(error?.findings)) {
-      for (const { path, message } of error.findings) {
+      for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
-        findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
+        const node = row ? nodes[Number(row[1])] : undefined;
+        const fix = fixingField(code, node?.sourceType);
+        findings.push({ message, blockId: node?.id, ...(fix && { fix }) });
       }
       const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
       /** @param {Finding} finding */
@@ -155,8 +160,9 @@ export function inspectSection(section, context, blocks, gaps = []) {
       const finding = error?.finding;
       const message = finding?.message ??
         (error instanceof Error ? error.message : 'Could not build the email preview.');
-      const blockId = own(blockAt(finding?.path ?? '', blocks), 'id');
-      findings.push({ message, blockId });
+      const block = blockAt(finding?.path ?? '', blocks);
+      const fix = fixingField(finding?.code, own(block, 'type'));
+      findings.push({ message, blockId: own(block, 'id'), ...(fix && { fix }) });
     }
   }
   return { checkpoint, html, findings, envelope };

@@ -54,8 +54,8 @@ function surfaces(/** @type {any} */ section) {
 test('"+ Block → List" adds a list the Web canvas, Email and Terminal all draw as a list, never its id', () => {
   const { section, list } = page();
   const shown = surfaces(section);
-  deepEqual(shown.web(list), { tag: 'ul', items: POINTS, label: POINTS[0] });
-  deepEqual(shown.web('steps'), { tag: 'ol', items: ['Register', 'Prepare', 'Arrive early'], label: 'Register' });
+  deepEqual(shown.web(list), { tag: 'ul', items: POINTS, label: `List: ${POINTS[0]}` });
+  deepEqual(shown.web('steps'), { tag: 'ol', items: ['Register', 'Prepare', 'Arrive early'], label: 'List: Register' });
   equal(shown.emailStatus, 'Email preview ready.');
   for (const words of POINTS) ok(shown.email.includes(`• ${words}`), shown.email.join('\n'));
   const steps = shown.email.slice(shown.email.indexOf('1. Register'));
@@ -70,14 +70,21 @@ test('"+ Block → List" adds a list the Web canvas, Email and Terminal all draw
   ok(shown.tuiStatus.includes('Terminal layout looks good.'), shown.tuiStatus);
 });
 
-test('parity names no list: Email renders the page and the Terminal frame check expects every item', () => {
+test('list parity reports starter words and gives a field only when one item needs editing', () => {
   const { section, list } = page();
-  for (const cols of [80, 100, 120]) {
-    const { email, tui } = surfaceParity(section, cols);
-    const named = [...email.differences, ...tui.differences]
+  const block = section.blocks.find(({ id }) => id === list);
+  const starter = { blockId: list, message: 'Still uses starter words.' };
+  const named = () => {
+    const { email, tui } = surfaceParity(section);
+    return [...email.differences, ...tui.differences]
       .filter(({ blockId }) => [list, 'steps'].includes(blockId ?? ''));
-    deepEqual(named, [], `${cols} cols`);
-  }
+  };
+  deepEqual(named(), [starter, starter]);
+  block.items = ['Water seedlings', POINTS[1], 'Label pots'];
+  const oneItem = { ...starter, fix: 'list-item', fieldIndex: 1 };
+  deepEqual(named(), [oneItem, oneItem]);
+  block.items[1] = 'Check for new growth';
+  deepEqual(named(), []);
 });
 
 test('a bound list shows its placeholder on Web; readers miss it, never its stored items, until it has a value', () => {
@@ -89,6 +96,6 @@ test('a bound list shows its placeholder on Web; readers miss it, never its stor
     ok(!reader.some((line) => line.includes(words) || line.includes('Register')), reader.join('\n'));
   }
   const { email, tui } = surfaceParity(section);
-  const missed = { blockId: 'steps', message: 'steps has no value yet. Readers won’t see it.' };
+  const missed = { blockId: 'steps', fix: 'binding', message: 'steps has no value yet. Readers won’t see it.' };
   deepEqual([...email.differences, ...tui.differences].filter(({ blockId }) => blockId === 'steps'), [missed, missed]);
 });

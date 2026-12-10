@@ -15,7 +15,7 @@ import { stepLabel } from './step-label.js';
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
-  /** @type {any[] | null} */ let capture = null;
+  let capture = null;
   /** @type {((ops: any[], rev: string) => any) | null} */ let accept = null;
   let rev = editorRev();
   let epoch = 0, selGen = 0, lastEmittedSel = '';
@@ -194,6 +194,7 @@ export function createController(host) {
     },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
+    history: () => history,
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || busy() || keys.lifted() || host.isReadOnly()) {
         return null;

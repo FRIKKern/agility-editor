@@ -1,5 +1,5 @@
-// A canvas block says what it is and whether it is selected: its words as its name, its type in place of
-// "group" ("Callout block"), and its place and selection in its description ("2 of 4, selected with 1 other"). A
+// A canvas block says what it is and whether it is selected: its type, then its words, as its name ("Callout: …"),
+// "block" in place of "group", and its place and selection in its description ("2 of 4, selected with 1 other"). A
 // selection of more than one block is counted in a polite status. Read from Chrome's accessibility tree.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -73,18 +73,18 @@ for (const width of [390, 1280]) {
       const first = await focused();
       assert.equal(first.id, 'h1', 'Tab enters the canvas on the first block');
       journey.push(`| Tab… | h1 | ${spoken(first.said)} |`);
-      assert.deepEqual(first.said, { role: 'group', name: 'Welcome', roledescription: 'Heading block',
+      assert.deepEqual(first.said, { role: 'group', name: 'Heading: Welcome', roledescription: 'block',
         description: '1 of 4, selected', focused: true, selected: first.said.selected });
 
       const callout = await stop('ArrowDown', 'p1',
-        { name: TITLE, roledescription: 'Callout block', description: '2 of 4, selected' });
+        { name: `Callout: ${TITLE}`, roledescription: 'block', description: '2 of 4, selected' });
       assert.equal(callout.said.description, '2 of 4, selected');
       assert.equal(callout.tree.h1.description, '1 of 4', 'a block left behind is no longer said as selected');
       await tab.shot('focus-callout');
-      const image = { name: 'Triangle study', roledescription: 'Image block', description: '3 of 4, selected' };
+      const image = { name: 'Image: Triangle study', roledescription: 'block', description: '3 of 4, selected' };
       await stop('ArrowDown', 'img', image);
-      await stop('ArrowDown', 'a1', { roledescription: 'Action block', description: '4 of 4, selected' });
-      await stop('Home', 'h1', { name: 'Welcome', roledescription: 'Heading block', description: '1 of 4, selected' });
+      await stop('ArrowDown', 'a1', { name: 'Action: ', roledescription: 'block', description: '4 of 4, selected' });
+      await stop('Home', 'h1', { name: 'Heading: Welcome', roledescription: 'block', description: '1 of 4, selected' });
       assert.equal(await tab.evaluate(`document.querySelector(${JSON.stringify(COUNT)})?.textContent ?? ''`), '',
         'moving focus selects one block and says no count');
 

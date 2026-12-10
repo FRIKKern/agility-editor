@@ -8,6 +8,8 @@ import { BpAgility } from './bp-agility.js';
 
 const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
+  /** @type {import('../chrome/standalone-proof.js').ShowImage} */
+  let showImage = (id) => { editor.focusBlock(id); };
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
     {
@@ -21,9 +23,10 @@ if (editor instanceof BpAgility) {
     // The previews join the details after the editing panels, so the full-row Terminal frame never pushes them down.
     {
       id: 'surface-switch',
-      mount({ doc, nav, details, editor: canvas }) {
+      mount({ doc, nav, details, inspector, editor: canvas }) {
         if (!nav || !details) return;
-        const surfaces = mountSurfaceSwitch(nav, details, canvas, doc.getElementById('proof-surfaces'));
+        const surfaces = mountSurfaceSwitch(nav, details, canvas, doc.getElementById('proof-surfaces'), inspector);
+        showImage = surfaces.showProofImage;
         return ({ section, fields }) => surfaces.sync(section, fields);
       },
     },
@@ -33,5 +36,5 @@ if (editor instanceof BpAgility) {
       id: 'viewport',
       mount({ editor }) { mountViewport(editor); },
     },
-  ]);
+  ], (id, onBack) => showImage(id, onBack));
 }

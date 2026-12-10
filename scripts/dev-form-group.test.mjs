@@ -152,7 +152,7 @@ test('"+ Block → Form group" adds one form with its own words, and it reads so
       const web = await evaluate(`(() => { const block = ${query(WEB)};
         return [block.ariaLabel, block.innerText, !!block.querySelector('input, textarea, select, form'),
           getComputedStyle(block.querySelector('dd')).borderTopStyle]; })()`);
-      equal(web[0], 'Garden party', 'Web: named by its own title');
+      equal(web[0], 'Form: Garden party', 'Web: named by its own title');
       for (const part of ['Garden party', 'Tell us if you can come.', 'Your name', '—', 'Yes / No',
         'Fish / Vegetarian', 'Send RSVP']) {
         ok(web[1].includes(part), part);

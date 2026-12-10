@@ -181,7 +181,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     await tab.key('ArrowUp');
     assert.equal((await snap()).width, 6);
     await tab.key('Escape');
-    assert.equal(await focus(), 'Figure');
+    assert.equal(await focus(), 'Image: Figure');
   });
 
   test('Escape aborts a captured mouse move and pointercancel aborts a touch resize', async () => {
