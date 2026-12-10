@@ -184,7 +184,7 @@ test('the Email frame loads only allowed images and follows only links within th
     assert.deepEqual(fromFrame().map(({ url }) => url).sort(), [new URL(LOCAL, top.url).href, REMOTE]);
     assert.equal(await evaluate(`q('[aria-label="Load images"] span').ariaPressed`), 'true');
 
-    const invalid = { ...section, blocks: [{ id: 'h', type: 'heading', heading: '' }] };
+    const invalid = { ...section, blocks: [{ id: 'h', type: 'heading', heading: 'Hi', level: 9 }] };
     await evaluate(`panel.sync(${JSON.stringify({ section: invalid })})`);
     assert.deepEqual(await evaluate(`[q('[data-slot=agility-mail-stage]').hidden, frame.hasAttribute('srcdoc'),
       q('[role=status]').textContent, q('[data-slot=agility-mail-findings]').textContent.length > 0]`),

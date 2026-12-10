@@ -111,7 +111,7 @@ function mailNode(block, { doc, schema, fields }, path) {
   if (!type) return 'not sent in email';
   const level = content.level ?? 2;
   const copy = content.heading ?? content.text ?? content.content ?? content.label;
-  if (sourceType === 'heading' && !refs.size && copy == null &&
+  if (sourceType === 'heading' && !refs.size && !String(copy ?? '').trim() &&
     typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 6) return 'no text yet';
   const fallback = fallbackFor(sourceType, content, intent);
   return { id, type, sourceType, intent, content, boundFields, ...(fallback && { fallback }) };

@@ -62,8 +62,11 @@ test('omission preserves refusals for malformed blocks, metadata, and the conten
     (e) => e instanceof MailTransformError && e.finding.code === 'mail-block-id');
   assert.throws(() => transformWebToMail(section([title, { ...video, intent: { priority: -1 } }])),
     (e) => e instanceof MailTransformError && e.finding.code === 'intent-value');
-  for (const heading of [{ ...draft, level: 7 }, { ...draft, heading: '' }]) {
-    const { chunks } = transformWebToMail(section([title, divider, heading]));
-    assert.throws(() => renderMailHtml(chunks.flatMap(({ nodes }) => nodes)), { code: 'mail-heading' });
+  const { chunks } = transformWebToMail(section([title, divider, { ...draft, level: 7 }]));
+  assert.throws(() => renderMailHtml(chunks.flatMap(({ nodes }) => nodes)), { code: 'mail-heading' });
+  // A heading cleared on the canvas saves '' and is left out like one with no text, never blanking the preview.
+  for (const heading of ['', '  ']) {
+    const mail = transformWebToMail(section([title, divider, { ...draft, heading }]));
+    assert.deepEqual(mail.ledger.losses.map(({ blockId }) => blockId), ['rule', 'draft']);
   }
 });
