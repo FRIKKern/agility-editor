@@ -135,10 +135,9 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
         const panelsFit = await evaluate('document.documentElement.scrollWidth === innerWidth');
         await capture(`panels-${label}`);
 
-        // Readers miss the callout until its field has a value: the live page leaves its cell empty, and it collapses.
-        await open('/live', `!!${query('main[data-live] [data-slot=agility-block]')}`, theme);
-        const live = await evaluate(`(() => ({ marked: !!${query(LIVE)}, words: document.body.innerText.trim(),
-          height: ${query('main[data-live] [data-slot=agility-block]')}.getBoundingClientRect().height }))()`);
+        // The callout is the only block. Readers see the page's empty message until the field has a value.
+        await open('/live', `!!${query('main[data-live] [data-live-empty]')}`, theme);
+        const live = await evaluate(`({ marked: !!${query(LIVE)}, words: document.body.innerText.trim() })`);
         await capture(`live-${label}`);
         results.push({ label, canvas, live, summary, lock, spoken, control, panelsFit });
       }
@@ -147,7 +146,7 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
     for (const { label, canvas, live, summary, lock, spoken, control, panelsFit } of results) {
       equal(canvas.words, PLACEHOLDER, label);
       ok(canvas.count > 1 && canvas.fits && canvas.pageFits, `${label}: ${JSON.stringify(canvas)}`);
-      deepEqual(live, { marked: false, words: '', height: 0 }, label);
+      deepEqual(live, { marked: false, words: 'This page has nothing to show yet.' }, label);
       ok(panelsFit, `${label}: binding panels fit the page`);
       equal(summary.text, ` ${FIELD}`, label);
       equal(summary.copied, `${TITLE} ↔ ${FIELD}`, label);

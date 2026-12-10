@@ -9,7 +9,9 @@ import {
   assetDocument, injectBarkui, loadBarkuiAssets, MIME, PARTS, resolveAsset, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { BREAKPOINT, LIVE_CSS, liveSurface, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
+import {
+  BREAKPOINT, LIVE_CSS, liveEmptySection, liveSurface, readerProofNotes, renderLive,
+} from './lib/dev-live-page.mjs';
 import { readDraftBody, readDraftJson } from './lib/draft.mjs';
 import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
 
@@ -30,11 +32,12 @@ async function captureCanvases(origin, port, { section, fields }) {
       if (Date.now() > until) throw new Error('Editor did not load.');
       await new Promise((done) => setTimeout(done, 50));
     }
-    return await page.evaluate(`(async (section, fields) => {
+    const frames = await page.evaluate(`(async (section, fields) => {
   const { REFUSED_SLOT, renderCanvas } = await import('/src/canvas/grid.js');
   const { liveReaderBlock } = await import('/src/model/reader-words.js');
-  // The live page leaves a block readers miss as an empty cell; its placeholder is the canvas's alone.
+  // The live page leaves individual gaps as empty cells and gives a wholly empty page a reader message.
   const gone = new Set(section.blocks.filter((block) => !liveReaderBlock(block, fields)).map(({ id }) => id));
+  if (gone.size === section.blocks.length) return null;
   const el = document.createElement('bp-agility');
   document.body.append(el);
   el.section = section;
@@ -57,6 +60,9 @@ async function captureCanvases(origin, port, { section, fields }) {
   }
   return frames;
 })(${JSON.stringify(section)}, ${JSON.stringify(fields)})`);
+    if (frames) return frames;
+    const empty = liveEmptySection(section);
+    return { compact: empty, wide: empty };
   } finally {
     await page.close();
   }

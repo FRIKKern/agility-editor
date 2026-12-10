@@ -1,10 +1,15 @@
 import { canvasLabel } from './block-name.js';
-import { blockWords, cardWords, hasText, headingWords as authoredHeadingWords, paragraphWords }
+import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHeadingWords, paragraphWords }
   from './block-words.js';
 import { displayBlock, readerGap } from './bound-display.js';
 import { listOf } from './list-items.js';
 
 /** @typedef {import('./types.js').Block} Block */
+
+export const EMPTY_READER_COPY = 'This page has nothing to show yet.';
+
+/** @param {Record<string, unknown>} section */
+export const readerSectionTitle = ({ title, heading }) => cleanWords(title) || cleanWords(heading);
 
 /** @param {Block} block */
 export const isAction = ({ type }) => ['action', 'button', 'link'].includes(type);
