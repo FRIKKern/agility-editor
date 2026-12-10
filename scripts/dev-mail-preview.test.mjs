@@ -26,9 +26,12 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     const server = await startDevServer(0);
     let port, pid, tab;
     t.after(async () => {
-      try { await tab?.close(); } finally {
-        if (port !== undefined) await stopOwnedChrome(port, pid);
-        await server.close();
+      try {
+        if (tab) await Promise.race([tab.close(), setTimeout(2000, undefined, { ref: false })]);
+      } finally {
+        try {
+          if (port !== undefined) await stopOwnedChrome(port, pid);
+        } finally { await server.close(); }
       }
     });
     const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
