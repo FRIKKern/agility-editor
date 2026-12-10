@@ -1,10 +1,12 @@
 import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { canvasLabel } from '../src/canvas/grid.js';
+import { canvasLabel, renderCanvas } from '../src/canvas/grid.js';
 import { buildProse, CARD, proseHtml } from '../src/canvas/prose.js';
 import { displayBlock } from '../src/model/bound-display.js';
+import { createM1Page } from '../src/model/m1-page.js';
 import { escapeHtml } from './lib/barkui-serve.mjs';
+import { renderLive } from './lib/dev-live-page.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const { document } = new JSDOM('<!doctype html>').window;
@@ -110,4 +112,38 @@ test('wordless prose keeps its type name on the canvas and an empty element on t
   equal(quote.canvas, '<blockquote><p>Quote</p></blockquote>');
   equal(quote.live, `<blockquote ${MARK}></blockquote>`);
   equal(both({ id: 'b', type: 'cards', label: 'Cards' }).live, `<p ${MARK}>Cards</p>`, 'an authored label stays');
+});
+
+test('the canvas and live page only render a link element for actions with a displayed destination', () => {
+  const section = createM1Page();
+  const action = section.blocks.find(({ type }) => type === 'action');
+  section.blocks = [action];
+  Object.assign(action, { label: 'Read the guide', href: '/saved' });
+  const fields = [{ name: 'cta', title: 'Guide URL' }];
+  const canvas = document.createElement('div');
+  const live = document.createElement('template');
+  /** @type {Array<[typeof action.binding, string, string | null, string]>} */
+  const cases = [
+    [{ field: 'cta', mode: 'link' }, 'span', null, '[Guide URL: no value yet]'],
+    [{ field: 'cta' }, 'span', null, '[Guide URL: no value yet]'],
+    [{ field: 'cta', mode: 'link', fallback: '/fallback' }, 'a', '/fallback', 'Read the guide'],
+    [{ field: 'cta', mode: 'text' }, 'a', '/saved', '[Guide URL: no value yet]'],
+  ];
+  for (const [binding, tag, href, words] of cases) {
+    action.binding = binding;
+    renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, fields });
+    live.innerHTML = renderLive({ section, fields }, 'wide', '');
+    // /live leaves out a bound action with no value (#400); only the canvas keeps its placeholder.
+    const shown = 'fallback' in Object(binding);
+    for (const root of [canvas, live.content]) {
+      const node = root.querySelector('[data-slot="agility-action"]');
+      if (root === live.content && !shown) {
+        equal(node, null);
+        continue;
+      }
+      equal(node?.localName, tag);
+      equal(node?.getAttribute('href'), href);
+      equal(node?.textContent, words);
+    }
+  }
 });

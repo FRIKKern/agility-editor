@@ -85,6 +85,7 @@ test('one exact spacer separates adjacent styled callouts without adding a ledge
     id: node.id, sourceType: node.sourceType ?? node.type, boundFieldRefs: [],
   })) };
   const html = renderMailHtml(nodes, { expectedSpec: spec });
+  assert.match(CALLOUT_GAP, /font-size: 12px; line-height: 12px; mso-line-height-rule: exactly;/);
   const gap = html.indexOf(CALLOUT_GAP);
   assert.ok(gap > html.indexOf('data-block-id="n1"') && gap < html.indexOf('data-block-id="n2"'));
   assert.equal(html.lastIndexOf(CALLOUT_GAP), gap);
@@ -92,6 +93,7 @@ test('one exact spacer separates adjacent styled callouts without adding a ledge
   for (const changed of [
     html.replace(CALLOUT_GAP, CALLOUT_GAP.repeat(2)),
     html.replace(CALLOUT_GAP, CALLOUT_GAP.replace('height="12"', 'height="20"')),
+    html.replace(CALLOUT_GAP, CALLOUT_GAP.replace('exactly', 'at-least')),
     html.replace(CALLOUT_GAP, '').replace('</tr>', '</tr>' + CALLOUT_GAP),
     html.replace('</tbody>', CALLOUT_GAP + '</tbody>'),
   ]) assert.deepEqual(codes(changed, spec), ['mail-markup']);

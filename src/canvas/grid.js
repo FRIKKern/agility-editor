@@ -2,11 +2,11 @@
 
 import { NAME_KEYS, canvasLabel } from '../model/block-name.js';
 import { paragraphWords } from '../model/block-words.js';
-import { boundField, displayBlock } from '../model/bound-display.js';
+import { displayBlock } from '../model/bound-display.js';
 import { formName } from '../model/form-words.js';
-import { safeActionUrl } from '../model/page-url.js';
 import { isPinned } from '../model/place.js';
 import { suggestCompact } from '../geometry/derive.js';
+import { buildAction } from './action.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
 import { buildForm, formHtml } from './form.js';
 import { buildProse, proseHtml } from './prose.js';
@@ -80,16 +80,7 @@ function buildBlockContent(
   /** @type {string} */ label,
   /** @type {FieldTitles | undefined} */ fields,
 ) {
-  if (block.type === 'action') {
-    const a = doc.createElement('a');
-    a.dataset.slot = 'agility-action';
-    if (block.href !== undefined || !boundField(block)) a.href = safeActionUrl(block.href) || '#';
-    a.textContent = typeof block.text === 'string' ? block.text : label;
-    a.tabIndex = -1;
-    a.draggable = false;
-    for (const event of ['click', 'auxclick']) a.addEventListener(event, (e) => e.preventDefault());
-    return a;
-  }
+  if (block.type === 'action') return buildAction(doc, block, label);
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));
