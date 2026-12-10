@@ -8,7 +8,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_PALETTE_CAPTURES;
 const TRIGGER = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
@@ -20,7 +20,8 @@ const TEMPLATES = {
   hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.']],
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.', 'Add a feature image']],
   'callout-card': [['message'], ['Take note']],
-  'metric-strip': [['first', 'second', 'third'], ['Metric one', 'Metric two', 'Metric three']],
+  'metric-strip': [['first', 'second', 'third'],
+    ['00%', '0 min', '00'].flatMap((figure) => [figure, 'Say what this figure counts'])],
   list: [['items'], ['First point', 'Second point', 'Third point']],
   'bound-form-group': [['title', 'instructions', 'form'], ['Form title', 'Add form instructions.', 'Your response']],
 };
@@ -40,8 +41,8 @@ async function until(read, matches, what) {
 function assertReadingOrder(text, markers, surface) {
   let end = 0;
   for (const marker of markers) {
-    const index = text.indexOf(marker);
-    ok(index >= end, `${surface}: "${marker}" is missing or out of order\n${text}`);
+    const index = text.indexOf(marker, end);
+    ok(index !== -1, `${surface}: "${marker}" is missing or out of order\n${text}`);
     end = index + marker.length;
   }
 }
@@ -56,7 +57,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const draftUrl = new URL('/api/draft', server.url);

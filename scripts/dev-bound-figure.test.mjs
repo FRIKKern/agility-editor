@@ -5,7 +5,7 @@ import { FRAMES } from '../judge/browser/measure.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { prove, startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PORT = 23700 + (process.pid + 700) % 1500;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
@@ -38,7 +38,7 @@ test('a figure bound in the Field binding panel shows its placeholder on Web; re
     Object.assign(start.section.blocks[3], { href: '/guide' });
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) })).rev, '2');
 
-    pid = await startChrome(PORT);
+    pid = await startTestChrome(t, PORT);
     tab = await openTab(PORT);
     const { send, evaluate, click } = tab;
     await send('Page.enable');

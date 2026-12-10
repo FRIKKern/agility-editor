@@ -7,7 +7,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { REFUSED } from '../src/canvas/figure.js';
 import { prove, startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const WIDTHS = [375, 1280];
 const NO_VALUE = '[hero: no value yet]';
@@ -49,7 +49,7 @@ const CASES = [
     [0, 0.5]],
   ['tall', { src: bands(60, 600), alt: 'Tall bands', caption: 'Tall, focal bottom' }, [14, 2, 18, 6], [21, 1, 25, 5],
     [0.5, 1]],
-  ['plain', { src: bands(300, 30), alt: '', decorative: true }, [14, 7, 17, 13], [21, 5, 25, 9]],
+  ['plain', { src: bands(300, 200), alt: '', decorative: true }, [14, 7, 17, 13], [21, 5, 25, 9]],
   ['empty', { alt: 'Nothing yet', caption: 'No source' }, [14, 14, 17, 20], [25, 1, 28, 5]],
   ['bare', { src: 'favicon.svg', alt: 'Bare relative path', caption: 'Bare relative path' }, [18, 2, 21, 8],
     [25, 5, 28, 9]],
@@ -62,9 +62,10 @@ const CASES = [
 const FIGURES = `((cards) => Object.fromEntries(cards.map(([id, card]) => {
   const img = card?.querySelector('figure > img');
   const cap = card?.querySelector('figure > figcaption');
+  const style = img && getComputedStyle(img);
   const tone = (el) => el && [getComputedStyle(el).color, getComputedStyle(el).backgroundColor].join(' / ');
   return [id, card && { img: img && { src: img.getAttribute('src').slice(0, 40), alt: img.alt,
-    broken: !img.naturalWidth, focal: getComputedStyle(img).objectPosition },
+    broken: !img.naturalWidth, focal: style.objectPosition, fit: style.objectFit, ratio: style.aspectRatio },
   caption: cap?.textContent, tone: tone(cap) }];
 })))`;
 
@@ -104,9 +105,10 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
     frames.wide.places[id] = { area: wide, ...(focal && { focal }) };
     frames.compact.places[id] = { area: compact, ...(focal && { focal }) };
   }
+  frames.compact.places.plain.focal = [0.5, 0.25];
   const saved = await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) });
   equal(saved.rev, '2', saved.error);
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
 
   // Measure the canvas content in the published grid at both widths.
   const sizes = WIDTHS.map((w) => ({ ...FRAMES.findLast((frame) => frame.w <= w), w }));
@@ -161,6 +163,15 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
       const seen = Object.fromEntries(Object.entries(canvas.figures)
         .filter(([id]) => !['empty', 'bound'].includes(id)));
       deepEqual(seen, live.figures, `${width}px ${scheme}`);
+      const { fit, ratio, focal } = live.figures.plain.img;
+      deepEqual([fit, ratio, focal], width < 768 ? ['cover', '2 / 1', '50% 25%'] : ['fill', 'auto', '50% 50%']);
+      const shape = await evaluate(`(() => {
+        const img = document.querySelector('[data-block=plain]');
+        const { width, height } = img.getBoundingClientRect();
+        return { width, height, naturalRatio: img.naturalWidth / img.naturalHeight };
+      })()`);
+      const expectedRatio = width < 768 ? 2 : shape.naturalRatio;
+      ok(Math.abs(shape.height - shape.width / expectedRatio) < 1, `${width}px: ${JSON.stringify(shape)}`);
       const shown = (/** @type {Record<string, unknown>} */ frames) =>
         Object.entries(frames).filter(([, frame]) => frame);
       const frame = (words) => [words, words, 'dashed', '4px', 'center'];

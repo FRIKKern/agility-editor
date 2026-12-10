@@ -3,6 +3,8 @@ import {
 } from '../core/block-content.js';
 import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
+import { embeddedImageWords } from '../model/embedded-image.js';
+import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
 import { MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
@@ -12,6 +14,10 @@ import { createListInspector } from './list-inspector.js';
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
 
+// An image saved in the page shows as its description (embedded-image.js), never its data URL, until Replace image.
+const EMBEDDED_NOTE = 'Saved inside the page. Replace it with a URL or an image data URL.';
+const embeddedNote = (source) => safePageUrl(source, true) ? EMBEDDED_NOTE
+  : "This embedded image can't be shown. Replace it with a URL or a supported image data URL.";
 const inputWords = (key, value) => key === 'src' || key === 'href' || key === 'level'
   ? value : cleanWords(value, key === 'text' || BODY.has(key));
 let nextDeleteNoteId = 0;
@@ -29,7 +35,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const groups = [...panel.querySelectorAll('div[data-block-type]')].map((node) => ({
     node: /** @type {HTMLDivElement} */ (node),
     type: node.getAttribute('data-block-type'),
-    fields: [...node.querySelectorAll('ui-field')].map((field) => {
+    fields: [...node.querySelectorAll('ui-field')].map((/** @type {HTMLElement} */ field) => {
       const input = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (field.querySelector('input, textarea'));
       const error = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-error'));
       const note = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-description'));
@@ -43,7 +49,26 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         show.host.hidden = true;
         field.appendChild(doc.createElement('div')).append(show.host);
       }
-      return { field, input, error, note, hint, show, key, bound: false, rich: false, source: '', baseline: '' };
+      const replace = key === 'src' ? createChromeButton(doc, 'Replace image', () => replaceImage(draft)) : null;
+      const cancel = replace && createChromeButton(doc, 'Cancel', () => replaceImage(draft, false));
+      if (replace) {
+        const row = doc.createElement('div');
+        for (const button of [replace, cancel]) {
+          Object.assign(button.slot.dataset, { variant: 'ghost', size: 'sm' });
+          button.host.hidden = true;
+          row.append(button.host);
+        }
+        field.append(row);
+        field.addEventListener('keydown', (event) => {
+          if (event.key !== 'Escape' || event.isComposing || !draft.replacing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          replaceImage(draft, false);
+        });
+      }
+      const draft = { field, input, error, note, hint, show, replace, cancel, key, bound: false, rich: false,
+        embedded: false, replacing: false, source: '', baseline: '' };
+      return draft;
     }),
   }));
 
@@ -73,9 +98,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     Object.assign(set, extra?.set);
     let issues = extra?.issues ?? 0;
     for (const draft of active?.fields ?? []) {
-      const { input, key, bound, rich, baseline } = draft;
+      const { input, key, bound, rich, embedded, baseline } = draft;
       const value = inputWords(key, input.value);
-      const changed = !bound && !rich && value !== baseline;
+      const changed = !bound && !rich && !embedded && value !== baseline;
       const issue = changed ? fieldIssue(key, value) : '';
       showIssue(draft, issue);
       if (issue) issues++;
@@ -92,6 +117,27 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     if (summary.textContent !== status) summary.textContent = status;
     if (!locked && !issues && Object.keys(set).length) return set;
     return null;
+  }
+
+  function imageButtons(draft) {
+    if (!draft.replace) return;
+    draft.replace.host.hidden = !draft.embedded;
+    draft.replace.setDisabled(locked || !draft.embedded);
+    draft.cancel.host.hidden = !draft.replacing;
+    draft.cancel.setDisabled(!draft.replacing);
+  }
+
+  /** Toggles between the stored image description and an empty replacement field. @param {any} draft */
+  function replaceImage(draft, replacing = true) {
+    const words = replacing ? '' : embeddedImageWords(draft.source);
+    Object.assign(draft, { embedded: Boolean(words), replacing, baseline: words });
+    draft.input.value = words;
+    setReadOnly(draft.input, locked || !replacing, !replacing);
+    bindingNote(draft.note, '', [], replacing ? draft.hint : embeddedNote(draft.source));
+    imageButtons(draft);
+    const focus = replacing ? draft.input : draft.replace.slot;
+    focus.focus();
+    refresh();
   }
 
   function submit() {
@@ -167,23 +213,27 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const visible = group === active;
       group.node.hidden = !visible;
       for (const draft of group.fields) {
-        const wasViewOnly = draft.bound || draft.rich;
+        const wasViewOnly = draft.bound || draft.rich || draft.embedded;
         const boundSource = draft.key === 'src' && Boolean(field);
         draft.field.toggleAttribute('hidden', boundSource);
         draft.bound = visible && (boundSource || bound.has(slotKey(block, draft.key)));
         draft.rich = visible && ((draft.key === 'text' && rich) || (BODY.has(draft.key) && richBody));
-        const viewOnly = draft.bound || draft.rich;
+        const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
+        if (changed || locked || draft.bound || source !== draft.source) draft.replacing = false;
+        const words = draft.key === 'src' && !draft.bound && !draft.replacing ? embeddedImageWords(source) : '';
+        draft.embedded = Boolean(words);
+        const viewOnly = draft.bound || draft.rich || draft.embedded;
         setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
         if (draft.note) bindingNote(draft.note, draft.bound ? field : '', fields,
-          draft.rich ? 'Rich text is view-only here.' : draft.hint,
+          draft.rich ? 'Rich text is view-only here.' : words ? embeddedNote(source) : draft.hint,
           draft.key === 'href' ? '. Unbind it to edit the URL here.' : undefined);
         draft.show?.setDisabled(!draft.bound || boundSource);
         if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
-        const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
+        imageButtons(draft);
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {
           draft.source = source;
           const singleLine = draft.input.getAttribute('data-slot') === 'input';
-          draft.input.value = singleLine ? source.replace(/[\r\n]+/g, ' ') : source;
+          draft.input.value = words || (singleLine ? source.replace(/[\r\n]+/g, ' ') : source);
           draft.baseline = inputWords(draft.key, draft.input.value);
         }
       }

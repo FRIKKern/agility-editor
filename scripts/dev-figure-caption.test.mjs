@@ -11,7 +11,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const ID = 'fig2', BLOCK = `[data-block-id=${ID}]`, LIVE = `[data-block=${ID}]`;
 const ALT = 'A triangle centered on a plain background.', NO_VALUE = '[hero: no value yet]';
@@ -27,9 +27,9 @@ async function until(read, matches) {
   }
 }
 
-/** The figure markup with the live page's block mark and the canvas's focal point left out: what both draw alike. */
+/** Compare markup without the live marker and the crop applied by its stylesheet. */
 const drawn = (/** @type {string} */ html) => html.replace(` data-block="${ID}"`, '')
-  .replace(/ style="object-position:[^"]*"/, '');
+  .replace(/ aspect-ratio: 2 \/ 1; object-fit: cover; object-position: [\d.% ]+;/, '');
 
 test('a figure with no caption shows no id on any surface, and a bound one keeps its frame on the canvas', {
   timeout: 120000, skip: !findChrome(),
@@ -55,7 +55,7 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
   };
 
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;

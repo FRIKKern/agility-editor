@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import fs, { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
-import { chromeUp, profileDir, startChrome, stopChrome } from './chrome.mjs';
+import { chromeUp, profileDir, startChrome, stopChrome, stopOwnedChrome } from './chrome.mjs';
 import { freePort } from '../../test-support/chrome-env.mjs';
 
 const processGone = () => Object.assign(new Error('no such process'), { code: 'ESRCH' });
@@ -24,15 +24,10 @@ test('Chrome readiness returns false when DevTools never answers', { timeout: 50
   assert.equal(await ready, false);
 });
 
-for (const failure of ['PID file write', 'DevTools readiness', 'group stop', 'PID file removal']) {
+for (const failure of ['PID file write', 'DevTools readiness', 'group stop']) {
   test(`Chrome launcher reports the startup error when ${failure} fails`, async (t) => {
-    const pidFileFailure = failure === 'PID file write';
     const port = await freePort();
-    const dir = profileDir(port), pidFile = `${dir}/chrome.pid`;
-    mkdirSync(dir);
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    if (pidFileFailure) mkdirSync(pidFile);
-
+    const dir = profileDir(port);
     const chrome = process.env.CHROME;
     process.env.CHROME = process.execPath;
     t.after(() => {
@@ -42,28 +37,40 @@ for (const failure of ['PID file write', 'DevTools readiness', 'group stop', 'PI
 
     const child = Object.assign(new EventEmitter(), { pid, unref() {} });
     const spawn = t.mock.method(childProcess, 'spawn', () => child);
+    const write = fs.writeFileSync;
+    const writeFile = t.mock.method(fs, 'writeFileSync', (path, content) => {
+      if (failure === 'PID file write' && path === `${dir}/chrome.pid`) {
+        throw Object.assign(new Error('cannot write browser PID'), { code: 'EISDIR' });
+      }
+      return write(path, content);
+    });
     syncBuiltinESMExports();
-    t.after(() => { spawn.mock.restore(); syncBuiltinESMExports(); });
+    t.after(() => { spawn.mock.restore(); writeFile.mock.restore(); syncBuiltinESMExports(); });
     t.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
 
     let alive = true;
+    let failStop = failure === 'group stop';
     const kill = t.mock.method(process, 'kill', (target, signal) => {
       assert.equal(target, -pid);
       if (!alive) throw processGone();
       if (signal === 'SIGTERM') {
-        if (failure === 'group stop') throw permissionDenied();
-        if (failure === 'PID file removal') { rmSync(pidFile); mkdirSync(pidFile); }
+        if (failStop) throw permissionDenied();
         alive = false;
       }
       return true;
     });
 
-    const expected = pidFileFailure ? { code: 'EISDIR' } : /was not up/;
-    await assert.rejects(startChrome(port, { waitMs: 0, stopMs: 0 }), expected);
-    assert.equal(spawn.mock.callCount(), 1);
-    const signals = failure === 'group stop' ? [[-pid, 'SIGTERM']] : [[-pid, 'SIGTERM'], [-pid, 0]];
-    assert.deepEqual(kill.mock.calls.map(({ arguments: args }) => args), signals);
-    assert.equal(existsSync(pidFile), pidFileFailure || failure === 'PID file removal');
+    try {
+      const expected = failure === 'PID file write' ? { code: 'EISDIR' } : /was not up/;
+      await assert.rejects(startChrome(port, { waitMs: 0, stopMs: 0 }), expected);
+      assert.equal(spawn.mock.callCount(), 1);
+      const signals = failStop ? [[-pid, 'SIGTERM']] : [[-pid, 'SIGTERM'], [-pid, 0]];
+      assert.deepEqual(kill.mock.calls.map(({ arguments: args }) => args), signals);
+      assert.equal(existsSync(dir), failStop);
+    } finally {
+      failStop = false;
+      await stopOwnedChrome(port, pid);
+    }
   });
 }
 

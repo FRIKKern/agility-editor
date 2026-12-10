@@ -17,7 +17,7 @@ test('the mail allowlist rejects target on either form of link', () => {
   }
 });
 
-test('the frame rejects malformed links and foreign markup inside a mail table', () => {
+test('the frame rejects malformed links and markup outside the allowlist inside a mail table', () => {
   const html = renderMailHtml([{ id: 'notes', type: 'action', content: { href: '/notes', label: 'Notes' } }]);
   const link = '<a href="/notes">Notes</a>';
   assert.ok(html.includes(link));
@@ -25,6 +25,8 @@ test('the frame rejects malformed links and foreign markup inside a mail table',
     ['unpaired quote in an unquoted value', "<a href=/notes?title=it's>Notes</a>"],
     ['nonbreaking space before a quote', '<a href=\u00a0"/notes">Notes</a>'],
     ['vertical tab before a quote', '<a href=\v"/notes">Notes</a>'],
+    ['divider markup', '<hr>'],
+    ['video markup', '<video></video>'],
     ['SVG link', '<svg><a href="#notes">Notes</a></svg>'],
     ['SVG XLink', '<svg><a xlink:href="#notes">Notes</a></svg>'],
     ['MathML', '<MaTh><mi>x</mi></MaTh>'],

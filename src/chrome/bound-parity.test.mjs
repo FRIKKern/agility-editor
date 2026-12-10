@@ -143,7 +143,8 @@ function figureOn(/** @type {any} */ section) {
 
 const UNBOUND_FIGURE = {
   web: { parts: ['img', 'figcaption'], caption: 'A study in simple shapes.',
-    img: ['/favicon.svg', 'A triangle centered on a plain background.', 'object-position: 50% 40%;'], frame: null },
+    img: ['/favicon.svg', 'A triangle centered on a plain background.',
+      'width: 100%; aspect-ratio: 2 / 1; object-fit: cover; object-position: 50% 40%;'], frame: null },
   email: ['img: A triangle centered on a plain background.', 'A study in simple shapes.'],
   // Terminal draws the image's stand-in above its caption, as Web does.
   terminal: [

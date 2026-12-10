@@ -22,7 +22,7 @@ export const REQUIRED = /** @type {Record<string, string>} */ ({
   quote: 'Text cannot be empty.',
 });
 export const LEVEL_ERROR = 'Level must be 1 to 6.';
-export const IMAGE_URL_ERROR = 'Enter an image URL or paste a PNG data URL.';
+export const IMAGE_URL_ERROR = 'Enter an image URL or paste a supported image data URL.';
 
 // A callout's body (`body`) and a quote's text (`quote`): the one part block-words.js reads from text, content or
 // slots.body.

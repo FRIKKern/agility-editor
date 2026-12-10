@@ -209,14 +209,14 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     })) } })`);
     assert.match(await copy('budget'), /May be clipped in Gmail/);
     await evaluate(`sync({ section: { ...section, blocks: [
-      { id: 'widget', type: 'widget', features: ['interactive-widgets'] },
+      { id: 'jump', type: 'link', label: 'Jump', href: '#missing', features: ['interactive-widgets'] },
     ] } }); exportSlot.click()`);
-    assert.match(await copy('findings'), /Widget — this block type has no mail representation/);
+    assert.match(await copy('findings'), /Jump — This link has no anchor target/);
     assert.match(await copy('findings'), /Does not support interactive controls/);
     assert.equal(await copy('budget'), 'Gmail message size unavailable until preview is ready.');
     assert.deepEqual(await controls(), [true, 'Email preview unavailable. Fix the issues below to export.',
       'Fix the issues below before exporting email HTML']);
-    for (const state of ['undefined', 'null', '{ section: { type: "section", id: "sparse", blocks: Array(2) } }']) {
+    for (const state of ['undefined', 'null', '{ section: { type: "section", id: "s", blocks: Array(2) } }']) {
       await evaluate(`panel.sync(Object.freeze(${state}))`);
       assert.equal((await controls())[0], true);
       assert.doesNotMatch(await evaluate('panel.element.textContent'), /undefined/);

@@ -5,7 +5,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const INSPECTOR = '[data-slot=agility-block-inspector]';
 const BOX = (name) => `${INSPECTOR} [name=${name}]`;
@@ -47,7 +47,7 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
     const { rev } = await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) });
     equal(rev, '2');
 
-    pid = await startChrome(port);
+    pid = await startTestChrome(t, port);
     tab = await openTab(port);
     const { send, evaluate, click } = tab;
     await send('Page.enable');

@@ -7,7 +7,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const INSPECTOR = '[data-slot=agility-block-inspector]';
 const PICKER = '#field-binding ui-select[aria-label="Document field"]';
@@ -37,7 +37,7 @@ test('long bound content and its document field picker fit the viewport', {
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click, key } = tab;
   const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;

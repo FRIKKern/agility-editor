@@ -1,9 +1,10 @@
+import { figureCropStyle } from '../../src/canvas/figure.js';
 import {
   canvasLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
-import { boundField, figureSource, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
-import { assetDocument, escapeHtml, safePageUrl } from './barkui-serve.mjs';
+import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
+import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 
 export const BREAKPOINT = 768;
 
@@ -70,7 +71,7 @@ function liveBlock(block, fields) {
     return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block, ''))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
-    return figureHtml(block, { src: safePageUrl(figureSource(block), true), mark, escape: escapeHtml });
+    return figureHtml(block, { mark, escape: escapeHtml });
   }
   if (block.type === 'form') return formHtml(block, { mark, escape: escapeHtml });
   return proseHtml(block, { mark, escape: escapeHtml, fields });
@@ -121,16 +122,17 @@ function frameCss(section, frameName) {
     const place = Object.hasOwn(places, id) ? places[id] : undefined;
     const [r0, c0, r1, c1] = place?.area ?? [next, 1, ++next, frame.cols + 1];
     const item = `.canvas > :nth-child(${i + 1})`;
-    const focal = (place?.focal ?? [0.5, 0.5]).map((value) => `${Math.round(value * 100)}%`).join(' ');
+    const crop = figureCropStyle(place);
     return `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${place?.z ?? 'auto'}}` +
-      `${item} img{object-position:${focal}}`;
+      (crop ? `${item} > figure > img{${crop}}` : '');
   });
   return `.canvas{--agility-cols:${frame.cols}}\n${rules.join('\n')}`;
 }
 
 export function renderLive({ section, fields }, frame, links) {
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
-    : `${frameCss(section, 'compact')}\n@media (min-width:${BREAKPOINT}px){${frameCss(section, 'wide')}}`;
+    : `@media (width < ${BREAKPOINT}px){${frameCss(section, 'compact')}}
+@media (width >= ${BREAKPOINT}px){${frameCss(section, 'wide')}}`;
   const style = `${LIVE_CSS}
 .canvas { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 ${layout}`;

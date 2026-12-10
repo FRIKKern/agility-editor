@@ -8,7 +8,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_DRAFT_CAPTURES;
 const SOURCE = 'input[name=src]';
@@ -57,7 +57,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   t.after(async () => {
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); }
   });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const draftUrl = new URL(PUT, server.url);
@@ -144,6 +144,8 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   // Save the pasted PNG data URL only if the whole draft fits. Each image alone would fit.
   const writeCount = await evaluate('writes.length');
   await press(IMG);
+  // The starting image is saved in the page, so its field shows a description until Replace image opens it.
+  await press(BUTTON('Replace image'));
   const pasted = pngWithText(figure.src, 345 * 1024);
   await evaluate(`${query(SOURCE)}.focus(); ${query(SOURCE)}.select()`);
   await send('Browser.grantPermissions', {

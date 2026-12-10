@@ -37,7 +37,7 @@ export const MARKUP = `
       <ui-input>
         <input data-slot="input" name="src" aria-label="Image URL">
       </ui-input>
-      <ui-field-description data-slot="field-description">Enter a URL or paste a PNG data URL.</ui-field-description>
+      <ui-field-description data-slot="field-description">Enter a URL or paste an image data URL.</ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${IMAGE_URL_ERROR}</ui-field-error>
     </ui-field>
     <ui-field data-slot="field">

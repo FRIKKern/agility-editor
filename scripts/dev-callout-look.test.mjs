@@ -7,7 +7,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const [TITLE, BODY] = ['Take note', 'Add a key detail before you publish.'];
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
@@ -75,7 +75,7 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
     });
     await seed(server);
     if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-    pid = await startChrome(port);
+    pid = await startTestChrome(t, port);
     tab = await openTab(port);
     const { send, evaluate, click } = tab;
 

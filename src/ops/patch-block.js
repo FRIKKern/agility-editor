@@ -68,15 +68,15 @@ function copy(value, code, ancestors = new Set()) {
 
 const UNSAFE_URL = /[\s\\<>"`\p{Cc}\p{Cf}\p{Cs}]|%(?:[01][\da-f]|7f)/iu;
 const HTTP_URL = /^https?:\/\/[^/?#]/i;
-const PNG_DATA = /^data:image\/png;base64,([a-z\d+/]+)(={0,2})$/i;
+const RASTER_DATA = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,([a-z\d+/]+)(={0,2})$/i;
 
 function safeUrl(value, image) {
   if (typeof value !== 'string' || UNSAFE_URL.test(value)) return false;
   if (/^\/(?!\/)/.test(value) || (!image && value.startsWith('#'))) return true;
   if (HTTP_URL.test(value)) return URL.canParse(value);
-  const png = image && PNG_DATA.exec(value);
-  if (!png) return false;
-  const [, payload, padding] = png;
+  const raster = image && RASTER_DATA.exec(value);
+  if (!raster) return false;
+  const [, payload, padding] = raster;
   return payload.length % 4 !== 1 && (!padding || (payload.length + padding.length) % 4 === 0);
 }
 
