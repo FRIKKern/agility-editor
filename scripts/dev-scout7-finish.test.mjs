@@ -64,7 +64,7 @@ for (const width of [390, 1280]) {
         };
 
         await t.test('plain words on Check page', async () => {
-          equal(await evaluate(`${query(CHECK)}.title`), 'Check the page at 5 widths and on every surface');
+          equal(await evaluate(`${query(CHECK)}.title`), 'Check the page at 5 widths and every surface');
         });
 
         await t.test('Undo and Redo after an edit name the heading by its new words', async () => {
