@@ -91,6 +91,8 @@ test('the canvas and /live draw a Hero from one style, with no colour value and 
   const none = buildAction(document, { ...action, href: undefined, binding: { field: 'link', mode: 'link' } }, '');
   assert.equal(none.localName, 'span');
   assert.doesNotMatch(none.getAttribute('style'), /padding/);
+  // The intro keeps the page's text colour: the proof holds body-size text to 7:1, which the muted token misses.
+  assert.doesNotMatch(leadStyle(intro), /color/);
   for (const block of [title, intro, action]) {
     assert.doesNotMatch(leadStyle(block), /#[\da-f]{3}|rgb|hsl|background|border|image/i);
   }

@@ -101,8 +101,10 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
         ['h1', '40px', '700', 'p', '20px', 'a', '18px', '600'], `${label}: the lead sizes`);
       deepEqual([head.padding, lede.padding, button.padding],
         ['16px 0px 0px 0px', '0px 0px 8px 0px', '12px 24px 12px 24px'], `${label}: the room in the group`);
-      ok(contrast(lede.colour, lede.backdrop) >= 4.5, `${label}: the muted intro reads (${lede.colour})`);
-      ok(contrast(button.colour, button.fill) >= 4.5, `${label}: the primary button's words read on its fill`);
+      // The proof's bar is AAA (judge.mjs): 7:1 for text under 18pt, which the intro and the button's words are.
+      const [onPage, onFill] = [contrast(lede.colour, lede.backdrop), contrast(button.colour, button.fill)];
+      ok(onPage >= 7, `${label}: the intro reads at AAA (${onPage.toFixed(2)}:1)`);
+      ok(onFill >= 7, `${label}: the primary button's words read on its fill at AAA (${onFill.toFixed(2)}:1)`);
       for (const [mode, read] of Object.entries(email)) {
         deepEqual(read, { title: ['h1', '32px'], intro: '18px', button: true, words: 'Name this link' },
           `${label} ${mode}: the email Hero`);
