@@ -75,15 +75,18 @@ test('one callout looks set apart on every surface: a tinted card, a bordered ce
   deepEqual([...email.differences, ...tui.differences].filter(({ blockId }) => blockId === callout), []);
 });
 
-test('a bound callout keeps its placeholder and the frame wrap inside the same look', () => {
+test('a bound callout keeps its placeholder in the same look on Web; readers miss it until it has a value', () => {
   const { section, callout } = page();
   Object.assign(section.blocks.find(({ id }) => id === callout), { binding: { field: 'note' } });
   const shown = look(section, callout);
   equal(shown.web.style, `${CARD} overflow-wrap: anywhere;`);
   deepEqual(shown.web.lines, [`p>strong: ${TITLE}`, `p: ${NONE}`]);
-  deepEqual(shown.email.map(({ style }) => style), [CALLOUT_STYLE]);
-  deepEqual(shown.email[0].lines, [`p>strong: ${TITLE}`, `p: ${NONE}`]);
-  deepEqual(shown.terminal, [RULE + TITLE, RULE.trimEnd(), RULE + NONE]);
+  deepEqual([shown.email, shown.terminal], [[], []], 'Email and Terminal draw no callout');
+  const { email, tui } = surfaceParity(section);
+  for (const { differences } of [email, tui]) {
+    deepEqual(differences.filter(({ blockId }) => blockId === callout),
+      [{ blockId: callout, message: 'note has no value yet. Readers won’t see it.' }]);
+  }
 });
 
 test('Email dark-mode checks find nothing more with the callout cell than without the callout', () => {

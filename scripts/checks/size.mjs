@@ -7,7 +7,7 @@ import { ratchet, codeFiles } from '../lib/ratchet.mjs';
 export default {
   name: 'size',
   budgetMs: 5000,
-  plantExpect: [/lines, over/, /characters long, over/, /bytes, over/],
+  plantExpect: [/lines, over/, /test-support\/wide\.mjs:1: .*characters long, over/, /bytes, over/],
   run(root) {
     const r = ratchet(root);
     if (!r) return { inputs: 0, failures: ['ratchet.json is missing'] };

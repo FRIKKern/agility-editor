@@ -51,6 +51,7 @@ function surfaces(/** @type {any} */ section) {
   return {
     group,
     email: mailBody(mail.region).textContent ?? '',
+    frame,
     pane,
     // Every row starts at one indent; the title is the first that is not a field badge or the image's stand-in.
     title: pane.split('\n').find((row) => /^[│┃] {3}(?!\[figure: |\[field)/u.test(row))?.slice(4, -1).trimEnd() ?? '',
@@ -92,14 +93,15 @@ test('a label still captions a figure with no caption, on Web and as the Termina
   equal(title, 'Shapes');
 });
 
-test('a bound figure with no caption keeps its placeholder frame on every surface and shows no id', () => {
+test('a bound figure with no caption keeps its placeholder frame on Web; readers miss it and see no id', () => {
   const words = '[hero: no value yet]';
-  const { group, email, pane, title } = surfaces(page({ binding: { field: 'hero' } }));
+  const { group, email, frame: terminal } = surfaces(page({ binding: { field: 'hero' } }));
   const frame = group.querySelector('figure > [role=img]');
   deepEqual([frame?.getAttribute('aria-label'), frame?.textContent], [words, words]);
   equal(group.querySelector('figcaption'), null);
   equal(group.getAttribute('aria-label'), words);
-  ok(email.includes(words) && !email.includes(ID), `Email: ${email}`);
-  equal(title, '');
-  ok(pane.includes(words) && !pane.includes(ID), pane);
+  for (const reader of [email, terminal]) {
+    ok(!/no value yet|hero|\[figure: A triangle/.test(reader) && !reader.includes(ID), reader);
+    ok(reader.includes('Return to the top'), reader);
+  }
 });

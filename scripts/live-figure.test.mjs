@@ -2,7 +2,7 @@ import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { buildFigure, figureHtml, REFUSED } from '../src/canvas/figure.js';
-import { displayBlock } from '../src/model/bound-display.js';
+import { displayBlock, figureSource } from '../src/model/bound-display.js';
 import { escapeHtml, safePageUrl } from './lib/barkui-serve.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -16,7 +16,7 @@ const figure = { id: 'img', type: 'figure', label: 'Figure', src: '/favicon.svg'
 /** The figure as the live page writes it, and as the canvas draws it, from the same shown block. */
 function both(/** @type {any} */ block) {
   const shown = displayBlock(block);
-  const live = figureHtml(shown, { src: safePageUrl(shown.src, true), mark: MARK, escape: escapeHtml });
+  const live = figureHtml(shown, { src: safePageUrl(figureSource(shown), true), mark: MARK, escape: escapeHtml });
   return { live, canvas: buildFigure(document, shown, { area: [1, 1, 2, 2], focal: [0.5, 0.4] }).outerHTML };
 }
 
@@ -34,6 +34,10 @@ test('a figure with a source writes an image, and one without a source writes a 
   equal(both({ ...figure, src: undefined, caption: undefined }).live,
     `<figure ${MARK}>${EMPTY_FRAME}<figcaption>Figure</figcaption></figure>`);
   equal(both({ ...figure, binding: { field: 'hero', fallback: '/favicon.svg' } }).live, both(figure).live);
+  for (const slots of [{ child: { src: figure.src } }, { content: { src: figure.src } }, { content: figure.src }]) {
+    equal(both({ ...figure, src: '', ...slots }).live, both(figure).live);
+    equal(both({ ...figure, src: '', ...slots }).canvas, both(figure).canvas);
+  }
 });
 
 test('a bound figure with no value writes an empty frame named by its placeholder, then its own caption', () => {

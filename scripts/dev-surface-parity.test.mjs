@@ -121,7 +121,7 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // A saved block the terminal cannot draw: its difference shows the block on the Web canvas.
     const draft = await api('/api/draft');
-    draft.section.blocks.push({ id: LONG, type: 'paragraph', label: NOTE, text: 'A note.', binding: { field: FIELD } });
+    draft.section.blocks.push({ id: LONG, type: 'paragraph', label: NOTE, binding: { field: FIELD, fallback: NOTE } });
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
     for (const width of [375, 1280]) {
       await load(width);

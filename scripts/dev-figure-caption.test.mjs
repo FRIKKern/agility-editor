@@ -1,7 +1,7 @@
 // A figure with no caption, in headless Chrome against the dev server: no surface reads its id as a caption or a
 // title (Web canvas, the live page, Email, Terminal), the canvas names it by its alt, the canvas and the live page
-// draw the same figure, and a bound one keeps its placeholder frame. Set AGILITY_FIGURE_CAPTION_CAPTURES to a folder
-// to save each surface at 375 and 1280, light and dark.
+// draw the same figure, and a bound one keeps its placeholder frame on the canvas alone (readers miss it until it has
+// a value). Set AGILITY_FIGURE_CAPTION_CAPTURES to a folder to save each surface at 375 and 1280, light and dark.
 import { deepEqual, equal, fail } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -31,7 +31,7 @@ async function until(read, matches) {
 const drawn = (/** @type {string} */ html) => html.replace(` data-block="${ID}"`, '')
   .replace(/ object-position:[^";]*;/, '');
 
-test('a figure with no caption shows no id on any surface, and a bound one keeps its frame', {
+test('a figure with no caption shows no id on any surface, and a bound one keeps its frame on the canvas', {
   timeout: 120000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -80,9 +80,9 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
     await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
   };
   /** Terminal rows other than the block marker rows, which keep the id for focus and integrity checks. */
-  const terminalWords = async () => {
+  const terminalWords = async (shown = '[figure: ') => {
     const frame = await until(() => evaluate(`${query('#tui-preview pre')}?.innerText ?? ''`),
-      (words) => typeof words === 'string' && words.includes(`[figure: `));
+      (words) => typeof words === 'string' && words.includes(shown));
     return frame.split('\n').filter((/** @type {string} */ line) => !line.includes('data-block-id='));
   };
 
@@ -135,10 +135,12 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
       block.innerText.includes('${ID}'), block.querySelector('figure').outerHTML]; })()`);
   deepEqual(bound.slice(0, 5), [NO_VALUE, NO_VALUE, false, NO_VALUE, false]);
   await capture('web-bound-1280-light', BLOCK);
+  // Readers miss it until the field has a value: the Terminal and the live page leave it out.
   await choose('tui');
-  const rows = await terminalWords();
-  deepEqual([rows.some((line) => line.includes(NO_VALUE)), rows.some((line) => line.includes(ID))], [true, false]);
-  await open('/live', `!!${query(LIVE)}`, 'light');
-  equal(drawn(await evaluate(`${query(LIVE)}.outerHTML`)), drawn(bound[5]), 'the live page draws the same frame');
-  await capture('live-bound-1280-light', LIVE);
+  const rows = await terminalWords('Return to the top');
+  deepEqual([rows.some((line) => /no value yet|\[figure/.test(line)), rows.some((line) => line.includes(ID))],
+    [false, false]);
+  await open('/live', `!!${query('main[data-live]')}`, 'light');
+  deepEqual(await evaluate(`[!!${query(LIVE)}, document.body.innerText.includes('no value yet')]`), [false, false]);
+  await capture('live-bound-1280-light');
 });

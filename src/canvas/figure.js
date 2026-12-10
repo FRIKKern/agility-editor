@@ -5,7 +5,7 @@
 // A figure with no caption words draws no caption: never its id, which is not words a reader wrote. The picture fills
 // its figure's width in the empty frame's 2:1 slot, cropped around the place's focal point (object-position).
 import { figureCaption } from '../model/block-words.js';
-import { frameWords } from '../model/bound-display.js';
+import { figureSource, frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 
 export const REFUSED = 'Image not shown: use a /path, a #fragment, an HTTP(S) link, or a base64 PNG, JPEG, GIF, '
@@ -19,8 +19,8 @@ const IMAGE_STYLE = 'width: 100%; aspect-ratio: 2 / 1; object-fit: cover;';
 
 /** The canvas figure. @param {Document} doc @param {Block} block @param {Place | undefined} p */
 export function buildFigure(doc, block, p) {
-  const fig = doc.createElement('figure'), src = safePageUrl(block.src, true);
-  const refused = !src && typeof block.src === 'string' && !!block.src.trim();
+  const fig = doc.createElement('figure'), source = figureSource(block);
+  const src = safePageUrl(source, true), refused = !src && Boolean(source);
   const words = refused ? REFUSED : frameWords(block);
   if (src) {
     const img = doc.createElement('img');

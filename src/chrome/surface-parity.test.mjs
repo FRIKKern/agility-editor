@@ -14,15 +14,15 @@ const CLEAN = page([
 // A data: image and an #anchor with no target drop out of the email; the terminal draws the image as a text stand-in
 // and cannot fit an 80-cell field badge in 80 columns. A block id is never drawn, so it never fails to fit.
 const LONG = 'note';
-// The canvas names the bound note by its placeholder.
-const NOTE = `[${'n'.repeat(46)}…`;
+// The canvas names the bound note by its fallback words.
+const NOTE = 'A note.';
 const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
   + 'Give the image a web address to show it.';
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
   { id: 'a1', type: 'action', label: 'Back up', href: '#nowhere' },
-  { id: LONG, type: 'paragraph', text: 'A note.', binding: { field: 'n'.repeat(72) } },
+  { id: LONG, type: 'paragraph', binding: { field: 'n'.repeat(72), fallback: 'A note.' } },
 ]);
 
 function setup() {
