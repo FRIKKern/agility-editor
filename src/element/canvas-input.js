@@ -180,3 +180,15 @@ export function handleCanvasKey(ev, editor, handleKey) {
   }
   if (handleKey(ev)) ev.preventDefault();
 }
+
+/** @param {import('./bp-agility.js').BpAgility} editor @param {HTMLElement} canvas @param {Controller} ctrl
+ * @param {() => boolean} cancelPointer */
+export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
+  editor.addEventListener('keyup', ctrl.releaseKey);
+  editor.addEventListener('keydown', (ev) => {
+    if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !editor.contains(ev.target)) return;
+    if ((ev.target !== editor && !canvas.contains(ev.target)) || isTextInput(ev)) return;
+    if (ev.key === 'Escape' && cancelPointer()) { ev.preventDefault(); return; }
+    handleCanvasKey(ev, editor, ctrl.handleKey);
+  });
+}

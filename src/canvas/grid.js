@@ -189,14 +189,12 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     const node = doc.createElement('div');
     node.dataset.slot = 'agility-block';
     node.dataset.blockId = block.id;
-    node.dataset.area = area.join(',');
     node.setAttribute('role', 'group');
     const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
-    node.style.gridRow = `${area[0]} / ${area[2]}`;
-    node.style.gridColumn = `${area[1]} / ${area[3]}`;
+    paintArea(node, area);
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
     applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
@@ -241,4 +239,26 @@ function applyBlockState(
   node.toggleAttribute('data-selected', isSelected);
   if (grabbed) node.setAttribute('aria-grabbed', 'true');
   else node.removeAttribute('aria-grabbed');
+}
+
+/** @param {HTMLElement} node @param {number[]} area */
+function paintArea(node, area) {
+  node.dataset.area = area.join(',');
+  node.style.gridRow = `${area[0]} / ${area[2]}`;
+  node.style.gridColumn = `${area[1]} / ${area[3]}`;
+}
+
+/** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
+ * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
+export function previewPlaces(canvas, section, frame, ids) {
+  const places = resolvePlaces(section, frame);
+  for (const id of ids) {
+    const node = selectionFocusTarget(canvas, id, null);
+    const area = places[id]?.area;
+    if (!node || !area) continue;
+    paintArea(node, area);
+    const width = node.querySelector('[data-resize="e"]');
+    width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
+    width?.setAttribute('aria-valuemax', String(section.layout.frames[frame].cols + 1 - area[1]));
+  }
 }

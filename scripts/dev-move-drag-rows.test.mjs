@@ -79,9 +79,7 @@ test('drag, keyboard move and resize close vacant rows on commit and Undo restor
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'));
   };
-  const key = async (key, code, modifiers) => {
-    for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code, modifiers });
-  };
+  const { key } = tab;
   const editor = 'document.querySelector("bp-agility")';
   const settled = (rev) => wait(`!${editor}.readOnly && ${editor}.rev === '${rev}'`);
   const focus = () => evaluate('document.activeElement?.dataset.blockId');
