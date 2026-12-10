@@ -195,13 +195,13 @@ for (const width of [390, 1280, 1700]) {
     assert.equal(await focused(DELETE), true, 'Tab skips Apply after committing on blur');
 
     await select('list');
-    await edit('list-item', 'Water seedlings');
+    await edit('list-item', 'Water seeds');
     await key('Enter', 13);
     assert.equal(await focused(`${field('list-item')}[aria-label="Blank item 1"]`), true);
-    await saved('list', 'items', ['Plant seeds', 'Clean tools']);
+    await saved('list', 'items', ['Water seeds', 'Clean tools']);
     await send('Input.insertText', { text: 'Check seedlings' });
     await key('Enter', 13, width === 390 ? 2 : 4);
-    await saved('list', 'items', ['Water seedlings', 'Check seedlings', 'Clean tools']);
+    await saved('list', 'items', ['Water seeds', 'Check seedlings', 'Clean tools']);
     assert.equal(await focused(`${field('list-item')}[aria-label="Item 2"]`), true);
 
     if (width < 1660) {
