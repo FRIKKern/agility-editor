@@ -38,6 +38,18 @@ test('arrows, Home and End on a block move focus; with nowhere to go they are ta
   assert.deepEqual([...canvas.children].map((node) => /** @type {HTMLElement} */ (node).tabIndex), [0, -1, -1]);
 });
 
+test('an arrow right after a click moves focus; one while the pointer is down does not', () => {
+  const { document, canvas, press } = canvasOf();
+  const first = /** @type {HTMLElement} */ (canvas.firstElementChild);
+  first.focus();
+  /** @param {string} type */
+  const pointer = (type) => first.dispatchEvent(new document.defaultView.Event(type, { bubbles: true }));
+  pointer('pointerdown');
+  assert.deepEqual(press('ArrowDown'), { at: 'a', taken: false });
+  pointer('pointerup');
+  assert.deepEqual(press('ArrowDown'), { at: 'b', taken: true });
+});
+
 test('modified arrows, and arrows while a block is lifted, are left to the move keys', () => {
   for (const [lifted, init] of [[false, { altKey: true }], [false, { shiftKey: true }], [true, {}]]) {
     const { canvas, press } = canvasOf(/** @type {boolean} */ (lifted));

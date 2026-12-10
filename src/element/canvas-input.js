@@ -78,11 +78,12 @@ export function createCanvas(doc, ctrl) {
   const say = (/** @type {string} */ text) => announce(canvas, text);
   // A press on the canvas holds back a blur commit until it ends, after the press's own drag has landed.
   /** @type {(() => void) | null} */ let held = null;
-  let pressing = false;
+  // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
+  let pressing = false, down = false;
   const release = () => { pressing = false; const run = held; held = null; run?.(); };
-  const end = () => setTimeout(release);
+  const end = () => { down = false; setTimeout(release); };
   canvas.addEventListener('pointerdown', () => {
-    pressing = true;
+    pressing = down = true;
     for (const type of ['pointerup', 'pointercancel']) doc.addEventListener?.(type, end, { once: true, capture: true });
   });
   canvas.addEventListener('pointerup', end);
@@ -125,7 +126,7 @@ export function createCanvas(doc, ctrl) {
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
-    if (!ev.defaultPrevented && plain && !typing && !pressing && !ctrl.lifted() && rove(canvas, ev)) return;
+    if (!ev.defaultPrevented && plain && !typing && !down && !ctrl.lifted() && rove(canvas, ev)) return;
     if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
     }
