@@ -12,7 +12,7 @@ import { findChrome } from './lib/chrome.mjs';
 const CAPTURES = process.env.AGILITY_FORM_PROOF_CAPTURES;
 const EMAIL = '#mail-preview';
 const TUI = '#tui-preview';
-const PROOF = '#proof-images';
+const PROOF = '#proof-issues';
 const SHOW = PROOF + ' [data-slot=button]';
 const ALT = '.inspector input[name=alt]';
 const BACK = '[data-slot=agility-difference-return] [data-slot=button]';
@@ -20,7 +20,7 @@ const STAGE = EMAIL + ' [data-slot=agility-mail-stage]';
 const DIFFERENCES = '[data-slot=agility-surface-differences]';
 const PAGE = 'https://example.test/rsvp';
 const PROMPT = 'Open the page to fill in this form.';
-const IMAGE_ISSUE = 'Image “The ridge at dusk” has no alt text.';
+const IMAGE_ISSUE = 'Image “The ridge at dusk” has no alt text. Screen readers have nothing to say for it.';
 
 const blocks = [
   { id: 'title', type: 'heading', level: 1, heading: 'Trail day' },

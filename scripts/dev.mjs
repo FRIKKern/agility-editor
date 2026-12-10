@@ -109,10 +109,10 @@ export async function prove(origin, { section, fields, rev }, frames = FRAMES, p
         (canvasFrames[name] ??= {})[w] = canvas[name][w];
       }
     }
-    const { input, missingAltIds } = liveProofInput({ ...snapshot, rev, canvas_frames: canvasFrames }, section);
+    const { input, findings } = liveProofInput({ ...snapshot, rev, canvas_frames: canvasFrames }, section);
     const bundle = judge(input);
     const skipped = bundle.laws.some(({ id, status }) => id === 'skipped-heading-level' && status === 'fail');
-    result = { bundle, liveUrl, missingAltIds,
+    result = { bundle, liveUrl, findings,
       ...readerProofNotes({ section, fields }, snapshot.blocks, skipped) };
   } finally {
     let cleanup;

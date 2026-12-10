@@ -39,6 +39,18 @@ export function templateGroupAt(blocks, index) {
   return blocks.slice(start, end).map((block) => block.id);
 }
 
+/**
+ * The level a lone Heading takes where + Block puts it: 1 when no level-1 heading sits above that point, else a
+ * sibling of the nearest heading above, never skipping; below the page's one level-1 title that is level 2. Nesting
+ * deeper is the author's choice, in Level. Layout templates keep their own rule.
+ * @param {readonly Block[]} blocks @param {number} end the index of the block the heading follows
+ */
+export function outlineLevel(blocks, end) {
+  const above = blocks.slice(0, end + 1).filter(isHeading)
+    .map(({ level }) => Math.min(6, Math.max(1, Math.round(typeof level === 'number' ? level : 2))));
+  return above.includes(1) ? Math.max(2, /** @type {number} */ (above.at(-1))) : 1;
+}
+
 /** @param {unknown} value */
 function isTrack(value) {
   return Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= MAX_TRACKS;

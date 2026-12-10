@@ -136,9 +136,10 @@ test('Check page unlocks Publish request for the saved revision only',
     await evaluate('scrollTo(0, 0)');
     await click(CHECK);
     await proofState('Blocked');
-    assert.equal(await evaluate('proofSurfaces.hidden'), true);
-    assert.deepEqual(await publishState(), [true, 'true', -1, 'Fix 1 warning first', true, 'visible']);
-    assert.equal(await evaluate('note.textContent'), 'Fix 1 warning first');
+    // A blocked proof keeps the reader notes a clean one shows.
+    assert.equal(await evaluate('proofSurfaces.hidden'), false);
+    assert.deepEqual(await publishState(), [true, 'true', -1, 'Fix the issue in Proof first', true, 'visible']);
+    assert.equal(await evaluate('note.textContent'), 'Fix the issue in Proof first');
     await screenshot('05-blocked-proof.png');
 
     const draftUrl = new URL('/api/draft', server.url);

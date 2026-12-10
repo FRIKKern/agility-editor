@@ -3,7 +3,7 @@ import test from 'node:test';
 import { validateBindings } from '../model/binding.js';
 import { createM1Page } from '../model/m1-page.js';
 import { validateSection } from '../model/place.js';
-import { instantiateTemplate, listBlockTemplates } from './block-templates.js';
+import { instantiateTemplate, listBlockTemplates, outlineLevel } from './block-templates.js';
 
 const expected = [
   ['heading', ['heading']],
@@ -215,4 +215,18 @@ test('planning is deterministic on frozen input and the result owns its mutable 
   assert.deepEqual(draft, before);
   assert.deepEqual(plan.inverse, before);
   assert.deepEqual(opts, { width: 1440, row: 15, col: 1 });
+});
+
+test('outlineLevel: 1 with no level-1 heading above, else a sibling of the nearest heading, never a second 1', () => {
+  const h = (id, level) => ({ id, type: 'heading', heading: id, level });
+  const p = { id: 'p', type: 'paragraph', text: 'Words' };
+  assert.equal(outlineLevel([], -1), 1);
+  assert.equal(outlineLevel([p], 0), 1);
+  assert.equal(outlineLevel([h('a', 2), p], 1), 1);
+  assert.equal(outlineLevel([h('a', 1), p], 1), 2);
+  assert.equal(outlineLevel([h('a', 1), h('b', 2), p], 2), 2);
+  assert.equal(outlineLevel([h('a', 1), h('b', 3), p], 2), 3);
+  assert.equal(outlineLevel([h('a', 1), h('b', 3), p], 0), 2);
+  assert.equal(outlineLevel([h('a', 1), h('b', 6)], 1), 6);
+  assert.equal(outlineLevel([h('a', 1), { id: 'b', type: 'heading', heading: 'No level' }], 1), 2);
 });

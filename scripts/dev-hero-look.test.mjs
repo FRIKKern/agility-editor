@@ -191,5 +191,7 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
     await open('/', "document.querySelector('bp-agility')?.readOnly === false", 'light');
     const warned = await proof('hero-below-h2-proof');
     equal(warned[0], 'Blocked', `below a level-2 heading: ${warned}`);
-    ok(/skipped-heading-level \(1\)/.test(warned[3]), `one skip, the page's own: ${warned[3]}`);
+    const rows = await evaluate("[...document.querySelectorAll('#proof-issues li')].map((li) => li.firstChild.data)");
+    equal(rows.length, 1, `one skip, the page's own: ${rows}`);
+    ok(rows[0].startsWith('Heading “Section” starts at level 2'), rows[0]);
   });

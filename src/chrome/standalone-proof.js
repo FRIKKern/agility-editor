@@ -1,35 +1,41 @@
-import { imageProofIssues, proofIssues, proofLawDetails } from '../core/proof-issues.js';
+import { blockedSummary, proofIssueList } from '../core/proof-issues.js';
 import { typeName } from '../model/block-type-name.js';
-import { readerGap } from '../model/bound-display.js';
 import { blockedLayoutLine, cleanHeadline, layoutLine } from './proof-headline.js';
 import { createShowButton } from './show-label.js';
 
-/** @typedef {(id: string, onBack: () => void) => void} ShowImage */
+/**
+ * Shows an issue's block on the Web canvas and lands on the field that fixes it (none: the block itself); Back to
+ * Proof runs `onBack`.
+ * @typedef {(id: string, onBack: () => void, fix?: string) => void} ShowIssue
+ */
 
 /**
- * @param {HTMLElement | null} list
- * @param {ReturnType<typeof import('../core/proof-issues.js').imageProofIssues>} issues
- * @param {ShowImage} show
+ * A blocked proof's issues, one row each: its plain sentence, then Show when it names a block.
+ * @param {HTMLElement | null} list @param {import('../core/proof-issues.js').ProofIssue[]} issues
+ * @param {ShowIssue} show
  */
-function appendProofImageRows(list, issues, show) {
-  if (!list || !issues.length) return;
+function showIssueRows(list, issues, show) {
+  if (!list) return;
   const doc = list.ownerDocument;
-  list.append(...issues.map(({ block, label, message }) => {
+  list.replaceChildren(...issues.map(({ text, blockId, fix, name, type }) => {
     const row = doc.createElement('li');
-    const button = createShowButton(doc, label || typeName(block.type), () => {
-      show(block.id, () => (button.slot.isConnected ? button.slot : doc.getElementById('proof-status'))?.focus());
+    row.append(text);
+    if (blockId === undefined) return row;
+    const button = createShowButton(doc, name || typeName(type), () => {
+      if (!button.host.isConnected) return;
+      show(blockId, () => (button.slot.isConnected ? button.slot : doc.getElementById('proof-status'))?.focus(), fix);
     });
     button.setDisabled(false);
-    row.append(message, ' ', button.host);
+    row.append(' ', button.host);
     return row;
   }));
 }
 
-/** @param {Document} doc @param {ShowImage} showImage */
-export function mountStandaloneProof(doc, showImage) {
+/** @param {Document} doc @param {ShowIssue} showIssue */
+export function mountStandaloneProof(doc, showIssue) {
   const byId = (id) => doc.getElementById(id);
   const proofSurfaces = byId('proof-surfaces');
-  const proofImages = byId('proof-images');
+  const proofIssues = byId('proof-issues');
 
   /** The next step after a publish request sits outside the status region: focus reads it, once. */
   function showNext(text = '') {
@@ -41,7 +47,7 @@ export function mountStandaloneProof(doc, showImage) {
   /** @param {...string} values */
   function showProof(...values) {
     proofSurfaces.hidden = true;
-    if (proofImages) proofImages.textContent = '';
+    if (proofIssues) proofIssues.textContent = '';
     showNext();
     byId('proof-empty').hidden = !values[4];
     // The status is a Tab stop only while it has a result to read; it is announced as a status either way.
@@ -54,7 +60,7 @@ export function mountStandaloneProof(doc, showImage) {
   }
 
   /** @param {import('./standalone-shell.js').Draft} saved */
-  function showBundle(saved, { bundle, omitted = 0, videoOmitted = 0, headingWarnings = [], missingAltIds = [] }) {
+  function showBundle(saved, { bundle, omitted = 0, videoOmitted = 0, headingWarnings = [], findings = [] }) {
     const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
     const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
       { changed_px: 0 });
@@ -71,17 +77,12 @@ export function mountStandaloneProof(doc, showImage) {
       proofSurfaces.hidden = false;
       return;
     }
-    const { failed, count, warnings } = proofIssues(bundle.laws);
-    const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
-      : 'Blocked: the Web canvas and live page differ in layout.';
-    const images = imageProofIssues(saved.section.blocks, missingAltIds, saved.fields);
-    const detail = proofLawDetails(failed, proofImages ? images.length : 0);
-    const actionWarnings = saved.section.blocks.filter(({ type }) => type === 'action')
-      .map((block) => readerGap(block, {}, saved.fields).alone);
-    showProof('Blocked', summary, parity, [
-      ...headingWarnings, ...actionWarnings, count && detail ? `${warnings}: ${detail}` : '', videoNote,
-    ].filter(Boolean).join('\n'), emptyNote);
-    appendProofImageRows(proofImages, images, showImage);
+    // One row per issue, with Show; the notes (reader gaps, starter words, video) follow, as on a clean proof.
+    const issues = proofIssueList(bundle.laws, findings, saved.section.blocks, saved.fields);
+    showProof('Blocked', blockedSummary(issues.length), parity,
+      [...headingWarnings, videoNote].filter(Boolean).join('\n'), emptyNote);
+    proofSurfaces.hidden = false;
+    showIssueRows(proofIssues, issues, showIssue);
   }
 
   return { showNext, showProof, showBundle };
