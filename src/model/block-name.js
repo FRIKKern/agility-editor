@@ -48,6 +48,13 @@ export function canvasLabel(block, fallback = typeName(block.type)) {
   return fallback;
 }
 
+/** What a canvas block is, said in place of "group": 'Heading block', 'Callout block'; 'Block' for an unknown type.
+ * @param {import('./types.js').Block} block */
+export function blockRole(block) {
+  const type = typeName(block.type);
+  return type === 'Block' ? type : `${type} block`;
+}
+
 /** @typedef {import('./binding.js').DocValues} DocValues */
 /** @typedef {import('./bound-display.js').FieldTitles} FieldTitles */
 
