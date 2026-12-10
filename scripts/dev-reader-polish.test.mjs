@@ -133,10 +133,14 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     const words = await evaluate(`document.querySelector('${frame}').textContent`);
     match(words, /Sign up[\s\S]*→ \/join[\s\S]*Read more[\s\S]*One card[\s\S]*Details go here\./);
     match(words, /Updates[\s\S]*Details/);
-    const button = '#tui-preview [aria-label^="Show Start with a shape."] [data-slot=button]';
+    // A long block name reads on the button as its type; the words stay in the row and in the button's name.
+    const button = '#tui-preview [aria-label^="Show Paragraph “Start with a shape."] [data-slot=button]';
     await settle(`!!document.querySelector(${JSON.stringify(button)})`);
-    equal(await evaluate(`document.querySelector(${JSON.stringify(button)}).textContent`),
-      'Show Start with a shape. See how it fits on a…');
+    deepEqual(await evaluate(`(() => {
+      const slot = document.querySelector(${JSON.stringify(button)});
+      return [slot.textContent, slot.parentElement.getAttribute('aria-label')];
+    })()`), ['Show Paragraph',
+      'Show Paragraph “Start with a shape. See how it fits on a wide…” on the Web canvas']);
     await evaluate(`document.querySelector('${frame}').scrollTop = document.querySelector('${frame}').scrollHeight`);
     await saveShot('12-terminal-converted-card.png', '#tui-preview');
 
