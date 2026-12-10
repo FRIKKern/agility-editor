@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 
 const HEIGHT = 900;
@@ -27,7 +27,7 @@ async function openEditor(t, width) {
   t.after(async () => {
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   await resize(tab, width);
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });

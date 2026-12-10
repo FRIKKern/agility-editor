@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
-import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { chromeUp, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { openTab, startServer } from '../../src/element/chrome-harness.mjs';
 import { planTurnInto } from '../../src/model/contracts.js';
 import { createM1Page } from '../../src/model/m1-page.js';
@@ -247,13 +245,7 @@ export async function runM1FeelProof({ port, section = createM1Page(), timeoutMs
       } finally { await tab.close(); }
     } finally { await server.close(); }
   } finally {
-    if (pid) {
-      const stop = (signal) => { try { process.kill(-pid, signal); } catch { /* gone */ } };
-      stop('SIGTERM');
-      for (let i = 0; i < 50 && await chromeUp(port); i++) await delay(100);
-      stop('SIGKILL');
-    }
-    rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
+    await stopOwnedChrome(port, pid);
   }
 }
 

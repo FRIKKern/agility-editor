@@ -148,17 +148,22 @@ test('with no single selection it inserts after the section\'s last block, never
   }
 });
 
-test('an empty section is refused with a reason, and nothing is sent', () => {
+test('an empty section has disabled add buttons and explains why when the palette opens', () => {
   const empty = createM1Page();
   empty.blocks = [];
   for (const frame of Object.values(empty.layout.frames)) frame.places = {};
-  const { state, calls, click, press, ui, status } = setup({ section: empty });
+  const { state, calls, click, press, ui, status, panel } = setup({ section: empty });
   const before = structuredClone(state.section);
   click();
+  assert.equal(status.textContent, 'This section is empty. Blocks cannot be added to it here yet.');
+  const mockPanel = /** @type {MockElement} */ (/** @type {unknown} */ (panel));
+  const buttons = mockPanel.descendants().filter(({ tag }) => tag === 'ui-button');
+  assert.ok(buttons.length > 0);
+  assert.ok(buttons.every((button) => button.hasAttribute('disabled')));
+  press('paragraph');
   press('metric-strip');
   assert.equal(calls.batches.length, 0);
   assert.deepEqual(state.section, before);
-  assert.equal(status.textContent, 'This section is empty. Blocks cannot be added to it here yet.');
   assert.equal(ui.isOpen(), true, 'the palette stays open to say why');
 });
 

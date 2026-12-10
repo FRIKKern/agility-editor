@@ -9,7 +9,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const ID = 'bound-form-group-form-1';
 const WEB = `bp-agility [data-block-id=${ID}]`;
@@ -46,7 +46,7 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const open = async (/** @type {string} */ path, /** @type {string} */ ready) => {

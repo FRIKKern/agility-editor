@@ -8,7 +8,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const TOLERANCE = 1; // CSS px, including subpixel rounding.
 const GRID = '[data-slot=agility-canvas]';
@@ -44,7 +44,7 @@ test('/live keeps Web placement and fits its blocks to their content without edi
   t.after(async () => {
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate } = tab;
   const open = async (path, ready) => {
@@ -67,7 +67,7 @@ test('/live keeps Web placement and fits its blocks to their content without edi
     equal(saved.status, 200);
     const gone = new Set(draft.section.blocks.filter((block) => readerGap(block, {}, draft.fields).message)
       .map(({ id }) => id));
-    equal(gone.size, name === 'start' ? 0 : 4, `${name}: the blocks readers miss`);
+    equal(gone.size, name === 'start' ? 0 : 5, `${name}: the blocks readers miss`);
     for (const [width, frame] of [[375, 'compact'], [1280, 'wide']]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       await open('/', "document.querySelector('bp-agility')?.readOnly === false");

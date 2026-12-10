@@ -1,8 +1,8 @@
 import { once } from 'node:events';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { chromeUp, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { judge } from '../judge.mjs';
@@ -166,25 +166,6 @@ async function measure(url, port, timeoutMs) {
   }
 }
 
-/** @param {number} pid @param {NodeJS.Signals | 0} sig */
-function signal(pid, sig) {
-  try { return process.kill(pid, sig); } catch (error) {
-    if (error.code !== 'ESRCH') throw error;
-    return false;
-  }
-}
-
-/** @param {number} pid */
-async function stopChrome(pid) {
-  if (!signal(-pid, 'SIGTERM')) signal(pid, 'SIGTERM');
-  for (let i = 0; i < 40 && signal(pid, 0); i++) await pause(50);
-  if (signal(pid, 0)) {
-    if (!signal(-pid, 'SIGKILL')) signal(pid, 'SIGKILL');
-    for (let i = 0; i < 40 && signal(pid, 0); i++) await pause(50);
-  }
-  if (signal(pid, 0)) throw new Error('Chrome did not exit');
-}
-
 /** @param {StressPage[]} pages @param {{ port: number, timeoutMs?: number }} options */
 export async function judgeM1StressPages(pages, { port, timeoutMs = 45000 }) {
   if (!pages.length) throw new Error('no M1 pages to judge');
@@ -202,8 +183,6 @@ export async function judgeM1StressPages(pages, { port, timeoutMs = 45000 }) {
     res.end(body);
   });
   if (await chromeUp(port)) throw new Error(`Chrome is already running on port ${port}`);
-  const profile = profileDir(port);
-  mkdirSync(profile);
   let pid;
   try {
     server.listen(0, '127.0.0.1');
@@ -224,13 +203,12 @@ export async function judgeM1StressPages(pages, { port, timeoutMs = 45000 }) {
     return results;
   } finally {
     try {
-      if (pid) await stopChrome(pid);
+      await stopOwnedChrome(port, pid);
     } finally {
       await new Promise((resolve) => {
         server.close(() => resolve(undefined));
         server.closeAllConnections();
       });
-      rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
     }
   }
 }

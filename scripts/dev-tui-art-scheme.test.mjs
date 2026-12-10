@@ -2,7 +2,7 @@ import { deepEqual, equal, notEqual } from 'node:assert/strict';
 import { test } from 'node:test';
 import { openTab, startServer } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { startPage } from './lib/start-page.mjs';
 
 test('transparent Terminal art follows a local scheme override with the system scheme fixed', {
@@ -14,7 +14,7 @@ test('transparent Terminal art follows a local scheme override with the system s
   t.after(async () => {
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   equal((await tab.send('Page.navigate', { url: server.url })).errorText, undefined);

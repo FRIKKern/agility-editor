@@ -8,7 +8,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_PALETTE_CAPTURES;
 const TRIGGER = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
@@ -17,6 +17,11 @@ const TUI = '#tui-preview pre';
 const START = ['h1', 'p1', 'img', 'a1'];
 const LEARN_MORE = 'https://example.com/';
 const TEMPLATES = {
+  heading: [['block'], ['Write a heading']],
+  paragraph: [['block'], ['Write a paragraph.']],
+  image: [['block'], ['Add an image']],
+  quote: [['block'], ['Add a quotation', 'Name who said it']],
+  action: [['block'], ['Name this link']],
   hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.']],
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.', 'Add a feature image']],
   'callout-card': [['message'], ['Take note']],
@@ -48,7 +53,7 @@ function assertReadingOrder(text, markers, surface) {
 }
 
 test('successive "+ Block" inserts stay together in the draft and on every surface', {
-  timeout: 120000, skip: !findChrome(),
+  timeout: 240000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
   const server = await startDevServer(0);
@@ -57,7 +62,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const draftUrl = new URL('/api/draft', server.url);
@@ -152,12 +157,13 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
         bottom = Math.max(...group.map((id) => boxes[id].bottom));
       }
     };
-    const allSix = templates.length === 6;
+    const everyTemplate = templates.length === Object.keys(TEMPLATES).length;
     // Fill the empty image (a picture and its description) and give the unfilled form fields fallbacks: readers miss
     // what is still empty, and this test reads every block on every surface.
-    if (allSix) {
+    if (everyTemplate) {
       equal(await evaluate(`document.querySelector('bp-agility').apply([
         { op: 'patch-block', id: 'split-feature-media-1', set: { alt: 'A garden path', src: '/favicon.svg' } },
+        { op: 'patch-block', id: 'image-block-1', set: { alt: 'A garden gate', src: '/favicon.svg' } },
         { op: 'set-block-binding', id: 'bound-form-group-title-1',
           field: 'bound-form-group-title-field-1', fallback: 'Form title' },
         { op: 'set-block-binding', id: 'bound-form-group-instructions-1',
@@ -170,7 +176,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     }
     await assertLayout(WEB, 'data-block-id');
     equal(await evaluate(`document.querySelector('[data-block-id=hero-action-1] a').getAttribute('href')`), LEARN_MORE);
-    if (CAPTURES && allSix) await capture('web-1280');
+    if (CAPTURES && everyTemplate) await capture('web-1280');
     await choose('email');
     const mailRows = await evaluate(`[...${mailBodyIn()}.querySelectorAll('td[data-block-id]')]
       .map((row) => [row.dataset.blockId, row.textContent, row.querySelector('a')?.getAttribute('href') ?? null])`);
@@ -189,7 +195,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     const terminalMarkers = templates.flatMap((id) => id === 'hero'
       ? [...TEMPLATES.hero[1], `[ Learn more ]\n→ ${LEARN_MORE}`] : TEMPLATES[id][1]);
     assertReadingOrder(terminalRows, terminalMarkers, 'Terminal');
-    if (CAPTURES && allSix) {
+    if (CAPTURES && everyTemplate) {
       // Unclip the scrollable preview for a single evidence image with every pane.
       await evaluate(`${query(TUI)}.style.maxBlockSize = 'none'`);
       await capture('terminal-1280', '#tui-preview');
@@ -199,7 +205,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
       Boolean, 'the live page did not load');
     await assertLayout('[data-block]', 'data-block');
     equal(await evaluate(`document.querySelector('a[data-block=hero-action-1]').getAttribute('href')`), LEARN_MORE);
-    if (!allSix) {
+    if (!everyTemplate) {
       equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
       await ready(saved.rev);
     }

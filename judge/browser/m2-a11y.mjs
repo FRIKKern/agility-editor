@@ -1,7 +1,6 @@
-import { mkdirSync, rmSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { chromeUp, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { openTab, startServer } from '../../src/element/chrome-harness.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { contrastRatio, hexColour } from '../judge.mjs';
@@ -177,33 +176,9 @@ function canvasText(view, selector) {
   return samples;
 }
 
-/** @param {number} pid @param {NodeJS.Signals | 0} signal */
-function signalChrome(pid, signal) {
-  try {
-    process.kill(pid, signal);
-    return true;
-  } catch (err) {
-    if (err.code !== 'ESRCH') throw err;
-    return false;
-  }
-}
-
-/** @param {number} pid */
-async function stopChrome(pid) {
-  if (!signalChrome(-pid, 'SIGTERM')) signalChrome(pid, 'SIGTERM');
-  for (let i = 0; i < 40 && signalChrome(pid, 0); i++) await pause(50);
-  if (signalChrome(pid, 0)) {
-    if (!signalChrome(-pid, 'SIGKILL')) signalChrome(pid, 'SIGKILL');
-    for (let i = 0; i < 40 && signalChrome(pid, 0); i++) await pause(50);
-    if (signalChrome(pid, 0)) throw new Error('headless Chrome did not exit');
-  }
-}
-
 /** @param {{ port: number, section?: Section, timeoutMs?: number }} options */
 export async function runM2A11yProof({ port, section = createM1Page(), timeoutMs = 45000 }) {
   if (await chromeUp(port)) throw new Error(`CDP port ${port} is already in use`);
-  const dir = profileDir(port);
-  mkdirSync(dir);
   let chromePid, server, tab;
   try {
     server = await startServer();
@@ -254,13 +229,9 @@ export async function runM2A11yProof({ port, section = createM1Page(), timeoutMs
       await tab?.close();
     } finally {
       try {
-        if (chromePid) await stopChrome(chromePid);
+        await stopOwnedChrome(port, chromePid);
       } finally {
-        try {
-          await server?.close();
-        } finally {
-          rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
-        }
+        await server?.close();
       }
     }
   }

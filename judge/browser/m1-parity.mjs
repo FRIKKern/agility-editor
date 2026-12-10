@@ -1,7 +1,6 @@
-import { rmSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { chromeUp, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { figureCropStyle } from '../../src/canvas/figure.js';
 import { blockLabel, displayBlock, figureHtml, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
 import { startServer } from '../../src/element/chrome-harness.mjs';
@@ -217,15 +216,6 @@ export async function measureM1Parity({ port, section = createM1Page(), timeoutM
   }
 }
 
-/** @param {number} pid @param {NodeJS.Signals} sig */
-function stopPid(pid, sig) {
-  for (const target of [-pid, pid]) {
-    try { return process.kill(target, sig); } catch (err) {
-      if (/** @type {NodeJS.ErrnoException} */ (err).code !== 'ESRCH') throw err;
-    }
-  }
-}
-
 /** @template T @param {number} port @param {() => Promise<T>} run */
 export async function withM1Chrome(port, run) {
   if (await chromeUp(port)) throw new Error(`Chrome already on ${port}`);
@@ -235,15 +225,7 @@ export async function withM1Chrome(port, run) {
     if (!pid) throw new Error('No Chrome PID');
     return await run();
   } finally {
-    try {
-      if (pid) {
-        stopPid(pid, 'SIGTERM');
-        for (let i = 0; i < 50 && await chromeUp(port); i++) await pause(100);
-        if (await chromeUp(port)) stopPid(pid, 'SIGKILL');
-      }
-    } finally {
-      rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
-    }
+    await stopOwnedChrome(port, pid);
   }
 }
 

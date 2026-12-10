@@ -7,7 +7,7 @@ import { boundField, boundSlots, displayBlock } from '../model/bound-display.js'
 import { createChromeButton } from './button.js';
 import { createInspectorImage } from './block-inspector-image.js';
 import { watchInspectorInput } from './block-inspector-input.js';
-import { MARKUP } from './block-inspector-markup.js';
+import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
 import { createListInspector } from './list-inspector.js';
@@ -132,7 +132,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     const values = new Map(active?.fields.filter(editable)
       .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
       .map(({ key, input }) => [key, input.value]));
-    drafts.set(id, { kind: current.type, values, collection, notice: notice + ' Select the block to return to it.' });
+    drafts.set(id, {
+      kind: inspectorKind(current), values, collection, notice: notice + ' Select the block to return to it.',
+    });
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
@@ -166,11 +168,11 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
    @param {ReadonlySet<string>} [available] */
   function sync({ block, readOnly = false, onlyBlock = false, fields }, available, selectionChanged = true) {
     if (switching) return;
-    const kind = block?.type === 'image' ? 'figure' : block?.type;
+    const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
-    const changed = id !== block?.id || current?.type !== block?.type;
+    const changed = id !== block?.id || inspectorKind(current) !== kind;
     const saved = changed && drafts.get(block?.id);
-    const restore = saved && saved.kind === block?.type ? saved : undefined;
+    const restore = saved && saved.kind === kind ? saved : undefined;
     if (changed) {
       switching = true;
       try {

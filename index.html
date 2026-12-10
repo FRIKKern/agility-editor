@@ -32,7 +32,25 @@
     }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
-    #tui-preview { flex-basis: 100%; }
+    #tui-preview, #mail-preview { flex-basis: 100%; }
+    /* Email: the region's text, controls and checks in a column beside the email at its real width (600 px), so the
+       email's top is level with the heading. Below 58rem the parts stack and the email scales down only if it must.
+       The panel steps out of the box tree so its parts join the grid; the sheet spans every row, and the rows end in
+       a flexible one that takes the email's extra height, so the column keeps its spacing. */
+    .details { container: details / inline-size; }
+    @container details (width >= 58rem) {
+      #mail-preview {
+        /* 8 parts + 1 spare */
+        display: grid; grid-template: repeat(9, auto) 1fr / minmax(16rem, 36rem) minmax(0, 600px);
+        gap: 0 2rem; justify-content: start; align-items: start;
+        & > [data-slot=agility-mail-preview-panel] { display: contents; }
+        & > *, & > [data-slot=agility-mail-preview-panel] > * { grid-column: 1; margin-block: 0 0.75rem; }
+        & > :empty, & > [data-slot=agility-mail-preview-panel] > :empty { margin-block: 0; }
+        & [data-slot=agility-mail-sheet] { grid-area: 1 / 2 / -1; margin: 0; }
+        & [data-slot=agility-mail-sheet] > h3 { margin-block-start: 0; }
+        & [data-slot=agility-mail-preview-panel] > [data-slot=segmented-control] { justify-self: start; }
+      }
+    }
     /* While using Terminal, anchor below the editor. Its bottom padding can be visible even after the
        canvas has scrolled out of view, so anchoring there would move the preview when the canvas shrinks. */
     main:has(#tui-preview:focus-within) > bp-agility { overflow-anchor: none; }

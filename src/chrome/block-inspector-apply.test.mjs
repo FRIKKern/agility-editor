@@ -19,6 +19,7 @@ function mount(t, accept = true) {
     { id: 'p1', type: 'paragraph', text: 'Walk north.' },
     { id: 'list', type: 'list', items: ['One', 'Two'] },
     { id: 'form', type: 'form', title: 'Sign up', text: 'Old intro', binding: { field: 'page.words' } },
+    { id: 'callout', type: 'callout', tone: 'metric', title: '48%', text: 'Completed' },
   ];
   const calls = [];
   const { panel, sync } = createBlockInspector(document, {
@@ -124,6 +125,21 @@ test('a refused automatic patch remains recoverable', (t) => {
   assert.match(i.status.textContent, /The editor could not apply the change/);
   i.select('h1');
   assert.equal(i.input('heading').value, 'New heading');
+});
+
+test('a same-id switch from a metric to a plain callout clears the old composition', (t) => {
+  const i = mount(t);
+  i.select('callout');
+  i.composition('metricFigure', 'start');
+  i.edit('metricFigure', '庭');
+  const at = i.blocks.findIndex(({ id }) => id === 'callout');
+  i.blocks[at] = { ...i.blocks[at], tone: undefined };
+  i.select('callout');
+  assert.deepEqual(i.calls, []);
+  assert.equal(i.input('title').value, '48%');
+  i.edit('title', 'Garden update');
+  assert.equal(i.enter('title'), false);
+  assert.deepEqual(i.calls, [[{ op: 'patch-block', id: 'callout', set: { title: 'Garden update' } }, false]]);
 });
 
 test('window blur retains the focused draft until an in-page blur', (t) => {

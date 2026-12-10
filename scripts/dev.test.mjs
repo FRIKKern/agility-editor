@@ -9,11 +9,11 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { judgeLivePage, prove, startDevServer } from './dev.mjs';
 import { PARTS } from './lib/barkui-parts.mjs';
 import { freePort, useChrome } from '../test-support/chrome-env.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
 const WIDTHS = [375, 430, 768, 1280, 1440];
-// Scroll law needs 320px.
+// Scroll law: 320px.
 const FRAMES_TO_TEST = [FRAMES[0], ...FRAMES.map((frame, i) => ({ ...frame, w: WIDTHS[i] }))];
 let server, proof, proofPort;
 
@@ -127,7 +127,7 @@ test('proof returns 503 without Chrome', async (t) => {
 });
 
 for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {
-  test(`proof preserves startup error on ${dir} cleanup failure`, async (t) => {
+  test(`proof keeps startup error on ${dir} cleanup failure`, async (t) => {
     useChrome(t, '/usr/bin/false');
     const remove = fs.rm;
     const rm = t.mock.method(fs, 'rm', async (path, options) => {
@@ -138,7 +138,7 @@ for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {
     t.after(() => { rm.mock.restore(); syncBuiltinESMExports(); });
     const res = await post('/api/proof');
     equal(res.status, 500);
-    equal(rm.mock.callCount(), 2);
+    equal(rm.mock.callCount(), 3 - index);
     await rejects(rm.mock.calls[index].result, { code: 'EACCES' });
     match((await res.json()).error, /^headless Chrome on \d+ exited before it came up$/);
   });
@@ -153,7 +153,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); }
     equal(await chromeUp(port), false);
   });
-  pid = await startChrome(port);
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;

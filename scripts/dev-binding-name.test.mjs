@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PARAGRAPH = '[data-block-id=p1] p';
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
@@ -44,15 +44,30 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   const draftUrl = new URL('/api/draft', server.url);
   const draft = await (await fetch(draftUrl)).json();
   draft.section.blocks.push(...LABELS.map(([block]) => block));
-  equal((await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(draft) })).status, 200);
-  pid = await startChrome(port);
+  const saved = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(draft) });
+  equal(saved.status, 200);
+  const { rev } = await saved.json();
+  pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
   equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
-  const ready = () => evaluate(`document.querySelector('bp-agility')?.readOnly === false
-    && !!customElements.get('ui-select')`);
-  await until(() => ready().catch(() => false), Boolean);
+  // DevTools samples the click coordinates before dispatch. Wait for the draft and a stable hit target.
+  let previous;
+  await until(() => evaluate(`(() => {
+    const editor = document.querySelector('bp-agility');
+    if (document.readyState !== 'complete' || document.fonts.status !== 'loaded' || editor?.readOnly !== false
+      || editor.rev !== ${JSON.stringify(rev)} || !customElements.get('ui-select')) return null;
+    const paragraph = document.querySelector('${PARAGRAPH}');
+    paragraph.scrollIntoView({ block: 'nearest' });
+    const { x, y, width, height } = paragraph.getBoundingClientRect();
+    return paragraph.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      ? [x, y, width, height].join(',') : null;
+  })()`).catch(() => null), (bounds) => {
+    const stable = bounds && bounds === previous;
+    previous = bounds;
+    return stable;
+  });
 
   const words = (selector = PARAGRAPH, property = 'innerText') => evaluate(`(() => {
     const line = document.querySelector('${SUMMARY}');
@@ -63,7 +78,8 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
     return [document.querySelector('${selector}').${property}, selected, line.innerText];
   })()`);
   await click(PARAGRAPH);
-  deepEqual((await words()).slice(0, 2), [STORED, `${STORED} — not bound to a field`]);
+  const expected = `${STORED} — not bound to a field`;
+  deepEqual((await until(words, ([, binding]) => binding === expected)).slice(0, 2), [STORED, expected]);
 
   for (const [label, text] of [['Field name', 'summary'], ['Field title', 'Summary']]) {
     await evaluate(`document.querySelector('#field-binding input[aria-label="${label}"]').focus()`);

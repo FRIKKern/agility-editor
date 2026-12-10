@@ -3,12 +3,9 @@ import { blockName } from '../model/block-name.js';
 import { copyData, IntentError, isDataRecord, normalizeIntent } from '../model/intent.js';
 import { mailLayout } from './mail-columns.js';
 
-/** @typedef {import('../model/types.js').Finding} Finding */
-/** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
-/** @typedef {import('../model/binding.js').DocSchema} DocSchema */
-/** @typedef {import('../model/binding.js').DocValues} DocValues */
-/** @typedef {import('../model/binding.js').FieldSchema} FieldSchema */
-/** @typedef {import('../model/intent.js').AuthorIntent} AuthorIntent */
+/** @import { BindingBlock, DocSchema, DocValues, FieldSchema } from '../model/binding.js' */
+/** @import { AuthorIntent } from '../model/intent.js' */
+/** @import { Finding } from '../model/types.js' */
 /** @typedef {{ doc?: DocValues, schema?: DocSchema }} BindingContext */
 /** @typedef {{ field: FieldSchema, readonly: true, placeholder: boolean, value?: unknown }} BoundField */
 /** @typedef {{ kind: string, src?: unknown, alt?: unknown, caption?: unknown }} Fallback */
@@ -20,8 +17,7 @@ const MAIL_TYPES = new Map([
   ['hero', 'card'], ['heading', 'card'], ['figure', 'card'], ['image', 'card'], ['cards', 'card'],
   ['body', 'callout'], ['paragraph', 'callout'], ['text', 'callout'], ['rich-text', 'callout'], ['quote', 'callout'],
   ['callout', 'callout'], ['list', 'callout'], ['field-bound', 'callout'], ['action', 'button'], ['link', 'button'],
-  ['button', 'button'],
-  ['form', 'form'],
+  ['button', 'button'], ['form', 'form'],
 ]);
 
 export class MailTransformError extends Error {
@@ -59,7 +55,7 @@ function bindingContext({ doc = {}, schema = { type: '', fields: [] } }) {
   return { doc, schema, fields };
 }
 
-/** @param {BindingBlock} block @param {DocSchema} schema @param {Set<string>} refs @param {string} path */
+/** @param {BindingBlock} block @param {DocSchema} schema @param {Set<string>} refs */
 function collectIntent(block, schema, refs, path) {
   const binding = block.binding;
   if (Object.hasOwn(block, 'binding')) {
@@ -82,7 +78,7 @@ function collectIntent(block, schema, refs, path) {
   return intent;
 }
 
-/** @param {unknown} value @param {DocSchema} schema @param {Set<string>} refs @param {string} path */
+/** @param {unknown} value @param {DocSchema} schema @param {Set<string>} refs */
 function collectNestedRefs(value, schema, refs, path) {
   if (!Array.isArray(value) && !isDataRecord(value)) return;
   if (isDataRecord(value) && typeof value.type === 'string') {
@@ -95,12 +91,9 @@ function collectNestedRefs(value, schema, refs, path) {
   for (const [key, child] of Object.entries(value)) collectNestedRefs(child, schema, refs, `${path}.${key}`);
 }
 
-/** @param {BindingBlock} block @param {ReturnType<typeof bindingContext>} context @param {string} path
- * @returns {MailNode} */
+/** @param {BindingBlock} block @param {ReturnType<typeof bindingContext>} context @returns {MailNode | string} */
 function mailNode(block, { doc, schema, fields }, path) {
   const { id, type: sourceType, intent: _intent, ...content } = block;
-  const type = MAIL_TYPES.get(sourceType);
-  if (!type) refuse('mail-block-type', path, 'this block type has no mail representation');
   const refs = new Set();
   const intent = collectIntent(block, schema, refs, path);
   collectNestedRefs(content, schema, refs, path);
@@ -114,6 +107,12 @@ function mailNode(block, { doc, schema, fields }, path) {
     return { field: structuredClone(field), readonly: /** @type {const} */ (true),
       placeholder: value == null, ...(value != null && { value: structuredClone(value) }) };
   });
+  const type = MAIL_TYPES.get(sourceType);
+  if (!type) return 'not sent in email';
+  const level = content.level ?? 2;
+  const copy = content.heading ?? content.text ?? content.content ?? content.label;
+  if (sourceType === 'heading' && !refs.size && !String(copy ?? '').trim() &&
+    typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 6) return 'no text yet';
   const fallback = fallbackFor(sourceType, content, intent);
   return { id, type, sourceType, intent, content, boundFields, ...(fallback && { fallback }) };
 }
@@ -131,10 +130,7 @@ function fallbackFor(sourceType, content, { fallbackKind }) {
   return fallback;
 }
 
-/** Named groups follow first occurrence. Within each, higher priorities lead and ties keep source order.
- * Untagged blocks retain source order. One keepTogether request keeps its entire group in a single chunk.
- * @param {MailNode[]} nodes @returns {Chunk[]}
- */
+/** @param {MailNode[]} nodes @returns {Chunk[]} */
 function stack(nodes) {
   /** @type {Map<string | MailNode, Chunk>} */ const groups = new Map();
   for (const node of nodes) {
@@ -153,27 +149,31 @@ function stack(nodes) {
   });
 }
 
-/** Lower a Web section to mail IR, with columns for side-by-side blocks (mail-columns.js) or a placement loss.
- * @param {unknown} section @param {BindingContext} [context] */
+/** @param {unknown} section @param {BindingContext} [context] */
 export function transformWebToMail(section, context = {}) {
   const web = snapshot(section, 'section');
   if (web?.type !== 'section' || typeof web.id !== 'string' || !web.id.trim() ||
     !Array.isArray(web.blocks) || !web.blocks.length)
     refuse('mail-section', 'section', 'expected a section with an id and at least one block');
-  const { id, type: _type, blocks, layout: _layout, ...sectionData } = web;
+  const { id, type: _type, blocks, layout, ...sectionData } = web;
   const state = bindingContext(context);
   const ids = new Set();
-  const nodes = blocks.map((/** @type {BindingBlock} */ block, index) => {
-    const path = `section.blocks[${index}]`;
+  /** @type {{ path: string, blockId: string, reason: string }[]} */ const omissions = [];
+  const nodes = blocks.flatMap((/** @type {BindingBlock} */ block, i) => {
+    const path = `section.blocks[${i}]`;
     if (!isDataRecord(block) || typeof block.id !== 'string' || !block.id.trim() || ids.has(block.id))
       refuse('mail-block-id', path, 'each block needs a unique id');
     ids.add(block.id);
-    return mailNode(block, state, path);
+    if (typeof block.type !== 'string' || !block.type.trim()) refuse('mail-block-shape', path, 'missing block type');
+    const node = mailNode(block, state, path);
+    if (typeof node !== 'string') return [node];
+    omissions.push({ path: 'blocks', blockId: block.id, reason: node });
+    return [];
   });
   const chunks = stack(nodes);
-  const { bands, columns, losses } = mailLayout(web, chunks);
+  const { bands, columns, losses } = mailLayout({ layout, blocks: nodes }, chunks);
   const ledger = {
-    losses,
+    losses: [...omissions, ...losses],
     entries: chunks.flatMap(({ nodes }) => nodes.map(({ id, sourceType, type, intent, boundFields, fallback }) => ({
       id, sourceType, type, intent: structuredClone(intent), boundFieldRefs: boundFields.map(({ field }) => field.name),
       ...(fallback && { fallback: structuredClone(fallback) }),
@@ -198,9 +198,7 @@ function chunkOrder(chunks) {
   return chunks.map(({ readingGroup, keepTogether, nodes }) => [readingGroup, keepTogether, nodes.map(({ id }) => id)]);
 }
 
-/** @param {unknown} section @param {unknown} mail @param {BindingContext} [context]
- * @returns {{ ok: boolean, findings: Finding[] }}
- */
+/** @param {unknown} section @param {unknown} mail @param {BindingContext} [context] */
 export function verifyMailIntegrity(section, mail, context = {}) {
   const expected = transformWebToMail(section, context);
   let actual;

@@ -6,8 +6,7 @@
 
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
-import { chromeUp, findChrome, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
 const S3 = {
@@ -41,10 +40,10 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
   /** @type {Awaited<ReturnType<typeof startServer>> | null} */ let srv = null;
   /** @type {Awaited<ReturnType<typeof openTab>> | null} */ let tab = null;
 
-  before(async () => {
+  before(async (t) => {
     port = await freePort();
     if (await chromeUp(port)) throw new Error(`port ${port} already has a Chrome`);
-    pid = await startChrome(port);
+    pid = await startChrome(port, { signal: t.signal });
     srv = await startServer();
     tab = await openTab(port);
     await tab.send('Page.enable');
@@ -65,12 +64,11 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
   });
 
   after(async () => {
-    if (tab) await tab.close();
-    if (srv) await srv.close();
-    if (!pid) return;
-    try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ } }
-    for (let i = 0; i < 50 && await chromeUp(port); i++) await new Promise((r) => setTimeout(r, 100));
-    rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
+    try {
+      try { await tab?.close(); } finally { await srv?.close(); }
+    } finally {
+      await stopOwnedChrome(port, pid);
+    }
   });
 
   const shiftTab = async () => {

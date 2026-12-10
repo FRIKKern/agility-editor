@@ -12,6 +12,7 @@ const CAPTURES = process.env.AGILITY_APPLY_CAPTURES;
 const PANEL = '[data-slot=agility-block-inspector]';
 const STATUS = PANEL + ' [data-slot=agility-block-errors]';
 const DELETE = PANEL + ' ui-button[aria-label="Delete block"] [data-slot=button]';
+const PALETTE = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id=${id}]`;
 const field = (name) => `${PANEL} [name=${name}]`;
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
@@ -53,7 +54,7 @@ async function openEditor(t, width) {
     method: 'PUT', body: JSON.stringify(start), signal: AbortSignal.timeout(4000),
   });
   assert.equal(seeded.status, 200);
-  pid = await startChrome(port, { waitMs: 15000 });
+  pid = await startChrome(port, { waitMs: 15000, signal: t.signal });
   tab = await openTab(port, { timeoutMs: 4000 });
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await tab.send('Emulation.setDeviceMetricsOverride', { width, height: 980, mobile: false, deviceScaleFactor: 1 });
@@ -66,7 +67,7 @@ async function openEditor(t, width) {
   return { ...tab, ready, draft };
 }
 
-for (const width of [390, 1700]) {
+for (const width of [390, 1280, 1700]) {
   test(`Inspector edits apply and recover at a ${width} px window`, {
     skip: !findChrome(), timeout: 60000,
   }, async (t) => {
@@ -75,6 +76,11 @@ for (const width of [390, 1700]) {
     assert.equal(await evaluate("getComputedStyle(document.querySelector('main')).display === 'grid'"), width >= 1660);
     const press = async (selector) => {
       await evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
+      await until(() => evaluate(`(() => {
+        const target = ${query(selector)};
+        const { x, y, width, height } = target.getBoundingClientRect();
+        return target.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      })()`), `a click target for ${selector}`);
       await click(selector);
     };
     const select = async (id) => {
@@ -117,7 +123,7 @@ for (const width of [390, 1700]) {
             await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
           })()`);
           const { data } = await send('Page.captureScreenshot', { format: 'png' });
-          await writeFile(join(CAPTURES, `${width}-${name}-${scheme}.png`), Buffer.from(data, 'base64'));
+          await writeFile(join(CAPTURES, `${name}-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
         }
       } finally { await media('light'); }
     };
@@ -197,5 +203,52 @@ for (const width of [390, 1700]) {
     await key('Enter', 13, width === 390 ? 2 : 4);
     await saved('list', 'items', ['Water seedlings', 'Check seedlings', 'Clean tools']);
     assert.equal(await focused(`${field('list-item')}[aria-label="Item 2"]`), true);
+
+    if (width < 1660) {
+      const insert = async (template, id) => {
+        await press(PALETTE);
+        await until(() => evaluate(`${query(PALETTE)}.getAttribute('aria-expanded') === 'true'`), 'the block palette');
+        await evaluate(`${query(`[data-template-id=${template}] [data-slot=button]`)}.focus({ preventScroll: true })`);
+        await key('Enter', 13);
+        await until(() => evaluate(`!!${query(block(id))}`), `insertion of ${id}`);
+        await ready();
+      };
+      const action = 'action-block-1', metric = 'metric-strip-first-1';
+      await select('h1');
+      await insert('action', action);
+      await select(action);
+      await edit('label', 'Volunteer at the garden');
+      assert.equal(await canvas(action), 'Name this link');
+      await select('h1');
+      await saved(action, 'label', 'Volunteer at the garden');
+      assert.equal(await canvas(action), 'Volunteer at the garden');
+      assert.equal(await focused(block('h1')), true, 'focus stays on the block clicked during blur');
+      await shot('basics-action-applied-on-selection');
+
+      await select(action);
+      await edit('label', 'Join the garden day');
+      await key('Enter', 13);
+      await saved(action, 'label', 'Join the garden day');
+      assert.equal(await canvas(action), 'Join the garden day');
+      assert.equal(await focused(field('label')), true, 'Enter keeps focus in Link text');
+      await evaluate(`${query(block(action))}.scrollIntoView({ block: 'center' })`);
+      await shot('basics-action-applied-on-enter');
+
+      await insert('metric-strip', metric);
+      await select(metric);
+      const before = await draft();
+      await edit('metricFigure', '');
+      await press(field('metricLabel'));
+      assert.equal(await focused(field('metricLabel')), true, 'focus moves to the clicked Label');
+      assert.equal(await evaluate(`${query(field('metricFigure'))}.value`), '');
+      assert.equal(await evaluate(`${query(field('metricFigure'))}.hasAttribute('data-invalid')`), true);
+      assert.match(await status(), /Fix the marked field before applying/);
+      assert.equal(await evaluate(`${query('[data-block-type=metric] ui-field[invalid] ui-field-error')}.textContent`),
+        'Figure cannot be empty.');
+      assert.match(await canvas(metric), /00%/);
+      assert.equal((await draft()).rev, before.rev, 'an empty Figure did not save');
+      await evaluate(`${query(block(metric))}.scrollIntoView({ block: 'center' })`);
+      await shot('required-figure-error-on-blur');
+    }
   });
 }

@@ -115,6 +115,8 @@ export function createPointer(canvas, host) {
     if (press || !ev.isPrimary || ev.button !== 0 || ev.defaultPrevented) return;
     const source = /** @type {Element} */ (ev.target);
     const block = liveBlock(canvas, source);
+    // A selection commit can repaint during pointerdown. Keep the focus already set on the new block.
+    if (!block && !canvas.contains(source)) { ev.preventDefault(); return; }
     const context = host.context(id);
     if (!context || !block) return;
     const dir = /** @type {HTMLElement | null} */ (source.closest(HANDLE))?.dataset.resize;

@@ -44,6 +44,17 @@ function isTrack(value) {
   return Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= MAX_TRACKS;
 }
 
+/**
+ * The page's left edge: the leftmost column any placed box starts at, 1 with none. A new group starts there, so it
+ * never sits left of the page's own content nor indents past a block the author pulled further left (the column
+ * most boxes share would). Unplaced blocks' full-width fallback rows are not places and do not count.
+ * @param {Record<string, Place>} places
+ */
+export function leftEdge(places) {
+  const edge = Object.values(places).reduce((min, { area }) => Math.min(min, area[1]), Infinity);
+  return edge === Infinity ? 1 : edge;
+}
+
 /** Existing fallback rows occupy a full-width track after the last explicit place (seam 1 rule 4).
  * @param {Section} section @param {Frame} frame @param {Frame} reference
  */
@@ -51,7 +62,7 @@ function existingPlaces(section, frame, reference) {
   const placed = isPinned(frame) ? frame.places : suggestCompact(section, reference, frame.cols);
   const occupied = Object.values(placed).map(({ area }) => area);
   const end = occupied.reduce((row, area) => Math.max(row, area[2]), 1);
-  const [edge = 1] = occupied.map((area) => area[1]).sort((a, b) => a - b);
+  const edge = leftEdge(placed);
   let row = end;
   /** @type {Record<string, Place>} */ const fallback = {};
   for (const { id } of section.blocks) {
@@ -68,7 +79,7 @@ function crossesRows([top, , bottom], row, height) {
   return top < row + height && row < bottom;
 }
 
-/** First row-major slot from the page's left `edge`. A row opens only at an occupied rectangle's bottom.
+/** First row-major slot from the page's left `edge` (leftEdge). A row opens only at an occupied rectangle's bottom.
  * @param {Area[]} occupied @param {Size} size @param {number} maxRow @param {number} maxCol @param {number} edge
  * @returns {[number, number] | undefined}
  */

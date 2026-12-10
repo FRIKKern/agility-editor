@@ -60,7 +60,7 @@ export function paletteHandles(ui) {
     status: panel.querySelector('[role="status"]'),
     press: (/** @type {string} */ id) => {
       const item = panel.descendants().find((el) => el.dataset.templateId === id);
-      item.children[2].children[0].dispatchEvent(new Event('click'));
+      item.children.at(-1).children[0].dispatchEvent(new Event('click'));
     },
     click: () => {
       popover.open = !popover.open;

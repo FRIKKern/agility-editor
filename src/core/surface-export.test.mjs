@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { analyzeMailCompatibility, GMAIL_CLIP_LIMIT_BYTES } from '../ops/mail-compat.js';
 import { buildSurfaceExport } from './surface-export.js';
 
-/** @typedef {import('../model/types.js').Section} Section */
+/** @import { Section } from '../model/types.js' */
 /** @typedef {NonNullable<Parameters<typeof buildSurfaceExport>[1]>} Options */
-/** @typedef {import('../ops/tui-art.js').Pixel} Pixel */
+/** @import { Pixel } from '../ops/tui-art.js' */
 
 const low = 16;
 const high = 240;
@@ -53,7 +53,8 @@ function blocked({ ok, email, tui }) {
 }
 
 test('builds one compatible bundle in authored order with live field values', () => {
-  const { web, email, tui, parity, ok } = buildSurfaceExport(section(), settings());
+  const page = section();
+  const { web, email, tui, parity, ok } = buildSurfaceExport(page, settings());
   assert.equal(ok, true);
   const ids = ['start', 'intro', 'map', 'route'];
   assert.deepEqual(web.snapshot.frames.wide.blocks.map(({ id }) => id), ids);
@@ -74,6 +75,11 @@ test('builds one compatible bundle in authored order with live field values', ()
   assert.equal(tui.art[0].result.kind, 'card');
   assert.deepEqual(parity.tui, { ...parity.email, surface: 'tui' });
   assert.equal(parity.email.metrics.matchedBlocks, 4);
+
+  page.blocks.push({ id: 'rule', type: 'divider' }, { id: 'clip', type: 'video' });
+  const mixed = buildSurfaceExport(page, settings()).email;
+  assert.equal(mixed.html, email.html);
+  assert.deepEqual(mixed.ir.ledger.losses.map(({ blockId }) => blockId), ['rule', 'clip']);
 });
 
 test('is deterministic for JSON-equivalent input and does not alias input or other runs', () => {
