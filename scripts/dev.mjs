@@ -32,9 +32,9 @@ async function captureCanvases(origin, port, { section, fields }) {
     }
     return await page.evaluate(`(async (section, fields) => {
   const { REFUSED_SLOT, renderCanvas } = await import('/src/canvas/grid.js');
-  const { readerGap } = await import('/src/model/bound-display.js');
+  const { liveReaderBlock } = await import('/src/model/reader-words.js');
   // The live page leaves a block readers miss as an empty cell; its placeholder is the canvas's alone.
-  const gone = new Set(section.blocks.filter((block) => readerGap(block, {}, fields).message).map(({ id }) => id));
+  const gone = new Set(section.blocks.filter((block) => !liveReaderBlock(block, fields)).map(({ id }) => id));
   const el = document.createElement('bp-agility');
   document.body.append(el);
   el.section = section;

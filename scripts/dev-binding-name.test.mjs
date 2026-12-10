@@ -9,6 +9,7 @@ import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/ch
 const PARAGRAPH = '[data-block-id=p1] p';
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
 const CREATE = '#field-binding ui-button[aria-label="Create and bind field"] [data-slot=button]';
+const UNBIND = '#field-binding ui-button[aria-label="Unbind field"] [data-slot=button]';
 const STORED = 'Start with a shape. See how it fits on a wide or compact page.';
 const PLACEHOLDER = '[Summary: no value yet]';
 
@@ -90,7 +91,7 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   const [canvas, summary, innerText] = await until(words, ([text, binding]) =>
     text === PLACEHOLDER && binding.endsWith(' ↔ Summary'));
   equal(summary, `${canvas} ↔ Summary`, 'the field is named by its title');
-  equal(innerText, `${canvas} ↔  bound to Summary`);
+  equal(innerText, `${canvas} ↔ bound to Summary`);
 
   const { result: { objectId } } = await send('Runtime.evaluate', {
     expression: `document.querySelector('${SUMMARY}')`,
@@ -98,6 +99,15 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   const { nodes } = await send('Accessibility.queryAXTree', { objectId, role: 'StaticText' });
   equal(nodes.filter(({ ignored }) => !ignored).map(({ name }) => name?.value).join(''),
     `${canvas} bound to Summary`, 'the live line exposes the displayed name to assistive tech');
+
+  // Unbind is disabled while the bind is saved.
+  await until(() => evaluate(`document.querySelector('bp-agility')?.readOnly === false
+    && document.querySelector('${UNBIND}')?.hasAttribute('data-disabled') === false`).catch(() => false), Boolean);
+  await evaluate(`document.querySelector('${UNBIND}').focus()`);
+  equal(await evaluate(`document.activeElement.matches('${UNBIND}')`), true);
+  await click(UNBIND);
+  await until(words, ([text, binding]) => text === STORED && binding.endsWith('not bound to a field'));
+  equal(await evaluate(`document.activeElement.matches('${SUMMARY}')`), true);
 
   for (const [{ id }, label] of LABELS) {
     const selector = `[data-block-id=${id}]`;

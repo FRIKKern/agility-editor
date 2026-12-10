@@ -5,6 +5,7 @@ import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { formName } from '../model/form-words.js';
 import { isPinned } from '../model/place.js';
+import { isAction } from '../model/reader-words.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { buildAction } from './action.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
@@ -13,6 +14,8 @@ import { buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 // Share the displayed blocks and markup with the live page.
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT };
+// A divider: one solid foreground rule, which the proof checks like text. An inset rule fades on dark.
+export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
 
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {import('../model/types.js').Section} Section */
@@ -80,7 +83,12 @@ function buildBlockContent(
   /** @type {string} */ label,
   /** @type {FieldTitles | undefined} */ fields,
 ) {
-  if (block.type === 'action') return buildAction(doc, block, label);
+  if (isAction(block)) return buildAction(doc, block, label);
+  if (block.type === 'divider') {
+    const rule = doc.createElement('hr');
+    rule.style.cssText = DIVIDER_STYLE;
+    return rule;
+  }
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));

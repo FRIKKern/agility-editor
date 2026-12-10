@@ -102,7 +102,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await proofState('Ready to publish');
     assert.equal(await evaluate('document.activeElement === proofState'), true);
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
-      'Nothing has been sent. Publishing is done by the server.');
+      'Publishing happens on the server. Nothing was sent from here.');
     assert.equal(await evaluate('proofSurfaces.hidden'), false);
     assert.equal(await evaluate("location.pathname === '/' && editor.rev === '1'"), true);
     await screenshot('03-ready-to-publish.png');
