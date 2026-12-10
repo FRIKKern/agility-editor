@@ -103,13 +103,21 @@ function blockAt(path, blocks) {
   return match ? blocks[Number(match[1])] : undefined;
 }
 
-export function inspectSection(section, context, blocks) {
+/**
+ * The email checkpoint of a section as a reader gets it, with its findings: first each block readers miss (`gaps`,
+ * from `readerState`), then what the email loses or falls back on.
+ * @param {unknown} section @param {unknown} context @param {unknown[]} blocks
+ * @param {readonly Finding[]} [gaps]
+ */
+export function inspectSection(section, context, blocks, gaps = []) {
   let checkpoint;
-  /** @type {Finding[]} */ const findings = [];
+  /** @type {Finding[]} */ const findings = gaps.map(({ blockId, message }) => ({ blockId, message }));
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
   let anchorConflict = false;
   /** @type {import('../ops/mail-render.js').MailFallback[]} */ const fallbacks = [];
+  // A page whose every block is left out for readers has no email to build; its gaps say why.
+  if (gaps.length && !blocks.length) return { checkpoint, html, findings, anchorConflict };
   const noteFallbacks = () => {
     for (const { blockId, kind } of fallbacks.splice(0)) findings.push({ blockId, message: FALLBACK_COPY[kind] });
   };
@@ -138,7 +146,7 @@ export function inspectSection(section, context, blocks) {
       const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
       /** @param {Finding} finding */
       const rank = ({ blockId }) => blockId === undefined ? -1 : order.get(blockId) ?? blocks.length;
-      findings.sort((a, b) => rank(a) - rank(b));
+      findings.push(...findings.splice(gaps.length).sort((a, b) => rank(a) - rank(b)));
     } else {
       const finding = error?.finding;
       const message = finding?.message ??

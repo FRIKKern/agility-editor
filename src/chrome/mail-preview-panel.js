@@ -9,7 +9,8 @@ import {
 } from './mail-preview-view.js';
 
 /** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
-/** @typedef {{ section?: unknown, context?: BindingContext, readOnly?: boolean, darkModeSpec?: unknown }} State */
+/** @typedef {{ section?: unknown, context?: BindingContext, readOnly?: boolean, darkModeSpec?: unknown,
+ * gaps?: import('../model/bound-display.js').ReaderGap[] }} State */
 /** @typedef {{ onSelectBlock?: (id: string) => void,
  * onExportHtml?: (result: { html: string, valid: boolean }) => void }} Options */
 /** @typedef {import('./mail-preview-view.js').Finding} Finding */
@@ -223,7 +224,9 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
     const blocks = active && own(section, 'blocks');
     const direct = Array.isArray(blocks) ? Array.from({ length: blocks.length }, (_, i) => own(blocks, i)) : [];
     const context = state?.context ?? undefined;
-    directNames = blockNames(direct, (block) => own(block, 'id'), context?.doc, context?.schema?.fields);
+    const gaps = state?.gaps ?? []; // left out for readers, named and listed first
+    directNames = blockNames([...direct, ...gaps.map(({ block }) => block)], (block) => own(block, 'id'),
+      context?.doc, context?.schema?.fields);
     blockFeatures = direct.flatMap((block) => {
       const id = own(block, 'id');
       const features = own(block, 'features');
@@ -234,7 +237,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml } = {}
       : features === undefined ? [] : features;
     readOnly = state?.readOnly === true;
     darkModeSpec = state?.darkModeSpec;
-    preview = active ? inspectSection(section, context, direct) : undefined;
+    preview = active ? inspectSection(section, context, direct, gaps) : undefined;
     const html = preview?.html ?? '';
     setSourceExpanded(Boolean(html) && !code.hidden && code.textContent === html);
     source.hidden = !html;

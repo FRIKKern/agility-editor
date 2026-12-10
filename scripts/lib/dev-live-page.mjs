@@ -1,7 +1,7 @@
 import {
   canvasLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
-import { boundField } from '../../src/model/bound-display.js';
+import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { assetDocument, escapeHtml, safeActionHref, safePageUrl } from './barkui-serve.mjs';
 
 export const BREAKPOINT = 768;
@@ -49,8 +49,11 @@ main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2
 
 export const liveSurface = (content) => `<main data-live>${content}</main>`;
 
-/** @param {import('../../src/model/types.js').Block} block */
+/** A block readers miss (`readerGap`: a field with no value yet, an image with no source) leaves its grid cell
+ * empty, so its track collapses as an empty block's does; its placeholder is the canvas's alone.
+ * @param {import('../../src/model/types.js').Block} block */
 function liveBlock(block, fields) {
+  if (readerGap(block, {}, fields).message) return '';
   block = displayBlock(block, {}, fields);
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'action') {

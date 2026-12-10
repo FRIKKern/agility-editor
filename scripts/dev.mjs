@@ -32,6 +32,9 @@ async function captureCanvases(origin, port, { section, fields }) {
     }
     return await page.evaluate(`(async (section, fields) => {
   const { REFUSED_SLOT, renderCanvas } = await import('/src/canvas/grid.js');
+  const { readerGap } = await import('/src/model/bound-display.js');
+  // The live page leaves a block readers miss as an empty cell; its placeholder is the canvas's alone.
+  const gone = new Set(section.blocks.filter((block) => readerGap(block, {}, fields).message).map(({ id }) => id));
   const el = document.createElement('bp-agility');
   document.body.append(el);
   el.section = section;
@@ -43,6 +46,10 @@ async function captureCanvases(origin, port, { section, fields }) {
     renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields });
     for (const chrome of canvas.querySelectorAll('[data-resize], [data-slot=' + REFUSED_SLOT + ']')) chrome.remove();
     for (const item of canvas.children) {
+      if (gone.has(item.dataset.blockId)) {
+        item.replaceChildren();
+        continue;
+      }
       const content = item.querySelector('figure > img') ?? item.firstElementChild;
       content.dataset.block = item.dataset.blockId;
     }

@@ -32,8 +32,9 @@ test('changing the terminal width or saving never moves the width control', { ti
   });
   const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
   const start = await api('/api/draft');
+  // Each fallback fills its field, so readers see the note (with no value they would miss it).
   start.section.blocks.push(...NOTES.map((id) => ({ id, type: 'paragraph', label: `Note ${id}`, text: 'A note.',
-    binding: { field: field(id) } })));
+    binding: { field: field(id), fallback: 'A note.' } })));
   equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(start) })).rev, '2');
 
   pid = await startChrome(PORT);
@@ -125,7 +126,7 @@ test('changing the terminal width or saving never moves the width control', { ti
       ['save, fewer', async () => equal(await save(NOTES.slice(1).map((id) => ({ op: 'clear-block-binding', id }))),
         true), 80, many - 3],
       ['save, more', async () => equal(await save(NOTES.slice(1)
-        .map((id) => ({ op: 'set-block-binding', id, field: field(id) }))), true), 80, many],
+        .map((id) => ({ op: 'set-block-binding', id, field: field(id), fallback: 'A note.' }))), true), 80, many],
       ['100', () => clickAt(centres[100]), 100, many - 1],
     ];
     /** Each place the control was drawn other than the first, after the next frame. */

@@ -1,7 +1,7 @@
 import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
-import { createSurfaceParity, directBlocks, UNCHECKED } from './surface-parity-checks.js';
+import { createSurfaceParity, directBlocks, proofNoteText, shortCopy, UNCHECKED } from './surface-parity-checks.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
@@ -14,12 +14,6 @@ const NAMES = { email: 'Email', tui: 'Terminal' };
 const EMAIL_CHECKS = 'Email checks to review';
 /** @type {Parity} */
 const FAILED = { state: 'failed', differences: [] };
-
-/** @param {Parity} parity @param {string} where */
-function shortCopy({ state, differences: { length } }, where) {
-  if (state === 'differs') return `${length} ${length === 1 ? 'difference' : 'differences'}${where}`;
-  return { matches: `no differences found${where}`, unchecked: 'not checked yet', failed: 'could not check' }[state];
-}
 
 /** @param {Parity} parity @param {string} name @param {string} where @param {boolean} listed */
 function longCopy({ state, differences: { length } }, name, where, listed) {
@@ -163,18 +157,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   const comparedAt = (key) => key === 'tui' ? ` at ${terminalCols} columns` : '';
   const focusedView = () => views.find(({ list }) => list.contains(doc.activeElement));
 
-  /** @param {{ email: Parity, tui: Parity }} parity */
-  function renderProofNote(parity) {
-    if (!proofNote) return;
-    const different = views.filter(({ key }) => parity[key].state === 'differs');
-    const findings = different.map(({ key, name }) => `${name} shows ${shortCopy(parity[key], comparedAt(key))}`);
-    const surfaces = different.map(({ name }) => name).join(' and ');
-    const previews = different.length === 1 ? 'preview' : 'previews';
-    write(proofNote, findings.length
-      ? `${findings.join(' and ')}. This doesn’t block publishing. See the ${surfaces} ${previews}.` : '');
-  }
-
-  /** @param {{ email: Parity, tui: Parity }} parity @param {typeof views[number]} [focus] */
+  /** @param {Parameters<typeof proofNoteText>[0]} parity @param {typeof views[number]} [focus] */
   function render(parity, focus) {
     const blockId = focus && buttons.find(({ slot }) => slot.contains(doc.activeElement))?.blockId;
     revision++;
@@ -189,7 +172,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
       view.list.hidden = !rows.length;
       view.list.replaceChildren(...rows);
     }
-    renderProofNote(parity);
+    if (proofNote) write(proofNote, proofNoteText(parity, terminalCols));
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);
     if (focus) {

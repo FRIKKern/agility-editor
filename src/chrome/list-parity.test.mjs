@@ -80,13 +80,15 @@ test('parity names no list: Email renders the page and the Terminal frame check 
   }
 });
 
-test('a bound list shows its placeholder, not its stored items, on every surface', () => {
+test('a bound list shows its placeholder on Web; readers miss it, never its stored items, until it has a value', () => {
   const { section } = page();
   Object.assign(/** @type {any} */ (section.blocks.at(-1)), { binding: { field: 'steps' } });
   const shown = surfaces(section), words = '[steps: no value yet]';
   equal(shown.web('steps').tag, 'p');
-  ok(shown.email.includes(words) && !shown.email.includes('1. Register'), shown.email.join('\n'));
-  ok(shown.terminal.some((line) => line.includes(words)) && !shown.terminal.some((line) => line.includes('Register')));
+  for (const reader of [shown.email, shown.terminal]) {
+    ok(!reader.some((line) => line.includes(words) || line.includes('Register')), reader.join('\n'));
+  }
   const { email, tui } = surfaceParity(section);
-  deepEqual([...email.differences, ...tui.differences].filter(({ blockId }) => blockId === 'steps'), []);
+  const missed = { blockId: 'steps', message: 'steps has no value yet. Readers won’t see it.' };
+  deepEqual([...email.differences, ...tui.differences].filter(({ blockId }) => blockId === 'steps'), [missed, missed]);
 });

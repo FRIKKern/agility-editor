@@ -4,7 +4,7 @@ import { instantiateTemplate } from '../core/block-templates.js';
 import { planTuiFlow } from '../core/tui-flow.js';
 import { createM1Page } from '../model/m1-page.js';
 import { referenceFrame } from '../ops/web-placement-loss.js';
-import { createSurfaceParity, surfaceParity } from './surface-parity-checks.js';
+import { createSurfaceParity, proofNoteText, surfaceParity } from './surface-parity-checks.js';
 import { TUI_WIDTHS } from './tui-preview-panel.js';
 
 /** @param {object[]} blocks @param {object} [extra] */
@@ -20,7 +20,7 @@ const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
   { id: 'a1', type: 'action', label: 'Back up', href: '#nowhere' },
-  { id: LONG, type: 'paragraph', text: 'A note.', binding: { field: 'n'.repeat(72) } },
+  { id: LONG, type: 'paragraph', text: 'A note.', binding: { field: 'n'.repeat(72), fallback: 'A note.' } },
 ]);
 
 const STAND_IN = 'Shown as a text stand-in.';
@@ -43,7 +43,7 @@ test('a clean page matches Email and Terminal; a page with known differences nam
 
 test('the same pane fails at 100 columns and fits at 120', () => {
   const id = 'n'.repeat(99);
-  const section = page([{ id, type: 'paragraph', text: 'A note.', binding: { field: 'n'.repeat(90) } }]);
+  const section = page([{ id, type: 'paragraph', binding: { field: 'n'.repeat(90), fallback: 'A note.' } }]);
   const matches = { state: 'matches', differences: [] };
   deepEqual(surfaceParity(section, 100), { email: matches, tui: { state: 'differs',
     differences: [{ blockId: id, message: 'Does not fit at 100 columns.' }] } });
@@ -169,4 +169,37 @@ test('nothing to compare is "not checked yet", and a check that throws marks onl
   // The Email preview reports its own build error as a finding, as its panel does; the Terminal check throws.
   deepEqual(surfaceParity(hostile), { tui: { state: 'failed', differences: [] },
     email: { state: 'differs', differences: [{ message: 'expected enumerable data properties' }] } });
+});
+
+const GAP = 'No picture yet. Readers won’t see it.';
+
+test('an empty item in a column band is left out, and its partner reads as a plain stack in Email and Terminal', () => {
+  const start = createM1Page();
+  Object.assign(start.blocks[2], { src: '/favicon.svg' });
+  Object.assign(start.blocks[3], { href: '/guide' });
+  const { state, blockIds } = instantiateTemplate('split-feature',
+    { section: start, schema: { type: 'document', fields: [] }, doc: {} }, { frame: 'wide' });
+  const media = blockIds.at(-1);
+  for (const cols of TUI_WIDTHS) {
+    const { email, tui } = surfaceParity(state.section, cols);
+    const missed = { blockId: media, message: GAP };
+    deepEqual(email.differences, [missed], `Email at ${cols}`);
+    deepEqual(tui.differences[0], missed, `Terminal at ${cols}`);
+    // The title and detail no longer share a row with anything, so they lose no Web placement.
+    deepEqual(tui.differences.filter(({ blockId }) => blockIds.includes(blockId ?? '')), [missed], `${cols}`);
+  }
+});
+
+test('the proof note names what readers miss, each in a sentence of its own, before the surface counts', () => {
+  const section = page([...CLEAN.blocks, { id: 'img', type: 'figure', caption: 'A study' },
+    { id: 'cta', type: 'action', label: 'Go', binding: { field: 'cta' } }]);
+  const parity = createSurfaceParity(section, [{ name: 'cta', title: 'Guide URL' }])(120);
+  equal(proofNoteText(parity, 120), '“A study” has no picture yet. Readers won’t see it. '
+    + 'Guide URL has no value yet. Readers won’t see it. Email shows 2 differences and Terminal shows 2 differences '
+    + 'at 120 columns. This doesn’t block publishing. See the Email and Terminal previews.');
+  equal(proofNoteText(createSurfaceParity(CLEAN)(80), 80), '');
+  // A page whose every block readers miss still says so, and builds no email.
+  const empty = createSurfaceParity(page([{ id: 'img', type: 'figure' }]))(80);
+  deepEqual([empty.email, empty.tui].map(({ state, differences }) => [state, differences.length]),
+    [['differs', 1], ['differs', 1]]);
 });

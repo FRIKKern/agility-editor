@@ -1,5 +1,5 @@
 import { auditTuiFocus } from '../core/tui-flow.js';
-import { displayState } from '../model/bound-display.js';
+import { readerState } from '../model/bound-display.js';
 import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
@@ -10,6 +10,7 @@ import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 /** @typedef {{ message: string, blockId?: string }} Difference */
 /** @typedef {'matches' | 'differs' | 'unchecked' | 'failed'} ParityState */
 /** @typedef {{ state: ParityState, differences: Difference[] }} Parity */
+/** @typedef {import('../model/bound-display.js').ReaderGap} ReaderGap */
 
 const ART = 'Drawn as block art, coarser than on Web.';
 
@@ -28,13 +29,17 @@ const result = (differences) => ({ state: differences.length ? 'differs' : 'matc
 /** @type {Parity} */
 export const UNCHECKED = Object.freeze({ state: 'unchecked', differences: [] });
 
+/** What readers miss, first in each surface's differences. @param {ReaderGap[]} gaps @returns {Difference[]} */
+const missed = (gaps) => gaps.map(({ blockId, message }) => ({ blockId, message }));
+
 /**
- * The Email preview's own checkpoint findings: what the saved page loses or falls back on as an email.
- * @param {unknown} section @param {unknown} context @returns {Parity}
+ * The Email preview's own checkpoint findings: what the saved page loses or falls back on as an email, after the
+ * blocks readers miss.
+ * @param {unknown} section @param {unknown} context @param {ReaderGap[]} gaps @returns {Parity}
  */
-function emailParity(section, context) {
-  if (own(section, 'type') !== 'section') return UNCHECKED;
-  const { findings } = inspectSection(section, context, directBlocks(section));
+function emailParity(section, context, gaps) {
+  if (own(section, 'type') !== 'section') return gaps.length ? result(missed(gaps)) : UNCHECKED;
+  const { findings } = inspectSection(section, context, directBlocks(section), gaps);
   return result(findings.map(({ message, blockId }) => (isId(blockId) ? { message, blockId } : { message })));
 }
 
@@ -44,11 +49,11 @@ function emailParity(section, context) {
  * difference.
  * @param {unknown} section @param {number} cols
  * @param {import('../model/bound-display.js').FieldTitles} fields
- * @param {ReadonlySet<string>} artIds @returns {Parity}
+ * @param {ReadonlySet<string>} artIds @param {ReaderGap[]} gaps @returns {Parity}
  */
-function tuiParity(section, cols, fields, artIds) {
+function tuiParity(section, cols, fields, artIds, gaps) {
   const blocks = /** @type {any[]} */ (directBlocks(section).filter((block) => isId(own(block, 'id'))));
-  if (!blocks.length) return UNCHECKED;
+  if (!blocks.length) return gaps.length ? result(missed(gaps)) : UNCHECKED;
   const sectionId = own(section, 'id');
   const tree = { ...(/** @type {object} */ (section)), type: 'section', id: isId(sectionId) ? sectionId : '', blocks };
   const options = { cols, frame: referenceFrame(tree), readOnly: true };
@@ -57,6 +62,7 @@ function tuiParity(section, cols, fields, artIds) {
   const placementLoss = webPlacementLoss(tree, new Set(tuiBands(panes, cols).flatMap(({ columns }) => columns.flat())));
   /** @type {Difference[]} */
   const differences = [
+    ...missed(gaps),
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({
       blockId: id, message: artIds.has(id) ? ART : 'Shown as a text stand-in.',
     })),
@@ -93,26 +99,48 @@ function tuiParity(section, cols, fields, artIds) {
 
 /**
  * Whether a saved section translates 1:1 to each Tier 1 surface beside Web, read from the checks the Email and
- * Terminal previews already run, on the state they draw (`displayState`: a bound block as its no-value placeholder,
- * with a schema naming the bound fields). A check that throws marks its surface `failed`; this never throws.
+ * Terminal previews already run, on the state they draw (`readerState`: without the blocks readers miss, which
+ * each surface lists first, and with a schema naming the bound fields). A check that throws marks its surface
+ * `failed`; this never throws.
  * @param {unknown} section @param {import('../model/bound-display.js').FieldTitles} [fields]
  */
 export function createSurfaceParity(section, fields) {
-  /** @type {ReturnType<typeof displayState> | undefined} */ let shown;
+  /** @type {ReturnType<typeof readerState> | undefined} */ let shown;
   /** @type {Parity | undefined} */ let email;
-  /** @param {(section: unknown, context: unknown) => Parity} check @returns {Parity} */
+  /** @param {(section: unknown, context: unknown, gaps: ReaderGap[]) => Parity} check @returns {Parity} */
   const run = (check) => {
     try {
-      shown ??= displayState(/** @type {any} */ (section), fields);
-      return check(shown.section, shown.context);
+      shown ??= readerState(/** @type {any} */ (section), fields);
+      return check(shown.section, shown.context, shown.gaps);
     } catch { return { state: 'failed', differences: [] }; }
   };
-  // The display state and Email result belong to the snapshot. Terminal also needs the preview's width and art.
+  // The reader state and Email result belong to the snapshot. Terminal also needs the preview's width and art.
   return (cols = DEFAULT_TUI_COLS, /** @type {ReadonlySet<string>} */ artIds = new Set()) => {
     email ??= run(emailParity);
-    const tui = run((section) => tuiParity(section, cols, fields, artIds));
-    return { email, tui, doc: shown?.context.doc };
+    const tui = run((section, _, gaps) => tuiParity(section, cols, fields, artIds, gaps));
+    return { email, tui, doc: shown?.context.doc, gaps: shown?.gaps ?? [] };
   };
+}
+
+/** @param {Parity} parity @param {string} where */
+export function shortCopy({ state, differences: { length } }, where) {
+  if (state === 'differs') return `${length} ${length === 1 ? 'difference' : 'differences'}${where}`;
+  return { matches: `no differences found${where}`, unchecked: 'not checked yet', failed: 'could not check' }[state];
+}
+
+/**
+ * The Web proof's note on the other surfaces: what readers miss, each in a sentence of its own, then which previews
+ * differ. Neither blocks publishing.
+ * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[] }} parity @param {number} cols
+ */
+export function proofNoteText(parity, cols) {
+  const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} columns`]]);
+  const different = names.filter(([key]) => parity[key].state === 'differs');
+  const findings = different.map(([key, name, where]) => `${name} shows ${shortCopy(parity[key], where)}`);
+  const previews = `${different.map(([, name]) => name).join(' and ')} preview${different.length === 1 ? '' : 's'}`;
+  const missing = (parity.gaps ?? []).map(({ alone }) => alone);
+  const note = findings.length && `${findings.join(' and ')}. This doesn’t block publishing. See the ${previews}.`;
+  return [...missing, note].filter(Boolean).join(' ');
 }
 
 /** @param {unknown} section @param {number} [cols] */

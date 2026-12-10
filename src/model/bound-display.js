@@ -1,6 +1,7 @@
 // What every surface shows for a bound block. The standalone page keeps no document values yet (its field list,
-// saved with the draft, holds names, titles and types only), so a bound block's stored words are not the field's: Web,
-// Email and Terminal all show one honest placeholder instead, made here, so the three can never drift apart.
+// saved with the draft, holds names, titles and types only), so a bound block's stored words are not the field's: the
+// canvas shows one honest placeholder instead, made here, for the author to fill. Readers (the live page, Email and
+// Terminal) miss a block with nothing to show yet (`readerGap`), and the checks name it, so neither can drift.
 import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
 import { shortLabel } from './short-label.js';
@@ -53,8 +54,8 @@ export function displayBlock(block, doc = {}, fields) {
   const words = noValueText(field, fields);
   if (block.type === 'figure' || block.type === 'image') {
     // A figure binds only in media mode: the field owns its picture and alt, the caption and words stay the figure's.
-    // The stored picture is not the field's, so no surface shows it; the alt carries the words in the image slot
-    // (Web's empty frame, see `frameWords`; Email's stand-in for the image; Terminal's media line), caption below.
+    // The stored picture is not the field's, so no surface shows it; the alt carries the words in the canvas's image
+    // slot (its empty frame, see `frameWords`), caption below. Readers miss the figure until it has a value.
     const next = { ...block, alt: words };
     for (const slot of ['src', 'child', 'content']) delete next[slot];
     return next;
@@ -151,4 +152,50 @@ export function boundSlots(block, slots) {
 export function displayState(section, fields) {
   const context = { doc: {}, schema: displaySchema(section, fields) };
   return { section: displaySection(section, {}, fields), context };
+}
+
+const UNSEEN = 'Readers won’t see it.';
+const filled = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() !== '';
+
+/**
+ * Why readers miss a block: the canvas's placeholders are the author's to fill, so a reader surface (the live page,
+ * Email, Terminal) leaves out a block bound to a field with no value (or fallback) yet, and an image with no source.
+ * Both are '' when readers see the block; `alone` names the block in a sentence of its own, as a proof note reads it.
+ * @param {BindingBlock} block @param {DocValues} [doc] @param {FieldTitles} [fields]
+ */
+export function readerGap(block, doc = {}, fields) {
+  const field = boundField(block);
+  if (field) {
+    const empty = projectBlock(block, doc) === block;
+    const words = empty ? `${shortFieldTitle(field, fields)} has no value yet. ${UNSEEN}` : '';
+    return { message: words, alone: words };
+  }
+  const { type, src, content, child, alt, caption } = block;
+  if ((type !== 'figure' && type !== 'image') || [src, isRecord(content) && content.src,
+    isRecord(child) && child.src].some(filled)) return { message: '', alone: '' };
+  const name = [alt, caption].find(filled);
+  const named = name ? `“${shortLabel(/** @type {string} */ (name).trim())}”` : 'An image';
+  return { message: `No picture yet. ${UNSEEN}`, alone: `${named} has no picture yet. ${UNSEEN}` };
+}
+
+/** @typedef {{ blockId: string, message: string, alone: string, block: BindingBlock }} ReaderGap */
+
+/**
+ * What a reader surface (Email, Terminal) draws for a saved section: `displayState` of the section without the blocks
+ * readers miss (`readerGap`), which are listed in `gaps` so the previews and checks can name them. The canvas keeps
+ * them and their placeholders. The schema names the fields of every bound block, kept or not.
+ * @template {{ blocks?: unknown }} S @param {S} section @param {FieldTitles} [fields]
+ * @returns {ReturnType<typeof displayState<S>> & { gaps: ReaderGap[] }}
+ */
+export function readerState(section, fields) {
+  /** @type {ReaderGap[]} */ const gaps = [];
+  if (!isRecord(section) || !Array.isArray(section.blocks)) return { ...displayState(section, fields), gaps };
+  const blocks = section.blocks.filter((block) => {
+    const gap = isRecord(block) ? readerGap(/** @type {BindingBlock} */ (block), {}, fields) : undefined;
+    if (gap?.message) gaps.push({ blockId: String(block.id), ...gap, block });
+    return !gap?.message;
+  });
+  // The schema still names every bound field, so a preview names a left-out block by its field's title.
+  const context = { doc: {}, schema: displaySchema(section, fields) };
+  return { section: displaySection({ ...section, blocks }, {}, fields), context, gaps };
 }

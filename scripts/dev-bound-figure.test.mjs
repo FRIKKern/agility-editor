@@ -23,7 +23,7 @@ async function until(read, matches) {
   }
 }
 
-test('a figure bound in the Field binding panel shows its placeholder in the image slot and keeps its caption',
+test('a figure bound in the Field binding panel shows its placeholder on Web; readers miss it until it has a value',
   { timeout: 120000, skip: !findChrome() }, async (t) => {
     const server = await startDevServer(0);
     equal(await chromeUp(PORT), false);
@@ -74,12 +74,14 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
       await until(() => evaluate(`document.querySelector('[data-slot=agility-surface-bar] ui-segmented-control')
       .value`), (surface) => surface === value);
     };
-    /** Walks Web, Email and Terminal; returns what each shows once it shows `words`. */
-    const walk = async (words) => {
+    /** Walks Web, Email and Terminal; returns what each shows once it shows `words` (`readers` on Email and Terminal,
+     * which leave out a field with no value). */
+    const walk = async (words, readers = words) => {
       const shown = {};
       for (const surface of ['web', 'email', 'tui']) {
         await choose(surface);
-        shown[surface] = await until(read[surface], (value) => value.includes(words));
+        const want = surface === 'web' ? words : readers;
+        shown[surface] = await until(read[surface], (value) => value.includes(want));
       }
       return shown;
     };
@@ -108,13 +110,12 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
     deepEqual([bound.section.blocks[2].src, bound.section.blocks[2].caption], ['/favicon.svg', CAPTION],
       'the saved figure keeps its picture and caption');
     await ready();
-    const shown = await walk(NO_VALUE);
+    const shown = await walk(NO_VALUE, 'Return to the top');
     equal(shown.web, `frame:${NO_VALUE}|${CAPTION}`, 'Web: the placeholder frame where the image was, its caption');
-    ok(shown.email.includes(`${NO_VALUE}${CAPTION}`), `Email: the placeholder line, then the caption: ${shown.email}`);
-    equal(shown.email.split(NO_VALUE).length, 2, `Email says it once: ${shown.email}`);
-    ok(!/Image:|img:|triangle/.test(shown.email), shown.email);
-    ok(shown.tui.includes(`[figure: ${NO_VALUE}]`) && shown.tui.includes('[field: Hero]'), shown.tui);
-    ok(!shown.tui.includes('triangle'), 'the terminal no longer prints the stored alt');
+    for (const reader of [shown.email, shown.tui]) {
+      ok(!/no value yet|\[field|\[figure|Image:|img:|triangle/.test(reader) && !reader.includes(CAPTION), reader);
+    }
+    ok(shown.email.includes('Start with a shape') && shown.tui.includes('Start with a shape'), 'the rest stays');
     deepEqual(await evaluate(`[...document.querySelectorAll('#mail-preview [role=status]:not(:empty)')]
     .map((note) => note.textContent)`), ['Email preview ready.'], 'the email preview builds the bound page');
 
@@ -134,16 +135,14 @@ test('a figure bound in the Field binding panel shows its placeholder in the ima
     ok(images.includes(NO_VALUE), `the frame is an image named by the placeholder: ${JSON.stringify(images)}`);
     ok(!images.includes(ALT), 'no image is named by the stored alt');
     const live = await fetch(new URL('/live', server.url)).then((res) => res.text());
-    ok(live.includes(`<figure data-block="img"><div role="img" aria-label="${NO_VALUE}" `
-      + `style="box-sizing: border-box; padding: var(--agility-unit); text-align: center">${NO_VALUE}</div>`
-      + `<figcaption>${CAPTION}</figcaption></figure>`), 'the live page too');
-    ok(!/<img\b/.test(live), 'the live page draws no stored picture');
+    ok(live.includes('<div data-slot="agility-block"></div>'), 'the live page leaves an empty cell for it');
+    ok(!/<img\b|<figure|no value yet/.test(live) && !live.includes(CAPTION), 'and draws none of it');
 
-    // The canvas's bound figure and the live page agree when measured in the published grid.
+    // The canvas, without what readers miss, and the live page agree when measured in the published grid.
     const origin = new URL(server.url).origin;
     const { bundle } = await prove(origin, bound, [FRAMES[0], FRAMES[3]], PORT);
     deepEqual(bundle.diffs.map(({ width, changed_px }) => [width, changed_px]), [[320, 0], [1280, 0]]);
-    deepEqual(bundle.reading_order, ['h1', 'p1', 'img', 'a1']);
+    deepEqual(bundle.reading_order, ['h1', 'p1', 'a1']);
 
     // Undo unbinds: all three surfaces show the stored figure again.
     await choose('web');
