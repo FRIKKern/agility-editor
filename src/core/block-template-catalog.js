@@ -1,6 +1,4 @@
 /** @import { Area, Block } from '../model/types.js' */
-/** @import { FieldSchema } from '../model/binding.js' */
-/** @typedef {{ block: string, field: FieldSchema, initialValue: string }} TemplateField */
 /** @typedef {{ key: string, block: Omit<Block, 'id'> & { type: string }, wide: Area }} Member */
 
 const COMPACT_COLS = 8;
@@ -15,7 +13,7 @@ const metric = (key, title, col) => ({
 /** One block, one row, `cols` tracks wide from the page's left edge; its words say what to write.
  * @param {string} id @param {string} title @param {Member['block']} block @param {number} cols */
 const basic = (id, title, block, cols) =>
-  composition(id, title, 'normal', [{ key: 'block', block, wide: [1, 1, 2, cols + 1] }], undefined, 'basics');
+  composition(id, title, 'normal', [{ key: 'block', block, wide: [1, 1, 2, cols + 1] }], 'basics');
 
 // An Optional field (a caption, a callout title, an attribution) starts empty: words left in it would publish.
 // Picker order: the one-block basics, then the layouts. One row per block; content grows it. A block across several
@@ -53,17 +51,10 @@ export const COMPOSITIONS = [
     { key: 'items', block: { type: 'list', items: ['First point', 'Second point', 'Third point'] },
       wide: [1, 1, 2, 15] },
   ]),
-  composition('bound-form-group', 'Bound form group', 'normal', [
-    { key: 'title', block: { type: 'heading', heading: 'Form title', level: 2 }, wide: [1, 1, 2, 17] },
-    { key: 'instructions', block: { type: 'paragraph', text: 'Add form instructions.' }, wide: [2, 1, 3, 17] },
-    { key: 'form', block: { type: 'form', kind: 'questionnaire' }, wide: [3, 1, 4, 17] },
-  ], [
-    { block: 'title', field: { name: 'title', type: 'string', title: 'Form title' }, initialValue: 'Form title' },
-    {
-      block: 'instructions',
-      field: { name: 'instructions', type: 'text', title: 'Form instructions' },
-      initialValue: 'Add form instructions.',
-    },
+  // A form names itself: its own title and intro are its words, edited in place like any block's.
+  composition('form-group', 'Form group', 'normal', [
+    { key: 'form', block: { type: 'form', kind: 'questionnaire', title: 'Form title', intro: 'Add form instructions.' },
+      wide: [1, 1, 2, 17] },
   ]),
 ];
 
@@ -73,9 +64,9 @@ function freezeMetadata(/** @type {object} */ value) {
 }
 
 /** @param {string} id @param {string} title @param {'normal' | 'high'} priority
- * @param {Member[]} members @param {TemplateField[]} [fields] @param {'basics' | 'layouts'} [group]
+ * @param {Member[]} members @param {'basics' | 'layouts'} [group]
  */
-function composition(id, title, priority, members, fields, group = 'layouts') {
+function composition(id, title, priority, members, group = 'layouts') {
   let row = 1;
   const compact = members.map(({ wide: [top, , bottom] }) =>
     /** @type {Area} */ ([row, 1, row += bottom - top, COMPACT_COLS + 1]));
@@ -86,7 +77,7 @@ function composition(id, title, priority, members, fields, group = 'layouts') {
     },
     compact: { rows: row - 1, cols: COMPACT_COLS },
   };
-  const metadata = { id, title, group, defaultSize, keepTogether: true, priority, ...(fields && { fields }) };
+  const metadata = { id, title, group, defaultSize, keepTogether: true, priority };
   freezeMetadata(metadata);
   const stems = members.map(({ key }) => `${id}-${key}`);
   return { metadata, members, stems, areas: { wide: members.map(({ wide }) => wide), compact } };

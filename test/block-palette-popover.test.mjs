@@ -176,7 +176,7 @@ test('scrolling the palette reaches Form group with the inspector sheet up', { s
     x: (content.l + content.r) / 2, y: (content.t + content.b) / 2,
     yDistance: -1000, speed: 6000, gestureSourceType: 'mouse', preventFling: true,
   });
-  const template = '[data-template-id=bound-form-group] [data-slot=button]';
+  const template = '[data-template-id=form-group] [data-slot=button]';
   await wheel();
   await until(() => tab.evaluate(`(() => {
     const button = document.querySelector(${JSON.stringify(template)});
@@ -191,7 +191,7 @@ test('scrolling the palette reaches Form group with the inspector sheet up', { s
   await tab.click(template);
   const draft = new URL('/api/draft', server.url);
   await until(() => fetch(draft).then((r) => r.json()),
-    (d) => d?.section.blocks.some(({ id }) => id === 'bound-form-group-form-1'), 'the form group was not saved');
+    (d) => d?.section.blocks.some(({ id }) => id === 'form-group-form-1'), 'the form group was not saved');
 });
 
 test('an insert closes the palette, focuses the new block and saves one undo step', { skip }, async () => {

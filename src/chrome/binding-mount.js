@@ -41,7 +41,8 @@ export function selectedBlock({ section, selected }, fields) {
  * on each change so the host can save it with its draft. `load(draft)` replaces it from a saved draft (the standalone
  * shell's onSaved, which also covers a reset), recovering a field for any
  * bound block the saved list lacks. A binding is a block slot and goes through `editor.apply`. Undoing a
- * create-and-bind restores the block's previous binding; the new field stays in the list, so redo still finds it.
+ * create-and-bind restores the block's previous binding, and the host that keeps the list takes the new field out
+ * until Redo binds it again (the standalone shell, field-ledger.js).
  * A refused bind (read-only, or an acceptor set) takes the new field back out, so create-and-bind is one step.
  * The panel follows the editor's events; the host calls `sync` (or `load`) after it replaces `editor.section`, since
  * a new section emits no event.
