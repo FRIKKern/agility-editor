@@ -22,7 +22,7 @@ function typed(block, words, gap) {
 }
 
 /** A canvas block's accessible name: its type, then its words cut short. "Heading: Welcome",
- * "Paragraph: Shapes snap to the grid so every edge…", "Image: Triangle study".
+ * "Paragraph: Shapes snap to the grid so every edge…", "Image: A triangle centered on a plain background.".
  * @param {import('./types.js').Block} block a block as the canvas shows it */
 export function blockSaid(block) {
   return typed(block, (cut) => cut, ': ');

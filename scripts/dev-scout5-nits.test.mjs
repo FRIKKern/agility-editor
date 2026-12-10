@@ -57,7 +57,7 @@ for (const width of [390, 1280]) {
         // Under 600 px the viewport tools start folded behind View.
         if (width < 600) await enter(BUTTON(STRESS, 'View'));
         equal(await visible(trigger), true);
-        equal(await evaluate(`${query(STRESS + ' [data-slot=field-label]')}.textContent`), 'Test page text');
+        equal(await evaluate(`${query(STRESS + ' [data-slot=field-label]')}.textContent`), 'Preview with');
         await reveal(trigger);
         await shot('08-test-page-text');
       });

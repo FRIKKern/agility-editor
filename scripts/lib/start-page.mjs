@@ -12,9 +12,11 @@ export function startPage() {
   const section = createM1Page();
   const figure = section.blocks.find((block) => block.type === 'figure');
   figure.src = START_IMAGE;
-  figure.label = 'Triangle study';
-  // Without an explicit block label, the canvas uses the heading's current words.
+  // Without an explicit block label, the canvas names the heading by its words and the image by its alt text.
+  delete figure.label;
   delete section.blocks.find((block) => block.type === 'heading').label;
+  // A bare # reads as the top of the page; the section's own id (#s1) means the same but says nothing to an author.
+  section.blocks.find((block) => block.type === 'action').href = '#';
   return section;
 }
 

@@ -23,7 +23,7 @@ import { OpRefused } from './place.js';
  *   block: import('../model/types.js').Block, places: Record<string, import('../model/types.js').Place>,
  *   rows?: Record<string, Record<string, Area>> }} RestoreOp */
 
-export const ONLY_BLOCK = "This is the section's only block. Add another block before deleting it.";
+export const ONLY_BLOCK = "This is the page's only block. Add another block before deleting it.";
 export const BOUND_BLOCK = 'Unbind the block from its field before deleting it.';
 
 /** @param {Section} section @param {unknown} op @param {boolean} [local] @param {boolean} [replaying]
@@ -34,7 +34,7 @@ export function applyRemoveBlock(section, op, local = false, replaying = false) 
   if (typeof op.id !== 'string' || index < 0) throw new OpRefused('block', `${op.id} is not a block of this section`);
   const removed = section.blocks[index];
   if (!local && index === 0)
-    throw new OpRefused('first', `${typeName(removed.type)} starts the section. Deleting it here would prevent Undo.`);
+    throw new OpRefused('first', `${typeName(removed.type)} starts the page. Deleting it here would prevent Undo.`);
   if (section.blocks.length === 1) throw new OpRefused('only-block', ONLY_BLOCK);
   // Undo of an insertion can take back a block that arrived with its binding already set.
   if (!replaying && removed.binding != null) throw new OpRefused('binding', BOUND_BLOCK);

@@ -43,7 +43,7 @@ test('a resize and a move produce one labelled History row each, and Undo restor
     ctrl.releaseKey(shiftUp);
     assert.deepEqual(rows(), [], 'release of an unrelated modifier leaves the move open');
     ctrl.releaseKey(altUp);
-    assert.deepEqual(rows(), ['Moved Heading “Hero” · Human · Current revision']);
+    assert.deepEqual(rows(), ['Moved Heading “Hero” · Current revision']);
     const moved = ctrl.section;
     assert.deepEqual(moved.layout.frames.wide.places.h1.area, [1, 5, 4, 15]);
 
@@ -51,11 +51,11 @@ test('a resize and a move produce one labelled History row each, and Undo restor
     ctrl.handleKey(resize);
     ctrl.releaseKey(shiftUp);
     assert.equal(events.filter(({ name }) => name === 'ops').length, 2);
-    assert.deepEqual(rows(), ['Resized Heading “Hero” · Human · Current revision', 'Moved Heading “Hero” · Human']);
+    assert.deepEqual(rows(), ['Resized Heading “Hero” · Current revision', 'Moved Heading “Hero”']);
     panel.panel.querySelector('[aria-label=Undo] [data-slot=toolbar-button]').dispatchEvent(new window.Event('click'));
     assert.deepEqual(ctrl.section, moved);
     assert.deepEqual(rows(), [
-      'Resized Heading “Hero” · Human · Undone', 'Moved Heading “Hero” · Human · Current revision',
+      'Resized Heading “Hero” · Undone', 'Moved Heading “Hero” · Current revision',
     ]);
     assert.equal(ctrl.undo(), true);
     assert.deepEqual(ctrl.section, section);

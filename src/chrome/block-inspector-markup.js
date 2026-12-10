@@ -3,8 +3,8 @@ import { isMetric } from '../model/block-words.js';
 import { ANCHOR_SHAPE_ERROR } from '../model/heading-anchor.js';
 
 export const ANCHOR_HINT = 'Optional. An Action links here with #name.';
-export const LINK_HINT = 'In Email, http://, https://, mailto: and tel: make buttons. '
-  + '# needs a target in the email. / paths become plain text.';
+export const LINK_HINT = 'Paste a web address, mailto: or tel: link (a button in Email), # for the top of the page, '
+  + '#name for a heading with that link target, or a /path (plain text in Email).';
 
 /** Images share the figure fields, and metrics have their own labels.
  * @param {import('../model/types.js').Block | null} block */
@@ -91,7 +91,9 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Link URL</ui-field-label>
       <ui-textarea>
-        <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required></textarea>
+        <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required
+          style="field-sizing:content;min-block-size:calc(1lh + var(--ui-spacing)*4 + 2px);
+            max-block-size:8rem"></textarea>
       </ui-textarea>
       <ui-field-description data-slot="field-description">
         ${LINK_HINT}
