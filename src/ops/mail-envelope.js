@@ -4,6 +4,7 @@ import { noValueText } from '../model/bound-display.js';
 import { copyData, isDataRecord } from '../model/intent.js';
 import { budget, spacer } from './mail-inbox-copy.js';
 import { isMailbox } from './mail-address.js';
+import { relativeMailUrl } from './mail-markup.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -135,10 +136,9 @@ function plainText(doc, fields, titles) {
     if (LINK.has(type)) {
       const words = field && bound == null ? noValueText(field, titles) : '';
       const href = node.href ?? node.url ?? attrs.href;
-      // A legacy text-mode binding owns the words and keeps the saved destination, as Email HTML and Web do.
-      if (field && record(node.binding).mode === 'text') return linked(words || render(bound), href);
-      if (words) return words;
-      return linked(render(node.label ?? inline), bound ?? href);
+      const link = (label, url) => type !== 'link' && relativeMailUrl(url) ? label : linked(label, url);
+      if (field && record(node.binding).mode === 'text') return link(words || render(bound), href);
+      return words || link(render(node.label ?? inline), bound ?? href);
     }
     if (MEDIA.has(type)) {
       const media = record(bound), child = record(node.child), data = record(content);

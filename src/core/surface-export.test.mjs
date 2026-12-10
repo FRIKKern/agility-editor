@@ -63,7 +63,7 @@ test('builds one compatible bundle in authored order with live field values', ()
   assert.match(email.html, /data-field-ref="trail\.title"/);
   assert.match(email.html, /<h1>Walk &amp; explore<\/h1>/);
   assert.match(email.html, /Cross at the bridge &lt;then turn&gt;\./);
-  assert.match(email.html, /href="\/route\?x=1&amp;y=2"/);
+  assert.match(email.html, /<p>Open route<\/p>/);
   assert.deepEqual(email.compatibility, analyzeMailCompatibility(email.html));
   const rows = tui.frame.split('\n').map((line) => line.slice(2, -2).trim());
   assert.ok(!tui.frame.includes('data-block-id') && !rows.some((row) => ids.includes(row)), 'no pane draws an id');
@@ -169,7 +169,7 @@ test('reports a missing theme and refuses malformed theme channel data', () => {
 
 test('blocks a multi-byte email above the clipping budget and retains the compatibility evidence', () => {
   const input = section();
-  const href = '/' + 'ø'.repeat(4_000);
+  const href = 'https://x.test/' + 'ø'.repeat(4000);
   for (let index = 0; index < 13; index++) {
     input.blocks.push({ id: `leg-${index}`, type: 'action', label: 'Open leg', href });
   }
