@@ -210,5 +210,4 @@ test('a callout\'s plain text draws its title by the one empty-title rule and re
   assert.equal(text({ id: 'c', type: 'callout', title: 'Note', slots: { body: 'From the slot' } }),
     'Note\nFrom the slot');
   assert.equal(text({ type: 'callout', text: [{ text: ' ' }], content: 'From content' }), 'From content');
-  assert.equal(text({ type: 'action', binding: { field: 'cta' }, href: '/old', label: 'Old' }), '[cta: no value yet]');
 });

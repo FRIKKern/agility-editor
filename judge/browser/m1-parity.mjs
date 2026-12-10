@@ -1,12 +1,13 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
-import { blockLabel, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
+import { figureCropStyle } from '../../src/canvas/figure.js';
+import { blockLabel, displayBlock, figureHtml, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
 import { startServer } from '../../src/element/chrome-harness.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { judge } from '../judge.mjs';
 import { openPage } from './cdp.mjs';
-import { rgbHex } from './measure.mjs';
+import { imageCrop, rgbHex } from './measure.mjs';
 
 /** @typedef {import('../../src/model/types.js').Section} Section */
 
@@ -30,10 +31,7 @@ function liveContent(block) {
     return `<h${level}>${htmlText(block.heading ?? block.text ?? blockLabel(block))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
-    const img = typeof block.src === 'string' && block.src
-      ? `<img src="${htmlText(block.src)}" alt="${htmlText(block.alt ?? '')}">` : '';
-    const caption = htmlText(block.caption ?? block.text ?? blockLabel(block));
-    return `<figure>${img}<figcaption>${caption}</figcaption></figure>`;
+    return figureHtml(displayBlock(block), { escape: htmlText });
   }
   const text = htmlText(typeof block.text === 'string' ? block.text
     : typeof block.content === 'string' ? block.content : blockLabel(block));
@@ -54,9 +52,9 @@ function frameCss(section, name) {
       if (!place) row += 1;
       const selector = `section > :nth-child(${i + 1})`;
       const z = Number.isInteger(place?.z) ? `z-index: ${place.z};` : '';
-      const position = place?.focal?.map((n) => `${Math.round(n * 100)}%`).join(' ');
+      const crop = figureCropStyle(place);
       return `${selector} { grid-area: ${area.join(' / ')}; ${z} }`
-        + `\n${selector} img { object-position: ${position ?? '50% 50%'}; }`;
+        + (crop ? `\n${selector} > figure > img { ${crop} }` : '');
     }),
   ].join('\n');
 }
@@ -96,7 +94,7 @@ section {
 ${BLOCK} { min-width: 0; padding: calc(var(--agility-unit)*3); color: var(--ui-foreground); }
 ${BLOCK} > :first-child { margin-block: 0; }
 ${BLOCK} img { display: block; max-width: 100%; height: auto; }
-${frameCss(section, 'wide')}
+@media (width >= 768px) { ${frameCss(section, 'wide')} }
 @media (width < 768px) { ${frameCss(section, 'compact')} }
 </style>
 <main><section id="${htmlText(section.id)}" data-section>
@@ -117,9 +115,9 @@ async function barkStyles(url, timeoutMs) {
 
 /** Runs in Chrome.
  * @param {Window} view @param {string | null} frame @param {string} sectionId
- * @param {ReturnType<typeof resolvePlaces>} places
+ * @param {ReturnType<typeof resolvePlaces>} places @param {typeof imageCrop} readCrop
  */
-async function readSurface(view, frame, sectionId, places) {
+async function readSurface(view, frame, sectionId, places, readCrop) {
   const { document } = view;
   const editor = frame && document.querySelector('bp-agility');
   if (editor) editor.setAttribute('frame', frame);
@@ -141,11 +139,11 @@ async function readSurface(view, frame, sectionId, places) {
     blocks.push({ id, section: sectionId, kind: level ? 'heading' : image ? 'image' : 'text', ...(level && { level }),
       ...(image ? { alt: img?.alt ?? '', focal } : { text: text?.textContent.trim() ?? '' }) });
     const { x, y, width: w, height: h } = el.getBoundingClientRect();
-    const fullImage = img?.naturalWidth && img.naturalHeight && view.getComputedStyle(img).objectFit === 'fill';
+    const crop = img && readCrop(img, view);
     boxes.push({ block: id, x: x - origin.x, y: y - origin.y, w, h,
       content_w: w + Math.max(0, el.scrollWidth - el.clientWidth),
       content_h: h + Math.max(0, el.scrollHeight - el.clientHeight),
-      ...(focal && { focal }), ...(fullImage && { crop: { x: 0, y: 0, w: 1, h: 1 } }) });
+      ...(focal && { focal }), ...(crop && { crop }) });
     if (text) {
       const style = view.getComputedStyle(text);
       const pt = parseFloat(style.fontSize) * 0.75;
@@ -171,7 +169,7 @@ async function capture(page, section, canvas) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
     const args = JSON.stringify([canvas ? name : null, section.id, resolvePlaces(section, name)]);
     /** @type {Awaited<ReturnType<typeof readSurface>>} */
-    const sample = await page.evaluate(`(${readSurface})(window, ...${args})`);
+    const sample = await page.evaluate(`(${readSurface})(window, ...${args}, ${imageCrop})`);
     (frames[name] ??= {})[w] = sample.measurement;
     blocks.push(sample.blocks);
     colors.push(...sample.colors);

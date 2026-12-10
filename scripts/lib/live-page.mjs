@@ -1,3 +1,4 @@
+import { figureCropStyle } from '../../src/canvas/figure.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
@@ -106,20 +107,19 @@ const BASE_CSS = `body {
 [data-section] > a { text-wrap: pretty; }
 [data-section] > figure { display: flex; flex-direction: column; }
 [data-section] > figure > img[data-block] {
-  box-sizing: border-box;
+  box-sizing: content-box;
   position: absolute;
-  inset: -1px;
-  width: calc(100% + 2px);
-  height: calc(100% + 2px);
+  inset: -1px auto auto -1px;
+  width: calc(100% - 2 * var(--live-cell-padding));
+  height: auto;
   border: 1px solid transparent;
   padding: var(--live-cell-padding);
-  object-fit: cover;
 }
 [data-section] > figure > .live-image-size { visibility: hidden; flex: none; }
 [data-section] > figure > img.live-image-size {
   display: block;
   align-self: flex-start;
-  max-width: 100%;
+  width: 100%;
   height: auto;
 }
 [data-section] > figure > figcaption {
@@ -149,29 +149,27 @@ function frameCss(section, name) {
     const selector = `[data-section] > :nth-child(${index + 1})`;
     const z = Number.isInteger(place?.z) ? place.z : 'auto';
     rules.push(`${selector} { grid-area: ${top} / ${left} / ${bottom} / ${right}; z-index: ${z}; }`);
-    if (block.type === 'figure' || block.type === 'image') {
-      const focal = place?.focal;
-      const pos = Array.isArray(focal) && focal.length === 2 && focal.every(Number.isFinite)
-        ? focal.map((value) => `${Math.round(value * 100)}%`).join(' ') : '50% 50%';
-      rules.push(`${selector} > img[data-block] { object-position: ${pos}; }`);
-    }
+    const crop = figureCropStyle(place);
+    if (crop && (block.type === 'figure' || block.type === 'image'))
+      rules.push(`${selector} > :is(img[data-block], img.live-image-size) { ${crop} }`);
   }
   return rules.join('\n');
 }
 
 /**
  * Geometry matches the canvas border box at the same width and origin, with matching BarkUI tokens and frame.
- * The judge reads page coordinates from [data-section] and [data-block]. Each marked element occupies the whole
- * canvas card, including borders and padding. A figure's marked image spans the figure's border box while its
- * hidden sizing image and flowing caption contribute the intrinsic height used by the editor.
+ * Measurement markers are on [data-section] and [data-block]. A figure's hidden sizing image and flowing
+ * caption contribute the intrinsic height used by the editor.
  * @param {Section} section @param {CssOptions} [options]
  */
 export function renderLiveCss(section, { frame } = {}) {
   const row = tokenVar(section.layout.grid.row, 'row-m');
   const gap = tokenVar(section.layout.grid.gap, 'gap-m');
   const tokens = `[data-section] { --agility-row: ${row}; --agility-gap: ${gap}; }`;
-  const frames = frame ? frameCss(section, frame) : [frameCss(section, 'compact'), '@media (min-width: 768px) {',
-    frameCss(section, 'wide').replace(/^/gm, '  '), '}'].join('\n');
+  const frames = frame ? frameCss(section, frame) : [
+    '@media (width < 768px) {', frameCss(section, 'compact').replace(/^/gm, '  '), '}',
+    '@media (min-width: 768px) {', frameCss(section, 'wide').replace(/^/gm, '  '), '}',
+  ].join('\n');
   return [BASE_CSS, tokens, frames, ''].join('\n');
 }
 

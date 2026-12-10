@@ -144,6 +144,8 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   // Save the pasted PNG data URL only if the whole draft fits. Each image alone would fit.
   const writeCount = await evaluate('writes.length');
   await press(IMG);
+  // The starting image is saved in the page, so its field shows a description until Replace image opens it.
+  await press(BUTTON('Replace image'));
   const pasted = pngWithText(figure.src, 345 * 1024);
   await evaluate(`${query(SOURCE)}.focus(); ${query(SOURCE)}.select()`);
   await send('Browser.grantPermissions', {

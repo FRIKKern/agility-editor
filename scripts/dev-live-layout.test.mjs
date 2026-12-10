@@ -1,6 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
+import { instantiateTemplate } from '../src/core/block-templates.js';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { readerGap } from '../src/model/bound-display.js';
 import { createM1Page } from '../src/model/m1-page.js';
@@ -93,5 +94,26 @@ test('/live keeps Web placement and fits its blocks to their content without edi
         }
       }
     }
+  }
+
+  // Beside a tall image, a Split feature's title and words sit together on the canvas and on /live.
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  const empty = { section: createM1Page(), doc: {}, schema: { type: 'page', fields: [] } };
+  const { section } = instantiateTemplate('split-feature', empty).state;
+  const picture = `Object.assign(document.createElement('canvas'), { width: 1200, height: 800 }).toDataURL()`;
+  const src = await evaluate(picture);
+  Object.assign(section.blocks.at(-1), { src, alt: 'A wide picture' });
+  const put = await fetch(new URL('/api/draft', server.url), { method: 'PUT', body: JSON.stringify({ section }) });
+  equal(put.status, 200);
+  await open('/', "document.querySelector('bp-agility')?.readOnly === false");
+  await evaluate(`document.querySelector('bp-agility').frame = 'wide'`);
+  const canvas = await evaluate(layout(`bp-agility ${GRID}`));
+  await open('/live', `!!document.querySelector('${LIVE} [data-block]')`);
+  for (const [where, { blocks }] of [['canvas', canvas], ['/live', await evaluate(layout(LIVE))]]) {
+    const [title, words, image] = blocks.slice(-3);
+    ok(image.bottom - image.top > 300, `${where}: the image is the tall side`);
+    const gap = words.top - title.bottom;
+    ok(gap >= 0 && gap <= 24, `${where}: ${gap}px between the Split feature's title and words`);
   }
 });

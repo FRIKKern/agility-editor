@@ -4,87 +4,18 @@ import { isRecord } from '../model/binding.js';
 import { isPinned, validateSection } from '../model/place.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { OpRefused } from '../ops/place.js';
+import { COMPOSITIONS } from './block-template-catalog.js';
 import { mint, mintGroup, reservedNames } from './block-template-ids.js';
 
 /** @import { Area, Block, Frame, Place, Section } from '../model/types.js' */
-/** @import { FieldSchema } from '../model/binding.js' */
 /** @typedef {import('../ops/binding.js').BindingState<Section>} TemplateState */
 /** @typedef {'wide' | 'compact'} TemplateFrame */
 /** @typedef {{ rows: number, cols: number }} Size */
-/** @typedef {{ block: string, field: FieldSchema, initialValue: string }} TemplateField */
-/** @typedef {{ key: string, block: Omit<Block, 'id'> & { type: string }, wide: Area }} Member */
 /** @typedef {{ frame?: TemplateFrame, width?: number, row?: number, col?: number, maxRows?: number }} Options */
 
 const MAX_TRACKS = Number.MAX_SAFE_INTEGER - 1;
-const COMPACT_COLS = 8;
 const [MIN_WIDTH] = BREAKPOINT_WIDTHS;
 const MAX_WIDTH = BREAKPOINT_WIDTHS.at(-1);
-
-const COMPOSITIONS = [
-  composition('hero', 'Hero', 'high', [
-    { key: 'title', block: { type: 'heading', text: 'Introduce your page', level: 2 }, wide: [1, 1, 4, 21] },
-    { key: 'intro', block: { type: 'paragraph', text: 'Explain what readers will find here.' }, wide: [4, 1, 7, 17] },
-    { key: 'action', block: { type: 'action', label: 'Learn more', href: 'https://example.com/' },
-      wide: [7, 1, 9, 9] },
-  ]),
-  composition('split-feature', 'Split feature', 'normal', [
-    { key: 'title', block: { type: 'heading', text: 'Feature title', level: 2 }, wide: [1, 1, 3, 11] },
-    { key: 'detail', block: { type: 'paragraph', text: 'Describe the feature.' }, wide: [3, 1, 7, 11] },
-    { key: 'media', block: { type: 'figure', caption: 'Add a feature image' }, wide: [1, 12, 7, 23] },
-  ]),
-  composition('callout-card', 'Callout card', 'normal', [
-    { key: 'message', block: { type: 'callout', title: 'Take note', text: 'Add a key detail.' }, wide: [1, 1, 5, 15] },
-  ]),
-  composition('metric-strip', 'Metric strip', 'normal', [
-    { key: 'first', block: { type: 'paragraph', text: 'Metric one' }, wide: [1, 1, 4, 8] },
-    { key: 'second', block: { type: 'paragraph', text: 'Metric two' }, wide: [1, 8, 4, 15] },
-    { key: 'third', block: { type: 'paragraph', text: 'Metric three' }, wide: [1, 15, 4, 22] },
-  ]),
-  composition('list', 'List', 'normal', [
-    { key: 'items', block: { type: 'list', items: ['First point', 'Second point', 'Third point'] },
-      wide: [1, 1, 5, 15] },
-  ]),
-  composition('bound-form-group', 'Bound form group', 'normal', [
-    { key: 'title', block: { type: 'heading', text: 'Form title', level: 2 }, wide: [1, 1, 3, 17] },
-    { key: 'instructions', block: { type: 'paragraph', text: 'Add form instructions.' }, wide: [3, 1, 7, 17] },
-    { key: 'form', block: { type: 'form', kind: 'questionnaire' }, wide: [7, 1, 12, 17] },
-  ], [
-    { block: 'title', field: { name: 'title', type: 'string', title: 'Form title' }, initialValue: 'Form title' },
-    {
-      block: 'instructions',
-      field: { name: 'instructions', type: 'text', title: 'Form instructions' },
-      initialValue: 'Add form instructions.',
-    },
-  ]),
-];
-
-function freezeMetadata(/** @type {object} */ value) {
-  for (const entry of Object.values(value)) if (entry && typeof entry === 'object') freezeMetadata(entry);
-  Object.freeze(value);
-}
-
-/** @param {string} id @param {string} title @param {'normal' | 'high'} priority
- * @param {Member[]} members @param {TemplateField[]} [fields]
- */
-function composition(id, title, priority, members, fields) {
-  let row = 1;
-  const compact = members.map(({ wide: [top, , bottom] }) => {
-    const start = row;
-    row += bottom - top;
-    return /** @type {Area} */ ([start, 1, row, COMPACT_COLS + 1]);
-  });
-  const defaultSize = {
-    wide: {
-      rows: Math.max(...members.map(({ wide }) => wide[2])) - 1,
-      cols: Math.max(...members.map(({ wide }) => wide[3])) - 1,
-    },
-    compact: { rows: row - 1, cols: COMPACT_COLS },
-  };
-  const metadata = { id, title, defaultSize, keepTogether: true, priority, ...(fields && { fields }) };
-  freezeMetadata(metadata);
-  const stems = members.map(({ key }) => `${id}-${key}`);
-  return { metadata, members, stems, areas: { wide: members.map(({ wide }) => wide), compact } };
-}
 
 const CATALOG = Object.freeze(COMPOSITIONS.map(({ metadata }) => metadata));
 
@@ -120,6 +51,7 @@ function existingPlaces(section, frame, reference) {
   const placed = isPinned(frame) ? frame.places : suggestCompact(section, reference, frame.cols);
   const occupied = Object.values(placed).map(({ area }) => area);
   const end = occupied.reduce((row, area) => Math.max(row, area[2]), 1);
+  const [edge = 1] = occupied.map((area) => area[1]).sort((a, b) => a - b);
   let row = end;
   /** @type {Record<string, Place>} */ const fallback = {};
   for (const { id } of section.blocks) {
@@ -128,7 +60,7 @@ function existingPlaces(section, frame, reference) {
     Object.defineProperty(fallback, id, { value: { area }, enumerable: true });
     occupied.push(area);
   }
-  return { placed, occupied, end, fallback };
+  return { placed, occupied, end, fallback, edge };
 }
 
 /** @param {Area} area @param {number} row @param {number} height */
@@ -136,16 +68,16 @@ function crossesRows([top, , bottom], row, height) {
   return top < row + height && row < bottom;
 }
 
-/** First row-major slot. A new row can open only after an occupied rectangle's bottom edge.
- * @param {Area[]} occupied @param {Size} size @param {number} maxRow @param {number} maxCol
+/** First row-major slot from the page's left `edge`. A row opens only at an occupied rectangle's bottom.
+ * @param {Area[]} occupied @param {Size} size @param {number} maxRow @param {number} maxCol @param {number} edge
  * @returns {[number, number] | undefined}
  */
-function firstSlot(occupied, { rows, cols }, maxRow, maxCol) {
+function firstSlot(occupied, { rows, cols }, maxRow, maxCol, edge) {
   const starts = [...new Set([1, ...occupied.map((area) => area[2])])].sort((a, b) => a - b);
   const byColumn = [...occupied].sort((a, b) => a[1] - b[1]);
   for (const row of starts) {
     if (row > maxRow) break;
-    let col = 1;
+    let col = edge;
     for (const area of byColumn) {
       if (!crossesRows(area, row, rows)) continue;
       if (col + cols <= area[1]) break;
@@ -166,12 +98,13 @@ function planFrame(section, frame, reference, size, { row, col, maxRows }) {
     || (explicit && (!isTrack(row) || !isTrack(col) || row > maxRow || col > maxCol))) {
     throw new OpRefused('template-bounds', 'the template is outside the grid bounds');
   }
-  const { placed, occupied, end, fallback } = existingPlaces(section, frame, reference);
+  const { placed, occupied, end, fallback, edge } = existingPlaces(section, frame, reference);
   if (explicit && occupied.some((area) => crossesRows(area, row, size.rows)
     && area[1] < col + size.cols && col < area[3])) {
     throw new OpRefused('template-overlap', 'the template would overlap an existing block');
   }
-  const slot = explicit ? /** @type {[number, number]} */ ([row, col]) : firstSlot(occupied, size, maxRow, maxCol);
+  const slot = explicit ? /** @type {[number, number]} */ ([row, col])
+    : firstSlot(occupied, size, maxRow, maxCol, Math.min(edge, maxCol));
   if (!slot) throw new OpRefused('template-bounds', 'there is no clean slot within the grid bounds');
   return { slot, places: { ...placed, ...(slot[0] + size.rows > end && fallback) } };
 }

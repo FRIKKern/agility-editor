@@ -1,4 +1,4 @@
-import { blockWords, hasText, paragraphWords } from './block-words.js';
+import { blockWords, hasText, isMetric, paragraphWords } from './block-words.js';
 import { typeName } from './block-type-name.js';
 import { displayBlock } from './bound-display.js';
 import { formName } from './form-words.js';
@@ -16,6 +16,12 @@ export const NAME_KEYS = ['label', 'title', 'name', 'heading', 'text'];
  */
 export function canvasLabel(block, fallback = typeName(block.type)) {
   if (block.type === 'form') return formName(block, fallback);
+  if (isMetric(block)) {
+    // A metric is named by its figure and its label together, in plain words: "48%, Readers who finish the page".
+    const { title, text } = /** @type {import('./block-words.js').BlockWords} */ (blockWords(block));
+    const name = [title, text].map((part) => part.trim()).filter(Boolean).join(', ');
+    if (name) return name;
+  }
   const paragraph = paragraphWords(block);
   if (paragraph !== undefined && !hasText(paragraph)) {
     return [block.label, block.name].find(hasText)?.trim() ?? fallback;
