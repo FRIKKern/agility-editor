@@ -8,24 +8,6 @@ import { width, wrap } from './tui-cells.js';
 
 /** @typedef {import('../model/list-items.js').List} List */
 
-/** Words fill each row; a word wider than a row is cut at the row's end. @param {string} text @param {number} room */
-function wordWrap(text, room) {
-  const lines = [];
-  let line = '';
-  for (const word of text.split(' ')) {
-    const next = line ? `${line} ${word}` : word;
-    if (width(next) <= room) {
-      line = next;
-      continue;
-    }
-    if (line) lines.push(line);
-    const parts = wrap(word, room);
-    for (let i = 0; i < parts.length - 1; i++) lines.push(parts[i]);
-    line = parts.at(-1);
-  }
-  return [...lines, line];
-}
-
 /**
  * The list rows, each at most `cols` cells and without trailing spaces. When nesting leaves no room for words, the
  * nested list starts at the pane's edge again rather than running past it.
@@ -38,7 +20,7 @@ export function listRows(list, cols, indent = 0, level = 0) {
   const room = Math.max(1, cols - lead - hang);
   return list.items.flatMap((item, index) => {
     const marker = markers[index].padEnd(markers[index].length + hang - width(markers[index]));
-    const lines = wordWrap(item.text, room);
+    const lines = wrap(item.text, room);
     const own = lines.map((line, i) => (' '.repeat(lead) + (i ? ' '.repeat(hang) : marker) + line).trimEnd());
     return [...own, ...item.lists.flatMap((nested) => listRows(nested, cols, lead + hang, level + 1))];
   });

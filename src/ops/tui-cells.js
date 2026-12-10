@@ -21,24 +21,61 @@ export function width(/** @type {string} */ text) {
   return cells;
 }
 
-/** Keep a space at a wrap point with the following glyph so removing pane padding recovers the text. */
+const CJK = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const HYPHEN = /^[-\u2010]/u;
+const GLUE = /^[\u00a0\u2011\u202f\u2060\ufeff]/u;
+const OPEN = /^[\p{Ps}\p{Pi}]/u;
+const CLOSE = /^[\p{Pe}\p{Pf}!?.,:;、。！？：；…々ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー]/u;
+
+/** The pane's UAX #14 opportunities within a word: after hyphens and around CJK, keeping punctuation attached. */
+function canBreak(/** @type {string} */ left, /** @type {string} */ right, /** @type {boolean} */ afterInitial) {
+  if (!left || OPEN.test(left) || CLOSE.test(right) || HYPHEN.test(right) || GLUE.test(left) || GLUE.test(right))
+    return false;
+  return (afterInitial && HYPHEN.test(left)) || CJK.test(left) || CJK.test(right);
+}
+
+/** Yield unbreakable runs and the space, if any, between them. @param {string} text */
+function* words(text) {
+  let glyphs = [], cells = 0, gap = '', left = '';
+  for (const { segment } of GRAPHEMES.segment(text)) {
+    if (segment === ' ' || (glyphs.length && canBreak(left, segment, glyphs.length > 1))) {
+      if (glyphs.length) yield { glyphs, cells, gap };
+      glyphs = [];
+      cells = 0;
+      gap = segment === ' ' ? ' ' : '';
+    }
+    left = segment;
+    if (segment === ' ') continue;
+    const size = glyphWidth(segment);
+    glyphs.push({ segment, size });
+    cells += size;
+  }
+  if (glyphs.length) yield { glyphs, cells, gap };
+}
+
+/** Fill each line at break opportunities. Split an oversized run only at grapheme boundaries. */
 export function wrap(/** @type {string} */ text, /** @type {number} */ cols) {
   const lines = [];
-  let line = '', used = 0, space = '';
-  for (const { segment } of GRAPHEMES.segment(text)) {
-    if (segment === ' ') {
-      space = ' ';
-      continue;
-    }
-    const cells = space.length + glyphWidth(segment);
-    if (line && used + cells > cols) {
+  let line = '', used = 0;
+  for (const { glyphs, cells, gap } of words(text)) {
+    if (line && used + gap.length + cells > cols) {
       lines.push(line);
       line = '';
       used = 0;
     }
-    line += space + segment;
-    used += cells;
-    space = '';
+    if (line) {
+      line += gap;
+      used += gap.length;
+    }
+    for (const { segment, size } of glyphs) {
+      if (line && used + size > cols) {
+        lines.push(line);
+        line = '';
+        used = 0;
+      }
+      line += segment;
+      used += size;
+    }
   }
   lines.push(line);
   return lines;

@@ -15,7 +15,8 @@ const WORDS = 'No image yet';
 const GAP = 'No picture yet. Readers won’t see it.';
 const WEB = `bp-agility [data-block-id=${ID}]`;
 const LIVE = `[data-block=${ID}]`;
-const MAIL = '#mail-preview [data-slot=agility-mail-findings]';
+// Email lists each difference beside its Show button, as Terminal does.
+const MAIL = '#mail-preview [data-slot=agility-surface-differences] ul';
 const MAIL_PANEL = '#mail-preview [data-slot=agility-mail-preview-panel]';
 const TUI = '#tui-preview pre';
 const SUMMARY = '[data-slot=agility-surface-parity]';
@@ -114,7 +115,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       await choose('email');
       const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
         .filter((row) => row.getClientRects().length)
-        .map(({ innerText }) => innerText)`), (rows) => rows?.length >= 2);
+        .map((row) => row.querySelector(':scope > span').innerText)`), (rows) => rows?.length >= 2);
       // The text and figure pairs stay side by side as email columns, and the start image shows, so neither is listed.
       deepEqual(mailRows.slice(0, 2), [
         `${CAPTION} — ${GAP}`,

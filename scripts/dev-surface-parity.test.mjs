@@ -81,18 +81,20 @@ test('the editor page says next to the surface switch how the saved page transla
     const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
-    // The Email panel lists each finding itself; the region above it names only the blocks, so none is read twice.
+    // Each reason sits beside its button, as in Terminal.
+    const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
-      [null, 'Show Return to the top on the Web canvas'],
+      [TOP, 'Show Return to the top on the Web canvas'],
     ]);
     const readings = async (text) => (await send('Accessibility.getFullAXTree')).nodes
       .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
     await until(() => readings('Link to the top of the page left out'), (count) => count > 0);
     deepEqual([await readings('Image shown as its description'),
-      await readings('Return to the top — Link to the top of the page left out: an email has no page top.'),
+      await readings(TOP),
       await readings('single-column stack')], [0, 1, 0]);
     equal(await evaluate(`document.querySelector('#mail-preview [data-slot=agility-surface-differences] p')
-      .textContent`), 'One difference between the saved Web page and Email, listed under Email checks to review.');
+      .textContent`), 'One difference between the saved Web page and Email. Mail apps are checked under Client'
+      + ' support.');
 
     const startingRows = [
       ['Figure — Shown as a text stand-in.', 'Show Figure on the Web canvas'],

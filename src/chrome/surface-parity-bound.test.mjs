@@ -23,8 +23,10 @@ const BOUND = {
   ],
 };
 
-/** The previews and the parity line as the standalone editor mounts them, after one save of `section`. */
-async function saved(/** @type {unknown} */ section) {
+/** The previews and the parity line as the standalone editor mounts them, after one save of `section`.
+ * @param {unknown} section @param {import('../model/bound-display.js').FieldTitles} [fields]
+ */
+async function saved(section, fields) {
   const { document } = new JSDOM(`<!doctype html><nav><ui-segmented-control>${['web', 'email', 'tui'].map((value) =>
     `<ui-segmented-control-item value="${value}">${value}</ui-segmented-control-item>`).join('')}
     </ui-segmented-control></nav><div class="details"></div>`).window;
@@ -35,10 +37,10 @@ async function saved(/** @type {unknown} */ section) {
   const parity = mountSurfaceParity(/** @type {HTMLElement} */ (document.querySelector('nav')), previews,
     (id) => shown.push(id));
   for (const preview of Object.values(previews)) {
-    preview.sync(section);
+    preview.sync(section, fields);
     preview.setOpen(true);
   }
-  parity.sync(section);
+  parity.sync(section, fields);
   await parity.settled();
   const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
   const buttons = (/** @type {string} */ id) => [...document.querySelectorAll(`#${id} li ui-button`)];
@@ -69,9 +71,12 @@ test('a bound heading, paragraph and action with no value: Email and Terminal le
       'neither draws a placeholder, a field badge or the stored words');
     ok(terminal.includes('[figure: A square]'), terminal);
     const names = ['title', 'intro', 'cta'];
-    // The Email panel lists each left-out block first, named by its field, with a way to select it.
-    deepEqual([...$('[data-slot=agility-mail-findings]').children].slice(0, 3).map((li) => li.firstElementChild
-      ?.textContent), names.map((name, i) => `${name} — ${GAPS[i]}`));
+    // The differences above the Email panel name each left-out field and link to its block.
+    const mailDifferences = $('#mail-preview [data-slot=agility-surface-differences]');
+    deepEqual([...mailDifferences.querySelectorAll('li > span')].map((row) => row.textContent),
+      names.map((name, i) => `${name} — ${GAPS[i]}`));
+    deepEqual([...$('[data-slot=agility-mail-findings]').querySelectorAll('li > span')].map((row) => row.textContent),
+      ['Outlook desktop: The email may stretch across the whole window instead of keeping its width.']);
     deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
       names.map((name) => `Show ${name} on the Web canvas`));
     // The Terminal lists them before the stand-in it draws, and each button targets its block.
@@ -89,12 +94,24 @@ test('a difference on a bound block still shows that block on the canvas', async
   Object.assign(page.blocks[2], { binding: { field: 'cta', fallback: '#nowhere' } });
   const { $, shown, buttons, line } = await saved(page);
   equal(line, 'Email · 3 differences; Terminal · 3 differences at 80 columns');
-  deepEqual([...$('[data-slot=agility-mail-findings]').querySelectorAll('li > span')].map((row) => row.textContent),
+  const list = $('#mail-preview [data-slot=agility-surface-differences]');
+  deepEqual([...list.querySelectorAll('li > span')].map((row) => row.textContent),
     [...GAPS.slice(0, 2).map((gap, i) => `${['title', 'intro'][i]} — ${gap}`),
       'Back up — This link has no anchor target']);
   equal(buttons('mail-preview').at(-1)?.getAttribute('aria-label'), 'Show Back up on the Web canvas');
   /** @type {HTMLElement} */ (buttons('mail-preview').at(-1)?.querySelector('[data-slot=button]')).click();
   deepEqual(shown, [ACTION]);
+});
+
+test('an Email preview with only an empty field points to the difference named by its field title', async () => {
+  const page = { ...BOUND, blocks: [BOUND.blocks[0]] };
+  const { $, buttons } = await saved(page, [{ name: 'title', title: 'Trip\u001b\u202e\nname' }]);
+  equal($('#mail-preview [data-slot=agility-surface-differences] li > span').textContent,
+    'Trip name — Trip name has no value yet. Readers won’t see it.');
+  equal(buttons('mail-preview')[0].getAttribute('aria-label'), 'Show Trip name on the Web canvas');
+  equal($('[data-slot=agility-mail-preview-panel] > [role=status]').textContent,
+    'Email preview unavailable. See Differences from Web above.');
+  equal($('[data-slot=agility-mail-findings]').textContent, 'The differences from Web are listed above.');
 });
 
 test('the Email panel names a bound heading from its document values', () => {
