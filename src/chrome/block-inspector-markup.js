@@ -91,7 +91,9 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Link URL</ui-field-label>
       <ui-textarea>
-        <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required></textarea>
+        <textarea data-slot="textarea" name="href" rows="1" inputmode="url" aria-label="Link URL" required
+          style="field-sizing:content;min-block-size:calc(1lh + var(--ui-spacing)*4 + 2px);
+            max-block-size:8rem"></textarea>
       </ui-textarea>
       <ui-field-description data-slot="field-description">
         ${LINK_HINT}
