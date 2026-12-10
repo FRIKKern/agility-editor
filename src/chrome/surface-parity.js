@@ -164,7 +164,17 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
       view.list.hidden = !rows.length;
       view.list.replaceChildren(...rows);
     }
-    if (proofNote) write(proofNote, proofNoteText(parity, terminalCols));
+    if (proofNote) {
+      const text = proofNoteText(parity, terminalCols);
+      if (proofNote.textContent !== text) {
+        const notes = text ? text.split('\n').flatMap((finding, index) => {
+          const note = doc.createElement('p');
+          note.textContent = finding;
+          return index ? ['\n', note] : [note];
+        }) : [];
+        proofNote.replaceChildren(...notes);
+      }
+    }
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);
     if (focus) {

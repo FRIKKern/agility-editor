@@ -113,7 +113,7 @@ export async function bootStandalone(el, panels = []) {
       : 'Blocked: the Web canvas and live page differ in layout.';
     const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
     showProof('Blocked', summary, parity, [...headingWarnings, count ? `${warnings}: ${detail}` : '', videoNote]
-      .filter(Boolean).join(' '), emptyNote);
+      .filter(Boolean).join('\n'), emptyNote);
   }
 
   /** @param {Draft} draft */
@@ -204,7 +204,7 @@ export async function bootStandalone(el, panels = []) {
     const state = byId('proof-state');
     state.textContent = 'Ready to publish';
     byId('proof-summary').textContent = 'Publishing happens on the server. Nothing was sent from here.';
-    state.focus();
+    byId('proof-status').focus();
   });
 
   const base = {

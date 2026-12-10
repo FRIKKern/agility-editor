@@ -15,9 +15,9 @@ const inserted = (id) => {
 
 test('a Hero names each of its blocks in page order, in the proof note after what readers miss', () => {
   equal(note([{ id: 'gap', type: 'figure', caption: 'A study' }, ...inserted('hero')]),
-    '“A study” has no picture yet. Readers won’t see it. '
-    + 'Heading “Introduce your page” still says its starter words. '
-    + 'Paragraph “Explain what readers will find here.” still says its starter words. '
+    '“A study” has no picture yet. Readers won’t see it.\n'
+    + 'Heading “Introduce your page” still says its starter words.\n'
+    + 'Paragraph “Explain what readers will find here.” still says its starter words.\n'
     + 'Action “Name this link” still says its starter words and links to example.com.');
 });
 

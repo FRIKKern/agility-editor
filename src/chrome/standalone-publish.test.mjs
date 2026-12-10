@@ -52,7 +52,7 @@ test('a matching clean proof is handed to the element and opens a focused readin
   assert.notEqual(doc.activeElement, state);
   publish();
   assert.equal(state.textContent, 'Ready to publish');
-  assert.equal(doc.activeElement, state);
+  assert.equal(doc.activeElement, elements.get('proof-status'));
   assert.equal(elements.get('proof-summary').textContent,
     'Publishing happens on the server. Nothing was sent from here.');
 

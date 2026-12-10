@@ -67,6 +67,12 @@
     #tui-preview > [data-slot=agility-tui-preview-panel] > :not(pre) { margin-inline: 0.5rem; }
     .panel h2 { font-size: 1rem; margin: 0 0 0.75rem; }
     #proof-state { font-weight: 600; }
+    #proof-status:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 4px; }
+    #proof-findings > * { margin-block-start: 0.25rem; }
+    #proof-findings > :empty { display: none; }
+    #proof-surfaces, #proof-warnings { overflow-wrap: anywhere; }
+    #proof-surfaces > p + p { margin-block-start: 0.25rem; }
+    #proof-warnings { white-space: pre-line; }
     [data-slot=agility-block-inspector] > div {
       display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem;
     }
@@ -151,13 +157,16 @@
     <div class="details">
       <section class="panel" aria-labelledby="proof-label">
         <h2 id="proof-label">Proof</h2>
-        <div role="status">
-          <p id="proof-state" tabindex="-1">Unchecked</p>
-          <p id="proof-summary"></p>
-          <p id="proof-empty" tabindex="0" hidden></p>
-          <div id="proof-surfaces" hidden></div>
-          <p id="proof-parity"></p>
-          <p id="proof-warnings"></p>
+        <div id="proof-status" role="status" tabindex="0" aria-labelledby="proof-label"
+          aria-describedby="proof-state proof-findings">
+          <p id="proof-state">Unchecked</p>
+          <div id="proof-findings">
+            <p id="proof-summary"></p>
+            <p id="proof-empty" hidden></p>
+            <div id="proof-surfaces" hidden></div>
+            <p id="proof-parity"></p>
+            <p id="proof-warnings"></p>
+          </div>
         </div>
       </section>
     </div>

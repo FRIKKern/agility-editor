@@ -1,0 +1,178 @@
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { instantiateTemplate } from '../src/core/block-templates.js';
+import { freePort, openTab } from '../src/element/chrome-harness.mjs';
+import { pngPixels } from '../test-support/png-pixels.mjs';
+import { prove, startDevServer } from './dev.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const LOOKS = /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']]);
+const STATUS = '#proof-label + [role=status]';
+const CHECK = '#check [data-slot=button]';
+const TERMINAL = '#tui-preview pre';
+const EMAIL = '[data-slot=agility-mail-preview-panel]';
+const DARK = `${EMAIL} [aria-label="Dark-mode checks"]`;
+const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+
+async function reader(t) {
+  ok(findChrome(), 'Chrome is required for reader polish evidence');
+  const port = await freePort();
+  const server = await startDevServer(0, (origin, draft) => prove(origin, draft, undefined, port));
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally {
+      try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
+    }
+  });
+  pid = await startTestChrome(t, port);
+  tab = await openTab(port);
+  const { evaluate, send, click, key } = tab;
+  async function wait(expression) {
+    const deadline = Date.now() + 15000;
+    while (!(await evaluate(expression).catch(() => false))) {
+      ok(Date.now() < deadline, expression);
+      await setTimeout(40, undefined, { signal: t.signal });
+    }
+  }
+  async function open() {
+    equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+    await wait(`document.readyState === 'complete' && ${q('bp-agility')}?.readOnly === false
+      && ${q('[data-slot=agility-surface-parity]')}?.getAttribute('aria-busy') === null`);
+  }
+  /** @param {(typeof LOOKS)[number]} look */
+  async function look([width, value]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 960, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+    await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    deepEqual(await evaluate('[innerWidth, matchMedia("(prefers-color-scheme: dark)").matches]'),
+      [width, value === 'dark']);
+  }
+  async function surface(value, visible) {
+    await click(`[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`);
+    await wait(`${q(visible)}?.checkVisibility()`);
+  }
+  async function shot(selector, name) {
+    const clip = await evaluate(`(async () => {
+      await document.fonts.ready;
+      const { x, y, width, height } = ${q(selector)}.getBoundingClientRect();
+      return { x: Math.round(x + scrollX), y: Math.round(y + scrollY),
+        width: Math.floor(width), height: Math.floor(height), scale: 1 };
+    })()`);
+    const { data } = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
+    const png = Buffer.from(data, 'base64');
+    const dir = process.env.AGILITY_READER_POLISH_EVIDENCE;
+    if (dir) await writeFile(join(dir, `${name}.png`), png);
+    return png;
+  }
+  return { ...tab, open, look, surface, wait, shot, draft: new URL('/api/draft', server.url), key };
+}
+
+test('Terminal pane sides join between rows at phone and desktop widths', { timeout: 90000 }, async (t) => {
+  const page = await reader(t);
+  await page.open();
+  await page.surface('tui', TERMINAL);
+  await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="120"]');
+  for (const look of LOOKS) {
+    await page.look(look);
+    const { line, cell, bottom, text } = await page.evaluate(`(() => {
+      const pre = ${q(TERMINAL)};
+      const style = getComputedStyle(pre);
+      const rows = pre.textContent.split('\\n');
+      return { line: parseFloat(style.lineHeight), cell: parseFloat(style.fontSize) * 0.63,
+        bottom: rows.findIndex((row) => row.startsWith('┗')), text: rows[0] };
+    })()`);
+    match(text, /^┏━/);
+    ok(bottom > 1, 'a focused pane has a top, text rows and a bottom');
+    const rows = pngPixels(await page.shot(TERMINAL, `terminal-${look.join('-')}`));
+    const contrast = (pixel, ground) => Math.max(...pixel.map((value, i) => Math.abs(value - ground[i])));
+    for (let y = Math.ceil(line * 0.7); y < Math.floor(line * (bottom + 0.3)); y++) {
+      const row = rows[y];
+      ok(row.slice(0, Math.ceil(cell)).some((pixel) => contrast(pixel, row[Math.ceil(cell) + 1]) > 12),
+        `${look.join(' ')}: left border has a gap at pixel row ${y} (line height ${line}, cell ${cell})`);
+    }
+  }
+});
+
+test('the dark-mode note uses the Email column while the toggle stays compact', { timeout: 90000 }, async (t) => {
+  const page = await reader(t);
+  await page.open();
+  await page.surface('email', DARK);
+  await page.click(`${DARK} ui-segmented-control-item[value=on]`);
+  await page.wait(`document.getElementById(${q(DARK)}.getAttribute('aria-describedby')).checkVisibility()`);
+  for (const look of LOOKS) {
+    await page.look(look);
+    const widths = await page.evaluate(`(() => {
+      const control = ${q(DARK)};
+      const note = document.getElementById(control.getAttribute('aria-describedby'));
+      const reference = document.querySelector('#mail-preview [data-slot=agility-surface-differences]');
+      return [note, control, reference].map((node) => node.getBoundingClientRect().width);
+    })()`);
+    const [note, toggle, column] = widths;
+    ok(note > toggle, `${look.join(' ')} widths: ${widths}`);
+    ok(Math.abs(note - column) < 1, `${look.join(' ')} widths: ${widths}`);
+    await page.shot('#mail-preview', `email-${look.join('-')}`);
+  }
+});
+
+test('Proof shows only its findings and exposes them as one keyboard-focusable status', { timeout: 120000 },
+  async (t) => {
+    const page = await reader(t);
+    const draft = await fetch(page.draft).then((response) => response.json());
+    const empty = structuredClone(draft.section);
+    empty.blocks = empty.blocks.slice(0, 1);
+    for (const frame of Object.values(empty.layout.frames)) {
+      frame.places = { h1: frame.places.h1 };
+    }
+    const { state } = instantiateTemplate('hero', {
+      section: draft.section, schema: { type: 'document', fields: [] }, doc: {},
+    });
+    const long = state.section;
+    const additions = [{ id: 'empty-image', type: 'figure', caption: 'A field sketch' },
+      { id: 'video', type: 'video' }];
+    long.blocks.push(...additions);
+    for (const frame of Object.values(long.layout.frames)) {
+      const row = Math.max(...Object.values(frame.places).map(({ area }) => area[2]));
+      additions.forEach(({ id }, i) => { frame.places[id] = { area: [row + i, 1, row + i + 1, frame.cols + 1] }; });
+    }
+    for (const [name, section] of [['clean', empty], ['long', long]]) {
+      const put = await fetch(page.draft, { method: 'PUT', body: JSON.stringify({ section }) });
+      equal(put.status, 200);
+      await page.open();
+      await page.click(CHECK);
+      await page.wait(`['Clean on Web', 'Blocked'].includes(${q('#proof-state')}.textContent)`);
+      equal(await page.evaluate(`${q('#proof-state')}.textContent`), 'Clean on Web');
+      const lines = await page.evaluate(`${q(STATUS)}.innerText.trim().split(/\\n+/)`);
+      if (name === 'clean') {
+        deepEqual(lines, ['Clean on Web', 'Layout holds at all 5 widths.']);
+      } else {
+        for (const finding of [/^Layout holds/, /^Email shows .*Terminal shows/, /^Heading .*starter words/,
+          /^Paragraph .*starter words/, /^Action .*starter words/, /^“A field sketch” has no picture/,
+          /^Video isn't/]) {
+          ok(lines.some((line) => finding.test(line)),
+            `missing a separate line for ${finding}: ${lines.join(' | ')}`);
+        }
+      }
+      for (const look of LOOKS) {
+        await page.look(look);
+        deepEqual(await page.evaluate(`${q(STATUS)}.innerText.trim().split(/\\n+/)`), lines);
+        await page.shot('[aria-labelledby=proof-label]', `proof-${name}-${look.join('-')}`);
+      }
+      if (name === 'clean') continue;
+      for (let step = 0; step < 50 && !(await page.evaluate(`document.activeElement === ${q(STATUS)}`)); step++) {
+        await page.key('Tab');
+      }
+      equal(await page.evaluate(`document.activeElement === ${q(STATUS)}`), true);
+      const { nodes } = await page.send('Accessibility.getFullAXTree');
+      const focused = nodes.filter(({ properties }) =>
+        properties?.some(({ name, value }) => name === 'focused' && value.value));
+      const status = focused.find(({ role }) => role?.value === 'status');
+      equal(status?.name?.value, 'Proof');
+      const properties = new Map(status.properties.map(({ name, value }) => [name, value.value]));
+      deepEqual([properties.get('live'), properties.get('atomic')], ['polite', true]);
+      equal(status.description.value, lines.join(' '));
+      await page.shot('[aria-labelledby=proof-label]', 'proof-keyboard-focus');
+    }
+  });
