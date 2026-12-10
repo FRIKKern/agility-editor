@@ -1,10 +1,16 @@
 import { createChromeButton } from './button.js';
 
-/** @typedef {import('./surface-parity-checks.js').Difference} Difference */
-/** @typedef {'email' | 'tui'} PreviewSurface */
+/** @typedef {{ fix?: string, fieldIndex?: number }} FixTarget */
 
 const FIELD = 'input[name], textarea[name]';
 const LOCKED = ':disabled, [disabled], [readonly], [aria-disabled=true]';
+
+/** @param {string | undefined} code @param {unknown} [type] */
+export function fixingField(code, type) {
+  if (code === 'mail-alt' || code === 'image-no-alt' || code === 'missing-alt') return 'alt';
+  if (code === 'broken-anchor' || (code === 'mail-url' && type === 'action')) return 'href';
+  return '';
+}
 
 /** @param {Document} doc @param {(panel: HTMLElement) => void} [beforeFocus] */
 export function focusBinding(doc, beforeFocus) {
@@ -26,7 +32,7 @@ function revealField(target) {
 }
 
 /**
- * @param {Element | null | undefined} inspector @param {Difference} difference
+ * @param {Element | null | undefined} inspector @param {FixTarget} difference
  * @param {(parent: Element) => void} putBackIn
  */
 export function focusDifference(inspector, { fix, fieldIndex = 0 }, putBackIn) {
@@ -42,27 +48,33 @@ export function focusDifference(inspector, { fix, fieldIndex = 0 }, putBackIn) {
   }
 }
 
-/** @param {Element} home @param {(surface: PreviewSurface) => void} onBack */
-export function mountDifferenceReturn(home, onBack) {
+/** @param {Element} home */
+export function mountDifferenceReturn(home) {
   const doc = home.ownerDocument;
   const row = doc.createElement('div');
   row.dataset.slot = 'agility-difference-return';
-  /** @type {PreviewSurface | undefined} */ let origin;
-  const back = createChromeButton(doc, '', () => { if (origin) onBack(origin); });
+  /** @type {(() => void) | undefined} */ let onBack;
+  const back = createChromeButton(doc, '', () => {
+    const run = onBack;
+    hide();
+    run?.();
+  });
   back.setDisabled(false);
   row.append(back.host);
 
+  function hide() {
+    onBack = undefined;
+    row.remove();
+  }
+
   return {
-    show(/** @type {PreviewSurface} */ surface, parent = home) {
-      origin = surface;
-      const label = surface === 'email' ? 'Back to Email' : 'Back to Terminal';
+    /** @param {string} label @param {() => void} run */
+    show(label, run, parent = home) {
+      onBack = run;
       back.host.setAttribute('aria-label', label);
       back.slot.textContent = label;
       if (row.parentElement !== parent) parent.prepend(row);
     },
-    hide() {
-      origin = undefined;
-      row.remove();
-    },
+    hide,
   };
 }

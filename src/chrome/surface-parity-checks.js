@@ -4,6 +4,7 @@ import { readerState } from '../model/bound-display.js';
 import { deadAnchorLinks } from '../model/heading-anchor.js';
 import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
+import { FORM_DIFFERENCE } from '../ops/tui-form.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { referenceFrame, webStackGroups } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
@@ -78,6 +79,7 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   /** @type {Difference[]} */
   const differences = [
     ...missed(gaps),
+    ...shown.blocks.filter(({ type }) => type === 'form').map(({ id }) => ({ blockId: id, message: FORM_DIFFERENCE })),
     // Show leads to Link URL, as Email's own difference for the same link does.
     ...deadAnchorLinks(blocks, sectionId).map(({ blockId, message }) => ({ blockId, message, fix: 'href' })),
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({

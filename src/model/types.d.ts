@@ -50,6 +50,8 @@ export interface PlaceLayout {
 export interface Section {
   type: 'section';
   id: string;
+  /** Absolute reader-facing page URL, when known. */
+  pageUrl?: string;
   /** Their order is the reading order on every surface. */
   blocks: Block[];
   layout: PlaceLayout;

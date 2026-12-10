@@ -117,14 +117,14 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo
       deepEqual(saved.section.blocks.find(({ id }) => id === before.id), before);
       await ready(saved.rev);
     };
-    const surfaces = async (id, expected, gone) => {
-      const matches = (text) => {
-        const positions = expected.map((words) => text.indexOf(words));
+    const surfaces = async (id, expected, gone, email = expected) => {
+      const matches = (text, words = expected) => {
+        const positions = words.map((words) => text.indexOf(words));
         return !text.includes(gone) && positions.every((index, i) => index >= 0 && (!i || index > positions[i - 1]));
       };
       await until(() => read(BLOCK(id)), matches, 'Web');
       await choose('email');
-      await until(() => evaluate(`${mailBodyIn()}.textContent`), matches, 'Email');
+      await until(() => evaluate(`${mailBodyIn()}.textContent`), (text) => matches(text, email), 'Email');
       await choose('tui');
       await until(() => read('#tui-preview pre'), matches, 'Terminal');
       await choose('web');
@@ -197,7 +197,6 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo
     const formId = 'form-group-form-1';
     const formDraft = await insert('form-group', 'Form group', formId);
     deepEqual(formDraft.fields, [], 'the form group adds no document field');
-    // Email shows the submit label only when it can link to an absolute page destination.
     const form = formDraft.section.blocks.find(({ id }) => id === formId);
     form.href = 'https://example.test/trail-survey';
     const response = await put(formDraft);
@@ -219,8 +218,9 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo
     await edit(formBox('placeholder-0'), 'Ridge path');
     await edit(formBox('submit'), 'Send survey');
     await applied(form.id, (block) => block.questions[0].prompt === 'Your route');
-    await surfaces(form.id, ['Trail survey', 'Tell us about your hike.', 'Your route', 'Ridge path', 'Send survey'],
-      'Your response');
+    const words = ['Trail survey', 'Tell us about your hike.', 'Your route', 'Ridge path'];
+    await surfaces(form.id, [...words, 'Send survey'], 'Your response',
+      [...words, 'Open the page to fill in this form.']);
     await select(form.id);
     await capture('form');
     await undo(form);

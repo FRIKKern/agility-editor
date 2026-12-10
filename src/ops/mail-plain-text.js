@@ -8,6 +8,7 @@ import { attributionLine, titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
 import { isDataRecord } from '../model/intent.js';
 import { listLines, listOf } from '../model/list-items.js';
+import { FORM_NOTE, mailFormWords } from './mail-form.js';
 import { relativeMailUrl } from './mail-markup.js';
 import { OpRefused } from './place.js';
 
@@ -105,6 +106,10 @@ export function plainText(doc, fields, titles) {
       const url = bound ?? href;
       // An Action with no address yet is left out of the email, so its words are too.
       return type !== 'link' && (url == null || url === '') ? '' : linked(render(node.label ?? inline), url, top);
+    }
+    if (type === 'form') {
+      const { title, intro, fields, href } = mailFormWords(node, doc.pageUrl);
+      return join([title, intro, ...fields, linked(FORM_NOTE, href)], '\n');
     }
     if (MEDIA.has(type)) {
       const media = record(bound), child = record(node.child), data = record(content);

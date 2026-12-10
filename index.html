@@ -64,7 +64,7 @@
     #proof-status:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 4px; }
     #proof-findings > *, #proof-next { margin-block-start: 0.25rem; }
     #proof-findings > :empty { display: none; }
-    #proof-surfaces, #proof-warnings { overflow-wrap: anywhere; }
+    #proof-surfaces, #proof-warnings, #proof-images { overflow-wrap: anywhere; }
     #proof-surfaces > p + p { margin-block-start: 0.25rem; }
     #proof-warnings { white-space: pre-line; }
     [data-slot=agility-block-inspector] > div {
@@ -200,6 +200,7 @@
             <div id="proof-surfaces" hidden></div>
             <p id="proof-parity"></p>
             <p id="proof-warnings"></p>
+            <ul id="proof-images"></ul>
           </div>
         </div>
         <p id="proof-next" hidden></p>
