@@ -94,8 +94,6 @@ function buildBlockContent(
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
 function appendResizeHandles(node, label, { area: [, c0, , c1] }, cols) {
   node.dataset.arrangeable = '';
-  const shortcuts = 'Enter F2 Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown';
-  node.setAttribute('aria-keyshortcuts', cols > 1 ? `${shortcuts} Shift+F2` : shortcuts);
   for (const edge of cols === 1 ? ['s'] : ['e', 's', 'se']) {
     const handle = node.ownerDocument.createElement('span');
     handle.dataset.resize = edge;
@@ -206,7 +204,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     node.setAttribute('role', 'group');
     const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
     node.setAttribute('aria-label', label);
-    node.setAttribute('tabindex', '0');
+    node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
     node.style.gridRow = `${area[0]} / ${area[2]}`;
     node.style.gridColumn = `${area[1]} / ${area[3]}`;
@@ -216,7 +214,6 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     node.append(buildBlockContent(doc, shown, place, contentLabel, fields));
     appendActionHint(node, shown);
     if (place) appendResizeHandles(node, label, place, cols);
-    else node.setAttribute('aria-keyshortcuts', 'Enter F2');
     nodes.push(node);
   }
   if (!clearOld(canvas, gen)) return false;

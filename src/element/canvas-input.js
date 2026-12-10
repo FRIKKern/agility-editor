@@ -1,4 +1,5 @@
-import { canvasLabel, liveBlock } from '../canvas/grid.js';
+import { canvasLabel, liveBlock, syncSelection as syncBlocks } from '../canvas/grid.js';
+import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
 import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
@@ -71,7 +72,9 @@ export function createCanvas(doc, ctrl) {
   const canvas = doc.createElement('div');
   canvas.dataset.slot = 'agility-canvas';
   canvas.tabIndex = -1;
+  canvas.setAttribute('role', 'group');
   canvas.setAttribute('aria-label', 'Canvas');
+  canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
   // A press on the canvas holds back a blur commit until it ends, after the press's own drag has landed.
   /** @type {(() => void) | null} */ let held = null;
@@ -118,9 +121,11 @@ export function createCanvas(doc, ctrl) {
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
     return Boolean(editText(node, { multiline, label, words, say, commit, wait }));
   };
+  canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
+    if (!ev.defaultPrevented && plain && !typing && !pressing && !ctrl.lifted() && rove(canvas, ev)) return;
     if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
     }
@@ -130,6 +135,29 @@ export function createCanvas(doc, ctrl) {
     if (!handle && !isTextInput(ev) && start(ev)) ev.preventDefault();
   });
   return canvas;
+}
+
+/** Updates the blocks' selection state, then which block is the canvas's Tab stop and what each block says.
+ * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1]} state */
+export function syncSelection(canvas, state) {
+  syncBlocks(canvas, state);
+  syncRoving(canvas);
+}
+
+/** Moves focus between blocks for a navigation key on a block, or on the canvas itself to its Tab stop. A key with
+ * nowhere to go is still taken, so the page does not scroll under a block that keeps focus.
+ * @param {HTMLElement} canvas @param {KeyboardEvent} ev */
+function rove(canvas, ev) {
+  if (!isRovingKey(ev.key)) return false;
+  const target = /** @type {HTMLElement} */ (ev.target);
+  const block = ev.target === canvas ? null : liveBlock(canvas, target);
+  if (ev.target !== canvas && block !== target) return false;
+  ev.preventDefault();
+  const next = block ? rovingTarget(canvas, block, ev.key)
+    : canvasBlocks(canvas).find((node) => node.tabIndex === 0) ?? null;
+  next?.focus();
+  syncRoving(canvas);
+  return true;
 }
 
 /** @param {KeyboardEvent} ev

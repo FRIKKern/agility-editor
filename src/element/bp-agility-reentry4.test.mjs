@@ -8,6 +8,9 @@ import assert from 'node:assert/strict';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
+/** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
+const ALT_BIT = 1;
+
 const S3 = {
   type: 'section', id: 's3', _rev: '0',
   blocks: [
@@ -87,9 +90,9 @@ describe('<bp-agility> outbox select & post-dropLift focus regressions in Chrome
   test('1. Nested blur-Undo drops stale queued select([a]) after outer ops focuses C', async () => {
     await mount();
     await tab.click('[data-block-id="a"]');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.click('[data-block-id="b"]');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
 
     const res = await tab.evaluate(`(() => {
       const { el, events } = window.__r4;
@@ -119,7 +122,7 @@ describe('<bp-agility> outbox select & post-dropLift focus regressions in Chrome
     await mount();
     await tab.click('[data-block-id="a"]');
     await tab.key(' ');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.evaluate(`(() => {
       const { el, events } = window.__r4;
       events.length = 0;
@@ -148,7 +151,7 @@ describe('<bp-agility> outbox select & post-dropLift focus regressions in Chrome
     assert.deepEqual(afterTab.selects, [['c']]);
     assert.deepEqual(afterTab.aArea, [1, 3, 4, 9]);
 
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const afterArrow = await tab.evaluate(`(() => {
       const { el } = window.__r4;
       return {
@@ -165,14 +168,14 @@ describe('<bp-agility> outbox select & post-dropLift focus regressions in Chrome
     await mount();
     await tab.click('[data-block-id="a"]');
     await tab.key(' ');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.evaluate(`(() => {
       const { el, events } = window.__r4;
       events.length = 0;
       el.addEventListener('bp-agility:ops', () => { el.focusBlock('c'); }, { once: true });
     })()`);
     await tab.click('[data-block-id="b"]');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
 
     const res = await tab.evaluate(`(() => {
       const { el, events } = window.__r4;

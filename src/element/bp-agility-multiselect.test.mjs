@@ -4,6 +4,9 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
+/** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
+const ALT_BIT = 1;
+
 const CANVAS = '[data-slot="agility-canvas"]';
 const BLOCK = '[data-slot="agility-block"]';
 const GROUP = ['hero', 'figure'];
@@ -136,7 +139,7 @@ async function proveGroupMove(/** @type {Tab} */ tab) {
     assert.deepEqual(state.boxes.note, before.boxes.note);
   };
   assertCommit(await snap(), 1, 1, 1);
-  await tab.key('ArrowRight');
+  await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
   assertCommit(await snap(), 2, 1, 2);
 
   for (const [modifier, rev, rows, cols] of [[META, 3, 1, 1], [CTRL, 4, 0, 0],

@@ -1,6 +1,6 @@
 // Headless Chrome re-entrancy regressions for <bp-agility> (toolbar focus preservation & iframe reparenting):
-// 1. Deferred ArrowRight on C + Shift+Tab 3x to Wide frame control: resolving at rev '1' moves C, keeps focus on
-//    Wide (not block A), and a subsequent ArrowRight does not move A.
+// 1. Deferred Alt+ArrowRight on C + Shift+Tab out of the canvas to the Wide frame control: resolving at rev '1'
+//    moves C, keeps focus on Wide (not block A), and a subsequent ArrowRight does not move A.
 // 2. Reparenting into a same-origin <iframe> while deferred ArrowRight on C is pending: resolving keeps focus on C
 //    in the iframe, focusBlock('c') focuses C in the iframe, and ArrowRight invokes accept and emits ops.
 
@@ -8,6 +8,9 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
+
+/** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
+const ALT_BIT = 1;
 
 const S3 = {
   type: 'section', id: 's3', _rev: '0',
@@ -89,7 +92,7 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   })()`);
 
-  test('1. Deferred ArrowRight on C + Shift+Tab 3x to Wide keeps focus on Wide after resolve', async () => {
+  test('1. Deferred Alt+ArrowRight on C + one Shift+Tab to Wide keeps focus on Wide after resolve', async () => {
     await mount();
     await tab.click('[data-block-id="c"]');
     await tab.evaluate(`(() => {
@@ -97,9 +100,8 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
       ops.length = 0;
       el.accept = () => new Promise((r) => { window.__r6.finish = r; });
     })()`);
-    await tab.key('ArrowRight');
-    await shiftTab();
-    await shiftTab();
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
+    // The canvas is one Tab stop, so one Shift+Tab leaves it.
     await shiftTab();
 
     const beforeResolve = await tab.evaluate(`(() => {
@@ -110,7 +112,7 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
       };
     })()`);
     assert.equal(beforeResolve.blockId, null);
-    assert.equal(beforeResolve.frameVal, 'wide', 'Shift+Tab 3x from C should focus Wide control');
+    assert.equal(beforeResolve.frameVal, 'wide', 'Shift+Tab from C should focus Wide control');
 
     const afterResolve = await tab.evaluate(`(async () => {
       const { el, ops, finish } = window.__r6;
@@ -133,7 +135,7 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
     assert.equal(afterResolve.blockId, null, 'resolving deferred C move must not jump focus to block A');
     assert.equal(afterResolve.frameVal, 'wide', 'focus must stay on Wide frame control');
 
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const afterArrow = await tab.evaluate(`(() => {
       const { el, ops } = window.__r6;
       return {
@@ -160,7 +162,7 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
         return new Promise((r) => { window.__r6.finish = r; });
       };
     })()`);
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
 
     const afterResolve = await tab.evaluate(`(async () => {
       const { el, ops, finish } = window.__r6;
@@ -203,7 +205,7 @@ describe('<bp-agility> toolbar focus & same-origin iframe reparenting in Chrome'
     assert.equal(afterResolve.opsCount, 1);
     assert.deepEqual(afterResolve.cArea, [5, 3, 8, 9]);
 
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const afterArrow = await tab.evaluate(`(() => {
       const { el, ops, idoc, calls } = window.__r6;
       return {

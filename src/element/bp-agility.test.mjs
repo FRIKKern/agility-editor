@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
+/** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
+const ALT_BIT = 1;
+
 const SECTION = {
   type: 'section', id: 's1',
   blocks: [
@@ -142,7 +145,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
     assert.match(s1.blocks[0].clipPath, /^polygon\(/);
     assert.notEqual(s1.blocks[0].boxShadow, 'none');
 
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const s2 = await snap();
     assert.equal(s2.blocks[0].area, '1,3,5,17');
     assert.equal(s2.undoDisabled, false);
@@ -158,20 +161,20 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
     assert.equal(s3.events.filter((e) => e.name === 'ops')[1].detail.rev, '2');
   });
 
-  test('J02: Tab focus selects the focused block so Space and Arrow keys act on it immediately', async () => {
+  test('J02: Tab and arrow focus select the focused block so Space and Alt+arrows act on it immediately', async () => {
     await mount();
     await tab.key('Tab');
     await tab.key('Tab');
     const s1 = await snap();
     assert.equal(s1.blocks[0].selected, 'true');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     assert.deepEqual((await snap()).modelWide, [1, 3, 5, 17]);
 
-    await tab.key('Tab');
+    await tab.key('ArrowDown');
     const s2 = await snap();
     assert.equal(s2.blocks[0].selected, 'false');
     assert.equal(s2.blocks[1].selected, 'true');
-    await tab.key('ArrowLeft');
+    await tab.key('ArrowLeft', 'ArrowLeft', ALT_BIT);
     const s3 = await snap();
     assert.deepEqual(s3.modelWide, [1, 3, 5, 17]);
     assert.deepEqual(s3.modelImg, [1, 13, 12, 24]);
@@ -182,7 +185,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
     await tab.click('[data-block-id="h1"]');
     await tab.key(' ', 'Space');
     await tab.key('ArrowRight');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     assert.equal((await snap()).blocks[0].grabbed, 'true');
     assert.equal((await snap()).events.filter((e) => e.name === 'ops').length, 0);
 
@@ -218,7 +221,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
     await mount();
     await tab.click('[data-block-id="h1"]');
     await tab.evaluate(`window.__agility.el.accept = () => new Promise((r) => { window.__resolveAccept = r; })`);
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     assert.equal((await snap()).events.filter((e) => e.name === 'ops').length, 0);
     await tab.evaluate(`window.__resolveAccept({ rev: 'srv-9' })`);
     const s = await snap();
@@ -244,7 +247,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
     await tab.click('ui-segmented-control-item[value="compact"]');
     await tab.evaluate(`window.__agility.el.setAttribute('frame', 'compact')`);
     await tab.click('[data-block-id="h1"]');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const w = await snap();
     assert.equal(w.canvasFrame, 'wide');
     assert.equal(w.cols, '24');

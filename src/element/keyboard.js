@@ -85,20 +85,24 @@ export function isDeleteKey(ev) {
  *   move: (ops: EditorOp[], label: string) => void, begin: () => void }} state */
 export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, cancel, nudge, move, begin }) {
   const { plain, arrow, modifier } = keyFlags(ev);
+  // Plain arrows move focus between blocks (the canvas takes them first). Alt+arrows move the selection one cell,
+  // Shift+arrows resize it, and once Space lifts it plain arrows move it too.
+  const alt = isArrow(ev.key) && ev.altKey && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey;
+  const step = alt ? { key: ev.key } : ev;
   if (keys.lifted()) {
     if (ev.key === 'Tab' || modifier) return false;
     if (plain && (ev.key === ' ' || ev.key === 'Enter')) { drop(); return true; }
     if (plain && ev.key === 'Escape') { cancel(); return true; }
-    if (arrow) {
-      const next = keys.nudge(section, ev);
+    if (arrow || alt) {
+      const next = keys.nudge(section, step);
       if (next !== section) nudge(next);
       return true;
     }
     drop();
     return false;
   }
-  if (arrow) {
-    const { ops, label } = moveByKey(section, frame(), ids, ev, fields?.());
+  if (alt || (arrow && ev.shiftKey)) {
+    const { ops, label } = moveByKey(section, frame(), ids, step, fields?.());
     if (ops.length) move(ops, label);
     return true;
   }

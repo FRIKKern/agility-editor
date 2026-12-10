@@ -1,9 +1,9 @@
 import {
-  canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget, syncSelection,
+  canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { createChromeBar } from '../chrome/bar.js';
-import { createCanvas, deleteFromCanvas, handleCanvasKey, isNode, isTextInput } from './canvas-input.js';
+import { createCanvas, deleteFromCanvas, handleCanvasKey, isNode, isTextInput, syncSelection } from './canvas-input.js';
 import { createController } from './controller.js';
 import { proofScope, requestPublish } from './proof.js';
 

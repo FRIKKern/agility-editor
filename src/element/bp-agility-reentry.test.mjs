@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
+/** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
+const ALT_BIT = 1;
+
 const S1 = {
   type: 'section', id: 's1', _rev: '0',
   blocks: [
@@ -146,7 +149,7 @@ describe('<bp-agility> re-entrancy in headless Chrome', { skip }, () => {
   test('nested deferred apply started in focus restoration keeps pending across apply/undo/redo', async () => {
     for (const mode of ['apply', 'undo', 'redo']) {
       await mount();
-      if (mode !== 'apply') await tab.key('ArrowRight');
+      if (mode !== 'apply') await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
       if (mode === 'redo') await tab.evaluate('window.__re.el.undo()');
       const outer = mode === 'apply' ? `el.apply({ op: 'place', frame: 'wide', id: 'h1', area: [1, 4, 5, 18] })`
         : `el.${mode}()`;
@@ -180,7 +183,7 @@ describe('<bp-agility> re-entrancy in headless Chrome', { skip }, () => {
   test('readonly set by a bp-agility:ops listener during dropLift stops the outer apply/undo', async () => {
     for (const mode of ['apply', 'undo']) {
       await mount();
-      await tab.key('ArrowRight');
+      await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
       await tab.key(' ', 'Space');
       await tab.key('ArrowRight');
       const call = mode === 'apply' ? `el.apply({ op: 'place', frame: 'wide', id: 'img', area: [1, 13, 12, 24] })`
