@@ -20,9 +20,17 @@
     .top { border-bottom: 1px solid var(--ui-border); }
     .top h1 { display: inline-block; font-size: 1.25rem; margin: 0 0.75rem 0 0; }
     .top nav { flex: 1 1 40rem; min-width: 0; align-items: flex-start; gap: 0.75rem; }
-    /* The summary lines start a row under the controls (standalone-header.js). */
+    /* Start the summary row. */
     .top nav::before { content: ''; order: 1; flex-basis: 100%; }
     .top nav [data-slot=agility-surface-parity] > span { display: inline-block; }
+    @media (forced-colors: none) {
+      .top [data-slot=popover-trigger] {
+        clip-path: var(--trigger-corner);
+        &:focus-visible {
+          box-shadow: inset 0 0 0 2px var(--ui-ring-border), inset 0 0 0 4px var(--ui-background);
+        }
+      }
+    }
     /* Under 600 px the canvas gets the room: no tagline, and the surface status is unseen. */
     @media (width < 600px) {
       .top { padding-block: 0.75rem; row-gap: 0.5rem; }

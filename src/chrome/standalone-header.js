@@ -1,13 +1,18 @@
 // The standalone page's header. Publishing is one pair, Check page then Publish request, and Reset waits in More so
-// it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change. Layout only,
-// inline, so index.html and layout.css keep their budgets; the look stays with BarkUI and the tokens.
+// it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change.
 
-// UI SDK draws a popover's trigger smaller than BarkUI's button: in the nav it takes the button's size and type, so
-// "+ Block" and More sit level with Check page.
+// UI SDK draws popover triggers smaller than BarkUI buttons and gives them rounded corners. The page's nav gives
+// its triggers the button's size and stepped clip. The standalone stylesheet applies the clip and focus ring.
 const TRIGGER = {
   height: 'calc(var(--ui-spacing)*9)', paddingInline: 'calc(var(--ui-spacing)*3.5)',
   gap: 'calc(var(--ui-spacing)*2)', fontSize: '0.875rem', lineHeight: '1',
 };
+const CORNER = `polygon(
+  0 var(--c), var(--s) var(--c), var(--s) var(--s), var(--c) var(--s), var(--c) 0,
+  var(--fc) 0, var(--fc) var(--s), var(--fs) var(--s), var(--fs) var(--c), 100% var(--c),
+  100% var(--fc), var(--fs) var(--fc), var(--fs) var(--fs), var(--fc) var(--fs), var(--fc) 100%,
+  var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
+)`;
 // The summary lines start a row under the controls, whose empty break they pull back over, so the two stack as one
 // paragraph.
 const SUMMARY = { alignSelf: 'center', order: '1', margin: '-0.75rem 0 0' };
@@ -62,6 +67,11 @@ export function mountHeader({ doc, editor, nav }) {
   }
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll('ui-popover-trigger > button'))) {
     Object.assign(node.style, TRIGGER);
+    node.style.setProperty('--c', 'var(--bark-corner)');
+    node.style.setProperty('--s', 'var(--bark-corner-step)');
+    node.style.setProperty('--fc', 'calc(100% - var(--c))');
+    node.style.setProperty('--fs', 'calc(100% - var(--s))');
+    node.style.setProperty('--trigger-corner', CORNER);
   }
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll(LINES))) {
     Object.assign(node.style, SUMMARY);
