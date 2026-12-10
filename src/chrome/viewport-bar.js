@@ -21,8 +21,8 @@ const STRESS_LABELS = {
 
 const STRESS_MARKUP = `
 <ui-field data-slot="field">
-  <ui-field-label data-slot="field-label">Copy stress</ui-field-label>
-  <ui-select data-slot="select" aria-label="Copy stress">
+  <ui-field-label data-slot="field-label">Test page text</ui-field-label>
+  <ui-select data-slot="select" aria-label="Test page text">
     <ui-select-trigger>
       <button type="button" data-slot="select-trigger">
         <ui-select-value></ui-select-value>
@@ -88,6 +88,8 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     item.dataset.slot = 'segmented-control-item';
     item.setAttribute('value', value);
     item.textContent = `${width} px`;
+    // Tighter than BarkUI's default, so the five widths keep one row in a 390 px window.
+    item.style.paddingInline = 'calc(var(--ui-spacing, 0.25rem)*2)';
     widthControl.append(item);
   }
 
@@ -110,8 +112,31 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const status = doc.createElement('p');
   status.dataset.slot = 'agility-viewport-status';
   status.setAttribute('aria-live', 'polite');
-  status.style.margin = '0';
-  bar.append(widthControl, guides.host, stressField, status);
+  Object.assign(status.style, { margin: '0', fontSize: '0.875rem', lineHeight: `calc(${space}*3)` });
+  // The tools fold behind View, which keeps the readout beside it. A window under 600 px starts folded, as the
+  // canvas needs the room; a wider one starts open. The fold follows the window until View or a tool is used.
+  const tools = doc.createElement('div');
+  tools.dataset.slot = 'agility-viewport-tools';
+  tools.id = `${labelId}-tools`;
+  tools.append(widthControl, guides.host, stressField);
+  const toggle = createChromeButton(doc, 'View', () => { chosen = true; fold(!open); });
+  toggle.setDisabled(false);
+  toggle.slot.setAttribute('aria-controls', tools.id);
+  toggle.slot.title = 'Canvas width, grid guides and test page text';
+  bar.append(toggle.host, status, tools);
+  let open = true;
+  let chosen = false;
+  tools.addEventListener('focusin', () => { chosen = true; });
+  /** @param {boolean} next */
+  function fold(next) {
+    open = next;
+    tools.hidden = !open;
+    tools.style.display = open ? 'contents' : 'none';
+    toggle.slot.setAttribute('aria-expanded', String(open));
+  }
+  const roomy = doc.defaultView?.matchMedia?.('(width >= 600px)');
+  fold(roomy ? roomy.matches : true);
+  roomy?.addEventListener?.('change', () => { if (!chosen) fold(roomy.matches); });
 
   onCommittedValue(widthControl, (value) => {
     const width = WIDTHS.get(value);
@@ -138,7 +163,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     const frame = selectFrame(width) === 'compact' ? 'Compact' : 'Wide';
     const message = stress === 'off'
       ? `${width} px · ${frame}`
-      : `${width} px · ${frame} · Copy stress: ${STRESS_LABELS[stress]} · Read-only`;
+      : `${width} px · ${frame} · Test page text: ${STRESS_LABELS[stress]} · Read-only`;
     if (status.textContent !== message) status.textContent = message;
   }
 

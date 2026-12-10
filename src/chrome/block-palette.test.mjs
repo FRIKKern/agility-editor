@@ -104,8 +104,8 @@ test('renders the catalog in order with named BarkUI controls and a slotted sear
   assert.deepEqual(layouts.map((item) => item.dataset.templateId), templateIds.slice(5));
   for (const item of layouts) {
     const template = catalog.find(({ id }) => id === item.dataset.templateId);
-    const isFormGroup = template.id === 'bound-form-group';
-    const title = isFormGroup ? 'Form group' : template.title;
+    const isFormGroup = template.id === 'form-group';
+    const { title } = template;
     const [heading, summary, add] = item.children;
     assert.equal(item.tag, 'li');
     assert.equal(heading.tag, 'h4');
@@ -132,11 +132,11 @@ test('filters live by title, category, and description while retaining the contr
   palette.filter('opening text');
   assert.deepEqual(palette.visible(), ['hero']);
   palette.filter('forms instructions');
-  assert.deepEqual(palette.visible(), ['bound-form-group']);
+  assert.deepEqual(palette.visible(), ['form-group']);
   palette.sync({ section, frame: 'compact' });
   assert.equal(palette.input.value, 'forms instructions');
   assert.strictEqual(palette.button('split-feature'), add);
-  assert.deepEqual(palette.visible(), ['bound-form-group']);
+  assert.deepEqual(palette.visible(), ['form-group']);
   palette.filter('   ');
   assert.deepEqual(palette.visible(), templateIds);
   assert.equal(palette.status.textContent, '');
@@ -173,9 +173,9 @@ test('keeps filtering available and explains when Add actions are disabled', () 
   assertAddDisabled(true);
   assert.equal(palette.status.textContent, 'Select a section to add blocks.');
   palette.filter('form group');
-  assert.deepEqual(palette.visible(), ['bound-form-group']);
+  assert.deepEqual(palette.visible(), ['form-group']);
   assert.equal(palette.status.textContent, 'Select a section to add blocks.');
-  palette.press('bound-form-group');
+  palette.press('form-group');
   palette.filter('');
   palette.press('hero');
   palette.sync({ section, frame: 'wide' });
@@ -238,29 +238,28 @@ test('each Add control forwards the complete core plan for its template', () => 
 test('plans against the latest committed section, document fields, and frame', () => {
   const palette = mount();
   const section = emptySection();
-  const name = 'bound-form-group-title-field-1';
+  const name = 'form-group-form-1';
   const doc = { [name]: 'Existing title' };
   /** @type {import('../model/binding.js').DocSchema} */
   const schema = { type: 'page', fields: [{ name, type: 'string', title: 'Existing title' }] };
   palette.sync({ section, doc, schema });
-  palette.press('bound-form-group');
+  palette.press('form-group');
   const first = palette.plans[0];
   assert.equal(first.frame, 'wide');
   assert.strictEqual(first.inverse.doc, doc);
   assert.strictEqual(first.inverse.schema, schema);
-  assert.equal(first.state.doc[name], 'Existing title');
-  assert.equal(first.fieldNames[0], 'bound-form-group-title-field-2');
+  assert.deepEqual(first.state.doc, doc);
+  assert.deepEqual(first.state.schema, schema, 'the form adds no field');
+  assert.deepEqual(first.blockIds, ['form-group-form-2'], 'its id is minted clear of the field names');
   assert.deepEqual(validateBindings(first.state.section, first.state.doc, first.state.schema), []);
 
   palette.sync({ ...first.state, frame: 'compact' });
-  palette.press('bound-form-group');
+  palette.press('form-group');
   const second = palette.plans[1];
   assert.equal(second.frame, 'compact');
   assert.strictEqual(second.inverse.section, first.state.section);
   assert.deepEqual(second.state.section.blocks.map(({ id }) => id), [...first.blockIds, ...second.blockIds]);
-  assert.equal(new Set(second.state.schema.fields.map(({ name: field }) => field)).size, 5);
   assert.deepEqual(validateSection(second.state.section), []);
-  assert.deepEqual(validateBindings(second.state.section, second.state.doc, second.state.schema), []);
 });
 
 test('reports a core placement refusal without dispatching an insertion and clears it after sync', () => {

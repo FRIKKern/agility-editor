@@ -75,14 +75,14 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
     assert.equal(box.value, '[Trail title: no value yet]', label);
     i.sync({ block });
     for (const other of boxes.filter(({ readOnly }) => !readOnly)) {
-      assert.equal(other.value, String(block[other.name]), other.name);
+      assert.equal(other.value, String(block[other.name] ?? ''), other.name);
       assert.equal(other.hasAttribute('data-readonly') || other.hasAttribute('data-disabled'), false, other.name);
     }
     const [show] = i.shows();
     assert.equal(i.shows().length, 1);
     assert.equal(show.parentElement, i.field(label).lastElementChild, 'the way to the field comes after the words');
     const press = /** @type {HTMLElement} */ (show.querySelector('[data-slot=button]'));
-    assert.deepEqual({ ...press.dataset }, { slot: 'button', variant: 'ghost', size: 'sm' }, 'never outranks Apply');
+    assert.deepEqual({ ...press.dataset }, { slot: 'button', size: 'sm' }, 'uses the small secondary button style');
     press.dispatchEvent(new i.window.Event('click'));
     assert.deepEqual(i.shown, ['shown']);
   }

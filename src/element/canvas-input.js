@@ -1,8 +1,13 @@
-import { canvasLabel, liveBlock } from '../canvas/grid.js';
+import {
+  canvasLabel, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+} from '../canvas/grid.js';
+import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
-import { blockDeleteLock } from '../core/block-content.js';
+import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { isDeleteKey } from './keyboard.js';
+
+/** @import { Section } from '../model/types.js' */
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 
@@ -63,35 +68,50 @@ export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
 }
 
 /**
- * Makes the canvas. Enter on, or a double-click in, the one selected heading or paragraph edits its stored words in
- * place; they land as one patch-block op through the editor's own apply, so they are one undo step, and unchanged
- * words land nothing. A block with a field binding stays read-only here: its words belong to the field (the note on
- * the block says so). What the box has to say (a refused commit, a blank heading) goes to one live region.
+ * Enter or F2 opens the selected block's editor. Plain headings and paragraphs also edit inline on double-click.
+ * Inline changes land as one patch-block operation and announce validation or save refusals through the canvas.
  * @param {Document} doc @param {Controller} ctrl
  */
 export function createCanvas(doc, ctrl) {
   const canvas = doc.createElement('div');
   canvas.dataset.slot = 'agility-canvas';
   canvas.tabIndex = -1;
+  canvas.setAttribute('role', 'group');
   canvas.setAttribute('aria-label', 'Canvas');
+  canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
   // A press on the canvas holds back a blur commit until it ends, after the press's own drag has landed.
   /** @type {(() => void) | null} */ let held = null;
-  let pressing = false;
+  // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
+  let pressing = false, down = false;
   const release = () => { pressing = false; const run = held; held = null; run?.(); };
-  const end = () => setTimeout(release);
+  const end = () => { down = false; setTimeout(release); };
   canvas.addEventListener('pointerdown', () => {
-    pressing = true;
+    pressing = down = true;
     for (const type of ['pointerup', 'pointercancel']) doc.addEventListener?.(type, end, { once: true, capture: true });
   });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  const start = (/** @type {Event} */ ev) => {
+  const start = (/** @type {Event} */ ev, key = '') => {
     const node = liveBlock(canvas, ev.target), id = node?.dataset.blockId ?? '';
-    if (!node || (ev.type === 'keydown' && ev.target !== node) || ctrl.pointerContext(id)?.ids.length !== 1)
-      return false;
-    const block = ctrl.rawSection?.blocks.find((b) => b.id === id), field = textField(block);
-    if (!block || !field || boundNote(block)) return false;
+    const context = ctrl.pointerContext(id);
+    if (!node || (key && ev.target !== node) || context?.ids.length !== 1) return false;
+    const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
+    const bound = block?.binding != null;
+    if (!block) return false;
+    if (!field || bound) {
+      if (!key) return false;
+      const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
+      const label = node.getAttribute('aria-label') ?? canvasLabel(block);
+      const request = new EventCtor('bp-agility:edit-block', {
+        bubbles: true, cancelable: true, detail: { id, label },
+      });
+      if (!node.dispatchEvent(request)) return true;
+      // Embeds without an inspector still use F2 to reach the width slider.
+      if (key === 'F2' && node.querySelector('[data-resize="e"]')) return false;
+      say(boundNote(block, context.fields) || 'This block has no content editor here.');
+      return true;
+    }
     const epoch = ctrl.epoch, label = canvasLabel(block), multiline = field === 'text';
     const words = typeof block[field] === 'string' ? block[field] : '';
     const commit = (/** @type {string} */ value) => {
@@ -101,15 +121,17 @@ export function createCanvas(doc, ctrl) {
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
       const set = { [field]: value };
-      return ctrl.apply({ op: 'patch-block', id, set }, `Edited ${label}`) ? '' : 'the editor refused the edit';
+      return ctrl.apply({ op: 'patch-block', id, set }, blockEditLabel(block)) ? '' : 'the editor refused the edit';
     };
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
     return Boolean(editText(node, { multiline, label, words, say, commit, wait }));
   };
+  canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
-    if (!ev.defaultPrevented && plain && ev.key === 'Enter' && !typing && !isTextInput(ev) && start(ev)) {
+    if (!ev.defaultPrevented && plain && !typing && !down && !ctrl.lifted() && rove(canvas, ev)) return;
+    if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
     }
   });
@@ -118,6 +140,72 @@ export function createCanvas(doc, ctrl) {
     if (!handle && !isTextInput(ev) && start(ev)) ev.preventDefault();
   });
   return canvas;
+}
+
+const counts = new WeakMap();
+
+/** The polite status beside the canvas that says the selection count; there before it first speaks, so it is heard.
+ * @param {HTMLElement} canvas @returns {HTMLElement} */
+function countStatus(canvas) {
+  let status = counts.get(canvas)?.status;
+  if (!status) {
+    status = canvas.ownerDocument.createElement('div');
+    status.dataset.slot = 'agility-count';
+    status.setAttribute('role', 'status');
+    status.style.cssText = `position:absolute;${VISUALLY_HIDDEN}`;
+    counts.set(canvas, { status, n: 0 });
+  }
+  if (status.parentNode !== canvas.parentNode) canvas.parentElement?.append(status);
+  return status;
+}
+
+/** Says how many blocks are selected when a selection of more than one grows, shrinks or ends. One block selected
+ * by moving focus is already said by that block's description. @param {HTMLElement} canvas @param {number} n */
+function sayCount(canvas, n) {
+  const status = countStatus(canvas), before = counts.get(canvas).n;
+  counts.get(canvas).n = n;
+  if (n === before || (n < 2 && before < 2)) return;
+  status.textContent = n ? `${n} block${n > 1 ? 's' : ''} selected` : 'No blocks selected';
+}
+
+/** Updates the blocks' selection state, then which block is the canvas's Tab stop and what each block says, and
+ * says the count when more than one block is selected.
+ * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1]} state */
+export function syncSelection(canvas, state) {
+  syncBlocks(canvas, state);
+  syncRoving(canvas);
+  sayCount(canvas, state.selected.length);
+}
+
+/** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
+ * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
+export function previewPlaces(canvas, section, frame, ids) {
+  const places = resolvePlaces(section, frame);
+  for (const id of ids) {
+    const node = selectionFocusTarget(canvas, id, null);
+    const area = places[id]?.area;
+    if (!node || !area) continue;
+    paintArea(node, area);
+    const width = node.querySelector('[data-resize="e"]');
+    width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
+    width?.setAttribute('aria-valuemax', String(section.layout.frames[frame].cols + 1 - area[1]));
+  }
+}
+
+/** Moves focus between blocks for a navigation key on a block, or on the canvas itself to its Tab stop. A key with
+ * nowhere to go is still taken, so the page does not scroll under a block that keeps focus.
+ * @param {HTMLElement} canvas @param {KeyboardEvent} ev */
+function rove(canvas, ev) {
+  if (!isRovingKey(ev.key)) return false;
+  const target = /** @type {HTMLElement} */ (ev.target);
+  const block = ev.target === canvas ? null : liveBlock(canvas, target);
+  if (ev.target !== canvas && block !== target) return false;
+  ev.preventDefault();
+  const next = block ? rovingTarget(canvas, block, ev.key)
+    : canvasBlocks(canvas).find((node) => node.tabIndex === 0) ?? null;
+  next?.focus();
+  syncRoving(canvas);
+  return true;
 }
 
 /** @param {KeyboardEvent} ev
@@ -138,4 +226,16 @@ export function handleCanvasKey(ev, editor, handleKey) {
     return;
   }
   if (handleKey(ev)) ev.preventDefault();
+}
+
+/** @param {import('./bp-agility.js').BpAgility} editor @param {HTMLElement} canvas @param {Controller} ctrl
+ * @param {() => boolean} cancelPointer */
+export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
+  editor.addEventListener('keyup', ctrl.releaseKey);
+  editor.addEventListener('keydown', (ev) => {
+    if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !editor.contains(ev.target)) return;
+    if ((ev.target !== editor && !canvas.contains(ev.target)) || isTextInput(ev)) return;
+    if (ev.key === 'Escape' && cancelPointer()) { ev.preventDefault(); return; }
+    handleCanvasKey(ev, editor, ctrl.handleKey);
+  });
 }

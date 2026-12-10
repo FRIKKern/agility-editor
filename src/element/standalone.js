@@ -1,6 +1,7 @@
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { mount as mountBlockPalette } from '../chrome/palette-mount.js';
+import { mountHeader, mountMore } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
 import { mountViewport } from '../chrome/viewport-mount.js';
@@ -8,6 +9,9 @@ import { BpAgility } from './bp-agility.js';
 
 const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
+  /** @type {import('../chrome/standalone-proof.js').ShowIssue} */
+  let showIssue = (id) => { editor.focusBlock(id); };
+  mountMore(document);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
     {
@@ -21,17 +25,22 @@ if (editor instanceof BpAgility) {
     // The previews join the details after the editing panels, so the full-row Terminal frame never pushes them down.
     {
       id: 'surface-switch',
-      mount({ doc, nav, details, editor: canvas }) {
+      mount({ doc, nav, details, inspector, editor: canvas }) {
         if (!nav || !details) return;
-        const surfaces = mountSurfaceSwitch(nav, details, canvas, doc.getElementById('proof-surfaces'));
+        const surfaces = mountSurfaceSwitch(nav, details, canvas, doc.getElementById('proof-surfaces'), inspector);
+        showIssue = surfaces.showProofIssue;
         return ({ section, fields }) => surfaces.sync(section, fields);
       },
     },
-    // The surface switch joins the nav immediately after Reset, before the palette trigger.
+    // The surface switch joins the nav after More, before the palette trigger; the header then lays the nav out.
     { id: 'block-palette', mount: (ctx) => { mountBlockPalette(ctx); } },
+    { id: 'header', mount: (ctx) => { mountHeader(ctx); } },
+    // The viewport tools share the editor's own bar with Undo and Redo, right over the canvas.
     {
       id: 'viewport',
-      mount({ editor }) { mountViewport(editor); },
+      mount({ editor }) {
+        mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') ?? undefined });
+      },
     },
-  ]);
+  ], (id, onBack, fix) => showIssue(id, onBack, fix));
 }

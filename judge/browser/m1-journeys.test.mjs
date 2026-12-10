@@ -3,9 +3,12 @@ import { after, before, test } from 'node:test';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { openTab, startServer } from '../../src/element/chrome-harness.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
+import { saysWords, wordsOf } from './ax-said.mjs';
 
 const named = (role, name) => `[role="${role}"][aria-label=${JSON.stringify(name)}]`;
-const group = (name) => named('group', name);
+// A block, and a handle named from it, is found by its words (ax-said.mjs): its name may add its type or cut them.
+const said = (role, words) => ({ selector: `[role="${role}"][aria-label]`, words });
+const group = (words) => said('group', words);
 const HERO = group('Hero');
 const FIGURE = group('Figure');
 const CANVAS = '[data-slot="agility-canvas"]';
@@ -101,14 +104,19 @@ after(async () => {
 const openPage = (agent = false) => tab.evaluate(
   `(${mount})(...${JSON.stringify([PAGE, DOC_ID, agent ? UNDO : null])})`);
 
-/** @param {string} selector @param {(node: HTMLElement) => unknown} inspect @param {string} [name] */
-const read = (selector, inspect, name) => tab.evaluate(`(() => {
-  const name = ${JSON.stringify(name)};
+/** @param {string | { selector: string, words: string }} target @param {(node: HTMLElement) => unknown} inspect
+ * @param {string} [name] */
+const read = (target, inspect, name) => {
+  const { selector, words } = typeof target === 'string' ? { selector: target, words: undefined } : target;
+  return tab.evaluate(`(() => {
+  const name = ${JSON.stringify(name)}, words = ${JSON.stringify(words)}, says = ${saysWords};
   const nodes = [...document.querySelectorAll(${JSON.stringify(selector)})]
-    .filter((node) => name === undefined || node.textContent.trim() === name);
-  if (nodes.length !== 1) throw new Error('expected one ' + ${JSON.stringify(name ?? selector)});
+    .filter((node) => name === undefined || node.textContent.trim() === name)
+    .filter((node) => words === undefined || says(node.getAttribute('aria-label'), words));
+  if (nodes.length !== 1) throw new Error('expected one ' + ${JSON.stringify(name ?? words ?? selector)});
   return (${inspect})(nodes[0]);
 })()`);
+};
 const disabled = (selector) => read(selector, (node) => node.hasAttribute('data-disabled'));
 const checked = (name) => read(ITEM, (node) => node.hasAttribute('data-checked'), name);
 const selected = (selector) => read(selector, (node) => node.getAttribute('aria-selected'));
@@ -166,7 +174,7 @@ journey('J01 clicks and moves Hero one column', async () => {
   await openPage();
   equal(await selected(HERO), 'false');
   await click(HERO);
-  equal(await read('[role="group"][aria-selected="true"]', (node) => node.ariaLabel), 'Hero');
+  equal(saysWords(await read('[role="group"][aria-selected="true"]', (node) => node.ariaLabel), 'Hero'), true);
   await assertUnwritten();
   const origin = await press(HERO);
   await mouse('mouseMoved', origin, 1);
@@ -204,7 +212,7 @@ journey('J03 resizes Figure by two columns and undoes it', async () => {
   const start = PAGE.layout.frames.wide.places.img.area;
   const resized = createM1Page();
   const finish = resized.layout.frames.wide.places.img.area = [start[0], start[1], start[2], start[3] + 2];
-  const origin = await press(named('slider', 'Figure width'));
+  const origin = await press(said('slider', 'Figure width'));
   for (const tracks of [0.5, 1, 1.5, 2]) await mouse('mouseMoved', origin, tracks);
   await assertUnwritten();
   await mouse('mouseReleased', origin, 2);
@@ -229,7 +237,7 @@ journey('J04 switches to Compact and back without writing', async () => {
     equal(await read(CANVAS, (node) => globalThis.getComputedStyle(node).gridTemplateColumns.split(/\s+/).length),
       cols);
     for (const block of PAGE.blocks) {
-      await assertArea(group(block.label ?? block.text), PAGE.layout.frames[frame].places[block.id].area);
+      await assertArea(group(wordsOf(block)), PAGE.layout.frames[frame].places[block.id].area);
     }
     await assertUnwritten();
   }

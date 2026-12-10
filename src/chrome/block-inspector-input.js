@@ -19,12 +19,10 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       // Window blur leaves the input active, so switching apps leaves its draft open.
       if (input.ownerDocument.activeElement === input) return;
       if (!canBlur() || input.readOnly || composing.size) return;
-      // List row actions continue the same draft and can replace its focused control.
+      // Leaving a list item for its row actions applies too: the List keeps its rows when its own edit returns.
+      // A pointer press on one holds the apply until its click (list-inspector.js).
       const next = /** @type {Element | null} */ (event.relatedTarget);
-      if (next?.closest('[data-inspector-cancel]')) return;
-      if (input.name === 'list-item' && next?.closest('ui-button, ui-checkbox')?.closest('[data-block-type=list]')) {
-        return;
-      }
+      if (next?.closest('[data-inspector-cancel], [data-inspector-hold]')) return;
       const panel = input.closest(PANEL);
       const nextField = rememberField(panel, next);
       const apply = next?.closest('[data-slot=agility-block-actions] > ui-button[aria-label=Apply]');
@@ -41,7 +39,7 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       if (event.isComposing || event.keyCode === 229 || composing.size) return;
       // The Link URL textarea keeps pasted line breaks for validation, but Enter applies it like a single line.
       const multiline = input.getAttribute('data-slot') === 'textarea' && input.name !== 'href';
-      // List items use plain Enter to add a row. The multiline shortcut applies the list draft.
+      // A List item handles plain Enter itself: it applies, then opens the next item.
       if ((multiline || input.name === 'list-item') && !event.metaKey && !event.ctrlKey) return;
       event.preventDefault();
       const field = rememberField(input.closest(PANEL), input);

@@ -3,8 +3,14 @@ import {
   DIVIDER_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
+import { leadStyle } from '../../src/canvas/lead.js';
+import { proofFindings } from '../../src/core/proof-findings.js';
+import { cleanWords } from '../../src/model/block-words.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
-import { actionWords, headingWords, isAction, isHeading, liveReaderBlock } from '../../src/model/reader-words.js';
+import { anchorOf, uniqueAnchors } from '../../src/model/heading-anchor.js';
+import {
+  EMPTY_READER_COPY, actionWords, headingWords, isAction, isHeading, liveReaderBlock, readerSectionTitle,
+} from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 
 export const BREAKPOINT = 768;
@@ -18,6 +24,14 @@ main[data-live] {
   --agility-gap-l: calc(var(--agility-unit) * 6);
   padding: calc(var(--agility-unit) * 3);
 }
+main[data-live] [data-live-empty] {
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 6vw, 4rem) var(--agility-gap-m);
+  overflow-wrap: anywhere;
+}
+main[data-live] [data-live-empty] h1 { margin: 0 0 var(--agility-gap-s); }
+main[data-live] [data-live-empty] p { margin: 0; }
 main[data-live] [data-slot=agility-canvas] {
   isolation: isolate;
   display: grid;
@@ -54,11 +68,14 @@ main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2
 
 export const liveSurface = (content) => `<main data-live>${content}</main>`;
 
-/** A block readers miss (`readerGap`: a field with no value yet, an image with no source) leaves its grid cell
- * empty, so its track collapses as an empty block's does; its placeholder is the canvas's alone.
- * @param {import('../../src/model/types.js').Block} source */
-function liveBlock(source, fields) {
-  const block = liveReaderBlock(source, fields);
+/** A style attribute, none for no style. A Hero's parts take theirs from lead.js, as the canvas does.
+ * @param {string} style */
+const styled = (style) => style ? ` style="${style}"` : '';
+
+/** A block readers miss leaves its grid cell empty, so its track can collapse. A heading's link target is its id
+ * when it names no other heading and not the page. @param {import('../../src/model/types.js').Block | undefined} block
+ * @param {ReadonlySet<string>} anchors */
+function liveBlock(block, fields, anchors) {
   if (!block) return '';
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
@@ -66,13 +83,15 @@ function liveBlock(source, fields) {
     const label = actionWords(block);
     const href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
-    const slot = `${mark} data-slot="agility-${kind}"`;
+    const slot = `${mark} data-slot="agility-${kind}"${styled(leadStyle(block, !!href))}`;
     return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
       : `<span ${slot}>${escapeHtml(label)}</span>`;
   }
   const level = headingLevel(block);
   if (level) {
-    return `<h${level} ${mark}>${escapeHtml(headingWords(block))}</h${level}>`;
+    const anchor = anchorOf(block);
+    const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
+    return `<h${level} ${mark}${id}${styled(leadStyle(block))}>${escapeHtml(headingWords(block))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { mark, escape: escapeHtml });
@@ -135,7 +154,32 @@ function frameCss(section, frameName) {
   return `.canvas{--agility-cols:${frame.cols}}\n${rules.join('\n')}`;
 }
 
+/** The live fallback is also the reference for measuring a canvas with no reader content.
+ * @param {import('../../src/model/types.js').Section} section */
+export function liveEmptySection(section) {
+  const id = escapeHtml(section.id);
+  const title = readerSectionTitle(section);
+  const heading = title ? `<h1>${escapeHtml(title)}</h1>` : '';
+  return `<section data-section="${id}" id="${id}" data-live-empty>`
+    + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>`;
+}
+
+/**
+ * @param {{ section: import('../../src/model/types.js').Section,
+ *   fields?: import('../../src/model/bound-display.js').FieldTitles }} draft
+ */
 export function renderLive({ section, fields }, frame, links) {
+  const shown = section.blocks.map((block) => liveReaderBlock(block, fields));
+  const headings = shown.filter((block) => block && isHeading(block));
+  const heading = headings.find((block) => headingLevel(block) === 1) ?? headings[0];
+  const title = (heading && cleanWords(headingWords(heading))) || readerSectionTitle(section) || undefined;
+  const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
+  const content = shown.map((block) => liveBlock(block, fields, anchors));
+  if (!content.some(Boolean)) {
+    return assetDocument(liveSurface(liveEmptySection(section)), {
+      css: LIVE_CSS, links, title,
+    });
+  }
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
     : `@media (width < ${BREAKPOINT}px){${frameCss(section, 'compact')}}
 @media (width >= ${BREAKPOINT}px){${frameCss(section, 'wide')}}`;
@@ -143,10 +187,24 @@ export function renderLive({ section, fields }, frame, links) {
 .canvas { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 ${layout}`;
   const id = escapeHtml(section.id);
-  const blocks = section.blocks.map((block) => `<div data-slot="agility-block">${liveBlock(block, fields)}</div>`)
+  const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`)
     .join('\n');
   const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas">
 ${blocks}
 </section>`;
-  return assetDocument(liveSurface(body), { css: style, links });
+  return assetDocument(liveSurface(body), { css: style, links, title });
+}
+
+/** Feed the judge and the named findings (proof-findings.js) the same measurement, with the author's decorative flags.
+ * @param {Pick<import('../../src/model/types.js').Section, 'id' | 'blocks'>} section
+ */
+export function liveProofInput(snapshot, section) {
+  const decorative = new Set(section.blocks
+    .filter((block) => block.decorative === true || block.decorative === 'yes')
+    .map((block) => block.id));
+  const blocks = snapshot.blocks.map((block) =>
+    block.kind === 'image' && block.section === section.id && decorative.has(block.id)
+      ? { ...block, decorative: true } : block);
+  const input = { ...snapshot, blocks };
+  return { input, findings: proofFindings(input) };
 }

@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
+/** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
+const ALT_BIT = 1;
+
 function makeMany(/** @type {number} */ n) {
   const blocks = [], places = {};
   for (let i = 1; i <= n; i++) {
@@ -166,7 +169,7 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
       }, { capture: true, once: true });
       a.focus();
     })()`);
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
 
     const res = await tab.evaluate(`(() => {
       const { el } = window.__r3;
@@ -198,7 +201,7 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
         el.focusBlock('b');
       }, { capture: true, once: true });
     })()`);
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
 
     const res = await tab.evaluate(`(() => {
       const { el, events } = window.__r3;
@@ -220,9 +223,9 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
     // 4a: Move A, Move B, focus A, call Undo with blur calling Undo again -> no stale select([b]).
     await mount(S1, false);
     await tab.click('[data-block-id="a"]');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.click('[data-block-id="b"]');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.click('[data-block-id="a"]');
     const resA = await tab.evaluate(`(() => {
       const { el, events } = window.__r3;
@@ -244,7 +247,7 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
     // 4b: Move A, start deferred Undo, focus B while pending, accept Undo -> must emit select([a]).
     await mount(S1, false);
     await tab.click('[data-block-id="a"]');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const resB = await tab.evaluate(`(async () => {
       const { el, events } = window.__r3;
       events.length = 0;

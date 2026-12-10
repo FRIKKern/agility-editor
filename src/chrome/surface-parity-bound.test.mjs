@@ -69,14 +69,16 @@ test('a bound heading, paragraph and action with no value: Email and Terminal le
     const terminal = $('#tui-preview pre').textContent ?? '';
     ok(!/no value yet|\[field|Trail guide|Plain words|Back up|\/guide/.test(`${mail} ${terminal}`),
       'neither draws a placeholder, a field badge or the stored words');
-    ok(terminal.includes('[figure: A square]'), terminal);
+    ok(terminal.includes('[image: A square]'), terminal);
     const names = ['title', 'intro', 'cta'];
     // The differences above the Email panel name each left-out field and link to its block.
     const mailDifferences = $('#mail-preview [data-slot=agility-surface-differences]');
     deepEqual([...mailDifferences.querySelectorAll('li > span')].map((row) => row.textContent),
       names.map((name, i) => `${name} — ${GAPS[i]}`));
     deepEqual([...$('[data-slot=agility-mail-findings]').querySelectorAll('li > span')].map((row) => row.textContent),
-      ['Outlook desktop: The email may stretch across the whole window instead of keeping its width.']);
+      ['Outlook desktop: The email may stretch across the whole window instead of keeping its width.',
+        // The page's image is an SVG, which Gmail and Outlook do not draw.
+        'A square — Gmail and Outlook desktop: Does not support SVG images.']);
     deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
       names.map((name) => `Show ${name} on the Web canvas`));
     // The Terminal lists them before the stand-in it draws, and each button targets its block.
@@ -97,21 +99,24 @@ test('a difference on a bound block still shows that block on the canvas', async
   const list = $('#mail-preview [data-slot=agility-surface-differences]');
   deepEqual([...list.querySelectorAll('li > span')].map((row) => row.textContent),
     [...GAPS.slice(0, 2).map((gap, i) => `${['title', 'intro'][i]} — ${gap}`),
-      'Back up — This link has no anchor target']);
+      'Back up — “Back up” links to #nowhere, which has no target in this email. Sent as plain text.']);
   equal(buttons('mail-preview').at(-1)?.getAttribute('aria-label'), 'Show Back up on the Web canvas');
   /** @type {HTMLElement} */ (buttons('mail-preview').at(-1)?.querySelector('[data-slot=button]')).click();
   deepEqual(shown, [ACTION]);
 });
 
-test('an Email preview with only an empty field points to the difference named by its field title', async () => {
-  const page = { ...BOUND, blocks: [BOUND.blocks[0]] };
+test('Email and Terminal give an all-gaps page a reader message and keep its section title', async () => {
+  const page = { ...BOUND, title: 'Trail notes', blocks: [
+    BOUND.blocks[0], { id: 'picture', type: 'image' }, { id: 'words', type: 'paragraph', text: '  ' },
+  ] };
   const { $, buttons } = await saved(page, [{ name: 'title', title: 'Trip\u001b\u202e\nname' }]);
   equal($('#mail-preview [data-slot=agility-surface-differences] li > span').textContent,
     'Trip name — Trip name has no value yet. Readers won’t see it.');
   equal(buttons('mail-preview')[0].getAttribute('aria-label'), 'Show Trip name on the Web canvas');
-  equal($('[data-slot=agility-mail-preview-panel] > [role=status]').textContent,
-    'Email preview unavailable. See Differences from Web above.');
-  equal($('[data-slot=agility-mail-findings]').textContent, 'The differences from Web are listed above.');
+  for (const id of ['mail-preview', 'tui-preview']) {
+    equal($(`#${id} > h3`).textContent, 'Trail notes');
+    equal($(`#${id} > [role=status]`).textContent, 'This page has nothing to show yet.');
+  }
 });
 
 test('the Email panel names a bound heading from its document values', () => {

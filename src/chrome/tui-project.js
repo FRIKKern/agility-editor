@@ -2,11 +2,20 @@
 // parity checks share it): the focus plan, the panes, and each block's expected label, heading level, detail,
 // destination and list.
 import { auditTuiFocus, planTuiFlow } from '../core/tui-flow.js';
+import { canvasLabel } from '../model/block-name.js';
+import { hasText } from '../model/block-words.js';
+import { isImageBlock } from '../model/image-name.js';
 import { emptyReaderBlock } from '../model/reader-words.js';
 import { paneDetail, paneExpectation } from '../ops/tui-render.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
 
 /** @typedef {Parameters<typeof planTuiFlow>[0]} WebSection */
+
+/** @param {ReturnType<typeof transformWebToTui>['nodes'][number]} pane */
+export function paneFocusName({ id, title, block, fallback }) {
+  if (isImageBlock(block)) return canvasLabel(block);
+  return [title, block.label, block.name, fallback?.alt].find((word) => word !== id && hasText(word));
+}
 
 /** @param {WebSection} section @param {Parameters<typeof planTuiFlow>[1]} options @param {unknown} links */
 export function project(section, options, links) {

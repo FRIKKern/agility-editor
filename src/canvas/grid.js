@@ -1,20 +1,16 @@
-// Draws a section in reading order using the active frame's places and CSS grid tokens.
-
-import { NAME_KEYS, canvasLabel } from '../model/block-name.js';
-import { paragraphWords } from '../model/block-words.js';
+import { canvasLabel } from '../model/block-name.js';
+import { BLOCK_ROLE, blockSaid } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
-import { formName } from '../model/form-words.js';
 import { isPinned } from '../model/place.js';
 import { isAction } from '../model/reader-words.js';
 import { suggestCompact } from '../geometry/derive.js';
-import { buildAction } from './action.js';
+import { appendActionHint, buildAction } from './action.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
 import { buildForm, formHtml } from './form.js';
-import { buildProse, proseHtml } from './prose.js';
+import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
-// Share the displayed blocks and markup with the live page.
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT };
-// A divider: one solid foreground rule, which the proof checks like text. An inset rule fades on dark.
+export { blockLabel } from '../model/block-name.js';
 export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
 
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -66,16 +62,6 @@ export function resolvePlaces(section, frameName) {
   return ref ? suggestCompact(section, ref, frame.cols) : {};
 }
 
-/** The editor panel label, falling back to the block ID. */
-export function blockLabel(/** @type {Block} */ block) {
-  if (block.type === 'form') return formName(block);
-  for (const key of NAME_KEYS) {
-    const val = block[key];
-    if (typeof val === 'string' && val.trim()) return val.trim();
-  }
-  return paragraphWords(block)?.trim() || block.id;
-}
-
 function buildBlockContent(
   /** @type {Document} */ doc,
   /** @type {Block} */ block,
@@ -89,13 +75,7 @@ function buildBlockContent(
     rule.style.cssText = DIVIDER_STYLE;
     return rule;
   }
-  if (block.type === 'heading' || typeof block.heading === 'string') {
-    const raw = typeof block.level === 'number' ? block.level : 2;
-    const level = Math.min(6, Math.max(1, Math.round(raw)));
-    const h = doc.createElement(`h${level}`);
-    h.textContent = String(block.heading ?? block.text ?? label);
-    return h;
-  }
+  if (block.type === 'heading' || typeof block.heading === 'string') return buildHeading(doc, block, label);
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
   if (block.type === 'form') return buildForm(doc, block);
   return buildProse(doc, block, label, fields);
@@ -104,8 +84,6 @@ function buildBlockContent(
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
 function appendResizeHandles(node, label, { area: [, c0, , c1] }, cols) {
   node.dataset.arrangeable = '';
-  const shortcuts = 'Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown';
-  node.setAttribute('aria-keyshortcuts', cols > 1 ? `F2 ${shortcuts}` : shortcuts);
   for (const edge of cols === 1 ? ['s'] : ['e', 's', 'se']) {
     const handle = node.ownerDocument.createElement('span');
     handle.dataset.resize = edge;
@@ -212,18 +190,19 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     const node = doc.createElement('div');
     node.dataset.slot = 'agility-block';
     node.dataset.blockId = block.id;
-    node.dataset.area = area.join(',');
     node.setAttribute('role', 'group');
     const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
-    node.setAttribute('aria-label', label);
-    node.setAttribute('tabindex', '0');
+    // Said "<Type>: <words>, block"; block-said.js says why, and roving.js describes its place and selection.
+    node.setAttribute('aria-roledescription', BLOCK_ROLE);
+    node.setAttribute('aria-label', blockSaid(shown));
+    node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
-    node.style.gridRow = `${area[0]} / ${area[2]}`;
-    node.style.gridColumn = `${area[1]} / ${area[3]}`;
+    paintArea(node, area);
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
     applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
     node.append(buildBlockContent(doc, shown, place, contentLabel, fields));
+    appendActionHint(node, shown);
     if (place) appendResizeHandles(node, label, place, cols);
     nodes.push(node);
   }
@@ -259,8 +238,17 @@ function applyBlockState(
   /** @type {boolean} */ isSelected,
   /** @type {boolean} */ grabbed,
 ) {
+  // A group has no selected state, so assistive tech skips aria-selected here; it stays as the state hook that styles
+  // and tests read, and roving.js says "selected" in the block's description.
   node.setAttribute('aria-selected', isSelected ? 'true' : 'false');
   node.toggleAttribute('data-selected', isSelected);
   if (grabbed) node.setAttribute('aria-grabbed', 'true');
   else node.removeAttribute('aria-grabbed');
+}
+
+/** @param {HTMLElement} node @param {number[]} area */
+export function paintArea(node, area) {
+  node.dataset.area = area.join(',');
+  node.style.gridRow = `${area[0]} / ${area[2]}`;
+  node.style.gridColumn = `${area[1]} / ${area[3]}`;
 }

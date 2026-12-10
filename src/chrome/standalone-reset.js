@@ -1,5 +1,5 @@
 // Reset on the standalone page never loses work silently. A page that differs from the start asks first, in a modal
-// dialog: it takes focus, Escape or Cancel closes it with nothing changed, and focus goes back to Reset. A confirmed
+// dialog: it takes focus, Escape or Cancel closes it with nothing changed, and focus goes back to More. A confirmed
 // reset keeps the page it replaced, and Undo reset puts that page back until the next edit or reset. The status line
 // says what happened each time; a failed reset or undo is reported by the save state and leaves the page as it was.
 
@@ -48,6 +48,9 @@ export function mountReset(doc, hooks) {
   }
 
   button.addEventListener('click', () => {
+    // Reset waits in a popover (More): it closes first, so the dialog or the status line is what shows.
+    const menu = /** @type {(HTMLElement & { open?: boolean }) | null} */ (button.closest?.('ui-popover') ?? null);
+    if (menu) menu.open = false;
     if (hooks.isBusy()) return;
     const page = hooks.current();
     if (!page) return;

@@ -1,12 +1,11 @@
 import { moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
 import { readBands } from '../ops/tui-bands.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
-import { hasText } from '../ops/tui-title.js';
 import { createChromeButton } from './button.js';
 import { holdHeight } from './hold-height.js';
 import { createTuiFigures } from './tui-figures.js';
 import { frameStyle } from './tui-frame-style.js';
-import { project } from './tui-project.js';
+import { paneFocusName, project } from './tui-project.js';
 
 export { project };
 
@@ -138,8 +137,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
   function render() {
     const { plan, panes, blocks, byId, sectionId, linkIssues } = preview;
     const focusId = focus.blockId;
-    const { title, block, fallback } = byId.get(focusId);
-    const name = [title, block.label, block.name, fallback?.alt].find((word) => word !== focusId && hasText(word));
+    const name = paneFocusName(byId.get(focusId));
     const index = plan.focusOrder.indexOf(focusId) + 1;
     previous.setDisabled(!plan.focusLinks[focusId].previous);
     next.setDisabled(!plan.focusLinks[focusId].next);

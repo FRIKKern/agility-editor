@@ -43,7 +43,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await evaluate(`(async () => {
       window.editor = document.querySelector('bp-agility');
       window.publish = document.querySelector(${JSON.stringify(PUBLISH)});
-      window.note = document.querySelector('[data-slot=agility-bar] small');
+      window.note = document.querySelector('[data-slot=agility-publish] small');
       window.proofState = document.querySelector('#proof-state');
       window.proofSurfaces = document.querySelector('#proof-surfaces');
       await document.fonts.ready;
@@ -85,7 +85,7 @@ test('Check page unlocks Publish request for the saved revision only',
     const [email, terminal] = await evaluate(`['email', 'tui']
       .map((surface) => document.getElementById('surface-parity-' + surface).textContent)`);
     assert.deepEqual([email, terminal], ['1 difference', '2 differences at 80 columns']);
-    const advisory = `Email shows ${email} and Terminal shows ${terminal}. `
+    const advisory = `Email shows ${email} and Terminal shows ${terminal}.\n`
       + 'This doesn’t block publishing. See the Email and Terminal previews.';
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       'Layout holds at all 5 widths.');
@@ -99,10 +99,11 @@ test('Check page unlocks Publish request for the saved revision only',
     await screenshot('02-clean-proof.png');
     await evaluate('publish.focus()');
     await key('Enter');
-    await proofState('Ready to publish');
-    assert.equal(await evaluate('document.activeElement === proofState'), true);
+    await wait("document.activeElement.id === 'proof-status'");
+    assert.equal(await evaluate('proofState.textContent'), 'Clean on Web');
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
-      'Publishing happens on the server. Nothing was sent from here.');
+      'Layout holds at all 5 widths.');
+    assert.match(await evaluate("document.querySelector('#proof-next').textContent"), /^Revision 1 and its proof/);
     assert.equal(await evaluate('proofSurfaces.hidden'), false);
     assert.equal(await evaluate("location.pathname === '/' && editor.rev === '1'"), true);
     await screenshot('03-ready-to-publish.png');
@@ -134,9 +135,10 @@ test('Check page unlocks Publish request for the saved revision only',
     await evaluate('scrollTo(0, 0)');
     await click(CHECK);
     await proofState('Blocked');
-    assert.equal(await evaluate('proofSurfaces.hidden'), true);
-    assert.deepEqual(await publishState(), [true, 'true', -1, 'Fix 1 warning first', true, 'visible']);
-    assert.equal(await evaluate('note.textContent'), 'Fix 1 warning first');
+    // A blocked proof keeps the reader notes a clean one shows.
+    assert.equal(await evaluate('proofSurfaces.hidden'), false);
+    assert.deepEqual(await publishState(), [true, 'true', -1, 'Fix the issue in Proof first', true, 'visible']);
+    assert.equal(await evaluate('note.textContent'), 'Fix the issue in Proof first');
     await screenshot('05-blocked-proof.png');
 
     const draftUrl = new URL('/api/draft', server.url);
@@ -173,7 +175,7 @@ test('Check page unlocks Publish request for the saved revision only',
     delete image.src;
     await saveAndCheck('Clean on Web');
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
-      'Layout holds at all 5 widths (2 blocks left out until filled were not measured).');
+      "Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren't measured.");
     assert.equal(await evaluate("publish.hasAttribute('aria-disabled')"), false);
     await screenshot('07-omitted-blocks.png', '#proof-summary');
   });

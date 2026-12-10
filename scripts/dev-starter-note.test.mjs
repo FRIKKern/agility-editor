@@ -87,7 +87,7 @@ test('Check page names starter blocks one by one up to three, then in one senten
       await evaluate(`${q(CHECK)}.scrollIntoView({ block: 'center' })`);
       if (keyboard) {
         // From the Live page link, Tab reaches Check page and Enter runs it.
-        await evaluate(`${q('.top nav a[href="/live"]')}.focus()`);
+        await evaluate(`${q('.top a[href="/live"]')}.focus()`);
         await key('Tab');
         ok(await evaluate(`document.activeElement === ${q(CHECK)}`), `${width}: Tab reaches Check page`);
         const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
@@ -103,7 +103,7 @@ test('Check page names starter blocks one by one up to three, then in one senten
     }
 
     // No starter blocks: no starter sentence. Check page runs from the keyboard, keeps focus on its button, and the
-    // note is read out from the proof's status region; Tab goes on to Reset.
+    // note is read out from the proof's status region; Tab goes on to Publish request, its pair.
     await seed([]);
     for (const [width, scheme] of LOOKS) {
       await open(width, scheme);
@@ -113,7 +113,8 @@ test('Check page names starter blocks one by one up to three, then in one senten
       ok(await evaluate(`!!${q('#proof-surfaces')}.closest('[role=status]')`), 'the note is in a status region');
       await shoot(`note-none-${width}-${scheme}`, '#proof-surfaces');
       await key('Tab');
-      equal(await evaluate('document.activeElement?.textContent.trim()'), 'Reset', `${width}: Tab after Check page`);
+      equal(await evaluate('document.activeElement?.textContent.trim()'), 'Publish request',
+        `${width}: Tab after Check page`);
     }
 
     for (const [what, ids, words] of /** @type {const} */ ([
@@ -123,7 +124,7 @@ test('Check page names starter blocks one by one up to three, then in one senten
       for (const [width, scheme] of LOOKS) {
         await open(width, scheme);
         const note = await check(width, scheme);
-        ok(note.includes(words.join(' ')), `${what} at ${width} ${scheme}: ${note}`);
+        ok(note.includes(words.join('\n')), `${what} at ${width} ${scheme}: ${note}`);
         await shoot(`note-${what}-${width}-${scheme}`, '#proof-surfaces');
       }
     }

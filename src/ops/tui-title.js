@@ -1,5 +1,7 @@
 import { isRecord } from '../model/binding.js';
-import { blockWords, cardWords, figureCaption, hasText, hasWordSource, paragraphWords } from '../model/block-words.js';
+import {
+  actionWords, blockWords, cardWords, figureCaption, hasText, hasWordSource, headingWords, paragraphWords,
+} from '../model/block-words.js';
 import { typeName } from '../model/block-type-name.js';
 import { formName } from '../model/form-words.js';
 import { listOf } from '../model/list-items.js';
@@ -24,7 +26,7 @@ export function blockTitle(block, media) {
   if (prose) return prose;
   if (parts && (typeof block.text === 'string' || hasWordSource(block.content))) return '';
 
-  const heading = block.type === 'heading' ? block.heading : undefined;
+  const heading = block.type === 'heading' ? headingWords(block) : undefined;
   const actionLabel = ['link', 'button'].includes(block.type) ? block.label : undefined;
   const childCaption = isRecord(block.child) ? block.child.caption : undefined;
   const contentCaption = isRecord(block.content) ? block.content.caption : undefined;
@@ -32,10 +34,13 @@ export function blockTitle(block, media) {
   const content = media ? undefined : block.content;
   const slotTitle = isRecord(block.slots) ? block.slots.title : undefined;
   const names = [block.label, block.title, block.name, slotTitle];
+  if (block.type === 'action') {
+    const label = actionWords(block);
+    return hasText(label) ? label : [...names.slice(1), block.caption].find(hasText) ?? typeName(block.type);
+  }
   const displayText = typeof heading === 'string' ? heading : paragraph ?? block.text;
   if (typeof displayText === 'string' && !hasText(displayText)) return [caption, ...names].find(hasText) ?? '';
   // A block with no words is named by its type ('Paragraph'), never by its id.
   const fallback = [...names, block.caption];
-  if (block.type === 'action') return [block.text, ...fallback].find(hasText) ?? typeName(block.type);
   return [heading, actionLabel, caption, displayText, content, ...fallback].find(hasText) ?? typeName(block.type);
 }

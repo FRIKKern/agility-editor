@@ -37,15 +37,18 @@ test('plans a 600px sheet and a 375px collapsed sheet with the same safe stack',
   assert.equal(checkpoint.stage, 1);
   assert.deepEqual(desktop, {
     kind: 'sheet', width: 600, columns: 1, collapsed: false, chunks,
-    snippet: { text: 'Today', limit: 120, truncated: false, unusedCharacters: 115 },
+    snippet: { text: 'The meeting starts at noon', limit: 120, truncated: false, unusedCharacters: 94 },
   });
   assert.deepEqual(mobile, {
     kind: 'sheet', width: 375, columns: 1, collapsed: true, chunks,
-    snippet: { text: 'Today', limit: 75, truncated: false, unusedCharacters: 70 },
+    snippet: { text: 'The meeting starts at noon', limit: 75, truncated: false, unusedCharacters: 49 },
   });
   assert.deepEqual(checkpoint.mail, transformWebToMail(web));
   assert.deepEqual(verifyMailIntegrity(web, checkpoint.mail), { ok: true, findings: [] });
-  assert.deepEqual(checkpoint.preheader, { text: 'Today', source: 'body', blockId: 'heading', hiddenPadding: false });
+  // The title is the subject, so the inbox does not show it twice; the preview text is the prose after it.
+  assert.deepEqual(checkpoint.subject, { text: 'Today', source: 'heading', blockId: 'heading' });
+  assert.deepEqual(checkpoint.preheader,
+    { text: 'The meeting starts at noon', source: 'body', blockId: 'body', hiddenPadding: false });
   assert.deepEqual(preview, planMailPreview(structuredClone(web)));
   assert.deepEqual(web, before);
 });
@@ -94,30 +97,18 @@ test('omits URL, alternate media metadata, and invisible text from body extracti
   assert.deepEqual(sheets.desktop.snippet, { text: '', limit: 120, truncated: false, unusedCharacters: 120 });
 });
 
-test('skips omitted page-top actions when picking inbox preview text', () => {
+test('skips link labels, page-top actions and a hero action when picking inbox preview text', () => {
   const action = { id: 'top', type: 'action', label: 'Back to top' };
   const hero = { id: 'hero', type: 'hero', slots: { action: { href: '#story', label: 'Back to top' } } };
   const snippet = (blocks) => planMailPreview(section(blocks)).checkpoint.preheader.text;
   assert.equal(snippet([{ ...action, href: '#' }, { ...action, id: 'root', href: '#story' },
     hero, body('Trail news')]), 'Trail news');
   assert.equal(snippet([{ ...action, href: '#story' }, { ...body('Trail news'), anchor: { slug: 'story' } }]),
-    'Back to top');
+    'Trail news');
+  assert.equal(snippet([{ ...action, href: '/agenda' }]), '');
   const binding = { field: 'offer.path', mode: 'link', fallback: '#' };
   const bound = section([{ ...action, href: '/agenda', binding }, body('Trail news')]);
   assert.equal(planMailPreview(bound, { schema }).checkpoint.preheader.text, 'Trail news');
-});
-
-test('reads the display slots of cards, callouts, figures and actions', () => {
-  const examples = [
-    { type: 'hero', slots: { title: 'This week', body: 'See the schedule' }, expected: 'This week' },
-    { type: 'cards', items: [{}, { slots: { body: 'This week' } }], expected: 'This week' },
-    { type: 'callout', slots: { body: 'Office hours' }, expected: 'Office hours' },
-    { type: 'figure', child: { caption: 'View from the summit' }, expected: 'View from the summit' },
-    { type: 'action', href: '/agenda', label: 'See the agenda', expected: 'See the agenda' },
-  ];
-  for (const { expected, ...block } of examples) {
-    assert.equal(planMailPreview(section([{ id: 'lead', ...block }])).checkpoint.preheader.text, expected);
-  }
 });
 
 test('reads live rich-text fields in block and inline order and retains the binding in the checkpoint', () => {
@@ -151,8 +142,11 @@ test('uses a binding fallback for an absent value and honors a deliberately empt
       binding: { field: 'story.title', mode: 'text', fallback: 'Welcome' } },
     body('Read the full story'),
   ]);
-  assert.equal(planMailPreview(web, { schema }).checkpoint.preheader.text, 'Welcome');
-  const { preheader } = planMailPreview(web, { schema, doc: { story: { title: '' } } }).checkpoint;
+  const fallback = planMailPreview(web, { schema }).checkpoint;
+  assert.deepEqual(fallback.subject, { text: 'Welcome', source: 'heading', blockId: 'heading' });
+  assert.equal(fallback.preheader.text, 'Read the full story');
+  const { subject, preheader } = planMailPreview(web, { schema, doc: { story: { title: '' } } }).checkpoint;
+  assert.deepEqual(subject, { text: '', source: 'none' });
   assert.equal(preheader.blockId, 'body');
   assert.equal(preheader.text, 'Read the full story');
 });

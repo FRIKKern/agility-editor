@@ -63,3 +63,25 @@ test('the proof names an omitted heading between two measured levels', () => {
   deepEqual(readerProofNotes({ section, fields }, [first, second, { ...third, level: 4 }], true),
     { omitted: 1, videoOmitted: 0, headingWarnings: [] }, 'a later skip cannot be attributed to the earlier omission');
 });
+
+test('a page of reader gaps keeps its section title and shows a reader message', () => {
+  const section = createM1Page();
+  section.title = 'Field notes & sketches';
+  section.blocks[0].binding = { field: 'title' };
+  section.blocks[1].text = '  ';
+  delete section.blocks[2].src;
+  section.blocks.pop();
+
+  const html = renderLive({ section }, undefined, '');
+  ok(html.includes('<h1>Field notes &amp; sketches</h1>'), 'the section title survives with escaped text');
+  ok(html.includes('This page has nothing to show yet.'), 'readers get a message');
+  ok(!html.includes('data-slot="agility-block"'), 'the empty grid is replaced');
+
+  delete section.title;
+  section.heading = 'Field notes';
+  ok(renderLive({ section }, undefined, '').includes('<h1>Field notes</h1>'));
+  delete section.heading;
+  const untitled = renderLive({ section }, undefined, '');
+  ok(!untitled.includes('<h1>'), 'an untitled section has no invented heading');
+  ok(untitled.includes('This page has nothing to show yet.'));
+});

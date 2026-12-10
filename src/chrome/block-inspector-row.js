@@ -1,24 +1,10 @@
+import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
 import { createBlockInspector } from './block-inspector.js';
+import { focusBinding } from './difference-focus.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
-
-/**
- * Focuses the Field binding panel's field choice, which names the bound field and leads to Unbind (binding-mount.js
- * mounts it as #field-binding). A locked choice takes no focus, so the panel itself takes it then.
- * @param {Document} doc
- */
-function showBinding(doc) {
-  const region = /** @type {HTMLElement | null} */ (doc.getElementById('field-binding'));
-  if (!region) return;
-  const choice = /** @type {HTMLElement | null} */ (region.querySelector('[data-slot="select-trigger"]'));
-  choice?.focus();
-  if (!choice || doc.activeElement !== choice) {
-    region.tabIndex = -1;
-    region.focus();
-  }
-  region.scrollIntoView?.({ block: 'nearest' });
-}
 
 /**
  * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
@@ -72,7 +58,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   const inspector = createBlockInspector(doc, {
     onDelete: editor.deleteBlock && (() => editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
-      const accepted = editor.apply(patch);
+      const block = editor.section?.blocks.find(({ id }) => id === patch.id);
+      const accepted = editor.apply(patch, block && blockEditLabel(block));
       if (accepted && explicit) editor.focusBlock(patch.id);
       return accepted;
     },
@@ -83,7 +70,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
       if (!draftTooLarge(draftPayload({ ...section, blocks }, editor.fields, getDraft()?.rev))) return '';
       return /^data:/i.test(String(set.src)) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
     },
-    onShowBinding: () => showBinding(doc),
+    onShowBinding: () => focusBinding(doc),
+    linkPage: () => ({ sectionId: editor.section?.id, blocks: editor.section?.blocks ?? [] }),
   });
   const { panel } = inspector;
   // The heading names the region once, like the other panels.
@@ -96,15 +84,16 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   panel.prepend(title);
   aside.prepend(panel);
 
-  const sync = (selectionChanged = false) => {
+  const sync = (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
-    const state = { block, readOnly: editor.readOnly, onlyBlock: blocks.length === 1, fields: editor.fields };
-    inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
+    const state = { block, readOnly: editor.readOnly, onlyBlock: blocks.length === 1, fields: editor.fields, cancel };
+    return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   };
 
   editor.addEventListener('bp-agility:select', () => sync(true));
+  wireInspectorKeyboard(editor, panel, () => sync(false, true));
   keepSelectedClear(doc, editor, aside);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());

@@ -37,7 +37,7 @@ test('preserves reading order and heading levels in one responsive presentation 
   assert.equal(rows[1][2], '<h3>Schedule</h3>');
   assert.equal(rows[2][2], '<p>Coming soon</p>');
   assert.match(rows[3][2], /^<img src="\/media\/cover\.png" alt="An open book" style="[^"]+"><p>This month<\/p>$/);
-  assert.equal(rows[4][2], '<a href="/next">Read more</a>');
+  assert.equal(rows[4][2], '<p>Read more</p>');
   assert.equal([...html.matchAll(/<td\b/g)].length, nodes.length);
   accept(html);
   assert.deepEqual(nodes, snapshot);
@@ -93,7 +93,7 @@ test('resolves links to explicit block anchors in later rows', () => {
 
 test('resolves unique fragment targets and reports collisions', () => {
   const cell = 'data-block-id="headline"';
-  const linked = renderMailHtml([title, action]).replace('/next', '#chapter');
+  const linked = renderMailHtml([title, action]).replace('<p>Read more</p>', '<a href="#chapter">Read more</a>');
   accept(linked.replace(cell, '$& id="chapter"'));
   for (const target of ['<h1 id="chapter">', '<a name="chapter"></a><h1>',
     '<a id="chapter" name="chapter"></a><h1>']) accept(linked.replace('<h1>', target));
@@ -119,7 +119,7 @@ test('reports missing fragments and ignores row metadata', () => {
 });
 
 test('rejects active markup, unexpected attributes, and encoded unsafe URLs', () => {
-  const html = renderMailHtml([title, figure, action]);
+  const html = renderMailHtml([title, figure, action]).replace('<p>Read more</p>', '<a href="/next">Read more</a>');
   for (const extra of ['<script>run</script>', '<IFRAME src="/elsewhere"></IFRAME>',
     '<img src="/other.png" alt="Cover" onerror="run">', '<svg onload="run"></svg>',
     '<p id="chapter" onclick="run">Hidden</p>',
@@ -140,17 +140,17 @@ test('rejects active markup, unexpected attributes, and encoded unsafe URLs', ()
   reject(html.replace('/next', 'java&#9script:run'), 'mail-markup');
 });
 
-test('rejects missing or blank heading and figure text', () => {
+test('rejects missing or blank heading text, and alt text of only spaces', () => {
   for (const empty of [undefined, '', ' \t\u00a0\u200b']) {
     assert.throws(() => renderMailHtml([{ ...title, content: { heading: empty } }]), { code: 'mail-heading' });
-    assert.throws(() => renderMailHtml([{ ...figure, content: { src: '/cover.png', alt: empty } }]),
-      { code: 'mail-alt', message: 'A figure needs nonempty alt text.' });
   }
   assert.throws(() => renderMailHtml([{ ...title, content: { ...title.content, level: 7 } }]),
     { code: 'mail-heading' });
   const html = renderMailHtml([title, figure]);
   reject(html.replace('>Updates<', '> &#13;\u00a0<'), 'mail-heading');
-  reject(html.replace('alt="An open book"', 'alt=""'), 'mail-alt');
+  reject(html.replace('alt="An open book"', 'alt=" "'), 'mail-alt');
+  reject(html.replace('alt="An open book"', 'alt="&#13;"'), 'mail-alt');
+  accept(html.replace('alt="An open book"', 'alt=""'));
   reject(html.replace(' alt="An open book"', ''), 'mail-markup');
   const fallback = renderMailHtml([{ ...figure, content: {}, fallback: { kind: 'alt-text', alt: 'An open book' } }]);
   assert.match(fallback, /<p>An open book<\/p>/);

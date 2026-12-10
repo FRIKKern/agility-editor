@@ -113,8 +113,7 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   equal((await put(initial)).status, 409);
   const live = await readHtml();
   match(live, /&lt;script&gt;test&lt;\/script&gt; &amp; &quot;text&quot;/);
-  match(live, /data-slot="agility-action" href="#"/);
-  doesNotMatch(live, /<script\b|javascript:/i);
+  doesNotMatch(live, /data-block="a1"|<script\b|javascript:/i);
   deepEqual(await (await post('/api/reset')).json(), { ...initial, rev: '3' });
   match(await readHtml(), /<h1 data-block="h1">Welcome<\/h1>/);
 });
@@ -259,12 +258,12 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
 
   const { section } = linked;
   section.blocks[2].alt = '';
-  for (const [level, total, pronoun] of [[1, '1 warning', 'it'], [3, '2 warnings', 'them']]) {
+  for (const [level, total] of [[1, '1 issue needs'], [3, '2 issues need']]) {
     section.blocks[0].level = level;
     equal((await put(section)).status, 200);
     await navigate('/');
     await ready();
-    equal(await check(), `Blocked: ${total} found. Fix ${pronoun} and check again.`);
-    ok((await text('#proof-warnings')).startsWith(`${total}: `));
+    equal(await check(), `${total} a fix before this page can publish.`);
+    equal((await text('#proof-issues')).includes('“Welcome” starts at level 3'), level === 3);
   }
 });

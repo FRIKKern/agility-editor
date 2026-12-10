@@ -52,7 +52,8 @@ test('list drafts keep rich text and sublists while editing plain text, checks a
   completed.dispatchEvent(new i.window.Event('checkedchange'));
   i.click('Move up item 2');
   i.click('Add item');
-  equal(i.disabled(), true);
+  equal(i.disabled(), false, 'a blank item does not block Apply');
+  match(i.panel.textContent, /Blank item 1 is empty, so it will be dropped when the list is applied\./);
   i.edit('Blank item 1', 'New');
   i.click('Remove item 3');
   i.click('Apply');
@@ -106,7 +107,7 @@ test('bound list items and form intro show the binding read-only and stay out of
   deepEqual(i.patches, [{ op: 'patch-block', id: 'f', set: { title: 'New title' } }]);
 });
 
-test('list labels skip blanks, Enter adds a focused row, and legacy checks normalize on edit', (t) => {
+test('list labels skip blanks, Enter applies then adds a focused row, and legacy checks normalize', (t) => {
   const i = mount(t);
   const block = { type: 'list', id: 'l', ordered: true, task: true,
     items: ['\u200b', { content: ' One\u202e point ', checked: 'yes' }, 'Two'] };
@@ -121,12 +122,14 @@ test('list labels skip blanks, Enter adds a focused row, and legacy checks norma
   equal(enter(true), true);
   equal(i.box('Blank item 2'), null);
   equal(enter(), false);
+  deepEqual(i.patches, [], 'Enter with nothing to apply only adds the row');
   equal(i.window.document.activeElement, i.box('Blank item 2'));
   equal(i.disabled(), true);
   i.edit('Blank item 2', 'Between\u001bpoints');
   i.edit('Item 1', 'First\u202epoint');
+  match(i.panel.textContent, /Blank item 1 is empty, so it will be dropped/);
   i.click('Apply');
-  deepEqual(i.patched(block).items, ['\u200b', { content: 'Firstpoint', checked: false }, 'Between points', 'Two']);
+  deepEqual(i.patched(block).items, [{ content: 'Firstpoint', checked: false }, 'Between points', 'Two']);
 });
 
 test('moving keeps focus on the active direction, then switches at the edge', (t) => {

@@ -26,7 +26,7 @@ async function until(read, matches, label = 'Unexpected value') {
   }
 }
 
-test('List and Form group Apply updates Web, /live, Email and Terminal, and one Undo restores each block',
+test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo restores each block',
   { timeout: 90000, skip: !findChrome() }, async (t) => {
     const port = await freePort();
     const server = await startDevServer(0);
@@ -117,14 +117,14 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
       deepEqual(saved.section.blocks.find(({ id }) => id === before.id), before);
       await ready(saved.rev);
     };
-    const surfaces = async (id, expected, gone) => {
-      const matches = (text) => {
-        const positions = expected.map((words) => text.indexOf(words));
+    const surfaces = async (id, expected, gone, email = expected) => {
+      const matches = (text, words = expected) => {
+        const positions = words.map((words) => text.indexOf(words));
         return !text.includes(gone) && positions.every((index, i) => index >= 0 && (!i || index > positions[i - 1]));
       };
       await until(() => read(BLOCK(id)), matches, 'Web');
       await choose('email');
-      await until(() => evaluate(`${mailBodyIn()}.textContent`), matches, 'Email');
+      await until(() => evaluate(`${mailBodyIn()}.textContent`), (text) => matches(text, email), 'Email');
       await choose('tui');
       await until(() => read('#tui-preview pre'), matches, 'Terminal');
       await choose('web');
@@ -162,7 +162,14 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
     await key('Enter');
     equal(await focused(item('Blank item 1')), true);
     await edit(item('Blank item 1'), ' Pack\u202e a\u001bmap ');
+    // A click on a row action from an item applies both once the click lands, drops the stored blank item and
+    // keeps the row's focus.
     await press(ACTION('Move up item 3'));
+    const packedDraft = await until(draft, (state) => state.section.blocks.find(({ id }) => id === listId)
+      .items.includes('Pack a map'), 'Item applied on leaving it');
+    const packed = packedDraft.section.blocks.find(({ id }) => id === listId);
+    equal(packed.items.includes(' '), false);
+    await ready(packedDraft.rev);
     equal(await focused(ACTION('Move up item 2')), true);
     await key('Enter');
     equal(await focused(ACTION('Move down item 1')), true);
@@ -179,20 +186,17 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
     await edit(`${PANEL} [name=list-start]`, '3');
     const points = ['Bring water', 'Pack a map', 'Second point', 'Third point'];
     const updated = await applied(list.id, (block) => block.start === 3);
-    deepEqual([updated.ordered, updated.items], [true, [{ text: points[0], checked: false }, ...points.slice(1), ' ']]);
+    deepEqual([updated.ordered, updated.items], [true, [{ text: points[0], checked: false }, ...points.slice(1)]]);
     await surfaces(list.id, points, 'First point');
     await select(list.id);
     await capture('list');
+    await undo(packed);
     await undo(list);
     await until(() => read(BLOCK(list.id)), (text) => text.includes('First point') && !text.includes('Pack a map'));
 
-    const formId = 'bound-form-group-form-1';
-    const formDraft = await insert('bound-form-group', 'Form group', formId);
-    deepEqual(formDraft.fields, [
-      { name: 'bound-form-group-title-field-1', title: 'Form title', type: 'string' },
-      { name: 'bound-form-group-instructions-field-1', title: 'Form instructions', type: 'text' },
-    ]);
-    // Email shows the submit label only when it can link to an absolute page destination.
+    const formId = 'form-group-form-1';
+    const formDraft = await insert('form-group', 'Form group', formId);
+    deepEqual(formDraft.fields, [], 'the form group adds no document field');
     const form = formDraft.section.blocks.find(({ id }) => id === formId);
     form.href = 'https://example.test/trail-survey';
     const response = await put(formDraft);
@@ -214,8 +218,9 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and one 
     await edit(formBox('placeholder-0'), 'Ridge path');
     await edit(formBox('submit'), 'Send survey');
     await applied(form.id, (block) => block.questions[0].prompt === 'Your route');
-    await surfaces(form.id, ['Trail survey', 'Tell us about your hike.', 'Your route', 'Ridge path', 'Send survey'],
-      'Your response');
+    const words = ['Trail survey', 'Tell us about your hike.', 'Your route', 'Ridge path'];
+    await surfaces(form.id, [...words, 'Send survey'], 'Your response',
+      [...words, 'Open the page to fill in this form.']);
     await select(form.id);
     await capture('form');
     await undo(form);

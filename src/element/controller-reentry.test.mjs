@@ -7,6 +7,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createController } from './controller.js';
 
+// Alt+arrows move a block; plain arrows move focus between blocks.
+const ALT_RIGHT = { key: 'ArrowRight', altKey: true };
+const tap = (ctrl, ev) => {
+  ctrl.handleKey(ev);
+  ctrl.releaseKey({ key: ev.shiftKey ? 'Shift' : 'Alt' });
+};
+
 /** @typedef {import('../ops/place.js').ArrangeOp} ArrangeOp */
 
 /** @type {import('../model/types.js').Section} */
@@ -56,7 +63,7 @@ const outerCall = (/** @type {any} */ ctrl, /** @type {string} */ mode, /** @typ
 test('outer sync settlement cannot clear a nested deferred request\'s pending token (apply/undo/redo)', async () => {
   for (const mode of ['apply', 'undo', 'redo']) {
     const { ctrl, events, state } = makeReentrant();
-    if (mode !== 'apply') ctrl.handleKey({ key: 'ArrowRight' });
+    if (mode !== 'apply') tap(ctrl, ALT_RIGHT);
     if (mode === 'redo') ctrl.undo();
     events.length = 0;
 
@@ -100,9 +107,9 @@ test('a request settling synchronously inside an outer settlement emits its ops 
 test('readonly set by a bp-agility:ops listener during dropLift stops the outer apply/undo/redo', () => {
   for (const mode of ['apply', 'undo', 'redo']) {
     const { ctrl, events, state } = makeReentrant();
-    ctrl.handleKey({ key: 'ArrowRight' });
+    tap(ctrl, ALT_RIGHT);
     ctrl.handleKey({ key: ' ' });
-    ctrl.handleKey({ key: 'ArrowRight' });
+    tap(ctrl, ALT_RIGHT);
     events.length = 0;
     state.onEmit = (name) => { if (name === 'ops') { state.onEmit = null; state.readOnly = true; } };
 
@@ -120,7 +127,7 @@ test('readonly set by a bp-agility:ops listener during dropLift stops the outer 
 
 test('rebind invalidates pending apply and restores history for aborted pending undo', async () => {
   const { ctrl, events } = makeReentrant();
-  ctrl.handleKey({ key: 'ArrowRight' });
+  tap(ctrl, ALT_RIGHT);
   events.length = 0;
 
   /** @type {(v: any) => void} */ let finishUndo = () => {};
@@ -140,7 +147,7 @@ test('rebind invalidates pending apply and restores history for aborted pending 
 
 test('rejected deferred undo preserves selection made while pending', async () => {
   const { ctrl, events } = makeReentrant();
-  ctrl.handleKey({ key: 'ArrowRight' });
+  tap(ctrl, ALT_RIGHT);
   events.length = 0;
 
   /** @type {(e: any) => void} */ let fail = () => {};

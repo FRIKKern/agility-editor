@@ -1,5 +1,5 @@
 // Headless Chrome re-entrancy regressions for <bp-agility> (reentrant select ordering & deferred refocus):
-// 1. Lift A, move right, Tab to B with editor select listener calling focusBlock('c'): parent sees ['b'] then ['c'],
+// 1. Lift A, move right, focus B with editor select listener calling focusBlock('c'): parent sees ['b'] then ['c'],
 //    C stays focused/selected, and ArrowRight moves C.
 // 2. Native click on B with two editor select listeners where listener 1 calls focusBlock('c'): listener 2 sees
 //    ['b'] then ['c'] (no inversion).
@@ -10,6 +10,9 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
+
+/** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
+const ALT_BIT = 1;
 
 const S3 = {
   type: 'section', id: 's3', _rev: '0',
@@ -99,7 +102,7 @@ describe('<bp-agility> reentrant select ordering & deferred external-focus regre
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   })()`);
 
-  test('1. Lift A + ArrowRight + Tab to B: select listener focusing C keeps parent order [b] then [c]', async () => {
+  test('1. Lift A + ArrowRight + focus to B: select listener focusing C keeps parent order [b] then [c]', async () => {
     await mount();
     await tab.click('[data-block-id="a"]');
     await tab.key(' ');
@@ -110,9 +113,10 @@ describe('<bp-agility> reentrant select ordering & deferred external-focus regre
       el.addEventListener('bp-agility:select', (e) => {
         if (e.detail.ids[0] === 'b') el.focusBlock('c');
       });
+      // Tab leaves the canvas now, so focus moves to B the way a host or a click would.
+      el.querySelector('[data-block-id="b"]').focus();
     })()`);
-    await tab.key('Tab');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
 
     const res = await tab.evaluate(`(() => {
       const { el, parentSelects } = window.__r5;
@@ -131,7 +135,7 @@ describe('<bp-agility> reentrant select ordering & deferred external-focus regre
     assert.deepEqual(res.selected, ['c']);
     assert.deepEqual(res.aArea, [1, 3, 4, 9]);
     assert.deepEqual(res.bArea, [1, 10, 4, 16]);
-    assert.deepEqual(res.cArea, [5, 3, 8, 9]);
+    assert.deepEqual(res.cArea, [4, 3, 7, 9]);
   });
 
   test('2. Native click on B with two select listeners: second listener sees [b] then [c]', async () => {
@@ -173,7 +177,7 @@ describe('<bp-agility> reentrant select ordering & deferred external-focus regre
       ops.length = 0;
       el.accept = () => new Promise((r) => { window.__r5.finish = r; });
     })()`);
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.key('Tab');
 
     const beforeResolve = await tab.evaluate(`document.activeElement?.id ?? null`);
@@ -197,6 +201,6 @@ describe('<bp-agility> reentrant select ordering & deferred external-focus regre
     assert.equal(res.rev, '1');
     assert.equal(res.ops.length, 1);
     assert.equal(res.ops[0].rev, '1');
-    assert.deepEqual(res.cArea, [5, 3, 8, 9]);
+    assert.deepEqual(res.cArea, [4, 3, 7, 9]);
   });
 });

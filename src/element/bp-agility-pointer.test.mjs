@@ -11,7 +11,7 @@ const SECTION = {
   type: 'section', id: 's',
   blocks: [{ type: 'heading', id: 'hero', label: 'Hero' }, { type: 'figure', id: 'figure', label: 'Figure' }],
   layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [], frames: {
-    wide: { cols: 12, ref: true, places: { hero: { area: [1, 2, 4, 6] }, figure: { area: [5, 4, 8, 8] } } },
+    wide: { cols: 12, ref: true, places: { hero: { area: [1, 2, 4, 6] }, figure: { area: [4, 4, 7, 8] } } },
     compact: { cols: 8, places: { hero: { area: [1, 1, 3, 7] }, figure: { area: [3, 1, 6, 8] } } },
   } },
 };
@@ -146,9 +146,9 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     const resized = await snap();
     assert.equal(resized.ghost, null);
     assert.equal(resized.width, 6);
-    assert.deepEqual(resized.frames.wide.places.figure.area, [5, 4, 8, 10]);
+    assert.deepEqual(resized.frames.wide.places.figure.area, [4, 4, 7, 10]);
     assert.deepEqual(resized.events, [{ rev: '1', ops: [{ op: 'place', frame: 'wide', section: 's',
-      id: 'figure', area: [5, 4, 8, 10], ifRev: '0' }] }]);
+      id: 'figure', area: [4, 4, 7, 10], ifRev: '0' }] }]);
     await tab.click(UNDO);
     const undone = await snap();
     assert.deepEqual(undone.frames.wide.places.figure.area, places.figure.area);
@@ -158,14 +158,16 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     await tab.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
     const redone = await snap();
-    assert.deepEqual(redone.frames.wide.places.figure.area, [5, 4, 8, 10]);
+    assert.deepEqual(redone.frames.wide.places.figure.area, [4, 4, 7, 10]);
     assert.equal(redone.events.length, 3);
   });
 
-  test('F2 opens the slider, Space keeps focus, arrows resize, Escape exits', async () => {
+  test('Shift+F2 opens the slider, Space keeps focus, arrows resize, Escape exits', async () => {
     await mount();
     await tab.click(FIGURE);
-    await tab.key('F2');
+    const resize = { key: 'F2', code: 'F2', modifiers: 8 };
+    await tab.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...resize });
+    await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...resize });
     const focus = () => tab.evaluate(`document.activeElement.getAttribute('aria-label')`);
     assert.equal(await focus(), 'Figure width');
     await tab.key(' ', 'Space');
@@ -179,7 +181,7 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     await tab.key('ArrowUp');
     assert.equal((await snap()).width, 6);
     await tab.key('Escape');
-    assert.equal(await focus(), 'Figure');
+    assert.equal(await focus(), 'Image: Figure');
   });
 
   test('Escape aborts a captured mouse move and pointercancel aborts a touch resize', async () => {

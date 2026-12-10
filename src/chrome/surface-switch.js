@@ -1,3 +1,4 @@
+import { focusDifference, mountDifferenceReturn } from './difference-focus.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { createSurfaceBar } from './surface-bar.js';
@@ -36,8 +37,9 @@ export const TUI_PREVIEW = {
  * @param {Element} details the container the preview regions join
  * @param {HTMLElement} editor the canvas Web controls; it gets an ID if it has none
  * @param {HTMLElement | null} [proofNote] where the Web proof shows surface differences
+ * @param {Element | null} [inspector] the standalone inspector
  */
-export function mountSurfaceSwitch(nav, details, editor, proofNote) {
+export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
   editor.id ||= 'agility-canvas';
   const previews = {
     email: mountPreviewRegion(details, MAIL_PREVIEW, 'mail-preview'),
@@ -59,7 +61,19 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
     onSurfaceChange: choose,
   });
   nav.append(bar.bar);
-  const parity = mountSurfaceParity(bar.bar, previews, (id) => {
+  const back = mountDifferenceReturn(inspector ?? bar.bar);
+  const parity = mountSurfaceParity(bar.bar, previews, (id, origin, difference) => {
+    showOnCanvas(id, difference, origin === 'email' ? 'Back to Email' : 'Back to Terminal', () => {
+      choose(origin);
+      parity.focusDifferences(origin);
+    });
+  }, proofNote);
+
+  /**
+   * @param {string} id @param {import('./difference-focus.js').FixTarget} difference
+   * @param {string} label @param {() => void} onBack
+   */
+  function showOnCanvas(id, difference, label, onBack) {
     choose('web');
     let shown = false;
     try {
@@ -68,7 +82,9 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
     } catch { /* fall back to the canvas */ }
     // The button that asked is gone with its region; never leave focus on the page body.
     if (!shown) focusCanvas();
-  }, proofNote);
+    back.show(label, onBack);
+    if (shown) focusDifference(inspector, difference, (parent) => back.show(label, onBack, parent));
+  }
 
   /** The selected block, else the first: where Web puts focus. */
   function focusCanvas() {
@@ -104,6 +120,7 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
   /** @param {Surface} next */
   function choose(next) {
     surface = next;
+    if (next !== 'web') back.hide();
     for (const [key, preview] of Object.entries(previews)) preview.setOpen(key === next);
     syncBar();
   }
@@ -126,6 +143,11 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote) {
   return {
     bar: bar.bar,
     previews,
+    /** A Proof issue's Show: its block, at the field that fixes it. @param {string} id @param {() => void} onBack
+     * @param {string} [fix] */
+    showProofIssue(id, onBack, fix) {
+      showOnCanvas(id, fix ? { fix } : {}, 'Back to Proof', onBack);
+    },
     /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields) {
       try { section = structuredClone(saved); } catch { section = undefined; }

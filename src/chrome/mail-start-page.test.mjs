@@ -18,13 +18,14 @@ const DESCRIBED = 'Image shown as its description: an email cannot carry an imag
 const OMITTED = 'Image left out. Add one to show it in Email.';
 const LEFT_OUT = 'Link to the top of the page left out: an email has no page top.';
 const ALT = 'A triangle centered on a plain background.';
+/** @type {NonNullable<Parameters<typeof buildSurfaceExport>[1]>} */
+const exportOptions = { emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] } };
 const inspect = (section, context = undefined) => inspectSection(section, context, section.blocks);
 
 test('the default starting page previews as an email: its image by description, its top link left out', () => {
   const page = createM1Page();
-  const { html, findings, anchorConflict } = inspect(page);
+  const { html, findings } = inspect(page);
   assert.ok(html, 'the Email preview renders');
-  assert.equal(anchorConflict, false);
   assert.doesNotMatch(html, /data:/i, 'mail never carries a data: URL');
   assert.doesNotMatch(html, /href="#s1"|<img/);
   assert.match(html, new RegExp(`<p style="font-style: italic;">Image: ${ALT}</p><p>A study in simple shapes\\.</p>`));
@@ -85,7 +86,7 @@ test('a figure with an absent or blank source keeps its row and caption', () => 
 });
 
 test('the exported starting page carries the same fallback and no data: URL', () => {
-  const { email } = buildSurfaceExport(createM1Page(), { emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] } });
+  const { email } = buildSurfaceExport(createM1Page(), exportOptions);
   assert.deepEqual(email.findings, []);
   assert.ok(email.html);
   assert.doesNotMatch(email.html, /data:|#s1/i);
@@ -101,10 +102,17 @@ test('an unsafe image or link still refuses on its own block', () => {
     assert.ok(findings.some(({ blockId, message }) => blockId === 'img' && /allowed mail URL schemes/.test(message)));
     assert.ok(!findings.some(({ message }) => message === DESCRIBED), `${src} is refused, not described`);
   }
+});
+
+test('the exported page sends a missing fragment link as text, like the preview', () => {
   const page = createM1Page();
   page.blocks[3].href = '#nowhere';
-  assert.deepEqual(inspect(page).findings,
-    [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: 'This link has no anchor target' }]);
+  const { email } = buildSurfaceExport(page, exportOptions);
+  assert.deepEqual(email.findings, []);
+  for (const html of [inspect(page).html, email.html]) {
+    assert.match(html, /<p>Return to the top<\/p>/);
+    assert.doesNotMatch(html, /#nowhere/);
+  }
 });
 
 test('page-top links are left out and a declared target stays a link', () => {
@@ -116,7 +124,7 @@ test('page-top links are left out and a declared target stays a link', () => {
   assert.doesNotMatch(html, /<a /);
   assert.deepEqual(fallbacks, [{ blockId: 'top', kind: 'page-top-link' }, { blockId: 'hero', kind: 'page-top-link' }]);
   const anchored = { ...hero, content: { ...hero.content, anchor: 'story' } };
-  assert.match(renderMailHtml([anchored], { sectionId: 'story' }), /<a href="#story">Back<\/a>/);
+  assert.match(renderMailHtml([anchored], { sectionId: 'story' }), /<a href="#story" style="[^"]*">Back<\/a>/);
   const root = { ...action, content: { href: '#story', label: 'Top' } };
   assert.throws(() => renderMailHtml([root]), { code: 'broken-anchor' }, 'without a section id it stays refused');
 });
@@ -131,15 +139,16 @@ test('a page-top link is left out whatever its words, and named once in the diff
   }
 });
 
-test('an action with an absolute link is a bordered button in the message and in the preview', () => {
+test('a Hero\'s action with an absolute link is a filled button in the message and in the preview', () => {
   const page = createM1Page();
-  page.blocks[3].href = 'https://example.com/start';
+  Object.assign(page.blocks[3], { href: 'https://example.com/start', tone: 'lead' });
   const { html, findings } = inspect(page);
   assert.ok(!findings.some(({ blockId }) => blockId === 'a1'), 'a button is no difference from Web');
   assert.match(html, new RegExp('<td data-block-id="a1"><table role="presentation" cellpadding="0" cellspacing="0" '
-    + 'border="0" style="margin: 16px 0;"><tr><td style="border: 2px solid; '
-    + 'mso-padding-alt: 12px 24px;"><a href="https://example.com/start" style="display: inline-block; '
-    + 'padding: 12px 24px; font-weight: bold; color: inherit; text-decoration: none;">Return to the top</a>'
+    + 'border="0" style="margin: 16px 0;"><tr><td style="border: 2px solid; mso-padding-alt: 12px 24px; '
+    + 'background-color: CanvasText;"><a href="https://example.com/start" style="display: inline-block; '
+    + 'padding: 12px 24px; font-weight: bold; background-color: CanvasText; color: Canvas; text-decoration: none;">'
+    + 'Return to the top</a>'
     + '</td></tr></table></td>'));
   const { window } = new JSDOM('');
   const frame = new window.DOMParser().parseFromString(mailFrameDoc(html), 'text/html');
@@ -153,14 +162,20 @@ test('an action with an absolute link is a bordered button in the message and in
   const { email } = buildSurfaceExport(page, { emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] } });
   assert.deepEqual([email.findings, email.compatibility?.findings], [[], []], 'the export keeps a safe stack');
   assert.match(email.html, /<!--\[if mso\]><table role="presentation" width="600">/);
+  // Any other Action is Web's chip: smaller, with regular words and a 1px outline for apps that drop the fill.
+  delete page.blocks[3].tone;
+  const chip = new window.DOMParser().parseFromString(mailFrameDoc(inspect(page).html), 'text/html')
+    .querySelector('[data-block-id="a1"] table td > a');
+  assert.deepEqual([chip?.textContent, chip?.parentElement?.style.border, chip?.style.fontWeight, chip?.style.padding],
+    ['Return to the top', '1px solid', '', '4px 8px']);
 });
 
-test('only an absolute link with words is a button; any other link stays a link', () => {
+test('only an absolute link with words is a button or a chip and relative destinations become text', () => {
   const node = (href, label = 'Go') => ({ id: 'go', type: 'action', content: { href, label } });
   for (const href of ['https://example.com/a', 'http://example.com/', 'mailto:team@example.com', 'tel:+4712345678'])
     assert.match(renderMailHtml([node(href)]), /<table role="presentation" [^>]*><tr><td style="border/, href);
   for (const href of ['/start', 'start.html', '?q=1'])
-    assert.match(renderMailHtml([node(href)]), /<td data-block-id="go"><a href="[^"]*">Go<\/a><\/td>/, href);
+    assert.ok(renderMailHtml([node(href)]).includes('<td data-block-id="go"><p>Go</p></td>'), href);
   assert.match(renderMailHtml([node('https://example.com/', ' ')]), /<a href="https:\/\/example.com\/"> <\/a>/);
   const hero = { id: 'hero', type: 'card', sourceType: 'hero',
     content: { heading: 'Hi', action: { href: 'https://example.com/start', label: 'Learn more' } } };

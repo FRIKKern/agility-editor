@@ -1,9 +1,9 @@
 // The words and link a block palette template starts with, read from the catalogue so the two never drift. A block
 // that still carries them publishes as inserted; the Web proof names it in a note of its own and hides nothing.
 import { isRecord } from '../model/binding.js';
-import { blockName, shortLabel } from '../model/block-name.js';
+import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { typeName } from '../model/block-type-name.js';
-import { blockWords, isMetric } from '../model/block-words.js';
+import { actionWords, blockWords, headingWords, isMetric, paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 
@@ -36,13 +36,32 @@ for (const { metadata, members } of COMPOSITIONS) {
   }
 }
 
-/** Whether one of the block's slots still holds a starter of its type.
- * @param {Record<string, unknown>} block @param {string[]} slots @param {(value: string) => string} read */
-function keeps(block, slots, read) {
-  return slots.some((slot) => {
-    const starters = STARTERS.get(`${block.type} ${slot}`);
-    return starters && [block[slot]].flat().some((value) => typeof value === 'string' && starters.has(read(value)));
-  });
+/** @param {Record<string, unknown>} block @param {string} slot @param {(value: string) => string} read */
+function starterIndices(block, slot, read) {
+  const starters = STARTERS.get(`${block.type} ${slot}`);
+  return [block[slot]].flat().flatMap((value, index) =>
+    typeof value === 'string' && starters?.has(read(value)) ? [index] : []);
+}
+
+/** The inspector's name for a visible word slot. @param {Record<string, unknown>} block @param {string} slot */
+function wordField(block, slot) {
+  if (isMetric(block)) return slot === 'title' ? 'metricFigure' : 'metricLabel';
+  if (slot === 'text' && block.type === 'callout') return 'body';
+  if (slot === 'text' && block.type === 'quote') return 'quote';
+  return slot === 'items' ? 'list-item' : slot;
+}
+
+/** Canonical slots for the words a reader sees, including headings saved by earlier templates.
+ * @param {Record<string, unknown>} block */
+function visibleSlots(block) {
+  switch (block.type) {
+    case 'heading': return { type: block.type, heading: headingWords(block) };
+    case 'paragraph': return { type: block.type, text: paragraphWords(/** @type {any} */ (block)) };
+    case 'action': return { type: block.type, label: actionWords(block) };
+    case 'quote':
+    case 'callout': return { type: block.type, ...blockWords(block) };
+    default: return block;
+  }
 }
 
 /** @param {string} href */
@@ -51,12 +70,13 @@ function host(href) {
 }
 
 /** How the palette names the block, and its words: a metric by its figure alone, "Metric “00%”".
- * @param {Record<string, unknown>} block @param {import('../model/binding.js').DocValues} [doc]
- * @param {import('../model/bound-display.js').FieldTitles} [fields] */
-function named(block, doc, fields) {
-  const title = isMetric(block) ? blockWords(displayBlock(/** @type {any} */ (block), doc, fields))?.title.trim() : '';
+ * @param {Record<string, unknown>} block */
+function named(block) {
+  const title = isMetric(block) ? blockWords(block)?.title
+    : block.type === 'heading' ? headingWords(block) : block.type === 'action' ? actionWords(block) : undefined;
   const kind = isMetric(block) ? 'Metric' : NAMES.get(String(block.type)) ?? typeName(block.type);
-  return `${kind} “${title ? shortLabel(title) : blockName(block, doc, fields)}”`;
+  const name = typeof title === 'string' && title.trim() ? title.trim() : canvasLabel(/** @type {any} */ (block));
+  return `${kind} “${shortLabel(name)}”`;
 }
 
 /**
@@ -65,19 +85,24 @@ function named(block, doc, fields) {
  * the blocks readers see (a block they miss is named as such). Never throws.
  * @param {unknown} blocks @param {import('../model/binding.js').DocValues} [doc]
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
- * @returns {{ blockId: string, alone: string, item: string, words: boolean }[]}
+ * @returns {{ blockId: string, alone: string, item: string, words: boolean, fix?: string, fieldIndex?: number }[]}
  */
 export function starterNotes(blocks, doc, fields) {
   try {
     if (!Array.isArray(blocks)) return [];
     return blocks.filter(isRecord).flatMap((block) => {
-      const words = keeps(block, WORD_SLOTS, (value) => value.trim());
-      const link = keeps(block, LINK_SLOTS, normal) ? host(normal(String(block.href))) : '';
+      const shown = displayBlock(/** @type {any} */ (block), doc, fields);
+      const visible = visibleSlots(shown);
+      const targets = WORD_SLOTS.flatMap((slot) => starterIndices(visible, slot, (value) => value.trim())
+        .map((index) => ({ fix: wordField(shown, slot), ...(slot === 'items' && { fieldIndex: index }) })));
+      const words = targets.length > 0;
+      const link = starterIndices(shown, 'href', normal).length ? host(normal(String(shown.href))) : '';
       if (!words && !link) return [];
-      const name = named(block, doc, fields);
+      const name = named(shown);
       const said = [words && 'says its starter words', link && `links to ${link}`].filter(Boolean).join(' and ');
       const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
-      return [{ blockId: String(block.id), alone: `${name} still ${said}.`, item, words }];
+      const fix = targets.length === 1 ? targets[0] : undefined;
+      return [{ blockId: String(block.id), alone: `${name} still ${said}.`, item, words, ...fix }];
     });
   } catch { return []; }
 }
@@ -88,7 +113,7 @@ export function starterNotes(blocks, doc, fields) {
  * to example.com)." @param {ReturnType<typeof starterNotes>} notes @returns {string}
  */
 export function starterText(notes) {
-  if (notes.length <= ALONE_MAX) return notes.map(({ alone }) => alone).join(' ');
+  if (notes.length <= ALONE_MAX) return notes.map(({ alone }) => alone).join('\n');
   const what = notes.every(({ words }) => words) ? 'starter words' : 'starter words or link';
   const list = notes.map(({ item }) => item).join(', ');
   // A list that ends on quoted words with their own stop keeps that stop: “Write a paragraph.” not “….”.

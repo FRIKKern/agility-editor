@@ -18,33 +18,27 @@
       padding: 1rem;
     }
     .top { border-bottom: 1px solid var(--ui-border); }
-    .top h1 { font-size: 1.25rem; margin: 0; }
+    .top h1 { display: inline-block; font-size: 1.25rem; margin: 0 0.75rem 0 0; }
     .top nav { flex: 1 1 40rem; min-width: 0; align-items: flex-start; gap: 0.75rem; }
-    .top nav > a { align-self: center; }
-    .top nav :is([data-slot=agility-surface-parity], [data-slot=agility-surface-status]) {
-      align-self: center; order: 1; margin: -0.75rem 0 0;
-    }
-    /* The summary lines start a row under the controls, whose empty break they pull back over, so the two stack as
-       one paragraph. A surface's words wrap as one. */
+    /* The summary lines start a row under the controls (standalone-header.js). */
     .top nav::before { content: ''; order: 1; flex-basis: 100%; }
     .top nav [data-slot=agility-surface-parity] > span { display: inline-block; }
-    /* UI SDK names a popover's trigger button popover-trigger and draws it smaller than BarkUI's button: in the nav it
-       takes the button's size and type, so "+ Block" sits level with Check page and Reset. */
-    .top nav [data-slot=popover-trigger] {
-      height: calc(var(--ui-spacing)*9); padding-inline: calc(var(--ui-spacing)*3.5);
-      gap: calc(var(--ui-spacing)*2); font-size: 0.875rem; line-height: 1;
+    /* Under 600 px the canvas gets the room: no tagline, and the surface status is unseen. */
+    @media (width < 600px) {
+      .top { padding-block: 0.75rem; row-gap: 0.5rem; }
+      .top nav { gap: 0.5rem; }
+      .top > div > p { display: none; }
+      .top nav [data-slot=agility-surface-status] {
+        position: absolute; inline-size: 1px; overflow: hidden; clip-path: inset(50%);
+      }
     }
-    /* Keep the template list in its own scrollport so scrolling it cannot pull its page-nav anchor away. */
     [data-slot=agility-block-popover] [data-slot=popover-content] {
       max-height: min(var(--available-height, 100dvh), 26rem); overscroll-behavior-y: contain;
     }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
     #tui-preview, #mail-preview { flex-basis: 100%; }
-    /* Email: the region's text, controls and checks in a column beside the email at its real width (600 px), so the
-       email's top is level with the heading. Below 58rem the parts stack and the email scales down only if it must.
-       The panel steps out of the box tree so its parts join the grid; the sheet spans every row, and the rows end in
-       a flexible one that takes the email's extra height, so the column keeps its spacing. */
+    /* At wide sizes the email sits at its true width beside the preview controls and checks. */
     .details { container: details / inline-size; }
     @container details (width >= 58rem) {
       #mail-preview {
@@ -67,18 +61,63 @@
     #tui-preview > [data-slot=agility-tui-preview-panel] > :not(pre) { margin-inline: 0.5rem; }
     .panel h2 { font-size: 1rem; margin: 0 0 0.75rem; }
     #proof-state { font-weight: 600; }
+    #proof-status:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 4px; }
+    #proof-findings > *, #proof-next { margin-block-start: 0.25rem; }
+    #proof-findings > :empty { display: none; }
+    #proof-surfaces, #proof-warnings, #proof-issues { overflow-wrap: anywhere; }
+    #proof-surfaces > p + p { margin-block-start: 0.25rem; }
+    #proof-warnings { white-space: pre-line; }
+    #proof-issues { margin-block-end: 0.75rem; }
     [data-slot=agility-block-inspector] > div {
       display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem;
     }
     [data-slot=agility-block-inspector] > [data-slot=agility-block-actions] { margin-top: 0.75rem; }
+    .inspector [id^=agility-delete-note-] { flex-basis: 100%; margin: 0; }
+    @media (width < 600px) {
+      .inspector [data-slot=field] { flex: 1 1 100%; width: 100%; }
+      .inspector :is([data-slot=input], textarea, [data-slot=select-trigger]) { width: 100%; }
+    }
+    [data-slot=agility-difference-return] { flex-basis: 100%; }
+    .inspector > [data-slot=agility-difference-return] {
+      position: sticky; top: -1rem; z-index: 2; padding-block: 0.25rem; background: var(--ui-background);
+    }
+    .inspector:has(> [data-slot=agility-difference-return]:not([hidden])) { scroll-padding-block-start: 4rem; }
+    #field-binding > [data-slot=agility-difference-return] { margin-block-end: 0.75rem; }
+    /* Pin block actions and fade the edges of the inspector as it scrolls. */
+    .inspector {
+      scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 5rem);
+      & > .panel::before, & [data-slot=agility-block-actions]::before {
+        content: ''; display: block; block-size: 2rem; pointer-events: none; opacity: 0;
+        background: linear-gradient(var(--ui-background), transparent);
+      }
+      & > .panel::before { position: sticky; top: -1rem; z-index: 1; margin-block-end: -2rem; }
+      & [data-slot=agility-block-actions] {
+        position: sticky; bottom: -1rem; z-index: 1; padding-block: 0.75rem 1.75rem; margin-top: 0;
+        background: var(--ui-background);
+      }
+      & [data-slot=agility-block-actions]::before { position: absolute; inset: auto 0 100%; rotate: 180deg; }
+    }
+    @supports (animation-timeline: scroll()) {
+      .inspector > .panel::before {
+        animation: inspector-fade linear both reverse; animation-timeline: --inspector; animation-range: 0 2rem;
+      }
+      .inspector [data-slot=agility-block-actions]::before {
+        animation: inspector-fade linear both; animation-timeline: --inspector; animation-range: calc(100% - 2rem) 100%;
+      }
+    }
+    @keyframes inspector-fade { from { opacity: 1; } to { opacity: 0; } }
     #draft-error:not([data-saving]), [data-slot=agility-block-errors] { color: var(--bark-danger-text); }
     #draft-error:not(:empty), #reset-status:not(:empty) { margin: 0.75rem 1rem; }
+    bp-agility [data-slot=agility-block]:focus-visible {
+      outline-color: var(--ui-ring-border);
+      outline-offset: -6px;
+    }
     #draft-error:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 2px; }
     #retry-save [data-slot=button], #undo-reset [data-slot=button] { margin: 0 1rem 0.75rem; }
-    [data-slot=agility-block-errors]:empty { margin: 0; }
-    /* The inspector stays in view: under 1660 px a sheet pinned to the bottom while a block is selected, from 1660 px a
-       column beside the editor. Selection toggles only position and max-height, never a border or padding. Blocks, not
-       the page, get the sheet's height as scroll margin, so focus reaches a block above it and nothing else moves. */
+    [data-slot=agility-inspector-edit-status] { color: var(--bark-danger-text); }
+    :is([data-slot=agility-block-errors], [data-slot=agility-inspector-edit-status]):empty { margin: 0; }
+    /* Below 1660 px the selected block gets a bottom sheet. Give blocks its height as scroll margin so a focused
+       block clears the sheet. Wider windows keep the inspector beside the canvas. */
     .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 1rem; }
     .inspector > .panel { flex: 1 1 17rem; border: 0; padding: 0; }
     @media (width < 1660px) {
@@ -119,14 +158,15 @@
   <header class="top">
     <div>
       <h1>Agility</h1>
+      <a href="/live" title="Open the live page">Live page</a>
       <p>Pages ship with their proof.</p>
     </div>
     <nav aria-label="Page">
-      <a href="/live" title="Open the live page">Live page</a>
       <ui-button id="check" disabled>
         <button type="button" data-slot="button" data-variant="solid"
           title="Run the judge at all 5 widths">Check page</button>
       </ui-button>
+      <!-- standalone-header.js puts Reset in More -->
       <ui-button id="reset" disabled focusable-when-disabled>
         <button type="button" data-slot="button" title="Reset the draft to the starting page">Reset</button>
       </ui-button>
@@ -146,19 +186,25 @@
     <div class="details">
       <section class="panel" aria-labelledby="proof-label">
         <h2 id="proof-label">Proof</h2>
-        <div role="status">
-          <p id="proof-state" tabindex="-1">Unchecked</p>
-          <p id="proof-summary"></p>
-          <div id="proof-surfaces" hidden></div>
-          <p id="proof-parity"></p>
-          <p id="proof-warnings"></p>
+        <div id="proof-status" role="status" tabindex="0" aria-labelledby="proof-label"
+          aria-describedby="proof-state proof-findings proof-next">
+          <p id="proof-state">Unchecked</p>
+          <div id="proof-findings">
+            <p id="proof-summary"></p>
+            <ul id="proof-issues"></ul>
+            <p id="proof-empty" hidden></p>
+            <div id="proof-surfaces" hidden></div>
+            <p id="proof-parity"></p>
+            <p id="proof-warnings"></p>
+          </div>
         </div>
+        <p id="proof-next" hidden></p>
       </section>
     </div>
   </main>
   <ui-dialog id="reset-dialog" data-slot="dialog">
     <ui-dialog-backdrop data-slot="dialog-backdrop" hidden></ui-dialog-backdrop>
-    <ui-dialog-content data-slot="dialog-content" final-focus="#reset [data-slot=button]" hidden>
+    <ui-dialog-content data-slot="dialog-content" final-focus="#more ui-popover-trigger > *" hidden>
       <ui-dialog-title data-slot="dialog-title">Reset the page to the starting blocks?</ui-dialog-title>
       <ui-dialog-description id="reset-detail" data-slot="dialog-description"></ui-dialog-description>
       <div data-dialog-actions>

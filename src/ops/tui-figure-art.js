@@ -1,6 +1,6 @@
 // A figure drawn in the Terminal preview: renderTuiArt's truecolor half-blocks read back into what a frame row holds
 // (one "▀" per cell, so the frame stays plain text a check can read) and what each cell paints (its upper and lower
-// colour). A wide terminal draws the figure; a narrow one keeps its `[figure: alt]` stand-in (tui-rows.js).
+// colour). A wide terminal draws the figure; a narrow one keeps its `[image: alt]` stand-in (tui-rows.js).
 import { safePageUrl } from '../model/page-url.js';
 import { renderTuiArt } from './tui-art.js';
 

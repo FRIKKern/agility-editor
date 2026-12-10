@@ -4,6 +4,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
 import { MockElement } from '../../test-support/inspector-dom.mjs';
 import { createBlockInspector } from './block-inspector.js';
+import { ANCHOR_HINT, LINK_HINT } from './block-inspector-markup.js';
 
 function mount() {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
@@ -78,7 +79,9 @@ const action = { type: 'action', id: 'a1', label: '  Trail map  ', href: '#map' 
 const actionText = { type: 'action', id: 'a1', text: '  Read more  ', href: '#map' };
 const link = ['Link text', 'Link URL'];
 const hints = { 'Alt text': 'Describe what the image shows.', Caption: 'Optional.',
-  'Link URL': 'Use #, /, http://, or https://.', 'Image URL': 'Enter a URL or paste an image data URL.' };
+  'Link URL': LINK_HINT,
+  'Image URL': 'Enter a URL or paste an image data URL.',
+  'Link target': ANCHOR_HINT };
 /** @typedef {import('../model/types.js').Block} Block */
 
 test('shows the empty state before and after selecting a block', () => {
@@ -103,7 +106,7 @@ test('shows the empty state before and after selecting a block', () => {
 test('applies only edited content fields through patch-block', () => {
   /** @type {[Block, string[], string[], [string, string][], object][]} */
   const cases = [
-    [heading, ['Heading', 'Level'], ['Trail guide', '2'],
+    [heading, ['Heading', 'Level', 'Link target'], ['Trail guide', '2', ''],
       [['Heading', 'Trail notes'], ['Level', '6']], { heading: 'Trail notes', level: 6 }],
     [paragraph, ['Text'], ['Find the trail.'],
       [['Text', 'First fork\nSecond fork']], { text: 'First fork\nSecond fork' }],
@@ -129,7 +132,7 @@ test('applies only edited content fields through patch-block', () => {
       assert.equal(input.tagName, tag);
       assert.equal(input.getAttribute('data-slot'), tag);
       assert.equal(field.querySelector('ui-field-label').textContent, name);
-      assert.equal(field.querySelector('ui-field-description')?.textContent || undefined, hints[name]);
+      assert.equal(field.querySelector('ui-field-description')?.textContent.trim() || undefined, hints[name]);
     }
     assert.ok(i.disabled());
     for (const [label, value] of edits) i.edit(label, value);
@@ -191,7 +194,7 @@ test('validates an image URL as pasted', () => {
   i.sync({ block: figure });
   for (const value of [' /trail.png', 'data:image/png;base64, AAAA', 'javascript:alert(1)']) {
     i.edit('Image URL', value);
-    i.assertIssue('Image URL', 'Enter an image URL or paste a supported image data URL.');
+    i.assertIssue('Image URL', 'Enter an image URL or paste a PNG, JPEG, GIF, WebP, or AVIF data URL.');
     assert.ok(i.disabled());
   }
   i.apply();
@@ -209,11 +212,11 @@ test('validates raw Link URLs and applies valid drafts on Enter', () => {
   };
   assert.equal(enter(), true);
   for (const url of ['javascript:1', ' JaVaScRiPt:1', 'data:text/plain,x', '//example.test', '/\\example.test',
-    'https://', 'https://user@example.test', '/%0d', 'mailto:a@example.test', ' #map', '#map ',
+    'https://', 'https://user@example.test', '/%0d', 'ftp://example.test', ' #map', '#map ',
     '/trail\t', '\n/trail', '/map\nfoo', '/a b', '/a\u0001', '/a\u0085', '/a\u00a0', '/a\u200b']) {
     i.edit(label, url);
     assert.equal(input.value, url);
-    i.assertIssue(label, 'Link URL must start with #, /, http://, or https://.');
+    i.assertIssue(label, 'Link URL must start with #, /, http://, https://, mailto: or tel:.');
     assert.ok(i.disabled());
     assert.equal(enter(), true);
   }
@@ -223,7 +226,8 @@ test('validates raw Link URLs and applies valid drafts on Enter', () => {
   assert.equal(enter(), false);
   assert.deepEqual(i.calls, []);
   i.sync({ block: action });
-  for (const url of ['/map', '#trail', 'http://example.test', 'https://example.test/a%20b']) {
+  for (const url of ['/map', '#trail', 'http://example.test', 'https://example.test/a%20b', 'mailto:a@example.test',
+    'tel:+47-123-45-678']) {
     i.edit(label, url);
     i.assertIssue(label);
     assert.ok(!i.disabled());

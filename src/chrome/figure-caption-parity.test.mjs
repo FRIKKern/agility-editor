@@ -54,7 +54,7 @@ function surfaces(/** @type {any} */ section) {
     frame,
     pane,
     // Every row starts at one indent; the title is the first that is not a field badge or the image's stand-in.
-    title: pane.split('\n').find((row) => /^[│┃] {3}(?!\[figure: |\[field)/u.test(row))?.slice(4, -1).trimEnd() ?? '',
+    title: pane.split('\n').find((row) => /^[│┃] {3}(?!\[image: |\[field)/u.test(row))?.slice(4, -1).trimEnd() ?? '',
     focus: tui.region.querySelector('[data-slot=agility-tui-focus]')?.textContent ?? '',
     audit: tui.region.querySelector('[data-slot=agility-tui-audit]')?.textContent ?? '',
   };
@@ -64,12 +64,12 @@ test('a figure with no caption shows no id on Web, Email or Terminal', () => {
   const section = page();
   const { group, email, pane, title, focus, audit } = surfaces(section);
   equal(group.querySelector('figcaption'), null, 'Web draws no caption');
-  equal(group.getAttribute('aria-label'), ALT, 'Web names the group by its alt');
+  equal(group.getAttribute('aria-label'), `Image: ${ALT}`, 'Web names the group by its type, then its alt');
   ok(!group.textContent?.includes(ID), 'no Web words read the id');
   ok(email.includes('Start with a shape.') && !email.includes(ID), `Email draws the page, no id: ${email}`);
   equal(title, '', 'Terminal leaves the title row empty');
   ok(!pane.includes(ID), `Terminal: no row names the id\n${pane}`);
-  ok(pane.includes(`[figure: ${ALT}]`), 'Terminal still shows the picture by its alt');
+  ok(pane.includes(`[image: ${ALT}]`), 'Terminal still shows the picture by its alt');
   equal(focus, `Focused: ${ALT} (3 of 4)`);
   ok(audit.includes('Terminal layout looks good.'), audit);
   const { email: mail, tui } = surfaceParity(section);
@@ -77,14 +77,14 @@ test('a figure with no caption shows no id on Web, Email or Terminal', () => {
     .map(({ message }) => message).filter((message) => /caption|title/i.test(message)), []);
 });
 
-test('the Web group names a figure label first, then alt, then the kind of block, never the id', () => {
+test('the Web group names a figure by its type, then label, alt or caption, never the id', () => {
   const name = (/** @type {Record<string, unknown>} */ fields) =>
     surfaces(page(fields)).group.getAttribute('aria-label');
-  equal(name({ label: 'Shapes' }), 'Shapes');
-  equal(name({}), ALT);
+  equal(name({ label: 'Shapes' }), 'Image: Shapes');
+  equal(name({}), `Image: ${ALT}`);
   equal(name({ alt: undefined }), 'Image');
   equal(name({ alt: ' ', type: 'image' }), 'Image');
-  equal(name({ alt: undefined, caption: 'A study' }), 'A study');
+  equal(name({ alt: undefined, caption: 'A study' }), 'Image: A study');
 });
 
 test('a label still captions a figure with no caption, on Web and as the Terminal title', () => {
@@ -99,9 +99,9 @@ test('a bound figure with no caption keeps its placeholder frame on Web; readers
   const frame = group.querySelector('figure > [role=img]');
   deepEqual([frame?.getAttribute('aria-label'), frame?.textContent], [words, words]);
   equal(group.querySelector('figcaption'), null);
-  equal(group.getAttribute('aria-label'), words);
+  equal(group.getAttribute('aria-label'), `Image: ${words}`);
   for (const reader of [email, terminal]) {
-    ok(!/no value yet|hero|\[figure: A triangle/.test(reader) && !reader.includes(ID), reader);
+    ok(!/no value yet|hero|\[image: A triangle/.test(reader) && !reader.includes(ID), reader);
     ok(reader.includes('Return to the top'), reader);
   }
 });

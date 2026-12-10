@@ -11,7 +11,7 @@ const CLEAN = page([
   { id: 'title', type: 'heading', heading: 'Trail guide', level: 1 },
   { id: 'intro', type: 'paragraph', text: 'Plain words about the trail.' },
 ]);
-// A data: image and an #anchor with no target drop out of the email; the terminal draws the image as a text stand-in
+// A data: image and a /path link drop out of the email; the terminal draws the image as a text stand-in
 // and cannot fit an 80-cell field badge in 80 columns. A block id is never drawn, so it never fails to fit.
 const LONG = 'note';
 // The canvas names the bound note by its fallback words.
@@ -21,7 +21,7 @@ const DESCRIBED = 'Image shown as its description: an email cannot carry an imag
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
-  { id: 'a1', type: 'action', label: 'Back up', href: '#nowhere' },
+  { id: 'a1', type: 'action', label: 'Back up', href: '/back' },
   { id: LONG, type: 'paragraph', binding: { field: 'n'.repeat(72), fallback: 'A note.' } },
 ]);
 
@@ -119,7 +119,8 @@ test('the Email region lists each difference beside its button and points on to 
       'mail-preview-differences']);
   deepEqual(differences('mail-preview'), [
     { text: `A square — ${DESCRIBED}`, button: 'Show A square on the Web canvas' },
-    { text: 'Back up — This link has no anchor target', button: 'Show Back up on the Web canvas' }]);
+    { text: 'Back up — Action “Back up” links to /back, which only works on the website. Sent as plain text.',
+      button: 'Show Back up on the Web canvas' }]);
   deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
     ['Show A square', 'Show Back up'], 'the visible labels name the blocks');
   $('#mail-preview li:nth-child(2) [data-slot=button]').click();
@@ -172,7 +173,7 @@ test('only saved sections count: later edits to the object handed over change no
   await parity.sync(page([...CLEAN.blocks, ...DIFFERENT.blocks.slice(3)]));
   mounted.setTerminalWidth(120);
   await mounted.settled();
-  equal(proofNote.textContent, 'Email shows 1 difference. This doesn’t block publishing. See the Email preview.');
+  equal(proofNote.textContent, 'Email shows 1 difference.\nThis doesn’t block publishing. See the Email preview.');
 });
 
 test('a section that cannot be copied says it could not check, never throws, and recovers', async () => {

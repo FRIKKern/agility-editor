@@ -2,7 +2,7 @@ import { BREAKPOINT_WIDTHS, selectFrame } from '../geometry/breakpoints.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { isRecord } from '../model/binding.js';
 import { isPinned, validateSection } from '../model/place.js';
-import { applyBindingOp } from '../ops/binding.js';
+import { isHeading } from '../model/reader-words.js';
 import { OpRefused } from '../ops/place.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { mint, mintGroup, reservedNames } from './block-template-ids.js';
@@ -37,6 +37,18 @@ export function templateGroupAt(blocks, index) {
   while (start > 0 && members.has(blocks[start - 1].id)) start--;
   while (end < blocks.length && members.has(blocks[end].id)) end++;
   return blocks.slice(start, end).map((block) => block.id);
+}
+
+/**
+ * The level a lone Heading takes where + Block puts it: 1 when no level-1 heading sits above that point, else a
+ * sibling of the nearest heading above, never skipping; below the page's one level-1 title that is level 2. Nesting
+ * deeper is the author's choice, in Level. Layout templates keep their own rule.
+ * @param {readonly Block[]} blocks @param {number} end the index of the block the heading follows
+ */
+export function outlineLevel(blocks, end) {
+  const above = blocks.slice(0, end + 1).filter(isHeading)
+    .map(({ level }) => Math.min(6, Math.max(1, Math.round(typeof level === 'number' ? level : 2))));
+  return above.includes(1) ? Math.max(2, /** @type {number} */ (above.at(-1))) : 1;
 }
 
 /** @param {unknown} value */
@@ -152,7 +164,7 @@ export function instantiateTemplate(templateId, doc, opts = {}) {
   const { metadata, members, stems, areas } = template;
   const names = reservedNames(doc);
   const blockIds = mintGroup(names, stems);
-  let state = structuredClone(doc);
+  const state = structuredClone(doc);
   for (const [name, original] of Object.entries(frames)) {
     if (name !== frame && !isPinned(original)) continue;
     const options = name === frame ? { row, col, maxRows } : { maxRows };
@@ -163,20 +175,15 @@ export function instantiateTemplate(templateId, doc, opts = {}) {
     }
     state.section.layout.frames[name].places = structuredClone(places);
   }
+  // A level-1 title is the page's first heading only on a page with none yet; below one it takes level 2.
+  const below = section.blocks.some(isHeading);
   for (const [index, { block }] of members.entries()) {
     /** @type {Block} */ const next = { ...structuredClone(block), id: blockIds[index] };
+    if (below && next.level === 1) next.level = 2;
     if (next.type === 'form') {
       next.questions = [{ id: mint(names, `${next.id}-response`), type: 'text', prompt: 'Your response' }];
     }
     state.section.blocks.push(next);
   }
-
-  const fieldNames = [];
-  for (const { block, field, initialValue } of metadata.fields ?? []) {
-    const name = mint(names, `${templateId}-${field.name}-field`);
-    const bindBlockId = blockIds[members.findIndex(({ key }) => key === block)];
-    state = applyBindingOp(state, { op: 'add-doc-field', field: { ...field, name }, bindBlockId, initialValue }).state;
-    fieldNames.push(name);
-  }
-  return { label: `Inserted ${metadata.title}`, state, inverse: doc, blockIds, fieldNames, frame };
+  return { label: `Inserted ${metadata.title}`, state, inverse: doc, blockIds, frame };
 }

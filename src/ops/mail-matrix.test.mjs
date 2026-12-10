@@ -34,15 +34,18 @@ test('evaluates emitted mail HTML with either surface alias', () => {
 
 test('reports correct capability rows even without requested features', () => {
   const { clients } = evaluateMailMatrix({ html });
+  const [n, f, d] = ['native', 'fallback', 'degraded'];
   const expected = {
-    'custom-fonts': ['native', 'fallback', 'fallback', 'fallback', 'fallback'],
-    'responsive-media-queries': ['native', 'native', 'degraded', 'fallback', 'native'],
-    'mso-vml': ['fallback', 'fallback', 'fallback', 'native', 'fallback'],
-    'mso-conditional-wrappers': ['fallback', 'fallback', 'fallback', 'native', 'fallback'],
-    'rounded-borders': ['native', 'native', 'native', 'degraded', 'native'],
-    'dark-mode-token-switching': ['native', 'fallback', 'fallback', 'fallback', 'fallback'],
-    'background-images': ['native', 'native', 'degraded', 'fallback', 'native'],
+    'custom-fonts': [n, f, f, f, f],
+    'responsive-media-queries': [n, n, d, f, n],
+    'mso-vml': [f, f, f, n, f],
+    'mso-conditional-wrappers': [f, f, f, n, f],
+    'rounded-borders': [n, n, n, d, n],
+    'dark-mode-token-switching': [n, f, f, f, f],
+    'background-images': [n, n, d, f, n],
+    'filled-buttons': [n, f, f, f, n],
     'interactive-widgets': Array(5).fill('unsupported'),
+    'svg-images': [n, 'unsupported', 'unsupported', 'unsupported', n],
   };
   for (const { capabilities, features } of clients) {
     assert.deepEqual(Object.keys(capabilities).sort(), Object.keys(expected).sort());

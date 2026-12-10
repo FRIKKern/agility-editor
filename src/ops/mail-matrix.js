@@ -1,5 +1,7 @@
 import { isDataRecord } from '../model/intent.js';
+import { BUTTON_FILL } from './mail-cells.js';
 import { analyzeMailCompatibility, MAIL_STACK_WIDTH_PX } from './mail-compat.js';
+import { svgImages } from './mail-svg.js';
 
 const CLIENTS = /** @type {const} */ (['apple-mail', 'gmail-web', 'gmail-mobile', 'outlook-desktop', 'fastmail']);
 
@@ -39,6 +41,17 @@ const FEATURES = {
   'background-images': {
     status: ['native', 'native', 'degraded', 'fallback', 'native'],
     recommendation: 'Use a solid token-backed backdrop and move informative imagery to an inline image with alt text.',
+  },
+  // A button's fill is a system colour pair (mail-cells.js). Apple Mail and Fastmail draw it in a browser engine;
+  // Gmail's style filter and Outlook's Word engine are not known to keep it, so the button may stay outlined there.
+  'filled-buttons': {
+    status: ['native', 'fallback', 'fallback', 'fallback', 'native'],
+    recommendation: 'Where the app drops the fill, the button keeps its 2px outline and words in the text colour.',
+  },
+  // Gmail and Outlook do not draw an SVG image (mail-svg.js finds them in the email's HTML).
+  'svg-images': {
+    status: ['native', 'unsupported', 'unsupported', 'unsupported', 'native'],
+    recommendation: 'These apps show the alt text in its place. Use a PNG or JPEG image to show it everywhere.',
   },
   'interactive-widgets': {
     status: ['unsupported', 'unsupported', 'unsupported', 'unsupported', 'unsupported'],
@@ -158,7 +171,13 @@ export function evaluateMailMatrix(input) {
     ...collectFeatures(ownValue(checkpoint, 'features'), 'features', block),
     ...collectBlockFeatures(ownValue(checkpoint, 'blocks'), block),
   ];
-  const { gmail, findings } = analyzeMailCompatibility(ownValue(checkpoint, 'html'));
+  const html = ownValue(checkpoint, 'html');
+  // The email's own HTML says when it fills a button, so no block has to declare it.
+  const fills = typeof html === 'string' && html.includes(BUTTON_FILL);
+  const declared = uses.some(({ feature }) => feature === 'filled-buttons');
+  if (fills && !declared) uses.push({ feature: 'filled-buttons', path: 'html' });
+  for (const blockId of svgImages(html)) uses.push({ feature: 'svg-images', path: 'html', blockId });
+  const { gmail, findings } = analyzeMailCompatibility(html);
   for (const { client, ...finding } of findings) {
     const recommendation = compatibilityRecommendations[finding.code];
     if (client === 'gmail') {

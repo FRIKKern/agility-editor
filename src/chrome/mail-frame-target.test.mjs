@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderMailHtml, validateMailHtml } from '../ops/mail-render.js';
+import { CHIP_LINK } from '../ops/mail-cells.js';
 import { mailFrameDoc } from './mail-frame.js';
 
 test('the mail allowlist rejects target on either form of link', () => {
-  for (const href of ['/notes', 'https://example.test/notes']) {
-    const html = renderMailHtml([{ id: 'notes', type: 'action', content: { href, label: 'Notes' } }]);
+  for (const href of ['#notes', 'https://example.test/notes']) {
+    const html = renderMailHtml([{ id: 'notes', type: 'action', content: { href, label: 'Notes', anchor: 'notes' } }]);
     const link = `<a href="${href}"`;
     assert.ok(html.includes(link));
     for (const opening of [`${link} target="_self"`, `<a target="_self" href="${href}"`]) {
@@ -18,8 +19,10 @@ test('the mail allowlist rejects target on either form of link', () => {
 });
 
 test('the frame rejects malformed links and markup outside the allowlist inside a mail table', () => {
-  const html = renderMailHtml([{ id: 'notes', type: 'action', content: { href: '/notes', label: 'Notes' } }]);
-  const link = '<a href="/notes">Notes</a>';
+  const content = { href: '#notes', label: 'Notes', anchor: 'notes' };
+  const html = renderMailHtml([{ id: 'notes', type: 'action', content }]);
+  // An in-message link is an Action's chip; swap its link for each case.
+  const link = `<a href="#notes"${CHIP_LINK}>Notes</a>`;
   assert.ok(html.includes(link));
   const cases = [
     ['unpaired quote in an unquoted value', "<a href=/notes?title=it's>Notes</a>"],

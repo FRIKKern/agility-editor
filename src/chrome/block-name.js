@@ -1,5 +1,6 @@
 import { blockName } from '../model/block-name.js';
 import { boundField, shortFieldTitle } from '../model/bound-display.js';
+import { isImageBlock } from '../model/image-name.js';
 
 /** @typedef {import('../model/binding.js').DocValues} DocValues */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -19,7 +20,7 @@ export function blockNames(blocks, idOf, doc, fields, gaps = []) {
   blocks.forEach((block, i) => {
     const id = ids[i];
     if (typeof id === 'string' && id.trim() && ids.indexOf(id) === i && ids.lastIndexOf(id) === i) {
-      const field = missing.has(id) && boundField(block);
+      const field = missing.has(id) && !isImageBlock(block) && boundField(block);
       const name = field ? shortFieldTitle(field, fields) : blockName(block, doc, fields);
       names.set(id, name);
       counts.set(name, (counts.get(name) ?? 0) + 1);

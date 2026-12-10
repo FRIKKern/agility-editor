@@ -1,8 +1,11 @@
 // Where Block content's fields keep their words: which block key each field reads and writes, what it refuses, and
 // the patch-block set that writes it back. A callout's and a quote's words go through block-words.js, the reader Web,
 // the live page and Terminal draw with, so an edit lands in the very key every surface (Email too) reads.
-import { blockWords, bodyKey, hasWordSource, paragraphWords } from '../model/block-words.js';
+import { canvasLabel } from '../model/block-name.js';
+import { blockWords, bodyKey, hasWordSource, headingWords, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
+import { anchorOf, anchorShapeIssue } from '../model/heading-anchor.js';
+import { isContactUrl, safeContactUrl } from '../model/page-url.js';
 import { actionTextKey, isImageSrc } from '../ops/patch-block.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../ops/remove-block.js';
 
@@ -24,7 +27,11 @@ export const REQUIRED = /** @type {Record<string, string>} */ ({
   metricLabel: 'Label cannot be empty.',
 });
 export const LEVEL_ERROR = 'Level must be 1 to 6.';
-export const IMAGE_URL_ERROR = 'Enter an image URL or paste a supported image data URL.';
+export const IMAGE_URL_ERROR = 'Enter an image URL or paste a PNG, JPEG, GIF, WebP, or AVIF data URL.';
+export const CONTACT_ERROR = 'A mailto: link needs an email address, and a tel: link a phone number.';
+
+/** @param {Block} block */
+export const blockEditLabel = (block) => `Edited ${canvasLabel(block)}`;
 
 // A callout's body (`body`), a metric's label under its figure (`metricLabel`) and a quote's text (`quote`): the one
 // part block-words.js reads from text, content or slots.body.
@@ -56,11 +63,10 @@ export function fieldSource(block, key) {
     return key === 'attribution' ? parts.attribution : parts.text;
   }
   if (key === 'text') return paragraphWords(block) ?? '';
-  const value = block[blockKey(block, key)];
+  if (key === 'anchor') return anchorOf(block);
+  const value = key === 'heading' ? headingWords(block) : block[blockKey(block, key)];
   if (key === 'level') return String(value ?? 2);
   if (typeof value === 'string') return value;
-  if (key === 'heading' && typeof block.text === 'string') return block.text;
-  if (key === 'heading' && typeof block.content === 'string') return block.content;
   return '';
 }
 
@@ -71,6 +77,7 @@ export function fieldIssue(key, value) {
     return Number.isInteger(level) && level >= 1 && level <= 6 ? '' : LEVEL_ERROR;
   }
   if (key === 'src') return isImageSrc(value) ? '' : IMAGE_URL_ERROR;
+  if (key === 'anchor') return anchorShapeIssue(value);
   if (key !== 'href') return value.trim() ? '' : REQUIRED[key] ?? '';
   if (!value) return REQUIRED.href;
   if (!/[\s\p{Cc}\p{Cf}\p{Cs}]/u.test(value) && /^(?:#|\/(?!\/)|https?:\/\/)/i.test(value)) {
@@ -81,11 +88,14 @@ export function fieldIssue(key, value) {
       // The shared URL rules also check the destination after the prefix.
     }
   }
-  return 'Link URL must start with #, /, http://, or https://.';
+  if (isContactUrl(value)) return safeContactUrl(value) ? '' : CONTACT_ERROR;
+  return 'Link URL must start with #, /, http://, https://, mailto: or tel:.';
 }
 
-/** A field's words as the block stores them. @param {string} key @param {string} value */
+/** A field's words as the block stores them; an empty link target removes it.
+ * @param {string} key @param {string} value */
 export function patchValue(key, value) {
+  if (key === 'anchor') return value || undefined;
   return key === 'level' ? Number(value) : value;
 }
 

@@ -30,6 +30,11 @@ export const titleWords = (value) => hasText(value) ? value : '';
  * @param {unknown} block */
 export const isMetric = (block) => isRecord(block) && block.type === 'callout' && block.tone === 'metric';
 
+/** A Hero's part: a heading, paragraph or action whose `tone` is 'lead', drawn as the page's lead on every surface.
+ * @param {unknown} block */
+export const isLead = (block) => isRecord(block) && block.tone === 'lead'
+  && ['heading', 'paragraph', 'action'].includes(String(block.type));
+
 /**
  * A callout's or a quote's words, each '' when the block has none; null for any other block. A callout's body is plain
  * words from its `text`, else from its `content`, else its `slots.body`. A quote has the same order without the slot.
@@ -97,6 +102,16 @@ export function isRichParagraph(block) {
 /** The words a paragraph draws, preserving an explicitly empty string. @param {Block} block */
 export function paragraphWords(block) {
   return readWords(paragraphSource(block));
+}
+
+/** A heading's authored words, with the fallbacks earlier drafts used. @param {Record<string, unknown>} block */
+export function headingWords({ heading, text, content }) {
+  return heading ?? text ?? content;
+}
+
+/** An Action's words, sharing the inspector's legacy text slot. @param {Record<string, unknown>} block */
+export function actionWords({ text, label }) {
+  return typeof text === 'string' ? text : label;
 }
 
 /** Authored titles and bodies in a card collection, in reading order. @param {unknown} block */

@@ -1,10 +1,13 @@
 import { planMailPreview } from '../core/mail-preview.js';
+import { missingAltText } from '../model/image-name.js';
+import { shortLabel } from '../model/short-label.js';
 import { MAIL_STACK_WIDTH_PX } from '../ops/mail-compat.js';
 import { formSummaryNote } from '../ops/mail-form.js';
 import { renderMailHtml } from '../ops/mail-render.js';
+import { fixingField } from './difference-focus.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
-/** @typedef {{ message: string, blockId?: string, details?: string }} Finding */
+/** @typedef {{ message: string, blockId?: string, details?: string, fix?: string }} Finding */
 /** @typedef {ReturnType<typeof import('../ops/mail-matrix.js').evaluateMailMatrix>} Matrix */
 
 const CLIENT_NAMES = {
@@ -17,6 +20,7 @@ const FEATURE_NAMES = {
   'mso-vml': 'Outlook vector graphics', 'mso-conditional-wrappers': 'Outlook layout wrappers',
   'rounded-borders': 'rounded corners', 'dark-mode-token-switching': 'automatic dark-mode colors',
   'background-images': 'background images', 'interactive-widgets': 'interactive controls',
+  'svg-images': 'SVG images',
 };
 
 const SUPPORT = {
@@ -66,7 +70,27 @@ export const IMAGES_COPY = {
 export const DARK_DESCRIPTION = 'Shows how clients like Apple Mail draw a message without its own colors. ' +
   'Gmail and Outlook use their own color inversion.';
 
-const ANCHOR_CONFLICT_CODES = new Set(['duplicate-anchor', 'ambiguous-anchor']);
+/** @param {import('../ops/mail-render.js').MailFallback} fallback */
+function fallbackCopy(fallback) {
+  if (fallback.kind === 'relative-action') {
+    const { href, label } = fallback;
+    const action = label.trim() ? `Action “${shortLabel(label)}”` : 'An action';
+    return `${action} links to ${href}, which only works on the website. Sent as plain text.`;
+  }
+  if (fallback.kind === 'image-no-alt') {
+    return `${missingAltText(fallback.label.trim())}, so it is left out of the email. Add alt text to send it.`;
+  }
+  if (fallback.kind === 'duplicate-anchor') {
+    return `Anchor “${fallback.slug}” is shared by several blocks, so it is left out of the email.`;
+  }
+  if (fallback.kind === 'broken-anchor' || fallback.kind === 'ambiguous-anchor') {
+    const { href, label } = fallback;
+    const link = label.trim() ? `“${shortLabel(label)}”` : 'A link';
+    const issue = fallback.kind === 'broken-anchor' ? 'has no target' : 'matches multiple anchors';
+    return `${link} links to ${href}, which ${issue} in this email. Sent as plain text.`;
+  }
+  return FALLBACK_COPY[fallback.kind];
+}
 
 export function own(value, key) {
   return value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
@@ -88,35 +112,46 @@ export function inspectSection(section, context, blocks, gaps = []) {
   /** @type {Finding[]} */ const findings = gaps.map(({ blockId, message }) => ({ blockId, message }));
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
-  let anchorConflict = false;
+  /** @type {import('./mail-inbox-row.js').Envelope | undefined} */ let envelope;
   /** @type {import('../ops/mail-render.js').MailFallback[]} */ const fallbacks = [];
   // A page whose every block is left out for readers has no email to build; its gaps say why.
-  if (gaps.length && !blocks.length) return { checkpoint, html, findings, anchorConflict };
+  if (gaps.length && !blocks.length) return { checkpoint, html, findings };
   const noteFallbacks = () => {
-    for (const { blockId, kind } of fallbacks.splice(0)) findings.push({ blockId, message: FALLBACK_COPY[kind] });
+    for (const fallback of fallbacks.splice(0)) {
+      const { blockId, kind } = fallback;
+      const fix = fixingField(kind);
+      findings.push({ blockId, message: fallbackCopy(fallback), ...(fix && { fix }) });
+    }
   };
   try {
     ({ checkpoint } = planMailPreview(section, context));
     const { mail, preheader } = checkpoint;
+    const { pageUrl } = mail.sectionData;
     for (const { reason, blockId } of mail.ledger.losses) findings.push({ message: reason, blockId });
     if (preheader.hiddenPadding) findings.push({ message: 'Inbox preview text ends with hidden spacer characters.' });
     nodes = mail.chunks.flatMap(({ nodes }) => nodes);
-    if (!nodes.length) return { checkpoint: undefined, html, findings, anchorConflict, omittedAll: true };
+    if (!nodes.length) return { checkpoint: undefined, html, findings, omittedAll: true };
     for (const { id, intent, sourceType, content } of nodes) {
-      if (sourceType === 'form') findings.push({ blockId: id, message: formSummaryNote(content) });
+      if (sourceType === 'form') findings.push({ blockId: id, message: formSummaryNote(content, pageUrl) });
       if (intent.fallbackKind) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
-    html = renderMailHtml(nodes, { expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands });
+    const stack = renderMailHtml(nodes, {
+      expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands, degradeAnchors: true, pageUrl,
+    });
+    // The message as sent opens with its hidden preheader (mail-inbox.js); the envelope says what the inbox shows.
+    envelope = checkpoint.envelope;
+    html = envelope.preheader.html + stack;
     noteFallbacks();
   } catch (error) {
     noteFallbacks();
     if (Array.isArray(error?.findings)) {
       for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
-        findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
-        if (!error.finding && ANCHOR_CONFLICT_CODES.has(code)) anchorConflict = true;
+        const node = row ? nodes[Number(row[1])] : undefined;
+        const fix = fixingField(code, node?.sourceType);
+        findings.push({ message, blockId: node?.id, ...(fix && { fix }) });
       }
       const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
       /** @param {Finding} finding */
@@ -126,11 +161,12 @@ export function inspectSection(section, context, blocks, gaps = []) {
       const finding = error?.finding;
       const message = finding?.message ??
         (error instanceof Error ? error.message : 'Could not build the email preview.');
-      const blockId = own(blockAt(finding?.path ?? '', blocks), 'id');
-      findings.push({ message, blockId });
+      const block = blockAt(finding?.path ?? '', blocks);
+      const fix = fixingField(finding?.code, own(block, 'type'));
+      findings.push({ message, blockId: own(block, 'id'), ...(fix && { fix }) });
     }
   }
-  return { checkpoint, html, findings, anchorConflict };
+  return { checkpoint, html, findings, envelope };
 }
 
 export function exportCopy(active, html, readOnly, canExport = true, listDifferences = true) {

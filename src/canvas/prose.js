@@ -1,15 +1,16 @@
 // How Web draws a block's words, on the canvas (DOM) and on the live page (markup) side by side so the two cannot
 // drift, as figure.js does for a figure: a callout's title (strong) above its body on a card (the muted tint, an
 // accent rule in the primary token at its start), a metric's figure large over its muted label on a tile, a quote's
-// text above its attribution (small, in the muted foreground token), a list block as list.js draws it, and any other
-// block as one paragraph. The parts take BarkUI's element defaults and tokens, as inline styles, so they add no
-// layout.css and follow light and dark alike.
+// slanted text above its attribution (small, in the muted foreground token) set in from a muted rule, a list block as
+// list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
+// inline styles, so they add no layout.css and follow light and dark alike.
 import { canvasLabel } from '../model/block-name.js';
 import {
-  attributionLine, blockWords, cardWords, hasWordSource, isMetric, paragraphWords,
+  attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
 } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { listOf } from '../model/list-items.js';
+import { leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -32,11 +33,17 @@ export const CARD = `background: light-dark(var(--ui-muted), var(--ui-muted-hove
 export const METRIC = 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
 const FIGURE = 'font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;';
+/**
+ * A quote's rule and indent: words set in from a rule in the muted foreground token, quieter than a callout's
+ * primary accent and with no tint, so it reads as someone's words, not a note. Its words are slanted.
+ */
+export const QUOTE = `border-inline-start: calc(${UNIT}*1) solid ${MUTED}; padding-inline-start: calc(${UNIT}*4);`;
+const SLANT = 'font-style: italic;';
 
 /**
  * What to draw: a wrapper tag and its lines, or a paragraph's words. `label` stands in for a block with no words.
  * @param {Block} block @param {string} label @param {FieldTitles} [fields]
- * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string }}
+ * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string, style: string }}
  */
 export function proseParts(block, label, fields) {
   const cards = cardWords(block);
@@ -47,15 +54,15 @@ export function proseParts(block, label, fields) {
     // Other prose blocks still accept plain strings only.
     const words = paragraphWords(block) ?? (typeof text === 'string' ? text
       : typeof content === 'string' ? content : label);
-    return { tag: 'p', words };
+    return { tag: 'p', words, style: leadStyle(block) };
   }
   const { title, text, attribution } = parts;
   const none = hasWordSource(block.text) || hasWordSource(block.content) ? '' : label;
   if (block.type === 'quote') {
     /** @type {Line[]} */ const lines = [];
-    if (text || none) lines.push(['p', '', text || none, '']);
+    if (text || none) lines.push(['p', '', text || none, SLANT]);
     if (attribution) lines.push(['footer', 'small', attributionLine(attribution), QUIET]);
-    return { tag: 'blockquote', lines };
+    return { tag: 'blockquote', lines, style: QUOTE };
   }
   const metric = isMetric(block);
   /** @type {Line[]} */ const lines = title ? [['p', 'strong', title, metric ? FIGURE : '']] : [];
@@ -65,17 +72,28 @@ export function proseParts(block, label, fields) {
   return { tag: 'div', lines, style: field && text === noValueText(field, fields) ? `${CARD} ${WRAP}` : CARD };
 }
 
+/** A heading at its level (1 to 6, 2 when it has none); a Hero's title in its lead look (lead.js).
+ * @param {Document} doc @param {Block} block @param {string} label */
+export function buildHeading(doc, block, label) {
+  const raw = typeof block.level === 'number' ? block.level : 2;
+  const heading = doc.createElement(`h${Math.min(6, Math.max(1, Math.round(raw)))}`);
+  heading.textContent = String(headingWords(block) ?? label);
+  const style = leadStyle(block);
+  if (style) heading.setAttribute('style', style);
+  return heading;
+}
+
 /** @param {Document} doc @param {Block} block @param {string} label @param {FieldTitles} [fields] */
 export function buildProse(doc, block, label, fields) {
   const list = listOf(block);
   if (list) return buildList(doc, list);
   const parts = proseParts(block, label, fields);
   const root = doc.createElement(parts.tag);
+  if (parts.style) root.setAttribute('style', parts.style);
   if ('words' in parts) {
     root.textContent = parts.words;
     return root;
   }
-  if (parts.style) root.setAttribute('style', parts.style);
   for (const [tag, inner, words, style] of parts.lines) {
     const line = doc.createElement(tag);
     (inner ? line.appendChild(doc.createElement(inner)) : line).textContent = words;
@@ -94,11 +112,11 @@ export function proseHtml(block, { mark, escape, fields }) {
   const list = listOf(block);
   if (list) return listHtml(list, { mark, escape });
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
-  if ('words' in parts) return `<${parts.tag} ${mark}>${escape(parts.words)}</${parts.tag}>`;
+  const style = parts.style ? ` style="${parts.style}"` : '';
+  if ('words' in parts) return `<${parts.tag} ${mark}${style}>${escape(parts.words)}</${parts.tag}>`;
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
     return `<${tag}${style ? ` style="${style}"` : ''}>${text}</${tag}>`;
   }).join('');
-  const style = parts.style ? ` style="${parts.style}"` : '';
   return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

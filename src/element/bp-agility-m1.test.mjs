@@ -55,10 +55,10 @@ test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
       return [block.dataset.blockId, block.getAttribute('aria-label'), block.getAttribute('role'), content.tagName];
     })`);
     assert.deepEqual(blocks, [
-      ['h1', 'Hero', 'group', 'H1'],
-      ['p1', 'Start with a shape. See how it fits on a wide or compact page.', 'group', 'P'],
-      ['img', 'Figure', 'group', 'FIGURE'],
-      ['a1', 'Return to the top', 'group', 'A'],
+      ['h1', 'Heading: Hero', 'group', 'H1'],
+      ['p1', 'Paragraph: Start with a shape. See how it fits on a wide…', 'group', 'P'],
+      ['img', 'Image: Figure', 'group', 'FIGURE'],
+      ['a1', 'Action: Return to the top', 'group', 'A'],
     ]);
     assert.equal(await evaluate(`q('${HERO} h1').textContent`), 'Welcome');
     assert.deepEqual(await evaluate(`[${q(ACTION)}.textContent, ${q(ACTION)}.getAttribute('href')]`),
@@ -72,7 +72,7 @@ test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
         section.blocks.find(block => block.type === 'action').href = href;
         el.section = section;
         return ${q(ACTION)}.getAttribute('href');
-      })`), ['/page', 'https://example.test/', '#', '#']);
+      })`), ['/page', 'https://example.test/', null, null]);
     await evaluate('el.section = null');
     assert.equal(await evaluate(`${q(CANVAS)}.hasAttribute('data-section')`), false);
   });
@@ -93,7 +93,7 @@ test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
     await tab.key('ArrowDown');
     await tab.key('Enter');
     assert.deepEqual(await evaluate('events.ops.map(({ ops }) => ops.map(({ id, area }) => [id, area]))'), [
-      [['h1', [2, 3, 5, 13]], ['p1', [5, 3, 8, 13]]],
+      [['h1', [1, 3, 4, 13]], ['p1', [4, 3, 7, 13]], ['img', [3, 14, 7, 22]], ['a1', [7, 2, 9, 8]]],
     ]);
     await tab.click(undo);
     assert.deepEqual(await evaluate('el.section'), await evaluate('createM1Page()'));

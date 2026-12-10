@@ -33,7 +33,7 @@ export function bindingNote(note, field, fields, hint = '', end = BOUND_END) {
   note.hidden = !text;
 }
 
-/** @typedef {{ refresh: () => void, onShowBinding?: () => void,
+/** @typedef {{ refresh: () => void, submit?: () => boolean, onShowBinding?: () => void,
  * watchInput?: (input: HTMLInputElement | HTMLTextAreaElement) => void }} InspectorOptions */
 
 /** @param {Document} doc @param {string} name @param {string} label @param {InspectorOptions} options
@@ -62,7 +62,7 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
   watchInput?.(input);
   const binding = settings.binding && onShowBinding && createChromeButton(doc, 'Show field binding', onShowBinding);
   if (binding) {
-    Object.assign(binding.slot.dataset, { variant: 'ghost', size: 'sm' });
+    binding.slot.dataset.size = 'sm';
     field.appendChild(doc.createElement('div')).append(binding.host);
   }
   return {

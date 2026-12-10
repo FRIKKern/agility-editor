@@ -76,7 +76,7 @@ test('starts unloaded and returns to that state after clearing the page', () => 
   assert.equal(view.panel.visibleText, 'No page loaded.');
 
   view.sync({ section: { blocks: [{ id: 'photo', type: 'figure' }] } });
-  assert.deepEqual(names(view.accessibility), ['Select photo']);
+  assert.deepEqual(names(view.accessibility), ['Select Image']);
   for (const state of [null, {}, { doc: {}, section: null, tree: { blocks: null } }]) {
     view.sync(state);
     assert.equal(view.panel.visibleText, 'No page loaded.');

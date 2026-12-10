@@ -170,10 +170,14 @@ export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } 
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...opts });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...opts });
   };
-  const key = async (/** @type {string} */ k, code = k) => {
-    const text = k === ' ' ? ' ' : undefined;
-    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, ...(text && { text }) });
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code });
+  // modifiers is CDP's bit mask: 1 Alt, 2 Ctrl, 4 Meta, 8 Shift.
+  const key = async (/** @type {string} */ k, code = k, modifiers = 0) => {
+    const text = k === ' ' && !modifiers ? ' ' : undefined;
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, modifiers, ...(text && { text }) });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, modifiers });
+    if (k.startsWith('Arrow') && (modifiers & 1)) {
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt', code: 'AltLeft', modifiers: modifiers & ~1 });
+    }
   };
   const close = async () => { ws.close(); await fetch(`${base}/json/close/${target.id}`).catch(() => {}); };
   await ciFont(send);

@@ -2,29 +2,31 @@ import {
   BODY, blockDeleteLock, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
 import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
-import { blockName } from '../model/block-name.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
+import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
 import { createInspectorImage } from './block-inspector-image.js';
 import { watchInspectorInput } from './block-inspector-input.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
+import { unappliedNotice } from './inspector-notice.js';
 import { createListInspector } from './list-inspector.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
 
-const inputWords = (key, value) => key === 'src' || key === 'href' || key === 'level'
-  ? value : cleanWords(value, key === 'text' || BODY.has(key));
+const RAW = new Set(['src', 'href', 'level', 'anchor']);
+const inputWords = (key, value) => RAW.has(key) ? value : cleanWords(value, key === 'text' || BODY.has(key));
 const editable = ({ bound, rich, image }) => !bound && !rich && !image?.embedded;
 let nextDeleteNoteId = 0;
 
 /**
  * @param {Document} doc @param {{ onPatch: (patch: Patch, explicit: boolean) => unknown, onShowBinding?: () => void,
- *   onDelete?: () => void, imageIssue?: (patch: Patch) => string }} options
+ *   onDelete?: () => void, imageIssue?: (patch: Patch) => string,
+ *   linkPage?: () => import('./block-inspector-anchor.js').LinkPage }} options
  */
-export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, imageIssue }) {
+export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, imageIssue, linkPage }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
@@ -41,7 +43,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const key = input.name;
       const show = onShowBinding && note ? createChromeButton(doc, 'Show field binding', onShowBinding) : null;
       if (show) {
-        Object.assign(show.slot.dataset, { variant: 'ghost', size: 'sm' });
+        show.slot.dataset.size = 'sm';
         show.host.hidden = true;
         field.appendChild(doc.createElement('div')).append(show.host);
       }
@@ -80,7 +82,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const { input, key, baseline } = draft;
       const value = inputWords(key, input.value);
       const changed = editable(draft) && value !== baseline;
-      const issue = changed ? fieldIssue(key, value) : '';
+      const issue = changed ? fieldIssue(key, value) || anchors.issue(key, value) : '';
       showIssue(draft, issue);
       if (issue) issues++;
       else if (changed && patchValue(key, value) !== patchValue(key, baseline))
@@ -122,23 +124,16 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     const change = refresh();
     const { set, issues } = change;
     if ((!issues && !Object.keys(set).length && !composing.size) || submit(false, change)) return;
-    const node = active?.node ?? collection?.node;
-    const invalid = node?.querySelector('[data-invalid]');
-    const field = invalid?.closest('ui-field');
-    const reason = field?.querySelector('ui-field-error')?.textContent
-      || (composing.size ? 'Text composition was in progress.' : 'The editor could not apply the change.');
-    const label = field?.querySelector('ui-field-label')?.textContent || 'Block content';
-    const notice = `Your edit to ${label} on “${blockName(current)}” wasn’t applied. ${reason}`;
+    const notice = unappliedNotice(active?.node ?? collection?.node, current, composing.size > 0, collection);
     const values = new Map(active?.fields.filter(editable)
       .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
       .map(({ key, input }) => [key, input.value]));
     drafts.set(id, {
-      kind: inspectorKind(current), values, collection, notice: notice + ' Select the block to return to it.',
+      kind: inspectorKind(current), values, collection, notice,
     });
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
-  // A pointer click on Apply keeps the field focused until the explicit action runs.
   apply.slot.addEventListener('mousedown', (event) => event.preventDefault());
   const actions = doc.createElement('div');
   actions.dataset.slot = 'agility-block-actions';
@@ -151,11 +146,12 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     remove.host.setAttribute('focusable-when-disabled', '');
     deleteNote.id = `agility-delete-note-${++nextDeleteNoteId}`;
     actions.append(remove.host);
-    panel.append(deleteNote);
+    actions.append(deleteNote);
   }
 
+  const anchors = createAnchorTools(doc, panel, { page: linkPage, submit: () => !switching && submit() });
   const watchInput = watchInspectorInput({ composing, refresh, submit, canBlur: () => !switching && !submitting });
-  const options = { refresh, onShowBinding, watchInput };
+  const options = { refresh, submit: () => !switching && submit(), onShowBinding, watchInput };
   for (const { fields } of groups) {
     for (const { input } of fields) {
       input.addEventListener('input', refresh);
@@ -163,15 +159,15 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     }
   }
 
-  /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean,
+  /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean, cancel?: boolean,
    fields?: import('../model/bound-display.js').FieldTitles }} state
    @param {ReadonlySet<string>} [available] */
-  function sync({ block, readOnly = false, onlyBlock = false, fields }, available, selectionChanged = true) {
-    if (switching) return;
+  function sync({ block, readOnly = false, onlyBlock = false, fields, cancel }, available, selectionChanged = true) {
+    if (switching || (cancel && composing.size)) return false;
     const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
-    const changed = id !== block?.id || inspectorKind(current) !== kind;
-    const saved = changed && drafts.get(block?.id);
+    const changed = cancel || id !== block?.id || inspectorKind(current) !== kind;
+    const saved = changed && !cancel && drafts.get(block?.id);
     const restore = saved && saved.kind === kind ? saved : undefined;
     if (changed) {
       switching = true;
@@ -195,6 +191,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     active = next;
     locked = readOnly || !(active || collection);
     empty.hidden = Boolean(active || collection);
+    apply.host.hidden = !(active || collection);
+    actions.hidden = apply.host.hidden && !(remove && block);
     collection?.sync(block, locked, fields);
     if (remove) {
       const reason = block ? blockDeleteLock(block, { readOnly, onlyBlock }) : '';
@@ -237,7 +235,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         }
       }
     }
+    anchors.sync(active ? block : null, locked);
     refresh();
+    return true;
   }
 
   return { panel, sync };

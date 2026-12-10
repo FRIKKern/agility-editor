@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveBlockValue, validateBindings } from '../model/binding.js';
+import { validateBindings } from '../model/binding.js';
 import { createM1Page } from '../model/m1-page.js';
 import { validateSection } from '../model/place.js';
-import { applyBindingOp } from '../ops/binding.js';
-import { instantiateTemplate, listBlockTemplates } from './block-templates.js';
+import { instantiateTemplate, listBlockTemplates, outlineLevel } from './block-templates.js';
 
 const expected = [
   ['heading', ['heading']],
@@ -17,7 +16,7 @@ const expected = [
   ['callout-card', ['callout']],
   ['metric-strip', ['callout', 'callout', 'callout']],
   ['list', ['list']],
-  ['bound-form-group', ['heading', 'paragraph', 'form']],
+  ['form-group', ['form']],
 ];
 
 function emptyState() {
@@ -43,7 +42,7 @@ function assertClear(frame) {
   }
 }
 
-test('lists five basics then six layouts with deeply read-only sizes, author hints and field schemas', () => {
+test('lists five basics then six layouts with deeply read-only sizes and author hints, and adds no fields', () => {
   const catalog = listBlockTemplates();
   assert.deepEqual(catalog.map(({ id }) => id), expected.map(([id]) => id));
   assert.deepEqual(catalog.map(({ group }) => group), [...Array(5).fill('basics'), ...Array(6).fill('layouts')]);
@@ -59,12 +58,7 @@ test('lists five basics then six layouts with deeply read-only sizes, author hin
       assert.ok(Number.isInteger(size.cols) && size.cols > 0);
     }
   }
-  assert.equal(catalog.filter(({ fields }) => fields).length, 1);
-  const { fields } = catalog.at(-1);
-  assert.ok(Object.isFrozen(fields));
-  assert.ok(Object.isFrozen(fields[0]));
-  assert.ok(Object.isFrozen(fields[0].field));
-  assert.throws(() => { fields[0].field.name = 'other'; }, TypeError);
+  assert.equal(catalog.filter((metadata) => Object.hasOwn(metadata, 'fields')).length, 0);
 });
 
 for (const [index, [id, types]] of expected.entries()) {
@@ -153,47 +147,39 @@ test('a derived frame is pinned on direct placement and keeps its previous sugge
 test('IDs avoid nested blocks, existing values, schema path roots and dangling bindings', () => {
   const draft = emptyState();
   draft.section.blocks.push({
-    id: 'last', type: 'figure', child: { id: 'bound-form-group-title-1', type: 'image' },
-    binding: { field: 'bound-form-group-title-field-3' },
+    id: 'last', type: 'figure', child: { id: 'form-group-form-1', type: 'image' },
+    binding: { field: 'form-group-form-3' },
   });
-  draft.doc['bound-form-group-title-field-1'] = 'Existing value';
-  draft.schema.fields.push({ name: 'bound-form-group-title-field-2.detail', title: 'Detail', type: 'text' });
-  const first = instantiateTemplate('bound-form-group', draft);
-  const second = instantiateTemplate('bound-form-group', first.state);
-  const members = ['title', 'instructions', 'form'];
-  assert.deepEqual(first.blockIds, members.map((key) => `bound-form-group-${key}-2`));
-  assert.deepEqual(second.blockIds, members.map((key) => `bound-form-group-${key}-3`));
-  assert.equal(first.fieldNames[0], 'bound-form-group-title-field-4');
-  assert.equal(second.fieldNames[0], 'bound-form-group-title-field-5');
+  draft.doc['form-group-form-4'] = 'Existing value';
+  draft.schema.fields.push({ name: 'form-group-form-2.detail', title: 'Detail', type: 'text' });
+  const first = instantiateTemplate('form-group', draft);
+  const second = instantiateTemplate('form-group', first.state);
+  assert.deepEqual(first.blockIds, ['form-group-form-5']);
+  assert.deepEqual(second.blockIds, ['form-group-form-6']);
   const blocks = second.state.section.blocks;
-  const names = second.state.schema.fields.map(({ name }) => name);
   assert.equal(new Set(blocks.map(({ id }) => id)).size, blocks.length);
-  assert.equal(new Set(names).size, names.length);
-  assert.equal(second.state.doc['bound-form-group-title-field-1'], 'Existing value');
-  assert.notEqual(blocks.at(-1).questions[0].id, blocks.at(-4).questions[0].id);
+  assert.deepEqual(second.state.schema, draft.schema, 'no template adds a document field');
+  assert.equal(second.state.doc['form-group-form-4'], 'Existing value');
+  assert.notEqual(blocks.at(-1).questions[0].id, blocks.at(-2).questions[0].id);
 });
 
-test('bound-form-group creates typed fields that drive the inserted blocks', () => {
-  const { state, blockIds, fieldNames } = instantiateTemplate('bound-form-group', emptyState());
-  const { section, doc, schema } = state;
-  assert.deepEqual(schema.fields.map(({ name, type }) => [name, type]),
-    [[fieldNames[0], 'string'], [fieldNames[1], 'text']]);
-  const bound = /** @type {import('../model/binding.js').BindingBlock[]} */ (section.blocks.slice(0, 2));
-  assert.deepEqual(bound.map(({ binding }) => binding.field), fieldNames);
-  assert.deepEqual(section.blocks.slice(0, 2).map((block) => resolveBlockValue(block, doc)),
-    ['Form title', 'Add form instructions.']);
-  const { state: edited } = applyBindingOp(state, { op: 'set-bound-value', id: blockIds[0], value: 'Contact us' });
-  assert.equal(resolveBlockValue(edited.section.blocks[0], edited.doc), 'Contact us');
-  assert.equal(section.blocks[2].questions[0].prompt, 'Your response');
+test('form-group is one form whose own title and intro are its words, bound to nothing', () => {
+  const { state } = instantiateTemplate('form-group', emptyState());
+  const [form] = state.section.blocks;
+  assert.deepEqual({ ...form, questions: undefined }, {
+    id: 'form-group-form-1', type: 'form', kind: 'questionnaire', title: 'Form title',
+    intro: 'Add form instructions.', questions: undefined,
+  });
+  assert.equal(form.questions[0].prompt, 'Your response');
+  assert.deepEqual(state.schema.fields, []);
+  assert.deepEqual(state.doc, {});
 });
 
-test('UNDO-1 provides one complete inverse for layout, blocks, values and schema', () => {
+test('UNDO-1 provides one complete inverse for layout and blocks', () => {
   const before = { ...emptyState(), section: createM1Page() };
-  const { state, inverse } = instantiateTemplate('bound-form-group', before);
+  const { state, inverse } = instantiateTemplate('form-group', before);
   assert.notDeepEqual(state.section.layout, before.section.layout);
   assert.notDeepEqual(state.section.blocks, before.section.blocks);
-  assert.notDeepEqual(state.schema, before.schema);
-  assert.notDeepEqual(state.doc, before.doc);
   assert.deepEqual(inverse, before);
 });
 
@@ -221,12 +207,26 @@ test('planning is deterministic on frozen input and the result owns its mutable 
   const before = structuredClone(draft);
   deepFreeze(draft);
   const opts = Object.freeze({ width: 1440, row: 15, col: 1 });
-  const plan = instantiateTemplate('bound-form-group', draft, opts);
-  assert.deepEqual(plan, instantiateTemplate('bound-form-group', draft, opts));
+  const plan = instantiateTemplate('form-group', draft, opts);
+  assert.deepEqual(plan, instantiateTemplate('form-group', draft, opts));
   const note = /** @type {{ text: string }} */ (plan.state.doc.note);
   note.text = 'Changed';
   plan.state.section.layout.frames.wide.places.img.area[0] = 1;
   assert.deepEqual(draft, before);
   assert.deepEqual(plan.inverse, before);
   assert.deepEqual(opts, { width: 1440, row: 15, col: 1 });
+});
+
+test('outlineLevel: 1 with no level-1 heading above, else a sibling of the nearest heading, never a second 1', () => {
+  const h = (id, level) => ({ id, type: 'heading', heading: id, level });
+  const p = { id: 'p', type: 'paragraph', text: 'Words' };
+  assert.equal(outlineLevel([], -1), 1);
+  assert.equal(outlineLevel([p], 0), 1);
+  assert.equal(outlineLevel([h('a', 2), p], 1), 1);
+  assert.equal(outlineLevel([h('a', 1), p], 1), 2);
+  assert.equal(outlineLevel([h('a', 1), h('b', 2), p], 2), 2);
+  assert.equal(outlineLevel([h('a', 1), h('b', 3), p], 2), 3);
+  assert.equal(outlineLevel([h('a', 1), h('b', 3), p], 0), 2);
+  assert.equal(outlineLevel([h('a', 1), h('b', 6)], 1), 6);
+  assert.equal(outlineLevel([h('a', 1), { id: 'b', type: 'heading', heading: 'No level' }], 1), 2);
 });

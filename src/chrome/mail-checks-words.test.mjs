@@ -77,7 +77,7 @@ test('beside a Differences from Web list, the panel lists only what mail apps do
 
 test('a blocked preview directs the author to where the findings are shown', () => {
   const { document } = new JSDOM('').window;
-  const blocked = { ...section, blocks: [{ id: 'link', type: 'link', label: 'Jump', href: '#missing' }] };
+  const blocked = { ...section, blocks: [{ id: 'link', type: 'link', label: 'Jump', href: 'bad url' }] };
   for (const listDifferences of [false, true]) {
     const panel = createMailPreviewPanel(document, { listDifferences });
     document.body.append(panel.element);
@@ -86,7 +86,7 @@ test('a blocked preview directs the author to where the findings are shown', () 
     equal(text('[role=status]'), listDifferences ? 'Email preview unavailable. Fix the issues below.'
       : 'Email preview unavailable. See Differences from Web above.');
     const findings = text('[data-slot=agility-mail-findings]');
-    if (listDifferences) ok(findings.includes('This link has no anchor target'));
+    if (listDifferences) ok(findings.includes('the URL is outside the allowed mail URL schemes'));
     else equal(findings, 'The differences from Web are listed above.');
     panel.destroy();
   }

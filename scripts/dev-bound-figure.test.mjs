@@ -88,13 +88,13 @@ test('a figure bound in the Field binding panel shows its placeholder on Web; re
 
     const before = await walk(ALT);
     equal(before.web, `img:${ALT}|${CAPTION}`);
-    ok(before.email.includes(`img:${ALT}`) && before.tui.includes(`[figure: ${ALT}]`));
+    ok(before.email.includes(`img:${ALT}`) && before.tui.includes(`[image: ${ALT}]`));
 
     // Bind the figure in the Field binding panel: select it, name a new image field, Create and bind field.
     await choose('web');
     await click('[data-block-id=img] figcaption');
     await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding]')?.innerText ?? ''`),
-      (summary) => summary.startsWith('Figure'));
+      (summary) => summary === 'Triangle study — not bound to a field');
     const enter = async (name, text) => {
       await evaluate(`(() => { const input = document.querySelector('#field-binding input[aria-label="${name}"]');
       input.scrollIntoView({ block: 'center' }); input.focus(); input.select(); })()`);

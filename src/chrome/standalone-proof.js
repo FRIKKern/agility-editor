@@ -1,0 +1,85 @@
+import { blockedSummary, proofIssueList } from '../core/proof-issues.js';
+import { typeName } from '../model/block-type-name.js';
+import { blockedLayoutLine, cleanHeadline, layoutLine } from './proof-headline.js';
+import { createShowButton } from './show-label.js';
+
+/**
+ * Shows an issue's block on the Web canvas and lands on the field that fixes it (none: the block itself); Back to
+ * Proof runs `onBack`.
+ * @typedef {(id: string, onBack: () => void, fix?: string) => void} ShowIssue
+ */
+
+/**
+ * A blocked proof's issues, one row each: its plain sentence, then Show when it names a block.
+ * @param {HTMLElement | null} list @param {import('../core/proof-issues.js').ProofIssue[]} issues
+ * @param {ShowIssue} show
+ */
+function showIssueRows(list, issues, show) {
+  if (!list) return;
+  const doc = list.ownerDocument;
+  list.replaceChildren(...issues.map(({ text, blockId, fix, name, type }) => {
+    const row = doc.createElement('li');
+    row.append(text);
+    if (blockId === undefined) return row;
+    const button = createShowButton(doc, name || typeName(type), () => {
+      if (!button.host.isConnected) return;
+      show(blockId, () => (button.slot.isConnected ? button.slot : doc.getElementById('proof-status'))?.focus(), fix);
+    });
+    button.setDisabled(false);
+    row.append(' ', button.host);
+    return row;
+  }));
+}
+
+/** @param {Document} doc @param {ShowIssue} showIssue */
+export function mountStandaloneProof(doc, showIssue) {
+  const byId = (id) => doc.getElementById(id);
+  const proofSurfaces = byId('proof-surfaces');
+  const proofIssues = byId('proof-issues');
+
+  /** The next step after a publish request sits outside the status region: focus reads it, once. */
+  function showNext(text = '') {
+    const next = byId('proof-next');
+    next.textContent = text;
+    next.hidden = !text;
+  }
+
+  /** @param {...string} values */
+  function showProof(...values) {
+    proofSurfaces.hidden = true;
+    if (proofIssues) proofIssues.textContent = '';
+    showNext();
+    byId('proof-empty').hidden = !values[4];
+    ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
+      byId(`proof-${key}`).textContent = values[i] ?? '';
+    });
+  }
+
+  /** @param {import('./standalone-shell.js').Draft} saved */
+  function showBundle(saved, { bundle, omitted = 0, videoOmitted = 0, headingWarnings = [], findings = [] }) {
+    const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
+    const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
+      { changed_px: 0 });
+    const maxPx = Number(worst.changed_px.toFixed(4));
+    const parity = blockedLayoutLine(widths, maxPx, worst.width, worst.changed_px > 1);
+
+    const videoNote = videoOmitted ? "Video isn't shown on the live page yet." : '';
+    const emptyNote = omitted === saved.section.blocks.length
+      ? 'Readers would see an empty page. Every block is left out.' : '';
+    if (bundle.status === 'pass') {
+      // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
+      showProof(cleanHeadline(saved.section.blocks, saved.fields, omitted), layoutLine(omitted - videoOmitted),
+        maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
+      proofSurfaces.hidden = false;
+      return;
+    }
+    // One row per issue, with Show; the notes (reader gaps, starter words, video) follow, as on a clean proof.
+    const issues = proofIssueList(bundle.laws, findings, saved.section.blocks, saved.fields);
+    showProof('Blocked', blockedSummary(issues.length), parity,
+      [...headingWarnings, videoNote].filter(Boolean).join('\n'), emptyNote);
+    proofSurfaces.hidden = false;
+    showIssueRows(proofIssues, issues, showIssue);
+  }
+
+  return { showNext, showProof, showBundle };
+}

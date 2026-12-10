@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { renderMailHtml, validateMailHtml } from './mail-render.js';
+
+const title = { id: 'headline', type: 'card', sourceType: 'heading', content: { level: 1, heading: 'Updates' } };
+const figure = {
+  id: 'cover', type: 'card', sourceType: 'figure',
+  content: { child: { src: '/media/cover.png', alt: 'An open book' }, caption: 'This month' },
+};
+const accept = (html) => assert.deepEqual(validateMailHtml(html), { ok: true, findings: [] });
+
+test('an image without alt text is left out, keeping its caption, and its row says why', () => {
+  for (const alt of [undefined, '', ' \t\u00a0\u200b']) {
+    /** @type {any[]} */ const fallbacks = [];
+    const media = { ...figure, content: { ...figure.content, child: { src: '/media/cover.png', alt } } };
+    const html = renderMailHtml([title, media], { fallbacks });
+    accept(html);
+    assert.doesNotMatch(html, /<img/);
+    assert.match(html, /<td data-block-id="cover"><p>This month<\/p><\/td>/);
+    assert.deepEqual(fallbacks, [{ blockId: 'cover', kind: 'image-no-alt', label: 'This month' }]);
+  }
+  /** @type {any[]} */ const fallbacks = [];
+  const bare = { id: 'pic', type: 'image', content: { src: 'data:image/png;base64,AAAA', anchor: 'pic' } };
+  const html = renderMailHtml([bare], { fallbacks });
+  assert.match(html, /<td data-block-id="pic" id="pic"><p><\/p><\/td>/);
+  assert.deepEqual(fallbacks, [{ blockId: 'pic', kind: 'image-no-alt', label: '' }]);
+});
+
+test('a decorative image is sent with empty alt and is not a difference', () => {
+  for (const decorative of [true, 'yes']) {
+    /** @type {any[]} */ const fallbacks = [];
+    const nodes = [{ id: 'rule', type: 'image', content: { src: '/rule.png', alt: '', decorative } },
+      { id: 'swirl', type: 'figure', content: { child: { src: '/swirl.png', alt: 'Swirl', decorative } } },
+      { id: 'dot', type: 'image', content: { src: 'data:image/png;base64,AAAA', decorative, caption: 'Dot' } }];
+    const html = renderMailHtml(nodes, { fallbacks });
+    accept(html);
+    assert.match(html, /<td data-block-id="rule"><img src="\/rule\.png" alt="" style="[^"]+"><\/td>/);
+    assert.match(html, /<td data-block-id="swirl"><img src="\/swirl\.png" alt="" style="[^"]+"><\/td>/);
+    // An image saved inside the page never travels by mail; a decorative one has no words to stand in for it.
+    assert.match(html, /<td data-block-id="dot"><p>Dot<\/p><\/td>/);
+    assert.deepEqual(fallbacks, []);
+  }
+});

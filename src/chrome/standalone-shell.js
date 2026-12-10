@@ -1,5 +1,8 @@
-import { proofIssues } from '../core/proof-issues.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { createFieldLedger } from './field-ledger.js';
+import { publishNote } from './proof-headline.js';
+import { HISTORY_CLEARED, mountStandaloneHistory } from './standalone-history.js';
+import { mountStandaloneProof } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
@@ -7,7 +10,7 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
-/** @typedef {{ section: Section, rev: string, fields?: DocField[], start?: boolean }} Draft */
+/** @typedef {{ id?: string, section: Section, rev: string, fields?: DocField[], start?: boolean }} Draft */
 /** @typedef {'save' | 'reset' | 'restore'} SaveKind */
 /** @typedef {(draft: Draft) => void} OnSaved */
 /** @typedef {(busy: boolean) => void} OnBusy */
@@ -15,7 +18,7 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
  * @typedef {HTMLElement & {
  *   readOnly: boolean, rev: string, frame: string, section: Section | null, selected: string[],
  *   fields?: import('../model/bound-display.js').FieldTitles,
- *   apply: (op: PatchBlockOp) => boolean, focusBlock: (id: string) => boolean,
+ *   apply: (op: PatchBlockOp, label?: string) => boolean, focusBlock: (id: string) => boolean,
  *   setProof: (bundle: ProofBundle | null) => void, isProofClean: () => boolean
  * }} ShellEditor
  */
@@ -35,15 +38,18 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
  * @template {ShellEditor} Editor
  * @param {Editor} el
  * @param {ReadonlyArray<{ id: string, mount: (ctx: PanelContext<Editor>) => OnSaved | void }>} [panels]
+ * @param {import('./standalone-proof.js').ShowIssue} [showIssue]
  */
-export async function bootStandalone(el, panels = []) {
+export async function bootStandalone(el, panels = [], showIssue = (id) => { el.focusBlock(id); }) {
   const doc = el.ownerDocument;
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
-  const proofSurfaces = byId('proof-surfaces');
+  const { showNext, showProof, showBundle } = mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
+  const ledger = createFieldLedger();
+  const history = mountStandaloneHistory(el, ledger);
   const retry = byId('retry-save');
   const saveState = createSaveState(el, retry, byId('draft-error'));
   let saving = false;
@@ -64,6 +70,7 @@ export async function bootStandalone(el, panels = []) {
     const locked = !saved || saving;
     el.toggleAttribute('draft-unsaved', saveState.hasError);
     el.readOnly = locked;
+    history?.sync(locked);
     if (locked !== busy) {
       busy = locked;
       for (const { id, cb } of [...busySubscribers]) {
@@ -77,45 +84,10 @@ export async function bootStandalone(el, panels = []) {
     saveState.syncRetry(locked);
   }
 
-  /** @param {...string} values */
-  function showProof(...values) {
-    proofSurfaces.hidden = true;
-    ['state', 'summary', 'parity', 'warnings'].forEach((key, i) => {
-      byId(`proof-${key}`).textContent = values[i] ?? '';
-    });
-  }
-
-  function showBundle({ bundle, omitted = 0, videoOmitted = 0, headingWarnings = [] }) {
-    const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
-    const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
-      { changed_px: 0 });
-    const maxPx = Number(worst.changed_px.toFixed(4));
-    let parity = `1px parity holds across all 5 widths${maxPx ? ` (max drift ${maxPx}px)` : ''}.`;
-    if (widths < 5) parity = `1px parity incomplete: measured ${widths} of 5 widths.`;
-    else if (worst.changed_px > 1) parity = `1px parity failed: ${maxPx}px drift at ${worst.width}px (limit 1px).`;
-
-    const videoNote = videoOmitted ? "Video isn't shown on the live page yet." : '';
-    if (bundle.status === 'pass') {
-      // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
-      const unfilled = omitted - videoOmitted;
-      const unmeasured = unfilled === 1 ? ' (1 block left out until filled was not measured)'
-        : unfilled > 1 ? ` (${unfilled} blocks left out until filled were not measured)` : '';
-      const summary = `Layout holds at all 5 widths${unmeasured}.`;
-      showProof('Clean on Web', summary, maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote);
-      proofSurfaces.hidden = false;
-      return;
-    }
-    const { failed, count, warnings } = proofIssues(bundle.laws);
-    const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
-      : 'Blocked: the Web canvas and live page differ in layout.';
-    const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
-    showProof('Blocked', summary, parity, [...headingWarnings, count ? `${warnings}: ${detail}` : '', videoNote]
-      .filter(Boolean).join(' '));
-  }
-
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
     saved = draft;
+    if (replace) ledger.clear();
     el.fields = draft.fields;
     if (replace) el.section = draft.section;
     el.rev = draft.rev;
@@ -145,9 +117,13 @@ export async function bootStandalone(el, panels = []) {
         headers: { 'content-type': 'application/json' },
         body: payload,
       }) : await requestStandalone('/api/reset', { method: 'POST' });
+      const cleared = !isSave && history?.hasSteps();
+      if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
+      if (isSave) history?.save(next);
       draft = next;
       saveState.succeeded();
+      if (cleared) saveState.showEditorError(HISTORY_CLEARED);
       if (isSave) reset.edited();
     } catch (error) {
       if (isSave && runId) showProof('Unchecked');
@@ -161,10 +137,13 @@ export async function bootStandalone(el, panels = []) {
   }
 
   el.frame = win.matchMedia('(min-width: 768px)').matches ? 'wide' : 'compact';
-  el.addEventListener('bp-agility:ops', () => {
+  el.addEventListener('bp-agility:ops', (event) => {
     if (!saved || saving || saveState.conflicted) return;
     const section = el.section;
-    if (section) void save(section);
+    if (!section) return;
+    // an Undo takes out the fields its edit added, a Redo brings them back (field-ledger.js), in this same save
+    el.fields = ledger.settle(el.fields, section, /** @type {CustomEvent} */ (event).detail?.history);
+    void save(section);
   });
   el.addEventListener('bp-agility:error', (event) => {
     const message = /** @type {CustomEvent} */ (event).detail.message;
@@ -185,7 +164,7 @@ export async function bootStandalone(el, panels = []) {
       if (run !== runId) return;
       const { bundle } = result;
       if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof('Unchecked', stale);
-      showBundle(result);
+      showBundle(saved, result);
       el.setProof(bundle);
     } catch (error) {
       if (run === runId) showProof('Blocked', error.message);
@@ -198,16 +177,16 @@ export async function bootStandalone(el, panels = []) {
   el.addEventListener('bp-agility:publish-request', (event) => {
     const rev = /** @type {CustomEvent} */ (event).detail?.rev;
     if (event.target !== el || el.readOnly || rev !== saved?.rev || rev !== el.rev || !el.isProofClean()) return;
-    const state = byId('proof-state');
-    state.textContent = 'Ready to publish';
-    byId('proof-summary').textContent = 'Publishing happens on the server. Nothing was sent from here.';
-    state.focus();
+    // The layout result stays; the status region does not change, so moving focus announces it once.
+    showNext(publishNote(rev));
+    byId('proof-status').focus();
   });
 
   const base = {
     doc, editor: el, details: doc.querySelector('.details'), inspector: doc.querySelector('.inspector'),
     nav: doc.querySelector('.top nav'),
-    getDraft: () => saved, isBusy: () => busy, setFields: (list) => { el.fields = list; },
+    getDraft: () => saved, isBusy: () => busy,
+    setFields: (list) => { ledger.note(el.fields, list); el.fields = list; },
   };
   /** @type {{ id: string, onSaved: OnSaved }[]} */
   const listeners = [];
@@ -239,6 +218,7 @@ export async function bootStandalone(el, panels = []) {
 
   try {
     setDraft(await requestStandalone('/api/draft'));
+    if (history?.load(saved)) saveState.showEditorError(HISTORY_CLEARED);
     syncControls();
     notifySaved(saved);
   } catch (error) {

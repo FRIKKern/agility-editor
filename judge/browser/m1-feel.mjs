@@ -6,6 +6,7 @@ import { planTurnInto } from '../../src/model/contracts.js';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { applyTurnInto } from '../../src/ops/turn-into.js';
 import { loadFeelLaws, verifyFeelLaws } from '../lib/feel-laws.mjs';
+import { canvasModel, settle, stepKey } from './canvas-walk.mjs';
 
 const HERO = '[data-block-id="h1"]';
 const FIGURE = '[data-block-id="img"]';
@@ -128,12 +129,17 @@ async function capture(tab, url, section) {
     const code = key === ' ' ? 'Space' : key.toLowerCase() === 'z' ? 'KeyZ' : key;
     for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code, modifiers });
   };
+  let model;
+  // A step one block on in reading order, or back (shift_key): Tab or Shift+Tab, or on a roving canvas ArrowDown or Up.
   async function tabOrder(shift_key, count) {
+    await settle(evaluate);
+    model ??= (await canvasModel(evaluate, '[data-slot="agility-canvas"]')).model;
     for (let i = 0; i < count; i++) {
       const { focus: from } = await snap();
-      await key('Tab', shift_key ? SHIFT : 0);
+      const step = stepKey(model, shift_key);
+      await key(step.key, step.modifiers);
       const { focus, selected } = await snap();
-      events.push({ type: 'tab', shift_key, focus: [from, focus], selected });
+      events.push({ type: 'tab', key: step.key, shift_key, focus: [from, focus], selected });
     }
   }
   async function keys(before, sequence, shift_key = false) {

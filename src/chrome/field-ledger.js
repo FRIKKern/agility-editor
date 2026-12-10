@@ -1,0 +1,48 @@
+// The fields an edit on this page added to the draft's field list ("Create and bind field") follow that edit through
+// Undo and Redo. An Undo that leaves one bound to no block takes it out of the list, so no dropdown offers a field
+// nothing made any more; an Undo or Redo that binds a block to it again puts it back. A field the author unbinds by
+// hand stays, as does every field the draft was loaded with. The standalone shell keeps the list and asks here before
+// each save.
+
+/** @typedef {import('../model/doc-fields.js').DocField} DocField */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
+
+/** @param {{ blocks?: unknown } | null | undefined} section */
+function boundNames(section) {
+  const names = new Set();
+  for (const block of Array.isArray(section?.blocks) ? section.blocks : []) {
+    const field = block?.binding?.field;
+    if (typeof field === 'string') names.add(field);
+  }
+  return names;
+}
+
+export function createFieldLedger() {
+  /** @type {Map<string, DocField>} */
+  const made = new Map();
+  return {
+    /** The host replaced its list with `next`: each field `prior` lacked was added by an edit on this page.
+     * @param {FieldTitles | undefined} prior @param {readonly DocField[]} next */
+    note(prior, next) {
+      const had = new Set((prior ?? []).map(({ name }) => name));
+      for (const field of next) if (!had.has(field.name)) made.set(field.name, { ...field });
+    },
+    /** A loaded or reset draft starts a new history: its fields are its own. */
+    clear() { made.clear(); },
+    fields: () => [...made.values()].map(({ name, title, type }) => ({ name, title, type })),
+    /**
+     * The list after an edit, Undo or Redo (`history`) left `section`: `list` itself unless a field this page added
+     * has lost its last binding by Undo, or a missing one is bound again.
+     * @template {FieldTitles | undefined} L @param {L} list @param {{ blocks?: unknown } | null} section
+     * @param {unknown} history @returns {L | FieldTitles}
+     */
+    settle(list, section, history) {
+      const bound = boundNames(section);
+      const kept = (list ?? []).filter(({ name }) => history !== 'undo' || !made.has(name) || bound.has(name));
+      const listed = new Set(kept.map(({ name }) => name));
+      const back = [...made.values()].filter(({ name }) => bound.has(name) && !listed.has(name));
+      if (!back.length && kept.length === (list?.length ?? 0)) return list;
+      return [...kept, ...back.map((field) => ({ ...field }))];
+    },
+  };
+}

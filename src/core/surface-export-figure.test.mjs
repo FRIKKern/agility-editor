@@ -9,5 +9,5 @@ test('exports the empty image slot and its caption as separate Terminal text', (
   const { tui } = buildSurfaceExport(section);
   equal(tui.ir.nodes.find(({ id }) => id === 'img').fallback.alt, 'No image yet');
   match(tui.frame, /Add a feature image/);
-  match(tui.frame, /\[figure: No image yet\]/);
+  match(tui.frame, /\[image: No image yet\]/);
 });

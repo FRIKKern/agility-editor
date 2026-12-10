@@ -1,0 +1,159 @@
+// The Proof headline is honest and a publish request keeps it, in headless Chrome against the dev server at 390 and
+// 1280: a clean page reads "Clean on Web"; with its only H1 bound to a new, empty field it reads "Clean on Web, with
+// gaps" and its width line parses; a skipped heading level reads "Blocked". Each check changes the status region
+// once after "Checking", and a publish request leaves it alone: it adds the next step outside it and moves focus to
+// it, so the status is read once. Set AGILITY_PROOF_HEADLINE_EVIDENCE to a folder to save each look there.
+import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { freePort, openTab } from '../src/element/chrome-harness.mjs';
+import { prove, startDevServer } from './dev.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const EVIDENCE = process.env.AGILITY_PROOF_HEADLINE_EVIDENCE;
+const CHECK = '#check [data-slot=button]';
+const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
+const LAYOUT = 'Layout holds at all 5 widths.';
+const GAP = "Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn't measured.";
+const NEXT = new RegExp('^Revision \\d+ and its proof are ready to publish\\. The site that embeds this editor '
+  + "publishes it; this dev server doesn't, so nothing was sent\\.$");
+const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
+
+/** Records the status region's read-out text at each change. */
+const RECORDER = `window.announced = [];
+document.addEventListener('DOMContentLoaded', () => {
+  const region = document.getElementById('proof-status');
+  new MutationObserver(() => announced.push(region.innerText.trim()))
+    .observe(region, { subtree: true, childList: true, characterData: true, attributes: true });
+});`;
+
+async function until(read, what) {
+  let value;
+  for (let attempt = 0; attempt < 600; attempt++) {
+    value = await read().catch(() => undefined);
+    if (value) return value;
+    await setTimeout(100);
+  }
+  fail(`${what}: ${JSON.stringify(value)}`);
+}
+
+test('the Proof headline names reader gaps, and a publish request keeps the result and adds the next step',
+  { timeout: 600000, skip: !findChrome() }, async (t) => {
+    const port = await freePort();
+    const server = await startDevServer(0, (origin, draft) => prove(origin, draft, undefined, port));
+    let pid, tab;
+    t.after(async () => {
+      try { await tab?.close(); } finally {
+        try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
+      }
+    });
+    if (EVIDENCE) await mkdir(EVIDENCE, { recursive: true });
+    const draftUrl = new URL('/api/draft', server.url);
+    const start = await fetch(draftUrl).then((response) => response.json());
+    pid = await startTestChrome(t, port);
+    tab = await openTab(port);
+    const { evaluate, send, key } = tab;
+    await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
+
+    const scheme = (value) => send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value }],
+    });
+    const shot = async (name, width) => {
+      await evaluate(`${q('[aria-labelledby=proof-label]')}.scrollIntoView({ block: 'center' })`);
+      for (const theme of ['light', 'dark']) {
+        await scheme(theme);
+        await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+        if (!EVIDENCE) continue;
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(EVIDENCE, `${name}-${width}-${theme}.png`), Buffer.from(data, 'base64'));
+      }
+      await scheme('light');
+    };
+    /** Saves the starting page changed by `edit`, opens the editor and checks the page. */
+    const checkPage = async (edit, fields = []) => {
+      const section = structuredClone(start.section);
+      edit(section.blocks);
+      const put = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify({ section, fields }) });
+      equal(put.status, 200, await put.text());
+      equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+      await until(() => evaluate(`document.readyState === 'complete' && ${q('bp-agility')}?.readOnly === false
+        && !${q('#check')}.hasAttribute('disabled') && !!${q(PUBLISH)}`), 'the editor is ready');
+      await evaluate(`document.fonts.ready.then(() => {
+        announced.length = 0;
+        window.before = ${q('#proof-status')}.innerText.trim();
+      })`);
+      await evaluate(`${q(CHECK)}.scrollIntoView({ block: 'center' })`);
+      await tab.click(CHECK);
+      const state = await until(() => evaluate(`(() => {
+        const text = ${q('#proof-state')}.textContent;
+        return !['Unchecked', 'Checking'].includes(text) && text;
+      })()`), 'the check ends');
+      await until(() => evaluate(`!${q('[data-slot=agility-surface-parity]')}.hasAttribute('aria-busy')`),
+        'the surface comparison ends');
+      await setTimeout(1000);
+      // Each check is read twice at most: "Checking", then its result, which stays put.
+      const said = await evaluate('announced.filter((text, at, all) => text !== (at ? all[at - 1] : before))');
+      equal(said.length, 2, JSON.stringify(said));
+      match(said[0], /^Checking\b/);
+      equal(said[1], await evaluate(`${q('#proof-status')}.innerText.trim()`));
+      const lines = await evaluate(`['#proof-summary', '#proof-surfaces', '#proof-warnings']
+        .map((id) => ${q('#proof-status')}.querySelector(id).innerText)`);
+      return { state, lines };
+    };
+    /** Presses Publish request from the keyboard; returns the next step and the focused node's name and words. */
+    const publish = async () => {
+      const before = await evaluate(`${q('#proof-status')}.innerText.trim()`);
+      await evaluate(`announced.length = 0; ${q(PUBLISH)}.focus()`);
+      await key('Enter');
+      await until(() => evaluate("document.activeElement.id === 'proof-status'"), 'focus moves to the status');
+      await setTimeout(300);
+      deepEqual(await evaluate('announced'), [], 'the status region does not change, so focus reads it once');
+      equal(await evaluate(`${q('#proof-status')}.innerText.trim()`), before);
+      const next = await evaluate(`${q('#proof-next')}.hidden ? '' : ${q('#proof-next')}.textContent`);
+      const { nodes } = await send('Accessibility.getFullAXTree');
+      const status = nodes.find(({ role, focused, properties }) => role?.value === 'status'
+        && (focused?.value || properties?.some(({ name, value }) => name === 'focused' && value.value)));
+      return { next, name: status?.name?.value, description: status?.description?.value ?? '' };
+    };
+
+    for (const width of [1280, 390]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await scheme('light');
+
+      const clean = await checkPage(() => {});
+      equal(clean.state, 'Clean on Web', `${width}: ${JSON.stringify(clean)}`);
+      equal(clean.lines[0], LAYOUT);
+      await shot('clean', width);
+      const cleanPublish = await publish();
+      match(cleanPublish.next, NEXT);
+      equal(cleanPublish.name, 'Proof');
+      ok(cleanPublish.description.startsWith('Clean on Web'), cleanPublish.description);
+      ok(cleanPublish.description.endsWith(cleanPublish.next), cleanPublish.description);
+      equal(await evaluate(`${q('#proof-state')}.textContent`), 'Clean on Web');
+      await shot('clean-publish-request', width);
+
+      const missing = await checkPage(([h1]) => { h1.binding = { field: 'title' }; },
+        [{ name: 'title', title: 'Page title', type: 'string' }]);
+      equal(missing.state, 'Clean on Web, with gaps', `${width}: ${JSON.stringify(missing)}`);
+      equal(missing.lines[0], GAP);
+      match(missing.lines[1], /^Page title has no value yet\. Readers won’t see it\./);
+      await shot('missing-h1', width);
+      const gapPublish = await publish();
+      match(gapPublish.next, NEXT);
+      ok(gapPublish.description.startsWith('Clean on Web, with gaps'), gapPublish.description);
+      await shot('missing-h1-publish-request', width);
+
+      const blocked = await checkPage(([h1]) => { h1.level = 3; });
+      equal(blocked.state, 'Blocked', `${width}: ${JSON.stringify(blocked)}`);
+      equal(await evaluate(`${q(PUBLISH)}.getAttribute('aria-disabled')`), 'true');
+      await evaluate(`announced.length = 0; ${q(PUBLISH)}.focus()`);
+      await key('Enter');
+      await setTimeout(300);
+      deepEqual(await evaluate(`[announced.length, ${q('#proof-next')}.hidden, ${q('#proof-state')}.textContent]`),
+        [0, true, 'Blocked'], 'a blocked proof has no next step');
+      await shot('blocked', width);
+    }
+  });

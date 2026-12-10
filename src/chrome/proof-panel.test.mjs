@@ -213,10 +213,10 @@ test('groups findings and offers BarkUI selection for present blocks', () => {
     'Accepted exception.',
   ]);
   deepEqual(panel.controls().map((node) => node.getAttribute('aria-label')),
-    [selectTitle, 'Select trail-map', check, publish]);
+    [selectTitle, 'Select Image', check, publish]);
   panel.assertControl(selectTitle, true);
   panel.press(selectTitle);
-  panel.press('Select trail-map');
+  panel.press('Select Image');
   panel.press(publish);
   deepEqual(panel.calls, ['title', 'trail-map']);
 
@@ -226,7 +226,7 @@ test('groups findings and offers BarkUI selection for present blocks', () => {
 
   panel.sync({ section: { blocks: [] }, rev: 0, bundle });
   equal(panel.control(selectTitle), undefined);
-  equal(panel.control('Select trail-map'), undefined);
+  equal(panel.control('Select Image'), undefined);
 });
 
 test('accepts snapshot warnings and blocks invalid parity', () => {

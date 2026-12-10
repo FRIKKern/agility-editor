@@ -82,9 +82,16 @@ export function frameForWidth(width) {
   return VIEWPORT_WIDTHS.some((known) => known === width) ? selectFrame(/** @type {number} */ (width)) : null;
 }
 
+/** @param {number} available @param {string[]} frames */
+function fittingWidth(available, frames) {
+  if (!available) return undefined;
+  const widths = VIEWPORT_WIDTHS.filter((width) => !frames.length || frames.includes(selectFrame(width)));
+  return widths.findLast((width) => width <= available) ?? widths[0];
+}
+
 /**
  * @param {Editor} editor a connected <bp-agility>
- * @param {{ width?: number, parent?: Element }} [options] the starting width (else the one for the editor's frame)
+ * @param {{ width?: number, parent?: Element }} [options] the starting width (else the widest one that fits)
  *   and where the bar goes (else just before the editor)
  */
 export function mountViewport(editor, { width, parent } = {}) {
@@ -102,13 +109,21 @@ export function mountViewport(editor, { width, parent } = {}) {
   const preview = doc.createElement('div');
   preview.dataset.slot = 'agility-stress-canvas';
   preview.setAttribute('role', 'region');
-  preview.setAttribute('aria-label', 'Copy stress preview');
+  preview.setAttribute('aria-label', 'Test page text preview');
   preview.setAttribute('aria-description', 'Read-only');
   const restoreCanvasStyles = saveStyles(canvas,
     ['display', 'inline-size', 'box-sizing', 'align-self', 'margin-inline']);
   const restoreHostStyles = saveStyles(editor, ['overflow-x']);
   const editorBar = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-bar"]'));
-  const restoreBarStyles = editorBar ? saveStyles(editorBar, ['position', 'inset-inline-start']) : () => {};
+  const restoreBarStyles = editorBar ? saveStyles(editorBar,
+    ['position', 'inset-inline-start', 'align-items', 'justify-content'])
+    : () => {};
+  // A width picks the frame, so the editor's own Wide and Compact would only repeat it, and choosing one would move
+  // the width: they step aside while the bar is mounted.
+  const frameControl = /** @type {HTMLElement | null} */ (
+    editorBar?.querySelector(':scope > [data-slot=segmented-control]') ?? null);
+  const restoreFrameStyles = frameControl ? saveStyles(frameControl, ['display']) : () => {};
+  if (frameControl) frameControl.style.display = 'none';
   const canvasHidden = canvas.hidden;
   const canvasViewport = canvas.dataset.viewport;
   canvas.after(preview);
@@ -129,6 +144,11 @@ export function mountViewport(editor, { width, parent } = {}) {
   });
   if (parent) parent.append(bar);
   else editor.before(bar);
+  // In the editor's own bar its controls join that bar's row, after Undo and Redo, and share their baseline.
+  if (parent && parent === editorBar) {
+    bar.style.display = 'contents';
+    Object.assign(editorBar.style, { alignItems: 'end', justifyContent: 'flex-start' });
+  }
 
   const stressTrigger = /** @type {HTMLButtonElement} */ (bar.querySelector('[data-slot="select-trigger"]'));
 
@@ -162,8 +182,9 @@ export function mountViewport(editor, { width, parent } = {}) {
   const Observer = doc.defaultView?.MutationObserver ?? MutationObserver;
   const observer = new Observer(() => {
     const frame = activeFrame();
-    const followed = selectFrame(state.width) === frame ? undefined : FRAME_WIDTHS.get(frame);
-    if (followed !== undefined) state.width = followed;
+    if (selectFrame(state.width) !== frame) {
+      state.width = fittingWidth(editor.clientWidth, [frame]) ?? FRAME_WIDTHS.get(frame) ?? state.width;
+    }
     paint();
     observer.takeRecords();
   });
@@ -214,9 +235,11 @@ export function mountViewport(editor, { width, parent } = {}) {
     else canvas.dataset.viewport = canvasViewport;
     restoreHostStyles();
     restoreBarStyles();
+    restoreFrameStyles();
   }
 
-  if (!setWidth(width)) {
+  // The canvas bleeds into both gutters, so the whole editor's client width is available.
+  if (!setWidth(width) && !setWidth(fittingWidth(editor.clientWidth, availableFrames(editor.section)))) {
     paint();
     observer.takeRecords();
   }

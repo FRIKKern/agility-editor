@@ -1,35 +1,21 @@
-import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/binding.js';
-import { titleWords } from '../model/block-words.js';
-import { noValueText } from '../model/bound-display.js';
+import { acceptsFieldValue, fieldPath } from '../model/binding.js';
 import { copyData, isDataRecord } from '../model/intent.js';
-import { budget, spacer } from './mail-inbox-copy.js';
+import { budget, preheaderHtml, spacer } from './mail-inbox-copy.js';
 import { isMailbox } from './mail-address.js';
-import { OpRefused } from './place.js';
+import { boundValue, CONTROL, join, plainText, record, refuse, scalar } from './mail-plain-text.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {Record<string, unknown>} Data */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
-/** @typedef {string | { template: string, fallback: string }} Copy */
-/** @typedef {{ from: string, replyTo?: string, listUnsubscribe?: string | readonly string[],
+/** Copy is a template (`{{ doc.fields.path }}`, with a whole-copy fallback) or `{ text }`, words taken as they are.
+ * @typedef {string | { template: string, fallback: string } | { text: string }} Copy */
+/** @typedef {{ from?: string, replyTo?: string, listUnsubscribe?: string | readonly string[],
  *   subject?: Copy, preheader?: Copy, fieldTitles?: FieldTitles, surface?: 'mail' | 'email' }} Options */
 
 const SUBJECT_LIMIT = 78;
 const MOBILE_LIMIT = 45;
 const PREHEADER_LIMIT = 140;
-const CONTROL = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/u;
 const REFERENCE = /\{\{([^{}]*)\}\}/g;
-const LINK = new Set(['action', 'button', 'link']);
-const MEDIA = new Set(['audio', 'embed', 'figure', 'image', 'media', 'video']);
-
-const record = (value) => isDataRecord(value) ? value : {};
-const join = (parts, separator) => parts.filter(Boolean).join(separator);
-const scalar = (value) =>
-  typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number' ? String(value) : undefined;
-
-/** @param {string} code @param {string} path @param {string} message @returns {never} */
-function refuse(code, path, message) {
-  throw new OpRefused(code, `${path}: ${message}`, [{ code, path, message }]);
-}
 
 /** @param {unknown} value @param {string} path @returns {Data} */
 function snapshot(value, path) {
@@ -67,14 +53,10 @@ function unsubscribeUrl(value, path) {
   return invalid();
 }
 
-/** @param {Data} fields @param {string} field @param {string} [fallback] */
-function boundValue(fields, field, fallback) {
-  return resolveBlockValue({ id: '', type: 'text', binding: { field, fallback } }, fields);
-}
-
 /** @param {unknown} copy @param {Data} fields @param {string} path */
 function resolveCopy(copy, fields, path) {
   const spec = record(copy);
+  if (typeof spec.text === 'string') return singleLine(spec.text, path);
   const template = singleLine(typeof copy === 'string' ? copy : spec.template, path);
   const fallback = typeof copy === 'string' ? undefined : singleLine(spec.fallback, `${path}.fallback`);
   if (/\{\{|\}\}/.test(template.replace(REFERENCE, '')))
@@ -92,99 +74,6 @@ function resolveCopy(copy, fields, path) {
   return fallback ?? refuse('mail-template-field', path, 'missing field fallback');
 }
 
-/** @param {string} label @param {unknown} href */
-function linked(label, href) {
-  if (typeof href !== 'string' || !href || /[\s\\]/u.test(href) || CONTROL.test(href) || href.startsWith('//'))
-    return label;
-  if (!acceptsFieldValue('url', href) && /^[^/?#]*:/.test(href)) return label;
-  const text = label.trim();
-  if (!text) return href;
-  const end = label.trimEnd().length;
-  return text === href ? label : `${label.slice(0, end)} (${href})${label.slice(end)}`;
-}
-
-/** @param {Data} doc @param {Data} fields @param {FieldTitles} [titles] */
-function plainText(doc, fields, titles) {
-  const active = new Set();
-
-  /** @param {unknown} value @returns {string} */
-  function render(value) {
-    if (Array.isArray(value)) return value.map(render).join('');
-    if (!isDataRecord(value)) return scalar(value)?.replace(/\r\n?/g, '\n') ?? '';
-    const binding = record(value.binding);
-    if (typeof binding.field !== 'string' || !fieldPath(binding.field)) return nodeText(value);
-    const field = binding.field;
-    if (active.has(field)) refuse('mail-binding-cycle', 'doc.blocks', 'cyclic field reference');
-    active.add(field);
-    try {
-      const fallback = typeof binding.fallback === 'string' ? binding.fallback : undefined;
-      return nodeText(value, boundValue(fields, field, fallback), field);
-    } finally { active.delete(field); }
-  }
-
-  function blocks(list, separator = '\n\n') {
-    return Array.isArray(list) ? join(list.map((item) => render(item).trim()), separator) : '';
-  }
-
-  /** @param {Data} node @param {unknown} [bound] @param {string} [field] */
-  function nodeText(node, bound, field) {
-    const { content, text, slots } = node;
-    const type = typeof node.type === 'string' ? node.type : '';
-    const attrs = record(node.attrs);
-    const inline = text ?? node.value ?? node.inline ?? node.runs ?? node.children ?? content;
-    if (LINK.has(type)) {
-      const words = field && bound == null ? noValueText(field, titles) : '';
-      const href = node.href ?? node.url ?? attrs.href;
-      // A legacy text-mode binding owns the words and keeps the saved destination, as Email HTML and Web do.
-      if (field && record(node.binding).mode === 'text') return linked(words || render(bound), href);
-      if (words) return words;
-      return linked(render(node.label ?? inline), bound ?? href);
-    }
-    if (MEDIA.has(type)) {
-      const media = record(bound), child = record(node.child), data = record(content);
-      return join([render(media.alt ?? node.alt ?? data.alt ?? child.alt),
-        render(node.caption ?? media.caption ?? data.caption ?? child.caption)], '\n');
-    }
-    const numbered = type === 'ordered-list' || type === 'orderedList';
-    if (numbered || type === 'list' || type === 'bullet-list' || type === 'bulletList') {
-      const items = bound ?? node.items ?? node.blocks ?? content;
-      const ordered = numbered || node.ordered === true;
-      const start = Number.isSafeInteger(attrs.start) ? Number(attrs.start) : 1;
-      return Array.isArray(items) ? join(items.map((item, index) => {
-        const text = render(item).trim();
-        const marker = ordered ? `${index + start}. ` : '- ';
-        return text ? marker + text.replace(/\n/g, `\n${' '.repeat(marker.length)}`) : '';
-      }), '\n') : render(items);
-    }
-    if (type === 'cards' && Array.isArray(node.items))
-      return blocks(node.items.map((item) => ({ ...record(item), type: 'card' })));
-    if (type === 'callout') {
-      const body = render(bound ?? inline);
-      return join([render(titleWords(node.title)),
-        bound != null || body.trim() ? body : render(content).trim() || render(record(slots).body)], '\n');
-    }
-    if (type === 'hero' || type === 'card' || type === 'cards' || isDataRecord(slots)) {
-      const slot = record(slots);
-      return join([render(bound ?? node.heading ?? node.title ?? slot.title),
-        render(node.text ?? node.body ?? content ?? slot.body),
-        render({ ...record(node.media ?? slot.media), type: 'image' }),
-        render({ ...record(node.action ?? slot.action), type: 'action' })], '\n');
-    }
-    const item = type === 'list-item' || type === 'listItem';
-    const children = node.blocks ?? (type === 'doc' || item ? content : undefined);
-    if (Array.isArray(children)) return blocks(children, item ? '\n' : '\n\n');
-    if (type === 'heading') return render(bound ?? node.heading ?? inline ?? node.label);
-    if (type === 'quote') return join([render(bound ?? inline), render(node.attribution)], '\n');
-    const line = render(bound ?? inline ?? node.label);
-    const mark = Array.isArray(node.marks) ? node.marks.find((item) => record(item).type === 'link') : undefined;
-    return linked(line, node.href ?? record(record(mark).attrs).href ?? record(mark).href);
-  }
-
-  const list = doc.blocks ?? doc.sections;
-  if (!Array.isArray(list)) refuse('mail-blocks', 'doc', 'expected blocks or sections');
-  return blocks(list);
-}
-
 /** @param {unknown} doc */
 function readDocument(doc) {
   const source = snapshot(doc, 'doc');
@@ -199,8 +88,8 @@ export function renderMailPlainText(doc, titles) {
   return plainText(source, fields, titles);
 }
 
-/** Plan bare-mailbox headers, inbox copy and text/plain. Use `{{ doc.fields.path }}` or a whole-copy fallback.
- * Place the spacer before visible HTML.
+/** Plan bare-mailbox headers, inbox copy and text/plain, which leads with the preheader. The preheader's `html` is
+ * the hidden element that opens the message, before visible HTML. Without `from`, the sender adds From.
  * @param {unknown} doc @param {Options} options
  */
 export function planMailEnvelope(doc, options) {
@@ -208,13 +97,14 @@ export function planMailEnvelope(doc, options) {
   const { surface = 'mail', from, replyTo, listUnsubscribe = [], subject = '', preheader = '', fieldTitles } =
     /** @type {Options} */ (snapshot(options, 'options'));
   if (surface !== 'mail' && surface !== 'email') refuse('mail-surface', 'surface', 'expected mail or email');
-  const sender = mailbox(from, 'from');
+  const sender = from === undefined ? undefined : mailbox(from, 'from');
   const reply = replyTo === undefined ? undefined : mailbox(replyTo, 'replyTo');
   const urls = Array.isArray(listUnsubscribe) ? listUnsubscribe : [listUnsubscribe];
   const unsubscribe = urls.map((url, index) => `<${unsubscribeUrl(url, `listUnsubscribe[${index}]`)}>`).join(', ');
   const subjectCopy = budget(resolveCopy(subject, fields, 'subject'), SUBJECT_LIMIT);
   const preview = budget(resolveCopy(preheader, fields, 'preheader').replace(/\s+/gu, ' ').trim(), PREHEADER_LIMIT);
 
+  const spaces = PREHEADER_LIMIT - preview.graphemes;
   /** @type {Finding[]} */ const warnings = [];
   if (subjectCopy.sourceGraphemes > MOBILE_LIMIT)
     warnings.push({ code: 'mail-subject-mobile', path: 'subject',
@@ -225,12 +115,12 @@ export function planMailEnvelope(doc, options) {
   }
   return {
     surface: /** @type {const} */ ('mail'),
-    headers: { From: sender, Subject: subjectCopy.text,
+    headers: { ...(sender && { From: sender }), Subject: subjectCopy.text,
       ...(reply && { 'Reply-To': reply }), ...(unsubscribe && { 'List-Unsubscribe': unsubscribe }) },
     subject: { ...subjectCopy, mobileLimit: MOBILE_LIMIT },
-    preheader: { ...preview, spacer: spacer(PREHEADER_LIMIT - preview.graphemes) },
-    multipart: { contentType: 'multipart/alternative',
-      plainText: { contentType: 'text/plain', charset: 'UTF-8', body: plainText(source, fields, fieldTitles) } },
+    preheader: { ...preview, spacer: spacer(spaces), html: preheaderHtml(preview.text, spaces) },
+    multipart: { contentType: 'multipart/alternative', plainText: { contentType: 'text/plain', charset: 'UTF-8',
+      body: join([preview.text, plainText(source, fields, fieldTitles)], '\n\n') } },
     warnings,
   };
 }

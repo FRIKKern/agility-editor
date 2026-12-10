@@ -13,7 +13,6 @@ const LONG = `note-${'x'.repeat(94)}`;
 const NOTE = 'A note with a long id. Its words also run longer than one line.';
 const SHORT_NOTE = 'A note with a long id. Its words also run…';
 const SHOW = (name) => `Show ${name} on the Web canvas`;
-const PARA = (words) => `Paragraph “${words}”`; // a long name reads as its type
 // A block id is never drawn, so what cannot fit is the note's field badge.
 const FIELD = `note${'x'.repeat(90)}`;
 
@@ -63,7 +62,6 @@ test('the editor page says next to the surface switch how the saved page transla
     };
 
     // Email keeps the pair as columns and leaves out the page-top link.
-    const P1 = 'Start with a shape. See how it fits on a wide…';
     await load(1280);
     const START = 'Email · 1 difference; Terminal · 2 differences at 80 columns';
     equal(await until(line, (text) => !text.includes('not checked')), START);
@@ -84,7 +82,6 @@ test('the editor page says next to the surface switch how the saved page transla
     const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
-    // Each reason sits by its button, as in Terminal.
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
       [TOP, SHOW('Return to the top')],
@@ -100,8 +97,10 @@ test('the editor page says next to the surface switch how the saved page transla
       + ' support.');
 
     const startingRows = [
-      ['Figure — Shown as a text stand-in.', SHOW('Figure')],
-      [`${P1} — Web placement becomes a single-column stack.`, SHOW(PARA(P1))],
+      ['Triangle study — Shown as a text stand-in.', SHOW('Triangle study')],
+      // One note for the page, with no button.
+      ['Web places these side by side; here they stack in one column: “Start with a shape.…” and “Triangle study”.',
+        null],
     ];
     const showBlock = (panel, name) => `#${panel} [data-slot=agility-surface-differences] `
       + `[aria-label="${SHOW(name)}"] [data-slot=button]`;
@@ -120,7 +119,7 @@ test('the editor page says next to the surface switch how the saved page transla
     await showOnWeb('mail-preview', 'a1', 'Return to the top');
     await click(SURFACE('tui'));
     deepEqual(await list('tui-preview'), startingRows);
-    await showOnWeb('tui-preview', 'p1', PARA(P1));
+    await showOnWeb('tui-preview', 'img', 'Triangle study');
 
     // A block Terminal cannot draw: its Show button selects it on the Web canvas.
     const draft = await api('/api/draft');
@@ -134,11 +133,11 @@ test('the editor page says next to the surface switch how the saved page transla
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
         ...startingRows,
-        [`${SHORT_NOTE} — Does not fit at 80 columns.`, SHOW(PARA(SHORT_NOTE))],
+        [`${SHORT_NOTE} — Does not fit at 80 columns.`, SHOW(SHORT_NOTE)],
       ]);
       equal(await evaluate(`(() => {
         const panel = document.getElementById('tui-preview');
-        const button = document.querySelector('${showBlock('tui-preview', PARA(SHORT_NOTE))}');
+        const button = document.querySelector('${showBlock('tui-preview', SHORT_NOTE)}');
         return button.getBoundingClientRect().right <= panel.getBoundingClientRect().right
           && button.scrollWidth <= button.clientWidth;
       })()`), true, `the Terminal parity button fits at ${width} px`);
@@ -159,7 +158,7 @@ test('the editor page says next to the surface switch how the saved page transla
       equal(await until(summary, (text) => text.endsWith(`at ${cols} columns.`)),
         `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} columns.`);
       equal(await line(), `Email · 1 difference; Terminal · ${count} at ${cols} columns`);
-      const art = 'Figure — Drawn as block art, coarser than on Web.';
+      const art = 'Triangle study — Drawn as block art, coarser than on Web.';
       // The long note prevents the whole frame from drawing below 120 columns.
       const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);
       deepEqual(rows.map(([message]) => message), [
@@ -168,7 +167,7 @@ test('the editor page says next to the surface switch how the saved page transla
       ]);
       equal(await evaluate(`document.activeElement.matches('${widthItem}[value="${cols}"]')`), true);
     }
-    await showOnWeb('tui-preview', LONG, PARA(SHORT_NOTE));
+    await showOnWeb('tui-preview', LONG, SHORT_NOTE);
 
     // Hold the next check: the save disables the buttons.
     await evaluate(`window.requestIdleCallback = (run) => { window.finishParityCheck = run; }`);
@@ -177,10 +176,10 @@ test('the editor page says next to the surface switch how the saved page transla
         getComputedStyle(button.firstElementChild).cursor === 'not-allowed'])`);
     await resetPage(evaluate, click);
     await until(() => evaluate(`typeof window.finishParityCheck === 'function'`), Boolean);
-    deepEqual(await buttons(), Array(4).fill([true, true]));
+    deepEqual(await buttons(), Array(3).fill([true, true]));
     await evaluate('window.finishParityCheck()');
     equal(await until(line, (text) => text === START), START);
-    deepEqual(await buttons(), Array(3).fill([false, false]));
+    deepEqual(await buttons(), Array(2).fill([false, false]));
 
     await click(SURFACE('email'));
     await key('Tab');

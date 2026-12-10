@@ -236,15 +236,19 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   equal(await evaluate(`document.activeElement.closest('${HEAD}') !== null`), true,
     'Focus returns to the selected heading after Retry succeeds');
   await capture('retry-succeeded', HEAD);
-  equal((await stored()).fields.length, 500);
-  equal((await stored()).section.blocks[0].binding.field, 'title');
-  equal(await disabled(CREATE), true);
-  equal(await visible(LIMIT), true);
+  // A free name typed, then [fields, h1's field, Create shown, Create refused, limit shown]
+  const after = async (step, want) => {
+    if (step) await save(BUTTON(step));
+    for (const part of ['name', 'title']) await fill(`#field-binding input[aria-label="Field ${part}"]`, 'lead');
+    const { fields: list, section } = await stored();
+    const on = await visible(CREATE);
+    deepEqual([list.length, section.blocks[0].binding?.field, on, on && await disabled(CREATE),
+      await visible(LIMIT)], want, step);
+  };
+  await after('', [500, 'title', false, false, false]);
+  await after('Undo', [499, undefined, true, false, false]);
+  await after('Redo', [500, 'title', false, false, false]);
+  await after('Unbind field', [500, undefined, true, true, true]);
   match(await text(LIMIT), /at most 500 document fields/);
   await capture('field-limit', LIMIT);
-  await save(BUTTON('Undo'));
-  equal((await stored()).section.blocks[0].binding, undefined);
-  equal((await stored()).fields.length, 500);
-  await save(BUTTON('Redo'));
-  equal((await stored()).section.blocks[0].binding.field, 'title');
 });

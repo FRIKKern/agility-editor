@@ -63,7 +63,7 @@ test('builds one compatible bundle in authored order with live field values', ()
   assert.match(email.html, /data-field-ref="trail\.title"/);
   assert.match(email.html, /<h1>Walk &amp; explore<\/h1>/);
   assert.match(email.html, /Cross at the bridge &lt;then turn&gt;\./);
-  assert.match(email.html, /href="\/route\?x=1&amp;y=2"/);
+  assert.match(email.html, /<p>Open route<\/p>/);
   assert.deepEqual(email.compatibility, analyzeMailCompatibility(email.html));
   const rows = tui.frame.split('\n').map((line) => line.slice(2, -2).trim());
   assert.ok(!tui.frame.includes('data-block-id') && !rows.some((row) => ids.includes(row)), 'no pane draws an id');
@@ -71,7 +71,7 @@ test('builds one compatible bundle in authored order with live field values', ()
   assert.ok(!tui.frame.includes('trail.title'));
   assert.match(tui.frame, /Walk & explore/);
   assert.match(tui.frame, /Cross at the bridge <then turn>\./);
-  assert.match(tui.frame, /\[figure: Route beside the creek\]/);
+  assert.match(tui.frame, /\[image: Route beside the creek\]/);
   assert.equal(tui.art[0].result.kind, 'card');
   assert.deepEqual(parity.tui, { ...parity.email, surface: 'tui' });
   assert.equal(parity.email.metrics.matchedBlocks, 4);
@@ -121,7 +121,7 @@ test('uses a stored image alt on both surfaces when the authored figure has none
   const bundle = buildSurfaceExport(input, options);
   assert.equal(bundle.ok, true);
   assert.match(bundle.email.html, /src="\/updated\.png" alt="New route map"/);
-  assert.match(bundle.tui.frame, /\[figure: New route map\]/);
+  assert.match(bundle.tui.frame, /\[image: New route map\]/);
   assert.equal(bundle.parity.tui.metrics.preservedFields, 2);
 });
 
@@ -142,7 +142,7 @@ test('applies Web metrics and TUI frame, width, focus, and raster settings indep
   assert.equal(web.snapshot.frames.sheet.width, 640);
   assert.equal(tui.ir.frame, 'compact');
   assert.equal(tui.ir.readOnly, true);
-  assert.match(tui.frame, /┏[^┛]*\[figure: Route beside the creek\][^┛]*┛/u, 'focus is on the figure pane');
+  assert.match(tui.frame, /┏[^┛]*\[image: Route beside the creek\][^┛]*┛/u, 'focus is on the figure pane');
   assert.equal(tui.frame.match(/┏/gu)?.length, 1, 'one pane has the focus border');
   assert.deepEqual(tui.art[0].result, { kind: 'art', mode: 'mono', cols: 8, rows: 2,
     lines: ['    ####', '    ####'], fallback: tui.ir.nodes[2].fallback });
@@ -169,7 +169,7 @@ test('reports a missing theme and refuses malformed theme channel data', () => {
 
 test('blocks a multi-byte email above the clipping budget and retains the compatibility evidence', () => {
   const input = section();
-  const href = '/' + 'ø'.repeat(4_000);
+  const href = 'https://x.test/' + 'ø'.repeat(4000);
   for (let index = 0; index < 13; index++) {
     input.blocks.push({ id: `leg-${index}`, type: 'action', label: 'Open leg', href });
   }

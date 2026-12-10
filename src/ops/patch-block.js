@@ -1,5 +1,7 @@
 import { boundSlots } from '../model/bound-display.js';
+import { anchorIssue, anchorShapeIssue } from '../model/heading-anchor.js';
 import { isDataRecord } from '../model/intent.js';
+import { safeContactUrl } from '../model/page-url.js';
 import { validateSection } from '../model/place.js';
 import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
 import { applyOp, OpRefused } from './place.js';
@@ -80,7 +82,7 @@ function safeUrl(value, image) {
   return payload.length % 4 !== 1 && (!padding || (payload.length + padding.length) % 4 === 0);
 }
 
-export const isActionHref = (value) => safeUrl(value, false);
+export const isActionHref = (value) => safeUrl(value, false) || !!safeContactUrl(value);
 export const isImageSrc = (value) => safeUrl(value, true);
 
 /** @param {import('../model/types.js').Block} block */
@@ -99,7 +101,10 @@ function bodySlots(value, block) {
 /** @type {Record<string, Record<string, (value: any, block: any) => boolean>>} */
 const FIELDS = {
   ...COLLECTION_FIELDS,
-  heading: { heading: nonblank, level: (v) => Number.isInteger(v) && v >= 1 && v <= 6, label: nonblank },
+  heading: {
+    heading: nonblank, level: (v) => Number.isInteger(v) && v >= 1 && v <= 6, label: nonblank,
+    anchor: (v) => nonblank(v) && !anchorShapeIssue(v),
+  },
   paragraph: { text: nonblank, label: nonblank },
   figure: {
     alt: (v, block) => typeof v === 'string' && (nonblank(v) || own(block, 'decorative') === 'yes'),
@@ -180,7 +185,7 @@ export function applyBlockPatch(section, op) {
   for (const [field, value] of changes) {
     if (!Object.hasOwn(FIELDS[kind], field)) throw new OpRefused('field', 'field is not editable on this block');
     const check = FIELDS[kind][field];
-    const removable = field === 'label' && type !== 'action';
+    const removable = (field === 'label' && type !== 'action') || field === 'anchor';
     const copied = copy(value, 'set');
     if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied, block))
       throw new OpRefused('value', `invalid value for ${field}`);
@@ -197,6 +202,9 @@ export function applyBlockPatch(section, op) {
     } else delete block[field];
     if (old?.value === undefined ? !!old || !removable : !check(old.value, block)) slots.set(field, old);
   }
+  const anchor = own(block, 'anchor'), others = /** @type {any[]} */ (blocks);
+  if (changes.some(([field]) => field === 'anchor') && typeof anchor === 'string'
+    && anchorIssue(anchor, others, own(next, 'id'), id)) throw new OpRefused('anchor', 'link target is taken');
   const faults = findings(next).filter((finding) => !before.has(key(finding)));
   if (faults.length) throw new OpRefused('invalid', `patch-block would break seam 1: ${faults[0].message}`, faults);
   if (slots.size) {
@@ -219,4 +227,27 @@ export function applySectionOp(section, op) {
     default:
       throw new OpRefused('op', 'expected a section op');
   }
+}
+
+/** Encode a history op, including patch slots JSON would omit and the private inverse's restoration permission. */
+export function encodeHistoryOp(op) {
+  if (op.op !== 'patch-block' || !op.set) return { op };
+  const restore = restorations.get(op);
+  const unset = Object.keys(op.set).filter((key) => op.set[key] === undefined);
+  return { op, ...(unset.length && { unset }), ...(restore && { restore: {
+    type: restore.type, slots: [...restore.slots].map(([key, slot]) => [key, Boolean(slot)]),
+  } }) };
+}
+
+/** Reattach the private restoration to an inverse read from the standalone history store. */
+export function decodeHistoryOp({ op, unset = [], restore }) {
+  if (!op || typeof op.op !== 'string') throw new Error('Invalid stored history op');
+  for (const key of unset) Object.defineProperty(op.set, key, { value: undefined, enumerable: true });
+  if (restore) {
+    const { type, slots } = restore;
+    restorations.set(op, { type, slots: new Map(slots.map(([key, present]) => [key, present ? {
+      value: op.set[key], enumerable: true, configurable: true, writable: true,
+    } : undefined])) });
+  }
+  return op;
 }

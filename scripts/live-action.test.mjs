@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
-import { surfaceParity } from '../src/chrome/surface-parity-checks.js';
+import { createSurfaceParity, proofNoteText, surfaceParity } from '../src/chrome/surface-parity-checks.js';
+import { readerState } from '../src/model/bound-display.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { renderTuiFrame, validateTuiFrame } from '../src/ops/tui-render.js';
 import { startDevServer } from './dev.mjs';
@@ -23,6 +24,9 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
   const sectionTop = `#${section.id}`;
   /** @type {Array<[href: unknown, destination: string, pageTop?: boolean]>} */
   const cases = [
+    ['', ''],
+    ['  ', ''],
+    [undefined, ''],
     ['#', '#', true],
     [sectionTop, sectionTop, true],
     ['#chapter', '#chapter'],
@@ -35,7 +39,16 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
     ['/a b', ''],
     ['//example.test/guide', ''],
     ['javascript:alert(1)', ''],
-    [undefined, ''],
+    ['mailto:team@example.test', 'mailto:team@example.test'],
+    ['mailto:team@example.test?subject=Trail%20map', 'mailto:team@example.test?subject=Trail%20map'],
+    ['tel:+47-123-45-678', 'tel:+47-123-45-678'],
+    ['mailto:', ''],
+    ['mailto:team', ''],
+    ['mailto:team@example.test?attach=/etc/passwd', ''],
+    ['mailto:team@example.test?subject=Hi%0D%0Abcc:x@example.test', ''],
+    ['tel:12', ''],
+    ['tel:call-me', ''],
+    ['data:text/html,hello', ''],
   ];
   const parser = new window.DOMParser();
   for (const [href, destination, pageTop] of cases) {
@@ -51,30 +64,54 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
     ok(live.ok, input);
     const document = parser.parseFromString(await live.text(), 'text/html');
     renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
-    for (const [name, root] of [['Canvas', canvas], ['Live page', document]]) {
-      equal(root.querySelector(ACTION).getAttribute('href'), destination || '#', `${name}: ${input}`);
-    }
+    const action = canvas.querySelector(ACTION);
+    equal(action.getAttribute('href'), destination || null, `Canvas: ${input}`);
+    equal(document.querySelector(ACTION)?.getAttribute('href'), destination || undefined, `Live: ${input}`);
 
     const { id, type } = block;
+    if (!destination) {
+      const shown = readerState(section);
+      const parity = createSurfaceParity(section)();
+      const empty = typeof href !== 'string' || !href.trim();
+      const hint = empty ? 'No URL yet' : 'Invalid URL';
+      equal(action.nextElementSibling.textContent, hint);
+      equal(action.parentElement.getAttribute('aria-description'), hint);
+      ok(!shown.section.blocks.some((block) => block.id === id));
+      const message = hint + '. Readers won’t see it.';
+      for (const result of [parity.email, parity.tui]) {
+        deepEqual(result.differences.find(({ blockId }) => blockId === id), { blockId: id, message, fix: 'href' });
+      }
+      const reason = empty ? 'has no URL yet' : 'has an invalid URL';
+      ok(proofNoteText(parity, 80).startsWith(`Action “Return to the top” ${reason}. Readers won’t see it.`));
+      const { html } = inspectSection(shown.section, shown.context, shown.section.blocks, shown.gaps);
+      const email = parser.parseFromString(html, 'text/html');
+      equal(email.querySelector(`[data-block-id="${id}"]`), null);
+      ok(email.querySelector('[data-block-id="h1"]'), 'a missing URL does not suppress the rest of Email');
+      continue;
+    }
+    equal(action.parentElement.getAttribute('aria-description'), null);
     const frame = renderTuiFrame([{ id, block }], { sectionId: section.id });
-    equal(/^[│┃] {3}→ /mu.test(frame), Boolean(destination), `Terminal: ${input}`);
     const terminalDestination = pageTop ? 'top of page' : destination;
     deepEqual(validateTuiFrame(frame, 80, { blocks: [{ id, type, destination: terminalDestination }] }), [],
       `Terminal: ${input}`);
-    deepEqual(surfaceParity({ id: section.id, type: 'section', blocks: [block] }).tui,
+    deepEqual(surfaceParity({ id: section.id, type: 'section', blocks: [section.blocks[0], block] }).tui,
       { state: 'matches', differences: [] }, `Parity: ${input}`);
 
-    if (destination) {
-      const { html, findings } = inspectSection(section, undefined, section.blocks);
-      const row = parser.parseFromString(html, 'text/html').querySelector(`td[data-block-id="${id}"]`);
-      ok(row, `Email keeps the action row: ${input}`);
-      equal(row.querySelector('a')?.getAttribute('href') ?? null, pageTop ? null : destination, `Email: ${input}`);
-      if (pageTop) {
-        equal(row.textContent, '', `Email leaves the action label out: ${input}`);
-        deepEqual(findings.filter(({ blockId }) => blockId === id), [{
-          blockId: id, message: 'Link to the top of the page left out: an email has no page top.',
-        }], `Email explains the omission: ${input}`);
-      }
+    const { html, findings } = inspectSection(section, undefined, section.blocks);
+    const row = parser.parseFromString(html, 'text/html').querySelector(`td[data-block-id="${id}"]`);
+    ok(row, `Email keeps the action row: ${input}`);
+    const emailHref = pageTop || destination.startsWith('/') ? null : destination;
+    equal(row.querySelector('a')?.getAttribute('href') ?? null, emailHref, `Email: ${input}`);
+    if (destination.startsWith('/')) {
+      equal(row.textContent, block.label, `Email keeps the action words: ${input}`);
+      ok(findings.some(({ blockId, message }) =>
+        blockId === id && message.includes(`links to ${destination}, which only works on the website`)));
+    }
+    if (pageTop) {
+      equal(row.textContent, '', `Email leaves the action label out: ${input}`);
+      deepEqual(findings.filter(({ blockId }) => blockId === id), [{
+        blockId: id, message: 'Link to the top of the page left out: an email has no page top.',
+      }], `Email explains the omission: ${input}`);
     }
   }
 });

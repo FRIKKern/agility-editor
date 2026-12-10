@@ -7,6 +7,7 @@ import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/ch
 import { freePort } from '../test-support/chrome-env.mjs';
 
 const TRIGGER = '[data-slot=agility-viewport-bar] [data-slot=select-trigger]';
+const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label=View] [data-slot=button]';
 
 // Every kind of element a person can focus, press or type in.
 const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary, details, iframe, embed, object, '
@@ -81,7 +82,7 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
   })()`), [true, []]);
   const { nodes } = await send('Accessibility.getFullAXTree');
   assert.ok(nodes.some((node) => !node.ignored && node.role?.value === 'region'
-    && node.name?.value === 'Copy stress preview'));
+    && node.name?.value === 'Test page text preview'));
   assert.ok(nodes.some((node) => !node.ignored && node.role?.value === 'heading'
     && /^Welcome Welcome/.test(node.name?.value ?? '')));
 
@@ -92,10 +93,14 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
     const section = structuredClone(document.querySelector('bp-agility').section);
     delete section.layout.frames.compact;
     host.section = section;
+    Object.assign(host.style, { inlineSize: '1024px', boxSizing: 'border-box' });
     const canvas = host.querySelector('[data-slot=agility-canvas]');
     host.style.setProperty('overflow-x', 'scroll', 'important');
     canvas.style.inlineSize = '640px';
     const mount = mountViewport(host, { width: 375 });
+    // A width picks the frame, so the editor's own Wide and Compact step aside while the bar is mounted.
+    const frames = host.querySelector('[data-slot=agility-bar] > [data-slot=segmented-control]');
+    const frameShown = [getComputedStyle(frames).display];
     const refused = [mount.setWidth(375), host.frame, mount.state.width];
     canvas.querySelector('[data-block-id]').focus();
     const startedOnCanvas = canvas.contains(document.activeElement);
@@ -103,12 +108,13 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
     const focusMoved = mount.bar.contains(document.activeElement);
     mount.destroy();
     mount.destroy();
-    return { refused, startedOnCanvas, focusMoved, restored: [host.style.overflowX,
+    frameShown.push(frames.style.display);
+    return { frameShown, refused, startedOnCanvas, focusMoved, restored: [host.style.overflowX,
       host.style.getPropertyPriority('overflow-x'), canvas.style.inlineSize, canvas.hidden],
       destroyed: [mount.setWidth(1440), mount.setGuides(true), mount.setStress('rtl')] };
   })()`);
   assert.deepEqual(state, {
-    refused: [false, 'wide', 1280], startedOnCanvas: true, focusMoved: true,
+    frameShown: ['none', ''], refused: [false, 'wide', 768], startedOnCanvas: true, focusMoved: true,
     restored: ['scroll', 'important', '640px', false], destroyed: [false, false, false],
   });
 });
@@ -117,12 +123,17 @@ test('at 375 px no width overflows the page; a wider canvas scrolls inside the e
   timeout: 60000, skip: !findChrome(),
 }, async (t) => {
   const { evaluate, click } = await openEditor(t, 375);
+  // Under 600 px the tools start folded behind View.
+  const expanded = `document.querySelector(${JSON.stringify(VIEW)}).getAttribute('aria-expanded')`;
+  assert.equal(await evaluate(expanded), 'false');
+  await click(VIEW);
   const measure = `(() => {
     const editor = document.querySelector('bp-agility');
     const shown = editor.querySelector('[data-slot$=canvas]:not([hidden])');
     const bar = document.querySelector('[data-slot=agility-viewport-bar]');
     const page = document.documentElement;
-    const gutter = parseFloat(getComputedStyle(bar).paddingInlineStart);
+    // The bar's controls share the editor's own bar, so the editor's padding is their gutter.
+    const gutter = parseFloat(getComputedStyle(editor).paddingInlineStart);
     const inBar = gutter > 0 && [...bar.querySelectorAll('*')].every((node) => {
       const { left, right, width } = node.getBoundingClientRect();
       return !width || left >= gutter && right <= page.clientWidth - gutter;

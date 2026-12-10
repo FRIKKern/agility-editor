@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INDENT, RULE } from './tui-callout.js';
+import { INDENT, QUOTE_RULE, RULE } from './tui-callout.js';
 import { paneDetail, renderTuiFrame, validateTuiFrame } from './tui-render.js';
 
 const TITLE = 'Take note';
@@ -61,7 +61,7 @@ test('terminal validation checks the lead on callout words and gaps and on ordin
   }
 });
 
-test('a callout pane draws its body under its title, a quote pane its attribution under its text', () => {
+test('a callout pane draws its body under its title, a quote pane its attribution under its text, each ruled', () => {
   const callout = { id: 'note', type: 'callout', title: 'Take note',
     block: { id: 'note', type: 'callout', title: 'Take note', text: 'Add a key detail.' } };
   const quote = { id: 'q', type: 'quote', title: 'Good tools stay out of the way.',
@@ -71,13 +71,16 @@ test('a callout pane draws its body under its title, a quote pane its attributio
   assert.equal(frame, [
     `┏${'━'.repeat(58)}┓`, focusRow('▌ Take note', 60), focusRow('▌', 60),
     focusRow('▌ Add a key detail.', 60), `┗${'━'.repeat(58)}┛`,
-    `┌${rule}┐`, row('Good tools stay out of the way.'), row(''),
-    row('— A designer'), `└${rule}┘`,
+    `┌${rule}┐`, row(`${QUOTE_RULE}Good tools stay out of the way.`), row(QUOTE_RULE.trimEnd()),
+    row(`${QUOTE_RULE}— A designer`), `└${rule}┘`,
   ].join('\n'));
   const note = { id: 'note', type: 'callout' };
-  const detail = [{ ...note, detail: ['Add a key detail.'] }, { id: 'q', detail: ['— A designer'] }];
+  const said = { id: 'q', type: 'quote' };
+  const detail = [{ ...note, detail: ['Add a key detail.'] }, { ...said, detail: ['— A designer'] }];
   assert.deepEqual(validateTuiFrame(frame, 60, { blocks: detail }), []);
-  assert.deepEqual(validateTuiFrame(frame, 60, { blocks: [note, { id: 'q' }] }), [], 'detail is optional');
+  assert.deepEqual(validateTuiFrame(frame, 60, { blocks: [note, said] }), [], 'detail is optional');
+  assert.notDeepEqual(validateTuiFrame(frame.replaceAll(QUOTE_RULE, '  '), 60, { blocks: detail }), [],
+    'a quote pane that loses its rule fails');
 });
 
 test('a pane that drops a callout body or a quote attribution fails its expected detail', () => {

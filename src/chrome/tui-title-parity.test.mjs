@@ -28,7 +28,7 @@ function draw(/** @type {number} */ index, /** @type {Record<string, unknown>} *
   // Panes draw no block id; the frame lists them in block order.
   const pane = frame.split(/[└┗]/u)[index];
   // Every row starts at one indent; the title is the first that is not a field badge or an image's stand-in.
-  const title = pane?.split('\n').find((row) => /^[│┃] {3}(?!\[figure: |\[field)/u.test(row))?.slice(4, -1)
+  const title = pane?.split('\n').find((row) => /^[│┃] {3}(?!\[image: |\[field)/u.test(row))?.slice(4, -1)
     .trimEnd() ?? '';
   const web = canvas.querySelector('[data-block-id=' + JSON.stringify(block.id) + ']');
   const audit = preview.region.querySelector('[data-slot=agility-tui-audit]').textContent;
@@ -54,9 +54,9 @@ test('invisible-only paragraph words keep a canvas layer name and leave no Termi
   for (const name of [undefined, 'Introduction']) {
     const { web, frame, audit, focus } = draw(1, { text: '\u200b', name });
     equal(web.querySelector('p').textContent, '\u200b');
-    equal(web.getAttribute('aria-label'), name ?? 'Paragraph');
+    equal(web.getAttribute('aria-label'), name ? `Paragraph: ${name}` : 'Paragraph');
     doesNotMatch(frame, /Introduction|Paragraph|p1/);
-    equal(focus, 'Focused: A study in simple shapes. (2 of 3)');
+    equal(focus, 'Focused: Figure (2 of 3)');
     match(audit, /Terminal layout looks good\./);
   }
 });
@@ -72,7 +72,7 @@ test('a blank Web figure caption leaves the Terminal title empty', () => {
   const { web, title, pane, audit, focus } = draw(2, { caption: '' });
   equal(web.querySelector('figcaption').textContent, '');
   equal(title, web.querySelector('figcaption').textContent);
-  match(pane, /\[figure: A triangle centered on a plain background\.\]/);
+  match(pane, /\[image: A triangle centered on a plain background\.\]/);
   equal(focus, 'Focused: Figure (3 of 4)');
   match(audit, /Terminal layout looks good\./);
 });
@@ -92,14 +92,14 @@ test('the Terminal title uses the same label-first fallback as Web', () => {
 test('empty paragraph words leave no Terminal pane and keep a descriptive canvas name', () => {
   for (const fields of [{ text: undefined, content: [] }, { text: '', content: 'Hidden' }]) {
     for (const [name, label, expected] of [
-      [undefined, undefined, 'Paragraph'], ['Introduction', undefined, 'Introduction'],
-      ['Introduction', 'First paragraph', 'First paragraph'],
+      [undefined, undefined, 'Paragraph'], ['Introduction', undefined, 'Paragraph: Introduction'],
+      ['Introduction', 'First paragraph', 'Paragraph: First paragraph'],
     ]) {
       const { web, frame, focus, audit } = draw(1, { ...fields, name, label });
       equal(web.querySelector('p').textContent, '');
       equal(web.getAttribute('aria-label'), expected);
       doesNotMatch(frame, /Hidden|Introduction|First paragraph|Paragraph|p1/);
-      equal(focus, 'Focused: A study in simple shapes. (2 of 3)');
+      equal(focus, 'Focused: Figure (2 of 3)');
       match(audit, /Terminal layout looks good\./);
     }
   }

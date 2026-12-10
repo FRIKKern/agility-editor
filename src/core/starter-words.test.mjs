@@ -1,6 +1,8 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
+import { applyBlockPatch } from '../ops/patch-block.js';
+import { patchSet } from './block-content.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { instantiateTemplate } from './block-templates.js';
 import { starterNotes, starterText } from './starter-words.js';
@@ -22,12 +24,37 @@ test('every catalogue block with words or a link is named as inserted, Basics an
   }
 });
 
+test('rewriting a palette heading through the inspector clears its starter note', () => {
+  const { state, blockIds: [id] } = instantiateTemplate('heading', { section: createM1Page(), ...EMPTY });
+  const block = state.section.blocks.find((entry) => entry.id === id);
+  deepEqual(alone([block]), ['Heading “Write a heading” still says its starter words.']);
+  const set = patchSet(block, 'heading', 'Plan your visit');
+  const { section } = applyBlockPatch(state.section, { op: 'patch-block', id, set });
+  deepEqual(starterNotes(section.blocks), []);
+});
+
+test('starter notes follow visible words in older drafts and after edits to prose and Actions', () => {
+  const past = { id: 'h', type: 'heading', text: 'Write a heading' };
+  deepEqual(alone([past]), ['Heading “Write a heading” still says its starter words.']);
+  deepEqual(alone([{ ...past, heading: 'Plan your visit' }]), []);
+  deepEqual(alone([{ ...past, heading: 'Write a heading', text: 'Old words' }]),
+    ['Heading “Write a heading” still says its starter words.']);
+  deepEqual(alone([
+    { id: 'p', type: 'paragraph', text: 'A quiet trail.', content: 'Write a paragraph.' },
+    { id: 'q', type: 'quote', text: 'Bring water.', content: 'Add a quotation' },
+    { id: 'c', type: 'callout', text: 'Pack food.', slots: { body: 'Add a key detail.' } },
+    { id: 'a', type: 'action', text: 'Read the guide', label: 'Name this link', href: '/guide' },
+  ]), []);
+  deepEqual(alone([{ id: 'a', type: 'action', text: 'Name this link', label: 'Old label', href: '/guide' }]),
+    ['Action “Name this link” still says its starter words.']);
+});
+
 test('the Basics Action names its starter words and its link, and goes quiet once both change', () => {
   const { state, blockIds } = instantiateTemplate('action', { section: createM1Page(), ...EMPTY });
   const [id] = blockIds;
   deepEqual(starterNotes(state.section.blocks), [{
     blockId: id, alone: 'Action “Name this link” still says its starter words and links to example.com.',
-    item: 'Action “Name this link” (also links to example.com)', words: true,
+    item: 'Action “Name this link” (also links to example.com)', words: true, fix: 'label',
   }]);
   const action = { id, type: 'action', label: 'Name this link', href: LINK };
   deepEqual(alone([{ ...action, label: 'Book a visit' }]), ['Action “Book a visit” still links to example.com.']);
@@ -84,8 +111,8 @@ test('up to three blocks get a sentence each; past three, one sentence names the
     { id: 'a', type: 'action', label: 'Name this link', href: LINK },
     { id: 'b', type: 'action', label: 'Book a visit', href: LINK },
   ];
-  equal(starterText(starterNotes(blocks.slice(0, 3))), 'Heading “Introduce your page” still says its starter words. '
-    + 'Paragraph “Explain what readers will find here.” still says its starter words. '
+  equal(starterText(starterNotes(blocks.slice(0, 3))), 'Heading “Introduce your page” still says its starter words.\n'
+    + 'Paragraph “Explain what readers will find here.” still says its starter words.\n'
     + 'Action “Name this link” still says its starter words and links to example.com.');
   equal(starterText(starterNotes(blocks.slice(0, 3).concat({ id: 'q', type: 'quote', text: 'Add a quotation' }))),
     '4 blocks still have their starter words: Heading “Introduce your page”, '

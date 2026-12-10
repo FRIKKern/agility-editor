@@ -1,5 +1,5 @@
 // Headless Chrome edge-case regression tests for <bp-agility>:
-// 1. Tabbing away while lifted drops through acceptance and preserves focus on the next block.
+// 1. Tabbing away while lifted drops through acceptance; Tab leaves the canvas, one Tab stop, and Hero stays selected.
 // 2. Stale async acceptance/rejection after swapping el.section does not overwrite the new section.
 // 3. Mutating an op object passed to apply() while acceptance is pending cannot alter the applied/emitted area.
 // 4. Document/dataset-bound elements require an acceptor instead of fabricating a server revision.
@@ -8,6 +8,9 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
+
+/** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
+const ALT_BIT = 1;
 
 const S1 = {
   type: 'section', id: 's1', _rev: 'server-original',
@@ -78,7 +81,7 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     })()`);
 
-  test('Tab away while lifted drops through acceptance and keeps focus on Figure', async () => {
+  test('Tab away while lifted drops through acceptance and leaves the canvas', async () => {
     await mount({ frame: 'wide' }, { ...S1, _rev: '0' });
     await tab.key('Tab');
     await tab.key('Tab');
@@ -91,7 +94,8 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
       const hero = el.querySelector('[data-block-id="h1"]');
       const fig = el.querySelector('[data-block-id="img"]');
       return {
-        activeId: document.activeElement?.getAttribute('data-block-id'),
+        activeId: document.activeElement?.getAttribute('data-block-id') ?? null,
+        inCanvas: el.querySelector('[data-slot="agility-canvas"]').contains(document.activeElement),
         heroGrabbed: hero.getAttribute('aria-grabbed'),
         heroSelected: hero.getAttribute('aria-selected'),
         figSelected: fig.getAttribute('aria-selected'),
@@ -101,10 +105,11 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
       };
     })()`);
 
-    assert.equal(res.activeId, 'img');
+    assert.equal(res.activeId, null);
+    assert.equal(res.inCanvas, false);
     assert.equal(res.heroGrabbed, null);
-    assert.equal(res.heroSelected, 'false');
-    assert.equal(res.figSelected, 'true');
+    assert.equal(res.heroSelected, 'true');
+    assert.equal(res.figSelected, 'false');
     assert.deepEqual(res.heroArea, [1, 3, 5, 17]);
     assert.equal(res.rev, '1');
     assert.equal(res.ops.length, 1);
@@ -172,7 +177,7 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
   test('doc-id + dataset without acceptor refuses instead of fabricating server rev', async () => {
     await mount({ 'doc-id': 'page-home', dataset: 'production', frame: 'wide' }, S1);
     await tab.click('[data-block-id="h1"]');
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
 
     const beforeAcceptor = await tab.evaluate(`(() => {
       const { el, events } = window.__edge;
@@ -191,7 +196,7 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
     assert.equal(beforeAcceptor.errors[0].code, 'no-acceptor');
 
     await tab.evaluate(`window.__edge.el.accept = async () => ({ rev: 'server-2' })`);
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const afterAcceptor = await tab.evaluate(`(async () => {
       await new Promise((r) => setTimeout(r, 20));
       const { el, events } = window.__edge;
@@ -232,7 +237,7 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
     for (const mode of ['undo', 'redo']) {
       await mount({ frame: 'wide' }, { ...S1, _rev: '0' });
       await tab.click('[data-block-id="h1"]');
-      await tab.key('ArrowRight');
+      await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
       if (mode === 'redo') await tab.evaluate(`window.__edge.el.undo()`);
       await tab.click('[data-block-id="img"]');
 

@@ -4,13 +4,13 @@ import { chromeUp, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome
 import { openTab, startServer } from '../../src/element/chrome-harness.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { contrastRatio, hexColour } from '../judge.mjs';
+import { axProperty, blocksSaid, headingOutline, namesAudit, saysWords } from './ax-said.mjs';
+import { canvasModel, positions, press, walkPlan } from './canvas-walk.mjs';
 import { rgbHex } from './measure.mjs';
 
 /** @typedef {Awaited<ReturnType<typeof openTab>>} Tab */
 /** @typedef {ReturnType<typeof createM1Page>} Section */
-/** @typedef {{ nodeId: string, backendDOMNodeId?: number, parentId?: string, childIds?: string[],
- *   ignored: boolean, name?: { value: string }, role?: { value: string },
- *   properties?: { name: string, value: { value: unknown } }[] }} AXNode */
+/** @typedef {import('./ax-said.mjs').AXNode} AXNode */
 
 const CANVAS = 'bp-agility [data-slot="agility-canvas"]';
 const BLOCK = `${CANVAS} [data-slot="agility-block"]`;
@@ -25,34 +25,32 @@ async function axTree(tab) {
   return nodes;
 }
 
-/** @param {AXNode | undefined} node @param {string} name */
-function axProperty(node, name) {
-  return node?.properties?.find((p) => p.name === name)?.value.value;
-}
-
-/** @param {Tab} tab @param {AXNode[]} nodes */
-async function checkParts(tab, nodes) {
+/** @param {Tab} tab @param {AXNode[]} nodes @param {string} model */
+async function checkParts(tab, nodes, model) {
   const { root } = await tab.send('DOM.getDocument');
   const byId = new Map(nodes.map((n) => [n.nodeId, n]));
   const byBackendId = new Map(nodes.filter((n) => !n.ignored).map((n) => [n.backendDOMNodeId, n]));
   const checks = [];
   const matched = new Map();
-  /** @param {string} selector @param {string} role @param {string} name
-   * @param {{ within?: string, state?: [string, unknown] }} options */
-  async function check(selector, role, name, { within, state } = {}) {
+  /** A block, or a part named from it, is found by its words (ax-said.mjs), and only when one alone says them.
+   * @param {string} selector @param {string} role @param {string} name
+   * @param {{ within?: string, state?: [string, unknown], words?: boolean }} options */
+  async function check(selector, role, name, { within, state, words } = {}) {
     const { nodeIds } = await tab.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector });
     const candidates = await Promise.all(nodeIds.map(async (nodeId) => {
       const { node } = await tab.send('DOM.describeNode', { nodeId });
       return byBackendId.get(node.backendNodeId);
     }));
-    const node = candidates.find((n) => n?.role?.value === role && n.name?.value === name);
+    const found = candidates.filter((n) => n?.role?.value === role
+      && (words ? saysWords(n.name?.value, name) : n.name?.value === name));
+    const node = words && found.length > 1 ? undefined : found[0];
     matched.set(name, node);
     let parent = byId.get(node?.parentId);
     const ancestor = matched.get(within);
     while (parent && parent !== ancestor) parent = byId.get(parent.parentId);
     const actual = state && axProperty(node, state[0]);
     const ok = Boolean(node && (!within || parent) && (!state || actual === state[1]));
-    checks.push({ role, name, within, state: state?.[0], expected: state?.[1], actual, ok });
+    checks.push({ role, name, said: node?.name?.value, within, state: state?.[0], expected: state?.[1], actual, ok });
   }
   await check(FRAME, 'radiogroup', 'Frame');
   await check(`${FRAME} ${RADIO}`, 'radio', 'Wide', { within: 'Frame', state: ['checked', 'true'] });
@@ -61,10 +59,13 @@ async function checkParts(tab, nodes) {
   await check(BUTTON, 'button', 'Undo', { within: 'Edit' });
   await check(BUTTON, 'button', 'Redo', { within: 'Edit' });
   await check(BUTTON, 'button', 'Publish request', { state: ['disabled', true] });
-  await check(BLOCK, 'group', 'Hero');
-  await check(BLOCK, 'group', 'Figure');
+  // The roving canvas is one labelled group.
+  if (model === 'roving') await check(CANVAS, 'group', 'Canvas');
+  // The chrome's names above are its contract; a block's name may add its type or cut its words.
+  await check(BLOCK, 'group', 'Hero', { words: true });
+  await check(BLOCK, 'group', 'Figure', { words: true });
   await check(`${BLOCK} [data-resize="e"]`, 'slider', 'Figure width', {
-    within: 'Figure', state: ['focused', true],
+    within: 'Figure', state: ['focused', true], words: true,
   });
   return { ok: checks.every((c) => c.ok), checks };
 }
@@ -93,53 +94,42 @@ async function readFocus(tab) {
   }
 }
 
-/** @param {Tab} tab @param {Section} section */
+/** Walks the canvas by its own model (canvas-walk.mjs), with F2 on the Figure the first time.
+ * @param {Tab} tab @param {Section} section */
 async function traverse(tab, section) {
   const figure = section.blocks.find((block) => block.type === 'figure');
-  const expected = ['frame:wide', ...section.blocks.map(({ id }) => `block:${id}`), EXIT];
-  const stops = [];
-  const seen = new Set();
-  let traps = 0, bodyDrops = 0, returnedFromSlider = false;
-  /** @type {AXNode[] | undefined} */ let nodes;
-  for (const _ of expected) {
-    await tab.key('Tab');
+  const order = section.blocks.map(({ id }) => id);
+  const { model, tabStops } = await canvasModel(tab.evaluate, CANVAS);
+  const picks = () => tab.evaluate(`document.querySelector('bp-agility').selected`);
+  const selected = await picks();
+  const entry = order.find((id) => selected.includes(id)) ?? order[0];
+  const plan = [{ key: 'Tab', modifiers: 0, stop: 'frame:wide' }, ...walkPlan(model, order, entry, EXIT)];
+  const expected = plan.map(({ stop }) => stop);
+  const stops = [], seen = new Set();
+  let traps = 0, bodyDrops = 0, returnedFromSlider = false, last;
+  /** @type {AXNode[] | undefined} */ let nodes, picked;
+  for (const { key, modifiers } of plan) {
+    await press(tab, key, modifiers);
     const { id, stop } = await readFocus(tab);
     stops.push(stop);
+    // A trap: a key that leaves focus put, or a forward Tab back to a visited stop.
     if (stop === 'body') bodyDrops++;
-    else if (seen.has(id)) traps++;
-    seen.add(id);
+    else if (id === last || (key === 'Tab' && !modifiers && seen.has(id))) traps++;
+    seen.add(last = id);
     if (!nodes && figure && stop === `block:${figure.id}`) {
-      // The width handle is exposed when the block is selected and takes focus on F2.
+      // The selected block's width handle takes focus on F2.
       await tab.key('F2');
-      nodes = await axTree(tab);
+      [nodes, picked] = [await axTree(tab), await picks()];
       await tab.key('Escape');
       returnedFromSlider = (await readFocus(tab)).id === id;
     }
-    if (stop === EXIT) break;
   }
-  const ok = !traps && !bodyDrops && returnedFromSlider
+  if (!nodes) [nodes, picked] = [await axTree(tab), await picks()];
+  const placed = model === 'roving' ? await positions(tab, nodes, BLOCK, order, picked) : null;
+  const ok = !traps && !bodyDrops && returnedFromSlider && (!placed || placed.every((p) => p.ok))
     && stops.length === expected.length && expected.every((stop, i) => stop === stops[i]);
-  return { keyboard: { ok, stops, expected, traps, bodyDrops, returnedFromSlider }, nodes: nodes ?? await axTree(tab) };
-}
-
-/** @param {AXNode[]} nodes */
-function headingOutline(nodes) {
-  const byId = new Map(nodes.map((node) => [node.nodeId, node]));
-  const pending = nodes.filter((node) => !node.parentId).reverse();
-  const headings = [];
-  while (pending.length) {
-    const node = pending.pop();
-    if (!node.ignored && node.role?.value === 'heading') {
-      headings.push({ level: Number(axProperty(node, 'level')), text: node.name?.value.trim() ?? '' });
-    }
-    for (const id of [...(node.childIds ?? [])].reverse()) {
-      if (byId.has(id)) pending.push(byId.get(id));
-    }
-  }
-  const skippedLevels = headings.filter(({ level }, i) => level > (headings[i - 1]?.level ?? 0) + 1).length;
-  const ok = headings[0]?.level === 1 && skippedLevels === 0
-    && headings.every(({ level, text }) => Number.isInteger(level) && level >= 1 && level <= 6 && text);
-  return { ok, headings, skippedLevels };
+  const keyboard = { ok, model, tabStops, stops, expected, traps, bodyDrops, returnedFromSlider, positions: placed };
+  return { keyboard, nodes };
 }
 
 /** @param {Window & typeof globalThis} view @param {string} selector */
@@ -221,9 +211,11 @@ export async function runM2A11yProof({ port, section = createM1Page(), timeoutMs
     });
     const contrast = { ok: samples.length > 0 && samples.every((sample) => sample.ok), samples };
     const { keyboard, nodes } = await traverse(tab, section);
-    const ax = await checkParts(tab, nodes);
+    const ax = await checkParts(tab, nodes, keyboard.model);
+    const names = namesAudit(await blocksSaid(tab, nodes, BLOCK), section.blocks);
     const outline = headingOutline(nodes);
-    return { ok: ax.ok && keyboard.ok && outline.ok && contrast.ok, ax, keyboard, outline, contrast };
+    const ok = ax.ok && names.ok && keyboard.ok && outline.ok && contrast.ok;
+    return { ok, ax, names, keyboard, outline, contrast };
   } finally {
     try {
       await tab?.close();

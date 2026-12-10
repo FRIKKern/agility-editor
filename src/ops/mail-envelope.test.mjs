@@ -31,7 +31,8 @@ test('subject and preheader budgets keep combining marks and joined emoji intact
   assert.equal(plan.preheader.text, unit.repeat(70));
   assert.equal(plan.preheader.graphemes, 140);
   assert.equal(plan.preheader.sourceGraphemes, 142);
-  assert.deepEqual(plan.preheader.spacer, { count: 0, placement: 'after-preheader', html: '' });
+  assert.deepEqual(plan.preheader.spacer, { count: 0, placement: 'after-preheader' });
+  assert.ok(plan.preheader.html.endsWith(`${unit.repeat(70)}</div>`));
   assert.deepEqual(plan.warnings.map(({ code, path }) => [code, path]), [
     ['mail-subject-mobile', 'subject'], ['mail-copy-truncated', 'subject'], ['mail-copy-truncated', 'preheader'],
   ]);
@@ -46,19 +47,22 @@ test('subject recommendations and hard caps are inclusive at their boundaries', 
   }
 });
 
-test('preheader padding is hidden, follows inbox copy, and stays outside the text part', () => {
+test('the preheader opens the HTML as one hidden element and leads the text part', () => {
   const doc = { blocks: [{ type: 'text', text: 'Site navigation' }] };
   const plan = planMailEnvelope(doc, { ...settings, preheader: '  Inbox   brief  ' });
   assert.equal(plan.preheader.text, 'Inbox brief');
   assert.equal(plan.preheader.graphemes, 11);
-  assert.equal(plan.preheader.spacer.count, 129);
-  assert.equal(plan.preheader.spacer.placement, 'after-preheader');
-  assert.match(plan.preheader.spacer.html, /^<span aria-hidden="true" style="display:none;/);
-  assert.match(plan.preheader.spacer.html, />(?:&zwnj;&nbsp;){129}<\/span>$/);
+  assert.deepEqual(plan.preheader.spacer, { count: 129, placement: 'after-preheader' });
+  assert.equal(plan.preheader.html, '<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">'
+    + `Inbox brief${'&zwnj;&nbsp;'.repeat(129)}</div>`);
   assert.deepEqual(plan.multipart, { contentType: 'multipart/alternative', plainText: {
-    contentType: 'text/plain', charset: 'UTF-8', body: 'Site navigation',
+    contentType: 'text/plain', charset: 'UTF-8', body: 'Inbox brief\n\nSite navigation',
   } });
-  assert.equal(planMailEnvelope(doc, settings).preheader.spacer.count, 140);
+  // No preheader: spacers alone, so the inbox does not preview the body's first words, and the text part is the body.
+  const none = planMailEnvelope(doc, settings);
+  assert.equal(none.preheader.spacer.count, 140);
+  assert.match(none.preheader.html, /^<div style="[^"]+">(?:&zwnj;&nbsp;){140}<\/div>$/);
+  assert.equal(none.multipart.plainText.body, 'Site navigation');
 });
 
 test('both surface names produce the canonical mail plan and validated header values', () => {
@@ -154,15 +158,15 @@ test('plain text follows section and block order with links, nested lists and re
     ] }],
   };
   const expected = [
-    'Resolved heading', 'Read the guide (/guide) or the FAQ (/faq)', '1. Register\n2. Prepare\n   - Bring a notebook',
-    'Venue entrance\nEntrance from the courtyard', 'Reserve a seat (/reserve)', `Contact (mailto:${replyTo})`,
+    'Resolved heading', 'Read the guide or the FAQ', '1. Register\n2. Prepare\n   • Bring a notebook',
+    'Venue entrance\nEntrance from the courtyard', 'Reserve a seat', `Contact (mailto:${replyTo})`,
     'Until next time',
   ].join('\n\n');
   assert.equal(renderMailPlainText(doc), expected);
   assert.equal(planMailEnvelope(doc, settings).multipart.plainText.body, expected);
 });
 
-test('card slots preserve bound media and actions and omit unsafe destinations', () => {
+test('card slots preserve bound media and action labels while omitting relative and unsafe destinations', () => {
   const text = renderMailPlainText({ fields: { venue: { alt: 'Auditorium' }, url: '/register' }, blocks: [
     { type: 'cards', items: [{ slots: { title: 'Events', body: 'Upcoming dates',
       media: { binding: { field: 'venue' }, caption: 'Main hall' },
@@ -171,7 +175,7 @@ test('card slots preserve bound media and actions and omit unsafe destinations',
     { type: 'link', label: 'Details', href: 'javascript:run()' },
   ] });
   assert.equal(text, [
-    'Events\nUpcoming dates\nAuditorium\nMain hall\nRegister (/register)', 'Next session\nSchedule pending', 'Details',
+    'Events\nUpcoming dates\nAuditorium\nMain hall\nRegister', 'Next session\nSchedule pending', 'Details',
   ].join('\n\n'));
 });
 
