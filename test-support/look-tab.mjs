@@ -9,11 +9,9 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from '../scripts/dev.mjs';
 import { startTestChrome, stopOwnedChrome } from '../scripts/lib/chrome.mjs';
 import { freePort } from './chrome-env.mjs';
-import { pointerClick } from './mail-frame.mjs';
 
 export const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
-const CONTROL = (label, value) => `#mail-preview [aria-label="${label}"] ui-segmented-control-item[value=${value}]`;
 
 /** WCAG relative luminance of a computed rgb() colour. @param {string} rgb */
 export function luminance(rgb) {
@@ -57,7 +55,9 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
   const server = await startDevServer(0, prove && ((origin, draft) => prove(origin, draft, undefined, port)));
   let pid, tab;
   t.after(async () => {
-    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+    try { await tab?.close(); } finally {
+      try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
+    }
   });
   const seed = async (list) => {
     const url = new URL('/api/draft', server.url);
@@ -72,7 +72,7 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
   if (captures) await mkdir(captures, { recursive: true });
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  const { send, evaluate, click } = tab;
+  const { send, evaluate, click, key } = tab;
 
   const view = async (width, theme) => {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
@@ -104,12 +104,20 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
       (surface) => surface === value);
   };
   /** Set an Email control: 'Preview width' (desktop, mobile) or 'Dark-mode checks' (on, off). */
-  const pick = async (label, value) => {
-    const control = `#mail-preview [aria-label="${label}"]`;
-    if (await evaluate(`${query(control)}.value`) === value) return;
-    await evaluate(`${query(CONTROL(label, value))}.scrollIntoView({ block: 'center' })`);
-    await pointerClick(tab, CONTROL(label, value));
-    await until(() => evaluate(`${query(control)}.value`), (now) => now === value);
+  const pick = async (label, name) => {
+    const items = `#mail-preview [role=radiogroup][aria-label=${JSON.stringify(label)}] [role=radio]`;
+    const radio = `[...document.querySelectorAll(${JSON.stringify(items)})]
+      .find((item) => item.textContent.trim().toLowerCase() === ${JSON.stringify(name)})`;
+    const checked = await until(() => evaluate(`(() => {
+      const item = ${radio};
+      if (!item?.checkVisibility() || item.getAttribute('aria-disabled') === 'true') return null;
+      if (item.getAttribute('aria-checked') === 'true') return true;
+      item.focus();
+      return document.activeElement === item ? false : null;
+    })()`), (ready) => typeof ready === 'boolean');
+    // Keyboard input keeps its target when a layout update moves the control above the Email frame.
+    if (!checked) await key(' ', 'Space');
+    await until(() => evaluate(`${radio}?.getAttribute('aria-checked')`), (now) => now === 'true');
   };
   return { ...tab, seed, view, open, capture, choose, pick };
 }
