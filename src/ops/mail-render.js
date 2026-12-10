@@ -7,12 +7,12 @@ import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import { anchorFallback, anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor, urlAttribute }
   from './mail-links.js';
-import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, cellOf, RULED } from './mail-cells.js';
 import { FIGURE } from './mail-metric.js';
+import { MailRenderRefusal, optionalParagraph, paragraph, plain, refuse } from './mail-text.js';
 import {
-  ABSOLUTE, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE,
-  MISSING_ALT, OPEN, relativeMailUrl, validateMailHtml, visible,
+  ABSOLUTE, CALLOUT_GAP, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE,
+  OPEN, relativeMailUrl, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -31,33 +31,6 @@ export { isPageTopLink, mailPageTopSectionId };
 const record = (value) => isRecord(value) ? value : {};
 const typeOf = (/** @type {MailNode} */ node) => node?.sourceType ?? node?.type;
 
-class MailRenderRefusal extends TypeError {
-  /** @param {string} code @param {string} message */
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
-}
-
-/** @param {string} code @param {string} message @returns {never} */
-function refuse(code, message) {
-  throw new MailRenderRefusal(code, message);
-}
-
-function plain(value) {
-  if (value == null) return '';
-  if (typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) return String(value);
-  if (Array.isArray(value)) return value.map(plain).join('');
-  if (isRecord(value)) {
-    if (Array.isArray(value.blocks)) return value.blocks.map(plain).join('\n');
-    if (value.text !== undefined || value.content !== undefined) return plain(value.text ?? value.content);
-  }
-  return refuse('mail-text', 'expected plain text or text-bearing content');
-}
-
-const paragraph = (value, style = '') => `<p${style}>${escape(plain(value))}</p>`;
-const optionalParagraph = (value) => value == null ? '' : paragraph(value);
-
 /** @param {unknown} value @param {unknown} [level] @param {string} [style] */
 function heading(value, level = 2, style = '') {
   if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 6)
@@ -69,19 +42,24 @@ function heading(value, level = 2, style = '') {
 const embedded = (src) => /^data:/i.test(safePageUrl(src, true));
 
 /** @param {Data} media @param {Row} row */
-function image({ src, alt, caption }, row) {
+function image({ src, alt, caption, decorative }, row) {
+  // Keep the ledger row and any bound field markers with no visible image.
   if (src == null || (typeof src === 'string' && !src.trim())) {
     row.note('image-omitted');
-    const text = (visible(alt) ? paragraph(alt) : '') + optionalParagraph(caption);
-    return text || '<p></p>'; // Keep the ledger row and any bound field markers with no visible image.
+    return (visible(alt) ? paragraph(alt) : '') + optionalParagraph(caption) || '<p></p>';
   }
-  if (!visible(alt)) refuse('mail-alt', MISSING_ALT);
-  const describe = embedded(src);
-  if (describe) row.note('image-description');
-  const media = describe
-    ? paragraph(`Image: ${alt}`, DESCRIPTION_STYLE)
-    : `<img src="${urlAttribute(src)}" alt="${escape(alt)}"${IMAGE_STYLE}>`;
-  return media + optionalParagraph(caption);
+  const bare = decorative === true || decorative === 'yes';
+  // Where mail apps block images, one without alt shows as its file name or nothing at all, and a caption is not
+  // a description: leave it out and say so (Stage 1, ADR 0008). A decorative image has empty alt by design.
+  if (!bare && !visible(alt)) {
+    row.note({ kind: 'image-no-alt', label: plain(caption) });
+    return optionalParagraph(caption) || '<p></p>';
+  }
+  const words = bare || !visible(alt) ? '' : alt, describe = embedded(src);
+  if (describe && words) row.note('image-description');
+  const media = describe ? words && paragraph(`Image: ${words}`, DESCRIPTION_STYLE)
+    : `<img src="${urlAttribute(src)}" alt="${escape(words)}"${IMAGE_STYLE}>`;
+  return media + optionalParagraph(caption) || '<p></p>';
 }
 
 /** @param {unknown} href @param {unknown} label @param {Row} row @param {boolean} [lead] */
@@ -129,6 +107,7 @@ function renderContent(node, value, row) {
         src: (typeof value === 'string' ? value : media.src) ?? content.src ?? child.src ?? node.fallback?.src,
         alt: media.alt ?? content.alt ?? child.alt ?? node.fallback?.alt,
         caption: content.caption ?? child.caption ?? node.fallback?.caption,
+        decorative: content.decorative ?? child.decorative,
       }, row);
     }
     case 'action':

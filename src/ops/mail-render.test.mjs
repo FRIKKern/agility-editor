@@ -140,17 +140,17 @@ test('rejects active markup, unexpected attributes, and encoded unsafe URLs', ()
   reject(html.replace('/next', 'java&#9script:run'), 'mail-markup');
 });
 
-test('rejects missing or blank heading and figure text', () => {
+test('rejects missing or blank heading text, and alt text of only spaces', () => {
   for (const empty of [undefined, '', ' \t\u00a0\u200b']) {
     assert.throws(() => renderMailHtml([{ ...title, content: { heading: empty } }]), { code: 'mail-heading' });
-    assert.throws(() => renderMailHtml([{ ...figure, content: { src: '/cover.png', alt: empty } }]),
-      { code: 'mail-alt', message: 'A figure needs nonempty alt text.' });
   }
   assert.throws(() => renderMailHtml([{ ...title, content: { ...title.content, level: 7 } }]),
     { code: 'mail-heading' });
   const html = renderMailHtml([title, figure]);
   reject(html.replace('>Updates<', '> &#13;\u00a0<'), 'mail-heading');
-  reject(html.replace('alt="An open book"', 'alt=""'), 'mail-alt');
+  reject(html.replace('alt="An open book"', 'alt=" "'), 'mail-alt');
+  reject(html.replace('alt="An open book"', 'alt="&#13;"'), 'mail-alt');
+  accept(html.replace('alt="An open book"', 'alt=""'));
   reject(html.replace(' alt="An open book"', ''), 'mail-markup');
   const fallback = renderMailHtml([{ ...figure, content: {}, fallback: { kind: 'alt-text', alt: 'An open book' } }]);
   assert.match(fallback, /<p>An open book<\/p>/);

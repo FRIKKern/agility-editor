@@ -1,6 +1,7 @@
 /// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
 import { hasText } from '../model/block-words.js';
+import { isContactUrl, safeContactUrl } from '../model/page-url.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, QUOTE_CELL } from './mail-cells.js';
 import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns.js';
@@ -19,7 +20,7 @@ export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
 export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
-export { LEAD_ACTION, LEAD_INTRO, LEAD_TITLE };
+export { CALLOUT_GAP, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE };
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
 const ESCAPED_CHAR = String.raw`[^<>&\x22\x27\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]`;
@@ -58,7 +59,7 @@ export const ABSOLUTE = /^(?:https?:\/\/|mailto:|tel:)/i;
 export function safeUrl(url, link) {
   if (!url || /[\s\\\x00-\x1f\x7f-\x9f]/u.test(url) || url.startsWith('//')) return false;
   if (/^https?:\/\//i.test(url)) return URL.canParse(url);
-  if (link && /^(?:mailto|tel):[^:]/i.test(url)) return URL.canParse(url);
+  if (isContactUrl(url)) return link && !!safeContactUrl(url);
   return !/^[^/?#]*:/.test(url);
 }
 
@@ -184,7 +185,8 @@ export function validateMailHtml(input, expectedSpec) {
       if (collectTargets(opening, targets, path, findings)) strayName = true;
       if (tag?.startsWith('h') && !visible(decode(text)))
         return invalid('mail-heading', path, 'a heading needs nonempty text');
-      if (src !== undefined && !visible(decode(alt)))
+      // An empty alt marks a decorative image; alt of only spaces describes nothing.
+      if (src !== undefined && alt !== '' && !visible(decode(alt)))
         return invalid('mail-alt', path, MISSING_ALT);
       if (button !== undefined && !visible(decode(label)))
         return invalid('mail-link-label', path, 'a button needs nonempty text');

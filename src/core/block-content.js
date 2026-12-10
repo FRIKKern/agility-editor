@@ -4,6 +4,7 @@
 import { canvasLabel } from '../model/block-name.js';
 import { blockWords, bodyKey, hasWordSource, headingWords, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
+import { isContactUrl, safeContactUrl } from '../model/page-url.js';
 import { actionTextKey, isImageSrc } from '../ops/patch-block.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../ops/remove-block.js';
 
@@ -26,6 +27,7 @@ export const REQUIRED = /** @type {Record<string, string>} */ ({
 });
 export const LEVEL_ERROR = 'Level must be 1 to 6.';
 export const IMAGE_URL_ERROR = 'Enter an image URL or paste a PNG, JPEG, GIF, WebP, or AVIF data URL.';
+export const CONTACT_ERROR = 'A mailto: link needs an email address, and a tel: link a phone number.';
 
 /** @param {Block} block */
 export const blockEditLabel = (block) => `Edited ${canvasLabel(block)}`;
@@ -83,7 +85,8 @@ export function fieldIssue(key, value) {
       // The shared URL rules also check the destination after the prefix.
     }
   }
-  return 'Link URL must start with #, /, http://, or https://.';
+  if (isContactUrl(value)) return safeContactUrl(value) ? '' : CONTACT_ERROR;
+  return 'Link URL must start with #, /, http://, https://, mailto: or tel:.';
 }
 
 /** A field's words as the block stores them. @param {string} key @param {string} value */

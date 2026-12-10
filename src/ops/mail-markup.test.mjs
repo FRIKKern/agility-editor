@@ -11,8 +11,10 @@ const figure = { id: 'figure', type: 'image', content: { src: '/image', alt: 'A 
 const utf8 = (html) => Buffer.from(html, 'utf8').toString('utf8');
 const codes = (html) => validateMailHtml(html).findings.map(({ code }) => code);
 
-test('reports blank figure alt text with the same wording as the renderer', () => {
-  const html = renderMailHtml([figure]).replace('alt="A map"', 'alt=""');
+test('reports alt text of only spaces with the same wording as the renderer; empty alt is decorative', () => {
+  const decorative = renderMailHtml([figure]).replace('alt="A map"', 'alt=""');
+  assert.deepEqual(validateMailHtml(decorative), { ok: true, findings: [] });
+  const html = renderMailHtml([figure]).replace('alt="A map"', 'alt=" \u00a0"');
   assert.deepEqual(validateMailHtml(html), {
     ok: false, findings: [{ code: 'mail-alt', path: 'rows[0]', message: 'A figure needs nonempty alt text.' }],
   });

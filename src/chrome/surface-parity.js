@@ -17,7 +17,8 @@ const CLIENTS = ' Mail apps are checked under Client support.';
 const FAILED = { state: 'failed', differences: [] };
 
 /** @param {Parity} parity @param {string} name @param {string} where @param {string} more */
-function longCopy({ state, differences: { length } }, name, where, more) {
+function longCopy({ state, differences: { length }, blocked }, name, where, more) {
+  if (blocked) return `${name} can’t be built until the issues below are fixed.${more}`;
   if (state === 'differs') {
     const count = length === 1 ? 'One difference' : `${length} differences`;
     return `${count} between the saved Web page and ${name}${where}.${more}`;

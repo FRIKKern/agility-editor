@@ -10,7 +10,8 @@ import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 
 /** @typedef {{ message: string, blockId?: string }} Difference */
 /** @typedef {'matches' | 'differs' | 'unchecked' | 'failed'} ParityState */
-/** @typedef {{ state: ParityState, differences: Difference[] }} Parity */
+/** `blocked`: Email could not be built at all, so its differences say what to fix first. */
+/** @typedef {{ state: ParityState, differences: Difference[], blocked?: true }} Parity */
 /** @typedef {import('../model/bound-display.js').ReaderGap} ReaderGap */
 
 const ART = 'Drawn as block art, coarser than on Web.';
@@ -40,8 +41,10 @@ const missed = (gaps) => gaps.map(({ blockId, message }) => ({ blockId, message 
  */
 function emailParity(section, context, gaps) {
   if (own(section, 'type') !== 'section') return gaps.length ? result(missed(gaps)) : UNCHECKED;
-  const { findings } = inspectSection(section, context, directBlocks(section), gaps);
-  return result(findings.map(({ message, blockId }) => (isId(blockId) ? { message, blockId } : { message })));
+  const blocks = directBlocks(section);
+  const { html, findings, omittedAll } = inspectSection(section, context, blocks, gaps);
+  const parity = result(findings.map(({ message, blockId }) => (isId(blockId) ? { message, blockId } : { message })));
+  return html || omittedAll || !blocks.length || !findings.length ? parity : { ...parity, blocked: true };
 }
 
 /**
@@ -126,7 +129,8 @@ export function createSurfaceParity(section, fields) {
 }
 
 /** @param {Parity} parity @param {string} where */
-export function shortCopy({ state, differences: { length } }, where) {
+export function shortCopy({ state, differences: { length }, blocked }, where) {
+  if (blocked) return 'can’t be built until the issues are fixed';
   if (state === 'differs') return `${length} ${length === 1 ? 'difference' : 'differences'}${where}`;
   return { matches: `no differences found${where}`, unchecked: 'not checked yet', failed: 'could not check' }[state];
 }

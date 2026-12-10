@@ -5,7 +5,7 @@
 import { isRecord } from './binding.js';
 import { boundSlots } from './bound-display.js';
 import { cleanWords } from './block-words.js';
-import { safeActionUrl } from './page-url.js';
+import { isContactUrl, safeActionUrl } from './page-url.js';
 
 /** @typedef {{ label: string, value: string }} FormField */
 /** @typedef {{ title: string, intro: string, fields: FormField[], submit: string, href: string }} FormWords */
@@ -50,10 +50,11 @@ function choices({ type, options }) {
     .filter(Boolean).join(' / ');
 }
 
-/** A submit destination a reader may follow: Web's action rule, less a bare `#`. @param {unknown} href */
+/** A submit destination a reader may follow: Web's action rule, less a bare `#` and the mail and phone links a form
+ * cannot post its answers to. @param {unknown} href */
 export function formHref(href) {
   const url = safeActionUrl(href);
-  return url === '#' ? '' : url;
+  return url === '#' || isContactUrl(url) ? '' : url;
 }
 
 /**
