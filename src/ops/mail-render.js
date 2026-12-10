@@ -5,9 +5,10 @@ import { safePageUrl } from '../model/page-url.js';
 import { columnStacks, joinColumnRows } from './mail-columns.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
+import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { FIGURE } from './mail-metric.js';
 import {
-  ABSOLUTE, BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, CALLOUT_GAP, CLOSE, DESCRIPTION_STYLE, END_ROW,
+  ABSOLUTE, BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW,
   escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
 } from './mail-markup.js';
 
@@ -142,7 +143,12 @@ function renderContent(node, value, row) {
     case 'link':
     case 'button': {
       const field = boundField(content);
-      if (field && value == null) return paragraph(noValueText(field, node.boundFields?.map(({ field }) => field)));
+      const missing = field && value == null ? noValueText(field, node.boundFields?.map(({ field }) => field)) : '';
+      if (field && record(content.binding).mode === 'text') {
+        const label = missing || value;
+        return content.href === undefined ? paragraph(label) : action({ href: content.href, label }, row);
+      }
+      if (missing) return paragraph(missing);
       return action({ href: value ?? content.href, label: content.label ?? content.text }, row);
     }
     case 'card':

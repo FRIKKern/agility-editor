@@ -31,6 +31,15 @@ test('a Metric strip inserts three metrics: honest placeholder figures over labe
   equal(canvasLabel(note), 'Take note', 'other callouts keep their title as their name');
 });
 
+test('the metric strip starts at the page edge and each metric spans one row', () => {
+  const plan = strip();
+  const { wide, compact } = plan.state.section.layout.frames;
+  deepEqual(plan.blockIds.map((id) => wide.places[id].area),
+    [[10, 2, 11, 9], [10, 9, 11, 16], [10, 16, 11, 23]]);
+  deepEqual(plan.blockIds.map((id) => compact.places[id].area),
+    [[14, 1, 15, 9], [15, 1, 16, 9], [16, 1, 17, 9]]);
+});
+
 test('Email keeps the three metrics as columns, each figure large over its label, and reads them back', () => {
   const ir = transformWebToMail(strip().state.section);
   const nodes = ir.chunks.flatMap(({ nodes }) => nodes);

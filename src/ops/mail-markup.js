@@ -1,6 +1,7 @@
 /// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
 import { hasText } from '../model/block-words.js';
+import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 import { TITLE } from './mail-metric.js';
@@ -19,7 +20,6 @@ export const MISSING_ALT = 'A figure needs nonempty alt text.';
 // Borders inherit the text color in dark mode.
 export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left: 4px solid;';
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
-export const CALLOUT_GAP = '<tr><td height="12" style="font-size: 0; line-height: 12px;">&nbsp;</td></tr>';
 // Buttons are square as Web draws them and inherit text color in dark mode.
 // The cell supplies padding for Outlook via mso-padding-alt.
 export const BUTTON_FRAME = 'border: 2px solid;';

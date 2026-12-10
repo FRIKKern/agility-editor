@@ -93,10 +93,10 @@ test('explicit grid coordinates use the selected viewport and the other frame fi
   assert.equal(desktop.frame, 'wide');
   const placements = (plan, frame) => plan.blockIds.map((id) =>
     plan.state.section.layout.frames[frame].places[id].area);
-  assert.deepEqual(placements(phone, 'compact'), [[7, 1, 9, 9], [9, 1, 13, 9], [13, 1, 19, 9]]);
-  assert.deepEqual(placements(desktop, 'wide'), [[7, 3, 9, 13], [9, 3, 13, 13], [7, 14, 13, 25]]);
-  assert.deepEqual(placements(phone, 'wide')[0], [1, 1, 3, 11]);
-  assert.deepEqual(placements(desktop, 'compact')[0], [1, 1, 3, 9]);
+  assert.deepEqual(placements(phone, 'compact'), [[7, 1, 8, 9], [8, 1, 9, 9], [9, 1, 12, 9]]);
+  assert.deepEqual(placements(desktop, 'wide'), [[7, 3, 8, 13], [8, 3, 9, 13], [7, 14, 10, 25]]);
+  assert.deepEqual(placements(phone, 'wide')[0], [1, 1, 2, 11]);
+  assert.deepEqual(placements(desktop, 'compact')[0], [1, 1, 2, 9]);
   assert.equal(instantiateTemplate('hero', draft, { width: 767 }).frame, 'compact');
   assert.equal(instantiateTemplate('hero', draft, { width: 768 }).frame, 'wide');
   assert.equal(instantiateTemplate('hero', draft, { width: 360, frame: 'wide' }).frame, 'wide');
@@ -107,7 +107,7 @@ test('repeated presets stack at the next clean row in each frame', () => {
   for (let count = 0; count < 3; count++) {
     const plan = instantiateTemplate('hero', draft);
     for (const frame of Object.values(plan.state.section.layout.frames)) {
-      assert.equal(frame.places[plan.blockIds[0]].area[0], count * 8 + 1);
+      assert.equal(frame.places[plan.blockIds[0]].area[0], count * 3 + 1);
       assertClear(frame);
     }
     draft = plan.state;
@@ -120,13 +120,20 @@ test('automatic placement can fill a clean gap and preserves effective fallback 
   draft.section.blocks.push({ id: 'edge', type: 'paragraph' }, { id: 'fallback', type: 'paragraph' });
   draft.section.layout.frames.wide.places.edge = { area: [1, 1, 6, 11], z: 7 };
   const side = instantiateTemplate('callout-card', draft);
-  const plan = instantiateTemplate('callout-card', side.state);
+  const plan = instantiateTemplate('hero', side.state);
   const wide = plan.state.section.layout.frames.wide;
-  assert.deepEqual(wide.places[side.blockIds[0]].area, [1, 11, 5, 25]);
+  assert.deepEqual(wide.places[side.blockIds[0]].area, [1, 11, 2, 25]);
   assert.deepEqual(wide.places.fallback.area, [6, 1, 7, 25]);
-  assert.deepEqual(wide.places[plan.blockIds[0]].area, [7, 1, 11, 15]);
+  assert.deepEqual(wide.places[plan.blockIds[0]].area, [7, 1, 8, 21]);
   assert.deepEqual(wide.places.edge, draft.section.layout.frames.wide.places.edge);
   assertClear(wide);
+});
+
+test('a preset starts at the left edge the placed blocks share', () => {
+  const plan = instantiateTemplate('hero', { ...emptyState(), section: createM1Page() });
+  const { wide, compact } = plan.state.section.layout.frames;
+  assert.deepEqual(wide.places[plan.blockIds[0]].area, [10, 2, 11, 22]);
+  assert.deepEqual(compact.places[plan.blockIds[0]].area, [14, 1, 15, 9]);
 });
 
 test('a derived frame is pinned on direct placement and keeps its previous suggestions', () => {
@@ -197,14 +204,14 @@ test('unknown IDs, invalid bounds and overlapping coordinates fail closed', () =
   /** @type {Parameters<typeof instantiateTemplate>[2][]} */ const constraints = [
     { width: 359 }, { width: 1441 }, { width: NaN }, { width: Infinity },
     { row: 0, col: 1 }, { row: 1.5, col: 1 }, { row: 2 }, { col: 1 }, { row: 1, col: 2, frame: 'compact' },
-    { row: 1, col: 12 }, { maxRows: 3 }, { maxRows: 0 }, { row: Number.MAX_SAFE_INTEGER, col: 1 },
+    { row: 1, col: 12 }, { row: 2, col: 1, maxRows: 1 }, { maxRows: 0 }, { row: Number.MAX_SAFE_INTEGER, col: 1 },
   ];
   for (const opts of constraints) {
     assert.throws(() => instantiateTemplate('callout-card', draft, opts), { code: 'template-bounds' });
   }
   const withCard = deepFreeze(instantiateTemplate('callout-card', draft).state);
-  assert.throws(() => instantiateTemplate('callout-card', withCard, { row: 3, col: 2 }), { code: 'template-overlap' });
-  assert.throws(() => instantiateTemplate('callout-card', withCard, { maxRows: 7 }), { code: 'template-bounds' });
+  assert.throws(() => instantiateTemplate('callout-card', withCard, { row: 1, col: 2 }), { code: 'template-overlap' });
+  assert.throws(() => instantiateTemplate('callout-card', withCard, { maxRows: 1 }), { code: 'template-bounds' });
   assert.deepEqual(draft, emptyState());
 });
 
