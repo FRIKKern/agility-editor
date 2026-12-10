@@ -1,4 +1,6 @@
 import { nestedPart } from './mail-columns.js';
+import { safeDarkMode } from './mail-compat-dark.js';
+import { PREHEADER } from './mail-preheader.js';
 
 export const GMAIL_CLIP_LIMIT_BYTES = 102_400;
 export const MAIL_STACK_WIDTH_PX = 600;
@@ -11,9 +13,7 @@ const VOID = new Set(['br', 'hr', 'img', 'meta', 'link']);
 const RAW = new Set(['style', 'title', 'script', 'textarea']);
 const STRUCTURE = new Set(['table', 'tbody', 'tr']);
 const CONTENT = new Set('a p span div strong em b i ul ol li blockquote h1 h2 h3 h4 h5 h6 br hr img #text'.split(' '));
-const THEME_TOKEN = /^--(?:bark|ui)-[\w-]+$/;
 const DARK_QUERY = /^@media\s+(?:screen\s+and\s+)?\(\s*prefers-color-scheme\s*:\s*dark\s*\)$/i;
-const PAINT = /^(?:background|(?:[a-z-]+-)?color|fill|stroke)$/;
 
 /** @param {string} tag @param {string} [text] @returns {Part} */
 const part = (tag, text) => ({ tag, text, attrs: new Map(), children: [] });
@@ -193,49 +193,15 @@ function safeStack(body, bodyElement, rules) {
   return rules.every(({ styles }) => safeDimensions(styles));
 }
 
-const tokenRef = (value) => /^var\(\s*(--[\w-]+)\s*\)$/.exec(value)?.[1];
-const pair = (paints) => paints.some(([name]) => name === 'color') &&
-  paints.some(([name]) => name === 'background-color' || name === 'background');
-const SWATCH = /^(?:#[\da-f]{3,4}|#[\da-f]{6}|#[\da-f]{8}|(?:rgba?|hsla?|hwb|(?:ok)?l(?:ab|ch))\([\d.,%+\s/-]+\))$/i;
-
-function safeDarkMode(head, rules) {
-  const schemes = head.filter(({ tag, attrs }) =>
-    tag === 'meta' && attrs.get('name')?.toLowerCase() === 'color-scheme');
-  const scheme = schemes[0]?.attrs.get('content')?.trim() ?? '';
-  if (schemes.length !== 1 || !/^(?:light\s+dark|dark\s+light)$/i.test(scheme) || !rules) return false;
-  const base = new Map();
-  const overrides = new Map();
-  for (const { selector, mode, styles } of rules) {
-    if (selector !== ':root' || mode === 'other') continue;
-    const target = mode === 'dark' ? overrides : base;
-    for (const [name, value] of styles) if (THEME_TOKEN.test(name)) target.set(name, value);
-  }
-  const tokens = new Map([...base, ...overrides]);
-  let paired = false;
-  for (const { mode, styles } of rules) {
-    if (mode !== 'dark') continue;
-    const paints = styles.filter(([name]) => PAINT.test(name));
-    if (paints.some(([, value]) => !SWATCH.test(tokens.get(tokenRef(value))))) return false;
-    paired ||= pair(paints);
-  }
-  return paired || rules.some(({ mode, styles }) => {
-    if (mode !== 'base') return false;
-    const paints = styles.filter(([name]) => PAINT.test(name));
-    return pair(paints) && paints.every(([, value]) => {
-      const name = tokenRef(value);
-      return SWATCH.test(base.get(name)) && SWATCH.test(overrides.get(name));
-    });
-  });
-}
-
-/** Inspect balanced Tier-1 mail HTML. Dark overrides use in-message root tokens. @param {unknown} html */
+/** Inspect balanced Tier-1 mail HTML. Dark overrides use in-message root tokens; the size counts the preheader, the
+ * layout checks skip it. @param {unknown} html */
 export function analyzeMailCompatibility(html) {
   /** @type {Finding[]} */ const findings = [];
   const bytes = typeof html === 'string' ? new TextEncoder().encode(html).length : null;
   const limitBytes = GMAIL_CLIP_LIMIT_BYTES;
   const gmail = bytes === null ? null :
     { bytes, limitBytes, remainingBytes: limitBytes - bytes, clipped: bytes > limitBytes };
-  const root = typeof html === 'string' && readHtml(html);
+  const root = typeof html === 'string' && readHtml(html.replace(PREHEADER, ''));
   const mail = root && splitMail(root);
   const report = (client, code, path, message) => findings.push({ client, code, path, message });
   if (!mail) report('all', 'mail-html', 'html', 'Expected Tier-1 email HTML');

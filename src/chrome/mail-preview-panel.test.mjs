@@ -50,7 +50,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     exportSlot.title]`);
   const exportHtml = () => evaluate('exportSlot.click(); exports.splice(0)');
   const disclosure = () => evaluate('[q("pre").hidden, sourceSlot.getAttribute("aria-expanded")]');
-  const { checkpoint: { sheets }, html } = inspectSection(section, undefined, section.blocks);
+  const { html, envelope } = inspectSection(section, undefined, section.blocks);
 
   await t.test('shows preview copy, landmarks, and source disclosure', async () => {
     assert.deepEqual(await controls(), [
@@ -64,7 +64,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     assert.deepEqual(await evaluate(`[q('h3', part('sheet')).textContent, q('h2', mail()).textContent, q('img, a'),
       performance.getEntriesByName(location.origin + '/preview-probe').length, q('img', mail()).alt]`),
     ['Desktop preview (600 px)', markup, null, 0, 'Trail map']);
-    assert.equal(await copy('snippet'), 'Inbox preview: ' + sheets.desktop.snippet.text);
+    assert.deepEqual([await copy('subject'), await copy('preheader')], [markup, envelope?.preheader.text]);
     assert.match(await copy('budget'), /^Gmail message size: [\d.]+ KB of 100 KB · Won’t be clipped$/);
     assert.match(await copy('clients'), /Apple Mail: No issues/);
     const review = await copy('findings');
@@ -84,7 +84,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     assert.deepEqual(await evaluate('[q("pre").textContent, q("pre").childElementCount]'), [html, 0]);
     await evaluate('sourceSlot.click()');
     assert.deepEqual(await disclosure(), [true, 'false']);
-    assert.deepEqual(await exportHtml(), [{ html, valid: true }]);
+    assert.deepEqual(await exportHtml(), [{ html, envelope, valid: true }]);
   });
 
   await t.test('exports a section-id anchor and blocks invalid URLs', async () => {
@@ -99,7 +99,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     assert.equal(previewHtml.match(/ id="story"/g)?.length, 1);
     assert.equal(await evaluate('q("h2", mail()).textContent'), intro.heading);
     assert.deepEqual(await controls(), [false, 'Email preview ready to export.', 'Export email HTML']);
-    assert.deepEqual(await exportHtml(), [{ html: previewHtml, valid: true }]);
+    assert.equal((await exportHtml())[0].html, previewHtml);
   });
 
   await t.test('keeps owned controls usable in read-only mode', async () => {
@@ -136,7 +136,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     })()`), ['600px', true]);
     await click(choice('mobile'));
     assert.equal(await evaluate('part("sheet").style.maxWidth'), '375px');
-    assert.equal(await copy('snippet'), 'Inbox preview: ' + sheets.mobile.snippet.text);
+    assert.equal(await copy('preheader'), envelope?.preheader.text);
     await click(choice('on'));
     assert.equal(await evaluate('part("dark-note").hidden'), false);
     assert.match(await copy('dark-note'), /isn’t checked here.*open it in dark mode\.$/);

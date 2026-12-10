@@ -79,19 +79,19 @@ test('Terminal width changes reuse one Email check per saved snapshot and keep t
   const preheader = 'A trail guide in your inbox.';
   const draft = { ...DIFFERENT, preheader };
   const segment = t.mock.method(Intl.Segmenter.prototype, 'segment');
-  // Each Email check makes one preheader snippet per sheet (desktop and mobile).
+  // Each Email check reads the preheader three times: a snippet per sheet (desktop, mobile) and the envelope's budget.
   const snippets = () => segment.mock.calls.filter(({ arguments: [text] }) => text === preheader).length;
 
   await sync(draft);
-  equal(snippets(), 2);
+  equal(snippets(), 3);
   button('Back up').focus();
   for (const cols of [100, 120]) {
     parity.setTerminalWidth(cols);
     await parity.settled();
     equal(parity.line.textContent, `Email · 2 differences; Terminal · 1 difference at ${cols} columns`);
-    equal(snippets(), 2);
+    equal(snippets(), 3);
     equal(document.activeElement, button('Back up'));
   }
   await sync(draft);
-  equal(snippets(), 4);
+  equal(snippets(), 6);
 });
