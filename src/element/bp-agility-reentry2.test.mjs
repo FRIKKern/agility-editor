@@ -11,6 +11,9 @@ import assert from 'node:assert/strict';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
 
+/** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
+const ALT_BIT = 1;
+
 const S1 = {
   type: 'section', id: 's1', _rev: '0',
   blocks: [
@@ -150,7 +153,7 @@ describe('<bp-agility> focus/render/rebinding re-entrancy in Chrome', { skip }, 
       }, { capture: true, once: true });
       el.apply({ op: 'place', frame: 'wide', id: 'a', area: [1, 3, 5, 11] });
     })()`);
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const resB = await tab.evaluate(STATE);
     assert.equal(resB.activeId, 'b');
     assert.deepEqual(resB.selected, ['b']);
@@ -179,7 +182,7 @@ describe('<bp-agility> focus/render/rebinding re-entrancy in Chrome', { skip }, 
 
   test('4. Undo focusin redirect emits no stale select, and rejected deferred Undo keeps new selection', async () => {
     await mount();
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.click('[data-block-id="b"]');
     const resA = await tab.evaluate(`(() => {
       const { el, events } = window.__r2;
@@ -193,7 +196,7 @@ describe('<bp-agility> focus/render/rebinding re-entrancy in Chrome', { skip }, 
     assert.equal(resA.selects.some((ids) => ids[0] === 'a'), false, 'must not emit stale select([a])');
 
     await mount();
-    await tab.key('ArrowRight');
+    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const resB = await tab.evaluate(`(async () => {
       const { el, events } = window.__r2;
       events.length = 0;

@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { rovingTarget, syncRoving } from './roving.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+/** A canvas of blocks with [rowStart, colStart, rowEnd, colEnd] areas, in reading order. */
+function canvasOf(/** @type {Record<string, number[]>} */ areas) {
+  const { document } = new JSDOM('<main></main>').window;
+  const canvas = document.createElement('div');
+  canvas.dataset.cols = '24';
+  for (const [id, area] of Object.entries(areas)) {
+    const node = document.createElement('div');
+    node.dataset.slot = 'agility-block';
+    node.dataset.blockId = id;
+    node.dataset.area = area.join(',');
+    node.dataset.arrangeable = '';
+    node.setAttribute('aria-selected', 'false');
+    canvas.append(node);
+  }
+  document.querySelector('main').append(canvas);
+  /** @param {string} id */
+  const block = (id) => /** @type {HTMLElement} */ (canvas.querySelector(`[data-block-id=${id}]`));
+  /** @param {string} id @param {string} key */
+  const to = (id, key) => rovingTarget(canvas, block(id), key)?.dataset.blockId ?? null;
+  return { document, canvas, block, to };
+}
+
+// The start page's wide frame: a heading over a paragraph that sits beside a figure, then an action.
+const PAGE = { h1: [1, 2, 4, 12], p1: [4, 2, 7, 12], img: [4, 14, 8, 22], a1: [8, 2, 10, 8] };
+
+test('Up and Down follow reading order and stop at the ends; Home and End go to the first and last', () => {
+  const { to } = canvasOf(PAGE);
+  assert.deepEqual(['h1', 'p1', 'img', 'a1'].map((id) => to(id, 'ArrowDown')), ['p1', 'img', 'a1', null]);
+  assert.deepEqual(['h1', 'p1', 'img', 'a1'].map((id) => to(id, 'ArrowUp')), [null, 'h1', 'p1', 'img']);
+  assert.deepEqual([to('img', 'Home'), to('img', 'End'), to('h1', 'Home'), to('a1', 'End')], ['h1', 'a1', null, null]);
+  assert.equal(to('h1', 'Enter'), null);
+});
+
+test('Left and Right cross only to the nearest block whose rows overlap', () => {
+  const { to } = canvasOf({ ...PAGE, far: [5, 23, 6, 25] });
+  assert.equal(to('p1', 'ArrowRight'), 'img');
+  assert.equal(to('img', 'ArrowRight'), 'far');
+  assert.equal(to('img', 'ArrowLeft'), 'p1');
+  assert.equal(to('far', 'ArrowLeft'), 'img');
+  assert.deepEqual([to('h1', 'ArrowRight'), to('h1', 'ArrowLeft'), to('a1', 'ArrowRight')], [null, null, null]);
+});
+
+test('one block holds the Tab stop: the focused one, else the first selected, else the first', () => {
+  const { canvas, block } = canvasOf(PAGE);
+  const stops = () => [...canvas.children].filter((node) => node.tabIndex === 0).map((node) => node.dataset.blockId);
+  syncRoving(canvas);
+  assert.deepEqual(stops(), ['h1']);
+  block('img').setAttribute('aria-selected', 'true');
+  block('a1').setAttribute('aria-selected', 'true');
+  syncRoving(canvas);
+  assert.deepEqual(stops(), ['img']);
+  block('a1').focus();
+  syncRoving(canvas);
+  assert.deepEqual(stops(), ['a1']);
+});
+
+test('each block is described by its place and selection, keeping its own note', () => {
+  const { document, canvas, block } = canvasOf(PAGE);
+  block('p1').setAttribute('aria-selected', 'true');
+  block('a1').setAttribute('aria-description', 'Goes to the top');
+  syncRoving(canvas);
+  const said = (/** @type {string} */ id) => document.getElementById(block(id).getAttribute('aria-describedby'))
+    ?.textContent;
+  assert.deepEqual(['h1', 'p1', 'a1'].map(said), ['1 of 4', '2 of 4, selected', '4 of 4. Goes to the top']);
+  assert.match(block('h1').getAttribute('aria-keyshortcuts'), /^Enter F2 Space Alt\+ArrowLeft .* Shift\+F2$/);
+  block('a1').remove();
+  syncRoving(canvas);
+  assert.equal(said('img'), '3 of 3');
+  assert.equal(document.querySelectorAll('[data-slot=agility-block-positions] span').length, 3);
+});

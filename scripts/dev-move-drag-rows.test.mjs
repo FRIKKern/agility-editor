@@ -122,7 +122,8 @@ test('drag, keyboard move and resize close vacant rows on commit and Undo restor
           const canvasBefore = await evaluate(drawn(CANVAS));
           await shot(`${name}-before`);
           if (kind === 'keyboard') {
-            await key('ArrowDown', 'ArrowDown', theme === 'dark' ? 1 : 0);
+            // Alt+ArrowDown moves the block; a plain arrow moves focus between blocks.
+            await key('ArrowDown', 'ArrowDown', 1);
           } else {
             await drag(kind, name, before);
           }
