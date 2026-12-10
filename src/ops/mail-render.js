@@ -1,18 +1,21 @@
 import { fieldPath, isRecord } from '../model/binding.js';
-import { blockWords, isMetric } from '../model/block-words.js';
+import { actionWords, blockWords, headingWords, isMetric } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 import { columnStacks, joinColumnRows } from './mail-columns.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
+import { anchorFallback, anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor, urlAttribute }
+  from './mail-links.js';
 import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { FIGURE, METRIC_CELL } from './mail-metric.js';
 import {
   ABSOLUTE, BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW,
-  escape, IMAGE_STYLE, isAnchorSlug, MISSING_ALT, OPEN, validateMailHtml, visible,
+  escape, IMAGE_STYLE, MISSING_ALT, OPEN, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
+export { isPageTopLink, mailPageTopSectionId };
 /** @typedef {import('../model/binding.js').DocValues} Data */
 /** @typedef {{ field: { name: string, title?: string }, placeholder: boolean, value?: unknown }} BoundField */
 /** @typedef {{
@@ -21,9 +24,8 @@ export { validateMailHtml };
  * }} MailNode */
 /** @typedef {import('./mail-markup.js').MailSpec} MailSpec */
 /** @typedef {import('../model/types.js').Finding} Finding */
-/** @typedef {'image-omitted' | 'image-description' | 'page-top-link'} FallbackKind */
-/** @typedef {{ blockId: string, kind: FallbackKind }} MailFallback */
-/** @typedef {{ sectionId?: string, note: (kind: FallbackKind) => void }} Row */
+/** @import {Row} from './mail-links.js' */
+/** @typedef {import('./mail-links.js').MailFallback} MailFallback */
 
 const record = (value) => isRecord(value) ? value : {};
 const isCallout = (/** @type {MailNode} */ node) => (node?.sourceType ?? node?.type) === 'callout';
@@ -62,11 +64,6 @@ function heading(value, level = 2) {
   return `<h${level}>${escape(plain(value))}</h${level}>`;
 }
 
-function urlAttribute(value) {
-  // An empty attribute lets validation report a missing URL alongside anchor findings.
-  return typeof value === 'string' ? escape(value) : '';
-}
-
 // Mail never carries a data: URL. An image Web can show inline reads as its description (Stage 1, ADR 0008).
 const embedded = (src) => /^data:/i.test(safePageUrl(src, true));
 
@@ -86,26 +83,14 @@ function image({ src, alt, caption }, row) {
   return media + optionalParagraph(caption);
 }
 
-/** @param {unknown} href @param {string} [sectionId] */
-export const isPageTopLink = (href, sectionId) => href === '#' || (!!sectionId && href === `#${sectionId}`);
-
-/** A block anchor can make the section fragment a real target in the message.
- * @param {MailNode[]} nodes @param {string} [sectionId] */
-export function mailPageTopSectionId(nodes, sectionId) {
-  const anchorOf = (node) => record(record(node?.content).anchor).slug ?? record(node?.content).anchor;
-  return nodes.some((node) => anchorOf(node) === sectionId) ? undefined : sectionId;
-}
-
-// A link to the section root (or a bare '#') points at the page top. A message has none, and a client scrolls on its
-// own, so the link is left out: its words alone would read as an instruction no reader can follow. Its row stays (the
-// block's anchor and field markers) and the preview lists the difference. An absolute link with words is a button.
-/** @param {Data} link @param {Row} row */
-function action({ href, label }, row) {
+/** @param {unknown} href @param {unknown} label @param {Row} row */
+function action(href, label, row) {
   if (isPageTopLink(href, row.sectionId)) {
     row.note('page-top-link');
     return '';
   }
   const words = plain(label);
+  if (anchorFallback(href, words, row)) return paragraph(words);
   if (typeof href === 'string' && ABSOLUTE.test(href) && visible(words))
     return `${BUTTON_OPEN}<a href="${escape(href)}"${BUTTON_LINK}>${escape(words)}${BUTTON_CLOSE}`;
   return `<a href="${urlAttribute(href)}">${escape(words)}</a>`;
@@ -120,7 +105,7 @@ function card(content, row, value) {
   return (name == null ? '' : heading(name, content.level ?? 2))
     + optionalParagraph(content.text ?? content.body ?? content.content ?? body)
     + (Object.keys(picture).length ? image(picture, row) : '')
-    + (Object.keys(call).length ? action(call, row) : '');
+    + (Object.keys(call).length ? action(call.href, call.label, row) : '');
 }
 
 /** @param {MailNode} node @param {unknown} value @param {Row} row */
@@ -128,7 +113,7 @@ function renderContent(node, value, row) {
   const { content } = node;
   switch (node.sourceType ?? node.type) {
     case 'heading':
-      return heading(value ?? content.heading ?? content.text ?? content.content ?? content.label, content.level ?? 2);
+      return heading(value ?? headingWords(content) ?? content.label, content.level ?? 2);
     case 'figure':
     case 'image': {
       const child = record(content.child);
@@ -146,10 +131,11 @@ function renderContent(node, value, row) {
       const missing = field && value == null ? noValueText(field, node.boundFields?.map(({ field }) => field)) : '';
       if (field && record(content.binding).mode === 'text') {
         const label = missing || value;
-        return content.href === undefined ? paragraph(label) : action({ href: content.href, label }, row);
+        return content.href === undefined ? paragraph(label) : action(content.href, label, row);
       }
       if (missing) return paragraph(missing);
-      return action({ href: value ?? content.href, label: content.label ?? content.text }, row);
+      const label = (node.sourceType ?? node.type) === 'action' ? actionWords(content) : content.label ?? content.text;
+      return action(value ?? content.href, label, row);
     }
     case 'card':
     case 'hero': return card(content, row, value);
@@ -195,8 +181,7 @@ function renderRow(node, index, refusals, row) {
   const field = binding.field === undefined && (node.sourceType ?? node.type) === 'field-bound'
     ? boundFields[0] : boundFields.find(({ field }) => field.name === binding.field);
   const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
-  const slug = record(content.anchor).slug ?? content.anchor;
-  const target = isAnchorSlug(slug) ? ` id="${escape(slug)}"` : '';
+  const target = rowAnchor(content, row);
   const cell = !isCallout(node) ? '' : isMetric({ ...content, type: 'callout' }) ? METRIC_CELL : CALLOUT_CELL;
   let body;
   try {
@@ -214,18 +199,20 @@ function renderRow(node, index, refusals, row) {
  * Stage 1 fallbacks are pushed to `fallbacks` so the preview can list them as differences from Web. The transform's
  * `bands` lay side-by-side blocks out as columns (mail-columns.js).
  * @param {MailNode[]} mailNodes @param {{ expectedSpec?: MailSpec, sectionId?: string, fallbacks?: MailFallback[],
- *   bands?: import('./mail-columns.js').MailBand[] }} [opts] @returns {string}
+ *   degradeAnchors?: boolean, bands?: import('./mail-columns.js').MailBand[] }} [opts] @returns {string}
  */
 export function renderMailHtml(mailNodes, opts = {}) {
   if (!Array.isArray(mailNodes) || !mailNodes.length) refuse('mail-empty', 'expected at least one mail node');
   const { fallbacks } = opts;
   /** @type {Finding[]} */ const refusals = [];
   const sectionId = mailPageTopSectionId(mailNodes, opts.sectionId);
+  const targets = opts.degradeAnchors ? anchorTargets(mailNodes) : undefined;
   const ids = mailNodes.map((node) => node?.id), stacks = columnStacks(ids, opts.bands);
   const rows = Array.from(mailNodes, (node, index) => {
     const gap = isCallout(node) && isCallout(mailNodes[index - 1]) && stacks[index] === stacks[index - 1];
     return (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
-      sectionId, note: (kind) => fallbacks?.push({ blockId: node?.id, kind }),
+      sectionId, targets, note: (reason) =>
+        fallbacks?.push({ blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
     });
   });
   const html = OPEN + joinColumnRows(ids, rows, opts.bands) + CLOSE;

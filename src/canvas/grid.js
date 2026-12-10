@@ -1,7 +1,7 @@
 // Draws a section in reading order using the active frame's places and CSS grid tokens.
 
 import { NAME_KEYS, canvasLabel } from '../model/block-name.js';
-import { paragraphWords } from '../model/block-words.js';
+import { headingWords, paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { formName } from '../model/form-words.js';
 import { isPinned } from '../model/place.js';
@@ -85,7 +85,7 @@ function buildBlockContent(
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));
     const h = doc.createElement(`h${level}`);
-    h.textContent = String(block.heading ?? block.text ?? label);
+    h.textContent = String(headingWords(block) ?? label);
     return h;
   }
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);

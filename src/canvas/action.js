@@ -1,3 +1,4 @@
+import { actionWords } from '../model/block-words.js';
 import { boundField } from '../model/bound-display.js';
 import { safeActionUrl } from '../model/page-url.js';
 
@@ -14,7 +15,7 @@ export function buildAction(doc, block, label) {
   const link = href ? doc.createElement('a') : null;
   const node = link ?? doc.createElement('span');
   node.dataset.slot = 'agility-action';
-  node.textContent = typeof block.text === 'string' ? block.text : label;
+  node.textContent = String(actionWords({ text: block.text, label }));
   if (link) {
     link.href = href;
     link.tabIndex = -1;
