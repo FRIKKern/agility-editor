@@ -7,6 +7,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { ciFont } from '../../test-support/chrome-env.mjs';
+
 export { freePort } from '../../test-support/chrome-env.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -174,5 +176,6 @@ export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } 
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code });
   };
   const close = async () => { ws.close(); await fetch(`${base}/json/close/${target.id}`).catch(() => {}); };
+  await ciFont(send);
   return { send, evaluate, click, key, close };
 }
