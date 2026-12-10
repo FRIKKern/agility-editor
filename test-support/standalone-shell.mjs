@@ -6,6 +6,8 @@ class TestElement extends EventTarget {
   ownerDocument;
   attributes = new Map();
   hidden = false;
+  /** @type {boolean | undefined} a dialog's open state */
+  open;
   textContent = '';
 
   toggleAttribute(name, enabled) {
@@ -52,4 +54,11 @@ export function standaloneFixture(t) {
   });
   const log = t.mock.method(console, 'error', () => {});
   return { doc, editor, details, inspector, nav, elements, initial, fetch, log };
+}
+
+/** Presses Reset and answers its confirmation with Reset, as the dialog's openchange reports it. */
+export function pressReset(/** @type {Map<string, EventTarget>} */ elements) {
+  elements.get('reset').dispatchEvent(new Event('click'));
+  const answer = { value: false, reason: 'close-press', returnValue: 'reset' };
+  elements.get('reset-dialog').dispatchEvent(new CustomEvent('openchange', { detail: answer }));
 }

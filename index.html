@@ -64,9 +64,9 @@
     }
     [data-slot=agility-block-inspector] > [data-slot=agility-block-actions] { margin-top: 0.75rem; }
     #draft-error:not([data-saving]), [data-slot=agility-block-errors] { color: var(--bark-danger-text); }
-    #draft-error:not(:empty) { margin: 0.75rem 1rem; }
+    #draft-error:not(:empty), #reset-status:not(:empty) { margin: 0.75rem 1rem; }
     #draft-error:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 2px; }
-    #retry-save [data-slot=button] { margin: 0 1rem 0.75rem; }
+    #retry-save [data-slot=button], #undo-reset [data-slot=button] { margin: 0 1rem 0.75rem; }
     [data-slot=agility-block-errors]:empty { margin: 0; }
     /* The inspector stays in view: under 1660 px a sheet pinned to the bottom while a block is selected, from 1660 px a
        column beside the editor. Selection toggles only position and max-height, never a border or padding. Blocks, not
@@ -119,7 +119,7 @@
         <button type="button" data-slot="button" data-variant="solid"
           title="Run the judge at all 5 widths">Check page</button>
       </ui-button>
-      <ui-button id="reset" disabled>
+      <ui-button id="reset" disabled focusable-when-disabled>
         <button type="button" data-slot="button" title="Reset the draft to the starting page">Reset</button>
       </ui-button>
     </nav>
@@ -128,6 +128,10 @@
     <p id="draft-error" role="status" tabindex="-1"></p>
     <ui-button id="retry-save" focusable-when-disabled hidden>
       <button type="button" data-slot="button">Retry save</button>
+    </ui-button>
+    <p id="reset-status" role="status"></p>
+    <ui-button id="undo-reset" focusable-when-disabled hidden>
+      <button type="button" data-slot="button">Undo reset</button>
     </ui-button>
     <bp-agility readonly tabindex="-1"></bp-agility>
     <aside class="inspector" aria-label="Inspector"></aside>
@@ -144,6 +148,21 @@
       </section>
     </div>
   </main>
+  <ui-dialog id="reset-dialog" data-slot="dialog">
+    <ui-dialog-backdrop data-slot="dialog-backdrop" hidden></ui-dialog-backdrop>
+    <ui-dialog-content data-slot="dialog-content" final-focus="#reset [data-slot=button]" hidden>
+      <ui-dialog-title data-slot="dialog-title">Reset the page to the starting blocks?</ui-dialog-title>
+      <ui-dialog-description id="reset-detail" data-slot="dialog-description"></ui-dialog-description>
+      <div data-dialog-actions>
+        <ui-dialog-close>
+          <ui-button><button type="button" data-slot="button">Cancel</button></ui-button>
+        </ui-dialog-close>
+        <ui-dialog-close value="reset">
+          <ui-button><button type="button" data-slot="button" data-variant="destructive">Reset</button></ui-button>
+        </ui-dialog-close>
+      </div>
+    </ui-dialog-content>
+  </ui-dialog>
   <script type="module" src="/src/element/standalone.js"></script>
 </body>
 </html>

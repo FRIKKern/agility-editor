@@ -1,12 +1,14 @@
 import { proofIssues } from '../core/proof-issues.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
-/** @typedef {{ section: Section, rev: string, fields?: DocField[] }} Draft */
+/** @typedef {{ section: Section, rev: string, fields?: DocField[], start?: boolean }} Draft */
+/** @typedef {'save' | 'reset' | 'restore'} SaveKind */
 /** @typedef {(draft: Draft) => void} OnSaved */
 /** @typedef {(busy: boolean) => void} OnBusy */
 /**
@@ -49,6 +51,14 @@ export async function bootStandalone(el, panels = []) {
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
   let runId = 0;
+  const reset = mountReset(doc, {
+    isBusy: () => !saved || saving,
+    isStart: () => Boolean(saved?.start) && !saveState.hasError,
+    current: () => el.section && { section: el.section, fields: el.fields },
+    reset: () => save(null),
+    restore: (kept) => save(kept.section, 'restore', kept.fields),
+    focusEditor: () => el.focus(),
+  });
 
   function syncControls() {
     const locked = !saved || saving;
@@ -63,6 +73,7 @@ export async function bootStandalone(el, panels = []) {
     }
     byId('check').toggleAttribute('disabled', locked || saveState.hasError);
     byId('reset').toggleAttribute('disabled', locked);
+    reset.sync(locked);
     saveState.syncRetry(locked);
   }
 
@@ -108,11 +119,12 @@ export async function bootStandalone(el, panels = []) {
     el.rev = draft.rev;
   }
 
-  /** @param {Section | null} section */
-  async function save(section) {
+  /** A save PUTs `section`, a reset POSTs, and a restore PUTs the page a reset replaced, with its fields.
+   * @param {Section | null} section @param {SaveKind} [kind] */
+  async function save(section, kind = section ? 'save' : 'reset', fields = el.fields) {
     saving = true;
     syncControls();
-    const isSave = Boolean(section);
+    const isSave = kind === 'save';
     saveState.start(isSave);
     if (runId) {
       runId += 1;
@@ -122,7 +134,7 @@ export async function bootStandalone(el, panels = []) {
     /** @type {Draft | undefined} */
     let draft;
     try {
-      const payload = section ? draftPayload(section, el.fields, saved.rev) : undefined;
+      const payload = section ? draftPayload(section, fields, saved.rev) : undefined;
       if (section && draftTooLarge(payload)) {
         throw new Error(hasChangedEmbeddedImage(section, saved.section) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP);
       }
@@ -131,17 +143,19 @@ export async function bootStandalone(el, panels = []) {
         headers: { 'content-type': 'application/json' },
         body: payload,
       }) : await requestStandalone('/api/reset', { method: 'POST' });
-      setDraft(next, !section);
+      setDraft(next, !isSave);
       draft = next;
       saveState.succeeded();
+      if (isSave) reset.edited();
     } catch (error) {
       if (isSave && runId) showProof('Unchecked');
-      saveState.failed(error, isSave);
+      saveState.failed(error, kind);
     } finally {
       saving = false;
       syncControls();
     }
     if (draft) notifySaved(draft);
+    return draft;
   }
 
   el.frame = win.matchMedia('(min-width: 768px)').matches ? 'wide' : 'compact';
@@ -158,9 +172,6 @@ export async function bootStandalone(el, panels = []) {
     if (!saveState.hasError || !saved || saving || saveState.conflicted) return;
     const section = el.section;
     if (section) void save(section);
-  });
-  byId('reset').addEventListener('click', () => {
-    if (saved && !saving) void save(null);
   });
   async function checkPage() {
     if (!saved || saving || saveState.hasError) return;

@@ -52,14 +52,16 @@ export function createSaveState(editor, retry, region) {
       win.removeEventListener('beforeunload', warnUnsaved);
       if (region.hasAttribute('data-saving')) show('');
     },
-    failed(error, isSave) {
-      if (isSave) {
+    /** @param {Error} error @param {import('./standalone-shell.js').SaveKind} kind */
+    failed(error, kind) {
+      if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
         saveError = `Draft not saved. Your edits are still here. ${error.message}`;
         win.addEventListener('beforeunload', warnUnsaved);
         show(saveError);
       } else {
-        show(`Could not reset the draft. ${error.message} ${saveError}`.trim());
+        const what = kind === 'reset' ? 'reset the page' : 'undo the reset';
+        show(`Could not ${what}. The page is unchanged. ${error.message} ${saveError}`.trim());
       }
     },
     showEditorError(message) {

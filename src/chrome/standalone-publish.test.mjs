@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { standaloneFixture } from '../../test-support/standalone-shell.mjs';
+import { pressReset, standaloneFixture } from '../../test-support/standalone-shell.mjs';
 import { bootStandalone } from './standalone-shell.js';
 
 const clean = (rev) => ({
@@ -95,7 +95,7 @@ test('a proof in flight during an edit cannot make the saved draft ready', async
   await current;
   publish();
   assert.equal(state.textContent, 'Ready to publish');
-  elements.get('reset').dispatchEvent(new Event('click'));
+  pressReset(elements);
   await setImmediate();
   assert.equal(editor.rev, '3');
   assert.equal(editor.proofBundle, null);

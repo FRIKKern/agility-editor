@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { pressReset, standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
+import { bootStandalone } from './standalone-shell.js';
+
+/** @param {import('node:test').TestContext} t */
+async function boot(t, start = false) {
+  const setup = fixture(t);
+  Object.assign(setup.initial, { start });
+  await bootStandalone(setup.editor);
+  const blocks = structuredClone(setup.initial.section.blocks);
+  const more = blocks.map((block) => ({ ...block, id: `${block.id}-copy` }));
+  setup.editor.section = { ...setup.initial.section, blocks: [...blocks, ...more] };
+  return { ...setup, text: (/** @type {string} */ id) => setup.elements.get(id).textContent };
+}
+
+const requests = (/** @type {any} */ fetch) => fetch.mock.calls.map(({ arguments: [path, options] }) =>
+  `${options?.method ?? 'GET'} ${path}`);
+
+test('Reset on the starting page needs no confirmation and changes nothing', async (t) => {
+  const { elements, fetch, text } = await boot(t, true);
+  elements.get('reset').dispatchEvent(new Event('click'));
+  await setImmediate();
+  assert.notEqual(elements.get('reset-dialog').open, true);
+  assert.equal(text('reset-status'), 'Nothing to reset: the page already has its 8 blocks.');
+  assert.deepEqual(requests(fetch), ['GET /api/draft']);
+});
+
+test('Reset on a changed page asks first, and Cancel or Escape keeps the page', async (t) => {
+  const { editor, elements, fetch, text } = await boot(t);
+  const page = editor.section;
+  elements.get('reset').dispatchEvent(new Event('click'));
+  assert.equal(elements.get('reset-dialog').open, true);
+  assert.equal(text('reset-detail'), 'Your 8 blocks will be removed. Undo reset brings them back.');
+  for (const reason of ['escape-key', 'close-press']) {
+    const detail = { value: false, reason, returnValue: '' };
+    elements.get('reset-dialog').dispatchEvent(new CustomEvent('openchange', { detail }));
+  }
+  await setImmediate();
+  assert.equal(editor.section, page);
+  assert.deepEqual(requests(fetch), ['GET /api/draft']);
+});
+
+test('a confirmed reset says what happened, and Undo reset restores the page it replaced', async (t) => {
+  const { editor, elements, fetch, text } = await boot(t);
+  const page = editor.section;
+  pressReset(elements);
+  await setImmediate();
+  assert.equal(editor.section.blocks.length, 4);
+  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 8 blocks.');
+  assert.equal(elements.get('undo-reset').hidden, false);
+
+  elements.get('undo-reset').focus();
+  elements.get('undo-reset').dispatchEvent(new Event('action'));
+  await setImmediate();
+  const [path, options] = fetch.mock.calls.at(-1).arguments;
+  assert.equal(`${options.method} ${path}`, 'PUT /api/draft');
+  assert.deepEqual(JSON.parse(options.body).section, page);
+  assert.equal(JSON.parse(options.body).rev, '3', 'the restore is fenced on the reset draft');
+  assert.deepEqual(editor.section, page);
+  assert.equal(text('reset-status'), 'Reset undone: the page has its 8 blocks again.');
+  assert.equal(elements.get('undo-reset').hidden, true);
+  assert.equal(elements.get('reset').ownerDocument.activeElement, editor, 'focus leaves the hidden button');
+});
+
+test('a failed reset says so plainly and keeps the page', async (t) => {
+  const { editor, elements, fetch, text } = await boot(t);
+  const page = editor.section;
+  fetch.mock.mockImplementation(async () => Response.json({ error: 'Disk is full.' }, { status: 500 }));
+  pressReset(elements);
+  await setImmediate();
+  assert.equal(editor.section, page);
+  assert.equal(text('draft-error'), 'Could not reset the page. The page is unchanged. Disk is full.');
+  assert.equal(text('reset-status'), '');
+  assert.equal(elements.get('undo-reset').hidden, true);
+});
+
+test('the next edit ends the Undo reset offer, and a failed undo keeps it', async (t) => {
+  const { editor, elements, fetch, text } = await boot(t);
+  pressReset(elements);
+  await setImmediate();
+  fetch.mock.mockImplementationOnce(async () => { throw new TypeError('offline'); }, fetch.mock.callCount());
+  elements.get('undo-reset').dispatchEvent(new Event('action'));
+  await setImmediate();
+  assert.equal(text('draft-error'),
+    'Could not undo the reset. The page is unchanged. Could not reach the save service. Try again.');
+  assert.equal(elements.get('undo-reset').hidden, false);
+  assert.equal(editor.section.blocks.length, 4);
+
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  assert.equal(elements.get('undo-reset').hidden, true);
+  assert.equal(text('reset-status'), '');
+});

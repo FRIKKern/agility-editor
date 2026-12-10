@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
+import { pressReset, standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
 import { bootStandalone } from './standalone-shell.js';
 
 test('a failed save keeps the working draft and retry sends its latest local fields and section', async (t) => {
@@ -103,7 +103,7 @@ test('a revision conflict on Retry focuses the status and keeps local edits unti
   assert.equal(fetch.mock.callCount(), 3);
   assert.equal(editor.section, section);
   assert.equal(editor.rev, initial.rev);
-  elements.get('reset').dispatchEvent(new Event('click'));
+  pressReset(elements);
   await setImmediate();
   assert.equal(editor.rev, '3');
   assert.equal(elements.get('draft-error').textContent, '');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
+import { pressReset, standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
 import { bootStandalone } from './standalone-shell.js';
 
 test('mounts panels in list order and gives them the standalone context', async (t) => {
@@ -71,7 +71,7 @@ test('fans out onSaved after applying drafts even when a listener throws', async
     { id: 'broken', mount() { return () => { throw error; }; } },
     watch('last'),
   ]);
-  elements.get('reset').dispatchEvent(new Event('click'));
+  pressReset(elements);
   await setImmediate();
 
   assert.deepEqual(seen, [
@@ -156,7 +156,7 @@ test('busy clears after a failed save and around a reset', async (t) => {
   const { editor, elements, fetch } = fixture(t);
   const { changes, ctx } = await bootWatchingBusy(editor);
   changes.length = 0;
-  elements.get('reset').dispatchEvent(new Event('click'));
+  pressReset(elements);
   assert.equal(ctx.isBusy(), true, 'busy as soon as the reset starts');
   await setImmediate();
   assert.equal(editor.rev, '3');
@@ -182,7 +182,7 @@ test('a throwing onBusy is logged under its panel id; others and unsubscribe sti
   ]);
   stop();
   stop();
-  elements.get('reset').dispatchEvent(new Event('click'));
+  pressReset(elements);
   await setImmediate();
 
   assert.deepEqual(quiet, [false], 'the unsubscribed panel heard only the initial load');
