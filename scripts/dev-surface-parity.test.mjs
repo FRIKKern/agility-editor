@@ -84,7 +84,7 @@ test('the editor page says next to the surface switch how the saved page transla
     const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
-    // Each reason sits beside its button, as in Terminal.
+    // Each reason sits by its button, as in Terminal.
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
       [TOP, SHOW('Return to the top')],
@@ -170,7 +170,7 @@ test('the editor page says next to the surface switch how the saved page transla
     }
     await showOnWeb('tui-preview', LONG, PARA(SHORT_NOTE));
 
-    // Hold the next comparison to see the buttons disabled by the save.
+    // Hold the next check: the save disables the buttons.
     await evaluate(`window.requestIdleCallback = (run) => { window.finishParityCheck = run; }`);
     const buttons = () => evaluate(`[...document.querySelectorAll('[data-slot=agility-surface-differences] ui-button')]
       .map((button) => [button.hasAttribute('disabled'),
