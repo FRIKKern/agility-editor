@@ -17,7 +17,7 @@ const BOUND = ['title', 'instructions'].map((part) => `[data-block-id=bound-form
 const PLACEHOLDERS = ['[Form title: no value yet]', '[Form instructions: no value yet]'];
 const LIVE = `[data-block=${ID}]`;
 const MAIL = '#mail-preview [data-slot=agility-mail-stage]';
-const FINDINGS = '#mail-preview [data-slot=agility-mail-findings]';
+const FINDINGS = '#mail-preview [data-slot=agility-surface-differences] ul';
 const TUI = '#tui-preview pre';
 const PAGE = 'https://example.test/rsvp';
 const NOTE = 'Form shown as a summary — open the page to fill it in.';
@@ -173,7 +173,8 @@ test('"+ Block → Form group" adds its fields, and the form reads as its words 
       for (const part of PLACEHOLDERS) ok(email.includes(part), `Email: ${part}`);
       equal(email.includes(ID), false, 'Email: no id');
       const findings = await mailFindings();
-      deepEqual(findings.split('\n').filter((line) => line.startsWith('Form — ')), [`Form — ${NOTE}`],
+      deepEqual(findings.split('\n').filter((line) => line.startsWith('Form — ')).map((line) => line.trimEnd()),
+        [`Form — ${NOTE} Show Form`],
         'Email: the form has one summary finding');
       equal(findings.includes(ID), false, 'Email: the finding uses the canvas label');
       equal(findings.includes('no mail representation'), false, 'Email no longer refuses the page');

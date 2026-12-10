@@ -14,7 +14,7 @@ const ITEM = 'ui-segmented-control-item';
 export const MAIL_PREVIEW = {
   label: 'Email preview',
   failed: 'Could not build the email preview for the saved page.',
-  createPanel: (doc) => createMailPreviewPanel(doc),
+  createPanel: (doc) => createMailPreviewPanel(doc, { listDifferences: false }),
 };
 
 /** @type {import('./preview-region.js').PreviewKind} */

@@ -1,0 +1,93 @@
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { evaluateMailMatrix } from '../ops/mail-matrix.js';
+import { createMailPreviewPanel } from './mail-preview-panel.js';
+import { clientSupport, compatibilityCopy, inspectSection } from './mail-preview-view.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+const TOP = 'Link to the top of the page left out: an email has no page top.';
+const section = { id: 'story', type: 'section', blocks: [
+  { id: 'intro', type: 'paragraph', text: 'Plain words.' }, { id: 'top', type: 'action', label: 'Up', href: '#story' },
+] };
+const { html } = inspectSection(section, undefined, section.blocks);
+const DARK = ['dark-mode-token-switching'];
+const STRETCH = 'Outlook desktop: The email may stretch across the whole window instead of keeping its width.';
+const DARK_FALLBACK = "In dark mode, the app ignores this email's dark colors and may pick its own.";
+
+test('a finding several clients share is said once, in plain words, with the fix under Details', () => {
+  const { blockers, warnings } = evaluateMailMatrix({ html, features: DARK });
+  const rows = compatibilityCopy([...blockers, ...warnings]);
+  deepEqual(rows.map(({ message }) => message), [
+    STRETCH,
+    "Apple Mail: This email doesn't set a complete dark color scheme, so the app may recolor it.",
+    `Gmail, Outlook desktop and Fastmail: ${DARK_FALLBACK}`,
+  ]);
+  deepEqual(rows.map(({ details }) => details), [
+    'Use a one-cell MSO wrapper with a fixed width of at most 600px.',
+    'Declare both schemes and pair resolved tokens for text and its backdrop.',
+    'Inline resolved defaults for both text and its backdrop without relying on token switching.',
+  ]);
+  ok(rows.every(({ message }) => !/MSO|token/.test(message)), 'no developer words outside Details');
+  const one = compatibilityCopy(warnings.filter(({ client }) => client === 'gmail-web'));
+  equal(one[0].message, `Gmail web: ${DARK_FALLBACK}`);
+});
+
+test('an unmapped finding keeps its message and recommendation', () => {
+  const finding = /** @type {const} */ ({ client: 'fastmail', code: 'new-check', path: 'html',
+    message: 'Something new', recommendation: 'Do X.' });
+  deepEqual(compatibilityCopy([finding]), [{ message: 'Fastmail: Something new', details: 'Do X.' }]);
+});
+
+test('dark-mode blockers keep their support wording and their own row', () => {
+  const { warnings } = evaluateMailMatrix({ html, features: DARK });
+  const fallback = warnings.find(({ client }) => client === 'fastmail');
+  const blocker = { ...fallback, client: /** @type {const} */ ('gmail-web'), code: 'mail-feature-unsupported' };
+  deepEqual(compatibilityCopy([blocker, fallback]).map(({ message }) => message), [
+    'Gmail web: Does not support automatic dark-mode colors.', `Fastmail: ${DARK_FALLBACK}`,
+  ]);
+  equal(clientSupport('gmail-web', [blocker], [fallback], true), 'Gmail web: Needs review');
+});
+
+test('dark-mode findings alone read as such under Client support, never as limited support', () => {
+  const { clients, blockers, warnings } = evaluateMailMatrix({ html, features: DARK });
+  deepEqual(clients.map(({ client }) => clientSupport(client, blockers, warnings, true)), [
+    'Apple Mail: Dark mode may differ', 'Gmail web: Dark mode may differ', 'Gmail mobile: Dark mode may differ',
+    'Outlook desktop: Needs review', 'Fastmail: Dark mode may differ',
+  ]);
+  const fonts = evaluateMailMatrix({ html, features: [...DARK, 'custom-fonts'] });
+  equal(clientSupport('fastmail', fonts.blockers, fonts.warnings, true), 'Fastmail: Limited support');
+});
+
+test('beside a Differences from Web list, the panel lists only what mail apps do, each fix behind Details', () => {
+  const { document } = new JSDOM('').window;
+  const rows = (/** @type {boolean} */ listDifferences) => {
+    const panel = createMailPreviewPanel(document, { listDifferences });
+    document.body.append(panel.element);
+    panel.sync({ section });
+    const items = [...panel.element.querySelectorAll('[data-slot=agility-mail-findings] > li')];
+    panel.destroy();
+    return items.map((item) => [item.querySelector(':scope > span')?.textContent,
+      item.querySelector('details > summary')?.textContent ?? null]);
+  };
+  deepEqual(rows(false), [[STRETCH, 'Details']]);
+  deepEqual(rows(true), [[`Up — ${TOP}`, null], [STRETCH, 'Details']]);
+});
+
+test('a blocked preview directs the author to where the findings are shown', () => {
+  const { document } = new JSDOM('').window;
+  const blocked = { ...section, blocks: [{ id: 'widget', type: 'widget' }] };
+  for (const listDifferences of [false, true]) {
+    const panel = createMailPreviewPanel(document, { listDifferences });
+    document.body.append(panel.element);
+    panel.sync({ section: blocked });
+    const text = (selector) => panel.element.querySelector(selector).textContent;
+    equal(text('[role=status]'), listDifferences ? 'Email preview unavailable. Fix the issues below.'
+      : 'Email preview unavailable. See Differences from Web above.');
+    const findings = text('[data-slot=agility-mail-findings]');
+    if (listDifferences) ok(findings.includes('this block type has no mail representation'));
+    else equal(findings, 'The differences from Web are listed above.');
+    panel.destroy();
+  }
+});

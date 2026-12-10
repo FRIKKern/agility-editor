@@ -80,7 +80,7 @@ test('a difference on a bound block still shows that block on the canvas', async
   Object.assign(page.blocks[2], { binding: { field: 'cta', fallback: '#nowhere' } });
   const { $, shown, buttons, line } = await saved(page);
   equal(line, 'Email · 1 difference; Terminal · 1 difference at 80 columns');
-  equal($('[data-slot=agility-mail-findings] li > span').textContent,
+  equal($('#mail-preview [data-slot=agility-surface-differences] li > span').textContent,
     'Back up — This link has no anchor target');
   deepEqual(buttons('mail-preview').map((button) => button.getAttribute('aria-label')),
     ['Show Back up on the Web canvas']);
