@@ -36,7 +36,7 @@ test('a clean page matches Email and Terminal; a page with known differences nam
   const { email, tui } = surfaceParity(DIFFERENT);
   equal(email.state, 'differs');
   deepEqual(email.differences, [{ blockId: 'img', message: DESCRIBED },
-    { blockId: 'a1', message: 'This link has no anchor target' }]);
+    { blockId: 'a1', message: '“Back up” links to #nowhere, which has no target in this email. Sent as plain text.' }]);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
     { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
 });

@@ -1,5 +1,6 @@
 import { canvasLabel } from './block-name.js';
-import { blockWords, cardWords, hasText, paragraphWords } from './block-words.js';
+import { blockWords, cardWords, hasText, headingWords as authoredHeadingWords, paragraphWords }
+  from './block-words.js';
 import { displayBlock, readerGap } from './bound-display.js';
 import { listOf } from './list-items.js';
 
@@ -12,7 +13,7 @@ export const isAction = ({ type }) => ['action', 'button', 'link'].includes(type
 export const isHeading = (block) => !isAction(block) && (block.type === 'heading' || typeof block.heading === 'string');
 
 /** @param {Block} block */
-export const headingWords = (block) => block.heading ?? block.text ?? canvasLabel(block, '');
+export const headingWords = (block) => authoredHeadingWords(block) ?? canvasLabel(block, '');
 
 /** @param {Block} block */
 export const actionWords = (block) => typeof block.text === 'string' ? block.text : canvasLabel(block, '');

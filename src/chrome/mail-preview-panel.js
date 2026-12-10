@@ -75,9 +75,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   }
 
   const exportButton = onExportHtml && createChromeButton(doc, 'Export email HTML', () => {
-    if (owns(controls, exportButton.host, exportButton.slot) && !readOnly &&
-      (preview?.html || preview?.anchorConflict)) {
-      onExportHtml({ html: preview.html, valid: !preview.anchorConflict });
+    if (owns(controls, exportButton.host, exportButton.slot) && !readOnly && preview?.html) {
+      onExportHtml({ html: preview.html, valid: true });
     }
   });
   if (exportButton) controls.append(exportButton.host);
@@ -254,7 +253,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     if (status.textContent !== summary) status.textContent = summary;
     if (exportButton) {
       exportButton.slot.title = preview?.omittedAll ? summary : tooltip;
-      exportButton.setDisabled(readOnly || (!html && !preview?.anchorConflict));
+      exportButton.setDisabled(readOnly || !html);
     }
     updateSheet();
     updateDiagnostics();

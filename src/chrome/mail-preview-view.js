@@ -1,4 +1,5 @@
 import { planMailPreview } from '../core/mail-preview.js';
+import { shortLabel } from '../model/short-label.js';
 import { MAIL_STACK_WIDTH_PX } from '../ops/mail-compat.js';
 import { formSummaryNote } from '../ops/mail-form.js';
 import { renderMailHtml } from '../ops/mail-render.js';
@@ -66,7 +67,19 @@ export const IMAGES_COPY = {
 export const DARK_DESCRIPTION = 'Shows how clients like Apple Mail draw a message without its own colors. ' +
   'Gmail and Outlook use their own color inversion.';
 
-const ANCHOR_CONFLICT_CODES = new Set(['duplicate-anchor', 'ambiguous-anchor']);
+/** @param {import('../ops/mail-render.js').MailFallback} fallback */
+function fallbackCopy(fallback) {
+  if (fallback.kind === 'duplicate-anchor') {
+    return `Anchor “${fallback.slug}” is shared by several blocks, so it is left out of the email.`;
+  }
+  if (fallback.kind === 'broken-anchor' || fallback.kind === 'ambiguous-anchor') {
+    const { href, label } = fallback;
+    const link = label.trim() ? `“${shortLabel(label)}”` : 'A link';
+    const issue = fallback.kind === 'broken-anchor' ? 'has no target' : 'matches multiple anchors';
+    return `${link} links to ${href}, which ${issue} in this email. Sent as plain text.`;
+  }
+  return FALLBACK_COPY[fallback.kind];
+}
 
 export function own(value, key) {
   return value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
@@ -88,12 +101,13 @@ export function inspectSection(section, context, blocks, gaps = []) {
   /** @type {Finding[]} */ const findings = gaps.map(({ blockId, message }) => ({ blockId, message }));
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
-  let anchorConflict = false;
   /** @type {import('../ops/mail-render.js').MailFallback[]} */ const fallbacks = [];
   // A page whose every block is left out for readers has no email to build; its gaps say why.
-  if (gaps.length && !blocks.length) return { checkpoint, html, findings, anchorConflict };
+  if (gaps.length && !blocks.length) return { checkpoint, html, findings };
   const noteFallbacks = () => {
-    for (const { blockId, kind } of fallbacks.splice(0)) findings.push({ blockId, message: FALLBACK_COPY[kind] });
+    for (const fallback of fallbacks.splice(0)) {
+      findings.push({ blockId: fallback.blockId, message: fallbackCopy(fallback) });
+    }
   };
   try {
     ({ checkpoint } = planMailPreview(section, context));
@@ -101,22 +115,23 @@ export function inspectSection(section, context, blocks, gaps = []) {
     for (const { reason, blockId } of mail.ledger.losses) findings.push({ message: reason, blockId });
     if (preheader.hiddenPadding) findings.push({ message: 'Inbox preview text ends with hidden spacer characters.' });
     nodes = mail.chunks.flatMap(({ nodes }) => nodes);
-    if (!nodes.length) return { checkpoint: undefined, html, findings, anchorConflict, omittedAll: true };
+    if (!nodes.length) return { checkpoint: undefined, html, findings, omittedAll: true };
     for (const { id, intent, sourceType, content } of nodes) {
       if (sourceType === 'form') findings.push({ blockId: id, message: formSummaryNote(content) });
       if (intent.fallbackKind) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
-    html = renderMailHtml(nodes, { expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands });
+    html = renderMailHtml(nodes, {
+      expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands, degradeAnchors: true,
+    });
     noteFallbacks();
   } catch (error) {
     noteFallbacks();
     if (Array.isArray(error?.findings)) {
-      for (const { code, path, message } of error.findings) {
+      for (const { path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
         findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
-        if (!error.finding && ANCHOR_CONFLICT_CODES.has(code)) anchorConflict = true;
       }
       const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
       /** @param {Finding} finding */
@@ -130,7 +145,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
       findings.push({ message, blockId });
     }
   }
-  return { checkpoint, html, findings, anchorConflict };
+  return { checkpoint, html, findings };
 }
 
 export function exportCopy(active, html, readOnly, canExport = true, listDifferences = true) {

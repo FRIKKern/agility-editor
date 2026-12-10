@@ -119,7 +119,8 @@ test('the Email region lists each difference beside its button and points on to 
       'mail-preview-differences']);
   deepEqual(differences('mail-preview'), [
     { text: `A square — ${DESCRIBED}`, button: 'Show A square on the Web canvas' },
-    { text: 'Back up — This link has no anchor target', button: 'Show Back up on the Web canvas' }]);
+    { text: 'Back up — “Back up” links to #nowhere, which has no target in this email. Sent as plain text.',
+      button: 'Show Back up on the Web canvas' }]);
   deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
     ['Show A square', 'Show Back up'], 'the visible labels name the blocks');
   $('#mail-preview li:nth-child(2) [data-slot=button]').click();

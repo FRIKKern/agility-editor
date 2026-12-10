@@ -1,4 +1,5 @@
 import { figureCropStyle } from '../../src/canvas/figure.js';
+import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
@@ -43,7 +44,7 @@ function renderBlock(block) {
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
     const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`;
-    return `<${tag}${marker}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block, ''))}</${tag}>`;
+    return `<${tag}${marker}>${escapeHtml(headingWords(block) ?? canvasLabel(block, ''))}</${tag}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
@@ -59,7 +60,8 @@ function renderBlock(block) {
   const text = typeof block.text === 'string' ? block.text
     : typeof block.content === 'string' ? block.content : canvasLabel(block, '');
   if (block.type === 'action') {
-    const label = typeof block.label === 'string' ? block.label : text;
+    const words = actionWords(block);
+    const label = typeof words === 'string' ? words : text;
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
     return `<a${marker}${href}>${escapeHtml(label)}</a>`;
   }
@@ -181,7 +183,7 @@ export function renderLiveCss(section, { frame } = {}) {
 export function renderLiveHtml(section, { cssHrefs = DEFAULT_CSS, title, lang = 'en' } = {}) {
   const id = escapeHtml(section.id);
   const heading = section.blocks.find((block) => block.type === 'heading');
-  const pageTitle = escapeHtml(title ?? section.title ?? heading?.heading ?? heading?.text ?? section.id);
+  const pageTitle = escapeHtml(title ?? section.title ?? (heading && headingWords(heading)) ?? section.id);
   const sheets = cssHrefs.map((href) => safeUrl(href, /^https?:\/\//i)).filter(Boolean);
   return [
     '<!doctype html>',
