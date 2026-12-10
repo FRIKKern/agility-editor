@@ -51,3 +51,29 @@ export async function inMailFrame(/** @type {number} */ port, /** @type {string}
     return reply.result.result.value;
   } finally { socket.close(); }
 }
+
+/** Clicks `selector` with the pointer and checks that the press reached it. Right after a scroll, Chrome can route a
+ * press by the layout it drew before, so a press on a button just above the email lands in the sandboxed email frame
+ * that used to be there. The page's own hit test (`elementFromPoint`) and even `:hover` already show the button, so
+ * only the button's own pointerdown proves the press. A missed press is released and tried again on a later frame;
+ * the email frame ignores it (its sandbox allows no scripts, forms or popups).
+ * @param {{ send: (method: string, params?: object) => Promise<any>,
+ *   evaluate: (expression: string) => Promise<any> }} tab
+ * @param {string} selector */
+export async function pointerClick({ send, evaluate }, selector) {
+  const target = `document.querySelector(${JSON.stringify(selector)})`;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const [x, y] = await evaluate(`(() => { const node = ${target};
+      node.addEventListener('pointerdown', () => { node.dataset.pressHit = ''; }, { once: true });
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x + width / 2, y + height / 2]; })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    const hit = await evaluate(`(() => { const node = ${target}, hit = 'pressHit' in node.dataset;
+      delete node.dataset.pressHit; return hit; })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    if (hit) return attempt;
+    await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
+  }
+  throw new Error(`No press reached ${selector}`);
+}
