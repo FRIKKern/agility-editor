@@ -18,7 +18,7 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
  * @typedef {HTMLElement & {
  *   readOnly: boolean, rev: string, frame: string, section: Section | null, selected: string[],
  *   fields?: import('../model/bound-display.js').FieldTitles,
- *   apply: (op: PatchBlockOp) => boolean, focusBlock: (id: string) => boolean,
+ *   apply: (op: PatchBlockOp, label?: string) => boolean, focusBlock: (id: string) => boolean,
  *   setProof: (bundle: ProofBundle | null) => void, isProofClean: () => boolean
  * }} ShellEditor
  */

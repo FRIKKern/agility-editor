@@ -133,7 +133,7 @@ test('the editor page shows every column of the terminal frame at each offered w
         equal(seen.hidden, 0, `${viewport}px, ${cols} cols: the whole frame fits`);
       }
       ok(seen.inside, `${viewport}px, ${cols} cols: the frame stays inside the panel`);
-      for (const words of [HEADING, `[figure: ${ALT}]`]) {
+      for (const words of [HEADING, `[image: ${ALT}]`]) {
         ok(seen.words.includes(words.replace(/\s+/g, '')), `${viewport}px, ${cols} cols: ${words}`);
       }
       ok(seen.font >= 10, `${viewport}px, ${cols} cols: the font stays readable (${seen.font}px)`);

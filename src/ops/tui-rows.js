@@ -11,6 +11,9 @@ import { width, wrap } from './tui-cells.js';
 
 export { INDENT };
 export const FIGURE = '[figure: ';
+export const IMAGE = '[image: ';
+/** @param {string} [type] */
+export const mediaMarker = (type) => type === 'figure' || type === 'image' ? IMAGE : FIGURE;
 /** A row of a figure's half-block art (tui-figure-art.js): its cells, nothing else. */
 export const ART = /^▀+$/u;
 export const DESTINATION = '→ ';

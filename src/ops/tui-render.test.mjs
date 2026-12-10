@@ -40,7 +40,7 @@ test('default width has an exact headless snapshot in reading order', () => {
   const frame = renderTuiFrame(nodes);
   assert.equal(frame, [
     focusTop, focusRow('[field:hero.title]'), focusRow(title), focusRow('─'.repeat(title.length)), focusBottom,
-    top, asciiRow('[field:hero.map]'), asciiRow('[figure: ' + caption + ']'), asciiRow('Trail map'), bottom,
+    top, asciiRow('[field:hero.map]'), asciiRow('[image: ' + caption + ']'), asciiRow('Trail map'), bottom,
   ].join('\n'));
   assert.deepEqual(validateTuiFrame(frame, 80, { blocks: expected.blocks }), []);
 });
@@ -57,7 +57,7 @@ for (const cols of [80, 100, 120]) {
     assert.ok(!/data-block-id|intro|route/.test(frame), 'no pane draws a block id');
     assert.ok(frame.includes('[field:hero.title]'));
     assert.ok(frame.includes('[field:hero.map]'));
-    assert.ok(frame.includes('[figure: ' + caption + ']'));
+    assert.ok(frame.includes('[image: ' + caption + ']'));
     assert.deepEqual(validateTuiFrame(frame, cols, expected), []);
   });
 
@@ -97,9 +97,12 @@ test('media cards use a caption or a visible fallback for missing or blank alt t
 
 test('figure validation rejects whitespace even without an expected description', () => {
   const frame = renderTuiFrame([{ id: 'map', type: 'figure', alt: ' park ' }]);
-  const spec = { blocks: [{ id: 'map', figure: true }] };
+  const spec = { blocks: [{ id: 'map', type: 'figure', figure: true }] };
   assert.deepEqual(validateTuiFrame(frame, 80, spec), []);
-  const blank = frame.replace(focusRow('[figure: park]'), focusRow('[figure:     ]'));
+  const stale = frame.replace(focusRow('[image: park]'), focusRow('[figure: park]'));
+  assert.notEqual(stale, frame);
+  assert.ok(validateTuiFrame(stale, 80, spec).length);
+  const blank = frame.replace(focusRow('[image: park]'), focusRow('[image:     ]'));
   assert.notEqual(blank, frame);
   assert.ok(validateTuiFrame(blank, 80, spec).length);
 });
@@ -134,7 +137,7 @@ test('the frame check rejects a word split and a space carried onto its continua
 
 test('terminal controls and marker-like labels cannot change the pane structure', () => {
   const id = 'a"b\n\u009b';
-  const label = '[focus]\r\n[field:wrong]\t[figure: fake]\x1b[2J';
+  const label = '[focus]\r\n[field:wrong]\t[image: fake]\x1b[2J';
   const frame = renderTuiFrame([{ id, title: label }]);
   assert.ok(!frame.includes('a"b') && !frame.includes('data-block-id'), 'the id is never drawn');
   assert.ok(!/[\x1b\u009b\r\t]/u.test(frame));
@@ -184,12 +187,12 @@ const plants = [
   ['duplicate focus', (text) => reborder(text, true)],
   ['focus on the wrong block', () => renderTuiFrame(nodes, { focusId: 'intro' })],
   ['a heavy pane with light sides', (text) => text.replaceAll('┃', '│')],
-  ['dropped figure', (text) => text.replace(focusRow('[figure: ' + caption + ']') + '\n', '')],
-  ['empty figure', (text) => text.replace(focusRow('[figure: ' + caption + ']'), focusRow('[figure: ]'))],
-  ['unclosed figure', (text) => text.replace(focusRow('[figure: ' + caption + ']'), focusRow('[figure: ' + caption))],
+  ['dropped figure', (text) => text.replace(focusRow('[image: ' + caption + ']') + '\n', '')],
+  ['empty figure', (text) => text.replace(focusRow('[image: ' + caption + ']'), focusRow('[image: ]'))],
+  ['unclosed figure', (text) => text.replace(focusRow('[image: ' + caption + ']'), focusRow('[image: ' + caption))],
   ['figure under its caption', (text) => text.replace(
-    `${focusRow('[figure: ' + caption + ']')}\n${focusRow('Trail map')}`,
-    `${focusRow('Trail map')}\n${focusRow('[figure: ' + caption + ']')}`)],
+    `${focusRow('[image: ' + caption + ']')}\n${focusRow('Trail map')}`,
+    `${focusRow('Trail map')}\n${focusRow('[image: ' + caption + ']')}`)],
   ['dropped heading rule', (text) => text.replace(asciiRow('─'.repeat(title.length)) + '\n', '')],
   ['heading rule of another level', (text) => text.replace(asciiRow('─'.repeat(title.length)),
     asciiRow('═'.repeat(title.length)))],

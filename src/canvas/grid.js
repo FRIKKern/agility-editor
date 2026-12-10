@@ -189,7 +189,6 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     const node = doc.createElement('div');
     node.dataset.slot = 'agility-block';
     node.dataset.blockId = block.id;
-    node.dataset.area = area.join(',');
     node.setAttribute('role', 'group');
     const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
     // Said as "<words>, <type> block" in place of "<words>, group"; roving.js describes its place and selection.
@@ -197,8 +196,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     node.setAttribute('aria-label', label);
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
-    node.style.gridRow = `${area[0]} / ${area[2]}`;
-    node.style.gridColumn = `${area[1]} / ${area[3]}`;
+    paintArea(node, area);
     if (Number.isInteger(place?.z)) node.style.zIndex = String(place.z);
     applyBlockState(node, sel.has(block.id), isLifted(lifted, active, block.id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
@@ -245,4 +243,11 @@ function applyBlockState(
   node.toggleAttribute('data-selected', isSelected);
   if (grabbed) node.setAttribute('aria-grabbed', 'true');
   else node.removeAttribute('aria-grabbed');
+}
+
+/** @param {HTMLElement} node @param {number[]} area */
+export function paintArea(node, area) {
+  node.dataset.area = area.join(',');
+  node.style.gridRow = `${area[0]} / ${area[2]}`;
+  node.style.gridColumn = `${area[1]} / ${area[3]}`;
 }

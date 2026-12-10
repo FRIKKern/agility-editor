@@ -45,7 +45,7 @@ export function wireInspectorKeyboard(editor, panel, discard) {
     target.focus();
   });
 
-  // Reset the draft before moving focus so apply-on-blur sees only the stored values.
+  // Let fields handle Escape first. Reset the draft before moving focus so blur sees only the stored values.
   panel.addEventListener('keydown', (event) => {
     const target = /** @type {Element} */ (event.target);
     if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.keyCode === 229
@@ -59,5 +59,5 @@ export function wireInspectorKeyboard(editor, panel, discard) {
     if (block?.getAttribute('data-block-id') === id && block.getBoundingClientRect().top < 0) {
       block.scrollIntoView?.({ block: 'center' });
     }
-  }, true);
+  });
 }

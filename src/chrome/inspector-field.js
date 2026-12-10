@@ -62,7 +62,7 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
   watchInput?.(input);
   const binding = settings.binding && onShowBinding && createChromeButton(doc, 'Show field binding', onShowBinding);
   if (binding) {
-    Object.assign(binding.slot.dataset, { variant: 'ghost', size: 'sm' });
+    binding.slot.dataset.size = 'sm';
     field.appendChild(doc.createElement('div')).append(binding.host);
   }
   return {

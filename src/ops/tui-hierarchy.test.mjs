@@ -59,6 +59,6 @@ test('every row starts at one indent: text, figure, link, list, form and callout
   ];
   const rows = renderTuiFrame(input).split('\n').filter((line) => /^[│┃]/u.test(line))
     .map((line) => line.slice(2, -2).trimEnd()).filter(Boolean);
-  assert.deepEqual(rows, ['  Words', '  [figure: A picture]', '  Caption', '  Read more', '  → /more',
+  assert.deepEqual(rows, ['  Words', '  [image: A picture]', '  Caption', '  Read more', '  → /more',
     '  • First', '  • Second', '  ▌ Note', '  ▌', '  ▌ Body']);
 });

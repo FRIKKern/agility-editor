@@ -21,8 +21,8 @@ const STRESS_LABELS = {
 
 const STRESS_MARKUP = `
 <ui-field data-slot="field">
-  <ui-field-label data-slot="field-label">Copy stress</ui-field-label>
-  <ui-select data-slot="select" aria-label="Copy stress">
+  <ui-field-label data-slot="field-label">Test page text</ui-field-label>
+  <ui-select data-slot="select" aria-label="Test page text">
     <ui-select-trigger>
       <button type="button" data-slot="select-trigger">
         <ui-select-value></ui-select-value>
@@ -138,7 +138,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     const frame = selectFrame(width) === 'compact' ? 'Compact' : 'Wide';
     const message = stress === 'off'
       ? `${width} px · ${frame}`
-      : `${width} px · ${frame} · Copy stress: ${STRESS_LABELS[stress]} · Read-only`;
+      : `${width} px · ${frame} · Test page text: ${STRESS_LABELS[stress]} · Read-only`;
     if (status.textContent !== message) status.textContent = message;
   }
 

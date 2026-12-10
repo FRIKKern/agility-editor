@@ -75,3 +75,26 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
   doesNotMatch(frame, /Paragraph|Heading|Callout|Quote|List/);
   deepEqual(validateTuiFrame(frame, 80, { blocks, focusId: 'cards' }), []);
 });
+
+test('the live title prefers the visible level-one heading and falls back when no heading is shown', (t) => {
+  const section = createM1Page();
+  section.title = 'Section title';
+  const binding = { field: 'title', fallback: 'Trails & <maps>' };
+  section.blocks = [
+    { id: 'sub', type: 'heading', level: 2, heading: 'A subheading' },
+    { id: 'main', type: 'heading', level: 1, binding },
+    { id: 'copy', type: 'paragraph', text: 'Plan a visit.' },
+  ];
+  const title = () => {
+    const { window } = new JSDOM(renderLive({ section }, 'wide'));
+    t.after(() => window.close());
+    return window.document.title;
+  };
+  equal(title(), 'Trails & <maps>');
+  delete binding.fallback;
+  equal(title(), 'A subheading');
+  section.blocks.shift();
+  equal(title(), 'Section title');
+  delete section.title;
+  equal(title(), 'Live page');
+});

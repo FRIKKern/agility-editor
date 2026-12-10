@@ -71,7 +71,7 @@ test('builds one compatible bundle in authored order with live field values', ()
   assert.ok(!tui.frame.includes('trail.title'));
   assert.match(tui.frame, /Walk & explore/);
   assert.match(tui.frame, /Cross at the bridge <then turn>\./);
-  assert.match(tui.frame, /\[figure: Route beside the creek\]/);
+  assert.match(tui.frame, /\[image: Route beside the creek\]/);
   assert.equal(tui.art[0].result.kind, 'card');
   assert.deepEqual(parity.tui, { ...parity.email, surface: 'tui' });
   assert.equal(parity.email.metrics.matchedBlocks, 4);
@@ -121,7 +121,7 @@ test('uses a stored image alt on both surfaces when the authored figure has none
   const bundle = buildSurfaceExport(input, options);
   assert.equal(bundle.ok, true);
   assert.match(bundle.email.html, /src="\/updated\.png" alt="New route map"/);
-  assert.match(bundle.tui.frame, /\[figure: New route map\]/);
+  assert.match(bundle.tui.frame, /\[image: New route map\]/);
   assert.equal(bundle.parity.tui.metrics.preservedFields, 2);
 });
 
@@ -142,7 +142,7 @@ test('applies Web metrics and TUI frame, width, focus, and raster settings indep
   assert.equal(web.snapshot.frames.sheet.width, 640);
   assert.equal(tui.ir.frame, 'compact');
   assert.equal(tui.ir.readOnly, true);
-  assert.match(tui.frame, /┏[^┛]*\[figure: Route beside the creek\][^┛]*┛/u, 'focus is on the figure pane');
+  assert.match(tui.frame, /┏[^┛]*\[image: Route beside the creek\][^┛]*┛/u, 'focus is on the figure pane');
   assert.equal(tui.frame.match(/┏/gu)?.length, 1, 'one pane has the focus border');
   assert.deepEqual(tui.art[0].result, { kind: 'art', mode: 'mono', cols: 8, rows: 2,
     lines: ['    ####', '    ####'], fallback: tui.ir.nodes[2].fallback });
