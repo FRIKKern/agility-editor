@@ -125,7 +125,7 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
       const words = await evaluate(`['#proof-summary', '#proof-parity', '#proof-warnings']
         .map((id) => document.querySelector(id).textContent)`);
       await capture(name, '.details');
-      return [state, ...words];
+      return [state.split(' · ')[0], ...words];
     };
     const clean = await proof('hero-proof-lead');
     deepEqual(clean.slice(0, 2), ['Clean on Web', 'Layout holds at all 5 widths.'], `the lead Hero proof: ${clean}`);

@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -56,13 +56,13 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
     });
     const editorReady = "document.querySelector('bp-agility')?.readOnly === false"
       + " && !document.querySelector('#check').hasAttribute('disabled')";
-    const check = async (state = 'Clean on Web') => {
+    const check = async (state = /^Clean on Web\b(?!.*, with gaps)/) => {
       const button = '#check [data-slot=button]';
       await evaluate(`document.querySelector('${button}').scrollIntoView({ block: 'center' })`);
       await click(button);
-      await until(() => evaluate(`['Clean on Web', 'Clean on Web, with gaps', 'Blocked']
-        .includes(document.querySelector('#proof-state').textContent)`));
-      equal(await evaluate("document.querySelector('#proof-state').textContent"), state,
+      await until(() => evaluate(`/^(Clean on Web\\b|Blocked$)/
+        .test(document.querySelector('#proof-state').textContent)`));
+      match(await evaluate("document.querySelector('#proof-state').textContent"), state,
         await evaluate("document.querySelector('#proof-summary').textContent"));
     };
 
@@ -102,7 +102,7 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
 
       await scheme('light');
       await open('/', editorReady);
-      await check('Clean on Web, with gaps');
+      await check(/^Clean on Web\b.*, with gaps/);
       equal(await evaluate("document.querySelector('#proof-empty').textContent"), NOTICE);
       equal(await evaluate("document.querySelector('bp-agility').isProofClean()"), true, 'the draft can publish');
 

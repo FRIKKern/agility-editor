@@ -8,6 +8,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const CHECK = '#check [data-slot=button]';
+const STARTER = 'Clean on Web · 1 difference in Email · 2 differences in Terminal';
 
 test('Check page unlocks Publish request for the saved revision only',
   { skip: !findChrome(), timeout: 120000 }, async (t) => {
@@ -49,7 +50,8 @@ test('Check page unlocks Publish request for the saved revision only',
       await document.fonts.ready;
     })()`);
 
-    const proofState = (state) => wait(`proofState.textContent === ${JSON.stringify(state)}`);
+    const proofState = (state) => wait(state instanceof RegExp ? `${state}.test(proofState.textContent)`
+      : `proofState.textContent === ${JSON.stringify(state)}`);
     const publishState = () => evaluate(`[
       publish.hasAttribute('data-disabled'), publish.getAttribute('aria-disabled'), publish.tabIndex, publish.title,
       document.getElementById(publish.getAttribute('aria-describedby')) === note, getComputedStyle(note).visibility,
@@ -80,7 +82,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await screenshot('01-check-required.png');
 
     await click(CHECK);
-    await proofState('Clean on Web');
+    await proofState(STARTER);
     await wait("!document.querySelector('[data-slot=agility-surface-parity]').hasAttribute('aria-busy')");
     const [email, terminal] = await evaluate(`['email', 'tui']
       .map((surface) => document.getElementById('surface-parity-' + surface).textContent)`);
@@ -100,7 +102,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await evaluate('publish.focus()');
     await key('Enter');
     await wait("document.activeElement.id === 'proof-status'");
-    assert.equal(await evaluate('proofState.textContent'), 'Clean on Web');
+    assert.equal(await evaluate('proofState.textContent'), STARTER);
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       'Layout holds at all 5 widths.');
     assert.match(await evaluate("document.querySelector('#proof-next').textContent"),
@@ -174,7 +176,7 @@ test('Check page unlocks Publish request for the saved revision only',
     title.binding.fallback = 'Welcome';
     intro.binding = { field: 'intro', fallback: '' };
     delete image.src;
-    await saveAndCheck('Clean on Web');
+    await saveAndCheck(/^Clean on Web\b(?!.*, with gaps)/);
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       "Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren't measured.");
     assert.equal(await evaluate("publish.hasAttribute('aria-disabled')"), false);

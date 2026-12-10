@@ -118,7 +118,7 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     await navigate('/', ready);
     deepEqual(await rule('[data-block-id=divider] hr'), ['solid', '1px', 'none']);
     await click('#check [data-slot=button]');
-    await settle(`['Clean on Web', 'Blocked'].includes(document.querySelector('#proof-state').textContent)`);
+    await settle(`/^(Clean on Web\\b|Blocked$)/.test(document.querySelector('#proof-state').textContent)`);
     const bundle = await evaluate("document.querySelector('bp-agility').proofBundle");
     equal(bundle.status, 'pass', JSON.stringify({ laws: bundle.laws.filter(({ status }) => status !== 'pass'),
       contrast: bundle.contrast.filter(({ ratio, min }) => ratio < min), diffs: bundle.diffs }));
