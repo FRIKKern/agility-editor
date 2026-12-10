@@ -18,3 +18,8 @@ export function imageName(block, fallback) {
   if (name) return shortLabel(name.trim());
   return fallback && (block.decorative === true || block.decorative === 'yes') ? 'Image (decorative)' : fallback;
 }
+
+/** The opening sentence shared by Email and the Proof. @param {string} label */
+export function missingAltText(label) {
+  return `${label ? `Image “${shortLabel(label)}”` : 'An image'} has no alt text`;
+}

@@ -178,6 +178,7 @@ export function buildSurfaceExport(input, options = {}) {
     if (parity.email?.ok && !email.findings.length) {
       const stack = renderMailHtml(nodes, {
         expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands, degradeAnchors: true,
+        pageUrl: ir.sectionData.pageUrl,
       });
       const html = emailMessage(stack, emailTheme);
       email.compatibility = analyzeMailCompatibility(html);

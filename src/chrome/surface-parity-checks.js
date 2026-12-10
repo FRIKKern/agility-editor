@@ -3,6 +3,7 @@ import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
 import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
+import { FORM_DIFFERENCE } from '../ops/tui-form.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { referenceFrame, webPlacementLoss } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
@@ -68,6 +69,7 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   /** @type {Difference[]} */
   const differences = [
     ...missed(gaps),
+    ...shown.blocks.filter(({ type }) => type === 'form').map(({ id }) => ({ blockId: id, message: FORM_DIFFERENCE })),
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({
       blockId: id, message: artIds.has(id) ? ART : 'Shown as a text stand-in.',
     })),

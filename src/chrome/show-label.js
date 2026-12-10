@@ -1,4 +1,5 @@
 import { typeName } from '../model/block-type-name.js';
+import { createChromeButton } from './button.js';
 
 const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
 /** The longest block name a Show button reads out as it is, in graphemes. */
@@ -15,4 +16,17 @@ export function showLabels(name, type) {
   const short = Array.from(GRAPHEMES.segment(name)).length <= SHOW_NAME_MAX;
   const label = `Show ${short ? name : typeName(type)}`;
   return { label, name: short ? `${label} on the Web canvas` : `${label} “${name}” on the Web canvas` };
+}
+
+/** @param {Document} doc @param {string} blockName @param {unknown} type @param {() => void} show */
+export function createShowButton(doc, blockName, type, show) {
+  const { label, name } = showLabels(blockName, type);
+  const button = createChromeButton(doc, name, show);
+  button.slot.textContent = label;
+  button.slot.setAttribute('aria-label', name);
+  button.slot.title = name;
+  button.slot.style.cssText = 'box-sizing: border-box; max-width: 100%; height: auto;'
+    + ' min-height: var(--bark-button-height); padding-block: var(--ui-spacing, 0.25rem); white-space: normal;'
+    + ' overflow-wrap: anywhere; text-align: start;';
+  return button;
 }

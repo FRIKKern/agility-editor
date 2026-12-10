@@ -1,8 +1,7 @@
 import { blockNames } from './block-name.js';
-import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
 import { createSurfaceParity, directBlocks, proofNoteText, shortCopy, UNCHECKED } from './surface-parity-checks.js';
-import { showLabels } from './show-label.js';
+import { createShowButton } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
@@ -77,7 +76,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   /** Each block a row may name, by id: its canvas words, never the id. */
   /** @type {Map<string, string>} */ let blockLabels = new Map();
   /** @type {Map<unknown, unknown>} */ let blockTypes = new Map();
-  /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
+  /** @type {(ReturnType<typeof createShowButton> & { blockId: string })[]} */ const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
     const surface = /** @type {'email' | 'tui'} */ (key);
@@ -114,16 +113,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
 
   /** @param {string} blockId @param {number} atRevision */
   function showButton(blockId, atRevision) {
-    const { label, name } = showLabels(blockLabels.get(blockId) ?? '', blockTypes.get(blockId));
-    const button = createChromeButton(doc, name, () => {
+    const button = createShowButton(doc, blockLabels.get(blockId) ?? '', blockTypes.get(blockId), () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
-    button.slot.textContent = label;
-    button.slot.setAttribute('aria-label', name);
-    button.slot.title = name;
-    button.slot.style.cssText = 'box-sizing: border-box; max-width: 100%; height: auto;'
-      + ' min-height: var(--bark-button-height); padding-block: var(--ui-spacing, 0.25rem); white-space: normal;'
-      + ' overflow-wrap: anywhere; text-align: start;';
     // Restore focus as soon as the row is inserted, before BarkUI sets its tab order.
     button.slot.tabIndex = -1;
     buttons.push({ ...button, blockId });

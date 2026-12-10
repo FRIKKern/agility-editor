@@ -1,6 +1,6 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { FORM_NOTE, formSummaryNote, mailForm } from '../ops/mail-form.js';
+import { FORM_NOTE, mailForm } from '../ops/mail-form.js';
 import { evaluateMailMatrix } from '../ops/mail-matrix.js';
 import { validateMailHtml } from '../ops/mail-render.js';
 import { inspectSection } from './mail-preview-view.js';
@@ -24,7 +24,9 @@ test('a page with a form renders Email: a readable summary, no input, and a pari
   match(html, /<p>Meal: Fish \/ Vegetarian<\/p><p>Open the page to fill in this form\.<\/p>/);
   equal(/<(?:input|form|textarea|select|button)\b/i.test(html), false, 'never an input in mail');
   equal(/<a\b/.test(html), false, 'no link without a safe page URL');
-  deepEqual(findings, [{ blockId: 'rsvp', message: 'Form shown as a summary — open the page to fill it in.' }]);
+  deepEqual(findings, [{
+    blockId: 'rsvp', message: 'The form is left out of the email. Readers need to open the page to fill it in.',
+  }]);
   const plain = { ...section, blocks: section.blocks.slice(0, 1) };
   const baseline = inspectSection(plain, {}, plain.blocks).html;
   for (const features of [[], ['dark-mode-token-switching']]) {
@@ -38,7 +40,7 @@ test('a page with a form renders Email: a readable summary, no input, and a pari
 
 test('the submit action links to the published page only when the form names an absolute http(s) URL', () => {
   const linked = mailForm({ ...form, submit: { label: 'Send RSVP', href: 'https://example.test/rsvp?a=1&b=2' } });
-  match(linked, /<a href="https:\/\/example\.test\/rsvp\?a=1&amp;b=2">Send RSVP on the page →<\/a>$/);
+  match(linked, /<a href="https:\/\/example\.test\/rsvp\?a=1&amp;b=2">Open the page to fill in this form\.<\/a>$/);
   for (const href of ['/rsvp', '#rsvp', '#', 'javascript:alert(1)', '//example.test', 'mailto:x@example.test',
     'https://example.test/r\u202esvp']) {
     const html = mailForm({ ...form, href });
@@ -49,12 +51,11 @@ test('the submit action links to the published page only when the form names an 
   const { html, findings } = inspectSection(section, {}, section.blocks);
   equal(validateMailHtml(html).ok, true);
   match(html, /<h3>RSVP<\/h3><p>Tell us by Friday\.<\/p>/);
-  equal(findings[0].message, 'Form “RSVP” shown as a summary — open the page to fill it in.');
-  equal(formSummaryNote({ title: '<b>' }), 'Form “<b>” shown as a summary — open the page to fill it in.');
+  equal(findings[0].message, 'The form is shown as a summary with a link to the page.');
   match(mailForm({ questions: [{ prompt: '<script>' }] }), /<p>&lt;script&gt;: —<\/p>/);
 });
 
-test('Email removes controls from form content and submit link text', () => {
+test('Email removes controls from form content', () => {
   const section = page({
     ...form, intro: 'Tell\u001b us', submit: { label: 'Send\u001b\u0007\u202eRSVP', href: 'https://example.test/rsvp' },
     questions: [{ prompt: 'Your\u001b\u0007\u202ename:', options: ['First\u001bname', 'Last\u0007\u202ename'] }],
@@ -63,5 +64,5 @@ test('Email removes controls from form content and submit link text', () => {
   equal(/[\u001b\u0007\p{Bidi_Control}]/u.test(html), false);
   equal(validateMailHtml(html).ok, true);
   match(html, /<p>Tell us<\/p><p>Your name: First name \/ Last name<\/p>/);
-  match(html, />Send RSVP on the page →<\/a>/);
+  match(html, />Open the page to fill in this form\.<\/a>/);
 });

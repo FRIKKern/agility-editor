@@ -1,8 +1,9 @@
-import { proofIssues } from '../core/proof-issues.js';
+import { imageProofIssues, proofIssues, proofLawDetails } from '../core/proof-issues.js';
 import { readerGap } from '../model/bound-display.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createFieldLedger } from './field-ledger.js';
 import { cleanHeadline, layoutLine, publishNote } from './proof-headline.js';
+import { appendProofImageRows } from './proof-image-rows.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
@@ -44,6 +45,7 @@ export async function bootStandalone(el, panels = []) {
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   const proofSurfaces = byId('proof-surfaces');
+  const proofImages = byId('proof-images');
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -91,6 +93,7 @@ export async function bootStandalone(el, panels = []) {
   /** @param {...string} values */
   function showProof(...values) {
     proofSurfaces.hidden = true;
+    if (proofImages) proofImages.textContent = '';
     showNext();
     byId('proof-empty').hidden = !values[4];
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
@@ -98,7 +101,7 @@ export async function bootStandalone(el, panels = []) {
     });
   }
 
-  function showBundle({ bundle, omitted = 0, videoOmitted = 0, headingWarnings = [] }) {
+  function showBundle({ bundle, omitted = 0, videoOmitted = 0, headingWarnings = [], missingAltIds = [] }) {
     const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
     const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
       { changed_px: 0 });
@@ -120,12 +123,14 @@ export async function bootStandalone(el, panels = []) {
     const { failed, count, warnings } = proofIssues(bundle.laws);
     const summary = count ? `Blocked: ${warnings} found. Fix ${count === 1 ? 'it' : 'them'} and check again.`
       : 'Blocked: the Web canvas and live page differ in layout.';
-    const detail = failed.map(({ id, measured }) => `${id} (${measured})`).join(', ');
+    const images = imageProofIssues(saved.section.blocks, missingAltIds, saved.fields);
+    const detail = proofLawDetails(failed, proofImages ? images.length : 0);
     const actionWarnings = saved.section.blocks.filter(({ type }) => type === 'action')
       .map((block) => readerGap(block, {}, saved.fields).alone);
     showProof('Blocked', summary, parity, [
-      ...headingWarnings, ...actionWarnings, count ? `${warnings}: ${detail}` : '', videoNote,
+      ...headingWarnings, ...actionWarnings, count && detail ? `${warnings}: ${detail}` : '', videoNote,
     ].filter(Boolean).join('\n'), emptyNote);
+    appendProofImageRows(proofImages, images, (id) => el.focusBlock(id));
   }
 
   /** @param {Draft} draft */
