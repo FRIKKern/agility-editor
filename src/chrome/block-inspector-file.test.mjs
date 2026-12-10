@@ -34,14 +34,18 @@ function mount({ readOnly = false, issue = '' } = {}) {
   const file = /** @type {HTMLInputElement} */ (panel.querySelector('input[type=file]'));
   const field = panel.querySelector('ui-field:has([name=src])');
   const choose = /** @type {HTMLElement} */ (panel.querySelector('ui-button[aria-label="Choose image…"]'));
+  const problem = () => /** @type {HTMLElement} */ (field.querySelector('[role=alert]'));
   return {
     calls, file, choose, window, inspector, panel,
     alt: panel.querySelector('[name=alt]'),
-    problem: () => /** @type {HTMLElement} */ (field.querySelector('[role=alert]')),
+    problem,
     async pick(parts, name, type) {
       Object.defineProperty(file, 'files', { configurable: true, value: [new window.File(parts, name, { type })] });
+      const before = calls.length;
+      problem().hidden = true;
       file.dispatchEvent(new window.Event('change'));
-      await setTimeout(20);
+      // The file is read and decoded asynchronously: wait for its patch or its refusal, not a fixed time.
+      for (let n = 0; n < 200 && calls.length === before && problem().hidden; n++) await setTimeout(10);
     },
   };
 }
@@ -71,11 +75,13 @@ test('a chosen PNG is one patch-block with its data URL, and focus moves to Alt 
 
 test('the file input is no field: no file key reaches a patch, a kept draft or the named fields', async () => {
   const i = mount();
-  const named = () => [...i.panel.querySelectorAll('div[data-block-type]:not([hidden]) [name]')].map((n) => n.name);
+  const named = () => [...i.panel.querySelectorAll('div[data-block-type]:not([hidden]) [name]')]
+    .map((node) => node.getAttribute('name'));
+  const control = (name) => /** @type {HTMLInputElement} */ (i.panel.querySelector(`[name=${name}]`));
   assert.deepEqual(named(), ['src', 'alt', 'caption']);
   await i.pick([PIXEL], 'pixel.png', 'image/png');
   const edit = (name, value) => {
-    const input = i.panel.querySelector(`[name=${name}]`);
+    const input = control(name);
     input.value = value;
     input.dispatchEvent(new i.window.Event('input'));
   };
@@ -84,7 +90,7 @@ test('the file input is no field: no file key reaches a patch, a kept draft or t
   edit('caption', 'Harbour at dawn');
   i.inspector.sync({ block: { type: 'paragraph', id: 'p1', text: 'Hello' } });
   i.inspector.sync({ block: { type: 'figure', id: 'img', caption: '' } });
-  assert.equal(i.panel.querySelector('[name=caption]').value, 'Harbour at dawn', 'the draft was kept');
+  assert.equal(control('caption').value, 'Harbour at dawn', 'the draft was kept');
   edit('src', 'https://example.com/harbour.png');
   i.panel.querySelector('ui-button[aria-label=Apply] [data-slot=button]').dispatchEvent(new i.window.Event('click'));
   assert.equal(i.calls.length, 2);
