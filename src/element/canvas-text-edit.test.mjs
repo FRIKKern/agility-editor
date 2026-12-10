@@ -108,7 +108,8 @@ test('a bound block says why it is read-only and never opens a text box', () => 
   assert.equal(node(el, 'h1').getAttribute('aria-description'), note);
   assert.equal(node(el, 'p1').getAttribute('aria-description'), null);
   assert.equal(area, undefined);
-  assert.equal(enter.defaultPrevented, false);
+  assert.equal(enter.defaultPrevented, true);
+  assert.equal(el.querySelector('[data-slot="agility-status"]').textContent, note);
   // The field has no value on this page, so the block shows the placeholder every surface shows, not stored words.
   assert.equal(words(el, 'h1'), '[title: no value yet]');
 });
@@ -121,7 +122,9 @@ test('no text box when readonly, for a figure or action, while lifted, or with s
   for (const id of ['img', 'a1']) {
     const { el, doc } = mount();
     el.focusBlock(id);
-    assert.equal(key(doc.activeElement, 'Enter').defaultPrevented, false);
+    assert.equal(key(doc.activeElement, 'Enter').defaultPrevented, true);
+    const status = el.querySelector('[data-slot="agility-status"]');
+    assert.equal(status.textContent, 'This block has no content editor here.');
     assert.equal(doc.activeElement, node(el, id));
   }
   const lifted = mount();

@@ -63,10 +63,8 @@ export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
 }
 
 /**
- * Makes the canvas. Enter on, or a double-click in, the one selected heading or paragraph edits its stored words in
- * place; they land as one patch-block op through the editor's own apply, so they are one undo step, and unchanged
- * words land nothing. A block with a field binding stays read-only here: its words belong to the field (the note on
- * the block says so). What the box has to say (a refused commit, a blank heading) goes to one live region.
+ * Enter or F2 opens the selected block's editor. Plain headings and paragraphs also edit inline on double-click.
+ * Inline changes land as one patch-block operation and announce validation or save refusals through the canvas.
  * @param {Document} doc @param {Controller} ctrl
  */
 export function createCanvas(doc, ctrl) {
@@ -86,12 +84,26 @@ export function createCanvas(doc, ctrl) {
   });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  const start = (/** @type {Event} */ ev) => {
+  const start = (/** @type {Event} */ ev, key = '') => {
     const node = liveBlock(canvas, ev.target), id = node?.dataset.blockId ?? '';
-    if (!node || (ev.type === 'keydown' && ev.target !== node) || ctrl.pointerContext(id)?.ids.length !== 1)
-      return false;
-    const block = ctrl.rawSection?.blocks.find((b) => b.id === id), field = textField(block);
-    if (!block || !field || boundNote(block)) return false;
+    const context = ctrl.pointerContext(id);
+    if (!node || (key && ev.target !== node) || context?.ids.length !== 1) return false;
+    const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
+    const bound = block?.binding != null;
+    if (!block) return false;
+    if (!field || bound) {
+      if (!key) return false;
+      const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
+      const label = node.getAttribute('aria-label') ?? canvasLabel(block);
+      const request = new EventCtor('bp-agility:edit-block', {
+        bubbles: true, cancelable: true, detail: { id, label },
+      });
+      if (!node.dispatchEvent(request)) return true;
+      // Embeds without an inspector still use F2 to reach the width slider.
+      if (key === 'F2' && node.querySelector('[data-resize="e"]')) return false;
+      say(boundNote(block, context.fields) || 'This block has no content editor here.');
+      return true;
+    }
     const epoch = ctrl.epoch, label = canvasLabel(block), multiline = field === 'text';
     const words = typeof block[field] === 'string' ? block[field] : '';
     const commit = (/** @type {string} */ value) => {
@@ -109,7 +121,7 @@ export function createCanvas(doc, ctrl) {
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
-    if (!ev.defaultPrevented && plain && ev.key === 'Enter' && !typing && !isTextInput(ev) && start(ev)) {
+    if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
     }
   });

@@ -132,7 +132,6 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
-  // A pointer click on Apply keeps the field focused until the explicit action runs.
   apply.slot.addEventListener('mousedown', (event) => event.preventDefault());
   const actions = doc.createElement('div');
   actions.dataset.slot = 'agility-block-actions';
@@ -157,15 +156,15 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     }
   }
 
-  /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean,
+  /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean, cancel?: boolean,
    fields?: import('../model/bound-display.js').FieldTitles }} state
    @param {ReadonlySet<string>} [available] */
-  function sync({ block, readOnly = false, onlyBlock = false, fields }, available, selectionChanged = true) {
-    if (switching) return;
+  function sync({ block, readOnly = false, onlyBlock = false, fields, cancel }, available, selectionChanged = true) {
+    if (switching || (cancel && composing.size)) return false;
     const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
-    const changed = id !== block?.id || inspectorKind(current) !== kind;
-    const saved = changed && drafts.get(block?.id);
+    const changed = cancel || id !== block?.id || inspectorKind(current) !== kind;
+    const saved = changed && !cancel && drafts.get(block?.id);
     const restore = saved && saved.kind === kind ? saved : undefined;
     if (changed) {
       switching = true;
@@ -232,6 +231,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       }
     }
     refresh();
+    return true;
   }
 
   return { panel, sync };

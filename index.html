@@ -73,9 +73,14 @@
     [data-slot=agility-block-inspector] > [data-slot=agility-block-actions] { margin-top: 0.75rem; }
     #draft-error:not([data-saving]), [data-slot=agility-block-errors] { color: var(--bark-danger-text); }
     #draft-error:not(:empty), #reset-status:not(:empty) { margin: 0.75rem 1rem; }
+    bp-agility [data-slot=agility-block]:focus-visible {
+      outline-color: var(--ui-ring-border);
+      outline-offset: -6px;
+    }
     #draft-error:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 2px; }
     #retry-save [data-slot=button], #undo-reset [data-slot=button] { margin: 0 1rem 0.75rem; }
-    [data-slot=agility-block-errors]:empty { margin: 0; }
+    [data-slot=agility-inspector-edit-status] { color: var(--bark-danger-text); }
+    :is([data-slot=agility-block-errors], [data-slot=agility-inspector-edit-status]):empty { margin: 0; }
     /* The inspector stays in view: under 1660 px a sheet pinned to the bottom while a block is selected, from 1660 px a
        column beside the editor. Selection toggles only position and max-height, never a border or padding. Blocks, not
        the page, get the sheet's height as scroll margin, so focus reaches a block above it and nothing else moves. */

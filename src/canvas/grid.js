@@ -1,5 +1,3 @@
-// Draws a section in reading order using the active frame's places and CSS grid tokens.
-
 import { NAME_KEYS, canvasLabel } from '../model/block-name.js';
 import { headingWords, paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
@@ -104,8 +102,8 @@ function buildBlockContent(
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
 function appendResizeHandles(node, label, { area: [, c0, , c1] }, cols) {
   node.dataset.arrangeable = '';
-  const shortcuts = 'Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown';
-  node.setAttribute('aria-keyshortcuts', cols > 1 ? `F2 ${shortcuts}` : shortcuts);
+  const shortcuts = 'Enter F2 Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown';
+  node.setAttribute('aria-keyshortcuts', cols > 1 ? `${shortcuts} Shift+F2` : shortcuts);
   for (const edge of cols === 1 ? ['s'] : ['e', 's', 'se']) {
     const handle = node.ownerDocument.createElement('span');
     handle.dataset.resize = edge;
@@ -225,6 +223,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
     node.append(buildBlockContent(doc, shown, place, contentLabel, fields));
     if (place) appendResizeHandles(node, label, place, cols);
+    else node.setAttribute('aria-keyshortcuts', 'Enter F2');
     nodes.push(node);
   }
   if (!clearOld(canvas, gen)) return false;

@@ -1,4 +1,5 @@
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
 import { createBlockInspector } from './block-inspector.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
@@ -96,15 +97,16 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   panel.prepend(title);
   aside.prepend(panel);
 
-  const sync = (selectionChanged = false) => {
+  const sync = (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
-    const state = { block, readOnly: editor.readOnly, onlyBlock: blocks.length === 1, fields: editor.fields };
-    inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
+    const state = { block, readOnly: editor.readOnly, onlyBlock: blocks.length === 1, fields: editor.fields, cancel };
+    return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   };
 
   editor.addEventListener('bp-agility:select', () => sync(true));
+  wireInspectorKeyboard(editor, panel, () => sync(false, true));
   keepSelectedClear(doc, editor, aside);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());

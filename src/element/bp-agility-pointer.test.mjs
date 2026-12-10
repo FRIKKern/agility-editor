@@ -162,10 +162,12 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assert.equal(redone.events.length, 3);
   });
 
-  test('F2 opens the slider, Space keeps focus, arrows resize, Escape exits', async () => {
+  test('Shift+F2 opens the slider, Space keeps focus, arrows resize, Escape exits', async () => {
     await mount();
     await tab.click(FIGURE);
-    await tab.key('F2');
+    const resize = { key: 'F2', code: 'F2', modifiers: 8 };
+    await tab.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...resize });
+    await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...resize });
     const focus = () => tab.evaluate(`document.activeElement.getAttribute('aria-label')`);
     assert.equal(await focus(), 'Figure width');
     await tab.key(' ', 'Space');
