@@ -92,6 +92,7 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
     const section = structuredClone(document.querySelector('bp-agility').section);
     delete section.layout.frames.compact;
     host.section = section;
+    Object.assign(host.style, { inlineSize: '1024px', boxSizing: 'border-box' });
     const canvas = host.querySelector('[data-slot=agility-canvas]');
     host.style.setProperty('overflow-x', 'scroll', 'important');
     canvas.style.inlineSize = '640px';
@@ -108,7 +109,7 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
       destroyed: [mount.setWidth(1440), mount.setGuides(true), mount.setStress('rtl')] };
   })()`);
   assert.deepEqual(state, {
-    refused: [false, 'wide', 1280], startedOnCanvas: true, focusMoved: true,
+    refused: [false, 'wide', 768], startedOnCanvas: true, focusMoved: true,
     restored: ['scroll', 'important', '640px', false], destroyed: [false, false, false],
   });
 });
