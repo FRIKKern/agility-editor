@@ -20,7 +20,7 @@ const MARKUP = `
       </ui-dialog-close>
     </div>
     <ui-dialog-description data-slot="dialog-description" style="margin-block: var(--ui-spacing, 0.25rem);">
-      Esc here. In email, Tab to Close.
+      Press Esc here or Tab out of the email.
     </ui-dialog-description>
     <div data-slot="agility-mail-full-size" role="region" aria-label="Full-size email content" tabindex="0"
       style="overflow: auto; outline: 1px solid var(--ui-border);"></div>

@@ -57,9 +57,10 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   const sectionId = own(section, 'id');
   const tree = { ...(/** @type {object} */ (section)), type: 'section', id: isId(sectionId) ? sectionId : '', blocks };
   const options = { cols, frame: referenceFrame(tree), readOnly: true };
-  const { plan, panes, blocks: expected } = project(/** @type {any} */ (tree), options, undefined);
+  const { plan, panes, blocks: expected, shown } = project(/** @type {any} */ (tree), options, undefined);
   // Blocks the frame draws side by side at this width keep Web's placement.
-  const placementLoss = webPlacementLoss(tree, new Set(tuiBands(panes, cols).flatMap(({ columns }) => columns.flat())));
+  const columnIds = tuiBands(panes, cols).flatMap(({ columns }) => columns.flat());
+  const placementLoss = webPlacementLoss(shown, new Set(columnIds));
   /** @type {Difference[]} */
   const differences = [
     ...missed(gaps),

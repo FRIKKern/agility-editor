@@ -1,9 +1,10 @@
 import { figureCropStyle } from '../../src/canvas/figure.js';
 import {
-  canvasLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
+  effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
+import { actionWords, headingWords, isAction, isHeading, liveReaderBlock } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 
 export const BREAKPOINT = 768;
@@ -31,20 +32,22 @@ main[data-live] [data-slot=agility-block] {
   padding-inline: calc(var(--agility-unit) * 3);
   overflow-wrap: anywhere;
 }
-main[data-live] [data-slot=agility-block]:has(> :first-child:not(:empty)) {
+main[data-live] [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
 main[data-live] [data-slot=agility-block] > :first-child { margin-block: 0; }
-main[data-live] a[data-slot=agility-action] {
+main[data-live] a:is([data-slot=agility-link], [data-slot=agility-action]) {
   display: block;
   width: fit-content;
   max-width: 100%;
+}
+main[data-live] a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration: underline; }
+main[data-live] hr { color: var(--ui-foreground); }
+main[data-live] a[data-slot=agility-action] {
   padding: var(--agility-unit) calc(var(--agility-unit) * 2);
   background: var(--ui-primary);
   color: var(--ui-primary-foreground);
 }
-/* Empty callouts carry their card padding inline. Both empty callouts and actions collapse here. */
-main[data-live] [data-slot=agility-block] > :is(div, a):empty { padding: 0 !important; }
 main[data-live] [data-slot=agility-block] img { display: block; max-width: 100%; height: auto; }
 main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed; }
 `;
@@ -53,22 +56,23 @@ export const liveSurface = (content) => `<main data-live>${content}</main>`;
 
 /** A block readers miss (`readerGap`: a field with no value yet, an image with no source) leaves its grid cell
  * empty, so its track collapses as an empty block's does; its placeholder is the canvas's alone.
- * @param {import('../../src/model/types.js').Block} block */
-function liveBlock(block, fields) {
-  if (readerGap(block, {}, fields).message) return '';
-  block = displayBlock(block, {}, fields);
+ * @param {import('../../src/model/types.js').Block} source */
+function liveBlock(source, fields) {
+  const block = liveReaderBlock(source, fields);
+  if (!block) return '';
   const mark = `data-block="${escapeHtml(block.id)}"`;
-  if (block.type === 'action') {
-    const { text } = block;
-    const label = typeof text === 'string' ? text : canvasLabel(block, '');
-    const href = label && actionHref(block);
-    const slot = `${mark} data-slot="agility-action"`;
+  if (block.type === 'divider') return `<hr ${mark}>`;
+  if (isAction(block)) {
+    const label = actionWords(block);
+    const href = actionHref(block);
+    const kind = block.type === 'link' ? 'link' : 'action';
+    const slot = `${mark} data-slot="agility-${kind}"`;
     return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
       : `<span ${slot}>${escapeHtml(label)}</span>`;
   }
   const level = headingLevel(block);
   if (level) {
-    return `<h${level} ${mark}>${escapeHtml(block.heading ?? block.text ?? canvasLabel(block, ''))}</h${level}>`;
+    return `<h${level} ${mark}>${escapeHtml(headingWords(block))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { mark, escape: escapeHtml });
@@ -79,7 +83,7 @@ function liveBlock(block, fields) {
 
 /** @param {import('../../src/model/types.js').Block} block */
 function headingLevel(block) {
-  if (block.type === 'action' || (block.type !== 'heading' && typeof block.heading !== 'string')) return;
+  if (!isHeading(block)) return;
   const raw = typeof block.level === 'number' ? block.level : 2;
   return Math.min(6, Math.max(1, Math.round(raw)));
 }

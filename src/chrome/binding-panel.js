@@ -117,6 +117,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const summary = panel.querySelector('[data-slot="agility-current-binding"]');
   const [fieldSelect, typeSelect] = /** @type {NodeListOf<SelectPart>} */ (panel.querySelectorAll('ui-select'));
+  const picker = /** @type {HTMLElement} */ (fieldSelect.closest('ui-field'));
   const [nameInput, titleInput] = panel.querySelectorAll('input');
   const nameField = nameInput.closest('ui-field');
   const nameError = nameField.querySelector('ui-field-error');
@@ -198,7 +199,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const boundName = block?.binding || '';
     const title = boundName ? fieldTitle(boundName, fields) : '';
     const label = labels.get(boundName) ?? title;
-    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔ ', ' bound to ', label]
+    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔', ' bound to', ` ${label}`]
       : [block.label, '', '', ' — not bound to a field'];
     parts.forEach((text, index) => {
       const part = summary.children[index];
@@ -217,6 +218,9 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     compatibleTypes = new Set(block?.compatibleTypes ?? []);
     const fieldsForBlock = fields.filter(({ name, type }) => fieldNames.has(name) && compatibleTypes.has(type));
     compatibleNames = new Set(fieldsForBlock.map(({ name }) => name));
+    picker.hidden = !compatibleNames.size;
+    bind.host.hidden = picker.hidden;
+    unbind.host.hidden = !boundName;
     const field = changedBlock || changedBinding ? block?.binding : fieldSelect.value;
     const type = changedBlock ? null : typeSelect.value;
 

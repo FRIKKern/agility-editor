@@ -74,7 +74,7 @@ test('the Field binding panel names a paragraph as it appears on the canvas', {
   const [canvas, summary, innerText] = await until(words, ([text, binding]) =>
     text === PLACEHOLDER && binding.endsWith(' ↔ Summary'));
   equal(summary, `${canvas} ↔ Summary`, 'the field is named by its title');
-  equal(innerText, `${canvas} ↔  bound to Summary`);
+  equal(innerText, `${canvas} ↔ bound to Summary`);
 
   const { result: { objectId } } = await send('Runtime.evaluate', {
     expression: `document.querySelector('${SUMMARY}')`,

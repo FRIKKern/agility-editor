@@ -5,6 +5,7 @@ import { paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { formName } from '../model/form-words.js';
 import { isPinned } from '../model/place.js';
+import { isAction } from '../model/reader-words.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { buildAction } from './action.js';
 import { buildFigure, figureHtml, REFUSED_SLOT } from './figure.js';
@@ -80,7 +81,8 @@ function buildBlockContent(
   /** @type {string} */ label,
   /** @type {FieldTitles | undefined} */ fields,
 ) {
-  if (block.type === 'action') return buildAction(doc, block, label);
+  if (isAction(block)) return buildAction(doc, block, label);
+  if (block.type === 'divider') return doc.createElement('hr');
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const raw = typeof block.level === 'number' ? block.level : 2;
     const level = Math.min(6, Math.max(1, Math.round(raw)));

@@ -1,3 +1,4 @@
+import { shortLabel } from '../model/short-label.js';
 import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
@@ -116,7 +117,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
     const button = createChromeButton(doc, name, () => {
       if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
     });
-    button.slot.textContent = label;
+    button.slot.textContent = shortLabel(label);
     button.slot.title = name;
     button.slot.style.cssText = 'box-sizing: border-box; max-width: 100%; height: auto;'
       + ' min-height: var(--bark-button-height); padding-block: var(--ui-spacing, 0.25rem); white-space: normal;'

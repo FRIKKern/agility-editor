@@ -186,7 +186,7 @@ export async function bootStandalone(el, panels = []) {
     if (event.target !== el || el.readOnly || rev !== saved?.rev || rev !== el.rev || !el.isProofClean()) return;
     const state = byId('proof-state');
     state.textContent = 'Ready to publish';
-    byId('proof-summary').textContent = 'Nothing has been sent. Publishing is done by the server.';
+    byId('proof-summary').textContent = 'Publishing happens on the server. Nothing was sent from here.';
     state.focus();
   });
 

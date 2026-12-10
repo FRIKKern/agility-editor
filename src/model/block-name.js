@@ -1,4 +1,4 @@
-import { blockWords, hasText, isMetric, paragraphWords } from './block-words.js';
+import { blockWords, cardWords, hasText, isMetric, paragraphWords } from './block-words.js';
 import { typeName } from './block-type-name.js';
 import { displayBlock } from './bound-display.js';
 import { formName } from './form-words.js';
@@ -28,6 +28,7 @@ export function canvasLabel(block, fallback = typeName(block.type)) {
   }
   const name = [...NAME_KEYS.map((key) => block[key]), paragraph, blockWords(block)?.text].find(hasText);
   if (name) return name.trim();
+  if (block.type === 'cards') return cardWords(block)[0] ?? fallback;
   const list = listOf(block);
   if (list) return listName(list, fallback);
   if (block.type === 'figure' || block.type === 'image') {

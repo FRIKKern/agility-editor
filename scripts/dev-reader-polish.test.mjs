@@ -1,0 +1,153 @@
+import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { freePort, openTab } from '../src/element/chrome-harness.mjs';
+import { prove, startDevServer } from './dev.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const surface = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
+const frame = '#tui-preview pre';
+const binding = '[data-slot=agility-binding-panel]';
+
+test('the toolbar stays put and reader previews show the authored blocks', { skip: !findChrome(), timeout: 60000 },
+  async (t) => {
+    const port = await freePort();
+    const server = await startDevServer(0, (origin, draft) => prove(origin, draft, undefined, port));
+    let pid, tab;
+    t.after(async () => {
+      try { await tab?.close(); } finally {
+        try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
+      }
+    });
+    pid = await startTestChrome(t, port);
+    tab = await openTab(port);
+    const { evaluate, send, click } = tab;
+    const viewport = (width) => send('Emulation.setDeviceMetricsOverride',
+      { width, height: 1040, deviceScaleFactor: 1, mobile: false });
+    const scheme = (value) => send('Emulation.setEmulatedMedia',
+      { features: [{ name: 'prefers-color-scheme', value }] });
+    const settle = (condition) => wait(evaluate, condition);
+    const navigate = async (path, condition) => {
+      const url = new URL(path, server.url).href;
+      equal((await send('Page.navigate', { url })).errorText, undefined);
+      await settle(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete' && (${condition})`);
+    };
+    const saveShot = async (name, selector) => {
+      const dir = process.env.AGILITY_EVIDENCE_DIR;
+      if (!dir) return;
+      const clip = await evaluate(`(async () => {
+        const node = document.querySelector(${JSON.stringify(selector)});
+        await document.fonts.ready;
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return { x: x + scrollX, y: y + scrollY, width, height, scale: 1 };
+      })()`);
+      const { data } = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
+      await writeFile(join(dir, name), Buffer.from(data, 'base64'));
+    };
+    const ready = "document.querySelector('bp-agility')?.readOnly === false";
+    await viewport(1280);
+    await scheme('light');
+    await navigate('/', ready);
+
+    const summary = '[data-slot=agility-surface-parity]';
+    await settle(`!document.querySelector('${summary}').hasAttribute('aria-busy')`);
+    const positions = await evaluate(`(() => {
+      const add = document.querySelector('.top nav [data-slot=popover-trigger]');
+      const position = () => {
+        const { x, y } = add.getBoundingClientRect();
+        return [x, y];
+      };
+      const before = position();
+      document.querySelector('#surface-parity-email').textContent = 'no differences found';
+      document.querySelector('#surface-parity-tui').textContent = 'no differences found at 80 columns';
+      return [before, position()];
+    })()`);
+    deepEqual(positions[1], positions[0]);
+    await saveShot('08-stable-header.png', '.top');
+
+    await click('[data-block-id=h1]');
+    const visible = (selector) => evaluate(
+      `document.querySelector(${JSON.stringify(`${binding} ${selector}`)}).getClientRects().length > 0`);
+    equal(await visible('button[aria-label="Document field"]'), false);
+    for (const label of ['Bind field', 'Unbind field', 'Create and bind field']) {
+      equal(await visible(`ui-button[aria-label="${label}"] [data-slot=button]`), label.startsWith('Create'), label);
+    }
+    await saveShot('09-field-creation.png', '#field-binding');
+
+    const data = await fetch(new URL('/api/draft', server.url)).then((response) => response.json());
+    const section = structuredClone(data.section);
+    const additions = [
+      { id: 'join', type: 'button', text: 'Sign up', href: '/join' },
+      { id: 'read', type: 'link', text: 'Read more', href: '/details' },
+      { id: 'cards', type: 'cards', items: [{ title: 'One card', body: 'Details go here.' }] },
+      { id: 'divider', type: 'divider' },
+      { id: 'video', type: 'video' },
+      { id: 'empty-words', type: 'paragraph' },
+      { id: 'empty-list', type: 'list', items: [] },
+    ];
+    section.blocks.push(...additions);
+    for (const { cols, places } of Object.values(section.layout.frames)) {
+      const last = Math.max(...Object.values(places).map(({ area }) => area[2]));
+      additions.forEach(({ id }, index) => { places[id] = { area: [last + index, 1, last + index + 1, cols + 1] }; });
+    }
+    const put = await fetch(new URL('/api/draft', server.url), {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...data, section }),
+    });
+    ok(put.ok, await put.text());
+    await navigate('/live', "!!document.querySelector('main[data-live]')");
+    deepEqual(await evaluate(`['join', 'read', 'cards', 'divider', 'video', 'empty-words', 'empty-list'].map((id) => {
+      const node = document.querySelector('[data-block=' + id + ']');
+      return node && [node.localName, node.textContent, node.getAttribute('href')];
+    })`), [['a', 'Sign up', '/join'], ['a', 'Read more', '/details'], ['div', 'One cardDetails go here.', null],
+      ['hr', '', null], null, null, null]);
+    await saveShot('10-live-blocks.png', 'main[data-live]');
+    const proof = await fetch(new URL('/api/proof', server.url), {
+      method: 'POST', signal: AbortSignal.timeout(15000),
+    });
+    const { bundle } = await proof.json();
+    equal(proof.status, 200);
+    equal(bundle.status, 'pass', JSON.stringify({ laws: bundle.laws.filter(({ status }) => status !== 'pass'),
+      contrast: bundle.contrast.filter(({ ratio, min }) => ratio < min), diffs: bundle.diffs }));
+
+    await navigate('/', ready);
+    await saveShot('11-cards-on-canvas.png', '[data-block-id=cards]');
+    await scheme('dark');
+    await click(surface('tui'));
+    await settle(`document.querySelector('${frame}')?.textContent.includes('One card')`);
+    const words = await evaluate(`document.querySelector('${frame}').textContent`);
+    match(words, /Sign up[\s\S]*→ \/join[\s\S]*Read more[\s\S]*One card[\s\S]*Details go here\./);
+    const button = '#tui-preview [aria-label^="Show Start with a shape."] [data-slot=button]';
+    await settle(`!!document.querySelector(${JSON.stringify(button)})`);
+    equal(await evaluate(`document.querySelector(${JSON.stringify(button)}).textContent`),
+      'Show Start with a shape. See how it fits on a…');
+    await saveShot('12-terminal-reader.png', '#tui-preview');
+
+    const restored = await fetch(new URL('/api/draft', server.url), {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ section: data.section }),
+    });
+    ok(restored.ok, await restored.text());
+    await viewport(375);
+    await scheme('light');
+    await navigate('/', ready);
+    await click(surface('email'));
+    const open = '#mail-preview ui-dialog-trigger button';
+    await settle(`!!document.querySelector('${open}')?.getClientRects().length`);
+    await evaluate(`(async () => {
+      document.querySelector('${open}').scrollIntoView({ block: 'center' });
+      for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
+    })()`);
+    await click(open);
+    await settle("!!document.querySelector('[data-slot=agility-mail-full-size] iframe')");
+    await saveShot('13-email-dialog-375.png', '#mail-preview ui-dialog-content');
+  });
+
+async function wait(evaluate, condition) {
+  const until = Date.now() + 8000;
+  while (Date.now() < until) {
+    if (await evaluate(condition).catch(() => false)) return;
+    await setTimeout(40);
+  }
+  fail(`Timed out waiting for ${condition}`);
+}

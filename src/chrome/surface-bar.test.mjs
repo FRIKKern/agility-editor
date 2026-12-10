@@ -216,7 +216,7 @@ test('keeps the Email warning for sparse trees and incomplete siblings', () => {
   const before = structuredClone(data);
 
   sync({ doc, surface: 'email' });
-  assert.equal(status.textContent, 'Email preview. Standard layout. This preview shows Cards as read-only.');
+  assert.equal(status.textContent, 'Email preview. Standard layout. Some blocks are read-only here.');
   const writes = status.textWrites;
   sync({ doc: {}, section, surface: 'mail' });
   assert.equal(status.textWrites, writes);
@@ -253,7 +253,7 @@ for (const saved of [checkpoint, null, { blocks: null }]) {
       const input = freeze({ doc: { blocks: [cards] }, surface: 'mail', stage: 2, ...change });
       const before = structuredClone(input);
       sync(input);
-      assert.equal(status.textContent, `${message} This preview shows Cards as read-only.`);
+      assert.equal(status.textContent, `${message} Some blocks are read-only here.`);
       assert.deepEqual(input, before);
       sync({ ...input, doc: undefined });
       assert.equal(status.textContent, message);
