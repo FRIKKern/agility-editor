@@ -3,6 +3,8 @@
 // between blocks), else 'per-block' (every block its own Tab stop). 'per-block' is the strict default: a canvas whose
 // blocks are neither all Tab stops nor one roving stop is walked with Tab and fails where a block cannot be reached.
 
+import { blocksSaid } from './ax-said.mjs';
+
 const SHIFT = 8;
 const BLOCK = '[data-slot="agility-block"]';
 
@@ -68,24 +70,19 @@ export async function press(tab, key, modifiers = 0) {
 
 /**
  * What the accessibility tree says each block's place is: its description must start "i of n", i its place in
- * reading order and n the block count.
- * @param {{ send: Function }} tab @param {{ backendDOMNodeId?: number, ignored: boolean,
- *   description?: { value: string } }[]} nodes @param {string} selector the blocks' @param {string[]} order
+ * reading order and n the block count, then ", selected" when, and only when, the block is selected.
+ * @param {{ send: Function }} tab @param {import('./ax-said.mjs').AXNode[]} nodes @param {string} selector the blocks'
+ * @param {string[]} order @param {string[]} picked the blocks selected when `nodes` were read
  */
-export async function positions(tab, nodes, selector, order) {
-  const byBackendId = new Map(nodes.filter((n) => !n.ignored).map((n) => [n.backendDOMNodeId, n]));
-  const { root } = await tab.send('DOM.getDocument');
-  const { nodeIds } = await tab.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector });
-  const said = new Map();
-  for (const nodeId of nodeIds) {
-    const { node } = await tab.send('DOM.describeNode', { nodeId });
-    const attrs = node.attributes ?? [];
-    const at = attrs.indexOf('data-block-id');
-    if (at >= 0) said.set(attrs[at + 1], byBackendId.get(node.backendNodeId)?.description?.value ?? null);
-  }
+export async function positions(tab, nodes, selector, order, picked) {
+  return placesSaid(await blocksSaid(tab, nodes, selector), order, picked);
+}
+
+/** @param {Map<string, { description: string | null }>} said @param {string[]} order @param {string[]} picked */
+export function placesSaid(said, order, picked) {
   return order.map((block, i) => {
-    const description = said.get(block) ?? null;
-    const ok = new RegExp(`^${i + 1} of ${order.length}(?![0-9])`).test(description ?? '');
-    return { block, description, ok };
+    const description = said.get(block)?.description ?? null, selected = picked.includes(block);
+    const place = new RegExp(`^${i + 1} of ${order.length}(?![0-9])(, selected\\b)?`).exec(description ?? '');
+    return { block, description, ok: Boolean(place) && Boolean(place[1]) === selected };
   });
 }

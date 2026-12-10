@@ -9,7 +9,7 @@ import { inspectSection, own } from './mail-preview-view.js';
 import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 
 /** `groups`: the blocks a page-wide difference is about, by id, in groups; the row names them (surface-parity.js). */
-/** @typedef {{ message: string, blockId?: string, groups?: string[][] }} Difference */
+/** @typedef {{ message: string, blockId?: string, fix?: string, fieldIndex?: number, groups?: string[][] }} Difference */
 /** @typedef {'matches' | 'differs' | 'unchecked' | 'failed'} ParityState */
 /** `blocked`: Email could not be built at all, so its differences say what to fix first. */
 /** @typedef {{ state: ParityState, differences: Difference[], blocked?: true }} Parity */
@@ -35,7 +35,10 @@ const result = (differences) => ({ state: differences.length ? 'differs' : 'matc
 export const UNCHECKED = Object.freeze({ state: 'unchecked', differences: [] });
 
 /** What readers miss, first in each surface's differences. @param {ReaderGap[]} gaps @returns {Difference[]} */
-const missed = (gaps) => gaps.map(({ blockId, message }) => ({ blockId, message }));
+const missed = (gaps) => gaps.map(({ blockId, message, kind }) => {
+  const fix = kind === 'empty-binding' ? 'binding' : kind === 'action-url' ? 'href' : '';
+  return { blockId, message, ...(fix && { fix }) };
+});
 
 /**
  * The Email preview's own checkpoint findings: what the saved page loses or falls back on as an email, after the
@@ -46,7 +49,9 @@ function emailParity(section, context, gaps) {
   if (own(section, 'type') !== 'section') return gaps.length ? result(missed(gaps)) : UNCHECKED;
   const blocks = directBlocks(section);
   const { html, findings, omittedAll } = inspectSection(section, context, blocks, gaps);
-  const parity = result(findings.map(({ message, blockId }) => (isId(blockId) ? { message, blockId } : { message })));
+  const checked = findings.slice(gaps.length).map(({ message, blockId, fix }) =>
+    isId(blockId) ? { message, blockId, ...(fix && { fix }) } : { message });
+  const parity = result([...missed(gaps), ...checked]);
   return html || omittedAll || !blocks.length || !findings.length ? parity : { ...parity, blocked: true };
 }
 
@@ -127,7 +132,13 @@ export function createSurfaceParity(section, fields) {
     email ??= run(emailParity);
     const tui = run((section, _, gaps) => tuiParity(section, cols, fields, artIds, gaps));
     const starters = starterNotes(directBlocks(shown?.section), shown?.context.doc, fields);
-    return { email, tui, doc: shown?.context.doc, gaps: shown?.gaps ?? [], starters };
+    const words = starters.filter((note) => note.words).map(({ blockId, fix, fieldIndex }) => ({
+      blockId, message: 'Still uses starter words.', ...(fix && { fix }),
+      ...(fieldIndex !== undefined && { fieldIndex }),
+    }));
+    const withWords = (/** @type {Parity} */ parity) =>
+      words.length && parity.state !== 'failed' ? { ...parity, ...result([...parity.differences, ...words]) } : parity;
+    return { email: withWords(email), tui: withWords(tui), doc: shown?.context.doc, gaps: shown?.gaps ?? [], starters };
   };
 }
 
@@ -148,8 +159,9 @@ export function proofNoteText(parity, cols) {
   const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} columns`]]);
   const missing = (parity.gaps ?? []).map(({ alone }) => alone);
   // Every comparison lists the omitted blocks first. The note already names them individually.
+  const starterCount = parity.starters?.filter(({ words }) => words).length ?? 0;
   const counts = names.map(([key, name, where]) =>
-    ({ name, where, count: parity[key].differences.length - missing.length }))
+    ({ name, where, count: parity[key].differences.length - missing.length - starterCount }))
     .filter(({ count }) => count > 0);
   const other = missing.length ? 'other ' : '';
   const findings = counts.map(({ name, where, count }) =>

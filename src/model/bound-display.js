@@ -1,7 +1,5 @@
-// What every surface shows for a bound block. The standalone page keeps no document values yet (its field list,
-// saved with the draft, holds names, titles and types only), so a bound block's stored words are not the field's: the
-// canvas shows one honest placeholder instead, made here, for the author to fill. Readers (the live page, Email and
-// Terminal) miss a block with nothing to show yet (`readerGap`), and the checks name it, so neither can drift.
+// The standalone page saves field names, titles and types. It uses a binding fallback when one is present, and
+// shares its placeholders and reader omissions across Web, Email and Terminal.
 import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
 import { actionWords } from './block-words.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
@@ -169,13 +167,14 @@ export function figureSource({ src, child, content }) {
  * Why readers miss a block on the live page, Email and Terminal. Both messages are empty when readers see it.
  * `alone` names the block in a sentence of its own for the proof note.
  * @param {BindingBlock} block @param {DocValues} [doc] @param {FieldTitles} [fields]
+ * @returns {{message: string, alone: string, kind?: 'empty-binding' | 'action-url'}}
  */
 export function readerGap(block, doc = {}, fields) {
   const field = boundField(block);
   const projected = field ? projectBlock(block, doc) : block;
   if (field && (projected === block || (typeof projected.content === 'string' && !filled(projected.content)))) {
     const words = `${shortFieldTitle(field, fields)} has no value yet. ${UNSEEN}`;
-    return { message: words, alone: words };
+    return { message: words, alone: words, kind: 'empty-binding' };
   }
   if (block.type === 'action') {
     const issue = actionUrlIssue(projected.href);
@@ -184,7 +183,7 @@ export function readerGap(block, doc = {}, fields) {
       const name = label ? `Action “${shortLabel(label.trim())}”` : 'An action';
       const reason = issue === 'missing' ? 'has no URL yet' : 'has an invalid URL';
       const hint = issue === 'missing' ? 'No URL yet' : 'Invalid URL';
-      return { message: `${hint}. ${UNSEEN}`, alone: `${name} ${reason}. ${UNSEEN}` };
+      return { message: `${hint}. ${UNSEEN}`, alone: `${name} ${reason}. ${UNSEEN}`, kind: 'action-url' };
     }
   }
   if (field) return { message: '', alone: '' };
@@ -194,7 +193,7 @@ export function readerGap(block, doc = {}, fields) {
   return { message: `No picture yet. ${UNSEEN}`, alone: `${named} has no picture yet. ${UNSEEN}` };
 }
 
-/** @typedef {{ blockId: string, message: string, alone: string, block: BindingBlock }} ReaderGap */
+/** @typedef {ReturnType<typeof readerGap> & { blockId: string, block: BindingBlock }} ReaderGap */
 
 /**
  * What a reader surface (Email, Terminal) draws for a saved section: `displayState` of the section without the blocks

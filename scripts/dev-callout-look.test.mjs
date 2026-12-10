@@ -122,8 +122,13 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
           if (!cell) return null;
           const style = doc.defaultView.getComputedStyle(cell), title = cell.querySelector('p > strong').parentNode;
           const previous = cell.parentNode.previousElementSibling.querySelector('td > :last-child');
+          const probe = doc.body.appendChild(doc.createElement('div'));
+          probe.style.background = 'Canvas';
+          const body = doc.defaultView.getComputedStyle(doc.body).backgroundColor;
+          const page = body === 'rgba(0, 0, 0, 0)' ? doc.defaultView.getComputedStyle(probe).backgroundColor : body;
+          probe.remove();
           return { rule: style.borderLeftWidth, edge: style.borderTopWidth,
-            followsText: style.borderLeftColor === style.color,
+            followsText: style.borderLeftColor === style.color, fill: style.backgroundColor, ink: style.color, page,
             margin: doc.defaultView.getComputedStyle(title).marginBlockStart,
             paragraphMargin: doc.defaultView.getComputedStyle(previous).marginBlockEnd,
             gap: title.getBoundingClientRect().top - previous.getBoundingClientRect().bottom,
@@ -150,9 +155,12 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
       ok(canvas.fits && canvas.pageFits, `${label}: ${JSON.stringify(canvas)}`);
       deepEqual(canvas.startCorners, ['0px', '0px'], `${label}: square corners along the rule`);
       ok(canvas.endCorners.every((radius) => parseFloat(radius) > 0), `${label}: rounded corners opposite the rule`);
-      const { margin, paragraphMargin, gap, ...cell } = email;
-      deepEqual(cell, { rule: '4px', edge: '1px', followsText: true, title: TITLE, words: TITLE + BODY },
+      // Email sets the card apart as Web does: a soft fill that stands off the page, its accent rule, no hard frame.
+      const { margin, paragraphMargin, gap, fill, ink, page, ...cell } = email;
+      deepEqual(cell, { rule: '4px', edge: '0px', followsText: true, title: TITLE, words: TITLE + BODY },
         `${label}: the email cell`);
+      ok(contrast(fill, page) >= 1.08, `${label}: the email card's fill stands off the page (${fill} on ${page})`);
+      ok(contrast(fill, ink) >= 4.5, `${label}: the email card's words on its fill (${ink} on ${fill})`);
       equal(margin, paragraphMargin, `${label}: the callout uses paragraph spacing`);
       ok(gap >= parseFloat(margin) && gap >= 12, `${label}: ${gap}px above the callout`);
       const rows = terminal.split('\n').map((line) => line.slice(4, -2).trimEnd()).filter((row) => row[0] === '▌');

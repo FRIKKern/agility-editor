@@ -5,7 +5,7 @@ import { formSummaryNote } from '../ops/mail-form.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
-/** @typedef {{ message: string, blockId?: string, details?: string }} Finding */
+/** @typedef {{ message: string, blockId?: string, details?: string, fix?: string }} Finding */
 /** @typedef {ReturnType<typeof import('../ops/mail-matrix.js').evaluateMailMatrix>} Matrix */
 
 const CLIENT_NAMES = {
@@ -101,6 +101,13 @@ function blockAt(path, blocks) {
   return match ? blocks[Number(match[1])] : undefined;
 }
 
+/** @param {string | undefined} code @param {unknown} [type] */
+function mailFix(code, type) {
+  if (code === 'mail-alt' || code === 'image-no-alt') return 'alt';
+  if (code === 'broken-anchor' || (code === 'mail-url' && type === 'action')) return 'href';
+  return '';
+}
+
 /**
  * The email checkpoint of a section as a reader gets it, with its findings: first each block readers miss (`gaps`,
  * from `readerState`), then what the email loses or falls back on.
@@ -118,7 +125,9 @@ export function inspectSection(section, context, blocks, gaps = []) {
   if (gaps.length && !blocks.length) return { checkpoint, html, findings };
   const noteFallbacks = () => {
     for (const fallback of fallbacks.splice(0)) {
-      findings.push({ blockId: fallback.blockId, message: fallbackCopy(fallback) });
+      const { blockId, kind } = fallback;
+      const fix = mailFix(kind);
+      findings.push({ blockId, message: fallbackCopy(fallback), ...(fix && { fix }) });
     }
   };
   try {
@@ -144,9 +153,11 @@ export function inspectSection(section, context, blocks, gaps = []) {
   } catch (error) {
     noteFallbacks();
     if (Array.isArray(error?.findings)) {
-      for (const { path, message } of error.findings) {
+      for (const { code, path, message } of error.findings) {
         const row = /^rows\[(\d+)\]$/.exec(path);
-        findings.push({ message, blockId: row ? nodes[Number(row[1])]?.id : undefined });
+        const node = row ? nodes[Number(row[1])] : undefined;
+        const fix = mailFix(code, node?.sourceType);
+        findings.push({ message, blockId: node?.id, ...(fix && { fix }) });
       }
       const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
       /** @param {Finding} finding */
@@ -156,8 +167,9 @@ export function inspectSection(section, context, blocks, gaps = []) {
       const finding = error?.finding;
       const message = finding?.message ??
         (error instanceof Error ? error.message : 'Could not build the email preview.');
-      const blockId = own(blockAt(finding?.path ?? '', blocks), 'id');
-      findings.push({ message, blockId });
+      const block = blockAt(finding?.path ?? '', blocks);
+      const fix = mailFix(finding?.code, own(block, 'type'));
+      findings.push({ message, blockId: own(block, 'id'), ...(fix && { fix }) });
     }
   }
   return { checkpoint, html, findings, envelope };

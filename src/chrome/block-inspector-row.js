@@ -2,25 +2,9 @@ import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
 import { createBlockInspector } from './block-inspector.js';
+import { focusBinding } from './difference-focus.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
-
-/**
- * Focuses the Field binding panel's field choice, which names the bound field and leads to Unbind (binding-mount.js
- * mounts it as #field-binding). A locked choice takes no focus, so the panel itself takes it then.
- * @param {Document} doc
- */
-function showBinding(doc) {
-  const region = /** @type {HTMLElement | null} */ (doc.getElementById('field-binding'));
-  if (!region) return;
-  const choice = /** @type {HTMLElement | null} */ (region.querySelector('[data-slot="select-trigger"]'));
-  choice?.focus();
-  if (!choice || doc.activeElement !== choice) {
-    region.tabIndex = -1;
-    region.focus();
-  }
-  region.scrollIntoView?.({ block: 'nearest' });
-}
 
 /**
  * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
@@ -86,7 +70,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
       if (!draftTooLarge(draftPayload({ ...section, blocks }, editor.fields, getDraft()?.rev))) return '';
       return /^data:/i.test(String(set.src)) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
     },
-    onShowBinding: () => showBinding(doc),
+    onShowBinding: () => focusBinding(doc),
   });
   const { panel } = inspector;
   // The heading names the region once, like the other panels.

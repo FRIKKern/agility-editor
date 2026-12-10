@@ -29,6 +29,7 @@ export function createFieldLedger() {
     },
     /** A loaded or reset draft starts a new history: its fields are its own. */
     clear() { made.clear(); },
+    fields: () => [...made.values()].map(({ name, title, type }) => ({ name, title, type })),
     /**
      * The list after an edit, Undo or Redo (`history`) left `section`: `list` itself unless a field this page added
      * has lost its last binding by Undo, or a missing one is bound again.

@@ -111,7 +111,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await open('/', `${editable} && !!${query(WEB)}`);
       await scheme(theme);
-      await summary('Email · 2 differences; Terminal · 3 differences at 80 columns');
+      await summary('Email · 4 differences; Terminal · 5 differences at 80 columns');
       // An empty caption, as the inspector writes one when cleared, draws an empty figcaption.
       deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', '', false]);
       equal(await evaluate(`${query(WEB)}.ariaLabel`), NAME);
@@ -141,7 +141,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
         const panel = ${query('#mail-preview')}.getBoundingClientRect();
         const buttons = document.querySelectorAll('#mail-preview ${DIFFERENCES} [data-slot=button]');
         const { scrollWidth, clientWidth } = document.documentElement;
-        return buttons.length === 2 && scrollWidth <= clientWidth && [...buttons].every((button) => {
+        return buttons.length === 4 && scrollWidth <= clientWidth && [...buttons].every((button) => {
           const { left, right } = button.getBoundingClientRect();
           return right > left && left >= panel.left && right <= panel.right && button.scrollWidth <= button.clientWidth;
         });

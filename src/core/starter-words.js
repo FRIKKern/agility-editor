@@ -36,13 +36,19 @@ for (const { metadata, members } of COMPOSITIONS) {
   }
 }
 
-/** Whether one of the block's slots still holds a starter of its type.
- * @param {Record<string, unknown>} block @param {string[]} slots @param {(value: string) => string} read */
-function keeps(block, slots, read) {
-  return slots.some((slot) => {
-    const starters = STARTERS.get(`${block.type} ${slot}`);
-    return starters && [block[slot]].flat().some((value) => typeof value === 'string' && starters.has(read(value)));
-  });
+/** @param {Record<string, unknown>} block @param {string} slot @param {(value: string) => string} read */
+function starterIndices(block, slot, read) {
+  const starters = STARTERS.get(`${block.type} ${slot}`);
+  return [block[slot]].flat().flatMap((value, index) =>
+    typeof value === 'string' && starters?.has(read(value)) ? [index] : []);
+}
+
+/** The inspector's name for a visible word slot. @param {Record<string, unknown>} block @param {string} slot */
+function wordField(block, slot) {
+  if (isMetric(block)) return slot === 'title' ? 'metricFigure' : 'metricLabel';
+  if (slot === 'text' && block.type === 'callout') return 'body';
+  if (slot === 'text' && block.type === 'quote') return 'quote';
+  return slot === 'items' ? 'list-item' : slot;
 }
 
 /** Canonical slots for the words a reader sees, including headings saved by earlier templates.
@@ -79,20 +85,24 @@ function named(block) {
  * the blocks readers see (a block they miss is named as such). Never throws.
  * @param {unknown} blocks @param {import('../model/binding.js').DocValues} [doc]
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
- * @returns {{ blockId: string, alone: string, item: string, words: boolean }[]}
+ * @returns {{ blockId: string, alone: string, item: string, words: boolean, fix?: string, fieldIndex?: number }[]}
  */
 export function starterNotes(blocks, doc, fields) {
   try {
     if (!Array.isArray(blocks)) return [];
     return blocks.filter(isRecord).flatMap((block) => {
       const shown = displayBlock(/** @type {any} */ (block), doc, fields);
-      const words = keeps(visibleSlots(shown), WORD_SLOTS, (value) => value.trim());
-      const link = keeps(shown, LINK_SLOTS, normal) ? host(normal(String(shown.href))) : '';
+      const visible = visibleSlots(shown);
+      const targets = WORD_SLOTS.flatMap((slot) => starterIndices(visible, slot, (value) => value.trim())
+        .map((index) => ({ fix: wordField(shown, slot), ...(slot === 'items' && { fieldIndex: index }) })));
+      const words = targets.length > 0;
+      const link = starterIndices(shown, 'href', normal).length ? host(normal(String(shown.href))) : '';
       if (!words && !link) return [];
       const name = named(shown);
       const said = [words && 'says its starter words', link && `links to ${link}`].filter(Boolean).join(' and ');
       const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
-      return [{ blockId: String(block.id), alone: `${name} still ${said}.`, item, words }];
+      const fix = targets.length === 1 ? targets[0] : undefined;
+      return [{ blockId: String(block.id), alone: `${name} still ${said}.`, item, words, ...fix }];
     });
   } catch { return []; }
 }

@@ -16,3 +16,17 @@ export const shortShowName = (name) => shortLabel(name.replace(/\s+/g, ' ').trim
 export function showLabels(name) {
   return { label: `Show ${shortShowName(name)}`, name: `Show ${name.replace(/\s+/g, ' ').trim()} on the Web canvas` };
 }
+
+/** @param {string[]} names "A, B and C" */
+const listed = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
+
+/**
+ * A page-wide difference naming the groups of blocks it is about (Terminal's stacking note), each block quoted (a
+ * name may hold a comma) and cut short as its Show button cuts it; a block with no name is left out.
+ * @param {string} message @param {readonly (readonly string[])[]} groups @param {ReadonlyMap<string, string>} names
+ */
+export function stackNote(message, groups, names) {
+  const quoted = (/** @type {string} */ id) => names.has(id) ? [`“${shortShowName(names.get(id) ?? '')}”`] : [];
+  const lists = groups.map((ids) => listed(ids.flatMap(quoted))).filter(Boolean);
+  return lists.length ? `${message} ${lists.join('; ')}.` : message;
+}

@@ -1,4 +1,5 @@
-import { blockRole, canvasLabel } from '../model/block-name.js';
+import { canvasLabel } from '../model/block-name.js';
+import { BLOCK_ROLE, blockSaid } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
 import { isPinned } from '../model/place.js';
 import { isAction } from '../model/reader-words.js';
@@ -191,9 +192,9 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     node.dataset.blockId = block.id;
     node.setAttribute('role', 'group');
     const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
-    // Said as "<words>, <type> block" in place of "<words>, group"; roving.js describes its place and selection.
-    node.setAttribute('aria-roledescription', blockRole(shown));
-    node.setAttribute('aria-label', label);
+    // Said "<Type>: <words>, block"; block-said.js says why, and roving.js describes its place and selection.
+    node.setAttribute('aria-roledescription', BLOCK_ROLE);
+    node.setAttribute('aria-label', blockSaid(shown));
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
     paintArea(node, area);

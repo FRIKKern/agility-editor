@@ -100,6 +100,7 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
     syncPreview();
     onRestore?.(structuredClone(request));
   });
+  restore.host.hidden = !onRestore;
   panel.append(toolbar, empty, timeline, preview, restore.host);
 
   function syncPreview() {

@@ -24,8 +24,7 @@
     .top nav :is([data-slot=agility-surface-parity], [data-slot=agility-surface-status]) {
       align-self: center; order: 1; margin: -0.75rem 0 0;
     }
-    /* The summary lines start a row under the controls, whose empty break they pull back over, so the two stack as
-       one paragraph. A surface's words wrap as one. */
+    /* The summaries stack below the surface controls. */
     .top nav::before { content: ''; order: 1; flex-basis: 100%; }
     .top nav [data-slot=agility-surface-parity] > span { display: inline-block; }
     /* UI SDK names a popover's trigger button popover-trigger and draws it smaller than BarkUI's button: in the nav it
@@ -34,17 +33,13 @@
       height: calc(var(--ui-spacing)*9); padding-inline: calc(var(--ui-spacing)*3.5);
       gap: calc(var(--ui-spacing)*2); font-size: 0.875rem; line-height: 1;
     }
-    /* Keep the template list in its own scrollport so scrolling it cannot pull its page-nav anchor away. */
     [data-slot=agility-block-popover] [data-slot=popover-content] {
       max-height: min(var(--available-height, 100dvh), 26rem); overscroll-behavior-y: contain;
     }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
     #tui-preview, #mail-preview { flex-basis: 100%; }
-    /* Email: the region's text, controls and checks in a column beside the email at its real width (600 px), so the
-       email's top is level with the heading. Below 58rem the parts stack and the email scales down only if it must.
-       The panel steps out of the box tree so its parts join the grid; the sheet spans every row, and the rows end in
-       a flexible one that takes the email's extra height, so the column keeps its spacing. */
+    /* At wide sizes the email sits at its true width beside the preview controls and checks. */
     .details { container: details / inline-size; }
     @container details (width >= 58rem) {
       #mail-preview {
@@ -82,6 +77,12 @@
       .inspector [data-slot=field] { flex: 1 1 100%; width: 100%; }
       .inspector :is([data-slot=input], textarea, [data-slot=select-trigger]) { width: 100%; }
     }
+    [data-slot=agility-difference-return] { flex-basis: 100%; }
+    .inspector > [data-slot=agility-difference-return] {
+      position: sticky; top: -1rem; z-index: 2; padding-block: 0.25rem; background: var(--ui-background);
+    }
+    .inspector:has(> [data-slot=agility-difference-return]:not([hidden])) { scroll-padding-block-start: 4rem; }
+    #field-binding > [data-slot=agility-difference-return] { margin-block-end: 0.75rem; }
     /* Pin block actions and fade the edges of the inspector as it scrolls. */
     .inspector {
       scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 5rem);

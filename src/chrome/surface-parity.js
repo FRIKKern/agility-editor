@@ -2,7 +2,7 @@ import { blockNames } from './block-name.js';
 import { createChromeButton } from './button.js';
 import { own } from './mail-preview-view.js';
 import { createSurfaceParity, directBlocks, proofNoteText, shortCopy, UNCHECKED } from './surface-parity-checks.js';
-import { shortShowName, showLabels } from './show-label.js';
+import { showLabels, stackNote } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
@@ -29,9 +29,6 @@ function longCopy({ state, differences: { length }, blocked }, name, where, more
     failed: `Could not compare the saved page with ${name}.`,
   }[state];
 }
-
-/** @param {string[]} names "A, B and C" */
-const listed = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
 
 /** @param {Element} node @param {string} text */
 function write(node, text) {
@@ -60,7 +57,7 @@ function whenIdle(view, work) {
  * Web canvas.
  * @param {HTMLElement} bar the surface bar, holding the `ui-segmented-control`
  * @param {Record<'email' | 'tui', Preview>} previews
- * @param {(blockId: string) => void} showOnCanvas switches to Web and selects the block
+ * @param {(blockId: string, surface: 'email' | 'tui', difference: Difference) => void} showOnCanvas
  * @param {HTMLElement | null} [proofNote] where the Web proof shows surface differences
  */
 export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
@@ -79,7 +76,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** Each block a row may name, by id: its canvas words, never the id. */
   /** @type {Map<string, string>} */ let blockLabels = new Map();
-  /** @type {(ReturnType<typeof createChromeButton> & { blockId: string })[]} */ const buttons = [];
+  /** @type {(ReturnType<typeof createChromeButton> & { blockId: string, difference: Difference })[]} */
+  const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
     const surface = /** @type {'email' | 'tui'} */ (key);
@@ -114,11 +112,12 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   });
   bar.querySelector('ui-segmented-control')?.after(line);
 
-  /** @param {string} blockId @param {number} atRevision */
-  function showButton(blockId, atRevision) {
+  /** @param {string} blockId @param {Difference} difference @param {'email' | 'tui'} surface */
+  function showButton(blockId, difference, surface) {
+    const atRevision = revision;
     const { label, name } = showLabels(blockLabels.get(blockId) ?? '');
     const button = createChromeButton(doc, name, () => {
-      if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId);
+      if (atRevision === revision && button.host.isConnected) showOnCanvas(blockId, surface, difference);
     });
     button.slot.textContent = label;
     button.slot.setAttribute('aria-label', name);
@@ -128,29 +127,22 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
       + ' overflow-wrap: anywhere; text-align: start;';
     // Restore focus as soon as the row is inserted, before BarkUI sets its tab order.
     button.slot.tabIndex = -1;
-    buttons.push({ ...button, blockId });
+    buttons.push({ ...button, blockId, difference });
     return button.host;
   }
 
-  /** @param {Difference} difference @param {number} atRevision */
-  function item({ message, blockId, groups }, atRevision) {
+  /** @param {Difference} difference @param {'email' | 'tui'} surface */
+  function item(difference, surface) {
+    const { message, blockId, groups } = difference;
     const row = doc.createElement('li');
     row.style.marginBlock = 'var(--ui-spacing, 0.25rem)';
     const text = doc.createElement('span');
     const label = blockId && blockLabels.get(blockId);
-    text.textContent = label ? `${label} — ${message}` : groups ? stackNote(message, groups) : message;
+    text.textContent = label ? `${label} — ${message}` : groups ? stackNote(message, groups, blockLabels) : message;
     text.style.overflowWrap = 'anywhere';
     row.append(text);
-    if (label) row.append(' ', showButton(blockId, atRevision));
+    if (label) row.append(' ', showButton(blockId, difference, surface));
     return row;
-  }
-
-  /** A page-wide note naming each group of blocks it is about, each block quoted, cut short as its Show button cuts
-   * it (a name may hold a comma). @param {string} message @param {readonly (readonly string[])[]} groups */
-  function stackNote(message, groups) {
-    const quoted = (/** @type {string} */ id) => blockLabels.has(id) ? [`“${shortShowName(blockLabels.get(id))}”`] : [];
-    const names = groups.map((ids) => listed(ids.flatMap(quoted))).filter(Boolean);
-    return names.length ? `${message} ${names.join('; ')}.` : message;
   }
 
   /** @param {typeof views[number]} view @param {Parity} current */
@@ -166,13 +158,13 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
 
   /** @param {Parameters<typeof proofNoteText>[0]} parity @param {typeof views[number]} [focus] */
   function render(parity, focus) {
-    const blockId = focus && buttons.find(({ slot }) => slot.contains(doc.activeElement))?.blockId;
+    const previous = focus && buttons.find(({ slot }) => slot.contains(doc.activeElement));
     revision++;
     buttons.length = 0;
     for (const view of views) {
       const current = parity[view.key];
       renderStatus(view, current);
-      const rows = current.differences.map((difference) => item(difference, revision));
+      const rows = current.differences.map((difference) => item(difference, view.key));
       view.list.hidden = !rows.length;
       view.list.replaceChildren(...rows);
     }
@@ -191,7 +183,10 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
     for (const button of buttons) button.setDisabled(false);
     if (focus) {
       const fresh = buttons.filter(({ slot }) => focus.list.contains(slot));
-      const target = fresh.find((button) => button.blockId === blockId)?.slot ?? fresh[0]?.slot ?? focus.heading;
+      const same = fresh.filter(({ blockId }) => blockId === previous?.blockId);
+      const exact = same.find(({ difference }) => difference.message === previous?.difference.message
+        && difference.fix === previous.difference.fix && difference.fieldIndex === previous.difference.fieldIndex);
+      const target = exact?.slot ?? same[0]?.slot ?? fresh[0]?.slot ?? focus.heading;
       target.focus();
     }
   }
@@ -243,6 +238,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
 
   return {
     line,
+    focusDifferences(/** @type {'email' | 'tui'} */ key) {
+      views.find((view) => view.key === key)?.heading.focus();
+    },
     /** Compares again at `cols`, then settles. */
     setTerminalWidth(/** @type {number} */ cols) {
       if (cols !== terminalCols) {

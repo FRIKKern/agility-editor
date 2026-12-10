@@ -140,7 +140,8 @@ test('readers miss a block bound to a field with no value, and an image with no 
   const none = { message: '', alone: '' };
   const field = `Form title has no value yet. ${UNSEEN}`;
   for (const fallback of [undefined, '', '  ']) {
-    deepEqual(missed({ ...heading, binding: { field: 'title', fallback } }), { message: field, alone: field });
+    deepEqual(missed({ ...heading, binding: { field: 'title', fallback } }),
+      { message: field, alone: field, kind: 'empty-binding' });
   }
   deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: '' }).message, field);
   deepEqual(missed({ ...action, binding: { field: 'cta', mode: 'link' } }).message, `cta has no value yet. ${UNSEEN}`);

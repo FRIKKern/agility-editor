@@ -22,6 +22,9 @@ const CAPTURES = process.env.AGILITY_IMAGE_NAME_CAPTURES;
 const SHORT = 'A row of pine trees…';
 const showName = (/** @type {string} */ name) => `Show ${name} on the Web canvas`;
 
+// The canvas group says the type first; an image with no words is named by its type alone.
+const groupName = (/** @type {string} */ name) => (/^Image( \(|$)/.test(name) ? name : `Image: ${name}`);
+
 test('canvas focus, field binding and both Differences views share image names', {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
@@ -65,7 +68,7 @@ test('canvas focus, field binding and both Differences views share image names',
       for (const [i, name] of labels.entries()) {
         const selector = `[data-block-id=photo-${i}]`;
         await evaluate(`${query('bp-agility')}.select(['photo-${i}']); ${query(selector)}.focus()`);
-        deepEqual(await ax(selector), ['group', name, true], `${tag}: focused photo ${i}`);
+        deepEqual(await ax(selector), ['group', groupName(name), true], `${tag}: focused photo ${i}`);
         equal(await evaluate(`${query(BINDING)}.innerText`), `${name} — not bound to a field`, tag);
         if (i === 0) {
           await capture(`canvas-${tag}`, selector);
@@ -91,7 +94,8 @@ test('canvas focus, field binding and both Differences views share image names',
         await press(button);
         const block = '[data-block-id=photo-0]';
         await until(() => evaluate(`document.activeElement === ${query(block)}`), Boolean);
-        deepEqual(await ax(block), ['group', 'Trail sign', true], `${tag}: Show returns focus to the named photo`);
+        deepEqual(await ax(block), ['group', groupName('Trail sign'), true],
+          `${tag}: Show returns focus to the named photo`);
         if (surface === 'tui') {
           await choose('tui');
           const status = await evaluate(`${query(FOCUS)}.innerText`);
