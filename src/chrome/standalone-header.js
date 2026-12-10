@@ -51,7 +51,14 @@ export function mountHeader({ doc, editor, nav }) {
   // Publish request follows Check page, its reason under it at the pair's start.
   if (check && publish) {
     check.after(publish);
-    publish.style.justifyItems = 'start';
+    Object.assign(publish.style, {
+      justifyItems: 'start', gridTemplateColumns: 'minmax(max-content, min(38vw, 12rem))', rowGap: '0.125rem',
+    });
+    // The reason can wrap without changing the column width or pushing the other controls down.
+    const note = publish.querySelector('small');
+    if (note) Object.assign(note.style, {
+      contain: 'inline-size', justifySelf: 'stretch', lineHeight: '1.15', minBlockSize: '2lh',
+    });
   }
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll('ui-popover-trigger > button'))) {
     Object.assign(node.style, TRIGGER);
