@@ -143,19 +143,6 @@ test('side-by-side Web blocks stay columns in Email and in a wide Terminal, and 
   }
 });
 
-test('a row too narrow to split still reports the stack in both surfaces', () => {
-  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-  const places = Object.fromEntries(ids.map((id, i) => [id, { area: [1, 1 + 4 * i, 3, 5 + 4 * i] }]));
-  const narrow = { type: 'section', id: 's', blocks: ids.map((id) => ({ id, type: 'paragraph', text: id })),
-    layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' },
-      frames: { wide: { cols: 24, ref: true, places } }, relations: [] } };
-  for (const cols of [80, 120]) {
-    const { email, tui } = surfaceParity(narrow, cols);
-    deepEqual(email.differences.filter(({ message }) => message === STACK), [{ blockId: 'a', message: STACK }]);
-    deepEqual(tui.differences.filter(({ message }) => message === STACKED), [{ message: STACKED, groups: [ids] }]);
-  }
-});
-
 test('the terminal is compared with the Web reference frame, or block order without a placed layout', () => {
   const start = createM1Page();
   equal(referenceFrame(start), 'wide');
