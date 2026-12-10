@@ -176,6 +176,7 @@ function safeStack(body, bodyElement, rules) {
   const rows = (only(table, 'tbody') ?? table).children;
   if (!rows.length || rows.some((row) => row.tag !== 'tr' || !only(row, 'td'))) return false;
   if (!safeDimensions(declarations(bodyElement?.attrs.get('style')))) return false;
+  const bands = new Set(rows.map((row) => only(only(row, 'td'), 'div')));
   const pending = [table];
   while (pending.length) {
     const node = pending.pop();
@@ -185,7 +186,7 @@ function safeStack(body, bodyElement, rules) {
     if (tag === 'img' && !inline.some(([name, value]) => name === 'max-width' && value === '100%')) return false;
     if (node !== table && tag !== 'img' && attrs.has('width') && !fluid(attrs.get('width'))) return false;
     for (const child of children) {
-      if (!STRUCTURE.has(tag) && !CONTENT.has(child.tag) && !nestedPart(node, child)) return false;
+      if (!STRUCTURE.has(tag) && !CONTENT.has(child.tag) && !nestedPart(node, child, bands.has(node))) return false;
       pending.push(child);
     }
   }
