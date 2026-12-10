@@ -41,10 +41,10 @@ test('the editor page shows every column of the terminal frame at each offered w
     fail(`Unexpected value after 180 frames: ${JSON.stringify(actual)}`);
   };
   await send('Page.enable');
-  // Dispatch block focus before scrolling to Terminal, as in an active browser tab.
+  // Deliver focus at once, as in an active tab, before scrolling to Terminal.
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-  // The idle comparison can move the frame, so wait for it before reading layout.
+  // The idle comparison can move the frame: wait for it before reading layout.
   const compared = () => evaluate(`(() => {
     const line = document.querySelector('[data-slot=agility-surface-parity]');
     const state = line?.querySelector('[data-surface=tui]')?.dataset.parity;
@@ -61,17 +61,17 @@ test('the editor page shows every column of the terminal frame at each offered w
     await until(compared, Boolean);
   };
   await open(1280);
-  // Binding the paragraph exercises field placeholders in the saved draft. The unbound figure keeps its long alt.
+  // Bind the paragraph to exercise field placeholders; the unbound figure keeps its long alt.
   equal(await evaluate(`document.querySelector('bp-agility')
     .apply({ op: 'set-block-binding', id: 'p1', field: 'hero' })`), true);
   await until(() => api('/api/draft'), ({ section }) => section.blocks[1].binding?.field === 'hero');
 
-  // Measure visible geometry, audit copy, and the pane text rejoined across wraps, including wraps inside a word.
+  // Measure geometry, audit copy and pane text rejoined across wraps (mid-word ones too).
   const measure = () => evaluate(`(() => {
     const pre = document.querySelector('#tui-preview pre');
     const box = pre.getBoundingClientRect(), region = document.querySelector('#tui-preview').getBoundingClientRect();
     const lines = pre.textContent.split('\\n');
-    // Panes side by side are read down each column, as the frame lays them out.
+    // Side-by-side panes read down each column, as the frame lays them out.
     const columns = new Map();
     for (const line of lines) {
       let at = 0;
@@ -108,7 +108,7 @@ test('the editor page shows every column of the terminal frame at each offered w
   const fonts = {};
   for (const viewport of [1440, 1280, 1240, 1024, 959, 375]) {
     await open(viewport);
-    // Select a block to show Block content and Field binding controls.
+    // Select a block to show Block content and Field binding.
     equal(await evaluate(`document.querySelector('bp-agility').focusBlock('img')`), true);
     await pick(TERMINAL);
     await until(() => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
@@ -120,7 +120,7 @@ test('the editor page shows every column of the terminal frame at each offered w
     deepEqual(insets, [17, 17, 17], 'each panel inset includes 16px of padding and a 1px border');
     for (const cols of [80, 100, 120]) {
       await pick(`#tui-preview ui-segmented-control-item[value="${cols}"]`);
-      // Wait for the comparison before measuring the frame.
+      // Wait for the comparison before measuring.
       await until(compared, Boolean);
       const status = viewport === 375 ? scrollHint(cols) : FIT;
       const seen = await until(measure, (value) =>
@@ -139,7 +139,7 @@ test('the editor page shows every column of the terminal frame at each offered w
       ok(seen.font >= 10, `${viewport}px, ${cols} cols: the font stays readable (${seen.font}px)`);
       fonts[`${viewport}/${cols}`] = seen.font;
     }
-    // The editing panels come before the full-row frame, so opening Terminal never pushes them down the page.
+    // Editing panels precede the full-row frame, so opening Terminal never pushes them down.
     // Block content leads, in the inspector before the details row.
     const { view, wide, panels: all } = await panels();
     deepEqual(all.map(({ name, inspector }) => [name, inspector]), [['Block content', true], ['Proof', false],
@@ -158,13 +158,13 @@ test('the editor page shows every column of the terminal frame at each offered w
     seen.forEach((a, i) => seen.slice(i + 1).forEach((b) => ok(a.bottom <= b.top || a.right <= b.left ||
       b.right <= a.left, `${viewport}px: ${a.name} and ${b.name} do not overlap`)));
     if ([1280, 1024, 959].includes(viewport)) {
-      // Simulate a wider monospaced advance and the space taken by a classic vertical scrollbar.
+      // Simulate a wider monospace advance and a classic scrollbar's width.
       await evaluate(`Object.assign(document.querySelector('#tui-preview pre').style,
         { letterSpacing: '0.025em', marginInlineEnd: '16px' }).cssText`);
       const wider = await measure();
       equal(wider.hidden, 0, `${viewport}px: 120 columns fit with wider glyphs and a scrollbar`);
       if (viewport === 1280) {
-        // After the 16px scrollbar allowance, 1214px leaves 4.4px beyond 120 cells at 0.63em and 16px.
+        // After the 16px scrollbar, 1214px leaves 4.4px past 120 cells at 0.63em × 16px.
         ok(wider.width - 120 * 0.63 * 16 >= 4, `1280px: ${wider.width}px leaves at least 4px for extra chrome`);
       }
     }
@@ -190,7 +190,7 @@ test('the editor page shows every column of the terminal frame at each offered w
   await resize(375);
   await until(measure, ({ status }) => status === scrollHint(120));
 
-  // A larger text setting enlarges the shrunk frame in proportion, and the frame scrolls instead.
+  // Larger text enlarges the shrunk frame proportionally; the frame scrolls instead.
   await open(1024);
   await send('Page.setFontSizes', { fontSizes: { standard: 20 } });
   await pick(TERMINAL);
