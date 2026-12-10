@@ -109,8 +109,8 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
 
     await size(1280);
     await editor();
-    await until(() => evaluate(loaded('[data-block-id=img] img')), (v) => v?.[0]?.[1] === 48, 'canvas image');
-    deepEqual(await evaluate(loaded('[data-block-id=img] img')), [[START_IMAGE, 48]]);
+    await until(() => evaluate(loaded('[data-block-id=img] img')), (v) => v?.[0]?.[1] === 360, 'canvas image');
+    deepEqual(await evaluate(loaded('[data-block-id=img] img')), [[START_IMAGE, 360]]);
     await capture('web-1280', 'bp-agility');
 
     // Email, images off: the frame shows the alt text and asks the server for nothing.
@@ -126,14 +126,14 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await capture('email-1280-images-off', '#mail-preview');
 
     await press('#mail-preview', 'Load images');
-    await until(() => inMailFrame(port, frameImage), (v) => v?.[0]?.[2] === 48, 'loaded email image');
+    await until(() => inMailFrame(port, frameImage), (v) => v?.[0]?.[2] === 360, 'loaded email image');
     deepEqual(asked.filter((site) => site !== 'same-origin'), ['cross-site'], 'one request, once allowed');
     await capture('email-1280-images-on', '#mail-preview');
 
     await size(375);
     await click('#mail-preview ui-segmented-control-item[value=mobile]');
     await until(() => inMailFrame(port, `[innerWidth, document.images[0]?.naturalWidth]`),
-      (v) => v?.[0] === 375 && v[1] === 48, 'mobile email image');
+      (v) => v?.[0] === 375 && v[1] === 360, 'mobile email image');
     await capture('email-375-images-on', '#mail-preview');
     await press('#mail-preview', 'Load images');
     await until(() => inMailFrame(port, frameImage), (v) => v?.[0]?.[2] === 0, 'blocked mobile image');
@@ -177,7 +177,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     // /live serves the same image to its readers.
     await open('/live', 'true');
     const live = loaded('img[data-block=img], [data-block=img] img');
-    await until(() => evaluate(live), (v) => v?.[0]?.[1] === 48, 'live image');
+    await until(() => evaluate(live), (v) => v?.[0]?.[1] === 360, 'live image');
     await capture('live-1280', 'main');
     await size(375);
     await capture('live-375', 'main');

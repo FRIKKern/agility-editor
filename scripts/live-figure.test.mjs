@@ -2,8 +2,8 @@ import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { buildFigure, figureHtml, REFUSED } from '../src/canvas/figure.js';
-import { displayBlock, figureSource } from '../src/model/bound-display.js';
-import { escapeHtml, safePageUrl } from './lib/barkui-serve.mjs';
+import { displayBlock } from '../src/model/bound-display.js';
+import { escapeHtml } from './lib/barkui-serve.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const { document } = new JSDOM('<!doctype html>').window;
@@ -16,17 +16,18 @@ const figure = { id: 'img', type: 'figure', label: 'Figure', src: '/favicon.svg'
 /** The figure as the live page writes it, and as the canvas draws it, from the same shown block. */
 function both(/** @type {any} */ block) {
   const shown = displayBlock(block);
-  const live = figureHtml(shown, { src: safePageUrl(figureSource(shown), true), mark: MARK, escape: escapeHtml });
+  const live = figureHtml(shown, { mark: MARK, escape: escapeHtml });
   return { live, canvas: buildFigure(document, shown, { area: [1, 1, 2, 2], focal: [0.5, 0.4] }).outerHTML };
 }
 
-/** The live markup with its block mark and the canvas with its focal point left out: what both must draw alike. */
+/** Compare markup without the live marker and the crop applied by its stylesheet. */
 const drawn = (/** @type {string} */ html) => html.replace(` ${MARK}`, '')
-  .replace(/ style="object-position:[^"]*"/, '');
+  .replace(/ aspect-ratio: 2 \/ 1; object-fit: cover; object-position: [\d.% ]+;/, '');
+const IMAGE = 'style="width: 100%;"';
 
 test('a figure with a source writes an image, and one without a source writes a named frame', () => {
-  equal(both(figure).live, `<figure><img ${MARK} src="/favicon.svg" alt="${ALT}"><figcaption>${CAPTION}</figcaption>`
-    + '</figure>');
+  equal(both(figure).live, `<figure><img ${MARK} src="/favicon.svg" alt="${ALT}" ${IMAGE}>`
+    + `<figcaption>${CAPTION}</figcaption></figure>`);
   equal(both({ ...figure, src: undefined }).live,
     `<figure ${MARK}>${EMPTY_FRAME}<figcaption>${CAPTION}</figcaption></figure>`);
   equal(both({ ...figure, src: undefined, caption: undefined }).live,

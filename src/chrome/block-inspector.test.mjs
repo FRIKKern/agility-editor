@@ -78,7 +78,7 @@ const action = { type: 'action', id: 'a1', label: '  Trail map  ', href: '#map' 
 const actionText = { type: 'action', id: 'a1', text: '  Read more  ', href: '#map' };
 const link = ['Link text', 'Link URL'];
 const hints = { 'Alt text': 'Describe what the image shows.', Caption: 'Optional.',
-  'Link URL': 'Use #, /, http://, or https://.', 'Image URL': 'Enter a URL or paste a PNG data URL.' };
+  'Link URL': 'Use #, /, http://, or https://.', 'Image URL': 'Enter a URL or paste an image data URL.' };
 /** @typedef {import('../model/types.js').Block} Block */
 
 test('shows the empty state before and after selecting a block', () => {
@@ -190,7 +190,7 @@ test('validates an image URL as pasted', () => {
   i.sync({ block: figure });
   for (const value of [' /trail.png', 'data:image/png;base64, AAAA', 'javascript:alert(1)']) {
     i.edit('Image URL', value);
-    i.assertIssue('Image URL', 'Enter an image URL or paste a PNG data URL.');
+    i.assertIssue('Image URL', 'Enter an image URL or paste a supported image data URL.');
     assert.ok(i.disabled());
   }
   i.apply();
