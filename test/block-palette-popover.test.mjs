@@ -15,8 +15,7 @@ const CONTENT = `${POPOVER} ui-popover-content:defined`;
 const skip = findChrome() ? false : 'no Chrome found (set CHROME): the CI job with Chrome runs these';
 /** @type {Awaited<ReturnType<typeof startDevServer>>} */ let server;
 /** @type {Awaited<ReturnType<typeof openTab>>} */ let tab;
-/** @type {number | null} */ let pid = null;
-/** @type {number} */ let port;
+let port, pid;
 
 async function until(read, matches, what) {
   const end = Date.now() + 30000;
@@ -28,20 +27,19 @@ async function until(read, matches, what) {
   }
 }
 
-before(async () => {
+before(async (t) => {
   if (skip) return;
   server = await startDevServer(0);
   port = await freePort();
   equal(await chromeUp(port), false);
-  pid = await startChrome(port);
+  pid = await startChrome(port, { signal: t.signal });
   tab = await openTab(port, { timeoutMs: 60000 });
   await tab.send('Page.enable');
 });
 
 after(async () => {
   try { await tab?.close(); } finally {
-    if (pid) await stopOwnedChrome(port, pid);
-    await server?.close();
+    try { await stopOwnedChrome(port, pid); } finally { await server?.close(); }
   }
 });
 

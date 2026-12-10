@@ -10,12 +10,13 @@ import { findChrome, profileDir, startChrome, stopChrome, stopOwnedChrome } from
 const moduleUrl = new URL('./chrome.mjs', import.meta.url).href;
 const launch = (port, mode) => spawn(process.execPath, ['--input-type=module', '-e', `
   import assert from 'node:assert/strict';
+  import { once } from 'node:events';
   import { test } from 'node:test';
   import { startChrome, startTestChrome } from ${JSON.stringify(moduleUrl)};
   const port = ${port};
   const mode = ${JSON.stringify(mode)};
   if (mode === 'failure' || mode === 'timeout') {
-    test('intentional failure', { timeout: 12000 }, async (t) => {
+    await test('intentional failure', { timeout: 12000 }, async (t) => {
       const pid = await startTestChrome(t, port);
       await new Promise((done) => process.send(pid, done));
       if (mode === 'failure') {
@@ -26,6 +27,9 @@ const launch = (port, mode) => spawn(process.execPath, ['--input-type=module', '
       t.after(() => clearInterval(keepAlive));
       await new Promise(() => {});
     });
+    const leave = once(process, 'message');
+    await new Promise((done) => process.send('hooks finished', done));
+    await leave;
   } else {
     const pid = await startChrome(port);
     await new Promise((done) => process.send(pid, done));
@@ -62,7 +66,10 @@ for (const mode of ['failure', 'timeout', ...SIGNALS, 'exit', 'stale']) {
     runner.stderr.on('data', (data) => { output += data; });
     let pid;
     t.after(async () => {
-      if (runner.exitCode === null && runner.signalCode === null) runner.kill('SIGTERM');
+      if (runner.exitCode === null && runner.signalCode === null) {
+        runner.kill('SIGTERM');
+        await exited;
+      }
       if (pid && running(dir, pid)) await stopChrome(pid);
       rmSync(dir, { recursive: true, force: true });
     });
@@ -71,7 +78,18 @@ for (const mode of ['failure', 'timeout', ...SIGNALS, 'exit', 'stale']) {
       exited.then(() => assert.fail('runner exited before Chrome was ready: ' + output)),
     ]);
     assert.ok(running(dir, pid));
-    if (mode === 'failure' || mode === 'exit') runner.send('continue');
+    if (mode === 'failure' || mode === 'timeout') {
+      const finished = once(runner, 'message', { signal: AbortSignal.timeout(30000) });
+      if (mode === 'failure') runner.send('continue');
+      const [message] = await Promise.race([
+        finished, exited.then(() => assert.fail('runner exited before its hooks finished: ' + output)),
+      ]);
+      assert.equal(message, 'hooks finished');
+      assert.equal(running(dir, pid), false, 'a browser or helper survived the test hook');
+      assert.equal(existsSync(dir), false, 'the test hook left the profile');
+      runner.send('exit');
+    }
+    if (mode === 'exit') runner.send('continue');
     if (SIGNALS.includes(/** @type {NodeJS.Signals} */ (mode))) runner.kill(/** @type {NodeJS.Signals} */ (mode));
     if (mode === 'stale') runner.kill('SIGKILL');
     const [code, signal] = await exited;

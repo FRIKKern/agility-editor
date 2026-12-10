@@ -1,8 +1,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromeUp, findChrome, profileDir, startChrome } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { judge } from '../judge.mjs';
 import { FRAMES, measurePage, rgbHex } from './measure.mjs';
 
@@ -24,20 +23,15 @@ describe('static pages measured in headless Chrome at five widths', { skip }, ()
   let pid = null;
   /** @type {Record<string, any>} */
   const snapshots = {};
-  before(async () => {
+  before(async (t) => {
     if (await chromeUp(port)) throw new Error(`port ${port} already has a Chrome: not ours to measure with or stop`);
-    pid = await startChrome(port);
+    pid = await startChrome(port, { signal: t.signal });
     for (const name of ['clean', 'clipped']) {
       snapshots[name] = await measurePage(join(cases, `${name}.html`), { port, now: '2026-12-06T00:00:00Z' });
     }
     snapshots.canvas = await measurePage(join(cases, 'clean.html'), { port });
   });
-  after(async () => {
-    if (!pid) return;
-    try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ } }
-    for (let i = 0; i < 50 && await chromeUp(port); i++) await new Promise((r) => setTimeout(r, 100));
-    rmSync(profileDir(port), { recursive: true, force: true, maxRetries: 3 });
-  });
+  after(() => stopOwnedChrome(port, pid));
 
   test('every block is measured at five widths, in DOM order, with its section, heading and alt', () => {
     const s = snapshots.clean;

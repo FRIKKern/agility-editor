@@ -26,9 +26,12 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     const server = await startDevServer(0);
     let port, pid, tab;
     t.after(async () => {
-      try { await tab?.close(); } finally {
-        if (port !== undefined) await stopOwnedChrome(port, pid);
-        await server.close();
+      try {
+        if (tab) await Promise.race([tab.close(), setTimeout(2000, undefined, { ref: false })]);
+      } finally {
+        try {
+          if (port !== undefined) await stopOwnedChrome(port, pid);
+        } finally { await server.close(); }
       }
     });
     const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
@@ -72,8 +75,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
           .map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
-    // With a served image and a real link, and its text and figure kept side by side as columns, this page has no
-    // difference from Web in Email.
+    // A served image, real link and side-by-side columns stay the same in Email.
     await until(() => evaluate(`document.querySelector('[data-slot=agility-surface-parity]').textContent`),
       (line) => line.startsWith('Email · no differences found'));
     const closed = await preview();
@@ -81,10 +83,12 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       content: null, findings: null, status: null, buttons: [] });
     const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
       : document.activeElement.id`);
+    const tap = async (target) => {
+      await evaluate(`document.querySelector(${JSON.stringify(target)}).scrollIntoView({ block: 'nearest' })`);
+      await click(target);
+    };
     const choose = async (value, heading) => {
-      const item = SURFACE(value);
-      await evaluate(`document.querySelector(${JSON.stringify(item)}).scrollIntoView({ block: 'nearest' })`);
-      await click(item);
+      await tap(SURFACE(value));
       await until(focused, (id) => id === heading);
     };
 
@@ -99,9 +103,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await preview()).hidden, true, 'one preview at a time');
     await until(terminal, (content) => content.includes('Welcome'));
 
-    // Both previews fit their panels on a phone and a desktop. The terminal frame has a row of its own and shows every
-    // column on a desktop; where even its 10px floor is too wide, only the frame scrolls, inside its region.
-    // The last pass squeezes the panels into a 14rem details column, where the width options wrap.
+    // Each preview fits in a row of its own: on a desktop the terminal shows every column and the email draws at
+    // 600 px. The last pass squeezes the details into a 14rem column, where the width options wrap.
     const assertFits = async (id, size) => {
       const fits = await until(() => evaluate(`(() => {
         const fit = (el) => el.scrollWidth <= el.clientWidth;
@@ -113,7 +116,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     };
     for (const [width, column, scrolls] of [[375, '', true], [1280, '', false], [1280, '14rem', true]]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 1400, deviceScaleFactor: 1, mobile: false });
-      await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = '${column}'; })`);
+      await evaluate(`document.querySelector('.details').style.maxWidth = '${column && `calc(${column} + 2rem)`}'`);
       const size = `${width} px ${column}`;
       await assertFits('tui-preview', size);
       deepEqual(await evaluate(`(() => {
@@ -122,13 +125,14 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       })()`), [scrolls, 'auto'], `Terminal frame ${scrolls ? 'scrolls' : 'fits'} at ${size}`);
       await choose('email', 'mail-preview-heading');
       await assertFits('mail-preview', size);
-      ok(await evaluate(`(() => {
+      deepEqual(await evaluate(`(() => {
         const [mode, dark] = document.querySelectorAll('#mail-preview [data-slot=segmented-control]');
-        return dark.getBoundingClientRect().top - mode.getBoundingClientRect().bottom >= 24;
-      })()`), `Email controls have room at ${size}`);
+        return [dark.getBoundingClientRect().top - mode.getBoundingClientRect().bottom >= 24,
+          document.querySelector('#mail-preview iframe').getBoundingClientRect().width === 600];
+      })()`), [true, !scrolls], `Email at ${size}`);
       await choose('tui', 'tui-preview-heading');
     }
-    await evaluate(`document.querySelectorAll('.panel').forEach((p) => { p.style.maxWidth = ''; })`);
+    await evaluate(`document.querySelector('.details').style.maxWidth = ''`);
     await send('Emulation.setDeviceMetricsOverride',
       { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
 
@@ -178,7 +182,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
 
     // Reset restores the starting page. Its email draws the served starting image and leaves the page-top link out
     // (ADR 0008), and says so; it is not blocked.
-    await click('#reset button');
+    await tap('#reset button');
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
     const reset = await until(preview, ({ findings, content }) => findings?.includes(TOP)
       && !content?.includes('Stored elsewhere'));

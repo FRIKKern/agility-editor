@@ -36,7 +36,7 @@ test('Email preview keeps its controls usable across widths and sections', { ski
     panel.sync({ section });
   })()`);
 
-  await t.test('keeps the source disclosure below the scaled frame', async () => {
+  await t.test('keeps the source disclosure below the frame, drawn at 100 % where it fits', async () => {
     const cases = [
       ['desktop', 600, 375, 16], ['desktop', 600, 479.5, 21], ['desktop', 600, 599.75, 14],
       ['desktop', 600, 1440, 16], ['mobile', 375, 375, 21], ['mobile', 375, 1440, 14],
@@ -56,9 +56,13 @@ test('Email preview keeps its controls usable across widths and sections', { ski
             button.y + button.height / 2)),
           stageHeight: stage.height, expectedHeight: stage.width * ${FRAME_HEIGHT} / ${frameWidth},
           frameBottom: frame.bottom, stageBottom: stage.bottom, buttonTop: button.top,
+          scaled: q('iframe').style.transform !== '', frameWidth: frame.width,
         };
       })()`);
       const { hitsButton, stageHeight, expectedHeight, frameBottom, stageBottom, buttonTop } = geometry;
+      // The email draws at its real width whenever it fits, and scales down whole only when it does not.
+      assert.deepEqual([geometry.scaled, geometry.frameWidth === frameWidth], [panelWidth < frameWidth,
+        panelWidth >= frameWidth], `${mode} at ${panelWidth}px`);
       assert.ok(hitsButton, `${mode} at ${panelWidth}px: ${JSON.stringify(geometry)}`);
       assert.ok(Math.abs(stageHeight - expectedHeight) < 0.05, JSON.stringify(geometry));
       assert.ok(Math.abs(frameBottom - stageBottom) < 0.05, JSON.stringify(geometry));

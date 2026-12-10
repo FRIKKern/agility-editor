@@ -24,7 +24,7 @@ test('Chrome readiness returns false when DevTools never answers', { timeout: 50
   assert.equal(await ready, false);
 });
 
-for (const failure of ['PID file write', 'DevTools readiness', 'group stop']) {
+for (const failure of ['PID file write', 'DevTools readiness', 'first group stop', 'group stop']) {
   test(`Chrome launcher reports the startup error when ${failure} fails`, async (t) => {
     const port = await freePort();
     const dir = profileDir(port);
@@ -49,26 +49,37 @@ for (const failure of ['PID file write', 'DevTools readiness', 'group stop']) {
     t.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
 
     let alive = true;
-    let failStop = failure === 'group stop';
+    let refusals = failure === 'group stop' ? 2 : Number(failure === 'first group stop');
+    const expectedRefusals = refusals;
     const kill = t.mock.method(process, 'kill', (target, signal) => {
       assert.equal(target, -pid);
       if (!alive) throw processGone();
       if (signal === 'SIGTERM') {
-        if (failStop) throw permissionDenied();
+        if (refusals > 0) { refusals--; throw permissionDenied(); }
         alive = false;
       }
       return true;
     });
 
     try {
-      const expected = failure === 'PID file write' ? { code: 'EISDIR' } : /was not up/;
-      await assert.rejects(startChrome(port, { waitMs: 0, stopMs: 0 }), expected);
+      const stopFailed = failure === 'group stop';
+      await assert.rejects(startChrome(port, { waitMs: 0, stopMs: 0 }),
+        (/** @type {NodeJS.ErrnoException} */ error) => {
+          if (failure === 'PID file write') assert.equal(error.code, 'EISDIR');
+          else assert.match(error.message, /was not up/);
+          if (stopFailed) {
+            assert.ok(error instanceof AggregateError);
+            assert.equal(error.errors[1].code, 'EPERM');
+          }
+          return true;
+        });
       assert.equal(spawn.mock.callCount(), 1);
-      const signals = failStop ? [[-pid, 'SIGTERM']] : [[-pid, 'SIGTERM'], [-pid, 0]];
+      const signals = Array.from({ length: expectedRefusals }, () => [-pid, 'SIGTERM']);
+      if (!stopFailed) signals.push([-pid, 'SIGTERM'], [-pid, 0]);
       assert.deepEqual(kill.mock.calls.map(({ arguments: args }) => args), signals);
-      assert.equal(existsSync(dir), failStop);
+      assert.equal(existsSync(dir), stopFailed);
     } finally {
-      failStop = false;
+      refusals = 0;
       await stopOwnedChrome(port, pid);
     }
   });

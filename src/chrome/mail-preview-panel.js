@@ -10,7 +10,7 @@ import {
   own,
 } from './mail-preview-view.js';
 
-/** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
+/** @import { BindingContext } from '../ops/mail-transform.js' */
 /** @typedef {{ section?: unknown, context?: BindingContext, readOnly?: boolean, darkModeSpec?: unknown,
  * gaps?: import('../model/bound-display.js').ReaderGap[] }} State */
 /** @typedef {{ onSelectBlock?: (id: string) => void, listDifferences?: boolean,
@@ -44,7 +44,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   const content = part('content');
   const images = part('images');
   const imagesNote = images.querySelector('p');
-  // Email starts light (ADR 0010). Dark-mode checks change the frame; its surround stays light.
+  // Dark-mode checks affect the frame alone (ADR 0010).
   Object.assign(content.dataset, { skin: 'neutral', colorScheme: 'light' });
   content.style.marginBlockEnd = 'calc(var(--ui-spacing, 0.25rem)*3)';
   const source = part('source');
@@ -250,9 +250,10 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     sourceButton.setDisabled(!html);
     code.textContent = html;
     const [message, tooltip] = exportCopy(active, html, readOnly, Boolean(exportButton), listDifferences);
-    if (status.textContent !== message) status.textContent = message;
+    const summary = preview?.omittedAll ? 'No blocks to show in email.' : message;
+    if (status.textContent !== summary) status.textContent = summary;
     if (exportButton) {
-      exportButton.slot.title = tooltip;
+      exportButton.slot.title = preview?.omittedAll ? summary : tooltip;
       exportButton.setDisabled(readOnly || (!html && !preview?.anchorConflict));
     }
     updateSheet();

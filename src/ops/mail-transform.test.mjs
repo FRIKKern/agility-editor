@@ -175,10 +175,11 @@ test('the verifier rejects dropped, changed or duplicated blocks and traces them
   assert.equal(verifyMailIntegrity(web, null, context).ok, false);
 });
 
-test('lowering refuses unsupported required blocks, invalid metadata, and unknown or incompatible bindings', () => {
+test('lowering refuses invalid block types, metadata, and unknown or incompatible bindings', () => {
   const bound = { id: 'hero', type: 'heading', binding: { field: 'story.title' } };
   const cases = [
-    [[{ id: 'unknown', type: 'interactive-widget', required: true }], 'mail-block-type'],
+    [[{ id: 'unknown', type: '' }], 'mail-block-shape'],
+    [[{ id: 'unknown' }], 'mail-block-shape'],
     [[{ ...bound, intent: { keepTogether: 'yes' } }], 'intent-value'],
     [[{ ...bound, intent: { boundFieldRefs: [] } }], 'intent-ref-missing'],
     [[{ ...bound, intent: { boundFieldRefs: ['story.title', 'wrong.path'] } }], 'binding-field'],
