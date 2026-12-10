@@ -74,9 +74,12 @@ test('changing the terminal width or saving never moves the width control', { ti
     const centres = await evaluate(`new Promise((done) => {
       const control = document.querySelector(${JSON.stringify(CONTROL)});
       window.controlRects = new Set();
+      const region = document.querySelector('#tui-preview');
+      window.minH = Infinity;
       const tick = () => {
         const { x, y, width, height } = control.getBoundingClientRect();
         controlRects.add(JSON.stringify({ x, y, width, height }));
+        minH = Math.min(minH, region.getBoundingClientRect().height);
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(() => {
@@ -104,11 +107,17 @@ test('changing the terminal width or saving never moves the width control', { ti
     const moves = () => evaluate(`new Promise((done) => requestAnimationFrame(() =>
       done([...controlRects].slice(1))))`);
     for (const [name, act, cols, count] of steps) {
+      // A width change holds the Terminal region's height until its comparison runs, so the page never shrinks
+      // under the pointer for a frame (#351). Record the height before the step; it must never dip below it.
+      const before = await evaluate(`(minH = Infinity, document.querySelector('#tui-preview')
+        .getBoundingClientRect().height)`);
       await act();
       await moves();
       equal(await evaluate(`document.querySelector('${CONTROL}').value`), String(cols),
         `${width}px, ${name}: the click at the recorded centre hits the width control`);
       await settled(cols);
+      if (!name.startsWith('save')) ok(await evaluate('minH') >= before - 0.5,
+        `${width}px, ${name}: the Terminal region never shrinks while its width changes`);
       equal(await until(rows, (n) => n === count), count, `${width}px, ${name}: the list changes`);
       ok((await summary()).startsWith(count === 1 ? 'One difference' : `${count} differences`), `${width}px, ${name}`);
       deepEqual(await moves(), [], `${width}px, ${name}: the width control never moves`);
