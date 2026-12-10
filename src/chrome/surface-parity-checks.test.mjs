@@ -13,13 +13,13 @@ const CLEAN = page([
   { id: 'title', type: 'heading', heading: 'Trail guide', level: 1 },
   { id: 'intro', type: 'paragraph', text: 'Plain words about the trail.' },
 ]);
-// Email shows the data: image as its description and refuses the missing anchor. Terminal draws the image as a
+// Email shows the data: image as its description and sends the /path link as text. Terminal draws the image as a
 // text stand-in and cannot fit the field badge in 80 columns. Block ids take up no space.
 const LONG = 'note';
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
-  { id: 'a1', type: 'action', label: 'Back up', href: '#nowhere' },
+  { id: 'a1', type: 'action', label: 'Back up', href: '/back' },
   { id: LONG, type: 'paragraph', text: 'A note.', binding: { field: 'n'.repeat(72), fallback: 'A note.' } },
 ]);
 
@@ -36,7 +36,7 @@ test('a clean page matches Email and Terminal; a page with known differences nam
   const { email, tui } = surfaceParity(DIFFERENT);
   equal(email.state, 'differs');
   deepEqual(email.differences, [{ blockId: 'img', message: DESCRIBED },
-    { blockId: 'a1', fix: 'href', message: '“Back up” links to #nowhere, which has no target in this email.'
+    { blockId: 'a1', message: 'Action “Back up” links to /back, which only works on the website.'
       + ' Sent as plain text.' },
   ]);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
