@@ -26,6 +26,10 @@ const words = (/** @type {unknown} */ value) => typeof value === 'string' && val
  * @param {unknown} value */
 export const titleWords = (value) => hasText(value) ? value : '';
 
+/** A metric: a callout whose `tone` is 'metric', its title a figure drawn large over its body, a short label.
+ * @param {unknown} block */
+export const isMetric = (block) => isRecord(block) && block.type === 'callout' && block.tone === 'metric';
+
 /**
  * A callout's or a quote's words, each '' when the block has none; null for any other block. A callout's body is plain
  * words from its `text`, else from its `content`, else its `slots.body`. A quote has the same order without the slot.

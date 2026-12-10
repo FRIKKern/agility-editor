@@ -1,8 +1,10 @@
 /// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
 import { hasText } from '../model/block-words.js';
+import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
+import { TITLE } from './mail-metric.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {{ id: string, boundFieldRefs: string[], sourceType: string }} MailEntry */
@@ -18,8 +20,6 @@ export const MISSING_ALT = 'A figure needs nonempty alt text.';
 // Borders inherit the text color in dark mode.
 export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left: 4px solid;';
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
-export const CALLOUT_GAP = '<tr><td height="12" style="font-size: 12px; line-height: 12px; '
-  + 'mso-line-height-rule: exactly;">&nbsp;</td></tr>';
 // Buttons are square as Web draws them and inherit text color in dark mode.
 // The cell supplies padding for Outlook via mso-padding-alt.
 export const BUTTON_FRAME = 'border: 2px solid;';
@@ -40,7 +40,7 @@ const STRAY_NAME = `(?: name="(?:${ESCAPED_CHAR}|${ATTRIBUTE_REFERENCE})*")`;
 const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}(${CALLOUT_CELL})?>`,
   'y');
-const CALLOUT = new RegExp(`(?:<p><strong>(${ESCAPED})</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
+const CALLOUT = new RegExp(`(?:${TITLE}(${ESCAPED})</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 // Both link forms allow only their listed attributes. The preview controls link targets.
 const CONTENT = new RegExp([
@@ -76,8 +76,7 @@ function match(pattern, html, at) {
   return pattern.exec(html);
 }
 
-/** @param {string} tag @param {Map<string, number>} targets @param {string} path @param {Finding[]} findings
- */
+/** @param {string} tag @param {Map<string, number>} targets @param {string} path @param {Finding[]} findings */
 function collectTargets(tag, targets, path, findings) {
   const anchor = tag.startsWith('<a ');
   const elementTargets = new Set();

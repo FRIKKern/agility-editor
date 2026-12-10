@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { analyzeMailCompatibility } from './mail-compat.js';
 import { MAIL_BAND_PX } from './mail-columns.js';
-import { CALLOUT_GAP } from './mail-markup.js';
+import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
 import { transformWebToMail, verifyMailIntegrity } from './mail-transform.js';
 
