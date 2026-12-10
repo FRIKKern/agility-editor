@@ -1,6 +1,8 @@
 import { IMAGE_URL_ERROR, LEVEL_ERROR, REQUIRED } from '../core/block-content.js';
 import { isMetric } from '../model/block-words.js';
+import { ANCHOR_SHAPE_ERROR } from '../model/heading-anchor.js';
 
+export const ANCHOR_HINT = 'Optional. An Action links here with #name.';
 export const LINK_HINT = 'In Email, http://, https://, mailto: and tel: make buttons. '
   + '# needs a target in the email. / paths become plain text.';
 
@@ -30,6 +32,16 @@ export const MARKUP = `
         <input data-slot="input" name="level" type="number" min="1" max="6" aria-label="Level" required>
       </ui-input>
       <ui-field-error data-slot="field-error" hidden>${LEVEL_ERROR}</ui-field-error>
+    </ui-field>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Link target</ui-field-label>
+      <ui-input>
+        <input data-slot="input" name="anchor" aria-label="Link target" autocomplete="off" spellcheck="false">
+      </ui-input>
+      <ui-field-description data-slot="field-description">
+        ${ANCHOR_HINT}
+      </ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${ANCHOR_SHAPE_ERROR}</ui-field-error>
     </ui-field>
   </div>
   <div data-block-type="paragraph" hidden>

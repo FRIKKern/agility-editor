@@ -170,6 +170,11 @@ for (const width of [390, 1280]) {
         }
         await select('h1');
         await focus(LEVEL);
+        // A heading's Link target and its suggestion come between Level and the block's buttons.
+        for (const stop of [`${PANEL} [name=anchor]`, `${PANEL} ui-button[aria-label^="Use #"] [data-slot=button]`]) {
+          await press('Tab');
+          ok(await evaluate(active(stop)), stop);
+        }
         await press('Tab');
         const del = BUTTON(PANEL, 'Delete block');
         ok(await evaluate(active(del)));

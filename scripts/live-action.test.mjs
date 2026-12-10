@@ -94,7 +94,7 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
     const terminalDestination = pageTop ? 'top of page' : destination;
     deepEqual(validateTuiFrame(frame, 80, { blocks: [{ id, type, destination: terminalDestination }] }), [],
       `Terminal: ${input}`);
-    deepEqual(surfaceParity({ id: section.id, type: 'section', blocks: [block] }).tui,
+    deepEqual(surfaceParity({ id: section.id, type: 'section', blocks: [section.blocks[0], block] }).tui,
       { state: 'matches', differences: [] }, `Parity: ${input}`);
 
     const { html, findings } = inspectSection(section, undefined, section.blocks);

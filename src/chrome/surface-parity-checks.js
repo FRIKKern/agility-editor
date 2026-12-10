@@ -1,20 +1,25 @@
 import { starterNotes, starterText } from '../core/starter-words.js';
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
+import { deadAnchorLinks } from '../model/heading-anchor.js';
 import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
-import { referenceFrame, webPlacementLoss } from '../ops/web-placement-loss.js';
+import { referenceFrame, webStackGroups } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
 import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 
-/** @typedef {{ message: string, blockId?: string, fix?: string, fieldIndex?: number }} Difference */
+/** `groups`: the blocks a page-wide difference is about, by id, in groups; the row names them (surface-parity.js). */
+/** @typedef {{ message: string, blockId?: string, fix?: string, fieldIndex?: number, groups?: string[][] }}
+ *   Difference */
 /** @typedef {'matches' | 'differs' | 'unchecked' | 'failed'} ParityState */
 /** `blocked`: Email could not be built at all, so its differences say what to fix first. */
 /** @typedef {{ state: ParityState, differences: Difference[], blocked?: true }} Parity */
 /** @typedef {import('../model/bound-display.js').ReaderGap} ReaderGap */
 
 const ART = 'Drawn as block art, coarser than on Web.';
+/** One note for the page, before the groups of blocks it names. */
+export const STACKED = 'Web places these side by side; here they stack in one column:';
 
 /** @param {unknown} value @returns {value is string} */
 export const isId = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -69,14 +74,16 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   const { plan, panes, blocks: expected, shown } = project(/** @type {any} */ (tree), options, undefined);
   // Blocks the frame draws side by side at this width keep Web's placement.
   const columnIds = tuiBands(panes, cols).flatMap(({ columns }) => columns.flat());
-  const placementLoss = webPlacementLoss(shown, new Set(columnIds));
+  const groups = webStackGroups(shown, new Set(columnIds));
   /** @type {Difference[]} */
   const differences = [
     ...missed(gaps),
+    // Show leads to Link URL, as Email's own difference for the same link does.
+    ...deadAnchorLinks(blocks, sectionId).map(({ blockId, message }) => ({ blockId, message, fix: 'href' })),
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({
       blockId: id, message: artIds.has(id) ? ART : 'Shown as a text stand-in.',
     })),
-    ...(placementLoss ? [{ blockId: placementLoss.blockId, message: placementLoss.reason }] : []),
+    ...(groups.length ? [{ message: STACKED, groups }] : []),
     ...auditTuiFocus(plan).map(({ blockId, message }) => ({ blockId, message })),
   ];
   const focusId = plan.focusOrder[0];
@@ -128,15 +135,26 @@ export function createSurfaceParity(section, fields) {
   return (cols = DEFAULT_TUI_COLS, /** @type {ReadonlySet<string>} */ artIds = new Set()) => {
     email ??= run(emailParity);
     const tui = run((section, _, gaps) => tuiParity(section, cols, fields, artIds, gaps));
-    const starters = starterNotes(directBlocks(shown?.section), shown?.context.doc, fields);
+    const blocks = directBlocks(shown?.section);
+    const starters = starterNotes(blocks, shown?.context.doc, fields);
     const words = starters.filter((note) => note.words).map(({ blockId, fix, fieldIndex }) => ({
       blockId, message: 'Still uses starter words.', ...(fix && { fix }),
       ...(fieldIndex !== undefined && { fieldIndex }),
     }));
     const withWords = (/** @type {Parity} */ parity) =>
       words.length && parity.state !== 'failed' ? { ...parity, ...result([...parity.differences, ...words]) } : parity;
-    return { email: withWords(email), tui: withWords(tui), doc: shown?.context.doc, gaps: shown?.gaps ?? [], starters };
+    const deadLinks = deadLinksIn(blocks, own(shown?.section, 'id'));
+    const doc = shown?.context.doc;
+    return { email: withWords(email), tui: withWords(tui), doc, gaps: shown?.gaps ?? [], starters, deadLinks };
   };
+}
+
+/** The page's links to a missing link target, named as the Web proof names a block. Never throws.
+ * @param {unknown[]} blocks @param {unknown} sectionId @returns {string[]} */
+function deadLinksIn(blocks, sectionId) {
+  try {
+    return deadAnchorLinks(/** @type {any[]} */ (blocks), sectionId).map(({ message }) => `Action ${message}`);
+  } catch { return []; }
 }
 
 /** @param {Parity} parity @param {string} where */
@@ -148,8 +166,10 @@ export function shortCopy({ state, differences: { length }, blocked }, where) {
 
 /**
  * The Web proof's note on the other surfaces: what readers miss, then the blocks still carrying a template's starter
- * words or link (a sentence each, past three one for all), then which previews differ beyond those omissions.
- * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: ReturnType<typeof starterNotes> }} parity
+ * words or link (a sentence each, past three one for all), the links to a missing link target, then which previews
+ * differ beyond those omissions.
+ * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: ReturnType<typeof starterNotes>,
+ *   deadLinks?: string[] }} parity
  * @param {number} cols
  */
 export function proofNoteText(parity, cols) {
@@ -165,7 +185,7 @@ export function proofNoteText(parity, cols) {
     `${name} shows ${count} ${other}${count === 1 ? 'difference' : 'differences'}${where}`);
   const previews = `${counts.map(({ name }) => name).join(' and ')} preview${counts.length === 1 ? '' : 's'}`;
   const note = findings.length && `${findings.join(' and ')}.\nThis doesn’t block publishing. See the ${previews}.`;
-  return [...missing, starterText(parity.starters ?? []), note].filter(Boolean).join('\n');
+  return [...missing, starterText(parity.starters ?? []), ...parity.deadLinks ?? [], note].filter(Boolean).join('\n');
 }
 
 /** @param {unknown} section @param {number} [cols] */

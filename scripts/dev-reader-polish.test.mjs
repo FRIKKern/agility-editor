@@ -140,14 +140,13 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     const words = await evaluate(`document.querySelector('${frame}').textContent`);
     match(words, /Sign up[\s\S]*→ \/join[\s\S]*Read more[\s\S]*One card[\s\S]*Details go here\./);
     match(words, /Updates[\s\S]*Details/);
-    // A long block name reads on the button as its type; the words stay in the row and in the button's name.
-    const button = '#tui-preview [aria-label^="Show Paragraph “Start with a shape."] [data-slot=button]';
-    await settle(`!!document.querySelector(${JSON.stringify(button)})`);
-    deepEqual(await evaluate(`(() => {
-      const slot = document.querySelector(${JSON.stringify(button)});
-      return [slot.textContent, slot.parentElement.getAttribute('aria-label')];
-    })()`), ['Show Paragraph',
-      'Show Paragraph “Start with a shape. See how it fits on a wide…” on the Web canvas']);
+    // A long block name is cut short on its button and in the page's one stacking note, which has no button.
+    const note = '#tui-preview [data-slot=agility-surface-differences] li';
+    await settle(`[...document.querySelectorAll('${note}')].some((li) => /side by side/.test(li.textContent))`);
+    deepEqual(await evaluate(`[...document.querySelectorAll('${note}')]
+      .filter((li) => /side by side/.test(li.textContent))
+      .map((li) => [/“Start with a shape\\.…”/.test(li.textContent), !!li.querySelector('ui-button')])`),
+    [[true, false]]);
     await evaluate(`document.querySelector('${frame}').scrollTop = document.querySelector('${frame}').scrollHeight`);
     await saveShot('12-terminal-converted-card.png', '#tui-preview');
 

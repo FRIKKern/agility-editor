@@ -18,8 +18,9 @@ const DIFFERENCES = '[data-slot=agility-surface-differences]';
 const FOCUS = '[data-slot=agility-tui-focus]';
 const SURFACE = '[data-slot=agility-surface-bar] ui-segmented-control';
 const CAPTURES = process.env.AGILITY_IMAGE_NAME_CAPTURES;
-const showName = (/** @type {string} */ name) =>
-  name === CUT ? `Show Image “${name}” on the Web canvas` : `Show ${name} on the Web canvas`;
+// A Show button names its block as its row does, a long name cut short at a word (show-label.js).
+const SHORT = 'A row of pine trees…';
+const showName = (/** @type {string} */ name) => `Show ${name} on the Web canvas`;
 
 // The canvas group says the type first; an image with no words is named by its type alone.
 const groupName = (/** @type {string} */ name) => (/^Image( \(|$)/.test(name) ? name : `Image: ${name}`);
@@ -82,7 +83,7 @@ test('canvas focus, field binding and both Differences views share image names',
           row.querySelector(':scope > span').textContent.split(' — ')[0],
           row.querySelector('ui-button [data-slot=button]')?.innerText,
           row.querySelector('ui-button')?.ariaLabel])`), (list) => list?.length >= labels.length);
-        const expected = labels.map((name) => [name, `Show ${name === CUT ? 'Image' : name}`, showName(name)]);
+        const expected = labels.map((name) => [name, `Show ${name === CUT ? SHORT : name}`, showName(name)]);
         deepEqual(rows.sort(), expected.sort(), tag);
         const show = (/** @type {string} */ name) =>
           `${section} ui-button[aria-label='${showName(name)}'] [data-slot=button]`;

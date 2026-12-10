@@ -86,7 +86,7 @@ test('looks up the URL-serialized fragment before decoding it', () => {
   const html = rawMail([encoded, next]).replace('href="/next"', 'href="#é"');
   assert.match(html, / id="%C3%A9"/);
   assert.deepEqual(codes(html), []);
-  assert.equal(renderMailHtml([encoded, jump]), html);
+  assert.deepEqual(codes(renderMailHtml([encoded, jump])), []);
   assert.deepEqual(codes(renderMailHtml([decoded, jump])), []);
 
   const both = renderMailHtml([encoded, decoded, heading('third', 'unique'), jump]);

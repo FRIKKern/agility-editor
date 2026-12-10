@@ -124,7 +124,7 @@ test('page-top links are left out and a declared target stays a link', () => {
   assert.doesNotMatch(html, /<a /);
   assert.deepEqual(fallbacks, [{ blockId: 'top', kind: 'page-top-link' }, { blockId: 'hero', kind: 'page-top-link' }]);
   const anchored = { ...hero, content: { ...hero.content, anchor: 'story' } };
-  assert.match(renderMailHtml([anchored], { sectionId: 'story' }), /<a href="#story">Back<\/a>/);
+  assert.match(renderMailHtml([anchored], { sectionId: 'story' }), /<a href="#story" style="[^"]*">Back<\/a>/);
   const root = { ...action, content: { href: '#story', label: 'Top' } };
   assert.throws(() => renderMailHtml([root]), { code: 'broken-anchor' }, 'without a section id it stays refused');
 });
@@ -139,9 +139,9 @@ test('a page-top link is left out whatever its words, and named once in the diff
   }
 });
 
-test('an action with an absolute link is a filled button in the message and in the preview', () => {
+test('a Hero\'s action with an absolute link is a filled button in the message and in the preview', () => {
   const page = createM1Page();
-  page.blocks[3].href = 'https://example.com/start';
+  Object.assign(page.blocks[3], { href: 'https://example.com/start', tone: 'lead' });
   const { html, findings } = inspect(page);
   assert.ok(!findings.some(({ blockId }) => blockId === 'a1'), 'a button is no difference from Web');
   assert.match(html, new RegExp('<td data-block-id="a1"><table role="presentation" cellpadding="0" cellspacing="0" '
@@ -162,9 +162,15 @@ test('an action with an absolute link is a filled button in the message and in t
   const { email } = buildSurfaceExport(page, { emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] } });
   assert.deepEqual([email.findings, email.compatibility?.findings], [[], []], 'the export keeps a safe stack');
   assert.match(email.html, /<!--\[if mso\]><table role="presentation" width="600">/);
+  // Any other Action is Web's chip: smaller, with regular words and a 1px outline for apps that drop the fill.
+  delete page.blocks[3].tone;
+  const chip = new window.DOMParser().parseFromString(mailFrameDoc(inspect(page).html), 'text/html')
+    .querySelector('[data-block-id="a1"] table td > a');
+  assert.deepEqual([chip?.textContent, chip?.parentElement?.style.border, chip?.style.fontWeight, chip?.style.padding],
+    ['Return to the top', '1px solid', '', '4px 8px']);
 });
 
-test('only an absolute link with words is a button and relative destinations become text', () => {
+test('only an absolute link with words is a button or a chip and relative destinations become text', () => {
   const node = (href, label = 'Go') => ({ id: 'go', type: 'action', content: { href, label } });
   for (const href of ['https://example.com/a', 'http://example.com/', 'mailto:team@example.com', 'tel:+4712345678'])
     assert.match(renderMailHtml([node(href)]), /<table role="presentation" [^>]*><tr><td style="border/, href);

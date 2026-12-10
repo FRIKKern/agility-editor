@@ -76,7 +76,7 @@ export async function openEditor(t, width, scheme, edit, captures) {
     const [node] = (await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false })).nodes;
     return { role: node.role?.value, name: node.name?.value, description: node.description?.value };
   };
-  return { ...tab, ready, draft, shot, ax };
+  return { ...tab, ready, draft, shot, ax, port };
 }
 
 /** Presses keys through CDP and counts them. @param {{ send: (method: string, params: object) => Promise<any> }} tab */
