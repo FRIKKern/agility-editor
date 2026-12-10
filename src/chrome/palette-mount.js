@@ -64,10 +64,11 @@ function openRows(planned, fresh, anchors) {
   const kept = entries.filter(([id]) => !fresh.has(id));
   const top = added.reduce((min, [, { area }]) => Math.min(min, area[0]), Infinity);
   const left = added.reduce((min, [, { area }]) => Math.min(min, area[1]), Infinity);
+  const edge = kept.reduce((min, [, { area }]) => Math.min(min, area[1]), left);
   const height = added.reduce((max, [, { area }]) => Math.max(max, area[2]), top) - top;
   const anchorEnd = kept.reduce((end, [id, { area }]) => anchors.includes(id) ? Math.max(end, area[2]) : end, 0);
   let cut = anchorEnd || kept.reduce((end, [, { area }]) => Math.max(end, area[2]), 1);
-  // a block that spans the cut would sit across the new rows: cut below it instead
+  // a block across the cut would straddle the new rows: cut below it
   for (let moved = true; moved;) {
     moved = false;
     for (const [, { area: [r0, , r1] }] of kept) if (r0 < cut && cut < r1) { cut = r1; moved = true; }
@@ -79,7 +80,7 @@ function openRows(planned, fresh, anchors) {
   }
   for (const [id, place] of added) {
     const [r0, c0, r1, c1] = place.area;
-    out[id] = { ...place, area: [r0 - top + cut, c0 - left + 1, r1 - top + cut, c1 - left + 1] };
+    out[id] = { ...place, area: [r0 - top + cut, c0 - left + edge, r1 - top + cut, c1 - left + edge] };
   }
   return out;
 }

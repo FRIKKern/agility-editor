@@ -2,8 +2,9 @@ import { figureCropStyle } from '../../src/canvas/figure.js';
 import {
   canvasLabel, displayBlock, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
+import { actionHref } from '../../src/canvas/action.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
-import { assetDocument, escapeHtml, safeActionHref } from './barkui-serve.mjs';
+import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 
 export const BREAKPOINT = 768;
 
@@ -60,9 +61,10 @@ function liveBlock(block, fields) {
   if (block.type === 'action') {
     const { text } = block;
     const label = typeof text === 'string' ? text : canvasLabel(block, '');
-    const href = label && (block.href !== undefined || !boundField(block))
-      ? ` href="${escapeHtml(safeActionHref(block.href))}"` : '';
-    return `<a ${mark} data-slot="agility-action"${href}>${escapeHtml(label)}</a>`;
+    const href = label && actionHref(block);
+    const slot = `${mark} data-slot="agility-action"`;
+    return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
+      : `<span ${slot}>${escapeHtml(label)}</span>`;
   }
   const level = headingLevel(block);
   if (level) {

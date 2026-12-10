@@ -1,7 +1,6 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
-import { safeActionUrl } from '../../src/model/page-url.js';
 
 export { PARTS } from './barkui-parts.mjs';
 export { safePageUrl } from '../../src/model/page-url.js';
@@ -21,10 +20,6 @@ export const mimeType = (file) => MIME[extname(file)] ?? 'application/octet-stre
 export const stylesheets = (urls) => urls.map((href) => `<link rel="stylesheet" href="${href}">`).join('\n');
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g,
   (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
-
-export function safeActionHref(href) {
-  return safeActionUrl(href) || '#';
-}
 
 export function assetDocument(body, { title = 'Live page', css = '', links = stylesheets(barkuiBaseCss) } = {}) {
   return `<!doctype html>

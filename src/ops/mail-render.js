@@ -141,7 +141,12 @@ function renderContent(node, value, row) {
     case 'link':
     case 'button': {
       const field = boundField(content);
-      if (field && value == null) return paragraph(noValueText(field, node.boundFields?.map(({ field }) => field)));
+      const missing = field && value == null ? noValueText(field, node.boundFields?.map(({ field }) => field)) : '';
+      if (field && record(content.binding).mode === 'text') {
+        const label = missing || value;
+        return content.href === undefined ? paragraph(label) : action({ href: content.href, label }, row);
+      }
+      if (missing) return paragraph(missing);
       return action({ href: value ?? content.href, label: content.label ?? content.text }, row);
     }
     case 'card':
