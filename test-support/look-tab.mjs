@@ -74,8 +74,8 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
   tab = await openTab(port);
   const { send, evaluate, click, key } = tab;
 
-  const view = async (width, theme) => {
-    await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
+  const view = async (width, theme, height = 1150) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
   };
   const open = async (path, ready, theme) => {
