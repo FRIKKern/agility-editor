@@ -123,7 +123,7 @@ test('Check page names starter blocks one by one up to three, then in one senten
       for (const [width, scheme] of LOOKS) {
         await open(width, scheme);
         const note = await check(width, scheme);
-        ok(note.includes(words.join(' ')), `${what} at ${width} ${scheme}: ${note}`);
+        ok(note.includes(words.join('\n')), `${what} at ${width} ${scheme}: ${note}`);
         await shoot(`note-${what}-${width}-${scheme}`, '#proof-surfaces');
       }
     }

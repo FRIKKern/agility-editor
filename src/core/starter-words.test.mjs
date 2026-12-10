@@ -111,8 +111,8 @@ test('up to three blocks get a sentence each; past three, one sentence names the
     { id: 'a', type: 'action', label: 'Name this link', href: LINK },
     { id: 'b', type: 'action', label: 'Book a visit', href: LINK },
   ];
-  equal(starterText(starterNotes(blocks.slice(0, 3))), 'Heading “Introduce your page” still says its starter words. '
-    + 'Paragraph “Explain what readers will find here.” still says its starter words. '
+  equal(starterText(starterNotes(blocks.slice(0, 3))), 'Heading “Introduce your page” still says its starter words.\n'
+    + 'Paragraph “Explain what readers will find here.” still says its starter words.\n'
     + 'Action “Name this link” still says its starter words and links to example.com.');
   equal(starterText(starterNotes(blocks.slice(0, 3).concat({ id: 'q', type: 'quote', text: 'Add a quotation' }))),
     '4 blocks still have their starter words: Heading “Introduce your page”, '

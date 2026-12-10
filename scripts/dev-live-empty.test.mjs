@@ -107,12 +107,12 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
       equal(await evaluate("document.querySelector('bp-agility').isProofClean()"), true, 'the draft can publish');
 
       for (let step = 0; step < 50; step++) {
-        if (await evaluate("document.activeElement.id === 'proof-empty'")) break;
+        if (await evaluate("document.activeElement.id === 'proof-status'")) break;
         const tabKey = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
         await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...tabKey });
         await send('Input.dispatchKeyEvent', { type: 'keyUp', ...tabKey });
       }
-      equal(await evaluate('document.activeElement.id'), 'proof-empty');
+      equal(await evaluate('document.activeElement.id'), 'proof-status');
       const { nodes } = await send('Accessibility.getFullAXTree');
       let status = nodes.find(({ name, role }) => name?.value === NOTICE && role?.value === 'StaticText');
       ok(status, 'the note is exposed to assistive technology');

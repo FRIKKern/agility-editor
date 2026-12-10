@@ -173,7 +173,7 @@ test('only saved sections count: later edits to the object handed over change no
   await parity.sync(page([...CLEAN.blocks, ...DIFFERENT.blocks.slice(3)]));
   mounted.setTerminalWidth(120);
   await mounted.settled();
-  equal(proofNote.textContent, 'Email shows 1 difference. This doesn’t block publishing. See the Email preview.');
+  equal(proofNote.textContent, 'Email shows 1 difference.\nThis doesn’t block publishing. See the Email preview.');
 });
 
 test('a section that cannot be copied says it could not check, never throws, and recovers', async () => {

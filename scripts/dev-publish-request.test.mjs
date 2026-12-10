@@ -85,7 +85,7 @@ test('Check page unlocks Publish request for the saved revision only',
     const [email, terminal] = await evaluate(`['email', 'tui']
       .map((surface) => document.getElementById('surface-parity-' + surface).textContent)`);
     assert.deepEqual([email, terminal], ['1 difference', '2 differences at 80 columns']);
-    const advisory = `Email shows ${email} and Terminal shows ${terminal}. `
+    const advisory = `Email shows ${email} and Terminal shows ${terminal}.\n`
       + 'This doesn’t block publishing. See the Email and Terminal previews.';
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       'Layout holds at all 5 widths.');
@@ -100,7 +100,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await evaluate('publish.focus()');
     await key('Enter');
     await proofState('Ready to publish');
-    assert.equal(await evaluate('document.activeElement === proofState'), true);
+    assert.equal(await evaluate("document.activeElement.id === 'proof-status'"), true);
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       'Publishing happens on the server. Nothing was sent from here.');
     assert.equal(await evaluate('proofSurfaces.hidden'), false);
