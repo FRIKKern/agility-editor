@@ -7,6 +7,8 @@ import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/ch
 import { freePort } from '../test-support/chrome-env.mjs';
 
 const HEIGHT = 900;
+// Shorter than the header and canvas above Block content at any font, so only a click can bring it on screen.
+const SHORT = 720;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 const canvasWidth = (width) => `[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${width}"]`;
 
@@ -19,7 +21,7 @@ async function until(read, what) {
 }
 
 // Serves the editor and opens it in a fresh Chrome at the given window width, ready to edit.
-async function openEditor(t, width) {
+async function openEditor(t, width, height = HEIGHT) {
   const port = await freePort();
   assert.equal(await chromeUp(port), false);
   const server = await startDevServer(0);
@@ -29,7 +31,7 @@ async function openEditor(t, width) {
   });
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  await resize(tab, width);
+  await resize(tab, width, height);
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   assert.equal((await tab.send('Page.navigate', { url: server.url })).errorText, undefined);
   // The viewport bar is the last panel to mount: until it is there the page above the inspector is still growing.
@@ -40,8 +42,8 @@ async function openEditor(t, width) {
   return tab;
 }
 
-const resize = (tab, width) => tab.send('Emulation.setDeviceMetricsOverride',
-  { width, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+const resize = (tab, width, height = HEIGHT) => tab.send('Emulation.setDeviceMetricsOverride',
+  { width, height, deviceScaleFactor: 1, mobile: false });
 
 // Where the inspector and its Block content panel are drawn, and whether anything scrolls sideways.
 const MEASURE = `(() => {
@@ -70,10 +72,10 @@ for (const width of [375, 1280, 1920]) {
   test(`at a ${width} px window, clicking a block brings its Block content panel on screen`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
-    const tab = await openEditor(t, width);
+    const tab = await openEditor(t, width, SHORT);
     const before = await tab.evaluate(MEASURE);
     // The sheet's edge can peek into view while its content is still below the fold.
-    if (width < 1660) assert.ok(before.heading >= HEIGHT, `Block content starts at ${before.heading}`);
+    if (width < 1660) assert.ok(before.heading >= SHORT, `Block content starts at ${before.heading}`);
     assert.equal(before.column, width >= 1660);
 
     const page = `JSON.stringify(document.querySelector('bp-agility').section)`;
@@ -85,8 +87,8 @@ for (const width of [375, 1280, 1920]) {
     'the block to clear the sheet');
     assert.equal(await tab.evaluate(page), section, 'the click leaves the page as it was');
     const after = await tab.evaluate(MEASURE);
-    assert.ok(after.top >= 0 && after.top < HEIGHT, `inspector top ${after.top}`);
-    assert.ok(after.heading >= 0 && after.field <= HEIGHT, `Block content ${after.heading}–${after.field}`);
+    assert.ok(after.top >= 0 && after.top < SHORT, `inspector top ${after.top}`);
+    assert.ok(after.heading >= 0 && after.field <= SHORT, `Block content ${after.heading}–${after.field}`);
     assert.equal(after.sticky, true);
     assert.equal(after.page, 0, 'nothing scrolls sideways');
     // Selection toggles only position and max-height, so nothing in the details row moves by a border or padding.

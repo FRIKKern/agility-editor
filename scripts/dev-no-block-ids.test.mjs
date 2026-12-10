@@ -102,9 +102,8 @@ test('no block id shows on Web, live or Terminal for the starting page and every
         none(`/live ${name}`, await words('body'));
         if (tag === 'every-block') {
           for (const id of Object.keys(BARE)) {
-            equal(await evaluate(`document.querySelector('[data-block="${id}"]').innerText`), '', id);
+            equal(await evaluate(`document.querySelector('[data-block="${id}"]') === null`), true, id);
           }
-          ok(await evaluate(`!document.querySelector('[data-block="xq-bare-action"]').hasAttribute('href')`));
         }
         await capture(`live-${name}`);
       }

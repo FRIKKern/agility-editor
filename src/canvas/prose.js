@@ -5,7 +5,9 @@
 // block as one paragraph. The parts take BarkUI's element defaults and tokens, as inline styles, so they add no
 // layout.css and follow light and dark alike.
 import { canvasLabel } from '../model/block-name.js';
-import { attributionLine, blockWords, hasWordSource, isMetric, paragraphWords } from '../model/block-words.js';
+import {
+  attributionLine, blockWords, cardWords, hasWordSource, isMetric, paragraphWords,
+} from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { listOf } from '../model/list-items.js';
 import { buildList, listHtml } from './list.js';
@@ -37,6 +39,8 @@ const FIGURE = 'font-size: 2rem; line-height: 1.15; font-variant-numeric: tabula
  * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string }}
  */
 export function proseParts(block, label, fields) {
+  const cards = cardWords(block);
+  if (cards.length) return { tag: 'div', lines: cards.map((words) => ['p', '', words, '']) };
   const parts = blockWords(block);
   if (!parts) {
     const { text, content } = block;

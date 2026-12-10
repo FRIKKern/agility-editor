@@ -2,6 +2,7 @@
 // parity checks share it): the focus plan, the panes, and each block's expected label, heading level, detail,
 // destination and list.
 import { auditTuiFocus, planTuiFlow } from '../core/tui-flow.js';
+import { emptyReaderBlock } from '../model/reader-words.js';
 import { paneDetail, paneExpectation } from '../ops/tui-render.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
 
@@ -9,8 +10,9 @@ import { transformWebToTui } from '../ops/tui-transform.js';
 
 /** @param {WebSection} section @param {Parameters<typeof planTuiFlow>[1]} options @param {unknown} links */
 export function project(section, options, links) {
-  const plan = planTuiFlow(section, options);
-  const { nodes: panes } = transformWebToTui(section, options);
+  const shown = { ...section, blocks: section.blocks.filter((block) => !emptyReaderBlock(block)) };
+  const plan = planTuiFlow(shown, options);
+  const { nodes: panes } = transformWebToTui(shown, options);
   const byId = new Map(panes.map((pane) => [pane.id, pane]));
   const blocks = plan.readingOrder.map((id) => {
     const pane = byId.get(id), { fallback, title } = pane;
@@ -18,5 +20,5 @@ export function project(section, options, links) {
     return { ...paneExpectation(pane, section.id), figure: fallback?.kind === 'media', detail: paneDetail(pane),
       ...(typeof title === 'string' && { label: title }) };
   });
-  return { plan, panes, blocks, byId, sectionId: section.id, linkIssues: auditTuiFocus(plan, links).length };
+  return { plan, panes, blocks, byId, shown, sectionId: section.id, linkIssues: auditTuiFocus(plan, links).length };
 }

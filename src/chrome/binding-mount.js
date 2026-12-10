@@ -29,8 +29,9 @@ export function selectedBlock({ section, selected }, fields) {
   const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
   if (!block) return null;
   const field = block.binding?.field;
+  const types = block.type === 'cards' || block.type === 'divider' ? [] : compatibleTypes(block, block.binding?.mode);
   return { id: block.id, label: canvasLabel(displayBlock(block, {}, fields)),
-    binding: typeof field === 'string' ? field : null, compatibleTypes: compatibleTypes(block, block.binding?.mode) };
+    binding: typeof field === 'string' ? field : null, compatibleTypes: types };
 }
 
 /**

@@ -254,7 +254,7 @@ test('reports empty and invalid previews and renders sparse data', () => {
   p.sync({ section: {} });
   match(p.status.textContent, /no blocks/);
   p.sync({ section });
-  const block = Object.freeze({ type: 'heading', id: 't'.repeat(70), binding: { field: 'f'.repeat(80) } });
+  const block = Object.freeze({ type: 'heading', text: 'A', id: 't'.repeat(70), binding: { field: 'f'.repeat(80) } });
   const sparse = Object.freeze({ blocks: Object.freeze([, null, block, undefined]) });
   const focusLinks = Object.freeze({ [block.id]: Object.freeze({ next: block.id, previous: null }) });
   p.sync(Object.freeze({ section: sparse, focusLinks }));

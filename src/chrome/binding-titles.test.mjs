@@ -27,11 +27,11 @@ test('binding labels shorten long titles and show a path when titles collide', (
   const picker = /** @type {HTMLElement & { items: { label: string }[] }} */ (panel.querySelector('ui-select'));
 
   sync({ block: { ...block, binding: 'long' }, fields });
-  equal(summary.textContent, short);
+  equal(summary.textContent.trimStart(), short);
   equal(summary.getAttribute('title'), `${title} (doc.long)`);
   deepEqual(picker.items.map(({ label }) => label), [short, 'Title (page.title)', 'Title (form.title)']);
   equal(panel.querySelector('input[aria-label="Field title"]').getAttribute('maxlength'), '120');
 
   sync({ block: { ...block, binding: 'form.title' }, fields });
-  equal(summary.textContent, 'Title (form.title)');
+  equal(summary.textContent.trimStart(), 'Title (form.title)');
 });

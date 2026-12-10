@@ -109,6 +109,20 @@ export function actionWords({ text, label }) {
   return typeof text === 'string' ? text : label;
 }
 
+/** Authored titles and bodies in a card collection, in reading order. @param {unknown} block */
+export function cardWords(block) {
+  if (!isRecord(block) || block.type !== 'cards') return [];
+  const items = [
+    ...(isRecord(block.slots) ? [{ slots: block.slots }] : []),
+    ...(Array.isArray(block.items) ? block.items : []),
+  ];
+  return items.filter(isRecord).flatMap(({ title, text, body, content, slots }) => {
+    const card = isRecord(slots) ? slots : {};
+    return [title ?? card.title, text ?? body ?? content ?? card.body]
+      .map((value) => richText(value).trim()).filter(hasText);
+  });
+}
+
 /** The figure caption shared by Web and Terminal. @param {Block} block */
 export function figureCaption(block) {
   const caption = block.caption ?? block.text;

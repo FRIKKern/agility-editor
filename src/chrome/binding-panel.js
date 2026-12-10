@@ -12,7 +12,8 @@ const NAME_REQUIRED = 'Enter a field name.';
 // Fixed BarkUI slot markup. Document and schema values enter through DOM properties.
 const MARKUP = `
 <section data-slot="agility-binding-panel" aria-label="Field binding" hidden>
-  <p data-slot="agility-current-binding" aria-live="polite" aria-atomic="true" style="overflow-wrap:anywhere"
+  <p data-slot="agility-current-binding" aria-live="polite" aria-atomic="true" tabindex="-1"
+    style="overflow-wrap:anywhere"
     ><span></span><span aria-hidden="true"></span><span style="${VISUALLY_HIDDEN}"></span><span></span></p>
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Document field</ui-field-label>
@@ -115,12 +116,13 @@ function fieldLabels(fields) {
 export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
-  const summary = panel.querySelector('[data-slot="agility-current-binding"]');
+  const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-current-binding"]'));
   const [fieldSelect, typeSelect] = /** @type {NodeListOf<SelectPart>} */ (panel.querySelectorAll('ui-select'));
+  const picker = /** @type {HTMLElement} */ (fieldSelect.closest('ui-field'));
   const [nameInput, titleInput] = panel.querySelectorAll('input');
   const nameField = nameInput.closest('ui-field');
   const nameError = nameField.querySelector('ui-field-error');
-  const creation = panel.querySelector('[data-slot="agility-field-creation"]');
+  const creation = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-field-creation"]'));
   const limitHint = doc.createElement('p');
   limitHint.dataset.slot = 'agility-field-limit';
   limitHint.textContent = TOO_MANY_FIELDS;
@@ -198,7 +200,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const boundName = block?.binding || '';
     const title = boundName ? fieldTitle(boundName, fields) : '';
     const label = labels.get(boundName) ?? title;
-    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔ ', ' bound to ', label]
+    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔', ' bound to', ` ${label}`]
       : [block.label, '', '', ' — not bound to a field'];
     parts.forEach((text, index) => {
       const part = summary.children[index];
@@ -215,8 +217,13 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     atLimit = fields.length >= MAX_DOC_FIELDS;
     limitHint.hidden = !atLimit;
     compatibleTypes = new Set(block?.compatibleTypes ?? []);
+    creation.hidden = !compatibleTypes.size;
     const fieldsForBlock = fields.filter(({ name, type }) => fieldNames.has(name) && compatibleTypes.has(type));
     compatibleNames = new Set(fieldsForBlock.map(({ name }) => name));
+    picker.hidden = !compatibleNames.size;
+    bind.host.hidden = picker.hidden;
+    if (!changedBlock && !boundName && unbind.host.contains(doc.activeElement)) summary.focus();
+    unbind.host.hidden = !boundName;
     const field = changedBlock || changedBinding ? block?.binding : fieldSelect.value;
     const type = changedBlock ? null : typeSelect.value;
 

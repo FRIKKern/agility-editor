@@ -1,5 +1,5 @@
 import { typeName } from '../model/block-type-name.js';
-import { attributionLine, blockWords, hasText } from '../model/block-words.js';
+import { attributionLine, blockWords, cardWords, hasText } from '../model/block-words.js';
 import { leads } from './tui-callout.js';
 import { wrap } from './tui-cells.js';
 import { formDetail } from './tui-form.js';
@@ -34,6 +34,8 @@ export function paneLabel(node) {
 export function paneDetail(node) {
   const form = formDetail(node.block);
   if (form) return form;
+  const cards = cardWords(node.block).map((words) => firstText([words]));
+  if (cards.length) return cards[0] === paneLabel(node) ? cards.slice(1) : cards;
   const parts = blockWords(node.block), label = paneLabel(node);
   if (!parts) return [];
   const { title, text, attribution } = parts;

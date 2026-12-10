@@ -92,7 +92,7 @@ test('unbinding brings the stored words back on all three surfaces', () => {
   ok(!`${shown.web} ${shown.email} ${shown.terminal}`.includes('no value yet'));
 });
 
-test('Terminal uses paragraph words before its layer name and keeps the name for an empty block', () => {
+test('Terminal uses paragraph words and omits an empty paragraph with a layer name', () => {
   const section = page();
   const paragraph = section.blocks[1];
   Object.assign(paragraph, { name: 'Intro layer' });
@@ -104,7 +104,7 @@ test('Terminal uses paragraph words before its layer name and keeps the name for
 
   Object.assign(paragraph, { text: '  ' });
   const empty = surfaces(section);
-  ok(empty.terminal.includes('Intro layer'), empty.terminal);
+  ok(!empty.terminal.includes('Intro layer'), empty.terminal);
 
   Object.assign(paragraph, { text: words, binding: { field: 'intro' } });
   const bound = surfaces(section);
