@@ -1,5 +1,5 @@
 {
-  "size": { "lines": 300, "bytes": 12288, "lineChars": 120, "scope": ["src", "scripts", "judge", "feel"] },
+  "size": { "lines": 300, "bytes": 12288, "lineChars": 120, "scope": ["src", "scripts", "judge", "feel", "test-support"] },
   "imports": 12,
   "cssBytes": 4096,
   "renderers": 1,
