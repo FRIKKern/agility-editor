@@ -1,7 +1,11 @@
 import { IMAGE_URL_ERROR, LEVEL_ERROR, REQUIRED } from '../core/block-content.js';
 import { isMetric } from '../model/block-words.js';
 import { ANCHOR_SHAPE_ERROR } from '../model/heading-anchor.js';
+import { IMAGE_TYPES } from './image-file.js';
 
+export { IMAGE_URL_ERROR };
+
+export const IMAGE_HINT = 'Paste the web address of an image, starting with https://.';
 export const ANCHOR_HINT = 'Optional. An Action links here with #name.';
 export const LINK_HINT = 'Paste a web address, mailto: or tel: link (a button in Email), # for the top of the page, '
   + '#name for a heading with that link target, or a /path (plain text in Email).';
@@ -60,9 +64,12 @@ export const MARKUP = `
       <ui-input>
         <input data-slot="input" name="src" aria-label="Image URL">
       </ui-input>
-      <ui-field-description data-slot="field-description">Enter a URL or paste an image data URL.</ui-field-description>
+      <ui-field-description data-slot="field-description">${IMAGE_HINT}</ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${IMAGE_URL_ERROR}</ui-field-error>
     </ui-field>
+    <ui-input hidden>
+      <input data-slot="input" type="file" name="file" accept="${IMAGE_TYPES}" aria-label="Image file" tabindex="-1">
+    </ui-input>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Alt text</ui-field-label>
       <ui-input>

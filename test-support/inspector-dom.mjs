@@ -32,12 +32,18 @@ export class MockElement extends EventTarget {
   set hidden(value) { this.toggleAttribute('hidden', value); }
   get name() { return this.getAttribute('name') ?? ''; }
   get firstElementChild() { return this.children[0] ?? null; }
+  get parentElement() { return this.parent; }
   /** @returns {boolean} */
   get isConnected() { return this.tagName === 'body' || Boolean(this.parent?.isConnected); }
 
   append(...children) {
     for (const child of children) child.parent = this;
     this.children.push(...children);
+  }
+
+  after(node) {
+    node.parent = this.parent;
+    this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, node);
   }
 
   matches(selector) {

@@ -27,7 +27,8 @@ export const REQUIRED = /** @type {Record<string, string>} */ ({
   metricLabel: 'Label cannot be empty.',
 });
 export const LEVEL_ERROR = 'Level must be 1 to 6.';
-export const IMAGE_URL_ERROR = 'Enter an image URL or paste a PNG, JPEG, GIF, WebP, or AVIF data URL.';
+export const IMAGE_URL_ERROR = 'This is not an image address the page can show. Paste one that starts with https://, '
+  + 'or choose a PNG, JPEG, GIF, WebP, or AVIF image from your computer.';
 export const CONTACT_ERROR = 'A mailto: link needs an email address, and a tel: link a phone number.';
 
 /** The undo step of an edit, naming the block by the words the edit leaves it: 'Edited Heading “Harbour notes”'.
