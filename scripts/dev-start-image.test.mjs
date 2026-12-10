@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
-import { inMailFrame } from '../test-support/mail-frame.mjs';
+import { inMailFrame, pointerClick } from '../test-support/mail-frame.mjs';
 import { afterPaint, columnWords } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -89,17 +89,15 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
         (surface) => surface === value);
     };
-    // A click waits for paint after scrolling.
     const press = async (scope, words) => {
-      const before = await evaluate(`(async () => {
+      const before = await evaluate(`(() => {
         const button = [...document.querySelectorAll('${scope} [data-slot=button]')]
           .find((node) => node.textContent.trim() === ${JSON.stringify(words)});
         button.id = 'pressed';
         button.scrollIntoView({ block: 'center' });
-        await ${afterPaint};
         return button.getAttribute('aria-pressed');
       })()`);
-      await click('#pressed');
+      await pointerClick(tab, '#pressed');
       await until(() => evaluate(`document.getElementById('pressed').getAttribute('aria-pressed')`),
         (state) => state !== before, `${words} pressed`);
       await evaluate(`document.getElementById('pressed').removeAttribute('id')`);
