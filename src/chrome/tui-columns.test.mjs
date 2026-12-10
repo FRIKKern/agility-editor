@@ -39,12 +39,12 @@ test('at 100 and 120 columns the text and its figure stand side by side, top-ali
     const top = lines.findIndex((line) => line.startsWith('┌') && line.includes('┐  ┌'));
     const bottom = lines.findIndex((line, index) => index > top && line.startsWith('└'));
     ok(top > 0 && lines[bottom].includes('┘  └'), 'both columns close on one line');
-    match(lines[top + 1], /^│ {3}Start with a shape\..*│ {2}│ {3}\[figure: /);
+    match(lines[top + 1], /^│ {3}Start with a shape\..*│ {2}│ {3}\[image: /);
     ok(lines.every((line) => width(line) === cols));
     const [, , figure] = readBands(frame, cols, () => {});
     deepEqual(figure.rows.slice(0, 2), cols === 100
-      ? ['  [figure: A triangle centered on a', '    plain background.]']
-      : ['  [figure: A triangle centered on a plain', '    background.]']);
+      ? ['  [image: A triangle centered on a', '    plain background.]']
+      : ['  [image: A triangle centered on a plain', '    background.]']);
   }
 });
 

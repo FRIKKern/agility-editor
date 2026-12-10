@@ -55,14 +55,14 @@ test('a wide Terminal draws the art above the caption, inside the pane and under
   assert.deepEqual(lines.slice(start + 1, start + 1 + ART_ROWS).map((line) => line.slice(0, 4) + line.slice(4, 28)),
     Array(ART_ROWS).fill('┃   ' + ART_CELL.repeat(24)));
   assert.equal(lines[start + 1 + ART_ROWS].slice(4, -2).trimEnd(), CAPTION);
-  assert.ok(!frame.includes('[figure: '), 'the art replaces the stand-in');
+  assert.ok(!frame.includes('[image: '), 'the art replaces the stand-in');
   assert.deepEqual(validateTuiFrame(frame, 120, { blocks, focusId: 'img' }), []);
   assert.ok(lines.includes('│   ═══════' + ' '.repeat(120 - 13) + ' │'), 'the heading keeps its underline');
 });
 
 test('without art, or with rows that do not fit, the figure keeps its stand-in', () => {
   const plain = renderTuiFrame([pane], { cols: 80 });
-  assert.match(plain, /\[figure: A triangle centered on a plain background\.\]/u);
+  assert.match(plain, /\[image: A triangle centered on a plain background\.\]/u);
   assert.equal(renderTuiFrame([pane], { cols: 80, art: { img: [ART_CELL.repeat(200)] } }), plain);
   assert.equal(renderTuiFrame([pane], { cols: 80, art: { img: ['not art'] } }), plain);
   assert.equal(renderTuiFrame([pane], { cols: 80, art: { other: [ART_CELL] } }), plain);

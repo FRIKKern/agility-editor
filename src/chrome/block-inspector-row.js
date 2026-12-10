@@ -1,3 +1,4 @@
+import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
 import { createBlockInspector } from './block-inspector.js';
@@ -73,7 +74,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   const inspector = createBlockInspector(doc, {
     onDelete: editor.deleteBlock && (() => editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
-      const accepted = editor.apply(patch);
+      const block = editor.section?.blocks.find(({ id }) => id === patch.id);
+      const accepted = editor.apply(patch, block && blockEditLabel(block));
       if (accepted && explicit) editor.focusBlock(patch.id);
       return accepted;
     },

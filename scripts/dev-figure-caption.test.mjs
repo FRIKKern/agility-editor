@@ -80,7 +80,7 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
     await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
   };
   /** Terminal rows other than the block marker rows, which keep the id for focus and integrity checks. */
-  const terminalWords = async (shown = '[figure: ') => {
+  const terminalWords = async (shown = '[image: ') => {
     const frame = await until(() => evaluate(`${query('#tui-preview pre')}?.innerText ?? ''`),
       (words) => typeof words === 'string' && words.includes(shown));
     return frame.split('\n').filter((/** @type {string} */ line) => !line.includes('data-block-id='));

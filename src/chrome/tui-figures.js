@@ -1,7 +1,7 @@
 // The Terminal preview's figures as pictures. At ART_COLS columns and wider, a figure whose image the page can read
 // (a path on its own server, or an image saved in the page: artSource) draws as half-block art above its caption, as
 // a truecolor terminal shows it, sized to its own pane, a column's when it sits in a band (tui-bands.js); narrower,
-// or until the image is read, it keeps its `[figure: alt]` stand-in. The frame text stays plain: each art cell is one
+// or until the image is read, it keeps its `[image: alt]` stand-in. The frame text stays plain: each art cell is one
 // "▀", painted here with its upper and lower colours. A reader of the region hears the alt text.
 import { GUTTER, paneGroups, readBands } from '../ops/tui-bands.js';
 import { width } from '../ops/tui-cells.js';

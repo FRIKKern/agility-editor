@@ -1,6 +1,7 @@
 // Where Block content's fields keep their words: which block key each field reads and writes, what it refuses, and
 // the patch-block set that writes it back. A callout's and a quote's words go through block-words.js, the reader Web,
 // the live page and Terminal draw with, so an edit lands in the very key every surface (Email too) reads.
+import { canvasLabel } from '../model/block-name.js';
 import { blockWords, bodyKey, hasWordSource, headingWords, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { actionTextKey, isImageSrc } from '../ops/patch-block.js';
@@ -24,7 +25,10 @@ export const REQUIRED = /** @type {Record<string, string>} */ ({
   metricLabel: 'Label cannot be empty.',
 });
 export const LEVEL_ERROR = 'Level must be 1 to 6.';
-export const IMAGE_URL_ERROR = 'Enter an image URL or paste a supported image data URL.';
+export const IMAGE_URL_ERROR = 'Enter an image URL or paste a PNG, JPEG, GIF, WebP, or AVIF data URL.';
+
+/** @param {Block} block */
+export const blockEditLabel = (block) => `Edited ${canvasLabel(block)}`;
 
 // A callout's body (`body`), a metric's label under its figure (`metricLabel`) and a quote's text (`quote`): the one
 // part block-words.js reads from text, content or slots.body.

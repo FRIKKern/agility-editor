@@ -225,11 +225,12 @@ test('copy stress swaps in a read-only stressed copy at the same width and frame
   assert.equal(canvas.style.display, 'none');
   assert.equal(grid(canvas), undefined);
   assert.deepEqual([preview.hidden, preview.inert, preview.getAttribute('aria-label'), preview.dir,
-    preview.dataset.frame, preview.style.inlineSize], [false, false, 'Copy stress preview', 'rtl', 'compact', '375px']);
+    preview.dataset.frame, preview.style.inlineSize],
+  [false, false, 'Test page text preview', 'rtl', 'compact', '375px']);
   assert.equal(grid(preview).dataset.cols, '8');
   assert.match(blocks(preview)[0].textContent, /\p{Script=Arabic}/u);
   assert.equal(editor.section.blocks[0].heading, 'Welcome');
-  assert.equal(status.textContent, '375 px · Compact · Copy stress: Right-to-left · Read-only');
+  assert.equal(status.textContent, '375 px · Compact · Test page text: Right-to-left · Read-only');
 
   editor.section.blocks[0].heading = 'Changed';
   view.setStress('heading-3x');

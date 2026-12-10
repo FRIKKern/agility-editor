@@ -8,7 +8,9 @@ import { wrap } from './tui-cells.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { firstText } from './tui-detail.js';
 import { listRows, paneList } from './tui-list.js';
-import { ART, DESTINATION, FIGURE, INDENT, fieldRows, hang, headingRule, validCols, validId } from './tui-rows.js';
+import {
+  ART, DESTINATION, FIGURE, IMAGE, INDENT, fieldRows, hang, headingRule, mediaMarker, validCols, validId,
+} from './tui-rows.js';
 import { hasText } from './tui-title.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -54,19 +56,21 @@ function checkPane(rows, block, cols, fields) {
     while (shown[index]?.startsWith(INDENT)) lines.push(shown[index++].slice(INDENT.length));
     return lines.join(' ');
   };
-  const figureStart = shown[index]?.startsWith(FIGURE) || shown[index] === FIGURE.trimEnd();
+  const marker = [IMAGE, FIGURE].find((prefix) =>
+    shown[index]?.startsWith(prefix) || shown[index] === prefix.trimEnd());
+  const expectedMarker = type === undefined ? marker : mediaMarker(type);
   if (figure && ART.test(shown[index] ?? '')) {
     // The image's art comes first, above its caption, as Web draws it.
     while (ART.test(shown[index] ?? '')) index++;
   } else if (figure || alt !== undefined) {
     const description = alt === undefined ? undefined : firstText([alt]);
-    const words = description === undefined && figureStart ? readMarker() : '';
-    const valid = description === undefined
-      ? words.endsWith(']') && hasText(words.slice(FIGURE.length, -1))
-      : description && matchRows(hang(FIGURE + description + ']', cols));
+    const words = description === undefined && marker ? readMarker() : '';
+    const valid = marker && marker === expectedMarker && (description === undefined
+      ? words.endsWith(']') && hasText(words.slice(marker.length, -1))
+      : description && matchRows(hang(marker + description + ']', cols)));
     if (!valid)
       return finding('pane-content', 'the pane has an unexpected marker or an invalid figure fallback');
-  } else if (figureStart && want !== FIGURE.trimEnd() && !want?.startsWith(FIGURE)) {
+  } else if (marker && want !== marker.trimEnd() && !want?.startsWith(marker)) {
     return finding('pane-content', 'the pane has an unexpected marker or an invalid figure fallback');
   }
 
