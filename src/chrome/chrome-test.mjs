@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { chromeUp, startTestChrome } from '../../scripts/lib/chrome.mjs';
-import { freePort } from '../../test-support/chrome-env.mjs';
+import { ciFont, freePort } from '../../test-support/chrome-env.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const BARKUI = '/node_modules/@barkpark/barkui';
@@ -142,6 +142,7 @@ export async function openChrome(t, parts, height) {
   }
 
   await send('Page.enable');
+  await ciFont(send);
   if (height) {
     await send('Emulation.setDeviceMetricsOverride', { width: 1600, height, deviceScaleFactor: 1, mobile: false });
   }

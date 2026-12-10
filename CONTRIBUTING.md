@@ -41,6 +41,20 @@ An empty input must fail too. A check that passes on zero cases is treated as br
 - **Predictions first.** When you measure something new, commit your prediction before the run. Report the result with its method and corpus even when the prediction was wrong; a lost bet, written down, is still proof.
 - **A fresh reviewer.** Every pull request is reviewed by someone who did not write it, human or agent, before it merges.
 - **One gate.** Every pull request runs the same jobs as `main`: checks, tests and typecheck, listed once in `scripts/ci-list.mjs`, each within 15 minutes (a longer job is sharded). `gate` is the one required check ([0004](docs/decisions/0004-one-gate.md)).
+- **Merged size.** `gate` measures the pull request merged onto `main` as `main` stood at its last push, and `main` does not have to be up to date to merge. If `main` has moved since and both touch a file near the `size` cap, measure what will land before merging (#409 passed on its own base and landed at 12291 bytes, over 12288):
+
+  ```sh
+  t=$(git merge-tree --write-tree origin/main origin/<branch>) && d=$(mktemp -d) && git archive "$t" | tar -x -C "$d" \
+    && AGILITY_ROOT="$d" node scripts/check.mjs size
+  ```
+
+## Browser tests
+
+CI runs Chrome on Ubuntu, whose sans-serif font is wider than a Mac's, so a layout test can fail on CI only. To see CI's geometry on a Mac, run the test with `CI_FONT=1`: the Chrome harnesses (`openTab` in `src/element/chrome-harness.mjs`, `openChrome` in `src/chrome/chrome-test.mjs`) then give every element but monospace text (`pre`, `code`, `kbd`, `samp`) Verdana once the page's DOM is parsed (`ciFont` in `test-support/chrome-env.mjs`). In #413, Verdana on the page matched CI's 888.75 px exactly. It styles the page's own document. A sandboxed frame, such as the Email preview's, runs as its own target and keeps its fonts.
+
+```sh
+CI_FONT=1 node --test src/chrome/mail-frame-layout.test.mjs
+```
 
 ## For coding agents
 
