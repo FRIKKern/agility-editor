@@ -61,7 +61,7 @@ test('on a pinned frame with unplaced blocks, "+ Block" starts where the planner
   assert.equal(wide[1], 2);
 });
 
-test('+ Block → Heading takes the level the outline needs where it lands; layout templates keep theirs', () => {
+test('+ Block → Heading is the main heading, else a sibling of the heading above; layout templates keep theirs', () => {
   const page = createM1Page();
   const state = (section) => ({ section, doc: {}, schema: { type: 'page', fields: [] } });
   /** The level of the lone heading the palette inserts after `after` (the section's last block without one). */
@@ -75,8 +75,10 @@ test('+ Block → Heading takes the level the outline needs where it lands; layo
   assert.equal(level(page), 2, 'below the level-1 title');
   assert.equal(level(page, 'h1'), 2);
   const sub = { ...page, blocks: [...page.blocks, { id: 'h2', type: 'heading', heading: 'Harbour notes', level: 2 }] };
-  assert.equal(level(sub), 3, 'one below the nearest heading above');
-  assert.equal(level(sub, 'p1'), 2, 'only headings above the insertion point count');
+  assert.equal(level(sub), 2, 'a sibling of the nearest heading above, never deeper');
+  const deep = { ...sub, blocks: sub.blocks.map((block) => block.id === 'h2' ? { ...block, level: 3 } : block) };
+  assert.equal(level(deep), 3, 'a sibling of a level-3 heading');
+  assert.equal(level(deep, 'p1'), 2, 'only headings above the insertion point count');
   // A level-2 heading with no level-1 heading above it still leaves the page without its main heading.
   const second = { ...page, blocks: page.blocks.map((block) => block.id === 'h1' ? { ...block, level: 2 } : block) };
   assert.equal(level(second), 1);

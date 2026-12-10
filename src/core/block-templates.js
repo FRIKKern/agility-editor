@@ -40,14 +40,15 @@ export function templateGroupAt(blocks, index) {
 }
 
 /**
- * The level a lone Heading takes where + Block puts it: 1 when no level-1 heading sits above that point, else one
- * below the nearest heading above (6 at most), so the outline never skips. Layout templates keep their own rule.
+ * The level a lone Heading takes where + Block puts it: 1 when no level-1 heading sits above that point, else a
+ * sibling of the nearest heading above, never skipping; below the page's one level-1 title that is level 2. Nesting
+ * deeper is the author's choice, in Level. Layout templates keep their own rule.
  * @param {readonly Block[]} blocks @param {number} end the index of the block the heading follows
  */
 export function outlineLevel(blocks, end) {
   const above = blocks.slice(0, end + 1).filter(isHeading)
     .map(({ level }) => Math.min(6, Math.max(1, Math.round(typeof level === 'number' ? level : 2))));
-  return above.includes(1) ? Math.min(6, /** @type {number} */ (above.at(-1)) + 1) : 1;
+  return above.includes(1) ? Math.max(2, /** @type {number} */ (above.at(-1))) : 1;
 }
 
 /** @param {unknown} value */
