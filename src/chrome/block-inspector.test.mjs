@@ -93,6 +93,7 @@ test('shows the empty state before and after selecting a block', () => {
   assert.ok(i.empty.hidden);
   i.edit('Heading', 'Trail notes');
   i.sync({ block: null });
+  assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'h1', set: { heading: 'Trail notes' } }]);
   assert.deepEqual(i.fields(), []);
   assert.ok(!i.empty.hidden);
   assert.ok(!i.summary.textContent);
@@ -219,7 +220,7 @@ test('validates raw Link URLs and applies valid drafts on Enter', () => {
   i.edit(label, '/map');
   assert.equal(enter(true), false);
   i.sync({ block: action, readOnly: true });
-  assert.equal(enter(), true);
+  assert.equal(enter(), false);
   assert.deepEqual(i.calls, []);
   i.sync({ block: action });
   for (const url of ['/map', '#trail', 'http://example.test', 'https://example.test/a%20b']) {
@@ -232,7 +233,7 @@ test('validates raw Link URLs and applies valid drafts on Enter', () => {
   }
 });
 
-test('preserves drafts on sync, locks inputs and resets on selection', () => {
+test('preserves drafts on sync, locks inputs and applies on selection', () => {
   const i = mount();
   i.sync({ block: heading });
   i.edit('Heading', 'Trail notes');
@@ -252,8 +253,10 @@ test('preserves drafts on sync, locks inputs and resets on selection', () => {
   i.edit('Heading', 'Trail notes');
   i.sync({ block: paragraph });
   assert.deepEqual(i.fields(), ['Text']);
-  i.sync({ block: heading });
-  assert.equal(i.control('Heading').value, heading.heading);
+  const patch = { op: 'patch-block', id: heading.id, set: { heading: 'Trail notes' } };
+  assert.deepEqual(i.calls, [patch, { ...patch, id: 'other' }]);
+  i.sync({ block: { ...heading, ...patch.set } });
+  assert.equal(i.control('Heading').value, 'Trail notes');
   assert.ok(i.disabled());
 });
 

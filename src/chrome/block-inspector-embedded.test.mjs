@@ -136,3 +136,22 @@ test('a read-only editor shows the description and cannot replace it', () => {
   assert.equal(i.src.value, WORDS);
   assert.ok(i.replace().querySelector('[data-slot=button]').hasAttribute('data-disabled'));
 });
+
+test('an invalid replacement reopens on return and Cancel can still discard it', () => {
+  const i = mount();
+  i.sync({ block: figure(SAVED) });
+  i.press('Replace image');
+  i.type(BIG);
+  i.sync({ block: { type: 'heading', id: 'title', heading: 'Title', level: 1 } });
+  assert.deepEqual(i.calls, []);
+  i.sync({ block: figure(SAVED) });
+  assert.deepEqual([i.src.value, i.src.readOnly, i.error().textContent], [BIG, false, DRAFT_IMAGE_TOO_LARGE]);
+  i.src.focus();
+  i.type('/media/trail.png');
+  const cancel = /** @type {HTMLElement} */ (i.cancel().firstElementChild);
+  cancel.tabIndex = 0;
+  cancel.focus();
+  assert.deepEqual(i.calls, [], 'focusing Cancel keeps the replacement pending');
+  i.press('Cancel');
+  assert.deepEqual([i.src.value, i.src.readOnly, i.error().hidden], [WORDS, true, true]);
+});

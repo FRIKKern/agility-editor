@@ -85,7 +85,8 @@ export function createListInspector(doc, options) {
     node.append(actions);
     const row = { draft, node, box, done, up, down, remove, added, label: '' };
     input.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || input.readOnly) return;
+      if (event.defaultPrevented || event.key !== 'Enter' || event.isComposing || event.keyCode === 229
+        || input.readOnly) return;
       event.preventDefault();
       addAfter(rows.indexOf(row));
     });
