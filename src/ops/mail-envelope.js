@@ -133,9 +133,12 @@ function plainText(doc, fields, titles) {
     const attrs = record(node.attrs);
     const inline = text ?? node.value ?? node.inline ?? node.runs ?? node.children ?? content;
     if (LINK.has(type)) {
-      if (field && bound == null) return noValueText(field, titles);
-      const label = render(node.label ?? inline);
-      return linked(label, bound ?? node.href ?? node.url ?? attrs.href);
+      const words = field && bound == null ? noValueText(field, titles) : '';
+      const href = node.href ?? node.url ?? attrs.href;
+      // A legacy text-mode binding owns the words and keeps the saved destination, as Email HTML and Web do.
+      if (field && record(node.binding).mode === 'text') return linked(words || render(bound), href);
+      if (words) return words;
+      return linked(render(node.label ?? inline), bound ?? href);
     }
     if (MEDIA.has(type)) {
       const media = record(bound), child = record(node.child), data = record(content);

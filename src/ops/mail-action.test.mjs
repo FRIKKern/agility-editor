@@ -29,3 +29,10 @@ test('legacy text-mode actions keep their authored destination and bind their wo
   const noLink = { ...missing, content: { ...content, href: undefined } };
   assert.ok(renderMailHtml([noLink]).includes('<p>[Guide label: no value yet]</p>'));
 });
+
+test('plain text gives a legacy text-mode action its bound words and keeps the saved destination', () => {
+  const block = { ...action, href: '/guide', label: 'Old', binding: { field: 'cta', mode: 'text' } };
+  const titles = [{ name: 'cta', title: 'Guide label' }];
+  assert.equal(renderMailPlainText({ blocks: [block] }, titles), '[Guide label: no value yet] (/guide)');
+  assert.equal(renderMailPlainText({ blocks: [block], fields: { cta: 'Read now' } }, titles), 'Read now (/guide)');
+});
