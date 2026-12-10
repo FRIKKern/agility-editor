@@ -1,0 +1,115 @@
+// One Chrome tab on a dev server for a look test (scripts/dev-*-look.test.mjs): seed the draft, open a page in a
+// theme at a width, switch surface and Email controls, read computed colours, and save a clipped capture of a part
+// when a captures folder is given. Chrome, the tab and the server close in teardown, on a failure too.
+import { equal, fail } from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { startDevServer } from '../scripts/dev.mjs';
+import { startTestChrome, stopOwnedChrome } from '../scripts/lib/chrome.mjs';
+import { freePort } from './chrome-env.mjs';
+import { pointerClick } from './mail-frame.mjs';
+
+export const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
+const CONTROL = (label, value) => `#mail-preview [aria-label="${label}"] ui-segmented-control-item[value=${value}]`;
+
+/** WCAG relative luminance of a computed rgb() colour. @param {string} rgb */
+export function luminance(rgb) {
+  const [r, g, b] = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map((value) => {
+    const c = Number(value) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast between two computed rgb() colours. */
+export function contrast(a, b) {
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+/** Read until `matches`, or fail with the last value after 15 s. */
+export async function until(read, matches) {
+  const end = Date.now() + 15000;
+  for (;;) {
+    const actual = await read().catch(() => undefined);
+    if (matches(actual)) return actual;
+    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
+    await setTimeout(50);
+  }
+}
+
+/** The colour a part shows against: its own or its nearest ancestor's background (an expression's function). */
+export const BACKDROP = `(node) => { for (let at = node; at; at = at.parentElement) {
+  const fill = getComputedStyle(at).backgroundColor;
+  if (fill !== 'rgba(0, 0, 0, 0)' && fill !== 'transparent') return fill; }
+  return getComputedStyle(document.documentElement).backgroundColor; }`;
+
+/**
+ * A dev server holding `blocks` (each with its wide and compact area) and a tab on it.
+ * @param {import('node:test').TestContext} t @param {{ id: string, wide: number[], compact: number[] }[]} blocks
+ * @param {string} [captures]
+ */
+export async function lookTab(t, blocks, captures) {
+  const port = await freePort();
+  const server = await startDevServer(0);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+  });
+  const seed = async (list) => {
+    const url = new URL('/api/draft', server.url);
+    const draft = await fetch(url).then((response) => response.json());
+    draft.section.blocks = list.map(({ wide: _w, compact: _c, ...block }) => block);
+    for (const frame of /** @type {const} */ (['wide', 'compact'])) {
+      draft.section.layout.frames[frame].places = Object.fromEntries(list.map((b) => [b.id, { area: b[frame] }]));
+    }
+    equal((await fetch(url, { method: 'PUT', body: JSON.stringify(draft) })).status, 200);
+  };
+  await seed(blocks);
+  if (captures) await mkdir(captures, { recursive: true });
+  pid = await startTestChrome(t, port);
+  tab = await openTab(port);
+  const { send, evaluate, click } = tab;
+
+  const view = async (width, theme) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+  };
+  const open = async (path, ready, theme) => {
+    const url = new URL(path, server.url).href;
+    equal((await send('Page.navigate', { url })).errorText, undefined);
+    await until(() => evaluate(`location.href === ${JSON.stringify(url)}
+      && document.readyState === 'complete' && (${ready})`), Boolean);
+    await evaluate(`document.documentElement.dataset.colorScheme = '${theme}';
+      const editor = document.querySelector('bp-agility');
+      if (editor) editor.scheme = '${theme}';`);
+  };
+  const capture = async (name, selector) => {
+    if (!captures) return;
+    const rect = await evaluate(`(() => { const node = ${query(selector)};
+      node.scrollIntoView({ block: 'center' }); const r = node.getBoundingClientRect();
+      return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; })()`);
+    const pad = 12, x = Math.max(0, rect.x - pad), y = Math.max(0, rect.y - pad);
+    const clip = { x, y, width: rect.width + 2 * pad, height: rect.height + 2 * pad, scale: 1 };
+    const shot = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
+    await writeFile(join(captures, `${name}.png`), Buffer.from(shot.data, 'base64'));
+  };
+  const choose = async (value) => {
+    await evaluate(`${query(SURFACE(value))}.scrollIntoView({ block: 'nearest' })`);
+    await click(SURFACE(value));
+    await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
+      (surface) => surface === value);
+  };
+  /** Set an Email control: 'Preview width' (desktop, mobile) or 'Dark-mode checks' (on, off). */
+  const pick = async (label, value) => {
+    const control = `#mail-preview [aria-label="${label}"]`;
+    if (await evaluate(`${query(control)}.value`) === value) return;
+    await evaluate(`${query(CONTROL(label, value))}.scrollIntoView({ block: 'center' })`);
+    await pointerClick(tab, CONTROL(label, value));
+    await until(() => evaluate(`${query(control)}.value`), (now) => now === value);
+  };
+  return { ...tab, seed, view, open, capture, choose, pick };
+}

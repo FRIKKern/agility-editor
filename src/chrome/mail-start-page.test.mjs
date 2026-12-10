@@ -139,15 +139,16 @@ test('a page-top link is left out whatever its words, and named once in the diff
   }
 });
 
-test('an action with an absolute link is a bordered button in the message and in the preview', () => {
+test('an action with an absolute link is a filled button in the message and in the preview', () => {
   const page = createM1Page();
   page.blocks[3].href = 'https://example.com/start';
   const { html, findings } = inspect(page);
   assert.ok(!findings.some(({ blockId }) => blockId === 'a1'), 'a button is no difference from Web');
   assert.match(html, new RegExp('<td data-block-id="a1"><table role="presentation" cellpadding="0" cellspacing="0" '
-    + 'border="0" style="margin: 16px 0;"><tr><td style="border: 2px solid; '
-    + 'mso-padding-alt: 12px 24px;"><a href="https://example.com/start" style="display: inline-block; '
-    + 'padding: 12px 24px; font-weight: bold; color: inherit; text-decoration: none;">Return to the top</a>'
+    + 'border="0" style="margin: 16px 0;"><tr><td style="border: 2px solid; mso-padding-alt: 12px 24px; '
+    + 'background-color: CanvasText;"><a href="https://example.com/start" style="display: inline-block; '
+    + 'padding: 12px 24px; font-weight: bold; background-color: CanvasText; color: Canvas; text-decoration: none;">'
+    + 'Return to the top</a>'
     + '</td></tr></table></td>'));
   const { window } = new JSDOM('');
   const frame = new window.DOMParser().parseFromString(mailFrameDoc(html), 'text/html');

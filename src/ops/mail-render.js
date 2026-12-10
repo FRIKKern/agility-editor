@@ -1,5 +1,5 @@
 import { fieldPath, isRecord } from '../model/binding.js';
-import { actionWords, blockWords, headingWords, isMetric } from '../model/block-words.js';
+import { actionWords, attributionLine, blockWords, headingWords, isMetric } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 import { columnStacks, joinColumnRows } from './mail-columns.js';
@@ -8,10 +8,10 @@ import { mailList } from './mail-list.js';
 import { anchorFallback, anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor, urlAttribute }
   from './mail-links.js';
 import { CALLOUT_GAP } from './mail-callout-gap.js';
-import { FIGURE, METRIC_CELL } from './mail-metric.js';
+import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, cellOf, RULED } from './mail-cells.js';
+import { FIGURE } from './mail-metric.js';
 import {
-  ABSOLUTE, BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, CLOSE, DESCRIPTION_STYLE, END_ROW,
-  escape, IMAGE_STYLE, MISSING_ALT, OPEN, validateMailHtml, visible,
+  ABSOLUTE, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, MISSING_ALT, OPEN, validateMailHtml, visible,
 } from './mail-markup.js';
 
 export { validateMailHtml };
@@ -28,7 +28,7 @@ export { isPageTopLink, mailPageTopSectionId };
 /** @typedef {import('./mail-links.js').MailFallback} MailFallback */
 
 const record = (value) => isRecord(value) ? value : {};
-const isCallout = (/** @type {MailNode} */ node) => (node?.sourceType ?? node?.type) === 'callout';
+const typeOf = (/** @type {MailNode} */ node) => node?.sourceType ?? node?.type;
 
 class MailRenderRefusal extends TypeError {
   /** @param {string} code @param {string} message */
@@ -54,7 +54,7 @@ function plain(value) {
   return refuse('mail-text', 'expected plain text or text-bearing content');
 }
 
-const paragraph = (value) => `<p>${escape(plain(value))}</p>`;
+const paragraph = (value, style = '') => `<p${style}>${escape(plain(value))}</p>`;
 const optionalParagraph = (value) => value == null ? '' : paragraph(value);
 
 /** @param {unknown} value @param {unknown} [level] */
@@ -78,7 +78,7 @@ function image({ src, alt, caption }, row) {
   const describe = embedded(src);
   if (describe) row.note('image-description');
   const media = describe
-    ? `<p${DESCRIPTION_STYLE}>${escape(`Image: ${alt}`)}</p>`
+    ? paragraph(`Image: ${alt}`, DESCRIPTION_STYLE)
     : `<img src="${urlAttribute(src)}" alt="${escape(alt)}"${IMAGE_STYLE}>`;
   return media + optionalParagraph(caption);
 }
@@ -111,7 +111,7 @@ function card(content, row, value) {
 /** @param {MailNode} node @param {unknown} value @param {Row} row */
 function renderContent(node, value, row) {
   const { content } = node;
-  switch (node.sourceType ?? node.type) {
+  switch (typeOf(node)) {
     case 'heading':
       return heading(value ?? headingWords(content) ?? content.label, content.level ?? 2);
     case 'figure':
@@ -134,7 +134,7 @@ function renderContent(node, value, row) {
         return content.href === undefined ? paragraph(label) : action(content.href, label, row);
       }
       if (missing) return paragraph(missing);
-      const label = (node.sourceType ?? node.type) === 'action' ? actionWords(content) : content.label ?? content.text;
+      const label = typeOf(node) === 'action' ? actionWords(content) : content.label ?? content.text;
       return action(value ?? content.href, label, row);
     }
     case 'card':
@@ -145,8 +145,11 @@ function renderContent(node, value, row) {
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
     case 'list': return mailList(content) ?? paragraph(value ?? content.text ?? content.content);
-    case 'quote':
-      return paragraph(value ?? content.text ?? content.content) + optionalParagraph(content.attribution);
+    case 'quote': {
+      const by = plain(content.attribution);
+      return paragraph(value ?? content.text ?? content.content, DESCRIPTION_STYLE)
+        + (visible(by) ? paragraph(attributionLine(by)) : '');
+    }
     case 'callout': {
       const { title, text } = blockWords({ ...content, type: 'callout' });
       const figure = isMetric({ ...content, type: 'callout' }) ? FIGURE : '';
@@ -178,11 +181,11 @@ function renderRow(node, index, refusals, row) {
     if (!fieldPath(ref)) refuse('mail-field-ref', 'expected a valid Document Field path');
     return `<span data-field-ref="${escape(ref)}"></span>`;
   }).join('');
-  const field = binding.field === undefined && (node.sourceType ?? node.type) === 'field-bound'
+  const field = binding.field === undefined && typeOf(node) === 'field-bound'
     ? boundFields[0] : boundFields.find(({ field }) => field.name === binding.field);
   const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
   const target = rowAnchor(content, row);
-  const cell = !isCallout(node) ? '' : isMetric({ ...content, type: 'callout' }) ? METRIC_CELL : CALLOUT_CELL;
+  const cell = cellOf(typeOf(node), isMetric({ ...content, type: 'callout' }));
   let body;
   try {
     body = renderContent(node, value, row);
@@ -209,7 +212,8 @@ export function renderMailHtml(mailNodes, opts = {}) {
   const targets = opts.degradeAnchors ? anchorTargets(mailNodes) : undefined;
   const ids = mailNodes.map((node) => node?.id), stacks = columnStacks(ids, opts.bands);
   const rows = Array.from(mailNodes, (node, index) => {
-    const gap = isCallout(node) && isCallout(mailNodes[index - 1]) && stacks[index] === stacks[index - 1];
+    const gap = RULED.has(typeOf(node)) && RULED.has(typeOf(mailNodes[index - 1]))
+      && stacks[index] === stacks[index - 1];
     return (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
       sectionId, targets, note: (reason) =>
         fallbacks?.push({ blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
