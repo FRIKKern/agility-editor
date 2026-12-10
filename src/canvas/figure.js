@@ -2,7 +2,8 @@
 // and the canvas-vs-live pixel proof holds: the picture, or when there is no source an empty frame in the
 // image slot named by its placeholder (`frameWords`), then the figure's own caption. When the page refuses a source
 // (`safePageUrl`), only the canvas says so in that frame; `REFUSED_SLOT` marks it so the pixel proof can leave it out.
-// A figure with no caption words draws no caption: never its id, which is not words a reader wrote.
+// A figure with no caption words draws no caption: never its id, which is not words a reader wrote. The picture fills
+// its figure's width in the empty frame's 2:1 slot, cropped around the place's focal point (object-position).
 import { figureCaption } from '../model/block-words.js';
 import { frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
@@ -11,6 +12,7 @@ export const REFUSED = 'Image not shown: use a /path, a #fragment, an HTTP(S) li
   + 'WebP or AVIF data URL';
 export const REFUSED_SLOT = 'agility-refused-image';
 const FRAME_STYLE = 'box-sizing: border-box; padding: var(--agility-unit); text-align: center';
+const IMAGE_STYLE = 'width: 100%; aspect-ratio: 2 / 1; object-fit: cover;';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -24,6 +26,7 @@ export function buildFigure(doc, block, p) {
     const img = doc.createElement('img');
     img.src = src;
     img.alt = typeof block.alt === 'string' ? block.alt : '';
+    img.setAttribute('style', IMAGE_STYLE);
     if (Array.isArray(p?.focal)) img.style.objectPosition = p.focal.map((v) => `${Math.round(v * 100)}%`).join(' ');
     fig.append(img);
   } else if (words) {
@@ -47,7 +50,7 @@ export function buildFigure(doc, block, p) {
  */
 export function figureHtml(block, { src, mark, escape }) {
   const words = frameWords(block);
-  const img = src ? `<img ${mark} src="${escape(src)}" alt="${escape(block.alt ?? '')}">` : '';
+  const img = src ? `<img ${mark} src="${escape(src)}" alt="${escape(block.alt ?? '')}" style="${IMAGE_STYLE}">` : '';
   const frame = words ? `<div role="img" aria-label="${escape(words)}" style="${FRAME_STYLE}">`
     + `${escape(words)}</div>` : '';
   const caption = figureCaption(block);

@@ -29,7 +29,7 @@ async function until(read, matches) {
 
 /** The figure markup with the live page's block mark and the canvas's focal point left out: what both draw alike. */
 const drawn = (/** @type {string} */ html) => html.replace(` data-block="${ID}"`, '')
-  .replace(/ style="object-position:[^"]*"/, '');
+  .replace(/ object-position:[^";]*;/, '');
 
 test('a figure with no caption shows no id on any surface, and a bound one keeps its frame', {
   timeout: 120000, skip: !findChrome(),

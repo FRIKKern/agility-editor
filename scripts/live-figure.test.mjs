@@ -22,11 +22,13 @@ function both(/** @type {any} */ block) {
 
 /** The live markup with its block mark and the canvas with its focal point left out: what both must draw alike. */
 const drawn = (/** @type {string} */ html) => html.replace(` ${MARK}`, '')
-  .replace(/ style="object-position:[^"]*"/, '');
+  .replace(/ object-position:[^";]*;/, '');
+// The picture fills its figure's width in the empty frame's 2:1 slot.
+const IMAGE = 'style="width: 100%; aspect-ratio: 2 / 1; object-fit: cover;"';
 
 test('a figure with a source writes an image, and one without a source writes a named frame', () => {
-  equal(both(figure).live, `<figure><img ${MARK} src="/favicon.svg" alt="${ALT}"><figcaption>${CAPTION}</figcaption>`
-    + '</figure>');
+  equal(both(figure).live, `<figure><img ${MARK} src="/favicon.svg" alt="${ALT}" ${IMAGE}>`
+    + `<figcaption>${CAPTION}</figcaption></figure>`);
   equal(both({ ...figure, src: undefined }).live,
     `<figure ${MARK}>${EMPTY_FRAME}<figcaption>${CAPTION}</figcaption></figure>`);
   equal(both({ ...figure, src: undefined, caption: undefined }).live,
