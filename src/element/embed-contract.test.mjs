@@ -186,7 +186,7 @@ test('bound batches wait for acceptance, clone ops and preserve the host contrac
     assert.deepEqual(el.section, pending);
     request.resolve({ rev: next });
     await setImmediate();
-    assert.deepEqual(details('ops').slice(count), [{ ops: submitted, rev: next }]);
+    assert.deepEqual(details('ops').slice(count), [{ ops: submitted, rev: next, history: method }]);
     assert.equal(el.rev, next);
     assert.deepEqual(el.section, settled);
     assert.equal(el.getAttribute('contract'), '0.0');

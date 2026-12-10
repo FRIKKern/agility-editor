@@ -244,7 +244,8 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   await capture('field-limit', LIMIT);
   await save(BUTTON('Undo'));
   equal((await stored()).section.blocks[0].binding, undefined);
-  equal((await stored()).fields.length, 500);
+  equal((await stored()).fields.length, 499, 'Undo takes out the field its step created');
   await save(BUTTON('Redo'));
   equal((await stored()).section.blocks[0].binding.field, 'title');
+  equal((await stored()).fields.length, 500, 'Redo brings it back');
 });
