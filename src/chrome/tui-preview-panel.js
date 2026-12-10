@@ -1,7 +1,9 @@
 import { moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
+import { readBands } from '../ops/tui-bands.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { hasText } from '../ops/tui-title.js';
 import { createChromeButton } from './button.js';
+import { holdHeight } from './hold-height.js';
 import { createTuiFigures } from './tui-figures.js';
 import { frameStyle } from './tui-frame-style.js';
 import { project } from './tui-project.js';
@@ -61,10 +63,10 @@ function auditSummary(subject, count) {
 /**
  * Preview the active section. The host can move `controls` beside `element`.
  * @param {Document} doc
- * @param {{ onSelectBlock?: (blockId: string) => void, onWidthChange?: (cols: number) => void,
+ * @param {{ onSelectBlock?: (blockId: string) => void, onWidthChange?: (cols: number) => unknown,
  *   onPaintArt?: (ids: ReadonlySet<string>) => void, readPixels?: import('./tui-figures.js').ReadPixels }} [options]
  */
-export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPaintArt, readPixels } = {}) {
+export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPaintArt = () => {}, readPixels } = {}) {
   const Parser = doc.defaultView?.DOMParser ?? DOMParser;
   const hintId = `agility-tui-preview-hint-${++hintCount}`;
   const parsed = new Parser().parseFromString(panelMarkup(hintId), 'text/html');
@@ -83,7 +85,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
   /** @type {PreviewState | null} */ let state = null;
   /** @type {ReturnType<typeof project> | null} */ let preview = null;
   /** @type {Focus | null} */ let focus = null;
-  /** @type {string | null} */ let revealed = null;
+  /** Preserve the reader's scroll on re-sync. @type {string | null} */ let revealed = null;
   const figures = createTuiFigures(doc, () => {
     if (!destroyed && preview) render();
   }, readPixels, pre);
@@ -111,8 +113,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     pre.hidden = true;
     summary.hidden = true;
     figures.prepare([], cols);
-    const art = figures.paint(pre, '');
-    onPaintArt?.(art);
+    onPaintArt(figures.paint(pre, ''));
     delete pre.dataset.focusBlock;
     writeText(summary, '');
     writeText(status, message);
@@ -155,32 +156,27 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     }
     pre.hidden = frame === '';
     pre.tabIndex = pre.hidden ? -1 : 0;
-    const art = figures.paint(pre, frame);
-    onPaintArt?.(art);
+    onPaintArt(figures.paint(pre, frame));
     pre.dataset.focusBlock = focusId;
     if (frame) updateAudit();
     else writeText(status, `${auditSummary('Keyboard order', linkIssues)} Could not render the terminal preview.`);
     const key = `${state?.section?.id ?? ''}\n${focusId}\n${cols}`;
-    if (frame && key !== revealed && reveal(frame.split('\n'), panes.findIndex(({ id }) => id === focusId))) {
-      revealed = key;
-    }
+    if (frame && key !== revealed && reveal(frame, panes.findIndex(({ id }) => id === focusId))) revealed = key;
   }
 
   /**
    * Scroll just enough to reveal the focused pane. A taller pane starts at its top border.
    * Return false if layout is pending, so the next render tries again.
-   * @param {string[]} lines @param {number} index @returns {boolean}
+   * @param {string} frame @param {number} index @returns {boolean}
    */
-  function reveal(lines, index) {
-    const line = pre.scrollHeight / lines.length;
+  function reveal(frame, index) {
+    const line = pre.scrollHeight / frame.split('\n').length;
     const view = pre.clientHeight;
     if (!(line > 0 && view > 0)) return false;
     if (view >= pre.scrollHeight) return true;
-    let pane = -1;
-    const start = lines.findIndex((text) => /^[┌┏]/.test(text) && ++pane === index);
-    const end = start + lines.slice(start).findIndex((text) => /^[└┗]/.test(text));
-    const top = Math.min(start * line, Math.max(pre.scrollTop, (end + 1) * line - view));
-    if (start >= 0 && top !== pre.scrollTop) pre.scrollTop = top;
+    const pane = readBands(frame, cols, () => {})?.[index];
+    const top = pane && Math.min(pane.top * line, Math.max(pre.scrollTop, (pane.bottom + 1) * line - view));
+    if (pane && top !== pre.scrollTop) pre.scrollTop = top;
     return true;
   }
 
@@ -211,7 +207,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     if (destination.blockId === focus.blockId) return;
     focus = destination;
     render();
-    // The host may have removed the target since sync, or may sync again inside the callback.
+    // The host may have removed the block since sync, or may sync again in the callback.
     const blocks = state.section?.blocks;
     if (Array.isArray(blocks) && blocks.some((block) => block?.id === destination.blockId)) {
       selectBlock?.(destination.blockId);
@@ -236,8 +232,10 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     if (selected === undefined || selected === cols) return;
     cols = selected;
     pre.setAttribute('style', frameStyle(cols));
-    rebuild(focus?.blockId ?? null);
-    onWidthChange?.(cols);
+    holdHeight(element.parentElement, () => {
+      rebuild(focus?.blockId ?? null);
+      return onWidthChange?.(cols);
+    });
   }
 
   /** @param {PreviewState | null} [nextState] */

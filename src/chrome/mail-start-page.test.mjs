@@ -31,15 +31,17 @@ test('the default starting page previews as an email: its image by description, 
   // The row stays (its anchor and field markers would too) but says nothing: a message has no page top.
   assert.match(html, /<td data-block-id="a1"><\/td>/);
   assert.doesNotMatch(html, /Return to the top/);
-  assert.deepEqual(findings.slice(1), [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: LEFT_OUT }]);
+  // The text and its figure stay side by side as two columns, so placement is no difference.
+  assert.match(html, /<td data-columns="2">.*data-block-id="p1".*<\/div>.*data-block-id="img"/);
+  assert.deepEqual(findings, [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: LEFT_OUT }]);
   // The rows name blocks the way the canvas does.
   const { document } = new JSDOM('').window;
   const panel = createMailPreviewPanel(document);
   panel.sync({ section: page });
   const rows = [...panel.element.querySelectorAll('[data-slot=agility-mail-findings] li > span')];
-  assert.deepEqual(rows.slice(1, 3).map((row) => row.textContent),
+  assert.deepEqual(rows.slice(0, 2).map((row) => row.textContent),
     [`Figure — ${DESCRIBED}`, `Return to the top — ${LEFT_OUT}`]);
-  assert.deepEqual(surfaceParity(page).email.differences.slice(1).map(({ blockId }) => blockId), ['img', 'a1']);
+  assert.deepEqual(surfaceParity(page).email.differences.map(({ blockId }) => blockId), ['img', 'a1']);
 });
 
 test('all casing of a raster data scheme uses the image description', () => {
@@ -101,7 +103,7 @@ test('an unsafe image or link still refuses on its own block', () => {
   }
   const page = createM1Page();
   page.blocks[3].href = '#nowhere';
-  assert.deepEqual(inspect(page).findings.slice(1),
+  assert.deepEqual(inspect(page).findings,
     [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: 'This link has no anchor target' }]);
 });
 

@@ -1,3 +1,5 @@
+import { nestedPart } from './mail-columns.js';
+
 export const GMAIL_CLIP_LIMIT_BYTES = 102_400;
 export const MAIL_STACK_WIDTH_PX = 600;
 
@@ -128,15 +130,14 @@ function stylesheets(head) {
 }
 
 const only = (node, tag) => node?.children.length === 1 && node.children[0].tag === tag ? node.children[0] : null;
-const cap = (value) => /^(?:[1-9]\d*)px$/i.test(value ?? '') && parseInt(value) <= MAIL_STACK_WIDTH_PX;
+const cap = (value) => /^[1-9]\d*px$/i.test(value ?? '') && parseInt(value) <= MAIL_STACK_WIDTH_PX;
 
 function safeOutlookWrap(body) {
   const [open, content, close] = body;
   if (body.length !== 3 || open.tag !== '#conditional' || content.tag !== 'table' || close.tag !== '#conditional')
     return false;
   const wrapper = /^\[if\s+mso\s*\]>([\s\S]*)<!\[endif\]$/i;
-  const start = wrapper.exec(open.text);
-  const end = wrapper.exec(close.text);
+  const [start, end] = [open, close].map(({ text }) => wrapper.exec(text));
   if (!start || !end) return false;
   const table = only(readHtml(start[1] + '<mail-content></mail-content>' + end[1]), 'table');
   const row = only(only(table, 'tbody') ?? table, 'tr');
@@ -147,8 +148,6 @@ function safeOutlookWrap(body) {
     !row.attrs.has('width') && !cell.attrs.has('width'));
 }
 
-// The button (mail-markup.js)
-const button = (node) => node.tag === 'table' && !!only(only(only(node, 'tr'), 'td'), 'a');
 const fluid = (width) => /^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)%$/.test(width);
 
 function safeDimensions(styles) {
@@ -186,7 +185,7 @@ function safeStack(body, bodyElement, rules) {
     if (tag === 'img' && !inline.some(([name, value]) => name === 'max-width' && value === '100%')) return false;
     if (node !== table && tag !== 'img' && attrs.has('width') && !fluid(attrs.get('width'))) return false;
     for (const child of children) {
-      if (!STRUCTURE.has(tag) && !CONTENT.has(child.tag) && !(tag === 'td' && button(child))) return false;
+      if (!STRUCTURE.has(tag) && !CONTENT.has(child.tag) && !nestedPart(node, child)) return false;
       pending.push(child);
     }
   }
@@ -228,12 +227,9 @@ function safeDarkMode(head, rules) {
   });
 }
 
-/** Inspect balanced Tier-1 mail HTML. Dark overrides use in-message root tokens.
- * @param {unknown} html
- */
+/** Inspect balanced Tier-1 mail HTML. Dark overrides use in-message root tokens. @param {unknown} html */
 export function analyzeMailCompatibility(html) {
-  /** @type {Finding[]} */
-  const findings = [];
+  /** @type {Finding[]} */ const findings = [];
   const bytes = typeof html === 'string' ? new TextEncoder().encode(html).length : null;
   const limitBytes = GMAIL_CLIP_LIMIT_BYTES;
   const gmail = bytes === null ? null :

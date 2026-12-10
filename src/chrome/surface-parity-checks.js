@@ -1,5 +1,6 @@
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { displayState } from '../model/bound-display.js';
+import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { referenceFrame, webPlacementLoss } from '../ops/web-placement-loss.js';
@@ -39,7 +40,8 @@ function emailParity(section, context) {
 
 /**
  * The Terminal preview's own checks, at the preview width against the Web reference frame: text stand-ins,
- * stacked placement, keyboard order, then the frame check. A word wrapped to fit is reflow, not a difference.
+ * placement stacked at this width, keyboard order, then the frame check. A word wrapped to fit is reflow, not a
+ * difference.
  * @param {unknown} section @param {number} cols
  * @param {import('../model/bound-display.js').FieldTitles} fields
  * @param {ReadonlySet<string>} artIds @returns {Parity}
@@ -51,7 +53,8 @@ function tuiParity(section, cols, fields, artIds) {
   const tree = { ...(/** @type {object} */ (section)), type: 'section', id: isId(sectionId) ? sectionId : '', blocks };
   const options = { cols, frame: referenceFrame(tree), readOnly: true };
   const { plan, panes, blocks: expected } = project(/** @type {any} */ (tree), options, undefined);
-  const placementLoss = webPlacementLoss(tree);
+  // Blocks the frame draws side by side at this width keep Web's placement.
+  const placementLoss = webPlacementLoss(tree, new Set(tuiBands(panes, cols).flatMap(({ columns }) => columns.flat())));
   /** @type {Difference[]} */
   const differences = [
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({

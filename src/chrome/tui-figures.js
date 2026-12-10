@@ -1,8 +1,10 @@
 // The Terminal preview's figures as pictures. At ART_COLS columns and wider, a figure whose image the page can read
 // (a path on its own server, or an image saved in the page: artSource) draws as half-block art above its caption, as
-// a truecolor terminal shows it; narrower, or until the image is read, it keeps its `[figure: alt]` stand-in. The
-// frame text stays plain: each art cell is one "▀", painted here with its upper and lower colours. A reader of the
-// region hears the alt text.
+// a truecolor terminal shows it, sized to its own pane, a column's when it sits in a band (tui-bands.js); narrower,
+// or until the image is read, it keeps its `[figure: alt]` stand-in. The frame text stays plain: each art cell is one
+// "▀", painted here with its upper and lower colours. A reader of the region hears the alt text.
+import { GUTTER, paneGroups, readBands } from '../ops/tui-bands.js';
+import { width } from '../ops/tui-cells.js';
 import { ART_CELL, ART_COLS, artSource, figureArt } from '../ops/tui-figure-art.js';
 import { INDENT } from '../ops/tui-rows.js';
 
@@ -11,13 +13,26 @@ import { INDENT } from '../ops/tui-rows.js';
 /** @typedef {import('../ops/tui-render.js').TuiNode} Pane */
 /** @typedef {(doc: Document, src: string, ground?: string) => Promise<Raster | null>} ReadPixels */
 /** @typedef {{ generation: number, raster?: Raster | null, arts: Map<number, FigureArt | null> }} ImageEntry */
-/** @typedef {{ id: string, alt: string, art: FigureArt }} Drawing */
+/** @typedef {{ id: string, alt: string, art: FigureArt, left: number }} Drawing */
 
 // A larger image is scaled down before it is read: the art never needs more than a few hundred samples a side.
 const MAX_SIDE = 256;
 
 /** @param {readonly number[]} pixel */
 const hex = (pixel) => '#' + pixel.map((channel) => channel.toString(16).padStart(2, '0')).join('');
+
+const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
+
+/** Where `cells` cells into `line` starts in the string, or -1 when a glyph straddles that edge.
+ * @param {string} line @param {number} cells */
+function cellIndex(line, cells) {
+  let used = 0;
+  for (const { segment, index } of GRAPHEMES.segment(line)) {
+    if (used >= cells) return used === cells ? index : -1;
+    used += width(segment);
+  }
+  return used === cells ? line.length : -1;
+}
 
 /** The image at `src` as rows of pixels, over the Terminal frame's ground, or null when it failed to
  * load or its pixels cannot be read. @type {ReadPixels} */
@@ -58,6 +73,7 @@ export function createTuiFigures(doc, onRead, read = readPixels, frame) {
   /** @type {Drawing[]} */ let painted = [];
   /** @type {Set<string>} */ let ids = new Set();
   /** @type {readonly Pane[]} */ let order = [];
+  let frameCols = 0;
   const view = doc.defaultView;
   const scheme = view?.matchMedia?.('(prefers-color-scheme: dark)');
   const background = () => frame?.isConnected ? view?.getComputedStyle?.(frame).backgroundColor : undefined;
@@ -90,6 +106,7 @@ export function createTuiFigures(doc, onRead, read = readPixels, frame) {
    * @param {readonly Pane[]} panes @param {number} cols @returns {Record<string, string[]>} */
   function prepare(panes, cols) {
     order = panes;
+    frameCols = cols;
     drawn = [];
     const currentGround = background();
     if (dark !== scheme?.matches || ground !== currentGround) {
@@ -101,41 +118,57 @@ export function createTuiFigures(doc, onRead, read = readPixels, frame) {
     const active = new Set(sources);
     for (const src of images.keys()) if (!active.has(src)) images.delete(src);
     if (cols < ART_COLS) return {};
-    for (const [index, { id, fallback }] of panes.entries()) {
+    // Each pane's left edge and the cells inside its border and indent, as renderTuiFrame lays them out.
+    /** @type {Map<Pane, { left: number, inner: number }>} */ const places = new Map();
+    for (const { columns, widths } of paneGroups(panes, cols)) {
+      let left = 0;
+      columns.forEach((column, at) => {
+        for (const pane of column) places.set(pane, { left, inner: widths[at] - 4 - INDENT.length });
+        left += widths[at] + GUTTER.length;
+      });
+    }
+    for (const [index, pane] of panes.entries()) {
       const src = sources[index];
       if (!src) continue;
       const { raster, arts } = image(src);
       if (!raster) continue;
-      if (!arts.has(cols)) arts.set(cols, figureArt(raster, cols - 4 - INDENT.length));
-      const art = arts.get(cols);
-      if (art) drawn.push({ id, alt: fallback?.alt ?? '', art });
+      const { left, inner } = places.get(pane);
+      if (!arts.has(inner)) arts.set(inner, figureArt(raster, inner));
+      const art = arts.get(inner);
+      if (art) drawn.push({ id: pane.id, alt: pane.fallback?.alt ?? '', art, left });
     }
     return Object.fromEntries(drawn.map(({ id, art }) => [id, art.rows]));
   }
 
-  /** Paint the frame and return the ids whose art was painted.
+  /** Paint the frame and return the ids whose art was painted: every art row found in its own pane, at its column.
    * @param {HTMLElement} pre @param {string} frame @returns {ReadonlySet<string>} */
   function paint(pre, frame) {
     if (pre.textContent === frame && drawn.length === painted.length && drawn.every(({ id, alt, art }, i) =>
       id === painted[i].id && alt === painted[i].alt && art === painted[i].art)) return ids;
     painted = drawn;
     ids = new Set();
-    if (!drawn.length || !frame) {
+    const panes = drawn.length && frame ? readBands(frame, frameCols, () => {}) : undefined;
+    const lines = frame.split('\n'), runs = [];
+    for (const figure of panes ? drawn : []) {
+      const pane = panes[order.findIndex(({ id }) => id === figure.id)], { rows } = figure.art, found = [];
+      for (let line = pane ? pane.top + 1 : 0; pane && line < pane.bottom && found.length < rows.length; line++) {
+        const at = cellIndex(lines[line], figure.left + 2 + INDENT.length), row = found.length;
+        if (at >= 0 && lines[line].startsWith(rows[row], at)) found.push({ line, at, figure, row });
+      }
+      if (found.length === rows.length) runs.push(...found);
+    }
+    if (!runs.length) {
       pre.textContent = frame;
       return ids;
     }
+    runs.sort((a, b) => a.line - b.line || a.at - b.at);
+    const starts = [0];
+    for (const line of lines) starts.push(starts[starts.length - 1] + line.length + 1);
     const nodes = [];
-    let text = '', pane = -1, row = 0;
-    const lead = 2 + INDENT.length;
-    for (const line of frame.split('\n')) {
-      if (/^[┌┏]/.test(line)) [pane, row] = [pane + 1, 0];
-      const figure = drawn.find(({ id }) => id === order[pane]?.id);
-      const cells = figure?.art.cells[row];
-      if (!cells || line.slice(lead, lead + cells.length) !== figure.art.rows[row]) {
-        text += line + '\n';
-        continue;
-      }
-      nodes.push(text + line.slice(0, lead));
+    let from = 0;
+    for (const { line, at, figure, row } of runs) {
+      const start = starts[line] + at, cells = figure.art.cells[row];
+      nodes.push(frame.slice(from, start));
       if (row === 0) {
         ids.add(figure.id);
         const name = doc.createElement('span');
@@ -143,23 +176,22 @@ export function createTuiFigures(doc, onRead, read = readPixels, frame) {
         name.setAttribute('aria-label', figure.alt);
         nodes.push(name);
       }
-      for (let at = 0; at < cells.length;) {
-        const [upper, lower] = cells[at];
-        let end = at + 1;
+      for (let cell = 0; cell < cells.length;) {
+        const [upper, lower] = cells[cell];
+        let end = cell + 1;
         while (end < cells.length && hex(cells[end][0]) === hex(upper) && hex(cells[end][1]) === hex(lower)) end++;
         const span = doc.createElement('span');
         span.setAttribute('aria-hidden', 'true');
-        span.textContent = ART_CELL.repeat(end - at);
+        span.textContent = ART_CELL.repeat(end - cell);
         span.style.cssText = 'display: inline-block; vertical-align: top; block-size: 1lh; color: transparent; ' +
           `background: linear-gradient(${hex(upper)} 50%, ${hex(lower)} 50%);`;
         nodes.push(span);
-        at = end;
+        cell = end;
       }
-      text = line.slice(lead + cells.length) + '\n';
-      row++;
+      from = start + cells.length;
     }
-    nodes.push(text.slice(0, -1));
-    pre.replaceChildren(...nodes);
+    nodes.push(frame.slice(from));
+    pre.replaceChildren(...nodes.filter((node) => node !== ''));
     return ids;
   }
 

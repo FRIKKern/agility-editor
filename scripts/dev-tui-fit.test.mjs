@@ -69,8 +69,16 @@ test('the editor page shows every column of the terminal frame at each offered w
     const pre = document.querySelector('#tui-preview pre');
     const box = pre.getBoundingClientRect(), region = document.querySelector('#tui-preview').getBoundingClientRect();
     const lines = pre.textContent.split('\\n');
-    const words = lines.filter((line) => /^[│┃] /u.test(line)).map((line) => line.slice(2, -2)).join('')
-      .replace(/\\s+/g, '');
+    // Panes side by side are read down each column, as the frame lays them out.
+    const columns = new Map();
+    for (const line of lines) {
+      let at = 0;
+      for (const part of line.split(/(?<=[│┃┐┓┘┛])  (?=[│┃┌┏└┗])/u)) {
+        if (/^[│┃] /u.test(part)) columns.set(at, (columns.get(at) ?? '') + part.slice(2, -2));
+        at += part.length + 2;
+      }
+    }
+    const words = [...columns.values()].join('').replace(/\\s+/g, '');
     return { width: box.width, hidden: pre.scrollWidth - pre.clientWidth,
       inside: box.left >= region.left && box.right <= region.right,
       words, canScroll: getComputedStyle(pre).overflowX === 'auto',
@@ -87,13 +95,20 @@ test('the editor page shows every column of the terminal frame at each offered w
         right: r.right, inspector: !!p.closest('.inspector') };
     }) };
   })()`);
+  /** Scroll a control into view, let it paint, and click it. */
+  const pick = async (selector, block = 'nearest') => {
+    await evaluate(`(async () => {
+      document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: '${block}' });
+      await ${afterPaint};
+    })()`);
+    await click(selector);
+  };
   const fonts = {};
   for (const viewport of [1440, 1280, 1240, 1024, 959, 375]) {
     await open(viewport);
     // Select a block to show Block content and Field binding controls.
     equal(await evaluate(`document.querySelector('bp-agility').focusBlock('img')`), true);
-    await evaluate(`document.querySelector(${JSON.stringify(TERMINAL)}).scrollIntoView({ block: 'nearest' })`);
-    await click(TERMINAL);
+    await pick(TERMINAL);
     await until(() => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
       (frame) => frame.includes('[field:hero]'));
     const insets = await evaluate(`['#proof-label', '#tui-preview h2', '#tui-preview > ui-field'].map((selector) => {
@@ -102,9 +117,7 @@ test('the editor page shows every column of the terminal frame at each offered w
     })`);
     deepEqual(insets, [17, 17, 17], 'each panel inset includes 16px of padding and a 1px border');
     for (const cols of [80, 100, 120]) {
-      const item = `#tui-preview ui-segmented-control-item[value="${cols}"]`;
-      await evaluate(`document.querySelector(${JSON.stringify(item)}).scrollIntoView({ block: 'nearest' })`);
-      await click(item);
+      await pick(`#tui-preview ui-segmented-control-item[value="${cols}"]`);
       // Wait for the comparison before measuring the frame.
       await until(compared, Boolean);
       const status = viewport === 375 ? scrollHint(cols) : FIT;
@@ -178,16 +191,11 @@ test('the editor page shows every column of the terminal frame at each offered w
   // A larger text setting enlarges the shrunk frame in proportion, and the frame scrolls instead.
   await open(1024);
   await send('Page.setFontSizes', { fontSizes: { standard: 20 } });
-  await evaluate(`document.querySelector(${JSON.stringify(TERMINAL)}).scrollIntoView({ block: 'nearest' })`);
-  await click(TERMINAL);
+  await pick(TERMINAL);
   const widest = '#tui-preview ui-segmented-control-item[value="120"]';
   await until(() => evaluate(`!!document.querySelector(${JSON.stringify(widest)})`), Boolean);
   // Text zoom can put the width control below the viewport.
-  await evaluate(`(async () => {
-    document.querySelector(${JSON.stringify(widest)}).scrollIntoView({ block: 'center' });
-    await ${afterPaint};
-  })()`);
-  await click(widest);
+  await pick(widest, 'center');
   const zoomed = await until(measure, ({ widths, status }) => widths[0] === 120 && status === scrollHint(120));
   ok(zoomed.font > fonts['1024/120'] * 1.2,
     `20px text enlarges the frame from ${fonts['1024/120']}px to ${zoomed.font}px`);

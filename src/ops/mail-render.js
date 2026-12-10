@@ -2,6 +2,7 @@ import { fieldPath, isRecord } from '../model/binding.js';
 import { blockWords } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
+import { columnStacks, joinColumnRows } from './mail-columns.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
 import {
@@ -202,22 +203,24 @@ function renderRow(node, index, refusals, row) {
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
- * Stage 1 fallbacks are pushed to `fallbacks` so the preview can list them as differences from Web.
- * @param {MailNode[]} mailNodes
- * @param {{ expectedSpec?: MailSpec, sectionId?: string, fallbacks?: MailFallback[] }} [opts] @returns {string}
+ * Stage 1 fallbacks are pushed to `fallbacks` so the preview can list them as differences from Web. The transform's
+ * `bands` lay side-by-side blocks out as columns (mail-columns.js).
+ * @param {MailNode[]} mailNodes @param {{ expectedSpec?: MailSpec, sectionId?: string, fallbacks?: MailFallback[],
+ *   bands?: import('./mail-columns.js').MailBand[] }} [opts] @returns {string}
  */
 export function renderMailHtml(mailNodes, opts = {}) {
   if (!Array.isArray(mailNodes) || !mailNodes.length) refuse('mail-empty', 'expected at least one mail node');
   const { fallbacks } = opts;
   /** @type {Finding[]} */ const refusals = [];
   const sectionId = mailPageTopSectionId(mailNodes, opts.sectionId);
+  const ids = mailNodes.map((node) => node?.id), stacks = columnStacks(ids, opts.bands);
   const rows = Array.from(mailNodes, (node, index) => {
-    const gap = isCallout(node) && isCallout(mailNodes[index - 1]) ? CALLOUT_GAP : '';
-    return gap + renderRow(node, index, refusals, {
+    const gap = isCallout(node) && isCallout(mailNodes[index - 1]) && stacks[index] === stacks[index - 1];
+    return (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
       sectionId, note: (kind) => fallbacks?.push({ blockId: node?.id, kind }),
     });
   });
-  const html = OPEN + rows.join('') + CLOSE;
+  const html = OPEN + joinColumnRows(ids, rows, opts.bands) + CLOSE;
   const { findings } = validateMailHtml(html, opts.expectedSpec);
   if (refusals.length) {
     const [finding] = refusals;

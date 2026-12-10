@@ -40,8 +40,8 @@ function write(node, text) {
 }
 
 /**
- * Runs `work` once the browser is idle, after the save that asked for it has returned, so a save never waits on the
- * email HTML or the terminal frame. Resolves once `work` has run.
+ * Runs `work` once the browser is idle, so a save never waits on the email HTML or the terminal frame. Resolves once
+ * `work` has run.
  * @param {Window | null} view @param {() => void} work @returns {Promise<void>}
  */
 function whenIdle(view, work) {
@@ -56,10 +56,9 @@ function whenIdle(view, work) {
 
 /**
  * Show, next to the surface switch, whether the saved page translates 1:1 to Email and to Terminal, and say at the
- * top of each preview region how. Each surface item is described by its status; the status line is polite, and busy
- * while a save is being compared. The Terminal region lists its differences; the Email panel lists its findings
- * itself, so the Email region only refers to that list and names the blocks. A difference that names a block on the
- * page gets a button that shows the block on the Web canvas.
+ * top of each preview region how. The status line is polite, and busy while a save is compared. The Terminal region
+ * lists its differences; the Email region refers to the Email panel's own list and names the blocks. A difference
+ * naming a block gets a button that shows it on the Web canvas.
  * @param {HTMLElement} bar the surface bar, holding the `ui-segmented-control`
  * @param {Record<'email' | 'tui', Preview>} previews
  * @param {(blockId: string) => void} showOnCanvas switches to Web and selects the block
@@ -237,14 +236,22 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
     } catch { showFailure(); }
   }
 
+  /** Resolves once the latest comparison has run, also when a newer request replaced the one waited on. */
+  async function settled() {
+    for (let wait; wait !== pending;) await (wait = pending);
+  }
+
   render({ email: UNCHECKED, tui: UNCHECKED });
 
   return {
     line,
+    /** Compares again at `cols`, then settles. */
     setTerminalWidth(/** @type {number} */ cols) {
-      if (cols === terminalCols) return;
-      terminalCols = cols;
-      refresh();
+      if (cols !== terminalCols) {
+        terminalCols = cols;
+        refresh();
+      }
+      return settled();
     },
     setTerminalArt(/** @type {ReadonlySet<string>} */ ids) {
       if (terminalArt.size === ids.size && [...ids].every((id) => terminalArt.has(id))) return;
@@ -268,7 +275,6 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
       }
       refresh();
     },
-    /** Resolves once the latest comparison has run. */
-    settled: () => pending,
+    settled,
   };
 }

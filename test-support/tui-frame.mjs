@@ -23,3 +23,10 @@ export const scrollFrame = ({ evaluate }, to) => evaluate(`(async () => {
   await ${afterPaint};
   return pre.scrollLeft;
 })()`);
+
+/** The words of the frame from the column where `marker` starts, rejoined across wraps. From 100 columns a figure is
+ * a column beside its paragraph, so its stand-in wraps within that column. @param {string} frame @param {string} marker */
+export function columnWords(frame, marker) {
+  const lines = frame.split('\n'), at = lines.find((line) => line.includes(marker))?.indexOf(marker) ?? 0;
+  return lines.map((line) => line.slice(at, -2)).join('').replace(/\s+/g, '');
+}

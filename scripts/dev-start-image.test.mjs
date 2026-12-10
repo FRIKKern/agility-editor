@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { inMailFrame } from '../test-support/mail-frame.mjs';
+import { afterPaint, columnWords } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { START_IMAGE, startImage } from './lib/start-page.mjs';
@@ -74,7 +75,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       if (!CAPTURES) return;
       const rect = await evaluate(`(async () => { const node = ${query(selector)};
         node.scrollIntoView({ block: 'start' });
-        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        await ${afterPaint};
         const r = node.getBoundingClientRect();
         return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; })()`);
       const clip = { x: Math.max(0, rect.x - 8), y: Math.max(0, rect.y - 8), width: rect.width + 16,
@@ -95,7 +96,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
           .find((node) => node.textContent.trim() === ${JSON.stringify(words)});
         button.id = 'pressed';
         button.scrollIntoView({ block: 'center' });
-        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        await ${afterPaint};
         return button.getAttribute('aria-pressed');
       })()`);
       await click('#pressed');
@@ -167,7 +168,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       { picture: ALT, cells: 24 * 8, painted: true });
     await until(() => reads('Figure — Drawn as block art, coarser than on Web.'), (count) => count === 1, 'art row');
     ok(!wide.text.includes('[figure: '), 'the art takes the stand-in\'s place');
-    match(wide.text, /▀{24} +│\n│ {3}A study in simple shapes\./u, 'the caption sits under the art');
+    match(wide.text, /▀{24} +[│┃]\n[│┃] [^\n]*[│┃]  [│┃] {3}A study in simple shapes\./u, 'caption, right column');
     await until(terminal, (view) => view?.status === 'Keyboard order looks good. ' + (view?.scrolls
       ? 'Scroll sideways to see all 120 columns.' : 'Terminal layout looks good.'), '120-column layout status');
     await evaluate(`${query('#tui-preview pre')}.style.maxBlockSize = 'none'`);
@@ -207,7 +208,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await until(() => evaluate(`document.querySelector('${parity}:not([aria-busy])')?.textContent`),
       (text) => text?.includes('at 120 columns'), '120-column comparison');
     const missing = await terminal();
-    ok(missing.text.includes(`[figure: ${ALT}]`));
+    ok(columnWords(missing.text, '[figure: ').includes(`[figure: ${ALT}]`.replace(/\s+/g, '')));
     deepEqual([missing.picture, missing.cells], [null, 0]);
     equal(await reads('Figure — Shown as a text stand-in.'), 1);
     await capture('terminal-120-missing', '#tui-preview');

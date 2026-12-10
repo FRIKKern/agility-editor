@@ -2,8 +2,8 @@
 // must show. Every row starts at the pane's one indent, so a pane's parts are told apart by what they say, not where
 // they start: a known label is read until it is spelled out, and an unknown one stops at a link, a rule or the list.
 import { fieldPath } from '../model/binding.js';
+import { readBands } from './tui-bands.js';
 import { leads } from './tui-callout.js';
-import { CONTROLS, width } from './tui-cells.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { firstText } from './tui-detail.js';
 import { listRows, paneList } from './tui-list.js';
@@ -16,10 +16,7 @@ import { hasText } from './tui-title.js';
  *   label?: string, alt?: string, detail?: readonly string[], destination?: string,
  *   list?: import('./tui-list.js').List }} ExpectedBlock */
 /** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string, fields?: FieldTitles }} ExpectedSpec */
-/** @typedef {{ rows: string[], heavy: boolean }} Pane */
 
-const LIGHT = { top: /^┌─+┐$/u, bottom: /^└─+┘$/u, side: '│' };
-const HEAVY = { top: /^┏━+┓$/u, bottom: /^┗━+┛$/u, side: '┃' };
 const UNDERLINE = /^[═─┄]+$/u;
 
 /**
@@ -31,35 +28,6 @@ export function paneExpectation(pane, sectionId) {
   const { id, type, fieldKey, block } = pane;
   const destination = paneDestination(pane, sectionId);
   return { id, type, level: block?.level, fieldKey, destination, list: paneList(pane) };
-}
-
-/** @param {string} text @param {number} cols @param {(code: string, path: string, message: string) => void} add */
-function readPanes(text, cols, add) {
-  /** @type {Pane[]} */ const panes = [];
-  /** @type {string[] | undefined} */ let pane;
-  let border = LIGHT;
-  for (const [index, line] of text.split('\n').entries()) {
-    const path = `lines[${index}]`;
-    if (CONTROLS.test(line) || width(line) !== cols) {
-      add('line-width', path, 'a pane line must occupy the requested cells and contain printable text');
-      return;
-    }
-    const opened = pane ? undefined : [LIGHT, HEAVY].find(({ top }) => top.test(line));
-    if (opened) {
-      border = opened;
-      pane = [];
-    } else if (pane && border.bottom.test(line)) {
-      panes.push({ rows: pane, heavy: border === HEAVY });
-      pane = undefined;
-    } else if (pane && line.startsWith(`${border.side} `) && line.endsWith(` ${border.side}`)) {
-      pane.push(line.slice(2, -2).trimEnd());
-    } else {
-      add('pane-border', path, 'a pane line is missing its border');
-      return;
-    }
-  }
-  if (pane) add('pane-border', 'lines', 'a pane is missing its closing border');
-  else return panes;
 }
 
 /**
@@ -169,14 +137,14 @@ export function validateTuiFrame(text, cols, expectedSpec) {
     return [{ code: 'frame', path: 'lines', message: 'a terminal frame needs text and valid cols' }];
 
   /** @type {Finding[]} */ const findings = [];
-  const panes = readPanes(text, cols, (code, path, message) => findings.push({ code, path, message }));
+  const panes = readBands(text, cols, (code, path, message) => findings.push({ code, path, message }));
   if (!panes) return findings;
   if (panes.length !== Math.max(1, blocks.length) || (!blocks.length && panes[0].rows.length))
     return [{ code: 'pane-count', path: 'blocks', message: 'the frame must contain exactly the expected panes' }];
   blocks.forEach((block, i) => {
     const finding = (block.id === focusId) !== panes[i].heavy
       ? { code: 'focus', path: block.id, message: 'only the active block\'s pane has the heavy focus border' }
-      : checkPane(panes[i].rows, block, cols - 4 - INDENT.length, fields);
+      : checkPane(panes[i].rows, block, panes[i].cols - 4 - INDENT.length, fields);
     if (finding) findings.push(finding);
   });
   return findings;

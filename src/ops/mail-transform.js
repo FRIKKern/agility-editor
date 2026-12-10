@@ -1,7 +1,7 @@
 import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType, resolveBlockValue } from '../model/binding.js';
 import { blockName } from '../model/block-name.js';
 import { copyData, IntentError, isDataRecord, normalizeIntent } from '../model/intent.js';
-import { webPlacementLoss } from './web-placement-loss.js';
+import { mailLayout } from './mail-columns.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
@@ -12,10 +12,8 @@ import { webPlacementLoss } from './web-placement-loss.js';
 /** @typedef {{ doc?: DocValues, schema?: DocSchema }} BindingContext */
 /** @typedef {{ field: FieldSchema, readonly: true, placeholder: boolean, value?: unknown }} BoundField */
 /** @typedef {{ kind: string, src?: unknown, alt?: unknown, caption?: unknown }} Fallback */
-/** @typedef {{
- *   id: string, type: string, sourceType: string, intent: AuthorIntent, content: DocValues,
- *   boundFields: BoundField[], fallback?: Fallback
- * }} MailNode */
+/** @typedef {{ id: string, type: string, sourceType: string, intent: AuthorIntent, content: DocValues,
+ *   boundFields: BoundField[], fallback?: Fallback }} MailNode */
 /** @typedef {{ keepTogether: boolean, readingGroup?: string, nodes: MailNode[] }} Chunk */
 
 const MAIL_TYPES = new Map([
@@ -98,8 +96,7 @@ function collectNestedRefs(value, schema, refs, path) {
 }
 
 /** @param {BindingBlock} block @param {ReturnType<typeof bindingContext>} context @param {string} path
- * @returns {MailNode}
- */
+ * @returns {MailNode} */
 function mailNode(block, { doc, schema, fields }, path) {
   const { id, type: sourceType, intent: _intent, ...content } = block;
   const type = MAIL_TYPES.get(sourceType);
@@ -122,8 +119,7 @@ function mailNode(block, { doc, schema, fields }, path) {
 }
 
 /** @param {string} sourceType @param {DocValues} content @param {AuthorIntent} intent
- * @returns {Fallback | undefined}
- */
+ * @returns {Fallback | undefined} */
 function fallbackFor(sourceType, content, { fallbackKind }) {
   if (sourceType !== 'figure' && sourceType !== 'image') return fallbackKind ? { kind: fallbackKind } : undefined;
   const media = isDataRecord(content.child) ? content.child : {};
@@ -157,9 +153,8 @@ function stack(nodes) {
   });
 }
 
-/** Lower a Web section to mail IR and record the omission of Web placement.
- * @param {unknown} section @param {BindingContext} [context]
- */
+/** Lower a Web section to mail IR, with columns for side-by-side blocks (mail-columns.js) or a placement loss.
+ * @param {unknown} section @param {BindingContext} [context] */
 export function transformWebToMail(section, context = {}) {
   const web = snapshot(section, 'section');
   if (web?.type !== 'section' || typeof web.id !== 'string' || !web.id.trim() ||
@@ -176,15 +171,15 @@ export function transformWebToMail(section, context = {}) {
     return mailNode(block, state, path);
   });
   const chunks = stack(nodes);
-  const placementLoss = webPlacementLoss(web);
+  const { bands, columns, losses } = mailLayout(web, chunks);
   const ledger = {
-    losses: placementLoss ? [placementLoss] : [],
+    losses,
     entries: chunks.flatMap(({ nodes }) => nodes.map(({ id, sourceType, type, intent, boundFields, fallback }) => ({
       id, sourceType, type, intent: structuredClone(intent), boundFieldRefs: boundFields.map(({ field }) => field.name),
       ...(fallback && { fallback: structuredClone(fallback) }),
     }))),
   };
-  return { id, type: 'table', frame: 'mail', columns: 1, responsive: true, sectionData, chunks, ledger };
+  return { id, type: 'table', frame: 'mail', columns, bands, responsive: true, sectionData, chunks, ledger };
 }
 
 /** @param {unknown} a @param {unknown} b @returns {boolean} */
@@ -217,7 +212,7 @@ export function verifyMailIntegrity(section, mail, context = {}) {
   }
   /** @type {Finding[]} */ const findings = [];
   const add = (code, path, message) => findings.push({ code, path, message });
-  for (const key of ['id', 'type', 'frame', 'columns', 'responsive', 'sectionData', 'ledger']) {
+  for (const key of ['id', 'type', 'frame', 'columns', 'bands', 'responsive', 'sectionData', 'ledger']) {
     if (!equalData(actual?.[key], expected[key])) add('mail-contract', key, 'changed mail table data');
   }
   if (!Array.isArray(actual?.chunks) || actual.chunks.some((chunk) =>

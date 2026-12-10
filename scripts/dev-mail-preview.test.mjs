@@ -10,7 +10,6 @@ import { freePort } from '../test-support/chrome-env.mjs';
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const BLOCKED = 'Email preview unavailable. Fix the issues below.';
 // Rows and their buttons name a block by its canvas label: here the paragraph's words, cut at a word.
-const SHOW_STACK = 'Show Start with a shape. See how it fits on a wide… on the Web canvas';
 const ALT = 'A triangle centered on a plain background.';
 
 async function until(read, matches) {
@@ -73,9 +72,13 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
           .map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
-    const closed = await until(preview, ({ buttons }) => buttons.includes(SHOW_STACK));
+    // With a served image and a real link, and its text and figure kept side by side as columns, this page has no
+    // difference from Web in Email.
+    await until(() => evaluate(`document.querySelector('[data-slot=agility-surface-parity]').textContent`),
+      (line) => line.startsWith('Email · no differences found'));
+    const closed = await preview();
     deepEqual(closed, { surface: 'web', hidden: true, follows: 'reset', inDetails: 'details',
-      content: null, findings: null, status: null, buttons: [SHOW_STACK] });
+      content: null, findings: null, status: null, buttons: [] });
     const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
       : document.activeElement.id`);
     const choose = async (value, heading) => {
@@ -88,7 +91,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
     deepEqual([opened.surface, opened.hidden, opened.buttons],
-      ['email', false, [SHOW_STACK, 'Load images', 'Open at 100 %', 'View HTML source']]);
+      ['email', false, ['Load images', 'Open at 100 %', 'View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);

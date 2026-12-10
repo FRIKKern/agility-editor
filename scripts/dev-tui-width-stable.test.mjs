@@ -92,9 +92,19 @@ test('changing the terminal width or saving never moves the width control', { ti
     const centres = await evaluate(`new Promise((done) => {
       const control = document.querySelector(${JSON.stringify(CONTROL)});
       window.controlRects = new Set();
+      const region = document.querySelector('#tui-preview');
+      window.minH = Infinity;
+      window.wasHeld = false;
       const tick = () => {
         const { x, y, width, height } = control.getBoundingClientRect();
         controlRects.add(JSON.stringify({ x, y, width, height }));
+        // Only frames drawn while the width change holds the region count: once its comparison has run the region
+        // may settle to its new height, which is not a jump under the pointer.
+        const held = Boolean(region.style.minBlockSize || region.querySelector('[style*="min-block-size"]'));
+        if (held) {
+          window.wasHeld = true;
+          minH = Math.min(minH, region.getBoundingClientRect().height);
+        }
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(() => {
@@ -107,27 +117,37 @@ test('changing the terminal width or saving never moves the width control', { ti
     })`);
     const many = await rows();
     const steps = [
-      // A width change that shrinks the list, then one that grows it again.
-      ['120', () => clickAt(centres[120]), 120, many - NOTES.length],
+      // A width change that shrinks the list, then one that grows it again. From 100 columns the starting page's
+      // text and figure stand side by side, so its stack is not listed there either.
+      ['120', () => clickAt(centres[120]), 120, many - NOTES.length - 1],
       ['80', () => clickAt(centres[80]), 80, many],
       // A save that shrinks the list, and one that grows it.
       ['save, fewer', async () => equal(await save(NOTES.slice(1).map((id) => ({ op: 'clear-block-binding', id }))),
         true), 80, many - 3],
       ['save, more', async () => equal(await save(NOTES.slice(1)
         .map((id) => ({ op: 'set-block-binding', id, field: field(id) }))), true), 80, many],
-      ['100', () => clickAt(centres[100]), 100, many],
+      ['100', () => clickAt(centres[100]), 100, many - 1],
     ];
     /** Each place the control was drawn other than the first, after the next frame. */
     const moves = () => evaluate(`new Promise((done) => requestAnimationFrame(() =>
       done([...controlRects].slice(1))))`);
     for (const [name, act, cols, count] of steps) {
+      // A width change holds the Terminal region's height until its comparison runs, so the page never shrinks
+      // under the pointer for a frame (#351). Record the height before the step; it must never dip below it.
+      const before = await evaluate(`(minH = Infinity, wasHeld = false, document.querySelector('#tui-preview')
+        .getBoundingClientRect().height)`);
       await act();
       await moves();
       equal(await evaluate(`document.querySelector('${CONTROL}').value`), String(cols),
         `${scene}, ${name}: the click at the recorded centre hits the width control`);
       await settled(cols);
+      if (!name.startsWith('save')) {
+        equal(await evaluate('wasHeld'), true, `${scene}, ${name}: the width change holds the Terminal region`);
+        ok(await evaluate('minH') >= before - 0.5,
+          `${scene}, ${name}: the Terminal region never shrinks while its width change is held`);
+      }
       equal(await until(rows, (n) => n === count), count, `${scene}, ${name}: the list changes`);
-      ok((await summary()).startsWith(`${count} differences`), `${scene}, ${name}`);
+      ok((await summary()).startsWith(count === 1 ? 'One difference' : `${count} differences`), `${scene}, ${name}`);
       deepEqual(await moves(), [], `${scene}, ${name}: the width control never moves`);
     }
     // The control comes before the list in the DOM, as it is drawn, so keyboard and screen readers meet it first.
