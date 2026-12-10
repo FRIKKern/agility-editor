@@ -49,7 +49,9 @@ function running(dir, group) {
   });
 }
 
-for (const mode of ['failure', 'timeout', 'SIGINT', 'SIGTERM', 'exit', 'stale']) {
+/** @type {NodeJS.Signals[]} */
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+for (const mode of ['failure', 'timeout', ...SIGNALS, 'exit', 'stale']) {
   test('Chrome group and profile are cleaned after ' + mode, { timeout: 45000, skip: !findChrome() }, async (t) => {
     const port = await freePort();
     const dir = profileDir(port);
@@ -70,7 +72,7 @@ for (const mode of ['failure', 'timeout', 'SIGINT', 'SIGTERM', 'exit', 'stale'])
     ]);
     assert.ok(running(dir, pid));
     if (mode === 'failure' || mode === 'exit') runner.send('continue');
-    if (mode === 'SIGINT' || mode === 'SIGTERM') runner.kill(mode);
+    if (SIGNALS.includes(/** @type {NodeJS.Signals} */ (mode))) runner.kill(/** @type {NodeJS.Signals} */ (mode));
     if (mode === 'stale') runner.kill('SIGKILL');
     const [code, signal] = await exited;
     if (mode === 'failure') {
@@ -87,7 +89,7 @@ for (const mode of ['failure', 'timeout', 'SIGINT', 'SIGTERM', 'exit', 'stale'])
       const nextPort = await freePort();
       const nextPid = await startChrome(nextPort);
       await stopOwnedChrome(nextPort, nextPid);
-    } else if (mode === 'SIGINT' || mode === 'SIGTERM') {
+    } else if (SIGNALS.includes(/** @type {NodeJS.Signals} */ (mode))) {
       assert.equal(signal, mode);
     } else {
       assert.equal(code, 0);
