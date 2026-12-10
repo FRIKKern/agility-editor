@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
@@ -41,7 +41,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
 
     port = await freePort();
     equal(await chromeUp(port), false);
-    pid = await startChrome(port);
+    pid = await startTestChrome(t, port);
     tab = await openTab(port);
     const { send, evaluate, click } = tab;
     await send('Page.enable');
