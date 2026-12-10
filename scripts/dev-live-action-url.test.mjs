@@ -96,12 +96,13 @@ test('a URL-less Action stays on the canvas and its omission is explained across
         deepEqual(await evaluate(`[${q(BUTTON)}.textContent, ${q(BUTTON)}.getAttribute('href'),
           ${q(WEB + ' small')}?.innerText ?? null]`), ['Join', href || null, href ? null : 'No URL yet'], tag);
         await evaluate(`${q('bp-agility [data-block-id=p1]')}.focus()`);
-        await key('Tab');
+        // The canvas is one Tab stop: an arrow moves focus to the next block.
+        await key('ArrowDown');
         equal(await evaluate(`document.activeElement === ${q(WEB)} && ${q(WEB)}.matches(':focus-visible')`), true, tag);
         const { nodes } = await send('Accessibility.getFullAXTree');
         const group = nodes.find((node) => node.role?.value === 'group' && node.name?.value === 'Join');
         ok(group?.properties.some(({ name, value }) => name === 'focused' && value.value), tag);
-        equal(group.description?.value, href ? undefined : 'No URL yet', tag);
+        equal(group.description?.value, `3 of 3, selected${href ? '' : '. No URL yet'}`, tag);
         await capture('canvas-focus', tag);
 
         await check();
