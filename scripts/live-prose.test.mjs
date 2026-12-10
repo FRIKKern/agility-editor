@@ -134,7 +134,7 @@ test('the canvas and live page only render a link element for actions with a dis
     renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, fields });
     live.innerHTML = renderLive({ section, fields }, 'wide', '');
     // /live leaves out a bound action with no value (#400); only the canvas keeps its placeholder.
-    const shown = binding?.fallback !== undefined;
+    const shown = 'fallback' in Object(binding);
     for (const root of [canvas, live.content]) {
       const node = root.querySelector('[data-slot="agility-action"]');
       if (root === live.content && !shown) {
