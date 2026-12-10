@@ -1,5 +1,5 @@
 // View folds the viewport tools: shut in a window under 600 px, open in a wider one, following the window until
-// View or a tool is used. The readout stays beside View either way.
+// View or a tool is used. The readout stays beside View either way. Under 600 px the open tools lie over the window.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createViewportBar } from './viewport-bar.js';
@@ -12,6 +12,7 @@ class Element extends EventTarget {
   textContent = '';
   id = '';
   hidden = false;
+  /** @type {Element | null} */ parent = null;
 
   constructor(/** @type {string} */ localName) {
     super();
@@ -23,7 +24,12 @@ class Element extends EventTarget {
   hasAttribute(name) { return this.attributes.has(name); }
   removeAttribute(name) { this.attributes.delete(name); }
   toggleAttribute(name, on) { if (on) this.setAttribute(name, ''); else this.removeAttribute(name); }
-  append(...children) { this.children.push(...children); }
+  append(...children) {
+    for (const child of children) child.parent = this;
+    this.children.push(...children);
+  }
+  contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
+  focus() { focused = this; }
   querySelector(tag) {
     for (const child of this.children) {
       const match = child.localName === tag ? child : child.querySelector(tag);
@@ -33,6 +39,7 @@ class Element extends EventTarget {
   }
 }
 
+/** @type {Element | null} */ let focused = null;
 /** @typedef {[string, ...Tree[]]} Tree */
 /** @type {Tree} */
 const FIELD = ['ui-field', ['ui-field-label'], ['ui-select', ['ui-select-trigger', ['button', ['ui-select-value']]]]];
@@ -45,21 +52,23 @@ const build = ([tag, ...kids]) => {
 
 /** @param {(EventTarget & { matches: boolean }) | undefined} roomy */
 function mount(roomy) {
-  const doc = {
+  const view = Object.assign(new EventTarget(), {
+    DOMParser: class { parseFromString() { return { body: { firstElementChild: build(FIELD) } }; } },
+    ...roomy && { matchMedia: () => roomy },
+  });
+  const doc = Object.assign(new EventTarget(), {
     createElement: (tag) => new Element(tag),
     importNode: (node) => node,
-    defaultView: {
-      DOMParser: class { parseFromString() { return { body: { firstElementChild: build(FIELD) } }; } },
-      ...roomy && { matchMedia: () => roomy },
-    },
-  };
+    querySelector: () => null,
+    defaultView: view,
+  });
   const noop = () => {};
   const { bar, sync } = createViewportBar(/** @type {Document} */ (/** @type {unknown} */ (doc)),
     { onWidthChange: noop, onToggleGuides: noop, onStressChange: noop });
   const [toggle, status, tools] = /** @type {Element} */ (/** @type {unknown} */ (bar)).children;
   const slot = toggle.children[0];
-  return { toggle, slot, status, tools, sync, fold: () => [slot.getAttribute('aria-expanded'), tools.hidden,
-    tools.style.display] };
+  return { doc, bar, toggle, slot, status, tools, sync, fold: () => [slot.getAttribute('aria-expanded'),
+    tools.hidden, tools.style.display] };
 }
 
 /** @param {boolean} matches */
@@ -99,6 +108,37 @@ test('tools in use stay open when the window narrows, and with no window to meas
   const { tools, fold } = mount(roomy);
   tools.dispatchEvent(new Event('focusin'));
   resize(roomy, false);
-  assert.deepEqual(fold(), ['true', false, 'contents']);
+  assert.deepEqual(fold(), ['true', false, 'flex']);
+  resize(roomy, true);
+  assert.deepEqual([...fold(), tools.style.position], ['true', false, 'contents', '']);
   assert.deepEqual(mount(undefined).fold(), ['true', false, 'contents']);
+});
+
+test('under 600 px the open tools lie over the top of the window, and fold on Escape or outside', () => {
+  const { doc, bar, slot, tools, fold } = mount(media(false));
+  const place = () => [tools.style.position, tools.style.top];
+  slot.dispatchEvent(new Event('click'));
+  assert.deepEqual([...fold(), ...place()], ['true', false, 'flex', 'fixed', '0']);
+  doc.dispatchEvent(Object.defineProperty(new Event('pointerdown'), 'target', { value: tools.children[0] }));
+  assert.equal(fold()[0], 'true', 'a press on a tool keeps them open');
+  doc.dispatchEvent(Object.defineProperty(new Event('pointerdown'), 'target', { value: new Element('div') }));
+  assert.deepEqual([...fold(), ...place()], ['false', true, 'none', '', ''], 'a press outside folds them');
+
+  slot.dispatchEvent(new Event('click'));
+  focused = null;
+  const prevented = new Event('keydown', { cancelable: true });
+  Object.assign(prevented, { key: 'Escape' }).preventDefault();
+  bar.dispatchEvent(prevented);
+  assert.equal(fold()[0], 'true', 'an Escape a tool has used (a list closing) leaves them open');
+  bar.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+  assert.deepEqual([fold()[0], focused], ['false', slot], 'Escape folds them and focus goes back to View');
+  slot.dispatchEvent(new Event('click'));
+  doc.dispatchEvent(Object.defineProperty(new Event('focusin'), 'target', { value: new Element('div') }));
+  assert.equal(fold()[0], 'false', 'focus moving outside folds them');
+
+  const wide = mount(media(true));
+  wide.doc.dispatchEvent(Object.defineProperty(new Event('pointerdown'), 'target', { value: new Element('div') }));
+  wide.bar.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+  assert.deepEqual([...wide.fold(), wide.tools.style.position], ['true', false, 'contents', ''],
+    'at 600 px and wider the tools stay in the bar and ignore Escape and outside presses');
 });

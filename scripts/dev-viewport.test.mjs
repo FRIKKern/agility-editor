@@ -135,6 +135,8 @@ test('at 375 px no width overflows the page; a wider canvas scrolls inside the e
     // The bar's controls share the editor's own bar, so the editor's padding is their gutter.
     const gutter = parseFloat(getComputedStyle(editor).paddingInlineStart);
     const inBar = gutter > 0 && [...bar.querySelectorAll('*')].every((node) => {
+      // Open over the window under 600 px, the tools span it and keep the gutter as their padding.
+      if (node.matches('[data-slot=agility-viewport-tools]')) return true;
       const { left, right, width } = node.getBoundingClientRect();
       return !width || left >= gutter && right <= page.clientWidth - gutter;
     });
