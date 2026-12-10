@@ -39,8 +39,18 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(data, 'base64'));
   };
+  // A pointer press lands where the control is drawn: wait until it has stopped moving for three frames.
   const press = async (selector) => {
     await evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
+    await until(() => evaluate(`(async () => {
+      const at = () => JSON.stringify(${query(selector)}?.getBoundingClientRect());
+      const seen = [at()];
+      for (let frame = 0; frame < 3; frame++) {
+        await new Promise((done) => requestAnimationFrame(done));
+        seen.push(at());
+      }
+      return seen.every((box) => box === seen[0]);
+    })()`), Boolean);
     await click(selector);
   };
   const activateRow = async (list, message) => {
@@ -69,6 +79,7 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
     deepEqual(await visibleFocus(back), ['web', id, field, true, true, true], at);
     equal(await evaluate(`${query(back)}.textContent`), surface === 'email' ? 'Back to Email' : 'Back to Terminal', at);
     await shot(`${at}-show`);
+    const rev = await evaluate("document.querySelector('bp-agility').rev");
     if (value) {
       await evaluate(`document.activeElement.select()`);
       await send('Input.insertText', { text: value });
@@ -78,6 +89,13 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
       await evaluate(`${query(unbind)}.focus()`);
       await key('Enter');
     }
+    // The fix saves, and the inspector above redraws shorter, moving Back up: press it once the page has settled,
+    // as a person would, not while it moves.
+    await until(() => evaluate(`(() => {
+      const editor = document.querySelector('bp-agility');
+      return editor.rev !== ${JSON.stringify(rev)} && !editor.readOnly;
+    })()`), Boolean);
+    await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
     await press(back);
     equal(await evaluate(`${query(surfaceBar)}.value`), surface, at);
     equal(await evaluate('document.activeElement.id'), `${panel.slice(1)}-differences`, at);

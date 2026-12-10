@@ -46,7 +46,7 @@ class ValuePart extends Element {
   get value() { return this.#value; }
   set value(value) { this.choose(value); }
 
-  // Like BarkUI, announce the request before updating the value, and honor cancellation.
+  // Like BarkUI: request, then commit unless cancelled.
   choose(value, { commit = true } = {}) {
     const event = new CustomEvent('valuechange', { detail: { value }, cancelable: true });
     if (this.dispatchEvent(event) && commit) this.#value = value;
@@ -102,7 +102,7 @@ function mount({ upgraded = true, acceptStress } = {}) {
     },
   });
   const root = /** @type {Element} */ (/** @type {unknown} */ (bar));
-  const [width, guides, field, status] = root.children;
+  const [, status, { children: [width, guides, field] }] = root.children;
   const [label, stress] = field.children;
   return {
     root, sync, calls, guides, field, label, status,

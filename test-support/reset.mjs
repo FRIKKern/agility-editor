@@ -1,14 +1,28 @@
-// Reset asks before it removes an edited page. Browser tests that reset one press Reset and answer Reset.
+// Reset asks before it removes an edited page. Browser tests that reset one open More, press Reset and answer Reset.
 export const CONFIRM_RESET = '#reset-dialog ui-dialog-close[value=reset] button';
+export const MORE = '#more ui-popover-trigger button';
+
+/** Waits up to 300 frames for `condition`. @param {(expression: string) => Promise<any>} evaluate */
+async function frames(evaluate, /** @type {string} */ condition, /** @type {string} */ message) {
+  for (let frame = 0; !(await evaluate(condition)); frame++) {
+    if (frame > 300) throw new Error(message);
+    await evaluate('new Promise((done) => requestAnimationFrame(done))');
+  }
+}
+
+/** Opens More with `click` and waits until its Reset can be pressed. */
+export async function openMore(/** @type {(expression: string) => Promise<any>} */ evaluate,
+  /** @type {(selector: string) => Promise<void>} */ click) {
+  await click(MORE);
+  await frames(evaluate, "document.querySelector('#reset button').getClientRects().length > 0", 'More did not open');
+}
 
 /** Presses Reset with `click`, waits for its dialog, then presses the dialog's Reset. */
 export async function resetPage(/** @type {(expression: string) => Promise<any>} */ evaluate,
   /** @type {(selector: string) => Promise<void>} */ click) {
+  await openMore(evaluate, click);
   await click('#reset button');
   const open = "document.querySelector('#reset-dialog [data-slot=dialog-content]').hasAttribute('data-open')";
-  for (let frame = 0; !(await evaluate(open)); frame++) {
-    if (frame > 300) throw new Error('the Reset dialog did not open');
-    await evaluate('new Promise((done) => requestAnimationFrame(done))');
-  }
+  await frames(evaluate, open, 'the Reset dialog did not open');
   await click(CONFIRM_RESET);
 }

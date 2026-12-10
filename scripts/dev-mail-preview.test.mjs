@@ -79,7 +79,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await until(() => evaluate(`document.querySelector('[data-slot=agility-surface-parity]').textContent`),
       (line) => line.startsWith('Email · no differences found'));
     const closed = await preview();
-    deepEqual(closed, { surface: 'web', hidden: true, follows: 'reset', inDetails: 'details',
+    deepEqual(closed, { surface: 'web', hidden: true, follows: 'more', inDetails: 'details',
       content: null, findings: null, status: null, buttons: [] });
     const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
       : document.activeElement.id`);

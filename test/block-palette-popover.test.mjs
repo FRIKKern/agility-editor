@@ -94,7 +94,7 @@ const state = () => tab.evaluate(`(() => {
   };
 })()`);
 
-/** The "+ Block" trigger's and Reset's drawn height, type and inline padding. */
+/** The "+ Block" trigger's and Check page's drawn height, type and inline padding. */
 const sizes = () => tab.evaluate(`(() => {
   const look = (el) => {
     const { height } = el.getBoundingClientRect();
@@ -102,7 +102,7 @@ const sizes = () => tab.evaluate(`(() => {
     return [height, fontSize, fontWeight, lineHeight, paddingInlineStart].join(' ');
   };
   return { trigger: look(document.querySelector(${JSON.stringify(TRIGGER)})),
-    reset: look(document.querySelector('#reset [data-slot=button]')) };
+    check: look(document.querySelector('#check [data-slot=button]')) };
 })()`);
 
 /** The open popover content as Chrome's accessibility tree exposes it: its role, name and where the name comes from. */
@@ -143,7 +143,7 @@ for (const width of [375, 1280]) {
     equal(s.pageWidth, width, 'the page does not scroll sideways');
     deepEqual([s.title, s.heading, s.bullets], ['Add a block', 'heading', 'none']);
     const look = await sizes();
-    equal(look.trigger, look.reset, 'the trigger is the size of its nav neighbours');
+    equal(look.trigger, look.check, 'the trigger is the size of its nav neighbours');
     deepEqual(await namedPopups(), [{ role: 'dialog', name: 'Add a block', labelledBy: true }],
       'the open palette is announced by its title');
   });

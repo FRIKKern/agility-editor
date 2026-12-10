@@ -132,7 +132,8 @@ function setup(options) {
   const editor = new Editor(doc);
   body.append(editor);
   const view = mountViewport(/** @type {any} */ (editor), options);
-  const [width, guides, stress, status] = body.children[0].children;
+  const [, status, tools] = body.children[0].children;
+  const [width, guides, stress] = tools.children;
   const stressSelect = stress.querySelector('ui-select');
   assert.ok(width instanceof ValuePart);
   assert.ok(stressSelect instanceof ValuePart);
