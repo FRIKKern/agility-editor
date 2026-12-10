@@ -21,7 +21,7 @@ const TEMPLATES = {
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.', 'Add a feature image']],
   'callout-card': [['message'], ['Take note']],
   'metric-strip': [['first', 'second', 'third'],
-    ['48%', 'Readers who finish the page', '3 min', 'Time spent reading', 'Pages in the guide']],
+    ['00%', '0 min', '00'].flatMap((figure) => [figure, 'Say what this figure counts'])],
   list: [['items'], ['First point', 'Second point', 'Third point']],
   'bound-form-group': [['title', 'instructions', 'form'], ['Form title', 'Add form instructions.', 'Your response']],
 };
@@ -41,8 +41,8 @@ async function until(read, matches, what) {
 function assertReadingOrder(text, markers, surface) {
   let end = 0;
   for (const marker of markers) {
-    const index = text.indexOf(marker);
-    ok(index >= end, `${surface}: "${marker}" is missing or out of order\n${text}`);
+    const index = text.indexOf(marker, end);
+    ok(index !== -1, `${surface}: "${marker}" is missing or out of order\n${text}`);
     end = index + marker.length;
   }
 }

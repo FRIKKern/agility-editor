@@ -96,7 +96,5 @@ export function proseHtml(block, { mark, escape, fields }) {
     return `<${tag}${style ? ` style="${style}"` : ''}>${text}</${tag}>`;
   }).join('');
   const style = parts.style ? ` style="${parts.style}"` : '';
-  // The canvas names each block's group; the live page names a metric's tile itself, figure and label together.
-  const name = isMetric(block) && label ? ` role="group" aria-label="${escape(label)}"` : '';
-  return `<${parts.tag} ${mark}${name}${style}>${inner}</${parts.tag}>`;
+  return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

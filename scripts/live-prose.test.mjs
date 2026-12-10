@@ -112,15 +112,13 @@ test('wordless prose keeps its type name on the canvas and an empty element on t
   equal(both({ id: 'b', type: 'cards', label: 'Cards' }).live, `<p ${MARK}>Cards</p>`, 'an authored label stays');
 });
 
-test('a metric draws as a tile, its figure large and strong over a muted label, and names itself live', () => {
+test('a metric draws as a tile, with only its visible figure and label read on the live page', () => {
   const metric = { ...CALLOUT, tone: 'metric', title: '48%', text: 'Readers who finish the page' };
-  const name = ' role="group" aria-label="48%, Readers who finish the page"';
   const { live, canvas } = both(metric);
-  equal(live, `<div ${MARK}${name} style="${METRIC}">`
+  equal(live, `<div ${MARK} style="${METRIC}">`
     + '<p style="font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;"><strong>48%</strong></p>'
     + `<p${MUTED}>Readers who finish the page</p></div>`);
-  // The canvas names the block's own group (grid.js), so its tile carries no second name.
-  equal(canvas, live.replace(` ${MARK}${name}`, ''));
+  equal(canvas, live.replace(` ${MARK}`, ''));
   equal(/var\(--ui-muted\)/.test(METRIC) && !/#[0-9a-f]{3}|rgb|hsl|border-inline/i.test(METRIC), true,
     'BarkUI tokens only, and no callout accent rule');
 });

@@ -12,7 +12,7 @@ import { findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_COLUMNS_CAPTURES;
 const STACK = 'Web placement becomes a single-column stack.';
-const METRICS = ['48%', '3 min', '12'];
+const METRICS = ['00%', '0 min', '00'];
 const TUI = '#tui-preview pre';
 const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
@@ -149,7 +149,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     // Terminal: one stack at 80 columns, side by side at 120.
     await choose('tui');
     const at80 = await until(() => evaluate(`${query(TUI)}?.textContent`),
-      (frame) => frame?.includes('Pages in the guide'));
+      (frame) => frame?.includes('Say what this figure counts'));
     ok(at80.split('\n').every((line) => !/[┐┓] {2}[┌┏]/u.test(line)), 'no columns at 80');
     ok(at80.split('\n').every((line) => line.length === 80));
     await capture(`terminal-80-${scheme}`, '#tui-preview');
@@ -158,7 +158,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     const at120 = await until(() => evaluate(`${query(TUI)}?.textContent`),
       (frame) => frame?.split('\n')[0].length === 120 && frame.includes('▀'));
     const lines = at120.split('\n');
-    match(lines.find((line) => line.includes('48%')) ?? '', /^│ {3}▌ 48% +│ {2}│ {3}▌ 3 min +│ {2}│ {3}▌ 12 +│$/);
+    match(lines.find((line) => line.includes('00%')) ?? '', /^│ {3}▌ 00% +│ {2}│ {3}▌ 0 min +│ {2}│ {3}▌ 00 +│$/);
     ok(lines.some((line) => /^│ {3}Start with a shape\..*│ {2}[│┃] {3}▀{24} +[│┃]$/u.test(line)), 'text by its art');
     // The differences are compared again for the new width when the page is idle.
     const differences = () => evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences]')
