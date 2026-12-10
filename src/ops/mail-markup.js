@@ -6,7 +6,7 @@ import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 import { anchorCount, linkFragment } from './mail-fragments.js';
-import { LEAD_INTRO, LEAD_STYLE, LEAD_TITLE } from './mail-lead.js';
+import { LEAD_ACTION, LEAD_INTRO, LEAD_STYLE, LEAD_TITLE } from './mail-lead.js';
 import { METRIC_CELL, TITLE } from './mail-metric.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -19,7 +19,7 @@ export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
 export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
-export { LEAD_INTRO, LEAD_TITLE };
+export { LEAD_ACTION, LEAD_INTRO, LEAD_TITLE };
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
 const ESCAPED_CHAR = String.raw`[^<>&\x22\x27\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]`;
@@ -51,7 +51,7 @@ export const visible = (value) => typeof value === 'string' && /[^\s\p{Default_I
 export const isAnchorSlug = (value) =>
   typeof value === 'string' && value !== '' && !/[\s\x00-\x1f\x7f-\x9f]/u.test(value);
 
-// The links a button can carry: a reader opens them from an inbox, where a relative or in-page link goes nowhere.
+// An inbox button needs a destination outside the message. In-message anchors use ordinary links.
 export const ABSOLUTE = /^(?:https?:\/\/|mailto:|tel:)/i;
 
 /** @param {string} url @param {boolean} link */
@@ -60,6 +60,12 @@ export function safeUrl(url, link) {
   if (/^https?:\/\//i.test(url)) return URL.canParse(url);
   if (link && /^(?:mailto|tel):[^:]/i.test(url)) return URL.canParse(url);
   return !/^[^/?#]*:/.test(url);
+}
+
+// Root-relative paths and legacy bare paths both need a website to open them.
+/** @param {unknown} href */
+export function relativeMailUrl(href) {
+  if (typeof href === 'string' && !href.startsWith('#') && !ABSOLUTE.test(href) && safeUrl(href, true)) return href;
 }
 
 function match(pattern, html, at) {

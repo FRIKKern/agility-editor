@@ -83,7 +83,7 @@ test('the full-size Email dialog wraps Tab and explains where Escape works', { s
     assert.equal(await dialogOpen(), false);
     await focused(OPEN);
 
-    await evaluate(`showEmail([{ id: 'guide', type: 'action', label: 'Guide', href: '/guide' }])`);
+    await evaluate(`showEmail([{ id: 'guide', type: 'action', label: 'Guide', href: '#guide', anchor: 'guide' }])`);
     await open();
     await press('Tab');
     await press('Tab');

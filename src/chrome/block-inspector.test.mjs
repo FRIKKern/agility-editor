@@ -78,7 +78,8 @@ const action = { type: 'action', id: 'a1', label: '  Trail map  ', href: '#map' 
 const actionText = { type: 'action', id: 'a1', text: '  Read more  ', href: '#map' };
 const link = ['Link text', 'Link URL'];
 const hints = { 'Alt text': 'Describe what the image shows.', Caption: 'Optional.',
-  'Link URL': 'Use #, /, http://, or https://.', 'Image URL': 'Enter a URL or paste an image data URL.' };
+  'Link URL': 'In Email, http:// and https:// make buttons. # needs a target in the email. / paths become plain text.',
+  'Image URL': 'Enter a URL or paste an image data URL.' };
 /** @typedef {import('../model/types.js').Block} Block */
 
 test('shows the empty state before and after selecting a block', () => {
@@ -129,7 +130,7 @@ test('applies only edited content fields through patch-block', () => {
       assert.equal(input.tagName, tag);
       assert.equal(input.getAttribute('data-slot'), tag);
       assert.equal(field.querySelector('ui-field-label').textContent, name);
-      assert.equal(field.querySelector('ui-field-description')?.textContent || undefined, hints[name]);
+      assert.equal(field.querySelector('ui-field-description')?.textContent.trim() || undefined, hints[name]);
     }
     assert.ok(i.disabled());
     for (const [label, value] of edits) i.edit(label, value);

@@ -164,12 +164,12 @@ test('an action with an absolute link is a filled button in the message and in t
   assert.match(email.html, /<!--\[if mso\]><table role="presentation" width="600">/);
 });
 
-test('only an absolute link with words is a button; any other link stays a link', () => {
+test('only an absolute link with words is a button and relative destinations become text', () => {
   const node = (href, label = 'Go') => ({ id: 'go', type: 'action', content: { href, label } });
   for (const href of ['https://example.com/a', 'http://example.com/', 'mailto:team@example.com', 'tel:+4712345678'])
     assert.match(renderMailHtml([node(href)]), /<table role="presentation" [^>]*><tr><td style="border/, href);
   for (const href of ['/start', 'start.html', '?q=1'])
-    assert.match(renderMailHtml([node(href)]), /<td data-block-id="go"><a href="[^"]*">Go<\/a><\/td>/, href);
+    assert.ok(renderMailHtml([node(href)]).includes('<td data-block-id="go"><p>Go</p></td>'), href);
   assert.match(renderMailHtml([node('https://example.com/', ' ')]), /<a href="https:\/\/example.com\/"> <\/a>/);
   const hero = { id: 'hero', type: 'card', sourceType: 'hero',
     content: { heading: 'Hi', action: { href: 'https://example.com/start', label: 'Learn more' } } };
