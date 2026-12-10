@@ -11,16 +11,23 @@ const page = {
 };
 
 test('Email links to the public page, ahead of the form submit destination', () => {
-  const section = { ...page, pageUrl: 'https://example.test/invite?a=1&b=2',
+  const section = { ...page, subject: 'Garden party', preheader: 'Please RSVP.',
+    pageUrl: 'https://example.test/invite?a=1&b=2',
     blocks: [{ ...form, submit: { href: '/answers' } }] };
-  const { html, findings } = inspectSection(section, {}, section.blocks);
+  const { html, findings, envelope } = inspectSection(section, {}, section.blocks);
+  equal(envelope.headers.Subject, 'Garden party');
+  equal(envelope.preheader.text, 'Please RSVP.');
+  ok(html.startsWith(envelope.preheader.html));
+  equal(envelope.multipart.plainText.body, ['Please RSVP.', '', form.title, form.intro,
+    'Open the page to fill in this form. (https://example.test/invite?a=1&b=2)'].join('\n'));
   match(html, /<a href="https:\/\/example\.test\/invite\?a=1&amp;b=2">Open the page to fill in this form\.<\/a>/);
   match(html, /<h3>Form title<\/h3><p>Add form instructions\.<\/p>/);
   deepEqual(findings, [{ blockId: 'form', message: 'The form is shown as a summary with a link to the page.' }]);
 });
 
 test('Email and Terminal explain what readers miss when the form has no public page', () => {
-  const { html, findings } = inspectSection(page, {}, page.blocks);
+  const { html, findings, envelope } = inspectSection(page, {}, page.blocks);
+  equal(envelope.multipart.plainText.body, [form.title, form.intro, 'Open the page to fill in this form.'].join('\n'));
   match(html, /<p>Open the page to fill in this form\.<\/p>/);
   ok(!html.includes('<a '));
   deepEqual(findings, [{

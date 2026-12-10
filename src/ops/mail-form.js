@@ -1,7 +1,7 @@
 import { formHref, formWords } from '../model/form-words.js';
 import { escape } from './mail-markup.js';
 
-/** What a form says in mail when it has no page to link to. */
+/** The page prompt shared by HTML and plain-text email. */
 export const FORM_NOTE = 'Open the page to fill in this form.';
 
 const absolute = (/** @type {string} */ url) => (
@@ -16,14 +16,20 @@ const formPage = (pageUrl, href) => absolute(formHref(pageUrl)) || absolute(href
 const element = (tag, text) => `<${tag}>${escape(text)}</${tag}>`;
 
 /**
- * The mail markup for a form node's content: headings, paragraphs and at most one link, all in the mail grammar.
+ * The words and public destination of a form in the two parts of an email.
  * @param {Record<string, unknown>} content @param {unknown} [pageUrl]
  */
-export function mailForm(content, pageUrl) {
+export function mailFormWords(content, pageUrl) {
   const form = /** @type {NonNullable<ReturnType<typeof formWords>>} */ (formWords({ ...content, type: 'form' }));
-  const href = formPage(pageUrl, form.href);
-  return (form.title ? element('h3', form.title) : '') + (form.intro ? element('p', form.intro) : '')
-    + form.fields.map(({ label, value }) => element('p', `${label}${/[?:]$/.test(label) ? '' : ':'} ${value}`)).join('')
+  const fields = form.fields.map(({ label, value }) => `${label}${/[?:]$/.test(label) ? '' : ':'} ${value}`);
+  return { title: form.title, intro: form.intro, fields, href: formPage(pageUrl, form.href) };
+}
+
+/** @param {Record<string, unknown>} content @param {unknown} [pageUrl] */
+export function mailForm(content, pageUrl) {
+  const { title, intro, fields, href } = mailFormWords(content, pageUrl);
+  return (title ? element('h3', title) : '') + (intro ? element('p', intro) : '')
+    + fields.map((line) => element('p', line)).join('')
     + (href ? `<a href="${escape(href)}">${FORM_NOTE}</a>` : element('p', FORM_NOTE));
 }
 

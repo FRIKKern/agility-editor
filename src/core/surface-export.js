@@ -3,18 +3,19 @@ import { copyData, IntentError, isDataRecord } from '../model/intent.js';
 import { analyzeMailCompatibility, MAIL_STACK_WIDTH_PX } from '../ops/mail-compat.js';
 import { headingWords } from '../model/block-words.js';
 import { renderMailHtml } from '../ops/mail-render.js';
-import { MailTransformError, transformWebToMail, verifyMailIntegrity } from '../ops/mail-transform.js';
+import { MailTransformError, verifyMailIntegrity } from '../ops/mail-transform.js';
 import { renderTuiArt } from '../ops/tui-art.js';
 import { paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
 import { auditSurfaceParity } from './surface-parity.js';
 import { buildWebSnapshot } from './web-snapshot.js';
+import { planMailPreview } from './mail-preview.js';
 
 /** @import { Section, Finding } from '../model/types.js' */
 /** @import { BindingBlock as Block } from '../model/binding.js' */
 /** @import { BindingContext } from '../ops/mail-transform.js' */
 /** @typedef {ReturnType<typeof buildWebSnapshot>} Snapshot */
-/** @typedef {ReturnType<typeof transformWebToMail>} Mail */
+/** @typedef {import('./mail-preview.js').Mail} Mail */
 /** @typedef {ReturnType<typeof transformWebToTui>} Terminal */
 /** @typedef {ReturnType<typeof auditSurfaceParity>} Parity */
 /** @typedef {Parameters<typeof renderTuiArt>[0]} ArtInput */
@@ -160,13 +161,13 @@ export function buildSurfaceExport(input, options = {}) {
   const source = { blocks: section.blocks.map(parityBlock) };
 
   try {
-    const ir = transformWebToMail(section, context);
+    const { mail: ir, envelope } = planMailPreview(section, context).checkpoint;
     const nodes = ir.chunks.flatMap(({ nodes }) => nodes);
     const projected = { blocks: nodes.map(({ id, sourceType, content }) =>
       parityBlock(projectBlock({ ...content, id, type: sourceType }, doc))) };
     const omitted = new Set(ir.ledger.losses.flatMap(({ path, blockId }) => path === 'blocks' ? [blockId] : []));
-    const mailSource = { blocks: source.blocks.filter(({ id }) => !omitted.has(id)) };
-    if (nodes.length) parity.email = auditSurfaceParity(mailSource, 'mail', projected, { schema });
+    const shown = { blocks: source.blocks.filter(({ id }) => !omitted.has(id)) };
+    if (nodes.length) parity.email = auditSurfaceParity(shown, 'mail', projected, { schema });
     email.findings = verifyMailIntegrity(section, ir, context).findings;
     for (const [index, { id, boundFieldRefs }] of ir.ledger.entries.entries()) {
       mailRefs.set(id, boundFieldRefs);
@@ -176,11 +177,9 @@ export function buildSurfaceExport(input, options = {}) {
       }
     }
     if (parity.email?.ok && !email.findings.length) {
-      const stack = renderMailHtml(nodes, {
-        expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands, degradeAnchors: true,
-        pageUrl: ir.sectionData.pageUrl,
-      });
-      const html = emailMessage(stack, emailTheme);
+      const stack = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands,
+        degradeAnchors: true, pageUrl: section.pageUrl });
+      const html = emailMessage(envelope.preheader.html + stack, emailTheme);
       email.compatibility = analyzeMailCompatibility(html);
       if (email.compatibility.ok) Object.assign(email, { ir, html });
     }

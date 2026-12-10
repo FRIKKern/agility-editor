@@ -110,6 +110,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
   /** @type {Finding[]} */ const findings = gaps.map(({ blockId, message }) => ({ blockId, message }));
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
+  /** @type {import('./mail-inbox-row.js').Envelope | undefined} */ let envelope;
   /** @type {import('../ops/mail-render.js').MailFallback[]} */ const fallbacks = [];
   // A page whose every block is left out for readers has no email to build; its gaps say why.
   if (gaps.length && !blocks.length) return { checkpoint, html, findings };
@@ -132,9 +133,12 @@ export function inspectSection(section, context, blocks, gaps = []) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
-    html = renderMailHtml(nodes, {
+    const stack = renderMailHtml(nodes, {
       expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands, degradeAnchors: true, pageUrl,
     });
+    // The message as sent opens with its hidden preheader (mail-inbox.js); the envelope says what the inbox shows.
+    envelope = checkpoint.envelope;
+    html = envelope.preheader.html + stack;
     noteFallbacks();
   } catch (error) {
     noteFallbacks();
@@ -155,7 +159,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
       findings.push({ message, blockId });
     }
   }
-  return { checkpoint, html, findings };
+  return { checkpoint, html, findings, envelope };
 }
 
 export function exportCopy(active, html, readOnly, canExport = true, listDifferences = true) {
