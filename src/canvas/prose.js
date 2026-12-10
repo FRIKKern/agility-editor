@@ -1,9 +1,9 @@
 // How Web draws a block's words, on the canvas (DOM) and on the live page (markup) side by side so the two cannot
 // drift, as figure.js does for a figure: a callout's title (strong) above its body on a card (the muted tint, an
 // accent rule in the primary token at its start), a metric's figure large over its muted label on a tile, a quote's
-// text above its attribution (small, in the muted foreground token), a list block as list.js draws it, and any other
-// block as one paragraph. The parts take BarkUI's element defaults and tokens, as inline styles, so they add no
-// layout.css and follow light and dark alike.
+// slanted text above its attribution (small, in the muted foreground token) set in from a muted rule, a list block as
+// list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
+// inline styles, so they add no layout.css and follow light and dark alike.
 import { canvasLabel } from '../model/block-name.js';
 import {
   attributionLine, blockWords, cardWords, hasWordSource, isMetric, paragraphWords,
@@ -32,6 +32,12 @@ export const CARD = `background: light-dark(var(--ui-muted), var(--ui-muted-hove
 export const METRIC = 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
 const FIGURE = 'font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;';
+/**
+ * A quote's rule and indent: words set in from a rule in the muted foreground token, quieter than a callout's
+ * primary accent and with no tint, so it reads as someone's words, not a note. Its words are slanted.
+ */
+export const QUOTE = `border-inline-start: calc(${UNIT}*1) solid ${MUTED}; padding-inline-start: calc(${UNIT}*4);`;
+const SLANT = 'font-style: italic;';
 
 /**
  * What to draw: a wrapper tag and its lines, or a paragraph's words. `label` stands in for a block with no words.
@@ -53,9 +59,9 @@ export function proseParts(block, label, fields) {
   const none = hasWordSource(block.text) || hasWordSource(block.content) ? '' : label;
   if (block.type === 'quote') {
     /** @type {Line[]} */ const lines = [];
-    if (text || none) lines.push(['p', '', text || none, '']);
+    if (text || none) lines.push(['p', '', text || none, SLANT]);
     if (attribution) lines.push(['footer', 'small', attributionLine(attribution), QUIET]);
-    return { tag: 'blockquote', lines };
+    return { tag: 'blockquote', lines, style: QUOTE };
   }
   const metric = isMetric(block);
   /** @type {Line[]} */ const lines = title ? [['p', 'strong', title, metric ? FIGURE : '']] : [];

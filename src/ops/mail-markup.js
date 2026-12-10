@@ -1,6 +1,7 @@
 /// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
 import { hasText } from '../model/block-words.js';
+import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, QUOTE_CELL } from './mail-cells.js';
 import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
@@ -17,17 +18,6 @@ export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
 export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
-// Borders inherit the text color in dark mode.
-export const CALLOUT_STYLE = 'padding: 12px 16px; border: 1px solid; border-left: 4px solid;';
-export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
-// Buttons are square as Web draws them and inherit text color in dark mode.
-// The cell supplies padding for Outlook via mso-padding-alt.
-export const BUTTON_FRAME = 'border: 2px solid;';
-export const BUTTON_TEXT = 'display: inline-block; padding: 12px 24px; font-weight: bold;';
-export const BUTTON_OPEN = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' +
-  ` style="margin: 16px 0;"><tr><td style="${BUTTON_FRAME} mso-padding-alt: 12px 24px;">`;
-export const BUTTON_LINK = ` style="${BUTTON_TEXT} color: inherit; text-decoration: none;"`;
-export const BUTTON_CLOSE = '</a></td></tr></table>';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
 const ESCAPED_CHAR = String.raw`[^<>&"'\r\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]`;
 const ESCAPED = `(?:${ESCAPED_CHAR}|&(?:lt|gt|amp|quot|#39|#13);)*`;
@@ -39,7 +29,7 @@ const ANCHOR_TARGET = `(?:${ID}${NAME}?|${NAME}${ID}?)`;
 const STRAY_NAME = `(?: name="(?:${ESCAPED_CHAR}|${ATTRIBUTE_REFERENCE})*")`;
 const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}`
-  + `(${CALLOUT_CELL}|${METRIC_CELL})?>`, 'y');
+  + `(?:(${CALLOUT_CELL}|${METRIC_CELL})|${QUOTE_CELL})?>`, 'y');
 const CALLOUT = new RegExp(`(?:${TITLE}(${ESCAPED})</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 // Both link forms allow only their listed attributes. The preview controls link targets.
@@ -153,23 +143,26 @@ export function validateMailHtml(input, expectedSpec) {
   let strayName = false;
   let at = OPEN.length;
   const columns = columnState();
-  let previousCallout = false;
+  let previousRuled = false;
   while (at < html.length - CLOSE.length) {
     const from = at;
     at = readColumns(html, at, columns);
     if (at < 0) return malformed();
-    // A callout gap spaces two callouts in one stack, never across a column or band edge.
-    if (at !== from) previousCallout = false;
+    // A callout gap spaces two ruled cells (callouts, quotes) in one stack, never across a column or band edge.
+    if (at !== from) previousRuled = false;
     if (at >= html.length - CLOSE.length) break;
     const gap = html.startsWith(CALLOUT_GAP, at);
     if (gap) at += CALLOUT_GAP.length;
     const row = match(ROW, html, at);
     if (!row) return malformed();
-    const id = decode(row[1]), callout = row[2] !== undefined;
-    if (gap && !(previousCallout && callout)) return malformed();
-    previousCallout = callout;
+    const id = decode(row[1]), callout = row[2] !== undefined, quote = row[0].endsWith(`${QUOTE_CELL}>`);
+    if (gap && !(previousRuled && (callout || quote))) return malformed();
+    previousRuled = callout || quote;
     const { refs: wanted, sourceType } = expected?.get(id) ?? {};
-    if (sourceType !== undefined && callout !== (sourceType === 'callout')) return malformed();
+    // Only a callout's row and a quote's row have a cell of their own, and each has its own.
+    const cell = callout ? 'callout' : quote ? 'quote' : undefined;
+    if (sourceType !== undefined && cell !== ['callout', 'quote'].find((type) => type === sourceType))
+      return malformed();
     const path = `rows[${seen.size}]`;
     if (!visible(id) || seen.has(id) || (order && order[seen.size] !== id))
       return invalid('mail-block-id', path, 'expected a unique block id in ledger order');

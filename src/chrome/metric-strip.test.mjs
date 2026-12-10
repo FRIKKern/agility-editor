@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { blockName, canvasLabel } from '../model/block-name.js';
 import { createM1Page } from '../model/m1-page.js';
-import { CALLOUT_CELL } from '../ops/mail-markup.js';
+import { CALLOUT_CELL } from '../ops/mail-cells.js';
 import { FIGURE, METRIC_CELL } from '../ops/mail-metric.js';
 import { renderMailHtml, validateMailHtml } from '../ops/mail-render.js';
 import { transformWebToMail } from '../ops/mail-transform.js';

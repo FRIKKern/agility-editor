@@ -2,7 +2,7 @@ import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { canvasLabel, renderCanvas } from '../src/canvas/grid.js';
-import { buildProse, CARD, METRIC, proseHtml } from '../src/canvas/prose.js';
+import { buildProse, CARD, METRIC, proseHtml, QUOTE as RULED } from '../src/canvas/prose.js';
 import { displayBlock } from '../src/model/bound-display.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { escapeHtml } from './lib/barkui-serve.mjs';
@@ -16,6 +16,9 @@ const QUOTE = { id: 'b', type: 'quote', text: 'Good tools stay out of the way.',
 const RICH = [{ children: [{ text: 'Read ' }, { text: 'carefully & slowly', marks: ['strong'] }] }];
 const MUTED = ' style="color: var(--ui-muted-foreground);"';
 const CARDED = `${MARK} style="${CARD}"`;
+// A quote is set in from a muted rule, its words slanted.
+const QUOTED = `${MARK} style="${RULED}"`;
+const SLANT = ' style="font-style: italic;"';
 
 /** The block as the live page writes it, and as the canvas draws it, from the same shown block. */
 function both(/** @type {any} */ block, fields = []) {
@@ -28,7 +31,7 @@ function both(/** @type {any} */ block, fields = []) {
 
 test('a callout draws its title above its body on a card, a quote its text above its attribution', () => {
   equal(both(CALLOUT).live, `<div ${CARDED}><p><strong>Take note</strong></p><p>Add a key detail.</p></div>`);
-  equal(both(QUOTE).live, `<blockquote ${MARK}><p>Good tools stay out of the way.</p>`
+  equal(both(QUOTE).live, `<blockquote ${QUOTED}><p${SLANT}>Good tools stay out of the way.</p>`
     + `<footer${MUTED}><small>— A designer</small></footer></blockquote>`);
 });
 
@@ -44,14 +47,14 @@ test('a missing part is left out, never drawn empty', () => {
   equal(both({ ...CALLOUT, text: '' }).live, `<div ${CARDED}><p><strong>Take note</strong></p></div>`);
   equal(both({ ...CALLOUT, title: '', text: '' }).live, `<div ${CARDED}></div>`);
   equal(both({ id: 'b', type: 'callout', content: '' }).live, `<div ${CARDED}></div>`);
-  equal(both({ ...QUOTE, attribution: ' ' }).live, `<blockquote ${MARK}><p>Good tools stay out of the way.</p>`
-    + '</blockquote>');
+  equal(both({ ...QUOTE, attribution: ' ' }).live,
+    `<blockquote ${QUOTED}><p${SLANT}>Good tools stay out of the way.</p></blockquote>`);
 });
 
 test('a quote with empty text draws only its attribution on the canvas and live page', () => {
   const block = { id: 'q-7f3', type: 'quote', text: '', attribution: 'Me' };
   const { live, canvas } = both(block);
-  equal(live, `<blockquote ${MARK}><footer${MUTED}><small>— Me</small></footer></blockquote>`);
+  equal(live, `<blockquote ${QUOTED}><footer${MUTED}><small>— Me</small></footer></blockquote>`);
   equal(canvas, live.replace(` ${MARK}`, ''));
 });
 
@@ -77,7 +80,7 @@ test('a callout card is a tint with an accent rule, all in BarkUI tokens; a quot
 test('rich prose uses the displayed words and explicit empty content stays empty', () => {
   equal(both({ id: 'b', type: 'paragraph', content: [] }).live, `<p ${MARK}></p>`);
   equal(both({ id: 'b', type: 'quote', content: RICH }).live,
-    `<blockquote ${MARK}><p>Read carefully &amp; slowly</p></blockquote>`);
+    `<blockquote ${QUOTED}><p${SLANT}>Read carefully &amp; slowly</p></blockquote>`);
   equal(both({ id: 'b', type: 'callout', content: RICH }).live,
     `<div ${CARDED}><p>Read carefully &amp; slowly</p></div>`);
   equal(both({ id: 'b', type: 'callout', content: [] }).live, `<div ${CARDED}></div>`);
@@ -109,8 +112,8 @@ test('wordless prose keeps its type name on the canvas and an empty element on t
   equal(callout.canvas, `<div style="${CARD}"><p>Callout</p></div>`);
   equal(callout.live, `<div ${CARDED}></div>`);
   const quote = both({ id: 'b', type: 'quote' });
-  equal(quote.canvas, '<blockquote><p>Quote</p></blockquote>');
-  equal(quote.live, `<blockquote ${MARK}></blockquote>`);
+  equal(quote.canvas, `<blockquote style="${RULED}"><p${SLANT}>Quote</p></blockquote>`);
+  equal(quote.live, `<blockquote ${QUOTED}></blockquote>`);
   equal(both({ id: 'b', type: 'cards', label: 'Cards' }).live, `<p ${MARK}>Cards</p>`, 'an authored label stays');
 });
 

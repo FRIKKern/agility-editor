@@ -1,5 +1,5 @@
 import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/binding.js';
-import { titleWords } from '../model/block-words.js';
+import { attributionLine, titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
 import { copyData, isDataRecord } from '../model/intent.js';
 import { budget, spacer } from './mail-inbox-copy.js';
@@ -174,7 +174,10 @@ function plainText(doc, fields, titles) {
     const children = node.blocks ?? (type === 'doc' || item ? content : undefined);
     if (Array.isArray(children)) return blocks(children, item ? '\n' : '\n\n');
     if (type === 'heading') return render(bound ?? node.heading ?? inline ?? node.label);
-    if (type === 'quote') return join([render(bound ?? inline), render(node.attribution)], '\n');
+    if (type === 'quote') {
+      const by = render(node.attribution);
+      return join([render(bound ?? inline), by && attributionLine(by)], '\n');
+    }
     const line = render(bound ?? inline ?? node.label);
     const mark = Array.isArray(node.marks) ? node.marks.find((item) => record(item).type === 'link') : undefined;
     return linked(line, node.href ?? record(record(mark).attrs).href ?? record(mark).href);

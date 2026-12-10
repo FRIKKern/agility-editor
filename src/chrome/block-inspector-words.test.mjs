@@ -98,7 +98,9 @@ test('a body edit updates the first string in text or content before falling bac
     assert.deepEqual(i.calls, [{ op: 'patch-block', id: block.id, set }]);
     const updated = patched(block, i.calls[0].set);
     assert.equal(blockWords(updated)?.text, 'New', 'Web, live and Terminal read the new words');
-    assert.match(renderMailHtml([{ id: block.id, type: block.type, content: updated }]), /<p>New<\/p>/);
+    // A quote's words are slanted in Email, as on Web.
+    assert.match(renderMailHtml([{ id: block.id, type: block.type, content: updated }]),
+      /<p(?: style=\x22font-style: italic;\x22)?>New<\/p>/);
   }
 });
 

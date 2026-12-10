@@ -5,7 +5,7 @@ import { renderCanvas } from '../canvas/grid.js';
 import { CARD } from '../canvas/prose.js';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
-import { CALLOUT_STYLE } from '../ops/mail-markup.js';
+import { CALLOUT_STYLE } from '../ops/mail-cells.js';
 import { RULE } from '../ops/tui-callout.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { surfaceParity } from './surface-parity-checks.js';
