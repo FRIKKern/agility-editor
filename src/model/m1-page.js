@@ -7,11 +7,27 @@ import { isPinned, validateSection } from './place.js';
 /** @typedef {import('./types.js').Section} Section */
 /** @typedef {(code: string, path: string, message: string) => void} AddFinding */
 
-// A synthetic triangle drawing, embedded so the draft can be opened offline.
+// A synthetic 360 × 240 drawing, a dark triangle on a light ground (8-bit greyscale), embedded so the draft can be
+// opened offline. A 2:1 figure crops its top and bottom around the focal point; the triangle sits clear of both.
 const FIGURE_SRC = 'data:image/png;base64,'
-  + 'iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAAAAABxv6TAAAAAZklEQVR42t3LsRWAMAzE0FtI+4/EGjTwIBDbRwIN'
-  + 'qvW1PEw/BvAxgEgo/AOh+O+LVwAkQtnfE0r/jpgHkAsV/02o+q9iEkApVP+tkPE3YgaAI2T9JyHvP8QwAFPI/Xch'
-  + '+9/EGABfrNE20041MGDMAAAAAElFTkSuQmCC';
+  + 'iVBORw0KGgoAAAANSUhEUgAAAWgAAADwCAAAAAAIzKGTAAAFMElEQVR42u3dMXKjQBCFYcz1IYecA5BzAPIhV7ylfA6wtVUu77pWloSY'
+  + '6X6N/he47LUEq88IjbpHw8evhlikhQBooAnQQANNgAaaAA000ARooAnQQANNgAaaAA000ARooAnQQANNgAaaAA000ARooAnQQANNgAaa'
+  + 'AA000ARooAnQQANNgAbaJ+sKtEXyMGSgDTJdrxPQ9XOZm2a+AF0949cXoGtmTn++phnoyq+En6fnKQNdNf0ncO6Brpntawi9bkBXTHfz'
+  + 'W6DLD6H/fh9sMB0K+rvtv+pAl30lvPsj0KWypO8/pwXoKkPo/94OjhnoGu+982N6oAsMoW+cKJYN6OIZnv5HoA8NoW9WRi8T0IWH0D+U'
+  + '6+Yr0GWH0D8MMMIUl4JAr+mn36QV6IJD6DsvekE6tTGg75U1ghSXQkBf7jauYnRqQ0D3h34N9LN5dMheZqCLDKEfnoQjVKYDQD8eVuQB'
+  + '6OPZnhgoB+jUykPnp5qwXQb66CvhU+ff6wz0wSH0k29HpgvQhzIWvyHQt7KkZ2+p3qnVht7TFBTv1GpD78ET79RKQ2+7TgfanVpp6K7q'
+  + 'zYH+GrLtLGFIV6aFofe7KReXhKF7k7sAvab99xHu1MpCvzaPoM9A7z3fvkSWJ6B3DqFfLMfNG9C7Mpjf8T2hX59CoNqp1YQ+8tZDdDCt'
+  + 'CX1kmpdop1YS+tgSM5oL1ChCHz0mJac9KkIfPctKFpcEoY+PGxSnPQpCjxKbOD/0nI5vQ3CBGjnoMtUKvQVq5KDL1N/0PkOkBr0VGgTL'
+  + 'TXtUg+7kNnRO6HKFCrXBtBZ0SR2x4pIWdC+7sXNBL6nk1rSmPSpBl549JzXtUQm6NIzUtEch6K34U11p2qMQ9BBik/Gha3wKRWiBGhno'
+  + 'Op+r0lmgRga6zmQuneKSCvSa6mxXZtqjCHS9OQIqnVoR6HqFCZXikgZ0zXlcIp1aDeg+7MZjQdc96DSmPSpA1z6NSlSmFaBrDwwkpj0K'
+  + 'QG/Vh7oKnVp/6GzQRhVYoMYf2qIcIbBAjTu0TYHNf4Ead+jxVLvRhV6SzX7cO7XO0HZtPe9OrTO03cP37tT6Qm+GT2jnTq0vdHfanWlB'
+  + '2xYhfCvTntDWj9y1uOQJ3Z9+hxrQa7Leo2en1g/aYyaA4wI1ftAeH5xyXKDGDXpzKaj5LVDjBj281W79oL0mAbh1ap2g/d48eA2mnaD9'
+  + 'Jmp5dWp9oD0XiXHad/tOR5Xns8kF2ndGi8/rgwe09xwtlxGPB7R7o3R8D+g5eUN7LFBjD62wIK5DncUeWmGJZ4fKoTn0JvHpHftpj+bQ'
+  + 'IivDdGeHVlmuxHww3Z788cn8xY2hhVaF6c8MvSQdaONpj6bQWhdos5322J73oWn92S2hN7GLaJpOe7SEllt8fzgntN6Fji0XqLGDVrx0'
+  + 't+ECNXbQitcLMywumUGvqRGM3bRHK2jRy9DYdWqtoFWvUmpWfDGCVr1UmF2n1gha+GKw/ZmgFa9AY/xkM4GWvmC30cuHCfSQlaFtBkQW'
+  + '0NvaSMekU2sAnbtGPBYL1BhAz1d1aIsyTH3oy9TIx6CwWB96bAJkjA+9pAjQ9Tu1taFziAPaoJ3ZRn8AUQ6IytBq/dg7p7gtNHTXhEkX'
+  + 'GXq6xoGuXJBpA//fQx0VVaH7JlT6qNBrigVdtVNbEToHO6Drzoj4+NUQi7QQAA00ARpooAnQQBOggQaaAA00ARpooAnQQBOggQaaAA00'
+  + 'ARpooAnQQBOggQaaAA00ARpooAnQQBOggQaaAA00ARpooAnQZ8hvUTaMaD4oPc8AAAAASUVORK5CYII=';
 
 /** @type {Section} */
 const M1_SECTION = {

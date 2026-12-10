@@ -11,6 +11,7 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       if (!canBlur() || input.readOnly || composing.size) return;
       // List row actions continue the same draft and can replace its focused control.
       const next = /** @type {Element | null} */ (event.relatedTarget);
+      if (next?.closest('[data-inspector-cancel]')) return;
       if (input.name === 'list-item' && next?.closest('ui-button, ui-checkbox')?.closest('[data-block-type=list]')) {
         return;
       }

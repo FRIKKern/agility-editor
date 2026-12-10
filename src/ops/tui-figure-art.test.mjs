@@ -22,14 +22,15 @@ const inner = (cols) => cols - 6;
 test('the starting triangle reads back as rows of cells, each with its upper and lower colour', () => {
   const art = figureArt(triangle, inner(120));
   assert.ok(art);
-  // 48 by 32 pixels fit 8 rows of two pixels each: 24 cells across, never stretched.
+  // 360 by 240 pixels scale to 8 rows of two pixels each: 24 cells across, never stretched.
   assert.equal(art.rows.length, ART_ROWS);
   assert.deepEqual(new Set(art.rows), new Set([ART_CELL.repeat(24)]));
   assert.deepEqual(art.cells.map((row) => row.length), Array(ART_ROWS).fill(24));
   const light = (pixel) => pixel.every((channel) => channel > 128);
   const [top, bottom] = [art.cells[0], art.cells.at(-1)];
   assert.ok(light(top[0][0]) && light(top[0][1]), 'the corner is the light ground');
-  assert.ok(!light(bottom[12][0]) && !light(bottom[12][1]), 'the base of the triangle is dark');
+  assert.ok(!light(art.cells.at(-2)[12][0]), 'the base of the triangle is dark');
+  assert.ok(bottom.every((cell) => cell.every(light)), 'the ground runs on below the base');
   assert.ok(top.every(([upper]) => light(upper)), 'the sky above the apex is light');
   for (const row of art.cells) for (const cell of row) for (const pixel of cell) assert.equal(pixel.length, 3);
   assert.deepEqual(figureArt(triangle, inner(120)), art, 'the same image draws the same art');

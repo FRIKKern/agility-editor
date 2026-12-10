@@ -5,6 +5,7 @@ import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js
 import { blockName } from '../model/block-name.js';
 import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
+import { createInspectorImage } from './block-inspector-image.js';
 import { watchInspectorInput } from './block-inspector-input.js';
 import { MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
@@ -16,6 +17,7 @@ import { createListInspector } from './list-inspector.js';
 
 const inputWords = (key, value) => key === 'src' || key === 'href' || key === 'level'
   ? value : cleanWords(value, key === 'text' || BODY.has(key));
+const editable = ({ bound, rich, image }) => !bound && !rich && !image?.embedded;
 let nextDeleteNoteId = 0;
 
 /**
@@ -27,10 +29,11 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
+  const composing = new Set();
   const groups = [...panel.querySelectorAll('div[data-block-type]')].map((node) => ({
     node: /** @type {HTMLDivElement} */ (node),
     type: node.getAttribute('data-block-type'),
-    fields: [...node.querySelectorAll('ui-field')].map((field) => {
+    fields: [...node.querySelectorAll('ui-field')].map((/** @type {HTMLElement} */ field) => {
       const input = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (field.querySelector('input, textarea'));
       const error = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-error'));
       const note = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-description'));
@@ -42,7 +45,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         show.host.hidden = true;
         field.appendChild(doc.createElement('div')).append(show.host);
       }
-      return { field, input, error, note, hint, show, key, bound: false, rich: false, source: '', baseline: '' };
+      const draft = { field, input, error, note, hint, show, key, bound: false, rich: false, source: '', baseline: '' };
+      if (key !== 'src') return { ...draft, image: undefined };
+      return Object.assign(draft, { image: createInspectorImage(doc, draft, refresh, () => locked, composing) });
     }),
   }));
 
@@ -56,7 +61,6 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {Collection | undefined} */ let collection;
   /** @type {Map<string, { kind: string, values: Map<string, string>, collection?: Collection, notice: string }>} */
   const drafts = new Map();
-  const composing = new Set();
 
   function showIssue({ field, input, error }, issue) {
     if (error) {
@@ -73,9 +77,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     Object.assign(set, extra?.set);
     let issues = extra?.issues ?? 0;
     for (const draft of active?.fields ?? []) {
-      const { input, key, bound, rich, baseline } = draft;
+      const { input, key, baseline } = draft;
       const value = inputWords(key, input.value);
-      const changed = !bound && !rich && value !== baseline;
+      const changed = editable(draft) && value !== baseline;
       const issue = changed ? fieldIssue(key, value) : '';
       showIssue(draft, issue);
       if (issue) issues++;
@@ -94,7 +98,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     const { set, issues } = readPatch();
     const message = issues === 1 ? 'Fix the marked field before applying.' : 'Fix the marked fields before applying.';
     const notice = [...drafts.values()].at(-1)?.notice;
-    const status = [issues ? message : '', notice].filter(Boolean).join(' ');
+    const status = [issues && message, notice].filter(Boolean).join(' ');
     if (summary.textContent !== status) summary.textContent = status;
     const ready = !locked && !composing.size && !issues && Object.keys(set).length > 0;
     apply.setDisabled(!ready);
@@ -108,7 +112,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     try {
       if (onPatch({ op: 'patch-block', id, set }, explicit) === false) return false;
       if (current === block) for (const draft of active?.fields ?? []) {
-        if (!draft.bound && !draft.rich) draft.baseline = inputWords(draft.key, draft.input.value);
+        if (editable(draft)) draft.baseline = inputWords(draft.key, draft.input.value);
       }
       return true;
     } finally { submitting = false; }
@@ -125,8 +129,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       || (composing.size ? 'Text composition was in progress.' : 'The editor could not apply the change.');
     const label = field?.querySelector('ui-field-label')?.textContent || 'Block content';
     const notice = `Your edit to ${label} on “${blockName(current)}” wasn’t applied. ${reason}`;
-    const values = new Map(active?.fields.filter(({ bound, rich, input, key, baseline }) =>
-      !bound && !rich && inputWords(key, input.value) !== baseline).map(({ key, input }) => [key, input.value]));
+    const values = new Map(active?.fields.filter(editable)
+      .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
+      .map(({ key, input }) => [key, input.value]));
     drafts.set(id, { kind: current.type, values, collection, notice: notice + ' Select the block to return to it.' });
   }
 
@@ -161,7 +166,6 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
    @param {ReadonlySet<string>} [available] */
   function sync({ block, readOnly = false, onlyBlock = false, fields }, available, selectionChanged = true) {
     if (switching) return;
-    // patch-block edits an image block as a figure.
     const kind = block?.type === 'image' ? 'figure' : block?.type;
     const next = groups.find(({ type }) => type === kind);
     const changed = id !== block?.id || current?.type !== block?.type;
@@ -207,25 +211,27 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const visible = group === active;
       group.node.hidden = !visible;
       for (const draft of group.fields) {
-        const wasViewOnly = draft.bound || draft.rich;
+        const wasViewOnly = !editable(draft);
         const boundSource = draft.key === 'src' && Boolean(field);
         draft.field.toggleAttribute('hidden', boundSource);
         draft.bound = visible && (boundSource || bound.has(slotKey(block, draft.key)));
         draft.rich = visible && ((draft.key === 'text' && rich) || (BODY.has(draft.key) && richBody));
-        const viewOnly = draft.bound || draft.rich;
+        const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
+        const restoreValue = visible ? restore?.values.get(draft.key) : undefined;
+        const image = draft.image?.sync(source, changed || source !== draft.source, restoreValue !== undefined);
+        const viewOnly = !editable(draft);
         setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
         if (draft.note) bindingNote(draft.note, draft.bound ? field : '', fields,
-          draft.rich ? 'Rich text is view-only here.' : draft.hint,
+          draft.rich ? 'Rich text is view-only here.' : image?.hint ?? draft.hint,
           draft.key === 'href' ? '. Unbind it to edit the URL here.' : undefined);
         draft.show?.setDisabled(!draft.bound || boundSource);
         if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
-        const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {
           draft.source = source;
           const singleLine = draft.input.getAttribute('data-slot') === 'input';
-          draft.input.value = singleLine ? source.replace(/[\r\n]+/g, ' ') : source;
+          draft.input.value = image?.value ?? (singleLine ? source.replace(/[\r\n]+/g, ' ') : source);
           draft.baseline = inputWords(draft.key, draft.input.value);
-          if (visible && !viewOnly && restore?.values.has(draft.key)) draft.input.value = restore.values.get(draft.key);
+          if (!viewOnly && restoreValue !== undefined) draft.input.value = restoreValue;
         }
       }
     }
