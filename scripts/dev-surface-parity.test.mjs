@@ -56,10 +56,10 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // Email keeps the pair as columns and leaves out the page-top link.
     await load(1280);
-    const START = '2 differences in Email · 2 differences in Terminal';
+    const START = '1 difference in Email · 2 differences in Terminal';
     equal(await until(line, (text) => !text.includes('not checked')), START);
     deepEqual(await described(),
-      [['Web', ''], ['Email', '2 differences in Email'], ['Terminal', '2 differences in Terminal']]);
+      [['Web', ''], ['Email', '1 difference in Email'], ['Terminal', '2 differences in Terminal']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
       return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
@@ -76,10 +76,8 @@ test('the editor page says next to the surface switch how the saved page transla
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
-    const SITE = `${IMAGE} — Image “${IMAGE}.” is at /media/start-shape.png, which only works on the website,`
-      + ' so it won’t load in the email. Give the image a full web address to show it.';
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
-      [SITE, SHOW(IMAGE)], [TOP, SHOW('Return to the top')],
+      [TOP, SHOW('Return to the top')],
     ]);
     const readings = async (text) => (await send('Accessibility.getFullAXTree')).nodes
       .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
@@ -88,7 +86,7 @@ test('the editor page says next to the surface switch how the saved page transla
       await readings(TOP),
       await readings('single-column stack')], [0, 1, 0]);
     equal(await evaluate(`document.querySelector('#mail-preview [data-slot=agility-surface-differences] p')
-      .textContent`), '2 differences between the saved Web page and Email. Mail apps are checked under Client'
+      .textContent`), 'One difference between the saved Web page and Email. Mail apps are checked under Client'
       + ' support.');
 
     const startingRows = [
@@ -152,7 +150,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const count = { 80: '3 differences', 100: '2 differences', 120: '1 difference' }[cols];
       equal(await until(summary, (text) => text.endsWith(`at ${cols} characters.`)),
         `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} characters.`);
-      equal(await line(), `2 differences in Email · ${count} in Terminal`);
+      equal(await line(), `1 difference in Email · ${count} in Terminal`);
       const art = `${IMAGE} — Drawn as block art, coarser than on Web.`;
       // The long note prevents the whole frame from drawing below 120 columns.
       const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);
@@ -171,10 +169,10 @@ test('the editor page says next to the surface switch how the saved page transla
         getComputedStyle(button.firstElementChild).cursor === 'not-allowed'])`);
     await resetPage(evaluate, click);
     await until(() => evaluate(`typeof window.finishParityCheck === 'function'`), Boolean);
-    deepEqual(await buttons(), Array(4).fill([true, true]));
+    deepEqual(await buttons(), Array(3).fill([true, true]));
     await evaluate('window.finishParityCheck()');
     equal(await until(line, (text) => text === START), START);
-    deepEqual(await buttons(), Array(3).fill([false, false]));
+    deepEqual(await buttons(), Array(2).fill([false, false]));
 
     await click(SURFACE('email'));
     await key('Tab');
@@ -183,7 +181,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const button = active.closest('ui-button');
       return [document.getElementById('mail-preview').contains(active), button?.getAttribute('aria-label')];
     })()`);
-    const onBlock = [true, SHOW(IMAGE)];
+    const onBlock = [true, SHOW('Return to the top')];
     deepEqual(await focused(), onBlock);
     await evaluate(`
       window.oldParityButton = document.activeElement;

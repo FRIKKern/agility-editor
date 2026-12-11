@@ -57,9 +57,9 @@ function image({ src, alt, caption, decorative }, row) {
   }
   const words = bare || !visible(alt) ? '' : alt, describe = embedded(src);
   if (describe && words) row.note('image-description');
-  // A site path loads in an inbox only from the page's https address; without one, say so.
+  // A site path goes out at an https page address; another address lists it.
   const local = !describe && relativeMailUrl(src), full = local && pageAddress(local, row.pageUrl);
-  if (local && !full) row.note({ kind: 'relative-image', href: local.toWellFormed(), label: words });
+  if (local && !full && row.pageUrl) row.note({ kind: 'relative-image', href: local.toWellFormed(), label: words });
   const media = describe ? words && paragraph(`Image: ${words}`, DESCRIPTION_STYLE)
     : `<img src="${urlAttribute(full || src)}" alt="${escape(words)}"${IMAGE_STYLE}>`;
   return media + optionalParagraph(caption) || '<p></p>';

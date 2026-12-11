@@ -21,7 +21,7 @@ const NO_ALT = 'The ridge at dusk — Image “The ridge at dusk” has no alt t
   + 'Add alt text to send it.';
 const TRAP = 'Action “Open sesame” has an invalid URL. Readers won’t see it.';
 
-// Full web addresses: an image at a site path is a difference of its own in Email.
+// Full web addresses, as a published page sends its images.
 const WEB_IMAGE = 'https://example.test/favicon.svg';
 const blocks = [
   { id: 'title', type: 'heading', level: 1, heading: 'Trail day' },

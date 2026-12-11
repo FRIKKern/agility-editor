@@ -22,8 +22,7 @@ const LAYOUT = 'Layout holds at all 5 widths.';
 const GAP = 'Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.';
 const NEXT = new RegExp('^This version of the page passed Check page and is ready to publish\\. Your site publishes '
   + 'it; this local copy of the editor doesn’t, so nothing was sent\\.$');
-// The starting picture is at a site path (/media/start-shape.png), which no inbox can load: a difference in Email.
-const STARTER = 'Clean on Web · 2 differences in Email · 2 differences in Terminal';
+const STARTER = 'Clean on Web · 1 difference in Email · 2 differences in Terminal';
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 /** Records the status region's read-out text at each change. */
@@ -160,7 +159,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
 
       const missing = await checkPage(([h1]) => { h1.binding = { field: 'title' }; },
         [{ name: 'title', title: 'Page title', type: 'string' }]);
-      equal(missing.state, 'Clean on Web, with gaps · 3 differences in Email · 3 differences in Terminal',
+      equal(missing.state, 'Clean on Web, with gaps · 2 differences in Email · 3 differences in Terminal',
         `${width}: ${JSON.stringify(missing)}`);
       equal(missing.lines[0], GAP);
       match(missing.lines[1], /^Page title has no value yet\. Readers won’t see it\./);
