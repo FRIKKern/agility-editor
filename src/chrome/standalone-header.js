@@ -80,10 +80,12 @@ export function mountHeader({ doc, editor, nav }) {
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll(LINES))) {
     Object.assign(node.style, SUMMARY);
   }
-  // Below the wide frame the summary wraps to a second line once a check shows its counts, so it keeps room for two:
-  // a new result never moves the canvas. Wider, it fits one row beside the status line and takes no more room.
+  // The summary takes the row's room left of the status line and wraps inside it, so the status line never drops to a
+  // row of its own. Under 1024 px the counts a check shows can take a second line, so it keeps room for two: a new
+  // result never moves the canvas. Wider, the counts fit one row beside the status line and take no more room.
   const summary = /** @type {HTMLElement | null} */ (nav.querySelector('[data-slot=agility-surface-parity]'));
-  const narrow = doc.defaultView?.matchMedia?.('(width < 768px)');
+  if (summary) Object.assign(summary.style, { flex: '1 1 0', minInlineSize: '0' });
+  const narrow = doc.defaultView?.matchMedia?.('(width < 1024px)');
   if (summary && narrow) {
     const fit = () => { summary.style.minBlockSize = narrow.matches ? '2lh' : ''; };
     fit();
