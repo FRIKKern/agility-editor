@@ -62,7 +62,7 @@ test('a publish request keeps the clean proof and focuses it with the next step'
   assert.deepEqual([state.textContent, elements.get('proof-summary').textContent], ['Clean on Web', layout]);
   assert.equal(doc.activeElement, elements.get('proof-status'));
   assert.deepEqual([next.hidden, next.textContent], [false, 'This version of the page passed Check page and is ready '
-    + 'to publish. Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.']);
+    + 'to publish. Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.']);
 
   const again = check();
   assert.equal(editor.proofBundle, null);
