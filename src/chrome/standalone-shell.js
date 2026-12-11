@@ -111,6 +111,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     saveState.start(isSave);
     if (runId) {
       runId += 1;
+      // A new version: Publish request says to run Check page, not that the last one couldn't.
+      checkRunning(doc.querySelector('[data-slot=agility-publish]'), false);
       el.setProof(null);
       showProof('Unchecked', stale);
     }
@@ -167,6 +169,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     const run = ++runId;
     const publish = /** @type {HTMLElement | null} */ (doc.querySelector('[data-slot=agility-publish]'));
     checkRunning(publish, true);
+    let failed = false;
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
     // The result takes focus from Check page, as a publish request's does; focus the author moved elsewhere stays.
@@ -189,9 +192,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       const why = error.cause instanceof TypeError
         ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
         : `This version wasn’t checked. ${error.message}`;
-      if (run === runId) show(() => showProof('Blocked', why));
+      // Nothing was checked, so it isn't blocked: "Blocked" names problems in the page.
+      failed = true;
+      if (run === runId) show(() => showProof('Couldn’t check', why));
     } finally {
-      if (run === runId) checkRunning(publish, false);
+      if (run === runId) checkRunning(publish, false, failed);
     }
   }
   byId('check').addEventListener('action', (event) => {

@@ -139,7 +139,7 @@ for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {
     equal(res.status, 500);
     equal(rm.mock.callCount(), 3 - index);
     await rejects(rm.mock.calls[index].result, { code: 'EACCES' });
-    match((await res.json()).error, /^headless Chrome on \d+ exited before it came up$/);
+    match((await res.json()).detail, /^headless Chrome on \d+ exited before it came up$/);
   });
 }
 
@@ -263,7 +263,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     equal((await put(section)).status, 200);
     await navigate('/');
     await ready();
-    equal(await check(), `${total} a fix before this page can publish.`);
+    match(await check(), RegExp(`^The live page matches the .+\\. ${total} a fix before`));
     equal((await text('#proof-issues')).includes('“Welcome” starts at level 3'), level === 3);
   }
 });

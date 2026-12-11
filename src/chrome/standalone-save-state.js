@@ -2,12 +2,15 @@ import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 
 class DraftConflict extends Error {}
 
+/** As Check page says it: the editor's server, not a "save service" the author never chose. */
+export const UNREACHABLE = 'Couldn’t reach the editor’s server. Try again in a moment.';
+
 /** @param {string} path @param {RequestInit} [options] */
 export async function requestStandalone(path, options) {
   let response;
   try { response = await fetch(path, options); }
   catch (error) {
-    if (error instanceof TypeError) throw new Error('Could not reach the save service. Try again.', { cause: error });
+    if (error instanceof TypeError) throw new Error(UNREACHABLE, { cause: error });
     throw error;
   }
   if (response.status === 413) throw new Error(DRAFT_SIZE_HELP);
@@ -16,7 +19,7 @@ export async function requestStandalone(path, options) {
   }
   if (response.ok) return response.json();
   const data = await response.json().catch(() => ({}));
-  throw new Error(data.error || 'The save service refused the request.');
+  throw new Error(data.error || 'The editor’s server refused the request.');
 }
 
 /**
