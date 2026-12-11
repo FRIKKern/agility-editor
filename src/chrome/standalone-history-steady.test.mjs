@@ -14,15 +14,23 @@ test('Undo and Redo in the History panel keep the focused button where it was on
   /** How far the canvas above the panel has grown, and how far the page has scrolled to make up for it. */
   let grown = 0;
   let scrolled = 0;
-  const frames = [];
+  /** The page's size observers: the canvas and the inspector settle after the step, not with it. */
+  const watching = new Set();
   Object.assign(window, {
     scrollBy: (/** @type {number} */ _x, /** @type {number} */ y) => { scrolled += y; },
-    requestAnimationFrame: (/** @type {() => void} */ cb) => frames.push(cb),
+    ResizeObserver: class {
+      constructor(/** @type {() => void} */ cb) { this.cb = cb; }
+      observe() { watching.add(this); }
+      disconnect() { watching.delete(this); }
+    },
   });
+  const resized = () => { for (const watch of watching) watch.cb(); };
   const el = /** @type {any} */ (doc.createElement('bp-agility'));
   el[STANDALONE_HISTORY] = () => createStack();
-  el.undo = () => { grown += 223; return true; };
-  el.redo = () => { grown -= 223; return true; };
+  // The block comes back at once; its inspector opens a moment later, above the panel too.
+  el.undo = () => { grown += 176; return true; };
+  el.redo = () => { grown -= 176; return true; };
+  const settle = (/** @type {number} */ more) => { grown += more; resized(); };
   doc.body.append(el);
   mountStandaloneHistory(el, /** @type {any} */ ({}));
   const [undo, redo] = /** @type {HTMLElement[]} */ ([...doc.querySelectorAll('ui-toolbar-button')]);
@@ -35,16 +43,19 @@ test('Undo and Redo in the History panel keep the focused button where it was on
     slot.tabIndex = 0;
     slot.focus();
     slot.click();
-    // The canvas can settle a frame or two later; each frame keeps the button in place too.
-    while (frames.length) frames.shift()();
   };
   press(undo);
+  settle(47);
   deepEqual([grown, scrolled, undo.getBoundingClientRect().top], [223, 223, 700],
     'Undo brought a block back above the panel: the page scrolls with it and Undo stays put');
   press(redo);
+  settle(-47);
   deepEqual([grown, scrolled, redo.getBoundingClientRect().top], [0, 0, 700], 'Redo took it away again');
+  // Once focus leaves the button, a later change in size is the page's own: nothing scrolls for it.
+  /** @type {HTMLElement} */ (doc.activeElement).blur();
+  settle(30);
+  equal(scrolled, 0);
   // A step from elsewhere (the editor's own Undo, a shortcut) moves nothing for the panel.
-  doc.body.focus();
   el.undo();
   equal(scrolled, 0);
 });

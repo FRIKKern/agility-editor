@@ -36,11 +36,18 @@ export function mountStandaloneHistory(el, ledger) {
     const win = doc.defaultView;
     if (!button || !win) return;
     const keep = () => {
+      const focus = doc.activeElement;
+      if (focus !== button && !button.contains(focus)) return;
       const moved = button.getBoundingClientRect().top - top;
       if (Math.abs(moved) >= 1) win.scrollBy(0, moved);
     };
     keep();
-    win.requestAnimationFrame(() => { keep(); win.requestAnimationFrame(keep); });
+    // The canvas, the inspector and the saved page settle over the next moments: each change in the page's size
+    // keeps the button in place, while it has focus. Scrolling by hand changes no size, so it is left alone.
+    if (!win.ResizeObserver) return;
+    const watch = new win.ResizeObserver(keep);
+    watch.observe(doc.body);
+    win.setTimeout(() => watch.disconnect(), 2000);
   };
   const { panel, sync } = createHistoryPanel(doc, { onUndo: steady(() => el.undo()), onRedo: steady(() => el.redo()) });
   const heading = doc.createElement('h2');
