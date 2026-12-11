@@ -10,13 +10,13 @@ import { historyStore, STORED_STEPS } from './standalone-history-store.js';
  * }} HistoryEditor */
 
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
-// the save service started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
+// the editor’s server started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
 export const HISTORY_CLEARED = 'Undo starts over: the page was changed outside this tab since your last edit here.';
 // A save that cannot keep the Undo steps says so once: the note stays while saves keep failing, and once one
 // succeeds it never comes back. The page itself is saved either way, so it is a note too.
 export const HISTORY_NOT_KEPT = {
-  full: "Undo can't be kept after a reload: the browser has no room left for it.",
-  blocked: "Undo can't be kept after a reload: the browser doesn't let this page store it.",
+  full: "Your edit is saved. Undo can't be kept after a reload: the browser has no room left for it.",
+  blocked: "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.",
 };
 export const HISTORY_LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
 

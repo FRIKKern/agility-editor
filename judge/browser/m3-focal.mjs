@@ -21,7 +21,7 @@ const HTML = `<!doctype html><meta charset="utf-8">
   bp-agility {
     --ui-background: white;
     --ui-foreground: #1a1a1a;
-    --ui-border: #1a1a1a;
+    --ui-input: #1a1a1a;
     --ui-font-sans: sans-serif;
   }
   #canvas figure {

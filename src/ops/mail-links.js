@@ -10,7 +10,7 @@ import { escape, isAnchorSlug, safeUrl } from './mail-markup.js';
 /** @typedef {{ kind: 'relative-action' | 'relative-image', href: string, label: string }
  *   | { kind: 'image-no-alt', label: string }} RelativeFallback */
 /** @typedef {{ blockId: string } & ({ kind: SimpleFallback } | AnchorFallback | RelativeFallback)} MailFallback */
-/** @typedef {{ sectionId?: string, targets?: ReadonlyMap<string, number>,
+/** @typedef {{ sectionId?: string, targets?: ReadonlyMap<string, number>, pageUrl?: unknown,
  *   note: (reason: SimpleFallback | AnchorFallback | RelativeFallback) => void }} Row */
 
 /** @param {unknown} value */
@@ -65,4 +65,12 @@ export function anchorFallback(href, label, row) {
   if (count === 1) return false;
   row.note({ kind: count ? 'ambiguous-anchor' : 'broken-anchor', href: href.toWellFormed(), label });
   return true;
+}
+
+/** A site path read against the page's own address, when that is https: what an inbox can load. Else ''.
+ * @param {string} path @param {unknown} pageUrl */
+export function pageAddress(path, pageUrl) {
+  if (typeof pageUrl !== 'string' || !/^https:\/\//i.test(pageUrl) || !URL.canParse(path, pageUrl)) return '';
+  const url = new URL(path, pageUrl);
+  return url.protocol === 'https:' ? url.href : '';
 }

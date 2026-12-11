@@ -5,7 +5,7 @@ import { safePageUrl } from '../model/page-url.js';
 import { columnStacks, joinColumnRows } from './mail-columns.js';
 import { mailForm } from './mail-form.js';
 import { mailList } from './mail-list.js';
-import { anchorFallback, anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor, urlAttribute }
+import { anchorFallback, anchorTargets, isPageTopLink, mailPageTopSectionId, pageAddress, rowAnchor, urlAttribute }
   from './mail-links.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, cellOf, chip, RULED } from './mail-cells.js';
 import { FIGURE } from './mail-metric.js';
@@ -57,11 +57,11 @@ function image({ src, alt, caption, decorative }, row) {
   }
   const words = bare || !visible(alt) ? '' : alt, describe = embedded(src);
   if (describe && words) row.note('image-description');
-  // A site path never loads in an inbox: say so, as a site link does.
-  const local = !describe && relativeMailUrl(src);
-  if (local) row.note({ kind: 'relative-image', href: local.toWellFormed(), label: words });
+  // A site path goes out at an https page address; another address lists it.
+  const local = !describe && relativeMailUrl(src), full = local && pageAddress(local, row.pageUrl);
+  if (local && !full && row.pageUrl) row.note({ kind: 'relative-image', href: local.toWellFormed(), label: words });
   const media = describe ? words && paragraph(`Image: ${words}`, DESCRIPTION_STYLE)
-    : `<img src="${urlAttribute(src)}" alt="${escape(words)}"${IMAGE_STYLE}>`;
+    : `<img src="${urlAttribute(full || src)}" alt="${escape(words)}"${IMAGE_STYLE}>`;
   return media + optionalParagraph(caption) || '<p></p>';
 }
 
@@ -93,8 +93,7 @@ function card(content, row, value, lead) {
   const name = value ?? content.heading ?? content.title ?? title;
   const picture = record(content.media ?? media);
   const call = record(content.action ?? link);
-  // A card's title is a paragraph, as on /live; a Hero's is its heading.
-  return (name == null ? '' : lead ? heading(name, content.level ?? 2) : paragraph(name))
+  return (name == null ? '' : heading(name, content.level ?? 2))
     + optionalParagraph(content.text ?? content.body ?? content.content ?? body)
     + (Object.keys(picture).length ? image(picture, row) : '')
     + (Object.keys(call).length ? action(call.href, call.label, row, lead) : '');
@@ -211,7 +210,7 @@ export function renderMailHtml(mailNodes, opts = {}) {
     const gap = RULED.has(typeOf(node)) && RULED.has(typeOf(mailNodes[index - 1]))
       && stacks[index] === stacks[index - 1];
     return (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
-      sectionId, targets, note: (reason) =>
+      sectionId, targets, pageUrl: opts.pageUrl, note: (reason) =>
         fallbacks?.push({ blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
     }, opts.pageUrl);
   });

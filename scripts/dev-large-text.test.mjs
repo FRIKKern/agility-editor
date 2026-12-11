@@ -1,0 +1,125 @@
+// Room for the canvas at large text, in headless Chrome against the dev server, light and dark.
+// At 1440 × 900 with 200 % text (Chrome's font size at 32 px) the canvas starts in the window's top half;
+// at 390 it still does. At 1280 px and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches
+// every control before the canvas, each one ringed, whole in the window and on top. Publish request's
+// column is the button's own width, so More follows it with the nav's gap, and every reason it gives
+// beside Check page fits in the two lines the header keeps for it.
+// With AGILITY_EVIDENCE_DIR set it saves large-text-<width>-<font>-<scheme>.png there.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
+import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
+import { findChrome } from './lib/chrome.mjs';
+
+const BLOCK = '[data-slot=agility-canvas] [data-slot=agility-block]';
+const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
+const MORE = '#more ui-popover-trigger > button';
+// Every reason Publish request gives beside Check page (bar.js, proof.js, bp-agility.js).
+const REASONS = ['Run Check page first', 'Waiting for Check page', 'Check page couldn’t run. Try again.',
+  'Finish the current edit first', 'Fix the issue in Proof first', 'Fix the issues in Proof first',
+  'Save the draft first', 'The editor is read-only'];
+
+const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
+const READY = `document.readyState === 'complete' && document.fonts.status === 'loaded'
+  && document.querySelector('bp-agility')?.readOnly === false && !!${q(BLOCK)}`;
+
+// The canvas top, and every control in the header and the editor's bar that is drawn past the window's sides.
+const LAYOUT = `(() => {
+  const width = document.documentElement.clientWidth;
+  const cut = [...document.querySelectorAll('.top :is(a, button, [role=radio]), bp-agility > [data-slot=agility-bar] '
+    + ':is(button, [role=radio])')].filter((el) => el.checkVisibility()).filter((el) => {
+    const box = el.getBoundingClientRect();
+    return box.left < -0.5 || box.right > width + 0.5;
+  }).map((el) => el.textContent.trim());
+  return { top: ${q(BLOCK)}.closest('[data-slot=agility-canvas]').getBoundingClientRect().top, height: innerHeight,
+    cut, sideways: document.documentElement.scrollWidth - width };
+})()`;
+
+// The focused control: its name, whether it is ringed, whole in the window and on top at its centre.
+const STOP = `(() => {
+  const el = document.activeElement;
+  const box = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  return { name: el.getAttribute('aria-label') ?? el.textContent.trim().slice(0, 30), block: el.matches(${
+  JSON.stringify(BLOCK)}), ringed: el.matches(':focus-visible'), whole: box.top >= -0.5 && box.left >= -0.5
+    && box.bottom <= innerHeight + 0.5 && box.right <= document.documentElement.clientWidth + 0.5,
+    onTop: !!hit && (el === hit || el.contains(hit) || hit.contains(el)) };
+})()`;
+
+/** @typedef {{ send: (method: string, params?: object) => Promise<any>, evaluate: (code: string) => Promise<any>,
+ *   key: (key: string) => Promise<void>, server: { url: string } }} Tab */
+/** @param {Tab} tab */
+async function load(tab, { width = 1440, height = 900, font = 16, scheme = 'light' }) {
+  const { send, evaluate } = tab;
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+  await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
+  assert.equal((await send('Page.navigate', { url: tab.server.url })).errorText, undefined);
+  for (let i = 0; i < 400 && !(await evaluate(READY).catch(() => false)); i++) await pause(50);
+  assert.ok(await evaluate(READY), 'the editor is ready');
+  await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+}
+
+const CASES = [
+  { width: 1440, height: 900, font: 32, half: true },
+  // 1280 × 800 at 400 % zoom lays out as 320 × 200.
+  { width: 320, height: 200, font: 16, half: false },
+  { width: 390, height: 844, font: 16, half: true },
+];
+
+for (const { width, height, font, half } of CASES) {
+  for (const scheme of ['light', 'dark']) {
+    test(`at ${width} × ${height} with ${font * 100 / 16} % text (${scheme}) the canvas has room and Tab reaches it`, {
+      skip: !findChrome(), timeout: 120000,
+    }, async (t) => {
+      const tab = await journeyTab(t);
+      await load(tab, { width, height, font, scheme });
+      const layout = await tab.evaluate(LAYOUT);
+      if (half) assert.ok(layout.top <= layout.height / 2, `the canvas starts at ${layout.top} of ${layout.height}`);
+      assert.deepEqual(layout.cut, [], 'no control is cut off at the sides');
+      assert.ok(layout.sideways <= 0, `the page scrolls ${layout.sideways} px sideways`);
+      await saveEvidence(tab, `large-text-${width}-${font}-${scheme}`);
+      // Tab from the top to the canvas: every stop ringed, whole and on top.
+      const stops = [];
+      for (let i = 0; i < 40; i++) {
+        await tab.key('Tab');
+        await pause(80);
+        const stop = await tab.evaluate(STOP);
+        if (stop.block) break;
+        stops.push(stop);
+      }
+      assert.ok(stops.length >= 5 && stops.length < 40, `Tab reaches the canvas after ${stops.length} stops`);
+      const hidden = stops.filter((stop) => !stop.ringed || !stop.whole || !stop.onTop);
+      assert.deepEqual(hidden, [], 'every stop is ringed, whole in the window and on top');
+    });
+  }
+}
+
+test('Publish request is as wide as its button, so More follows with the nav\'s gap, and each reason fits two lines', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const tab = await journeyTab(t);
+  for (const [width, font] of [[1024, 16], [1152, 16], [1280, 16], [390, 16], [1440, 32]]) {
+    await load(tab, { width, font });
+    const read = () => tab.evaluate(`(() => {
+      const button = ${q(PUBLISH)}.getBoundingClientRect();
+      const more = ${q(MORE)}.getBoundingClientRect();
+      const note = document.getElementById(${q(PUBLISH)}.getAttribute('aria-describedby'));
+      const nav = document.querySelector('.top nav');
+      return { gap: more.left - button.right, navGap: parseFloat(getComputedStyle(nav).columnGap),
+        sameRow: more.top === button.top, lines: note.scrollHeight / parseFloat(getComputedStyle(note).lineHeight),
+        nav: nav.getBoundingClientRect().height,
+        canvas: ${q(BLOCK)}.closest('[data-slot=agility-canvas]').getBoundingClientRect().top };
+    })()`);
+    const start = await read();
+    assert.ok(start.sameRow, `at ${width}, More is on Publish request's row`);
+    assert.ok(start.gap <= start.navGap + 0.5, `at ${width}, More is ${start.gap} px from it`);
+    for (const reason of REASONS) {
+      await tab.evaluate(`document.getElementById(${q(PUBLISH)}.getAttribute('aria-describedby')).textContent = ${
+        JSON.stringify(reason)}`);
+      const now = await read();
+      assert.ok(now.lines <= 2.05, `at ${width}, "${reason}" takes ${now.lines} lines`);
+      assert.deepEqual([now.nav, now.canvas], [start.nav, start.canvas], `at ${width}, "${reason}" moves nothing`);
+    }
+  }
+});

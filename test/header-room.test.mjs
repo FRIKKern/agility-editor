@@ -1,0 +1,94 @@
+// A window short for its text (1440 × 900 at 200 % text is 28em tall) gives the canvas room: the header drops its
+// tagline and draws its rows closer, and View's tools start folded. At 100 % text nothing changes. Publish request's
+// column is the button's own width, so More follows it with the nav's gap.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { mountHeader, mountMore } from '../src/chrome/standalone-header.js';
+import { createViewportBar } from '../src/chrome/viewport-bar.js';
+
+const PAGE = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+/** A window `width` × `height` px whose text is `em` px: media queries count em in the browser's text size. */
+function open({ width, height, em }) {
+  const { window } = new JSDOM(PAGE);
+  /** @type {Map<string, EventTarget & { matches: boolean }>} */ const asked = new Map();
+  const fits = (/** @type {number} */ w, /** @type {number} */ h, /** @type {string} */ query) => {
+    const parts = [...query.matchAll(/\((width|height) (<|>=) ([\d.]+)(px|em)\)/g)];
+    assert.ok(parts.length, `a query the test can read: ${query}`);
+    return parts.every(([, side, op, n, unit]) => {
+      const size = side === 'width' ? w : h;
+      const limit = Number(n) * (unit === 'em' ? em : 1);
+      return op === '<' ? size < limit : size >= limit;
+    });
+  };
+  Object.assign(window, { matchMedia: (/** @type {string} */ query) => {
+    const media = Object.assign(new window.EventTarget(), { matches: fits(width, height, query), media: query });
+    asked.set(query, media);
+    return media;
+  } });
+  /** Resizes the window, or changes its text size, and tells every query that changed. */
+  const resize = (/** @type {{ width: number, height: number, em: number }} */ next) => {
+    em = next.em;
+    for (const [query, media] of asked) {
+      const matches = fits(next.width, next.height, query);
+      if (matches !== media.matches) { media.matches = matches; media.dispatchEvent(new window.Event('change')); }
+    }
+  };
+  const doc = window.document;
+  const editor = doc.createElement('div');
+  editor.innerHTML = '<div data-slot="agility-publish" style="display:grid"><ui-button><button data-slot="button">'
+    + 'Publish request</button></ui-button><small>Run Check page first</small></div>';
+  mountMore(doc);
+  const nav = doc.querySelector('.top nav');
+  mountHeader({ doc, editor, nav });
+  return { doc, window, nav, resize, header: /** @type {HTMLElement} */ (doc.querySelector('.top')) };
+}
+
+const room = (/** @type {ReturnType<typeof open>} */ { header, nav }) => ({
+  tagline: /** @type {HTMLElement} */ (header.querySelector(':scope > div > p')).style.display,
+  padding: header.style.paddingBlock, rowGap: header.style.rowGap, navGap: nav.style.gap,
+});
+
+test('at 1440 × 900 with 200 % text the header drops its tagline and draws its rows closer', () => {
+  const page = open({ width: 1440, height: 900, em: 32 });
+  assert.deepEqual(room(page), { tagline: 'none', padding: '0.75rem', rowGap: '0.5rem', navGap: '0.5rem' });
+  const { header } = page;
+  assert.ok(header.querySelector('h1') && header.querySelector('a[href="/live"]'), 'the name and Live page stay');
+  // Back to 100 % text, the header is laid out as before.
+  page.resize({ width: 1440, height: 900, em: 16 });
+  assert.deepEqual(room(page), { tagline: '', padding: '', rowGap: '', navGap: '' });
+});
+
+test('at 100 % text the header is unchanged, at 1440 × 900, 1280 × 720 and 390 × 844', () => {
+  for (const [width, height] of [[1440, 900], [1280, 720], [390, 844]]) {
+    assert.deepEqual(room(open({ width, height, em: 16 })), { tagline: '', padding: '', rowGap: '', navGap: '' });
+  }
+});
+
+test('Publish request takes its own width beside Check page, so More follows it with the nav\'s gap', () => {
+  const { doc } = open({ width: 1280, height: 800, em: 16 });
+  const group = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-publish]'));
+  assert.equal(doc.getElementById('check')?.nextElementSibling, group, 'still right after Check page (#494)');
+  assert.equal(group.style.gridTemplateColumns, 'max-content');
+  // The reason keeps room for two lines and never widens the column.
+  const note = /** @type {HTMLElement} */ (group.querySelector('small'));
+  assert.equal(note.style.contain, 'inline-size');
+  assert.equal(note.style.minBlockSize, '2lh');
+});
+
+test('View\'s tools start folded in a window short for its text, and open in a roomy one', () => {
+  const noop = () => {};
+  const fold = (/** @type {{ width: number, height: number, em: number }} */ size) => {
+    const { doc } = open(size);
+    const { bar } = createViewportBar(doc, { onWidthChange: noop, onToggleGuides: noop, onStressChange: noop });
+    const tools = /** @type {HTMLElement} */ (bar.querySelector('[data-slot=agility-viewport-tools]'));
+    const view = /** @type {HTMLElement} */ (bar.querySelector('[aria-controls]'));
+    return [tools.hidden, view.getAttribute('aria-expanded')];
+  };
+  assert.deepEqual(fold({ width: 1440, height: 900, em: 32 }), [true, 'false'], '1440 × 900, 200 % text');
+  assert.deepEqual(fold({ width: 1440, height: 900, em: 16 }), [false, 'true'], '1440 × 900, 100 % text');
+  assert.deepEqual(fold({ width: 1280, height: 720, em: 16 }), [false, 'true'], '1280 × 720, 100 % text');
+  assert.deepEqual(fold({ width: 390, height: 844, em: 16 }), [true, 'false'], '390 × 844, as before');
+});

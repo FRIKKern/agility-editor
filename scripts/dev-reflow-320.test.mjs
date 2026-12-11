@@ -1,0 +1,103 @@
+// Reflow (WCAG 1.4.10): at 320 px wide, which is also 1280 px at 400 % zoom, nothing on the editor's page scrolls
+// sideways. Not the page, not the editor around the canvas, and no element drawn past the window's right edge. The
+// canvas fits the window and its width line says so. Light and dark, with a block selected and without.
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { startDevServer } from './dev.mjs';
+import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const BLOCK = 'bp-agility [data-slot=agility-canvas] [data-slot=agility-block]';
+
+async function until(read, what) {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (await read().catch(() => false)) return;
+    await setTimeout(50);
+  }
+  assert.fail(`Timed out waiting for ${what}.`);
+}
+
+// Every shown element that scrolls sideways or is drawn past the window's edge, outside a clipped box.
+const SIDEWAYS = `(() => {
+  const width = document.documentElement.clientWidth;
+  const name = (el) => el.localName + (el.id ? '#' + el.id : '') + (el.dataset.slot ? '[' + el.dataset.slot + ']' : '');
+  const clipped = (el) => {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.overflowX !== 'visible' || s.clipPath !== 'none') return true;
+    }
+    return false;
+  };
+  const found = [];
+  if (document.documentElement.scrollWidth > width) found.push('the page');
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!el.checkVisibility() || getComputedStyle(el).position === 'fixed') continue;
+    const s = getComputedStyle(el); const box = el.getBoundingClientRect();
+    const out = box.width > 1 && (box.right > width + 1 || box.left < -1);
+    const scrolls = ['auto', 'scroll'].includes(s.overflowX) && el.scrollWidth > el.clientWidth + 1;
+    if (scrolls) found.push(name(el) + ' scrolls');
+    else if (out && !clipped(el)) found.push(name(el) + ' sticks out');
+  }
+  return found;
+})()`;
+
+for (const scheme of ['light', 'dark']) {
+  test(`at 320 px (${scheme}) nothing scrolls sideways and the canvas fits the window`, {
+    timeout: 90000, skip: !findChrome(),
+  }, async (t) => {
+    const port = await freePort();
+    assert.equal(await chromeUp(port), false);
+    const server = await startDevServer(0);
+    let pid, tab;
+    t.after(async () => {
+      try {
+        if (tab) await Promise.race([tab.close(), setTimeout(2000, undefined, { ref: false })]);
+      } finally {
+        try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
+      }
+    });
+    pid = await startTestChrome(t, port);
+    tab = await openTab(port);
+    const { send, evaluate, click } = tab;
+    const evidence = process.env.AGILITY_EVIDENCE_DIR;
+    const shot = async (name) => {
+      if (!evidence) return;
+      const { data } = await send('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(evidence, `${name}-320-${scheme}.png`), Buffer.from(data, 'base64'));
+    };
+    const frame = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    assert.equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+    await until(() => evaluate(`document.readyState === 'complete' && document.fonts.status === 'loaded'
+      && document.querySelector('bp-agility')?.readOnly === false
+      && !!document.querySelector('[data-slot=agility-viewport-status]') && !!document.querySelector(${
+  JSON.stringify(BLOCK)})`), 'the editor');
+    await frame();
+
+    const start = await evaluate(`[document.querySelector('[data-slot=agility-viewport-status]').textContent,
+      document.querySelector('bp-agility [data-slot=agility-canvas]').getBoundingClientRect().right,
+      document.documentElement.clientWidth,
+      document.querySelector('[data-slot=agility-viewport-status]').getBoundingClientRect().height]`);
+    assert.deepEqual(await evaluate(SIDEWAYS), [], 'nothing scrolls sideways at the start');
+    assert.ok(start[1] <= start[2] + 0.5, `the canvas ends at ${start[1]} in a ${start[2]} px window`);
+    assert.equal(start[0], '375 px · Compact, fit to the window');
+    assert.ok(start[3] <= 37, `the width line is one line, not ${start[3]} px tall`);
+    await shot('start');
+
+    // A selected block brings the inspector sheet; still nothing sideways, and the block's words end in the window.
+    await evaluate(`document.querySelector(${JSON.stringify(BLOCK)}).scrollIntoView({ block: 'center' })`);
+    await click(BLOCK);
+    const picked = `document.querySelector(${JSON.stringify(BLOCK)}).getAttribute('aria-selected') === 'true'`;
+    await until(() => evaluate(picked), 'the block to be selected');
+    await frame();
+    assert.deepEqual(await evaluate(SIDEWAYS), [], 'nothing scrolls sideways with a block selected');
+    const block = await evaluate(`document.querySelector(${JSON.stringify(BLOCK)}).getBoundingClientRect().right`);
+    assert.ok(block <= start[2] + 0.5, `the selected block ends at ${block} in a ${start[2]} px window`);
+    await shot('selected');
+  });
+}
