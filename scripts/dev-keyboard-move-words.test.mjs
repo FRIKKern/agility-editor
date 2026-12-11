@@ -103,7 +103,10 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         const box = await evaluate(`(() => {
           const note = document.querySelector('${NOTE}');
           const { top, bottom, left, right } = note.getBoundingClientRect();
+          // Presses pass through the note, so it takes part in the hit test only while this looks.
+          note.style.pointerEvents = 'auto';
           const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          note.style.pointerEvents = 'none';
           return { top, bottom, left, right, position: getComputedStyle(note).position, seen: note.contains(hit) };
         })()`);
         assert.equal(box.position, 'fixed');
