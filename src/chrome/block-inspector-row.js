@@ -105,14 +105,31 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   };
 
-  editor.addEventListener('bp-agility:select', () => sync(true));
+  // Said beside Apply, where the author is, when the save an apply waited for fails.
+  const note = doc.createElement('p');
+  note.dataset.slot = 'agility-inspector-wait-note';
+  note.setAttribute('role', 'alert');
+  note.hidden = true;
+  // Inline, as the delete note's rule is: index.html and layout.css are at their byte budgets.
+  note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--bark-danger-text)';
+  panel.querySelector('[data-slot=agility-block-actions]')?.append(note);
+  const say = (/** @type {string} */ words = '') => { note.textContent = words; note.hidden = !words; };
+  editor.addEventListener('bp-agility:select', () => { say(); sync(true); });
+  editor.addEventListener('bp-agility:ops', () => say());
   // The save has ended: apply what waited, unless the author is still in a field, whose own Tab or Enter applies it.
-  // After the shell has settled its controls, since the apply starts the next save.
+  // After the shell has settled its controls, since the apply starts the next save. A save that failed leaves the
+  // page as the server doesn't have it, so nothing is applied on top: the words stay in the fields, and the note
+  // says why.
   onBusy?.((busy) => {
+    if (busy) say();
     if (!busy && waiting !== undefined) queueMicrotask(() => {
       const explicit = waiting;
       if (saving() || explicit === undefined) return;
       waiting = undefined;
+      if (editor.hasAttribute('draft-unsaved')) {
+        say('Not applied: the edit before it didn’t save. Your words are still here. Apply them once it saves.');
+        return;
+      }
       const field = doc.activeElement?.closest('input[name], textarea[name]');
       if (field && panel.contains(field)) return;
       sync();
