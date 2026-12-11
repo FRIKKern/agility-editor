@@ -3,6 +3,7 @@ import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } f
 import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
+import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 
@@ -97,6 +98,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   editor.addEventListener('bp-agility:select', () => sync(true));
   wireInspectorKeyboard(editor, panel, () => sync(false, true));
   keepSelectedClear(doc, editor, aside);
+  if (doc.defaultView) keepSheetFocusInView(doc.defaultView, aside);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;

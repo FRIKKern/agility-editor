@@ -10,6 +10,7 @@ import { openTab, freePort } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { HINT, MOD, PAINT, SEEN, TOP, is, keyboard } from './lib/keyboard-journey.mjs';
 
 const EDITOR = 'document.querySelector("bp-agility")';
 const NOTE = 'bp-agility [data-slot=agility-key-note]';
@@ -19,19 +20,10 @@ const PANEL = '[data-slot=agility-block-inspector]';
 const APPLY = `${PANEL} ui-button[aria-label=Apply] [data-slot=button]`;
 const MORE = '#more ui-popover-trigger button';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
-const MOD = process.platform === 'darwin' ? 4 : 2;
+const DELETE = `${PANEL} ui-button[aria-label="Delete block"] [data-slot=button]`;
 const KINDS = [['hea', 'heading'], ['par', 'paragraph'], ['quo', 'quote'], ['act', 'action'], ['lis', 'list']];
-const CODES = { Home: 36, Tab: 9, Enter: 13, Escape: 27, ' ': 32, ArrowUp: 38, ArrowDown: 40, Delete: 46, '.': 190 };
 
-const is = (/** @type {string} */ selector) => `!!document.activeElement?.matches(${JSON.stringify(selector)})`;
 const blockOf = (/** @type {string} */ type) => `${EDITOR}.section.blocks.findLast((b) => b.type === '${type}')`;
-// Where focus is: [ring drawn by keyboard, whole height in the window, nothing painted over its centre].
-const SEEN = `(() => {
-  const el = document.activeElement, r = el.getBoundingClientRect();
-  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 12));
-  return [el.matches(':focus-visible'), r.top >= 0 && r.bottom <= innerHeight && r.height > 0,
-    !!hit && (el.contains(hit) || hit.contains(el))];
-})()`;
 
 test('a whole edit by keyboard only: every step is reached, said and kept in view', {
   skip: !findChrome(), timeout: 300000,
@@ -55,21 +47,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
     }
   };
   const settled = () => wait(`${EDITOR}.readOnly === false && !${EDITOR}.hasAttribute('draft-unsaved')`);
-  let presses = 0;
-  const press = async (/** @type {string} */ key, modifiers = 0) => {
-    presses++;
-    const letter = /^[a-z]$/i.test(key);
-    const code = letter ? `Key${key.toUpperCase()}` : key === ' ' ? 'Space' : key === '.' ? 'Period' : key;
-    const windowsVirtualKeyCode = letter ? key.toUpperCase().charCodeAt(0) : CODES[key];
-    const text = modifiers & ~8 ? undefined : key.length === 1 ? key : key === 'Enter' ? '\r' : undefined;
-    const event = { key, code, windowsVirtualKeyCode, modifiers };
-    const commands = key === 'a' && modifiers === MOD ? ['SelectAll'] : undefined;
-    await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...event, text, commands });
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
-  };
-  const type = async (/** @type {string} */ words) => {
-    for (const ch of words) await press(ch, /[A-Z]/.test(ch) ? 8 : 0);
-  };
+  const { press, type, presses } = keyboard(send);
   const tabTo = async (/** @type {string} */ selector, modifiers = 0) => {
     for (let i = 0; i < 40 && !(await evaluate(is(selector))); i++) await press('Tab', modifiers);
     assert.equal(await evaluate(is(selector)), true, `Tab reached ${selector}`);
@@ -84,7 +62,8 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
   const count = () => evaluate(`${EDITOR}.section.blocks.length`);
   const note = () => evaluate(`document.querySelector('${NOTE}')?.textContent ?? ''`);
 
-  const runs = /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1440, 'light'], [1440, 'dark']]);
+  const runs = /** @type {const} */ ([[390, 'light'], [390, 'dark'], [768, 'light'], [768, 'dark'],
+    [1440, 'light'], [1440, 'dark']]);
   for (const [width, scheme] of runs) {
     await t.test(`${width} ${scheme}`, async () => {
       await send('Page.navigate', { url: 'about:blank' });
@@ -97,14 +76,14 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       await wait(`${EDITOR}.frame === '${width < 500 ? 'compact' : 'wide'}'`);
       await evaluate('document.fonts.ready.then(() => true)');
       const counts = /** @type {Record<string, number>} */ ({});
-      let from = presses;
-      const step = (/** @type {string} */ name) => { counts[name] = presses - from; from = presses; };
+      let from = presses();
+      const step = (/** @type {string} */ name) => { counts[name] = presses() - from; from = presses(); };
       const shot = async (/** @type {string} */ name) => {
         assert.deepEqual(await evaluate(SEEN), [true, true, true], `${name}: focus shows, whole and on top`);
         const dir = process.env.AGILITY_EVIDENCE_DIR;
         if (!dir) return;
         await mkdir(dir, { recursive: true });
-        await evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+        await evaluate(PAINT);
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
         await writeFile(join(dir, `${name}-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
       };
@@ -121,6 +100,16 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
         assert.equal(await evaluate(`${EDITOR}.section.blocks.at(-1).type`), kind, `"${letters}" adds a ${kind}`);
         assert.equal(await evaluate(is(`[data-block-id="${await evaluate(`${blockOf(kind)}.id`)}"]`)), true);
         if (kind === 'paragraph') await shot('1-paragraph-added');
+        if (kind !== 'action') continue;
+        // The Link URL hint shows whole above Apply, its last line too (#487 left it under the row at 390).
+        await press('Enter');
+        await press('Tab');
+        assert.equal(await evaluate(is(`${PANEL} textarea[name=href]`)), true);
+        await evaluate(PAINT);
+        assert.deepEqual(await evaluate(HINT), [true, true], 'the Link URL hint ends above Apply, on top');
+        await shot('1-link-url-hint');
+        await press('Escape');
+        await wait(is(`[data-block-id="${await evaluate(`${blockOf('action')}.id`)}"]`));
       }
       step('1 insert five');
 
@@ -171,6 +160,17 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       await shot('4-apply-focus');
       await press('Enter');
       assert.equal(await count(), 9, 'an Enter on the dimmed Apply deletes nothing');
+      // Tab on from Delete block lands below it, where the next panel is drawn, not centred higher up the window.
+      await press('Tab');
+      assert.equal(await evaluate(is(DELETE)), true);
+      const deleteTop = await evaluate(TOP);
+      await press('Tab');
+      await evaluate(PAINT);
+      assert.equal(await evaluate(`!document.activeElement.closest('.inspector')`), true, 'Tab leaves the inspector');
+      const nextTop = await evaluate(TOP);
+      assert.ok(nextTop > deleteTop, `the next stop is drawn below Delete block (${nextTop} > ${deleteTop})`);
+      await shot('4-tab-after-delete');
+      await tabTo(APPLY, 8);
       await press('Escape');
       await wait(is(`[data-block-id="${quote}"]`));
       step('4 inspector and Apply');

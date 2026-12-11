@@ -1,0 +1,46 @@
+// Shared by the keyboard journeys: real key presses through the DevTools protocol, counted, and what to read where
+// focus lands.
+export const MOD = process.platform === 'darwin' ? 4 : 2;
+const CODES = { Home: 36, Tab: 9, Enter: 13, Escape: 27, ' ': 32, ArrowUp: 38, ArrowDown: 40, Delete: 46, '.': 190 };
+
+export const is = (/** @type {string} */ selector) => `!!document.activeElement?.matches(${JSON.stringify(selector)})`;
+// Where focus is: [ring drawn by keyboard, whole height in the window, nothing painted over its centre].
+export const SEEN = `(() => {
+  const el = document.activeElement, r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 12));
+  return [el.matches(':focus-visible'), r.top >= 0 && r.bottom <= innerHeight && r.height > 0,
+    !!hit && (el.contains(hit) || hit.contains(el))];
+})()`;
+// The focused field's hint: [its last line ends above the pinned Apply row, and that line is on top].
+export const HINT = `(() => {
+  const hint = document.activeElement.closest('ui-field').querySelector('ui-field-description');
+  const range = document.createRange();
+  range.selectNodeContents(hint);
+  const line = [...range.getClientRects()].at(-1);
+  const row = document.querySelector('.inspector [data-slot=agility-block-actions]').getBoundingClientRect();
+  const hit = document.elementFromPoint(line.left + 4, (line.top + line.bottom) / 2);
+  return [line.bottom <= row.top, !!hit && hint.contains(hit)];
+})()`;
+export const TOP = 'document.activeElement.getBoundingClientRect().top';
+export const PAINT = 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))';
+
+/** Presses keys as a person does, one keyDown and keyUp each, and counts them.
+ * @param {(method: string, params?: object) => Promise<any>} send */
+export function keyboard(send) {
+  let count = 0;
+  const press = async (/** @type {string} */ key, modifiers = 0) => {
+    count++;
+    const letter = /^[a-z]$/i.test(key);
+    const code = letter ? `Key${key.toUpperCase()}` : key === ' ' ? 'Space' : key === '.' ? 'Period' : key;
+    const windowsVirtualKeyCode = letter ? key.toUpperCase().charCodeAt(0) : CODES[/** @type {keyof CODES} */ (key)];
+    const text = modifiers & ~8 ? undefined : key.length === 1 ? key : key === 'Enter' ? '\r' : undefined;
+    const event = { key, code, windowsVirtualKeyCode, modifiers };
+    const commands = key === 'a' && modifiers === MOD ? ['SelectAll'] : undefined;
+    await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...event, text, commands });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+  };
+  const type = async (/** @type {string} */ words) => {
+    for (const ch of words) await press(ch, /[A-Z]/.test(ch) ? 8 : 0);
+  };
+  return { press, type, presses: () => count };
+}
