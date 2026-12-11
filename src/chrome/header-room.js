@@ -1,8 +1,9 @@
-// Room for the canvas in a window that is short for its text. 1440 × 900 px at 200 % text is 28em tall, as short as
-// 720 × 450 px at 100 %: the header and the editor's bar took 775 of the 900 px, so the canvas started near the bottom.
-// Under 40em (40 times the browser's text size, which media queries count in) the header does what it does under
-// 600 px: no tagline, and its rows sit closer. View's tools start folded (viewport-bar.js). The canvas then starts in
-// the window's top half. The tagline is the only words that go; every control stays.
+// Room for the canvas in a window that is short for its text. 1440 × 900 px at 200 % text is 28em
+// tall, as short as 720 × 450 px at 100 %: the header and the editor's bar took 775 of the 900 px, so
+// the canvas started near the bottom. Under 40em (40 times the browser's text size, which media
+// queries count in) the header does what it does under 600 px: no tagline, and its rows sit closer.
+// View's tools start folded (viewport-bar.js). The canvas then starts in the window's top half. The
+// tagline is the only words that go; every control stays.
 // The page has one stylesheet, so this sets inline styles, as the viewport mount does.
 
 /** A window under 40em tall. */

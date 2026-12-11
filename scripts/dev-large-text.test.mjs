@@ -1,8 +1,9 @@
-// Room for the canvas at large text, in headless Chrome against the dev server, light and dark. At 1440 × 900 with
-// 200 % text (Chrome's font size at 32 px) the canvas starts in the window's top half; at 390 it still does. At 1280 px
-// and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches every control before the canvas, each one ringed,
-// whole in the window and on top. Publish request's column is the button's own width, so More follows it with the
-// nav's gap, and every reason it gives beside Check page fits in the two lines the header keeps for it.
+// Room for the canvas at large text, in headless Chrome against the dev server, light and dark.
+// At 1440 × 900 with 200 % text (Chrome's font size at 32 px) the canvas starts in the window's top half;
+// at 390 it still does. At 1280 px and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches
+// every control before the canvas, each one ringed, whole in the window and on top. Publish request's
+// column is the button's own width, so More follows it with the nav's gap, and every reason it gives
+// beside Check page fits in the two lines the header keeps for it.
 // With AGILITY_EVIDENCE_DIR set it saves large-text-<width>-<font>-<scheme>.png there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
