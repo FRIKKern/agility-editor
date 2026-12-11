@@ -39,6 +39,16 @@ test('Enter adds the first match in the order the palette shows them', () => {
   assert.deepEqual(plans.map(({ label }) => label), ['Inserted Heading']);
 });
 
+test('Enter and ArrowDown take the block whose name starts with the filter, before one its description matches',
+  () => {
+    const { doc, plans, slot, type } = mount();
+    type('par', 'Enter');
+    type('Para ', 'Enter');
+    assert.deepEqual(plans.map(({ label }) => label), ['Inserted Paragraph', 'Inserted Paragraph']);
+    assert.equal(type('par', 'ArrowDown'), true);
+    assert.equal(doc.activeElement, slot('paragraph'));
+  });
+
 test('ArrowDown in the filter moves focus to the first match and adds nothing', () => {
   const { doc, plans, slot, type } = mount();
   assert.equal(type('quo', 'ArrowDown'), true);

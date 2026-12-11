@@ -51,14 +51,10 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       if (next?.closest('[data-inspector-cancel], [data-inspector-hold]')) return;
       const panel = input.closest(PANEL);
       const nextField = rememberField(panel, next);
-      const apply = next?.closest('[data-slot=agility-block-actions] > ui-button[aria-label=Apply]');
-      const editedField = apply && rememberField(panel, input);
+      // Tab onto Apply applies, and focus stays on Apply, dimmed: nothing is left to apply. It never jumps on to
+      // Delete block, where the Enter meant for Apply would delete the block.
       if (!submit()) return;
       if (next && !next.isConnected) nextField()?.focus();
-      if (apply?.hasAttribute('disabled')) {
-        const after = /** @type {HTMLElement | null} */ (apply.nextElementSibling?.querySelector('[data-slot=button]'));
-        (after ?? editedField?.())?.focus();
-      }
     });
     input.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
       if (event.key !== 'Enter' || input.readOnly) return;
