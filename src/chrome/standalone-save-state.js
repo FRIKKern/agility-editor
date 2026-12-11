@@ -19,7 +19,7 @@ export async function requestStandalone(path, options) {
   }
   if (response.ok) return response.json();
   const data = await response.json().catch(() => ({}));
-  throw new Error(data.error || 'The save service refused the request.');
+  throw new Error(data.error || 'The editor’s server refused the request.');
 }
 
 /**

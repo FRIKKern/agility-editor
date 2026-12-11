@@ -6,7 +6,8 @@ import { SERVER_FAILED, SERVER_FULL, SERVER_LOCKED, serverErrorWords } from './d
 const failure = (/** @type {string} */ message, /** @type {string} */ code) =>
   Object.assign(new Error(message), { code });
 
-test('a server failure is said in plain words for the author: a full disk, files it can’t write, anything else', () => {
+test('a server failure is said in plain words for the author: a full disk, files it can’t write, '
+  + 'anything else', () => {
   equal(serverErrorWords(failure('ENOSPC: no space left on device, write', 'ENOSPC')), SERVER_FULL);
   equal(serverErrorWords(failure('EROFS: read-only file system, open', 'EROFS')), SERVER_LOCKED);
   equal(serverErrorWords(failure('EACCES: permission denied, open', 'EACCES')), SERVER_LOCKED);
@@ -29,6 +30,8 @@ test('the dev server answers its own failure with those words and keeps the erro
   t.after(() => server.close());
   const response = await fetch(new URL('/api/proof', server.url), { method: 'POST' });
   equal(response.status, 500);
-  equal((await response.json()).error, SERVER_FULL);
-  match(String(logged.mock.calls[0]?.arguments[0]), /ENOSPC/, 'whoever runs the server still sees the error');
+  const { error, detail } = await response.json();
+  equal(error, SERVER_FULL, 'the author reads plain words');
+  match(detail, /^ENOSPC: no space left on device/, 'whoever runs the server keeps the raw error in the reply');
+  match(String(logged.mock.calls[0]?.arguments[0]), /ENOSPC/, 'and in the server log');
 });

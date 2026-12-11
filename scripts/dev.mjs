@@ -194,8 +194,9 @@ export async function startDevServer(port = 4173, runProof = prove) {
       }
       return json(404, { error: 'Not found.' });
     } catch (error) {
+      // The author reads `error`; whoever runs the server keeps the raw error in `detail` and in this log.
       console.error(error);
-      return json(500, { error: serverErrorWords(error) });
+      return json(500, { error: serverErrorWords(error), detail: String(error?.message ?? error) });
     }
   });
   const origin = `http://127.0.0.1:${await listen(server, port)}`;
