@@ -38,10 +38,14 @@ async function fixture(t, /** @type {() => Response | Promise<Response>} */ answ
   const button = group.querySelector('[data-slot=button]');
   const note = () => [group.querySelector('small')?.textContent, button?.getAttribute('title')];
   const said = () => [elements.get('proof-state').textContent, elements.get('proof-summary').textContent];
-  return { check, release: () => release(), sync, note, said };
+  const edit = async () => {
+    editor.dispatchEvent(new CustomEvent('bp-agility:ops', { detail: {} }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  return { check, release: () => release(), sync, note, said, edit };
 }
 
-test('while Check page runs, Publish request waits for it; after, it says to run it again', async (t) => {
+test('while Check page runs, Publish request waits for it; if it couldn’t run, it says so', async (t) => {
   const refused = 'Check page needs Chrome to measure the page, and none was found.';
   const answer = () => Response.json({ error: refused }, { status: 503 });
   const { check, release, sync, note, said } = await fixture(t, answer);
@@ -52,18 +56,30 @@ test('while Check page runs, Publish request waits for it; after, it says to run
   deepEqual(note(), ['Waiting for Check page', 'Waiting for Check page'], 'and on a render while it runs');
   release();
   await running;
-  deepEqual(said(), ['Blocked', `This version wasn’t checked. ${refused}`], 'the server’s reason, in plain words');
-  deepEqual(note(), ['Run Check page first', 'Run Check page first'], 'nothing was checked, so it can be run again');
+  deepEqual(said(), ['Couldn’t check', `This version wasn’t checked. ${refused}`],
+    'the server’s reason, in plain words, and not "Blocked": nothing in the page was found wrong');
+  const couldnt = 'Check page couldn’t run. Try again.';
+  deepEqual(note(), [couldnt, couldnt], 'Publish request stays held, and says why');
   sync();
-  equal(note()[0], 'Run Check page first');
+  equal(note()[0], couldnt, 'and on a render after');
+  const again = check();
+  equal(note()[0], 'Waiting for Check page', 'trying again waits on it again');
+  release();
+  await again;
+  equal(note()[0], couldnt);
 });
 
 test('a Check page that can’t reach the server never talks about saving', async (t) => {
-  const { check, release, note, said } = await fixture(t, () => Promise.reject(new TypeError('Failed to fetch')));
+  const { check, release, sync, note, said, edit } = await fixture(t,
+    () => Promise.reject(new TypeError('Failed to fetch')));
   const running = check();
   release();
   await running;
-  deepEqual(said(), ['Blocked',
+  deepEqual(said(), ['Couldn’t check',
     'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.']);
-  equal(note()[0], 'Run Check page first');
+  equal(note()[0], 'Check page couldn’t run. Try again.');
+  await edit();
+  equal(said()[0], 'Unchecked');
+  sync();
+  deepEqual(note(), ['Run Check page first', 'Run Check page first'], 'a new version has not been tried yet');
 });

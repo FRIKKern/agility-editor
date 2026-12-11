@@ -263,7 +263,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     equal((await put(section)).status, 200);
     await navigate('/');
     await ready();
-    equal(await check(), `${total} a fix before this page can publish.`);
+    match(await check(), RegExp(`^The live page matches the .+\\. ${total} a fix before`));
     equal((await text('#proof-issues')).includes('“Welcome” starts at level 3'), level === 3);
   }
 });

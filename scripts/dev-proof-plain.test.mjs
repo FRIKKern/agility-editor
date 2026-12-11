@@ -57,7 +57,9 @@ test('a blocked proof names each issue plainly, Show lands on its field, and a n
         await seed(BLOCKED);
         await open('/', editorReady, theme);
         equal(await checkPage(), 'Blocked', at);
-        equal(await words('#proof-summary'), '2 issues need a fix before this page can publish.', at);
+        // The layout line first, as on a clean proof, then the count of the issues listed under it.
+        match(await words('#proof-summary'),
+          /^(The live page matches|Layout) .+\. 2 issues need a fix before this page can publish\.$/, at);
         deepEqual(await evaluate(`[...document.querySelectorAll('#proof-issues li')]
           .map((row) => row.firstChild.textContent)`), ISSUES.map(([text]) => text), at);
         ok(!LAWS.test(await words('#proof-findings')), `${at}: no law id and no "warning"`);

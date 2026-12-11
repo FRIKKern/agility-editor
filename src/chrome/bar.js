@@ -10,6 +10,8 @@ export const NOT_CHECKED = 'Waiting for this version to be checked';
 const CHECK_FIRST = 'Run Check page first';
 // While that check runs, it waits on its result rather than telling the author to run what they just ran.
 const CHECKING = 'Waiting for Check page';
+// When it couldn't run, nothing was checked: it says so, and to try again.
+const COULDNT_RUN = 'Check page couldn’t run. Try again.';
 const FRAMES = [
   ['wide', 'Wide'],
   ['compact', 'Compact'],
@@ -105,9 +107,9 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     say(undo.slot, sayTitle(undoTitle || 'Undo'));
     redo.setDisabled(readOnly || !canRedo || !onRedo);
     say(redo.slot, sayTitle(redoTitle || 'Redo'));
-    const { besideCheck, checking } = publishGroup.dataset;
+    const { besideCheck } = publishGroup.dataset;
     const block = proofBlock === NOT_CHECKED && besideCheck !== undefined
-      ? (checking === undefined ? CHECK_FIRST : CHECKING) : proofBlock;
+      ? beside(publishGroup) : proofBlock;
     const reason = readOnly ? 'The editor is read-only' : onPublishRequest ? block : 'Publish requests are unavailable';
     publish.setDisabled(Boolean(reason));
     publish.slot.title = reason;
@@ -144,16 +146,26 @@ export function besideCheckPage(group) {
   if (slot?.title === NOT_CHECKED) slot.title = CHECK_FIRST;
 }
 
+/** What an unchecked version beside Check page waits on: Check page, or the author running it (again).
+ * @param {HTMLElement} group */
+function beside(group) {
+  const { checking, checkFailed } = group.dataset;
+  return checking !== undefined ? CHECKING : checkFailed !== undefined ? COULDNT_RUN : CHECK_FIRST;
+}
+
 /**
- * Marks the page's own Check page as running, or done: meanwhile an unchecked version waits for it.
- * @param {HTMLElement | null} group the `agility-publish` group @param {boolean} running
+ * Marks the page's own Check page as running, or done: meanwhile an unchecked version waits for it. A check that
+ * couldn't run leaves it saying so until the next check or edit.
+ * @param {HTMLElement | null} group the `agility-publish` group @param {boolean} running @param {boolean} [failed]
  */
-export function checkRunning(group, running) {
+export function checkRunning(group, running, failed = false) {
   if (!group || !('besideCheck' in group.dataset)) return;
   group.toggleAttribute('data-checking', running);
-  const [from, to] = running ? [CHECK_FIRST, CHECKING] : [CHECKING, CHECK_FIRST];
+  group.toggleAttribute('data-check-failed', failed);
+  const to = beside(group);
   const note = group.querySelector('small');
   const slot = /** @type {HTMLElement | null} */ (group.querySelector('[data-slot=button]'));
-  if (note?.textContent === from) note.textContent = to;
-  if (slot?.title === from) slot.title = to;
+  const ours = [CHECK_FIRST, CHECKING, COULDNT_RUN];
+  if (ours.includes(note?.textContent ?? '')) note.textContent = to;
+  if (ours.includes(slot?.title ?? '')) slot.title = to;
 }

@@ -1,3 +1,4 @@
+import { H3 } from './mail-preview-markup.js';
 import { readerState } from '../model/bound-display.js';
 import { EMPTY_READER_COPY, emptyReaderBlock, readerSectionTitle } from '../model/reader-words.js';
 
@@ -39,6 +40,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
   const note = doc.createElement('p');
   note.setAttribute('role', 'status');
   const emptyTitle = doc.createElement('h3');
+  emptyTitle.style.cssText = H3;
   region.append(heading, note);
   dock.append(region);
 
