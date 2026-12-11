@@ -5,7 +5,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { FRAMES } from '../judge/browser/measure.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
-import { REFUSED, UNSHOWN } from '../src/canvas/figure.js';
+import { REFUSED, UNLOADED, UNSHOWN } from '../src/canvas/figure.js';
 import { prove, startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -177,7 +177,9 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
       const frame = (words) => [words, words, 'dashed', '4px', 'center'];
       const empty = ['empty', frame('Nothing yet')];
       const bound = ['bound', frame(NO_VALUE)];
-      deepEqual(shown(canvas.placeholders), [empty, ['bare', frame(REFUSED)], ['vector', frame(REFUSED)], bound]);
+      // A picture that doesn't load: the canvas says so in the frame; its image stays, hidden.
+      deepEqual(shown(canvas.placeholders), [['missing', frame(UNLOADED)], empty, ['bare', frame(REFUSED)],
+        ['vector', frame(REFUSED)], bound]);
       // A refused source: the live page draws the frame too, saying the picture can't be shown, then its alt text.
       deepEqual(shown(live.placeholders), [['bare', frame(`${UNSHOWN} Bare relative path`)],
         ['vector', frame(`${UNSHOWN} Orange square`)]]);
