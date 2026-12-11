@@ -80,10 +80,11 @@ export function mountReset(doc, hooks) {
     sync(/** @type {boolean} */ locked) { undo.toggleAttribute('disabled', locked); },
     /** Shows a plain note in the same status line, which the next reset or saved edit clears. */
     note(/** @type {string} */ message) { status.textContent = message; },
-    /** After an edit is saved, the page Undo reset would bring back is gone. */
-    edited() {
+    /** After an edit is saved, the page Undo reset would bring back is gone. A note the save left that is
+     * already showing stays untouched, so it is not announced again. */
+    edited(/** @type {string} */ note = '') {
       drop();
-      status.textContent = '';
+      if (status.textContent !== note) status.textContent = note;
     },
   };
 }

@@ -12,12 +12,20 @@ import { historyStore, STORED_STEPS } from './standalone-history-store.js';
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
 // the save service started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
 export const HISTORY_CLEARED = 'Undo starts over: the page was changed outside this tab since your last edit here.';
+// A save that cannot keep the Undo steps says so once: the note stays while saves keep failing, and once one
+// succeeds it never comes back. The page itself is saved either way, so it is a note too.
+export const HISTORY_NOT_KEPT = {
+  full: "Undo can't be kept after a reload: the browser has no room left for it.",
+  blocked: "Undo can't be kept after a reload: the browser doesn't let this page store it.",
+};
+export const HISTORY_LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {
   const stack = el[STANDALONE_HISTORY]?.bind(el);
   if (!stack) return null;
   const doc = el.ownerDocument;
+  /** @type {'not yet' | 'shown' | 'over'} */ let told = 'not yet';
   const store = historyStore(doc.defaultView);
   const { panel, sync } = createHistoryPanel(doc, { onUndo: () => el.undo(), onRedo: () => el.redo() });
   const heading = doc.createElement('h2');
@@ -31,16 +39,22 @@ export function mountStandaloneHistory(el, ledger) {
       sync({ undoSteps: stack().steps('undo').slice(0, STORED_STEPS),
         redoSteps: stack().steps('redo').slice(0, STORED_STEPS), currentRev: el.rev, busy });
     },
+    /** @returns {string | undefined} the note for the status line */
     load(/** @type {Draft} */ draft) {
-      const { history, changed } = store.load(draft);
+      const { history, changed, lost } = store.load(draft);
       if (history) {
         stack().restoreSnapshot(history);
         ledger.note([], history.fields);
       }
-      return changed;
+      return changed ? HISTORY_CLEARED : lost ? HISTORY_LOST : undefined;
     },
+    /** @returns {string | undefined} the note to keep in the status line */
     save(/** @type {Draft} */ draft) {
-      store.save(draft, { ...stack().snapshot(STORED_STEPS), fields: ledger.fields() });
+      const failed = store.save(draft, { ...stack().snapshot(STORED_STEPS), fields: ledger.fields() });
+      if (told === 'over') return;
+      if (!failed) { if (told === 'shown') told = 'over'; return; }
+      told = 'shown';
+      return HISTORY_NOT_KEPT[failed];
     },
     drop: store.drop,
   };

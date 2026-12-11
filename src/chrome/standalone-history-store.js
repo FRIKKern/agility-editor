@@ -27,6 +27,9 @@ function decodeSteps(steps) {
   });
 }
 
+// A full browser throws one of these; any other error, or no storage at all, means the browser blocks it here.
+const full = (error) => ['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'].includes(error?.name);
+
 /** @param {Window} win */
 export function historyStore(win) {
   /** @param {Draft} draft */
@@ -34,14 +37,15 @@ export function historyStore(win) {
     try { win.sessionStorage.removeItem(keyOf(draft)); } catch { /* storage can be disabled */ }
   }
   return {
-    /** @param {Draft} draft @returns {{ history?: History, changed?: boolean }} */
+    /** @param {Draft} draft @returns {{ history?: History, changed?: boolean, lost?: boolean }} */
     load(draft) {
       try {
         const raw = win.sessionStorage.getItem(keyOf(draft));
         if (!raw) return {};
-        const { rev, undo, redo, fields } = JSON.parse(raw);
+        const { rev, undo, redo, fields, lost } = JSON.parse(raw);
         if (typeof rev !== 'string') throw new Error('Invalid history revision');
         if (rev !== draft.rev) { drop(draft); return { changed: true }; }
+        if (lost === true) { drop(draft); return { lost }; }
         if (!Array.isArray(fields)) throw new Error('Invalid history fields');
         const seen = new Set();
         for (const field of fields) {
@@ -54,16 +58,27 @@ export function historyStore(win) {
         return {};
       }
     },
-    /** @param {Draft} draft @param {History} history */
+    /**
+     * Keeps the newest steps that fit: a full browser gets half as many each try, down to one step a side. When
+     * not even that fits, a small marker tells the next load why Undo starts over.
+     * @param {Draft} draft @param {History} history @returns {'full' | 'blocked' | undefined} why nothing was kept
+     */
     save(draft, { undo, redo, fields }) {
       if (!undo.length && !redo.length) { drop(draft); return; }
-      const encode = (entries) => entries.slice(-STORED_STEPS)
+      const encode = (entries, n) => entries.slice(-n)
         .map((entry) => ({ ...entry, ops: entry.ops.map(encodeHistoryOp) }));
-      try {
-        win.sessionStorage.setItem(keyOf(draft), JSON.stringify({
-          rev: draft.rev, undo: encode(undo), redo: encode(redo), fields,
-        }));
-      } catch { drop(draft); }
+      const write = (value) => win.sessionStorage.setItem(keyOf(draft), JSON.stringify({ rev: draft.rev, ...value }));
+      for (let n = STORED_STEPS; n >= 1; n = Math.floor(n / 2)) {
+        try {
+          write({ undo: encode(undo, n), redo: encode(redo, n), fields });
+          return;
+        } catch (error) {
+          drop(draft);
+          if (!full(error)) return 'blocked';
+        }
+      }
+      try { write({ lost: true }); } catch { drop(draft); }
+      return 'full';
     },
     drop,
   };

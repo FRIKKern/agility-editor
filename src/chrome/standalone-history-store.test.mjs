@@ -74,3 +74,42 @@ test('a quota error removes the prior revision and malformed entries are ignored
   store.save({ ...a, rev: '11' }, history);
   assert.equal(data.size, 0);
 });
+
+const steps = (count) => Array.from({ length: count }, (_, index) => ({
+  label: `Edit ${index + 1}`, actor: 'person', text: false, before: null, after: null,
+  ops: [{ op: 'patch-block', id: 'h1', set: { heading: `Heading ${index + 1}` } }],
+}));
+
+test('a full browser keeps the newest steps that fit, and a marker when none do', () => {
+  const { data, store } = fixture();
+  let room = 4000;
+  const set = data.set.bind(data);
+  data.set = (key, value) => {
+    if (value.length > room) throw new DOMException('Full', 'QuotaExceededError');
+    return set(key, value);
+  };
+  const a = draft('page-a', '10');
+  const history = { undo: steps(53), redo: [], fields: [] };
+  assert.equal(store.save(a, history), undefined, 'some steps were kept');
+  const { undo } = store.load(a).history;
+  assert.ok(undo.length >= 6 && undo.length < 50, `${undo.length} steps fit`);
+  assert.deepEqual(undo.map(({ label }) => label), history.undo.slice(-undo.length).map(({ label }) => label));
+
+  room = 60;
+  assert.equal(store.save(a, history), 'full');
+  assert.deepEqual(JSON.parse(data.get('agility:standalone-history:v1:page-a')), { rev: '10', lost: true });
+  assert.deepEqual(store.load(a), { lost: true });
+  assert.equal(data.size, 0, 'the marker says it once');
+  room = 0;
+  assert.equal(store.save(a, history), 'full');
+  assert.equal(data.size, 0, 'no room for the marker either: nothing is left behind');
+});
+
+test('blocked storage keeps nothing and says so', () => {
+  const store = historyStore(/** @type {Window} */ (/** @type {unknown} */ ({
+    get sessionStorage() { throw new DOMException('Denied', 'SecurityError'); },
+  })));
+  const a = draft('page-a', '10');
+  assert.equal(store.save(a, { undo: steps(2), redo: [], fields: [] }), 'blocked');
+  assert.deepEqual(store.load(a), {});
+});

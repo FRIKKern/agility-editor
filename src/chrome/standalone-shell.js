@@ -1,7 +1,7 @@
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { createFieldLedger } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
-import { HISTORY_CLEARED, mountStandaloneHistory } from './standalone-history.js';
+import { mountStandaloneHistory } from './standalone-history.js';
 import { mountStandaloneProof } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
@@ -121,10 +121,10 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       // Reset and Undo reset end the Undo steps too; the reset status line already says what the page now holds.
       if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
-      if (isSave) history?.save(next);
+      const note = isSave ? history?.save(next) : undefined;
       draft = next;
       saveState.succeeded();
-      if (isSave) reset.edited();
+      if (isSave) reset.edited(note);
     } catch (error) {
       if (isSave && runId) showProof('Unchecked');
       saveState.failed(error, kind);
@@ -224,7 +224,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
 
   try {
     setDraft(await requestStandalone('/api/draft'));
-    if (history?.load(saved)) reset.note(HISTORY_CLEARED);
+    const note = history?.load(saved);
+    if (note) reset.note(note);
     syncControls();
     notifySaved(saved);
   } catch (error) {
