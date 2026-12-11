@@ -66,6 +66,10 @@ test('after a check that blocks, Publish request stays beside Check page and foc
   assert.equal(doc.activeElement, doc.getElementById('proof-status'));
   assert.equal(doc.getElementById('check').nextElementSibling, group);
   assert.notEqual(tabStops()[tabStops().indexOf('proof-status') + 1], 'Publish request');
+  // A check that couldn't run lets nothing publish either.
+  proof.showFocused(() => proof.showBundle(saved, { bundle: clean }));
+  proof.showFocused(() => proof.showProof('Couldn’t check', 'This version wasn’t checked. Try again.'));
+  assert.equal(doc.getElementById('check').nextElementSibling, group);
 });
 
 test('a Publish request with focus is not moved from under the author', () => {
