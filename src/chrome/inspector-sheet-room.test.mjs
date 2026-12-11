@@ -9,7 +9,7 @@ import { mountBlockInspector } from './block-inspector-row.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const frame = () => new Promise((done) => setTimeout(done, 5));
 
-test('the sheet takes the room under the canvas, never less than its cap, and only while it is pinned', async (t) => {
+test('the sheet takes the room under the canvas, never less than its cap, and never grows on a scroll', async (t) => {
   const { window } = new JSDOM('<main><bp-agility><div data-slot="agility-canvas"></div></bp-agility>'
     + '<aside class="inspector"></aside></main>');
   t.after(() => window.close());
@@ -44,6 +44,14 @@ test('the sheet takes the room under the canvas, never less than its cap, and on
   window.dispatchEvent(new window.Event('resize'));
   await frame();
   assert.equal(aside.style.maxHeight, '744px');
+  canvasBottom = 40;
+  window.dispatchEvent(new window.Event('scroll'));
+  await frame();
+  assert.equal(aside.style.maxHeight, '744px', 'scrolling never grows it: nothing in it moves under the pointer');
+  canvasBottom = 300;
+  window.dispatchEvent(new window.Event('scroll'));
+  await frame();
+  assert.equal(aside.style.maxHeight, '544px', 'scrolling back up gives the room back');
   pinned = false;
   window.dispatchEvent(new window.Event('scroll'));
   await frame();
