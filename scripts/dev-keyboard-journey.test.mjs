@@ -141,7 +141,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       await press(' ');
       assert.match(await note(), /^Lifted Heading “Opening hours”/);
       // An overlap is said once as it begins and once as it ends; the list, drawn last, is the last one to end.
-      for (let i = 0; i < 20 && !/No longer overlaps .*List/.test(await note()); i++) await press('ArrowDown');
+      for (let i = 0; i < 20 && !/List “[^”]*”\.$/.test(await note()); i++) await press('ArrowDown');
       assert.match(await note(), /^Row \d+, column \d+\. No longer overlaps .*List “[^”]*”\.$/);
       await press(' ');
       assert.match(await note(), /^Dropped Heading “Opening hours”/);
