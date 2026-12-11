@@ -143,6 +143,12 @@ test('the key note sits above a host sheet, beside the focus rather than over it
     canvas.getBoundingClientRect = () => rect(420, 480);
     sayKey(canvas, 'Row 5, column 1.');
     assert.deepEqual(at(), ['354px', 'auto'], 'the focused element stays in view: the words go just above it');
+    canvas.getBoundingClientRect = () => rect(200, 260);
+    syncKeyNote(canvas, ['p1']);
+    assert.deepEqual(at(), ['434px', 'auto'], 'a render that moves the focus places the words again');
+    canvas.getBoundingClientRect = () => rect(420, 480);
+    window.dispatchEvent(new window.Event('scroll'));
+    assert.deepEqual(at(), ['354px', 'auto'], 'and so does a scroll');
 
     const control = document.createElement('div');
     control.tabIndex = 0;

@@ -48,6 +48,8 @@ function place(note, canvas) {
   const doc = note.ownerDocument, win = doc.defaultView;
   // A page with no layout (a test's mock document) has nothing to cover.
   if (!win?.getComputedStyle || typeof note.getBoundingClientRect !== 'function') return;
+  // Start from the bottom each time, so a sheet the note now sits above is found again.
+  note.style.cssText = SHOWN;
   const { left, right, height: h } = note.getBoundingClientRect();
   const floor = Math.min(coverTop(note), win.innerHeight) - GAP;
   const focus = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
@@ -67,6 +69,25 @@ function place(note, canvas) {
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string }>} */
 const notes = new WeakMap();
+/** @type {WeakMap<HTMLElement, () => void>} */
+const watching = new WeakMap();
+
+/** While the note has words, a scroll or resize places it again: the page can move the focus under it.
+ * @param {HTMLElement} note @param {HTMLElement | null} canvas */
+function watch(note, canvas) {
+  const win = note.ownerDocument.defaultView, held = watching.get(note);
+  if (!win?.addEventListener) return;
+  if (canvas && !held) {
+    const again = () => { if (note.textContent) place(note, canvas); };
+    watching.set(note, again);
+    win.addEventListener('scroll', again, { capture: true, passive: true });
+    win.addEventListener('resize', again);
+  } else if (!canvas && held) {
+    watching.delete(note);
+    win.removeEventListener('scroll', held, { capture: true });
+    win.removeEventListener('resize', held);
+  }
+}
 
 /** @param {HTMLElement} canvas */
 function noteOf(canvas) {
@@ -93,6 +114,7 @@ function show(note, text, canvas = null) {
   note.textContent = text;
   note.style.cssText = text ? SHOWN : EMPTY;
   if (text && canvas) place(note, canvas);
+  watch(note, text ? canvas : null);
 }
 
 /** Says `text` beside `canvas`, polite and visible. @param {HTMLElement | null} canvas @param {string} text */
@@ -106,5 +128,7 @@ export function syncKeyNote(canvas, selected) {
   if (!canvas.parentNode) return;
   const entry = noteOf(canvas), ids = selected.join('\0');
   if (ids !== entry.ids && entry.note.textContent) show(entry.note, '');
+  // A render can move the focused block under the words; they find their spot again.
+  else if (entry.note.textContent) place(entry.note, canvas);
   entry.ids = ids;
 }
