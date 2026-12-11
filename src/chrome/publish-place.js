@@ -19,6 +19,8 @@ export function placePublish(doc, clean) {
   const away = status.nextElementSibling === group;
   if (clean && !away) {
     nav.style.minBlockSize = `${nav.getBoundingClientRect().height}px`;
+    // A new window size lays the header out again, so the height held for the old one goes.
+    doc.defaultView?.addEventListener('resize', () => { nav.style.minBlockSize = ''; }, { once: true });
     status.after(group);
     group.style.marginBlockStart = '0.75rem';
   } else if (!clean && away) {
