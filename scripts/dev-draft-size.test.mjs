@@ -16,7 +16,7 @@ const ERROR = '#draft-error';
 const LIMIT = '[data-slot=agility-field-limit]';
 const BUTTON = (label) => `ui-button[aria-label="${label}"] [data-slot=button]`;
 const APPLY = BUTTON('Apply');
-const CREATE = BUTTON('Create and bind field');
+const CREATE = BUTTON('Add field and fill this block');
 const PUT = '/api/draft';
 const RETRY = '#retry-save button';
 const IMG = '[data-block-id=img]';
@@ -144,8 +144,8 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   // Save the pasted PNG data URL only if the whole draft fits. Each image alone would fit.
   const writeCount = await evaluate('writes.length');
   await press(IMG);
-  // The starting image is saved in the page, so its field shows a description until Replace image opens it.
-  await press(BUTTON('Replace image'));
+  // The starting image is saved in the page, so its field shows a description until Use a web address opens it.
+  await press(BUTTON('Use a web address'));
   const pasted = pngWithText(figure.src, 345 * 1024);
   await evaluate(`${query(SOURCE)}.focus(); ${query(SOURCE)}.select()`);
   await send('Browser.grantPermissions', {

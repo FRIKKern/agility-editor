@@ -83,7 +83,7 @@ for (const [width, scheme] of RUNS) {
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(DIR, `${what}-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
     };
-    const field = 'Create and bind field';
+    const field = 'Add field and fill this block';
     assert.equal(await evaluate(`editor.apply({ op: 'patch-block', id: 'h1',
       set: { heading: 'A new heading', label: 'A new label' } }, 'Rename heading')`), true);
     await ready(2);

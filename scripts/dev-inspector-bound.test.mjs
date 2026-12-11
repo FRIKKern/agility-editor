@@ -63,7 +63,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   deepEqual(await until(heading, ({ value }) => value === 'Welcome'),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
 
-  // Bind as an author does: name a new field in the Field binding panel and press Create and bind field.
+  // Bind as an author does: name a new field in the Field binding panel and press Add field and fill this block.
   await evaluate(`(() => {
     const [name, title] = document.querySelectorAll('#field-binding [data-slot=agility-field-creation] input');
     for (const [input, value] of [[name, 'title'], [title, 'Title']]) {
@@ -71,7 +71,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
   })()`);
-  await press(BUTTON('Create and bind field'));
+  await press(BUTTON('Add field and fill this block'));
   deepEqual(await until(heading, ({ readOnly }) => readOnly),
     { value: '[Title: no value yet]', readOnly: true, note: NOTE, described: true, show: true });
   // Once the save settles (the page locks the editor while it saves), the level stays editable.

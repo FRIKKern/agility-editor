@@ -10,7 +10,7 @@ const TERMINAL = '[data-slot=agility-surface-bar] ui-segmented-control-item[valu
 const HEADING = 'Welcome to a remarkably long heading that keeps going far past the edge of any narrow preview box';
 const ALT = 'A triangle centered on a plain background, drawn with soft shadows and a gentle gradient across it.';
 const FIT = 'Keyboard order looks good. Terminal layout looks good.';
-const scrollHint = (cols) => `Keyboard order looks good. Scroll sideways to see all ${cols} columns.`;
+const scrollHint = (cols) => `Keyboard order looks good. Scroll sideways to see all ${cols} characters.`;
 
 test('the editor page shows every column of the terminal frame at each offered width', { timeout: 90000,
   skip: !findChrome() }, async (t) => {

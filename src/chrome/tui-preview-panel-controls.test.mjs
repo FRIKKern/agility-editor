@@ -41,7 +41,7 @@ test('loaded fonts refresh the audit when only the text width changes', async ()
   const pre = panel.element.querySelector('pre');
   const audit = panel.element.querySelector('[role=status]');
   const fit = 'Keyboard order looks good. Terminal layout looks good.';
-  const scroll = 'Keyboard order looks good. Scroll sideways to see all 80 columns.';
+  const scroll = 'Keyboard order looks good. Scroll sideways to see all 80 characters.';
   let scrollWidth = 800;
   Object.defineProperties(pre, { clientWidth: { value: 800 }, scrollWidth: { get: () => scrollWidth } });
   panel.sync({ section });

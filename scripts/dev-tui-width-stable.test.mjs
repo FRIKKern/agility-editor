@@ -51,7 +51,7 @@ test('changing the terminal width or saving never moves the width control', { ti
     const line = document.querySelector('[data-slot=agility-surface-parity]');
     return !line.hasAttribute('aria-busy') && line.querySelector('[data-surface=tui]').dataset.parity !== 'unchecked'
       && document.querySelector('#tui-preview [data-slot=agility-surface-differences] p').textContent
-        .endsWith('at ${cols} columns.');
+        .endsWith('at ${cols} characters.');
   })()`), Boolean);
   /** A real click at a point recorded earlier, wherever the page has put things since. */
   const clickAt = async ({ x, y }) => {

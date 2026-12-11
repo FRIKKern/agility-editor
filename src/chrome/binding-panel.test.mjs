@@ -72,7 +72,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
       'Title (doc.title)');
     assert.equal(await disabled('Bind field'), true);
     assert.equal(await disabled('Unbind field'), false);
-    assert.equal(await disabled('Create and bind field'), true);
+    assert.equal(await disabled('Add field and fill this block'), true);
     const { nodes } = await send('Accessibility.getFullAXTree');
     const hasName = (name) => nodes.some((node) => !node.ignored && node.name?.value === name);
     assert.ok(hasName('Document field') && hasName('Unbind field'));
@@ -95,7 +95,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
 
     await enterText(nameInput, ' image ');
     await enterText(titleInput, ' Standfirst ');
-    assert.equal(await disabled('Create and bind field'), true);
+    assert.equal(await disabled('Add field and fill this block'), true);
     await enterText(nameInput, ' standfirst ');
     await click(trigger('Field type'));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll(
@@ -103,10 +103,10 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     ['Text', 'Long text'], 'field types read as plain words');
     await click('ui-select[aria-label="Field type"] ui-select-item[value="text"]');
     await evaluate('syncPanel({ block: { ...block, binding: null }, readOnly: true })');
-    assert.equal(await disabled('Create and bind field'), true);
+    assert.equal(await disabled('Add field and fill this block'), true);
     await evaluate('syncPanel({ block: { ...block, binding: null } })');
-    assert.equal(await disabled('Create and bind field'), false);
-    await click(button('Create and bind field'));
+    assert.equal(await disabled('Add field and fill this block'), false);
+    await click(button('Add field and fill this block'));
     assert.deepEqual(await evaluate('calls'), [
       ['bind', 'heading', 'subtitle'],
       ['unbind', 'heading'],
@@ -115,7 +115,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
 
     await evaluate('syncPanel({ block: { id: "image", label: "Figure", compatibleTypes: ["image"] } })');
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(nameInput)}).value`), '');
-    assert.equal(await disabled('Create and bind field'), true);
+    assert.equal(await disabled('Add field and fill this block'), true);
     assert.equal(await summary(), 'Figure — not bound to a field');
     await evaluate('syncPanel({ block: null })');
     assert.equal(await evaluate('inspector.panel.hidden'), true);
@@ -125,7 +125,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     await evaluate('mountPanel()');
     await enterText(nameInput, 'standfirst');
     await enterText(titleInput, 'Standfirst');
-    await click(button('Create and bind field'));
+    await click(button('Add field and fill this block'));
     await evaluate('syncPanel()');
     assert.deepEqual(await readDraft(), ['standfirst', 'Standfirst']);
     await evaluate(`syncPanel({
@@ -135,7 +135,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     assert.equal(await summary(), 'Heading ↔ Standfirst');
     assert.deepEqual(await readDraft(), ['', '']);
     assert.equal(await visibleNameError(), '');
-    assert.equal(await disabled('Create and bind field'), true);
+    assert.equal(await disabled('Add field and fill this block'), true);
   });
 
   await t.test('rejects names outside the field identifier syntax', async () => {
@@ -143,27 +143,27 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     await enterText(titleInput, 'Standfirst');
     for (const invalid of ['9thField', 'two words', 'with-dash', 'doc.title']) {
       await enterText(nameInput, invalid);
-      assert.equal(await disabled('Create and bind field'), true, invalid);
+      assert.equal(await disabled('Add field and fill this block'), true, invalid);
       assert.match(await visibleNameError(), /letter.*letters, numbers, or underscores/);
     }
     for (const reserved of ['constructor', 'prototype']) {
       await enterText(nameInput, reserved);
-      assert.equal(await disabled('Create and bind field'), true, reserved);
+      assert.equal(await disabled('Add field and fill this block'), true, reserved);
       assert.equal(await visibleNameError(), 'This field name is reserved.');
     }
     assert.deepEqual(await evaluate('calls'), []);
     await enterText(nameInput, 'Standfirst_2');
-    assert.equal(await disabled('Create and bind field'), false);
+    assert.equal(await disabled('Add field and fill this block'), false);
   });
 
   await t.test('shows a required error for the empty name and a duplicate error for an existing name', async () => {
     await evaluate("mountPanel(); syncPanel({ fields: [...fields, { name: '', type: 'string' }] })");
     assert.equal(await evaluate(`document.querySelector(${label(nameInput)}).checkValidity()`), false);
-    assert.equal(await disabled('Create and bind field'), true);
+    assert.equal(await disabled('Add field and fill this block'), true);
     assert.equal(await visibleNameError(), 'Enter a field name.');
     await enterText(nameInput, ' image ');
     await enterText(titleInput, 'Standfirst');
-    assert.equal(await disabled('Create and bind field'), true);
+    assert.equal(await disabled('Add field and fill this block'), true);
     assert.equal(await visibleNameError(), 'A field with this name already exists.');
   });
 

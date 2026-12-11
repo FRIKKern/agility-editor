@@ -70,7 +70,7 @@ for (const width of [390, 1280]) {
           await focus(field);
           await insert(text);
         }
-        await enter(BUTTON(FIELD_BINDING, 'Create and bind field'));
+        await enter(BUTTON(FIELD_BINDING, 'Add field and fill this block'));
         const unbind = BUTTON(FIELD_BINDING, 'Unbind field');
         await save(`${query(HEADING)}.readOnly && ${query(unbind)}.getAttribute('aria-disabled') !== 'true'`);
         equal(await visible(CREATION), false);
@@ -129,18 +129,18 @@ for (const width of [390, 1280]) {
         equal(await evaluate(title), 'Undo: edit to Heading “Welcome to the trail”');
       });
 
-      await t.test('Replace image is a button and SVG paste names the allowed formats', async () => {
+      await t.test('Use a web address is a button and SVG paste names the allowed formats', async () => {
         await select('img');
         await focus(IMAGE_URL);
         await press('Tab');
-        const replace = BUTTON(PANEL, 'Replace image');
+        const replace = BUTTON(PANEL, 'Use a web address');
         ok(await evaluate(active(replace)));
         deepEqual(await style(replace), ['solid', true, true]);
         await shot('03-replace-image');
         await press('Enter');
         ok(await evaluate(active(IMAGE_URL)));
         await press('Escape');
-        ok(await evaluate(active(replace)), 'Escape returns focus to Replace image');
+        ok(await evaluate(active(replace)), 'Escape returns focus to Use a web address');
         await press('Enter');
         await insert('data:image/svg+xml;base64,PHN2Zy8+');
         const error = `${PANEL} ui-field:has([name=src]) [data-slot=field-error]`;

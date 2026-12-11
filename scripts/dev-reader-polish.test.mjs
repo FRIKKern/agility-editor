@@ -63,7 +63,7 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
       };
       const before = position();
       document.querySelector('#surface-parity-email').textContent = 'no differences found';
-      document.querySelector('#surface-parity-tui').textContent = 'no differences found at 80 columns';
+      document.querySelector('#surface-parity-tui').textContent = 'no differences found at 80 characters';
       return [before, position()];
     })()`);
     deepEqual(positions[1], positions[0]);
@@ -73,7 +73,7 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     const visible = (selector) => evaluate(
       `document.querySelector(${JSON.stringify(`${binding} ${selector}`)}).getClientRects().length > 0`);
     equal(await visible('button[aria-label="Document field"]'), false);
-    for (const label of ['Bind field', 'Unbind field', 'Create and bind field']) {
+    for (const label of ['Bind field', 'Unbind field', 'Add field and fill this block']) {
       equal(await visible(`ui-button[aria-label="${label}"] [data-slot=button]`), label.startsWith('Create'), label);
     }
     await saveShot('09-field-creation.png', '#field-binding');

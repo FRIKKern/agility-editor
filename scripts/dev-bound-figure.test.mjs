@@ -90,7 +90,7 @@ test('a figure bound in the Field binding panel shows its placeholder on Web; re
     equal(before.web, `img:${ALT}|${CAPTION}`);
     ok(before.email.includes(`img:${ALT}`) && before.tui.includes(`[image: ${ALT}]`));
 
-    // Bind the figure in the Field binding panel: select it, name a new image field, Create and bind field.
+    // Bind the figure in the Field binding panel: select it, name a new image field, Add field and fill this block.
     await choose('web');
     await click('[data-block-id=img] figcaption');
     await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding]')?.innerText ?? ''`),
@@ -102,7 +102,7 @@ test('a figure bound in the Field binding panel shows its placeholder on Web; re
     };
     await enter('Field name', 'hero');
     await enter('Field title', 'Hero');
-    const CREATE = '#field-binding ui-button[aria-label="Create and bind field"] [data-slot=button]';
+    const CREATE = '#field-binding ui-button[aria-label="Add field and fill this block"] [data-slot=button]';
     await until(() => evaluate(`!document.querySelector(${JSON.stringify(CREATE)}).hasAttribute('data-disabled')`),
       Boolean);
     await click(CREATE);

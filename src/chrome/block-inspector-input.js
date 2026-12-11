@@ -9,7 +9,7 @@ export const revealIssues = (panel) => panel.querySelectorAll('[name=href]').for
 /** Marks a field with its issue, or clears it; returns 1 if an issue shows.
  * @param {{ field: Element, input: Element, error: HTMLElement | null, key: string }} draft @param {string} issue */
 export function showIssue({ field, input, error, key }, issue) {
-  if (!issue) input.removeAttribute(SEEN);
+  if (!issue) input.toggleAttribute(SEEN, false);
   const shown = key === 'href' && !input.hasAttribute(SEEN) ? '' : issue;
   if (error) {
     if (shown && error.textContent !== shown) error.textContent = shown;

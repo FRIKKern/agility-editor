@@ -224,7 +224,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
   const beforeLink = await draft();
   await fill('href', '/two words');
   await apply();
-  match(await text(':has(> [name=href]) ~ ui-field-error'), /^Link URL must start with #/);
+  match(await text(':has(> [name=href]) ~ ui-field-error'), /^Check this address for spaces/);
   deepEqual(await draft(), beforeLink);
   await fill('href', '/two%20words');
   await fill('label', 'Return to the top to read the story from the beginning');

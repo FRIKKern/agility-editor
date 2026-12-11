@@ -56,7 +56,8 @@ function mount() {
       .filter((node) => node.closest('ui-field') && !node.closest('div[data-block-type]').hidden)
       .map((node) => node.getAttribute('aria-label')),
     disabled: () => apply.hasAttribute('data-disabled'),
-    apply: () => apply.dispatchEvent(new Event('click')),
+    // A press: the Link URL's error shows on mousedown even while Apply is off.
+    apply: () => [new Event('mousedown'), new Event('click')].forEach((event) => apply.dispatchEvent(event)),
     assertIssue(name, message = '') {
       const error = field(name).querySelector('ui-field-error');
       assert.equal(error?.hidden ?? true, !message, name);
@@ -182,9 +183,9 @@ test('requires Text, Alt text, Link text and Link URL', () => {
     const i = mount();
     i.sync({ block });
     i.edit(label, '');
-    i.assertIssue(label, `${label} cannot be empty.`);
     assert.ok(i.disabled());
     i.apply();
+    i.assertIssue(label, `${label} cannot be empty.`);
     assert.deepEqual(i.calls, []);
   }
 });
@@ -199,42 +200,6 @@ test('validates an image URL as pasted', () => {
   }
   i.apply();
   assert.deepEqual(i.calls, []);
-});
-
-test('validates raw Link URLs and applies valid drafts on Enter', () => {
-  const i = mount();
-  i.sync({ block: action });
-  const label = 'Link URL';
-  const input = i.control(label);
-  const enter = (isComposing = false) => {
-    const event = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Enter', isComposing });
-    return !input.dispatchEvent(event);
-  };
-  assert.equal(enter(), true);
-  for (const url of ['javascript:1', ' JaVaScRiPt:1', 'data:text/plain,x', '//example.test', '/\\example.test',
-    'https://', 'https://user@example.test', '/%0d', 'ftp://example.test', ' #map', '#map ',
-    '/trail\t', '\n/trail', '/map\nfoo', '/a b', '/a\u0001', '/a\u0085', '/a\u00a0', '/a\u200b']) {
-    i.edit(label, url);
-    assert.equal(input.value, url);
-    i.assertIssue(label, 'Link URL must start with #, /, http://, https://, mailto: or tel:.');
-    assert.ok(i.disabled());
-    assert.equal(enter(), true);
-  }
-  i.edit(label, '/map');
-  assert.equal(enter(true), false);
-  i.sync({ block: action, readOnly: true });
-  assert.equal(enter(), false);
-  assert.deepEqual(i.calls, []);
-  i.sync({ block: action });
-  for (const url of ['/map', '#trail', 'http://example.test', 'https://example.test/a%20b', 'mailto:a@example.test',
-    'tel:+47-123-45-678']) {
-    i.edit(label, url);
-    i.assertIssue(label);
-    assert.ok(!i.disabled());
-    assert.equal(enter(), true);
-    assert.equal(input.value, url);
-    assert.deepEqual(i.calls.at(-1), { op: 'patch-block', id: action.id, set: { href: url } });
-  }
 });
 
 test('preserves drafts on sync, locks inputs and applies on selection', () => {

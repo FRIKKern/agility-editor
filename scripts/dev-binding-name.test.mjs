@@ -8,7 +8,7 @@ import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/ch
 
 const PARAGRAPH = '[data-block-id=p1] p';
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
-const CREATE = '#field-binding ui-button[aria-label="Create and bind field"] [data-slot=button]';
+const CREATE = '#field-binding ui-button[aria-label="Add field and fill this block"] [data-slot=button]';
 const UNBIND = '#field-binding ui-button[aria-label="Unbind field"] [data-slot=button]';
 const STORED = 'Start with a shape. See how it fits on a wide or compact page.';
 const PLACEHOLDER = '[Summary: no value yet]';

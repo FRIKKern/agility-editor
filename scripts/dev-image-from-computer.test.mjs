@@ -173,7 +173,7 @@ for (const [width, height, scheme] of LOOKS) {
     // An address that does not load says so once applied.
     await evaluate(`${EDITOR}.select(['img'])`);
     await reveal(PANEL);
-    await tab.click(BUTTON(PANEL, 'Replace image'));
+    await tab.click(BUTTON(PANEL, 'Use a web address'));
     await until(() => evaluate(active(SRC)), 'the open address field');
     await send('Input.insertText', { text: '/no-such-image.png' });
     await press('Enter');
