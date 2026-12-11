@@ -109,10 +109,10 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
         ['proof-status', 'off'], 'the result is read by focus, the region quiet');
       const lines = await evaluate(`['#proof-summary', '#proof-surfaces', '#proof-warnings']
         .map((id) => ${q('#proof-status')}.querySelector(id).innerText)`);
-      // The headline counts what the surface line next to the switch counts.
+      // The headline counts what the surface line next to the switch counts, in the same words.
       const bar = await evaluate(`${q('[data-slot=agility-surface-parity]')}.textContent`);
-      for (const [name, count] of [...state.matchAll(/(\d+) differences? in (\w+)/g)].map(([, n, at]) => [at, n])) {
-        match(bar, new RegExp(`${name} · ${count} differences?\\b`), `${state} | ${bar}`);
+      for (const [words] of state.matchAll(/\d+ (differences? in \w+|problems? on Web)/g)) {
+        ok(bar.includes(words), `${state} | ${bar}`);
       }
       return { state, lines };
     };
