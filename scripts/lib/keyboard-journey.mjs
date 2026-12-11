@@ -1,5 +1,7 @@
 // Shared by the keyboard journeys: real key presses through the DevTools protocol, counted, and what to read where
 // focus lands.
+export const EDITOR = 'document.querySelector("bp-agility")';
+export const blockOf = (/** @type {string} */ type) => `${EDITOR}.section.blocks.findLast((b) => b.type === '${type}')`;
 export const MOD = process.platform === 'darwin' ? 4 : 2;
 const CODES = { Home: 36, Tab: 9, Enter: 13, Escape: 27, ' ': 32, ArrowUp: 38, ArrowDown: 40, Delete: 46, '.': 190 };
 
@@ -11,15 +13,16 @@ export const SEEN = `(() => {
   return [el.matches(':focus-visible'), r.top >= 0 && r.bottom <= innerHeight && r.height > 0,
     !!hit && (el.contains(hit) || hit.contains(el))];
 })()`;
-// The focused field's hint: [its last line ends above the pinned Apply row, and that line is on top].
+// The focused field's last line, its hint or its error: [it ends above the pinned Apply row, and it is on top].
 export const HINT = `(() => {
-  const hint = document.activeElement.closest('ui-field').querySelector('ui-field-description');
+  const field = document.activeElement.closest('ui-field');
+  const last = [...field.querySelectorAll('ui-field-description, ui-field-error')].filter((n) => !n.hidden).at(-1);
   const range = document.createRange();
-  range.selectNodeContents(hint);
+  range.selectNodeContents(last);
   const line = [...range.getClientRects()].at(-1);
   const row = document.querySelector('.inspector [data-slot=agility-block-actions]').getBoundingClientRect();
   const hit = document.elementFromPoint(line.left + 4, (line.top + line.bottom) / 2);
-  return [line.bottom <= row.top, !!hit && hint.contains(hit)];
+  return [line.bottom <= row.top, !!hit && last.contains(hit)];
 })()`;
 export const TOP = 'document.activeElement.getBoundingClientRect().top';
 export const PAINT = 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))';

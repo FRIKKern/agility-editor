@@ -48,6 +48,16 @@ test('a field in the pinned sheet scrolls up whole, hint and all, above the Appl
   assert.deepEqual(scrolls, [['sheet', { top: 17, behavior: 'instant' }]]);
 });
 
+test('an error that shows as the author types is fitted above the row too', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const href = /** @type {Element} */ (document.querySelector('[name=href]'));
+  rect(/** @type {Element} */ (href.closest('ui-field')), 600, 730);
+  href.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await frame();
+  assert.deepEqual(scrolls, [['sheet', { top: 38, behavior: 'instant' }]]);
+});
+
 test('Tab from Delete block in the pinned sheet brings the next control up from the bottom, not centred', async (t) => {
   const { window, document, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());

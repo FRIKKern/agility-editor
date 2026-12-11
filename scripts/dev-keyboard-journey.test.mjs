@@ -10,9 +10,8 @@ import { openTab, freePort } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { HINT, MOD, PAINT, SEEN, TOP, is, keyboard } from './lib/keyboard-journey.mjs';
+import { EDITOR, HINT, MOD, PAINT, SEEN, TOP, blockOf, is, keyboard } from './lib/keyboard-journey.mjs';
 
-const EDITOR = 'document.querySelector("bp-agility")';
 const NOTE = 'bp-agility [data-slot=agility-key-note]';
 const PALETTE = '[data-slot=agility-block-popover] [data-slot=popover-trigger]';
 const FILTER = '[data-slot=agility-block-palette] input';
@@ -22,8 +21,6 @@ const MORE = '#more ui-popover-trigger button';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const DELETE = `${PANEL} ui-button[aria-label="Delete block"] [data-slot=button]`;
 const KINDS = [['hea', 'heading'], ['par', 'paragraph'], ['quo', 'quote'], ['act', 'action'], ['lis', 'list']];
-
-const blockOf = (/** @type {string} */ type) => `${EDITOR}.section.blocks.findLast((b) => b.type === '${type}')`;
 
 test('a whole edit by keyboard only: every step is reached, said and kept in view', {
   skip: !findChrome(), timeout: 300000,
@@ -101,13 +98,20 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
         assert.equal(await evaluate(is(`[data-block-id="${await evaluate(`${blockOf(kind)}.id`)}"]`)), true);
         if (kind === 'paragraph') await shot('1-paragraph-added');
         if (kind !== 'action') continue;
-        // The Link URL hint shows whole above Apply, its last line too (#487 left it under the row at 390).
+        // The Link URL hint shows whole above Apply (#487 left its last line under the row at 390).
         await press('Enter');
         await press('Tab');
         assert.equal(await evaluate(is(`${PANEL} textarea[name=href]`)), true);
         await evaluate(PAINT);
         assert.deepEqual(await evaluate(HINT), [true, true], 'the Link URL hint ends above Apply, on top');
         await shot('1-link-url-hint');
+        // Emptied, its error shows at once, whole above Apply too. Escape puts the address back.
+        await press('a', MOD);
+        await press('Delete');
+        await wait(`/cannot be empty/.test(document.activeElement.closest('ui-field').innerText)`);
+        await evaluate(PAINT);
+        assert.deepEqual(await evaluate(HINT), [true, true], 'the empty-URL error ends above Apply, on top');
+        await shot('1-link-url-empty');
         await press('Escape');
         await wait(is(`[data-block-id="${await evaluate(`${blockOf('action')}.id`)}"]`));
       }
@@ -148,7 +152,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       assert.equal(await evaluate(is(`${PANEL} textarea[name=quote]`)), true);
       await press('a', MOD);
       await type('Doors open at nine.');
-      // Straight on, while the text saves: every key is kept, and the Tab out applies it once the save ends.
+      // Straight on while the text saves: every key is kept, and the Tab out applies once the save ends.
       await press('Tab');
       await type('The caretaker');
       await press('Tab');
@@ -160,7 +164,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       await shot('4-apply-focus');
       await press('Enter');
       assert.equal(await count(), 9, 'an Enter on the dimmed Apply deletes nothing');
-      // Tab on from Delete block lands below it, where the next panel is drawn, not centred higher up the window.
+      // Tab on from Delete block lands below it, where the next panel is drawn, not higher up the window.
       await press('Tab');
       assert.equal(await evaluate(is(DELETE)), true);
       const deleteTop = await evaluate(TOP);

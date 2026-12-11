@@ -7,8 +7,8 @@ const fieldOf = (el) => el.closest(FIELD) ?? el;
 
 /**
  * Keeps keyboard focus in view whole while the inspector is a sheet pinned over the bottom of the window (index.html).
- * - In the sheet, a field shows whole above its pinned Apply and Delete row: label, control and hint. The browser
- *   only scrolls the control itself into view, so a hint's last lines stayed under the row.
+ * - In the sheet, a field shows whole above its pinned Apply and Delete row: label, control, hint and error. The
+ *   browser only scrolls the control itself into view, so a hint's last lines stayed under the row.
  * - Tab out of the pinned sheet to the panels below it brings the next control up from the bottom of the window,
  *   under the sheet's own place on the page. The browser centred it, so focus seemed to jump up the page from
  *   Delete block.
@@ -42,6 +42,12 @@ export function keepSheetFocusInView(win, aside) {
       win.scrollBy({ top: delta, behavior: 'instant' });
     }
   }
+  // An error that shows as the author types makes the field taller: it is fitted again.
+  aside.addEventListener('input', ({ target }) => {
+    if (target instanceof win.Element && target.closest(FIELD) && pinned()) {
+      win.requestAnimationFrame(() => fitInSheet(target));
+    }
+  });
   aside.ownerDocument.addEventListener('focusin', (event) => {
     const { target, relatedTarget: from } = event;
     if (!(target instanceof win.Element) || !pinned()) return;
