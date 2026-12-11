@@ -11,7 +11,7 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome
 const CAPTURES = process.env.AGILITY_APPLY_CAPTURES;
 const PANEL = '[data-slot=agility-block-inspector]';
 const STATUS = PANEL + ' [data-slot=agility-block-errors]';
-const DELETE = PANEL + ' ui-button[aria-label="Delete block"] [data-slot=button]';
+const APPLY = PANEL + ' ui-button[aria-label=Apply] [data-slot=button]';
 const PALETTE = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id=${id}]`;
 const field = (name) => `${PANEL} [name=${name}]`;
@@ -192,7 +192,7 @@ for (const width of [390, 1280, 1700]) {
     await edit('form-submit', 'Count me in');
     await key('Tab', 9);
     await saved('form', 'submit', 'Count me in');
-    assert.equal(await focused(DELETE), true, 'Tab skips Apply after committing on blur');
+    assert.equal(await focused(APPLY), true, 'Tab stays on Apply, not Delete block');
 
     await select('list');
     await edit('list-item', 'Water seeds');

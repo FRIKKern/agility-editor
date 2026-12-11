@@ -36,7 +36,10 @@ export function mountReset(doc, hooks) {
     if (undo.hidden) return;
     const focused = doc.activeElement && undo.contains(doc.activeElement);
     undo.hidden = true;
-    if (focused) hooks.focusEditor();
+    // Focus goes back to More, as after Reset: the editor's own ring would circle more than the window shows.
+    const more = /** @type {HTMLElement | null | undefined} */ (
+      button.closest?.('ui-popover')?.querySelector('ui-popover-trigger button'));
+    if (focused) more ? more.focus() : hooks.focusEditor();
   }
 
   async function reset() {

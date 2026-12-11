@@ -123,6 +123,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
+  apply.host.setAttribute('focusable-when-disabled', '');
   apply.slot.addEventListener('mousedown', (e) => {
     e.preventDefault();
     revealIssues(panel);
