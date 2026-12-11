@@ -8,7 +8,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { mountBlockInspector } from './block-inspector-row.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const tick = () => new Promise((done) => setTimeout(done));
+const tick = () => new Promise((done) => setTimeout(done, 5));
 
 test('an empty page offers Start again on the canvas, and the inspector says what to do', async (t) => {
   const { window } = new JSDOM('<ui-button id="reset"><button type="button" data-slot="button">Reset</button>'

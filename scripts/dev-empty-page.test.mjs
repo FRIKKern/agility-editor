@@ -59,6 +59,11 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       await wait(is('[data-slot=agility-block][data-block-id=h1]'));
       await evaluate(PAINT);
       assert.deepEqual(await evaluate(SEEN), [true, true, true], 'the first block: ring, whole in the window, on top');
+      assert.ok(await evaluate(`(() => {
+        const r = document.activeElement.getBoundingClientRect();
+        const sheet = document.querySelector('.inspector').getBoundingClientRect();
+        return r.bottom <= sheet.top || r.top >= sheet.bottom;
+      })()`), 'the inspector sheet covers none of the focused block');
       assert.equal(await evaluate(`document.getElementById('reset-status').textContent`),
         'The page is back to its 4 blocks. Undo reset brings back the empty page.');
       assert.equal(await evaluate(`document.querySelector('${EMPTY}')`), null);

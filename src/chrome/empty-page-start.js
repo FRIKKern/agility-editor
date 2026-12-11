@@ -18,8 +18,8 @@ export const EMPTY_INSPECTOR = `${EMPTY_PAGE} Use Start again on the canvas to b
 export function mountEmptyPage(doc, editor, panel) {
   const canvas = editor.querySelector('[data-slot=agility-canvas]');
   const note = panel.querySelector('[data-slot=agility-block-empty]');
-  const Observer = doc.defaultView?.MutationObserver;
-  if (!canvas || !note || !Observer) return;
+  const win = doc.defaultView;
+  if (!canvas || !note || !win?.MutationObserver) return;
   const select = note.textContent;
   let started = false;
   const fill = () => {
@@ -39,11 +39,15 @@ export function mountEmptyPage(doc, editor, panel) {
     const first = canvas.querySelector('[data-slot=agility-block]');
     if (!started || !first) return;
     started = false;
-    const focused = doc.activeElement;
-    if (focused && focused !== doc.body && focused !== canvas) return;
-    editor.focusBlock(first.getAttribute('data-block-id') ?? '');
+    // After Reset has said so above the canvas, which moves it down: the block is then lifted clear of the sheet
+    // where it ends up.
+    win.setTimeout(() => {
+      const focused = doc.activeElement;
+      if (focused && focused !== doc.body && focused !== canvas) return;
+      editor.focusBlock(first.getAttribute('data-block-id') ?? '');
+    });
   };
-  new Observer(fill).observe(canvas, { childList: true });
+  new win.MutationObserver(fill).observe(canvas, { childList: true });
   // Cancel in the Reset dialog leaves the page empty: nothing to hand focus on for.
   doc.getElementById('reset-dialog')?.addEventListener('openchange', (event) => {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
