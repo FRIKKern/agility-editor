@@ -4,7 +4,7 @@ import { createChromeButton } from './button.js';
 import { LOAD_ERROR, readImageFile } from './image-file.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
 
-const EMBEDDED_NOTE = 'Saved inside the page. Choose another image, or use Replace image to paste a web address.';
+const EMBEDDED_NOTE = 'Saved inside the page. Choose another image, or use a web address instead.';
 const embeddedNote = (source) => safePageUrl(source, true) ? EMBEDDED_NOTE
   : "This image saved in the page can't be shown. Choose another image, or paste a web address.";
 const REFUSED = 'The image was not added: the editor is busy or read-only. Try again.';
@@ -34,7 +34,7 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   problem.setAttribute('role', 'alert');
   problem.hidden = true;
   (draft.error ?? draft.note).after(problem);
-  const replace = createChromeButton(doc, 'Replace image', () => edit(true));
+  const replace = createChromeButton(doc, 'Use a web address', () => edit(true));
   const cancel = createChromeButton(doc, 'Cancel', () => edit(false));
   const choose = createChromeButton(doc, 'Choose image…', () => {
     file.value = '';

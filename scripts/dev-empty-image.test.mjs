@@ -92,7 +92,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
   const editable = "document.querySelector('bp-agility')?.readOnly === false";
   await size(1280);
   await open('/', editable);
-  await summary('Email · 1 difference; Terminal · 2 differences at 80 columns');
+  await summary('Email · 1 difference; Terminal · 2 differences at 80 characters');
   const trigger = 'ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button';
   await until(() => evaluate(`!!${query(trigger)}`), Boolean);
   await press(trigger);
@@ -111,7 +111,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await open('/', `${editable} && !!${query(WEB)}`);
       await scheme(theme);
-      await summary('Email · 4 differences; Terminal · 5 differences at 80 columns');
+      await summary('Email · 4 differences; Terminal · 5 differences at 80 characters');
       // An empty caption, as the inspector writes one when cleared, draws an empty figcaption.
       deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', '', false]);
       equal(await evaluate(`${query(WEB)}.ariaLabel`), NAME);

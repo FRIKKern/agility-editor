@@ -69,7 +69,7 @@ test('canvas focus, field binding and both Differences views share image names',
         const selector = `[data-block-id=photo-${i}]`;
         await evaluate(`${query('bp-agility')}.select(['photo-${i}']); ${query(selector)}.focus()`);
         deepEqual(await ax(selector), ['group', groupName(name), true], `${tag}: focused photo ${i}`);
-        equal(await evaluate(`${query(BINDING)}.innerText`), `${name} — not bound to a field`, tag);
+        equal(await evaluate(`${query(BINDING)}.innerText`), `${name} — not filled from a field`, tag);
         if (i === 0) {
           await capture(`canvas-${tag}`, selector);
           await capture(`binding-${tag}`, '#field-binding');

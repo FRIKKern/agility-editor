@@ -24,7 +24,7 @@ import { OpRefused } from './place.js';
  *   rows?: Record<string, Record<string, Area>> }} RestoreOp */
 
 export const ONLY_BLOCK = "This is the page's only block. Add another block before deleting it.";
-export const BOUND_BLOCK = 'Unbind the block from its field before deleting it.';
+export const BOUND_BLOCK = 'Stop filling this block before deleting it.';
 
 /** @param {Section} section @param {unknown} op @param {boolean} [local] @param {boolean} [replaying]
  * @returns {{ section: Section, inverse: InsertAfterOp | RestoreOp }} */

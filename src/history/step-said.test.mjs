@@ -11,7 +11,9 @@ test('Undo and Redo say what they would do, in the present tense, naming the blo
   equal(saidOf('redo', 'Resized Image “Triangle”'), 'Redo: resize Image “Triangle”');
   equal(saidOf('undo', 'Moved selected blocks'), 'Undo: move selected blocks');
   equal(saidOf('undo', 'Edited a field'), 'Undo: edit a field');
-  equal(saidOf('undo', 'Bound to Title'), 'Undo: bind to Title');
+  equal(saidOf('undo', 'Filled from Title'), 'Undo: fill from Title');
+  equal(saidOf('redo', 'Stopped filling from Title'), 'Redo: stop filling from Title');
+  equal(saidOf('undo', 'Bound to Title'), 'Undo: bind to Title', 'a step saved before the rename');
   equal(saidOf('undo', 'Edit'), 'Undo: edit', 'a step a host gave no label');
 });
 

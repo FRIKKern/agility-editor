@@ -5,8 +5,9 @@ import { IMAGE_TYPES } from './image-file.js';
 
 export { IMAGE_URL_ERROR };
 
-export const IMAGE_HINT = 'Paste the web address of an image, starting with https://.';
-export const ANCHOR_HINT = 'Optional. An Action links here with #name.';
+export const IMAGE_HINT = 'Paste the address of an image: a web address starting with https://, '
+  + 'or one on this site starting with /.';
+export const ANCHOR_HINT = 'Optional. Links can jump here with #name.';
 export const LINK_HINT = 'Paste a web address, mailto: or tel: link (a button in Email), # for the top of the page, '
   + '#name for a heading with that link target, or a /path (plain text in Email).';
 

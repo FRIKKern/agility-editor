@@ -41,7 +41,7 @@ test('a clean page matches Email and Terminal; a page with known differences nam
       + ' Sent as plain text.' },
   ]);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
-    { blockId: LONG, message: 'Does not fit at 80 columns.' }] });
+    { blockId: LONG, message: 'Does not fit at 80 characters.' }] });
 });
 
 test('the same pane fails at 100 columns and fits at 120', () => {
@@ -49,7 +49,7 @@ test('the same pane fails at 100 columns and fits at 120', () => {
   const section = page([{ id, type: 'paragraph', binding: { field: 'n'.repeat(90), fallback: 'A note.' } }]);
   const matches = { state: 'matches', differences: [] };
   deepEqual(surfaceParity(section, 100), { email: matches, tui: { state: 'differs',
-    differences: [{ blockId: id, message: 'Does not fit at 100 columns.' }] } });
+    differences: [{ blockId: id, message: 'Does not fit at 100 characters.' }] } });
   deepEqual(surfaceParity(section, 120), { email: matches, tui: matches });
 });
 
@@ -196,13 +196,13 @@ test('the proof note names what readers miss, each in a sentence of its own, bef
   // Each count is the one the headline and the previews give, so it includes the blocks named above it.
   const both = 'This doesn’t block publishing. See the Email and Terminal previews.';
   equal(proofNoteText(parity, 120), `${missing}\nEmail shows 2 differences and Terminal shows 2 differences at 120`
-    + ` columns.\n${both}`);
+    + ` characters.\n${both}`);
   const withDifferences = createSurfaceParity(page([...section.blocks, ...DIFFERENT.blocks.slice(2)]),
     [{ name: 'cta', title: 'Guide URL' }])(80);
   equal(proofNoteText(withDifferences, 80), missing
-    + `\nEmail shows 4 differences and Terminal shows 4 differences at 80 columns.\n${both}`);
+    + `\nEmail shows 4 differences and Terminal shows 4 differences at 80 characters.\n${both}`);
   equal(proofNoteText({ ...parity, email: { ...parity.email, blocked: true } }, 120), missing
-    + `\nEmail can’t be built until the issues are fixed and Terminal shows 2 differences at 120 columns.\n${both}`);
+    + `\nEmail can’t be built until the issues are fixed and Terminal shows 2 differences at 120 characters.\n${both}`);
   equal(proofNoteText(createSurfaceParity(CLEAN)(80), 80), '');
   // A page whose every block readers miss still says so, and builds no email.
   const empty = createSurfaceParity(page([{ id: 'img', type: 'figure' }]))(80);

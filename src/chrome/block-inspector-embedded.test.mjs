@@ -1,4 +1,4 @@
-// An image saved in the page shows in Block content as its description, not its data URL, until Replace image opens
+// An image saved in the page shows in Block content as its description, not its data URL, until Use a web address opens
 // the field for a URL or another data URL; the stored source never changes on its own.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -12,7 +12,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const SAVED = `data:image/png;base64,${startImage().body.toString('base64')}`;
 const WORDS = 'Embedded image (PNG, 360 × 240)';
-const NOTE = 'Saved inside the page. Choose another image, or use Replace image to paste a web address.';
+const NOTE = 'Saved inside the page. Choose another image, or use a web address instead.';
 const HINT = IMAGE_HINT;
 const BIG = `data:image/png;base64,${'A'.repeat(4096)}`;
 
@@ -34,12 +34,12 @@ function mount() {
   const src = /** @type {HTMLInputElement} */ (panel.querySelector('[name=src]'));
   const field = src.closest('ui-field');
   const button = (name) => panel.querySelector(`ui-button[aria-label="${name}"] [data-slot=button]`);
-  button('Replace image').setAttribute('tabindex', '0'); // BarkUI supplies this in the browser.
+  button('Use a web address').setAttribute('tabindex', '0'); // BarkUI supplies this in the browser.
   return {
     ...inspector, calls, src, window,
     note: () => field.querySelector('ui-field-description').textContent,
     error: () => /** @type {HTMLElement} */ (field.querySelector('ui-field-error')),
-    replace: () => /** @type {HTMLElement} */ (panel.querySelector('ui-button[aria-label="Replace image"]')),
+    replace: () => /** @type {HTMLElement} */ (panel.querySelector('ui-button[aria-label="Use a web address"]')),
     cancel: () => /** @type {HTMLElement} */ (button('Cancel').parentElement),
     press: (name) => button(name).dispatchEvent(new window.Event('click')),
     disabled: () => button('Apply').hasAttribute('data-disabled'),
@@ -52,7 +52,7 @@ function mount() {
 
 const figure = (src) => ({ type: 'figure', id: 'img', src, alt: 'A triangle.', caption: 'Shapes.' });
 
-test('an embedded image shows as its kind and size, read-only, with Replace image', () => {
+test('an embedded image shows as its kind and size, read-only, with Use a web address', () => {
   const i = mount();
   i.sync({ block: figure(SAVED) });
   assert.deepEqual([i.src.value, i.src.readOnly, i.note()], [WORDS, true, NOTE]);
@@ -65,10 +65,10 @@ test('an embedded image shows as its kind and size, read-only, with Replace imag
   assert.equal(i.replace().hidden, true, 'a URL is edited in place');
 });
 
-test('Replace image opens an empty field; a URL applies as the new source', () => {
+test('Use a web address opens an empty field; a URL applies as the new source', () => {
   const i = mount();
   i.sync({ block: figure(SAVED) });
-  i.press('Replace image');
+  i.press('Use a web address');
   assert.deepEqual([i.src.value, i.src.readOnly, i.note(), i.replace().hidden], ['', false, HINT, true]);
   assert.equal(i.window.document.activeElement, i.src);
   assert.equal(i.disabled(), true, 'an empty field removes nothing');
@@ -83,7 +83,7 @@ test('Replace image opens an empty field; a URL applies as the new source', () =
 test('a pasted data URL keeps its size warning, then shows as its description once applied', () => {
   const i = mount();
   i.sync({ block: figure(SAVED) });
-  i.press('Replace image');
+  i.press('Use a web address');
   i.type(BIG);
   assert.equal(i.error().hidden, false);
   assert.equal(i.error().textContent, DRAFT_IMAGE_TOO_LARGE);
@@ -98,13 +98,13 @@ test('a pasted data URL keeps its size warning, then shows as its description on
   assert.deepEqual([i.src.value, i.src.readOnly], ['Embedded image (PNG, 2 × 1)', true]);
 });
 
-test('Cancel and Escape restore the stored image, clear errors and return focus to Replace image', () => {
+test('Cancel and Escape restore the stored image, clear errors and return focus to Use a web address', () => {
   const i = mount();
   i.sync({ block: figure(SAVED) });
   assert.equal(i.cancel().hidden, true);
   for (const dismiss of [() => i.press('Cancel'),
     () => i.src.dispatchEvent(new i.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))]) {
-    i.press('Replace image');
+    i.press('Use a web address');
     i.type(BIG);
     i.sync({ block: figure(SAVED) });
     assert.equal(i.error().hidden, false);
@@ -124,7 +124,7 @@ test('an embedded SVG explains that it cannot be shown and can be replaced with 
   i.sync({ block: figure('data:image/svg+xml;base64,PHN2Zy8+') });
   assert.equal(i.src.value, 'Embedded image (SVG)');
   assert.ok(i.note().includes("can't be shown"));
-  i.press('Replace image');
+  i.press('Use a web address');
   const gif = 'data:image/gif;base64,R0lGODlhAgABAIAAAAAAAP///yH5BAEAAAAALAAAAAACAAEAAAICBAoAOw==';
   i.type(gif);
   i.press('Apply');
@@ -141,7 +141,7 @@ test('a read-only editor shows the description and cannot replace it', () => {
 test('an invalid replacement reopens on return and Cancel can still discard it', () => {
   const i = mount();
   i.sync({ block: figure(SAVED) });
-  i.press('Replace image');
+  i.press('Use a web address');
   i.type(BIG);
   i.sync({ block: { type: 'heading', id: 'title', heading: 'Title', level: 1 } });
   assert.deepEqual(i.calls, []);

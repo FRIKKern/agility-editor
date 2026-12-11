@@ -6,7 +6,7 @@ import { boundField, boundSlots, displayBlock } from '../model/bound-display.js'
 import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
 import { createInspectorImage } from './block-inspector-image.js';
-import { watchInspectorInput } from './block-inspector-input.js';
+import { revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
@@ -42,7 +42,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const note = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-description'));
       const hint = note?.textContent ?? '';
       const key = input.name;
-      const show = onShowBinding && note ? createChromeButton(doc, 'Show field binding', onShowBinding) : null;
+      const show = onShowBinding && note ? createChromeButton(doc, 'Show document field', onShowBinding) : null;
       if (show) {
         show.slot.dataset.size = 'sm';
         show.host.hidden = true;
@@ -64,43 +64,34 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {Map<string, { kind: string, values: Map<string, string>, collection?: Collection, notice: string }>} */
   const drafts = new Map();
 
-  function showIssue({ field, input, error }, issue) {
-    if (error) {
-      if (issue && error.textContent !== issue) error.textContent = issue;
-      error.hidden = !issue;
-    }
-    field.toggleAttribute('invalid', Boolean(issue));
-    input.toggleAttribute('data-invalid', Boolean(issue));
-  }
-
   function readPatch() {
     /** @type {Patch['set']} */ const set = {};
     const extra = collection?.read();
     Object.assign(set, extra?.set);
-    let issues = extra?.issues ?? 0;
+    let issues = extra?.issues ?? 0, marked = issues;
     for (const draft of active?.fields ?? []) {
       const { input, key, baseline } = draft;
       const value = inputWords(key, input.value);
       const changed = editable(draft) && value !== baseline;
       const issue = changed ? fieldIssue(key, value) || anchors.issue(key, value) : '';
-      showIssue(draft, issue);
+      marked += showIssue(draft, issue);
       if (issue) issues++;
       else if (changed && patchValue(key, value) !== patchValue(key, baseline))
         Object.assign(set, patchSet(current, key, value));
     }
     if (typeof set.src === 'string' && imageIssue) {
       const issue = imageIssue({ op: 'patch-block', id, set });
-      showIssue(active.fields.find(({ key }) => key === 'src'), issue);
+      marked += showIssue(active.fields.find(({ key }) => key === 'src'), issue);
       if (issue) issues++;
     }
-    return { set, issues };
+    return { set, issues, marked };
   }
 
   function refresh() {
-    const { set, issues } = readPatch();
-    const message = `Fix the marked field${issues === 1 ? '' : 's'} before applying.`;
+    const { set, issues, marked } = readPatch();
+    const message = `Fix the marked field${marked === 1 ? '' : 's'} before applying.`;
     const notice = [...drafts.values()].at(-1)?.notice;
-    const status = [issues && message, notice].filter(Boolean).join(' ');
+    const status = [marked && message, notice].filter(Boolean).join(' ');
     if (summary.textContent !== status) summary.textContent = status;
     const ready = !locked && !composing.size && !issues && Object.keys(set).length > 0;
     apply.setDisabled(!ready);
@@ -132,7 +123,11 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
-  apply.slot.addEventListener('mousedown', (e) => e.preventDefault());
+  apply.slot.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    revealIssues(panel);
+    refresh();
+  });
   const actions = doc.createElement('div');
   actions.dataset.slot = 'agility-block-actions';
   actions.append(apply.host);
@@ -221,7 +216,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
         if (draft.note) bindingNote(draft.note, draft.bound ? field : '', fields,
           draft.rich ? 'Rich text is view-only here.' : image?.hint ?? draft.hint,
-          draft.key === 'href' ? '. Unbind it to edit the URL here.' : undefined);
+          draft.key === 'href' ? '. Stop filling this block to edit the URL here.' : undefined);
         draft.show?.setDisabled(!draft.bound || boundSource);
         if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {

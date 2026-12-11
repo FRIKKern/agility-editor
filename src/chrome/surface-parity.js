@@ -153,7 +153,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     write(view.summary, longCopy(current, view.name, where, view.more));
   }
 
-  const comparedAt = (key) => key === 'tui' ? ` at ${terminalCols} columns` : '';
+  const comparedAt = (key) => key === 'tui' ? ` at ${terminalCols} characters` : '';
   const focusedView = () => views.find(({ list }) => list.contains(doc.activeElement));
 
   /** @param {Parameters<typeof proofNoteText>[0]} parity @param {typeof views[number]} [focus] */

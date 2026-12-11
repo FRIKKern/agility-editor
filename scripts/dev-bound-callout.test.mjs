@@ -11,7 +11,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const FIELD = 'someVeryLongGroupName.anotherLongSectionName.andOneMoreLongSection.aFinalLongFieldName';
 const TITLE = 'Take note';
 const PLACEHOLDER = `[${FIELD}: no value yet]`;
-const NOTE = `Bound to ${FIELD}. Unbind it to edit these words here.`;
+const NOTE = `Filled from ${FIELD}. Stop filling this block to edit these words here.`;
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
 const BODY = '[data-block-type=callout] textarea[name=body]';
 const LOCK = '[data-block-type=callout] ui-field:has(textarea[name=body]) ui-field-description';
@@ -157,7 +157,7 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
         ok(read.breaks.length > 0 && read.breaks.every((after) => after === '.'),
           `${label}: ${JSON.stringify(read)}`);
       }
-      equal(spoken, `${TITLE} bound to ${FIELD}`, label);
+      equal(spoken, `${TITLE} filled from ${FIELD}`, label);
       deepEqual(control, [['Body', NOTE]], label);
     }
   });

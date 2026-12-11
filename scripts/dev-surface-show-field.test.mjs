@@ -85,7 +85,7 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
       await send('Input.insertText', { text: value });
       await key('Enter');
     } else {
-      const unbind = '#field-binding ui-button[aria-label="Unbind field"] [data-slot=button]';
+      const unbind = '#field-binding ui-button[aria-label="Stop filling this block"] [data-slot=button]';
       await evaluate(`${query(unbind)}.focus()`);
       await key('Enter');
     }

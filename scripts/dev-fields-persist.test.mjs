@@ -22,7 +22,7 @@ async function until(read, matches) {
   }
 }
 
-test('a field made with "Create and bind field" is still the document\'s after a reload', {
+test('a field made with "Add field and fill this block" is still the document\'s after a reload', {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
   const server = await startDevServer(0);
@@ -60,9 +60,9 @@ test('a field made with "Create and bind field" is still the document\'s after a
     await evaluate(`document.querySelector('${PANEL} input[aria-label="${label}"]').focus()`);
     await send('Input.insertText', { text });
   }
-  await evaluate(`document.querySelector(${JSON.stringify(BUTTON('Create and bind field'))})
+  await evaluate(`document.querySelector(${JSON.stringify(BUTTON('Add field and fill this block'))})
     .scrollIntoView({ block: 'nearest' })`);
-  await click(BUTTON('Create and bind field'));
+  await click(BUTTON('Add field and fill this block'));
   const saved = await until(() => api('/api/draft'), ({ fields }) => fields?.length === 1);
   deepEqual(saved.fields, [HEADLINE], 'the created field is saved with the draft');
   deepEqual(saved.section.blocks.find(({ id }) => id === 'h1').binding, { field: 'headline' });
@@ -74,14 +74,14 @@ test('a field made with "Create and bind field" is still the document\'s after a
   const p1 = await until(panel, ({ fields }) => fields.length > 0);
   deepEqual([p1.fields, p1.disabled], [['Headline'], false], 'after a reload the field is listed and selectable');
   await select('h1');
-  const h1 = await until(panel, ({ summary }) => summary.includes('bound to Headline'));
+  const h1 = await until(panel, ({ summary }) => summary.includes('filled from Headline'));
   equal(h1.value, 'headline', 'the bound heading still shows its field');
 
   // Re-pick: the reloaded field binds the paragraph too, and both bindings point at a field the draft has.
   await select('p1');
   await click(`${PANEL} [data-slot="select-trigger"][aria-label="Document field"]`);
   await click(`${FIELD} ui-select-item[value="headline"]`);
-  await click(BUTTON('Bind field'));
+  await click(BUTTON('Fill this block'));
   const both = await until(() => api('/api/draft'), ({ section }) =>
     section.blocks.find(({ id }) => id === 'p1').binding?.field === 'headline');
   deepEqual(both.fields, [HEADLINE]);

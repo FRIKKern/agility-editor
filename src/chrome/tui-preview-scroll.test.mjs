@@ -209,9 +209,9 @@ test('the audit reports horizontal scrolling at the current width', () => {
   p.pre.clientWidth = 400;
   p.pre.scrollWidth = 480;
   p.sync({ section });
-  equal(status.textContent, 'Keyboard order looks good. Scroll sideways to see all 80 columns.');
+  equal(status.textContent, 'Keyboard order looks good. Scroll sideways to see all 80 characters.');
   p.columns('120');
-  equal(status.textContent, 'Keyboard order looks good. Scroll sideways to see all 120 columns.');
+  equal(status.textContent, 'Keyboard order looks good. Scroll sideways to see all 120 characters.');
   p.pre.clientWidth = 800;
   p.sync({ section });
   equal(status.textContent, 'Keyboard order looks good. Terminal layout looks good.');

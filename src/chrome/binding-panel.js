@@ -11,7 +11,7 @@ const NAME_REQUIRED = 'Enter a field name.';
 
 // Fixed BarkUI slot markup. Document and schema values enter through DOM properties.
 const MARKUP = `
-<section data-slot="agility-binding-panel" aria-label="Field binding" hidden>
+<section data-slot="agility-binding-panel" aria-label="Fill from a field" hidden>
   <p data-slot="agility-current-binding" aria-live="polite" aria-atomic="true" tabindex="-1"
     style="overflow-wrap:anywhere"
     ><span></span><span aria-hidden="true"></span><span style="${VISUALLY_HIDDEN}"></span><span></span></p>
@@ -158,13 +158,13 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     return { name, title, type: typeSelect.value, bindBlockId: block.id };
   }
 
-  const bind = createChromeButton(doc, 'Bind field', () => {
+  const bind = createChromeButton(doc, 'Fill this block', () => {
     if (canBind()) onBind(block.id, fieldSelect.value);
   });
-  const unbind = createChromeButton(doc, 'Unbind field', () => {
+  const unbind = createChromeButton(doc, 'Stop filling this block', () => {
     if (!locked && block.binding) onUnbind(block.id);
   });
-  const create = createChromeButton(doc, 'Create and bind field', () => {
+  const create = createChromeButton(doc, 'Add field and fill this block', () => {
     const request = newField();
     if (!request) return;
     submittedName = request.name;
@@ -200,8 +200,8 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const boundName = block?.binding || '';
     const title = boundName ? fieldTitle(boundName, fields) : '';
     const label = labels.get(boundName) ?? title;
-    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔', ' bound to', ` ${label}`]
-      : [block.label, '', '', ' — not bound to a field'];
+    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔', ' filled from', ` ${label}`]
+      : [block.label, '', '', ' — not filled from a field'];
     parts.forEach((text, index) => {
       const part = summary.children[index];
       const wrapPath = index === 3 && label === boundName && title === boundName && boundName.includes('.');

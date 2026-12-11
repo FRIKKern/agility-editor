@@ -155,11 +155,11 @@ test('a refused apply keeps the edit and does not move focus', () => {
   assert.equal(control('href').value, '/map');
 });
 
-test('a bind or unbind resyncs the bound slot at once; Show field binding focuses the panel\'s field choice', () => {
+test('a bind or unbind resyncs the bound slot at once; Show document field focuses the panel\'s field choice', () => {
   const { window, editor, details, panel, control, select } = fixture();
   const doc = window.document;
   editor.readOnly = false;
-  // The Field binding panel's region, as binding-mount.js mounts it.
+  // The Fill from a field panel's region, as binding-mount.js mounts it.
   const region = doc.createElement('section');
   region.id = 'field-binding';
   const choice = doc.createElement('span');
@@ -168,7 +168,7 @@ test('a bind or unbind resyncs the bound slot at once; Show field binding focuse
   region.append(choice);
   details.append(region);
   select('h1');
-  const show = panel.querySelector('ui-button[aria-label="Show field binding"]');
+  const show = panel.querySelector('ui-button[aria-label="Show document field"]');
   assert.equal(show.hidden, true);
   editor.section.blocks[0] = { ...editor.section.blocks[0], binding: { field: 'title' } };
   editor.dispatchEvent(new window.Event('bp-agility:ops'));
@@ -217,7 +217,7 @@ test('Delete block stays in Block content and explains when the selection is loc
   editor.section.blocks[0].binding = { field: 'title' };
   editor.dispatchEvent(new window.Event('bp-agility:ops'));
   assert.ok(button.hasAttribute('disabled'));
-  assert.equal(reason(), 'Unbind the block from its field before deleting it.');
+  assert.equal(reason(), 'Stop filling this block before deleting it.');
   press();
   assert.deepEqual(calls, [['delete', true]]);
 

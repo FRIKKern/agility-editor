@@ -56,11 +56,11 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   for (const field of seed) if (!fieldIssue(fields, field)) fields.push({ ...field });
   const report = () => onFields(fields.map((field) => ({ ...field })));
 
-  // Undo names the step by the field's title, as the panel does: "Undo Bound to Form title".
+  // Undo names the step by the field's title, as the panel does: "Undo Filled from Form title".
   const bind = (/** @type {string} */ id, /** @type {string} */ field) =>
     editor.apply({ op: 'set-block-binding', id, field,
       mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode },
-    `Bound to ${shortLabel(fieldTitle(field, fields))}`);
+    `Filled from ${shortLabel(fieldTitle(field, fields))}`);
   const inspector = createBindingPanel(doc, {
     onBind: (id, field) => {
       if (fields.some(({ name }) => name === field)) bind(id, field);
@@ -68,7 +68,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     },
     onUnbind: (id) => {
       const field = editor.section?.blocks.find((block) => block.id === id)?.binding?.field;
-      const label = field ? `Unbound from ${shortLabel(fieldTitle(field, fields))}` : undefined;
+      const label = field ? `Stopped filling from ${shortLabel(fieldTitle(field, fields))}` : undefined;
       editor.apply({ op: 'clear-block-binding', id }, label);
       sync();
     },
@@ -96,12 +96,12 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   host.id = 'field-binding';
   const heading = doc.createElement('h2');
   heading.id = 'field-binding-heading';
-  heading.textContent = 'Field binding';
+  heading.textContent = 'Fill from a field';
   host.setAttribute('aria-labelledby', heading.id);
-  // The region's heading names it; a second "Field binding" name would be read twice.
+  // The region's heading names it; a second "Fill from a field" name would be read twice.
   inspector.panel.removeAttribute('aria-label');
   const empty = doc.createElement('p');
-  empty.textContent = 'Select one block on the canvas to bind it to a document field.';
+  empty.textContent = 'Select one block on the canvas to fill it from a document field.';
   host.append(heading, empty, inspector.panel);
   parent.append(host);
 

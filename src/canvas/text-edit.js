@@ -45,7 +45,7 @@ export function boundNote(block, fields, full = false) {
   const field = typeof binding === 'object' ? /** @type {{ field?: unknown }} */ (binding).field : undefined;
   const name = typeof field === 'string' && field ? fieldTitle(field, fields) : 'a document field';
   const label = full || name === field ? name : shortLabel(name);
-  return `Bound to ${label}: edit the field, not the canvas`;
+  return `Filled from ${label}: edit the field, not the canvas`;
 }
 
 /** @param {HTMLElement} node @param {Block} block @param {import('../model/bound-display.js').FieldTitles} [fields] */

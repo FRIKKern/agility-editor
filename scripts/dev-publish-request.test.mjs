@@ -86,7 +86,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await wait("!document.querySelector('[data-slot=agility-surface-parity]').hasAttribute('aria-busy')");
     const [email, terminal] = await evaluate(`['email', 'tui']
       .map((surface) => document.getElementById('surface-parity-' + surface).textContent)`);
-    assert.deepEqual([email, terminal], ['1 difference', '2 differences at 80 columns']);
+    assert.deepEqual([email, terminal], ['1 difference', '2 differences at 80 characters']);
     const advisory = `Email shows ${email} and Terminal shows ${terminal}.\n`
       + 'This doesn’t block publishing. See the Email and Terminal previews.';
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),

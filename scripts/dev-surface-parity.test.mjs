@@ -64,10 +64,10 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // Email keeps the pair as columns and leaves out the page-top link.
     await load(1280);
-    const START = 'Email · 1 difference; Terminal · 2 differences at 80 columns';
+    const START = 'Email · 1 difference; Terminal · 2 differences at 80 characters';
     equal(await until(line, (text) => !text.includes('not checked')), START);
     deepEqual(await described(),
-      [['Web', ''], ['Email', '1 difference'], ['Terminal', '2 differences at 80 columns']]);
+      [['Web', ''], ['Email', '1 difference'], ['Terminal', '2 differences at 80 characters']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
       return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
@@ -130,12 +130,12 @@ test('the editor page says next to the surface switch how the saved page transla
     for (const width of [375, 1280]) {
       await load(width);
       equal(await until(line, (text) => !text.includes('not checked')),
-        'Email · 1 difference; Terminal · 3 differences at 80 columns');
+        'Email · 1 difference; Terminal · 3 differences at 80 characters');
       await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
         ...startingRows,
-        [`${SHORT_NOTE} — Does not fit at 80 columns.`, SHOW(SHORT_NOTE)],
+        [`${SHORT_NOTE} — Does not fit at 80 characters.`, SHOW(SHORT_NOTE)],
       ]);
       equal(await evaluate(`(() => {
         const panel = document.getElementById('tui-preview');
@@ -157,15 +157,15 @@ test('the editor page says next to the surface switch how the saved page transla
     for (const [cols, arrow] of steps) {
       await key(arrow);
       const count = { 80: '3 differences', 100: '2 differences', 120: '1 difference' }[cols];
-      equal(await until(summary, (text) => text.endsWith(`at ${cols} columns.`)),
-        `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} columns.`);
-      equal(await line(), `Email · 1 difference; Terminal · ${count} at ${cols} columns`);
+      equal(await until(summary, (text) => text.endsWith(`at ${cols} characters.`)),
+        `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} characters.`);
+      equal(await line(), `Email · 1 difference; Terminal · ${count} at ${cols} characters`);
       const art = `${IMAGE} — Drawn as block art, coarser than on Web.`;
       // The long note prevents the whole frame from drawing below 120 columns.
       const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);
       deepEqual(rows.map(([message]) => message), [
         ...startingRows.map(([message], i) => (i === 0 && cols === 120 ? art : message)).slice(0, cols === 80 ? 2 : 1),
-        ...(cols === 120 ? [] : [`${SHORT_NOTE} — Does not fit at ${cols} columns.`]),
+        ...(cols === 120 ? [] : [`${SHORT_NOTE} — Does not fit at ${cols} characters.`]),
       ]);
       equal(await evaluate(`document.activeElement.matches('${widthItem}[value="${cols}"]')`), true);
     }

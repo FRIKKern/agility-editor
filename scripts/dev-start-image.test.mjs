@@ -156,7 +156,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     ok(!wide.text.includes('[image: '), 'the art takes the stand-in\'s place');
     match(wide.text, /▀{24} +[│┃]\n[│┃] [^\n]*[│┃]  [│┃] {3}A study in simple shapes\./u, 'caption, right column');
     await until(terminal, (view) => view?.status === 'Keyboard order looks good. ' + (view?.scrolls
-      ? 'Scroll sideways to see all 120 columns.' : 'Terminal layout looks good.'), '120-column layout status');
+      ? 'Scroll sideways to see all 120 characters.' : 'Terminal layout looks good.'), '120-column layout status');
     await evaluate(`${query('#tui-preview pre')}.style.maxBlockSize = 'none'`);
     await capture('terminal-120', '#tui-preview');
 
@@ -192,7 +192,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await widen();
     const parity = '[data-slot=agility-surface-parity]';
     await until(() => evaluate(`document.querySelector('${parity}:not([aria-busy])')?.textContent`),
-      (text) => text?.includes('at 120 columns'), '120-column comparison');
+      (text) => text?.includes('at 120 characters'), '120-column comparison');
     const missing = await terminal();
     ok(columnWords(missing.text, '[image: ').includes(`[image: ${ALT}]`.replace(/\s+/g, '')));
     deepEqual([missing.picture, missing.cells], [null, 0]);

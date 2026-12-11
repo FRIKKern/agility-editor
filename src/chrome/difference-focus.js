@@ -64,7 +64,7 @@ export function focusDifference(inspector, { fix, fieldIndex = 0 }, putBackIn) {
   const doc = inspector.ownerDocument;
   const fields = /** @type {HTMLElement[]} */ ([...inspector.querySelectorAll(FIELD)]);
   const field = fields.filter((input) => input.getAttribute('name') === fix && !input.closest('[hidden]'))[fieldIndex];
-  const bound = field?.closest('ui-field')?.querySelector('ui-button[aria-label="Show field binding"]:not([hidden])');
+  const bound = field?.closest('ui-field')?.querySelector('ui-button[aria-label="Show document field"]:not([hidden])');
   if (fix === 'binding' || bound) {
     focusBinding(doc, putBackIn);
   } else if (field && !field.matches(LOCKED)) {

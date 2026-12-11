@@ -199,6 +199,6 @@ test('editing keys preserve inline editing and explain when a bound inspector re
     await ready();
     await press('Enter');
     assert.equal(await evaluate(active('[data-block-id=a1][aria-selected=true]')), true);
-    assert.match(await evaluate(`document.querySelector('${STATUS}[role=alert]').textContent`), /Bound to signup/);
+    assert.match(await evaluate(`document.querySelector('${STATUS}[role=alert]').textContent`), /Filled from signup/);
     await shot('bound-refusal');
   });

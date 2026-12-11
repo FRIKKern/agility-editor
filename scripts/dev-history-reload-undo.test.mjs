@@ -83,7 +83,7 @@ for (const [width, scheme] of RUNS) {
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(DIR, `${what}-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
     };
-    const field = 'Create and bind field';
+    const field = 'Add field and fill this block';
     assert.equal(await evaluate(`editor.apply({ op: 'patch-block', id: 'h1',
       set: { heading: 'A new heading', label: 'A new label' } }, 'Rename heading')`), true);
     await ready(2);
@@ -108,7 +108,7 @@ for (const [width, scheme] of RUNS) {
     assert.equal((await draft()).section.blocks[0].binding, undefined);
     await reload(4);
     const history = await rows();
-    assert.ok(history.some((row) => /Bound to Headliner.*Undone/.test(row)), history.join('\n'));
+    assert.ok(history.some((row) => /Filled from Headliner.*Undone/.test(row)), history.join('\n'));
     assert.ok(history.some((row) => row.includes('Rename heading')), history.join('\n'));
     await shot('restored-history', PANEL);
     await press('Undo');

@@ -102,7 +102,7 @@ function tuiParity(section, cols, fields, artIds, gaps) {
       } catch { return true; }
     });
     differences.push(...unfit.map(({ id }) => ({
-      blockId: id, message: `Does not fit at ${cols} columns.`,
+      blockId: id, message: `Does not fit at ${cols} characters.`,
     })));
     if (!unfit.length) differences.push({ message: 'Could not draw the terminal frame.' });
     return result(differences);
@@ -179,7 +179,7 @@ export function shortCopy({ state, differences: { length }, blocked }, where) {
  * @param {number} cols
  */
 export function proofNoteText(parity, cols) {
-  const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} columns`]]);
+  const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} characters`]]);
   const missing = (parity.gaps ?? []).map(({ alone }) => alone);
   const shown = names.filter(([key]) => parity[key].blocked || parity[key].state === 'differs');
   const findings = shown.map(([key, name, where]) =>
