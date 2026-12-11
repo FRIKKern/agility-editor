@@ -33,13 +33,17 @@ test('Undo and Redo in the History panel keep the focused button where it was on
   const settle = (/** @type {number} */ more) => { grown += more; resized(); };
   doc.body.append(el);
   mountStandaloneHistory(el, /** @type {any} */ ({}));
-  const [undo, redo] = /** @type {HTMLElement[]} */ ([...doc.querySelectorAll('ui-toolbar-button')]);
-  for (const host of [undo, redo]) {
+  const hosts = /** @type {HTMLElement[]} */ ([...doc.querySelectorAll('ui-toolbar-button')]);
+  const [undo, redo] = hosts.map((host) => /** @type {HTMLElement} */ (host.querySelector('[data-slot]')));
+  for (const host of hosts) {
     host.removeAttribute('disabled'); // as with a step on either side
-    host.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 700 + grown - scrolled });
+    // As in BarkUI, the host draws no box (display: contents): only the control inside it has a place.
+    host.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 0 });
   }
-  const press = (/** @type {HTMLElement} */ host) => {
-    const slot = /** @type {HTMLElement} */ (host.querySelector('[data-slot=toolbar-button]'));
+  for (const slot of [undo, redo]) {
+    slot.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 700 + grown - scrolled });
+  }
+  const press = (/** @type {HTMLElement} */ slot) => {
     slot.tabIndex = 0;
     slot.focus();
     slot.click();

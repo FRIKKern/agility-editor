@@ -30,14 +30,15 @@ export function mountStandaloneHistory(el, ledger) {
   /** Undo and Redo here change the canvas above the panel. The pressed button keeps its place on screen, so focus
    * never scrolls out of view with it. @param {() => unknown} step */
   const steady = (step) => () => {
-    const button = doc.activeElement?.closest('[data-slot=agility-history-panel] ui-toolbar-button');
+    const focus = doc.activeElement;
+    // The control itself: its ui-toolbar-button host draws no box of its own (display: contents).
+    const button = focus?.closest('[data-slot=agility-history-panel] ui-toolbar-button') ? focus : null;
     const top = button?.getBoundingClientRect().top ?? 0;
     step();
     const win = doc.defaultView;
     if (!button || !win) return;
     const keep = () => {
-      const focus = doc.activeElement;
-      if (focus !== button && !button.contains(focus)) return;
+      if (doc.activeElement !== button) return;
       const moved = button.getBoundingClientRect().top - top;
       if (Math.abs(moved) >= 1) win.scrollBy(0, moved);
     };
