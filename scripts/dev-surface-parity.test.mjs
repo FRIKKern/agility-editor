@@ -67,7 +67,7 @@ test('the editor page says next to the surface switch how the saved page transla
     const START = '1 difference in Email · 2 differences in Terminal';
     equal(await until(line, (text) => !text.includes('not checked')), START);
     deepEqual(await described(),
-      [['Web', ''], ['Email', '1 difference'], ['Terminal', '2 differences at 80 characters']]);
+      [['Web', ''], ['Email', '1 difference in Email'], ['Terminal', '2 differences in Terminal']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
       return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
