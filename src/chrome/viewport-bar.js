@@ -1,5 +1,6 @@
 import { selectFrame } from '../geometry/breakpoints.js';
 import { createChromeButton } from './button.js';
+import { ROOMY } from './header-room.js';
 
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
 /** @typedef {'off' | Case} StressMode */
@@ -113,8 +114,9 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   status.dataset.slot = 'agility-viewport-status';
   status.setAttribute('aria-live', 'polite');
   Object.assign(status.style, { margin: '0', fontSize: '0.875rem', lineHeight: `calc(${space}*3)` });
-  // The tools fold behind View, which keeps the readout beside it. A window under 600 px starts folded, as the
-  // canvas needs the room; a wider one starts open. The fold follows the window until View or a tool is used.
+  // The tools fold behind View, which keeps the readout beside it. A window under 600 px, or one short for its text,
+  // starts folded, as the canvas needs the room; a roomier one starts open. The fold follows the window until View or
+  // a tool is used.
   const tools = doc.createElement('div');
   tools.dataset.slot = 'agility-viewport-tools';
   tools.id = `${labelId}-tools`;
@@ -141,11 +143,11 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     place();
   }
   const view = doc.defaultView;
-  const roomy = view?.matchMedia?.('(width >= 600px)');
+  const roomy = view?.matchMedia?.(ROOMY);
 
-  // Under 600 px the open tools lie over the top of the window instead of pushing the canvas down, and the page scrolls
-  // just enough to keep the selected block between them and the inspector. Escape, or a press or focus outside the
-  // bar, folds them.
+  // Where they start folded, the open tools lie over the top of the window instead of pushing the canvas down, and
+  // the page scrolls just enough to keep the selected block between them and the inspector. Escape, or a press or
+  // focus outside the bar, folds them.
   const OVER = { position: 'fixed', insetInline: '0', top: '0', zIndex: '2', flexWrap: 'wrap', alignItems: 'end',
     gap: space, padding: space, background: 'var(--ui-background)', borderBottom: '1px solid var(--ui-border)' };
   let over = false;
