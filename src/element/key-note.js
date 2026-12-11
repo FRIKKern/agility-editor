@@ -3,13 +3,14 @@
 // words, so a sighted keyboard user reads the same wherever the canvas has scrolled (the standalone editor scrolls
 // sideways, so a sticky note would only stick inside the editor's own box). It sits over a host's bottom sheet, such
 // as the standalone inspector (z-index 1), for as long as it speaks. It empties when the selection changes or the
-// section is replaced.
+// section is replaced, or when focus goes on to something outside the canvas. Presses pass through it to what it
+// covers, such as the sheet's buttons.
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 
 const SHOWN = 'position:fixed;inset-inline:16px;bottom:16px;z-index:3;margin:0 auto;max-inline-size:40rem;'
   + 'padding:calc(var(--agility-unit, 0.25rem)*2) calc(var(--agility-unit, 0.25rem)*3);'
   + 'border:1px solid var(--ui-ring-border);background-color:var(--ui-background);'
-  + 'color:var(--ui-foreground);font-size:0.875rem';
+  + 'color:var(--ui-foreground);font-size:0.875rem;pointer-events:none';
 const EMPTY = `position:absolute;${VISUALLY_HIDDEN}`;
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string }>} */
@@ -25,6 +26,11 @@ function noteOf(canvas) {
     note.style.cssText = EMPTY;
     entry = { note, ids: '' };
     notes.set(canvas, entry);
+    canvas.addEventListener('focusout', (ev) => {
+      const next = /** @type {FocusEvent} */ (ev).relatedTarget;
+      // A re-render blurs to nowhere; only focus that lands outside the canvas ends what the note says.
+      if (next && !canvas.contains(/** @type {Node} */ (next)) && note.textContent) show(note, '');
+    });
   }
   if (entry.note.parentNode !== canvas.parentNode) canvas.parentElement?.append(entry.note);
   return entry;

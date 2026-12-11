@@ -103,6 +103,16 @@ test('the key note is a polite status after the canvas, shown while it has words
     syncKeyNote(canvas, ['h1']);
     assert.equal(note.textContent, '');
     assert.equal(note.style.position, 'absolute');
+
+    sayKey(canvas, 'Row 1, column 1.');
+    assert.equal(note.style.pointerEvents, 'none', 'presses reach what the note covers');
+    canvas.dispatchEvent(new window.FocusEvent('focusout', { relatedTarget: null }));
+    assert.equal(note.textContent, 'Row 1, column 1.', 'a blur to nowhere, as a re-render makes, keeps the words');
+    const outside = window.document.createElement('div');
+    outside.tabIndex = 0;
+    window.document.body.append(outside);
+    canvas.dispatchEvent(new window.FocusEvent('focusout', { relatedTarget: outside }));
+    assert.equal(note.textContent, '', 'focus on something outside the canvas ends them');
   } finally {
     window.close();
   }

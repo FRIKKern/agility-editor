@@ -33,6 +33,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
       const seen = await evaluate(`JSON.stringify({ rev: ${EDITOR}.rev, focus: document.activeElement?.dataset.blockId
         ?? document.activeElement?.localName, frame: ${EDITOR}.frame, errors: window.editorErrors,
         saveError: document.getElementById('draft-error')?.textContent, readOnly: ${EDITOR}.readOnly,
+        log: window.pageLog,
         note: document.querySelector('${NOTE}')?.textContent })`);
       assert.fail(`${condition} never held; saw ${seen}`);
     }
@@ -47,8 +48,15 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
   };
 
   await send('Page.enable');
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.editorErrors = [];
-    addEventListener('bp-agility:error', (ev) => editorErrors.push(ev.detail), true);` });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.editorErrors = []; window.pageLog = [];
+    addEventListener('bp-agility:error', (ev) => editorErrors.push(ev.detail), true);
+    addEventListener('bp-agility:ops', (ev) => pageLog.push('ops ' + ev.detail.rev), true);
+    const fetched = fetch;
+    window.fetch = async (url, init) => {
+      const res = await fetched(url, init);
+      pageLog.push((init?.method ?? 'GET') + ' ' + url + ' ' + res.status);
+      return res;
+    };` });
   for (const [width, frame] of [[390, 'compact'], [1440, 'wide']]) {
     for (const theme of ['light', 'dark']) {
       await t.test(`${width} ${theme}`, async () => {
