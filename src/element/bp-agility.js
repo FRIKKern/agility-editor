@@ -8,6 +8,7 @@ import {
   bindCanvasKeys, createCanvas, deleteFromCanvas, isNode, isTextInput, previewPlaces, syncSelection,
 } from './canvas-input.js';
 import { createController } from './controller.js';
+import { fitFrame } from './fit-frame.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
 
@@ -24,6 +25,7 @@ export class BpAgility extends HTMLElement {
   #canvas = null;
   #pointer = null;
   #ctrl;
+  #fit = fitFrame(this, () => this.#ctrl.availableFrames());
   /** @type {import('../model/bound-display.js').FieldTitles} */ fields;
   constructor() {
     super();
@@ -47,11 +49,12 @@ export class BpAgility extends HTMLElement {
   }
 
   connectedCallback() {
+    this.#fit.observe();
     if (!this.#mounted) {
       const doc = this.ownerDocument;
       this.#chrome = createChromeBar(doc, {
         frame: this.#ctrl.activeFrame(),
-        onFrame: (next) => this.#setFrame(next),
+        onFrame: (next) => this.#fit.pick(next),
         onUndo: () => this.undo(),
         onRedo: () => this.redo(),
         onPublishRequest: () => requestPublish(this, this.#emit),
@@ -95,7 +98,7 @@ export class BpAgility extends HTMLElement {
   }
   get docId() { return this.getAttribute('doc-id') ?? ''; }
   set docId(v) { v ? this.setAttribute('doc-id', v) : this.removeAttribute('doc-id'); }
-  get frame() { return this.getAttribute('frame') || 'wide'; }
+  get frame() { return this.getAttribute('frame') || this.#fit.frame; }
   set frame(v) { this.setAttribute('frame', v || 'wide'); }
   get skin() { return this.getAttribute('skin') || 'neutral'; }
   set skin(v) { this.setAttribute('skin', v || 'neutral'); }
@@ -134,11 +137,6 @@ export class BpAgility extends HTMLElement {
     if (!this.#ctrl.hasBlock(id)) return false;
     this.#focusGen += 1;
     return this.#ctrl.focusBlock(id);
-  }
-
-  #setFrame(/** @type {string} */ next) {
-    const avail = this.#ctrl.availableFrames();
-    if (next && next !== this.frame && (!avail.length || avail.includes(next))) this.frame = next;
   }
 
   #publishBlock() { return this.hasAttribute('draft-unsaved') ? 'Save the draft first' : this.#ctrl.proofBlock(); }

@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, rmSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
 import { closeOwnedChrome, ownChrome, reapStaleChrome } from './chrome-process.mjs';
+import { assertBrowserAllowed } from './no-browser.mjs';
 export { stopChrome } from './chrome-process.mjs';
 
 const INSTALLED = [
@@ -36,8 +37,10 @@ export function stopOwnedChrome(port, pid) {
   return closeOwnedChrome(profileDir(port), pid);
 }
 
+// Refuses on a machine marked no-browser before it reaps, borrows or spawns anything (no-browser.mjs).
 // A borrowed DevTools port has no owned PID. Only the process that started a group can stop it.
 export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal = undefined } = {}) {
+  assertBrowserAllowed();
   const dir = profileDir(port);
   reapStaleChrome(profilePrefix);
   const up = await chromeUp(port, signal);
