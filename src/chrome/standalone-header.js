@@ -15,8 +15,8 @@ const CORNER = `polygon(
   var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
 )`;
 // The summary lines start a row under the controls, whose empty break they pull back over, so the two stack as one
-// paragraph.
-const SUMMARY = { alignSelf: 'center', order: '1', margin: '-0.75rem 0 0' };
+// paragraph. Both start at the row's top, so the status line sits on the summary's first line.
+const SUMMARY = { alignSelf: 'flex-start', order: '1', margin: '-0.75rem 0 0' };
 const LINES = '[data-slot=agility-surface-parity], [data-slot=agility-surface-status]';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.

@@ -1,6 +1,6 @@
 // The summary beside the surface switch keeps its row through Check page, in headless Chrome against the dev server
 // at 390, 768, 1024 and 1280, light and dark: on a page with a problem on Web, the summary grows from "Unchecked" to
-// its counts, and the canvas stays where it was. Its status line stays on the summary's row. With CI_FONT=1 on a Mac
+// its counts, and the canvas stays where it was. Its status line stays on the summary's first line. With CI_FONT=1 on a Mac
 // it runs with CI's wider text (CONTRIBUTING.md).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -18,7 +18,7 @@ const ROW = `(() => {
   return { canvas: ${q('[data-slot=agility-canvas]')}.getBoundingClientRect().top,
     summary: ${SUMMARY}.innerText.replace(/\\s+/g, ' ').trim(),
     beside: getComputedStyle(${STATUS}).position === 'absolute'
-      || (status.top < summary.bottom && status.bottom > summary.top && status.left >= summary.right - 1) };
+      || (Math.abs(status.top - summary.top) < 1 && status.left >= summary.right - 1) };
 })()`;
 
 test('Check page never moves the canvas: the summary keeps its row as its counts arrive',
@@ -74,7 +74,7 @@ test('Check page never moves the canvas: the summary keeps its row as its counts
         const after = await evaluate(ROW);
         assert.match(after.summary, /^1 problem on Web · 1 difference in Email · \d+ differences? in Terminal$/, at);
         assert.equal(after.canvas, before.canvas, `${at}: the counts move nothing ${JSON.stringify([before, after])}`);
-        assert.ok(before.beside && after.beside, `${at}: the status line stays on the summary's row`);
+        assert.ok(before.beside && after.beside, `${at}: the status line stays on the summary's first line`);
       }
     }
   });
