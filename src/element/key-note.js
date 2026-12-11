@@ -6,8 +6,8 @@
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 
 const SHOWN = 'position:fixed;inset-inline:16px;bottom:16px;z-index:1;margin:0;'
-  + 'padding:calc(var(--agility-unit, 0.25rem)*2) calc(var(--agility-unit, 0.25rem)*3);border:1px solid var(--ui-ring-border);'
-  + 'background-color:var(--ui-background);color:var(--ui-foreground);font-size:0.875rem';
+  + 'padding:calc(var(--agility-unit, 0.25rem)*2) calc(var(--agility-unit, 0.25rem)*3);'
+  + 'border:1px solid var(--ui-ring-border);background-color:var(--ui-background);color:var(--ui-foreground);font-size:0.875rem';
 const EMPTY = `position:absolute;${VISUALLY_HIDDEN}`;
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string }>} */
