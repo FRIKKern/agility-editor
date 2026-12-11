@@ -117,13 +117,15 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         assert.ok(box.left >= 0 && box.right <= width, `no sideways overflow: ${seen}`);
         assert.equal(await evaluate('document.scrollingElement.scrollWidth <= innerWidth'), true);
         // With the inspector sheet open, the words sit above it: they cover none of its controls (Apply, Delete
-        // block and the rest), and not the focused block either (WCAG 2.4.11, focus not obscured).
+        // block and the rest), no other control on the page, and not the focused block (WCAG 2.4.11).
         const covered = await evaluate(`(() => {
           const r = document.querySelector('${NOTE}').getBoundingClientRect();
           const meets = (b) => b.width && b.height && b.left < r.right && r.left < b.right
             && b.top < r.bottom && r.top < b.bottom;
           const sheet = document.querySelector('main > .inspector');
-          const controls = [...(sheet?.querySelectorAll('ui-button, input, textarea, [tabindex]') ?? [])];
+          const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]');
+          const controls = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
+            .filter((c) => !canvas.contains(c) && c !== document.activeElement);
           return {
             sheet: !!sheet && getComputedStyle(sheet).position === 'sticky',
             controls: controls.filter((c) => meets(c.getBoundingClientRect()))
@@ -132,7 +134,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
           };
         })()`);
         if (width === 390) assert.equal(covered.sheet, true, 'at 390 the selected block has its bottom sheet open');
-        assert.deepEqual(covered.controls, [], 'the words cover none of the sheet\'s controls');
+        assert.deepEqual(covered.controls, [], 'the words cover no control: not the sheet\'s, not the page\'s');
         assert.equal(covered.focus, false, 'the words do not cover the focused block');
         await shot(`overlap-${width}-${theme}`);
 
