@@ -29,7 +29,10 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
   const { evaluate, send, key, click } = tab;
   const wait = async (/** @type {string} */ condition) => {
     for (const deadline = Date.now() + 15000; !(await evaluate(condition).catch(() => false)); await pause(25)) {
-      assert.ok(Date.now() < deadline, condition);
+      if (Date.now() < deadline) continue;
+      const seen = await evaluate(`JSON.stringify({ rev: ${EDITOR}.rev, focus: document.activeElement?.dataset.blockId
+        ?? document.activeElement?.localName, note: document.querySelector('${NOTE}')?.textContent })`);
+      assert.fail(`${condition} never held; saw ${seen}`);
     }
   };
   const note = () => evaluate(`document.querySelector('${NOTE}')?.textContent ?? null`);
