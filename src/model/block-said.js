@@ -7,7 +7,7 @@
 import { canvasLabel } from './block-name.js';
 import { typeName } from './block-type-name.js';
 import { displayBlock } from './bound-display.js';
-import { shortLabel } from './short-label.js';
+import { shortLabel, withoutStop } from './short-label.js';
 
 /** Said in place of "group" for every canvas block; the type is in the name. */
 export const BLOCK_ROLE = 'block';
@@ -31,12 +31,13 @@ export function blockSaid(block) {
 /** @typedef {import('./binding.js').DocValues} DocValues */
 /** @typedef {import('./bound-display.js').FieldTitles} FieldTitles */
 
-/** The block an undo step names, as the canvas shows it: 'Heading “Harbour notes”', 'Divider'.
+/** The block an undo step names, as the canvas shows it: 'Heading “Harbour notes”', 'Divider'. A name that
+ * ends a sentence drops its full stop, as Proof's names do: 'Image “A triangle on a plain background”'.
  * @param {unknown} block @param {DocValues} [doc] @param {FieldTitles} [fields] */
 export function stepName(block, doc, fields) {
   try {
     const shown = displayBlock(/** @type {import('./types.js').Block} */ (block), doc, fields);
-    return typed(shown, (cut) => `“${cut}”`, ' ');
+    return typed(shown, (cut) => `“${withoutStop(cut)}”`, ' ');
   } catch {
     return typeName(/** @type {{ type?: unknown }} */ (block)?.type);
   }

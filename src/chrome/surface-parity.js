@@ -1,5 +1,5 @@
 import { blockNames, nameDash } from './block-name.js';
-import { problemsOnWeb, SURFACES_EVENT, surfaceWords, webProblems } from './proof-headline.js';
+import { SURFACES_EVENT, surfaceWords, webProblems } from './proof-headline.js';
 import { own } from './mail-preview-view.js';
 import { writeProofNote } from './proof-note.js';
 import { createSurfaceParity, directBlocks, UNCHECKED } from './surface-parity-checks.js';
@@ -7,6 +7,7 @@ import { longCopy, proofNoteText } from './surface-parity-words.js';
 import { createShowButton, stackNote } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 import { whenIdle } from './when-idle.js';
+import { webSummary } from './web-summary.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
 /** @typedef {import('./surface-parity-checks.js').Parity} Parity */
@@ -42,12 +43,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
   line.dataset.slot = 'agility-surface-parity';
   line.setAttribute('aria-live', 'polite');
   line.setAttribute('aria-atomic', 'true');
-  // The summary says what the Proof headline says, in its words: problems on Web first, then each surface.
-  // Each part is an inline-block in the page header, so the separator after Web is its own text.
-  const web = doc.createElement('span');
-  web.dataset.surface = 'web';
-  const afterWeb = doc.createTextNode('');
-  line.append(web, afterWeb);
+  // The summary says what the Proof headline says, in its words: Web first (web-summary.js), then each surface.
+  const countWeb = webSummary(line);
   let revision = 0;
   /** The latest request; older comparisons still waiting to run are dropped. */
   let requests = 0;
@@ -152,8 +149,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     }
     const { deadLinks = [], refusedImages: refused = [] } = parity;
     const problems = webProblems({ deadLinks, refused });
-    write(web, problems ? problemsOnWeb(problems) : '');
-    afterWeb.data = problems ? ' · ' : '';
+    countWeb(problems);
     if (proofNote) {
       const text = proofNoteText(parity, terminalCols, blockLabels);
       writeProofNote(proofNote, text, [...deadLinks, ...refused], blockLabels, showProblem);
@@ -177,8 +173,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     try {
       if (proofNote) writeProofNote(proofNote, '', [], blockLabels);
       tell(FAILED, FAILED);
-      write(web, '');
-      afterWeb.data = '';
+      countWeb(0);
       for (const view of views) {
         renderStatus(view, FAILED);
         view.list.hidden = true;

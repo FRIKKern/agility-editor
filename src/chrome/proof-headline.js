@@ -92,8 +92,8 @@ export function surfacesHeadline(web, surfaces) {
 /** The layout line of a passing proof. @param {number} unfilled blocks left out until filled, so not measured */
 export function layoutLine(unfilled) {
   const line = 'Layout holds at all 5 widths.';
-  if (unfilled === 1) return `${line} 1 block is left out until it is filled, so it wasn't measured.`;
-  if (unfilled > 1) return `${line} ${unfilled} blocks are left out until they are filled, so they weren't measured.`;
+  if (unfilled === 1) return `${line} 1 block is left out until it is filled, so it wasn’t measured.`;
+  if (unfilled > 1) return `${line} ${unfilled} blocks are left out until they are filled, so they weren’t measured.`;
   return line;
 }
 
@@ -118,4 +118,4 @@ export function blockedLayoutLine(widths, shift, at, over = shift > 1) {
 export const publishNote = (problems = 0) => (problems
   ? `Checked: ${problemsOnWeb(problems)}, which ${problems === 1 ? 'doesn’t' : 'don’t'} block publishing. `
   : 'This version of the page passed Check page and is ready to publish. ')
-  + 'Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.';
+  + 'Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.';

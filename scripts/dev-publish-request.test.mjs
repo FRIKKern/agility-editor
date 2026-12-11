@@ -166,7 +166,7 @@ test('Check page unlocks Publish request for the saved revision only',
     draft.fields = [{ name: 'title', title: 'Page title', type: 'string' }];
     draft.section.blocks.push({ id: 'feature', type: 'heading', level: 2, heading: 'Feature title' });
     await saveAndCheck('Blocked');
-    const warning = "Page title has no value yet, so readers' headings start at level 2. Give it a fallback.";
+    const warning = 'Page title has no value yet, so readers’ headings start at level 2. Give it a fallback.';
     assert.deepEqual(await evaluate('editor.proofBundle.outline'), [{ level: 2, text: 'Feature title' }]);
     assert.equal(await evaluate(`editor.proofBundle.laws.find(({ id }) => id === 'skipped-heading-level').status`),
       'fail');
@@ -179,7 +179,7 @@ test('Check page unlocks Publish request for the saved revision only',
     delete image.src;
     await saveAndCheck(/^Clean on Web\b(?!.*, with gaps)/);
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
-      "Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren't measured.");
+      'Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren’t measured.');
     assert.equal(await evaluate("publish.hasAttribute('aria-disabled')"), false);
     await screenshot('07-omitted-blocks.png', '#proof-summary');
   });

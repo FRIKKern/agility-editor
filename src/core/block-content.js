@@ -34,9 +34,24 @@ export const LINK_WWW_ERROR = 'Add https:// to the start of the address.';
 export const LINK_TYPO_ERROR = 'Check this address for spaces or typing mistakes.';
 export const LINK_START_ERROR = 'Start the address with https://, or with # to jump to a heading on this page.';
 
-/** The undo step of an edit, naming the block by the words the edit leaves it: 'Edited Heading “Harbour notes”'.
- * @param {Block} block @param {Record<string, unknown>} [set] the patch-block set */
-export const blockEditLabel = (block, set) => `Edited ${stepName({ ...block, ...set })}`;
+/** The fields an edit can change without touching a block's words, as a History row names them. */
+const CHANGED = /** @type {Record<string, string>} */ ({
+  href: 'link', level: 'level', anchor: 'link target', src: 'image', alt: 'alt text',
+});
+
+/**
+ * The undo step of an edit, naming the block by the words the edit leaves it: 'Edited Heading “Harbour notes”'. An
+ * edit that only changes fields like these says which, so two link changes read apart from a change to its words:
+ * 'Changed the link of Action “Return to the top”'.
+ * @param {Block} block @param {Record<string, unknown>} [set] the patch-block set
+ */
+export function blockEditLabel(block, set = {}) {
+  const name = stepName({ ...block, ...set });
+  const changed = Object.keys(set).map((key) => CHANGED[key]);
+  if (!changed.length || !changed.every(Boolean)) return `Edited ${name}`;
+  const what = changed.length > 1 ? `${changed.slice(0, -1).join(', ')} and ${changed.at(-1)}` : changed[0];
+  return `Changed the ${what} of ${name}`;
+}
 
 // A callout's body (`body`), a metric's label under its figure (`metricLabel`) and a quote's text (`quote`): the one
 // part block-words.js reads from text, content or slots.body.

@@ -77,3 +77,13 @@ test('the summary counts issues that need a fix, never warnings', () => {
   deepEqual(proofIssues([fail('overlap', 2), { id: 'contrast', status: 'pass', measured: 0 }]),
     { failed: [fail('overlap', 2)], count: 2 });
 });
+
+test('every issue sentence uses curly apostrophes, as the rest of Proof does', () => {
+  const blocks = [{ id: 'a', type: 'paragraph', text: 'Harbour notes' }];
+  const texts = ['contrast', 'horizontal-scroll', 'reading-order', 'incomplete'].flatMap((law) => [
+    ...proofIssueList([fail(law)], [], blocks),
+    ...proofIssueList([fail(law)], [{ law, blockId: 'a', widths: [320] }], blocks),
+  ].map(({ text }) => text));
+  equal(texts.length, 8);
+  deepEqual(texts.filter((text) => text.includes("'")), []);
+});

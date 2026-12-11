@@ -54,7 +54,7 @@ test('the proof names an omitted heading between two measured levels', () => {
   deepEqual(readerProofNotes({ section, fields }, [first, third], true), {
     omitted: 1,
     videoOmitted: 0,
-    headingWarnings: ["Feature title has no value yet, so readers' headings jump from level 1 to level 3. "
+    headingWarnings: ['Feature title has no value yet, so readers’ headings jump from level 1 to level 3. '
       + 'Give it a fallback.'],
   });
   section.blocks.splice(-1, 0, { id: 'next', type: 'heading', level: 2, heading: 'Next feature' });

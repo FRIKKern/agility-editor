@@ -28,7 +28,7 @@ async function waitFor(read, what, ms = 90000) {
   }
 }
 const PLAIN_NOTE = 'This version of the page passed Check page and is ready to publish. Your site publishes it; '
-  + "this local copy of the editor doesn't, so nothing was sent.";
+  + 'this local copy of the editor doesn’t, so nothing was sent.';
 
 for (const width of [390, 1280]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {

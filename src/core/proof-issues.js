@@ -62,21 +62,21 @@ const LAWS = {
   },
   contrast: {
     say: ({ name, ratio, min }) => `The words in ${name} are too faint against their background`
-      + `${ratio ? ` (${ratio}:1, needs ${min}:1)` : ''}. Some readers can't make them out.`,
-    page: () => 'Some words are too faint against their background. Some readers can\'t make them out.',
+      + `${ratio ? ` (${ratio}:1, needs ${min}:1)` : ''}. Some readers can’t make them out.`,
+    page: () => 'Some words are too faint against their background. Some readers can’t make them out.',
   },
   'horizontal-scroll': {
     say: ({ name, at }) => `${name} is wider than the screen${at}, so the page scrolls sideways.`,
     page: ({ widths, at }) => widths.length ? `The page scrolls sideways${at}. Readers have to pan to read it.`
-      : 'The page wasn\'t measured at 320 px, so sideways scrolling wasn\'t checked. Check the page again.',
+      : 'The page wasn’t measured at 320 px, so sideways scrolling wasn’t checked. Check the page again.',
   },
   'reading-order': {
-    say: ({ name }) => `${name} is read out of the order it's shown in. Screen reader users hear a different page.`,
-    page: () => 'Blocks are read out of the order they\'re shown in. Screen reader users hear a different page.',
+    say: ({ name }) => `${name} is read out of the order it’s shown in. Screen reader users hear a different page.`,
+    page: () => 'Blocks are read out of the order they’re shown in. Screen reader users hear a different page.',
   },
   incomplete: {
-    say: ({ name }) => `${name} couldn't be measured, so the check can't vouch for the page. Check the page again.`,
-    page: () => 'Part of the page couldn\'t be measured, so the check can\'t vouch for it. Check the page again.',
+    say: ({ name }) => `${name} couldn’t be measured, so the check can’t vouch for the page. Check the page again.`,
+    page: () => 'Part of the page couldn’t be measured, so the check can’t vouch for it. Check the page again.',
   },
 };
 const ALT_HELP = 'Screen readers have nothing to say for it.';

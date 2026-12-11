@@ -62,7 +62,7 @@ test('a publish request keeps the clean proof and focuses it with the next step'
   assert.deepEqual([state.textContent, elements.get('proof-summary').textContent], ['Clean on Web', layout]);
   assert.equal(doc.activeElement, elements.get('proof-status'));
   assert.deepEqual([next.hidden, next.textContent], [false, 'This version of the page passed Check page and is ready '
-    + 'to publish. Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.']);
+    + 'to publish. Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.']);
 
   const again = check();
   assert.equal(editor.proofBundle, null);
@@ -127,7 +127,7 @@ test('a clean layout whose only heading has no value yet is clean with gaps, and
     await running;
     assert.equal(elements.get('proof-state').textContent, 'Clean on Web, with gaps');
     assert.equal(elements.get('proof-summary').textContent,
-      "Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn't measured.");
+      'Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.');
   });
 
 test('a check moves focus from Check page to its result, read once by focus; focus put elsewhere stays',

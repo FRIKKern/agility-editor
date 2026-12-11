@@ -55,7 +55,8 @@ test('the editor page says next to the surface switch how the saved page transla
       await until(() => evaluate(`document.readyState === 'complete'
         && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
     };
-    const line = () => evaluate(`document.querySelector('[data-slot=agility-surface-parity]').textContent`);
+    const line = () => evaluate(`[...document.querySelectorAll('[id^=surface-parity-]')]
+      .map((n) => n.textContent).join(' · ')`);
     const described = async () => {
       const { nodes } = await send('Accessibility.getFullAXTree');
       return nodes.filter((node) => !node.ignored && node.role?.value === 'radio')
@@ -130,8 +131,7 @@ test('the editor page says next to the surface switch how the saved page transla
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
     for (const width of [375, 1280]) {
       await load(width);
-      equal(await until(line, (text) => !text.includes('not checked')),
-        '1 difference in Email · 3 differences in Terminal');
+      equal(await until(line, (text) => !text.includes('not checked')), START.replace('2', '3'));
       await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [

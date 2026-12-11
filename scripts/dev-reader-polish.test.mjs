@@ -123,9 +123,9 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     equal(bundle.status, 'pass', JSON.stringify({ laws: bundle.laws.filter(({ status }) => status !== 'pass'),
       contrast: bundle.contrast.filter(({ ratio, min }) => ratio < min), diffs: bundle.diffs }));
     equal(await evaluate("document.querySelector('#proof-warnings').textContent"),
-      "Video isn't shown on the live page yet.");
+      'Video isn’t shown on the live page yet.');
     equal(await evaluate("document.querySelector('#proof-summary').textContent"),
-      "Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren't measured.");
+      'Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren’t measured.');
     await saveShot('14-check-video.png', '[aria-labelledby=proof-label]');
 
     await saveShot('11-converted-card-on-canvas.png', '[data-block-id=converted]');
