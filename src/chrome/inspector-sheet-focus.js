@@ -1,5 +1,6 @@
 const FIELD = '[data-slot=field]';
 const ACTIONS = '[data-slot=agility-block-actions]';
+const BACK = ':scope > [data-slot=agility-difference-return]';
 const GAP = 16;
 
 /** @param {Element} el */
@@ -9,6 +10,8 @@ const fieldOf = (el) => el.closest(FIELD) ?? el;
  * Keeps keyboard focus in view whole while the inspector is a sheet pinned over the bottom of the window (index.html).
  * - In the sheet, a field shows whole above its pinned Apply and Delete row: label, control, hint and error. The
  *   browser only scrolls the control itself into view, so a hint's last lines stayed under the row.
+ *   A field under the top fade comes down whole. One taller than the room is cut only where it must be: its label
+ *   stays in view unless that would cut the focused control, such as Choose image… below an error.
  * - Tab out of the pinned sheet to the panels below it brings the next control up from the bottom of the window,
  *   under the sheet's own place on the page. The browser centred it, so focus seemed to jump up the page from
  *   Delete block.
@@ -20,19 +23,29 @@ export function keepSheetFocusInView(win, aside) {
     const style = win.getComputedStyle(aside);
     return style.position === 'sticky' && style.bottom !== 'auto';
   };
-  /** @param {Element} target */
-  function fitInSheet(target) {
+  /** @param {Element} target @param {boolean} [down] only down, as while the author types */
+  function fitInSheet(target, down = false) {
     const row = aside.querySelector(ACTIONS);
     if (!row || row.contains(target)) return;
     const box = aside.getBoundingClientRect();
-    const top = box.top + (parseFloat(win.getComputedStyle(aside).scrollPaddingTop) || 0);
+    // The panel's fade (its ::before, stuck to the sheet's top edge) and Back to Proof's row, when it shows, cover
+    // the sheet's top, so the field starts below both.
+    const panel = target.closest('.panel');
+    const back = aside.querySelector(BACK);
+    const fadeTop = panel ? parseFloat(win.getComputedStyle(panel, '::before').height) || 0 : 0;
+    const top = Math.max(box.top + aside.clientTop + fadeTop,
+      back?.getClientRects().length ? back.getBoundingClientRect().bottom : -Infinity);
     const field = fieldOf(target).getBoundingClientRect();
     // The row's fade (its ::before) dims what is just above it, so the field ends above the fade.
     const fade = parseFloat(win.getComputedStyle(row, '::before').height) || 0;
-    const over = field.bottom - Math.min(row.getBoundingClientRect().top - fade, box.bottom);
-    // Never past the field's own top: a field taller than the room keeps its label and control in view.
-    const delta = Math.min(over, field.top - top);
-    if (delta > 0) aside.scrollBy({ top: delta, behavior: 'instant' });
+    const bottom = Math.min(row.getBoundingClientRect().top - fade, box.bottom);
+    // A field that fits shows whole, from above or below. One taller than the room keeps its label in view, as far
+    // as the focused control stays whole: a control near the field's end brings that end up to the row.
+    const control = target.getBoundingClientRect();
+    const delta = field.bottom - field.top <= bottom - top
+      ? Math.min(Math.max(0, field.bottom - bottom), field.top - top)
+      : Math.min(Math.max(field.top - top, control.bottom - bottom), control.top - top);
+    if (delta > 0.5 || (!down && delta < -0.5)) aside.scrollBy({ top: delta, behavior: 'instant' });
   }
   /** @param {Element} target */
   function riseFromBottom(target) {
@@ -42,10 +55,12 @@ export function keepSheetFocusInView(win, aside) {
       win.scrollBy({ top: delta, behavior: 'instant' });
     }
   }
-  // An error that shows as the author types makes the field taller: it is fitted again.
+  // An error that shows as the author types makes the field taller: it is fitted again, only down, so the sheet never
+  // jumps up while they type. An input the editor sends to a field without focus, as a failed save does, moves nothing.
   aside.addEventListener('input', ({ target }) => {
-    if (target instanceof win.Element && target.closest(FIELD) && pinned()) {
-      win.requestAnimationFrame(() => fitInSheet(target));
+    if (target instanceof win.Element && target === aside.ownerDocument.activeElement && target.closest(FIELD)
+      && pinned()) {
+      win.requestAnimationFrame(() => fitInSheet(target, true));
     }
   });
   aside.ownerDocument.addEventListener('focusin', (event) => {

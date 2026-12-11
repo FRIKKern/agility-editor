@@ -3,7 +3,7 @@ import test from 'node:test';
 import { MAX_DRAFT_BYTES } from '../../src/model/draft-size.js';
 import { readDraftJson } from './draft.mjs';
 
-const failure = { status: 413, error: 'Draft body must be at most 1 MiB.' };
+const failure = { status: 413, error: 'The page is too big to save: over 1 MB.' };
 
 test('drains a bounded oversized body with either declared or streamed length', async () => {
   const chunks = [Buffer.alloc(MAX_DRAFT_BYTES), Buffer.from('é')];

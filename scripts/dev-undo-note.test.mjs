@@ -8,7 +8,7 @@ import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 // The Undo steps a tab keeps across reloads cannot come back when the page changed outside the tab: another tab or
-// window saved an edit, or the save service started over. A reload then says so once, in the status line's plain
+// window saved an edit, or the editor’s server started over. A reload then says so once, in the status line's plain
 // colour, and leaves focus where a plain load leaves it. Pressing Reset says only what Reset did; the error line stays
 // empty in every case. With AGILITY_EVIDENCE_DIR set it runs at 1440x900 and 390x844 in both schemes and saves
 // <what>-<width>-<scheme>.png there.
@@ -108,7 +108,7 @@ test('a reload after an outside change notes it once, and Reset adds no error', 
     await load('3');
     await noted('another-tab', focus);
 
-    // The save service starts over on the same address, so the page is its starting page again.
+    // The editor’s server starts over on the same address, so the page is its starting page again.
     await edit('Before the restart', '4');
     await server.close();
     server = await startDevServer(port);
