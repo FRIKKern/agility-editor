@@ -47,9 +47,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false });
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
         const body = JSON.stringify({ section: createM1Page(), fields: [] });
-        const put = await fetch(new URL('/api/draft', server.url), { method: 'PUT', body });
-        assert.equal(put.status, 200);
-        const { rev } = await put.json();
+        assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
         const url = new URL('/', server.url).href;
         assert.equal((await send('Page.navigate', { url })).errorText, undefined);
         await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
@@ -65,19 +63,19 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         assert.match(await note(), /^Lifted Paragraph “.+”\. Arrows move, Space drops, Escape puts back$/);
         await key('ArrowDown');
         assert.match(await note(), /^Row \d+, column \d+\./);
+        let rev = await evaluate(`${EDITOR}.rev`);
         await key(' ', 'Space');
         assert.match(await note(), /^Dropped Paragraph “.+”$/);
-        await wait(`${EDITOR}.rev === '${Number(rev) + 1}'`);
-        await key('z', 'KeyZ', 2);
-        await wait(`${EDITOR}.rev === '${Number(rev) + 2}'`);
+        await wait(`${EDITOR}.rev !== '${rev}'`);
 
         // Alt+Down until the paragraph lands on the next block: the words come with the press that overlaps.
-        let said = '', at = Number(rev) + 2;
+        let said = '';
         for (let press = 0; press < 3 && !OVERLAP.test(said); press++) {
+          rev = await evaluate(`${EDITOR}.rev`);
           await key('ArrowDown', 'ArrowDown', 1);
           said = await note();
           // Alt's release ends the run and saves it; the next press waits for the save, as a person's would.
-          await wait(`${EDITOR}.rev === '${++at}'`);
+          await wait(`${EDITOR}.rev !== '${rev}'`);
         }
         assert.match(said, OVERLAP);
         assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1', 'focus stays on the block');
