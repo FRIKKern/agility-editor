@@ -1,15 +1,15 @@
 import { canvasLabel } from '../model/block-name.js';
 import { BLOCK_ROLE, blockSaid } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
-import { isPinned } from '../model/place.js';
 import { isAction } from '../model/reader-words.js';
-import { suggestCompact } from '../geometry/derive.js';
 import { appendActionHint, buildAction } from './action.js';
 import { buildFigure, figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { buildForm, formHtml } from './form.js';
 import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
+import { effectiveFrame, resolvePlaces, tokenVar } from './frames.js';
+export { availableFrames, effectiveFrame, resolvePlaces, tokenVar } from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
@@ -22,49 +22,6 @@ export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-blo
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
 /** @typedef {{ frame: string } & ({ id: string } | { ids: string[] })} Lifted */
-
-const TOKEN_RE = /^token:([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)$/;
-
-/** Converts a seam 1 grid token name such as "token:row.m" to a CSS custom-property reference. */
-export function tokenVar(/** @type {string | undefined} */ token, /** @type {string} */ fallback) {
-  const m = typeof token === 'string' ? token.match(TOKEN_RE) : null;
-  const key = m ? m[1].replace(/\./g, '-') : fallback;
-  return `var(--bark-grid-${key}, var(--agility-${key}))`;
-}
-
-/** Frame names present on `section`. */
-export function availableFrames(/** @type {Section | null} */ section) {
-  return Object.keys(section?.layout?.frames ?? {});
-}
-
-/**
- * The effective frame name on `section`: `frameName` when present, else the `ref` frame, else the first frame.
- * Rendering, chrome and placement ops all use this so a missing frame never splits view from edits.
- * @param {Section | null} section @param {string} frameName @returns {string}
- */
-export function effectiveFrame(section, frameName) {
-  const frames = section?.layout?.frames;
-  if (!frames) return frameName;
-  if (Object.hasOwn(frames, frameName)) return frameName;
-  const ref = Object.keys(frames).find((k) => frames[k]?.ref === true);
-  return ref ?? Object.keys(frames)[0] ?? frameName;
-}
-
-/**
- * The places to draw for `frameName`: the effective frame's own pinned places, or derived boxes from the reference
- * frame (seam 1 rule 3).
- * @param {Section | null} section @param {string} frameName @returns {Record<string, Place>}
- */
-export function resolvePlaces(section, frameName) {
-  const frames = section?.layout?.frames;
-  if (!frames) return {};
-  const active = effectiveFrame(section, frameName);
-  const frame = frames[active];
-  if (!frame) return {};
-  if (isPinned(frame)) return frame.places ?? {};
-  const ref = Object.values(frames).find((f) => f?.ref === true);
-  return ref ? suggestCompact(section, ref, frame.cols) : {};
-}
 
 function buildBlockContent(
   /** @type {Document} */ doc,
