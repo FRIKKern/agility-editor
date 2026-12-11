@@ -32,6 +32,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
       if (Date.now() < deadline) continue;
       const seen = await evaluate(`JSON.stringify({ rev: ${EDITOR}.rev, focus: document.activeElement?.dataset.blockId
         ?? document.activeElement?.localName, frame: ${EDITOR}.frame, errors: window.editorErrors,
+        saveError: document.getElementById('draft-error')?.textContent, readOnly: ${EDITOR}.readOnly,
         note: document.querySelector('${NOTE}')?.textContent })`);
       assert.fail(`${condition} never held; saw ${seen}`);
     }
@@ -51,6 +52,9 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
   for (const [width, frame] of [[390, 'compact'], [1440, 'wide']]) {
     for (const theme of ['light', 'dark']) {
       await t.test(`${width} ${theme}`, async () => {
+        // The last page goes first, so nothing it does on a resize can race the fresh draft.
+        await send('Page.navigate', { url: 'about:blank' });
+        await wait(`location.href === 'about:blank' && document.readyState === 'complete'`);
         await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false });
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
         const body = JSON.stringify({ section: createM1Page(), fields: [] });
