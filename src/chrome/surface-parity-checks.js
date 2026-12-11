@@ -169,7 +169,7 @@ export function shortCopy({ state, differences: { length }, blocked }, where) {
 /**
  * The Web proof's note on the other surfaces: what readers miss, then the blocks still carrying a template's starter
  * words or link (a sentence each, past three one for all), the links to a missing link target, then which previews
- * differ beyond those omissions.
+ * differ or can't be built. Each count is the one the preview and the Proof headline give, those items included.
  * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: ReturnType<typeof starterNotes>,
  *   deadLinks?: string[] }} parity
  * @param {number} cols
@@ -177,15 +177,10 @@ export function shortCopy({ state, differences: { length }, blocked }, where) {
 export function proofNoteText(parity, cols) {
   const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} characters`]]);
   const missing = (parity.gaps ?? []).map(({ alone }) => alone);
-  // Every comparison lists the omitted blocks first. The note already names them individually.
-  const starterCount = parity.starters?.filter(({ words }) => words).length ?? 0;
-  const counts = names.map(([key, name, where]) =>
-    ({ name, where, count: parity[key].differences.length - missing.length - starterCount }))
-    .filter(({ count }) => count > 0);
-  const other = missing.length ? 'other ' : '';
-  const findings = counts.map(({ name, where, count }) =>
-    `${name} shows ${count} ${other}${count === 1 ? 'difference' : 'differences'}${where}`);
-  const previews = `${counts.map(({ name }) => name).join(' and ')} preview${counts.length === 1 ? '' : 's'}`;
+  const shown = names.filter(([key]) => parity[key].blocked || parity[key].state === 'differs');
+  const findings = shown.map(([key, name, where]) =>
+    `${name} ${parity[key].blocked ? '' : 'shows '}${shortCopy(parity[key], where)}`);
+  const previews = `${shown.map(([, name]) => name).join(' and ')} preview${shown.length === 1 ? '' : 's'}`;
   const note = findings.length && `${findings.join(' and ')}.\nThis doesn’t block publishing. See the ${previews}.`;
   return [...missing, starterText(parity.starters ?? []), ...parity.deadLinks ?? [], note].filter(Boolean).join('\n');
 }

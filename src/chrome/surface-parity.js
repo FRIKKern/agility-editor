@@ -112,9 +112,10 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   });
   bar.querySelector('ui-segmented-control')?.after(line);
 
-  /** Tells the Proof headline what each surface found. @param {Parity} email @param {Parity} tui */
-  const tell = (email, tui) => proofNote?.dispatchEvent(
-    new (doc.defaultView?.CustomEvent ?? CustomEvent)(SURFACES_EVENT, { detail: { email, tui } }));
+  /** Tells the Proof headline what each surface found, and the dead links its note lists.
+   * @param {Parity} email @param {Parity} tui @param {string[]} [deadLinks] */
+  const tell = (email, tui, deadLinks = []) => proofNote?.dispatchEvent(
+    new (doc.defaultView?.CustomEvent ?? CustomEvent)(SURFACES_EVENT, { detail: { email, tui, deadLinks } }));
 
   /** @param {string} blockId @param {Difference} difference @param {'email' | 'tui'} surface */
   function showButton(blockId, difference, surface) {
@@ -175,7 +176,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
         }) : [];
         proofNote.replaceChildren(...notes);
       }
-      tell(parity.email, parity.tui);
+      tell(parity.email, parity.tui, parity.deadLinks);
     }
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);

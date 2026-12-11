@@ -36,6 +36,11 @@ export function mountStandaloneProof(doc, showIssue) {
   const byId = (id) => doc.getElementById(id);
   const proofSurfaces = byId('proof-surfaces');
   const proofIssues = byId('proof-issues');
+  const status = byId('proof-status');
+  // Check page moves focus here: the ring stays in the window too. Inline, so index.html keeps its budget.
+  status.style.scrollMarginBlock = '1rem';
+  // A result the shell moves focus to is read by focus, so the region stays quiet until focus leaves it.
+  status.addEventListener('focusout', () => status.removeAttribute('aria-live'));
   /** @type {(() => void) | void} */ let retireReturn;
   /** @type {import('./proof-headline.js').SurfaceResults | undefined} the latest Email and Terminal comparison */
   let surfaces;
@@ -72,9 +77,10 @@ export function mountStandaloneProof(doc, showIssue) {
     showNext();
     byId('proof-empty').hidden = !values[4];
     // The status is a Tab stop only while it has a result to read; it is announced as a status either way.
-    const status = byId('proof-status');
-    if (/^(Unchecked|Checking)$/.test(values[0])) status.removeAttribute('tabindex');
-    else status.setAttribute('tabindex', '0');
+    if (/^(Unchecked|Checking)$/.test(values[0])) {
+      status.removeAttribute('tabindex');
+      status.removeAttribute('aria-live');
+    } else status.setAttribute('tabindex', '0');
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
       byId(`proof-${key}`).textContent = values[i] ?? '';
     });
@@ -111,5 +117,22 @@ export function mountStandaloneProof(doc, showIssue) {
     });
   }
 
-  return { showNext, showProof, showBundle };
+  /**
+   * Shows the result of a check the author asked for and moves focus to it, in view with its ring. The region is quiet
+   * while `show` writes, so a screen reader reads the result once, on focus.
+   * @param {() => void} show
+   */
+  function showFocused(show) {
+    status.setAttribute('aria-live', 'off');
+    show();
+    // `focusVisible` draws the ring after a click too: the ring marks where the result is.
+    const options = /** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true });
+    if (status.getAttribute('tabindex') === '0') status.focus(options);
+    if (doc.activeElement !== status) return status.removeAttribute('aria-live');
+    const { top, bottom } = status.getBoundingClientRect();
+    const tall = bottom - top > (doc.defaultView?.innerHeight ?? 0);
+    status.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: 'instant' });
+  }
+
+  return { showNext, showProof, showBundle, showFocused };
 }

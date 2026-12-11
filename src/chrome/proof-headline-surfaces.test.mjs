@@ -32,6 +32,15 @@ test('the headline says clean once for every clean surface, then what differs el
   equal(surfacesHeadline(CLEAN, undefined), CLEAN, 'no surface comparison: the Web headline alone');
 });
 
+test('a link to a missing link target is a problem on Web, so the headline never says Web is clean', () => {
+  const dead = ['Action “Top” links to #gone, but no heading on this page has that link target.'];
+  equal(surfacesHeadline(CLEAN, { email: differs(1), tui: differs(2), deadLinks: dead }),
+    '1 problem on Web · 1 difference in Email · 2 differences in Terminal');
+  equal(surfacesHeadline(CLEAN_WITH_GAPS, { email: matches, tui: matches, deadLinks: [...dead, ...dead] }),
+    '2 problems on Web, with gaps · Clean on Email and Terminal');
+  equal(surfacesHeadline(CLEAN, { email: matches, tui: matches, deadLinks: [] }), 'Clean on Web, Email and Terminal');
+});
+
 test('the standalone Proof headline follows the surface comparison only while its proof is clean', (t) => {
   const { doc, elements } = standaloneFixture(t);
   const { showProof, showBundle } = mountStandaloneProof(/** @type {any} */ (doc), () => {});

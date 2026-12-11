@@ -9,6 +9,7 @@ class TestElement extends EventTarget {
   /** @type {boolean | undefined} a dialog's open state */
   open;
   textContent = '';
+  /** @type {Record<string, string>} */ style = {};
   /** @type {unknown[]} */ children = [];
 
   append(...nodes) { this.children.push(...nodes); }
@@ -25,6 +26,8 @@ class TestElement extends EventTarget {
   querySelectorAll() { return []; }
   contains(node) { return this === node; }
   focus() { this.ownerDocument.activeElement = this; }
+  getBoundingClientRect() { return { top: 0, bottom: 0 }; }
+  scrollIntoView() {}
 }
 
 export function standaloneFixture(t) {
