@@ -1,4 +1,5 @@
 import { focusDifference, mountDifferenceReturn } from './difference-focus.js';
+import { unseenImages } from './image-probe.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { createSurfaceBar } from './surface-bar.js';
@@ -152,6 +153,9 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
     bar: bar.bar,
     previews,
     showProofIssue,
+    /** Check page's image load probe: the Proof then counts the saved page's images readers won't see. */
+    checkImages: () => parity.checkImages((saved, fields) => unseenImages(nav.ownerDocument.defaultView ?? window,
+      saved, fields)),
     /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields) {
       try { section = structuredClone(saved); } catch { section = undefined; }

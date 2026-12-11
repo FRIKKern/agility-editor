@@ -2,7 +2,7 @@ import { starterNotes } from '../core/starter-words.js';
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
 import { deadAnchorLinks } from '../model/heading-anchor.js';
-import { refusedImagesIn } from '../model/refused-image.js';
+import { inPageOrder, refusedImagesIn } from '../model/refused-image.js';
 import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
 import { FORM_DIFFERENCE } from '../ops/tui-form.js';
@@ -135,8 +135,10 @@ export function createSurfaceParity(section, fields) {
       return check(shown.section, shown.context, shown.gaps);
     } catch { return { state: 'failed', differences: [] }; }
   };
-  // The reader state and Email result belong to the snapshot. Terminal also needs the preview's width and art.
-  return (cols = DEFAULT_TUI_COLS, /** @type {ReadonlySet<string>} */ artIds = new Set()) => {
+  // The reader state and Email result belong to the snapshot. Terminal also needs the preview's width and art, and
+  // the images readers won't see join those the web page refuses once Check page has loaded them (`unseen`).
+  return (cols = DEFAULT_TUI_COLS, /** @type {ReadonlySet<string>} */ artIds = new Set(),
+    /** @type {import('../model/refused-image.js').ImageProblem[]} */ unseen = []) => {
     email ??= run(emailParity);
     const tui = run((section, _, gaps) => tuiParity(section, cols, fields, artIds, gaps));
     const blocks = directBlocks(shown?.section);
@@ -149,7 +151,7 @@ export function createSurfaceParity(section, fields) {
       words.length && parity.state !== 'failed' ? { ...parity, ...result([...parity.differences, ...words]) } : parity;
     const deadLinks = deadLinksIn(blocks, own(shown?.section, 'id'));
     const doc = shown?.context.doc;
-    const refusedImages = refusedImagesIn(blocks);
+    const refusedImages = inPageOrder([...refusedImagesIn(blocks), ...unseen], blocks);
     return { email: withWords(email), tui: withWords(tui), doc, gaps: shown?.gaps ?? [], starters, deadLinks,
       refusedImages };
   };

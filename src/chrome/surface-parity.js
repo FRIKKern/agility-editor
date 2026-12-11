@@ -6,11 +6,13 @@ import { createSurfaceParity, directBlocks, UNCHECKED } from './surface-parity-c
 import { longCopy, proofNoteText } from './surface-parity-words.js';
 import { createShowButton, stackNote } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
+import { whenIdle } from './when-idle.js';
 
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
 /** @typedef {import('./surface-parity-checks.js').Parity} Parity */
 /** @typedef {{ region: HTMLElement }} Preview */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
+/** @typedef {import('../model/refused-image.js').ImageProblem} ImageProblem */
 
 const NAMES = { email: 'Email', tui: 'Terminal' };
 /** Where the Email panel lists what each mail app does with the page, beyond what it loses against Web. */
@@ -21,21 +23,6 @@ const FAILED = { state: 'failed', differences: [] };
 /** @param {Element} node @param {string} text */
 function write(node, text) {
   if (node.textContent !== text) node.textContent = text;
-}
-
-/**
- * Runs `work` once the browser is idle, so a save never waits on the email HTML or the terminal frame. Resolves once
- * `work` has run.
- * @param {Window | null} view @param {() => void} work @returns {Promise<void>}
- */
-function whenIdle(view, work) {
-  return new Promise((resolve) => {
-    const run = () => {
-      try { work(); } finally { resolve(); }
-    };
-    if (typeof view?.requestIdleCallback === 'function') view.requestIdleCallback(run, { timeout: 500 });
-    else (view?.setTimeout ?? setTimeout)(run, 0);
-  });
 }
 
 /**
@@ -66,7 +53,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
   let requests = 0;
   let terminalCols = DEFAULT_TUI_COLS;
   /** @type {ReadonlySet<string>} */ let terminalArt = new Set();
-  /** @type {{ section: unknown, fields?: FieldTitles, compare: ReturnType<typeof createSurfaceParity> }} */
+  /** `unseen`: images Check page found readers won't see */
+  /** @type {{ section: unknown, fields?: FieldTitles, compare: ReturnType<typeof createSurfaceParity>,
+   *   unseen?: ImageProblem[] }} */
   let snapshot;
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** Each block a row may name, by id: its canvas words, never the id. */
@@ -202,7 +191,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
 
   function refresh() {
     if (!snapshot) return;
-    const { section, fields, compare } = snapshot;
+    const { section, fields, compare, unseen } = snapshot;
     const request = ++requests;
     try {
       revision++;
@@ -212,7 +201,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
         if (request !== requests) return;
         const focus = focusedView();
         try {
-          const parity = compare(terminalCols, terminalArt);
+          const parity = compare(terminalCols, terminalArt, unseen);
           const blocks = directBlocks(section);
           blockLabels = blockNames(blocks, (block) => own(block, 'id'), parity.doc, fields, parity.gaps);
           render(parity, focus);
@@ -264,6 +253,16 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
         return;
       }
       refresh();
+    },
+    /** Compares again with the images readers won't see, as `find` finds them in the saved page.
+     * @param {(section: unknown, fields?: FieldTitles) => Promise<ImageProblem[]>} find */
+    async checkImages(find) {
+      const at = snapshot, unseen = at && await find(at.section, at.fields);
+      if (at && at === snapshot) {
+        at.unseen = unseen;
+        refresh();
+      }
+      return settled();
     },
     settled,
   };

@@ -33,7 +33,7 @@ async function captureCanvases(origin, port, { section, fields }) {
       await new Promise((done) => setTimeout(done, 50));
     }
     const frames = await page.evaluate(`(async (section, fields) => {
-  const { REFUSED_SLOT, renderCanvas } = await import('/src/canvas/grid.js');
+  const { REFUSED_SLOT, UNSHOWN, renderCanvas } = await import('/src/canvas/grid.js');
   const { liveReaderBlock } = await import('/src/model/reader-words.js');
   // The live page leaves individual gaps as empty cells and gives a wholly empty page a reader message.
   const gone = new Set(section.blocks.filter((block) => !liveReaderBlock(block, fields)).map(({ id }) => id));
@@ -47,7 +47,13 @@ async function captureCanvases(origin, port, { section, fields }) {
     const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(false);
     // Take content and placement from the canvas renderer. Measure it with the published stylesheet.
     renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields });
-    for (const chrome of canvas.querySelectorAll('[data-resize], [data-slot=' + REFUSED_SLOT + ']')) chrome.remove();
+    for (const chrome of canvas.querySelectorAll('[data-resize]')) chrome.remove();
+    // The live page draws a refused picture's frame with words for readers, not the canvas's fix.
+    for (const frame of canvas.querySelectorAll('[data-slot=' + REFUSED_SLOT + ']')) {
+      frame.removeAttribute('data-slot');
+      frame.setAttribute('aria-label', UNSHOWN);
+      frame.textContent = UNSHOWN;
+    }
     for (const item of canvas.children) {
       if (gone.has(item.dataset.blockId)) {
         item.replaceChildren();
