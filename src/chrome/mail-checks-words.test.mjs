@@ -71,8 +71,8 @@ test('beside a Differences from Web list, the panel lists only what mail apps do
     return items.map((item) => [item.querySelector(':scope > span')?.textContent,
       item.querySelector('details > summary')?.textContent ?? null]);
   };
-  // Under Client support, the row speaks of mail apps: never a stray pointer back to the list above.
-  deepEqual(rows(false), [['No mail app issues found.', null]]);
+  // Client support ends with its mail apps: no stray row pointing back to the list above.
+  deepEqual(rows(false), []);
   deepEqual(rows(true), [[`Up — ${TOP}`, null]]);
 });
 
@@ -106,8 +106,7 @@ test('a blocked preview directs the author to where the findings are shown', () 
       : 'Email preview unavailable. See Differences from Web above.');
     const findings = text('[data-slot=agility-mail-findings]');
     if (listDifferences) ok(findings.includes('the URL is outside the allowed mail URL schemes'));
-    // An email that can't be built leaves the mail apps nothing to check: no row at all.
-    else equal(findings, '');
+    else equal(findings, '', 'no stray row under Client support');
     panel.destroy();
   }
 });

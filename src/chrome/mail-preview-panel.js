@@ -188,7 +188,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     const contrast = darkMode && darkModeSpec != null ? auditMailContrast(darkModeSpec).findings : [];
     const compatibility = compatibilityCopy([...blockers, ...warnings].filter(({ code }) => code !== 'gmail-clip'));
     const review = [...(listDifferences ? preview.findings : []), ...compatibility, ...contrast];
-    const none = listDifferences || !preview.findings.length ? 'No issues found.' : html && 'No mail app issues found.';
+    const none = listDifferences || !preview.findings.length ? 'No issues found.' : '';
     findings.replaceChildren(...(review.length ? review : none ? [{ message: none }] : []).map(findingItem));
   }
 
