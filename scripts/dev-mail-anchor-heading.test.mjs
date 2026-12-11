@@ -124,8 +124,8 @@ test('a broken Email anchor and a rewritten heading remain readable on each surf
         body.querySelector('[href="#visit"]')?.outerHTML ?? null,
         ${q(show)}.closest('li').querySelector('span').textContent];
     })()`);
-    deepEqual(mail, [WORDS, null, 'Plan a visit — “Plan a visit” links to #visit, which has no target in this email. '
-      + 'Sent as plain text.']);
+    deepEqual(mail, [WORDS, null,
+      'Plan a visit — Links to #visit, which has no target in this email. Sent as plain text.']);
     equal(await evaluate('document.documentElement.scrollWidth'), width);
     await scroll(PANEL, 'start');
     await ready(`${q(PANEL + ' iframe')}?.checkVisibility()`);

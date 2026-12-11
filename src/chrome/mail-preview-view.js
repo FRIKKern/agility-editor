@@ -71,24 +71,22 @@ export const IMAGES_COPY = {
 export const DARK_DESCRIPTION = 'Shows how clients like Apple Mail draw a message without its own colors. ' +
   'Gmail and Outlook use their own color inversion.';
 
-/** @param {import('../ops/mail-render.js').MailFallback} fallback */
-function fallbackCopy(fallback) {
-  if (fallback.kind === 'relative-action') {
+/** An action's row leads with its name (nameDash), so only a link inside another block names its words.
+ * @param {import('../ops/mail-render.js').MailFallback} fallback @param {boolean} isAction */
+function fallbackCopy(fallback, isAction) {
+  const { kind } = fallback;
+  if (kind === 'relative-action' || kind === 'broken-anchor' || kind === 'ambiguous-anchor') {
     const { href, label } = fallback;
-    const action = label.trim() ? `Action “${shortLabel(label)}”` : 'An action';
-    return `${action} links to ${href}, which only works on the website. Sent as plain text.`;
+    const link = isAction || !label.trim() ? 'Links' : `“${shortLabel(label)}” links`;
+    const issue = kind === 'relative-action' ? 'only works on the website'
+      : `${kind === 'broken-anchor' ? 'has no target' : 'matches multiple anchors'} in this email`;
+    return `${link} to ${href}, which ${issue}. Sent as plain text.`;
   }
   if (fallback.kind === 'image-no-alt') {
     return `${missingAltText(fallback.label.trim())}, so it is left out of the email. Add alt text to send it.`;
   }
   if (fallback.kind === 'duplicate-anchor') {
     return `Anchor “${fallback.slug}” is shared by several blocks, so it is left out of the email.`;
-  }
-  if (fallback.kind === 'broken-anchor' || fallback.kind === 'ambiguous-anchor') {
-    const { href, label } = fallback;
-    const link = label.trim() ? `“${shortLabel(label)}”` : 'A link';
-    const issue = fallback.kind === 'broken-anchor' ? 'has no target' : 'matches multiple anchors';
-    return `${link} links to ${href}, which ${issue} in this email. Sent as plain text.`;
   }
   return FALLBACK_COPY[fallback.kind];
 }
@@ -121,7 +119,8 @@ export function inspectSection(section, context, blocks, gaps = []) {
     for (const fallback of fallbacks.splice(0)) {
       const { blockId, kind } = fallback;
       const fix = fixingField(kind);
-      findings.push({ blockId, message: fallbackCopy(fallback), ...(fix && { fix }) });
+      const isAction = own(blocks.find((block) => own(block, 'id') === blockId), 'type') === 'action';
+      findings.push({ blockId, message: fallbackCopy(fallback, isAction), ...(fix && { fix }) });
     }
   };
   try {

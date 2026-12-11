@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { nameDash } from './block-name.js';
 import { inspectSection } from './mail-preview-view.js';
 import { surfaceParity } from './surface-parity-checks.js';
 import { shortCopy } from './surface-parity-words.js';
@@ -17,12 +18,15 @@ test('a missing anchor preserves the Email message and sends the action words as
   assert.match(html, /<p>Read more<\/p>/);
   assert.doesNotMatch(html, /#visit/);
   assert.deepEqual(findings, [{
-    blockId: 'jump', fix: 'href',
-    message: '“Read more” links to #visit, which has no target in this email. Sent as plain text.',
+    blockId: 'jump', fix: 'href', message: 'Links to #visit, which has no target in this email. Sent as plain text.',
   }]);
+  // The row leads with the action's name, so the author reads the link's words once.
+  assert.equal(nameDash('Read more', findings[0].message),
+    'Read more — Links to #visit, which has no target in this email. Sent as plain text.');
 });
 
-const missing = (href) => `“Read more” links to ${href}, which has no target in this email. Sent as plain text.`;
+/** A link inside another block (a hero) still names its words; an action's own row already does. */
+const missing = (href, link = 'Links') => `${link} to ${href}, which has no target in this email. Sent as plain text.`;
 const shared = (slug) => `Anchor “${slug}” is shared by several blocks, so it is left out of the email.`;
 
 test('only explicit fragment targets count, including in nested actions', () => {
@@ -31,14 +35,14 @@ test('only explicit fragment targets count, including in nested actions', () => 
   const ready = inspect([intro, jump]);
   assert.match(ready.html, / id="chapter"/);
   assert.deepEqual(ready.findings, []);
-  for (const { blocks, href } of [
-    { blocks: [{ ...hero, action: link }], href: '#missing' },
-    { blocks: [{ ...hero, slots: { action: link } }], href: '#missing' },
+  for (const { blocks, href, words } of [
+    { blocks: [{ ...hero, action: link }], href: '#missing', words: '“Read more” links' },
+    { blocks: [{ ...hero, slots: { action: link } }], href: '#missing', words: '“Read more” links' },
     { blocks: [intro, { ...link, href: '#intro' }], href: '#intro' },
   ]) {
     const { html, findings } = inspect(blocks);
     assert.match(html, /<p>Read more<\/p>/);
-    assert.deepEqual(findings, [{ blockId: blocks.at(-1).id, message: missing(href), fix: 'href' }]);
+    assert.deepEqual(findings, [{ blockId: blocks.at(-1).id, message: missing(href, words), fix: 'href' }]);
   }
 });
 
@@ -59,8 +63,7 @@ test('duplicate anchors and their ambiguous links fall back without hiding the m
   assert.deepEqual(findings, [
     { blockId: 'intro', message: shared('route-café') },
     { blockId: 'second', message: shared('route-café') },
-    { blockId: 'jump', message: `“Read more” links to ${href}, which matches multiple anchors in this email. `
-      + 'Sent as plain text.' },
+    { blockId: 'jump', message: `Links to ${href}, which matches multiple anchors in this email. Sent as plain text.` },
   ]);
 });
 

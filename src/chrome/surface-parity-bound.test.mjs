@@ -98,7 +98,7 @@ test('a difference on a bound block still shows that block on the canvas', async
   const list = $('#mail-preview [data-slot=agility-surface-differences]');
   deepEqual([...list.querySelectorAll('li > span')].map((row) => row.textContent),
     [...GAPS.slice(0, 2).map((gap, i) => `${['title', 'intro'][i]} — ${gap}`),
-      'Back up — “Back up” links to #nowhere, which has no target in this email. Sent as plain text.']);
+      'Back up — Links to #nowhere, which has no target in this email. Sent as plain text.']);
   equal(buttons('mail-preview').at(-1)?.getAttribute('aria-label'), 'Show Back up on the Web canvas');
   /** @type {HTMLElement} */ (buttons('mail-preview').at(-1)?.querySelector('[data-slot=button]')).click();
   deepEqual(shown, [ACTION]);
