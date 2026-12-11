@@ -96,7 +96,7 @@ test('the key note is a polite status after the canvas, shown while it has words
     sayKey(canvas, 'Row 6, column 2. Overlaps Action “Return to the top”: one hides part of the other.');
     assert.match(note.textContent ?? '', OVERLAP);
     assert.equal(note.style.position, 'fixed');
-    assert.equal(note.style.bottom, '16px');
+    assert.match(note.style.top, /^\d+px$/, 'placed by its top edge in the window');
 
     syncKeyNote(canvas, ['p1']);
     assert.match(note.textContent ?? '', OVERLAP, 'the same selection keeps the words');
@@ -118,7 +118,7 @@ test('the key note is a polite status after the canvas, shown while it has words
   }
 });
 
-test('the key note sits above a host sheet it would cover, and goes to the top rather than hide the focus', () => {
+test('the key note sits above a host sheet, beside the focus rather than over it, and clear of other controls', () => {
   const { window } = new JSDOM('<main><div data-slot="agility-canvas"></div></main><aside></aside>');
   try {
     const { document } = window;
@@ -133,16 +133,23 @@ test('the key note sits above a host sheet it would cover, and goes to the top r
     syncKeyNote(canvas, ['p1']);
     const note = /** @type {HTMLElement} */ (canvas.nextElementSibling);
     note.getBoundingClientRect = () => rect(700, 750);
+    const at = () => [note.style.top, note.style.bottom];
 
     sayKey(canvas, 'Row 4, column 1.');
-    assert.equal(note.style.bottom, `${window.innerHeight - 500 + 16}px`, 'above the sheet, with the same gap');
-    assert.equal(note.style.top, '');
+    assert.deepEqual(at(), ['434px', 'auto'], 'above the sheet (top 500), with a 16 px gap, 50 px tall');
 
     canvas.tabIndex = 0;
     canvas.focus();
-    canvas.getBoundingClientRect = () => rect(690, 760);
+    canvas.getBoundingClientRect = () => rect(420, 480);
     sayKey(canvas, 'Row 5, column 1.');
-    assert.deepEqual([note.style.top, note.style.bottom], ['16px', 'auto'], 'the focused element stays in view');
+    assert.deepEqual(at(), ['354px', 'auto'], 'the focused element stays in view: the words go just above it');
+
+    const control = document.createElement('div');
+    control.tabIndex = 0;
+    control.getBoundingClientRect = () => rect(340, 370);
+    document.body.append(control);
+    sayKey(canvas, 'Row 6, column 1.');
+    assert.deepEqual(at(), ['16px', 'auto'], 'a control there too: the words go to the top');
   } finally {
     window.close();
   }
