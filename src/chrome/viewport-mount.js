@@ -5,6 +5,7 @@ import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '.
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
 import { selectFrame } from '../geometry/breakpoints.js';
+import { canvasFit, fitCap } from './canvas-fit.js';
 import { createViewportBar } from './viewport-bar.js';
 
 /** @typedef {import('./viewport-bar.js').StressMode} StressMode */
@@ -112,7 +113,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   preview.setAttribute('aria-label', 'Preview with test text');
   preview.setAttribute('aria-description', 'Read-only');
   const restoreCanvasStyles = saveStyles(canvas,
-    ['display', 'inline-size', 'box-sizing', 'align-self', 'margin-inline']);
+    ['display', 'inline-size', 'max-inline-size', 'box-sizing', 'align-self', 'margin-inline']);
   const restoreHostStyles = saveStyles(editor, ['overflow-x']);
   const editorBar = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-bar"]'));
   const restoreBarStyles = editorBar ? saveStyles(editorBar,
@@ -127,7 +128,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   const canvasHidden = canvas.hidden;
   const canvasViewport = canvas.dataset.viewport;
   canvas.after(preview);
-  // A width wider than the window scrolls inside the editor instead of squeezing the canvas.
+  // A Wide width wider than the window scrolls inside the editor; a Compact one fits it (canvas-fit.js).
   editor.style.overflowX = 'auto';
   // The editor's own bar stays in view, inside the editor's gutter, while the canvas scrolls. Sticky insets count
   // from the editor's padding edge, so zero keeps the gutter on both sides.
@@ -138,10 +139,13 @@ export function mountViewport(editor, { width, parent } = {}) {
 
   let destroyed = false;
   const { bar, sync } = createViewportBar(doc, {
-    onWidthChange: (next) => { if (!setWidth(next) && !destroyed) sync(state); },
+    onWidthChange: (next) => { if (!setWidth(next) && !destroyed) show(); },
     onToggleGuides: (next) => { setGuides(next); },
     onStressChange: (next) => { setStress(next); },
   });
+  const fit = canvasFit(editor, [canvas, preview], () => show());
+  // The width line says when the canvas is drawn narrower than its width.
+  function show() { sync({ ...state, narrowed: fit.narrowed }); }
   if (parent) parent.append(bar);
   else editor.before(bar);
   // In the editor's own bar its controls join that bar's row, after Undo and Redo, and share their baseline.
@@ -158,8 +162,8 @@ export function mountViewport(editor, { width, parent } = {}) {
     for (const [node, shown] of /** @type {const} */ ([[canvas, !stressed], [preview, stressed]])) {
       node.hidden = !shown;
       Object.assign(node.style, shown
-        ? { display: '', inlineSize: `${state.width}px`, boxSizing: 'border-box', alignSelf: 'safe center',
-          marginInline: bleed }
+        ? { display: '', inlineSize: `${state.width}px`, maxInlineSize: fitCap(state.width), boxSizing: 'border-box',
+          alignSelf: 'safe center', marginInline: bleed }
         : { display: 'none' });
       node.dataset.viewport = String(state.width);
     }
@@ -175,7 +179,7 @@ export function mountViewport(editor, { width, parent } = {}) {
     for (const node of [canvas, preview]) {
       renderCanvasGuides(node, { cols: Number(node.dataset.cols), showGrid: state.showGuides && !node.hidden });
     }
-    sync(state);
+    show();
   }
 
   // The editor clears the canvas on every render and may change its frame from its own bar: follow both.
@@ -227,6 +231,7 @@ export function mountViewport(editor, { width, parent } = {}) {
     if (destroyed) return;
     destroyed = true;
     observer.disconnect();
+    fit.disconnect();
     bar.remove();
     preview.remove();
     renderCanvasGuides(canvas, { cols: 0, showGrid: false });

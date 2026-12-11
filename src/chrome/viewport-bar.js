@@ -4,6 +4,7 @@ import { createChromeButton } from './button.js';
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
 /** @typedef {'off' | Case} StressMode */
 /** @typedef {{ width: number, showGuides: boolean, stress: StressMode }} ViewportState */
+/** @typedef {ViewportState & { narrowed?: boolean }} ViewportShown */
 /** @typedef {HTMLElement & { value?: string | null }} ValuePart */
 /** @typedef {ValuePart & { items: { value: string, label: string }[] }} SelectPart */
 
@@ -199,7 +200,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     if (value !== current.stress && isStressMode(value)) onStressChange(value);
   });
 
-  /** @param {Partial<Record<keyof ViewportState, unknown>>} state */
+  /** @param {Partial<Record<keyof ViewportShown, unknown>>} state narrowed: the canvas is drawn narrower */
   function sync(state) {
     const { width: requestedWidth, showGuides: requestedGuides, stress: requestedStress } = state;
     const width = typeof requestedWidth === 'number' && Number.isFinite(requestedWidth) && requestedWidth >= 0
@@ -213,7 +214,8 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     guides.slot.setAttribute('aria-pressed', String(showGuides));
     guides.slot.toggleAttribute('data-pressed', showGuides);
     guides.slot.title = showGuides ? 'Hide grid guides' : 'Show grid guides';
-    const frame = selectFrame(width) === 'compact' ? 'Compact' : 'Wide';
+    const frame = `${selectFrame(width) === 'compact' ? 'Compact' : 'Wide'}${
+      state.narrowed === true ? ', fit to the window' : ''}`;
     const message = stress === 'off'
       ? `${width} px · ${frame}`
       : `${width} px · ${frame} · Preview with ${STRESS_LABELS[stress].toLowerCase()} · Read-only`;

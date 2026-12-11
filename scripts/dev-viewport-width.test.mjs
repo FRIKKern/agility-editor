@@ -71,10 +71,12 @@ test('the canvas starts at the widest fitting frame and keeps a width picked by 
       const frame = width < 768 ? 'compact' : 'wide';
       const name = `${windowWidth}px ${scheme}`;
       const state = await read();
+      // A Compact width fits the window and says so; a Wide one stays at 1:1 and scrolls inside the editor.
+      const narrowed = frame === 'compact' && width > windowWidth;
       assert.deepEqual(state, {
-        canvas: width, frame, selected: [String(width)], control: String(width),
-        status: `${width} px · ${width < 768 ? 'Compact' : 'Wide'}`,
-        editorOverflow: Math.max(0, width - windowWidth), pageOverflow: 0,
+        canvas: narrowed ? windowWidth : width, frame, selected: [String(width)], control: String(width),
+        status: `${width} px · ${width < 768 ? 'Compact' : 'Wide'}${narrowed ? ', fit to the window' : ''}`,
+        editorOverflow: narrowed ? 0 : Math.max(0, width - windowWidth), pageOverflow: 0,
       }, name);
 
       await screenshot(`editor-${windowWidth}-${scheme}.png`);
