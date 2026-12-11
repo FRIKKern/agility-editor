@@ -54,7 +54,7 @@ test('the standalone Proof headline follows the surface comparison only while it
   showProof('Unchecked');
   tell(differs(2), matches);
   equal(state.textContent, 'Unchecked', 'no result: the comparison waits for one');
-  equal(status.getAttribute('tabindex'), null, 'still no Tab stop');
+  equal(status.getAttribute('tabindex'), '-1', 'still no Tab stop');
   showBundle(saved, { bundle: clean });
   equal(state.textContent, 'Clean on Web and Terminal · 2 differences in Email');
   equal(status.getAttribute('tabindex'), '0');

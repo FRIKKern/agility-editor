@@ -173,7 +173,7 @@ test('navigates by button and key and releases Tab at the ends', () => {
   p.sync({ section });
   equal(p.focused(), 'title');
   equal(p.summary.getAttribute('aria-atomic'), 'true');
-  equal(p.summary.textContent, 'Focused: Trail guide (1 of 3)');
+  equal(p.summary.textContent, 'Block 1 of 3: Trail guide');
   deepEqual([p.disabled(prev), p.disabled(next)], [true, false]);
   equal(p.key('Tab', { shiftKey: true }), false);
   equal(p.key('ArrowUp'), true);
@@ -279,7 +279,7 @@ test('destroy detaches before clearing and leaves reattached controls inert', (t
   const p = mount();
   p.sync({ section });
   const remove = t.mock.method(p.element, 'remove', () => {
-    equal(p.summary.textContent, 'Focused: Trail guide (1 of 3)');
+    equal(p.summary.textContent, 'Block 1 of 3: Trail guide');
     equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
     MockElement.prototype.remove.call(p.element);
   });

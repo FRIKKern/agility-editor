@@ -5,6 +5,7 @@
 import { figureSource } from './bound-display.js';
 import { imageName, isImageBlock } from './image-name.js';
 import { safePageUrl } from './page-url.js';
+import { withoutStop } from './short-label.js';
 
 /** @typedef {{ blockId: string, message: string, fix: 'src' }} ImageProblem */
 
@@ -22,7 +23,7 @@ const WHY = {
 export function imageProblem(block, why) {
   const image = /** @type {any} */ (block);
   if (!isImageBlock(image) || typeof image.id !== 'string' || !image.id.trim()) return [];
-  const name = imageName(image, '');
+  const name = withoutStop(imageName(image, ''));
   // What a browser draws for an <img> that fails: its alt text beside a broken-image icon, or nothing for alt="".
   const alt = typeof image.alt === 'string' && image.alt.trim();
   const seen = alt ? 'a broken image with its description' : 'an empty space';

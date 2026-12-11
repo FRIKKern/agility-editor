@@ -3,16 +3,16 @@ import { FRAME_HEIGHT } from './mail-frame.js';
 const MARKUP = `
 <ui-dialog data-slot="dialog" hidden>
   <ui-dialog-trigger>
-    <ui-button aria-label="Open at 100 %">
+    <ui-button aria-label="Open at 100%">
       <button type="button" data-slot="button" aria-haspopup="dialog"
-        style="margin-block-end: calc(var(--ui-spacing, 0.25rem)*3);">Open at 100 %</button>
+        style="margin-block-end: calc(var(--ui-spacing, 0.25rem)*3);">Open at 100%</button>
     </ui-button>
   </ui-dialog-trigger>
   <ui-dialog-backdrop data-slot="dialog-backdrop" hidden></ui-dialog-backdrop>
   <ui-dialog-content data-slot="dialog-content" style="width: max-content; max-width: calc(100% - 2rem);" hidden>
     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: calc(var(--ui-spacing, 0.25rem)*2);">
-      <ui-dialog-title data-slot="dialog-title">Email preview at 100 %</ui-dialog-title>
+      <ui-dialog-title data-slot="dialog-title">Email preview at 100%</ui-dialog-title>
       <ui-dialog-close>
         <ui-button aria-label="Close email preview">
           <button type="button" data-slot="button">Close</button>

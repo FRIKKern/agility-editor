@@ -32,6 +32,8 @@ test('an image address the web page refuses is a problem on Web, with the Image 
     deepEqual(refusedImagesIn(page(src).blocks), [], `${JSON.stringify(src)} is shown or is a reader gap`);
   }
   deepEqual(refusedImagesIn([null, 'x', { type: 'figure', src: 'javascript:x' }]), [], 'never throws; needs an id');
+  deepEqual(refusedImagesIn([{ id: 'map', type: 'figure', src: 'map.png', alt: 'A trail map.' }]),
+    [{ blockId: 'map', message: REFUSED, fix: 'src' }], 'a name ending a sentence leaves its stop out of the quotes');
 
   const parity = createSurfaceParity(page('javascript:alert(1)'))(80);
   deepEqual(parity.refusedImages, [{ blockId: 'map', message: REFUSED, fix: 'src' }]);

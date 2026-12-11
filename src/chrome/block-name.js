@@ -1,6 +1,7 @@
 import { blockName } from '../model/block-name.js';
 import { boundField, shortFieldTitle } from '../model/bound-display.js';
 import { isImageBlock } from '../model/image-name.js';
+import { withoutStop } from '../model/short-label.js';
 
 /** @typedef {import('../model/binding.js').DocValues} DocValues */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -36,3 +37,7 @@ export function blockNames(blocks, idOf, doc, fields, gaps = []) {
   }
   return names;
 }
+
+/** A block's name, then what a panel says about it: "A plain background — Shown as a text stand-in."
+ * @param {string} name @param {string} words */
+export const nameDash = (name, words) => `${withoutStop(name)} — ${words}`;

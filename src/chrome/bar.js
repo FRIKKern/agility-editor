@@ -75,7 +75,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const note = doc.createElement('small');
   note.id = `agility-publish-note-${++publishNotes}`;
   note.textContent = '\u00a0';
-  publishGroup.style.cssText = 'display:grid;justify-items:end;gap:0.25rem';
+  // The auto margin keeps the group at the end when it wraps onto its own row, as on a phone.
+  publishGroup.style.cssText = 'display:grid;justify-items:end;gap:0.25rem;margin-inline-start:auto';
   publishGroup.append(publish.host, note);
 
   toolbar.append(undo.host, redo.host);

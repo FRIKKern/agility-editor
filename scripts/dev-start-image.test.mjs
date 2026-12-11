@@ -13,10 +13,12 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { START_IMAGE, startImage } from './lib/start-page.mjs';
 
 const ALT = 'A triangle centered on a plain background.';
+// Its name before a dash, where the sentence's full stop drops.
+const NAME = ALT.slice(0, -1);
 const LOAD_IMAGES = '#mail-preview ui-button[aria-label="Load images"] [data-slot=button]';
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const CAPTURES = process.env.AGILITY_START_IMAGE_CAPTURES;
-const DESCRIBED = `${ALT} — Image shown as its description: an email cannot carry an image saved inside `
+const DESCRIBED = `${NAME} — Image shown as its description: an email cannot carry an image saved inside `
   + 'the page. Give the image a web address to show it.';
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
@@ -152,7 +154,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     const wide = await until(terminal, (v) => v?.cells > 0, 'terminal art');
     deepEqual({ picture: wide.picture, cells: wide.cells, painted: wide.painted },
       { picture: ALT, cells: 24 * 8, painted: true });
-    await until(() => reads(`${ALT} — Drawn as block art, coarser than on Web.`), (count) => count === 1);
+    await until(() => reads(`${NAME} — Drawn as block art, coarser than on Web.`), (count) => count === 1);
     ok(!wide.text.includes('[image: '), 'the art takes the stand-in\'s place');
     match(wide.text, /▀{24} +[│┃]\n[│┃] [^\n]*[│┃]  [│┃] {3}A study in simple shapes\./u, 'caption, right column');
     await until(terminal, (view) => view?.status === 'Keyboard order looks good. ' + (view?.scrolls
@@ -198,6 +200,6 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     const missing = await terminal();
     ok(columnWords(missing.text, '[image: ').includes(`[image: ${ALT}]`.replace(/\s+/g, '')));
     deepEqual([missing.picture, missing.cells], [null, 0]);
-    equal(await reads(`${ALT} — Shown as a text stand-in.`), 1);
+    equal(await reads(`${NAME} — Shown as a text stand-in.`), 1);
     await capture('terminal-120-missing', '#tui-preview');
   });

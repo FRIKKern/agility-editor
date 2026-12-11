@@ -56,7 +56,7 @@ test('invisible-only paragraph words keep a canvas layer name and leave no Termi
     equal(web.querySelector('p').textContent, '\u200b');
     equal(web.getAttribute('aria-label'), name ? `Paragraph: ${name}` : 'Paragraph');
     doesNotMatch(frame, /Introduction|Paragraph|p1/);
-    equal(focus, 'Focused: Figure (2 of 3)');
+    equal(focus, 'Block 2 of 3: Figure');
     match(audit, /Terminal layout looks good\./);
   }
 });
@@ -65,7 +65,7 @@ test('an invisible-only heading leaves no pane even with stored paragraph text',
   const { web, frame, focus } = draw(0, { heading: '\u200b', text: 'Hidden copy', label: undefined });
   equal(web.querySelector('h1').textContent, '\u200b');
   doesNotMatch(frame, /Hidden copy|Heading/);
-  match(focus, /\(1 of 3\)$/);
+  match(focus, /^Block 1 of 3: /);
 });
 
 test('a blank Web figure caption leaves the Terminal title empty', () => {
@@ -73,7 +73,7 @@ test('a blank Web figure caption leaves the Terminal title empty', () => {
   equal(web.querySelector('figcaption').textContent, '');
   equal(title, web.querySelector('figcaption').textContent);
   match(pane, /\[image: A triangle centered on a plain background\.\]/);
-  equal(focus, 'Focused: Figure (3 of 4)');
+  equal(focus, 'Block 3 of 4: Figure');
   match(audit, /Terminal layout looks good\./);
 });
 
@@ -99,7 +99,7 @@ test('empty paragraph words leave no Terminal pane and keep a descriptive canvas
       equal(web.querySelector('p').textContent, '');
       equal(web.getAttribute('aria-label'), expected);
       doesNotMatch(frame, /Hidden|Introduction|First paragraph|Paragraph|p1/);
-      equal(focus, 'Focused: Figure (2 of 3)');
+      equal(focus, 'Block 2 of 3: Figure');
       match(audit, /Terminal layout looks good\./);
     }
   }

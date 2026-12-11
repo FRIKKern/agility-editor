@@ -11,3 +11,7 @@ export function shortLabel(label, max = 48) {
   const cut = head.replace(/\s+\S*$/, '');
   return `${(cut.length * 2 >= head.length ? cut : head).replace(/(?<!\.)[.,;:]$/, '')}…`;
 }
+
+/** A name without the full stop that ends its sentence, so a dash or a verb can follow it; an ellipsis keeps its dots.
+ * @param {string} name */
+export const withoutStop = (name) => name.replace(/(?<!\.)\.$/, '');

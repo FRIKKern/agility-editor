@@ -38,7 +38,7 @@ test('Email preview keeps its controls usable across widths and sections', { ski
     panel.sync({ section });
   })()`);
 
-  await t.test('keeps the source disclosure below the frame, drawn at 100 % where it fits', async () => {
+  await t.test('keeps the source disclosure below the frame, drawn at 100% where it fits', async () => {
     const cases = [
       ['desktop', 600, 375, 16], ['desktop', 600, 479.5, 21], ['desktop', 600, 599.75, 14],
       ['desktop', 600, 1440, 16], ['mobile', 375, 375, 21], ['mobile', 375, 1440, 14],

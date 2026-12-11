@@ -95,7 +95,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
     deepEqual([opened.surface, opened.hidden, opened.buttons],
-      ['email', false, ['Load images', 'Open at 100 %', 'View HTML source']]);
+      ['email', false, ['Load images', 'Open at 100%', 'View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);

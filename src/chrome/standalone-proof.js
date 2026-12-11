@@ -3,7 +3,7 @@ import { typeName } from '../model/block-type-name.js';
 import {
   blockedLayoutLine, cleanHeadline, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
 } from './proof-headline.js';
-import { createShowButton } from './show-label.js';
+import { backToProof, createShowButton } from './show-label.js';
 
 /**
  * Shows an issue's block on the Web canvas and lands on the field that fixes it (none: the block itself); Back to
@@ -25,7 +25,7 @@ function showIssueRows(list, issues, show) {
     if (blockId === undefined) return row;
     const button = createShowButton(doc, name || typeName(type), () => {
       if (!button.host.isConnected) return;
-      show(blockId, () => (button.slot.isConnected ? button.slot : doc.getElementById('proof-status'))?.focus(), fix);
+      show(blockId, () => backToProof(button.slot), fix);
     });
     button.setDisabled(false);
     row.append(' ', button.host);
@@ -78,9 +78,10 @@ export function mountStandaloneProof(doc, showIssue) {
     if (proofIssues) proofIssues.textContent = '';
     showNext();
     byId('proof-empty').hidden = !values[4];
-    // The status is a Tab stop only while it has a result to read; it is announced as a status either way.
+    // The status is a Tab stop only while it has a result to read; it is announced as a status either way. Unchecked,
+    // it still takes focus from Back to Proof, and keeps it when a save clears the result under it.
     if (/^(Unchecked|Checking)$/.test(values[0])) {
-      status.removeAttribute('tabindex');
+      status.setAttribute('tabindex', '-1');
       status.removeAttribute('aria-live');
     } else status.setAttribute('tabindex', '0');
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {

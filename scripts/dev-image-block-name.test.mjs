@@ -99,7 +99,7 @@ test('canvas focus, field binding and both Differences views share image names',
         if (surface === 'tui') {
           await choose('tui');
           const status = await evaluate(`${query(FOCUS)}.innerText`);
-          ok(status.startsWith('Focused: Trail sign ('), status);
+          ok(/^Block \d of \d: Trail sign$/.test(status), status);
         }
       }
       t.diagnostic(`${tag} focused AX groups and both Differences views: ${labels.join(' | ')}`);

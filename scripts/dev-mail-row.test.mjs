@@ -32,7 +32,7 @@ const MEASURE = `(() => {
   };
 })()`;
 
-test('choosing Email shows the desktop email at 100 % in view beside its controls', {
+test('choosing Email shows the desktop email at 100% in view beside its controls', {
   timeout: 120000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();

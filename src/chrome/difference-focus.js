@@ -44,6 +44,7 @@ function revealField(target, inspector) {
       const fit = box.height <= bottom - top ? box : target.getBoundingClientRect();
       const delta = fit.top < top ? fit.top - top : Math.max(0, fit.bottom - bottom);
       inspector.scrollBy({ top: delta, behavior: 'instant' });
+      fitUnderReturn(inspector, field, bottom);
     }
     const { top, bottom } = target.getBoundingClientRect();
     if (top < 0 || bottom > win.innerHeight) {
@@ -53,6 +54,21 @@ function revealField(target, inspector) {
     field.scrollIntoView?.({ block: 'center', behavior: 'instant' });
   }
   return true;
+}
+
+/**
+ * A sheet that scrolls pins Back to Proof over its top. The field starts just below the row, so the row never cuts
+ * the field above it in half; the content above the field scrolls under the row, whole.
+ * @param {Element} inspector @param {Element} field @param {number} end where the sheet's pinned actions start
+ */
+function fitUnderReturn(inspector, field, end) {
+  const row = inspector.querySelector(':scope > [data-slot=agility-difference-return]');
+  if (!row || !inspector.scrollTop) return;
+  const below = row.getBoundingClientRect().bottom + 4;
+  const { top, bottom } = field.getBoundingClientRect();
+  // Move the field up to the row, or down from under it while it still ends above the pinned actions.
+  const delta = top - below;
+  if (delta > 0 || bottom - delta <= end) inspector.scrollBy({ top: delta, behavior: 'instant' });
 }
 
 /**
