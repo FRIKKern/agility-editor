@@ -63,3 +63,20 @@ export function readDraftBody(body, stored) {
   }
   return { section, fields };
 }
+
+// What the dev server tells an author when it fails on its own side (a 500). The error itself is written for whoever
+// runs the server ("ENOSPC: no space left on device, write"), so it goes to the server's log; the author gets plain
+// words for what happened and what to do. Words for a refusal the author can fix (400, 409, 413, 503) stay as they are.
+const FULL = new Set(['ENOSPC', 'EDQUOT']);
+const LOCKED = new Set(['EROFS', 'EACCES', 'EPERM']);
+
+export const SERVER_FULL = 'The editor’s server has no disk space left. Free some space on it, then try again.';
+export const SERVER_LOCKED = 'The editor’s server can’t write its files. Try again, or ask whoever runs it.';
+export const SERVER_FAILED = 'The editor’s server ran into a problem. Try again in a moment.';
+
+/** @param {unknown} error */
+export function serverErrorWords(error) {
+  const code = /** @type {{ code?: unknown }} */ (error)?.code;
+  if (typeof code !== 'string') return SERVER_FAILED;
+  return FULL.has(code) ? SERVER_FULL : LOCKED.has(code) ? SERVER_LOCKED : SERVER_FAILED;
+}

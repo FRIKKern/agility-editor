@@ -158,7 +158,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   await until(() => evaluate(`${query(SOURCE)}.value.length`), (length) => length === pasted.length);
   const imageError = 'ui-field:has([name=src]) ui-field-error';
   equal(await visible(imageError), true);
-  match(await text(imageError), /would push the draft over 1 MiB.*smaller image/);
+  match(await text(imageError), /over 1 MB.*smaller image/);
   equal(await disabled(APPLY), true);
   equal(await evaluate('writes.length'), writeCount);
   equal(await imageSource(), figure.src);
@@ -179,7 +179,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   await evaluate('window.oversizeNext = true');
   await save();
   deepEqual(await evaluate('writes.at(-1)'), { status: 413, bytes: 2 * 1024 * 1024 });
-  match(await text(ERROR), /Your edits are still here.*The draft is over 1 MiB/);
+  match(await text(ERROR), /still here.*too big to save/);
   equal(await heading(), 'Kept after 413');
   equal((await stored()).section.blocks[0].heading, 'First edit');
   await capture('save-too-large', ERROR);
@@ -203,7 +203,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   equal(await text(ERROR), 'Saving…');
   await evaluate('window.releaseSave()');
   await ready();
-  match(await text(ERROR), /Your edits are still here.*Could not reach the save service/);
+  match(await text(ERROR), /still here.*Couldn’t reach the editor/);
   equal(await evaluate('editor.section.blocks[0].binding.field'), 'title');
   equal((await stored()).fields.length, 499);
   equal(await visible(RETRY), true);
@@ -225,7 +225,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   await evaluate('window.releaseSave()');
   await ready();
   equal(await retryFocused(), true, 'Retry keeps focus after another failed request');
-  match(await text(ERROR), /Could not reach the save service/);
+  match(await text(ERROR), /Couldn’t reach the editor/);
   await evaluate('window.pauseNext = true');
   await retrySave();
   await capture('retry-in-flight', RETRY);
