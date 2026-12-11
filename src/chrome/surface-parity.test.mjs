@@ -54,6 +54,7 @@ function setup() {
 }
 
 const STAND_IN = 'Shown as a text stand-in.';
+const NONE = NONE;
 
 test('each surface item is described by its status, which sits next to the switch and is polite', async () => {
   const { $, parity, status, proofNote } = setup();
@@ -62,7 +63,7 @@ test('each surface item is described by its status, which sits next to the switc
     line.getAttribute('aria-atomic')], ['ui-segmented-control', 'polite', 'true']);
   equal(line.textContent, 'Email · not checked yet; Terminal · not checked yet');
   await parity.sync(CLEAN);
-  equal(line.textContent, 'Email · no differences found; Terminal · no differences found at 80 characters');
+  equal(line.textContent, `Email · no differences found; ${NONE}`);
   equal(proofNote.textContent, '');
   await parity.sync(DIFFERENT);
   deepEqual([status('email'), status('tui')], [{ text: 'Email · 2 differences', state: 'differs' },
@@ -81,12 +82,13 @@ test('a save is compared once the page is idle, never during the save, and the l
   deepEqual([status('tui').text, line.getAttribute('aria-busy')], ['Terminal · not checked yet', 'true'],
     'the save returns before the email HTML or the terminal frame is built; the line is busy, so nothing is read');
   await mounted.settled();
-  deepEqual([status('tui').text, line.hasAttribute('aria-busy')], ['Terminal · 2 differences at 80 characters', false]);
+  deepEqual([status('tui').text, line.hasAttribute('aria-busy')],
+    ['Terminal · 2 differences at 80 characters', false]);
   mounted.sync(DIFFERENT);
   mounted.sync(CLEAN);
   await mounted.settled();
   deepEqual([status('email').text, status('tui').text, line.hasAttribute('aria-busy')],
-    ['Email · no differences found', 'Terminal · no differences found at 80 characters', false]);
+    ['Email · no differences found', NONE, false]);
 });
 
 test('the Terminal region lists its differences, each with a way to show the block on the canvas', async () => {
@@ -186,7 +188,7 @@ test('a section that cannot be copied says it could not check, never throws, and
     { text: 'Terminal · could not check', state: 'failed' }], 'the save before it does not land late');
   deepEqual([...differences('mail-preview'), ...differences('tui-preview')], [], 'no stale differences stay behind');
   await parity.sync(CLEAN);
-  equal(status('tui').text, 'Terminal · no differences found at 80 characters');
+  equal(status('tui').text, NONE);
 });
 
 test('a render that fails partway marks both surfaces could not check and clears the difference lists', async (t) => {
@@ -210,5 +212,5 @@ test('a render that fails partway marks both surfaces could not check and clears
   }
   replace.mock.restore();
   await parity.sync(CLEAN);
-  equal(status('tui').text, 'Terminal · no differences found at 80 characters');
+  equal(status('tui').text, NONE);
 });

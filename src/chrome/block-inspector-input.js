@@ -1,16 +1,18 @@
 const PANEL = '[data-slot="agility-block-inspector"]';
-// A Link URL's error waits until the author leaves the field, presses Enter or tries Apply, then follows each edit
-// until the address is right.
+// A Link URL's address error waits until the author leaves the field, presses Enter or tries Apply, then follows
+// each edit until the address is right. An emptied field says so at once, like every required field.
 const SEEN = 'data-issue-seen';
 const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
 /** @param {ParentNode} panel */
 export const revealIssues = (panel) => panel.querySelectorAll('[name=href]').forEach(reveal);
 
 /** Marks a field with its issue, or clears it; returns 1 if an issue shows.
- * @param {{ field: Element, input: Element, error: HTMLElement | null, key: string }} draft @param {string} issue */
+ * @param {{ field: Element, input: HTMLInputElement | HTMLTextAreaElement, error: HTMLElement | null, key: string }} draft
+ * @param {string} issue */
 export function showIssue({ field, input, error, key }, issue) {
   if (!issue) input.toggleAttribute(SEEN, false);
-  const shown = key === 'href' && !input.hasAttribute(SEEN) ? '' : issue;
+  const wait = key === 'href' && input.value && !input.hasAttribute(SEEN);
+  const shown = wait ? '' : issue;
   if (error) {
     if (shown && error.textContent !== shown) error.textContent = shown;
     error.hidden = !shown;

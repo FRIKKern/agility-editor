@@ -1,4 +1,4 @@
-// The fields an edit on this page added to the draft's field list ("Add field and fill this block") follow that edit through
+// The fields an edit on this page added to the draft's field list ("Add field…") follow that edit through
 // Undo and Redo. An Undo that leaves one bound to no block takes it out of the list, so no dropdown offers a field
 // nothing made any more; an Undo or Redo that binds a block to it again puts it back. A field the author unbinds by
 // hand stays, as does every field the draft was loaded with. The standalone shell keeps the list and asks here before

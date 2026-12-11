@@ -144,7 +144,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   // Save the pasted PNG data URL only if the whole draft fits. Each image alone would fit.
   const writeCount = await evaluate('writes.length');
   await press(IMG);
-  // The starting image is saved in the page, so its field shows a description until Use a web address opens it.
+  // The starting image is saved in the page: its field shows a description until Use a web address.
   await press(BUTTON('Use a web address'));
   const pasted = pngWithText(figure.src, 345 * 1024);
   await evaluate(`${query(SOURCE)}.focus(); ${query(SOURCE)}.select()`);

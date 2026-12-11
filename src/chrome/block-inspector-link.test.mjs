@@ -1,5 +1,5 @@
 // The Link URL field says what to do about a bad address, and only once the author leaves the field, presses Enter
-// or tries Apply: never from the first keystroke.
+// or tries Apply: never from the first keystroke. An emptied field says so at once, like every required field.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
@@ -69,6 +69,10 @@ test('a bad Link URL is marked on Enter, not while typing, and says what to do',
       i.assertShown();
     }
   }
+  i.edit('');
+  i.assertShown(REQUIRED.href);
+  i.edit('w');
+  i.assertShown();
 });
 
 test('leaving the field or pressing Apply marks it; the mark follows edits until the address is right', (t) => {
