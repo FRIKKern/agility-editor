@@ -3,6 +3,7 @@ import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } f
 import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
+import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 
@@ -56,10 +57,19 @@ function keepSelectedClear(doc, editor, aside) {
  *   deleteBlock?: (focusFromPanel: boolean) => boolean
  * }>} ctx
  */
-export function mountBlockInspector({ doc, editor, inspector: aside, getDraft }) {
+export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, isBusy, onBusy }) {
+  // While a save runs the editor is read-only for a moment. The fields stay open, so keys typed then are kept, and
+  // an apply (a Tab out of a field, or Apply) waits for the save to end. Loading has no draft yet: that stays locked.
+  const saving = () => Boolean(isBusy?.() && getDraft());
+  /** @type {boolean | undefined} */ let waiting;
   const inspector = createBlockInspector(doc, {
-    onDelete: editor.deleteBlock && (() => editor.deleteBlock(true)),
+    onDelete: editor.deleteBlock && (() => !saving() && editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
+      if (saving()) {
+        waiting = waiting || explicit;
+        return false;
+      }
+      waiting = undefined;
       const block = editor.section?.blocks.find(({ id }) => id === patch.id);
       const accepted = editor.apply(patch, block && blockEditLabel(block, patch.set));
       if (accepted && explicit) editor.focusBlock(patch.id);
@@ -90,13 +100,28 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
-    const state = { block, readOnly: editor.readOnly, onlyBlock: blocks.length === 1, fields: editor.fields, cancel };
+    const readOnly = editor.readOnly && !saving();
+    const state = { block, readOnly, onlyBlock: blocks.length === 1, fields: editor.fields, cancel };
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   };
 
   editor.addEventListener('bp-agility:select', () => sync(true));
+  // The save has ended: apply what waited, unless the author is still in a field, whose own Tab or Enter applies it.
+  // After the shell has settled its controls, since the apply starts the next save.
+  onBusy?.((busy) => {
+    if (!busy && waiting !== undefined) queueMicrotask(() => {
+      const explicit = waiting;
+      if (saving() || explicit === undefined) return;
+      waiting = undefined;
+      const field = doc.activeElement?.closest('input[name], textarea[name]');
+      if (field && panel.contains(field)) return;
+      sync();
+      inspector.submit(explicit);
+    });
+  });
   wireInspectorKeyboard(editor, panel, () => sync(false, true));
   keepSelectedClear(doc, editor, aside);
+  if (doc.defaultView) keepSheetFocusInView(doc.defaultView, aside);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;
