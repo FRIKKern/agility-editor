@@ -4,7 +4,7 @@ import { instantiateTemplate } from '../core/block-templates.js';
 import { planTuiFlow } from '../core/tui-flow.js';
 import { createM1Page } from '../model/m1-page.js';
 import { referenceFrame } from '../ops/web-placement-loss.js';
-import { createSurfaceParity, STACKED, surfaceParity } from './surface-parity-checks.js';
+import { createSurfaceParity, STACKED, surfaceParity, VIDEO_LEFT_OUT } from './surface-parity-checks.js';
 import { proofNoteText } from './surface-parity-words.js';
 import { TUI_WIDTHS } from './tui-preview-panel.js';
 
@@ -68,7 +68,7 @@ test('Terminal parity explains which Web destinations it cannot safely show at e
   }
 });
 
-test('the terminal counts each image it draws as a text stand-in, but not a word wrapped to fit', () => {
+test('the terminal counts each image it draws as a text stand-in and a video it leaves out, not a wrapped word', () => {
   const words = 'Plain words about the trail, long enough to wrap across more than one line of an 80-column terminal. '
     .repeat(6);
   deepEqual(surfaceParity(page([{ id: 'long', type: 'paragraph', text: words }])).tui,
@@ -76,7 +76,7 @@ test('the terminal counts each image it draws as a text stand-in, but not a word
   const figures = page([...CLEAN.blocks, { id: 'map', type: 'figure', src: 'https://example.test/map.png', alt: 'Map' },
     { id: 'clip', type: 'video', src: 'https://example.test/clip.mp4' }]);
   deepEqual(surfaceParity(figures).tui, { state: 'differs',
-    differences: [{ blockId: 'map', message: STAND_IN }, { blockId: 'clip', message: STAND_IN }] });
+    differences: [{ blockId: 'clip', message: VIDEO_LEFT_OUT }, { blockId: 'map', message: STAND_IN }] });
 });
 
 test('the starting page reports the stand-in at every Terminal width, and the Web stack only at 80', () => {

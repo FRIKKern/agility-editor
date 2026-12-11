@@ -8,7 +8,7 @@ import { columnState, readColumns } from './mail-columns.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 import { anchorCount, linkFragment } from './mail-fragments.js';
 import { LEAD_ACTION, LEAD_INTRO, LEAD_STYLE, LEAD_TITLE } from './mail-lead.js';
-import { LIST_STYLE } from './mail-list-style.js';
+import { LIST } from './mail-list-style.js';
 import { METRIC_CELL, TITLE } from './mail-metric.js';
 import { ESCAPED, ESCAPED_CHAR, LEADING_PREHEADER } from './mail-preheader.js';
 
@@ -35,7 +35,7 @@ const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}`
   + `(?:(${CALLOUT_CELL}|${METRIC_CELL})|${QUOTE_CELL})?>`, 'y');
 const CALLOUT = new RegExp(`(?:${TITLE}(${ESCAPED})</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
-const P_STYLE = [DESCRIPTION_STYLE, LEAD_STYLE, LIST_STYLE].join('|');
+const P_STYLE = [DESCRIPTION_STYLE, LEAD_STYLE].join('|');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
 // Both link forms allow only their listed attributes. The preview controls link targets.
 const CONTENT = new RegExp([
@@ -44,6 +44,7 @@ const CONTENT = new RegExp([
   `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
   `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}>(?<label>${ESCAPED})${BUTTON_CLOSE}`,
   chip(`(?<chip>${ATTRIBUTE_VALUE})`, `(?<word>${ESCAPED})`),
+  LIST,
 ].join('|'), 'y');
 
 /** @param {string} value */

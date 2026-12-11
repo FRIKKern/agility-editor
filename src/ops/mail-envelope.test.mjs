@@ -159,7 +159,7 @@ test('plain text follows section and block order with links, nested lists and re
   };
   const expected = [
     'Resolved heading', 'Read the guide or the FAQ', '1. Register\n2. Prepare\n   • Bring a notebook',
-    'Venue entrance\nEntrance from the courtyard', 'Reserve a seat', `Contact (mailto:${replyTo})`,
+    '[Image: Venue entrance]\nEntrance from the courtyard', 'Reserve a seat', `Contact (mailto:${replyTo})`,
     'Until next time',
   ].join('\n\n');
   assert.equal(renderMailPlainText(doc), expected);
@@ -175,7 +175,7 @@ test('card slots preserve bound media and action labels while omitting relative 
     { type: 'link', label: 'Details', href: 'javascript:run()' },
   ] });
   assert.equal(text, [
-    'Events\nUpcoming dates\nAuditorium\nMain hall\nRegister', 'Next session\nSchedule pending', 'Details',
+    'Events\nUpcoming dates\n[Image: Auditorium]\nMain hall\nRegister', 'Next session\nSchedule pending', 'Details',
   ].join('\n\n'));
 });
 

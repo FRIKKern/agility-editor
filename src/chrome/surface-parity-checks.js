@@ -21,6 +21,7 @@ import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 /** @typedef {import('../model/bound-display.js').ReaderGap} ReaderGap */
 
 const ART = 'Drawn as block art, coarser than on Web.';
+export const VIDEO_LEFT_OUT = 'Left out: a terminal can’t play a video.';
 /** One note for the page, before the groups of blocks it names. */
 export const STACKED = 'Web places these side by side; here they stack in one column:';
 
@@ -82,6 +83,7 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   const differences = [
     ...missed(gaps),
     ...shown.blocks.filter(({ type }) => type === 'form').map(({ id }) => ({ blockId: id, message: FORM_DIFFERENCE })),
+    ...blocks.filter(({ type }) => type === 'video').map(({ id }) => ({ blockId: id, message: VIDEO_LEFT_OUT })),
     // Show leads to Link URL, as Email's own difference for the same link does.
     ...deadAnchorLinks(blocks, sectionId).map(({ blockId, message }) => ({ blockId, message, fix: 'href' })),
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({

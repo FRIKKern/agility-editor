@@ -68,7 +68,8 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
   }
 
   const { plan, panes, blocks } = project(section, { cols: 80 }, undefined);
-  deepEqual(plan.focusOrder, ['cards', 'converted', 'divider', 'video']);
+  // A video is left out, as /live leaves it out (tui-project.js).
+  deepEqual(plan.focusOrder, ['cards', 'converted', 'divider']);
   const frame = renderTuiFrame(panes, { cols: 80 });
   match(frame, /Trail guide[\s\S]*Start here[\s\S]*One card[\s\S]*Details & notes[\s\S]*Next stop[\s\S]*Bring a map/);
   match(frame, /Updates[\s\S]*Details/);

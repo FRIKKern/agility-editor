@@ -44,7 +44,10 @@ function surfaces(/** @type {any} */ section) {
     web: (/** @type {string} */ id) => ({ tag: block(id)?.firstElementChild?.localName,
       items: [...(block(id)?.querySelectorAll(':scope > * > li') ?? [])].map((li) => li.firstChild?.textContent),
       label: block(id)?.getAttribute('aria-label') }),
-    email: [...mailBody(mail.region).querySelectorAll('td:not([data-block-type]) > p')].map(text),
+    // Email's lists are real lists: each one's tag and start, and every item's own words, nested items in place.
+    emailLists: [...mailBody(mail.region).querySelectorAll('td > ul, td > ol')]
+      .map((list) => `${list.localName}${list.getAttribute('start') ?? ''}`),
+    email: [...mailBody(mail.region).querySelectorAll('td li')].map((li) => li.firstChild?.textContent),
     emailStatus: text(mail.region.querySelector('[data-slot=agility-mail-preview-panel] > p[role=status]')),
     terminal: (tui.region.querySelector('pre')?.textContent ?? '').split('\n'),
     tuiStatus: text(tui.region.querySelector('[data-slot=agility-tui-audit]')),
@@ -57,9 +60,8 @@ test('"+ Block → List" adds a list the Web canvas, Email and Terminal all draw
   deepEqual(shown.web(list), { tag: 'ul', items: POINTS, label: `List: ${POINTS[0]}` });
   deepEqual(shown.web('steps'), { tag: 'ol', items: ['Register', 'Prepare', 'Arrive early'], label: 'List: Register' });
   equal(shown.emailStatus, 'Email preview ready.');
-  for (const words of POINTS) ok(shown.email.includes(`• ${words}`), shown.email.join('\n'));
-  const steps = shown.email.slice(shown.email.indexOf('1. Register'));
-  deepEqual(steps.slice(0, 4), ['1. Register', '2. Prepare', '◦ Bring a notebook', '3. Arrive early']);
+  deepEqual(shown.emailLists, ['ul', 'ol']);
+  deepEqual(shown.email, [...POINTS, 'Register', 'Prepare', 'Bring a notebook', 'Arrive early']);
   const listRows = shown.terminal.map((line) => line.slice(2, -2).trimEnd())
     .filter((row) => /^ *(?:[•◦]|\d+\.) /.test(row));
   deepEqual(listRows, [
