@@ -1,27 +1,35 @@
-// How Email draws a list block: one paragraph per item, its marker in its words ("•", "3.", "☐"), each nesting
-// level two em spaces further in. Not `<ul>`/`<ol>`: the mail grammar (mail-markup.js) is a flat allowlist that the
-// renderer, the editor's preview and the dark-mode and client checks all read, and Outlook's Word engine and Gmail
-// each move list indents and markers their own way. A marker that is part of the words reads the same in every client,
-// in the plain-text part and in the inbox snippet; numbering and markers come from the same reader as Web and
-// Terminal (list-items.js). The items sit tight, as on Web (mail-list-style.js). A bound list is not drawn here: it
-// shows its field's words as a paragraph.
-import { listLines, listOf } from '../model/list-items.js';
-import { listItemStyle } from './mail-list-style.js';
+// How Email draws a list block: a real list a screen reader announces, `<ol start>` for a numbered one and `<ul>`
+// for the rest, each nested list inside its item (mail-list-style.js). A task item keeps its box in its words ("☐"),
+// as no mail app draws a checkbox. Numbering, markers and nesting come from the same reader as Web and Terminal
+// (list-items.js), and the plain-text part writes the same markers as words ("•", "3."). A bound list is not drawn
+// here: it shows its field's words as a paragraph.
+import { listMarker, listOf } from '../model/list-items.js';
+import { LIST_ITEM, listBox } from './mail-list-style.js';
 import { escape } from './mail-markup.js';
 
-// Em spaces are not collapsed by HTML whitespace rules, so every client keeps the indent.
-const LEVEL = '\u2003\u2003';
+/** @typedef {import('../model/list-items.js').List} List */
+
+/** @param {List} list @param {number} level @returns {string} */
+function draw(list, level) {
+  const numbered = list.ordered && !list.task;
+  const tag = numbered ? 'ol' : 'ul';
+  const start = numbered && list.start !== 1 ? ` start="${list.start}"` : '';
+  const items = list.items.map(({ text, lists }, index) => {
+    const words = list.task ? `${listMarker(list, index, level)}${text && ` ${text}`}` : text;
+    return `<li${LIST_ITEM}>${escape(words)}${lists.map((nested) => draw(nested, level + 1)).join('')}</li>`;
+  });
+  const kind = numbered ? 'decimal' : list.task ? 'none' : undefined;
+  return `<${tag}${start}${listBox(level, kind)}>${items.join('')}</${tag}>`;
+}
 
 /**
- * The list's paragraphs, or undefined when the content is a bound list (the caller draws its words instead). An
- * unbound list with no items draws one empty paragraph so its row keeps its place.
+ * The list, or undefined when the content is a bound list (the caller draws its words instead). An unbound list
+ * with no items draws one empty paragraph so its row keeps its place.
  * @param {Record<string, unknown>} content the mail node's content, the block without its id and type
  * @returns {string | undefined}
  */
 export function mailList(content) {
   const list = listOf({ ...content, type: 'list' });
   if (!list) return;
-  const lines = listLines(list).map(({ indent, marker, text }, index, { length }) =>
-    `<p${listItemStyle(index, length)}>${LEVEL.repeat(indent)}${escape(text ? `${marker} ${text}` : marker)}</p>`);
-  return lines.join('') || '<p></p>';
+  return list.items.length ? draw(list, 0) : '<p></p>';
 }

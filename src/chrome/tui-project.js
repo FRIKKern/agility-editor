@@ -20,7 +20,9 @@ export function paneFocusName({ id, title, block, fallback }) {
 
 /** @param {WebSection} section @param {Parameters<typeof planTuiFlow>[1]} options @param {unknown} links */
 export function project(section, options, links) {
-  const shown = { ...section, blocks: section.blocks.filter((block) => !emptyReaderBlock(block)) };
+  // A video is left out, as Email and /live leave it out: a terminal can't play it (tuiParity says so).
+  const kept = section.blocks.filter((block) => block.type !== 'video' && !emptyReaderBlock(block));
+  const shown = { ...section, blocks: kept };
   const plan = planTuiFlow(shown, options);
   const { nodes: panes } = transformWebToTui(shown, options);
   const byId = new Map(panes.map((pane) => [pane.id, pane]));

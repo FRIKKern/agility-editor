@@ -34,7 +34,9 @@ const emailRead = `(async () => {
   if (!doc) return null;
   const view = doc.defaultView, css = (node) => view.getComputedStyle(node);
   const cell = (id) => doc.querySelector('td[data-block-id="' + id + '"]');
-  const items = [...cell('items').querySelectorAll('p')].map((p) => p.getBoundingClientRect());
+  // Each item's own line: a list item holds its nested list, so its top and one line's height place it.
+  const lis = [...cell('items').querySelectorAll('li')], line = lis.at(-1).getBoundingClientRect().height;
+  const items = lis.map((li) => { const { top } = li.getBoundingClientRect(); return { top, bottom: top + line }; });
   const card = (id) => { const style = css(cell(id));
     return { face: style.backgroundColor, words: style.color, frame: style.borderTopWidth,
       rule: style.borderLeftWidth, title: css(cell(id).querySelector('strong')).color }; };

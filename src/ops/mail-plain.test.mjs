@@ -13,7 +13,7 @@ const EXPECTED = [
     + '• Water butts are back on',
   '☑ Label your trays\n☐ Bring a pot', '42\nplots tended', '3.1 t\ncompost made', '18\nnew members',
   'Tool library\nBorrow a spade for a week, free.', 'The beans came up faster than the committee.\n— Plot 12',
-  'See the plots', 'Past letters', 'Our logo, redrawn',
+  'See the plots', 'Past letters', '[Image: Our logo, redrawn]',
 ].join('\n\n');
 
 test('a rich page\'s plain text keeps every list item and box, and links only where a reader can open them', () => {

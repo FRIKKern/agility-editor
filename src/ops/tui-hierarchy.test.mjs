@@ -22,8 +22,9 @@ test('a heading is underlined by its level, as wide as its words', () => {
   const input = [heading('a', 1, 'Welcome'), heading('b', 2, 'Plans'), heading('c', 3, 'Small print'),
     heading('d', 6, 'Notes'), heading('e', 9, 'Odd'), heading('f', undefined, 'Plain')];
   const frame = renderTuiFrame(input, { cols: 40 });
-  const rows = frame.split('\n').filter((line) => /^[│┃] {3}[═─┄]/u.test(line)).map((line) => line.slice(4, -2).trim());
-  assert.deepEqual(rows, ['═══════', '─────', '┄┄┄┄┄┄┄┄┄┄┄', '┄┄┄┄┄', '───', '─────']);
+  const rows = frame.split('\n').filter((line) => /^[│┃] {3}[═─┄·~^]/u.test(line))
+    .map((line) => line.slice(4, -2).trim());
+  assert.deepEqual(rows, ['═══════', '─────', '┄┄┄┄┄┄┄┄┄┄┄', '^^^^^', '───', '─────']);
   const blocks = input.map(({ id, title: label, block }) => ({ id, type: 'heading', level: block.level, label }));
   assert.deepEqual(validateTuiFrame(frame, 40, { blocks }), []);
   const wrong = blocks.map((block, i) => (i === 0 ? { ...block, level: 2 } : block));

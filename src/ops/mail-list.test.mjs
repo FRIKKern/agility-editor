@@ -1,12 +1,11 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
-import { LIST_FIRST, LIST_ITEM, LIST_LAST } from './mail-list-style.js';
+import { LIST_ITEM, listBox } from './mail-list-style.js';
 import { mailList } from './mail-list.js';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
 import { transformWebToMail } from './mail-transform.js';
 
-const EM = '\u2003\u2003';
 const STEPS = { id: 'steps', type: 'list', ordered: true, start: 9, items: ['Register & <sign>', {
   text: 'Prepare', children: [{ type: 'list', items: ['Notebook', { text: 'Pen', children: [
     { type: 'list', task: true, items: [{ text: 'Packed', checked: true }, 'Charged'] }] }] }],
@@ -20,40 +19,51 @@ function mail(/** @type {any[]} */ blocks, context = undefined) {
   return renderMailHtml(ir.chunks.flatMap(({ nodes }) => nodes), { expectedSpec: ir.ledger });
 }
 
-/** The paragraphs of one block's row. @param {string} html @param {string} id */
+/** The markup of one block's row. @param {string} html @param {string} id */
 function row(html, id) {
   const start = html.indexOf(`<td data-block-id="${id}">`);
-  return html.slice(html.indexOf('>', start) + 1, html.indexOf('</td>', start)).match(/<p[ >].*?<\/p>/g);
+  return html.slice(html.indexOf('>', start) + 1, html.indexOf('</td>', start));
 }
 
-/** A row's paragraphs without the item spacing, to read their words and markers. @param {string[]} items */
-const bare = (items) => items.map((item) => item.replace(/^<p[^>]*>/, '<p>'));
+/** A row's markup without its styles, to read its structure and words. @param {string} markup */
+const bare = (markup) => markup.replace(/ style="[^"]*"/g, '');
 
-test('a page with a list renders Email: one paragraph per item, its marker in its words', () => {
+test('a list is a real list in Email, so a screen reader announces it: one item per point', () => {
   const html = mail([{ id: 'list', type: 'list', items: ['First point', 'Second point'] }]);
   ok(validateMailHtml(html).ok);
-  deepEqual(bare(row(html, 'list')), ['<p>• First point</p>', '<p>• Second point</p>']);
+  equal(bare(row(html, 'list')), '<ul><li>First point</li><li>Second point</li></ul>');
 });
 
-test('the items sit tight, as on Web: only the list\'s first and last items keep the space around the block', () => {
-  deepEqual(row(mail([STEPS]), 'steps').map((item) => item.slice(0, item.indexOf('>') + 1)), [
-    `<p${LIST_FIRST}>`, ...Array(4).fill(`<p${LIST_ITEM}>`), `<p${LIST_LAST}>`]);
-  deepEqual(row(mail([{ id: 'one', type: 'list', items: ['Alone'] }]), 'one'), ['<p>• Alone</p>']);
-  ok(LIST_ITEM.includes('margin: 0 0 4px;') && LIST_LAST.includes('margin-top: 0;'));
+test('a numbered list keeps its start; nested lists sit in their item; a task item keeps its box in its words', () => {
+  equal(bare(row(mail([STEPS]), 'steps')), '<ol start="9"><li>Register &amp; &lt;sign&gt;</li><li>Prepare'
+    + '<ul><li>Notebook</li><li>Pen<ul role="list"><li>☑ Packed</li><li>☐ Charged</li></ul></li></ul></li></ol>');
+  equal(bare(row(mail([{ id: 'one', type: 'list', ordered: true, items: ['Alone'] }]), 'one')),
+    '<ol><li>Alone</li></ol>', 'a list from 1 needs no start');
 });
 
-test('numbers from start, nests two em spaces a level, boxes task items and escapes every word', () => {
-  deepEqual(bare(row(mail([STEPS]), 'steps')), ['<p>9. Register &amp; &lt;sign&gt;</p>', '<p>10. Prepare</p>',
-    `<p>${EM}◦ Notebook</p>`, `<p>${EM}◦ Pen</p>`, `<p>${EM}${EM}☑ Packed</p>`, `<p>${EM}${EM}☐ Charged</p>`]);
+test('inline styles only: each level draws its own bullet, a task list none, and the items sit tight', () => {
+  const markup = row(mail([STEPS]), 'steps');
+  deepEqual(markup.match(/<[uo]l[^>]*>/g), [`<ol start="9"${listBox(0, 'decimal')}>`, `<ul${listBox(1)}>`,
+    `<ul${listBox(2, 'none')}>`]);
+  ok(listBox(0).includes('list-style-type: disc;') && listBox(1).includes('circle') && listBox(2).includes('square'));
+  ok(listBox(0).includes('margin: 1em 0 1em 24px; padding: 0;'), 'the margin Outlook reads, the same everywhere');
+  equal(markup.match(/<li[^>]*>/g)?.length, 6);
+  ok(markup.match(/<li[^>]*>/g)?.every((tag) => tag === `<li${LIST_ITEM}>`));
+  ok(!/color|class=/.test(markup));
 });
 
-test('the list stays inside the flat mail grammar: no list or colour markup, and only its margins', () => {
+test('the mail grammar reads a list back only whole, closed by its own tags and in its own styles', () => {
   const html = mail([STEPS]);
-  ok(!/<(?:ul|ol|li)\b|color/i.test(row(html, 'steps').join('')));
-  ok(!/<p style/.test(bare(row(html, 'steps')).join('')));
-  equal(validateMailHtml(html.replace(LIST_ITEM, ' style="margin: 0;"')).ok, false, 'any other margin is refused');
   ok(validateMailHtml(html, transformWebToMail({ ...createM1Page(), blocks: [
     { id: 'h', type: 'heading', text: 'Workshop', level: 2 }, STEPS] }).ledger).ok);
+  for (const [broken, why] of [
+    [html.replace('</ul></li></ul>', '</ol></li></ul>'), 'a list closed by the other tag'],
+    [html.replace('</li></ol>', '</ol>'), 'an item left open'],
+    [html.replace(LIST_ITEM, ' style="margin: 0;"'), 'any other item margin'],
+    [html.replace('list-style-type: circle;', 'list-style-type: disc;'), 'another level\'s bullet'],
+    [html.replace('<li', '<p>Loose</p><li'), 'a paragraph inside a list'],
+    [html.replace('start="9"', 'start="nine"'), 'a start that is not a number'],
+  ]) equal(validateMailHtml(broken).ok, false, why);
 });
 
 test('an empty list keeps its row with one empty paragraph; a bound list is drawn by the caller', () => {

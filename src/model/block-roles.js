@@ -25,7 +25,7 @@ function contract(tag, ariaRole, {
 /**
  * Tier-1 defaults for the page-level semantic roles. Keep banner and contentinfo at document scope.
  * Mail uses the layout table for placement and the inner tag for semantics. Use native heading tags at the
- * authored level on Web and Mail. TUI underlines headings with ═ at level 1, ─ at level 2 and ┄ at levels 3–6.
+ * authored level on Web and Mail. TUI underlines each heading level with its own mark: ═ ─ ┄ · ~ ^ for 1 to 6.
  * The hero owns its title.
  * A decorative media block uses empty alt in HTML and supplies no TUI description.
  */

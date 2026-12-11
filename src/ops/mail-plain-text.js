@@ -113,7 +113,10 @@ export function plainText(doc, fields, titles) {
     }
     if (MEDIA.has(type)) {
       const media = record(bound), child = record(node.child), data = record(content);
-      return join([render(media.alt ?? node.alt ?? data.alt ?? child.alt),
+      // A picture's alt says it is one, "[Image: …]", as a reader can't see it here. A decorative one says nothing.
+      const alt = [node, data, child].some(({ decorative: d }) => d === true || d === 'yes') ? ''
+        : render(media.alt ?? node.alt ?? data.alt ?? child.alt).trim();
+      return join([alt && (type === 'image' || type === 'figure' ? `[Image: ${alt}]` : alt),
         render(node.caption ?? media.caption ?? data.caption ?? child.caption)], '\n');
     }
     if (type === 'list' && bound == null && Array.isArray(node.items) && !node.items.some((item) => record(item).type))

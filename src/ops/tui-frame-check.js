@@ -9,7 +9,8 @@ import { actionLabel, paneDestination } from './tui-destination.js';
 import { firstText } from './tui-detail.js';
 import { listRows, paneList } from './tui-list.js';
 import {
-  ART, DESTINATION, FIGURE, IMAGE, INDENT, fieldRows, hang, headingRule, mediaMarker, validCols, validId,
+  ART, DESTINATION, FIGURE, IMAGE, INDENT, UNDERLINES, fieldRows, hang, headingRule, mediaMarker, validCols,
+  validId,
 } from './tui-rows.js';
 import { hasText } from './tui-title.js';
 
@@ -20,7 +21,7 @@ import { hasText } from './tui-title.js';
  *   list?: import('./tui-list.js').List }} ExpectedBlock */
 /** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string, fields?: FieldTitles }} ExpectedSpec */
 
-const UNDERLINE = /^[═─┄]+$/u;
+const UNDERLINE = new RegExp(`^[${UNDERLINES.join('')}]+$`, 'u');
 
 /**
  * What a pane must show that its block states outright: its type, heading level, field, link destination and list.

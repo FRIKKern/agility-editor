@@ -93,7 +93,8 @@ function card(content, row, value, lead) {
   const name = value ?? content.heading ?? content.title ?? title;
   const picture = record(content.media ?? media);
   const call = record(content.action ?? link);
-  return (name == null ? '' : heading(name, content.level ?? 2))
+  // A card's title is a paragraph, as on /live; a Hero's is its heading.
+  return (name == null ? '' : lead ? heading(name, content.level ?? 2) : paragraph(name))
     + optionalParagraph(content.text ?? content.body ?? content.content ?? body)
     + (Object.keys(picture).length ? image(picture, row) : '')
     + (Object.keys(call).length ? action(call.href, call.label, row, lead) : '');
