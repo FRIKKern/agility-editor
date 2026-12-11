@@ -31,7 +31,8 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
     for (const deadline = Date.now() + 15000; !(await evaluate(condition).catch(() => false)); await pause(25)) {
       if (Date.now() < deadline) continue;
       const seen = await evaluate(`JSON.stringify({ rev: ${EDITOR}.rev, focus: document.activeElement?.dataset.blockId
-        ?? document.activeElement?.localName, note: document.querySelector('${NOTE}')?.textContent })`);
+        ?? document.activeElement?.localName, frame: ${EDITOR}.frame, errors: window.editorErrors,
+        note: document.querySelector('${NOTE}')?.textContent })`);
       assert.fail(`${condition} never held; saw ${seen}`);
     }
   };
@@ -44,7 +45,10 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
     await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'));
   };
 
-  for (const width of [390, 1440]) {
+  await send('Page.enable');
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.editorErrors = [];
+    addEventListener('bp-agility:error', (ev) => editorErrors.push(ev.detail), true);` });
+  for (const [width, frame] of [[390, 'compact'], [1440, 'wide']]) {
     for (const theme of ['light', 'dark']) {
       await t.test(`${width} ${theme}`, async () => {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false });
@@ -54,6 +58,8 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         const url = new URL('/', server.url).href;
         assert.equal((await send('Page.navigate', { url })).errorText, undefined);
         await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
+        // The editor fits its frame to the window after load; a lift begun before that would be put back.
+        await wait(`${EDITOR}.frame === '${frame}'`);
         await evaluate('document.fonts.ready.then(() => true)');
         await evaluate(`document.querySelector('${PARAGRAPH}').scrollIntoView({ block: 'center' }); true`);
         await click(PARAGRAPH);
