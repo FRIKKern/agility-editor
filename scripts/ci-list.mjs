@@ -7,10 +7,12 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   { name: 'checks', run: 'node scripts/check.mjs', minutes: 5 },
-  // node --test outgrew its 5 minutes on GitHub's runners twice (cancelled at the limit), so it runs as three shards.
-  { name: 'tests 1 of 3', run: 'node --test --test-shard=1/3', minutes: 5 },
-  { name: 'tests 2 of 3', run: 'node --test --test-shard=2/3', minutes: 5 },
-  { name: 'tests 3 of 3', run: 'node --test --test-shard=3/3', minutes: 5 },
+  // node --test outgrew its 5 minutes on GitHub's runners again: shard 3 of 3 was cancelled at the limit 3 times in 30
+  // runs (48720469275, 48716181746, 48706862474) with no test failing, and every shard's p90 was 4:45 or more, so four.
+  { name: 'tests 1 of 4', run: 'node --test --test-shard=1/4', minutes: 5 },
+  { name: 'tests 2 of 4', run: 'node --test --test-shard=2/4', minutes: 5 },
+  { name: 'tests 3 of 4', run: 'node --test --test-shard=3/4', minutes: 5 },
+  { name: 'tests 4 of 4', run: 'node --test --test-shard=4/4', minutes: 5 },
   { name: 'typecheck', run: 'npx --no-install tsc -p jsconfig.json', minutes: 5 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
