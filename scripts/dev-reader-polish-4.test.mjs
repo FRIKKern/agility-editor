@@ -152,7 +152,7 @@ test('Proof shows only its findings and exposes them as one keyboard-focusable s
         for (const finding of [/^Layout holds/, /^Email shows .*Terminal shows/, /^Heading .*starter words/,
           /^Paragraph .*starter words/, /^Action .*starter words/, /^“A field sketch” has no picture/,
           /^Action “Join the trail crew” has no URL yet\. Readers won’t see it\.$/,
-          /^Video isn't/]) {
+          /^Video isn’t/]) {
           ok(lines.some((line) => finding.test(line)),
             `missing a separate line for ${finding}: ${lines.join(' | ')}`);
         }
