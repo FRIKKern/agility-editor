@@ -30,6 +30,9 @@ export const LEVEL_ERROR = 'Level must be 1 to 6.';
 export const IMAGE_URL_ERROR = 'This is not an image address the page can show. Paste one that starts with https://, '
   + 'or choose a PNG, JPEG, GIF, WebP, or AVIF image from your computer.';
 export const CONTACT_ERROR = 'A mailto: link needs an email address, and a tel: link a phone number.';
+export const LINK_WWW_ERROR = 'Add https:// to the start of the address.';
+export const LINK_TYPO_ERROR = 'Check this address for spaces or typing mistakes.';
+export const LINK_START_ERROR = 'Start the address with https://, or with # to jump to a heading on this page.';
 
 /** The undo step of an edit, naming the block by the words the edit leaves it: 'Edited Heading “Harbour notes”'.
  * @param {Block} block @param {Record<string, unknown>} [set] the patch-block set */
@@ -91,7 +94,9 @@ export function fieldIssue(key, value) {
     }
   }
   if (isContactUrl(value)) return safeContactUrl(value) ? '' : CONTACT_ERROR;
-  return 'Link URL must start with #, /, http://, https://, mailto: or tel:.';
+  // The rules above decide; these say what to do about the most likely slip.
+  if (/^www\./i.test(value.trim())) return LINK_WWW_ERROR;
+  return /^(?:#|\/|https?:)/i.test(value.trim()) ? LINK_TYPO_ERROR : LINK_START_ERROR;
 }
 
 /** A field's words as the block stores them; an empty link target removes it.

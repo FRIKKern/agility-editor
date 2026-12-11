@@ -1,4 +1,24 @@
 const PANEL = '[data-slot="agility-block-inspector"]';
+// A Link URL's error waits until the author leaves the field, presses Enter or tries Apply, then follows each edit
+// until the address is right.
+const SEEN = 'data-issue-seen';
+const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
+/** @param {ParentNode} panel */
+export const revealIssues = (panel) => panel.querySelectorAll('[name=href]').forEach(reveal);
+
+/** Marks a field with its issue, or clears it; returns 1 if an issue shows.
+ * @param {{ field: Element, input: Element, error: HTMLElement | null, key: string }} draft @param {string} issue */
+export function showIssue({ field, input, error, key }, issue) {
+  if (!issue) input.removeAttribute(SEEN);
+  const shown = key === 'href' && !input.hasAttribute(SEEN) ? '' : issue;
+  if (error) {
+    if (shown && error.textContent !== shown) error.textContent = shown;
+    error.hidden = !shown;
+  }
+  field.toggleAttribute('invalid', Boolean(shown));
+  input.toggleAttribute('data-invalid', Boolean(shown));
+  return shown ? 1 : 0;
+}
 
 /** @param {Element | null} panel @param {Element | null} target */
 function rememberField(panel, target) {
@@ -18,6 +38,7 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
     input.addEventListener('blur', (/** @type {FocusEvent} */ event) => {
       // Window blur leaves the input active, so switching apps leaves its draft open.
       if (input.ownerDocument.activeElement === input) return;
+      reveal(input);
       if (!canBlur() || input.readOnly || composing.size) return;
       // Leaving a list item for its row actions applies too: the List keeps its rows when its own edit returns.
       // A pointer press on one holds the apply until its click (list-inspector.js).
@@ -42,6 +63,7 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       // A List item handles plain Enter itself: it applies, then opens the next item.
       if ((multiline || input.name === 'list-item') && !event.metaKey && !event.ctrlKey) return;
       event.preventDefault();
+      reveal(input);
       const field = rememberField(input.closest(PANEL), input);
       if (submit() && !input.isConnected) field()?.focus();
     });

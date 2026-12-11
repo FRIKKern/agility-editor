@@ -101,7 +101,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   // The region's heading names it; a second "Field binding" name would be read twice.
   inspector.panel.removeAttribute('aria-label');
   const empty = doc.createElement('p');
-  empty.textContent = 'Select one block on the canvas to bind it to a document field.';
+  empty.textContent = 'Select one block on the canvas to fill it from a document field.';
   host.append(heading, empty, inspector.panel);
   parent.append(host);
 

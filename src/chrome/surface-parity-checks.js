@@ -101,7 +101,7 @@ function tuiParity(section, cols, fields, artIds, gaps) {
       } catch { return true; }
     });
     differences.push(...unfit.map(({ id }) => ({
-      blockId: id, message: `Does not fit at ${cols} columns.`,
+      blockId: id, message: `Does not fit at ${cols} characters.`,
     })));
     if (!unfit.length) differences.push({ message: 'Could not draw the terminal frame.' });
     return result(differences);
@@ -175,7 +175,7 @@ export function shortCopy({ state, differences: { length }, blocked }, where) {
  * @param {number} cols
  */
 export function proofNoteText(parity, cols) {
-  const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} columns`]]);
+  const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} characters`]]);
   const missing = (parity.gaps ?? []).map(({ alone }) => alone);
   // Every comparison lists the omitted blocks first. The note already names them individually.
   const starterCount = parity.starters?.filter(({ words }) => words).length ?? 0;

@@ -124,7 +124,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     const scroll = pre.scrollWidth > pre.clientWidth;
     const messages = [auditSummary('Keyboard order', preview.linkIssues)];
     if (layoutIssues || !scroll) messages.push(auditSummary('Terminal layout', layoutIssues));
-    if (scroll) messages.push(`Scroll sideways to see all ${cols} columns.`);
+    if (scroll) messages.push(`Scroll sideways to see all ${cols} characters.`);
     writeText(status, messages.join(' '));
   }
 

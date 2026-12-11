@@ -164,7 +164,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   const unbind = createChromeButton(doc, 'Unbind field', () => {
     if (!locked && block.binding) onUnbind(block.id);
   });
-  const create = createChromeButton(doc, 'Create and bind field', () => {
+  const create = createChromeButton(doc, 'Add field and fill this block', () => {
     const request = newField();
     if (!request) return;
     submittedName = request.name;
