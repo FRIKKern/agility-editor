@@ -80,4 +80,13 @@ export function mountHeader({ doc, editor, nav }) {
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll(LINES))) {
     Object.assign(node.style, SUMMARY);
   }
+  // Below the wide frame the summary wraps to a second line once a check shows its counts, so it keeps room for two:
+  // a new result never moves the canvas. Wider, it fits one row beside the status line and takes no more room.
+  const summary = /** @type {HTMLElement | null} */ (nav.querySelector('[data-slot=agility-surface-parity]'));
+  const narrow = doc.defaultView?.matchMedia?.('(width < 768px)');
+  if (summary && narrow) {
+    const fit = () => { summary.style.minBlockSize = narrow.matches ? '2lh' : ''; };
+    fit();
+    narrow.addEventListener('change', fit);
+  }
 }
