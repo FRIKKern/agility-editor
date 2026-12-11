@@ -1,7 +1,7 @@
 // The summary beside the surface switch keeps its row through Check page, in headless Chrome against the dev server
 // at 390, 768, 1024 and 1280, light and dark: on a page with a problem on Web, the summary grows from "Unchecked" to
-// its counts, and the canvas stays where it was. Its status line stays on the summary's first line. With CI_FONT=1 on a Mac
-// it runs with CI's wider text (CONTRIBUTING.md).
+// its counts, and the canvas stays where it was. Its status line stays on the summary's first line. With CI_FONT=1
+// on a Mac it runs with CI's wider text (CONTRIBUTING.md).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
