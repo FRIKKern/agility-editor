@@ -9,6 +9,8 @@ import { createChromeButton } from './button.js';
  * frame?: TemplateOptions['frame'], readOnly?: boolean, unavailableReason?: string }} View */
 
 const FILTER_LABEL = 'Filter blocks';
+// The words stay the same while the author types on, so the status line isn't read out at every key.
+export const NO_MATCH = 'No block matches that. Clear the filter to see every block.';
 // The basics show as one row of named buttons; their categories and descriptions only feed the filter.
 const GROUPS = [['basics', 'Basics'], ['layouts', 'Layouts']];
 const DETAILS = {
@@ -123,7 +125,7 @@ export function createBlockPalette(doc, { onInsert }) {
       if (matches) owner.node.hidden = false;
       hasMatches ||= matches;
     }
-    const filterMessage = hasMatches ? '' : 'No blocks match your filter.';
+    const filterMessage = hasMatches ? '' : NO_MATCH;
     const message = [availabilityMessage, filterMessage].filter(Boolean).join(' ');
     if (status.textContent !== message) status.textContent = message;
   }

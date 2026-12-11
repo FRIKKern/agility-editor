@@ -99,7 +99,8 @@ test('the next edit ends the Undo reset offer, and a failed undo keeps it', asyn
   elements.get('undo-reset').dispatchEvent(new Event('action'));
   await setImmediate();
   assert.equal(text('draft-error'),
-    'Could not undo the reset. The page is unchanged. Could not reach the save service. Try again.');
+    'Could not undo the reset. The page is unchanged. '
+    + 'Couldn’t reach the editor’s server. Check your connection, then try again.');
   assert.equal(elements.get('undo-reset').hidden, false);
   assert.equal(editor.section.blocks.length, 4);
 

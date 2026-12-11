@@ -148,7 +148,7 @@ test('announces no matches, refuses hidden actions, and recovers when the filter
   palette.filter('unmatched search');
   assert.deepEqual(palette.visible(), []);
   assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [true, true]);
-  assert.equal(palette.status.textContent, 'No blocks match your filter.');
+  assert.equal(palette.status.textContent, 'No block matches that. Clear the filter to see every block.');
   palette.press('hero');
   assert.deepEqual(palette.plans, []);
   palette.filter('');
@@ -187,7 +187,8 @@ test('keeps filtering available and explains when Add actions are disabled', () 
   palette.press('hero');
   palette.filter('unmatched search');
   assert.deepEqual(palette.visible(), []);
-  assert.equal(palette.status.textContent, 'Read-only. Blocks cannot be added. No blocks match your filter.');
+  assert.equal(palette.status.textContent,
+    'Read-only. Blocks cannot be added. No block matches that. Clear the filter to see every block.');
   palette.filter('highlights');
   assert.deepEqual(palette.visible(), ['callout-card']);
   assert.equal(palette.status.textContent, 'Read-only. Blocks cannot be added.');

@@ -62,7 +62,7 @@ test('with no match, Enter and ArrowDown leave the filter and its words as they 
   assert.equal(type('zzz', 'ArrowDown'), false);
   assert.deepEqual(plans, []);
   assert.equal(doc.activeElement, null);
-  assert.equal(status.textContent, 'No blocks match your filter.');
+  assert.equal(status.textContent, 'No block matches that. Clear the filter to see every block.');
 });
 
 test('a block that cannot be added is not added by Enter either, and other keys type as usual', () => {
