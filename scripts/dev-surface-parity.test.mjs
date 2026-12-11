@@ -12,7 +12,8 @@ const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control
 const LONG = `note-${'x'.repeat(94)}`;
 const NOTE = 'A note with a long id. Its words also run longer than one line.';
 const SHORT_NOTE = 'A note with a long id. Its words also run…';
-const SHOW = (name) => `Show ${name} on the Web canvas`;
+// A name that ends a sentence drops its full stop before "on the Web canvas".
+const SHOW = (name) => `Show ${name.replace(/(?<!\.)\.$/, '')} on the Web canvas`;
 const IMAGE = 'A triangle centered on a plain background.';
 // A block id is never drawn, so what cannot fit is the note's field badge.
 const FIELD = `note${'x'.repeat(90)}`;
