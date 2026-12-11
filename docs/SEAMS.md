@@ -142,6 +142,10 @@ touched.
   (`light|dark|system`), `contract` (the host's expected contract; a newer element serves older contracts' events),
   `readonly`. `skin` takes the names of BarkUI's final theme set (its theme overhaul waits on the owner's choice).
   Adding a skin is additive; renaming or removing one is not.
+- **No `frame`:** the element takes the layout that fits the width it is given: `compact` below 768 px, `wide`
+  from 768 px, and it follows a resize across 768. A `frame` the host sets (attribute or property) or the author
+  picks under Screen size holds through any resize; removing the attribute hands the choice back to the width.
+  The `frame` property always reads the layout shown.
 - **Events (CustomEvent, `detail` is JSON):** `bp-agility:ready {contract}`, `bp-agility:select {ids}`,
   `bp-agility:ops {ops, rev, history?}` (seam 2 ops, after the server accepted them; `history` is `undo` or `redo`
   when Undo or Redo made the batch, additive), `bp-agility:proof {bundle}` (seam 3),
