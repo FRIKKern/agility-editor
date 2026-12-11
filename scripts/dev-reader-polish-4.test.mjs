@@ -163,6 +163,9 @@ test('Proof shows only its findings and exposes them as one keyboard-focusable s
         await page.shot('[aria-labelledby=proof-label]', `proof-${name}-${look.join('-')}`);
       }
       if (name === 'clean') continue;
+      // Check page moved focus to the result with the region quiet; Tab away and back reads it as a live status.
+      equal(await page.evaluate(`document.activeElement === ${q(STATUS)}`), true, 'the check moved focus here');
+      await page.key('Tab', 'Tab', 8);
       for (let step = 0; step < 50 && !(await page.evaluate(`document.activeElement === ${q(STATUS)}`)); step++) {
         await page.key('Tab');
       }

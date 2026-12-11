@@ -1,7 +1,7 @@
 // The words of a clean Web proof in the standalone shell: its headline, its layout line and the next step after a
 // publish request. A layout can hold at every width while readers still miss the page's main heading; the headline
 // says so instead of reading as fully clean. It names Email and Terminal too, so "Clean on Web" never reads as done
-// while the other surfaces still differ.
+// while the other surfaces still differ, and never says it while the Proof lists a problem on the Web page.
 import { isHeading, liveReaderBlock } from '../model/reader-words.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -9,11 +9,12 @@ import { isHeading, liveReaderBlock } from '../model/reader-words.js';
 
 export const CLEAN = 'Clean on Web';
 export const CLEAN_WITH_GAPS = 'Clean on Web, with gaps';
-/** Fired on the Proof's surface note with each Email and Terminal comparison; its detail is `{ email, tui }`. */
+/** Fired on the Proof's surface note with each Email and Terminal comparison; detail: `{ email, tui, deadLinks }`. */
 export const SURFACES_EVENT = 'agility-surfaces';
 
 /** @typedef {{ state: string, differences: readonly unknown[], blocked?: boolean }} SurfaceResult */
-/** @typedef {Record<'email' | 'tui', SurfaceResult>} SurfaceResults */
+/** `deadLinks`: the page's links to a missing link target, one Proof line each: problems on Web too. */
+/** @typedef {Record<'email' | 'tui', SurfaceResult> & { deadLinks?: readonly string[] }} SurfaceResults */
 const SURFACES = /** @type {const} */ ([['email', 'Email'], ['tui', 'Terminal']]);
 /** @param {string[]} names */
 const listed = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
@@ -44,13 +45,16 @@ export function cleanHeadline(blocks, fields, omitted) {
 }
 
 /**
- * A clean proof's headline across all surfaces: where the page is clean, said once, then what differs or wasn't
- * checked elsewhere, with each count as the surface's own preview lists it. No comparison: the Web headline alone.
+ * A clean proof's headline across all surfaces: how many problems the Proof lists on Web, where the page is clean,
+ * said once, then what differs or wasn't checked elsewhere, with each count as the surface's own preview lists it and
+ * the note under the headline repeats it. No comparison: the Web headline alone.
  * @param {string} web the Web headline, `CLEAN` or `CLEAN_WITH_GAPS` @param {SurfaceResults} [surfaces]
  */
 export function surfacesHeadline(web, surfaces) {
   if (!surfaces) return web;
-  const clean = ['Web'];
+  const problems = surfaces.deadLinks?.length ?? 0;
+  const gaps = web === CLEAN_WITH_GAPS ? ', with gaps' : '';
+  const clean = problems ? [] : ['Web'];
   const rest = [];
   const unchecked = [];
   for (const [key, name] of SURFACES) {
@@ -61,7 +65,9 @@ export function surfacesHeadline(web, surfaces) {
     else unchecked.push(name);
   }
   if (unchecked.length) rest.push(`${listed(unchecked)} not checked`);
-  return [`Clean on ${listed(clean)}${web === CLEAN_WITH_GAPS ? ', with gaps' : ''}`, ...rest].join(' · ');
+  if (clean.length) rest.unshift(`Clean on ${listed(clean)}${problems ? '' : gaps}`);
+  if (problems) rest.unshift(`${problems} ${problems === 1 ? 'problem' : 'problems'} on Web${gaps}`);
+  return rest.join(' · ');
 }
 
 /** The layout line of a passing proof. @param {number} unfilled blocks left out until filled, so not measured */
