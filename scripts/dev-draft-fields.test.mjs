@@ -136,7 +136,7 @@ test('the PUT body limit counts bytes for both declared and streamed lengths', a
     const init = { method: 'PUT', body, duplex: 'half' };
     const bad = await request('/api/draft', init);
     equal(bad.status, 413);
-    equal((await bad.json()).error, 'Draft body must be at most 1 MiB.');
+    equal((await bad.json()).error, 'The page is too big to save: over 1 MB.');
   }
   deepEqual(await draft(), saved);
   equal((await put(saved)).status, 200);

@@ -1,7 +1,8 @@
 export const MAX_DRAFT_BYTES = 1024 * 1024;
-export const DRAFT_TOO_LARGE = 'Draft body must be at most 1 MiB.';
-// An author's words: the page and its size in MB, not the draft body's limit in MiB (1 MiB is over 1 MB, so it's true).
-export const DRAFT_SIZE_HELP = 'The page is too big to save: over 1 MB. Use smaller images or shorten the page.';
+// The server's 413. The editor shows DRAFT_SIZE_HELP for any 413, so only a script reads this, in the same words.
+// The limit is 1 MiB, which is over 1 MB, so "over 1 MB" is true whenever a page is refused.
+export const DRAFT_TOO_LARGE = 'The page is too big to save: over 1 MB.';
+export const DRAFT_SIZE_HELP = `${DRAFT_TOO_LARGE} Use smaller images or shorten the page.`;
 export const DRAFT_IMAGE_TOO_LARGE = 'This image is too big: with it, the page would be over 1 MB '
   + 'and can’t be saved. Choose a smaller image or paste a web address.';
 

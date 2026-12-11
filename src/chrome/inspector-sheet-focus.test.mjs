@@ -51,11 +51,54 @@ test('a field in the pinned sheet scrolls up whole, hint and all, above the Appl
 test('an error that shows as the author types is fitted above the row too', async (t) => {
   const { window, document, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());
-  const href = /** @type {Element} */ (document.querySelector('[name=href]'));
-  rect(/** @type {Element} */ (href.closest('ui-field')), 600, 730);
+  const href = /** @type {HTMLElement} */ (document.querySelector('[name=href]'));
+  const field = /** @type {Element} */ (href.closest('ui-field'));
+  rect(field, 450, 560);
+  href.focus();
+  await frame();
+  rect(field, 600, 730);
+  href.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await frame();
+  // While typing it only goes down: a label above the top stays where it is.
+  rect(field, 400, 560);
+  href.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await frame();
+  // An input the editor sends while focus is elsewhere, as a failed save does with focus on Apply, moves nothing.
+  href.blur();
+  rect(field, 600, 730);
   href.dispatchEvent(new window.Event('input', { bubbles: true }));
   await frame();
   assert.deepEqual(scrolls, [['sheet', { top: 38, behavior: 'instant' }]]);
+});
+
+test('a field taller than the room shows from its label, but never cuts the focused control', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const href = /** @type {Element} */ (document.querySelector('[name=href]'));
+  const field = /** @type {Element} */ (href.closest('ui-field'));
+  // The room is 450–692 and the field 260 high, with its label above the top: it comes down to its label.
+  rect(field, 300, 560);
+  rect(href, 330, 370);
+  href.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+  await frame();
+  // A control at the field's end, such as Choose image… below an error, brings that end up to the row instead.
+  rect(field, 500, 760);
+  rect(href, 720, 760);
+  href.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+  await frame();
+  assert.deepEqual(scrolls, [['sheet', { top: -150, behavior: 'instant' }],
+    ['sheet', { top: 68, behavior: 'instant' }]]);
+});
+
+test('Shift+Tab to a field under the top fade brings it down whole', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const href = /** @type {Element} */ (document.querySelector('[name=href]'));
+  rect(/** @type {Element} */ (href.closest('ui-field')), 420, 520);
+  rect(href, 445, 485);
+  href.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+  await frame();
+  assert.deepEqual(scrolls, [['sheet', { top: -30, behavior: 'instant' }]]);
 });
 
 test('Tab from Delete block in the pinned sheet brings the next control up from the bottom, not centred', async (t) => {

@@ -10,7 +10,7 @@ import { historyStore, STORED_STEPS } from './standalone-history-store.js';
  * }} HistoryEditor */
 
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
-// the save service started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
+// the editor’s server started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
 export const HISTORY_CLEARED = 'Undo starts over: the page was changed outside this tab since your last edit here.';
 // A save that cannot keep the Undo steps says so once: the note stays while saves keep failing, and once one
 // succeeds it never comes back. The page itself is saved either way, so it is a note too.
