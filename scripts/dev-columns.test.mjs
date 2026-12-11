@@ -146,7 +146,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
       return frameWidth();
     }, (width) => width === '600px');
 
-    // Terminal: one stack at 80 columns, side by side at 120.
+    // Terminal: one stack at 80 characters, side by side at 120.
     await choose('tui');
     const at80 = await until(() => evaluate(`${query(TUI)}?.textContent`),
       (frame) => frame?.includes('Say what this figure counts'));
@@ -163,7 +163,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     // The differences are compared again for the new width when the page is idle.
     const differences = () => evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences]')
       ?.innerText ?? ''`);
-    ok(!(await until(differences, (words) => words.includes('120 columns'))).includes(STACK),
+    ok(!(await until(differences, (words) => words.includes('at 120 characters'))).includes(STACK),
       'Terminal at 120 lists no stack');
     await capture(`terminal-120-${scheme}`, '#tui-preview');
     await press('#tui-preview ui-segmented-control-item[value="80"]');
