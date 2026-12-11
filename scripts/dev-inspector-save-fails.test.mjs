@@ -14,7 +14,7 @@ import { EDITOR, MOD, PAINT, SEEN, is, keyboard } from './lib/keyboard-journey.m
 const PANEL = '[data-slot=agility-block-inspector]';
 const APPLY = `${PANEL} ui-button[aria-label=Apply] [data-slot=button]`;
 const NOTE = `${PANEL} [data-slot=agility-inspector-wait-note]`;
-const HEADING = `${EDITOR}.section.blocks.find((b) => b.id === 'h1')`;
+const LINK = `${EDITOR}.section.blocks.find((b) => b.id === 'a1')`;
 // Each PUT of the draft waits while a gate is set; the gate opens with true to fail it as a lost connection does.
 const GATE = `window.gate = null;
   const fetched = fetch;
@@ -55,7 +55,7 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
     for (const deadline = Date.now() + 15000; !(await evaluate(condition).catch(() => false)); await pause(25)) {
       if (Date.now() < deadline) continue;
       const seen = await evaluate(`JSON.stringify({ focus: document.activeElement?.outerHTML.slice(0, 120),
-        error: document.getElementById('draft-error')?.textContent, anchor: ${HEADING}?.anchor,
+        error: document.getElementById('draft-error')?.textContent, href: ${LINK}?.href,
         note: document.querySelector('${NOTE}')?.textContent })`);
       assert.fail(`${condition} never held; saw ${seen}`);
     }
@@ -75,25 +75,25 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
       assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
       await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
       await evaluate('document.fonts.ready.then(() => true)');
-      const before = await evaluate(`${HEADING}.anchor ?? ''`);
+      const before = await evaluate(`${LINK}.href`);
 
-      // The heading's words, then its Link target while that save is held, then Apply: it waits for the save.
-      await evaluate(`${EDITOR}.focusBlock('h1')`);
+      // The link's words, then its URL while that save is held, then Apply: it waits for the save.
+      await evaluate(`${EDITOR}.focusBlock('a1')`);
       await press('Enter');
-      assert.equal(await evaluate(is(`${PANEL} input[name=heading]`)), true);
+      assert.equal(await evaluate(is(`${PANEL} input[name=label]`)), true);
       await press('a', MOD);
       await type('Opening hours');
       await evaluate(`window.gate = new Promise((done) => { window.release = done; }); true`);
       await press('Tab');
       await wait('window.held === true');
-      for (let i = 0; i < 4 && !(await evaluate(is(`${PANEL} input[name=anchor]`))); i++) await press('Tab');
-      assert.equal(await evaluate(is(`${PANEL} input[name=anchor]`)), true, 'Tab goes on to Link target');
+      for (let i = 0; i < 4 && !(await evaluate(is(`${PANEL} textarea[name=href]`))); i++) await press('Tab');
+      assert.equal(await evaluate(is(`${PANEL} textarea[name=href]`)), true, 'Tab goes on to Link URL');
       await press('a', MOD);
-      await type('hours');
+      await type('https://example.org/');
       for (let i = 0; i < 6 && !(await evaluate(is(APPLY))); i++) await press('Tab');
       assert.equal(await evaluate(is(APPLY)), true, 'Tab reaches Apply');
       await press('Enter');
-      assert.equal(await evaluate(`${HEADING}.anchor ?? ''`), before, 'Apply waits while the save runs');
+      assert.equal(await evaluate(`${LINK}.href`), before, 'Apply waits while the save runs');
 
       // The save fails: the Apply that waited is not run, and the author is told so beside Apply.
       await evaluate('window.release(true); true');
@@ -102,8 +102,9 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
       await evaluate(PAINT);
       assert.equal(await evaluate(`document.querySelector('${NOTE}').textContent`),
         'Not applied: the edit before it didn’t save. Your words are still here. Apply them once it saves.');
-      assert.equal(await evaluate(`${HEADING}.anchor ?? ''`), before, 'nothing is applied on top of the failed save');
-      assert.equal(await evaluate(`document.querySelector('${PANEL} input[name=anchor]').value`), 'hours');
+      assert.equal(await evaluate(`${LINK}.href`), before, 'nothing is applied on top of the failed save');
+      const url = await evaluate(`document.querySelector('${PANEL} textarea[name=href]').value`);
+      assert.equal(url, 'https://example.org/', 'the words stay in the field');
       assert.equal(await evaluate(is(APPLY)), true, 'focus stays on Apply');
       assert.deepEqual(await evaluate(SEEN), [true, true, true], 'Apply shows, whole and on top');
       assert.deepEqual(await evaluate(NOTE_SEEN), [true, true, true, true], 'the note shows, on top, covering nothing');
@@ -120,8 +121,8 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
       assert.equal(await evaluate(`document.querySelector('${NOTE}').hidden`), true);
       await evaluate(`document.querySelector('${APPLY}').focus()`);
       await press('Enter');
-      await wait(`${HEADING}.anchor === 'hours'`);
-      assert.equal(await evaluate(`${HEADING}.heading`), 'Opening hours');
+      await wait(`${LINK}.href === 'https://example.org/'`);
+      assert.equal(await evaluate(`${LINK}.label`), 'Opening hours');
     });
   }
 });
