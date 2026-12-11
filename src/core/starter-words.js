@@ -80,6 +80,21 @@ function named(block) {
 }
 
 /**
+ * The words `block` still shows from its template, trimmed: a box or field that opens on one of them opens with it
+ * selected, so typing replaces it. Never throws.
+ * @param {unknown} block @param {import('../model/binding.js').DocValues} [doc]
+ * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {Set<string>}
+ */
+export function starterWords(block, doc, fields) {
+  try {
+    if (!isRecord(block)) return new Set();
+    const visible = visibleSlots(displayBlock(/** @type {any} */ (block), doc, fields));
+    return new Set(WORD_SLOTS.flatMap((slot) => starterIndices(visible, slot, (value) => value.trim())
+      .map((index) => String([visible[slot]].flat()[index]).trim())));
+  } catch { return new Set(); }
+}
+
+/**
  * Each block, in order, whose words are still its template's starter words or whose link is still the starter link
  * of the same type and slot: "Action “Name this link” still says its starter words and links to example.com." Pass
  * the blocks readers see (a block they miss is named as such). Never throws.
