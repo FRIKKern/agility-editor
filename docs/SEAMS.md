@@ -146,6 +146,9 @@ touched.
   from 768 px, and it follows a resize across 768. A `frame` the host sets (attribute or property) or the author
   picks under Screen size holds through any resize; removing the attribute hands the choice back to the width.
   The `frame` property always reads the layout shown.
+- **Changed default:** until 2026-12-11, no `frame` always meant `wide`, even on a phone, where blocks spilled out
+  of their boxes. The lead approved the change as the fix of a broken default. A host that wants the old behaviour
+  sets `frame="wide"`.
 - **Events (CustomEvent, `detail` is JSON):** `bp-agility:ready {contract}`, `bp-agility:select {ids}`,
   `bp-agility:ops {ops, rev, history?}` (seam 2 ops, after the server accepted them; `history` is `undo` or `redo`
   when Undo or Redo made the batch, additive), `bp-agility:proof {bundle}` (seam 3),
