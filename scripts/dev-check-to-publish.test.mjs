@@ -68,8 +68,9 @@ for (const width of [390, 768, 1440, 1680]) {
       await check(/^Clean/);
       let presses = 0;
       for (; presses < 2 && !(await evaluate(is(PUBLISH))); presses++) await press('Tab');
-      t.diagnostic(`${at}: result → Publish request in ${presses} key presses`);
-      ok(await evaluate(is(PUBLISH)), `Publish request within 2 key presses of the result, not ${presses}`);
+      const reached = await evaluate(is(PUBLISH));
+      t.diagnostic(`${at}: result → Publish request ${reached ? `in ${presses} key presses` : 'not in 2 Tabs'}`);
+      ok(reached, 'Publish request is within 2 key presses of the result');
       equal(await evaluate(`${query('#proof-status')}.nextElementSibling.dataset.slot`), 'agility-publish');
       equal(await evaluate(`document.querySelectorAll(${JSON.stringify(PUBLISH)}).length`), 1, 'moved, not copied');
       deepEqual(await evaluate(STEADY), before, 'the header keeps its height and the canvas stays');
