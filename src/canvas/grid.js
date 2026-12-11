@@ -5,11 +5,11 @@ import { isPinned } from '../model/place.js';
 import { isAction } from '../model/reader-words.js';
 import { suggestCompact } from '../geometry/derive.js';
 import { appendActionHint, buildAction } from './action.js';
-import { buildFigure, figureHtml, REFUSED_SLOT, UNSHOWN } from './figure.js';
+import { buildFigure, figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { buildForm, formHtml } from './form.js';
 import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
-export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, UNSHOWN };
+export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
 

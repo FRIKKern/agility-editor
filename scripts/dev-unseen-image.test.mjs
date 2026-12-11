@@ -1,9 +1,10 @@
 // Images readers won't see though the web page accepts their address, in headless Chrome against the dev server at
 // 1440×900 and 390×844, light and dark. Check page by keyboard on a 404 image (served by this test's own dev server),
 // then on an http:// one: each time the headline says "1 problem on Web" and gives the counts the note gives, and the
-// note's Show, reached by Tab with its ring, lands on the Image URL field, with its ring. A working address and the
-// next check are clean again. A refused address draws a plain placeholder on /live, then the caption. No external
-// network. Set AGILITY_UNSEEN_IMAGE_EVIDENCE to a folder to save each look there.
+// note's Show, reached by Tab with its ring, lands on the Image URL field, with its ring. The 404 image is a broken
+// image with its alt text, as the note says. A working address and the next check are clean again. A refused address
+// draws a placeholder on /live with the alt text, then the caption. No external network. Set
+// AGILITY_UNSEEN_IMAGE_EVIDENCE to a folder to save each look there.
 import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -20,8 +21,9 @@ const EVIDENCE = process.env.AGILITY_UNSEEN_IMAGE_EVIDENCE;
 const CHECK = '#check [data-slot=button]';
 const SHOW = '#proof-surfaces ui-button [data-slot=button]';
 const IMAGE_URL = '[data-slot=agility-block-inspector] [name=src]';
-const FAILED = /^Image “[^”]+” didn’t load\. Readers will see an empty space\./;
-const HTTP = /^Image “[^”]+” has an http:\/\/ address, which secure pages block\. Readers may see an empty space\./;
+const SEEN = 'a broken image with its description\\.';
+const FAILED = new RegExp(`^Image “[^”]+” didn’t load\\. Readers will see ${SEEN}`);
+const HTTP = new RegExp(`^Image “[^”]+” has an http:// address, which secure pages block\\. Readers may see ${SEEN}`);
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 async function until(read, what) {
@@ -73,6 +75,8 @@ test('an image that doesn\'t load, or is on http://, is a problem on Web with Sh
   const origin = new URL(server.url).origin;
   const draftUrl = new URL('/api/draft', server.url);
   const start = await fetch(draftUrl).then((response) => response.json());
+  const ALT = start.section.blocks.find((/** @type {any} */ { type }) => type === 'figure').alt;
+  ok(ALT?.trim(), 'the start figure has alt text');
   equal((await fetch(new URL('/media/missing-shape.png', origin))).status, 404, 'the 404 image is this server\'s');
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
@@ -119,6 +123,12 @@ test('an image that doesn\'t load, or is on http://, is a problem on Web with Sh
   const unseen = async (/** @type {RegExp} */ why, /** @type {string} */ next, /** @type {string} */ at) => {
     const checked = await checkPage();
     match(checked.state, /^1 problem on Web · /, at);
+    if (why === FAILED) {
+      // What the note says readers see: the browser's broken image with its alt text.
+      deepEqual(await evaluate(`(() => { const img = ${q('[data-block-id=img] figure > img')};
+        return { failed: img.complete && img.naturalWidth === 0, alt: img.alt }; })()`),
+      { failed: true, alt: ALT }, at);
+    }
     equal(checked.lines.filter((line) => why.test(line)).length, 1, `${at}: ${checked.lines.join(' | ')}`);
     await shot(`${why === FAILED ? 'failed' : 'http'}-checked`, at);
     await press('Tab');
@@ -147,16 +157,18 @@ test('an image that doesn\'t load, or is on http://, is a problem on Web with Sh
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
 
-      // A refused address on /live: the frame says the picture can't be shown, in the image slot above the caption.
+      // A refused address on /live: the frame says the picture can't be shown, then its alt text on a line of its own,
+      // in the image slot above the caption.
       await open('javascript:alert(1)', '/live');
       const live = await evaluate(`(() => {
         const frame = document.querySelector('figure > [role=img]');
         const { width, height } = frame?.getBoundingClientRect() ?? {};
-        return { label: frame?.getAttribute('aria-label'), text: frame?.textContent, width, height,
+        return { label: frame?.getAttribute('aria-label'), lines: frame?.innerText.split('\\n'), width, height,
           next: frame?.nextElementSibling?.localName ?? null, img: document.querySelectorAll('figure img').length };
       })()`);
-      deepEqual({ ...live, width: live.width > 100, height: live.height > 10 }, { label: UNSHOWN, text: UNSHOWN,
-        width: true, height: true, next: 'figcaption', img: 0 }, `${at}: ${JSON.stringify(live)}`);
+      deepEqual({ ...live, width: live.width > 100, height: live.height > 10 }, { label: `${UNSHOWN} ${ALT}`,
+        lines: [UNSHOWN, ALT], width: true, height: true, next: 'figcaption', img: 0 },
+        `${at}: ${JSON.stringify(live)}`);
       await shot('refused-live', at);
 
       await open('/media/missing-shape.png');

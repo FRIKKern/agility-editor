@@ -58,10 +58,11 @@ test('the canvas and the live page draw every figure alike', () => {
 });
 
 test('a source the page refuses: both draw a frame in the image slot, the canvas says why, the live page that the '
-  + 'picture can’t be shown, then the caption', () => {
+  + 'picture can’t be shown with its alt text, then the caption', () => {
   const note = `<div role="img" aria-label="${REFUSED}" ${FRAME_STYLE} data-slot="agility-refused-image">`
     + `${REFUSED}</div>`;
-  const unshown = `<div role="img" aria-label="${UNSHOWN}" ${FRAME_STYLE}>${UNSHOWN}</div>`;
+  const unshown = `<div role="img" aria-label="${UNSHOWN} ${ALT}" ${FRAME_STYLE}>${UNSHOWN} `
+    + `<span style="display: block">${ALT}</span></div>`;
   for (const src of ['hero.jpg', ' favicon.svg ', 'data:image/svg+xml;base64,PHN2Zy8+', '//cdn.example/a.png',
     'javascript:alert(1)']) {
     const { live, canvas } = both({ ...figure, src });
@@ -71,6 +72,14 @@ test('a source the page refuses: both draw a frame in the image slot, the canvas
   }
   equal(both({ ...figure, src: 'javascript:x', caption: undefined, label: undefined }).live,
     `<figure ${MARK}>${unshown}</figure>`, 'no caption: the frame alone, never an empty figure');
+  const bare = `<div role="img" aria-label="${UNSHOWN}" ${FRAME_STYLE}>${UNSHOWN}</div>`;
+  for (const alt of [undefined, '', '  ']) {
+    equal(both({ ...figure, src: 'javascript:x', alt }).live, `<figure ${MARK}>${bare}<figcaption>${CAPTION}`
+      + '</figcaption></figure>', `no alt text (${JSON.stringify(alt)}): the words alone, no empty line`);
+  }
+  equal(both({ ...figure, src: 'javascript:x', alt: ' Fish & <chips> ' }).live, `<figure ${MARK}><div role="img" `
+    + `aria-label="${UNSHOWN} Fish &amp; &lt;chips&gt;" ${FRAME_STYLE}>${UNSHOWN} <span style="display: block">`
+    + `Fish &amp; &lt;chips&gt;</span></div><figcaption>${CAPTION}</figcaption></figure>`, 'the alt text, escaped');
   for (const src of [undefined, '', '  ']) equal(both({ ...figure, src }).canvas.includes(REFUSED), false, 'no source');
   equal(both({ ...figure, binding: { field: 'hero' } }).canvas.includes(REFUSED), false, 'a bound frame: no note');
   equal(both({ ...figure, binding: { field: 'hero', fallback: 'hero.jpg' } }).canvas.includes(REFUSED), true,

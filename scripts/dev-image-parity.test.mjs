@@ -178,8 +178,9 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
       const empty = ['empty', frame('Nothing yet')];
       const bound = ['bound', frame(NO_VALUE)];
       deepEqual(shown(canvas.placeholders), [empty, ['bare', frame(REFUSED)], ['vector', frame(REFUSED)], bound]);
-      // A refused source: the live page draws the frame too, saying only that the picture can't be shown.
-      deepEqual(shown(live.placeholders), [['bare', frame(UNSHOWN)], ['vector', frame(UNSHOWN)]]);
+      // A refused source: the live page draws the frame too, saying the picture can't be shown, then its alt text.
+      deepEqual(shown(live.placeholders), [['bare', frame(`${UNSHOWN} Bare relative path`)],
+        ['vector', frame(`${UNSHOWN} Orange square`)]]);
       deepEqual(['bare', 'vector'].map((id) => live.figures[id].img), [null, null],
         'the live page drops unsafe sources');
       ok(['img', 'rel', 'wide'].every((id) => canvas.figures[id].img), 'safe sources still draw on both surfaces');

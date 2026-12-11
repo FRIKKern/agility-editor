@@ -4,14 +4,16 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { imageProblem } from '../model/refused-image.js';
 import { imageLoads, unseenImages } from './image-probe.js';
 import { CLEAN, SURFACES_EVENT, surfacesHeadline } from './proof-headline.js';
 import { mountSurfaceParity } from './surface-parity.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
-const FAILED = 'Image “A trail map” didn’t load. Readers will see an empty space.';
-const HTTP = 'Image “A river” has an http:// address, which secure pages block. Readers may see an empty space.';
+const FAILED = 'Image “A trail map” didn’t load. Readers will see a broken image with its description.';
+const HTTP = 'Image “A river” has an http:// address, which secure pages block. Readers may see a broken image with '
+  + 'its description.';
 const REFUSED = 'Image “A peak” has an address the web page can’t use. Readers won’t see the picture.';
 
 /**
@@ -117,4 +119,16 @@ test('the Proof counts an image Check page couldn\'t load with the refused ones,
   deepEqual(lines(), [], 'and the next Check page finds nothing');
   deepEqual(told.at(-1).refused, []);
   ok(!surfacesHeadline(CLEAN, told.at(-1)).includes('problem'), surfacesHeadline(CLEAN, told.at(-1)));
+});
+
+test('the Proof says what readers see of an image that doesn\'t load: a broken image with its description, or with '
+  + 'no description an empty space', () => {
+  const said = (/** @type {Record<string, unknown>} */ image, /** @type {'failed' | 'http'} */ why) =>
+    imageProblem({ id: 'map', type: 'figure', src: '/media/missing.png', ...image }, why)[0]?.message;
+  equal(said({ alt: 'A trail map' }, 'failed'), FAILED);
+  equal(said({ label: 'Trail map', alt: '' }, 'failed'),
+    'Image “Trail map” didn’t load. Readers will see an empty space.');
+  equal(said({ label: 'Trail map', alt: '  ' }, 'http'), 'Image “Trail map” has an http:// address, which secure '
+    + 'pages block. Readers may see an empty space.');
+  equal(said({}, 'failed'), 'An image didn’t load. Readers will see an empty space.');
 });

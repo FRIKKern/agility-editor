@@ -33,7 +33,7 @@ async function captureCanvases(origin, port, { section, fields }) {
       await new Promise((done) => setTimeout(done, 50));
     }
     const frames = await page.evaluate(`(async (section, fields) => {
-  const { REFUSED_SLOT, UNSHOWN, renderCanvas } = await import('/src/canvas/grid.js');
+  const { REFUSED_SLOT, renderCanvas, unshownFrame } = await import('/src/canvas/grid.js');
   const { liveReaderBlock } = await import('/src/model/reader-words.js');
   // The live page leaves individual gaps as empty cells and gives a wholly empty page a reader message.
   const gone = new Set(section.blocks.filter((block) => !liveReaderBlock(block, fields)).map(({ id }) => id));
@@ -49,10 +49,11 @@ async function captureCanvases(origin, port, { section, fields }) {
     renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields });
     for (const chrome of canvas.querySelectorAll('[data-resize]')) chrome.remove();
     // The live page draws a refused picture's frame with words for readers, not the canvas's fix.
+    const escape = (text) => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
     for (const frame of canvas.querySelectorAll('[data-slot=' + REFUSED_SLOT + ']')) {
-      frame.removeAttribute('data-slot');
-      frame.setAttribute('aria-label', UNSHOWN);
-      frame.textContent = UNSHOWN;
+      const id = frame.closest('[data-block-id]')?.dataset.blockId;
+      frame.outerHTML = unshownFrame(section.blocks.find((block) => block.id === id) ?? {}, escape);
     }
     for (const item of canvas.children) {
       if (gone.has(item.dataset.blockId)) {
