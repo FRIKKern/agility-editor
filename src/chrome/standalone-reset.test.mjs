@@ -64,6 +64,21 @@ test('a confirmed reset says what happened, and Undo reset restores the page it 
   assert.equal(elements.get('reset').ownerDocument.activeElement, editor, 'focus leaves the hidden button');
 });
 
+test('Undo reset hands focus back to More, as Reset does, not to the whole editor', async (t) => {
+  const { editor, elements } = await boot(t);
+  const doc = /** @type {any} */ (editor.ownerDocument);
+  const more = Object.assign(new EventTarget(), { focus() { doc.activeElement = more; } });
+  const menu = { querySelector: (/** @type {string} */ s) => s === 'ui-popover-trigger button' && more };
+  Object.assign(elements.get('reset'), { closest: (/** @type {string} */ s) => s === 'ui-popover' && menu });
+  pressReset(elements);
+  await setImmediate();
+  elements.get('undo-reset').focus();
+  elements.get('undo-reset').dispatchEvent(new Event('action'));
+  await setImmediate();
+  assert.equal(elements.get('undo-reset').hidden, true);
+  assert.equal(doc.activeElement, more);
+});
+
 test('a failed reset says so plainly and keeps the page', async (t) => {
   const { editor, elements, fetch, text } = await boot(t);
   const page = editor.section;

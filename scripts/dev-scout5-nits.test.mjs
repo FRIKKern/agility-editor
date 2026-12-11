@@ -173,8 +173,10 @@ for (const width of [390, 1280]) {
         }
         await select('h1');
         await focus(LEVEL);
-        // A heading's Link target and its suggestion come between Level and the block's buttons.
-        for (const stop of [`${PANEL} [name=anchor]`, `${PANEL} ui-button[aria-label^="Use #"] [data-slot=button]`]) {
+        // A heading's Link target and its suggestion come between Level and the block's buttons; Apply, dimmed,
+        // keeps its stop before Delete block.
+        for (const stop of [`${PANEL} [name=anchor]`, `${PANEL} ui-button[aria-label^="Use #"] [data-slot=button]`,
+          BUTTON(PANEL, 'Apply')]) {
           await press('Tab');
           ok(await evaluate(active(stop)), stop);
         }

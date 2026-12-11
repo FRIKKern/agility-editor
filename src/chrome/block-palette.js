@@ -108,7 +108,8 @@ export function createBlockPalette(doc, { onInsert }) {
       item.append(heading, summary, add.host);
     }
     owner.list.append(item);
-    return { item, add, owner, searchText: `${title} ${category} ${owner.name} ${description}`.toLowerCase() };
+    return { item, add, owner, name: title.toLowerCase(),
+      searchText: `${title} ${category} ${owner.name} ${description}`.toLowerCase() };
   });
 
   function refresh() {
@@ -138,10 +139,13 @@ export function createBlockPalette(doc, { onInsert }) {
     refresh();
   }
 
-  // Enter adds the first block the filter leaves that can be added; ArrowDown moves focus to it instead
+  // Enter adds the first block the filter leaves that can be added, one whose name starts with the filter first:
+  // "par" is a Paragraph, though Heading's "part of the page" matches too. ArrowDown moves focus to it instead.
   input.addEventListener('keydown', (event) => {
     if ((event.key !== 'Enter' && event.key !== 'ArrowDown') || event.isComposing) return;
-    const first = entries.find(({ item, add }) => !item.hidden && !add.host.hasAttribute('disabled'));
+    const shown = entries.filter(({ item, add }) => !item.hidden && !add.host.hasAttribute('disabled'));
+    const typed = input.value.trim().toLowerCase();
+    const first = shown.find(({ name }) => name.startsWith(typed)) ?? shown[0];
     if (!first) return;
     event.preventDefault();
     if (event.key === 'ArrowDown') first.add.slot.focus();
