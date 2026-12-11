@@ -55,7 +55,9 @@ function mount(t) {
 test('a bad Link URL is marked on Enter, not while typing, and says what to do', (t) => {
   const i = mount(t);
   i.sync({ block: i.action });
-  for (const [list, message] of [[START, LINK_START_ERROR], [TYPO, LINK_TYPO_ERROR], [WWW, LINK_WWW_ERROR]]) {
+  /** @type {[string[], string][]} */
+  const cases = [[START, LINK_START_ERROR], [TYPO, LINK_TYPO_ERROR], [WWW, LINK_WWW_ERROR]];
+  for (const [list, message] of cases) {
     for (const url of list) {
       i.edit(url);
       assert.equal(i.input.value, url);

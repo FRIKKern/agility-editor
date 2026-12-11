@@ -7,8 +7,8 @@ const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
 export const revealIssues = (panel) => panel.querySelectorAll('[name="href"]').forEach(reveal);
 
 /** Marks a field with its issue, or clears it; returns 1 if an issue shows.
- * @param {{ field: Element, input: HTMLInputElement | HTMLTextAreaElement, error: HTMLElement | null, key: string }} draft
- * @param {string} issue */
+ * @param {{ field: Element, input: HTMLInputElement | HTMLTextAreaElement, error: HTMLElement | null,
+ *   key: string }} draft @param {string} issue */
 export function showIssue({ field, input, error, key }, issue) {
   if (!issue) input.toggleAttribute(SEEN, false);
   const wait = key === 'href' && input.value && !input.hasAttribute(SEEN);
