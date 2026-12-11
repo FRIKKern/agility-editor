@@ -100,7 +100,7 @@ test('the next edit ends the Undo reset offer, and a failed undo keeps it', asyn
   await setImmediate();
   assert.equal(text('draft-error'),
     'Could not undo the reset. The page is unchanged. '
-    + 'Couldn’t reach the editor’s server. Check your connection, then try again.');
+    + 'Couldn’t reach the editor’s server. Try again in a moment.');
   assert.equal(elements.get('undo-reset').hidden, false);
   assert.equal(editor.section.blocks.length, 4);
 
