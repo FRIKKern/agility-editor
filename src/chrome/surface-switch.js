@@ -62,12 +62,15 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
   });
   nav.append(bar.bar);
   const back = mountDifferenceReturn(inspector ?? bar.bar);
+  /** A Proof issue's Show: its block, at the field that fixes it. @param {string} id @param {() => void} onBack
+   * @param {string} [fix] */
+  const showProofIssue = (id, onBack, fix) => showOnCanvas(id, fix ? { fix } : {}, 'Back to Proof', onBack);
   const parity = mountSurfaceParity(bar.bar, previews, (id, origin, difference) => {
     showOnCanvas(id, difference, origin === 'email' ? 'Back to Email' : 'Back to Terminal', () => {
       choose(origin);
       parity.focusDifferences(origin);
     });
-  }, proofNote);
+  }, proofNote, showProofIssue);
 
   /**
    * @param {string} id @param {import('./difference-focus.js').FixTarget} difference
@@ -148,11 +151,7 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
   return {
     bar: bar.bar,
     previews,
-    /** A Proof issue's Show: its block, at the field that fixes it. @param {string} id @param {() => void} onBack
-     * @param {string} [fix] */
-    showProofIssue(id, onBack, fix) {
-      return showOnCanvas(id, fix ? { fix } : {}, 'Back to Proof', onBack);
-    },
+    showProofIssue,
     /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields) {
       try { section = structuredClone(saved); } catch { section = undefined; }

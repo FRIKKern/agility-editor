@@ -1,6 +1,7 @@
 import { blockNames } from './block-name.js';
 import { SURFACES_EVENT } from './proof-headline.js';
 import { own } from './mail-preview-view.js';
+import { writeProofNote } from './proof-note.js';
 import { createSurfaceParity, directBlocks, proofNoteText, shortCopy, UNCHECKED } from './surface-parity-checks.js';
 import { createShowButton, stackNote } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
@@ -58,9 +59,10 @@ function whenIdle(view, work) {
  * @param {HTMLElement} bar the surface bar, holding the `ui-segmented-control`
  * @param {Record<'email' | 'tui', Preview>} previews
  * @param {(blockId: string, surface: 'email' | 'tui', difference: Difference) => void} showOnCanvas
- * @param {HTMLElement | null} [proofNote] where the Web proof shows surface differences
+ * @param {HTMLElement | null} [proofNote] where the Web proof shows surface differences and problems on Web
+ * @param {import('./proof-note.js').ShowProblem} [showProblem] a problem on Web's Show in that note
  */
-export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
+export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showProblem) {
   const doc = bar.ownerDocument;
   const line = doc.createElement('p');
   line.dataset.slot = 'agility-surface-parity';
@@ -112,10 +114,10 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
   });
   bar.querySelector('ui-segmented-control')?.after(line);
 
-  /** Tells the Proof headline what each surface found, and the dead links its note lists.
-   * @param {Parity} email @param {Parity} tui @param {string[]} [deadLinks] */
-  const tell = (email, tui, deadLinks = []) => proofNote?.dispatchEvent(
-    new (doc.defaultView?.CustomEvent ?? CustomEvent)(SURFACES_EVENT, { detail: { email, tui, deadLinks } }));
+  /** Tells the Proof headline what each surface found, and the problems on Web its note lists.
+   * @param {Parity} email @param {Parity} tui @param {string[]} [deadLinks] @param {unknown[]} [refused] */
+  const tell = (email, tui, deadLinks = [], refused = []) => proofNote?.dispatchEvent(
+    new (doc.defaultView?.CustomEvent ?? CustomEvent)(SURFACES_EVENT, { detail: { email, tui, deadLinks, refused } }));
 
   /** @param {string} blockId @param {Difference} difference @param {'email' | 'tui'} surface */
   function showButton(blockId, difference, surface) {
@@ -167,16 +169,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
       view.list.replaceChildren(...rows);
     }
     if (proofNote) {
-      const text = proofNoteText(parity, terminalCols);
-      if (proofNote.textContent !== text) {
-        const notes = text ? text.split('\n').flatMap((finding, index) => {
-          const note = doc.createElement('p');
-          note.textContent = finding;
-          return index ? ['\n', note] : [note];
-        }) : [];
-        proofNote.replaceChildren(...notes);
-      }
-      tell(parity.email, parity.tui, parity.deadLinks);
+      const refused = parity.refusedImages ?? [];
+      writeProofNote(proofNote, proofNoteText(parity, terminalCols), refused, blockLabels, showProblem);
+      tell(parity.email, parity.tui, parity.deadLinks, refused);
     }
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);
@@ -194,7 +189,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote) {
     revision++;
     buttons.length = 0;
     try {
-      if (proofNote) write(proofNote, '');
+      if (proofNote) writeProofNote(proofNote, '', [], blockLabels);
       tell(FAILED, FAILED);
       for (const view of views) {
         renderStatus(view, FAILED);
