@@ -91,7 +91,11 @@ for (const width of [390, 768, 1440, 1680]) {
 }
 
 test('at 1680, Tab from Delete block scrolls Field name only as far as needed', { timeout: 60000 }, async (t) => {
-  const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
+  // A page as long as the journey's, so the details start below the window.
+  const more = Array.from({ length: 12 }, (_, i) => ({
+    ...BODY, id: `more${i}`, wide: [7 + 2 * i, 1, 9 + 2 * i, 12], compact: [8 + 3 * i, 1, 11 + 3 * i, 9],
+  }));
+  const look = await lookTab(t, [HEAD, NOTES, BODY, ...more], CAPTURES, { prove: proofFor });
   const { evaluate } = look;
   const { press } = keyboard(look);
   await look.view(1680, 'light', 844);
@@ -102,6 +106,7 @@ test('at 1680, Tab from Delete block scrolls Field name only as far as needed', 
   for (let i = 0; i < 20 && !(await evaluate(is(DELETE))); i++) await press('Tab');
   ok(await evaluate(is(DELETE)), 'Tab reached Delete block');
   const from = await evaluate('scrollY');
+  ok(await evaluate(`${query('.details')}.getBoundingClientRect().top > innerHeight`), 'the details start below');
   await press('Tab');
   ok(await evaluate(is(FIELD_NAME)), 'Tab goes on to Field name');
   await evaluate(PAINT);
