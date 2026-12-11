@@ -43,6 +43,9 @@ test('a heading takes a link target an Action picks by keyboard, and the link la
       await select('p-title');
       await evaluate(`${q(ANCHOR)}.focus()`);
       await send('Input.insertText', { text: 'specifications' });
+      // Like Link URL, the error waits while the author types, and shows on Enter.
+      ok(!(await evaluate(`!!${q(ERROR)}?.checkVisibility()`)), 'no error while typing');
+      await key('Enter');
       await waitFor(`${q(ERROR)}?.checkVisibility()`);
       deepEqual(await evaluate(`[${q(ERROR)}.textContent, ${q(APPLY)}.hasAttribute('data-disabled'),
         ${q(`${INSPECTOR} [data-slot=agility-block-errors]`)}.textContent]`),
