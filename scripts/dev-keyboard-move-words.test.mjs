@@ -87,7 +87,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         let rev = await evaluate(`${EDITOR}.rev`);
         await key(' ', 'Space');
         assert.match(await note(), /^Dropped Paragraph “.+”$/);
-        await wait(`${EDITOR}.rev !== '${rev}'`);
+        await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
 
         // Alt+Down until the paragraph lands on the next block: the words come with the press that overlaps.
         let said = '';
@@ -95,8 +95,9 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
           rev = await evaluate(`${EDITOR}.rev`);
           await key('ArrowDown', 'ArrowDown', 1);
           said = await note();
-          // Alt's release ends the run and saves it; the next press waits for the save, as a person's would.
-          await wait(`${EDITOR}.rev !== '${rev}'`);
+          // Alt's release ends the run. The page holds the editor read-only until the save lands, so the next
+          // press waits for that.
+          await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
         }
         assert.match(said, OVERLAP);
         assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1', 'focus stays on the block');
