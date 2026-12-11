@@ -2,13 +2,10 @@
 // delete, undo, reset and undo it, Check page and Publish request. Each step counts its key presses, and each place
 // focus lands is checked: visible, in the window and not covered.
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { openTab, freePort } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
-import { startDevServer } from './dev.mjs';
-import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
+import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, HINT, MOD, PAINT, SEEN, TOP, blockOf, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
 
 const NOTE = 'bp-agility [data-slot=agility-key-note]';
@@ -24,17 +21,8 @@ const KINDS = [['hea', 'heading'], ['par', 'paragraph'], ['quo', 'quote'], ['act
 test('a whole edit by keyboard only: every step is reached, said and kept in view', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
-  const port = await freePort();
-  const server = await startDevServer(0);
-  let pid, tab;
-  t.after(async () => {
-    try { await tab?.close(); } finally {
-      try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
-    }
-  });
-  pid = await startTestChrome(t, port);
-  tab = await openTab(port);
-  const { evaluate, send } = tab;
+  const tab = await journeyTab(t);
+  const { evaluate, send, server } = tab;
   const wait = waiter(evaluate);
   const settled = () => wait(`${EDITOR}.readOnly === false && !${EDITOR}.hasAttribute('draft-unsaved')`);
   const { press, type, presses } = keyboard(send);
@@ -70,12 +58,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       const step = (/** @type {string} */ name) => { counts[name] = presses() - from; from = presses(); };
       const shot = async (/** @type {string} */ name) => {
         assert.deepEqual(await evaluate(SEEN), [true, true, true], `${name}: focus shows, whole and on top`);
-        const dir = process.env.AGILITY_EVIDENCE_DIR;
-        if (!dir) return;
-        await mkdir(dir, { recursive: true });
-        await evaluate(PAINT);
-        const { data } = await send('Page.captureScreenshot', { format: 'png' });
-        await writeFile(join(dir, `${name}-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
+        await saveEvidence(tab, `${name}-${width}-${scheme}`);
       };
 
       // 1. Five kinds of block, each by its first letters in + Block's filter and Enter. "par" is a Paragraph.
@@ -213,10 +196,11 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       await press('Enter');
       await wait(`document.getElementById('proof-state')?.textContent.startsWith('Clean')`);
       step('8 check page');
-      await tabTo(PUBLISH, 8);
+      await tabTo(PUBLISH);
       await press('Enter');
       await wait(`/passed Check page and is ready to publish/.test(document.body.innerText)`);
       step('9 publish request');
+      assert.ok(counts['9 publish request'] <= 3, 'at most 2 presses from the result');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no sideways scroll');
       t.diagnostic(`${width} ${scheme} key presses: ${JSON.stringify(counts)}`);
     });
