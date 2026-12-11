@@ -5,7 +5,7 @@ import { canvasLabel } from '../model/block-name.js';
 import { typeName } from '../model/block-type-name.js';
 import { missingAltText } from '../model/image-name.js';
 import { liveReaderBlock } from '../model/reader-words.js';
-import { shortLabel } from '../model/short-label.js';
+import { shortLabel, withoutStop } from '../model/short-label.js';
 
 /** @typedef {{ id: string, status: string, measured: number }} ProofLaw */
 /** @typedef {import('./proof-findings.js').ProofFinding} ProofFinding */
@@ -92,12 +92,12 @@ function atWidths(widths) {
   return ` at ${list} px wide`;
 }
 
-/** 'Heading “Harbour notes”', or 'A heading' with no words.
- * @param {Block | undefined} block @param {boolean} lead starts the sentence */
+/** 'Heading “Harbour notes”', or 'A heading' with no words. A sentence's full stop stays out of the quotes, as the
+ * line goes on after it. @param {Block | undefined} block @param {boolean} lead starts the sentence */
 function blockName(block, lead) {
   const type = typeName(block?.type);
   const words = block ? canvasLabel(block, '').trim() : '';
-  if (words) return `${type} “${shortLabel(words)}”`;
+  if (words) return `${type} “${shortLabel(withoutStop(words))}”`;
   const plain = type === 'Block' ? 'block' : type.toLowerCase();
   const article = /^[aeiou]/.test(plain) ? 'an' : 'a';
   return `${lead ? article[0].toUpperCase() + article.slice(1) : article} ${plain}`;

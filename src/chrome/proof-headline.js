@@ -98,15 +98,15 @@ export function layoutLine(unfilled) {
 }
 
 /**
- * The layout line of a blocked proof, in the same words as a passing one: whether the live page holds the canvas's
- * layout at every width, else the widest shift and where, else how many widths were measured.
+ * The layout line of a blocked proof: whether the live page matches the canvas at every width, else the widest shift
+ * and where, else how many widths were measured. It never says the layout holds, as the issues above it may be layout.
  * @param {number} widths the widths measured @param {number} shift the largest shift in px, rounded to show
  * @param {number} at its width @param {boolean} [over] whether the shift is over the limit, before rounding
  */
 export function blockedLayoutLine(widths, shift, at, over = shift > 1) {
   if (widths < 5) return `Layout measured at only ${widths} of 5 widths.`;
   if (over) return `Layout shifts ${shift}px at ${at}px wide (limit 1px).`;
-  return `Layout holds at all 5 widths.${shift ? ` Largest shift ${shift}px (limit 1px).` : ''}`;
+  return `The live page matches the canvas at all 5 widths.${shift ? ` Largest shift ${shift}px (limit 1px).` : ''}`;
 }
 
 /**

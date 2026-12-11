@@ -89,7 +89,7 @@ test('Check page unlocks Publish request for the saved revision only',
     // The summary beside the switch says what the headline says.
     assert.deepEqual([email, terminal], ['1 difference in Email', '2 differences in Terminal']);
     const advisory = 'Email shows 1 difference and Terminal shows 2 differences at 80 characters.\n'
-      + 'This doesn’t block publishing. See the Email and Terminal previews.';
+      + 'Email and Terminal differences don’t block publishing. See the Email and Terminal previews.';
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       'Layout holds at all 5 widths.');
     assert.doesNotMatch(await evaluate("document.querySelector('#proof-parity').textContent"), /parity/,

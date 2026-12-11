@@ -2,13 +2,15 @@
 // dialog: it takes focus, Escape or Cancel closes it with nothing changed, and focus goes back to More. A confirmed
 // reset keeps the page it replaced, and Undo reset puts that page back until the next edit or reset. The status line
 // says what happened each time; a failed reset or undo is reported by the save state and leaves the page as it was.
+// When the page has as many blocks as the starting page, or that count isn't known, the words name the author's edits
+// rather than counting blocks: after only a move, "Your 4 blocks will be removed" would say nothing true.
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
 /** @typedef {{ section: Section, fields: import('./standalone-shell.js').ShellEditor['fields'] }} Kept */
 /**
  * @typedef {{
- *   isBusy: () => boolean, isStart: () => boolean, current: () => Kept | null,
+ *   isBusy: () => boolean, isStart: () => boolean, startBlocks?: () => number | undefined, current: () => Kept | null,
  *   reset: () => Promise<Draft | undefined>, restore: (kept: Kept) => Promise<Draft | undefined>,
  *   focusEditor: () => void,
  * }} ResetHooks
@@ -25,6 +27,8 @@ export function mountReset(doc, hooks) {
   const status = byId('reset-status');
   const undo = byId('undo-reset');
   /** @type {Kept | null} */ let kept = null;
+  /** the blocks the last reset left, which Undo reset's page is compared with */
+  let resetTo = 0;
   undo.hidden = true;
 
   function drop() {
@@ -43,8 +47,11 @@ export function mountReset(doc, hooks) {
     if (!draft || !before) return;
     kept = before;
     undo.hidden = false;
-    status.textContent = `The page is back to its ${blocks(draft.section.blocks.length)}. `
-      + `Undo reset brings back your ${blocks(before.section.blocks.length)}.`;
+    resetTo = draft.section.blocks.length;
+    const was = before.section.blocks.length;
+    status.textContent = was === resetTo
+      ? 'The page is back to its starting blocks. Undo reset brings back your edits.'
+      : `The page is back to its ${blocks(resetTo)}. Undo reset brings back your ${blocks(was)}.`;
   }
 
   button.addEventListener('click', () => {
@@ -58,8 +65,10 @@ export function mountReset(doc, hooks) {
       status.textContent = `Nothing to reset: the page already has its ${blocks(page.section.blocks.length)}.`;
       return;
     }
-    byId('reset-detail').textContent = `Your ${blocks(page.section.blocks.length)} will be removed. `
-      + 'Undo reset brings them back.';
+    const count = page.section.blocks.length;
+    const start = hooks.startBlocks?.();
+    const yours = start === undefined || start === count ? 'edits' : blocks(count);
+    byId('reset-detail').textContent = `Your ${yours} will be removed. Undo reset brings them back.`;
     dialog.open = true;
   });
   dialog.addEventListener('openchange', (event) => {
@@ -72,7 +81,9 @@ export function mountReset(doc, hooks) {
     status.textContent = '';
     if (!(await hooks.restore(page))) return;
     drop();
-    status.textContent = `Reset undone: the page has its ${blocks(page.section.blocks.length)} again.`;
+    const count = page.section.blocks.length;
+    status.textContent = count === resetTo ? 'Reset undone: your edits are back.'
+      : `Reset undone: the page has its ${blocks(count)} again.`;
   });
 
   return {

@@ -155,7 +155,8 @@ test('an empty section has disabled add buttons and explains why when the palett
   const { state, calls, click, press, ui, status, panel } = setup({ section: empty });
   const before = structuredClone(state.section);
   click();
-  assert.equal(status.textContent, 'This section is empty. Blocks cannot be added to it here yet.');
+  assert.equal(status.textContent,
+    'This page has no blocks, so there is nowhere to place one. Use More › Reset to start again.');
   const mockPanel = /** @type {MockElement} */ (/** @type {unknown} */ (panel));
   const buttons = mockPanel.descendants().filter(({ tag }) => tag === 'ui-button');
   assert.ok(buttons.length > 0);

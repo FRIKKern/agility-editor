@@ -52,6 +52,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
+  /** @type {number | undefined} the blocks of the starting page, once a draft has been it */
+  let startBlocks;
   const ledger = createFieldLedger();
   const history = mountStandaloneHistory(el, ledger);
   const retry = byId('retry-save');
@@ -64,6 +66,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const reset = mountReset(doc, {
     isBusy: () => !saved || saving,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
+    startBlocks: () => startBlocks,
     current: () => el.section && { section: el.section, fields: el.fields },
     reset: () => save(null),
     restore: (kept) => save(kept.section, 'restore', kept.fields),
@@ -91,6 +94,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
     saved = draft;
+    if (draft.start) startBlocks = draft.section.blocks.length;
     if (replace) ledger.clear();
     el.fields = draft.fields;
     if (replace) el.section = draft.section;
