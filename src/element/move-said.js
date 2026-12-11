@@ -1,6 +1,8 @@
 // What a keyboard move or resize says once the canvas shows it: where one moved block now starts, or its size after a
-// resize, and the first other block a moved one now covers. Mouse drag lets blocks overlap too, so the move stands
-// and the words say so at once, in Check page's terms, instead of waiting for Check page to find it.
+// resize, and an overlap as it begins or ends. Mouse drag lets blocks overlap too, so the move stands and the words
+// say so at once, in Check page's terms, instead of waiting for Check page to find it. The overlap is said once, on
+// the key that first lands the block on others, and once more on the key that leaves it clear: a move over a run of
+// blocks names the first it lands on and the last it leaves, not each one in between.
 import { resolvePlaces } from '../canvas/grid.js';
 import { stepName } from '../model/block-said.js';
 
@@ -11,18 +13,30 @@ const meets = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
   a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 const count = (/** @type {number} */ n, /** @type {string} */ unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
-/** @param {Section} section the section after the key @param {string} frame @param {string[]} ids the moved blocks
- * @param {boolean} resize @param {FieldTitles} [fields] @returns {string} */
-export function moveSaid(section, frame, ids, resize, fields) {
+/** The other blocks the moved ones cover in `section`, in its block order.
+ * @param {Section} section @param {string} frame @param {string[]} ids */
+function covered(section, frame, ids) {
   const places = resolvePlaces(section, frame);
-  const area = places[ids[0]]?.area;
+  const covers = (/** @type {string} */ id) =>
+    ids.some((own) => places[own] && meets(places[own].area, places[id].area));
+  return section.blocks.filter(({ id }) => !ids.includes(id) && places[id] && covers(id));
+}
+
+/** "A", "A and B", "A, B and C". @param {string[]} names */
+const listed = (names) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+/** @param {Section} section the section after the key @param {string} frame @param {string[]} ids the moved blocks
+ * @param {boolean} resize @param {FieldTitles} [fields] @param {Section} [before] the section before the key; without
+ * it, every overlap is new @returns {string} */
+export function moveSaid(section, frame, ids, resize, fields, before) {
+  const area = resolvePlaces(section, frame)[ids[0]]?.area;
   if (!area) return '';
   const [r0, c0, r1, c1] = area;
   const where = ids.length > 1 ? ''
     : resize ? `${count(c1 - c0, 'column')} wide, ${count(r1 - r0, 'row')} tall.` : `Row ${r0}, column ${c0}.`;
-  const covers = (/** @type {string} */ id) =>
-    ids.some((own) => places[own] && meets(places[own].area, places[id].area));
-  const other = section.blocks.find(({ id }) => !ids.includes(id) && places[id] && covers(id));
-  const overlap = other ? `Overlaps ${stepName(other, undefined, fields)}: one hides part of the other.` : '';
+  const now = covered(section, frame, ids), was = before ? covered(before, frame, ids) : [];
+  const names = (/** @type {typeof now} */ list) => listed(list.map((block) => stepName(block, undefined, fields)));
+  const overlap = now.length && !was.length ? `Overlaps ${names(now)}: one hides part of the other.`
+    : was.length && !now.length ? `No longer overlaps ${names(was)}.` : '';
   return [where, overlap].filter(Boolean).join(' ');
 }
