@@ -61,8 +61,8 @@ test('a source the page refuses: both draw a frame in the image slot, the canvas
   + 'picture can’t be shown with its alt text, then the caption', () => {
   const note = `<div role="img" aria-label="${REFUSED}" ${FRAME_STYLE} data-slot="agility-refused-image">`
     + `${REFUSED}</div>`;
-  const unshown = `<div role="img" aria-label="${UNSHOWN} ${ALT}" ${FRAME_STYLE}>${UNSHOWN} `
-    + `<span style="display: block">${ALT}</span></div>`;
+  const unshown = `<div role="img" aria-label="${UNSHOWN} ${ALT}" ${FRAME_STYLE}><span>${UNSHOWN} `
+    + `<span style="display: block">${ALT}</span></span></div>`;
   for (const src of ['hero.jpg', ' favicon.svg ', 'data:image/svg+xml;base64,PHN2Zy8+', '//cdn.example/a.png',
     'javascript:alert(1)']) {
     const { live, canvas } = both({ ...figure, src });
@@ -78,8 +78,9 @@ test('a source the page refuses: both draw a frame in the image slot, the canvas
       + '</figcaption></figure>', `no alt text (${JSON.stringify(alt)}): the words alone, no empty line`);
   }
   equal(both({ ...figure, src: 'javascript:x', alt: ' Fish & <chips> ' }).live, `<figure ${MARK}><div role="img" `
-    + `aria-label="${UNSHOWN} Fish &amp; &lt;chips&gt;" ${FRAME_STYLE}>${UNSHOWN} <span style="display: block">`
-    + `Fish &amp; &lt;chips&gt;</span></div><figcaption>${CAPTION}</figcaption></figure>`, 'the alt text, escaped');
+    + `aria-label="${UNSHOWN} Fish &amp; &lt;chips&gt;" ${FRAME_STYLE}><span>${UNSHOWN} <span style="display: block">`
+    + `Fish &amp; &lt;chips&gt;</span></span></div><figcaption>${CAPTION}</figcaption></figure>`,
+  'the alt text, escaped');
   for (const src of [undefined, '', '  ']) equal(both({ ...figure, src }).canvas.includes(REFUSED), false, 'no source');
   equal(both({ ...figure, binding: { field: 'hero' } }).canvas.includes(REFUSED), false, 'a bound frame: no note');
   equal(both({ ...figure, binding: { field: 'hero', fallback: 'hero.jpg' } }).canvas.includes(REFUSED), true,

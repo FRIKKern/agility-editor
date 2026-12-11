@@ -64,8 +64,10 @@ export function buildFigure(doc, block, p) {
 export function unshownFrame(block, escape) {
   const alt = typeof block.alt === 'string' ? block.alt.trim() : '';
   const label = alt ? `${UNSHOWN} ${alt}` : UNSHOWN;
-  const more = alt ? ` <span style="${LINE_STYLE}">${escape(alt)}</span>` : '';
-  return `<div role="img" aria-label="${escape(label)}" style="${FRAME_STYLE}">${escape(UNSHOWN)}${more}</div>`;
+  // One child, so the frame's grid centres the two lines together instead of spreading them over its height.
+  const words = alt ? `<span>${escape(UNSHOWN)} <span style="${LINE_STYLE}">${escape(alt)}</span></span>`
+    : escape(UNSHOWN);
+  return `<div role="img" aria-label="${escape(label)}" style="${FRAME_STYLE}">${words}</div>`;
 }
 
 /**
