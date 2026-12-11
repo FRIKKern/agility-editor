@@ -29,13 +29,15 @@ test('an image without alt text is left out, keeping its caption, and its row sa
 test('a decorative image is sent with empty alt and is not a difference', () => {
   for (const decorative of [true, 'yes']) {
     /** @type {any[]} */ const fallbacks = [];
-    const nodes = [{ id: 'rule', type: 'image', content: { src: '/rule.png', alt: '', decorative } },
-      { id: 'swirl', type: 'figure', content: { child: { src: '/swirl.png', alt: 'Swirl', decorative } } },
+    const [rule, swirl] = ['rule', 'swirl'].map((name) => `https://example.test/${name}.png`);
+    const nodes = [{ id: 'rule', type: 'image', content: { src: rule, alt: '', decorative } },
+      { id: 'swirl', type: 'figure', content: { child: { src: swirl, alt: 'Swirl', decorative } } },
       { id: 'dot', type: 'image', content: { src: 'data:image/png;base64,AAAA', decorative, caption: 'Dot' } }];
     const html = renderMailHtml(nodes, { fallbacks });
     accept(html);
-    assert.match(html, /<td data-block-id="rule"><img src="\/rule\.png" alt="" style="[^"]+"><\/td>/);
-    assert.match(html, /<td data-block-id="swirl"><img src="\/swirl\.png" alt="" style="[^"]+"><\/td>/);
+    for (const [id, src] of [['rule', rule], ['swirl', swirl]]) {
+      assert.ok(html.includes(`<td data-block-id="${id}"><img src="${src}" alt="" style="`), id);
+    }
     // An image saved inside the page never travels by mail; a decorative one has no words to stand in for it.
     assert.match(html, /<td data-block-id="dot"><p>Dot<\/p><\/td>/);
     assert.deepEqual(fallbacks, []);

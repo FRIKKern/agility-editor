@@ -19,7 +19,7 @@ export { paneExpectation, validateTuiFrame } from './tui-frame-check.js';
  *   id: string, type?: string, title?: string, label?: string, heading?: string, text?: string,
  *   alt?: string, caption?: string, href?: unknown,
  *   fieldKey?: string | null, binding?: Binding | null, block?: Block, area?: unknown,
- *   fallback?: { kind?: string, alt?: string | null, caption?: unknown } | null
+ *   fallback?: { kind?: string, mediaType?: string, src?: unknown, alt?: string | null, caption?: unknown } | null
  * }} TuiNode */
 /** @typedef {Readonly<Record<string, readonly string[]>>} ArtRows a figure pane's art rows, by block id */
 /** @typedef {import('./tui-frame-check.js').ExpectedBlock} ExpectedBlock */
@@ -52,9 +52,11 @@ function paneRows(node, cols, sectionId, fields, art) {
   if (fallback?.kind === 'media' || MEDIA.has(type) || (node.binding ?? block?.binding)?.mode === 'media') {
     const caption = firstText([fallback?.caption, node.caption, block?.caption]);
     // A caption is not a description: one the label already shows reads once, below a stand-in that says so.
-    const bare = caption && caption === firstText([label])
-      && (block?.decorative === true || block?.decorative === 'yes' ? 'decorative' : 'no description');
-    const alt = firstText([fallback?.alt, node.alt, block?.alt]) || bare || caption || 'Media unavailable';
+    const none = block?.decorative === true || block?.decorative === 'yes' ? 'decorative' : 'no description';
+    // An image with an address but no alt is there, just unnamed: only one with nothing to show is unavailable.
+    const shown = fallback?.mediaType === 'image' && firstText([fallback?.src, block?.src]);
+    const alt = firstText([fallback?.alt, node.alt, block?.alt]) || (caption && caption === firstText([label]) && none)
+      || caption || (shown ? none : 'Media unavailable');
     if (art?.length && art.every((row) => ART.test(row) && row.length <= cols)) rows.push(...art);
     else rows.push(...hang(mediaMarker(type) + alt + ']', cols));
   }

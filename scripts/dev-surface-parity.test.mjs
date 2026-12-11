@@ -1,7 +1,7 @@
-import { deepEqual, equal, fail, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { until } from '../test-support/look-tab.mjs';
 import { resetPage } from '../test-support/reset.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -17,16 +17,6 @@ const SHOW = (name) => `Show ${name.replace(/(?<!\.)\.$/, '')} on the Web canvas
 const IMAGE = 'A triangle centered on a plain background'; // stop dropped
 // A block id is never drawn, so what cannot fit is the note's field badge.
 const FIELD = `note${'x'.repeat(90)}`;
-
-async function until(read, matches) {
-  const end = Date.now() + 15000;
-  for (;;) {
-    const actual = await read();
-    if (matches(actual)) return actual;
-    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
-    await setTimeout(50);
-  }
-}
 
 test('the editor page says next to the surface switch how the saved page translates to Email and Terminal',
   { timeout: 60000, skip: !findChrome() }, async (t) => {
@@ -131,7 +121,7 @@ test('the editor page says next to the surface switch how the saved page transla
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
     for (const width of [375, 1280]) {
       await load(width);
-      equal(await until(line, (text) => !text.includes('not checked')), START.replace('2', '3'));
+      equal(await until(line, (text) => !text.includes('not checked')), START.replace(/2(?= d\w+ in T)/, '3'));
       await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [

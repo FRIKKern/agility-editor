@@ -13,7 +13,8 @@ import { transformWebToTui } from '../ops/tui-transform.js';
 
 /** @param {ReturnType<typeof transformWebToTui>['nodes'][number]} pane */
 export function paneFocusName({ id, title, block, fallback }) {
-  if (isImageBlock(block)) return canvasLabel(block);
+  // A divider's rule is drawn, not said: the focus line names it as the canvas does.
+  if (isImageBlock(block) || block.type === 'divider') return canvasLabel(block);
   return [title, block.label, block.name, fallback?.alt].find((word) => word !== id && hasText(word));
 }
 

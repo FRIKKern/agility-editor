@@ -171,7 +171,7 @@ const GAP = 'No picture yet. Readers won’t see it.';
 
 test('an empty item in a column band is left out, and its partner reads as a plain stack in Email and Terminal', () => {
   const start = createM1Page();
-  Object.assign(start.blocks[2], { src: '/favicon.svg' });
+  Object.assign(start.blocks[2], { src: 'https://example.test/favicon.svg' });
   Object.assign(start.blocks[3], { href: 'https://example.test/guide' });
   const { state, blockIds } = instantiateTemplate('split-feature',
     { section: start, schema: { type: 'document', fields: [] }, doc: {} }, { frame: 'wide' });
