@@ -58,8 +58,10 @@ export function mountHeader({ doc, editor, nav }) {
   if (check && publish) {
     check.after(publish);
     besideCheckPage(publish);
+    // Beside Check page, not pushed to the row's end as in the editor's own bar.
     Object.assign(publish.style, {
-      justifyItems: 'start', gridTemplateColumns: 'minmax(max-content, min(38vw, 12rem))', rowGap: '0.125rem',
+      marginInlineStart: '0', justifyItems: 'start', gridTemplateColumns: 'minmax(max-content, min(38vw, 12rem))',
+      rowGap: '0.125rem',
     });
     // The reason can wrap without changing the column width or pushing the other controls down.
     const note = publish.querySelector('small');

@@ -11,6 +11,7 @@ import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { richLetterSection } from '../test-support/rich-letter-page.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { prove } from './dev.mjs';
+import { withoutStop } from '../src/model/short-label.js';
 
 const CAPTURES = process.env.AGILITY_SCOUT6_CAPTURES;
 const STAGE = '#mail-preview [data-slot=agility-mail-stage]';
@@ -90,7 +91,7 @@ test('Email cards, lists, chips and SVG notes, Terminal captions and stacking, a
       (list) => list?.some((line) => line.startsWith(SVG)));
       ok(findings.some((line) => line.startsWith(SVG)), `${tag}: ${findings}`);
       const mailRows = await evaluate(rows('mail-preview'));
-      ok(mailRows.some(([text, button]) => text.startsWith('The east beds on Monday. — ')
+      ok(mailRows.some(([text, button]) => text.startsWith('The east beds on Monday — ')
         && button === 'Show The east beds on Monday.'), `${tag}: ${JSON.stringify(mailRows)}`);
       await capture(`email-checks-${tag}`, '#mail-preview');
 
@@ -101,7 +102,8 @@ test('Email cards, lists, chips and SVG notes, Terminal captions and stacking, a
       const tuiRows = await until(() => evaluate(rows('tui-preview')),
         (list) => list?.some(([text]) => text === STACKED));
       deepEqual(tuiRows.filter(([text]) => /side by side|single-column/.test(text)), [[STACKED, null]], tag);
-      ok(tuiRows.every(([text, button]) => !button || text.startsWith(`${button.slice(5).replace(/…$/, '')}`)),
+      const named = (/** @type {string} */ button) => withoutStop(button.slice(5).replace(/…$/, ''));
+      ok(tuiRows.every(([text, button]) => !button || text.startsWith(named(button))),
         `${tag}: each button names its row's block: ${JSON.stringify(tuiRows)}`);
       await capture(`terminal-${tag}`, '#tui-preview');
       await choose('web');

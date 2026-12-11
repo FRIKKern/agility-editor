@@ -79,7 +79,7 @@ test('Terminal\'s one stacking note names each group by the words its blocks\' S
   const image = rows.find((li) => li.textContent?.startsWith('The east beds'));
   deepEqual([image?.querySelector(':scope > span')?.textContent,
     image?.querySelector('[data-slot=button]')?.textContent],
-  ['The east beds on Monday. — Shown as a text stand-in.', 'Show The east beds on Monday.']);
+  ['The east beds on Monday — Shown as a text stand-in.', 'Show The east beds on Monday.']);
   equal(image?.querySelector('ui-button')?.getAttribute('aria-label'),
     'Show The east beds on Monday on the Web canvas');
 });

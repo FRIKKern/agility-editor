@@ -22,7 +22,7 @@ const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
   { id: 'a1', type: 'action', label: 'Back up', href: '/back' },
-  { id: LONG, type: 'paragraph', binding: { field: 'n'.repeat(72), fallback: 'A note.' } },
+  { id: LONG, type: 'paragraph', binding: { field: 'n'.repeat(72), fallback: NOTE } },
 ]);
 
 function setup() {
@@ -102,8 +102,8 @@ test('the Terminal region lists its differences, each with a way to show the blo
     '2 differences between the saved Web page and Terminal at 80 characters.', 'tui-preview-differences']);
   deepEqual(differences('tui-preview'), [
     { text: `A square — ${STAND_IN}`, button: 'Show A square on the Web canvas' },
-    // Its name ends a sentence; the spoken name drops that full stop before "on the Web canvas".
-    { text: `${NOTE} — Does not fit at 80 characters.`, button: 'Show A note on the Web canvas' },
+    // Its name ends a sentence: the row and the spoken name drop that stop before the dash and "on the Web canvas".
+    { text: 'A note — Does not fit at 80 characters.', button: 'Show A note on the Web canvas' },
   ]);
   $('#tui-preview li:nth-child(2) [data-slot=button]').click();
   deepEqual(shown, [LONG]);

@@ -1,4 +1,4 @@
-import { blockNames } from './block-name.js';
+import { blockNames, nameDash } from './block-name.js';
 import { problemsOnWeb, SURFACES_EVENT, surfaceWords, webProblems } from './proof-headline.js';
 import { own } from './mail-preview-view.js';
 import { writeProofNote } from './proof-note.js';
@@ -131,7 +131,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     row.style.marginBlock = 'var(--ui-spacing, 0.25rem)';
     const text = doc.createElement('span');
     const label = blockId && blockLabels.get(blockId);
-    text.textContent = label ? `${label} — ${message}` : groups ? stackNote(message, groups, blockLabels) : message;
+    text.textContent = label ? nameDash(label, message) : groups ? stackNote(message, groups, blockLabels) : message;
     text.style.overflowWrap = 'anywhere';
     row.append(text);
     if (label) row.append(' ', showButton(blockId, difference, surface));

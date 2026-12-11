@@ -143,7 +143,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     next.setDisabled(!plan.focusLinks[focusId].next);
     summary.hidden = false;
     const position = `${index} of ${plan.focusOrder.length}`;
-    writeText(summary, name ? `Focused: ${name} (${position})` : `Focused: block ${position}`);
+    // The terminal's own selection, not the page's focus: it reads as a position, the name after it.
+    writeText(summary, name ? `Block ${position}: ${name}` : `Block ${position}`);
     let frame;
     try {
       const fields = state?.fields;

@@ -1,4 +1,4 @@
-import { shortLabel } from '../model/short-label.js';
+import { shortLabel, withoutStop } from '../model/short-label.js';
 import { createChromeButton } from './button.js';
 
 /** The longest block name a Show button reads out as it is, in graphemes; a longer one is cut short at a word. */
@@ -16,7 +16,7 @@ export const shortShowName = (name) => shortLabel(name.replace(/\s+/g, ' ').trim
  */
 export function showLabels(name) {
   // A name that ends a sentence drops its full stop before "on the Web canvas".
-  const whole = name.replace(/\s+/g, ' ').trim().replace(/(?<!\.)\.$/, '');
+  const whole = withoutStop(name.replace(/\s+/g, ' ').trim());
   return { label: `Show ${shortShowName(name)}`, name: `Show ${whole} on the Web canvas` };
 }
 
@@ -45,4 +45,17 @@ export function createShowButton(doc, blockName, show) {
     + ' min-height: var(--bark-button-height); padding-block: var(--ui-spacing, 0.25rem); white-space: normal;'
     + ' overflow-wrap: anywhere; text-align: start;';
   return button;
+}
+
+/**
+ * Back to Proof: focus goes back to the Show that left, else (gone or hidden) to the Proof result, which stays
+ * focusable while it reads Unchecked. The ring shows after a click too, so the eye lands where focus did.
+ * @param {HTMLElement} slot the Show button's own button
+ */
+export function backToProof(slot) {
+  const doc = slot.ownerDocument;
+  for (const target of [slot, doc.getElementById('proof-status')]) {
+    target?.focus(/** @type {FocusOptions} */ ({ focusVisible: true }));
+    if (target && doc.activeElement === target) return;
+  }
 }

@@ -70,7 +70,7 @@ test('a figure with no caption shows no id on Web, Email or Terminal', () => {
   equal(title, '', 'Terminal leaves the title row empty');
   ok(!pane.includes(ID), `Terminal: no row names the id\n${pane}`);
   ok(pane.includes(`[image: ${ALT}]`), 'Terminal still shows the picture by its alt');
-  equal(focus, `Focused: ${ALT} (3 of 4)`);
+  equal(focus, `Block 3 of 4: ${ALT}`);
   ok(audit.includes('Terminal layout looks good.'), audit);
   const { email: mail, tui } = surfaceParity(section);
   deepEqual([...mail.differences, ...tui.differences].filter(({ blockId }) => blockId === ID)

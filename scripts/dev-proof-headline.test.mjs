@@ -180,7 +180,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       await shot('blocked', width);
       await evaluate(`${q('bp-agility')}.dispatchEvent(new Event('bp-agility:ops'))`);
       await until(() => evaluate(`${q('#proof-state')}.textContent === 'Unchecked'`), 'an edit makes it unchecked');
-      equal(await evaluate(`${q('#proof-status')}.getAttribute('tabindex')`), null, 'no Tab stop without a result');
+      equal(await evaluate(`${q('#proof-status')}.getAttribute('tabindex')`), '-1', 'no Tab stop without a result');
       await shot('unchecked', width);
     }
   });
