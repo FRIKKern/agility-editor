@@ -2,7 +2,7 @@ import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } f
 import { createFieldLedger } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { publishNote } from './proof-headline.js';
-import { mountStandaloneHistory, UNDO_STARTS_OVER } from './standalone-history.js';
+import { HISTORY_CLEARED, mountStandaloneHistory } from './standalone-history.js';
 import { mountStandaloneProof } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
@@ -225,7 +225,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
 
   try {
     setDraft(await requestStandalone('/api/draft'));
-    if (history?.load(saved)) reset.note(UNDO_STARTS_OVER);
+    if (history?.load(saved)) reset.note(HISTORY_CLEARED);
     syncControls();
     notifySaved(saved);
   } catch (error) {

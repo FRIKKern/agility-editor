@@ -11,7 +11,7 @@ import { historyStore, STORED_STEPS } from './standalone-history-store.js';
 
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
 // the save service started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
-export const UNDO_STARTS_OVER = 'Undo starts over: the page was changed outside this tab since your last edit here.';
+export const HISTORY_CLEARED = 'Undo starts over: the page was changed outside this tab since your last edit here.';
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {
