@@ -25,6 +25,8 @@ class TestElement extends EventTarget {
   querySelectorAll() { return []; }
   contains(node) { return this === node; }
   focus() { this.ownerDocument.activeElement = this; }
+  getBoundingClientRect() { return { top: 0, bottom: 0 }; }
+  scrollIntoView() {}
 }
 
 export function standaloneFixture(t) {

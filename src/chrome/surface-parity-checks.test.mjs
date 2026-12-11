@@ -193,12 +193,16 @@ test('the proof note names what readers miss, each in a sentence of its own, bef
   const parity = createSurfaceParity(section, [{ name: 'cta', title: 'Guide URL' }])(120);
   const missing = '“A study” has no picture yet. Readers won’t see it.\n'
     + 'Guide URL has no value yet. Readers won’t see it.';
-  equal(proofNoteText(parity, 120), missing);
+  // Each count is the one the headline and the previews give, so it includes the blocks named above it.
+  const both = 'This doesn’t block publishing. See the Email and Terminal previews.';
+  equal(proofNoteText(parity, 120), `${missing}\nEmail shows 2 differences and Terminal shows 2 differences at 120`
+    + ` columns.\n${both}`);
   const withDifferences = createSurfaceParity(page([...section.blocks, ...DIFFERENT.blocks.slice(2)]),
     [{ name: 'cta', title: 'Guide URL' }])(80);
   equal(proofNoteText(withDifferences, 80), missing
-    + '\nEmail shows 2 other differences and Terminal shows 2 other differences at 80 columns.\n'
-    + 'This doesn’t block publishing. See the Email and Terminal previews.');
+    + `\nEmail shows 4 differences and Terminal shows 4 differences at 80 columns.\n${both}`);
+  equal(proofNoteText({ ...parity, email: { ...parity.email, blocked: true } }, 120), missing
+    + `\nEmail can’t be built until the issues are fixed and Terminal shows 2 differences at 120 columns.\n${both}`);
   equal(proofNoteText(createSurfaceParity(CLEAN)(80), 80), '');
   // A page whose every block readers miss still says so, and builds no email.
   const empty = createSurfaceParity(page([{ id: 'img', type: 'figure' }]))(80);

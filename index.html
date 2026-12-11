@@ -70,6 +70,8 @@
     .panel h2 { font-size: 1rem; margin: 0 0 0.75rem; }
     #proof-state { font-weight: 600; }
     #proof-status:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 4px; }
+    /* Check page moves focus here: the ring stays in the window too. */
+    #proof-status { scroll-margin-block: 1rem; }
     #proof-findings > *, #proof-next { margin-block-start: 0.25rem; }
     #proof-findings > :empty { display: none; }
     #proof-surfaces, #proof-warnings, #proof-issues { overflow-wrap: anywhere; }

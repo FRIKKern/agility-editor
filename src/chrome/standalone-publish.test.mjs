@@ -129,3 +129,27 @@ test('a clean layout whose only heading has no value yet is clean with gaps, and
     assert.equal(elements.get('proof-summary').textContent,
       "Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn't measured.");
   });
+
+test('a check moves focus from Check page to its result, read once by focus; focus put elsewhere stays',
+  async (t) => {
+    const { doc, elements, check, result } = await fixture(t);
+    const status = elements.get('proof-status');
+    const live = () => status.getAttribute('aria-live');
+    doc.activeElement = elements.get('check');
+    const first = check();
+    assert.equal(live(), null, '"Checking" is spoken by the status region');
+    result(clean(1));
+    await first;
+    assert.equal(doc.activeElement, status, 'focus lands on the result');
+    assert.equal(live(), 'off', 'the region is quiet while focus reads the result');
+    status.dispatchEvent(new Event('focusout'));
+    assert.equal(live(), null, 'once focus leaves, later results are spoken again');
+
+    const elsewhere = elements.get('reset');
+    doc.activeElement = elsewhere;
+    const second = check();
+    result({ ...clean(1), status: 'fail', laws: [{ id: 'missing-alt', status: 'fail', measured: 1 }] });
+    await second;
+    assert.equal(elements.get('proof-state').textContent, 'Blocked');
+    assert.deepEqual([doc.activeElement, live()], [elsewhere, null], 'focus the author moved is kept');
+  });

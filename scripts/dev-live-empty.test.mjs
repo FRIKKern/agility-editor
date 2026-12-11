@@ -106,6 +106,14 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
       equal(await evaluate("document.querySelector('#proof-empty').textContent"), NOTICE);
       equal(await evaluate("document.querySelector('bp-agility').isProofClean()"), true, 'the draft can publish');
 
+      // Check page moved focus to the result, read by focus with the region quiet; Tab away and back reads it live.
+      deepEqual(await evaluate("[document.activeElement.id, document.activeElement.getAttribute('aria-live')]"),
+        ['proof-status', 'off']);
+      for (const modifiers of [8, 0]) {
+        const tabKey = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers };
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...tabKey });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', ...tabKey });
+      }
       for (let step = 0; step < 50; step++) {
         if (await evaluate("document.activeElement.id === 'proof-status'")) break;
         const tabKey = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };

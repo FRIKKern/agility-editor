@@ -18,7 +18,9 @@ test('a Hero names each of its blocks in page order, in the proof note after wha
     '“A study” has no picture yet. Readers won’t see it.\n'
     + 'Heading “Introduce your page” still says its starter words.\n'
     + 'Paragraph “Explain what readers will find here.” still says its starter words.\n'
-    + 'Action “Name this link” still says its starter words and links to example.com.');
+    + 'Action “Name this link” still says its starter words and links to example.com.\n'
+    + 'Email shows 4 differences and Terminal shows 4 differences at 80 columns.\n'
+    + 'This doesn’t block publishing. See the Email and Terminal previews.');
 });
 
 test('past three starter blocks the note names them in one sentence, before the surface counts', () => {
@@ -31,6 +33,9 @@ test('past three starter blocks the note names them in one sentence, before the 
 test('the Image basic starts without a caption: a reader gap once, never a starter caption', () => {
   const [image] = inserted('image');
   equal(image.caption, '');
-  equal(note([image]), 'An image has no picture yet. Readers won’t see it.');
+  // The counts are the ones the headline and the previews give, the gap included.
+  equal(note([image]), 'An image has no picture yet. Readers won’t see it.\n'
+    + 'Email shows 1 difference and Terminal shows 1 difference at 80 columns.\n'
+    + 'This doesn’t block publishing. See the Email and Terminal previews.');
   ok(note([{ ...image, src: 'https://example.test/trail.png' }]).startsWith('Email shows'));
 });

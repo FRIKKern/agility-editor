@@ -2,8 +2,9 @@
 // server at 1440×900 and 390×844: the starting page reads "Clean on Web" with the Email and Terminal differences the
 // surface line counts; cut to its heading and paragraph it reads clean on all three, once; with its only H1 bound to
 // a new, empty field it reads "with gaps" and its width line parses; a skipped heading level reads "Blocked"; before
-// a check it reads "Unchecked". Each check changes the status region once after "Checking", and a publish request
-// leaves it alone: it adds the next step outside it and moves focus to it, so the status is read once. Set
+// a check it reads "Unchecked". Each check changes the status region once after "Checking", while the region is quiet
+// because focus moves to the result and reads it; a publish request leaves it alone: it adds the next step outside it
+// and moves focus to it, so the status is read once. Set
 // AGILITY_PROOF_HEADLINE_EVIDENCE to a folder to save each look there, light and dark.
 import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -28,7 +29,9 @@ const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.str
 const RECORDER = `window.announced = [];
 document.addEventListener('DOMContentLoaded', () => {
   const region = document.getElementById('proof-status');
-  new MutationObserver(() => announced.push(region.innerText.trim()))
+  // Whether the region speaks is no change of its words.
+  new MutationObserver((records) => records.some(({ attributeName }) => attributeName !== 'aria-live')
+    && announced.push(region.innerText.trim()))
     .observe(region, { subtree: true, childList: true, characterData: true, attributes: true });
 });`;
 
@@ -97,11 +100,13 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       await until(() => evaluate(`!${q('[data-slot=agility-surface-parity]')}.hasAttribute('aria-busy')`),
         'the surface comparison ends');
       await setTimeout(1000);
-      // Each check is read twice at most: "Checking", then its result, which stays put.
+      // Each check changes the region twice at most: "Checking", then its result, which stays put and is read by focus.
       const said = await evaluate('announced.filter((text, at, all) => text !== (at ? all[at - 1] : before))');
       equal(said.length, 2, JSON.stringify(said));
       match(said[0], /^Checking\b/);
       equal(said[1], await evaluate(`${q('#proof-status')}.innerText.trim()`));
+      deepEqual(await evaluate(`[document.activeElement.id, ${q('#proof-status')}.getAttribute('aria-live')]`),
+        ['proof-status', 'off'], 'the result is read by focus, the region quiet');
       const lines = await evaluate(`['#proof-summary', '#proof-surfaces', '#proof-warnings']
         .map((id) => ${q('#proof-status')}.querySelector(id).innerText)`);
       // The headline counts what the surface line next to the switch counts.
