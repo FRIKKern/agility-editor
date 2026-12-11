@@ -9,6 +9,7 @@ class TestElement extends EventTarget {
   /** @type {boolean | undefined} a dialog's open state */
   open;
   textContent = '';
+  /** @type {Record<string, string>} */ style = {};
   /** @type {unknown[]} */ children = [];
 
   append(...nodes) { this.children.push(...nodes); }

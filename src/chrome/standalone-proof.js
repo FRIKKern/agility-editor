@@ -37,6 +37,8 @@ export function mountStandaloneProof(doc, showIssue) {
   const proofSurfaces = byId('proof-surfaces');
   const proofIssues = byId('proof-issues');
   const status = byId('proof-status');
+  // Check page moves focus here: the ring stays in the window too. Inline, so index.html keeps its budget.
+  status.style.scrollMarginBlock = '1rem';
   // A result the shell moves focus to is read by focus, so the region stays quiet until focus leaves it.
   status.addEventListener('focusout', () => status.removeAttribute('aria-live'));
   /** @type {(() => void) | void} */ let retireReturn;
