@@ -27,7 +27,22 @@ export function mountStandaloneHistory(el, ledger) {
   const doc = el.ownerDocument;
   /** @type {'not yet' | 'shown' | 'over'} */ let told = 'not yet';
   const store = historyStore(doc.defaultView);
-  const { panel, sync } = createHistoryPanel(doc, { onUndo: () => el.undo(), onRedo: () => el.redo() });
+  /** Undo and Redo here change the canvas above the panel. The pressed button keeps its place on screen, so focus
+   * never scrolls out of view with it. @param {() => unknown} step */
+  const steady = (step) => () => {
+    const button = doc.activeElement?.closest('[data-slot=agility-history-panel] ui-toolbar-button');
+    const top = button?.getBoundingClientRect().top ?? 0;
+    step();
+    const win = doc.defaultView;
+    if (!button || !win) return;
+    const keep = () => {
+      const moved = button.getBoundingClientRect().top - top;
+      if (Math.abs(moved) >= 1) win.scrollBy(0, moved);
+    };
+    keep();
+    win.requestAnimationFrame(() => { keep(); win.requestAnimationFrame(keep); });
+  };
+  const { panel, sync } = createHistoryPanel(doc, { onUndo: steady(() => el.undo()), onRedo: steady(() => el.redo()) });
   const heading = doc.createElement('h2');
   heading.textContent = 'History';
   panel.prepend(heading);

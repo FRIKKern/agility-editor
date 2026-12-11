@@ -49,7 +49,29 @@ test('before a check the summary says what the Proof says; after one it counts w
   proof.showProof('Unchecked', 'Draft changed since the last check. Run Check page again.');
   equal(line(), 'Unchecked');
   proof.showBundle(saved, result('fail'));
-  equal(web(), '1 problem on Web', 'a blocked Proof lists the problems on Web too');
+  match(line(), /^Blocked · \d+ differences? in Email · \d+ differences? in Terminal$/,
+    'a blocked result leads with Blocked, as the Proof does, never only the counts beside it');
+  proof.showBundle(saved, result('pass'));
+  equal(web(), '1 problem on Web', 'a passing result counts the problems on Web again');
   proof.showProof('Blocked', 'Check page could not reach the server.');
   equal(line(), 'Blocked', 'a check that failed lists nothing, so the summary says what the Proof says');
+});
+
+test('a check blocked by layout alone says Blocked in the summary, not only the surface counts', async () => {
+  const { document } = new JSDOM(`<!doctype html><nav><div data-slot="agility-surface-bar">
+    <ui-segmented-control aria-label="Preview surface"></ui-segmented-control></div></nav>${PROOF}
+    <section id="mail-preview" hidden></section><section id="tui-preview" hidden></section>`).window;
+  const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
+  const proof = mountStandaloneProof(document, () => {});
+  const regions = { email: { region: $('#mail-preview') }, tui: { region: $('#tui-preview') } };
+  mountSurfaceParity($('[data-slot=agility-surface-bar]'), regions, () => {}, $('#proof-surfaces'));
+  const web = () => $('[data-slot=agility-surface-parity] [data-surface=web]').textContent;
+  const fine = /** @type {any} */ ({ ...saved, section: { ...saved.section, blocks: blocks.slice(0, 1) } });
+  proof.showBundle(fine, result('fail'));
+  equal($('#proof-state').textContent, 'Blocked');
+  equal(web(), 'Blocked', 'no dead link to count, and still not silent beside a blocked Proof');
+  proof.showProof('Checking', 'Checking Web at 5 widths…');
+  equal(web(), 'Checking');
+  proof.showBundle(fine, result('pass'));
+  equal(web(), '', 'a clean result has nothing to count on Web');
 });

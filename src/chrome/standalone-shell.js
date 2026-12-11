@@ -1,4 +1,5 @@
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { checkRunning } from './bar.js';
 import { createFieldLedger } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { mountStandaloneHistory } from './standalone-history.js';
@@ -164,6 +165,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   async function checkPage() {
     if (!saved || saving || saveState.hasError) return;
     const run = ++runId;
+    const publish = /** @type {HTMLElement | null} */ (doc.querySelector('[data-slot=agility-publish]'));
+    checkRunning(publish, true);
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
     // The result takes focus from Check page, as a publish request's does; focus the author moved elsewhere stays.
@@ -182,7 +185,13 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       show(() => showBundle(saved, result));
       el.setProof(bundle);
     } catch (error) {
-      if (run === runId) show(() => showProof('Blocked', error.message));
+      // Not the save's words: the author pressed Check page, and this version wasn't checked.
+      const why = error.cause instanceof TypeError
+        ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
+        : `This version wasn’t checked. ${error.message}`;
+      if (run === runId) show(() => showProof('Blocked', why));
+    } finally {
+      if (run === runId) checkRunning(publish, false);
     }
   }
   byId('check').addEventListener('action', (event) => {
