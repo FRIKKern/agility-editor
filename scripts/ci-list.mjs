@@ -7,12 +7,15 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   { name: 'checks', run: 'node scripts/check.mjs', minutes: 5 },
-  // node --test outgrew its 5 minutes on GitHub's runners again: shard 3 of 3 was cancelled at the limit 3 times in 30
-  // runs (48720469275, 48716181746, 48706862474) with no test failing, and every shard's p90 was 4:45 or more, so four.
-  { name: 'tests 1 of 4', run: 'node --test --test-shard=1/4', minutes: 5 },
-  { name: 'tests 2 of 4', run: 'node --test --test-shard=2/4', minutes: 5 },
-  { name: 'tests 3 of 4', run: 'node --test --test-shard=3/4', minutes: 5 },
-  { name: 'tests 4 of 4', run: 'node --test --test-shard=4/4', minutes: 5 },
+  // node --test outgrew four 5-minute shards on 2026-12-11: every test passed, but a shard was cancelled at the limit
+  // (#499, #501, main 48873943411), and the slowest shard took up to 304 s. Six shards of 8 minutes: the slowest
+  // shard's share of the work is about 250 s at worst, half the limit, and a hang still fails in 8 minutes.
+  { name: 'tests 1 of 6', run: 'node --test --test-shard=1/6', minutes: 8 },
+  { name: 'tests 2 of 6', run: 'node --test --test-shard=2/6', minutes: 8 },
+  { name: 'tests 3 of 6', run: 'node --test --test-shard=3/6', minutes: 8 },
+  { name: 'tests 4 of 6', run: 'node --test --test-shard=4/6', minutes: 8 },
+  { name: 'tests 5 of 6', run: 'node --test --test-shard=5/6', minutes: 8 },
+  { name: 'tests 6 of 6', run: 'node --test --test-shard=6/6', minutes: 8 },
   { name: 'typecheck', run: 'npx --no-install tsc -p jsconfig.json', minutes: 5 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
