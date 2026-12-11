@@ -10,6 +10,8 @@ import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 /**
  * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
  * so a block can end up under it when selected or refocused. This lifts the block clear using its scroll margin.
+ * Wider, the inspector is a column beside the canvas, and a block selected or focused outside the window (a new one
+ * added at the end, or one reached by the arrows) is brought into it: the editor focuses blocks without scrolling.
  * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
  * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
  * handler would move the block.
@@ -24,10 +26,13 @@ function keepSelectedClear(doc, editor, aside) {
     pending = false;
     const [id, other] = editor.selected;
     const style = win.getComputedStyle(aside);
-    if (!id || other || style.position !== 'sticky' || style.bottom === 'auto') return;
+    if (!id || other) return;
     const node = [...editor.querySelectorAll('[data-slot=agility-block]')]
       .find((block) => block instanceof win.HTMLElement && block.dataset.blockId === id);
-    if (node && node.getBoundingClientRect().bottom > aside.getBoundingClientRect().top) {
+    if (!node) return;
+    const { top, bottom } = node.getBoundingClientRect();
+    const sheet = style.position === 'sticky' && style.bottom !== 'auto';
+    if (sheet ? bottom > aside.getBoundingClientRect().top : top < 0 || bottom > win.innerHeight) {
       node.scrollIntoView({ block: 'nearest' });
     }
   };

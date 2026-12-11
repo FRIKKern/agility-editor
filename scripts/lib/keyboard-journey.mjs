@@ -1,5 +1,8 @@
 // Shared by the keyboard journeys: real key presses through the DevTools protocol, counted, and what to read where
 // focus lands.
+import assert from 'node:assert/strict';
+import { setTimeout as pause } from 'node:timers/promises';
+
 export const EDITOR = 'document.querySelector("bp-agility")';
 export const blockOf = (/** @type {string} */ type) => `${EDITOR}.section.blocks.findLast((b) => b.type === '${type}')`;
 export const MOD = process.platform === 'darwin' ? 4 : 2;
@@ -47,3 +50,13 @@ export function keyboard(send) {
   };
   return { press, type, presses: () => count };
 }
+
+/** Waits up to 15 s for a page condition, and names where focus is if it never holds.
+ * @param {(expression: string) => Promise<any>} evaluate */
+export const waiter = (evaluate) => async (/** @type {string} */ condition) => {
+  for (const deadline = Date.now() + 15000; !(await evaluate(condition).catch(() => false)); await pause(25)) {
+    if (Date.now() < deadline) continue;
+    const focus = await evaluate('document.activeElement?.outerHTML.slice(0, 160)');
+    assert.fail(`${condition} never held; focus on ${focus}`);
+  }
+};
