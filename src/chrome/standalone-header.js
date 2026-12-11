@@ -1,6 +1,7 @@
 // The standalone page's header. Publishing is one pair, Check page then Publish request, and Reset waits in More so
 // it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change.
 import { besideCheckPage } from './bar.js';
+import { headerRoom } from './header-room.js';
 
 // UI SDK draws popover triggers smaller than BarkUI buttons and gives them rounded corners. The page's nav gives
 // its triggers the button's size and stepped clip. The standalone stylesheet applies the clip and focus ring.
@@ -52,18 +53,20 @@ export function mountMore(doc) {
  */
 export function mountHeader({ doc, editor, nav }) {
   if (!nav) return;
+  headerRoom(doc);
   const check = doc.getElementById('check');
   const publish = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-publish]'));
   // Publish request follows Check page, its reason under it at the pair's start.
   if (check && publish) {
     check.after(publish);
     besideCheckPage(publish);
-    // Beside Check page, not pushed to the row's end as in the editor's own bar.
+    // Beside Check page, not pushed to the row's end as in the editor's own bar. The column is the button's own width,
+    // so More follows it with the nav's gap: a wider column left 55 px empty at 1024 to 1280.
     Object.assign(publish.style, {
-      marginInlineStart: '0', justifyItems: 'start', gridTemplateColumns: 'minmax(max-content, min(38vw, 12rem))',
-      rowGap: '0.125rem',
+      marginInlineStart: '0', justifyItems: 'start', gridTemplateColumns: 'max-content', rowGap: '0.125rem',
     });
-    // The reason can wrap without changing the column width or pushing the other controls down.
+    // The reason wraps under the button, in two lines at most, without changing the column width or pushing the other
+    // controls down.
     const note = publish.querySelector('small');
     if (note) Object.assign(note.style, {
       contain: 'inline-size', justifySelf: 'stretch', lineHeight: '1.15', minBlockSize: '2lh',
