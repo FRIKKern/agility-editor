@@ -13,8 +13,8 @@ export const CLEAN_WITH_GAPS = 'Clean on Web, with gaps';
 export const SURFACES_EVENT = 'agility-surfaces';
 
 /** @typedef {{ state: string, differences: readonly unknown[], blocked?: boolean }} SurfaceResult */
-/** `deadLinks`: the page's links to a missing link target; `refused`: its images whose address the web page can't use.
- * One Proof line each, and each a problem on Web. */
+/** `deadLinks`: the page's links to a missing link target; `refused`: its images readers won't see (an address the
+ * web page can't use, or one Check page couldn't load). One Proof line each, and each a problem on Web. */
 /** @typedef {Record<'email' | 'tui', SurfaceResult> & { deadLinks?: readonly unknown[], refused?: readonly unknown[] }}
  *   SurfaceResults */
 const SURFACES = /** @type {const} */ ([['email', 'Email'], ['tui', 'Terminal']]);

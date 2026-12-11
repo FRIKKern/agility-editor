@@ -11,6 +11,8 @@ const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
   /** @type {import('../chrome/standalone-proof.js').ShowIssue} */
   let showIssue = (id) => { editor.focusBlock(id); };
+  /** Check page's image load probe, from the surface switch. */
+  let checkImages = async () => {};
   mountMore(document);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
@@ -29,6 +31,7 @@ if (editor instanceof BpAgility) {
         if (!nav || !details) return;
         const surfaces = mountSurfaceSwitch(nav, details, canvas, doc.getElementById('proof-surfaces'), inspector);
         showIssue = surfaces.showProofIssue;
+        checkImages = surfaces.checkImages;
         return ({ section, fields }) => surfaces.sync(section, fields);
       },
     },
@@ -42,5 +45,5 @@ if (editor instanceof BpAgility) {
         mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') ?? undefined });
       },
     },
-  ], (id, onBack, fix) => showIssue(id, onBack, fix));
+  ], (id, onBack, fix) => showIssue(id, onBack, fix), () => checkImages());
 }

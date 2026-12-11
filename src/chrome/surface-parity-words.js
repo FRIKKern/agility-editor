@@ -51,8 +51,8 @@ export function longCopy({ state, differences: { length }, blocked }, name, wher
 
 /**
  * The Web proof's note on the other surfaces: what readers miss, then the blocks still carrying a template's starter
- * words or link (a sentence each, past three one for all), the links to a missing link target and the images whose
- * address the web page refuses, then which previews differ or can't be built. Each count is the one the preview and
+ * words or link (a sentence each, past three one for all), the links to a missing link target and the images readers
+ * won't see, then which previews differ or can't be built. Each count is the one the preview and
  * the Proof headline give, those items included. A preview that can't be built names the blocks that stop it.
  * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: Starters,
  *   deadLinks?: WebProblem[], refusedImages?: WebProblem[] }} parity

@@ -39,8 +39,11 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
  * @param {Editor} el
  * @param {ReadonlyArray<{ id: string, mount: (ctx: PanelContext<Editor>) => OnSaved | void }>} [panels]
  * @param {import('./standalone-proof.js').ShowIssue} [showIssue]
+ * @param {() => Promise<unknown>} [checkImages] loads the saved page's images while Check page runs, so the Proof
+ *   counts those readers won't see; the result waits for it
  */
-export async function bootStandalone(el, panels = [], showIssue = (id) => { el.focusBlock(id); }) {
+export async function bootStandalone(el, panels = [], showIssue = (id) => { el.focusBlock(id); },
+  checkImages = async () => {}) {
   const doc = el.ownerDocument;
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
@@ -166,7 +169,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       else write();
     };
     try {
+      const images = checkImages().catch(() => {});
       const result = await requestStandalone('/api/proof', { method: 'POST' });
+      await images;
       if (run !== runId) return;
       const { bundle } = result;
       if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof('Unchecked', stale);

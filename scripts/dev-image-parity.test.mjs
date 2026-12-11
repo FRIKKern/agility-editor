@@ -5,7 +5,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { FRAMES } from '../judge/browser/measure.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
-import { REFUSED } from '../src/canvas/figure.js';
+import { REFUSED, UNSHOWN } from '../src/canvas/figure.js';
 import { prove, startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -88,7 +88,7 @@ async function until(read, matches) {
   }
 }
 
-test('the canvas and the live page show the same images at 375 and 1280, light and dark; only the canvas says why not',
+test('the canvas and the live page show the same images at 375 and 1280, light and dark; a refused one is a frame',
   { timeout: 120000, skip: !findChrome() }, async (t) => {
   const server = await startDevServer(0);
   const port = await freePort();
@@ -178,7 +178,9 @@ test('the canvas and the live page show the same images at 375 and 1280, light a
       const empty = ['empty', frame('Nothing yet')];
       const bound = ['bound', frame(NO_VALUE)];
       deepEqual(shown(canvas.placeholders), [empty, ['bare', frame(REFUSED)], ['vector', frame(REFUSED)], bound]);
-      deepEqual(shown(live.placeholders), []);
+      // A refused source: the live page draws the frame too, saying the picture can't be shown, then its alt text.
+      deepEqual(shown(live.placeholders), [['bare', frame(`${UNSHOWN} Bare relative path`)],
+        ['vector', frame(`${UNSHOWN} Orange square`)]]);
       deepEqual(['bare', 'vector'].map((id) => live.figures[id].img), [null, null],
         'the live page drops unsafe sources');
       ok(['img', 'rel', 'wide'].every((id) => canvas.figures[id].img), 'safe sources still draw on both surfaces');
