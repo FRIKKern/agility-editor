@@ -14,10 +14,11 @@ const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.str
 const SUMMARY = q('[data-slot=agility-surface-parity]');
 const STATUS = q('[data-slot=agility-surface-status]');
 const ROW = `(() => {
-  const top = (node) => node.getBoundingClientRect().top;
-  const status = ${STATUS};
-  return { canvas: top(${q('[data-slot=agility-canvas]')}), summary: ${SUMMARY}.innerText.replace(/\\s+/g, ' ').trim(),
-    beside: getComputedStyle(status).position === 'absolute' || Math.abs(top(status) - top(${SUMMARY})) < 1 };
+  const status = ${STATUS}.getBoundingClientRect(), summary = ${SUMMARY}.getBoundingClientRect();
+  return { canvas: ${q('[data-slot=agility-canvas]')}.getBoundingClientRect().top,
+    summary: ${SUMMARY}.innerText.replace(/\\s+/g, ' ').trim(),
+    beside: getComputedStyle(${STATUS}).position === 'absolute'
+      || (status.top < summary.bottom && status.bottom > summary.top && status.left >= summary.right - 1) };
 })()`;
 
 test('Check page never moves the canvas: the summary keeps its row as its counts arrive',
