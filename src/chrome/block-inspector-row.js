@@ -5,6 +5,7 @@ import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
+import { fitSheetToRoom } from './inspector-sheet-room.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 
@@ -145,7 +146,10 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   });
   wireInspectorKeyboard(editor, panel, () => sync(false, true));
   keepSelectedClear(doc, editor, aside);
-  if (doc.defaultView) keepSheetFocusInView(doc.defaultView, aside);
+  if (doc.defaultView) {
+    keepSheetFocusInView(doc.defaultView, aside);
+    fitSheetToRoom(doc.defaultView, aside);
+  }
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;
