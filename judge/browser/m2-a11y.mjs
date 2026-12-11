@@ -14,8 +14,10 @@ import { rgbHex } from './measure.mjs';
 
 const CANVAS = 'bp-agility [data-slot="agility-canvas"]';
 const BLOCK = `${CANVAS} [data-slot="agility-block"]`;
-const FRAME = 'bp-agility ui-segmented-control[data-slot="segmented-control"]';
 const RADIO = 'ui-segmented-control-item[data-slot="segmented-control-item"]';
+// The frame control is found by its frames' values, so its words are the chrome's to choose.
+const FRAME = `bp-agility ui-segmented-control[data-slot="segmented-control"]${
+  ['wide', 'compact'].map((v) => `:has(> ${RADIO}[value="${v}"])`).join('')}`;
 const BUTTON = 'bp-agility ui-button [data-slot="button"]';
 const EXIT = 'after-editor';
 
@@ -33,28 +35,30 @@ async function checkParts(tab, nodes, model) {
   const checks = [];
   const matched = new Map();
   /** A block, or a part named from it, is found by its words (ax-said.mjs), and only when one alone says them.
-   * @param {string} selector @param {string} role @param {string} name
-   * @param {{ within?: string, state?: [string, unknown], words?: boolean }} options */
-  async function check(selector, role, name, { within, state, words } = {}) {
+   * A null name takes any name that is not blank; the part is then kept under `as` and reported by what it said.
+   * @param {string} selector @param {string} role @param {string | null} name
+   * @param {{ within?: string, state?: [string, unknown], words?: boolean, as?: string }} options */
+  async function check(selector, role, name, { within, state, words, as } = {}) {
     const { nodeIds } = await tab.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector });
     const candidates = await Promise.all(nodeIds.map(async (nodeId) => {
       const { node } = await tab.send('DOM.describeNode', { nodeId });
       return byBackendId.get(node.backendNodeId);
     }));
-    const found = candidates.filter((n) => n?.role?.value === role
-      && (words ? saysWords(n.name?.value, name) : n.name?.value === name));
+    const found = candidates.filter((n) => n?.role?.value === role && (name === null
+      ? Boolean(n.name?.value?.trim()) : words ? saysWords(n.name?.value, name) : n.name?.value === name));
     const node = words && found.length > 1 ? undefined : found[0];
-    matched.set(name, node);
+    matched.set(as ?? name, node);
     let parent = byId.get(node?.parentId);
     const ancestor = matched.get(within);
     while (parent && parent !== ancestor) parent = byId.get(parent.parentId);
     const actual = state && axProperty(node, state[0]);
     const ok = Boolean(node && (!within || parent) && (!state || actual === state[1]));
-    checks.push({ role, name, said: node?.name?.value, within, state: state?.[0], expected: state?.[1], actual, ok });
+    const said = node?.name?.value;
+    checks.push({ role, name: name ?? said, said, within, state: state?.[0], expected: state?.[1], actual, ok });
   }
-  await check(FRAME, 'radiogroup', 'Frame');
-  await check(`${FRAME} ${RADIO}`, 'radio', 'Wide', { within: 'Frame', state: ['checked', 'true'] });
-  await check(`${FRAME} ${RADIO}`, 'radio', 'Compact', { within: 'Frame', state: ['checked', 'false'] });
+  await check(FRAME, 'radiogroup', null, { as: 'frame' });
+  await check(`${FRAME} ${RADIO}`, 'radio', 'Wide', { within: 'frame', state: ['checked', 'true'] });
+  await check(`${FRAME} ${RADIO}`, 'radio', 'Compact', { within: 'frame', state: ['checked', 'false'] });
   await check('bp-agility ui-toolbar[data-slot="toolbar"]', 'toolbar', 'Edit');
   await check(BUTTON, 'button', 'Undo', { within: 'Edit' });
   await check(BUTTON, 'button', 'Redo', { within: 'Edit' });

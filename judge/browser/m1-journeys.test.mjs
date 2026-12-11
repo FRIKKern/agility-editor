@@ -12,7 +12,9 @@ const group = (words) => said('group', words);
 const HERO = group('Hero');
 const FIGURE = group('Figure');
 const CANVAS = '[data-slot="agility-canvas"]';
-const FRAME = `ui-segmented-control${named('radiogroup', 'Frame')}`;
+// Found by its frames' values, not its words; it must still have a name.
+const has = (v) => `:has(> ui-segmented-control-item[value="${v}"])`;
+const FRAME = `ui-segmented-control[role="radiogroup"]:not([aria-label=""])[aria-label]${has('wide')}${has('compact')}`;
 const ITEM = `${FRAME} ui-segmented-control-item[role="radio"][data-slot="segmented-control-item"]`;
 const EDIT = `ui-toolbar${named('toolbar', 'Edit')}`;
 const button = (name) => `ui-button[aria-label="${name}"] [role="button"][data-slot="button"]`;
