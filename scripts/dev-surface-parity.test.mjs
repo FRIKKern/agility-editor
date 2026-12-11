@@ -174,7 +174,7 @@ test('the editor page says next to the surface switch how the saved page transla
     deepEqual(await buttons(), Array(4).fill([true, true]));
     await evaluate('window.finishParityCheck()');
     equal(await until(line, (text) => text === START), START);
-    deepEqual(await buttons(), Array(2).fill([false, false]));
+    deepEqual(await buttons(), Array(3).fill([false, false]));
 
     await click(SURFACE('email'));
     await key('Tab');
@@ -183,7 +183,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const button = active.closest('ui-button');
       return [document.getElementById('mail-preview').contains(active), button?.getAttribute('aria-label')];
     })()`);
-    const onBlock = [true, SHOW('Return to the top')];
+    const onBlock = [true, SHOW(IMAGE)];
     deepEqual(await focused(), onBlock);
     await evaluate(`
       window.oldParityButton = document.activeElement;
