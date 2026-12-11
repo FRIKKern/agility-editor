@@ -23,7 +23,7 @@ const panelMarkup = (hintId) => `
       style="flex-wrap: wrap;">
       <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
       ${TUI_WIDTHS.map((n) => `<ui-segmented-control-item data-slot="segmented-control-item"
-        value="${n}" aria-label="${n} characters">${n} characters</ui-segmented-control-item>`).join('')}
+        value="${n}" aria-label="${n} characters">${n}</ui-segmented-control-item>`).join('')}
     </ui-segmented-control>
     <ui-field-description data-slot="field-description">Characters per line in the preview.</ui-field-description>
   </ui-field>

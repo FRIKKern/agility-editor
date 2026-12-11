@@ -4,6 +4,7 @@ import {
   blockedLayoutLine, cleanHeadline, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
 } from './proof-headline.js';
 import { backToProof, createShowButton } from './show-label.js';
+import { followProof } from './web-summary.js';
 
 /**
  * Shows an issue's block on the Web canvas and lands on the field that fixes it (none: the block itself); Back to
@@ -57,6 +58,14 @@ export function mountStandaloneProof(doc, showIssue) {
     if (cleanWeb && state.textContent !== text) state.textContent = text;
   });
 
+  /** Proof lists the problems on Web only with a check's result. Until then the summary beside the surface switch
+   * says what Proof says, so it never counts a problem Proof doesn't show. @param {boolean} shown */
+  function listSurfaces(shown) {
+    proofSurfaces.hidden = !shown;
+    followProof(doc, shown ? '' : byId('proof-state').textContent ?? '');
+  }
+  listSurfaces(false);
+
   function clearReturn() {
     if (retireReturn) retireReturn();
     retireReturn = undefined;
@@ -74,7 +83,6 @@ export function mountStandaloneProof(doc, showIssue) {
   function showProof(...values) {
     clearReturn();
     cleanWeb = '';
-    proofSurfaces.hidden = true;
     if (proofIssues) proofIssues.textContent = '';
     showNext();
     byId('proof-empty').hidden = !values[4];
@@ -87,6 +95,7 @@ export function mountStandaloneProof(doc, showIssue) {
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
       byId(`proof-${key}`).textContent = values[i] ?? '';
     });
+    listSurfaces(false);
   }
 
   /** @param {import('./standalone-shell.js').Draft} saved */
@@ -97,7 +106,7 @@ export function mountStandaloneProof(doc, showIssue) {
     const maxPx = Number(worst.changed_px.toFixed(4));
     const parity = blockedLayoutLine(widths, maxPx, worst.width, worst.changed_px > 1);
 
-    const videoNote = videoOmitted ? "Video isn't shown on the live page yet." : '';
+    const videoNote = videoOmitted ? 'Video isn’t shown on the live page yet.' : '';
     const emptyNote = omitted === saved.section.blocks.length
       ? 'Readers would see an empty page. Every block is left out.' : '';
     if (bundle.status === 'pass') {
@@ -106,14 +115,14 @@ export function mountStandaloneProof(doc, showIssue) {
       showProof(surfacesHeadline(web, surfaces), layoutLine(omitted - videoOmitted),
         maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
       cleanWeb = web;
-      proofSurfaces.hidden = false;
+      listSurfaces(true);
       return;
     }
     // One row per issue, with Show; the notes (reader gaps, starter words, video) follow, as on a clean proof.
     const issues = proofIssueList(bundle.laws, findings, saved.section.blocks, saved.fields);
     showProof('Blocked', blockedSummary(issues.length), parity,
       [...headingWarnings, videoNote].filter(Boolean).join('\n'), emptyNote);
-    proofSurfaces.hidden = false;
+    listSurfaces(true);
     showIssueRows(proofIssues, issues, (id, onBack, fix) => {
       clearReturn();
       retireReturn = showIssue(id, onBack, fix);

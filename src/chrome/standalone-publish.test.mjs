@@ -127,7 +127,7 @@ test('a clean layout whose only heading has no value yet is clean with gaps, and
     await running;
     assert.equal(elements.get('proof-state').textContent, 'Clean on Web, with gaps');
     assert.equal(elements.get('proof-summary').textContent,
-      "Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn't measured.");
+      'Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.');
   });
 
 test('a check moves focus from Check page to its result, read once by focus; focus put elsewhere stays',

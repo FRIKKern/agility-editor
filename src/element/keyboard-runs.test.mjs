@@ -59,6 +59,11 @@ test('a resize and a move produce one labelled History row each, and Undo restor
     ]);
     assert.equal(ctrl.undo(), true);
     assert.deepEqual(ctrl.section, section);
+    // With every edit undone, the current row names the page it shows.
+    assert.deepEqual(rows(), [
+      'Resized Heading “Hero” · Undone', 'Moved Heading “Hero” · Undone',
+      'Before your edits · Current revision',
+    ]);
     assert.equal(ctrl.undo(), false);
   } finally {
     window.close();

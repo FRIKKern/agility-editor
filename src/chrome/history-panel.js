@@ -195,7 +195,8 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
       if (current === -1 && (applied.length || undone.length)) {
         const currentRow = doc.createElement('li');
         currentRow.setAttribute('aria-current', 'step');
-        currentRow.textContent = 'Current revision';
+        // With every edit undone, the current revision is the page before them.
+        currentRow.textContent = `${applied.length ? '' : 'Before your edits · '}Current revision`;
         rows.push(currentRow);
       }
       rows.push(...applied.map((step, index) => {

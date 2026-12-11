@@ -55,3 +55,11 @@ test('loaded fonts refresh the audit when only the text width changes', async ()
   equal(audit.textContent, fit);
   panel.destroy();
 });
+
+test('the width choices read as short numbers on one row, each named with its unit', () => {
+  const { document } = new JSDOM('<!doctype html>').window;
+  const { controls } = createTuiPreviewPanel(document);
+  deepEqual([...controls.querySelectorAll('ui-segmented-control-item')]
+    .map((item) => [item.textContent, item.getAttribute('aria-label')]),
+  [['80', '80 characters'], ['100', '100 characters'], ['120', '120 characters']]);
+});

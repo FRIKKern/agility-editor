@@ -1,5 +1,5 @@
-// The Terminal width field fits its three choices: at 1440 "120 characters" sits on the first row with the others,
-// never wrapped by a fixed 256 px field; at 390 the field still fits the window.
+// The Terminal width field fits its three choices on one row, at 1440 and at 390: short labels, "80 · 100 · 120",
+// each named with its unit, never wrapped by a fixed 256 px field, and the field fits the window.
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -20,7 +20,7 @@ async function until(read, what) {
   }
 }
 
-test('the Terminal width field fits its choices on one row at 1440 and fits the window at 390', {
+test('the Terminal width field fits its choices on one row and in the window at 1440 and at 390', {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -53,12 +53,11 @@ test('the Terminal width field fits its choices on one row at 1440 and fits the 
       return { tops: [...new Set(items.map(({ top }) => Math.round(top)))].length, width: box.width,
         right: Math.max(...items.map(({ right }) => right)), fieldRight: box.right, window: innerWidth };
     })()`);
-    if (width === 1440) {
-      equal(look.tops, 1, `all three widths on one row at 1440: ${JSON.stringify(look)}`);
-      ok(look.width !== 256, `the field fits its content, not a fixed 256 px: ${JSON.stringify(look)}`);
-    }
+    equal(look.tops, 1, `all three widths on one row at ${width}: ${JSON.stringify(look)}`);
+    if (width === 1440) ok(look.width !== 256, `the field fits its content, not 256 px: ${JSON.stringify(look)}`);
     ok(look.right <= look.fieldRight + 0.5 && look.fieldRight <= look.window, `${width}: ${JSON.stringify(look)}`);
     deepEqual(await evaluate(`[...document.querySelectorAll('${FIELD} ui-segmented-control-item')]
-      .map((item) => item.textContent.trim())`), ['80 characters', '100 characters', '120 characters']);
+      .map((item) => [item.textContent.trim(), item.getAttribute('aria-label')])`),
+    [['80', '80 characters'], ['100', '100 characters'], ['120', '120 characters']]);
   }
 });

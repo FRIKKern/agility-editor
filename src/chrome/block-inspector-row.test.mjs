@@ -136,7 +136,8 @@ test('an image block is edited as a figure', () => {
   edit('alt', 'A trail fork');
   apply();
   assert.deepEqual(calls[0], [
-    'apply', { op: 'patch-block', id: 'img', set: { alt: 'A trail fork' } }, 'Edited Image “Figure”',
+    'apply', { op: 'patch-block', id: 'img', set: { alt: 'A trail fork' } },
+    'Changed the alt text of Image “Figure”',
   ]);
 });
 
@@ -150,7 +151,8 @@ test('a refused apply keeps the edit and does not move focus', () => {
   edit('href', '/map');
   apply();
   assert.deepEqual(calls, [
-    ['apply', { op: 'patch-block', id: 'a1', set: { href: '/map' } }, 'Edited Action “Return to the top”'],
+    ['apply', { op: 'patch-block', id: 'a1', set: { href: '/map' } },
+      'Changed the link of Action “Return to the top”'],
   ]);
   assert.equal(control('href').value, '/map');
 });

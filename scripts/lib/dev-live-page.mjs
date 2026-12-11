@@ -129,7 +129,7 @@ export function readerProofNotes({ section, fields }, measured, explainSkips) {
       const level = levels.get(block.id);
       if (missing && level > previous + 1) {
         const jump = previous ? `jump from level ${previous} to level ${level}` : `start at level ${level}`;
-        headingWarnings.push(`${missing} has no value yet, so readers' headings ${jump}. Give it a fallback.`);
+        headingWarnings.push(`${missing} has no value yet, so readers’ headings ${jump}. Give it a fallback.`);
       }
       previous = level;
       missing = '';

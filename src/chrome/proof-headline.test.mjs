@@ -42,8 +42,8 @@ test('other gaps stay in the layout line, and an empty page is clean with gaps',
 test('the layout line parses at every count', () => {
   deepEqual([0, 1, 2].map(layoutLine), [
     'Layout holds at all 5 widths.',
-    "Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn't measured.",
-    "Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren't measured.",
+    'Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.',
+    'Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren’t measured.',
   ]);
 });
 
@@ -59,7 +59,7 @@ test('a blocked proof says how its layout holds in the same plain words as a cle
 test('the publish note says who publishes in plain words, and never says something was sent', () => {
   const note = publishNote();
   equal(note, 'This version of the page passed Check page and is ready to publish. '
-    + 'Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.');
+    + 'Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.');
   doesNotMatch(note.replace('nothing was sent', ''), /\bsent\b/);
   doesNotMatch(note, /\b(revision|proof|judge|embeds?|dev server)\b/i);
 });
@@ -70,7 +70,12 @@ test('with problems on Web, the publish note names them and never calls the page
     [2, '2 problems on Web, which don’t']])) {
     const note = publishNote(count);
     equal(note, `Checked: ${words} block publishing. `
-      + 'Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.');
+      + 'Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.');
     doesNotMatch(note, /passed|ready/);
   }
+});
+
+test('the Proof words use curly apostrophes only, never a straight one beside a curly one', () => {
+  const words = [layoutLine(1), layoutLine(2), publishNote(), publishNote(1), publishNote(2)];
+  deepEqual(words.filter((text) => text.includes("'")), []);
 });
