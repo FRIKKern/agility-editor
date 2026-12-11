@@ -23,6 +23,9 @@ export function placePublish(doc, clean) {
     doc.defaultView?.addEventListener('resize', () => { nav.style.minBlockSize = ''; }, { once: true });
     status.after(group);
     group.style.marginBlockStart = '0.75rem';
+    // Tab scrolls it into view with room for its ring, as the result above it has.
+    const button = /** @type {HTMLElement | null} */ (group.querySelector('[data-slot=button]'));
+    if (button) button.style.scrollMarginBlock = '1rem';
   } else if (!clean && away) {
     check.after(group);
     group.style.marginBlockStart = '';

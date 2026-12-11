@@ -23,6 +23,10 @@ export function mountTabNearest(doc) {
     if (win.scrollX !== x || win.scrollY !== y) win.scrollTo({ left: x, top: y, behavior: 'instant' });
     const { top, bottom } = target.getBoundingClientRect();
     if (top >= 0 && bottom <= win.innerHeight) return;
+    // With room for its ring, as the Proof result has.
+    const margin = target.style.scrollMarginBlock;
+    target.style.scrollMarginBlock = '1rem';
     target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    target.style.scrollMarginBlock = margin;
   });
 }
