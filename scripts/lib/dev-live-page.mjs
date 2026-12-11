@@ -67,6 +67,9 @@ main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2
 /* A picture that doesn't load says so in a refused one's words, not with the browser's broken icon. An image draws
    its ::after only when it can't load, over its own box, so nothing moves; the alt text is still its name. */
 main[data-live] [data-slot=agility-block] img { position: relative; }
+/* A picture that fails takes the height of its alt line, so a tall line leaves room for the words at every width.
+   A loaded picture has no line: it keeps its size. */
+main[data-live] [data-slot=agility-block] img { line-height: 6rem; }
 main[data-live] [data-slot=agility-block] img::after {
   content: '${UNSHOWN}' '\\A' attr(alt) / '';
   position: absolute;
@@ -75,6 +78,7 @@ main[data-live] [data-slot=agility-block] img::after {
   place-content: center;
   overflow: hidden;
   white-space: pre-line;
+  line-height: 1.5;
   box-sizing: border-box;
   padding: var(--agility-unit);
   border: 1px dashed;

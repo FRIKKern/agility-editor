@@ -1,10 +1,10 @@
 import { planMailPreview } from '../core/mail-preview.js';
-import { missingAltText } from '../model/image-name.js';
-import { shortLabel } from '../model/short-label.js';
+import { emptyReaderBlock } from '../model/reader-words.js';
 import { MAIL_STACK_WIDTH_PX, mailMessage } from '../ops/mail-compat.js';
 import { formSummaryNote } from '../ops/mail-form.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 import { fixingField } from './difference-focus.js';
+import { fallbackCopy } from './mail-fallback-copy.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
 /** `stops`: the finding stops the email being built. */
@@ -55,14 +55,6 @@ const PREVIEW_COPY = {
   ready: ['Email preview ready.', ''],
 };
 
-// Differences from Web (ADR 0008 Stage 1).
-const FALLBACK_COPY = {
-  'image-omitted': 'Image left out. Add one to show it in Email.',
-  'image-description': 'Image shown as its description: an email cannot carry an image saved inside the page. ' +
-    'Give the image a web address to show it.',
-  'page-top-link': 'Link to the top of the page left out: an email has no page top.',
-};
-
 export const IMAGES_COPY = {
   blocked: 'Images are not loaded, as most mail apps do until you allow them.',
   loaded: 'Images load from their web addresses; nothing else in the email runs or loads.',
@@ -71,26 +63,6 @@ export const IMAGES_COPY = {
 export const DARK_DESCRIPTION = 'Shows how clients like Apple Mail draw a message without its own colors. ' +
   'Gmail and Outlook use their own color inversion.';
 
-/** An action's row leads with its name (nameDash), so only a link inside another block names its words.
- * @param {import('../ops/mail-render.js').MailFallback} fallback @param {boolean} isAction */
-function fallbackCopy(fallback, isAction) {
-  const { kind } = fallback;
-  if (kind === 'relative-action' || kind === 'broken-anchor' || kind === 'ambiguous-anchor') {
-    const { href, label } = fallback;
-    const link = isAction || !label.trim() ? 'Links' : `“${shortLabel(label)}” links`;
-    const issue = kind === 'relative-action' ? 'only works on the website'
-      : `${kind === 'broken-anchor' ? 'has no target' : 'matches multiple anchors'} in this email`;
-    return `${link} to ${href}, which ${issue}. Sent as plain text.`;
-  }
-  if (fallback.kind === 'image-no-alt') {
-    return `${missingAltText(fallback.label.trim())}, so it is left out of the email. Add alt text to send it.`;
-  }
-  if (fallback.kind === 'duplicate-anchor') {
-    return `Anchor “${fallback.slug}” is shared by several blocks, so it is left out of the email.`;
-  }
-  return FALLBACK_COPY[fallback.kind];
-}
-
 export function own(value, key) {
   return value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
 }
@@ -98,6 +70,18 @@ export function own(value, key) {
 function blockAt(path, blocks) {
   const match = /^(?:section\.)?blocks\[(\d+)\]$/.exec(path);
   return match ? blocks[Number(match[1])] : undefined;
+}
+
+/** A block with no words draws nothing for readers, as on /live and in Terminal: no empty box or bar in the email.
+ * @param {unknown} section */
+function withoutEmpty(section) {
+  const blocks = own(section, 'blocks');
+  try {
+    const kept = Array.isArray(blocks) ? blocks.filter((block) => !emptyReaderBlock(block)) : blocks;
+    return kept === blocks || kept.length === blocks.length ? section : { ...Object(section), blocks: kept };
+  } catch {
+    return section; // the email's own build names a block it can't read
+  }
 }
 
 /**
@@ -124,7 +108,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
     }
   };
   try {
-    ({ checkpoint } = planMailPreview(section, context));
+    ({ checkpoint } = planMailPreview(withoutEmpty(section), context));
     const { mail, preheader } = checkpoint;
     const { pageUrl } = mail.sectionData;
     for (const { reason, blockId } of mail.ledger.losses) findings.push({ message: reason, blockId });

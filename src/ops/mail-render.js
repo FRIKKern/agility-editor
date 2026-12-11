@@ -57,6 +57,9 @@ function image({ src, alt, caption, decorative }, row) {
   }
   const words = bare || !visible(alt) ? '' : alt, describe = embedded(src);
   if (describe && words) row.note('image-description');
+  // A site path never loads in an inbox: say so, as a site link does.
+  const local = !describe && relativeMailUrl(src);
+  if (local) row.note({ kind: 'relative-image', href: local.toWellFormed(), label: words });
   const media = describe ? words && paragraph(`Image: ${words}`, DESCRIPTION_STYLE)
     : `<img src="${urlAttribute(src)}" alt="${escape(words)}"${IMAGE_STYLE}>`;
   return media + optionalParagraph(caption) || '<p></p>';

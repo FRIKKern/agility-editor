@@ -19,7 +19,7 @@ const BOUND = {
     { id: 'title', type: 'heading', heading: 'Trail guide', level: 1, binding: { field: 'title' } },
     { id: 'intro', type: 'paragraph', text: 'Plain words about the trail.', binding: { field: 'intro' } },
     { id: ACTION, type: 'action', label: 'Back up', href: '/guide', binding: { field: 'cta' } },
-    { id: 'img', type: 'figure', src: '/favicon.svg', alt: 'A square' },
+    { id: 'img', type: 'figure', src: 'https://example.test/favicon.svg', alt: 'A square' },
   ],
 };
 

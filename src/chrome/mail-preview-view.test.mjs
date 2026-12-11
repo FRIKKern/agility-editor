@@ -110,13 +110,13 @@ const NO_ALT = 'has no alt text, so it is left out of the email. Add alt text to
 test('an image without alt text is left out and listed once, keeping its anchor, while Email still builds', () => {
   const missingAlt = { id: 'missing-alt', type: 'figure', src: '/cover.png', alt: '', anchor: 'chapter' };
   const captioned = { id: 'captioned', type: 'figure', src: '/map.png', caption: 'The  trail map\n' };
-  const decorative = { id: 'flourish', type: 'image', src: '/flourish.png', decorative: true };
+  const decorative = { id: 'flourish', type: 'image', src: 'https://example.test/flourish.png', decorative: true };
   const img = { id: 'img', type: 'figure', alt: 'A square', src: 'data:image/png;base64,AAAA' };
   const broken = { ...jump, id: 'missing', href: '#missing' };
   const { html, findings } = inspect([broken, img, jump, missingAlt, captioned, decorative]);
   assert.match(html, /<td data-block-id="missing-alt" id="chapter"><p><\/p><\/td>/);
   assert.match(html, /<td data-block-id="captioned"><p>The {2}trail map\n<\/p><\/td>/);
-  assert.match(html, /<td data-block-id="flourish"><img src="\/flourish\.png" alt="" style="[^"]+"><\/td>/);
+  assert.ok(html.includes('<td data-block-id="flourish"><img src="https://example.test/flourish.png" alt="" style="'));
   assert.match(html, /<a href="#chapter" style="[^"]*">Read more<\/a>/);
   assert.deepEqual(findings, [
     { blockId: 'missing', message: missing('#missing'), fix: 'href' },

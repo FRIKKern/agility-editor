@@ -130,13 +130,19 @@ test('page-top links are left out and a declared target stays a link', () => {
 });
 
 test('a page-top link is left out whatever its words, and named once in the differences', () => {
-  for (const [href, label] of [['#', 'Top'], ['#s1', ' \u200b']]) {
+  for (const [href, label] of [['#', 'Top'], ['#s1', 'Back up']]) {
     const page = createM1Page();
     Object.assign(page.blocks[3], { href, label });
     const { html, findings } = inspect(page);
     assert.match(html, /<td data-block-id="a1"><\/td><\/tr><\/tbody>/, href);
     assert.deepEqual(findings.filter(({ blockId }) => blockId === 'a1'), [{ blockId: 'a1', message: LEFT_OUT }]);
   }
+  // With no words to read, it draws nothing for readers on /live and in Terminal, so Email has nothing to leave out.
+  const page = createM1Page();
+  Object.assign(page.blocks[3], { href: '#s1', label: ' \u200b' });
+  const { html, findings } = inspect(page);
+  assert.ok(!html.includes('data-block-id="a1"'));
+  assert.deepEqual(findings.filter(({ blockId }) => blockId === 'a1'), []);
 });
 
 test('a Hero\'s action with an absolute link is a filled button in the message and in the preview', () => {

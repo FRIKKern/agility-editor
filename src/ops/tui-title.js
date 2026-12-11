@@ -8,8 +8,12 @@ import { listOf } from '../model/list-items.js';
 
 export { hasText };
 
+/** A divider's pane draws a rule, never the word "Divider": a reader sees a break between parts, as on Web. */
+export const DIVIDER_RULE = '─'.repeat(20);
+
 /** @param {import('../model/binding.js').BindingBlock} block @param {boolean} media */
 export function blockTitle(block, media) {
+  if (block.type === 'divider') return DIVIDER_RULE;
   if (block.type === 'form') return formName(block);
   const cards = cardWords(block);
   if (cards.length) return cards[0];
