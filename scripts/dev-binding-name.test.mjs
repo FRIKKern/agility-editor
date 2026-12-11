@@ -5,6 +5,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { withoutStop } from '../src/model/short-label.js';
 
 const PARAGRAPH = '[data-block-id=p1] p';
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
@@ -80,7 +81,7 @@ test('the Fill from a field panel names a paragraph as it appears on the canvas'
     return [document.querySelector('${selector}').${property}, selected, line.innerText];
   })()`);
   await click(PARAGRAPH);
-  const expected = `${STORED} — not filled from a field`;
+  const expected = `${withoutStop(STORED)} — not filled from a field`;
   deepEqual((await until(words, ([, binding]) => binding === expected)).slice(0, 2), [STORED, expected]);
 
   for (const [label, text] of [['Field name', 'summary'], ['Field title', 'Summary']]) {

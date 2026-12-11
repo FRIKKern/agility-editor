@@ -14,7 +14,7 @@ const NOTE = 'A note with a long id. Its words also run longer than one line.';
 const SHORT_NOTE = 'A note with a long id. Its words also run…';
 // No full stop.
 const SHOW = (name) => `Show ${name.replace(/(?<!\.)\.$/, '')} on the Web canvas`;
-const IMAGE = 'A triangle centered on a plain background.';
+const IMAGE = 'A triangle centered on a plain background'; // stop dropped
 // A block id is never drawn, so what cannot fit is the note's field badge.
 const FIELD = `note${'x'.repeat(90)}`;
 

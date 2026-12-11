@@ -6,6 +6,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { withoutStop } from '../src/model/short-label.js';
 
 const PORT = 23700 + (process.pid + 700) % 1500;
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
@@ -94,7 +95,7 @@ test('a figure bound in the Fill from a field panel shows its placeholder on Web
     await choose('web');
     await click('[data-block-id=img] figcaption');
     await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding]')?.innerText ?? ''`),
-      (summary) => summary === `${ALT} — not filled from a field`);
+      (summary) => summary === `${withoutStop(ALT)} — not filled from a field`);
     const enter = async (name, text) => {
       await evaluate(`(() => { const input = document.querySelector('#field-binding input[aria-label="${name}"]');
       input.scrollIntoView({ block: 'center' }); input.focus(); input.select(); })()`);

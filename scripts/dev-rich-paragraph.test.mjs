@@ -8,6 +8,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { withoutStop } from '../src/model/short-label.js';
 
 const WORDS = 'Read the guide with care.';
 const ID = 'prich';
@@ -106,7 +107,7 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
         const shown = selection.toString();
         selection.removeAllRanges();
         return shown;
-      })()`), `${WORDS} — not filled from a field`);
+      })()`), `${withoutStop(WORDS)} — not filled from a field`);
       await capture(`web-${name}`, BLOCK);
       await capture(`inspector-${name}`, TEXT);
       await evaluate(`(() => {
