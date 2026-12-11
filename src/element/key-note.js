@@ -1,0 +1,134 @@
+// The words a keyboard lift, move or drop says: a polite status after the canvas, there (empty) from the first
+// selection sync so screen readers hear its first words, and shown fixed at the bottom of the window while it has
+// words, so a sighted keyboard user reads the same wherever the canvas has scrolled (the standalone editor scrolls
+// sideways, so a sticky note would only stick inside the editor's own box). Each time it speaks it reads the top
+// edge of any fixed or sticky box of the host's that it would cover, such as the standalone inspector's bottom sheet,
+// and finds a spot that hides neither the focused element nor a control outside the canvas (see place). It empties
+// when the selection changes or the section is replaced, or when focus goes on to something outside the canvas.
+// Presses pass through it.
+import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
+
+const SHOWN = 'position:fixed;inset-inline:16px;bottom:16px;z-index:3;margin:0 auto;max-inline-size:40rem;'
+  + 'padding:calc(var(--agility-unit, 0.25rem)*2) calc(var(--agility-unit, 0.25rem)*3);'
+  + 'border:1px solid var(--ui-ring-border);background-color:var(--ui-background);'
+  + 'color:var(--ui-foreground);font-size:0.875rem;pointer-events:none';
+const EMPTY = `position:absolute;${VISUALLY_HIDDEN}`;
+const GAP = 16;
+const CONTROLS = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role=button]';
+
+/** @param {DOMRect} a @param {DOMRect} b */
+const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** The top edge of the highest fixed or sticky box outside the editor under the note, or Infinity.
+ * @param {HTMLElement} note */
+function coverTop(note) {
+  const doc = note.ownerDocument, win = doc.defaultView, r = note.getBoundingClientRect();
+  let top = Infinity;
+  for (const y of [r.top + 1, r.bottom - 1]) {
+    for (const x of [r.left + 1, (r.left + r.right) / 2, r.right - 1]) {
+      for (const hit of doc.elementsFromPoint?.(x, y) ?? []) {
+        // The note's own ancestors (the editor, the page) hold it; anything else that stays put covers.
+        for (let el = /** @type {Element | null} */ (hit); el && !el.contains(note); el = el.parentElement) {
+          const { position } = win.getComputedStyle(el);
+          if (position !== 'fixed' && position !== 'sticky') continue;
+          top = Math.min(top, el.getBoundingClientRect().top);
+          break;
+        }
+      }
+    }
+  }
+  return top;
+}
+
+/** Places a shown note where it hides neither the focused element nor a control outside the canvas: above a host's
+ * sheet (or the window's bottom), then just above the focused element, just below it, or at the window's top. If no
+ * spot is clear, the first that leaves the focus in view (WCAG 2.4.11). @param {HTMLElement} note
+ * @param {HTMLElement} canvas */
+function place(note, canvas) {
+  const doc = note.ownerDocument, win = doc.defaultView;
+  // A page with no layout (a test's mock document) has nothing to cover.
+  if (!win?.getComputedStyle || typeof note.getBoundingClientRect !== 'function') return;
+  // Start from the bottom each time, so a sheet the note now sits above is found again.
+  note.style.cssText = SHOWN;
+  const { left, right, height: h } = note.getBoundingClientRect();
+  const floor = Math.min(coverTop(note), win.innerHeight) - GAP;
+  const focus = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
+  const f = focus?.getBoundingClientRect?.();
+  const spots = [floor - h, f ? f.top - GAP - h : -1, f ? f.bottom + GAP : -1, GAP]
+    .filter((top) => top >= GAP && top + h <= floor + 0.5);
+  const controls = [...doc.querySelectorAll(CONTROLS)]
+    // The canvas's blocks and the boxes that hold the canvas (the editor, the page) are not what the words may hide.
+    .filter((c) => c !== focus && !canvas.contains(c) && !c.contains(canvas)).map((c) => c.getBoundingClientRect())
+    .filter((r) => r.width && r.height);
+  const box = (/** @type {number} */ top) => /** @type {DOMRect} */ ({ left, right, top, bottom: top + h });
+  const clearOfFocus = (/** @type {number} */ top) => !f || !meets(box(top), f);
+  const best = spots.find((top) => clearOfFocus(top) && !controls.some((r) => meets(box(top), r)))
+    ?? spots.find(clearOfFocus) ?? spots[0];
+  if (best !== undefined) Object.assign(note.style, { top: `${best}px`, bottom: 'auto' });
+}
+
+/** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string }>} */
+const notes = new WeakMap();
+/** @type {WeakMap<HTMLElement, () => void>} */
+const watching = new WeakMap();
+
+/** While the note has words, a scroll or resize places it again: the page can move the focus under it.
+ * @param {HTMLElement} note @param {HTMLElement | null} canvas */
+function watch(note, canvas) {
+  const win = note.ownerDocument.defaultView, held = watching.get(note);
+  if (!win?.addEventListener) return;
+  if (canvas && !held) {
+    const again = () => { if (note.textContent) place(note, canvas); };
+    watching.set(note, again);
+    win.addEventListener('scroll', again, { capture: true, passive: true });
+    win.addEventListener('resize', again);
+  } else if (!canvas && held) {
+    watching.delete(note);
+    win.removeEventListener('scroll', held, { capture: true });
+    win.removeEventListener('resize', held);
+  }
+}
+
+/** @param {HTMLElement} canvas */
+function noteOf(canvas) {
+  let entry = notes.get(canvas);
+  if (!entry) {
+    const note = canvas.ownerDocument.createElement('p');
+    note.dataset.slot = 'agility-key-note';
+    note.setAttribute('role', 'status');
+    note.style.cssText = EMPTY;
+    entry = { note, ids: '' };
+    notes.set(canvas, entry);
+    canvas.addEventListener('focusout', (ev) => {
+      const next = /** @type {FocusEvent} */ (ev).relatedTarget;
+      // A re-render blurs to nowhere; only focus that lands outside the canvas ends what the note says.
+      if (next && !canvas.contains(/** @type {Node} */ (next)) && note.textContent) show(note, '');
+    });
+  }
+  if (entry.note.parentNode !== canvas.parentNode) canvas.parentElement?.append(entry.note);
+  return entry;
+}
+
+/** @param {HTMLElement} note @param {string} text @param {HTMLElement | null} [canvas] */
+function show(note, text, canvas = null) {
+  note.textContent = text;
+  note.style.cssText = text ? SHOWN : EMPTY;
+  if (text && canvas) place(note, canvas);
+  watch(note, text ? canvas : null);
+}
+
+/** Says `text` beside `canvas`, polite and visible. @param {HTMLElement | null} canvas @param {string} text */
+export function sayKey(canvas, text) {
+  if (canvas?.parentNode) show(noteOf(canvas).note, text, canvas);
+}
+
+/** Puts the note in place and empties it once the selected ids change. @param {HTMLElement} canvas
+ * @param {string[]} selected */
+export function syncKeyNote(canvas, selected) {
+  if (!canvas.parentNode) return;
+  const entry = noteOf(canvas), ids = selected.join('\0');
+  if (ids !== entry.ids && entry.note.textContent) show(entry.note, '');
+  // A render can move the focused block under the words; they find their spot again.
+  else if (entry.note.textContent) place(entry.note, canvas);
+  entry.ids = ids;
+}

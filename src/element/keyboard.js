@@ -5,6 +5,7 @@ import { createStack } from '../history/stack.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { collapseLiftOps } from './commit.js';
+import { moveSaid } from './move-said.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -12,6 +13,7 @@ import { collapseLiftOps } from './commit.js';
 /** @typedef {Parameters<ReturnType<typeof createGroupKeyLift>['press']>[2]} Key */
 
 const GROUP_LABEL = 'Moved selected blocks';
+const LIFT_KEYS = 'Arrows move, Space drops, Escape puts back';
 const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
 
 /** @param {Key} ev */
@@ -30,30 +32,47 @@ export function moveByKey(section, frame, ids, ev, fields) {
   return { ops: op ? [op] : [], label: `${ev.shiftKey ? 'Resized' : 'Moved'} ${name}` };
 }
 
-/** @param {() => FieldTitles} [getFields] */
-export function createKeyboardLift(getFields) {
+/** The keyboard lift for one editor. `onSay` hears what each lift, move, drop and put-back did, in words.
+ * @param {{ getFields?: () => FieldTitles, onSay?: (text: string) => void }} [host] */
+export function createKeyboardLift({ getFields, onSay } = {}) {
   // The key models plan the move here. The editor records its own undo step after acceptance.
   const history = createStack({ limit: 1 });
-  const single = createKeyLift({ history, boxes: resolvePlaces, getFields });
+  const say = (/** @type {string} */ text) => { if (text) onSay?.(text); };
+  const single = createKeyLift({ history, boxes: resolvePlaces, getFields, say });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
   /** @type {Section | null} */ let before = null;
   /** @type {PlaceOp[]} */ let singleOps = [];
 
+  /** Says where a key left `ids` once `ops` apply to `section`, and what they now overlap.
+   * @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev @param {PlaceOp[]} ops */
+  function tell(section, frame, ids, ev, ops) {
+    let next = section;
+    try { for (const op of ops) next = applyOp(next, op).section; } catch { return; }
+    if (next !== section) say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.()));
+  }
+
   return {
     lifted: () => group.lifted() ?? single.lifted(),
+    tell,
     /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev */
     begin(section, frame, ids, ev) {
       const result = ids.length > 1 ? group.press(section, { frame, ids }, ev)
         : single.press(section, { frame, id: ids[0] }, ev);
       if (result.handled) before = section;
+      if (result.handled && ids.length > 1) say(`Lifted ${ids.length} blocks. ${LIFT_KEYS}`);
       return result.handled;
     },
     /** @param {Section} section @param {Key} ev @returns {Section} */
     nudge(section, ev) {
       const held = group.lifted();
-      if (held) return group.press(section, held, ev).section;
-      const result = single.press(section, single.lifted(), ev);
+      if (held) {
+        const { section: next, ops } = group.press(section, held, ev);
+        tell(section, held.frame, held.ids, ev, ops ?? []);
+        return next;
+      }
+      const target = single.lifted(), result = single.press(section, target, ev);
       if (result.op) singleOps.push(result.op);
+      tell(section, target.frame, [target.id], ev, result.op ? [result.op] : []);
       return result.section;
     },
     /** @param {Section} section @param {boolean} drop */
@@ -63,10 +82,14 @@ export function createKeyboardLift(getFields) {
       const held = group.lifted();
       if (held) {
         const { ops } = group.press(section, held, { key: drop ? 'Enter' : 'Escape' });
+        const n = held.ids.length;
+        say(drop ? `Dropped ${n} blocks` : `${n} blocks put back`);
         return { base, ops, label: GROUP_LABEL };
       }
       const target = single.lifted();
-      single.press(section, target, { key: 'Escape' });
+      // lift.js says the drop or the put-back; the editor then commits the run as its own step.
+      if (drop) single.drop();
+      else single.press(section, target, { key: 'Escape' });
       const ops = drop ? collapseLiftOps(singleOps) : [];
       singleOps = [];
       const name = stepName(base.blocks.find((block) => block.id === target.id), undefined, getFields?.());
@@ -105,6 +128,7 @@ export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, can
   if (alt || (arrow && ev.shiftKey)) {
     const { ops, label } = moveByKey(section, frame(), ids, step, fields?.());
     if (alt || ops.length) move(ops, label);
+    keys.tell(section, frame(), ids, step, ops);
     return true;
   }
   if (plain && ev.key === ' ' && keys.begin(section, frame(), ids, ev)) { begin(); return true; }

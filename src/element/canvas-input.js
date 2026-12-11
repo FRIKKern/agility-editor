@@ -7,6 +7,7 @@ import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
+import { syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -179,6 +180,7 @@ export function syncSelection(canvas, state) {
   syncBlocks(canvas, state);
   syncRoving(canvas);
   sayCount(canvas, state.selected.length);
+  syncKeyNote(canvas, state.selected);
 }
 
 /** Paints a keyboard preview in place so the focused block or resize handle stays mounted.

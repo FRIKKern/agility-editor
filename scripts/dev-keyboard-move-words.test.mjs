@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
+import { openTab, freePort } from '../src/element/chrome-harness.mjs';
+import { createM1Page } from '../src/model/m1-page.js';
+import { startDevServer } from './dev.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const EDITOR = 'document.querySelector("bp-agility")';
+const NOTE = 'bp-agility [data-slot=agility-key-note]';
+const PARAGRAPH = 'bp-agility [data-slot=agility-canvas] [data-block-id=p1]';
+const OVERLAP = /^Row \d+, column \d+\. Overlaps .+: one hides part of the other\.$/;
+
+test('a Space lift, its arrows and drop, and an Alt+Down onto another block are said and shown as they happen', {
+  skip: !findChrome(), timeout: 180000,
+}, async (t) => {
+  const port = await freePort();
+  const server = await startDevServer(0);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally {
+      try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
+    }
+  });
+  pid = await startTestChrome(t, port);
+  tab = await openTab(port);
+  const { evaluate, send, key, click } = tab;
+  const wait = async (/** @type {string} */ condition) => {
+    for (const deadline = Date.now() + 15000; !(await evaluate(condition).catch(() => false)); await pause(25)) {
+      if (Date.now() < deadline) continue;
+      const seen = await evaluate(`JSON.stringify({ rev: ${EDITOR}.rev, focus: document.activeElement?.dataset.blockId
+        ?? document.activeElement?.localName, frame: ${EDITOR}.frame, errors: window.editorErrors,
+        saveError: document.getElementById('draft-error')?.textContent, readOnly: ${EDITOR}.readOnly,
+        log: window.pageLog,
+        note: document.querySelector('${NOTE}')?.textContent })`);
+      assert.fail(`${condition} never held; saw ${seen}`);
+    }
+  };
+  const note = () => evaluate(`document.querySelector('${NOTE}')?.textContent ?? null`);
+  const shot = async (/** @type {string} */ name) => {
+    const dir = process.env.AGILITY_EVIDENCE_DIR;
+    if (!dir) return;
+    await evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'));
+  };
+
+  await send('Page.enable');
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.editorErrors = []; window.pageLog = [];
+    addEventListener('bp-agility:error', (ev) => editorErrors.push(ev.detail), true);
+    addEventListener('bp-agility:ops', (ev) => pageLog.push('ops ' + ev.detail.rev), true);
+    const fetched = fetch;
+    window.fetch = async (url, init) => {
+      const res = await fetched(url, init);
+      pageLog.push((init?.method ?? 'GET') + ' ' + url + ' ' + res.status);
+      return res;
+    };` });
+  for (const [width, frame] of [[390, 'compact'], [1440, 'wide']]) {
+    for (const theme of ['light', 'dark']) {
+      await t.test(`${width} ${theme}`, async () => {
+        // The last page goes first, so nothing it does on a resize can race the fresh draft.
+        await send('Page.navigate', { url: 'about:blank' });
+        await wait(`location.href === 'about:blank' && document.readyState === 'complete'`);
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false });
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+        const body = JSON.stringify({ section: createM1Page(), fields: [] });
+        assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
+        const url = new URL('/', server.url).href;
+        assert.equal((await send('Page.navigate', { url })).errorText, undefined);
+        await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
+        // The editor fits its frame to the window after load; a lift begun before that would be put back.
+        await wait(`${EDITOR}.frame === '${frame}'`);
+        await evaluate('document.fonts.ready.then(() => true)');
+        await evaluate(`document.querySelector('${PARAGRAPH}').scrollIntoView({ block: 'center' }); true`);
+        await click(PARAGRAPH);
+        assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1');
+        assert.equal(await note(), '', 'the status is there, empty, before it first speaks');
+        assert.equal(await evaluate(`document.querySelector('${NOTE}').getAttribute('role')`), 'status');
+
+        // Space lifts, an arrow moves, Space drops: each is said.
+        await key(' ', 'Space');
+        assert.match(await note(), /^Lifted Paragraph “.+”\. Arrows move, Space drops, Escape puts back$/);
+        await key('ArrowDown');
+        assert.match(await note(), /^Row \d+, column \d+\./);
+        let rev = await evaluate(`${EDITOR}.rev`);
+        await key(' ', 'Space');
+        assert.match(await note(), /^Dropped Paragraph “.+”$/);
+        await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
+
+        // Alt+Down until the paragraph lands on the next block: the words come with the press that overlaps.
+        let said = '';
+        for (let press = 0; press < 3 && !OVERLAP.test(said); press++) {
+          rev = await evaluate(`${EDITOR}.rev`);
+          await key('ArrowDown', 'ArrowDown', 1);
+          said = await note();
+          // Alt's release ends the run. The page holds the editor read-only until the save lands, so the next
+          // press waits for that.
+          await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
+        }
+        assert.match(said, OVERLAP);
+        assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1', 'focus stays on the block');
+        const box = await evaluate(`(() => {
+          const note = document.querySelector('${NOTE}');
+          const { top, bottom, left, right } = note.getBoundingClientRect();
+          // Presses pass through the note, so it takes part in the hit test only while this looks.
+          note.style.pointerEvents = 'auto';
+          const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          note.style.pointerEvents = 'none';
+          return { top, bottom, left, right, position: getComputedStyle(note).position, seen: note.contains(hit) };
+        })()`);
+        assert.equal(box.position, 'fixed');
+        assert.equal(box.seen, true, 'nothing paints over the words, not even the inspector sheet');
+        const seen = JSON.stringify(box);
+        assert.ok(box.top >= 0 && box.bottom <= 844 && box.bottom > box.top, `the words are in view: ${seen}`);
+        assert.ok(box.left >= 0 && box.right <= width, `no sideways overflow: ${seen}`);
+        assert.equal(await evaluate('document.scrollingElement.scrollWidth <= innerWidth'), true);
+        // With the inspector sheet open, the words sit above it: they cover none of its controls (Apply, Delete
+        // block and the rest), no other control on the page, and not the focused block (WCAG 2.4.11).
+        const covered = await evaluate(`(() => {
+          const r = document.querySelector('${NOTE}').getBoundingClientRect();
+          const meets = (b) => b.width && b.height && b.left < r.right && r.left < b.right
+            && b.top < r.bottom && r.top < b.bottom;
+          const sheet = document.querySelector('main > .inspector');
+          const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]');
+          const controls = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
+            .filter((c) => !canvas.contains(c) && !c.contains(canvas) && c !== document.activeElement)
+            .filter((c) => c.getAttribute('tabindex') !== '-1');
+          return {
+            sheet: !!sheet && getComputedStyle(sheet).position === 'sticky',
+            controls: controls.filter((c) => meets(c.getBoundingClientRect()))
+              .map((c) => c.getAttribute('aria-label') || c.textContent.trim() || c.localName),
+            focus: meets(document.activeElement.getBoundingClientRect()),
+            rects: [r, document.activeElement.getBoundingClientRect(), sheet?.getBoundingClientRect()]
+              .map((b) => b && [Math.round(b.top), Math.round(b.bottom), Math.round(b.left), Math.round(b.right)]),
+            focused: document.activeElement.dataset.blockId ?? document.activeElement.localName,
+          };
+        })()`);
+        if (width === 390) assert.equal(covered.sheet, true, 'at 390 the selected block has its bottom sheet open');
+        assert.deepEqual(covered.controls, [], 'the words cover no control: not the sheet\'s, not the page\'s');
+        assert.equal(covered.focus, false, `the words do not cover the focused block: ${JSON.stringify(covered)}`);
+        await shot(`overlap-${width}-${theme}`);
+
+        // Another block selected: the words go, so they never describe a block the author has left.
+        await click('bp-agility [data-slot=agility-canvas] [data-block-id=h1]');
+        await wait(`document.querySelector('${NOTE}').textContent === ''`);
+      });
+    }
+  }
+});

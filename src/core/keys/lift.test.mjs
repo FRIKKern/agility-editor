@@ -80,8 +80,8 @@ test('a lifted run of three arrows then Space is one undo step', () => {
   assert.deepEqual(back.selection, { section: 's1', ids: ['h1'] });
   assert.equal(history.undo(back.section), null, 'nothing is left to undo');
   assert.deepEqual(history.redo(back.section).section, s, 'redo reaches the dropped state');
-  assert.match(said[0], /^Lifted \[Form title: no value yet\]/);
-  assert.equal(said.at(-1), 'Dropped [Form title: no value yet]');
+  assert.match(said[0], /^Lifted Heading “\[Form title: no value yet\]”/);
+  assert.equal(said.at(-1), 'Dropped Heading “[Form title: no value yet]”');
 });
 
 test('Enter drops too, and another key drops first then goes on', () => {

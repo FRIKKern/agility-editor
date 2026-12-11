@@ -9,10 +9,12 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
+import { sayKey } from './key-note.js';
+import { ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
 
-export class BpAgility extends HTMLElement {
+export class BpAgility extends ReflectedAttrs {
   static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly', 'draft-unsaved'];
 
   #mounted = false;
@@ -44,6 +46,7 @@ export class BpAgility extends HTMLElement {
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
       onFocusSelected: () => this.#focusSelected(),
+      onSay: (text) => sayKey(this.#canvas, text),
       onEmit: this.#emit,
     });
   }
@@ -72,7 +75,7 @@ export class BpAgility extends HTMLElement {
       this.append(this.#chrome.bar, this.#canvas);
       this.#mounted = true;
     }
-    this.#syncHostAttrs();
+    syncHostAttrs(this);
     this.#render();
     if (!this.#readySent) { this.#readySent = true; this.#emit('ready', { contract: this.contract }); }
   }
@@ -93,21 +96,11 @@ export class BpAgility extends HTMLElement {
       else rerender = this.#ctrl.cancelKeyRun();
       rerender = this.#ctrl.cancelLift() || rerender;
     }
-    this.#syncHostAttrs();
+    syncHostAttrs(this);
     if (this.#mounted) rerender ? this.#render() : this.#syncChrome();
   }
-  get docId() { return this.getAttribute('doc-id') ?? ''; }
-  set docId(v) { v ? this.setAttribute('doc-id', v) : this.removeAttribute('doc-id'); }
   get frame() { return this.getAttribute('frame') || this.#fit.frame; }
   set frame(v) { this.setAttribute('frame', v || 'wide'); }
-  get skin() { return this.getAttribute('skin') || 'neutral'; }
-  set skin(v) { this.setAttribute('skin', v || 'neutral'); }
-  get scheme() { return this.getAttribute('scheme') || 'system'; }
-  set scheme(v) { this.setAttribute('scheme', v || 'system'); }
-  get contract() { return this.getAttribute('contract') || '0.1'; }
-  set contract(v) { this.setAttribute('contract', v || '0.1'); }
-  get readOnly() { return this.hasAttribute('readonly'); }
-  set readOnly(v) { this.toggleAttribute('readonly', !!v); }
   get rev() { return this.#ctrl.rev; }
   set rev(v) { this.#ctrl.rev = v; }
   get accept() { return this.#ctrl.accept; }
@@ -140,12 +133,6 @@ export class BpAgility extends HTMLElement {
   }
 
   #publishBlock() { return this.hasAttribute('draft-unsaved') ? 'Save the draft first' : this.#ctrl.proofBlock(); }
-
-  #syncHostAttrs() {
-    this.setAttribute('data-skin', this.skin);
-    this.setAttribute('data-color-scheme', this.scheme);
-    this.toggleAttribute('data-readonly', this.readOnly);
-  }
 
   #syncChrome() {
     this.#pointer?.check();
