@@ -59,7 +59,10 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
   const bar = createSurfaceBar(nav.ownerDocument, {
     presets: false,
     controls: { web: editor.id, email: previews.email.region.id, tui: previews.tui.region.id },
-    onSurfaceChange: choose,
+    onSurfaceChange: (next) => {
+      choose(next);
+      reveal(next);
+    },
   });
   nav.append(bar.bar);
   const back = mountDifferenceReturn(inspector ?? bar.bar);
@@ -132,6 +135,26 @@ export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
     if (next !== 'web') back.hide();
     for (const [key, preview] of Object.entries(previews)) preview.setOpen(key === next);
     syncBar();
+  }
+
+  /**
+   * The switch's choice is seen where it lands: the arrow keys keep focus in the switch, so a preview mostly below the
+   * window is brought to its top (the status beside the switch says it too, unseen under 600 px), and Web brings the
+   * switch with its focus back. A click, Enter or Space then moves focus to the region's heading, already in view.
+   * @param {Surface} next
+   */
+  function reveal(next) {
+    const view = editor.ownerDocument.defaultView;
+    if (next === 'web') {
+      // The bar draws no box of its own (display: contents); its radio group does.
+      const group = bar.bar.querySelector('ui-segmented-control');
+      if (group?.contains(editor.ownerDocument.activeElement)) {
+        group.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+      }
+      return;
+    }
+    const { top } = previews[next].region.getBoundingClientRect();
+    if (view && (top < 0 || top > view.innerHeight / 2)) view.scrollBy({ top, behavior: 'instant' });
   }
 
   /** @param {Event} event */

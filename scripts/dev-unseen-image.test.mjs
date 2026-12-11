@@ -171,6 +171,16 @@ test('an image that doesn\'t load, or is on http://, is a problem on Web with Sh
         `${at}: ${JSON.stringify(live)}`);
       await shot('refused-live', at);
 
+      // One that doesn't load on /live: the same words over the image's own box, not the broken icon.
+      await open('/media/missing-shape.png', '/live');
+      const failed = await evaluate(`(() => {
+        const img = document.querySelector('figure > img'), after = getComputedStyle(img, '::after');
+        return { failed: img.complete && img.naturalWidth === 0, words: after.content, over: after.position };
+      })()`);
+      ok(failed.words.startsWith(`"${UNSHOWN}"`) && failed.words.includes('attr(alt)'), `${at}: ${failed.words}`);
+      deepEqual({ ...failed, words: undefined }, { failed: true, words: undefined, over: 'absolute' }, at);
+      await shot('failed-live', at);
+
       await open('/media/missing-shape.png');
       await until(() => evaluate(`${q('bp-agility')}?.readOnly === false`), 'the editor is ready');
       await evaluate('document.fonts.ready');

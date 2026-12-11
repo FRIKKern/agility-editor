@@ -1,4 +1,4 @@
-import { figureCropStyle } from '../../src/canvas/figure.js';
+import { figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
   DIVIDER_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
@@ -64,6 +64,24 @@ main[data-live] a[data-slot=agility-action] {
 }
 main[data-live] [data-slot=agility-block] img { display: block; max-width: 100%; height: auto; }
 main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed; }
+/* A picture that doesn't load says so in a refused one's words, not with the browser's broken icon. An image draws
+   its ::after only when it can't load, over its own box, so nothing moves; the alt text is still its name. */
+main[data-live] [data-slot=agility-block] img { position: relative; }
+main[data-live] [data-slot=agility-block] img::after {
+  content: '${UNSHOWN}' '\\A' attr(alt) / '';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+  white-space: pre-line;
+  box-sizing: border-box;
+  padding: var(--agility-unit);
+  border: 1px dashed;
+  text-align: center;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+}
 `;
 
 export const liveSurface = (content) => `<main data-live>${content}</main>`;

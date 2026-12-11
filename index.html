@@ -64,12 +64,14 @@
     /* While using Terminal, anchor below the editor. Its bottom padding can be visible even after the
        canvas has scrolled out of view, so anchoring there would move the preview when the canvas shrinks. */
     main:has(#tui-preview:focus-within) > bp-agility { overflow-anchor: none; }
-    /* Give the frame a wider container while keeping the same inset for the surrounding controls and text. */
+    /* A wider container for the frame; the controls and text around it keep their inset. */
     #tui-preview > [data-slot=agility-tui-preview-panel] { container-type: inline-size; margin-inline: -0.5rem; }
     #tui-preview > [data-slot=agility-tui-preview-panel] > :not(pre) { margin-inline: 0.5rem; }
     .panel h2 { font-size: 1rem; margin: 0 0 0.75rem; }
     #proof-state { font-weight: 600; }
-    #proof-status:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 4px; }
+    :is(#proof-status, .panel :is(h2, h3)):focus-visible {
+      outline: 2px solid var(--ui-ring-border); outline-offset: 4px;
+    }
     #proof-findings > *, #proof-next { margin-block-start: 0.25rem; }
     #proof-findings > :empty { display: none; }
     #proof-surfaces, #proof-warnings, #proof-issues { overflow-wrap: anywhere; }

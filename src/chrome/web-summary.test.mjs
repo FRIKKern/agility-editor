@@ -53,8 +53,8 @@ test('before a check the summary says what the Proof says; after one it counts w
     'a blocked result leads with Blocked, as the Proof does, never only the counts beside it');
   proof.showBundle(saved, result('pass'));
   equal(web(), '1 problem on Web', 'a passing result counts the problems on Web again');
-  proof.showProof('Blocked', 'Check page could not reach the server.');
-  equal(line(), 'Blocked', 'a check that failed lists nothing, so the summary says what the Proof says');
+  proof.showProof('Couldn’t check', 'Check page couldn’t reach the editor’s server, so this version wasn’t checked.');
+  equal(line(), 'Couldn’t check', 'a check that couldn’t run lists nothing, so the summary says what the Proof says');
 });
 
 test('a check blocked by layout alone says Blocked in the summary, not only the surface counts', async () => {
