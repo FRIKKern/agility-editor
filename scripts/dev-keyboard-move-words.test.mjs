@@ -83,15 +83,19 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         await key(' ', 'Space');
         assert.match(await note(), /^Lifted Paragraph “.+”\. Arrows move, Space drops, Escape puts back$/);
         await key('ArrowDown');
-        assert.match(await note(), /^Row \d+, column \d+\./);
+        const lifted = await note();
+        assert.match(lifted, /^Row \d+, column \d+\./);
         let rev = await evaluate(`${EDITOR}.rev`);
         await key(' ', 'Space');
         assert.match(await note(), /^Dropped Paragraph “.+”$/);
         await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
 
-        // Alt+Down until the paragraph lands on the next block: the words come with the press that overlaps.
+        // Alt+Down until the paragraph lands on the next block: the words come with the press that overlaps, once.
+        // At 390 the lift's arrow already landed it on the image and said so, and the drop leaves it there, so the
+        // next press keeps the overlap and says only where the block is.
+        const begun = OVERLAP.test(lifted);
         let said = '';
-        for (let press = 0; press < 3 && !OVERLAP.test(said); press++) {
+        for (let press = 0; press < (begun ? 1 : 3) && !OVERLAP.test(said); press++) {
           rev = await evaluate(`${EDITOR}.rev`);
           await key('ArrowDown', 'ArrowDown', 1);
           said = await note();
@@ -99,7 +103,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
           // press waits for that.
           await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
         }
-        assert.match(said, OVERLAP);
+        assert.match(said, begun ? /^Row \d+, column \d+\.$/ : OVERLAP, 'the overlap is said as it begins, not again');
         assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1', 'focus stays on the block');
         const box = await evaluate(`(() => {
           const note = document.querySelector('${NOTE}');
