@@ -1,0 +1,42 @@
+// The note under a clean Proof headline: a paragraph for each line of `proofNoteText`, and Show after each problem on
+// Web that names a block, which leads to the field that fixes it. Back to Proof returns to that Show, or to the Proof.
+import { createShowButton } from './show-label.js';
+
+/** Shows a block on the Web canvas at the field that fixes it; Back to Proof runs `onBack`. */
+/** @typedef {(id: string, onBack: () => void, fix?: string) => unknown} ShowProblem */
+/** @typedef {{ message: string, blockId: string, fix?: string }} WebProblem */
+
+/** @type {WeakMap<Element, string>} what each note was last written with */
+const written = new WeakMap();
+
+/**
+ * Writes the note. It is rewritten only when its words or its Show buttons change, so a comparison that finds the
+ * same keeps the note, and focus on its Show, as they are.
+ * @param {HTMLElement} note @param {string} text one finding a line
+ * @param {readonly WebProblem[]} problems the problems on Web `text` lists, each line as its `message`
+ * @param {ReadonlyMap<string, string>} names each block's name, as its Show button says it
+ * @param {ShowProblem} [show] without it, no Show
+ */
+export function writeProofNote(note, text, problems, names, show) {
+  const doc = note.ownerDocument;
+  const buttons = show ? problems : [];
+  const key = JSON.stringify([text, buttons.map(({ blockId, fix }) => [blockId, fix, names.get(blockId)])]);
+  if (written.get(note) === key) return;
+  written.set(note, key);
+  const lines = text ? text.split('\n') : [];
+  note.replaceChildren(...lines.flatMap((line, index) => {
+    const paragraph = doc.createElement('p');
+    paragraph.textContent = line;
+    const problem = buttons.find(({ message }) => message === line);
+    if (problem && show) {
+      const { blockId, fix } = problem;
+      const button = createShowButton(doc, names.get(blockId) || 'Image', () => {
+        if (!button.host.isConnected) return;
+        show(blockId, () => (button.slot.isConnected ? button.slot : doc.getElementById('proof-status'))?.focus(), fix);
+      });
+      button.setDisabled(false);
+      paragraph.append(' ', button.host);
+    }
+    return index ? ['\n', paragraph] : [paragraph];
+  }));
+}
