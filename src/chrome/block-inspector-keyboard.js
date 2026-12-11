@@ -1,3 +1,5 @@
+import { starterWords } from '../core/starter-words.js';
+
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 /** @typedef {CustomEvent<{ id: string, label: string }>} EditRequest */
 
@@ -27,7 +29,12 @@ export function wireInspectorKeyboard(editor, panel, discard) {
     const group = panel.querySelector('[data-block-type]:not([hidden])');
     const fields = /** @type {HTMLElement[]} */ ([...group?.querySelectorAll(FIELD) ?? []])
       .filter((field) => !field.closest('[hidden]'));
-    const target = fields.find((field) => !field.matches(LOCKED));
+    // A field still holding its template's words opens first, with them selected, so typing replaces them.
+    const starters = starterWords(editor.section?.blocks.find((block) => block.id === id), undefined, editor.fields);
+    const open = fields.filter((field) => !field.matches(LOCKED));
+    const starter = /** @type {HTMLInputElement | undefined} */ (open.find((field) => 'select' in field
+      && starters.has(String(/** @type {HTMLInputElement} */ (field).value).trim())));
+    const target = starter ?? open[0];
     if (!target) {
       const note = group?.querySelector('ui-field:not([hidden]) ui-field-description:not([hidden])');
       status.replaceChildren(note?.textContent || 'This block has no editable content in the inspector.');
@@ -43,6 +50,7 @@ export function wireInspectorKeyboard(editor, panel, discard) {
       else target.removeAttribute('aria-describedby');
     }, { once: true });
     target.focus();
+    starter?.select();
   });
 
   // Let fields handle Escape first. Reset the draft before moving focus so blur sees only the stored values.

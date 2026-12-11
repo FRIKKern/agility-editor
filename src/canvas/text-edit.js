@@ -10,9 +10,10 @@ import { fieldTitle } from '../model/bound-display.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /**
- * @typedef {{ multiline: boolean, label: string, words: string, say: (text: string) => string,
+ * @typedef {{ multiline: boolean, label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   commit: (value: string) => string, wait: (run: () => void) => boolean }} TextEdit
- * `words` are the stored words the box opens on; `commit` returns '' once saved (or nothing changed), else why
+ * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
+ * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
  * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
  * that must wait (a press in progress) and returns false when it may run now.
  */
@@ -67,12 +68,13 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
 }
 
 /**
- * Mounts the text box in `node`'s content element and focuses it, the caret at the end. A blank Enter stays open,
+ * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
+ * words selected. A blank Enter stays open,
  * marked invalid and announced; a blank blur cancels. A refused commit stays open while the box is still on the
  * canvas, and otherwise announces the words it drops.
  * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit @returns {HTMLTextAreaElement | null}
  */
-export function editText(node, { multiline, label, words, say, commit, wait }) {
+export function editText(node, { multiline, label, words, starter, say, commit, wait }) {
   const host = /** @type {HTMLElement | null} */ (node.firstElementChild);
   if (!host) return null;
   const shown = host.textContent ?? '', doc = node.ownerDocument;
@@ -135,6 +137,6 @@ export function editText(node, { multiline, label, words, say, commit, wait }) {
   });
   host.replaceChildren(box);
   box.focus({ preventScroll: true });
-  box.setSelectionRange(box.value.length, box.value.length);
+  box.setSelectionRange(starter ? 0 : box.value.length, box.value.length);
   return box;
 }
