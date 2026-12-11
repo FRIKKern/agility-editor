@@ -8,17 +8,18 @@ import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { chromeUp, profileDir, startChrome, stopChrome, stopOwnedChrome } from './chrome.mjs';
 import { files } from './files.mjs';
-import { assertBrowserAllowed, NO_BROWSER_MARKER } from './no-browser.mjs';
+import { assertBrowserAllowed, NO_BROWSER_MARKER, NO_BROWSER_MARKERS, NO_BROWSER_MESSAGE } from './no-browser.mjs';
 import { freePort, useChrome } from '../../test-support/chrome-env.mjs';
 
 const processGone = () => Object.assign(new Error('no such process'), { code: 'ESRCH' });
 const permissionDenied = () => Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
 const pid = 12345;
 
-// The no-browser marker (no-browser.mjs) is only tested for, never read. Faked here, so these pass on any machine.
+// The no-browser markers (no-browser.mjs) are only tested for, never read. Both are faked here (the machine-wide one
+// and the home one), so these pass on any machine, the marked one included.
 function fakeMarker(/** @type {import('node:test').TestContext} */ t, present) {
   const real = fs.existsSync;
-  const exists = t.mock.method(fs, 'existsSync', (p) => (p === NO_BROWSER_MARKER ? present : real(p)));
+  const exists = t.mock.method(fs, 'existsSync', (p) => (NO_BROWSER_MARKERS.includes(p) ? present : real(p)));
   syncBuiltinESMExports();
   t.after(() => { exists.mock.restore(); syncBuiltinESMExports(); });
 }
@@ -168,6 +169,36 @@ test('the no-browser guard refuses when the marker file exists', (t) => {
 
 test('the no-browser guard returns when the marker file is absent', (t) => {
   assert.equal(assertBrowserAllowed(`${tempDir(t)}/no-browser`), undefined);
+});
+
+test('the no-browser guard checks the machine-wide marker first and names it', (t) => {
+  const dir = tempDir(t);
+  const shared = `${dir}/shared-no-browser`;
+  const home = `${dir}/home-no-browser`;
+  writeFileSync(shared, '');
+  writeFileSync(home, '');
+  assert.throws(() => assertBrowserAllowed([shared, home]), (/** @type {any} */ error) =>
+    refused(error) && error.marker === shared && error.message.includes(shared));
+});
+
+test('the no-browser guard refuses as before when only the home marker exists', (t) => {
+  const dir = tempDir(t);
+  const home = `${dir}/home-no-browser`;
+  writeFileSync(home, '');
+  assert.throws(() => assertBrowserAllowed([`${dir}/shared-no-browser`, home]),
+    (/** @type {any} */ error) => refused(error) && error.marker === home);
+  const real = fs.existsSync;
+  const exists = t.mock.method(fs, 'existsSync', (p) => (NO_BROWSER_MARKERS.includes(p) ? p === NO_BROWSER_MARKER
+    : real(p)));
+  syncBuiltinESMExports();
+  t.after(() => { exists.mock.restore(); syncBuiltinESMExports(); });
+  assert.throws(() => assertBrowserAllowed(), (/** @type {any} */ error) =>
+    refused(error) && error.marker === NO_BROWSER_MARKER && error.message === NO_BROWSER_MESSAGE);
+});
+
+test('the no-browser guard returns when neither marker exists', (t) => {
+  const dir = tempDir(t);
+  assert.equal(assertBrowserAllowed([`${dir}/shared-no-browser`, `${dir}/home-no-browser`]), undefined);
 });
 
 test('startChrome refuses on a marked machine before it looks for, borrows or spawns a Chrome', async (t) => {
