@@ -85,12 +85,12 @@ Signed: unsigned (a non-builder signs, naming the commit)
 
 Source: FE:J04
 
-Preconditions: the M1 page is open in the `wide` frame; the `ui-segmented-control` "Frame" has item "Wide" with
+Preconditions: the M1 page is open in the `wide` frame; the `ui-segmented-control` "Screen size" has item "Wide" with
 `data-checked`.
 
 Steps:
 
-1. Find the control with role `radiogroup` that is the `ui-segmented-control` "Frame".
+1. Find the control with role `radiogroup` that is the `ui-segmented-control` "Screen size".
 2. Press its item "Compact" (role `radio`). Item "Compact" gets `data-checked`; item "Wide" loses it.
 3. Read the canvas: the blocks show at the `compact` frame's places (8 columns), not the `wide` ones.
 4. Press item "Wide". Item "Wide" gets `data-checked` again; item "Compact" loses it.
@@ -112,7 +112,7 @@ write token. No screenshot. It operates controls with real input (pointer or key
 
 Steps:
 
-1. Find the `ui-segmented-control` "Frame" by role `radiogroup` and name, press its item "Compact", and confirm
+1. Find the `ui-segmented-control` "Screen size" by role `radiogroup` and name, press its item "Compact", and confirm
    that item now has `data-checked`.
 2. Find the `ui-button` "Publish request" and read its button slot: `data-disabled` is set while the proof is not
    clean.
