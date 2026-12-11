@@ -90,10 +90,10 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
     const inner = mount.host.querySelector('[data-slot="agility-binding-panel"]');
     return [mount.host.localName, mount.host.className, mount.host.getAttribute('aria-labelledby') === heading.id,
       heading.id, heading.textContent, inner.hasAttribute('aria-label')];
-  })()`), ['section', 'panel', true, 'field-binding-heading', 'Field binding', false]);
+  })()`), ['section', 'panel', true, 'field-binding-heading', 'Fill from a field', false]);
   assert.equal(await panelHidden(), true);
   await read(`el.select(['h1'])`);
-  assert.equal(await summary(), 'Hero — not bound to a field');
+  assert.equal(await summary(), 'Hero — not filled from a field');
 
   await enterText('Field name', 'headline');
   const title = 'A very long field title for the trail guide that keeps going beyond the space available';
@@ -106,25 +106,25 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await creationVisible(), false);
   assert.equal(await summary(), `Hero ↔ ${short}`);
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline']);
-  assert.equal(await undoTitle(), `Undo: bind to ${short}`);
+  assert.equal(await undoTitle(), `Undo: fill from ${short}`);
 
   assert.equal(await read('el.undo()'), true);
   assert.equal(await binding('h1'), null);
   assert.equal(await creationVisible(), true);
-  assert.equal(await summary(), 'Hero — not bound to a field');
+  assert.equal(await summary(), 'Hero — not filled from a field');
   assert.equal(await read('el.redo()'), true);
   assert.equal(await summary(), `Hero ↔ ${short}`);
 
   await click('[data-slot="select-trigger"][aria-label="Document field"]');
   await click('ui-select[aria-label="Document field"] ui-select-item[value="title"]');
-  await click(button('Bind field'));
+  await click(button('Fill this block'));
   assert.deepEqual(await binding('h1'), { field: 'title' });
-  assert.equal(await undoTitle(), 'Undo: bind to Title');
-  await click(button('Unbind field'));
+  assert.equal(await undoTitle(), 'Undo: fill from Title');
+  await click(button('Stop filling this block'));
   assert.equal(await binding('h1'), null);
   assert.equal(await read('el.undo()'), true);
   assert.equal(await summary(), 'Hero ↔ Title');
-  assert.equal(await read('el.redoTitle()'), 'Redo Unbound from Title', 'the step names the field by its title');
+  assert.equal(await read('el.redoTitle()'), 'Redo Stopped filling from Title', 'the step names the field by title');
 
   // Read-only disables binding and field creation during a save.
   await read(`el.select(['p1'])`);
@@ -132,7 +132,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   await enterText('Field title', 'Lead');
   assert.equal(await disabled(CREATE), false);
   await read('el.readOnly = true; mount.sync()');
-  for (const name of ['Bind field', 'Unbind field', CREATE]) assert.equal(await disabled(name), true);
+  for (const name of ['Fill this block', 'Stop filling this block', CREATE]) assert.equal(await disabled(name), true);
   assert.equal(await read(`mount.host.querySelector('input[aria-label="Field name"]').disabled`), true);
   await read('el.readOnly = false; mount.sync()');
   assert.equal(await disabled(CREATE), false);
@@ -141,7 +141,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   await read(`el.accept = () => ({ rev: 'server-1' })`);
   await click(button(CREATE));
   await read(`el.select(['h1'])`);
-  await click(button('Unbind field'));
+  await click(button('Stop filling this block'));
   assert.deepEqual(await read('errors'), ['unsupported-op', 'unsupported-op']);
   assert.deepEqual(await binding('h1'), { field: 'title' });
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline'], 'no field is left over');
@@ -162,7 +162,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await summary(), `Hero ↔ ${short}`);
 
   await read(`el.select(['img'])`);
-  assert.equal(await summary(), 'Figure — not bound to a field');
+  assert.equal(await summary(), 'Figure — not filled from a field');
   const fieldSelect = 'ui-select[aria-label="Document field"]';
   assert.equal(await read(`mount.host.querySelector('${fieldSelect}').hasAttribute('disabled')`), true,
     'no image field exists yet');
@@ -185,7 +185,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['headline']);
 
   // The 500th field can be created. The 501st is disabled and explained, and existing fields stay available.
-  await click(button('Unbind field'));
+  await click(button('Stop filling this block'));
   await read(`mount.load({ fields: Array.from({ length: 499 }, (_, i) =>
     ({ name: 'field' + i, title: 'Field ' + i, type: 'string' })) })`);
   await enterText('Field name', 'last');
@@ -195,7 +195,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await read('mount.fields.length'), 500);
   assert.deepEqual(await binding('h1'), { field: 'last' });
   assert.equal(await creationVisible(), false);
-  assert.equal(await disabled('Unbind field'), false);
+  assert.equal(await disabled('Stop filling this block'), false);
   await read(`el.select(['p1'])`);
   assert.equal(await creationVisible(), true);
   assert.equal(await disabled(CREATE), true);

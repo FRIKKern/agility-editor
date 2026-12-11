@@ -23,7 +23,7 @@ async function until(read, matches) {
   }
 }
 
-test('a figure bound in the Field binding panel shows its placeholder on Web; readers miss it until it has a value',
+test('a figure bound in the Fill from a field panel shows its placeholder on Web; readers miss it until it has a value',
   { timeout: 120000, skip: !findChrome() }, async (t) => {
     const server = await startDevServer(0);
     equal(await chromeUp(PORT), false);
@@ -90,11 +90,11 @@ test('a figure bound in the Field binding panel shows its placeholder on Web; re
     equal(before.web, `img:${ALT}|${CAPTION}`);
     ok(before.email.includes(`img:${ALT}`) && before.tui.includes(`[image: ${ALT}]`));
 
-    // Bind the figure in the Field binding panel: select it, name a new image field, Add field and fill this block.
+    // Bind the figure in the Fill from a field panel: select it, name a new image field, Add field and fill this block.
     await choose('web');
     await click('[data-block-id=img] figcaption');
     await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding]')?.innerText ?? ''`),
-      (summary) => summary === `${ALT} — not bound to a field`);
+      (summary) => summary === `${ALT} — not filled from a field`);
     const enter = async (name, text) => {
       await evaluate(`(() => { const input = document.querySelector('#field-binding input[aria-label="${name}"]');
       input.scrollIntoView({ block: 'center' }); input.focus(); input.select(); })()`);

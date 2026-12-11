@@ -45,7 +45,7 @@ function mount() {
 
 const callout = { id: 'c1', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
 const quote = { id: 'q1', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' };
-const NOTE = 'Bound to note. Unbind it to edit these words here.';
+const NOTE = 'Filled from note. Stop filling this block to edit these words here.';
 
 /** The block after the inspector's one patch, through the op the editor applies. @param {Block} block */
 function patched(block, set) {

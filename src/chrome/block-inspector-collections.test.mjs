@@ -89,7 +89,7 @@ test('bound list items and form intro show the binding read-only and stay out of
   const items = i.box('Items');
   deepEqual([items.value, items.readOnly, items.hasAttribute('data-disabled')],
     ['[page.words: no value yet]', true, false]);
-  match(items.closest('ui-field').textContent, /Bound to page\.words\./, 'a field with no title shows its path');
+  match(items.closest('ui-field').textContent, /Filled from page\.words\./, 'a field with no title shows its path');
   i.edit('Items', 'Changed');
   equal(i.disabled(), true);
   i.click('Apply');
@@ -100,7 +100,7 @@ test('bound list items and form intro show the binding read-only and stay out of
   const intro = i.box('Intro');
   deepEqual([intro.value, intro.readOnly, intro.hasAttribute('data-disabled')],
     ['[Page words: no value yet]', true, false]);
-  match(intro.closest('ui-field').textContent, /Bound to Page words\. Unbind/, 'the field is named by its title');
+  match(intro.closest('ui-field').textContent, /Filled from Page words\. Stop/, 'the field is named by its title');
   i.edit('Intro', 'Changed');
   i.edit('Title', 'New title');
   i.click('Apply');

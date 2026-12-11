@@ -23,7 +23,7 @@ const IMG = '[data-block-id=img]';
 const HEAD = '[data-block-id=h1]';
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
-// Add PNG metadata to the synthetic starting image to make valid images of controlled sizes.
+// PNG metadata on the synthetic starting image makes valid images of set sizes.
 function pngWithText(source, bytes) {
   const png = Buffer.from(source.split(',')[1], 'base64');
   const text = Buffer.from('tEXtComment\0' + 'A'.repeat(bytes));
@@ -248,7 +248,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   await after('', [500, 'title', false, false, false]);
   await after('Undo', [499, undefined, true, false, false]);
   await after('Redo', [500, 'title', false, false, false]);
-  await after('Unbind field', [500, undefined, true, true, true]);
+  await after('Stop filling this block', [500, undefined, true, true, true]);
   match(await text(LIMIT), /at most 500 document fields/);
   await capture('field-limit', LIMIT);
 });

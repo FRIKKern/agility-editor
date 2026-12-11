@@ -8,10 +8,10 @@ import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/ch
 
 const INSPECTOR = '[data-slot=agility-block-inspector]';
 const HEADING = `${INSPECTOR} input[name=heading]`;
-const SHOW = `${INSPECTOR} ui-button[aria-label="Show field binding"]:not([hidden]) [data-slot=button]`;
+const SHOW = `${INSPECTOR} ui-button[aria-label="Show document field"]:not([hidden]) [data-slot=button]`;
 const BUTTON = (label) => `#field-binding ui-button[aria-label="${label}"] [data-slot=button]`;
 const CREATION = '#field-binding [data-slot=agility-field-creation]';
-const NOTE = 'Bound to Title. Unbind it to edit these words here.';
+const NOTE = 'Filled from Title. Stop filling this block to edit these words here.';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -23,7 +23,7 @@ async function until(read, matches) {
   }
 }
 
-test('binding a block in the Field binding panel makes its words read-only in Block content', { timeout: 60000,
+test('binding a block in the Fill from a field panel makes its words read-only in Block content', { timeout: 60000,
   skip: !findChrome() }, async (t) => {
   const server = await startDevServer(0);
   const port = await freePort();
@@ -63,7 +63,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   deepEqual(await until(heading, ({ value }) => value === 'Welcome'),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
 
-  // Bind as an author does: name a new field in the Field binding panel and press Add field and fill this block.
+  // Bind as an author does: name a new field in the Fill from a field panel and press Add field and fill this block.
   await evaluate(`(() => {
     const [name, title] = document.querySelectorAll('#field-binding [data-slot=agility-field-creation] input');
     for (const [input, value] of [[name, 'title'], [title, 'Title']]) {
@@ -98,7 +98,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   await evaluate(`document.querySelector(${JSON.stringify(HEADING)}).focus()`);
   await key('Tab');
   equal(await evaluate(`document.activeElement?.closest('ui-button')?.getAttribute('aria-label')`),
-    'Show field binding');
+    'Show document field');
   await key('Enter');
   await until(() => evaluate(`document.activeElement?.closest('#field-binding [data-slot=select-trigger]')
     ?.textContent.trim()`), (text) => text === 'Title');
@@ -109,7 +109,7 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   equal(await evaluate('document.activeElement.id'), 'field-binding');
   const { result: { objectId } } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
   const [focused] = (await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false })).nodes;
-  deepEqual([focused?.role?.value, focused?.name?.value], ['region', 'Field binding']);
+  deepEqual([focused?.role?.value, focused?.name?.value], ['region', 'Fill from a field']);
   await evaluate(`document.querySelector('#field-binding [data-slot=select-trigger]').disabled = false`);
 
   // Typing past the lock writes nothing: Apply stays off and the stored words stay.
@@ -131,10 +131,10 @@ test('binding a block in the Field binding panel makes its words read-only in Bl
   equal(applied.section.blocks[0].heading, 'Welcome');
   equal(applied.section.blocks[0].binding.field, 'title');
 
-  // Unbind: the words are the block's again and editable at once. Unbind waits out Apply's save in flight.
-  const UNBIND = JSON.stringify(BUTTON('Unbind field'));
+  // Stop filling: the words are the block's again and editable at once. It waits out Apply's save in flight.
+  const UNBIND = JSON.stringify(BUTTON('Stop filling this block'));
   await until(() => evaluate(`!document.querySelector(${UNBIND}).hasAttribute('data-disabled')`), Boolean);
-  await press(BUTTON('Unbind field'));
+  await press(BUTTON('Stop filling this block'));
   deepEqual(await until(heading, ({ readOnly }) => !readOnly),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
   await until(() => api('/api/draft'), ({ section }) => section.blocks[0].binding === undefined);

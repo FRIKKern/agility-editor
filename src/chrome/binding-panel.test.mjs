@@ -71,12 +71,12 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     assert.equal(await summary(), 'Heading ↔ Title', 'the field is named by its title');
     assert.equal(await evaluate(`document.querySelector(${label(summarySelector)}).lastElementChild.title`),
       'Title (doc.title)');
-    assert.equal(await disabled('Bind field'), true);
-    assert.equal(await disabled('Unbind field'), false);
+    assert.equal(await disabled('Fill this block'), true);
+    assert.equal(await disabled('Stop filling this block'), false);
     assert.equal(await disabled(CREATE), true);
     const { nodes } = await send('Accessibility.getFullAXTree');
     const hasName = (name) => nodes.some((node) => !node.ignored && node.name?.value === name);
-    assert.ok(hasName('Document field') && hasName('Unbind field'));
+    assert.ok(hasName('Document field') && hasName('Stop filling this block'));
     assert.ok(!hasName('Field name') && !hasName('Field title') && !hasName('Field type'));
 
     await click(trigger('Document field'));
@@ -84,15 +84,15 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
       'ui-select[aria-label="Document field"] ui-select-item')].map((item) => item.getAttribute('value'))`),
     ['title', 'subtitle']);
     await click('ui-select[aria-label="Document field"] ui-select-item[value="subtitle"]');
-    assert.equal(await disabled('Bind field'), false);
-    await click(button('Bind field'));
+    assert.equal(await disabled('Fill this block'), false);
+    await click(button('Fill this block'));
     await evaluate('syncPanel({ block: { ...block, binding: "subtitle" } })');
     assert.equal(await summary(), 'Heading ↔ Subtitle');
-    assert.equal(await disabled('Bind field'), true);
-    await click(button('Unbind field'));
+    assert.equal(await disabled('Fill this block'), true);
+    await click(button('Stop filling this block'));
     await evaluate('syncPanel({ block: { ...block, binding: null } })');
-    assert.equal(await summary(), 'Heading — not bound to a field');
-    assert.equal(await disabled('Unbind field'), true);
+    assert.equal(await summary(), 'Heading — not filled from a field');
+    assert.equal(await disabled('Stop filling this block'), true);
 
     await enterText(nameInput, ' image ');
     await enterText(titleInput, ' Standfirst ');
@@ -117,7 +117,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     await evaluate('syncPanel({ block: { id: "image", label: "Figure", compatibleTypes: ["image"] } })');
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(nameInput)}).value`), '');
     assert.equal(await disabled(CREATE), true);
-    assert.equal(await summary(), 'Figure — not bound to a field');
+    assert.equal(await summary(), 'Figure — not filled from a field');
     await evaluate('syncPanel({ block: null })');
     assert.equal(await evaluate('inspector.panel.hidden'), true);
   });
@@ -186,13 +186,13 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     await evaluate('mountPanel(); syncPanel({ block: { ...block, binding: null } })');
     await click(trigger('Document field'));
     await click('ui-select[aria-label="Document field"] ui-select-item[value="subtitle"]');
-    assert.equal(await disabled('Bind field'), false);
+    assert.equal(await disabled('Fill this block'), false);
     await evaluate(`(() => {
       const { binding, ...unbound } = block;
       syncPanel({ block: unbound });
     })()`);
-    assert.equal(await disabled('Bind field'), false);
-    await click(button('Bind field'));
+    assert.equal(await disabled('Fill this block'), false);
+    await click(button('Fill this block'));
     assert.deepEqual(await evaluate('calls'), [['bind', 'heading', 'subtitle']]);
   });
   await t.test('exposes the binding relationship as words in the accessibility tree', async () => {
@@ -201,7 +201,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: summarySelector });
     const { nodes } = await send('Accessibility.queryAXTree', { nodeId });
     assert.equal(nodes.filter((node) => !node.ignored && node.role?.value === 'StaticText')
-      .map((node) => node.name?.value).join(''), 'Heading bound to Title');
+      .map((node) => node.name?.value).join(''), 'Heading filled from Title');
     const atomic = await evaluate(`document.querySelector(${label(summarySelector)}).getAttribute('aria-atomic')`);
     assert.equal(atomic, 'true');
   });

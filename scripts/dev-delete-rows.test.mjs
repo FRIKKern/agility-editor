@@ -147,7 +147,7 @@ test('deleting the blocks above the last one leaves no rows the live page does n
     await evaluate("editor.focusBlock('p1')");
     const before = await evaluate(blocks(CANVAS));
     await key('Delete');
-    const refusal = 'Unbind the block from its field before deleting it.';
+    const refusal = 'Stop filling this block before deleting it.';
     assert.equal(await status(), refusal);
     assert.equal(await evaluate(`document.querySelector('${NOTE}').textContent`), refusal);
     assert.deepEqual(await evaluate(blocks(CANVAS)), before);

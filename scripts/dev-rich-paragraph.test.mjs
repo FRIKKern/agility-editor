@@ -106,7 +106,7 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
         const shown = selection.toString();
         selection.removeAllRanges();
         return shown;
-      })()`), `${WORDS} — not bound to a field`);
+      })()`), `${WORDS} — not filled from a field`);
       await capture(`web-${name}`, BLOCK);
       await capture(`inspector-${name}`, TEXT);
       await evaluate(`(() => {

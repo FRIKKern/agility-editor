@@ -74,14 +74,14 @@ test('a field made with "Add field and fill this block" is still the document\'s
   const p1 = await until(panel, ({ fields }) => fields.length > 0);
   deepEqual([p1.fields, p1.disabled], [['Headline'], false], 'after a reload the field is listed and selectable');
   await select('h1');
-  const h1 = await until(panel, ({ summary }) => summary.includes('bound to Headline'));
+  const h1 = await until(panel, ({ summary }) => summary.includes('filled from Headline'));
   equal(h1.value, 'headline', 'the bound heading still shows its field');
 
   // Re-pick: the reloaded field binds the paragraph too, and both bindings point at a field the draft has.
   await select('p1');
   await click(`${PANEL} [data-slot="select-trigger"][aria-label="Document field"]`);
   await click(`${FIELD} ui-select-item[value="headline"]`);
-  await click(BUTTON('Bind field'));
+  await click(BUTTON('Fill this block'));
   const both = await until(() => api('/api/draft'), ({ section }) =>
     section.blocks.find(({ id }) => id === 'p1').binding?.field === 'headline');
   deepEqual(both.fields, [HEADLINE]);

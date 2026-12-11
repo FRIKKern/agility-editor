@@ -9,7 +9,8 @@ import { titleOf } from './labels.js';
 const VERBS = /** @type {Record<string, string>} */ ({
   Edit: 'edit', Edited: 'edit', Typed: 'typing', Deleted: 'delete', Moved: 'move', Resized: 'resize',
   Inserted: 'insert', Duplicated: 'duplicate', Added: 'add', Removed: 'remove', Changed: 'change', Renamed: 'rename',
-  Bound: 'bind', Unbound: 'unbind', Restored: 'restore', Replaced: 'replace', Cleared: 'clear', Turned: 'turn',
+  Bound: 'bind', Unbound: 'unbind', Filled: 'fill', Stopped: 'stop', Restored: 'restore', Replaced: 'replace',
+  Cleared: 'clear', Turned: 'turn',
 });
 
 /** What Undo (or Redo) would do: "Undo: move Heading “Welcome”", or plain "Undo" when the step has no label.

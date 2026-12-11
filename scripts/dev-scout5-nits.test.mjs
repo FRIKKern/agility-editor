@@ -71,13 +71,13 @@ for (const width of [390, 1280]) {
           await insert(text);
         }
         await enter(BUTTON(FIELD_BINDING, 'Add field and fill this block'));
-        const unbind = BUTTON(FIELD_BINDING, 'Unbind field');
+        const unbind = BUTTON(FIELD_BINDING, 'Stop filling this block');
         await save(`${query(HEADING)}.readOnly && ${query(unbind)}.getAttribute('aria-disabled') !== 'true'`);
         equal(await visible(CREATION), false);
         ok(await evaluate(`${active(SUMMARY)} || ${active(unbind)}`), 'focus stays in the binding panel');
         await focus(HEADING);
         await press('Tab');
-        const show = BUTTON(PANEL, 'Show field binding');
+        const show = BUTTON(PANEL, 'Show document field');
         ok(await evaluate(active(show)));
         deepEqual(await style(show), ['solid', true, true]);
         await shot('03-show-field-binding');

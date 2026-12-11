@@ -108,7 +108,7 @@ test('the editor page shows every column of the terminal frame at each offered w
   const fonts = {};
   for (const viewport of [1440, 1280, 1240, 1024, 959, 375]) {
     await open(viewport);
-    // Select a block to show Block content and Field binding.
+    // Select a block to show Block content and Fill from a field.
     equal(await evaluate(`document.querySelector('bp-agility').focusBlock('img')`), true);
     await pick(TERMINAL);
     await until(() => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
@@ -143,12 +143,12 @@ test('the editor page shows every column of the terminal frame at each offered w
     // Block content leads, in the inspector before the details row.
     const { view, wide, panels: all } = await panels();
     deepEqual(all.map(({ name, inspector }) => [name, inspector]), [['Block content', true], ['Proof', false],
-      ['Field binding', false], ['Terminal preview', false]]);
+      ['Fill from a field', false], ['Terminal preview', false]]);
     equal(wide, 0, `${viewport}px: the page never scrolls sideways`);
     const seen = all.slice(1);
     const frame = seen.at(-1);
-    // On a wide page Field binding shares the first details row with Proof.
-    if (viewport >= 1024) equal(seen[1].top, seen[0].top, `${viewport}px: Field binding is in the first panel row`);
+    // On a wide page Fill from a field shares the first details row with Proof.
+    if (viewport >= 1024) equal(seen[1].top, seen[0].top, `${viewport}px: Fill from a field is in the first panel row`);
     for (const panel of seen.slice(0, -1)) {
       ok(panel.bottom <= frame.top, `${viewport}px: ${panel.name} sits above the terminal frame`);
       if (viewport >= 1024 && panel.name !== 'Proof') {

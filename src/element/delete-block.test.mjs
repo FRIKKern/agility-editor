@@ -67,7 +67,7 @@ test('deletion respects field bindings, read-only and modified or repeated short
   const { el, details, active, key, status } = setup(section);
   el.focusBlock('p1');
   assert.ok(key('Delete').defaultPrevented);
-  assert.equal(status(), 'Unbind the block from its field before deleting it.');
+  assert.equal(status(), 'Stop filling this block before deleting it.');
   assert.equal(el.apply({ op: 'remove-block', id: 'p1' }), false);
   assert.deepEqual(details('error').at(-1), { code: 'binding', message: status() });
 

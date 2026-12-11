@@ -29,7 +29,7 @@ function mount({ show = true } = {}) {
     ...inspector, window, calls, shown, control, field,
     note: (name) => /** @type {HTMLElement} */ (field(name).querySelector('ui-field-description')),
     shows: () => [.../** @type {NodeListOf<HTMLElement>} */ (panel.querySelectorAll(
-      'ui-button[aria-label="Show field binding"]'))].filter((n) => !n.hidden),
+      'ui-button[aria-label="Show document field"]'))].filter((n) => !n.hidden),
     disabled: () => apply.hasAttribute('data-disabled'),
     apply: () => apply.dispatchEvent(new window.Event('click')),
     edit(name, value) {
@@ -44,7 +44,7 @@ const paragraph = { type: 'paragraph', id: 'p1', text: 'Find the trail.' };
 const figure = { type: 'figure', id: 'img', alt: 'A fork in the trail', caption: 'The fork' };
 const action = { type: 'action', id: 'a1', label: 'Trail map', href: '#map' };
 const bound = (/** @type {Block} */ block, field = 'title') => ({ ...block, binding: { field } });
-const note = (/** @type {string} */ field) => `Bound to ${field}. Unbind it to edit these words here.`;
+const note = (/** @type {string} */ field) => `Filled from ${field}. Stop filling this block to edit these words here.`;
 const MUTED = 'var(--ui-muted-foreground)';
 
 test('a bound slot shows the surfaces\' words read-only, says why, and leaves the other slots editable', () => {
@@ -125,7 +125,7 @@ test('Apply never writes a bound slot\'s stored words, but still applies its unb
   assert.equal(i.control('Link text').value, '[cta: no value yet]');
   assert.equal(i.control('Link URL').value, '');
   assert.equal(i.control('Link URL').readOnly, true);
-  assert.equal(i.note('Link URL').textContent, 'Bound to cta. Unbind it to edit the URL here.');
+  assert.equal(i.note('Link URL').textContent, 'Filled from cta. Stop filling this block to edit the URL here.');
   i.sync({ block: action });
   assert.equal(i.control('Link URL').value, action.href);
   assert.equal(i.control('Link URL').readOnly, false);
@@ -178,7 +178,7 @@ test('a binding fallback shows as the surfaces show it; an unsafe path binds not
   i.sync({ block: { ...heading, binding: { field: 'title', fallback: 'Untitled' } } });
   assert.equal(i.control('Heading').value, 'Untitled');
   assert.equal(i.control('Heading').readOnly, true);
-  assert.equal(i.control('Show field binding'), null);
+  assert.equal(i.control('Show document field'), null);
   i.sync({ block: { ...heading, binding: { field: '__proto__' } } });
   assert.equal(i.control('Heading').readOnly, false);
   assert.equal(i.control('Heading').value, heading.heading);

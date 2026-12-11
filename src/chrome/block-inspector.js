@@ -42,7 +42,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const note = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-description'));
       const hint = note?.textContent ?? '';
       const key = input.name;
-      const show = onShowBinding && note ? createChromeButton(doc, 'Show field binding', onShowBinding) : null;
+      const show = onShowBinding && note ? createChromeButton(doc, 'Show document field', onShowBinding) : null;
       if (show) {
         show.slot.dataset.size = 'sm';
         show.host.hidden = true;
@@ -216,7 +216,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
         if (draft.note) bindingNote(draft.note, draft.bound ? field : '', fields,
           draft.rich ? 'Rich text is view-only here.' : image?.hint ?? draft.hint,
-          draft.key === 'href' ? '. Unbind it to edit the URL here.' : undefined);
+          draft.key === 'href' ? '. Stop filling this block to edit the URL here.' : undefined);
         draft.show?.setDisabled(!draft.bound || boundSource);
         if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {

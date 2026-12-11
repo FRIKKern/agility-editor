@@ -3,8 +3,8 @@ import { fieldTitle } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
 
-const BOUND_START = 'Bound to ';
-const BOUND_END = '. Unbind it to edit these words here.';
+const BOUND_START = 'Filled from ';
+const BOUND_END = '. Stop filling this block to edit these words here.';
 
 /** @param {HTMLInputElement | HTMLTextAreaElement} input @param {boolean} locked @param {boolean} viewOnly */
 export function setReadOnly(input, locked, viewOnly) {
@@ -60,7 +60,7 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
   nameField(label);
   input.addEventListener('input', refresh);
   watchInput?.(input);
-  const binding = settings.binding && onShowBinding && createChromeButton(doc, 'Show field binding', onShowBinding);
+  const binding = settings.binding && onShowBinding && createChromeButton(doc, 'Show document field', onShowBinding);
   if (binding) {
     binding.slot.dataset.size = 'sm';
     field.appendChild(doc.createElement('div')).append(binding.host);

@@ -110,7 +110,7 @@ test('"+ Block → Form group" adds one form with its own words, and it reads so
   const inspector = await until(() => evaluate(`['title', 'intro'].map((name) =>
     document.querySelector('.inspector [name=form-' + name + ']')?.value)`), (values) => values?.[0] !== undefined);
   deepEqual(inspector, WORDS, 'the inspector edits the words in place');
-  ok(!/Unbind it/.test(await words('.inspector')), 'nothing asks to unbind first');
+  ok(!/Stop filling/.test(await words('.inspector')), 'nothing asks to unbind first');
   if (CAPTURES) {
     for (const width of [375, 1280]) {
       await size(width);
