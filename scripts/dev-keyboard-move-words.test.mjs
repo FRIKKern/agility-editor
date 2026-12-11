@@ -95,9 +95,11 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         const box = await evaluate(`(() => {
           const note = document.querySelector('${NOTE}');
           const { top, bottom, left, right } = note.getBoundingClientRect();
-          return { top, bottom, left, right, position: getComputedStyle(note).position };
+          const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          return { top, bottom, left, right, position: getComputedStyle(note).position, seen: note.contains(hit) };
         })()`);
         assert.equal(box.position, 'fixed');
+        assert.equal(box.seen, true, 'nothing paints over the words, not even the inspector sheet');
         const seen = JSON.stringify(box);
         assert.ok(box.top >= 0 && box.bottom <= 844 && box.bottom > box.top, `the words are in view: ${seen}`);
         assert.ok(box.left >= 0 && box.right <= width, `no sideways overflow: ${seen}`);
