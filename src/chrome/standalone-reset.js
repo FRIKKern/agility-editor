@@ -52,9 +52,10 @@ export function mountReset(doc, hooks) {
     undo.hidden = false;
     resetTo = draft.section.blocks.length;
     const was = before.section.blocks.length;
+    const back = was ? `your ${blocks(was)}` : 'the empty page';
     status.textContent = was === resetTo
       ? 'The page is back to its starting blocks. Undo reset brings back your edits.'
-      : `The page is back to its ${blocks(resetTo)}. Undo reset brings back your ${blocks(was)}.`;
+      : `The page is back to its ${blocks(resetTo)}. Undo reset brings back ${back}.`;
   }
 
   button.addEventListener('click', () => {
@@ -71,7 +72,8 @@ export function mountReset(doc, hooks) {
     const count = page.section.blocks.length;
     const start = hooks.startBlocks?.();
     const yours = start === undefined || start === count ? 'edits' : blocks(count);
-    byId('reset-detail').textContent = `Your ${yours} will be removed. Undo reset brings them back.`;
+    byId('reset-detail').textContent = count ? `Your ${yours} will be removed. Undo reset brings them back.`
+      : 'The page has no blocks, so none are removed. Undo reset empties it again.';
     dialog.open = true;
   });
   dialog.addEventListener('openchange', (event) => {
@@ -86,7 +88,7 @@ export function mountReset(doc, hooks) {
     drop();
     const count = page.section.blocks.length;
     status.textContent = count === resetTo ? 'Reset undone: your edits are back.'
-      : `Reset undone: the page has its ${blocks(count)} again.`;
+      : count ? `Reset undone: the page has its ${blocks(count)} again.` : 'Reset undone: the page is empty again.';
   });
 
   return {

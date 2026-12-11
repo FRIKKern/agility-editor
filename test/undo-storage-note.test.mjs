@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { findChrome } from '../scripts/lib/chrome.mjs';
 import { EDITOR, openEditor, until } from '../test-support/dev-editor-tab.mjs';
 
-const FULL = "Undo can't be kept after a reload: the browser has no room left for it.";
+const FULL = "Your edit is saved. Undo can't be kept after a reload: the browser has no room left for it.";
 const LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
 const KEY = 'agility:standalone-history:v1:/api/draft';
 

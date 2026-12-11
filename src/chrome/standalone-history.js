@@ -15,8 +15,8 @@ export const HISTORY_CLEARED = 'Undo starts over: the page was changed outside t
 // A save that cannot keep the Undo steps says so once: the note stays while saves keep failing, and once one
 // succeeds it never comes back. The page itself is saved either way, so it is a note too.
 export const HISTORY_NOT_KEPT = {
-  full: "Undo can't be kept after a reload: the browser has no room left for it.",
-  blocked: "Undo can't be kept after a reload: the browser doesn't let this page store it.",
+  full: "Your edit is saved. Undo can't be kept after a reload: the browser has no room left for it.",
+  blocked: "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.",
 };
 export const HISTORY_LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
 
