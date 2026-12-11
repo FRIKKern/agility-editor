@@ -99,7 +99,7 @@ export function layoutLine(unfilled) {
 
 /**
  * The layout line of a blocked proof: whether the live page matches the canvas at every width, else the widest shift
- * and where, else how many widths were measured. It never says the layout holds, as the issues above it may be layout.
+ * and where, else how many widths were measured. It never says the layout holds, as the issues after it may be layout.
  * @param {number} widths the widths measured @param {number} shift the largest shift in px, rounded to show
  * @param {number} at its width @param {boolean} [over] whether the shift is over the limit, before rounding
  */

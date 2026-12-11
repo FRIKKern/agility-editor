@@ -234,5 +234,5 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     return true;
   }
 
-  return { panel, sync };
+  return { panel, sync, submit };
 }
