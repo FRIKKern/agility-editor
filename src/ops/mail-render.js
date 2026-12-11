@@ -1,17 +1,17 @@
 import { fieldPath, isRecord } from '../model/binding.js';
 import { actionWords, attributionLine, blockWords, headingWords, isLead, isMetric } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
-import { safePageUrl } from '../model/page-url.js';
 import { columnStacks, joinColumnRows } from './mail-columns.js';
 import { mailForm } from './mail-form.js';
+import { mailImage } from './mail-image.js';
 import { mailList } from './mail-list.js';
-import { anchorFallback, anchorTargets, isPageTopLink, mailPageTopSectionId, pageAddress, rowAnchor, urlAttribute }
+import { anchorFallback, anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor, urlAttribute }
   from './mail-links.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, cellOf, chip, RULED } from './mail-cells.js';
 import { FIGURE } from './mail-metric.js';
 import { MailRenderRefusal, optionalParagraph, paragraph, plain, refuse } from './mail-text.js';
 import {
-  ABSOLUTE, CALLOUT_GAP, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, IMAGE_STYLE, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE,
+  ABSOLUTE, CALLOUT_GAP, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE,
   OPEN, relativeMailUrl, safeUrl, validateMailHtml, visible,
 } from './mail-markup.js';
 
@@ -36,33 +36,6 @@ function heading(value, level = 2, style = '') {
   if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 6)
     refuse('mail-heading', 'heading level must be from 1 to 6');
   return `<h${level}${style}>${escape(plain(value))}</h${level}>`;
-}
-
-// Mail never carries a data: URL. An image Web can show inline reads as its description (Stage 1, ADR 0008).
-const embedded = (src) => /^data:/i.test(safePageUrl(src, true));
-
-/** @param {Data} media @param {Row} row */
-function image({ src, alt, caption, decorative }, row) {
-  // Keep the ledger row and any bound field markers with no visible image.
-  if (src == null || (typeof src === 'string' && !src.trim())) {
-    row.note('image-omitted');
-    return (visible(alt) ? paragraph(alt) : '') + optionalParagraph(caption) || '<p></p>';
-  }
-  const bare = decorative === true || decorative === 'yes';
-  // Where mail apps block images, one without alt shows as its file name or nothing at all, and a caption is not
-  // a description: leave it out and say so (Stage 1, ADR 0008). A decorative image has empty alt by design.
-  if (!bare && !visible(alt)) {
-    row.note({ kind: 'image-no-alt', label: plain(caption) });
-    return optionalParagraph(caption) || '<p></p>';
-  }
-  const words = bare || !visible(alt) ? '' : alt, describe = embedded(src);
-  if (describe && words) row.note('image-description');
-  // A site path goes out at an https page address; another address lists it.
-  const local = !describe && relativeMailUrl(src), full = local && pageAddress(local, row.pageUrl);
-  if (local && !full && row.pageUrl) row.note({ kind: 'relative-image', href: local.toWellFormed(), label: words });
-  const media = describe ? words && paragraph(`Image: ${words}`, DESCRIPTION_STYLE)
-    : `<img src="${urlAttribute(full || src)}" alt="${escape(words)}"${IMAGE_STYLE}>`;
-  return media + optionalParagraph(caption) || '<p></p>';
 }
 
 /** @param {unknown} href @param {unknown} label @param {Row} row @param {boolean} [lead] */
@@ -95,7 +68,7 @@ function card(content, row, value, lead) {
   const call = record(content.action ?? link);
   return (name == null ? '' : heading(name, content.level ?? 2))
     + optionalParagraph(content.text ?? content.body ?? content.content ?? body)
-    + (Object.keys(picture).length ? image(picture, row) : '')
+    + (Object.keys(picture).length ? mailImage(picture, row) : '')
     + (Object.keys(call).length ? action(call.href, call.label, row, lead) : '');
 }
 
@@ -110,7 +83,7 @@ function renderContent(node, value, row, pageUrl) {
     case 'image': {
       const child = record(content.child);
       const media = record(value);
-      return image({
+      return mailImage({
         src: (typeof value === 'string' ? value : media.src) ?? content.src ?? child.src ?? node.fallback?.src,
         alt: media.alt ?? content.alt ?? child.alt ?? node.fallback?.alt,
         caption: content.caption ?? child.caption ?? node.fallback?.caption,
