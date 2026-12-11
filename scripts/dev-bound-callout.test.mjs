@@ -157,7 +157,7 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
         ok(read.breaks.length > 0 && read.breaks.every((after) => after === '.'),
           `${label}: ${JSON.stringify(read)}`);
       }
-      equal(spoken, `${TITLE} filled from ${FIELD}`, label);
+      equal(spoken, `${TITLE} — filled from ${FIELD}`, label);
       deepEqual(control, [['Body', NOTE]], label);
     }
   });
