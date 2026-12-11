@@ -1,3 +1,4 @@
+import { lookOf } from '../test-support/heading-anchor-page.mjs';
 import { removedLook } from '../test-support/heading-anchor-removed.mjs';
 
-removedLook(390, 'light');
+removedLook(...lookOf(import.meta.url));
