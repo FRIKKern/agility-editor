@@ -119,7 +119,7 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
   });
 });
 
-test('at 375 px no width overflows the page; a wider canvas scrolls inside the editor at 1:1', {
+test('at 375 px no width overflows the page; a Compact width fits, a Wide one scrolls inside the editor at 1:1', {
   timeout: 60000, skip: !findChrome(),
 }, async (t) => {
   const { evaluate, click } = await openEditor(t, 375);
@@ -168,7 +168,7 @@ test('at 375 px no width overflows the page; a wider canvas scrolls inside the e
       await click(`[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${width}"]`);
       await until(() => evaluate(`!!document.querySelector('bp-agility [data-viewport="${width}"]:not([hidden])')`));
       assert.deepEqual(await evaluate(measure), {
-        width, page: 0, inBar: true, edge: true, editorBar: true, scrolls: width > 375,
+        width: width < 768 ? 375 : width, page: 0, inBar: true, edge: true, editorBar: true, scrolls: width >= 768,
       }, `${width} px${stress ? ', copy stress' : ''}`);
     }
   }
