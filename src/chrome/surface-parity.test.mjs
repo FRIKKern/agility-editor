@@ -54,7 +54,7 @@ function setup() {
 }
 
 const STAND_IN = 'Shown as a text stand-in.';
-const NONE = NONE;
+const NONE = 'Terminal · no differences found at 80 characters';
 
 test('each surface item is described by its status, which sits next to the switch and is polite', async () => {
   const { $, parity, status, proofNote } = setup();

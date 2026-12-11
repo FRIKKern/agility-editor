@@ -4,7 +4,7 @@ const PANEL = '[data-slot="agility-block-inspector"]';
 const SEEN = 'data-issue-seen';
 const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
 /** @param {ParentNode} panel */
-export const revealIssues = (panel) => panel.querySelectorAll('[name=href]').forEach(reveal);
+export const revealIssues = (panel) => panel.querySelectorAll('[name="href"]').forEach(reveal);
 
 /** Marks a field with its issue, or clears it; returns 1 if an issue shows.
  * @param {{ field: Element, input: HTMLInputElement | HTMLTextAreaElement, error: HTMLElement | null, key: string }} draft
