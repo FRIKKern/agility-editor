@@ -132,11 +132,14 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
             controls: controls.filter((c) => meets(c.getBoundingClientRect()))
               .map((c) => c.getAttribute('aria-label') || c.textContent.trim() || c.localName),
             focus: meets(document.activeElement.getBoundingClientRect()),
+            rects: [r, document.activeElement.getBoundingClientRect(), sheet?.getBoundingClientRect()]
+              .map((b) => b && [Math.round(b.top), Math.round(b.bottom), Math.round(b.left), Math.round(b.right)]),
+            focused: document.activeElement.dataset.blockId ?? document.activeElement.localName,
           };
         })()`);
         if (width === 390) assert.equal(covered.sheet, true, 'at 390 the selected block has its bottom sheet open');
         assert.deepEqual(covered.controls, [], 'the words cover no control: not the sheet\'s, not the page\'s');
-        assert.equal(covered.focus, false, 'the words do not cover the focused block');
+        assert.equal(covered.focus, false, `the words do not cover the focused block: ${JSON.stringify(covered)}`);
         await shot(`overlap-${width}-${theme}`);
 
         // Another block selected: the words go, so they never describe a block the author has left.
