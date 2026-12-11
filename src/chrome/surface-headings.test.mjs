@@ -1,6 +1,6 @@
 // The Email and Terminal previews as the surface switch opens them: each heading is drawn no larger than the level
-// above it, one that takes focus shows the 2px ring every other stop does, and a preview the arrow keys pick is
-// brought into view while the status beside the switch says which.
+// above it, one that takes focus shows the 2px ring every other stop does, and the arrow keys leave the page where it
+// is, so the focused switch stays in view, while the status beside the switch says which surface is shown.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -79,28 +79,19 @@ test('a preview heading that takes focus shows the 2px ring, not the browser’s
   deepEqual(headings.map((heading) => heading && ringed(heading)), [true, true, true, true]);
 });
 
-test('the arrow keys bring the chosen preview into view, and the status beside the switch says it', async () => {
-  const { window, $, pick } = mount();
-  /** @type {number[]} */ const scrolls = [];
-  window.scrollBy = (/** @type {ScrollToOptions} */ { top }) => { scrolls.push(Number(top)); };
-  Object.defineProperty(window, 'innerHeight', { value: 844 });
-  let below = 1400;
-  for (const id of ['mail-preview', 'tui-preview']) {
-    $(`#${id}`).getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: below, bottom: below + 600 });
-  }
-  /** @type {string[]} */ const revealed = [];
-  $('[data-slot=agility-surface-bar] ui-segmented-control').scrollIntoView = () => { revealed.push('switch'); };
-  const status = () => $('[data-slot=agility-surface-status]').textContent;
-
-  await pick('email');
-  deepEqual(scrolls, [1400], 'Email, far below the canvas, is brought to the top of the window');
-  equal(status(), 'Showing the email.');
-  equal($('#mail-preview').hidden, false);
-  below = 300;
-  await pick('tui');
-  deepEqual(scrolls, [1400], 'Terminal already fills the window: nothing moves');
-  equal(status(), 'Showing the Terminal view.');
-  await pick('web');
-  deepEqual(revealed, ['switch'], 'Web brings the switch, with its focus, back');
-  equal(status(), 'Showing the Web page.');
-});
+test('the arrow keys keep the page where it is, so focus stays in view, and the status says which surface',
+  async () => {
+    const { window, $, pick } = mount();
+    /** @type {unknown[]} */ const scrolls = [];
+    window.scrollBy = (/** @type {unknown} */ to) => { scrolls.push(to); };
+    window.scrollTo = (/** @type {unknown} */ to) => { scrolls.push(to); };
+    const status = () => $('[data-slot=agility-surface-status]').textContent;
+    await pick('email');
+    equal(status(), 'Showing the email.');
+    equal($('#mail-preview').hidden, false);
+    await pick('tui');
+    equal(status(), 'Showing the Terminal view.');
+    await pick('web');
+    equal(status(), 'Showing the Web page.');
+    deepEqual(scrolls, [], 'an arrow never scrolls the focused switch away');
+  });
