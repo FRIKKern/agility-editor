@@ -36,9 +36,9 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     });
     const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
     const put = (body) => api('/api/draft', { method: 'PUT', body: JSON.stringify(body) });
-    // Begin from a copy with a served image and a real link, so the email draws an <img> and a link.
+    // Begin from a copy with an image at a full web address and a real link, so the email draws an <img> and a link.
     const start = await api('/api/draft');
-    Object.assign(start.section.blocks[2], { src: '/favicon.svg' });
+    Object.assign(start.section.blocks[2], { src: 'https://example.test/favicon.svg' });
     Object.assign(start.section.blocks[3], { href: 'https://example.test/guide' });
     equal((await put(start)).rev, '2');
 
@@ -75,7 +75,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
           .map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
-    // A served image, real link and side-by-side columns stay the same in Email.
+    // An image at a full web address, a real link and side-by-side columns stay the same in Email.
     await until(() => evaluate(`document.querySelector('#surface-parity-email').textContent`),
       (line) => line.startsWith('Clean on Email'));
     const closed = await preview();

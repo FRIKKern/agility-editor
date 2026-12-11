@@ -21,12 +21,14 @@ const NO_ALT = 'The ridge at dusk — Image “The ridge at dusk” has no alt t
   + 'Add alt text to send it.';
 const TRAP = 'Action “Open sesame” has an invalid URL. Readers won’t see it.';
 
+// Full web addresses: an image at a site path is a difference of its own in Email.
+const WEB_IMAGE = 'https://example.test/favicon.svg';
 const blocks = [
   { id: 'title', type: 'heading', level: 1, heading: 'Trail day' },
   { id: 'intro', type: 'paragraph', text: 'Meet at the ridge car park at nine.' },
-  { id: 'with-alt', type: 'figure', src: '/favicon.svg', alt: 'A trail map', caption: 'The loop' },
-  { id: 'no-alt', type: 'figure', src: '/favicon.svg', caption: 'The ridge at dusk' },
-  { id: 'flourish', type: 'image', src: '/favicon.svg', alt: '', decorative: true },
+  { id: 'with-alt', type: 'figure', src: WEB_IMAGE, alt: 'A trail map', caption: 'The loop' },
+  { id: 'no-alt', type: 'figure', src: WEB_IMAGE, caption: 'The ridge at dusk' },
+  { id: 'flourish', type: 'image', src: WEB_IMAGE, alt: '', decorative: true },
   { id: 'mail', type: 'action', label: 'Email the crew', href: MAIL },
   { id: 'call', type: 'action', label: 'Call the hut', href: CALL },
   { id: 'trap', type: 'action', label: 'Open sesame', href: 'javascript:alert(1)' },

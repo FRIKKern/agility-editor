@@ -34,7 +34,7 @@ test('Check page never moves the canvas: the summary keeps its row as its counts
     });
     const draftUrl = new URL('/api/draft', server.url);
     const start = await fetch(draftUrl).then((response) => response.json());
-    // A link to a missing link target: a problem on Web, and a difference in Email.
+    // A link to a missing link target: a problem on Web, and a difference in Email beside the starting picture's.
     const section = structuredClone(start.section);
     section.blocks.find((/** @type {any} */ block) => block.type === 'action').href = '#nowhere';
     pid = await startTestChrome(t, port);
@@ -72,7 +72,7 @@ test('Check page never moves the canvas: the summary keeps its row as its counts
         await evaluate('scrollTo(0, 0)');
         await settle();
         const after = await evaluate(ROW);
-        assert.match(after.summary, /^1 problem on Web · 1 difference in Email · \d+ differences? in Terminal$/, at);
+        assert.match(after.summary, /^1 problem on Web · 2 differences in Email · \d+ differences? in Terminal$/, at);
         assert.equal(after.canvas, before.canvas, `${at}: the counts move nothing ${JSON.stringify([before, after])}`);
         assert.ok(before.beside && after.beside, `${at}: the status line stays on the summary's first line`);
       }

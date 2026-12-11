@@ -1,7 +1,7 @@
-import { deepEqual, equal, fail, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { until } from '../test-support/look-tab.mjs';
 import { resetPage } from '../test-support/reset.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -17,16 +17,6 @@ const SHOW = (name) => `Show ${name.replace(/(?<!\.)\.$/, '')} on the Web canvas
 const IMAGE = 'A triangle centered on a plain background'; // stop dropped
 // A block id is never drawn, so what cannot fit is the note's field badge.
 const FIELD = `note${'x'.repeat(90)}`;
-
-async function until(read, matches) {
-  const end = Date.now() + 15000;
-  for (;;) {
-    const actual = await read();
-    if (matches(actual)) return actual;
-    if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
-    await setTimeout(50);
-  }
-}
 
 test('the editor page says next to the surface switch how the saved page translates to Email and Terminal',
   { timeout: 60000, skip: !findChrome() }, async (t) => {
@@ -66,10 +56,10 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // Email keeps the pair as columns and leaves out the page-top link.
     await load(1280);
-    const START = '1 difference in Email · 2 differences in Terminal';
+    const START = '2 differences in Email · 2 differences in Terminal';
     equal(await until(line, (text) => !text.includes('not checked')), START);
     deepEqual(await described(),
-      [['Web', ''], ['Email', '1 difference in Email'], ['Terminal', '2 differences in Terminal']]);
+      [['Web', ''], ['Email', '2 differences in Email'], ['Terminal', '2 differences in Terminal']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
       return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
@@ -86,8 +76,10 @@ test('the editor page says next to the surface switch how the saved page transla
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
+    const SITE = `${IMAGE}. — Image “${IMAGE}.” is at /media/start-shape.png, which only works on the website,`
+      + ' so it won’t load in the email. Give the image a full web address to show it.';
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
-      [TOP, SHOW('Return to the top')],
+      [SITE, SHOW(IMAGE)], [TOP, SHOW('Return to the top')],
     ]);
     const readings = async (text) => (await send('Accessibility.getFullAXTree')).nodes
       .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
@@ -96,7 +88,7 @@ test('the editor page says next to the surface switch how the saved page transla
       await readings(TOP),
       await readings('single-column stack')], [0, 1, 0]);
     equal(await evaluate(`document.querySelector('#mail-preview [data-slot=agility-surface-differences] p')
-      .textContent`), 'One difference between the saved Web page and Email. Mail apps are checked under Client'
+      .textContent`), '2 differences between the saved Web page and Email. Mail apps are checked under Client'
       + ' support.');
 
     const startingRows = [
@@ -160,7 +152,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const count = { 80: '3 differences', 100: '2 differences', 120: '1 difference' }[cols];
       equal(await until(summary, (text) => text.endsWith(`at ${cols} characters.`)),
         `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} characters.`);
-      equal(await line(), `1 difference in Email · ${count} in Terminal`);
+      equal(await line(), `2 differences in Email · ${count} in Terminal`);
       const art = `${IMAGE} — Drawn as block art, coarser than on Web.`;
       // The long note prevents the whole frame from drawing below 120 columns.
       const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);
