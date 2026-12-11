@@ -102,19 +102,16 @@ test('Check page names starter blocks one by one up to three, then in one senten
       return shown.note;
     }
 
-    // No starter blocks: no starter sentence. Check page runs from the keyboard, keeps focus on its button, and the
-    // note is read out from the proof's status region; Tab goes on to Publish request, its pair.
+    // No starter blocks: no starter sentence. Check page runs from the keyboard and moves focus to its result, the
+    // proof's status, which holds the note.
     await seed([]);
     for (const [width, scheme] of LOOKS) {
       await open(width, scheme);
       const note = await check(width, scheme, { keyboard: true });
       ok(!/starter|example\.com/.test(note), `${width} ${scheme}: ${note}`);
-      ok(await evaluate(`document.activeElement === ${q(CHECK)}`), `${width}: focus stays on Check page`);
+      ok(await evaluate(`document.activeElement.id === 'proof-status'`), `${width}: focus moves to the result`);
       ok(await evaluate(`!!${q('#proof-surfaces')}.closest('[role=status]')`), 'the note is in a status region');
       await shoot(`note-none-${width}-${scheme}`, '#proof-surfaces');
-      await key('Tab');
-      equal(await evaluate('document.activeElement?.textContent.trim()'), 'Publish request',
-        `${width}: Tab after Check page`);
     }
 
     for (const [what, ids, words] of /** @type {const} */ ([

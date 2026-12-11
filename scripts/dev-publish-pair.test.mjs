@@ -153,9 +153,10 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         await evaluate('scrollTo(0, 0)');
         await click(CHECK);
         await until(`${q(PUBLISH)}.getAttribute('aria-disabled') !== 'true'`, `${at} a clean check`);
+        // Check page moves focus to the Proof result, scrolling it into view; the layout itself stays put.
+        await evaluate('scrollTo(0, 0)');
         const checked = await evaluate(LAYOUT);
         assert.equal(checked.canvas.top, first.canvas.top, `${at}: enabling Publish request moves nothing`);
-        await evaluate('scrollTo(0, 0)');
         await shot('after-check');
 
         // Tab walks the header and the editor's bar in the order they are drawn.

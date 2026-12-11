@@ -10,15 +10,17 @@ import { findChrome, startTestChrome } from './lib/chrome.mjs';
 const CHECK = '#check button';
 const NOTE = '[data-slot=agility-publish] small';
 const LINK = 'textarea[name=href]';
+const RESULT = '#proof-status';
 const ERROR = 'ui-field:has(textarea[name=href]) ui-field-error';
 const TARGET = '#assembly-instructions-and-maintenance-for-the-adjustable-desk-lamp';
 const DIR = process.env.AGILITY_LINK_HEADER_CAPTURES;
 const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+// Page coordinates: Check page moves focus to the Proof result and scrolls it into view, which moves nothing.
 const positions = `[...document.querySelectorAll('.top :is(a, button, [data-slot=button], [role=radio])')]
   .filter((control) => control.getClientRects().length)
   .map((control) => {
     const { left, top } = control.getBoundingClientRect();
-    return [control.textContent.trim(), left, top];
+    return [control.textContent.trim(), left + scrollX, top + scrollY];
   })`;
 const focusRing = (selector) => `document.activeElement === ${q(selector)} && ${q(selector)}.matches(':focus-visible')
   && getComputedStyle(${q(selector)}).boxShadow !== 'none'`;
@@ -86,7 +88,8 @@ test('the Publish request reason keeps the header still and Link URL shows the w
         t.diagnostic(`${at}: header (left, top) before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
         await shot('header-after');
         assert.deepEqual(after, before, 'every header control stays put');
-        assert.ok(await evaluate(focusRing(CHECK)), 'Check page retains keyboard focus and its ring');
+        assert.ok(await evaluate(`document.activeElement === ${q(RESULT)} && ${q(RESULT)}.matches(':focus-visible')
+          && getComputedStyle(${q(RESULT)}).outlineStyle !== 'none'`), 'the Proof result takes focus with its ring');
         assert.equal(await evaluate('document.documentElement.scrollWidth'), width);
         if (width === 390) {
           const lines = await evaluate(`(() => {

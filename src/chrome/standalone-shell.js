@@ -46,7 +46,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
-  const { showNext, showProof, showBundle } = mountStandaloneProof(doc, showIssue);
+  const { showNext, showProof, showBundle, showFocused } = mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -161,15 +161,21 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     const run = ++runId;
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
+    // The result takes focus from Check page, as a publish request's does; focus the author moved elsewhere stays.
+    const show = (/** @type {() => void} */ write) => {
+      const active = doc.activeElement;
+      if (!active || active === doc.body || byId('check').contains(active)) showFocused(write);
+      else write();
+    };
     try {
       const result = await requestStandalone('/api/proof', { method: 'POST' });
       if (run !== runId) return;
       const { bundle } = result;
       if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof('Unchecked', stale);
-      showBundle(saved, result);
+      show(() => showBundle(saved, result));
       el.setProof(bundle);
     } catch (error) {
-      if (run === runId) showProof('Blocked', error.message);
+      if (run === runId) show(() => showProof('Blocked', error.message));
     }
   }
   byId('check').addEventListener('action', (event) => {
