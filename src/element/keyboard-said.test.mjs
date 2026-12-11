@@ -117,3 +117,33 @@ test('the key note is a polite status after the canvas, shown while it has words
     window.close();
   }
 });
+
+test('the key note sits above a host sheet it would cover, and goes to the top rather than hide the focus', () => {
+  const { window } = new JSDOM('<main><div data-slot="agility-canvas"></div></main><aside></aside>');
+  try {
+    const { document } = window;
+    const canvas = /** @type {HTMLElement} */ (document.querySelector('[data-slot=agility-canvas]'));
+    const sheet = /** @type {HTMLElement} */ (document.querySelector('aside'));
+    sheet.style.position = 'sticky';
+    const rect = (top, bottom) => /** @type {DOMRect} */ ({ top, bottom, left: 16, right: 374, width: 358,
+      height: bottom - top });
+    sheet.getBoundingClientRect = () => rect(500, 768);
+    canvas.getBoundingClientRect = () => rect(100, 160);
+    document.elementsFromPoint = (x, y) => (y > 500 ? [sheet, document.body] : [canvas, document.body]);
+    syncKeyNote(canvas, ['p1']);
+    const note = /** @type {HTMLElement} */ (canvas.nextElementSibling);
+    note.getBoundingClientRect = () => rect(700, 750);
+
+    sayKey(canvas, 'Row 4, column 1.');
+    assert.equal(note.style.bottom, `${window.innerHeight - 500 + 16}px`, 'above the sheet, with the same gap');
+    assert.equal(note.style.top, '');
+
+    canvas.tabIndex = 0;
+    canvas.focus();
+    canvas.getBoundingClientRect = () => rect(690, 760);
+    sayKey(canvas, 'Row 5, column 1.');
+    assert.deepEqual([note.style.top, note.style.bottom], ['16px', 'auto'], 'the focused element stays in view');
+  } finally {
+    window.close();
+  }
+});
