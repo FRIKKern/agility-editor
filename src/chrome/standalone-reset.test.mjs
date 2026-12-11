@@ -32,7 +32,7 @@ test('Reset on a changed page asks first, and Cancel or Escape keeps the page', 
   const page = editor.section;
   elements.get('reset').dispatchEvent(new Event('click'));
   assert.equal(elements.get('reset-dialog').open, true);
-  assert.equal(text('reset-detail'), 'Your 8 blocks will be removed. Undo reset brings them back.');
+  assert.equal(text('reset-detail'), 'Your edits will be removed. Undo reset brings them back.', 'no start seen yet');
   for (const reason of ['escape-key', 'close-press']) {
     const detail = { value: false, reason, returnValue: '' };
     elements.get('reset-dialog').dispatchEvent(new CustomEvent('openchange', { detail }));
@@ -92,4 +92,35 @@ test('the next edit ends the Undo reset offer, and a failed undo keeps it', asyn
   await setImmediate();
   assert.equal(elements.get('undo-reset').hidden, true);
   assert.equal(text('reset-status'), '');
+});
+
+/** Boots on the starting page, then saves the author's edit of its blocks. @param {import('node:test').TestContext} t
+ * @param {(blocks: any[]) => any[]} edit */
+async function edited(t, edit) {
+  const setup = await boot(t, true);
+  setup.editor.section = { ...setup.initial.section, blocks: edit(structuredClone(setup.initial.section.blocks)) };
+  setup.editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  return setup;
+}
+
+test('after only a move, Reset names the edits it removes and brings back, never a count that did not change',
+  async (t) => {
+    const { editor, elements, text } = await edited(t, (blocks) => blocks.reverse());
+    pressReset(elements);
+    assert.equal(text('reset-detail'), 'Your edits will be removed. Undo reset brings them back.');
+    await setImmediate();
+    assert.equal(text('reset-status'), 'The page is back to its starting blocks. Undo reset brings back your edits.');
+    elements.get('undo-reset').dispatchEvent(new Event('action'));
+    await setImmediate();
+    assert.equal(text('reset-status'), 'Reset undone: your edits are back.');
+    assert.equal(editor.section.blocks.length, 4);
+  });
+
+test('when the count changed, Reset still counts the blocks it removes', async (t) => {
+  const { elements, text } = await edited(t, (blocks) => blocks.slice(1));
+  pressReset(elements);
+  assert.equal(text('reset-detail'), 'Your 3 blocks will be removed. Undo reset brings them back.');
+  await setImmediate();
+  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 3 blocks.');
 });

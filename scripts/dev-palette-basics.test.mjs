@@ -155,7 +155,8 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
     const { top, bottom } = status.getBoundingClientRect(), frame = ${q(CONTENT)}.getBoundingClientRect();
     return status.textContent && { words: status.textContent, inView: top >= frame.top && bottom <= frame.bottom };
   })()`), Boolean, 'no refusal on an empty page');
-  deepEqual(refusal, { words: 'This section is empty. Blocks cannot be added to it here yet.', inView: true });
+  const words = 'This page has no blocks, so there is nowhere to place one. Use More › Reset to start again.';
+  deepEqual(refusal, { words, inView: true });
   const disabled = await evaluate(`[...document.querySelectorAll('${CONTENT} [data-group=basics] [data-slot=button]')]
     .map((button) => [button.closest('[data-template-id]').dataset.templateId, button.getAttribute('aria-disabled')])`);
   deepEqual(disabled, BASICS.map((id) => [id, 'true']));

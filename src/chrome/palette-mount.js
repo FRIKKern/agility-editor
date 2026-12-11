@@ -21,7 +21,8 @@ import { insertionOps } from './palette-insertion.js';
  */
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
-const EMPTY_SECTION = 'This section is empty. Blocks cannot be added to it here yet.';
+// it names the way out: Reset brings back the starting blocks
+const EMPTY_SECTION = 'This page has no blocks, so there is nowhere to place one. Use More › Reset to start again.';
 // under the trigger, its end edge on the trigger's, kept 16px inside the window; the filter takes focus first
 const PLACEMENT = { side: 'bottom', align: 'end', 'side-offset': '8', 'collision-padding': '16' };
 let mounts = 0;

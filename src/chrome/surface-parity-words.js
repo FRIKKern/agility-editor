@@ -64,8 +64,10 @@ export function proofNoteText(parity, cols, blockNames) {
   const shown = names.filter(([key]) => parity[key].blocked || parity[key].state === 'differs');
   const findings = shown.map(([key, name, where]) =>
     `${name} ${parity[key].blocked ? '' : 'shows '}${shortCopy(parity[key], where, blockNames)}`);
-  const previews = `${shown.map(([, name]) => name).join(' and ')} preview${shown.length === 1 ? '' : 's'}`;
-  const note = findings.length && `${findings.join(' and ')}.\nThis doesn’t block publishing. See the ${previews}.`;
+  const which = shown.map(([, name]) => name).join(' and ');
+  // the note names whose differences don't block: a blocked Proof above it has its own that do
+  const free = `${which} differences don’t block publishing. See the ${which} preview${shown[1] ? 's' : ''}.`;
+  const note = findings.length && `${findings.join(' and ')}.\n${free}`;
   const problems = [...parity.deadLinks ?? [], ...parity.refusedImages ?? []].map(({ message }) => message);
   return [...missing, starterText(parity.starters ?? []), ...problems, note].filter(Boolean).join('\n');
 }

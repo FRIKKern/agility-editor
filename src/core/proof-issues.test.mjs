@@ -51,9 +51,9 @@ test('the measured blocks are named by their words, and each width is said once'
     { law: 'overlap', blockId: 'p', widths: [320], other: 'img' }, { law: 'missing-alt', blockId: 'img', widths: [] }];
   deepEqual(proofIssueList([fail('clipped-text', 3), fail('overlap'), fail('missing-alt')], findings, blocks)
     .map(({ text }) => text), [
-    'The words in Paragraph “Six new books this spring.” are cut off at 320, 390 and 1280 px wide. '
+    'The words in Paragraph “Six new books this spring” are cut off at 320, 390 and 1280 px wide. '
       + 'Shorten them or give the block more room.',
-    'Paragraph “Six new books this spring.” overlaps an image at 320 px wide. One hides part of the other.',
+    'Paragraph “Six new books this spring” overlaps an image at 320 px wide. One hides part of the other.',
     'An image has no alt text. Screen readers have nothing to say for it.',
   ]);
 });

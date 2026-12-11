@@ -47,13 +47,16 @@ test('the layout line parses at every count', () => {
   ]);
 });
 
-test('a blocked proof says how its layout holds in the same plain words as a clean one, never "parity"', () => {
-  deepEqual([blockedLayoutLine(5, 0, 1280), blockedLayoutLine(5, 0.4, 1280), blockedLayoutLine(5, 2.5, 390),
-    blockedLayoutLine(3, 0, 1280), blockedLayoutLine(5, 1, 768, true)], [
-    'Layout holds at all 5 widths.', 'Layout holds at all 5 widths. Largest shift 0.4px (limit 1px).',
+test('a blocked proof says what it measured in plain words, never "parity", and never that the layout holds', () => {
+  const lines = [blockedLayoutLine(5, 0, 1280), blockedLayoutLine(5, 0.4, 1280), blockedLayoutLine(5, 2.5, 390),
+    blockedLayoutLine(3, 0, 1280), blockedLayoutLine(5, 1, 768, true)];
+  deepEqual(lines, [
+    'The live page matches the canvas at all 5 widths.',
+    'The live page matches the canvas at all 5 widths. Largest shift 0.4px (limit 1px).',
     'Layout shifts 2.5px at 390px wide (limit 1px).', 'Layout measured at only 3 of 5 widths.',
     'Layout shifts 1px at 768px wide (limit 1px).']);
-  equal(blockedLayoutLine(5, 0, 1280), layoutLine(0));
+  // its issues may be layout ones, such as an overlap
+  for (const line of lines) doesNotMatch(line, /holds/);
 });
 
 test('the publish note says who publishes in plain words, and never says something was sent', () => {

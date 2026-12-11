@@ -138,6 +138,15 @@ export function createBlockPalette(doc, { onInsert }) {
     refresh();
   }
 
+  // Enter adds the first block the filter leaves that can be added; ArrowDown moves focus to it instead
+  input.addEventListener('keydown', (event) => {
+    if ((event.key !== 'Enter' && event.key !== 'ArrowDown') || event.isComposing) return;
+    const first = entries.find(({ item, add }) => !item.hidden && !add.host.hasAttribute('disabled'));
+    if (!first) return;
+    event.preventDefault();
+    if (event.key === 'ArrowDown') first.add.slot.focus();
+    else first.add.slot.dispatchEvent(new Event('click'));
+  });
   input.addEventListener('input', refresh);
   sync();
   return { panel, sync };
