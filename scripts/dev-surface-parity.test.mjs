@@ -55,7 +55,8 @@ test('the editor page says next to the surface switch how the saved page transla
       await until(() => evaluate(`document.readyState === 'complete'
         && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false), Boolean);
     };
-    const line = () => evaluate(`document.querySelector('[data-slot=agility-surface-parity]').textContent`);
+    const line = () => evaluate(`[...document.querySelectorAll('[id^=surface-parity-]')]
+      .map((n) => n.textContent).join(' · ')`);
     const described = async () => {
       const { nodes } = await send('Accessibility.getFullAXTree');
       return nodes.filter((node) => !node.ignored && node.role?.value === 'radio')
@@ -65,7 +66,7 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // Email keeps the pair as columns and leaves out the page-top link.
     await load(1280);
-    const START = 'Unchecked · 1 difference in Email · 2 differences in Terminal';
+    const START = '1 difference in Email · 2 differences in Terminal';
     equal(await until(line, (text) => !text.includes('not checked')), START);
     deepEqual(await described(),
       [['Web', ''], ['Email', '1 difference in Email'], ['Terminal', '2 differences in Terminal']]);
@@ -159,7 +160,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const count = { 80: '3 differences', 100: '2 differences', 120: '1 difference' }[cols];
       equal(await until(summary, (text) => text.endsWith(`at ${cols} characters.`)),
         `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} characters.`);
-      equal(await line(), `Unchecked · 1 difference in Email · ${count} in Terminal`);
+      equal(await line(), `1 difference in Email · ${count} in Terminal`);
       const art = `${IMAGE} — Drawn as block art, coarser than on Web.`;
       // The long note prevents the whole frame from drawing below 120 columns.
       const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);

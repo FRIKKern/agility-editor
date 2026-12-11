@@ -76,7 +76,12 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
   const scheme = (theme) => evaluate(`document.documentElement.dataset.colorScheme = '${theme}';
     const editor = document.querySelector('bp-agility');
     if (editor) editor.scheme = '${theme}';`);
-  const summary = (words) => until(() => evaluate(`${query(SUMMARY)}?.textContent`), (actual) => actual === words);
+  // Before Check page the summary shows only "Unchecked", as Proof does; each surface's part describes the switch.
+  const summary = async (words) => {
+    await until(() => evaluate(`[...document.querySelectorAll('${SUMMARY} [id^=surface-parity-]')]
+      .map((part) => part.textContent).join(' · ')`), (actual) => actual === words);
+    equal(await evaluate(`${query(SUMMARY)}.innerText`), 'Unchecked');
+  };
   const readFrame = (selector) => evaluate(`(() => {
     const figure = ${query(selector)}.closest('figure') ?? ${query(selector)}.querySelector('figure');
     const frame = figure.querySelector('[role=img]');
@@ -92,7 +97,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
   const editable = "document.querySelector('bp-agility')?.readOnly === false";
   await size(1280);
   await open('/', editable);
-  await summary('Unchecked · 1 difference in Email · 2 differences in Terminal');
+  await summary('1 difference in Email · 2 differences in Terminal');
   const trigger = 'ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button';
   await until(() => evaluate(`!!${query(trigger)}`), Boolean);
   await press(trigger);
@@ -111,7 +116,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await open('/', `${editable} && !!${query(WEB)}`);
       await scheme(theme);
-      await summary('Unchecked · 4 differences in Email · 5 differences in Terminal');
+      await summary('4 differences in Email · 5 differences in Terminal');
       // An empty caption, as the inspector writes one when cleared, draws an empty figcaption.
       deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', '', false]);
       equal(await evaluate(`${query(WEB)}.ariaLabel`), NAME);

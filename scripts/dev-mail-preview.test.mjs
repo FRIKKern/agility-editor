@@ -76,8 +76,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
     // A served image, real link and side-by-side columns stay the same in Email.
-    await until(() => evaluate(`document.querySelector('[data-slot=agility-surface-parity]').textContent`),
-      (line) => line.startsWith('Unchecked · Clean on Email'));
+    await until(() => evaluate(`document.querySelector('#surface-parity-email').textContent`),
+      (line) => line.startsWith('Clean on Email'));
     const closed = await preview();
     deepEqual(closed, { surface: 'web', hidden: true, follows: 'more', inDetails: 'details',
       content: null, findings: null, status: null, buttons: [] });
