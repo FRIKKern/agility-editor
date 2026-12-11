@@ -2,6 +2,7 @@ import { starterNotes, starterText } from '../core/starter-words.js';
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
 import { deadAnchorLinks } from '../model/heading-anchor.js';
+import { refusedImagesIn } from '../model/refused-image.js';
 import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
 import { FORM_DIFFERENCE } from '../ops/tui-form.js';
@@ -147,7 +148,9 @@ export function createSurfaceParity(section, fields) {
       words.length && parity.state !== 'failed' ? { ...parity, ...result([...parity.differences, ...words]) } : parity;
     const deadLinks = deadLinksIn(blocks, own(shown?.section, 'id'));
     const doc = shown?.context.doc;
-    return { email: withWords(email), tui: withWords(tui), doc, gaps: shown?.gaps ?? [], starters, deadLinks };
+    const refusedImages = refusedImagesIn(blocks);
+    return { email: withWords(email), tui: withWords(tui), doc, gaps: shown?.gaps ?? [], starters, deadLinks,
+      refusedImages };
   };
 }
 
@@ -168,10 +171,11 @@ export function shortCopy({ state, differences: { length }, blocked }, where) {
 
 /**
  * The Web proof's note on the other surfaces: what readers miss, then the blocks still carrying a template's starter
- * words or link (a sentence each, past three one for all), the links to a missing link target, then which previews
- * differ or can't be built. Each count is the one the preview and the Proof headline give, those items included.
+ * words or link (a sentence each, past three one for all), the links to a missing link target and the images whose
+ * address the web page refuses, then which previews differ or can't be built. Each count is the one the preview and
+ * the Proof headline give, those items included.
  * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: ReturnType<typeof starterNotes>,
- *   deadLinks?: string[] }} parity
+ *   deadLinks?: string[], refusedImages?: ReturnType<typeof refusedImagesIn> }} parity
  * @param {number} cols
  */
 export function proofNoteText(parity, cols) {
@@ -182,7 +186,9 @@ export function proofNoteText(parity, cols) {
     `${name} ${parity[key].blocked ? '' : 'shows '}${shortCopy(parity[key], where)}`);
   const previews = `${shown.map(([, name]) => name).join(' and ')} preview${shown.length === 1 ? '' : 's'}`;
   const note = findings.length && `${findings.join(' and ')}.\nThis doesn’t block publishing. See the ${previews}.`;
-  return [...missing, starterText(parity.starters ?? []), ...parity.deadLinks ?? [], note].filter(Boolean).join('\n');
+  const refused = (parity.refusedImages ?? []).map(({ message }) => message);
+  return [...missing, starterText(parity.starters ?? []), ...parity.deadLinks ?? [], ...refused, note]
+    .filter(Boolean).join('\n');
 }
 
 /** @param {unknown} section @param {number} [cols] */

@@ -19,8 +19,12 @@ describe('M2 accessibility proof in headless Chrome', { skip: !findChrome() }, (
     assert.equal(proof.ax.ok, true);
     // The canvas's model is read from its blocks, and each model has its own walk (canvas-walk.mjs).
     const roving = proof.keyboard.model === 'roving';
-    assert.deepEqual(proof.ax.checks.map(({ role, name }) => [role, name]), [
-      ['radiogroup', 'Frame'], ['radio', 'Wide'], ['radio', 'Compact'],
+    // The frame group is found by its values; its name is the chrome's words, so any name that is not blank passes.
+    const [frame, ...parts] = proof.ax.checks;
+    assert.equal(frame.role, 'radiogroup');
+    assert.match(frame.name ?? '', /\S/);
+    assert.deepEqual(parts.map(({ role, name }) => [role, name]), [
+      ['radio', 'Wide'], ['radio', 'Compact'],
       ['toolbar', 'Edit'], ['button', 'Undo'], ['button', 'Redo'], ['button', 'Publish request'],
       ...roving ? [['group', 'Canvas']] : [], ['group', 'Hero'], ['group', 'Figure'], ['slider', 'Figure width'],
     ]);

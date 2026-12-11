@@ -9,12 +9,14 @@ import { isHeading, liveReaderBlock } from '../model/reader-words.js';
 
 export const CLEAN = 'Clean on Web';
 export const CLEAN_WITH_GAPS = 'Clean on Web, with gaps';
-/** Fired on the Proof's surface note with each Email and Terminal comparison; detail: `{ email, tui, deadLinks }`. */
+/** Fired on the Proof's surface note with each Email and Terminal comparison: `{ email, tui, deadLinks, refused }`. */
 export const SURFACES_EVENT = 'agility-surfaces';
 
 /** @typedef {{ state: string, differences: readonly unknown[], blocked?: boolean }} SurfaceResult */
-/** `deadLinks`: the page's links to a missing link target, one Proof line each: problems on Web too. */
-/** @typedef {Record<'email' | 'tui', SurfaceResult> & { deadLinks?: readonly string[] }} SurfaceResults */
+/** `deadLinks`: the page's links to a missing link target; `refused`: its images whose address the web page can't use.
+ * One Proof line each, and each a problem on Web. */
+/** @typedef {Record<'email' | 'tui', SurfaceResult> & { deadLinks?: readonly string[], refused?: readonly unknown[] }}
+ *   SurfaceResults */
 const SURFACES = /** @type {const} */ ([['email', 'Email'], ['tui', 'Terminal']]);
 /** @param {string[]} names */
 const listed = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
@@ -52,7 +54,7 @@ export function cleanHeadline(blocks, fields, omitted) {
  */
 export function surfacesHeadline(web, surfaces) {
   if (!surfaces) return web;
-  const problems = surfaces.deadLinks?.length ?? 0;
+  const problems = (surfaces.deadLinks?.length ?? 0) + (surfaces.refused?.length ?? 0);
   const gaps = web === CLEAN_WITH_GAPS ? ', with gaps' : '';
   const clean = problems ? [] : ['Web'];
   const rest = [];
