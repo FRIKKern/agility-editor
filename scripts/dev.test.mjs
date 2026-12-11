@@ -122,7 +122,7 @@ test('proof returns 503 without Chrome', async (t) => {
   useChrome(t, '/nonexistent');
   const res = await post('/api/proof');
   equal(res.status, 503);
-  deepEqual(await res.json(), { error: 'No Chrome binary found to measure proof.' });
+  deepEqual(await res.json(), { error: 'Check page needs Chrome to measure the page, and none was found.' });
 });
 
 for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {

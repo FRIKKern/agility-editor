@@ -188,7 +188,8 @@ export async function startDevServer(port = 4173, runProof = prove) {
       }
       if (req.method === 'POST' && pathname === '/api/reset') return json(200, update(startPage()));
       if (req.method === 'POST' && pathname === '/api/proof') {
-        if (!findChrome()) return json(503, { error: 'No Chrome binary found to measure proof.' });
+        const error = 'Check page needs Chrome to measure the page, and none was found.';
+        if (!findChrome()) return json(503, { error });
         return json(200, await runProof(origin, draft));
       }
       return json(404, { error: 'Not found.' });

@@ -5,7 +5,7 @@
 // problems as each comparison finds them.
 import { problemsOnWeb } from './proof-headline.js';
 
-/** @typedef {{ state: string, draw?: () => void }} Follow */
+/** @typedef {{ state: string, lead?: string, draw?: () => void }} Follow */
 /** What each page's Proof says while it lists no problems on Web ('' once it does), and its summary's redraw. */
 /** @type {WeakMap<Document, Follow>} */
 const proofs = new WeakMap();
@@ -18,12 +18,15 @@ function proofOf(doc) {
 }
 
 /**
- * Tells the summary what the Proof says: its state while it lists no problems on Web, '' once it lists them.
- * @param {Document} doc @param {string} state
+ * Tells the summary what the Proof says: its state while it lists no problems on Web, '' once it lists them. A
+ * blocked result leads with its state word in place of the Web count, as the Proof's headline does, so the summary
+ * never reads as fine beside a Proof that says Blocked.
+ * @param {Document} doc @param {string} state @param {string} [lead] the listed result's state word, if it blocks
  */
-export function followProof(doc, state) {
+export function followProof(doc, state, lead = '') {
   const proof = proofOf(doc);
   proof.state = state;
+  proof.lead = lead;
   proof.draw?.();
 }
 
@@ -44,7 +47,7 @@ export function webSummary(line) {
   const separators = new WeakMap();
   let problems = 0;
   const draw = () => {
-    const text = proof.state || (problems ? problemsOnWeb(problems) : '');
+    const text = proof.state || proof.lead || (problems ? problemsOnWeb(problems) : '');
     if (web.textContent !== text) web.textContent = text;
     after.data = text && !proof.state ? ' · ' : '';
     for (let node = after.nextSibling; node; node = node.nextSibling) {

@@ -59,10 +59,11 @@ export function mountStandaloneProof(doc, showIssue) {
   });
 
   /** Proof lists the problems on Web only with a check's result. Until then the summary beside the surface switch
-   * says what Proof says, so it never counts a problem Proof doesn't show. @param {boolean} shown */
-  function listSurfaces(shown) {
+   * says what Proof says, so it never counts a problem Proof doesn't show. A blocked result leads with "Blocked".
+   * @param {boolean} shown @param {string} [lead] */
+  function listSurfaces(shown, lead) {
     proofSurfaces.hidden = !shown;
-    followProof(doc, shown ? '' : byId('proof-state').textContent ?? '');
+    followProof(doc, shown ? '' : byId('proof-state').textContent ?? '', lead);
   }
   listSurfaces(false);
 
@@ -122,7 +123,7 @@ export function mountStandaloneProof(doc, showIssue) {
     const issues = proofIssueList(bundle.laws, findings, saved.section.blocks, saved.fields);
     showProof('Blocked', blockedSummary(issues.length), parity,
       [...headingWarnings, videoNote].filter(Boolean).join('\n'), emptyNote);
-    listSurfaces(true);
+    listSurfaces(true, 'Blocked');
     showIssueRows(proofIssues, issues, (id, onBack, fix) => {
       clearReturn();
       retireReturn = showIssue(id, onBack, fix);

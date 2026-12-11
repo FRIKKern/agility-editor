@@ -8,6 +8,8 @@ let publishNotes = 0;
  * the page that hosts it. A page with Check page beside Publish request says to run it (`besideCheckPage`). */
 export const NOT_CHECKED = 'Waiting for this version to be checked';
 const CHECK_FIRST = 'Run Check page first';
+// While that check runs, it waits on its result rather than telling the author to run what they just ran.
+const CHECKING = 'Waiting for Check page';
 const FRAMES = [
   ['wide', 'Wide'],
   ['compact', 'Compact'],
@@ -103,7 +105,9 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     say(undo.slot, sayTitle(undoTitle || 'Undo'));
     redo.setDisabled(readOnly || !canRedo || !onRedo);
     say(redo.slot, sayTitle(redoTitle || 'Redo'));
-    const block = proofBlock === NOT_CHECKED && 'besideCheck' in publishGroup.dataset ? CHECK_FIRST : proofBlock;
+    const { besideCheck, checking } = publishGroup.dataset;
+    const block = proofBlock === NOT_CHECKED && besideCheck !== undefined
+      ? (checking === undefined ? CHECK_FIRST : CHECKING) : proofBlock;
     const reason = readOnly ? 'The editor is read-only' : onPublishRequest ? block : 'Publish requests are unavailable';
     publish.setDisabled(Boolean(reason));
     publish.slot.title = reason;
@@ -138,4 +142,18 @@ export function besideCheckPage(group) {
   const slot = /** @type {HTMLElement | null} */ (group.querySelector('[data-slot=button]'));
   if (note?.textContent === NOT_CHECKED) note.textContent = CHECK_FIRST;
   if (slot?.title === NOT_CHECKED) slot.title = CHECK_FIRST;
+}
+
+/**
+ * Marks the page's own Check page as running, or done: meanwhile an unchecked version waits for it.
+ * @param {HTMLElement | null} group the `agility-publish` group @param {boolean} running
+ */
+export function checkRunning(group, running) {
+  if (!group || !('besideCheck' in group.dataset)) return;
+  group.toggleAttribute('data-checking', running);
+  const [from, to] = running ? [CHECK_FIRST, CHECKING] : [CHECKING, CHECK_FIRST];
+  const note = group.querySelector('small');
+  const slot = /** @type {HTMLElement | null} */ (group.querySelector('[data-slot=button]'));
+  if (note?.textContent === from) note.textContent = to;
+  if (slot?.title === from) slot.title = to;
 }
