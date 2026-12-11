@@ -139,7 +139,7 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
       await evaluate(`${query(next)}.scrollIntoView({ block: 'center' })`);
       await click(next);
       const focus = '#tui-preview [data-slot=agility-tui-focus]';
-      equal(await evaluate(`${query(focus)}.innerText`), `Focused: ${WORDS} (2 of 4)`);
+      equal(await evaluate(`${query(focus)}.innerText`), `Block 2 of 4: ${WORDS}`);
       await capture(`terminal-${name}`, terminal);
 
       await open('/live', "!!document.querySelector('[data-block=prich]')", theme);

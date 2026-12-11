@@ -1,6 +1,6 @@
 // The note under a clean Proof headline: a paragraph for each line of `proofNoteText`, and Show after each problem on
 // Web that names a block, which leads to the field that fixes it. Back to Proof returns to that Show, or to the Proof.
-import { createShowButton } from './show-label.js';
+import { backToProof, createShowButton } from './show-label.js';
 
 /** Shows a block on the Web canvas at the field that fixes it; Back to Proof runs `onBack`. */
 /** @typedef {(id: string, onBack: () => void, fix?: string) => unknown} ShowProblem */
@@ -32,7 +32,7 @@ export function writeProofNote(note, text, problems, names, show) {
       const { blockId, fix } = problem;
       const button = createShowButton(doc, names.get(blockId) || 'Image', () => {
         if (!button.host.isConnected) return;
-        show(blockId, () => (button.slot.isConnected ? button.slot : doc.getElementById('proof-status'))?.focus(), fix);
+        show(blockId, () => backToProof(button.slot), fix);
       });
       button.setDisabled(false);
       paragraph.append(' ', button.host);

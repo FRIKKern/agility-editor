@@ -47,7 +47,7 @@ test('a publish request keeps the clean proof and focuses it with the next step'
   const stop = () => status.getAttribute('tabindex');
   const checking = check();
   assert.equal(state.textContent, 'Checking');
-  assert.equal(stop(), null, 'no Tab stop while there is no result to read');
+  assert.equal(stop(), '-1', 'no Tab stop while there is no result to read');
   result(clean(1));
   await checking;
   assert.equal(state.textContent, 'Clean on Web');
@@ -69,7 +69,7 @@ test('a publish request keeps the clean proof and focuses it with the next step'
   assert.deepEqual([next.hidden, next.textContent], [true, '']);
   publish();
   assert.equal(state.textContent, 'Checking');
-  assert.equal(stop(), null);
+  assert.equal(stop(), '-1');
   assert.equal(next.hidden, true);
   const fail = { ...clean(1), status: 'fail', laws: [{ id: 'missing-alt', status: 'fail', measured: 1 }] };
   result(fail);

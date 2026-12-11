@@ -1,6 +1,6 @@
 import { auditMailContrast } from '../ops/mail-darkmode.js';
 import { evaluateMailMatrix } from '../ops/mail-matrix.js';
-import { blockNames } from './block-name.js';
+import { blockNames, nameDash } from './block-name.js';
 import { createChromeButton } from './button.js';
 import { createInboxRow } from './mail-inbox-row.js';
 import { createMailFrameDialog } from './mail-frame-dialog.js';
@@ -139,7 +139,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     const item = doc.createElement('li');
     const label = doc.createElement('span');
     const name = blockId && directNames.get(blockId);
-    label.textContent = name ? `${name} — ${message}` : message;
+    label.textContent = name ? nameDash(name, message) : message;
     item.append(label);
     if (onSelectBlock && name) {
       const revision = findingsRevision;

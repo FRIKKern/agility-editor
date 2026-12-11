@@ -21,6 +21,25 @@ const IMAGE_URL = '[data-slot=agility-block-inspector] [name=src]';
 const REFUSED = /^Image “[^”]+” has an address the web page can’t use\. Readers won’t see the picture\./;
 const DEAD = /^Action “[^”]+” links to #/;
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
+const BACK = '[data-slot=agility-difference-return] [data-slot=button]';
+
+/** The fields and headings Back to Proof's row cuts in half: each starts above the row's bottom and ends below it. */
+const CUT = `(() => {
+  const row = document.querySelector('.inspector > [data-slot=agility-difference-return]');
+  if (!row) return [];
+  const { bottom } = row.getBoundingClientRect();
+  return [...document.querySelectorAll('.inspector :is(ui-field, h2, h3)')].filter((node) => {
+    const box = node.getBoundingClientRect();
+    return node.getClientRects().length && box.top < bottom - 1 && box.bottom > bottom + 1;
+  }).map((node) => node.textContent.trim().slice(0, 40));
+})()`;
+
+/** Whether the focused element is the one drawn at its centre, not covered by the inspector's sheet. */
+const ON_TOP = `(() => {
+  const node = document.activeElement;
+  const { left, right, top, bottom } = node.getBoundingClientRect();
+  return node.contains(document.elementFromPoint((left + right) / 2, (top + Math.min(bottom, innerHeight)) / 2));
+})()`;
 
 async function until(read, what) {
   let value;
@@ -137,6 +156,7 @@ test('a refused image address is a problem on Web, with Show to its Image URL fi
         equal(await evaluate(`${q(IMAGE_URL)}.value`), 'javascript:alert(1)', at);
         ok(await evaluate(`[...document.querySelectorAll('[data-slot=agility-difference-return]')]
           .some((row) => !row.hidden && row.innerText.includes('Back to Proof'))`), `${at}: Back to Proof`);
+        deepEqual(await evaluate(CUT), [], `${at}: Back to Proof's row cuts no field or heading in half`);
         await shot('refused-image-url', at);
 
         // Fix the address from the keyboard; the next check is clean on Web again.
@@ -145,6 +165,15 @@ test('a refused image address is a problem on Web, with Show to its Image URL fi
         await press('Enter');
         await until(() => evaluate(`${q('#proof-state')}.textContent === 'Unchecked'
           && ${q('[data-block-id=img] figure > img')}?.complete === true`), `${at}: the fixed address is saved`);
+        // The fix turned the Proof Unchecked and took its Show away: Back to Proof lands on the Proof, with its ring.
+        await evaluate(`[...document.querySelectorAll(${JSON.stringify(BACK)})].find((b) => b.getClientRects().length)
+          .focus()`);
+        await press('Enter');
+        await until(() => evaluate(`document.activeElement.id === 'proof-status'`), `${at}: Back lands on the Proof`);
+        deepEqual(await evaluate(FOCUSED), { label: null, name: null, visible: true, ring: true, inView: true },
+          `${at}: the Proof result, with its ring`);
+        ok(await evaluate(ON_TOP), `${at}: nothing covers it`);
+        await shot('refused-back', at);
         const fixed = await checkPage();
         match(fixed.state, /^Clean on Web\b/, at);
         ok(!fixed.state.includes('problem'), `${at}: ${fixed.state}`);

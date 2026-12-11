@@ -90,7 +90,7 @@ test('Email cards, lists, chips and SVG notes, Terminal captions and stacking, a
       (list) => list?.some((line) => line.startsWith(SVG)));
       ok(findings.some((line) => line.startsWith(SVG)), `${tag}: ${findings}`);
       const mailRows = await evaluate(rows('mail-preview'));
-      ok(mailRows.some(([text, button]) => text.startsWith('The east beds on Monday. — ')
+      ok(mailRows.some(([text, button]) => text.startsWith('The east beds on Monday — ')
         && button === 'Show The east beds on Monday.'), `${tag}: ${JSON.stringify(mailRows)}`);
       await capture(`email-checks-${tag}`, '#mail-preview');
 

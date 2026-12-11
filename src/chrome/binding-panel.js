@@ -2,6 +2,7 @@ import { fieldPath } from '../model/binding.js';
 import { fieldTypeName } from '../model/block-type-name.js';
 import { fieldTitle, shortFieldTitle } from '../model/bound-display.js';
 import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
+import { withoutStop } from '../model/short-label.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
 
@@ -199,8 +200,10 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const boundName = block?.binding || '';
     const title = boundName ? fieldTitle(boundName, fields) : '';
     const label = labels.get(boundName) ?? title;
-    const parts = !block ? ['', '', ''] : boundName ? [block.label, ' — filled from', ` ${label}`]
-      : [block.label, '', ' — not filled from a field'];
+    // A name that ends a sentence drops its full stop before the dash.
+    const name = withoutStop(block?.label ?? '');
+    const parts = !block ? ['', '', ''] : boundName ? [name, ' — filled from', ` ${label}`]
+      : [name, '', ' — not filled from a field'];
     parts.forEach((text, index) => {
       const part = summary.children[index];
       const wrapPath = index === 2 && label === boundName && title === boundName && boundName.includes('.');

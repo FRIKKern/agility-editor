@@ -116,7 +116,7 @@ export async function pointerClick({ send, evaluate }, selector) {
  * @param {Parameters<typeof pointerClick>[0]} tab @param {string} [scope] */
 export async function openFullSizeEmail(tab, scope = 'body') {
   const { evaluate } = tab;
-  const trigger = `${scope} ui-button[aria-label="Open at 100 %"] button`;
+  const trigger = `${scope} ui-button[aria-label="Open at 100%"] button`;
   const frame = `${scope} [data-slot=agility-mail-full-size] iframe`;
   const visible = `document.querySelector(${JSON.stringify(frame)})?.checkVisibility()`;
   const ready = `(async () => {

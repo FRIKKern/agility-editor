@@ -144,7 +144,7 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
       assert.deepEqual(await evaluate(`[[...q('#mail-preview').querySelectorAll('ui-button')]
         .filter((button) => !button.closest('ui-dialog-content')).map((button) => button.getAttribute('aria-label')),
         q('#mail-preview [data-slot=agility-mail-preview-panel] [role=status]').textContent]`),
-      [['Load images', 'Open at 100 %', 'View HTML source'], 'Email preview ready.']);
+      [['Load images', 'Open at 100%', 'View HTML source'], 'Email preview ready.']);
     });
 
   await t.test('previews follow saved sections only, never later edits to the object handed over', async () => {
