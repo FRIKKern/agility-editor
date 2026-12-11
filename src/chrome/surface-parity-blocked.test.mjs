@@ -33,13 +33,15 @@ function setup() {
 test('Email that cannot be built says so next to the switch and above its rows', async () => {
   const { $, parity, status, differences } = setup();
   await parity.sync(page([{ id: 'trap', type: 'figure', src: 'javascript:alert(1)', alt: 'A trap' }]));
-  deepEqual(status('email'), { text: 'Email · can’t be built until the issues are fixed', state: 'differs' });
+  // Beside the switch, the headline's words; the image the web page refuses counts as a problem on Web first.
+  deepEqual([status('web').text, status('email')],
+    ['1 problem on Web · ', { text: 'Email can’t be built', state: 'differs' }]);
   equal($('#mail-preview [data-slot=agility-surface-differences] p').textContent,
     'Email can’t be built until the issues below are fixed. Mail apps are checked under Client support.');
   deepEqual(differences('mail-preview'),
     ['A trap — the URL is outside the allowed mail URL schemes']);
   await parity.sync(page([{ id: 'plain', type: 'figure', src: '/plain.png', caption: 'Plain' }]));
-  deepEqual(status('email'), { text: 'Email · 1 difference', state: 'differs' });
+  deepEqual(status('email'), { text: '1 difference in Email', state: 'differs' });
   deepEqual(differences('mail-preview'),
     ['Plain — Image “Plain” has no alt text, so it is left out of the email. Add alt text to send it.']);
 });

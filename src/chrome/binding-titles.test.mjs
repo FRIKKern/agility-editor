@@ -5,7 +5,7 @@ import { createBindingPanel } from './binding-panel.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
-test('binding labels shorten long titles and show a path when titles collide', () => {
+test('binding labels shorten long titles, say filled from in words and show a path when titles collide', () => {
   const { window } = new JSDOM();
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   let inspector;
@@ -28,7 +28,9 @@ test('binding labels shorten long titles and show a path when titles collide', (
 
   sync({ block: { ...block, binding: 'long' }, fields });
   equal(summary.textContent.trimStart(), short);
-  equal(summary.getAttribute('title'), `${title} (doc.long)`);
+  // In words, and the hover names the field as the author named it, never its internal `doc.` path.
+  equal(summary.parentElement.textContent, `Heading — filled from ${short}`);
+  equal(summary.getAttribute('title'), title);
   deepEqual(picker.items.map(({ label }) => label), [short, 'Title (page.title)', 'Title (form.title)']);
   equal(panel.querySelector('input[aria-label="Field title"]').getAttribute('maxlength'), '120');
 

@@ -1,8 +1,9 @@
 import { blockNames } from './block-name.js';
-import { SURFACES_EVENT } from './proof-headline.js';
+import { problemsOnWeb, SURFACES_EVENT, surfaceWords, webProblems } from './proof-headline.js';
 import { own } from './mail-preview-view.js';
 import { writeProofNote } from './proof-note.js';
-import { createSurfaceParity, directBlocks, proofNoteText, shortCopy, UNCHECKED } from './surface-parity-checks.js';
+import { createSurfaceParity, directBlocks, UNCHECKED } from './surface-parity-checks.js';
+import { longCopy, proofNoteText } from './surface-parity-words.js';
 import { createShowButton, stackNote } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
 
@@ -16,20 +17,6 @@ const NAMES = { email: 'Email', tui: 'Terminal' };
 const CLIENTS = ' Mail apps are checked under Client support.';
 /** @type {Parity} */
 const FAILED = { state: 'failed', differences: [] };
-
-/** @param {Parity} parity @param {string} name @param {string} where @param {string} more */
-function longCopy({ state, differences: { length }, blocked }, name, where, more) {
-  if (blocked) return `${name} can’t be built until the issues below are fixed.${more}`;
-  if (state === 'differs') {
-    const count = length === 1 ? 'One difference' : `${length} differences`;
-    return `${count} between the saved Web page and ${name}${where}.${more}`;
-  }
-  return {
-    matches: `No differences found by the ${name} checks${where}.${more}`,
-    unchecked: `Save a page with blocks to compare it with ${name}.`,
-    failed: `Could not compare the saved page with ${name}.`,
-  }[state];
-}
 
 /** @param {Element} node @param {string} text */
 function write(node, text) {
@@ -68,6 +55,10 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
   line.dataset.slot = 'agility-surface-parity';
   line.setAttribute('aria-live', 'polite');
   line.setAttribute('aria-atomic', 'true');
+  // The summary says what the Proof headline says, in its words: problems on Web first, then each surface.
+  const web = doc.createElement('span');
+  web.dataset.surface = 'web';
+  line.append(web);
   let revision = 0;
   /** The latest request; older comparisons still waiting to run are dropped. */
   let requests = 0;
@@ -88,8 +79,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     tag.dataset.surface = key;
     const status = doc.createElement('span');
     status.id = `surface-parity-${key}`;
-    tag.append(`${name} · `, status);
-    line.append(...(index ? ['; ', tag] : [tag]));
+    tag.append(status);
+    line.append(...(index ? [' · ', tag] : [tag]));
     bar.querySelector(`ui-segmented-control-item[value="${key}"]`)?.setAttribute('aria-describedby', status.id);
 
     const { region } = previews[surface];
@@ -115,7 +106,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
   bar.querySelector('ui-segmented-control')?.after(line);
 
   /** Tells the Proof headline what each surface found, and the problems on Web its note lists.
-   * @param {Parity} email @param {Parity} tui @param {string[]} [deadLinks] @param {unknown[]} [refused] */
+   * @param {Parity} email @param {Parity} tui @param {unknown[]} [deadLinks] @param {unknown[]} [refused] */
   const tell = (email, tui, deadLinks = [], refused = []) => proofNote?.dispatchEvent(
     new (doc.defaultView?.CustomEvent ?? CustomEvent)(SURFACES_EVENT, { detail: { email, tui, deadLinks, refused } }));
 
@@ -149,7 +140,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
   function renderStatus(view, current) {
     const where = comparedAt(view.key);
     view.tag.dataset.parity = current.state;
-    write(view.status, shortCopy(current, where));
+    write(view.status, surfaceWords(view.name, current));
     write(view.summary, longCopy(current, view.name, where, view.more));
   }
 
@@ -168,10 +159,13 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
       view.list.hidden = !rows.length;
       view.list.replaceChildren(...rows);
     }
+    const { deadLinks = [], refusedImages: refused = [] } = parity;
+    const problems = webProblems({ deadLinks, refused });
+    write(web, problems ? `${problemsOnWeb(problems)} · ` : '');
     if (proofNote) {
-      const refused = parity.refusedImages ?? [];
-      writeProofNote(proofNote, proofNoteText(parity, terminalCols), refused, blockLabels, showProblem);
-      tell(parity.email, parity.tui, parity.deadLinks, refused);
+      const text = proofNoteText(parity, terminalCols, blockLabels);
+      writeProofNote(proofNote, text, [...deadLinks, ...refused], blockLabels, showProblem);
+      tell(parity.email, parity.tui, deadLinks, refused);
     }
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);
@@ -191,6 +185,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     try {
       if (proofNote) writeProofNote(proofNote, '', [], blockLabels);
       tell(FAILED, FAILED);
+      write(web, '');
       for (const view of views) {
         renderStatus(view, FAILED);
         view.list.hidden = true;

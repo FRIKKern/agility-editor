@@ -38,3 +38,9 @@ test('a word cut that would keep less than half keeps a plain cut instead', () =
   const cut = shortLabel(`A ${'b'.repeat(68)}`);
   assert.equal(cut, `A ${'b'.repeat(45)}…`);
 });
+
+test('a cut after a sentence ends drops its full stop or comma, so the ellipsis never follows one', () => {
+  assert.equal(shortLabel('Start with a shape. See how it fits on a wide page.', 24), 'Start with a shape…');
+  assert.equal(shortLabel('The Old Library, side entrance', 18), 'The Old Library…');
+  assert.equal(shortLabel('Wait... and then the rest of a long line', 10), 'Wait...…');
+});

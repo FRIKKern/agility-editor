@@ -1,4 +1,4 @@
-import { deepEqual, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { showLabels } from './show-label.js';
@@ -21,9 +21,12 @@ test('a Show button names its block as its row does: a short name as it is, a lo
   deepEqual(showLabels('Figure'), { label: 'Show Figure', name: 'Show Figure on the Web canvas' });
   deepEqual(showLabels('Return to the top'),
     { label: 'Show Return to the top', name: 'Show Return to the top on the Web canvas' });
-  deepEqual(showLabels(CUT), { label: 'Show Start with a shape.…', name: `Show ${CUT} on the Web canvas` });
+  // A cut after a full stop drops it, so the ellipsis never follows one (short-label.js).
+  deepEqual(showLabels(CUT), { label: 'Show Start with a shape…', name: `Show ${CUT} on the Web canvas` });
+  // The spoken name drops a name's own full stop before "on the Web canvas", never doubling the punctuation.
   deepEqual(showLabels('The Old Library, side entrance.'), { label: 'Show The Old Library, side…',
-    name: 'Show The Old Library, side entrance. on the Web canvas' });
+    name: 'Show The Old Library, side entrance on the Web canvas' });
+  deepEqual(showLabels('Wait...').name, 'Show Wait... on the Web canvas');
   deepEqual(showLabels('x'.repeat(30)).label, `Show ${'x'.repeat(23)}…`);
 });
 
@@ -53,7 +56,7 @@ test('Email and Terminal Show buttons share one rule: a short visible label, the
     ['Return to the top', 'Show Return to the top', 'Show Return to the top on the Web canvas'],
     [LINK, 'Show Go back up to where…', `Show ${LINK} on the Web canvas`],
     ['Image', 'Show Image', 'Show Image on the Web canvas'],
-    [CUT, 'Show Start with a shape.…', `Show ${CUT} on the Web canvas`],
+    [CUT, 'Show Start with a shape…', `Show ${CUT} on the Web canvas`],
   ]);
 });
 
@@ -77,4 +80,6 @@ test('Terminal\'s one stacking note names each group by the words its blocks\' S
   deepEqual([image?.querySelector(':scope > span')?.textContent,
     image?.querySelector('[data-slot=button]')?.textContent],
   ['The east beds on Monday. — Shown as a text stand-in.', 'Show The east beds on Monday.']);
+  equal(image?.querySelector('ui-button')?.getAttribute('aria-label'),
+    'Show The east beds on Monday on the Web canvas');
 });

@@ -190,16 +190,19 @@ test('requires Text, Alt text, Link text and Link URL', () => {
   }
 });
 
-test('validates an image URL as pasted', () => {
+test('validates an image URL as pasted, and says so once the author tries Apply, as Link URL does', () => {
   const i = mount();
   i.sync({ block: figure });
   for (const value of [' /trail.png', 'data:image/png;base64, AAAA', 'javascript:alert(1)']) {
     i.edit('Image URL', value);
-    i.assertIssue('Image URL', IMAGE_URL_ERROR);
+    i.assertIssue('Image URL');
     assert.ok(i.disabled());
   }
   i.apply();
+  i.assertIssue('Image URL', IMAGE_URL_ERROR);
   assert.deepEqual(i.calls, []);
+  i.edit('Image URL', 'javascript:alert(2)');
+  i.assertIssue('Image URL', IMAGE_URL_ERROR);
 });
 
 test('preserves drafts on sync, locks inputs and applies on selection', () => {

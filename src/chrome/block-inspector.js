@@ -81,7 +81,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     }
     if (typeof set.src === 'string' && imageIssue) {
       const issue = imageIssue({ op: 'patch-block', id, set });
-      marked += showIssue(active.fields.find(({ key }) => key === 'src'), issue);
+      marked += showIssue(active.fields.find(({ key }) => key === 'src'), issue, true);
       if (issue) issues++;
     }
     return { set, issues, marked };

@@ -1,6 +1,8 @@
 import { blockedSummary, proofIssueList } from '../core/proof-issues.js';
 import { typeName } from '../model/block-type-name.js';
-import { blockedLayoutLine, cleanHeadline, layoutLine, SURFACES_EVENT, surfacesHeadline } from './proof-headline.js';
+import {
+  blockedLayoutLine, cleanHeadline, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
+} from './proof-headline.js';
 import { createShowButton } from './show-label.js';
 
 /**
@@ -134,5 +136,8 @@ export function mountStandaloneProof(doc, showIssue) {
     status.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: 'instant' });
   }
 
-  return { showNext, showProof, showBundle, showFocused };
+  /** The next step after a publish request, naming the problems on Web the Proof lists. */
+  const showPublished = () => showNext(publishNote(webProblems(surfaces)));
+
+  return { showNext, showProof, showBundle, showFocused, showPublished };
 }

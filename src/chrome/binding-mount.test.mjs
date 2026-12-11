@@ -104,7 +104,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   await click(button(CREATE));
   assert.deepEqual(await binding('h1'), { field: 'headline' });
   assert.equal(await creationVisible(), false);
-  assert.equal(await summary(), `Hero ↔ ${short}`);
+  assert.equal(await summary(), `Hero — filled from ${short}`);
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline']);
   assert.equal(await undoTitle(), `Undo: fill from ${short}`);
 
@@ -113,7 +113,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await creationVisible(), true);
   assert.equal(await summary(), 'Hero — not filled from a field');
   assert.equal(await read('el.redo()'), true);
-  assert.equal(await summary(), `Hero ↔ ${short}`);
+  assert.equal(await summary(), `Hero — filled from ${short}`);
 
   await click('[data-slot="select-trigger"][aria-label="Document field"]');
   await click('ui-select[aria-label="Document field"] ui-select-item[value="title"]');
@@ -123,7 +123,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   await click(button('Stop filling this block'));
   assert.equal(await binding('h1'), null);
   assert.equal(await read('el.undo()'), true);
-  assert.equal(await summary(), 'Hero ↔ Title');
+  assert.equal(await summary(), 'Hero — filled from Title');
   assert.equal(await read('el.redoTitle()'), 'Redo Stopped filling from Title', 'the step names the field by title');
 
   // Read-only disables binding and field creation during a save.
@@ -145,7 +145,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.deepEqual(await read('errors'), ['unsupported-op', 'unsupported-op']);
   assert.deepEqual(await binding('h1'), { field: 'title' });
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline'], 'no field is left over');
-  assert.equal(await summary(), 'Hero ↔ Title');
+  assert.equal(await summary(), 'Hero — filled from Title');
   await read('el.accept = null');
 
   // A new section emits no event; the shell's onSaved(draft) resyncs the panel, with no read-only toggle.
@@ -159,7 +159,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   await read(`mount.sync({ section: el.section, rev: '9' })`);
   assert.equal(await panelHidden(), true);
   await read(`el.select(['h1'])`);
-  assert.equal(await summary(), `Hero ↔ ${short}`);
+  assert.equal(await summary(), `Hero — filled from ${short}`);
 
   await read(`el.select(['img'])`);
   assert.equal(await summary(), 'Figure — not filled from a field');
@@ -179,7 +179,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.deepEqual(await read('mount.fields'), recovered);
   assert.deepEqual(await read('reported.at(-1)'), ['lead', 'headline']);
   await read(`el.select(['h1'])`);
-  assert.equal(await summary(), 'Hero ↔ headline', 'a recovered field is titled by its name');
+  assert.equal(await summary(), 'Hero — filled from headline', 'a recovered field is titled by its name');
   assert.equal(await read(`mount.host.querySelector('${fieldSelect}').value`), 'headline');
   await read(`mount.load({ section: el.section })`);
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['headline']);

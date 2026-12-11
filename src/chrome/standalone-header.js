@@ -1,5 +1,6 @@
 // The standalone page's header. Publishing is one pair, Check page then Publish request, and Reset waits in More so
 // it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change.
+import { besideCheckPage } from './bar.js';
 
 // UI SDK draws popover triggers smaller than BarkUI buttons and gives them rounded corners. The page's nav gives
 // its triggers the button's size and stepped clip. The standalone stylesheet applies the clip and focus ring.
@@ -56,6 +57,7 @@ export function mountHeader({ doc, editor, nav }) {
   // Publish request follows Check page, its reason under it at the pair's start.
   if (check && publish) {
     check.after(publish);
+    besideCheckPage(publish);
     Object.assign(publish.style, {
       justifyItems: 'start', gridTemplateColumns: 'minmax(max-content, min(38vw, 12rem))', rowGap: '0.125rem',
     });

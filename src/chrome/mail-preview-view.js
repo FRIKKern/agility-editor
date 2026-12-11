@@ -7,7 +7,8 @@ import { renderMailHtml } from '../ops/mail-render.js';
 import { fixingField } from './difference-focus.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
-/** @typedef {{ message: string, blockId?: string, details?: string, fix?: string }} Finding */
+/** `stops`: the finding stops the email being built. */
+/** @typedef {{ message: string, blockId?: string, details?: string, fix?: string, stops?: true }} Finding */
 /** @typedef {ReturnType<typeof import('../ops/mail-matrix.js').evaluateMailMatrix>} Matrix */
 
 const CLIENT_NAMES = {
@@ -151,7 +152,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
         const row = /^rows\[(\d+)\]$/.exec(path);
         const node = row ? nodes[Number(row[1])] : undefined;
         const fix = fixingField(code, node?.sourceType);
-        findings.push({ message, blockId: node?.id, ...(fix && { fix }) });
+        findings.push({ message, blockId: node?.id, ...(fix && { fix }), stops: true });
       }
       const order = new Map(blocks.map((block, index) => [own(block, 'id'), index]));
       /** @param {Finding} finding */
@@ -163,7 +164,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
         (error instanceof Error ? error.message : 'Could not build the email preview.');
       const block = blockAt(finding?.path ?? '', blocks);
       const fix = fixingField(finding?.code, own(block, 'type'));
-      findings.push({ message, blockId: own(block, 'id'), ...(fix && { fix }) });
+      findings.push({ message, blockId: own(block, 'id'), ...(fix && { fix }), stops: true });
     }
   }
   return { checkpoint, html, findings, envelope, sent: html && mailMessage(html) };

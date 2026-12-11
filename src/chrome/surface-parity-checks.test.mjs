@@ -4,7 +4,8 @@ import { instantiateTemplate } from '../core/block-templates.js';
 import { planTuiFlow } from '../core/tui-flow.js';
 import { createM1Page } from '../model/m1-page.js';
 import { referenceFrame } from '../ops/web-placement-loss.js';
-import { createSurfaceParity, proofNoteText, STACKED, surfaceParity } from './surface-parity-checks.js';
+import { createSurfaceParity, STACKED, surfaceParity } from './surface-parity-checks.js';
+import { proofNoteText } from './surface-parity-words.js';
 import { TUI_WIDTHS } from './tui-preview-panel.js';
 
 /** @param {object[]} blocks @param {object} [extra] */
@@ -163,7 +164,8 @@ test('nothing to compare is "not checked yet", and a check that throws marks onl
   doesNotThrow(() => surfaceParity(hostile));
   // The Email preview reports its own build error as a finding, as its panel does; the Terminal check throws.
   deepEqual(surfaceParity(hostile), { tui: { state: 'failed', differences: [] },
-    email: { state: 'differs', differences: [{ message: 'expected enumerable data properties' }], blocked: true } });
+    email: { state: 'differs', differences: [{ message: 'expected enumerable data properties', stops: true }],
+      blocked: true } });
 });
 
 const GAP = 'No picture yet. Readers won’t see it.';

@@ -38,12 +38,12 @@ test('BarkUI Redo and Publish request follow history, proof, and read-only state
   assert.deepEqual(await states(), [
     ['Undo', 'button', true, true, 'Undo'],
     ['Redo', 'button', true, true, 'Redo'],
-    ['Publish request', 'button', true, true, 'Run Check page first'],
+    ['Publish request', 'button', true, true, 'Waiting for this version to be checked'],
   ]);
   await evaluate('syncBar({ canRedo: true, redoTitle: "Redo resize" })');
   assert.deepEqual((await states()).slice(1), [
     ['Redo', 'button', false, false, 'Redo: resize'],
-    ['Publish request', 'button', true, true, 'Run Check page first'],
+    ['Publish request', 'button', true, true, 'Waiting for this version to be checked'],
   ]);
   await evaluate(`document.querySelector(${JSON.stringify(redo)}).focus()`);
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter' });

@@ -17,7 +17,7 @@ let hintCount = 0;
 /** @param {string} hintId */
 const panelMarkup = (hintId) => `
 <section data-slot="agility-tui-preview-panel" aria-label="Terminal preview">
-  <ui-field data-slot="field">
+  <ui-field data-slot="field" style="--bark-field-width: fit-content">
     <ui-field-label data-slot="field-label">Terminal width</ui-field-label>
     <ui-segmented-control data-slot="segmented-control" aria-label="Terminal width" value="${DEFAULT_TUI_COLS}"
       style="flex-wrap: wrap;">

@@ -90,16 +90,16 @@ test('the Fill from a field panel names a paragraph as it appears on the canvas'
   await evaluate(`document.querySelector(${JSON.stringify(CREATE)}).scrollIntoView({ block: 'nearest' })`);
   await click(CREATE);
   const [canvas, summary, innerText] = await until(words, ([text, binding]) =>
-    text === PLACEHOLDER && binding.endsWith(' ↔ Summary'));
-  equal(summary, `${canvas} ↔ Summary`, 'the field is named by its title');
-  equal(innerText, `${canvas} ↔ filled from Summary`);
+    text === PLACEHOLDER && binding.endsWith(' — filled from Summary'));
+  equal(summary, `${canvas} — filled from Summary`, 'the field is named by its title, in words');
+  equal(innerText, `${canvas} — filled from Summary`);
 
   const { result: { objectId } } = await send('Runtime.evaluate', {
     expression: `document.querySelector('${SUMMARY}')`,
   });
   const { nodes } = await send('Accessibility.queryAXTree', { objectId, role: 'StaticText' });
   equal(nodes.filter(({ ignored }) => !ignored).map(({ name }) => name?.value).join(''),
-    `${canvas} filled from Summary`, 'the live line exposes the displayed name to assistive tech');
+    `${canvas} — filled from Summary`, 'the live line exposes the displayed name to assistive tech');
 
   // Unbind is disabled while the bind is saved.
   await until(() => evaluate(`document.querySelector('bp-agility')?.readOnly === false

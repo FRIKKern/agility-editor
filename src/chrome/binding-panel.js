@@ -4,7 +4,6 @@ import { fieldTitle, shortFieldTitle } from '../model/bound-display.js';
 import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
-import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 const NAME_REQUIRED = 'Enter a field name.';
@@ -14,7 +13,7 @@ const MARKUP = `
 <section data-slot="agility-binding-panel" aria-label="Fill from a field" hidden>
   <p data-slot="agility-current-binding" aria-live="polite" aria-atomic="true" tabindex="-1"
     style="overflow-wrap:anywhere"
-    ><span></span><span aria-hidden="true"></span><span style="${VISUALLY_HIDDEN}"></span><span></span></p>
+    ><span></span><span></span><span></span></p>
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Document field</ui-field-label>
     <ui-select data-slot="select" aria-label="Document field" disabled>
@@ -200,18 +199,18 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const boundName = block?.binding || '';
     const title = boundName ? fieldTitle(boundName, fields) : '';
     const label = labels.get(boundName) ?? title;
-    const parts = !block ? ['', '', '', ''] : boundName ? [block.label, ' ↔', ' filled from', ` ${label}`]
-      : [block.label, '', '', ' — not filled from a field'];
+    const parts = !block ? ['', '', ''] : boundName ? [block.label, ' — filled from', ` ${label}`]
+      : [block.label, '', ' — not filled from a field'];
     parts.forEach((text, index) => {
       const part = summary.children[index];
-      const wrapPath = index === 3 && label === boundName && title === boundName && boundName.includes('.');
+      const wrapPath = index === 2 && label === boundName && title === boundName && boundName.includes('.');
       if (part.textContent !== text || Boolean(part.firstElementChild) !== wrapPath) {
         part.replaceChildren(wrapPath ? fieldPathText(doc, text) : text);
       }
     });
-    const path = `doc.${boundName}`;
-    if (boundName) summary.children[3].setAttribute('title', title === boundName ? path : `${title} (${path})`);
-    else summary.children[3].removeAttribute('title');
+    // The hover names the field as the author named it, whole where the line cuts it short.
+    if (boundName) summary.children[2].setAttribute('title', title);
+    else summary.children[2].removeAttribute('title');
 
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));
     atLimit = fields.length >= MAX_DOC_FIELDS;

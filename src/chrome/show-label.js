@@ -15,7 +15,9 @@ export const shortShowName = (name) => shortLabel(name.replace(/\s+/g, ' ').trim
  * @param {string} name the block's name as its row shows it @returns {{ label: string, name: string }}
  */
 export function showLabels(name) {
-  return { label: `Show ${shortShowName(name)}`, name: `Show ${name.replace(/\s+/g, ' ').trim()} on the Web canvas` };
+  // A name that ends a sentence drops its full stop before "on the Web canvas".
+  const whole = name.replace(/\s+/g, ' ').trim().replace(/(?<!\.)\.$/, '');
+  return { label: `Show ${shortShowName(name)}`, name: `Show ${whole} on the Web canvas` };
 }
 
 /** @param {string[]} names "A, B and C" */
