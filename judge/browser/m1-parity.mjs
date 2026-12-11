@@ -80,7 +80,7 @@ main {
 }
 :is(section, ${BLOCK}) {
   position: relative;
-  border: 1px solid var(--ui-border);
+  border: 1px solid var(--ui-input);
   background-color: var(--ui-background);
 }
 section {
