@@ -5,6 +5,17 @@ import { openEditor, until } from './dev-editor-tab.mjs';
 import { mailBodyIn, pointerClick } from './mail-frame.mjs';
 
 export const LOOKS = /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']]);
+/**
+ * The look a one-look test file runs, read from its name, scripts/<test>-<width>-<scheme>.test.mjs; a name that is not
+ * one of LOOKS throws. scripts/look-files.test.mjs checks every look has its file.
+ * @param {string} url import.meta.url @returns {readonly [number, 'light' | 'dark']}
+ */
+export function lookOf(url) {
+  const name = url.slice(url.lastIndexOf('/') + 1);
+  const look = LOOKS.find(([width, scheme]) => name.endsWith(`-${width}-${scheme}.test.mjs`));
+  if (!look) throw new Error(`${name} names no look in LOOKS: ${LOOKS.map((l) => l.join('-')).join(', ')}`);
+  return look;
+}
 export const CAPTURES = process.env.AGILITY_HEADING_ANCHOR_CAPTURES;
 export const PANEL = '#mail-preview';
 export const DIFFERENCES = '[data-slot=agility-surface-differences] li > span';
