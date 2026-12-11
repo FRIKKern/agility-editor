@@ -48,7 +48,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   function tell(section, frame, ids, ev, ops) {
     let next = section;
     try { for (const op of ops) next = applyOp(next, op).section; } catch { return; }
-    if (next !== section) say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.()));
+    if (next !== section) say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section));
   }
 
   return {
