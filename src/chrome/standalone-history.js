@@ -27,7 +27,30 @@ export function mountStandaloneHistory(el, ledger) {
   const doc = el.ownerDocument;
   /** @type {'not yet' | 'shown' | 'over'} */ let told = 'not yet';
   const store = historyStore(doc.defaultView);
-  const { panel, sync } = createHistoryPanel(doc, { onUndo: () => el.undo(), onRedo: () => el.redo() });
+  /** Undo and Redo here change the canvas above the panel. The pressed button keeps its place on screen, so focus
+   * never scrolls out of view with it. @param {() => unknown} step */
+  const steady = (step) => () => {
+    const focus = doc.activeElement;
+    // The control itself: its ui-toolbar-button host draws no box of its own (display: contents).
+    const button = focus?.closest('[data-slot=agility-history-panel] ui-toolbar-button') ? focus : null;
+    const top = button?.getBoundingClientRect().top ?? 0;
+    step();
+    const win = doc.defaultView;
+    if (!button || !win) return;
+    const keep = () => {
+      if (doc.activeElement !== button) return;
+      const moved = button.getBoundingClientRect().top - top;
+      if (Math.abs(moved) >= 1) win.scrollBy(0, moved);
+    };
+    keep();
+    // The canvas, the inspector and the saved page settle over the next moments: each change in the page's size
+    // keeps the button in place, while it has focus. Scrolling by hand changes no size, so it is left alone.
+    if (!win.ResizeObserver) return;
+    const watch = new win.ResizeObserver(keep);
+    watch.observe(doc.body);
+    win.setTimeout(() => watch.disconnect(), 2000);
+  };
+  const { panel, sync } = createHistoryPanel(doc, { onUndo: steady(() => el.undo()), onRedo: steady(() => el.redo()) });
   const heading = doc.createElement('h2');
   heading.textContent = 'History';
   panel.prepend(heading);
