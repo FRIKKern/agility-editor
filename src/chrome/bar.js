@@ -41,7 +41,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
 
   const frameControl = doc.createElement('ui-segmented-control');
   frameControl.dataset.slot = 'segmented-control';
-  frameControl.setAttribute('aria-label', 'Frame');
+  frameControl.setAttribute('aria-label', 'Screen size');
   frameControl.setAttribute('value', frame);
   const indicator = doc.createElement('ui-segmented-control-indicator');
   indicator.dataset.slot = 'segmented-control-indicator';

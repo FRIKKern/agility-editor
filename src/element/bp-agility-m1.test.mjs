@@ -6,7 +6,7 @@ import { freePort, openTab, startServer } from './chrome-harness.mjs';
 const CANVAS = '[data-slot="agility-canvas"]';
 const ACTION = 'a[data-slot="agility-action"]';
 const HERO = '[data-block-id="h1"]';
-const FRAME = 'ui-segmented-control[aria-label="Frame"]';
+const FRAME = 'ui-segmented-control[aria-label="Screen size"]';
 const frameItem = (value) => `${FRAME} ui-segmented-control-item[value="${value}"]`;
 const button = (label) => `ui-button[aria-label="${label}"] [data-slot="button"]`;
 const undo = button('Undo'), redo = button('Redo'), publish = button('Publish request');
