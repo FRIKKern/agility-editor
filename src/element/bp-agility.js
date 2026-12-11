@@ -9,6 +9,7 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
+import { sayKey } from './key-note.js';
 import { ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
@@ -45,6 +46,7 @@ export class BpAgility extends ReflectedAttrs {
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
       onFocusSelected: () => this.#focusSelected(),
+      onSay: (text) => sayKey(this.#canvas, text),
       onEmit: this.#emit,
     });
   }

@@ -35,14 +35,14 @@ export function createController(host) {
     return res;
   };
   let history = createStack({ apply });
-  let keys = createKeyboardLift(host.getFields);
+  let keys = createKeyboardLift(host);
   const run = createKeyRun(finishKeyRun);
 
   function reset() {
     epoch += 1; selGen += 1; lastEmittedSel = '';
     proof.clear();
     history = createStack({ apply });
-    keys = createKeyboardLift(host.getFields);
+    keys = createKeyboardLift(host);
     request.clear(); run.clear();
   }
 

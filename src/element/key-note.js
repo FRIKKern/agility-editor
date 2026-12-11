@@ -1,0 +1,47 @@
+// The words a keyboard lift, move or drop says: a polite status after the canvas, there (empty) from the first
+// selection sync so screen readers hear its first words, and shown pinned to the bottom of the view while it has
+// words, so a sighted keyboard user reads the same. It empties when the selection changes or the section is replaced.
+import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
+
+const SHOWN = 'position:sticky;bottom:0;z-index:1;margin:0;padding:calc(var(--agility-unit, 0.25rem)*2) '
+  + 'calc(var(--agility-unit, 0.25rem)*3);border:1px solid var(--ui-ring-border);'
+  + 'background-color:var(--ui-background);color:var(--ui-foreground);font-size:0.875rem';
+const EMPTY = `position:absolute;${VISUALLY_HIDDEN}`;
+
+/** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string }>} */
+const notes = new WeakMap();
+
+/** @param {HTMLElement} canvas */
+function noteOf(canvas) {
+  let entry = notes.get(canvas);
+  if (!entry) {
+    const note = canvas.ownerDocument.createElement('p');
+    note.dataset.slot = 'agility-key-note';
+    note.setAttribute('role', 'status');
+    note.style.cssText = EMPTY;
+    entry = { note, ids: '' };
+    notes.set(canvas, entry);
+  }
+  if (entry.note.parentNode !== canvas.parentNode) canvas.parentElement?.append(entry.note);
+  return entry;
+}
+
+/** @param {HTMLElement} note @param {string} text */
+function show(note, text) {
+  note.textContent = text;
+  note.style.cssText = text ? SHOWN : EMPTY;
+}
+
+/** Says `text` beside `canvas`, polite and visible. @param {HTMLElement | null} canvas @param {string} text */
+export function sayKey(canvas, text) {
+  if (canvas?.parentNode) show(noteOf(canvas).note, text);
+}
+
+/** Puts the note in place and empties it once the selected ids change. @param {HTMLElement} canvas
+ * @param {string[]} selected */
+export function syncKeyNote(canvas, selected) {
+  if (!canvas.parentNode) return;
+  const entry = noteOf(canvas), ids = selected.join('\0');
+  if (ids !== entry.ids && entry.note.textContent) show(entry.note, '');
+  entry.ids = ids;
+}

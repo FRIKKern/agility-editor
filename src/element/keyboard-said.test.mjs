@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { createM1Page } from '../model/m1-page.js';
+import { createController } from './controller.js';
+import { sayKey, syncKeyNote } from './key-note.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+const space = { key: ' ' };
+const altDown = { key: 'ArrowDown', altKey: true };
+const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
+const OVERLAP = /Overlaps Action “Return to the top”: one hides part of the other\.$/;
+
+/** The M1 page in its wide frame with the paragraph selected; `said` is everything the editor says, in order. */
+function mount() {
+  /** @type {string[]} */ const said = [];
+  const ctrl = createController({
+    getFrame: () => 'wide', isReadOnly: () => false,
+    onRender() {}, onSyncChrome() {}, onSyncSelection() {}, onFocusSelected() {}, onEmit() {},
+    onSay: (text) => said.push(text),
+  });
+  ctrl.setSection(createM1Page());
+  ctrl.select(['p1']);
+  return { ctrl, said };
+}
+
+const area = (/** @type {ReturnType<typeof mount>['ctrl']} */ ctrl, /** @type {string} */ id) =>
+  ctrl.section.layout.frames.wide.places[id].area;
+
+test('Space lift, each arrow and the drop are said, and the drop lands where the words said', () => {
+  const { ctrl, said } = mount();
+  assert.equal(ctrl.handleKey(space), true);
+  assert.deepEqual(said, [`Lifted ${P}. Arrows move, Space drops, Escape puts back`]);
+  ctrl.handleKey({ key: 'ArrowRight' });
+  ctrl.handleKey({ key: 'ArrowRight' });
+  assert.deepEqual(said.slice(1), ['Row 4, column 3.', 'Row 4, column 4.']);
+  ctrl.handleKey(space);
+  assert.equal(said.at(-1), `Dropped ${P}`);
+  assert.deepEqual(area(ctrl, 'p1'), [4, 4, 7, 14]);
+});
+
+test('Escape says the block is put back, where it started', () => {
+  const { ctrl, said } = mount();
+  ctrl.handleKey(space);
+  ctrl.handleKey({ key: 'ArrowDown' });
+  ctrl.handleKey({ key: 'Escape' });
+  assert.deepEqual(said.slice(1), ['Row 5, column 2.', `${P} put back`]);
+  assert.deepEqual(area(ctrl, 'p1'), [4, 2, 7, 12]);
+});
+
+test('Alt+Down onto another block says the overlap when it happens, and the move stands as with a mouse drag', () => {
+  const { ctrl, said } = mount();
+  ctrl.handleKey(altDown);
+  assert.deepEqual(said, ['Row 5, column 2.'], 'one row down still clears the action');
+  ctrl.handleKey(altDown);
+  assert.equal(said.length, 2);
+  assert.match(said[1], /^Row 6, column 2\. /);
+  assert.match(said[1], OVERLAP);
+  ctrl.finishKeyRun();
+  assert.deepEqual(area(ctrl, 'p1'), [6, 2, 9, 12]);
+});
+
+test('a lifted move onto another block says the overlap too, and a resize says its size', () => {
+  const { ctrl, said } = mount();
+  ctrl.handleKey(space);
+  ctrl.handleKey({ key: 'ArrowDown' });
+  ctrl.handleKey({ key: 'ArrowDown' });
+  assert.match(said.at(-1) ?? '', OVERLAP);
+  ctrl.handleKey(space);
+  said.length = 0;
+  ctrl.handleKey({ key: 'ArrowLeft', shiftKey: true });
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^9 columns wide, 3 rows tall\. /);
+  assert.match(said[0], OVERLAP);
+});
+
+test('a key with nowhere to go says nothing', () => {
+  const { ctrl, said } = mount();
+  ctrl.select(['h1']);
+  ctrl.handleKey({ key: 'ArrowUp', altKey: true });
+  assert.deepEqual(said, []);
+});
+
+test('the key note is a polite status after the canvas, shown while it has words, emptied by a new selection', () => {
+  const { window } = new JSDOM('<main><div data-slot="agility-canvas"></div></main>');
+  try {
+    const canvas = /** @type {HTMLElement} */ (window.document.querySelector('[data-slot=agility-canvas]'));
+    syncKeyNote(canvas, ['p1']);
+    const note = /** @type {HTMLElement} */ (canvas.nextElementSibling);
+    assert.equal(note.dataset.slot, 'agility-key-note');
+    assert.equal(note.getAttribute('role'), 'status');
+    assert.equal(note.textContent, '');
+    assert.equal(note.style.position, 'absolute', 'empty, it takes no room');
+
+    sayKey(canvas, 'Row 6, column 2. Overlaps Action “Return to the top”: one hides part of the other.');
+    assert.match(note.textContent ?? '', OVERLAP);
+    assert.equal(note.style.position, 'sticky');
+    assert.equal(note.style.bottom, '0px');
+
+    syncKeyNote(canvas, ['p1']);
+    assert.match(note.textContent ?? '', OVERLAP, 'the same selection keeps the words');
+    syncKeyNote(canvas, ['h1']);
+    assert.equal(note.textContent, '');
+    assert.equal(note.style.position, 'absolute');
+  } finally {
+    window.close();
+  }
+});
