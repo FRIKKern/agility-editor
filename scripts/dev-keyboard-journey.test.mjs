@@ -74,7 +74,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
     for (let i = 0; i < 40 && !(await evaluate(is(selector))); i++) await press('Tab', modifiers);
     assert.equal(await evaluate(is(selector)), true, `Tab reached ${selector}`);
   };
-  // Arrows follow reading order, which a move on the grid leaves as it was: Home, then down to the block.
+  // Arrows follow the drawn order, which a move on the grid changes: Home, then down to the block.
   const arrowTo = async (/** @type {string} */ id) => {
     await press('Home');
     for (let i = 0; i < 12 && !(await evaluate(is(`[data-block-id="${id}"]`))); i++) await press('ArrowDown');
@@ -140,8 +140,9 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       // 3. Move the heading below the others: lift, arrows until it overlaps nothing, drop.
       await press(' ');
       assert.match(await note(), /^Lifted Heading “Opening hours”/);
-      for (let i = 0; i < 20 && (i < 1 || / Overlaps /.test(await note())); i++) await press('ArrowDown');
-      assert.match(await note(), /^Row \d+, column \d+\.$/);
+      // An overlap is said once as it begins and once as it ends; the list, drawn last, is the last one to end.
+      for (let i = 0; i < 20 && !/No longer overlaps .*List/.test(await note()); i++) await press('ArrowDown');
+      assert.match(await note(), /^Row \d+, column \d+\. No longer overlaps .*List “[^”]*”\.$/);
       await press(' ');
       assert.match(await note(), /^Dropped Heading “Opening hours”/);
       await settled();

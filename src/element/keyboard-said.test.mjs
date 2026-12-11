@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { createController } from './controller.js';
 import { sayKey, syncKeyNote } from './key-note.js';
+import { moveSaid } from './move-said.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -13,10 +14,10 @@ const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
 const OVERLAP = /Overlaps Action “Return to the top”: one hides part of the other\.$/;
 
 /** The M1 page in its wide frame with the paragraph selected; `said` is everything the editor says, in order. */
-function mount() {
+function mount(frame = 'wide') {
   /** @type {string[]} */ const said = [];
   const ctrl = createController({
-    getFrame: () => 'wide', isReadOnly: () => false,
+    getFrame: () => frame, isReadOnly: () => false,
     onRender() {}, onSyncChrome() {}, onSyncSelection() {}, onFocusSelected() {}, onEmit() {},
     onSay: (text) => said.push(text),
   });
@@ -70,9 +71,41 @@ test('a lifted move onto another block says the overlap too, and a resize says i
   ctrl.handleKey(space);
   said.length = 0;
   ctrl.handleKey({ key: 'ArrowLeft', shiftKey: true });
-  assert.equal(said.length, 1);
-  assert.match(said[0], /^9 columns wide, 3 rows tall\. /);
-  assert.match(said[0], OVERLAP);
+  assert.deepEqual(said, ['9 columns wide, 3 rows tall.'], 'a resize that keeps the overlap does not say it again');
+});
+
+// Window 8 (PR 487) left out 4: moving a block past others said "Overlaps …" on every key until it was clear.
+test('moved past three blocks, each overlap is said once when it begins and once when it ends', () => {
+  const { ctrl, said } = mount('compact');
+  ctrl.select(['h1']);
+  for (let i = 0; i < 13; i++) ctrl.handleKey(altDown);
+  assert.equal(said.length, 13, 'each key still says where the block is');
+  assert.equal(said.at(-1), 'Row 14, column 1. No longer overlaps Action “Return to the top”.');
+  const overlaps = said.flatMap((text, i) => {
+    const words = text.replace(/^Row \d+, column 1\.\s*/, '');
+    return words ? [`${i + 1} ${words}`] : [];
+  });
+  assert.deepEqual(overlaps, [
+    `1 Overlaps ${P}: one hides part of the other.`,
+    '4 Overlaps Image “Figure”: one hides part of the other.',
+    `5 No longer overlaps ${P}.`,
+    '10 Overlaps Action “Return to the top”: one hides part of the other.',
+    '11 No longer overlaps Image “Figure”.',
+    '13 No longer overlaps Action “Return to the top”.',
+  ]);
+});
+
+test('a key that begins two overlaps names both; one that ends one names it, and the move stays said', () => {
+  const at = (/** @type {[number, number, number, number]} */ img) => {
+    const section = createM1Page();
+    section.layout.frames.wide.places.img.area = img;
+    return section;
+  };
+  const [clear, onTwo, onOne] = [at([4, 14, 8, 22]), at([4, 4, 10, 12]), at([7, 4, 10, 12])];
+  assert.equal(moveSaid(onTwo, 'wide', ['img'], false, undefined, clear), `Row 4, column 4. Overlaps ${P} and `
+    + 'Action “Return to the top”: one hides part of the other.');
+  assert.equal(moveSaid(onOne, 'wide', ['img'], false, undefined, onTwo), `Row 7, column 4. No longer overlaps ${P}.`);
+  assert.equal(moveSaid(onOne, 'wide', ['img'], true, undefined, onOne), '8 columns wide, 3 rows tall.');
 });
 
 test('a key with nowhere to go says nothing', () => {
