@@ -119,7 +119,10 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await capture('email-1280-images-on', '#mail-preview');
 
     await size(375);
-    await click('#mail-preview ui-segmented-control-item[value=mobile]');
+    // Press Mobile where it is: the Email differences above it can push it below the window at 375.
+    const mobile = '#mail-preview ui-segmented-control-item[value=mobile]';
+    await evaluate(`document.querySelector('${mobile}').scrollIntoView({ block: 'center' })`);
+    await click(mobile);
     await until(() => inMailFrame(port, `[innerWidth, document.images[0]?.naturalWidth]`),
       (v) => v?.[0] === 375 && v[1] === 360, 'mobile email image');
     await capture('email-375-images-on', '#mail-preview');

@@ -19,6 +19,18 @@ test('an image at a site path is named in the email\'s differences, with what to
   ]);
 });
 
+test('a site-path image is read against the page\'s https address, sent as that address and not listed', () => {
+  const blocks = [intro, { id: 'mark', type: 'image', src: '/media/mark.png', alt: 'A small mark' },
+    { id: 'bare', type: 'image', src: 'plain.png', alt: 'A plain one' }];
+  const at = (pageUrl) => inspectSection({ id: 'story', type: 'section', pageUrl, blocks }, undefined, blocks);
+  const sent = at('https://example.test/trail/notes');
+  deepEqual(sent.findings, []);
+  ok(sent.html.includes('<img src="https://example.test/media/mark.png" alt="A small mark"'), sent.html);
+  ok(sent.html.includes('<img src="https://example.test/trail/plain.png" alt="A plain one"'), sent.html);
+  // An http page address is not one an inbox will load from, so the author still hears about it.
+  deepEqual(at('http://example.test/trail/').findings.map(({ blockId }) => blockId), ['mark', 'bare']);
+});
+
 test('an image at a full web address is not a difference', () => {
   const { html, findings } = inspect([intro, { id: 'mark', type: 'image', src: 'https://example.test/m.png',
     alt: 'A small mark' }]);

@@ -21,6 +21,7 @@ const WEB = `bp-agility [data-block-id=${ID}]`;
 const LIVE = `[data-block=${ID}]`;
 // Email lists each difference beside its Show button, as Terminal does.
 const MAIL = '#mail-preview [data-slot=agility-surface-differences] ul';
+const START_ALT = 'A triangle centered on a plain background.';
 const MAIL_PANEL = '#mail-preview [data-slot=agility-mail-preview-panel]';
 const TUI = '#tui-preview pre';
 const SUMMARY = '[data-slot=agility-surface-parity]';
@@ -125,10 +126,13 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       await choose('email');
       const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
         .filter((row) => row.getClientRects().length)
-        .map((row) => row.querySelector(':scope > span').innerText)`), (rows) => rows?.length >= 2);
-      // The text and figure pairs stay side by side as email columns, and the start image shows, so neither is listed.
-      deepEqual(mailRows.slice(0, 2), [
+        .map((row) => row.querySelector(':scope > span').innerText)`), (rows) => rows?.length >= 3);
+      // The text and figure pairs stay side by side as email columns, so neither is listed. The start image is at a
+      // site path, which no inbox can load, so it is.
+      deepEqual(mailRows.slice(0, 3), [
         `${ROW} — ${GAP}`,
+        `${START_ALT.slice(0, -1)} — Image “${START_ALT}” is at /media/start-shape.png, which only works on the `
+          + 'website, so it won’t load in the email. Give the image a full web address to show it.',
         'Return to the top — Link to the top of the page left out: an email has no page top.',
       ]);
       equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${ROW}`,
@@ -146,7 +150,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
         const panel = ${query('#mail-preview')}.getBoundingClientRect();
         const buttons = document.querySelectorAll('#mail-preview ${DIFFERENCES} [data-slot=button]');
         const { scrollWidth, clientWidth } = document.documentElement;
-        return buttons.length === 4 && scrollWidth <= clientWidth && [...buttons].every((button) => {
+        return buttons.length === 5 && scrollWidth <= clientWidth && [...buttons].every((button) => {
           const { left, right } = button.getBoundingClientRect();
           return right > left && left >= panel.left && right <= panel.right && button.scrollWidth <= button.clientWidth;
         });

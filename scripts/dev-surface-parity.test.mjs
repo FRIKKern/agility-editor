@@ -76,7 +76,7 @@ test('the editor page says next to the surface switch how the saved page transla
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
-    const SITE = `${IMAGE}. — Image “${IMAGE}.” is at /media/start-shape.png, which only works on the website,`
+    const SITE = `${IMAGE} — Image “${IMAGE}.” is at /media/start-shape.png, which only works on the website,`
       + ' so it won’t load in the email. Give the image a full web address to show it.';
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
       [SITE, SHOW(IMAGE)], [TOP, SHOW('Return to the top')],
@@ -123,7 +123,7 @@ test('the editor page says next to the surface switch how the saved page transla
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
     for (const width of [375, 1280]) {
       await load(width);
-      equal(await until(line, (text) => !text.includes('not checked')), START.replace('2', '3'));
+      equal(await until(line, (text) => !text.includes('not checked')), START.replace(/2(?= d\w+ in T)/, '3'));
       await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
@@ -171,7 +171,7 @@ test('the editor page says next to the surface switch how the saved page transla
         getComputedStyle(button.firstElementChild).cursor === 'not-allowed'])`);
     await resetPage(evaluate, click);
     await until(() => evaluate(`typeof window.finishParityCheck === 'function'`), Boolean);
-    deepEqual(await buttons(), Array(3).fill([true, true]));
+    deepEqual(await buttons(), Array(4).fill([true, true]));
     await evaluate('window.finishParityCheck()');
     equal(await until(line, (text) => text === START), START);
     deepEqual(await buttons(), Array(2).fill([false, false]));
