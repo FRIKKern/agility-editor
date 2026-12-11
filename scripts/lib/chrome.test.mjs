@@ -1,16 +1,27 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
-import fs, { existsSync } from 'node:fs';
+import fs, { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { chromeUp, profileDir, startChrome, stopChrome, stopOwnedChrome } from './chrome.mjs';
-import { freePort } from '../../test-support/chrome-env.mjs';
+import { files } from './files.mjs';
+import { assertBrowserAllowed, NO_BROWSER_MARKER } from './no-browser.mjs';
+import { freePort, useChrome } from '../../test-support/chrome-env.mjs';
 
 const processGone = () => Object.assign(new Error('no such process'), { code: 'ESRCH' });
 const permissionDenied = () => Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
 const pid = 12345;
+
+// The no-browser marker (no-browser.mjs) is only tested for, never read. Faked here, so these pass on any machine.
+function fakeMarker(/** @type {import('node:test').TestContext} */ t, present) {
+  const real = fs.existsSync;
+  const exists = t.mock.method(fs, 'existsSync', (p) => (p === NO_BROWSER_MARKER ? present : real(p)));
+  syncBuiltinESMExports();
+  t.after(() => { exists.mock.restore(); syncBuiltinESMExports(); });
+}
 
 test('Chrome readiness returns false when DevTools never answers', { timeout: 5000 }, async (t) => {
   const server = createServer(() => {});
@@ -26,6 +37,7 @@ test('Chrome readiness returns false when DevTools never answers', { timeout: 50
 
 for (const failure of ['PID file write', 'DevTools readiness', 'first group stop', 'group stop']) {
   test(`Chrome launcher reports the startup error when ${failure} fails`, async (t) => {
+    fakeMarker(t, false);
     const port = await freePort();
     const dir = profileDir(port);
     const chrome = process.env.CHROME;
@@ -129,4 +141,58 @@ test('Chrome teardown escalates to SIGKILL when a group member survives its lead
   assert.deepEqual(kill.mock.calls.map(({ arguments: args }) => args), [
     [-pid, 'SIGTERM'], [-pid, 0], [-pid, 'SIGKILL'], [-pid, 0],
   ]);
+});
+
+const refused = (/** @type {NodeJS.ErrnoException} */ error) =>
+  error.code === 'FLEET_NO_BROWSER' && /mac-run\.sh/.test(error.message);
+
+function tempDir(/** @type {import('node:test').TestContext} */ t) {
+  const dir = mkdtempSync(`${tmpdir()}/no-browser-`);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function noLaunch(/** @type {import('node:test').TestContext} */ t, marked) {
+  fakeMarker(t, marked);
+  const spawn = t.mock.method(childProcess, 'spawn', () => assert.fail('spawned in a no-browser test'));
+  syncBuiltinESMExports();
+  t.after(() => { spawn.mock.restore(); syncBuiltinESMExports(); });
+  return { spawn, fetch: t.mock.method(globalThis, 'fetch', async () => ({ ok: false })) };
+}
+
+test('the no-browser guard refuses when the marker file exists', (t) => {
+  const marker = `${tempDir(t)}/no-browser`;
+  writeFileSync(marker, '');
+  assert.throws(() => assertBrowserAllowed(marker), refused);
+});
+
+test('the no-browser guard returns when the marker file is absent', (t) => {
+  assert.equal(assertBrowserAllowed(`${tempDir(t)}/no-browser`), undefined);
+});
+
+test('startChrome refuses on a marked machine before it looks for, borrows or spawns a Chrome', async (t) => {
+  const { spawn, fetch } = noLaunch(t, true);
+  await assert.rejects(startChrome(1), refused);
+  assert.equal(spawn.mock.callCount(), 0);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('startChrome goes on as before when the machine is not marked', async (t) => {
+  const { spawn, fetch } = noLaunch(t, false);
+  useChrome(t, `${tempDir(t)}/no-chrome-here`);
+  await assert.rejects(startChrome(1), /no Chrome found/);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(spawn.mock.callCount(), 0);
+});
+
+// A new harness that starts a browser, simulator or screen capture of its own must go through the guard too.
+const LAUNCH = new RegExp(['--remote-debugging-port', 'chromium\\.launch', 'puppeteer\\.launch',
+  'launchPersistentContext', 'simctl', 'screencapture', 'open -a'].join('|'));
+test('every file that starts a browser calls the no-browser guard', () => {
+  const root = new URL('../../', import.meta.url).pathname;
+  const read = (/** @type {string} */ f) => readFileSync(root + f, 'utf8');
+  const launchers = files(root).filter((f) => /\.m?js$/.test(f) && !f.startsWith('docs/')
+    && !f.endsWith('/no-browser.mjs') && LAUNCH.test(read(f)));
+  assert.ok(launchers.includes('scripts/lib/chrome.mjs'), 'the fence found no launcher, so it fences nothing');
+  assert.deepEqual(launchers.filter((f) => !read(f).includes('assertBrowserAllowed(')), []);
 });
