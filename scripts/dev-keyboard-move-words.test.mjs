@@ -63,7 +63,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         // Space lifts, an arrow moves, Space drops: each is said.
         await key(' ', 'Space');
         assert.match(await note(), /^Lifted Paragraph “.+”\. Arrows move, Space drops, Escape puts back$/);
-        await key('ArrowRight');
+        await key('ArrowDown');
         assert.match(await note(), /^Row \d+, column \d+\./);
         await key(' ', 'Space');
         assert.match(await note(), /^Dropped Paragraph “.+”$/);
@@ -72,10 +72,12 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         await wait(`${EDITOR}.rev === '${Number(rev) + 2}'`);
 
         // Alt+Down until the paragraph lands on the next block: the words come with the press that overlaps.
-        let said = '';
+        let said = '', at = Number(rev) + 2;
         for (let press = 0; press < 3 && !OVERLAP.test(said); press++) {
           await key('ArrowDown', 'ArrowDown', 1);
           said = await note();
+          // Alt's release ends the run and saves it; the next press waits for the save, as a person's would.
+          await wait(`${EDITOR}.rev === '${++at}'`);
         }
         assert.match(said, OVERLAP);
         assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1', 'focus stays on the block');
