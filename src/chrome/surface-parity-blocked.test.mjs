@@ -35,7 +35,7 @@ test('Email that cannot be built says so next to the switch and above its rows',
   await parity.sync(page([{ id: 'trap', type: 'figure', src: 'javascript:alert(1)', alt: 'A trap' }]));
   // Beside the switch, the headline's words; the image the web page refuses counts as a problem on Web first.
   deepEqual([status('web').text, status('email')],
-    ['1 problem on Web · ', { text: 'Email can’t be built', state: 'differs' }]);
+    ['1 problem on Web', { text: 'Email can’t be built', state: 'differs' }]);
   equal($('#mail-preview [data-slot=agility-surface-differences] p').textContent,
     'Email can’t be built until the issues below are fixed. Mail apps are checked under Client support.');
   deepEqual(differences('mail-preview'),

@@ -56,9 +56,11 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
   line.setAttribute('aria-live', 'polite');
   line.setAttribute('aria-atomic', 'true');
   // The summary says what the Proof headline says, in its words: problems on Web first, then each surface.
+  // Each part is an inline-block in the page header, so the separator after Web is its own text.
   const web = doc.createElement('span');
   web.dataset.surface = 'web';
-  line.append(web);
+  const afterWeb = doc.createTextNode('');
+  line.append(web, afterWeb);
   let revision = 0;
   /** The latest request; older comparisons still waiting to run are dropped. */
   let requests = 0;
@@ -161,7 +163,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     }
     const { deadLinks = [], refusedImages: refused = [] } = parity;
     const problems = webProblems({ deadLinks, refused });
-    write(web, problems ? `${problemsOnWeb(problems)} · ` : '');
+    write(web, problems ? problemsOnWeb(problems) : '');
+    afterWeb.data = problems ? ' · ' : '';
     if (proofNote) {
       const text = proofNoteText(parity, terminalCols, blockLabels);
       writeProofNote(proofNote, text, [...deadLinks, ...refused], blockLabels, showProblem);
@@ -186,6 +189,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
       if (proofNote) writeProofNote(proofNote, '', [], blockLabels);
       tell(FAILED, FAILED);
       write(web, '');
+      afterWeb.data = '';
       for (const view of views) {
         renderStatus(view, FAILED);
         view.list.hidden = true;
