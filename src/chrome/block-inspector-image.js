@@ -15,8 +15,9 @@ const REFUSED = 'The image was not added: the editor is busy or read-only. Try a
 
 /**
  * Choose image… reads a file from the author's computer into the page as one patch-block, its own undo step, then
- * hands focus to Alt text. What goes wrong (not an image, too large, an address that does not load) shows under the
- * field until the source changes or the author types a new address.
+ * hands focus to Alt text with its words selected, so typing replaces a description of the old image. What goes
+ * wrong (not an image, too large, an address that does not load) shows under the field until the source changes or
+ * the author types a new address.
  * @param {Document} doc
  * @param {{ field: HTMLElement, input: HTMLInputElement | HTMLTextAreaElement, note: HTMLElement,
  *   error: HTMLElement | null, hint: string, bound: boolean, source: string, baseline: string }} draft
@@ -64,7 +65,9 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     /** @type {Patch} */ const patch = { op: 'patch-block', id: String(at), set: { src } };
     const refused = issue || place.imageIssue?.(patch) || (place.onPatch(patch, false) === false ? REFUSED : '');
     say(refused);
-    if (!refused) alt.focus();
+    if (refused) return;
+    alt.focus();
+    alt.select(); // the words described the old image: typing replaces them
   });
 
   /** @param {string} text */
