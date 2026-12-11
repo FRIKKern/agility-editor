@@ -4,6 +4,7 @@ import { mount as mountBlockPalette } from '../chrome/palette-mount.js';
 import { mountHeader, mountMore } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
+import { mountTabNearest } from '../chrome/tab-nearest.js';
 import { mountViewport } from '../chrome/viewport-mount.js';
 import { BpAgility } from './bp-agility.js';
 
@@ -14,6 +15,7 @@ if (editor instanceof BpAgility) {
   /** Check page's image load probe, from the surface switch. */
   let checkImages = async () => {};
   mountMore(document);
+  mountTabNearest(document);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
     {

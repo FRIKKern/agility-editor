@@ -1,0 +1,113 @@
+// The last step of the keyboard journey, at every width, light and dark: after a clean Check page, Publish request
+// is at most 2 key presses from the result that takes focus, and the header keeps its height so the canvas stays. A
+// check that blocks keeps focus on the result and Publish request beside Check page. At 1680, Tab from Delete block
+// onto Field name scrolls only as far as needed.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { keyboard } from '../test-support/dev-editor-tab.mjs';
+import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { PAINT, SEEN, is } from './lib/keyboard-journey.mjs';
+
+const CAPTURES = process.env.AGILITY_EVIDENCE_DIR;
+const EDITOR = query('bp-agility');
+const CHECK = '#check [data-slot=button]';
+const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
+const DELETE = '[data-slot=agility-block-inspector] ui-button[aria-label="Delete block"] [data-slot=button]';
+const FIELD_NAME = 'input[aria-label="Field name"]';
+const HEAD = {
+  id: 'main', type: 'heading', heading: 'Trail guide', level: 1, wide: [1, 1, 3, 12], compact: [1, 1, 3, 9],
+};
+const NOTES = { ...HEAD, id: 'notes', heading: 'Trail notes', level: 2, wide: [3, 1, 5, 12], compact: [3, 1, 5, 9] };
+const BODY = {
+  id: 'body', type: 'paragraph', text: 'Start at the gate and keep left at the fork.',
+  wide: [5, 1, 7, 12], compact: [5, 1, 8, 9],
+};
+// The stub proof blocks a heading that skips a level, and passes anything else.
+function proofFor(_origin, { section, rev }) {
+  const skip = section.blocks.find((block) => block.id === 'notes' && block.level === 3);
+  const findings = skip ? [{ law: 'skipped-heading-level', blockId: 'notes', level: 3, previous: 1 }] : [];
+  const laws = findings.map(({ law }) => ({ id: law, status: 'fail', measured: 1 }));
+  const diffs = [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 }));
+  return { bundle: { rev, laws, status: laws.length ? 'fail' : 'pass', diffs }, findings };
+}
+const STEADY = `[document.querySelector('.top').getBoundingClientRect().height,
+  ${EDITOR}.getBoundingClientRect().top + scrollY]`;
+
+for (const width of [390, 768, 1440, 1680]) {
+  for (const theme of ['light', 'dark']) {
+    const at = `${width}-${theme}`;
+    test(`Check page, then Publish request in at most 2 key presses at ${at}`, { timeout: 60000 }, async (t) => {
+      const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
+      const { evaluate, send } = look;
+      const { press } = keyboard(look);
+      const shot = async (name) => {
+        deepEqual(await evaluate(SEEN), [true, true, true], `${name}: focus shows, whole and on top`);
+        if (!CAPTURES) return;
+        await evaluate(PAINT);
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(CAPTURES, `${name}-${at}.png`), Buffer.from(data, 'base64'));
+      };
+      const tabTo = async (selector) => {
+        for (let i = 0; i < 40 && !(await evaluate(is(selector))); i++) await press('Tab');
+        ok(await evaluate(is(selector)), `Tab reached ${selector}`);
+      };
+      const check = async (state) => {
+        await tabTo(CHECK);
+        await press('Enter');
+        await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => state.test(text ?? ''));
+        ok(await evaluate(is('#proof-status')), 'the result takes focus');
+      };
+      await look.view(width, theme, 844);
+      await look.open('/', `${EDITOR}?.readOnly === false`, theme);
+      await evaluate('document.fonts.ready.then(() => true)');
+      if (process.env.CI_FONT === '1') ok(await evaluate(`getComputedStyle(${EDITOR}).fontFamily.includes('Verdana')`));
+
+      const before = await evaluate(STEADY);
+      await check(/^Clean/);
+      let presses = 0;
+      for (; presses < 2 && !(await evaluate(is(PUBLISH))); presses++) await press('Tab');
+      t.diagnostic(`${at}: result → Publish request in ${presses} key presses`);
+      ok(await evaluate(is(PUBLISH)), `Publish request within 2 key presses of the result, not ${presses}`);
+      equal(await evaluate(`${query('#proof-status')}.nextElementSibling.dataset.slot`), 'agility-publish');
+      equal(await evaluate(`document.querySelectorAll(${JSON.stringify(PUBLISH)}).length`), 1, 'moved, not copied');
+      deepEqual(await evaluate(STEADY), before, 'the header keeps its height and the canvas stays');
+      await shot('9-publish-focus');
+      await press('Enter');
+      await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));
+      equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no sideways scroll');
+
+      // A heading that skips a level blocks the check: the result keeps focus, and Publish request its place.
+      await look.seed([HEAD, { ...NOTES, level: 3 }, BODY]);
+      await look.open('/', `${EDITOR}?.readOnly === false`, theme);
+      const blocked = await evaluate(STEADY);
+      await check(/^Blocked$/);
+      equal(await evaluate(`${query('#check')}.nextElementSibling.dataset.slot`), 'agility-publish');
+      deepEqual(await evaluate(STEADY), blocked, 'a blocked result moves nothing either');
+      await shot('9-blocked-result');
+    });
+  }
+}
+
+test('at 1680, Tab from Delete block scrolls Field name only as far as needed', { timeout: 60000 }, async (t) => {
+  const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
+  const { evaluate } = look;
+  const { press } = keyboard(look);
+  await look.view(1680, 'light', 844);
+  await look.open('/', `${EDITOR}?.readOnly === false`, 'light');
+  equal(await evaluate(`getComputedStyle(${query('main')}).display`), 'grid', 'the inspector is a column');
+  await evaluate(`${EDITOR}.focusBlock('body')`);
+  await press('Enter');
+  for (let i = 0; i < 20 && !(await evaluate(is(DELETE))); i++) await press('Tab');
+  ok(await evaluate(is(DELETE)), 'Tab reached Delete block');
+  const from = await evaluate('scrollY');
+  await press('Tab');
+  ok(await evaluate(is(FIELD_NAME)), 'Tab goes on to Field name');
+  await evaluate(PAINT);
+  const [moved, bottom, height] = await evaluate(`[scrollY - ${from},
+    document.activeElement.getBoundingClientRect().bottom, innerHeight]`);
+  t.diagnostic(`1680: Tab onto Field name scrolled ${moved} px; its bottom at ${bottom} of ${height}`);
+  deepEqual(await evaluate(SEEN), [true, true, true], 'Field name shows, whole and on top');
+  ok(bottom > height - 48, `Field name sits at the window's lower edge, not centred: bottom ${bottom} of ${height}`);
+});

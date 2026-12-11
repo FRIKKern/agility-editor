@@ -3,6 +3,7 @@ import { typeName } from '../model/block-type-name.js';
 import {
   blockedLayoutLine, cleanHeadline, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
 } from './proof-headline.js';
+import { placePublish } from './publish-place.js';
 import { backToProof, createShowButton } from './show-label.js';
 import { followProof } from './web-summary.js';
 
@@ -83,6 +84,7 @@ export function mountStandaloneProof(doc, showIssue) {
   /** @param {...string} values */
   function showProof(...values) {
     clearReturn();
+    placePublish(doc, false);
     cleanWeb = '';
     if (proofIssues) proofIssues.textContent = '';
     showNext();
@@ -117,6 +119,7 @@ export function mountStandaloneProof(doc, showIssue) {
         maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
       cleanWeb = web;
       listSurfaces(true);
+      placePublish(doc, true);
       return;
     }
     // One row per issue, with Show; the notes (reader gaps, starter words, video) follow, as on a clean proof. The

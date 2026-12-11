@@ -215,10 +215,11 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       await press('Enter');
       await wait(`document.getElementById('proof-state')?.textContent.startsWith('Clean')`);
       step('8 check page');
-      await tabTo(PUBLISH, 8);
+      await tabTo(PUBLISH);
       await press('Enter');
       await wait(`/passed Check page and is ready to publish/.test(document.body.innerText)`);
       step('9 publish request');
+      assert.ok(counts['9 publish request'] <= 3, 'at most 2 presses from the result');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no sideways scroll');
       t.diagnostic(`${width} ${scheme} key presses: ${JSON.stringify(counts)}`);
     });
