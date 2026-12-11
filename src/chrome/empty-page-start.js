@@ -1,0 +1,53 @@
+// The standalone page with no blocks: the canvas and the inspector say what to do. + Block can't add to an empty
+// page (a new block needs one to follow: palette-mount.js), so the way on is Reset, which brings back the starting
+// blocks. "Start again" under the canvas words is that Reset, and the canvas's one tab stop while it is empty.
+
+import { EMPTY_PAGE, EMPTY_SLOT } from '../canvas/empty-page.js';
+import { createChromeButton } from './button.js';
+
+export const EMPTY_NEXT = 'Start again brings back the starting blocks.';
+export const EMPTY_INSPECTOR = `${EMPTY_PAGE} Use Start again on the canvas to bring back the starting blocks.`;
+
+/**
+ * Adds Start again to each empty canvas the editor draws, and swaps the inspector's "Select a block" for the same
+ * words while the page is empty. Once the starting blocks are back, focus that the redraw left on the whole canvas or
+ * on nothing goes to the first block, so the author carries on where they pressed.
+ * @param {Document} doc @param {HTMLElement & { focusBlock: (id: string) => boolean }} editor
+ * @param {HTMLElement} panel the inspector's
+ */
+export function mountEmptyPage(doc, editor, panel) {
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  const note = panel.querySelector('[data-slot=agility-block-empty]');
+  const Observer = doc.defaultView?.MutationObserver;
+  if (!canvas || !note || !Observer) return;
+  const select = note.textContent;
+  let started = false;
+  const fill = () => {
+    const box = canvas.querySelector(`[data-slot=${EMPTY_SLOT}]`);
+    note.textContent = box ? EMPTY_INSPECTOR : select;
+    if (box && !box.querySelector('ui-button')) {
+      const next = doc.createElement('p');
+      next.style.cssText = 'margin: 0';
+      next.textContent = EMPTY_NEXT;
+      const start = createChromeButton(doc, 'Start again', () => {
+        started = true;
+        /** @type {HTMLElement | null} */ (doc.querySelector('#reset [data-slot=button]'))?.click();
+      });
+      start.setDisabled(false);
+      box.append(next, start.host);
+    }
+    const first = canvas.querySelector('[data-slot=agility-block]');
+    if (!started || !first) return;
+    started = false;
+    const focused = doc.activeElement;
+    if (focused && focused !== doc.body && focused !== canvas) return;
+    editor.focusBlock(first.getAttribute('data-block-id') ?? '');
+  };
+  new Observer(fill).observe(canvas, { childList: true });
+  // Cancel in the Reset dialog leaves the page empty: nothing to hand focus on for.
+  doc.getElementById('reset-dialog')?.addEventListener('openchange', (event) => {
+    const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
+    if (value === false && returnValue !== 'reset') started = false;
+  });
+  fill();
+}

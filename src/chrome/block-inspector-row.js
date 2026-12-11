@@ -3,6 +3,7 @@ import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } f
 import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
+import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
@@ -100,6 +101,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   panel.classList.add('panel');
   panel.prepend(title);
   aside.prepend(panel);
+  mountEmptyPage(doc, editor, panel);
 
   const sync = (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;

@@ -8,6 +8,7 @@ import { buildForm, formHtml } from './form.js';
 import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
+import { emptyPage } from './empty-page.js';
 import { effectiveFrame, resolvePlaces, tokenVar } from './frames.js';
 export { availableFrames, effectiveFrame, resolvePlaces, tokenVar } from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
@@ -135,6 +136,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
     if (place) appendResizeHandles(node, label, place, cols);
     nodes.push(node);
   }
+  if (!nodes.length) nodes.push(emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
   canvas.dataset.frame = active;
   canvas.dataset.cols = String(cols);
