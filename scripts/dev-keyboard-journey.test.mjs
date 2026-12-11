@@ -148,13 +148,13 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       assert.equal(await evaluate(is(`${PANEL} textarea[name=quote]`)), true);
       await press('a', MOD);
       await type('Doors open at nine.');
+      // Straight on, while the text saves: every key is kept, and the Tab out applies it once the save ends.
       await press('Tab');
-      await wait(`${blockOf('quote')}.text === 'Doors open at nine.'`);
-      await settled();
       await type('The caretaker');
       await press('Tab');
       await wait(`${blockOf('quote')}.attribution === 'The caretaker'`);
       await settled();
+      assert.equal(await evaluate(`${blockOf('quote')}.text`), 'Doors open at nine.');
       assert.equal(await evaluate(is(APPLY)), true, 'Tab stops on Apply, not on Delete block');
       assert.equal(await evaluate(`document.activeElement.getAttribute('aria-disabled')`), 'true');
       await shot('4-apply-focus');
