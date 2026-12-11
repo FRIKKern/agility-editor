@@ -4,6 +4,7 @@ import {
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
 import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
+import { starterWords } from '../core/starter-words.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { isDeleteKey } from './keyboard.js';
@@ -126,7 +127,8 @@ export function createCanvas(doc, ctrl) {
       return done ? '' : 'the editor refused the edit';
     };
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
-    return Boolean(editText(node, { multiline, label, words, say, commit, wait }));
+    const starter = starterWords(block).has(words.trim());
+    return Boolean(editText(node, { multiline, label, words, starter, say, commit, wait }));
   };
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
