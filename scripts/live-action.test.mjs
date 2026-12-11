@@ -106,7 +106,7 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
     if (destination.startsWith('/')) {
       equal(row.textContent, block.label, `Email keeps the action words: ${input}`);
       ok(findings.some(({ blockId, message }) =>
-        blockId === id && message.includes(`links to ${destination}, which only works on the website`)));
+        blockId === id && message === `Links to ${destination}, which only works on the website. Sent as plain text.`));
     }
     if (pageTop) {
       equal(row.textContent, '', `Email leaves the action label out: ${input}`);

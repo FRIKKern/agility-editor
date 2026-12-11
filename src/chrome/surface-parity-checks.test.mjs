@@ -38,8 +38,7 @@ test('a clean page matches Email and Terminal; a page with known differences nam
   const { email, tui } = surfaceParity(DIFFERENT);
   equal(email.state, 'differs');
   deepEqual(email.differences, [{ blockId: 'img', message: DESCRIBED },
-    { blockId: 'a1', message: 'Action “Back up” links to /back, which only works on the website.'
-      + ' Sent as plain text.' },
+    { blockId: 'a1', message: 'Links to /back, which only works on the website. Sent as plain text.' },
   ]);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
     { blockId: LONG, message: 'Does not fit at 80 characters.' }] });

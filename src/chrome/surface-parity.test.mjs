@@ -122,7 +122,7 @@ test('the Email region lists each difference beside its button and points on to 
       'mail-preview-differences']);
   deepEqual(differences('mail-preview'), [
     { text: `A square — ${DESCRIBED}`, button: 'Show A square on the Web canvas' },
-    { text: 'Back up — Action “Back up” links to /back, which only works on the website. Sent as plain text.',
+    { text: 'Back up — Links to /back, which only works on the website. Sent as plain text.',
       button: 'Show Back up on the Web canvas' }]);
   deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
     ['Show A square', 'Show Back up'], 'the visible labels name the blocks');

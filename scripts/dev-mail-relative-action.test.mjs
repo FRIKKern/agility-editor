@@ -10,7 +10,7 @@ const PANEL = '#mail-preview';
 const STAGE = PANEL + ' [data-slot=agility-mail-stage]';
 const DIFFERENCES = PANEL + ' [data-slot=agility-surface-differences]';
 const DESTINATION = 'https://example.test/checklist';
-const MESSAGE = 'Action “Read the guide” links to /guide, which only works on the website. Sent as plain text.';
+const MESSAGE = 'Links to /guide, which only works on the website. Sent as plain text.';
 
 const blocks = [
   { id: 'lead-title', type: 'heading', tone: 'lead', level: 1, heading: 'Field notes for quiet gardens' },
