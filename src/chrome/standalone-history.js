@@ -9,7 +9,9 @@ import { historyStore, STORED_STEPS } from './standalone-history-store.js';
  *   undo?: () => boolean, redo?: () => boolean,
  * }} HistoryEditor */
 
-export const HISTORY_CLEARED = 'Undo and redo history was cleared because the draft changed.';
+// Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
+// the save service started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
+export const UNDO_STARTS_OVER = 'Undo starts over: the page was changed outside this tab since your last edit here.';
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {
@@ -41,6 +43,5 @@ export function mountStandaloneHistory(el, ledger) {
       store.save(draft, { ...stack().snapshot(STORED_STEPS), fields: ledger.fields() });
     },
     drop: store.drop,
-    hasSteps: () => stack().steps('undo').length > 0 || stack().steps('redo').length > 0,
   };
 }

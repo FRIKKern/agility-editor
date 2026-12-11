@@ -10,7 +10,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const DIR = process.env.AGILITY_HISTORY_EVIDENCE_DIR;
 const PANEL = '[data-slot=agility-history-panel]';
 const BAR = '[data-slot=agility-bar]';
-const NOTE = 'Undo and redo history was cleared because the draft changed.';
+const NOTE = 'Undo starts over: the page was changed outside this tab since your last edit here.';
 const FIELD = { name: 'headliner', title: 'Headliner', type: 'string' };
 const RUNS = [[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']];
 
@@ -61,7 +61,7 @@ async function browser(t) {
   };
   const request = (path, init = undefined) => fetch(new URL(path, server.url), init);
   const draft = async () => (await request('/api/draft')).json();
-  const note = () => evaluate("document.querySelector('#draft-error').textContent");
+  const note = () => evaluate("document.querySelector('#reset-status').textContent");
   const rows = () => evaluate(`Array.from(document.querySelectorAll('${PANEL} li'), (row) => row.textContent)`);
   return { tab, wait, ready, open, reload, press, request, draft, note, rows };
 }
@@ -124,9 +124,10 @@ for (const [width, scheme] of RUNS) {
     assert.equal((await request('/api/reset', { method: 'POST' })).status, 200);
     await reload(8);
     assert.equal(await note(), NOTE);
+    assert.equal(await evaluate("document.querySelector('#draft-error').textContent"), '');
     assert.deepEqual(await rows(), []);
     assert.equal(await evaluate('editor.undo() || editor.redo()'), false);
-    await shot('history-cleared', '#draft-error');
+    await shot('history-cleared', '#reset-status');
     await reload(8);
     assert.equal(await note(), '');
   });

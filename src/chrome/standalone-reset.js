@@ -78,6 +78,8 @@ export function mountReset(doc, hooks) {
   return {
     /** Locks Undo reset while the shell is busy. */
     sync(/** @type {boolean} */ locked) { undo.toggleAttribute('disabled', locked); },
+    /** Shows a plain note in the same status line, which the next reset or saved edit clears. */
+    note(/** @type {string} */ message) { status.textContent = message; },
     /** After an edit is saved, the page Undo reset would bring back is gone. */
     edited() {
       drop();

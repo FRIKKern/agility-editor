@@ -11,8 +11,12 @@ class TestElement extends EventTarget {
   textContent = '';
   /** @type {Record<string, string>} */ style = {};
   /** @type {unknown[]} */ children = [];
+  /** @type {Record<string, string>} */ dataset = {};
+  classList = { add() {} };
 
   append(...nodes) { this.children.push(...nodes); }
+  prepend(...nodes) { this.children.unshift(...nodes); }
+  after() {}
   replaceChildren(...nodes) { this.children = nodes; }
 
   toggleAttribute(name, enabled) {
