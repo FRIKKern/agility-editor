@@ -86,7 +86,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
           const { top, bottom, left, right } = note.getBoundingClientRect();
           return { top, bottom, left, right, position: getComputedStyle(note).position };
         })()`);
-        assert.equal(box.position, 'sticky');
+        assert.equal(box.position, 'fixed');
         const seen = JSON.stringify(box);
         assert.ok(box.top >= 0 && box.bottom <= 844 && box.bottom > box.top, `the words are in view: ${seen}`);
         assert.ok(box.left >= 0 && box.right <= width, `no sideways overflow: ${seen}`);

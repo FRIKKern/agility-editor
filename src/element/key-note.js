@@ -1,10 +1,12 @@
 // The words a keyboard lift, move or drop says: a polite status after the canvas, there (empty) from the first
-// selection sync so screen readers hear its first words, and shown pinned to the bottom of the view while it has
-// words, so a sighted keyboard user reads the same. It empties when the selection changes or the section is replaced.
+// selection sync so screen readers hear its first words, and shown fixed at the bottom of the window while it has
+// words, so a sighted keyboard user reads the same wherever the canvas has scrolled (the standalone editor scrolls
+// sideways, so a sticky note would only stick inside the editor's own box). It empties when the selection changes
+// or the section is replaced.
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 
-const SHOWN = 'position:sticky;bottom:0;z-index:1;margin:0;padding:calc(var(--agility-unit, 0.25rem)*2) '
-  + 'calc(var(--agility-unit, 0.25rem)*3);border:1px solid var(--ui-ring-border);'
+const SHOWN = 'position:fixed;inset-inline:16px;bottom:16px;z-index:1;margin:0;'
+  + 'padding:calc(var(--agility-unit, 0.25rem)*2) calc(var(--agility-unit, 0.25rem)*3);border:1px solid var(--ui-ring-border);'
   + 'background-color:var(--ui-background);color:var(--ui-foreground);font-size:0.875rem';
 const EMPTY = `position:absolute;${VISUALLY_HIDDEN}`;
 

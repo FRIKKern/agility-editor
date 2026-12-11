@@ -95,8 +95,8 @@ test('the key note is a polite status after the canvas, shown while it has words
 
     sayKey(canvas, 'Row 6, column 2. Overlaps Action “Return to the top”: one hides part of the other.');
     assert.match(note.textContent ?? '', OVERLAP);
-    assert.equal(note.style.position, 'sticky');
-    assert.equal(note.style.bottom, '0px');
+    assert.equal(note.style.position, 'fixed');
+    assert.equal(note.style.bottom, '16px');
 
     syncKeyNote(canvas, ['p1']);
     assert.match(note.textContent ?? '', OVERLAP, 'the same selection keeps the words');
