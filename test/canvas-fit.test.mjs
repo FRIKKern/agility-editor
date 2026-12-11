@@ -1,0 +1,49 @@
+// Below a Compact width the canvas fits the window, and the width line says so; a Wide width keeps 1:1 and scrolls.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { renderCanvas } from '../src/canvas/grid.js';
+import { createM1Page } from '../src/model/m1-page.js';
+import { mountViewport } from '../src/chrome/viewport-mount.js';
+
+function setup(drawn) {
+  const { window } = new JSDOM('<body><bp-agility><div data-slot="agility-canvas"></div></bp-agility></body>');
+  /** @type {(() => void)[]} */ const resizes = [];
+  Object.assign(window, { ResizeObserver: class {
+    constructor(/** @type {() => void} */ callback) { resizes.push(callback); }
+    observe() {} disconnect() { resizes.length = 0; }
+  } });
+  const editor = /** @type {any} */ (window.document.querySelector('bp-agility'));
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  Object.assign(editor, { section: createM1Page(), frame: 'compact' });
+  renderCanvas(canvas, editor.section, 'compact', { selected: [], lifted: null });
+  // jsdom draws nothing: the canvas is as wide as `drawn.width`, the room the window leaves it.
+  canvas.getBoundingClientRect = () => ({ width: Math.min(drawn.width, Number(canvas.dataset.viewport)) });
+  const view = mountViewport(editor, { width: 375 });
+  const status = view.bar.querySelector('[data-slot=agility-viewport-status]');
+  return { canvas, view, status, resize: () => { for (const callback of resizes) callback(); } };
+}
+
+test('at a Compact width the canvas takes no more than the room there is, and a Wide width keeps 1:1', () => {
+  const { canvas, view } = setup({ width: 375 });
+  assert.equal(canvas.style.inlineSize, '375px');
+  assert.match(canvas.style.maxInlineSize, /^calc\(100% \+ .*\*6\)$/, 'the editor plus both gutters');
+  view.setWidth(430);
+  assert.match(canvas.style.maxInlineSize, /^calc\(100% \+/);
+  view.setWidth(768);
+  assert.deepEqual([canvas.style.inlineSize, canvas.style.maxInlineSize], ['768px', ''], 'Wide still scrolls');
+  view.destroy();
+  assert.deepEqual([canvas.style.inlineSize, canvas.style.maxInlineSize], ['', '']);
+});
+
+test('the width line says when the canvas is narrowed to fit, and stops when a resize gives it room', () => {
+  const drawn = { width: 320 };
+  const { status, resize } = setup(drawn);
+  assert.equal(status.textContent, '375 px · Compact, fit to the window');
+  drawn.width = 1000;
+  resize();
+  assert.equal(status.textContent, '375 px · Compact');
+  drawn.width = 300;
+  resize();
+  assert.equal(status.textContent, '375 px · Compact, fit to the window');
+});
