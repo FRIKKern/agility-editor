@@ -177,7 +177,7 @@ test('an image that doesn\'t load, or is on http://, is a problem on Web with Sh
         const img = document.querySelector('figure > img'), after = getComputedStyle(img, '::after');
         return { failed: img.complete && img.naturalWidth === 0, words: after.content, over: after.position };
       })()`);
-      ok(failed.words.startsWith(`"${UNSHOWN}"`) && failed.words.includes('attr(alt)'), `${at}: ${failed.words}`);
+      ok(failed.words.startsWith(`"${UNSHOWN}\\a ${ALT}"`), `${at}: ${failed.words}`);
       deepEqual({ ...failed, words: undefined }, { failed: true, words: undefined, over: 'absolute' }, at);
       await shot('failed-live', at);
 
