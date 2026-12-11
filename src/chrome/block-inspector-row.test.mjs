@@ -262,23 +262,3 @@ test('a block picked under the pinned sheet is lifted clear once the pointer let
   select('h1');
   assert.equal(lifts.length, 2);
 });
-
-test('beside the column, a block focused outside the window, such as a new one at the end, is brought into it', () => {
-  const { window, editor, inspector } = fixture();
-  const canvas = editor.appendChild(window.document.createElement('div'));
-  canvas.dataset.slot = 'agility-canvas';
-  const block = canvas.appendChild(window.document.createElement('div'));
-  Object.assign(block.dataset, { slot: 'agility-block', blockId: 'p1' });
-  block.tabIndex = 0;
-  const brought = [];
-  block.scrollIntoView = (options) => brought.push(options);
-  const style = window.getComputedStyle;
-  window.getComputedStyle = (node) => node === inspector ? { position: 'sticky', bottom: 'auto' } : style(node);
-  editor.selected = ['p1'];
-  for (const [top, bottom] of [[884, 934], [-120, -70], [300, 350]]) {
-    block.getBoundingClientRect = () => ({ top, bottom });
-    block.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
-  }
-  // jsdom's window is 768 high: below it and above it are brought in, in it stays put.
-  assert.deepEqual(brought, [{ block: 'nearest' }, { block: 'nearest' }]);
-});

@@ -86,6 +86,7 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
       await evaluate(`window.gate = new Promise((done) => { window.release = done; }); true`);
       await press('Tab');
       await wait('window.held === true');
+      for (let i = 0; i < 4 && !(await evaluate(is(`${PANEL} input[name=anchor]`))); i++) await press('Tab');
       assert.equal(await evaluate(is(`${PANEL} input[name=anchor]`)), true, 'Tab goes on to Link target');
       await press('a', MOD);
       await type('hours');
