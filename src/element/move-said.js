@@ -1,7 +1,8 @@
 // What a keyboard move or resize says once the canvas shows it: where one moved block now starts, or its size after a
-// resize, and any overlap with another block that this key began or ended. Mouse drag lets blocks overlap too, so the
-// move stands and the words say so at once, in Check page's terms, instead of waiting for Check page to find it. An
-// overlap is said once when it begins and once when it ends, not on every key that keeps it.
+// resize, and an overlap as it begins or ends. Mouse drag lets blocks overlap too, so the move stands and the words
+// say so at once, in Check page's terms, instead of waiting for Check page to find it. The overlap is said once, on
+// the key that first lands the block on others, and once more on the key that leaves it clear: a move over a run of
+// blocks names the first it lands on and the last it leaves, not each one in between.
 import { resolvePlaces } from '../canvas/grid.js';
 import { stepName } from '../model/block-said.js';
 
@@ -34,11 +35,8 @@ export function moveSaid(section, frame, ids, resize, fields, before) {
   const where = ids.length > 1 ? ''
     : resize ? `${count(c1 - c0, 'column')} wide, ${count(r1 - r0, 'row')} tall.` : `Row ${r0}, column ${c0}.`;
   const now = covered(section, frame, ids), was = before ? covered(before, frame, ids) : [];
-  const name = (/** @type {typeof now[number]} */ block) => stepName(block, undefined, fields);
-  const idsOf = (/** @type {typeof now} */ list) => new Set(list.map(({ id }) => id));
-  const [inNow, inWas] = [idsOf(now), idsOf(was)];
-  const ended = was.filter(({ id }) => !inNow.has(id)).map(name);
-  const began = now.filter(({ id }) => !inWas.has(id)).map(name);
-  return [where, ended.length ? `No longer overlaps ${listed(ended)}.` : '',
-    began.length ? `Overlaps ${listed(began)}: one hides part of the other.` : ''].filter(Boolean).join(' ');
+  const names = (/** @type {typeof now} */ list) => listed(list.map((block) => stepName(block, undefined, fields)));
+  const overlap = now.length && !was.length ? `Overlaps ${names(now)}: one hides part of the other.`
+    : was.length && !now.length ? `No longer overlaps ${names(was)}.` : '';
+  return [where, overlap].filter(Boolean).join(' ');
 }

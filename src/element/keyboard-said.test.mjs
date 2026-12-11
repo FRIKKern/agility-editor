@@ -75,27 +75,22 @@ test('a lifted move onto another block says the overlap too, and a resize says i
 });
 
 // Window 8 (PR 487) left out 4: moving a block past others said "Overlaps …" on every key until it was clear.
-test('moved past three blocks, each overlap is said once when it begins and once when it ends', () => {
+test('moved past three blocks, the overlap is said once as it begins and once as it ends', () => {
   const { ctrl, said } = mount('compact');
   ctrl.select(['h1']);
   for (let i = 0; i < 13; i++) ctrl.handleKey(altDown);
   assert.equal(said.length, 13, 'each key still says where the block is');
-  assert.equal(said.at(-1), 'Row 14, column 1. No longer overlaps Action “Return to the top”.');
   const overlaps = said.flatMap((text, i) => {
     const words = text.replace(/^Row \d+, column 1\.\s*/, '');
     return words ? [`${i + 1} ${words}`] : [];
   });
   assert.deepEqual(overlaps, [
     `1 Overlaps ${P}: one hides part of the other.`,
-    '4 Overlaps Image “Figure”: one hides part of the other.',
-    `5 No longer overlaps ${P}.`,
-    '10 Overlaps Action “Return to the top”: one hides part of the other.',
-    '11 No longer overlaps Image “Figure”.',
     '13 No longer overlaps Action “Return to the top”.',
   ]);
 });
 
-test('a key that begins two overlaps names both; one that ends one names it, and the move stays said', () => {
+test('an overlap begun on two blocks names both; moving between blocks says nothing until it is clear', () => {
   const at = (/** @type {[number, number, number, number]} */ img) => {
     const section = createM1Page();
     section.layout.frames.wide.places.img.area = img;
@@ -104,8 +99,10 @@ test('a key that begins two overlaps names both; one that ends one names it, and
   const [clear, onTwo, onOne] = [at([4, 14, 8, 22]), at([4, 4, 10, 12]), at([7, 4, 10, 12])];
   assert.equal(moveSaid(onTwo, 'wide', ['img'], false, undefined, clear), `Row 4, column 4. Overlaps ${P} and `
     + 'Action “Return to the top”: one hides part of the other.');
-  assert.equal(moveSaid(onOne, 'wide', ['img'], false, undefined, onTwo), `Row 7, column 4. No longer overlaps ${P}.`);
+  assert.equal(moveSaid(onOne, 'wide', ['img'], false, undefined, onTwo), 'Row 7, column 4.');
   assert.equal(moveSaid(onOne, 'wide', ['img'], true, undefined, onOne), '8 columns wide, 3 rows tall.');
+  assert.equal(moveSaid(clear, 'wide', ['img'], false, undefined, onOne),
+    'Row 4, column 14. No longer overlaps Action “Return to the top”.');
 });
 
 test('a key with nowhere to go says nothing', () => {

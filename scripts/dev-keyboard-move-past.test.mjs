@@ -1,5 +1,5 @@
 // Polish window 11, by real key presses: hold Alt and press Down until the heading has passed the three blocks drawn
-// below it. Each overlap is said once when it begins and once when it ends, the note shows the same words, and the
+// below it. The overlap is said once when it begins and once when it ends, the note shows the same words, and the
 // arrows then follow where the blocks are drawn now, not the order the page lists them in.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -16,15 +16,8 @@ const NOTE = 'bp-agility [data-slot=agility-key-note]';
 const BLOCK = (/** @type {string} */ id) => `bp-agility [data-slot=agility-canvas] [data-block-id=${id}]`;
 const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
 const A = 'Action “Return to the top”';
-// Which presses say an overlap, and what, once the heading is held over the three blocks below it in turn.
-const OVERLAPS = [
-  `1 Overlaps ${P}: one hides part of the other.`,
-  '4 Overlaps Image “Figure”: one hides part of the other.',
-  `5 No longer overlaps ${P}.`,
-  `10 Overlaps ${A}: one hides part of the other.`,
-  '11 No longer overlaps Image “Figure”.',
-  `13 No longer overlaps ${A}.`,
-];
+// Which presses say an overlap, and what: the first block the heading lands on, and the last one it leaves.
+const OVERLAPS = [`1 Overlaps ${P}: one hides part of the other.`, `13 No longer overlaps ${A}.`];
 // Where focus is: [ring drawn by keyboard, whole height in the window, nothing painted over its centre].
 const SEEN = `(() => {
   const el = document.activeElement, r = el.getBoundingClientRect();
@@ -42,7 +35,7 @@ function stacked() {
   return section;
 }
 
-test('a heading held past three blocks says each overlap once as it begins and once as it ends', {
+test('a heading held past three blocks says the overlap once as it begins and once as it ends', {
   skip: !findChrome(), timeout: 180000,
 }, async (t) => {
   const port = await freePort();
@@ -113,7 +106,7 @@ test('a heading held past three blocks says each overlap once as it begins and o
           const words = text.replace(/^Row \d+, column \d+\.\s*/, '');
           return words ? [`${i + 1} ${words}`] : [];
         });
-        assert.deepEqual(overlaps, OVERLAPS, 'each overlap is said as it begins and as it ends, and not in between');
+        assert.deepEqual(overlaps, OVERLAPS, 'the overlap is said as it begins and as it ends, and not in between');
         assert.equal(said.length, 13);
         assert.equal(await focused(), 'h1', 'focus stays on the moved heading');
         const shown = await evaluate(`(() => {
