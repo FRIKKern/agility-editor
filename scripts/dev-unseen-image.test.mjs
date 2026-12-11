@@ -23,7 +23,8 @@ const SHOW = '#proof-surfaces ui-button [data-slot=button]';
 const IMAGE_URL = '[data-slot=agility-block-inspector] [name=src]';
 const SEEN = 'a broken image with its description\\.';
 const FAILED = new RegExp(`^Image “[^”]+” didn’t load\\. Readers will see ${SEEN}`);
-const HTTP = new RegExp(`^Image “[^”]+” has an http:// address, which secure pages block\\. Readers may see ${SEEN}`);
+const HTTP = new RegExp(
+  `^Image “[^”]+” has an http:// address, which secure pages block\\. Readers may see ${SEEN}`);
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 async function until(read, what) {
