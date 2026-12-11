@@ -191,8 +191,10 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await choose('tui');
     await widen();
     const parity = '[data-slot=agility-surface-parity]';
-    await until(() => evaluate(`document.querySelector('${parity}:not([aria-busy])')?.textContent`),
-      (text) => text?.includes('at 120 characters'), '120-column comparison');
+    // The summary beside the switch gives the headline's words; the Terminal region names the width it compared at.
+    await until(() => evaluate(`document.querySelector('${parity}:not([aria-busy])') && document.querySelector(
+      '#tui-preview [data-slot=agility-surface-differences] p').textContent`),
+    (text) => text?.endsWith('at 120 characters.'), '120-column comparison');
     const missing = await terminal();
     ok(columnWords(missing.text, '[image: ').includes(`[image: ${ALT}]`.replace(/\s+/g, '')));
     deepEqual([missing.picture, missing.cells], [null, 0]);

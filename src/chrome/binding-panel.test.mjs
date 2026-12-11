@@ -68,9 +68,9 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
 
   await t.test('binds, unbinds, and creates a compatible field for the current block', async () => {
     await evaluate("mountPanel('title')");
-    assert.equal(await summary(), 'Heading ↔ Title', 'the field is named by its title');
+    assert.equal(await summary(), 'Heading — filled from Title', 'the field is named by its title');
     assert.equal(await evaluate(`document.querySelector(${label(summarySelector)}).lastElementChild.title`),
-      'Title (doc.title)');
+      'Title', 'never its doc. path');
     assert.equal(await disabled('Fill this block'), true);
     assert.equal(await disabled('Stop filling this block'), false);
     assert.equal(await disabled(CREATE), true);
@@ -87,7 +87,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     assert.equal(await disabled('Fill this block'), false);
     await click(button('Fill this block'));
     await evaluate('syncPanel({ block: { ...block, binding: "subtitle" } })');
-    assert.equal(await summary(), 'Heading ↔ Subtitle');
+    assert.equal(await summary(), 'Heading — filled from Subtitle');
     assert.equal(await disabled('Fill this block'), true);
     await click(button('Stop filling this block'));
     await evaluate('syncPanel({ block: { ...block, binding: null } })');
@@ -133,7 +133,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
       block: { ...block, binding: 'standfirst' },
       fields: [...fields, { name: 'standfirst', title: 'Standfirst', type: 'string' }],
     })`);
-    assert.equal(await summary(), 'Heading ↔ Standfirst');
+    assert.equal(await summary(), 'Heading — filled from Standfirst');
     assert.deepEqual(await readDraft(), ['', '']);
     assert.equal(await visibleNameError(), '');
     assert.equal(await disabled(CREATE), true);
@@ -201,7 +201,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: summarySelector });
     const { nodes } = await send('Accessibility.queryAXTree', { nodeId });
     assert.equal(nodes.filter((node) => !node.ignored && node.role?.value === 'StaticText')
-      .map((node) => node.name?.value).join(''), 'Heading filled from Title');
+      .map((node) => node.name?.value).join(''), 'Heading — filled from Title');
     const atomic = await evaluate(`document.querySelector(${label(summarySelector)}).getAttribute('aria-atomic')`);
     assert.equal(atomic, 'true');
   });
@@ -227,7 +227,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
       })()`);
       assert.equal(width, 375);
       assert.ok(pageFits && panelFits && summaryFits, `${binding} stays inside the panel and viewport`);
-      assert.equal(await summary(), `Heading ↔ ${binding}`, 'a field with no title shows its path');
+      assert.equal(await summary(), `Heading — filled from ${binding}`, 'a field with no title shows its path');
     }
   });
 });

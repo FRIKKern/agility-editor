@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inspectSection } from './mail-preview-view.js';
-import { shortCopy, surfaceParity } from './surface-parity-checks.js';
+import { surfaceParity } from './surface-parity-checks.js';
+import { shortCopy } from './surface-parity-words.js';
 
 const intro = { id: 'intro', type: 'heading', heading: 'Intro', anchor: 'chapter' };
 const jump = { id: 'jump', type: 'action', label: 'Read more', href: '#chapter' };
@@ -88,7 +89,7 @@ test('email preview retains duplicate-anchor conflicts alongside invalid URLs', 
   for (const href of ['bad url', 'bad\u0000url', null]) {
     const action = { ...jump, href };
     // A link with no URL at all says so; a URL Email cannot carry is called disallowed.
-    const invalidUrl = { blockId: 'jump', fix: 'href', message: href === null
+    const invalidUrl = { blockId: 'jump', fix: 'href', stops: true, message: href === null
       ? 'the link has no URL yet; add one to send it in Email' : 'the URL is outside the allowed mail URL schemes' };
     for (const [blocks, expected] of [
       [[action, intro, second], [invalidUrl, ...duplicates]],
@@ -129,10 +130,13 @@ test('Email that cannot be built says so, rather than counting differences', () 
   const hostile = { id: 'hostile', type: 'figure', src: 'javascript:alert(1)', alt: 'A trap' };
   const { html, findings } = inspect([intro, hostile]);
   assert.equal(html, '');
-  assert.deepEqual(findings, [{ blockId: 'hostile', message: 'the URL is outside the allowed mail URL schemes' }]);
+  assert.deepEqual(findings,
+    [{ blockId: 'hostile', message: 'the URL is outside the allowed mail URL schemes', stops: true }]);
   const parity = surfaceParity({ id: 'story', type: 'section', blocks: [intro, hostile] }).email;
   assert.deepEqual(parity, { state: 'differs', differences: findings, blocked: true });
-  assert.equal(shortCopy(parity, ''), 'can’t be built until the issues are fixed');
+  // It names the block that stops it, as its Show button names it, else points to its preview's list.
+  assert.equal(shortCopy(parity, '', new Map([['hostile', 'A trap']])), 'can’t be built until “A trap” is fixed');
+  assert.equal(shortCopy(parity, ''), 'can’t be built until the issue its preview lists is fixed');
   assert.equal(shortCopy({ ...parity, blocked: undefined }, ''), '1 difference');
 });
 

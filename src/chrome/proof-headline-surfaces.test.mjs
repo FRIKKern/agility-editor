@@ -1,7 +1,7 @@
 // The Proof headline names every surface: clean ones once, then each surface that differs, can't be built or wasn't
 // checked, with the counts its own preview lists. The surface comparison tells the headline through the Proof's
 // surface note; Blocked, Unchecked and Checking never change with it.
-import { deepEqual, equal } from 'node:assert/strict';
+import { deepEqual, equal, match } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { standaloneFixture } from '../../test-support/standalone-shell.mjs';
@@ -92,4 +92,19 @@ test('the surface comparison tells the Proof note what Email and Terminal found'
   parity.sync({ read() {} });
   await parity.settled();
   equal(told.at(-1), 'failed 0, failed 0', 'a save it cannot copy');
+});
+
+test('after a publish request with problems on Web, the next step names them, never calling the page ready', (t) => {
+  const { doc, elements } = standaloneFixture(t);
+  const { showBundle, showPublished } = mountStandaloneProof(/** @type {any} */ (doc), () => {});
+  const saved = /** @type {any} */ ({ section: { blocks: [{ type: 'paragraph', id: 'p', text: 'W.' }] }, rev: '1' });
+  showBundle(saved, { bundle: clean });
+  const deadLinks = [{ blockId: 'go', message: 'Action “Go” links to #nope.', fix: 'href' }];
+  elements.get('proof-surfaces').dispatchEvent(new CustomEvent(SURFACES_EVENT,
+    { detail: { email: matches, tui: matches, deadLinks, refused: [{}] } }));
+  equal(elements.get('proof-state').textContent, '2 problems on Web · Clean on Email and Terminal');
+  showPublished();
+  const next = elements.get('proof-next');
+  equal(next.hidden, false);
+  match(next.textContent, /^Checked: 2 problems on Web, which don’t block publishing\. Your site publishes it;/);
 });

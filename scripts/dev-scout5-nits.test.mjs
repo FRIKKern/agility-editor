@@ -144,6 +144,9 @@ for (const width of [390, 1280]) {
         await press('Enter');
         await insert('data:image/svg+xml;base64,PHN2Zy8+');
         const error = `${PANEL} ui-field:has([name=src]) [data-slot=field-error]`;
+        // Like Link URL, the address error waits while the author types or pastes, and shows on Enter.
+        equal(await visible(error), false);
+        await press('Enter');
         equal(await visible(error), true);
         match(await evaluate(`${query(error)}.textContent`), /PNG, JPEG, GIF, WebP, or AVIF/);
         equal(await evaluate(`${query(BUTTON(PANEL, 'Apply'))}.getAttribute('aria-disabled')`), 'true');

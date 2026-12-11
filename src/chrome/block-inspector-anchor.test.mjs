@@ -68,11 +68,14 @@ test('a heading offers a link target from its words, and applying it saves the n
   assert.equal(editor.section.blocks[0].anchor, 'welcome');
 });
 
-test('a link target another heading uses is a plain error and cannot be applied', () => {
-  const { calls, $, select, edit, press } = fixture();
+test('a link target another heading uses is a plain error once the author leaves the field, and cannot apply', () => {
+  const { window, calls, $, select, edit, press } = fixture();
   select('h1');
   edit('anchor', 'more');
   const field = $('[name=anchor]').closest('ui-field');
+  // Like Link URL, the error waits while the author types.
+  assert.deepEqual([field.querySelector('ui-field-error').hidden, field.hasAttribute('invalid')], [true, false]);
+  $('[name=anchor]').dispatchEvent(new window.FocusEvent('blur'));
   assert.deepEqual([field.querySelector('ui-field-error').textContent, field.querySelector('ui-field-error').hidden,
     field.hasAttribute('invalid')], [TAKEN, false, true]);
   assert.equal($('[data-slot=agility-block-errors]').textContent, 'Fix the marked field before applying.');

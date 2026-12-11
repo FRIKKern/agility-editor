@@ -4,6 +4,10 @@ import { sayTitle } from '../history/step-said.js';
 import { createChromeButton } from './button.js';
 
 let publishNotes = 0;
+/** Why Publish request waits on a version no one has checked: an embed has no Check page of its own, so it waits on
+ * the page that hosts it. A page with Check page beside Publish request says to run it (`besideCheckPage`). */
+export const NOT_CHECKED = 'Waiting for this version to be checked';
+const CHECK_FIRST = 'Run Check page first';
 const FRAMES = [
   ['wide', 'Wide'],
   ['compact', 'Compact'],
@@ -82,7 +86,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
    * @param {BarState} state
    */
   function sync({ frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle,
-    proofBlock = 'Run Check page first' }) {
+    proofBlock = NOT_CHECKED }) {
     const avail = Array.isArray(frames) && frames.length ? new Set(frames) : null;
     for (const [value, item] of frameItems) {
       const missing = avail ? !avail.has(value) : false;
@@ -98,8 +102,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     say(undo.slot, sayTitle(undoTitle || 'Undo'));
     redo.setDisabled(readOnly || !canRedo || !onRedo);
     say(redo.slot, sayTitle(redoTitle || 'Redo'));
-    const reason = readOnly ? 'The editor is read-only'
-      : onPublishRequest ? proofBlock : 'Publish requests are unavailable';
+    const block = proofBlock === NOT_CHECKED && 'besideCheck' in publishGroup.dataset ? CHECK_FIRST : proofBlock;
+    const reason = readOnly ? 'The editor is read-only' : onPublishRequest ? block : 'Publish requests are unavailable';
     publish.setDisabled(Boolean(reason));
     publish.slot.title = reason;
     // Keep the last reason in the grid so enabling Publish request does not shift the canvas.
@@ -121,4 +125,16 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   }
 
   return { bar, frameControl, toolbar, undoHost: undo.host, undoSlot: undo.slot, sync };
+}
+
+/**
+ * Marks Publish request as sitting beside the page's own Check page, so an unchecked version says to run it.
+ * @param {HTMLElement} group the `agility-publish` group
+ */
+export function besideCheckPage(group) {
+  group.dataset.besideCheck = '';
+  const note = group.querySelector('small');
+  const slot = /** @type {HTMLElement | null} */ (group.querySelector('[data-slot=button]'));
+  if (note?.textContent === NOT_CHECKED) note.textContent = CHECK_FIRST;
+  if (slot?.title === NOT_CHECKED) slot.title = CHECK_FIRST;
 }

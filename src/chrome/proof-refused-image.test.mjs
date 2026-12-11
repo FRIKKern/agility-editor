@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { refusedImagesIn } from '../model/refused-image.js';
 import { CLEAN, CLEAN_WITH_GAPS, SURFACES_EVENT, surfacesHeadline } from './proof-headline.js';
 import { mountSurfaceParity } from './surface-parity.js';
-import { createSurfaceParity, proofNoteText } from './surface-parity-checks.js';
+import { createSurfaceParity } from './surface-parity-checks.js';
+import { proofNoteText } from './surface-parity-words.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 

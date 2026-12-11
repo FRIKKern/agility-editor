@@ -1,3 +1,4 @@
+import { NOT_CHECKED } from '../chrome/bar.js';
 import { applyReplaceOp } from '../core/doc-search.js';
 import { proofIssues } from '../core/proof-issues.js';
 import { isDataRecord } from '../model/intent.js';
@@ -110,7 +111,7 @@ export function createProofState(sync, emit) {
       return bundle?.status === 'pass' && matches(rev);
     },
     blocker(/** @type {string} */ rev, /** @type {boolean} */ ready) {
-      if (!matches(rev)) return 'Run Check page first';
+      if (!matches(rev)) return NOT_CHECKED;
       if (bundle.status === 'pass') return ready ? '' : 'Finish the current edit first';
       const { failed, count } = proofIssues(bundle.laws);
       return failed.length === 1 && count === 1 ? 'Fix the issue in Proof first' : 'Fix the issues in Proof first';

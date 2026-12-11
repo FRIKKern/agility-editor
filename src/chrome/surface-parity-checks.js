@@ -1,4 +1,4 @@
-import { starterNotes, starterText } from '../core/starter-words.js';
+import { starterNotes } from '../core/starter-words.js';
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
 import { deadAnchorLinks } from '../model/heading-anchor.js';
@@ -11,9 +11,10 @@ import { referenceFrame, webStackGroups } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
 import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
 
-/** `groups`: the blocks a page-wide difference is about, by id, in groups; the row names them (surface-parity.js). */
-/** @typedef {{ message: string, blockId?: string, fix?: string, fieldIndex?: number, groups?: string[][] }}
- *   Difference */
+/** `groups`: the blocks a page-wide difference is about, by id, in groups; the row names them (surface-parity.js).
+ * `stops`: it stops Email being built. */
+/** @typedef {{ message: string, blockId?: string, fix?: string, fieldIndex?: number, groups?: string[][],
+ *   stops?: true }} Difference */
 /** @typedef {'matches' | 'differs' | 'unchecked' | 'failed'} ParityState */
 /** `blocked`: Email could not be built at all, so its differences say what to fix first. */
 /** @typedef {{ state: ParityState, differences: Difference[], blocked?: true }} Parity */
@@ -53,8 +54,8 @@ function emailParity(section, context, gaps) {
   if (own(section, 'type') !== 'section') return gaps.length ? result(missed(gaps)) : UNCHECKED;
   const blocks = directBlocks(section);
   const { html, findings, omittedAll } = inspectSection(section, context, blocks, gaps);
-  const checked = findings.slice(gaps.length).map(({ message, blockId, fix }) =>
-    isId(blockId) ? { message, blockId, ...(fix && { fix }) } : { message });
+  const checked = findings.slice(gaps.length).map(({ message, blockId, fix, stops }) =>
+    ({ message, ...(isId(blockId) && { blockId, ...(fix && { fix }) }), ...(stops && { stops }) }));
   const parity = result([...missed(gaps), ...checked]);
   return html || omittedAll || !blocks.length || !findings.length ? parity : { ...parity, blocked: true };
 }
@@ -154,41 +155,13 @@ export function createSurfaceParity(section, fields) {
   };
 }
 
-/** The page's links to a missing link target, named as the Web proof names a block. Never throws.
- * @param {unknown[]} blocks @param {unknown} sectionId @returns {string[]} */
+/** The page's links to a missing link target, named as the Web proof names a block, with Show at Link URL. Never
+ * throws. @param {unknown[]} blocks @param {unknown} sectionId @returns {import('./proof-note.js').WebProblem[]} */
 function deadLinksIn(blocks, sectionId) {
   try {
-    return deadAnchorLinks(/** @type {any[]} */ (blocks), sectionId).map(({ message }) => `Action ${message}`);
+    return deadAnchorLinks(/** @type {any[]} */ (blocks), sectionId)
+      .map(({ blockId, message }) => ({ blockId, message: `Action ${message}`, fix: 'href' }));
   } catch { return []; }
-}
-
-/** @param {Parity} parity @param {string} where */
-export function shortCopy({ state, differences: { length }, blocked }, where) {
-  if (blocked) return 'can’t be built until the issues are fixed';
-  if (state === 'differs') return `${length} ${length === 1 ? 'difference' : 'differences'}${where}`;
-  return { matches: `no differences found${where}`, unchecked: 'not checked yet', failed: 'could not check' }[state];
-}
-
-/**
- * The Web proof's note on the other surfaces: what readers miss, then the blocks still carrying a template's starter
- * words or link (a sentence each, past three one for all), the links to a missing link target and the images whose
- * address the web page refuses, then which previews differ or can't be built. Each count is the one the preview and
- * the Proof headline give, those items included.
- * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: ReturnType<typeof starterNotes>,
- *   deadLinks?: string[], refusedImages?: ReturnType<typeof refusedImagesIn> }} parity
- * @param {number} cols
- */
-export function proofNoteText(parity, cols) {
-  const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} characters`]]);
-  const missing = (parity.gaps ?? []).map(({ alone }) => alone);
-  const shown = names.filter(([key]) => parity[key].blocked || parity[key].state === 'differs');
-  const findings = shown.map(([key, name, where]) =>
-    `${name} ${parity[key].blocked ? '' : 'shows '}${shortCopy(parity[key], where)}`);
-  const previews = `${shown.map(([, name]) => name).join(' and ')} preview${shown.length === 1 ? '' : 's'}`;
-  const note = findings.length && `${findings.join(' and ')}.\nThis doesn’t block publishing. See the ${previews}.`;
-  const refused = (parity.refusedImages ?? []).map(({ message }) => message);
-  return [...missing, starterText(parity.starters ?? []), ...parity.deadLinks ?? [], ...refused, note]
-    .filter(Boolean).join('\n');
 }
 
 /** @param {unknown} section @param {number} [cols] */

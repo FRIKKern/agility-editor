@@ -62,8 +62,8 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
         return [x, y];
       };
       const before = position();
-      document.querySelector('#surface-parity-email').textContent = 'no differences found';
-      document.querySelector('#surface-parity-tui').textContent = 'no differences found at 80 characters';
+      document.querySelector('#surface-parity-email').textContent = 'Clean on Email';
+      document.querySelector('#surface-parity-tui').textContent = 'Clean on Terminal';
       return [before, position()];
     })()`);
     deepEqual(positions[1], positions[0]);
@@ -146,7 +146,7 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     await settle(`[...document.querySelectorAll('${note}')].some((li) => /side by side/.test(li.textContent))`);
     deepEqual(await evaluate(`[...document.querySelectorAll('${note}')]
       .filter((li) => /side by side/.test(li.textContent))
-      .map((li) => [/“Start with a shape\\.…”/.test(li.textContent), !!li.querySelector('ui-button')])`),
+      .map((li) => [/“Start with a shape…”/.test(li.textContent), !!li.querySelector('ui-button')])`),
     [[true, false]]);
     await evaluate(`document.querySelector('${frame}').scrollTop = document.querySelector('${frame}').scrollHeight`);
     await saveShot('12-terminal-converted-card.png', '#tui-preview');

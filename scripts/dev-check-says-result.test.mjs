@@ -169,7 +169,8 @@ test('Check page moves focus to its result, and the headline counts what the lin
 
         const unbuilt = await look('email-unbuilt', ([, , img]) => { img.src = 'javascript:alert(1)'; });
         match(unbuilt.state, /^1 problem on Web · Email can’t be built/, at);
-        match(unbuilt.note, /Email can’t be built until the issues are fixed/, at);
+        // It names the block that stops it, as Show names it.
+        match(unbuilt.note, /Email can’t be built until “[^”]+” is fixed/, at);
 
         const clicked = await look('clicked', ([, p1]) => { p1.text = 'Write a paragraph.'; }, true);
         equal(clicked.state, differing.state, `${at}: a click shows the same result, with its ring`);

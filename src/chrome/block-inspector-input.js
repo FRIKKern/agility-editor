@@ -1,17 +1,20 @@
 const PANEL = '[data-slot="agility-block-inspector"]';
-// A Link URL's address error waits until the author leaves the field, presses Enter or tries Apply, then follows
-// each edit until the address is right. An emptied field says so at once, like every required field.
+// An address or link target error (Link URL, Image URL, a heading's Link target) waits until the author leaves the
+// field, presses Enter or tries Apply, then follows each edit until it is right. An emptied field says so at once,
+// like every required field.
+const WAITS = ['href', 'src', 'anchor'];
 const SEEN = 'data-issue-seen';
 const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
 /** @param {ParentNode} panel */
-export const revealIssues = (panel) => panel.querySelectorAll('[name="href"]').forEach(reveal);
+export const revealIssues = (panel) => WAITS.forEach((name) =>
+  panel.querySelectorAll(`[name="${name}"]`).forEach(reveal));
 
-/** Marks a field with its issue, or clears it; returns 1 if an issue shows.
+/** Marks a field with its issue, or clears it; returns 1 if an issue shows. A pasted image's size shows `atOnce`.
  * @param {{ field: Element, input: HTMLInputElement | HTMLTextAreaElement, error: HTMLElement | null,
- *   key: string }} draft @param {string} issue */
-export function showIssue({ field, input, error, key }, issue) {
+ *   key: string }} draft @param {string} issue @param {boolean} [atOnce] */
+export function showIssue({ field, input, error, key }, issue, atOnce = false) {
   if (!issue) input.toggleAttribute(SEEN, false);
-  const wait = key === 'href' && input.value && !input.hasAttribute(SEEN);
+  const wait = !atOnce && WAITS.includes(key) && input.value && !input.hasAttribute(SEEN);
   const shown = wait ? '' : issue;
   if (error) {
     if (shown && error.textContent !== shown) error.textContent = shown;

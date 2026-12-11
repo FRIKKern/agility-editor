@@ -188,9 +188,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     const contrast = darkMode && darkModeSpec != null ? auditMailContrast(darkModeSpec).findings : [];
     const compatibility = compatibilityCopy([...blockers, ...warnings].filter(({ code }) => code !== 'gmail-clip'));
     const review = [...(listDifferences ? preview.findings : []), ...compatibility, ...contrast];
-    const empty = !listDifferences && preview.findings.length
-      ? 'The differences from Web are listed above.' : 'No issues found.';
-    findings.replaceChildren(...(review.length ? review : [{ message: empty }]).map(findingItem));
+    const none = listDifferences || !preview.findings.length ? 'No issues found.' : '';
+    findings.replaceChildren(...(review.length ? review : none ? [{ message: none }] : []).map(findingItem));
   }
 
   /** @param {Event} event */

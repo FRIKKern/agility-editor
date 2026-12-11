@@ -151,9 +151,13 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   let over = false;
   /** @param {Event} event */
   const outside = (event) => { if (!bar.contains(/** @type {Node} */ (event.target))) fold(false); };
+  // Escape closes the innermost thing first: a list open in the tools, even while focus is still on its trigger, keeps
+  // the tools open. Seen before the list takes the key, as it closes on it.
+  /** @type {Event | undefined} */ let listKey;
+  const lists = (/** @type {Event} */ event) => { if (tools.querySelector('[data-open]')) listKey = event; };
   /** @param {Event} event */
   const escape = (event) => {
-    if (/** @type {KeyboardEvent} */ (event).key !== 'Escape' || event.defaultPrevented) return;
+    if (/** @type {KeyboardEvent} */ (event).key !== 'Escape' || event.defaultPrevented || event === listKey) return;
     fold(false);
     toggle.slot.focus();
   };
@@ -169,6 +173,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
       const on = next ? 'addEventListener' : 'removeEventListener';
       for (const type of ['pointerdown', 'focusin']) doc[on](type, outside, true);
       bar[on]('keydown', escape);
+      bar[on]('keydown', lists, true);
     }
     over = next;
   }

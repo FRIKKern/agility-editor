@@ -63,3 +63,14 @@ test('the publish note says who publishes in plain words, and never says somethi
   doesNotMatch(note.replace('nothing was sent', ''), /\bsent\b/);
   doesNotMatch(note, /\b(revision|proof|judge|embeds?|dev server)\b/i);
 });
+
+test('with problems on Web, the publish note names them and never calls the page ready', () => {
+  // Problems on Web don't block a publish request, so the note says what is there instead of "passed".
+  for (const [count, words] of /** @type {const} */ ([[1, '1 problem on Web, which doesn’t'],
+    [2, '2 problems on Web, which don’t']])) {
+    const note = publishNote(count);
+    equal(note, `Checked: ${words} block publishing. `
+      + 'Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.');
+    doesNotMatch(note, /passed|ready/);
+  }
+});

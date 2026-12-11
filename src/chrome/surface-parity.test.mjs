@@ -54,22 +54,22 @@ function setup() {
 }
 
 const STAND_IN = 'Shown as a text stand-in.';
-const NONE = 'Terminal · no differences found at 80 characters';
+const NONE = 'Clean on Terminal';
 
 test('each surface item is described by its status, which sits next to the switch and is polite', async () => {
   const { $, parity, status, proofNote } = setup();
   const line = $('[data-slot=agility-surface-parity]');
   deepEqual([line.previousElementSibling.localName, line.getAttribute('aria-live'),
     line.getAttribute('aria-atomic')], ['ui-segmented-control', 'polite', 'true']);
-  equal(line.textContent, 'Email · not checked yet; Terminal · not checked yet');
+  equal(line.textContent, 'Email not checked · Terminal not checked');
   await parity.sync(CLEAN);
-  equal(line.textContent, `Email · no differences found; ${NONE}`);
+  equal(line.textContent, `Clean on Email · ${NONE}`);
   equal(proofNote.textContent, '');
   await parity.sync(DIFFERENT);
-  deepEqual([status('email'), status('tui')], [{ text: 'Email · 2 differences', state: 'differs' },
-    { text: 'Terminal · 2 differences at 80 characters', state: 'differs' }]);
+  deepEqual([status('email'), status('tui')], [{ text: '2 differences in Email', state: 'differs' },
+    { text: '2 differences in Terminal', state: 'differs' }]);
   equal($('[value=web]').hasAttribute('aria-describedby'), false, 'Web is the source');
-  for (const [key, text] of [['email', '2 differences'], ['tui', '2 differences at 80 characters']]) {
+  for (const [key, text] of [['email', '2 differences in Email'], ['tui', '2 differences in Terminal']]) {
     const described = $(`[value=${key}]`).getAttribute('aria-describedby');
     equal($(`#${described}`).textContent, text);
   }
@@ -79,16 +79,16 @@ test('a save is compared once the page is idle, never during the save, and the l
   const { $, mounted, status } = setup();
   const line = $('[data-slot=agility-surface-parity]');
   mounted.sync(DIFFERENT);
-  deepEqual([status('tui').text, line.getAttribute('aria-busy')], ['Terminal · not checked yet', 'true'],
+  deepEqual([status('tui').text, line.getAttribute('aria-busy')], ['Terminal not checked', 'true'],
     'the save returns before the email HTML or the terminal frame is built; the line is busy, so nothing is read');
   await mounted.settled();
   deepEqual([status('tui').text, line.hasAttribute('aria-busy')],
-    ['Terminal · 2 differences at 80 characters', false]);
+    ['2 differences in Terminal', false]);
   mounted.sync(DIFFERENT);
   mounted.sync(CLEAN);
   await mounted.settled();
   deepEqual([status('email').text, status('tui').text, line.hasAttribute('aria-busy')],
-    ['Email · no differences found', NONE, false]);
+    ['Clean on Email', NONE, false]);
 });
 
 test('the Terminal region lists its differences, each with a way to show the block on the canvas', async () => {
@@ -102,7 +102,8 @@ test('the Terminal region lists its differences, each with a way to show the blo
     '2 differences between the saved Web page and Terminal at 80 characters.', 'tui-preview-differences']);
   deepEqual(differences('tui-preview'), [
     { text: `A square — ${STAND_IN}`, button: 'Show A square on the Web canvas' },
-    { text: `${NOTE} — Does not fit at 80 characters.`, button: `Show ${NOTE} on the Web canvas` },
+    // Its name ends a sentence; the spoken name drops that full stop before "on the Web canvas".
+    { text: `${NOTE} — Does not fit at 80 characters.`, button: 'Show A note on the Web canvas' },
   ]);
   $('#tui-preview li:nth-child(2) [data-slot=button]').click();
   deepEqual(shown, [LONG]);
@@ -169,29 +170,29 @@ test('only saved sections count: later edits to the object handed over change no
   mounted.sync(draft);
   draft.blocks.push(structuredClone(DIFFERENT.blocks[2]));
   await mounted.settled();
-  equal(status('email').text, 'Email · no differences found', 'an edit before the idle compare does not count');
+  equal(status('email').text, 'Clean on Email', 'an edit before the idle compare does not count');
   await parity.sync(draft);
-  equal(status('email').text, 'Email · 1 difference');
+  equal(status('email').text, '1 difference in Email');
   await parity.sync(page([...CLEAN.blocks, ...DIFFERENT.blocks.slice(3)]));
   mounted.setTerminalWidth(120);
   await mounted.settled();
   equal(proofNote.textContent, 'Email shows 1 difference.\nThis doesn’t block publishing. See the Email preview.');
 });
 
-test('a section that cannot be copied says it could not check, never throws, and recovers', async () => {
+test('a section that cannot be copied is not checked, never throws, and recovers', async () => {
   const { parity, mounted, status, differences } = setup();
   await parity.sync(DIFFERENT);
   mounted.sync(CLEAN);
   doesNotThrow(() => mounted.sync({ ...CLEAN, read() {} }));
   await mounted.settled();
-  deepEqual([status('email'), status('tui')], [{ text: 'Email · could not check', state: 'failed' },
-    { text: 'Terminal · could not check', state: 'failed' }], 'the save before it does not land late');
+  deepEqual([status('email'), status('tui')], [{ text: 'Email not checked', state: 'failed' },
+    { text: 'Terminal not checked', state: 'failed' }], 'the save before it does not land late');
   deepEqual([...differences('mail-preview'), ...differences('tui-preview')], [], 'no stale differences stay behind');
   await parity.sync(CLEAN);
   equal(status('tui').text, NONE);
 });
 
-test('a render that fails partway marks both surfaces could not check and clears the difference lists', async (t) => {
+test('a render that fails partway marks both surfaces not checked and clears the difference lists', async (t) => {
   const { document, $, parity, mounted, status, differences } = setup();
   await parity.sync(DIFFERENT);
   $('#mail-preview').hidden = false;
@@ -205,7 +206,7 @@ test('a render that fails partway marks both surfaces could not check and clears
   equal(document.activeElement, $('#mail-preview-differences'));
   for (const [surface, id, name] of [['email', 'mail-preview', 'Email'], ['tui', 'tui-preview', 'Terminal']]) {
     const box = `#${id} [data-slot=agility-surface-differences]`;
-    deepEqual(status(surface), { text: `${name} · could not check`, state: 'failed' });
+    deepEqual(status(surface), { text: `${name} not checked`, state: 'failed' });
     equal($(`${box} p`).textContent, `Could not compare the saved page with ${name}.`);
     equal($(`${box} ul`).hidden, true);
     deepEqual(differences(id), []);

@@ -134,9 +134,17 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
 
   // Escape closes the innermost thing first: an open list, then the tools.
   const item = `document.querySelector('[data-slot=agility-viewport-tools] [data-slot=select-item][value=rtl]')`;
-  await click('[data-slot=agility-viewport-tools] [data-slot=select-trigger]');
-  await until(() => evaluate(`!!${item}?.checkVisibility()`), 'the list to open');
-  await key('Escape');
+  const trigger = '[data-slot=agility-viewport-tools] [data-slot=select-trigger]';
+  const inList = `!!document.activeElement?.closest('[data-slot=select-content]')`;
+  await click(trigger);
+  // Wait for focus in the list, not only for the list to show, so a slow machine presses Escape in it.
+  await until(() => evaluate(`!!${item}?.checkVisibility() && ${inList}`), 'the list to open with focus in it');
+  // An Escape from the open list's trigger, as when focus has not reached the list yet, leaves the tools open.
+  await evaluate(`document.querySelector(${JSON.stringify(trigger)})
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await frame();
+  assert.equal((await evaluate(SIGHT)).expanded, 'true', 'Escape on the open list\'s trigger leaves the tools open');
+  if (await evaluate(`!!${item}?.checkVisibility()`)) await key('Escape');
   await until(() => evaluate(`!${item}?.checkVisibility()`), 'the list to close');
   assert.equal((await evaluate(SIGHT)).expanded, 'true', 'Escape in the open list closes only the list');
   await key('Escape');

@@ -15,7 +15,7 @@ export const SURFACES_EVENT = 'agility-surfaces';
 /** @typedef {{ state: string, differences: readonly unknown[], blocked?: boolean }} SurfaceResult */
 /** `deadLinks`: the page's links to a missing link target; `refused`: its images whose address the web page can't use.
  * One Proof line each, and each a problem on Web. */
-/** @typedef {Record<'email' | 'tui', SurfaceResult> & { deadLinks?: readonly string[], refused?: readonly unknown[] }}
+/** @typedef {Record<'email' | 'tui', SurfaceResult> & { deadLinks?: readonly unknown[], refused?: readonly unknown[] }}
  *   SurfaceResults */
 const SURFACES = /** @type {const} */ ([['email', 'Email'], ['tui', 'Terminal']]);
 /** @param {string[]} names */
@@ -46,6 +46,24 @@ export function cleanHeadline(blocks, fields, omitted) {
   return empty || losesMainHeading(blocks, fields) ? CLEAN_WITH_GAPS : CLEAN;
 }
 
+/** The Proof's problems on Web, as the headline counts them.
+ * @param {Pick<SurfaceResults, 'deadLinks' | 'refused'> | undefined} surfaces */
+export const webProblems = (surfaces) => (surfaces?.deadLinks?.length ?? 0) + (surfaces?.refused?.length ?? 0);
+/** @param {number} count */
+export const problemsOnWeb = (count) => `${count} ${count === 1 ? 'problem' : 'problems'} on Web`;
+
+/**
+ * One surface in the headline's words, also for the summary beside the surface switch: clean, its differences,
+ * can't be built, else not checked.
+ * @param {string} name @param {SurfaceResult} result
+ */
+export function surfaceWords(name, { state, differences: { length }, blocked }) {
+  if (blocked) return `${name} can’t be built`;
+  if (state === 'matches') return `Clean on ${name}`;
+  if (state === 'differs') return `${length} ${length === 1 ? 'difference' : 'differences'} in ${name}`;
+  return `${name} not checked`;
+}
+
 /**
  * A clean proof's headline across all surfaces: how many problems the Proof lists on Web, where the page is clean,
  * said once, then what differs or wasn't checked elsewhere, with each count as the surface's own preview lists it and
@@ -54,21 +72,20 @@ export function cleanHeadline(blocks, fields, omitted) {
  */
 export function surfacesHeadline(web, surfaces) {
   if (!surfaces) return web;
-  const problems = (surfaces.deadLinks?.length ?? 0) + (surfaces.refused?.length ?? 0);
+  const problems = webProblems(surfaces);
   const gaps = web === CLEAN_WITH_GAPS ? ', with gaps' : '';
   const clean = problems ? [] : ['Web'];
   const rest = [];
   const unchecked = [];
   for (const [key, name] of SURFACES) {
-    const { state, differences: { length }, blocked } = surfaces[key];
-    if (blocked) rest.push(`${name} can’t be built`);
-    else if (state === 'matches') clean.push(name);
-    else if (state === 'differs') rest.push(`${length} ${length === 1 ? 'difference' : 'differences'} in ${name}`);
-    else unchecked.push(name);
+    const words = surfaceWords(name, surfaces[key]);
+    if (words.startsWith('Clean')) clean.push(name);
+    else if (words.endsWith('not checked')) unchecked.push(name);
+    else rest.push(words);
   }
   if (unchecked.length) rest.push(`${listed(unchecked)} not checked`);
   if (clean.length) rest.unshift(`Clean on ${listed(clean)}${problems ? '' : gaps}`);
-  if (problems) rest.unshift(`${problems} ${problems === 1 ? 'problem' : 'problems'} on Web${gaps}`);
+  if (problems) rest.unshift(`${problemsOnWeb(problems)}${gaps}`);
   return rest.join(' · ');
 }
 
@@ -94,8 +111,11 @@ export function blockedLayoutLine(widths, shift, at, over = shift > 1) {
 
 /**
  * The next step after a publish request on the dev server, in an author's words: no revision number and no "proof".
- * The editor only hands the request to the page that hosts it; this server has no publish step, so nothing leaves
- * the browser.
+ * Problems on Web don't block publishing, so the note names them instead of calling the page ready. The editor only
+ * hands the request to the page that hosts it; this server has no publish step, so nothing leaves the browser.
+ * @param {number} [problems] the problems on Web the Proof lists
  */
-export const publishNote = () => 'This version of the page passed Check page and is ready to publish. '
+export const publishNote = (problems = 0) => (problems
+  ? `Checked: ${problemsOnWeb(problems)}, which ${problems === 1 ? 'doesn’t' : 'don’t'} block publishing. `
+  : 'This version of the page passed Check page and is ready to publish. ')
   + 'Your site publishes it; this local copy of the editor doesn\'t, so nothing was sent.';

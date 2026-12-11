@@ -2,7 +2,8 @@ import { equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
-import { createSurfaceParity, proofNoteText } from './surface-parity-checks.js';
+import { createSurfaceParity } from './surface-parity-checks.js';
+import { proofNoteText } from './surface-parity-words.js';
 
 const EMPTY = { schema: { type: 'document', fields: [] }, doc: {} };
 /** @param {object[]} blocks */
