@@ -1,5 +1,6 @@
 import { blockNames, nameDash } from './block-name.js';
 import { SURFACES_EVENT, surfaceWords, webProblems } from './proof-headline.js';
+import { H3 } from './mail-preview-markup.js';
 import { own } from './mail-preview-view.js';
 import { writeProofNote } from './proof-note.js';
 import { createSurfaceParity, directBlocks, UNCHECKED } from './surface-parity-checks.js';
@@ -79,6 +80,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     heading.id = `${region.id}-differences`;
     heading.tabIndex = -1;
     heading.textContent = 'Differences from Web';
+    heading.style.cssText = H3;
     box.setAttribute('aria-labelledby', heading.id);
     const summary = doc.createElement('p');
     const list = doc.createElement('ul');

@@ -5,6 +5,8 @@ const DARK_NOTE = 'Text contrast in dark mode isn’t checked here: it depends o
 const SPACE = 'calc(var(--ui-spacing, 0.25rem)';
 const ROW = `display: grid; gap: ${SPACE}*0.5); min-width: 0; padding: ${SPACE}*2) ${SPACE}*3);`
   + ` margin-block: 0 ${SPACE}*2); border: 1px solid var(--ui-border); border-radius: var(--ui-radius, 0.375rem);`;
+// Each h3 here sits under the region's h2 (1rem, as every panel's), so it is drawn smaller than that.
+export const H3 = 'font-size: 0.875rem;';
 const ONE_LINE = 'overflow: hidden; white-space: nowrap; text-overflow: ellipsis;';
 const TWO_LINES = 'overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;';
 
@@ -28,7 +30,7 @@ export const MAIL_PREVIEW_MARKUP = `
   <p role="status" aria-live="polite"></p>
   <div data-slot="agility-mail-controls"></div>
   <div data-slot="agility-mail-sheet" hidden>
-    <h3></h3>
+    <h3 style="${H3}"></h3>
     <div data-slot="agility-mail-snippet" role="group" aria-label="Inbox preview" style="${ROW}">
       <p data-slot="agility-mail-subject" style="margin: 0; font-weight: 600; ${ONE_LINE}"></p>
       <p data-slot="agility-mail-preheader" style="margin: 0; color: var(--ui-muted-foreground); ${TWO_LINES}"></p>
@@ -45,7 +47,7 @@ export const MAIL_PREVIEW_MARKUP = `
     </div>
   </div>
   <section aria-label="Email checks" hidden>
-    <h3>Client support</h3>
+    <h3 style="${H3}">Client support</h3>
     <ul data-slot="agility-mail-clients"></ul>
     <p data-slot="agility-mail-budget"></p>
     <p data-slot="agility-mail-dark-note" hidden>${DARK_NOTE}</p>
