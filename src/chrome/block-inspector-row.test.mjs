@@ -252,12 +252,12 @@ test('a block picked under the pinned sheet is lifted clear once the pointer let
   editor.addEventListener('pointerup', () => { atEditor = lifts.length; }, { once: true });
   pointer('pointerup', block);
   assert.deepEqual([atEditor, lifts], [0, [{ block: 'nearest' }]]);
-  // A keyboard pick lifts at once; a block above the sheet, or the column, never moves.
+  // A keyboard pick lifts at once; a block above the sheet, or in the window beside the column, never moves.
   select('h1');
   assert.equal(lifts.length, 2);
   block.getBoundingClientRect = () => ({ bottom: 690 });
   select('h1');
-  block.getBoundingClientRect = () => ({ bottom: 800 });
+  block.getBoundingClientRect = () => ({ top: 700, bottom: 760 });
   pinned = false;
   select('h1');
   assert.equal(lifts.length, 2);

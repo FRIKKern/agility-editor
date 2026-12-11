@@ -3,16 +3,20 @@
 // image slot named by its placeholder (`frameWords`), then the figure's own caption. When the page refuses a source
 // (`safePageUrl`), both draw that frame: the canvas says why and how to fix it, the live page that the picture can't
 // be shown (`UNSHOWN`), then its alt text on a line of its own (`unshownFrame`). `REFUSED_SLOT` marks the canvas's,
-// so the pixel proof can draw the live frame in its place.
+// so the pixel proof can draw the live frame in its place. A picture whose address doesn't load keeps its image on
+// the canvas, hidden, and the frame says so (`UNLOADED`) where the browser would draw its broken-image icon.
 // A figure with no caption words draws no caption: never its id, which is not words a reader wrote. The picture fills
 // its figure's width, cropped to 2:1 when the place supplies a focal point.
 import { figureCaption } from '../model/block-words.js';
 import { figureSource, frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
 
-export const REFUSED = 'Image not shown: use a /path, a #fragment, an HTTP(S) link, or a base64 PNG, JPEG, GIF, '
-  + 'WebP or AVIF data URL';
+export const REFUSED = 'A web page can’t use this Image URL. Use one that starts with https:// or /, or choose a '
+  + 'PNG, JPEG, GIF, WebP or AVIF file.';
 export const REFUSED_SLOT = 'agility-refused-image';
+/** What the canvas says in place of a picture whose address doesn't load. */
+export const UNLOADED = 'This picture didn’t load. Check its Image URL, or choose an image from your computer.';
+export const UNLOADED_SLOT = 'agility-unloaded-image';
 /** What readers see in the image slot of a picture whose address the page refuses. */
 export const UNSHOWN = 'This picture can’t be shown.';
 const FRAME_STYLE = 'box-sizing: border-box; padding: var(--agility-unit); text-align: center';
@@ -30,6 +34,17 @@ export function figureCropStyle(place) {
   return `aspect-ratio: 2 / 1; object-fit: cover; object-position: ${position};`;
 }
 
+/** The frame in a canvas figure's image slot, named by its words. @param {Document} doc @param {string} words */
+function canvasFrame(doc, words, slot = '') {
+  const frame = doc.createElement('div');
+  frame.setAttribute('role', 'img');
+  frame.setAttribute('aria-label', words);
+  frame.setAttribute('style', FRAME_STYLE);
+  if (slot) frame.dataset.slot = slot;
+  frame.textContent = words;
+  return frame;
+}
+
 /** The canvas figure. @param {Document} doc @param {Block} block @param {Place | undefined} p */
 export function buildFigure(doc, block, p) {
   const fig = doc.createElement('figure'), source = figureSource(block);
@@ -41,15 +56,15 @@ export function buildFigure(doc, block, p) {
     img.alt = typeof block.alt === 'string' ? block.alt : '';
     const crop = figureCropStyle(p);
     img.setAttribute('style', crop ? `${IMAGE_STYLE} ${crop}` : IMAGE_STYLE);
+    // The image stays, hidden, so its address and alt text are still the block's; the frame says what to do.
+    img.addEventListener('error', () => {
+      if (img.nextElementSibling?.getAttribute('data-slot') === UNLOADED_SLOT) return;
+      img.style.display = 'none';
+      img.after(canvasFrame(doc, UNLOADED, UNLOADED_SLOT));
+    });
     fig.append(img);
   } else if (words) {
-    const frame = doc.createElement('div');
-    frame.setAttribute('role', 'img');
-    frame.setAttribute('aria-label', words);
-    frame.setAttribute('style', FRAME_STYLE);
-    if (refused) frame.dataset.slot = REFUSED_SLOT;
-    frame.textContent = words;
-    fig.append(frame);
+    fig.append(canvasFrame(doc, words, refused ? REFUSED_SLOT : ''));
   }
   const caption = figureCaption(block);
   if (caption !== undefined) fig.append(Object.assign(doc.createElement('figcaption'), { textContent: caption }));

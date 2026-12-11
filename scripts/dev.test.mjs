@@ -139,7 +139,7 @@ for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {
     equal(res.status, 500);
     equal(rm.mock.callCount(), 3 - index);
     await rejects(rm.mock.calls[index].result, { code: 'EACCES' });
-    match((await res.json()).error, /^headless Chrome on \d+ exited before it came up$/);
+    match((await res.json()).detail, /^headless Chrome on \d+ exited before it came up$/);
   });
 }
 

@@ -43,10 +43,11 @@ function saving() {
   } finally {
     Reflect.deleteProperty(globalThis, 'DOMParser');
   }
-  // As the standalone shell does: read-only and busy together, then the busy panels are told.
-  const save = async (/** @type {boolean} */ on) => {
+  // As the standalone shell does: read-only, busy and draft-unsaved together, then the busy panels are told.
+  const save = async (/** @type {boolean} */ on, failed = false) => {
     busy = on;
     editor.readOnly = on;
+    editor.toggleAttribute('draft-unsaved', failed);
     follow(on);
     await setImmediate();
   };
@@ -92,3 +93,34 @@ test('a field the author is still in when the save ends waits for its own Tab ou
   anchor.blur();
   assert.deepEqual(calls, [['apply', { op: 'patch-block', id: 'h1', set: { heading: 'Opening' } }]]);
 });
+
+test('a save that fails while Apply waits applies nothing on top, keeps the words and says why beside Apply',
+  async (t) => {
+    const { window, doc, editor, calls, save } = saving();
+    t.after(() => window.close());
+    editor.dispatchEvent(new window.Event('bp-agility:select'));
+    const anchor = /** @type {HTMLInputElement} */ (doc.querySelector('.inspector [name=anchor]'));
+    const apply = /** @type {HTMLElement} */ (
+      doc.querySelector('.inspector ui-button[aria-label=Apply] [data-slot=button]'));
+    const note = () => doc.querySelector('.inspector [data-slot=agility-block-actions] [role=alert]');
+    await save(true);
+    anchor.focus();
+    anchor.value = 'hours';
+    anchor.dispatchEvent(new window.Event('input'));
+    apply.tabIndex = 0;
+    apply.focus();
+    apply.click();
+    await save(false, true);
+    assert.deepEqual(calls, [], 'nothing is applied on the draft the server does not have');
+    assert.equal(anchor.value, 'hours', 'the words stay in the field');
+    assert.equal(editor.section.blocks[0].anchor, createM1Page().blocks[0].anchor);
+    assert.match(note()?.textContent ?? '', /^Not applied: the edit before it didn’t save\. Your words are still/);
+    assert.equal(note()?.hasAttribute('hidden'), false);
+    assert.equal(doc.activeElement, apply, 'focus stays on Apply');
+    // A retry that saves clears the note; Apply then applies the kept words.
+    await save(true);
+    assert.equal(note()?.hasAttribute('hidden'), true);
+    await save(false);
+    apply.click();
+    assert.deepEqual(calls, [['apply', { op: 'patch-block', id: 'h1', set: { anchor: 'hours' } }], ['focus', 'h1']]);
+  });

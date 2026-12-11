@@ -5,12 +5,11 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as pause } from 'node:timers/promises';
 import { openTab, freePort } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { EDITOR, HINT, MOD, PAINT, SEEN, TOP, blockOf, is, keyboard } from './lib/keyboard-journey.mjs';
+import { EDITOR, HINT, MOD, PAINT, SEEN, TOP, blockOf, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
 
 const NOTE = 'bp-agility [data-slot=agility-key-note]';
 const PALETTE = '[data-slot=agility-block-popover] [data-slot=popover-trigger]';
@@ -36,13 +35,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { evaluate, send } = tab;
-  const wait = async (/** @type {string} */ condition) => {
-    for (const deadline = Date.now() + 15000; !(await evaluate(condition).catch(() => false)); await pause(25)) {
-      if (Date.now() < deadline) continue;
-      const focus = await evaluate('document.activeElement?.outerHTML.slice(0, 160)');
-      assert.fail(`${condition} never held; focus on ${focus}`);
-    }
-  };
+  const wait = waiter(evaluate);
   const settled = () => wait(`${EDITOR}.readOnly === false && !${EDITOR}.hasAttribute('draft-unsaved')`);
   const { press, type, presses } = keyboard(send);
   const tabTo = async (/** @type {string} */ selector, modifiers = 0) => {
@@ -60,7 +53,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
   const note = () => evaluate(`document.querySelector('${NOTE}')?.textContent ?? ''`);
 
   const runs = /** @type {const} */ ([[390, 'light'], [390, 'dark'], [768, 'light'], [768, 'dark'],
-    [1440, 'light'], [1440, 'dark']]);
+    [1440, 'light'], [1440, 'dark'], [1680, 'light'], [1680, 'dark']]);
   for (const [width, scheme] of runs) {
     await t.test(`${width} ${scheme}`, async () => {
       await send('Page.navigate', { url: 'about:blank' });
@@ -164,7 +157,8 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       await shot('4-apply-focus');
       await press('Enter');
       assert.equal(await count(), 9, 'an Enter on the dimmed Apply deletes nothing');
-      // Tab on from Delete block lands below it, where the next panel is drawn, not higher up the window.
+      // Tab on from the sheet's Delete block lands below it, where the next panel is drawn, not higher up the window.
+      // From 1660 px the inspector is a column beside the details: the next stop shows where the browser puts it.
       await press('Tab');
       assert.equal(await evaluate(is(DELETE)), true);
       const deleteTop = await evaluate(TOP);
@@ -172,8 +166,12 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       await evaluate(PAINT);
       assert.equal(await evaluate(`!document.activeElement.closest('.inspector')`), true, 'Tab leaves the inspector');
       const nextTop = await evaluate(TOP);
-      assert.ok(nextTop > deleteTop, `the next stop is drawn below Delete block (${nextTop} > ${deleteTop})`);
+      assert.ok(width > 1660 || nextTop > deleteTop, `the next stop is below Delete block (${nextTop} > ${deleteTop})`);
       await shot('4-tab-after-delete');
+      // Shift+Tab comes back to the sheet's last control, Delete block, in view and on top.
+      await press('Tab', 8);
+      assert.equal(await evaluate(is(DELETE)), true, 'Shift+Tab comes back to Delete block');
+      await shot('4-back-to-delete');
       await tabTo(APPLY, 8);
       await press('Escape');
       await wait(is(`[data-block-id="${quote}"]`));
