@@ -9,8 +9,12 @@ import { buildFigure, figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js
 import { buildForm, formHtml } from './form.js';
 import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
+import { deepActiveElement } from './canvas-focus.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
+export {
+  canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, selectionFocusTarget,
+} from './canvas-focus.js';
 export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
 
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -101,38 +105,6 @@ function appendResizeHandles(node, label, { area: [, c0, , c1] }, cols) {
 
 /** Monotonic render generation per canvas, so a render superseded by a nested one never commits stale DOM. */
 const renderGen = new WeakMap();
-
-/** Deepest activeElement in `node`'s root (walking open ShadowRoots), or null. */
-export function deepActiveElement(/** @type {Node} */ node) {
-  const root = /** @type {any} */ (node.getRootNode?.() ?? node.ownerDocument);
-  let cur = root?.activeElement ?? node.ownerDocument?.activeElement ?? null;
-  while (cur?.shadowRoot?.activeElement) cur = cur.shadowRoot.activeElement;
-  return cur && cur.nodeType === 1 ? /** @type {Element} */ (cur) : null;
-}
-
-export function hasCanvasFocus(/** @type {HTMLElement | null} */ canvas) {
-  return Boolean(canvas?.isConnected && canvas.contains(deepActiveElement(canvas)));
-}
-
-export function canFocusCanvas(/** @type {HTMLElement | null} */ canvas) {
-  if (!canvas?.isConnected) return false;
-  const cur = deepActiveElement(canvas), doc = canvas.ownerDocument;
-  return !cur || cur === doc.body || cur === doc.documentElement || canvas.contains(cur);
-}
-
-/** @param {HTMLElement | null} canvas @param {EventTarget | null} target */
-export function liveBlock(canvas, target) {
-  const block = /** @type {HTMLElement | null} */ (/** @type {Element | null} */ (target)
-    ?.closest?.('[data-slot="agility-block"]'));
-  return block?.isConnected && canvas?.contains(block) ? block : null;
-}
-
-/** @param {HTMLElement} canvas @param {string} id @param {Element | null} previous */
-export function selectionFocusTarget(canvas, id, previous) {
-  const block = canvas.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
-  const width = previous?.matches('[data-resize="e"]') && previous.parentElement?.getAttribute('data-block-id') === id;
-  return /** @type {HTMLElement | null} */ (width ? block?.querySelector('[data-resize="e"]') ?? block : block);
-}
 
 /** Removes only the snapshotted old children one by one, aborting at once if a nested render ran. */
 function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) {

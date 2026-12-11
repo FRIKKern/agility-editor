@@ -1,0 +1,33 @@
+// Where focus is on the canvas, and where it goes: grid.js re-exports these, so callers keep one import.
+
+/** Deepest activeElement in `node`'s root (walking open ShadowRoots), or null. */
+export function deepActiveElement(/** @type {Node} */ node) {
+  const root = /** @type {any} */ (node.getRootNode?.() ?? node.ownerDocument);
+  let cur = root?.activeElement ?? node.ownerDocument?.activeElement ?? null;
+  while (cur?.shadowRoot?.activeElement) cur = cur.shadowRoot.activeElement;
+  return cur && cur.nodeType === 1 ? /** @type {Element} */ (cur) : null;
+}
+
+export function hasCanvasFocus(/** @type {HTMLElement | null} */ canvas) {
+  return Boolean(canvas?.isConnected && canvas.contains(deepActiveElement(canvas)));
+}
+
+export function canFocusCanvas(/** @type {HTMLElement | null} */ canvas) {
+  if (!canvas?.isConnected) return false;
+  const cur = deepActiveElement(canvas), doc = canvas.ownerDocument;
+  return !cur || cur === doc.body || cur === doc.documentElement || canvas.contains(cur);
+}
+
+/** @param {HTMLElement | null} canvas @param {EventTarget | null} target */
+export function liveBlock(canvas, target) {
+  const block = /** @type {HTMLElement | null} */ (/** @type {Element | null} */ (target)
+    ?.closest?.('[data-slot="agility-block"]'));
+  return block?.isConnected && canvas?.contains(block) ? block : null;
+}
+
+/** @param {HTMLElement} canvas @param {string} id @param {Element | null} previous */
+export function selectionFocusTarget(canvas, id, previous) {
+  const block = canvas.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
+  const width = previous?.matches('[data-resize="e"]') && previous.parentElement?.getAttribute('data-block-id') === id;
+  return /** @type {HTMLElement | null} */ (width ? block?.querySelector('[data-resize="e"]') ?? block : block);
+}
