@@ -61,7 +61,7 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
     assert.deepEqual(await evaluate(`[q('main > div').id, q('[data-slot=agility-mail-preview-panel]'),
       q('[data-slot=agility-tui-preview-panel]')]`), ['agility-canvas', null, null]);
     assert.deepEqual(await evaluate('state()'),
-      { checked: 'web', open: [], focus: 'body', status: 'Web preview. Standard layout.' });
+      { checked: 'web', open: [], focus: 'body', status: 'Showing the Web page.' });
     const nodes = await axNodes();
     for (const name of ['radiogroup:Preview surface', 'radio:Web', 'radio:Email', 'radio:Terminal']) {
       assert.equal(nodes.filter((node) => node === name).length, 1, name);
@@ -71,17 +71,17 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
   await t.test('each surface opens only its preview and moves focus to its heading; Web returns it', async () => {
     await evaluate(`surfaces.sync(${JSON.stringify(section('Saved'))})`);
     assert.deepEqual(await choose('email'), { checked: 'email', open: ['mail-preview'],
-      focus: 'mail-preview-heading', status: 'Email preview. Standard layout.' });
+      focus: 'mail-preview-heading', status: 'Showing the email.' });
     assert.deepEqual(await choose('tui'), { checked: 'tui', open: ['tui-preview'],
-      focus: 'tui-preview-heading', status: 'Terminal preview. Standard layout.' });
+      focus: 'tui-preview-heading', status: 'Showing the Terminal view.' });
     assert.deepEqual(await choose('email'), { checked: 'email', open: ['mail-preview'],
-      focus: 'mail-preview-heading', status: 'Email preview. Standard layout.' });
+      focus: 'mail-preview-heading', status: 'Showing the email.' });
     assert.deepEqual(await choose('web'), { checked: 'web', open: [], focus: 'title',
-      status: 'Web preview. Standard layout.' }, 'Web with no selection focuses the first block');
+      status: 'Showing the Web page.' }, 'Web with no selection focuses the first block');
     await evaluate(`q('[data-block-id=intro]').setAttribute('aria-selected', 'true')`);
     await choose('tui');
     assert.deepEqual(await choose('web'), { checked: 'web', open: [], focus: 'intro',
-      status: 'Web preview. Standard layout.' }, 'Web returns focus to the selected block');
+      status: 'Showing the Web page.' }, 'Web returns focus to the selected block');
     const nodes = await axNodes();
     assert.ok(!nodes.some((node) => /^region:(Email|Terminal) preview$/.test(node)), 'Web closes both regions');
   });
@@ -100,19 +100,19 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
     await choose('web');
     await evaluate(`q('${item('web')}').focus()`);
     assert.deepEqual(await right(), { checked: 'email', open: ['mail-preview'],
-      focus: 'radio:email', status: 'Email preview. Standard layout.' });
+      focus: 'radio:email', status: 'Showing the email.' });
     const nodes = await axNodes();
     assert.equal(nodes.filter((node) => node === 'region:Email preview').length, 1, 'one region, named once');
     assert.deepEqual(await right(), { checked: 'tui', open: ['tui-preview'],
-      focus: 'radio:tui', status: 'Terminal preview. Standard layout.' });
+      focus: 'radio:tui', status: 'Showing the Terminal view.' });
     assert.equal((await press('Enter', 'Enter', 13)).focus, 'tui-preview-heading', 'Enter moves focus to the region');
     await evaluate(`q('${item('tui')}').focus()`);
     assert.deepEqual(await left(), { checked: 'email', open: ['mail-preview'],
-      focus: 'radio:email', status: 'Email preview. Standard layout.' });
+      focus: 'radio:email', status: 'Showing the email.' });
     assert.equal((await press(' ', 'Space', 32)).focus, 'mail-preview-heading', 'Space moves focus to the region');
     await evaluate(`q('${item('email')}').focus()`);
     assert.deepEqual(await left(), { checked: 'web', open: [], focus: 'radio:web',
-      status: 'Web preview. Standard layout.' });
+      status: 'Showing the Web page.' });
     assert.equal((await press('Enter', 'Enter', 13)).focus, 'intro', 'Enter on Web returns focus to the canvas');
   });
 
@@ -180,7 +180,7 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
       'Could not build the terminal preview for the saved page.']);
     assert.deepEqual(await evaluate(`[q('[data-slot=agility-tui-preview-panel]').hidden,
       q('#tui-preview pre').textContent]`), [true, ''], 'the failed section leaves no stale frame behind');
-    assert.equal(await evaluate('state().status'), 'Terminal preview. Standard layout.');
+    assert.equal(await evaluate('state().status'), 'Showing the Terminal view.');
     await evaluate(`surfaces.sync(${JSON.stringify(section('Recovered'))})`);
     assert.equal((await evaluate(notes))[1], '');
     assert.match(await evaluate(`q('#tui-preview pre').textContent`), /Recovered/);

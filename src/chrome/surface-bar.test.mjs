@@ -111,7 +111,7 @@ test('builds named BarkUI controls with the supported surface IDs and preset lab
   assert.deepEqual(options.map(({ label }) => label), ['Editorial', 'Feature', 'Compact']);
   assert.equal(status.getAttribute('aria-live'), 'polite');
   assert.deepEqual([control.value, select.value], ['web', 'editorial']);
-  assert.equal(status.textContent, 'Web preview. Standard layout.');
+  assert.equal(status.textContent, 'Showing the Web page.');
 });
 
 test('seeds values in attributes before BarkUI upgrades', () => {
@@ -128,14 +128,14 @@ test('requests committed changes once and leaves the status to host sync', async
   assert.deepEqual(calls, []);
   await Promise.resolve();
   assert.deepEqual(calls, [['surface', 'tui'], ['preset', 'feature']]);
-  assert.equal(status.textContent, 'Web preview. Standard layout.');
+  assert.equal(status.textContent, 'Showing the Web page.');
 
   sync({ surface: 'tui', preset: 'feature' });
   control.propose('tui');
   select.propose('feature');
   await Promise.resolve();
   assert.equal(calls.length, 2);
-  assert.equal(status.textContent, 'Terminal preview. Standard layout.');
+  assert.equal(status.textContent, 'Showing the Terminal view.');
 });
 
 test('a host can override the preset synchronously from the callback', async () => {
@@ -216,7 +216,7 @@ test('keeps the Email warning for sparse trees and incomplete siblings', () => {
   const before = structuredClone(data);
 
   sync({ doc, surface: 'email' });
-  assert.equal(status.textContent, 'Email preview. Standard layout. Some blocks are read-only here.');
+  assert.equal(status.textContent, 'Showing the email. Some blocks are read-only here.');
   const writes = status.textWrites;
   sync({ doc: {}, section, surface: 'mail' });
   assert.equal(status.textWrites, writes);
@@ -226,11 +226,11 @@ test('keeps the Email warning for sparse trees and incomplete siblings', () => {
   }
   assert.deepEqual(data, before);
   sync({ doc, surface: 'web' });
-  assert.equal(status.textContent, 'Web preview. Standard layout.');
+  assert.equal(status.textContent, 'Showing the Web page.');
   sync({ doc: { sections: [{}] }, surface: 'tui' });
-  assert.equal(status.textContent, 'Terminal preview. Standard layout.');
+  assert.equal(status.textContent, 'Showing the Terminal view.');
   sync(null);
-  assert.equal(status.textContent, 'Web preview. Standard layout.');
+  assert.equal(status.textContent, 'Showing the Web page.');
 });
 
 const checkpoint = { blocks: [] };
@@ -248,7 +248,7 @@ for (const saved of [checkpoint, null, { blocks: null }]) {
     const { sync, status } = mount();
     const cards = { id: 'routes', type: 'cards' };
     const preview = { ...previewWith({ blocks: [null, cards] }), checkpoint: saved };
-    const standard = 'Email preview. Standard layout.';
+    const standard = 'Showing the email.';
     function expect(change, message) {
       const input = freeze({ doc: { blocks: [cards] }, surface: 'mail', stage: 2, ...change });
       const before = structuredClone(input);
@@ -260,10 +260,10 @@ for (const saved of [checkpoint, null, { blocks: null }]) {
     }
     expect({ preview: { checkpoint: saved } }, `${standard} No styled layout is ready.`);
     expect({ stage: 1, preview }, standard);
-    expect({ preview }, 'Email preview. Styled layout.');
+    expect({ preview }, 'Showing the email with its style preset.');
     expect({ preview: { ...preview, sourceRev: 'rev-2' } }, `${standard} The styled layout is out of date.`);
     expect({ surface: 'tui', preview },
-      'Terminal preview. Standard layout. The styled layout belongs to another preview.');
+      'Showing the Terminal view. The styled layout belongs to another preview.');
     const rejected = { ...previewWith(checkpoint, 'rollback-to-stage-1'), checkpoint: saved };
     expect({ preview: rejected }, `${standard} The styled layout did not pass review.`);
   });

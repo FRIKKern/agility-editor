@@ -12,6 +12,10 @@ import { TASTE_PRESETS } from '../ops/taste-presets.js';
 const LABELS = /** @satisfies {Record<Surface, string>} */ ({ web: 'Web', email: 'Email', tui: 'Terminal' });
 const SURFACES = /** @type {Surface[]} */ (Object.keys(LABELS));
 const EMPTY_CHECKPOINT = { blocks: [] };
+/** What the author is looking at, in the status beside the switch. */
+const SHOWN = /** @satisfies {Record<Surface, string>} */ ({
+  web: 'the Web page', email: 'the email', tui: 'the Terminal view',
+});
 const FALLBACK = {
   'missing-taste': 'No styled layout is ready.',
   'stale-revision': 'The styled layout is out of date.',
@@ -128,13 +132,13 @@ function previewStatus(source, from, surface, stage, preview) {
     }
   }
   const shown = plan?.preview ?? planPreviewStage(surface, stage, inputs);
-  const layout = shown.stage === 2 ? 'Styled layout.' : 'Standard layout.';
+  const showing = `Showing ${SHOWN[surface]}${shown.stage === 2 ? ' with its style preset' : ''}.`;
   const warnings = plan?.warnings ?? [];
   const blocks = warnings.some(({ code }) => code === 'block-kind-unavailable');
   const fields = warnings.some(({ code }) => code === 'binding-read-only');
   const readOnly = blocks && fields ? 'Some blocks and field bindings are read-only here.'
     : blocks ? 'Some blocks are read-only here.' : fields ? 'Some field bindings are read-only here.' : '';
-  return [`${LABELS[surface]} preview.`, layout, shown.reason && FALLBACK[shown.reason], readOnly]
+  return [showing, shown.reason && FALLBACK[shown.reason], readOnly]
     .filter(Boolean).join(' ');
 }
 
