@@ -43,7 +43,9 @@ for (const width of [390, 768, 1440, 1680]) {
       const { evaluate, send } = look;
       const { press } = keyboard(look);
       const shot = async (name) => {
-        deepEqual(await evaluate(SEEN), [true, true, true], `${name}: focus shows, whole and on top`);
+        const where = await evaluate(`JSON.stringify([document.activeElement.getBoundingClientRect(), innerHeight,
+          scrollY, document.documentElement.scrollHeight])`);
+        deepEqual(await evaluate(SEEN), [true, true, true], `${name}: focus shows, whole and on top ${where}`);
         if (!CAPTURES) return;
         await evaluate(PAINT);
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
