@@ -10,8 +10,8 @@ const KEY = 'agility:standalone-history:v1:/api/draft';
 const STEP = { label: 'Rename heading', actor: PERSON, text: false, before: null, after: null, ops: [{}] };
 const NOTE = 'Undo starts over: the page was changed outside this tab since your last edit here.';
 
-const FULL = "Undo can't be kept after a reload: the browser has no room left for it.";
-const BLOCKED = "Undo can't be kept after a reload: the browser doesn't let this page store it.";
+const FULL = "Your edit is saved. Undo can't be kept after a reload: the browser has no room left for it.";
+const BLOCKED = "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.";
 const LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
 const quota = () => { throw new DOMException('Full', 'QuotaExceededError'); };
 
