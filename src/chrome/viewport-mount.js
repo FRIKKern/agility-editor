@@ -197,7 +197,8 @@ export function mountViewport(editor, { width, parent } = {}) {
     if (destroyed || !frame) return false;
     const frames = availableFrames(editor.section);
     if (frames.length && !frames.includes(frame)) return false;
-    if (editor.frame !== frame) editor.frame = frame;
+    // Set even when it matches: an element left without a `frame` would follow its own width, not the bar's.
+    if (editor.getAttribute('frame') !== frame) editor.frame = frame;
     state.width = /** @type {number} */ (next);
     paint();
     observer.takeRecords();

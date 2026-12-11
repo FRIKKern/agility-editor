@@ -118,13 +118,12 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
         headers: { 'content-type': 'application/json' },
         body: payload,
       }) : await requestStandalone('/api/reset', { method: 'POST' });
-      const cleared = !isSave && history?.hasSteps();
+      // Reset and Undo reset end the Undo steps too; the reset status line already says what the page now holds.
       if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
       if (isSave) history?.save(next);
       draft = next;
       saveState.succeeded();
-      if (cleared) saveState.showEditorError(HISTORY_CLEARED);
       if (isSave) reset.edited();
     } catch (error) {
       if (isSave && runId) showProof('Unchecked');
@@ -225,7 +224,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
 
   try {
     setDraft(await requestStandalone('/api/draft'));
-    if (history?.load(saved)) saveState.showEditorError(HISTORY_CLEARED);
+    if (history?.load(saved)) reset.note(HISTORY_CLEARED);
     syncControls();
     notifySaved(saved);
   } catch (error) {
