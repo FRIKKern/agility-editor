@@ -9,51 +9,79 @@ import { mountBlockInspector } from './block-inspector-row.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const frame = () => new Promise((done) => setTimeout(done, 5));
 
-test('the sheet takes the room under the canvas, never less than its cap, and never grows on a scroll', async (t) => {
-  const { window } = new JSDOM('<main><bp-agility><div data-slot="agility-canvas"></div></bp-agility>'
+/** The standalone page under 1660 px, `bar` in the editor's bar, with the inspector mounted as a pinned sheet. */
+function mount(bar = '') {
+  const { window } = new JSDOM(`<main><bp-agility>${bar}<div data-slot="agility-canvas"></div></bp-agility>`
     + '<aside class="inspector"></aside></main>');
-  t.after(() => window.close());
   const { document: doc } = window;
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
   window.requestAnimationFrame = (/** @type {() => void} */ run) => setTimeout(run);
   const editor = Object.assign(/** @type {any} */ (doc.querySelector('bp-agility')), {
     section: createM1Page(), selected: ['a1'], fields: [], readOnly: false,
   });
-  let canvasBottom = 288;
-  editor.getBoundingClientRect = () => ({ top: 0, bottom: canvasBottom });
+  const at = { canvasBottom: 288, pinned: true };
+  editor.getBoundingClientRect = () => ({ top: 0, bottom: at.canvasBottom });
   const aside = /** @type {HTMLElement} */ (doc.querySelector('.inspector'));
   const sheet = { position: 'sticky', bottom: '0px', maxHeight: '321px', marginTop: '0px' };
-  let pinned = true;
   const style = window.getComputedStyle.bind(window);
   const flow = { position: 'static', bottom: 'auto', maxHeight: 'none' };
   window.getComputedStyle = /** @type {any} */ ((/** @type {Element} */ node, /** @type {string} */ pseudo) =>
-    node === aside ? (pinned ? sheet : flow) : style(node, pseudo));
+    node === aside ? (at.pinned ? sheet : flow) : style(node, pseudo));
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   try {
     mountBlockInspector(/** @type {any} */ ({ doc, editor, inspector: aside, getDraft: () => undefined }));
   } finally {
     Reflect.deleteProperty(globalThis, 'DOMParser');
   }
+  return { window, doc, aside, at };
+}
+
+test('the sheet takes the room under the canvas, never less than its cap, and never grows on a scroll', async (t) => {
+  const { window, aside, at } = mount();
+  t.after(() => window.close());
   await frame();
   assert.equal(aside.style.maxHeight, '556px', 'in the page under the canvas: down to the window bottom');
-  canvasBottom = 700;
+  at.canvasBottom = 700;
   window.dispatchEvent(new window.Event('scroll'));
   await frame();
   assert.equal(aside.style.maxHeight, '', 'less room than the cap: pinned at the cap, over the canvas');
-  canvasBottom = 100;
+  at.canvasBottom = 100;
   window.dispatchEvent(new window.Event('resize'));
   await frame();
   assert.equal(aside.style.maxHeight, '744px');
-  canvasBottom = 40;
+  at.canvasBottom = 40;
   window.dispatchEvent(new window.Event('scroll'));
   await frame();
   assert.equal(aside.style.maxHeight, '744px', 'scrolling never grows it: nothing in it moves under the pointer');
-  canvasBottom = 300;
+  at.canvasBottom = 300;
   window.dispatchEvent(new window.Event('scroll'));
   await frame();
   assert.equal(aside.style.maxHeight, '544px', 'scrolling back up gives the room back');
-  pinned = false;
+  at.pinned = false;
   window.dispatchEvent(new window.Event('scroll'));
   await frame();
   assert.equal(aside.style.maxHeight, '', 'not a sheet: no cap of its own');
+});
+
+test('a lift above the sheet measures the sheet as the scroll leaves it, not as it grew', async (t) => {
+  const { window, doc, aside, at } = mount('<div data-slot="agility-bar"><span tabindex="0">Undo</span></div>');
+  t.after(() => window.close());
+  /** @type {unknown[]} */ const scrolls = [];
+  window.scrollBy = /** @type {any} */ ((/** @type {unknown} */ to) => scrolls.push(to));
+  aside.getBoundingClientRect = () => {
+    const height = parseFloat(aside.style.maxHeight) || 321;
+    return /** @type {DOMRect} */ ({ top: 844 - height, bottom: 844, height, left: 0, right: 390 });
+  };
+  await frame();
+  assert.equal(aside.style.maxHeight, '556px', 'at the end of the page the sheet grew to the room');
+  // Shift+Tab to Undo scrolled the page up in the same frame: the canvas now ends lower, and Undo's ring is 16 px
+  // above the capped sheet's top (523).
+  const undo = /** @type {HTMLElement} */ (doc.querySelector('[tabindex]'));
+  undo.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 470, bottom: 506, left: 0, right: 80 });
+  at.canvasBottom = 700;
+  undo.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+  window.dispatchEvent(new window.Event('scroll'));
+  await frame();
+  assert.equal(aside.style.maxHeight, '', 'back at its cap');
+  assert.deepEqual(scrolls, [], 'clear of the sheet that stays: the page is not lifted against the grown one');
 });
