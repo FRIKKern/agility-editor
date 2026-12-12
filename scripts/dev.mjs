@@ -109,7 +109,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
           return json(parsed.status, { error: parsed.error }, headers);
         }
         const { body } = parsed;
-        const { error, section, fields } = readDraftBody(body, draft.fields);
+        const { error, section, fields } = readDraftBody(body, draft.fields, draft.section);
         if (error) return json(400, { error });
         if (body?.section && body.rev !== undefined && body.rev !== draft.rev) {
           return json(409, { error: 'Draft changed.' });

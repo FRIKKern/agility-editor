@@ -7,6 +7,7 @@ const BLOCKS = `[...document.querySelectorAll('bp-agility ${CANVAS} > [data-bloc
 const AREAS = `Object.fromEntries(${BLOCKS}.map(node => [node.dataset.blockId, node.dataset.area]))`;
 const undo = `${EDITOR}.querySelector('ui-button[aria-label=Undo] [data-slot=button]')`;
 const focus = 'document.activeElement?.dataset.blockId';
+const NOTE = `${EDITOR}.querySelector('[data-slot=agility-key-note]')?.textContent`;
 
 function fixture(section) {
   section.blocks = [
@@ -72,7 +73,12 @@ for (const [width, frame] of /** @type {const} */ ([[390, 'compact'], [1280, 'wi
       assert.equal(await evaluate(`${undo}.title`), 'Undo');
       assert.equal(await evaluate(`${EDITOR}.redoTitle()`), 'Redo Resized Heading “Welcome”');
       assert.equal(await evaluate(focus), 'h1');
+      assert.equal(await evaluate(NOTE), 'Undid: resized Heading “Welcome”.', 'the polite note says the step');
       await shot('03-after-undo');
+      await press('z', 2 | SHIFT);
+      await settled(3);
+      assert.equal(await evaluate(NOTE), 'Redid: resized Heading “Welcome”.');
+      assert.equal(await evaluate(focus), 'h1');
     });
   }
 }

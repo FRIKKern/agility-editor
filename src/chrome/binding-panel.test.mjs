@@ -213,20 +213,16 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
       'someVeryLongFieldPathWithoutBreaksThatNeedsToWrapAtTheNarrowViewport',
       'site.sections.featured.primary.story.content.metadata.display.headline',
     ]) {
-      const { width, pageFits, panelFits, summaryFits } = await evaluate(`(() => {
-        syncPanel({ block: { ...block, binding: ${label(binding)} } });
-        const panel = inspector.panel;
+      const [width, fits] = await evaluate(`(() => {
+        const name = ${label(binding)}; // listed, untitled
+        syncPanel({ block: { ...block, binding: name }, fields: [{ name, type: 'string' }] });
+        const panel = inspector.panel, w = innerWidth;
         const line = panel.querySelector(${label(summarySelector)});
-        return {
-          width: window.innerWidth,
-          pageFits: document.documentElement.scrollWidth === window.innerWidth,
-          panelFits: panel.scrollWidth === panel.clientWidth
-            && panel.getBoundingClientRect().right <= window.innerWidth,
-          summaryFits: line.scrollWidth === line.clientWidth,
-        };
+        return [w, document.documentElement.scrollWidth === w && panel.scrollWidth === panel.clientWidth
+          && panel.getBoundingClientRect().right <= w && line.scrollWidth === line.clientWidth];
       })()`);
       assert.equal(width, 375);
-      assert.ok(pageFits && panelFits && summaryFits, `${binding} stays inside the panel and viewport`);
+      assert.ok(fits, `${binding} stays inside the panel and viewport`);
       assert.equal(await summary(), `Heading — filled from ${binding}`, 'a field with no title shows its path');
     }
   });

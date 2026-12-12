@@ -182,3 +182,31 @@ for (const width of [1440, 390]) {
     });
   }
 }
+
+// On a phone at 200 % text (32 px), ⌘Z after + Block › Hero puts focus back on the block selected before, far above
+// the window. It is brought whole into view and on top (not under the header or the sheet), and the note says it.
+const PALETTE = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
+const HERO = '[data-template-id=hero] [data-slot=button]';
+for (const theme of ['light', 'dark']) {
+  test(`Undo of a Hero insert shows its focus at 390, 200 % text, ${theme}`, { timeout: 60000 }, async (t) => {
+    const look = await lookTab(t, CANVAS, CAPTURES);
+    const { evaluate, send } = look;
+    const { press } = keyboard(look);
+    await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+    await open(look, 390, theme);
+    ok(await evaluate(`${EDITOR}.focusBlock('main')`));
+    const rev = await evaluate(`${EDITOR}.rev`);
+    for (const [control, opened] of [[PALETTE, true], [HERO, false]]) {
+      await until(() => evaluate(`!!${query(control)}?.checkVisibility()`), Boolean);
+      await evaluate(`${query(control)}.focus()`);
+      await press('Enter');
+      if (opened) await until(() => evaluate(`${query(PALETTE)}.getAttribute('aria-expanded')`), (v) => v === 'true');
+    }
+    await until(() => evaluate(`${READY} && ${EDITOR}.rev !== '${rev}'`), Boolean);
+    await press('z', 2);
+    await until(() => evaluate(`${READY} && ${EDITOR}.selected.join()`), (ids) => ids === 'main');
+    await visibleFocus(look, block('main'));
+    equal(await evaluate(`${query('[data-slot=agility-key-note]')}.textContent`), 'Undid: inserted Hero.');
+    await shot(look, `undo-hero-390-200-${theme}`);
+  });
+}

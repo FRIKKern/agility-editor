@@ -13,6 +13,9 @@ const VERBS = /** @type {Record<string, string>} */ ({
   Cleared: 'clear', Turned: 'turn',
 });
 
+/** Whether `word` opens a step's label as a verb the editor knows ('Moved', 'Deleted'). @param {string} word */
+export const isStepVerb = (word) => Object.hasOwn(VERBS, word);
+
 /** What Undo (or Redo) would do: "Undo: move Heading “Welcome”", or plain "Undo" when the step has no label.
  * @param {Side} side @param {string} label */
 export function saidOf(side, label) {

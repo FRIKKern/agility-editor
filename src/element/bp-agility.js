@@ -10,6 +10,7 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
+import { afterStep, chromeState, publishBlock, titlesChanged } from './history-view.js';
 import { sayKey } from './key-note.js';
 import { ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -29,7 +30,7 @@ export class BpAgility extends ReflectedAttrs {
   #pointer = null;
   #ctrl;
   #fit = fitFrame(this, () => this.#ctrl.availableFrames());
-  /** @type {import('../model/bound-display.js').FieldTitles} */ fields;
+  /** @type {import('../model/bound-display.js').FieldTitles} */ #fields;
   constructor() {
     super();
     this.#ctrl = createController({
@@ -52,8 +53,20 @@ export class BpAgility extends ReflectedAttrs {
         if (reveal) this.#revealFocusedBlock();
       },
       onSay: (text) => sayKey(this.#canvas, text),
-      onEmit: this.#emit,
+      onEmit: (name, detail) => {
+        this.#emit(name, detail);
+        const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
+        if (side) afterStep(this.#canvas, this.#ctrl, side, () => this.#revealFocusedBlock());
+      },
     });
+  }
+
+  get fields() { return this.#fields; }
+  /** New titles repaint at once (history-view.js). */
+  set fields(list) {
+    const was = this.#fields;
+    this.#fields = list;
+    if (this.#mounted && titlesChanged(list, was)) this.#render();
   }
 
   connectedCallback() {
@@ -123,7 +136,7 @@ export class BpAgility extends ReflectedAttrs {
   get proofProvider() { return this.#ctrl.proof.proofProvider; }
   set proofProvider(fn) { this.#ctrl.proof.proofProvider = fn; }
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
-  isProofClean() { return !this.#publishBlock(); }
+  isProofClean() { return !publishBlock(this, this.#ctrl); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
   apply(/** @type {EditorOp | EditorOp[]} */ ops, label) { return this.#ctrl.apply(ops, label); }
   deleteBlock(focusFromPanel = false) {
@@ -139,23 +152,9 @@ export class BpAgility extends ReflectedAttrs {
     return this.#ctrl.focusBlock(id);
   }
 
-  /** A conflict's way forward is Load the newer version (standalone-conflict.js). */
-  #publishBlock() {
-    const unsaved = this.getAttribute('draft-unsaved');
-    if (unsaved === null) return this.#ctrl.proofBlock();
-    return unsaved === 'conflict' ? 'Load the newer version first' : 'Save the draft first';
-  }
-
   #syncChrome() {
     this.#pointer?.check();
-    this.#chrome?.sync({
-      frame: this.#ctrl.activeFrame(),
-      frames: this.#ctrl.availableFrames(),
-      canUndo: this.#ctrl.canUndo(),
-      undoTitle: this.#ctrl.undoTitle(), canRedo: this.canRedo(), redoTitle: this.redoTitle(),
-      proofBlock: this.#publishBlock(),
-      readOnly: this.readOnly,
-    });
+    this.#chrome?.sync(chromeState(this, this.#ctrl));
   }
 
   #syncSelection() {

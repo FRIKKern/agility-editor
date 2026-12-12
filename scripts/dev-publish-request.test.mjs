@@ -91,7 +91,7 @@ test('Check page unlocks Publish request for the saved revision only',
     const advisory = 'Email shows 1 difference and Terminal shows 2 differences at 80 characters.\n'
       + 'Email and Terminal differences don’t block publishing. See the Email and Terminal previews.';
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
-      'Layout holds at all 5 widths.');
+      'The live page matches the canvas at all 5 widths.');
     assert.doesNotMatch(await evaluate("document.querySelector('#proof-parity').textContent"), /parity/,
       'a clean proof never says "parity" next to the Email and Terminal differences');
     assert.equal(await evaluate('proofSurfaces.hidden'), false);
@@ -105,7 +105,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await wait("document.activeElement.id === 'proof-status'");
     assert.equal(await evaluate('proofState.textContent'), STARTER);
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
-      'Layout holds at all 5 widths.');
+      'The live page matches the canvas at all 5 widths.');
     assert.match(await evaluate("document.querySelector('#proof-next').textContent"),
       /^This version of the page passed Check page/);
     assert.equal(await evaluate('proofSurfaces.hidden'), false);
@@ -127,8 +127,8 @@ test('Check page unlocks Publish request for the saved revision only',
     await click('ui-button[aria-label=Apply] [data-slot=button]');
     await wait("editor.hasAttribute('draft-unsaved') && !editor.readOnly");
     assert.equal(await evaluate("document.querySelector('#check').hasAttribute('disabled')"), true);
-    assert.deepEqual(await publishState(), [true, 'true', -1, 'Save the draft first', true, 'visible']);
-    assert.equal(await evaluate('note.textContent'), 'Save the draft first');
+    assert.deepEqual(await publishState(), [true, 'true', -1, 'Retry save first', true, 'visible']);
+    assert.equal(await evaluate('note.textContent'), 'Retry save first');
     await screenshot('04-save-required.png');
     await click('#retry-save [data-slot=button]');
     await wait("editor.rev === '2' && !editor.readOnly");
@@ -179,7 +179,8 @@ test('Check page unlocks Publish request for the saved revision only',
     delete image.src;
     await saveAndCheck(/^Clean on Web\b(?!.*, with gaps)/);
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
-      'Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren’t measured.');
+      'The live page matches the canvas at all 5 widths. '
+        + '2 blocks are left out until they are filled, so they weren’t measured.');
     assert.equal(await evaluate("publish.hasAttribute('aria-disabled')"), false);
     await screenshot('07-omitted-blocks.png', '#proof-summary');
   });

@@ -59,11 +59,17 @@ async function reader(t) {
       await document.fonts.ready;
       // The whole frame: the preview it sits in scrolls inside a box of its own.
       ${q(selector)}.closest('[data-slot=agility-preview-dock] > *')?.style.setProperty('max-height', 'none');
+      ${q(selector)}.scrollIntoView({ block: 'nearest' });
       const { x, y, width, height } = ${q(selector)}.getBoundingClientRect();
       return { x: Math.round(x + scrollX), y: Math.round(y + scrollY),
-        width: Math.floor(width), height: Math.floor(height), scale: 1 };
+        width: Math.floor(width), height: Math.floor(height), scale: 1, beyond: y < 0 || y + height > innerHeight };
     })()`);
-    const { data } = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
+    // A shot beyond the window resizes it while it is taken: the dock then fits the preview's height again, over the
+    // none set above, and the frame can move or be drawn mid-fit. A frame in the window is shot as it is.
+    const beyond = clip.beyond;
+    delete clip.beyond;
+    if (beyond) t.diagnostic(`${name} is shot beyond the window`);
+    const { data } = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: beyond });
     // Pixels are read by row: a frame that moved after it was measured would be read at the wrong rows.
     deepEqual(await evaluate(`(() => { const { x, y } = ${q(selector)}.getBoundingClientRect();
       return [Math.round(x + scrollX), Math.round(y + scrollY)]; })()`), [clip.x, clip.y], `${name} moved`);
@@ -165,9 +171,9 @@ test('Proof shows only its findings and exposes them as one keyboard-focusable s
       match(await page.evaluate(`${q('#proof-state')}.textContent`), /^Clean on Web\b(?!.*, with gaps)/);
       const lines = await page.evaluate(`${q(STATUS)}.innerText.trim().split(/\\n+/)`);
       if (name === 'clean') {
-        deepEqual(lines, ['Clean on Web, Email and Terminal', 'Layout holds at all 5 widths.']);
+        deepEqual(lines, ['Clean on Web, Email and Terminal', 'The live page matches the canvas at all 5 widths.']);
       } else {
-        for (const finding of [/^Layout holds/, /^Email shows .*Terminal shows/, /^Heading .*starter words/,
+        for (const finding of [/^The live page matches/, /^Email shows .*Terminal shows/, /^Heading .*starter words/,
           /^Paragraph .*starter words/, /^Action .*starter words/, /^“A field sketch” has no picture/,
           /^Action “Join the trail crew” has no URL yet\. Readers won’t see it\.$/,
           /^Video isn’t/]) {
