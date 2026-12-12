@@ -49,6 +49,7 @@ export function fitPreviews(dock, editor) {
     last = height;
     for (const region of regions) {
       Object.assign(region.style, { marginBlock: '1rem', maxHeight: height, overflowY: 'auto' });
+      region.style.scrollPaddingBlock = RING;
     }
   };
   fit();
@@ -84,6 +85,11 @@ export const room = (height, below, rem) => Math.floor(Math.max(8 * rem, height 
  * @param {number} room @param {number} clear above the sheet, or Infinity @param {number} rem one rem in px
  */
 export const cap = (room, clear, rem) => (clear >= 3 * rem ? Math.min(room, clear) : 8 * rem);
+
+/** Tab brings a control into its box with room for its focus ring: a control BarkUI doesn't style as a button slot
+ * (Open at 100%, the width switch, the terminal) draws it outside, a 2px edge past a 2px gap and the halo to 8px. With
+ * no room, Tab left the ring 4px under the box's edge. */
+const RING = '8px';
 
 export const MORE = 'More below \u2193';
 
