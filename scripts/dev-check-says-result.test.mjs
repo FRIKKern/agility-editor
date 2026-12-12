@@ -161,7 +161,8 @@ test('Check page moves focus to its result, and the headline counts what the lin
 
         const differing = await look('web-clean-others-differ', ([, p1]) => { p1.text = 'Write a paragraph.'; });
         match(differing.state, /^Clean on Web · \d+ differences? in Email · \d+ differences? in Terminal$/, at);
-        match(differing.note, /^Paragraph “Write a paragraph\.” still says its starter words\.\n/, at);
+        match(differing.note,
+          /^Paragraph “Write a paragraph\.” still says its starter words\. Write your own before you publish\.\n/, at);
 
         const dead = await look('web-problem', ([, , , a1]) => { a1.href = '#nowhere'; });
         match(dead.state, /^1 problem on Web · /, at);

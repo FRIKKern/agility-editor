@@ -18,10 +18,14 @@ export function inspectorKind(block) {
   return isMetric(block) ? 'metric' : block?.type;
 }
 
+/** What the inspector says with no block selected: where its fields come from, and how to type on the canvas. */
+export const EMPTY_HINT = 'Select a block on the canvas to edit its content here. To change a heading or paragraph '
+  + 'on the canvas itself, double-click it or press Enter.';
+
 // The URL textarea keeps pasted line breaks available for validation.
 export const MARKUP = `
 <section data-slot="agility-block-inspector" aria-label="Block content" style="overflow-wrap:anywhere">
-  <p data-slot="agility-block-empty">Select a block on the canvas to edit its content.</p>
+  <p data-slot="agility-block-empty">${EMPTY_HINT}</p>
   <div data-block-type="heading" hidden>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Heading</ui-field-label>

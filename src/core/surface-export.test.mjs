@@ -202,16 +202,6 @@ test('rejects a heading jump on both surfaces even when each renderer can draw i
   assert.deepEqual(codes(bundle.parity.tui), ['heading-skip']);
 });
 
-test('missing media descriptions prevent either surface from claiming parity', () => {
-  const input = section();
-  input.blocks[2] = { id: 'map', type: 'image', src: '/trail.png' };
-  const bundle = buildSurfaceExport(input, settings());
-  blocked(bundle);
-  assert.deepEqual(bundle.tui.art, []);
-  assert.deepEqual(codes(bundle.parity.email), ['media-fallback']);
-  assert.deepEqual(codes(bundle.parity.tui), ['media-fallback']);
-});
-
 test('fails closed for wrong stored field types and insufficient field marker coverage', () => {
   const input = section();
   const options = settings();

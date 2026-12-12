@@ -9,6 +9,9 @@ import { followProof } from './web-summary.js';
 
 /** Proof's state word before a check, and after an edit: no result for this draft yet. The summary shows it too. */
 export const UNCHECKED = 'Not checked yet';
+/** What an unchecked Proof says under its state, so a first visit knows what Check page does and where it answers. */
+export const UNCHECKED_HINT = 'Run Check page to test this page at 5 widths and in Email and Terminal. '
+  + 'Its result shows here.';
 
 /**
  * Shows an issue's block on the Web canvas and lands on the field that fixes it (none: the block itself); Back to
@@ -70,6 +73,10 @@ export function mountStandaloneProof(doc, showIssue) {
     followProof(doc, shown ? '' : byId('proof-state').textContent ?? '', lead);
   }
   listSurfaces(false);
+  const summary = byId('proof-summary');
+  if (byId('proof-state')?.textContent === UNCHECKED && summary && !summary.textContent) {
+    summary.textContent = UNCHECKED_HINT;
+  }
 
   function clearReturn() {
     if (retireReturn) retireReturn();
@@ -98,6 +105,7 @@ export function mountStandaloneProof(doc, showIssue) {
       status.setAttribute('tabindex', '-1');
       status.removeAttribute('aria-live');
     } else status.setAttribute('tabindex', '0');
+    if (values[0] === UNCHECKED && !values[1]) values[1] = UNCHECKED_HINT;
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
       byId(`proof-${key}`).textContent = values[i] ?? '';
     });

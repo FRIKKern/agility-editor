@@ -99,6 +99,17 @@ test('a double-click on the selected heading starts the same edit', () => {
   assert.equal(doc.activeElement, box(el, 'h1'));
 });
 
+test('a double-click the canvas caught, as a press capturing the pointer leaves it, edits the block under it', () => {
+  const { el, doc } = mount();
+  el.focusBlock('h1');
+  const canvas = /** @type {any} */ (node(el, 'h1').parentElement);
+  /** @type {any} */ (doc).elementFromPoint = (/** @type {number} */ x, /** @type {number} */ y) =>
+    x === 40 && y === 20 ? node(el, 'h1').childNodes[0] : null;
+  const ev = dispatchFrom(canvas, 'dblclick', { clientX: 40, clientY: 20 });
+  assert.equal(ev.defaultPrevented, true);
+  assert.equal(doc.activeElement, box(el, 'h1'));
+});
+
 test('a bound block says why it is read-only and never opens a text box', () => {
   const section = createM1Page();
   section.blocks[0].binding = { field: 'title' };
