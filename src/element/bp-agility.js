@@ -55,13 +55,6 @@ export class BpAgility extends ReflectedAttrs {
     this.#fit.observe();
     if (!this.#mounted) {
       const doc = this.ownerDocument;
-      this.#chrome = createChromeBar(doc, {
-        frame: this.#ctrl.activeFrame(),
-        onFrame: (next) => this.#fit.pick(next),
-        onUndo: () => this.undo(),
-        onRedo: () => this.redo(),
-        onPublishRequest: () => requestPublish(this, this.#emit),
-      });
       this.#canvas = createCanvas(doc, this.#ctrl);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
@@ -72,6 +65,14 @@ export class BpAgility extends ReflectedAttrs {
       this.#canvas.addEventListener('focusin', this.#onFocusIn);
       this.#canvas.addEventListener('focusout', this.#onFocusOut);
       bindCanvasKeys(this, this.#canvas, this.#ctrl, () => this.#pointer?.cancel());
+      this.#chrome = createChromeBar(doc, {
+        frame: this.#ctrl.activeFrame(),
+        onFrame: (next) => this.#fit.pick(next),
+        onUndo: () => this.undo(),
+        onRedo: () => this.redo(),
+        onPublishRequest: () => requestPublish(this, this.#emit),
+        undoKeysTarget: this,
+      });
       this.append(this.#chrome.bar, this.#canvas);
       this.#mounted = true;
     }
