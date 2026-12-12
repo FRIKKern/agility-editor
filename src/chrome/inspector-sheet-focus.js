@@ -124,6 +124,10 @@ export function keepSheetFocusInView(win, aside) {
     const { target, relatedTarget: from } = event;
     if (!(target instanceof win.Element) || !pinned()) return;
     if (aside.contains(target)) {
+      // The sheet's end scroll padding keeps a typed caret above the pinned Apply row, which sticks only in its own
+      // panel: in another panel's field the browser lifted the field under the top fade at the first key.
+      const row = aside.querySelector(ACTIONS), sheet = /** @type {HTMLElement} */ (aside);
+      sheet.style.scrollPaddingBlockEnd = row && row.closest('.panel') !== target.closest('.panel') ? '0px' : '';
       if (!target.closest(FIELD)) return;
       if (pressed) held = target;
       else win.requestAnimationFrame(() => fitInSheet(target));

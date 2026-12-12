@@ -5,7 +5,7 @@
 // - Fields: a click on the heading, then only clicks and typing in Placement: Column span, then Column, each with a
 //   click on Apply layout. Each lands in the frame being edited, and one click on Undo takes each back. A field focused
 //   by a click shows whole below the inspector's top fade, clear of the pinned Apply row; typing, its control stays
-//   whole in the sheet. A column past the last and an empty row keep their field's own words and apply nothing.
+//   whole below the fade. A column past the last and an empty row keep their field's own words and apply nothing.
 // With AGILITY_EVIDENCE_DIR set it saves place-fields-<width>-<font>-<scheme>-<step>.png, handles-<case>.json and
 // focus-<case>.json there.
 import assert from 'node:assert/strict';
@@ -138,10 +138,10 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       if (words) await send('Input.insertText', { text: words });
       else await press('Delete');
       await evaluate(PAINT);
-      // Typing, the browser keeps the caret in the sheet's scroll padding: the control stays whole in the sheet.
+      // Typing, the control stays whole below the top fade.
       const typed = await evaluate(FOCUS);
       seen.push({ step: `${name}=${words}`, clicked: at, typed });
-      assert.ok(typed.control[0] >= typed.edge && typed.control[1] <= typed.bottom && !typed.covered,
+      assert.ok(typed.control[0] >= typed.clear && typed.control[1] <= typed.bottom && !typed.covered,
         `${name} typed ${JSON.stringify(typed)}`);
     };
     /** @type {object[]} */ const seen = [];
