@@ -49,7 +49,8 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
         await until(() => evaluate(`document.querySelectorAll(${JSON.stringify(SHOW(panel))}).length`),
           (shows) => shows >= blocks.length);
         await until(() => evaluate(`Boolean(${query(`${panel} ${ready}`)})`), Boolean);
-        // From the chosen surface in the switch, Tab until the preview's control, naming each stop.
+        // From the chosen surface in the switch, Tab until the preview's control, naming each stop. The header's
+        // + Block comes first, then the preview's own controls: Email's width, dark mode and Open at 100%.
         await evaluate(`${query(`${SWITCH} [role=radio][aria-checked=true]`)}.focus()`);
         const stops = [];
         for (let tab = 0; tab < 40 && stops.at(-1) !== target; tab++) {
@@ -72,7 +73,7 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
         await shot(`${at}-list`);
         const shows = stops.filter((stop) => stop.startsWith('Show')).length;
         t.diagnostic(`${at}: ${stops.length} Tabs to ${target}, ${shows} of them Show (${stops.join(' › ')})`);
-        found.push({ at, reached: stops.at(-1) === target, few: stops.length <= 3, shows, seen, after, list });
+        found.push({ at, reached: stops.at(-1) === target, few: stops.length <= 4, shows, seen, after, list });
       }
     }
     deepEqual(found, found.map(({ at }) => ({ at, reached: true, few: true, shows: 0, seen: true, after: true,
