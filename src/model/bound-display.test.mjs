@@ -138,13 +138,13 @@ test('readers miss a block bound to a field with no value, and an image with no 
   const fields = [{ name: 'title', title: 'Form title' }];
   const missed = (/** @type {any} */ block, doc = {}) => readerGap(block, doc, fields);
   const none = { message: '', alone: '' };
-  const field = `Form title has no value yet. ${UNSEEN}`;
+  // The panels name the block before `message`, so it says the gap once: "Form title — No value yet."
+  const [message, alone] = [`No value yet. ${UNSEEN}`, `Form title has no value yet. ${UNSEEN}`];
   for (const fallback of [undefined, '', '  ']) {
-    deepEqual(missed({ ...heading, binding: { field: 'title', fallback } }),
-      { message: field, alone: field, kind: 'empty-binding' });
+    deepEqual(missed({ ...heading, binding: { field: 'title', fallback } }), { message, alone, kind: 'empty-binding' });
   }
-  deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: '' }).message, field);
-  deepEqual(missed({ ...action, binding: { field: 'cta', mode: 'link' } }).message, `cta has no value yet. ${UNSEEN}`);
+  deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: '' }).message, message);
+  deepEqual(missed({ ...action, binding: { field: 'cta', mode: 'link' } }).alone, `cta has no value yet. ${UNSEEN}`);
   // A value or a fallback fills it, so readers see it.
   deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: 'Welcome' }), none);
   deepEqual(missed({ ...heading, binding: { field: 'title', fallback: 'Welcome' } }), none);
@@ -161,7 +161,7 @@ test('the reader state leaves those blocks out, lists them in order, and its sch
   const { section, context, gaps } = readerState({ id: 's', blocks }, [{ name: 'intro', title: 'Intro' }]);
   deepEqual(section.blocks, [heading, action]);
   deepEqual(gaps.map(({ blockId, message }) => [blockId, message]),
-    [['p1', `Intro has no value yet. ${UNSEEN}`], ['img', `No picture yet. ${UNSEEN}`]]);
+    [['p1', `No value yet. ${UNSEEN}`], ['img', `No picture yet. ${UNSEEN}`]]);
   equal(gaps[0].block, blocks[1], 'each gap carries its block, so a preview can name it');
   deepEqual(context.schema.fields.map(({ name }) => name), ['intro']);
   deepEqual(readerState({}).gaps, []);
