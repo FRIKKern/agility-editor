@@ -8,8 +8,10 @@ let publishNotes = 0;
  * the page that hosts it. A page with Check page beside Publish request says to run it (`besideCheckPage`). */
 export const NOT_CHECKED = 'Waiting for this version to be checked';
 const CHECK_FIRST = 'Run Check page first';
-/** A page with no blocks: nothing is measured, so nothing passes. Check page and Publish request both say it. */
-export const NOTHING_TO_CHECK = 'Nothing to check yet: add a block first.';
+/** A page with no blocks: nothing is measured, so nothing passes. Check page and Publish request both say it, and
+ * name the way back that + Block names too (palette-mount.js): + Block has nowhere to place one. */
+export const NOTHING_TO_CHECK = 'Nothing to check yet: use Start again on the canvas to bring back the starting '
+  + 'blocks.';
 // While that check runs, it waits on its result rather than telling the author to run what they just ran.
 const CHECKING = 'Waiting for Check page';
 // When it couldn't run, nothing was checked: it says so, and to try again.

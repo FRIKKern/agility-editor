@@ -22,11 +22,12 @@ function editor(section = createM1Page()) {
   const find = (/** @type {string} */ slot) => all(doc.body).find((node) => node.dataset.slot === slot);
   const canvas = () => find('agility-canvas');
   const note = () => find('agility-key-note')?.textContent ?? '';
+  const shown = () => /position:fixed/.test(find('agility-key-note')?.style.cssText ?? '');
   /** @type {string[]} */ const scrolled = [];
   Object.getPrototypeOf(doc.body).scrollIntoView = function () { scrolled.push(this.dataset.blockId ?? ''); };
   const block = (/** @type {string} */ id) => all(canvas()).find((node) => node.dataset.blockId === id
     && node.dataset.slot === 'agility-block');
-  return { el, canvas, note, scrolled, block };
+  return { el, canvas, note, shown, scrolled, block };
 }
 
 test('the words: the step’s label, its verb in the past, one short line', () => {
@@ -50,19 +51,23 @@ test('Undo and Redo each say their step once in the polite note, and nothing els
   assert.equal(note(), 'Redid: moved Heading “Welcome”.', 'a press that did nothing says nothing new');
 });
 
-test('after Undo or Redo by keys, the block with focus is scrolled into view; by the bar, the page stays put', () => {
-  const { el, scrolled, block } = editor();
+test('after Undo or Redo by keys, the block with focus is scrolled into view and the note shown; by the bar, the page '
+  + 'stays put and the note is said, not shown over the bar', () => {
+  const { el, note, shown, scrolled, block } = editor();
   el.select(['h1']);
   block('h1').focus();
   el.apply(move, MOVED);
   scrolled.length = 0;
   el.undo();
   assert.deepEqual(scrolled, ['h1'], 'Undo reveals the focused block');
+  assert.equal(shown(), true, 'in the canvas, the note is shown');
   el.redo();
   assert.deepEqual(scrolled, ['h1', 'h1'], 'and so does Redo');
   /** @type {any} */ (el.ownerDocument).activeElement = null;
   el.undo();
   assert.deepEqual(scrolled, ['h1', 'h1'], 'focus outside the canvas: nothing scrolls');
+  assert.equal(note(), 'Undid: moved Heading “Welcome”.', 'the polite region still says it');
+  assert.equal(shown(), false, 'but no box lies over the bar’s Undo and Redo');
 });
 
 test('a field list set after the canvas painted repaints it with the field’s title', () => {

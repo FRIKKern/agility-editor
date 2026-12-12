@@ -10,7 +10,7 @@ const PANEL = '[aria-labelledby=proof-label]';
 const CHECK = '#check [data-slot=button]';
 const STATUS = '#proof-status';
 const SHOW = '#proof-issues [data-slot=button]';
-const NOTHING = 'Nothing to check yet: add a block first.';
+const NOTHING = 'Nothing to check yet: use Start again on the canvas to bring back the starting blocks.';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const HEADING = { id: 'welcome', type: 'heading', heading: 'Welcome', level: 1,
   wide: [1, 1, 2, 16], compact: [1, 1, 2, 9] };
