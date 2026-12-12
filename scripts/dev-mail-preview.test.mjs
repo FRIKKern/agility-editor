@@ -36,7 +36,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     });
     const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
     const put = (body) => api('/api/draft', { method: 'PUT', body: JSON.stringify(body) });
-    // Begin from a copy with an image at a full web address and a real link, so the email draws an <img> and a link.
+    // Use an image at a full web address and a real link, so the email draws an <img> and a link.
     const start = await api('/api/draft');
     Object.assign(start.section.blocks[2], { src: 'https://example.test/favicon.svg' });
     Object.assign(start.section.blocks[3], { href: 'https://example.test/guide' });
@@ -71,7 +71,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
         content: part('content') && ${mailBodyIn()}.textContent,
         findings: part('findings') && region.querySelector('[data-slot=agility-surface-differences]').textContent,
         status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
-        buttons: [...region.querySelectorAll('ui-button')].filter((b) => !b.closest('ui-dialog-content[hidden]'))
+        buttons: [...region.querySelectorAll('ui-button')].filter((b) => !b.closest('[hidden]'))
           .map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
@@ -95,7 +95,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
     deepEqual([opened.surface, opened.hidden, opened.buttons],
-      ['email', false, ['Load images', 'Open at 100%', 'View HTML source']]);
+      ['email', false, ['Load images', 'View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);
@@ -104,7 +104,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await until(terminal, (content) => content.includes('Welcome'));
 
     // Each preview fits in a row of its own: on a desktop the terminal shows every column and the email draws at
-    // 600 px. The last pass squeezes the dock into a 14rem column, where the width options wrap.
+    // 600 px, no Open at 100%. Last, the dock is squeezed to 14rem: the width options wrap.
     const assertFits = async (id, size) => {
       const fits = await until(() => evaluate(`(() => {
         const fit = (el) => el.scrollWidth <= el.clientWidth;
@@ -131,6 +131,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
         return [dark.getBoundingClientRect().top - mode.getBoundingClientRect().bottom >= 24,
           document.querySelector('#mail-preview iframe').getBoundingClientRect().width === 600];
       })()`), [true, !scrolls], `Email at ${size}`);
+      equal((await preview()).buttons.includes('Open at 100%'), scrolls);
       await choose('tui', 'tui-preview-heading');
     }
     await squeeze('');
@@ -144,7 +145,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
         { value: ${JSON.stringify(heading)} }).dispatchEvent(new Event('input'))`);
       await click(`${inspector} [aria-label=Apply] [data-slot=button]`);
     };
-    // Hold the save: the canvas has the edit, the preview keeps the saved page until the store accepts it.
+    // Hold the save: the canvas has the edit; the preview keeps the saved page until the store takes it.
     await evaluate(`(() => {
       const send = window.fetch;
       const held = new Promise((done) => { window.release = done; });
@@ -167,7 +168,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await api('/api/draft')).section.blocks[0].heading, 'Edited welcome');
     await ready();
 
-    // The canvas keeps the local edit while the previews keep the last confirmed save.
+    // The canvas keeps the local edit; the previews keep the last confirmed save.
     const stored = await api('/api/draft');
     stored.section.blocks[0].heading = 'Stored elsewhere';
     await put(stored);
