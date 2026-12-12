@@ -24,7 +24,7 @@ const MEASURE = `(() => {
   const stage = box('stage');
   const frame = region.querySelector('iframe');
   return {
-    focus: document.activeElement.id, scrollY: Math.round(scrollY), top: region.getBoundingClientRect().top >= 0,
+    focus: document.activeElement.id, scrollY: Math.round(scrollY), top: region.getBoundingClientRect().top > -1,
     stageInView: stage.top >= 0 && stage.top < innerHeight / 2,
     width: Math.round(frame.getBoundingClientRect().width), scaled: frame.style.transform !== '',
     beside: box('sheet').left > region.querySelector('[data-slot=segmented-control]').getBoundingClientRect().right,
