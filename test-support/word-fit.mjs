@@ -4,11 +4,11 @@
 // two boxes ends in one. `hyphenates` says whether this Chrome can hyphenate English at all (a Linux Chrome may not
 // have the dictionary).
 
-/** @param {string} root a selector for the element whose blocks are read */
-export const wordFit = (root) => `(() => {
+/** @param {string} root a selector for the element whose blocks are read @param {string} [blocks] its blocks */
+export const wordFit = (root, blocks = '[data-slot=agility-block]') => `(() => {
   const canvas = document.querySelector(${JSON.stringify(root)});
   const past = [], broken = [], hyphenated = [];
-  for (const block of canvas.querySelectorAll('[data-slot=agility-block]')) {
+  for (const block of canvas.querySelectorAll(${JSON.stringify(blocks)})) {
     const { left, right } = block.getBoundingClientRect();
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {

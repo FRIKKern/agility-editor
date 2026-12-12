@@ -1,4 +1,5 @@
-// Words fit their block on a phone at 200 % text (WCAG 1.4.10), on the editor's canvas and on /live, light and dark.
+// Words fit their block on a phone at 200 % text (WCAG 1.4.10), on the editor's canvas, on /live and on the published
+// page (live-page.mjs, written into a tab on the dev server for its BarkUI styles and image), light and dark.
 // At 320 and 390 px, with the text doubled by the browser or by a page style, no word runs past its block, a long
 // lowercase word splits at a hyphen where Chrome can hyphenate, and a one-word heading steps down in size until it
 // fits whole. The page has the start page's "Welcome", a long heading word, a long address as a link's words and a
@@ -12,11 +13,14 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { ciFont } from '../test-support/chrome-env.mjs';
 import { journeyTab } from '../test-support/journey-tab.mjs';
 import { wordFit } from '../test-support/word-fit.mjs';
+import { barkuiBaseCss } from './lib/barkui-serve.mjs';
 import { findChrome } from './lib/chrome.mjs';
+import { renderLiveCss, renderLiveHtml } from './lib/live-page.mjs';
 
 const SHOTS = process.env.AGILITY_WORD_SHOTS;
 const ADDRESS = 'https://example.com/neighbourhoodinformationcentre';
 const CANVAS = 'main[data-live] .canvas, bp-agility [data-slot=agility-canvas]';
+const PUBLISHED = '[data-section]';
 
 /** The start page with a long heading word, a link whose words are a long address and a narrow two-column row. */
 export function longWordsPage(section) {
@@ -43,9 +47,15 @@ const READY = {
   '/': `document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false`,
   '/live': `document.readyState === 'complete' && !!document.querySelector('main[data-live] .canvas')`,
 };
+READY['/published'] = READY['/live'].replace('main[data-live] .canvas', PUBLISHED);
+/** The published page, its stylesheet inline, in place of the open document. */
+const publish = (section, text) => `(() => {
+  document.open(); document.write(${JSON.stringify(renderLiveHtml(section, { cssHrefs: barkuiBaseCss })
+    .replace('</head>', `<style>${renderLiveCss(section)}</style></head>`))}); document.close();
+  if (${text === 'page'}) document.documentElement.style.fontSize = '200%'; })()`;
 // How the canvas's heading and first paragraph wrap ([hyphens, overflow-wrap, font size in px]), and whether the canvas
 // is a size container.
-const WRAPPING = `[...document.querySelectorAll(${JSON.stringify(CANVAS)})].flatMap((canvas) => [
+const WRAPPING = `[...document.querySelectorAll('${CANVAS}, ${PUBLISHED}')].slice(0, 1).flatMap((canvas) => [
   ...['h1', 'p'].map((tag) => { const { hyphens, overflowWrap, fontSize } = getComputedStyle(canvas.querySelector(tag));
     return [hyphens, overflowWrap, parseFloat(fontSize)]; }), getComputedStyle(canvas).containerType])`;
 
@@ -68,18 +78,21 @@ export async function wordLooker(t, edit = longWordsPage) {
     await tab.send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
     await tab.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-    equal((await tab.send('Page.navigate', { url: new URL(path, tab.server.url).href })).errorText, undefined);
+    const url = new URL(path === '/published' ? '/live' : path, tab.server.url).href;
+    equal((await tab.send('Page.navigate', { url })).errorText, undefined);
+    if (path === '/published') await tab.evaluate(publish(draft.section, text));
     for (let i = 0; i < 300 && !(await tab.evaluate(READY[path]).catch(() => false)); i++) await pause(50);
     ok(await tab.evaluate(READY[path]), `${path} is ready`);
     await tab.evaluate(`document.fonts.ready.then(() => new Promise((done) =>
       requestAnimationFrame(() => requestAnimationFrame(done))))`);
     if (SHOTS) {
       await mkdir(SHOTS, { recursive: true });
-      const name = `${edit ? 'long' : 'start'}-${path === '/' ? 'canvas' : 'live'}-${width}-${text}-${scheme}.png`;
+      const name = `${edit ? 'long' : 'start'}-${path.slice(1) || 'canvas'}-${width}-${text}-${scheme}.png`;
       const { data } = await tab.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
       await writeFile(join(SHOTS, name), Buffer.from(data, 'base64'));
     }
-    return { ...await tab.evaluate(wordFit(CANVAS)), wrapping: await tab.evaluate(WRAPPING) };
+    const fit = path === '/published' ? wordFit(PUBLISHED, ':scope > *') : wordFit(CANVAS);
+    return { ...await tab.evaluate(fit), wrapping: await tab.evaluate(WRAPPING) };
   };
   return Object.assign(look, { tab });
 }
@@ -89,7 +102,7 @@ for (const scheme of ['light', 'dark']) {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
     const look = await wordLooker(t);
-    for (const path of ['/', '/live']) {
+    for (const path of ['/', '/live', '/published']) {
       for (const text of /** @type {const} */ (['browser', 'page'])) {
         for (const width of [320, 390]) {
           const at = `${path} at ${width} px, 200 % text by the ${text}`;
@@ -104,12 +117,12 @@ for (const scheme of ['light', 'dark']) {
           // /live's column holds about three letters, too few for any hyphenated part, so it is read at 390.
           const plain = seen.broken.includes('information');
           if (seen.hyphenates && width === 390) ok(!plain, `${at}: "information" splits with no hyphen`);
-          else t.diagnostic(`${at}: this Chrome can't hyphenate English`);
+          else if (!seen.hyphenates) t.diagnostic(`${at}: this Chrome can't hyphenate English`);
         }
       }
       // At 100 % text nothing hyphenates or steps down; each surface keeps its own wrapping (/live breaks anywhere).
       const usual = await look(path, 390, '100', scheme);
-      const wrap = path === '/' ? 'normal' : 'anywhere';
+      const wrap = path === '/' ? 'normal' : 'anywhere'; // /live and the published page break anywhere
       const want = [['manual', wrap, 32], ['manual', wrap, 16], 'normal'];
       deepEqual(usual.wrapping, want, `${path} at 390 px, 100 % text`);
       deepEqual(usual.hyphenated, [], `${path} at 390 px, 100 % text: nothing hyphenated`);

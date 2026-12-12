@@ -24,6 +24,10 @@ const BUTTON = `${WORDS} padding: calc(${UNIT}*3) calc(${UNIT}*6);`;
 const LEVEL = ['2em', '1.5em', '1.17em'];
 const fit = (size) => `font-size: if(style(1rem > 16px): clamp(1em, 15cqi, ${size}); else: ${size});`;
 
+/** The same sizes as rules for the published page, whose headings are its section's children (live-page.mjs).
+ * @param {string} scope the section's selector */
+export const headingFitCss = (scope) => LEVEL.map((size, i) => `${scope} > h${i + 1} { ${fit(size)} }`).join('\n');
+
 /** A heading's inline style: its Hero look (leadStyle), then its size fitted to the canvas at large text.
  * @param {Block} block @param {number} level 1 to 6 */
 export function headingStyle(block, level) {

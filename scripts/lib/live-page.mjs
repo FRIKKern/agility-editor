@@ -1,6 +1,8 @@
 import { figureCropStyle } from '../../src/canvas/figure.js';
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
+import { headingFitCss } from '../../src/canvas/lead.js';
+import { FIT_WORDS } from '../../src/canvas/prose.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
 /** @typedef {import('../../src/model/types.js').Section} Section */
@@ -97,6 +99,7 @@ const BASE_CSS = `body {
   grid-auto-rows: minmax(var(--agility-row, var(--agility-row-m)), auto);
   gap: var(--agility-gap, var(--agility-gap-m));
   padding: var(--agility-gap-s);
+  ${FIT_WORDS}
 }
 [data-section] > * {
   min-width: 0;
@@ -106,6 +109,7 @@ const BASE_CSS = `body {
   overflow-wrap: anywhere;
 }
 [data-section] > h1 { font-size: 2em; }
+${headingFitCss('[data-section]')}
 [data-section] > a { text-wrap: pretty; }
 [data-section] > figure { display: flex; flex-direction: column; }
 [data-section] > figure > img[data-block] {
