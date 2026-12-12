@@ -7,11 +7,11 @@ import { headingStyle, leadStyle } from '../../src/canvas/lead.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
 import { cleanWords } from '../../src/model/block-words.js';
-import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
+import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { anchorOf, uniqueAnchors } from '../../src/model/heading-anchor.js';
 import {
-  EMPTY_READER_COPY, actionWords, addressLinkName, firstWords, headingWords, isAction, isHeading, liveReaderBlock,
-  printedAddress, readerSectionTitle,
+  EMPTY_READER_COPY, actionWords, addressLinkName, firstWords, headingGapWarning, headingWords, isAction, isHeading,
+  liveReaderBlock, printedAddress, readerSectionTitle,
 } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 import { framesByText } from './live-page.mjs';
@@ -164,13 +164,13 @@ export function readerProofNotes({ section, fields }, measured, explainSkips) {
       if (block.type === 'video') videoOmitted++;
       else if (explainSkips && !missing && headingLevel(block) === previous + 1
         && readerGap(block, {}, fields).message) {
-        missing = shortFieldTitle(boundField(block), fields);
+        missing = boundField(block);
       }
     } else if (levels.has(block.id)) {
       const level = levels.get(block.id);
       if (missing && level > previous + 1) {
         const jump = previous ? `jump from level ${previous} to level ${level}` : `start at level ${level}`;
-        headingWarnings.push(`${missing} has no value yet, so readers’ headings ${jump}. Give it a fallback.`);
+        headingWarnings.push(headingGapWarning(missing, fields, jump));
       }
       previous = level;
       missing = '';

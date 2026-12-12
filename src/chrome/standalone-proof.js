@@ -5,7 +5,7 @@ import { readerState } from '../model/bound-display.js';
 import { typeName } from '../model/block-type-name.js';
 import { NOTHING_TO_CHECK } from './bar.js';
 import {
-  blockedLayoutLine, cleanHeadline, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
+  blockedLayoutLine, cleanHeadline, goneFields, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
 } from './proof-headline.js';
 import { placePublish } from './publish-place.js';
 import { backToProof, createShowButton } from './show-label.js';
@@ -159,7 +159,8 @@ export function mountStandaloneProof(doc, showIssue) {
     if (bundle.status === 'pass') {
       // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
       const web = cleanHeadline(saved.section.blocks, saved.fields, omitted);
-      showProof(surfacesHeadline(web, surfaces), layoutLine(omitted - videoOmitted),
+      const gone = goneFields(saved.section.blocks, saved.fields);
+      showProof(surfacesHeadline(web, surfaces), layoutLine(omitted - videoOmitted - gone.length, gone),
         maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
       cleanWeb = web;
       checked = saved;

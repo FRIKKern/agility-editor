@@ -1,6 +1,7 @@
 // A heading filled from “title”, a field the draft no longer has, at 390 px in light and dark: the canvas and Block
 // content name the field in quotes, as Fill from a field does. Stop filling it, then Undo by keys: the block is bound
-// to the missing field again and the saved draft still has no such field. Set AGILITY_EVIDENCE_DIR for the shots.
+// to the missing field again and the saved draft still has no such field. The canvas block's own edit note, its hover
+// and what a screen reader adds, names the field the same way. Set AGILITY_EVIDENCE_DIR for the shots.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
@@ -10,14 +11,20 @@ import { EDITOR, MOD, SEEN, is, keyboard, waiter } from './lib/keyboard-journey.
 const WORDS = '[“title”: the document no longer has this field]';
 const NOTE = 'Filled from “title”, which the document no longer has. '
   + 'Stop filling this block to edit these words here.';
+const CANVAS_NOTE = 'Filled from “title”, which the document no longer has. '
+  + 'Stop filling this block to edit these words.';
 const GONE = 'This block is filled from “title”, which the document no longer has.';
+// The canvas words, Block content's box and hint, the panel's line, no sideways scroll, and the block's note twice.
+const EVERY = [WORDS, WORDS, NOTE, GONE, true, CANVAS_NOTE, CANVAS_NOTE];
 const LINE = '#field-binding [data-slot=agility-current-binding]';
 const STOP = '#field-binding ui-button[aria-label="Stop filling this block"] [data-slot=button]';
 const SHOWN = `(() => {
   const input = document.querySelector('[data-slot=agility-block-inspector] input[name=heading]');
   const note = input.closest('ui-field').querySelector('ui-field-description');
-  return [document.querySelector('[data-block-id=h1] h1').textContent, input.value, note.hidden ? '' : note.textContent,
-    document.querySelector('${LINE}').textContent, document.documentElement.scrollWidth <= innerWidth];
+  const block = document.querySelector('[data-block-id=h1]');
+  return [block.querySelector('h1').textContent, input.value, note.hidden ? '' : note.textContent,
+    document.querySelector('${LINE}').textContent, document.documentElement.scrollWidth <= innerWidth,
+    block.title, block.getAttribute('aria-description')];
 })()`;
 
 test('a missing field is named in quotes, and Undo of Stop filling leaves it missing', {
@@ -49,7 +56,7 @@ test('a missing field is named in quotes, and Undo of Stop filling leaves it mis
         && !!customElements.get('ui-select')`);
       await evaluate(`${EDITOR}.select(['h1'])`);
       await wait(`!!document.querySelector('${LINE}')?.textContent`);
-      assert.deepEqual(await evaluate(SHOWN), [WORDS, WORDS, NOTE, GONE, true], 'canvas, Block content, the panel');
+      assert.deepEqual(await evaluate(SHOWN), EVERY, 'canvas, Block content, the panel');
       await evaluate(`document.querySelector('[data-block-id=h1]').scrollIntoView({ block: 'start' })`);
       await saveEvidence(tab, `missing-words-390-${scheme}`);
 
@@ -69,7 +76,8 @@ test('a missing field is named in quotes, and Undo of Stop filling leaves it mis
       const saved = await draft();
       assert.deepEqual([saved.section.blocks.find(({ id }) => id === 'h1').binding, saved.fields],
         [{ field: 'title' }, []], 'the saved draft is as it was: bound, and the field still missing');
-      assert.deepEqual(await evaluate(SHOWN), [WORDS, WORDS, NOTE, GONE, true], 'and every place says so again');
+      assert.equal(await evaluate(`${EDITOR}.redoTitle()`), 'Redo Stopped filling from “title”');
+      assert.deepEqual(await evaluate(SHOWN), EVERY, 'and every place says so again');
       await evaluate(`document.querySelector('${LINE}').scrollIntoView({ block: 'center' })`);
       await saveEvidence(tab, `undo-stop-filling-390-${scheme}`);
     });
