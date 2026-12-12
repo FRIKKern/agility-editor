@@ -119,8 +119,9 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     const click = async (/** @type {string} */ selector) => {
       const [x, y] = await evaluate(`(() => {
         const el = document.querySelector(${JSON.stringify(selector)}), sheet = el.closest('.inspector');
-        // In the sheet, where an author would scroll it: below the top fade, above the pinned Apply row.
-        if (sheet) sheet.scrollTop += el.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 80;
+        // As an author scrolls the sheet: below its top fade, above the pinned row.
+        const top = el.getBoundingClientRect().top - (sheet?.getBoundingClientRect().top ?? 0) - 80;
+        if (sheet) sheet.scrollBy({ top, behavior: 'instant' });
         else el.scrollIntoView({ block: 'nearest' });
         const r = el.getBoundingClientRect();
         return [r.left + Math.min(r.width / 2, 12), r.top + r.height / 2];
