@@ -129,11 +129,12 @@ test('Tab onto a control above the sheet that the sheet covers lifts the page ju
   // View, in the editor's bar under a docked preview, is drawn under the sheet's top (450).
   rect(view, 470, 506);
   rect(block, 600, 700);
-  // Clicked, it is where the author sees it: nothing moves.
+  // Pressed, it is where the author sees it: nothing moves.
   document.dispatchEvent(new window.Event('pointerdown'));
   await focus(view);
+  document.dispatchEvent(new window.Event('pointerup'));
+  await frame();
   // By keyboard it rises to 16 px above the sheet.
-  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab' }));
   await focus(view);
   // The canvas lifts its own blocks; a control already above the sheet stays.
   await focus(block);
@@ -159,6 +160,35 @@ test('a sheet that is not pinned, such as the wide column, is left to the browse
   const next = /** @type {Element} */ (document.querySelector('[aria-label="Field name"]'));
   rect(next, 1200, 1236);
   next.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true, relatedTarget: href }));
+  await frame();
+  assert.deepEqual(scrolls, []);
+});
+
+test('a pointer press never moves the sheet before its release, so the release lands where it pressed', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const href = /** @type {HTMLElement} */ (document.querySelector('[name=href]'));
+  rect(/** @type {Element} */ (href.closest('ui-field')), 600, 709);
+  window.dispatchEvent(new window.Event('pointerdown'));
+  // The field under the press blurs first; only the window's own blur ends a press.
+  href.dispatchEvent(new window.FocusEvent('blur'));
+  href.focus();
+  await frame();
+  assert.deepEqual(scrolls, [], 'nothing moves while the pointer is down');
+  window.dispatchEvent(new window.Event('pointerup'));
+  await frame();
+  assert.deepEqual(scrolls, [['sheet', { top: 17, behavior: 'instant' }]], 'the field is fitted after the release');
+});
+
+test('a press whose click moves focus on fits only where focus went', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const href = /** @type {HTMLElement} */ (document.querySelector('[name=href]'));
+  rect(/** @type {Element} */ (href.closest('ui-field')), 600, 709);
+  window.dispatchEvent(new window.Event('pointerdown'));
+  href.focus();
+  href.blur();
+  window.dispatchEvent(new window.Event('pointerup'));
   await frame();
   assert.deepEqual(scrolls, []);
 });
