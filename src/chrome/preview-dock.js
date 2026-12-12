@@ -32,20 +32,26 @@ export function fitPreviews(dock, editor) {
   const view = dock.ownerDocument.defaultView;
   if (!view) return;
   const regions = /** @type {HTMLElement[]} */ ([...dock.children]);
+  let last = '';
   const fit = () => {
     const canvas = [...editor.querySelectorAll('[data-slot$=canvas]')].find((node) => node.checkVisibility?.());
     const rem = parseFloat(view.getComputedStyle(dock.ownerDocument.documentElement).fontSize) || 16;
     const below = (canvas ?? editor).getBoundingClientRect().top - dock.getBoundingClientRect().bottom;
     const height = `${room(view.innerHeight, below, rem)}px`;
+    if (height === last) return;
+    last = height;
     for (const region of regions) {
       Object.assign(region.style, { marginBlock: '1rem', maxHeight: height, overflowY: 'auto' });
     }
   };
   fit();
-  view.addEventListener('resize', fit);
+  // A later frame, so a resize this causes is never seen by the observer that asked for it.
+  let queued = 0;
+  const later = () => { queued ||= view.requestAnimationFrame(() => { queued = 0; fit(); }); };
+  view.addEventListener('resize', later);
   // The dock resizes as a preview opens; the editor as its bar wraps or the viewport tools join it.
   if (view.ResizeObserver) {
-    const observer = new view.ResizeObserver(fit);
+    const observer = new view.ResizeObserver(later);
     for (const node of [dock, editor]) observer.observe(node);
   }
 }
@@ -57,4 +63,4 @@ export function fitPreviews(dock, editor) {
  * heading and a few lines.
  * @param {number} height the window's @param {number} below dock to canvas @param {number} rem one rem in px
  */
-export const room = (height, below, rem) => Math.round(Math.max(8 * rem, height / 2 - below - rem));
+export const room = (height, below, rem) => Math.floor(Math.max(8 * rem, height / 2 - below - rem));

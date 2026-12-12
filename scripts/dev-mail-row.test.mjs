@@ -65,10 +65,11 @@ test('choosing Email shows the desktop email at 100% in view beside its controls
     return evaluate(MEASURE);
   };
 
+  // The email sits right under the header, by the switch, so choosing it never needs to scroll.
   for (const [width, scheme] of [[1280, 'light'], [1440, 'dark'], [1920, 'light']]) {
     const shown = await open(width, 900, scheme);
-    assert.deepEqual({ ...shown, scrollY: shown.scrollY > 0 }, {
-      focus: 'mail-preview-heading', scrollY: true, stageInView: true, width: 600, scaled: false, beside: true,
+    assert.deepEqual(shown, {
+      focus: 'mail-preview-heading', scrollY: 0, stageInView: true, width: 600, scaled: false, beside: true,
       sideways: 0,
     }, `${width} px ${scheme}`);
     await click(IMAGES);
@@ -89,8 +90,8 @@ test('choosing Email shows the desktop email at 100% in view beside its controls
     const { top, bottom } = document.activeElement.getBoundingClientRect();
     return top >= 0 && bottom <= innerHeight;
   })()`), true, 'focused Email heading is in view');
-  assert.deepEqual({ focus, scrollY: scrollY > 0, width: width < 375, scaled, beside, sideways }, {
-    focus: 'mail-preview-heading', scrollY: true, width: true, scaled: true, beside: false,
+  assert.deepEqual({ focus, scrollY, width: width < 375, scaled, beside, sideways }, {
+    focus: 'mail-preview-heading', scrollY: 0, width: true, scaled: true, beside: false,
     sideways: 0,
   });
 });
