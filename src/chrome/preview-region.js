@@ -18,8 +18,10 @@ export const FAILED_NEXT = 'Saving is not affected. Undo your last change or kee
 /** @typedef {{ section: unknown, context: PreviewContext, fields?: FieldTitles, readOnly: boolean,
  * gaps?: ReaderGap[] }} PreviewState */
 /**
- * @typedef {{ element: HTMLElement, controls?: HTMLElement, sync: (state?: PreviewState) => void }} PreviewPanel
- * `controls`, if any, go first, under the heading and above anything that updates on its own, so they never move.
+ * @typedef {{ element: HTMLElement, controls?: HTMLElement, after?: Element, sync: (state?: PreviewState) => void }}
+ * PreviewPanel `controls`, if any, go first, under the heading and above anything that updates on its own, so they
+ * never move. Rows the host adds to the region before it opens, such as Web differences, go after `after` (else after
+ * `element`), so the preview's own controls come first in Tab order.
  */
 /**
  * @typedef {{ label: string, failed: string, createPanel: (doc: Document) => PreviewPanel }} PreviewKind
@@ -56,10 +58,15 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
   /** @type {PreviewPanel | undefined} */ let panel;
   /** @type {{ section?: unknown, fields?: FieldTitles }} */ let snapshot = {};
   let failed = false;
+  /** What the host added to the region before the panel was built. @type {Element[]} */ let rows = [];
 
-  /** @param {boolean} hidden */
+  /** Hides the panel or shows it, with the host's rows after its preview, or after it while it is hidden.
+   * @param {boolean} hidden */
   function hide(hidden) {
     for (const node of [panel?.element, panel?.controls]) if (node) node.hidden = hidden;
+    const at = hidden ? panel?.element : panel?.after ?? panel?.element;
+    // Moved only when out of place: a move would take focus from a row.
+    if (at && rows.length && at.nextElementSibling !== rows[0]) at.after(...rows);
   }
 
   function show() {
@@ -83,6 +90,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
         panel = createPanel(doc);
         // The region's heading names it; a second name on the panel would be read twice.
         panel.element.removeAttribute('aria-label');
+        rows = [...region.children].filter((node) => node !== heading && node !== note);
       }
       if (panel.element.parentNode !== region) region.append(panel.element);
       const { controls } = panel;

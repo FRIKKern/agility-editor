@@ -75,12 +75,22 @@ const LAWS = {
     page: () => 'Blocks are read out of the order they’re shown in. Screen reader users hear a different page.',
   },
   incomplete: {
-    say: ({ name }) => `${name} couldn’t be measured, so the check can’t vouch for the page. Check the page again.`,
-    page: () => 'Part of the page couldn’t be measured, so the check can’t vouch for it. Check the page again.',
+    say: ({ reason, name }) => incompleteMeasurementWords(reason, name),
+    page: ({ reason }) => incompleteMeasurementWords(reason),
   },
 };
 const ALT_HELP = 'Screen readers have nothing to say for it.';
 const UNKNOWN = 'A check on the live page failed. Check the page again.';
+
+/** @param {ProofFinding['reason']} [reason] @param {string} [name] */
+export function incompleteMeasurementWords(reason, name = '') {
+  if (reason === 'text-mismatch' && name) {
+    return `${name} shows different words in the editor and on the live page, so its layout couldn’t be compared.`;
+  }
+  if (reason === 'timeout') return 'The layout check took too long. Check the page again.';
+  return name ? `${name} couldn’t be measured, so the check can’t vouch for the page. Check the page again.`
+    : 'Part of the page couldn’t be measured, so the check can’t vouch for it. Check the page again.';
+}
 
 /** @param {Block} block */
 const imageLabel = (block) => canvasLabel({ ...block, alt: '' }, '');
@@ -130,9 +140,11 @@ export function proofIssueList(laws, findings, blocks, fields) {
       return { ...finding, block, name: blockName(block, true), other: other ? blockName(other, false) : '',
         at: atWidths(finding.widths ?? []) };
     };
-    const rows = mine.filter(({ blockId }) => blockId !== undefined && byId.has(blockId)).map((finding) => {
+    const shown = id === 'incomplete' ? mine : mine.filter(({ blockId }) => blockId !== undefined && byId.has(blockId));
+    const rows = shown.map((finding) => {
       const facts = said(finding);
-      const fix = facts.block && law.fix?.(facts.block);
+      if (!facts.block) return { text: (law.page ?? law.say)(facts), name: '' };
+      const fix = law.fix?.(facts.block);
       return { text: law.say(facts), blockId: finding.blockId, name: canvasLabel(facts.block, ''),
         type: facts.block?.type, ...(fix && { fix }) };
     });

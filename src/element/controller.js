@@ -59,7 +59,7 @@ export function createController(host) {
     const focus = force || (refocus && (host.hasFocus?.() ?? true));
     host.onRender();
     if (reqEpoch !== epoch) return false;
-    if (focus && selGen === gen && (force || host.canFocus?.() !== false)) host.onFocusSelected();
+    if (focus && selGen === gen && (force || host.canFocus?.() !== false)) host.onFocusSelected(refocus === 'key');
     return reqEpoch === epoch;
   }
 
@@ -126,14 +126,14 @@ export function createController(host) {
     }, rollback);
   }
 
-  function dropLift(refocus = false) {
-    if (run.preview) { finishKeyRun(); return; }
+  function dropLift(focus = false) {
+    if (run.preview) return finishKeyRun();
     if (!keys.lifted() || !section) return;
     const at = epoch, writable = !host.isReadOnly();
     const { base, ops, label } = keys.finish(section, writable);
     section = base;
-    if (!ops.length) { syncView(at, refocus); return; }
-    commitForward(base, label, ops, refocus, true);
+    if (!ops.length) { syncView(at, focus && 'key'); return; }
+    commitForward(base, label, ops, focus && 'key', true);
   }
 
   function finishKeyRun() {
@@ -141,7 +141,7 @@ export function createController(host) {
     if (!batch) return;
     if (!batch.ops.length) { host.onSyncChrome(); return; }
     if (host.isReadOnly()) host.onRender();
-    else commitForward(section, batch.label, batch.ops, true, true, null, () => host.onRender());
+    else commitForward(section, batch.label, batch.ops, 'key', true, null, () => host.onRender());
   }
 
   function takeHistory(/** @type {'undo' | 'redo'} */ side) {
@@ -279,11 +279,11 @@ export function createController(host) {
       return handleMoveKey(keys, ev, {
         section: run.preview ?? section, ids: selected, frame: activeFrame, fields: host.getFields,
         drop: () => dropLift(true),
-        cancel: () => { cancelLift(); syncView(epoch, true); },
-        nudge: (next) => { section = next; syncView(epoch, true); },
+        cancel: () => { cancelLift(); syncView(epoch, 'key'); },
+        nudge: (next) => { section = next; syncView(epoch, 'key'); },
         move(ops, label) {
           const chord = keyChord(ev);
-          if (!chord) { commitForward(section, label, ops, true, true); return; }
+          if (!chord) { commitForward(section, label, ops, 'key', true); return; }
           try { run.push(section, ops, label, chord); }
           catch (err) { host.onEmit('error', errorDetail(err, 'apply-failed')); return; }
           if (ops.length) host.onPreview?.(run.preview, activeFrame(), selected);
