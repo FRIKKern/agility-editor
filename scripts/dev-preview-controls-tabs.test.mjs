@@ -17,12 +17,10 @@ const blocks = [
 const SWITCH = '[data-slot=agility-surface-bar] ui-segmented-control';
 const SHOW = (panel) => `${panel} [data-slot=agility-surface-differences] li [data-slot=button]`;
 const SHEET = '[data-slot=agility-mail-sheet]:not([hidden])';
-// The last of the preview's own controls: Open at 100% shows only while the email is drawn scaled down.
-const OPEN = '#mail-preview ui-button[aria-label="Open at 100%"]';
+// The preview's own controls. Email's Open at 100% shows only while the email is drawn scaled down.
 const surfaces = [
-  { value: 'email', panel: '#mail-preview', ready: SHEET,
-    last: `${query(OPEN)}?.checkVisibility() ? 'Open at 100%' : 'Dark-mode checks'` },
-  { value: 'tui', panel: '#tui-preview', last: "'Next block'", ready: 'pre[tabindex="0"]' },
+  { value: 'email', panel: '#mail-preview', ready: SHEET, own: ['Preview width', 'Dark-mode checks', 'Open at 100%'] },
+  { value: 'tui', panel: '#tui-preview', ready: 'pre[tabindex="0"]', own: ['Terminal width', 'Next block'] },
 ];
 
 /** The whole window to SHOTS, when set. */
@@ -47,43 +45,50 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
     const found = [];
     for (const [width, theme] of [[1440, 'light'], [390, 'dark'], [1440, 'dark'], [390, 'light']]) {
       await view(width, theme, 900);
-      for (const { value, panel, last, ready } of surfaces) {
+      for (const { value, panel, own, ready } of surfaces) {
         const at = `${value}-${width}-${theme}`;
         await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
         await choose(value);
         await until(() => evaluate(`document.querySelectorAll(${JSON.stringify(SHOW(panel))}).length`),
           (shows) => shows >= blocks.length);
         await until(() => evaluate(`Boolean(${query(`${panel} ${ready}`)})`), Boolean);
-        const target = await evaluate(last);
-        // From the chosen surface in the switch, Tab until the preview's last control, naming each stop. The
-        // header's + Block comes first, then the preview's own: Email's width, dark mode and Open at 100%.
+        // From the chosen surface in the switch, Tab to the first Show, naming each stop. The header's + Block
+        // comes first; then each of the preview's controls that shows must come before the Show.
         await evaluate(`${query(`${SWITCH} [role=radio][aria-checked=true]`)}.focus()`);
         const stops = [];
-        for (let tab = 0; tab < 40 && stops.at(-1) !== target; tab++) {
+        let seen = true;
+        while (stops.length < 40 && !stops.at(-1)?.startsWith('Show')) {
           await key('Tab');
           stops.push(await evaluate(NAME));
+          if (!own.includes(stops.at(-1))) continue;
+          // Each control is whole and on screen when focused.
+          seen &&= await evaluate(`(({ top, bottom }) => top >= 0 && bottom <= innerHeight)(
+            document.activeElement.getBoundingClientRect())`);
+          await shot(send, `${at}-controls`);
         }
-        // The control is whole and on screen, and the differences are drawn after the preview, below or beside it.
-        const [seen, after] = await evaluate(`(() => {
-          const box = document.activeElement.getBoundingClientRect();
+        await evaluate(`document.activeElement.scrollIntoView({ block: 'center' })`);
+        await shot(send, `${at}-list`);
+        const first = stops.findIndex((stop) => stop.startsWith('Show'));
+        const before = stops.slice(0, first < 0 ? stops.length : first);
+        const reached = own.filter((name) => before.includes(name));
+        // Every control that shows comes before the list, the last within 4 Tabs.
+        const open100 = await evaluate(`[...document.querySelectorAll('#mail-preview [data-slot=button]')]
+          .some((button) => button.textContent.trim() === 'Open at 100%' && button.checkVisibility())`);
+        const missing = own.filter((name) => !reached.includes(name) && (name !== 'Open at 100%' || open100));
+        const tabs = Math.max(...reached.map((name) => before.indexOf(name) + 1));
+        // The differences are drawn after the preview: below it, or in the column to its left.
+        const after = await evaluate(`(() => {
           const list = ${query(`${panel} [data-slot=agility-surface-differences]`)}.getBoundingClientRect();
           const preview = ${query(`${panel} ${value === 'email' ? '[data-slot=agility-mail-content]' : 'pre'}`)}
             .getBoundingClientRect();
-          return [box.top >= 0 && box.bottom <= innerHeight, list.top >= preview.bottom || list.right <= preview.left];
+          return list.top >= preview.bottom || list.right <= preview.left;
         })()`);
-        await shot(send, `${at}-controls`);
-        // Tab on past the preview: the list's first Show comes next.
-        for (let tab = 0; tab < 6 && !(await evaluate(NAME)).startsWith('Show'); tab++) await key('Tab');
-        const list = (await evaluate(NAME)).startsWith('Show');
-        await evaluate(`document.activeElement.scrollIntoView({ block: 'center' })`);
-        await shot(send, `${at}-list`);
-        const shows = stops.filter((stop) => stop.startsWith('Show')).length;
-        t.diagnostic(`${at}: ${stops.length} Tabs to ${target}, ${shows} of them Show (${stops.join(' › ')})`);
-        found.push({ at, reached: stops.at(-1) === target, few: stops.length <= 4, shows, seen, after, list });
+        t.diagnostic(`${at}: ${reached.map((name) => `${name} ${before.indexOf(name) + 1}`).join(', ')} Tabs; `
+          + `first Show at ${first + 1} (${stops.slice(0, first + 1).join(' › ')})`);
+        found.push({ at, missing, few: tabs <= 4, seen, after, list: first > 0 });
       }
     }
-    deepEqual(found, found.map(({ at }) => ({ at, reached: true, few: true, shows: 0, seen: true, after: true,
-      list: true })));
+    deepEqual(found, found.map(({ at }) => ({ at, missing: [], few: true, seen: true, after: true, list: true })));
   });
 
 test('With nothing to preview, or a preview that fails, the differences stay in view after the hidden preview',
