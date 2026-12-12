@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
@@ -87,7 +87,7 @@ test('a metric reads as the palette names it, by its figure; Optional fields sta
   deepEqual(alone([{ id: 'm', type: 'callout', tone: 'metric', title: '48%', text: 'Say what this figure counts' }]),
     ['Metric “48%” still says its starter words.']);
   deepEqual(alone([{ id: 'c', type: 'callout', title: '', text: 'Add a key detail.' }]),
-    ['Callout “Add a key detail.” still says its starter words.']);
+    ['Callout “Add a key detail” still says its starter words.']);
   deepEqual(starterNotes([
     { id: 'f', type: 'figure', src: '/a.png', caption: '' },
     { id: 'q', type: 'quote', text: 'Walk slowly.', attribution: '' },
@@ -112,16 +112,16 @@ test('up to three blocks get a sentence each; past three, one sentence names the
     { id: 'b', type: 'action', label: 'Book a visit', href: LINK },
   ];
   equal(starterText(starterNotes(blocks.slice(0, 3))), 'Heading “Introduce your page” still says its starter words.\n'
-    + 'Paragraph “Explain what readers will find here.” still says its starter words.\n'
+    + 'Paragraph “Explain what readers will find here” still says its starter words.\n'
     + 'Action “Name this link” still says its starter words and links to example.com. '
     + 'Write your own before you publish.');
   equal(starterText(starterNotes(blocks.slice(0, 3).concat({ id: 'q', type: 'quote', text: 'Add a quotation' }))),
     '4 blocks still have their starter words: Heading “Introduce your page”, '
-    + 'Paragraph “Explain what readers will find here.”, '
+    + 'Paragraph “Explain what readers will find here”, '
     + 'Action “Name this link” (also links to example.com), Quote “Add a quotation”. '
     + 'Write your own before you publish.');
   equal(starterText(starterNotes(blocks)), '4 blocks still have their starter words or link: '
-    + 'Heading “Introduce your page”, Paragraph “Explain what readers will find here.”, '
+    + 'Heading “Introduce your page”, Paragraph “Explain what readers will find here”, '
     + 'Action “Name this link” (also links to example.com), Action “Book a visit” (links to example.com). '
     + 'Write your own before you publish.');
   equal(starterText([]), '');
@@ -133,12 +133,16 @@ test('never throws on what it cannot read', () => {
   }
 });
 
-test('a grouped sentence that ends on quoted words with their own stop adds no second stop', () => {
+test('a list keeps its commas and full stop outside the quoted words, never “Describe the feature.”,', () => {
   const words = ['Write a heading', 'Write a paragraph.'];
   const blocks = [
-    { id: 'h1', type: 'heading', text: words[0] }, { id: 'h2', type: 'heading', text: words[0] },
-    { id: 'h3', type: 'heading', text: words[0] }, { id: 'p', type: 'paragraph', text: words[1] },
+    { id: 'h1', type: 'heading', text: words[0] }, { id: 'p', type: 'paragraph', text: words[1] },
+    { id: 'c', type: 'callout', title: '', text: 'Add a key detail.' }, { id: 'h3', type: 'heading', text: words[0] },
   ];
-  const text = starterText(starterNotes(blocks));
-  ok(text.endsWith('“Write a paragraph.” Write your own before you publish.'), text);
+  const text = starterText(starterNotes(blocks.slice(0, 4)));
+  equal(text, '4 blocks still have their starter words: Heading “Write a heading”, Paragraph “Write a paragraph”, '
+    + 'Callout “Add a key detail”, Heading “Write a heading”. Write your own before you publish.');
+  doesNotMatch(starterText(starterNotes(blocks.slice(0, 3))), /\.”/);
+  ok(starterText(starterNotes(blocks.slice(1, 4).concat({ id: 'p2', type: 'paragraph', text: words[1] })))
+    .endsWith('Paragraph “Write a paragraph”. Write your own before you publish.'));
 });

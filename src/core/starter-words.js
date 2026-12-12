@@ -5,6 +5,7 @@ import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { typeName } from '../model/block-type-name.js';
 import { actionWords, blockWords, headingWords, isMetric, paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
+import { withoutStop } from '../model/short-label.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 
 /** The slots a template fills with words for the author to replace: never its type, tone, kind or level. */
@@ -71,14 +72,15 @@ function host(href) {
   try { return new URL(href).hostname; } catch { return href; }
 }
 
-/** How the palette names the block, and its words: a metric by its figure alone, "Metric “00%”".
+/** How the palette names the block, and its words without their full stop: a metric by its figure alone,
+ * "Metric “00%”", a paragraph "Paragraph “Describe the feature”", so no list puts a comma after a stop in quotes.
  * @param {Record<string, unknown>} block */
 function named(block) {
   const title = isMetric(block) ? blockWords(block)?.title
     : block.type === 'heading' ? headingWords(block) : block.type === 'action' ? actionWords(block) : undefined;
   const kind = isMetric(block) ? 'Metric' : NAMES.get(String(block.type)) ?? typeName(block.type);
   const name = typeof title === 'string' && title.trim() ? title.trim() : canvasLabel(/** @type {any} */ (block));
-  return `${kind} “${shortLabel(name)}”`;
+  return `${kind} “${shortLabel(withoutStop(name))}”`;
 }
 
 /**
@@ -135,7 +137,7 @@ export function starterText(notes) {
   if (notes.length <= ALONE_MAX) return `${notes.map(({ alone }) => alone).join('\n')} ${STARTER_NEXT}`;
   const what = notes.every(({ words }) => words) ? 'starter words' : 'starter words or link';
   const list = notes.map(({ item }) => item).join(', ');
-  // A list that ends on quoted words with their own stop keeps that stop: “Write a paragraph.” not “….”.
+  // A list that ends on quoted words with their own ? or ! keeps it: “Ready?” not “Ready?”..
   const stop = /[.!?]”$/.test(list) ? '' : '.';
   return `${notes.length} blocks still have their ${what}: ${list}${stop} ${STARTER_NEXT}`;
 }
