@@ -16,9 +16,12 @@ const fieldOf = (el) => el.closest(FIELD) ?? el;
  *   under the sheet's own place on the page. The browser centred it, so focus seemed to jump up the page from
  *   Delete block.
  * Each fix runs on the next frame, after the browser's own scroll, and before that frame is painted.
+ * A pointer press focuses its control before the release, so a fix then waits for the release: moving the sheet in
+ * between took the control out from under the pointer, and the release missed it, as Use a web address did.
  * @param {Window & typeof globalThis} win @param {Element} aside the inspector
  */
 export function keepSheetFocusInView(win, aside) {
+  const doc = aside.ownerDocument;
   const pinned = () => {
     const style = win.getComputedStyle(aside);
     return style.position === 'sticky' && style.bottom !== 'auto';
@@ -58,21 +61,35 @@ export function keepSheetFocusInView(win, aside) {
   // An error that shows as the author types makes the field taller: it is fitted again, only down, so the sheet never
   // jumps up while they type. An input the editor sends to a field without focus, as a failed save does, moves nothing.
   aside.addEventListener('input', ({ target }) => {
-    if (target instanceof win.Element && target === aside.ownerDocument.activeElement && target.closest(FIELD)
-      && pinned()) {
+    if (target instanceof win.Element && target === doc.activeElement && target.closest(FIELD) && pinned()) {
       win.requestAnimationFrame(() => fitInSheet(target, true));
     }
   });
-  aside.ownerDocument.addEventListener('focusin', (event) => {
+  let pressed = false;
+  /** @type {Element | null} */ let held = null;
+  const release = () => {
+    const target = held;
+    pressed = false;
+    held = null;
+    if (target && target === doc.activeElement && pinned()) win.requestAnimationFrame(() => fitInSheet(target));
+  };
+  win.addEventListener('pointerdown', () => { pressed = true; }, true);
+  win.addEventListener('pointerup', release, true);
+  win.addEventListener('pointercancel', release, true);
+  win.addEventListener('blur', release); // the window's own blur: a field's blur reaches only a capture listener
+  doc.addEventListener('focusin', (event) => {
     const { target, relatedTarget: from } = event;
     if (!(target instanceof win.Element) || !pinned()) return;
     if (aside.contains(target)) {
-      if (target.closest(FIELD)) win.requestAnimationFrame(() => fitInSheet(target));
+      if (!target.closest(FIELD)) return;
+      if (pressed) held = target;
+      else win.requestAnimationFrame(() => fitInSheet(target));
       return;
     }
-    // From the sheet to a control after it on the page, which is still below the sheet's top.
+    // From the sheet to a control after it on the page, which is still below the sheet's top. Only by keyboard: a
+    // control a pointer pressed is already where the author is looking.
     const after = aside.compareDocumentPosition(target) & aside.DOCUMENT_POSITION_FOLLOWING;
-    if (from instanceof win.Element && aside.contains(from) && after
+    if (!pressed && from instanceof win.Element && aside.contains(from) && after
       && target.getBoundingClientRect().top >= aside.getBoundingClientRect().top) {
       win.requestAnimationFrame(() => riseFromBottom(target));
     }
