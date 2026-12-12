@@ -2,6 +2,7 @@ import {
   canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
+import { FIT_WORDS } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createChromeBar } from '../chrome/bar.js';
 import {
@@ -73,6 +74,7 @@ export class BpAgility extends ReflectedAttrs {
     if (!this.#mounted) {
       const doc = this.ownerDocument;
       this.#canvas = createCanvas(doc, this.#ctrl);
+      this.#canvas.setAttribute('style', FIT_WORDS);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
         commit: (ops, label) => this.#ctrl.apply(ops, label, null, true),

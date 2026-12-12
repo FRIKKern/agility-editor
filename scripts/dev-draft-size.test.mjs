@@ -231,7 +231,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   await capture('retry-in-flight', RETRY);
   await evaluate('window.releaseSave()');
   await ready();
-  equal(await text(ERROR), '');
+  equal(await text(ERROR), 'Saved.', 'Retry save says it worked');
   equal(await visible(RETRY), false);
   equal(await evaluate(`document.activeElement.closest('${HEAD}') !== null`), true,
     'Focus returns to the selected heading after Retry succeeds');

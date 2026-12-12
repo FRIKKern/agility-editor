@@ -42,12 +42,16 @@ test('a failed save keeps the working draft and retry sends its latest local fie
     rev: initial.rev });
   assert.equal(editor.section, section);
   assert.equal(editor.rev, '2');
-  assert.equal(elements.get('draft-error').textContent, '');
+  assert.equal(elements.get('draft-error').textContent, 'Saved.', 'the retry says it worked');
+  assert.equal(elements.get('draft-error').hasAttribute('data-saving'), true, 'in the page colour, not as an error');
   assert.equal(retry.hidden, true);
   assert.equal(doc.activeElement, editor, 'focus returns to the editor with no selected block');
   assert.equal(elements.get('check').attributes.get('disabled'), false);
   assert.equal(editor.hasAttribute('draft-unsaved'), false);
   assert.equal(canUnload(), true);
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  assert.equal(elements.get('draft-error').textContent, '', 'once: the next save says nothing again');
 });
 
 test('a response processing TypeError is reported without calling it a network failure', async (t) => {

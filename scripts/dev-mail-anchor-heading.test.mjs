@@ -95,7 +95,8 @@ test('a broken Email anchor and a rewritten heading remain readable on each surf
   equal(heading.text, undefined);
   equal(await evaluate(`${q(HEADING + ' h2')}.textContent`), WORDS);
   const live = await fetch(new URL('/live', server.url)).then((response) => response.text());
-  ok(live.includes(`data-block="heading-block-1" dir="auto">${WORDS}</h2>`));
+  ok(live.includes(`data-block="heading-block-1" dir="auto" style="font-size: if(`));
+  ok(live.includes(`else: 1.5em);">${WORDS}</h2>`));
 
   for (const [width, scheme] of LOOKS) {
     const look = `${width}-${scheme}`;

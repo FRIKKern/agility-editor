@@ -4,6 +4,9 @@
 // says what happened each time; a failed reset or undo is reported by the save state and leaves the page as it was.
 // When the page has as many blocks as the starting page, or that count isn't known, the words name the author's edits
 // rather than counting blocks: after only a move, "Your 4 blocks will be removed" would say nothing true.
+// Reset starts the Undo steps over, so while Undo reset is offered the bar's Undo and ⌘Z (Ctrl+Z) take it too.
+
+import { lendUndo } from './bar.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
@@ -30,8 +33,10 @@ export function mountReset(doc, hooks) {
   /** the blocks the last reset left, which Undo reset's page is compared with */
   let resetTo = 0;
   undo.hidden = true;
+  const bar = () => doc.querySelector('bp-agility [data-slot=agility-bar]');
 
   function drop() {
+    if (kept) lendUndo(bar(), null);
     kept = null;
     if (undo.hidden) return;
     const focused = doc.activeElement && undo.contains(doc.activeElement);
@@ -50,6 +55,7 @@ export function mountReset(doc, hooks) {
     if (!draft || !before) return;
     kept = before;
     undo.hidden = false;
+    lendUndo(bar(), { title: 'Undo reset', run: undoReset });
     resetTo = draft.section.blocks.length;
     const was = before.section.blocks.length;
     const back = was ? `your ${blocks(was)}` : 'the empty page';
@@ -80,7 +86,7 @@ export function mountReset(doc, hooks) {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
     if (value === false && returnValue === 'reset') void reset();
   });
-  undo.addEventListener('action', async () => {
+  async function undoReset() {
     if (!kept || hooks.isBusy()) return;
     const page = kept;
     status.textContent = '';
@@ -89,7 +95,8 @@ export function mountReset(doc, hooks) {
     const count = page.section.blocks.length;
     status.textContent = count === resetTo ? 'Reset undone: your edits are back.'
       : count ? `Reset undone: the page has its ${blocks(count)} again.` : 'Reset undone: the page is empty again.';
-  });
+  }
+  undo.addEventListener('action', undoReset);
 
   return {
     /** Locks Undo reset while the shell is busy. */

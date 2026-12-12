@@ -32,6 +32,7 @@ export function createSaveState(editor, retry, region) {
   const win = doc.defaultView;
   let saveError = '';
   let conflicted = false;
+  let saving = false;
 
   /** @param {BeforeUnloadEvent} event */
   function warnUnsaved(event) {
@@ -39,24 +40,30 @@ export function createSaveState(editor, retry, region) {
     event.returnValue = true;
   }
 
-  /** @param {string} message */
-  function show(message, saving = false) {
-    region.toggleAttribute('data-saving', saving);
+  /** A note in the page's text colour, not the error colour, as Saving… is. @param {string} message */
+  function show(message, calm = false) {
+    region.toggleAttribute('data-saving', calm);
     region.textContent = message;
   }
 
   return {
     get hasError() { return Boolean(saveError); },
     get conflicted() { return conflicted; },
-    start(isSave) { show(isSave ? 'Saving…' : '', isSave); },
+    start(isSave) {
+      saving = isSave;
+      show(isSave ? 'Saving…' : '', isSave);
+    },
     succeeded() {
+      // A save that follows a failed one says it worked, once: the next save or error takes its place.
+      if (saving) show(saveError ? 'Saved.' : '', Boolean(saveError));
+      saving = false;
       saveError = '';
       conflicted = false;
       win.removeEventListener('beforeunload', warnUnsaved);
-      if (region.hasAttribute('data-saving')) show('');
     },
     /** @param {Error} error @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
+      saving = false;
       if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
         saveError = `Draft not saved. Your edits are still here. ${error.message}`;
@@ -68,7 +75,7 @@ export function createSaveState(editor, retry, region) {
       }
     },
     showEditorError(message) {
-      if (!region.hasAttribute('data-saving')) show(saveError ? `${saveError} ${message}` : message);
+      if (!saving) show(saveError ? `${saveError} ${message}` : message);
     },
     syncRetry(locked) {
       const hide = !saveError || conflicted;

@@ -12,6 +12,9 @@ const CHECK_FIRST = 'Run Check page first';
 const CHECKING = 'Waiting for Check page';
 // When it couldn't run, nothing was checked: it says so, and to try again.
 const COULDNT_RUN = 'Check page couldn’t run. Try again.';
+/** @typedef {{ title: string, run: () => void }} LentStep */
+/** @type {WeakMap<Element, { lend: (step: LentStep | null) => void, undo: () => void }>} */
+const lent = new WeakMap();
 const FRAMES = [
   ['wide', 'Wide'],
   ['compact', 'Compact'],
@@ -72,7 +75,12 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const toolbar = doc.createElement('ui-toolbar');
   toolbar.dataset.slot = 'toolbar';
   toolbar.setAttribute('aria-label', 'Edit');
-  const undo = createChromeButton(doc, 'Undo', onUndo);
+  /** @type {LentStep | null} */ let step = null;
+  /** @type {BarState | null} */ let last = null;
+  // A step the page lends Undo (lendUndo) runs only while the editor has none of its own.
+  const borrowed = () => (last && !last.canUndo && !last.readOnly ? step : null);
+  const pressUndo = () => { const borrow = borrowed(); borrow ? borrow.run() : onUndo(); };
+  const undo = createChromeButton(doc, 'Undo', pressUndo);
   const redo = createChromeButton(doc, 'Redo', () => onRedo?.());
   const publish = createChromeButton(doc, 'Publish request', () => onPublishRequest?.());
   const publishGroup = doc.createElement('div');
@@ -86,14 +94,18 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
 
   toolbar.append(undo.host, redo.host);
   bar.append(frameControl, toolbar, publishGroup);
-  mountUndoKeys(undoKeysTarget ?? bar, onUndo, onRedo);
+  mountUndoKeys(undoKeysTarget ?? bar, pressUndo, onRedo);
+  lent.set(bar, { lend(next) { step = next; if (last) sync(last); }, undo: pressUndo });
 
   /**
    * Synchronizes the chrome parts with the editor's current state.
    * @param {BarState} state
    */
-  function sync({ frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle,
-    proofBlock = NOT_CHECKED }) {
+  function sync(state) {
+    last = state;
+    const { frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle,
+      proofBlock = NOT_CHECKED } = state;
+    const borrow = borrowed();
     const avail = Array.isArray(frames) && frames.length ? new Set(frames) : null;
     for (const [value, item] of frameItems) {
       const missing = avail ? !avail.has(value) : false;
@@ -105,8 +117,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     const ctrl = /** @type {any} */ (frameControl);
     if ('value' in ctrl && ctrl.value !== nextFrame) ctrl.value = nextFrame;
 
-    undo.setDisabled(readOnly || !canUndo);
-    say(undo.slot, sayTitle(undoTitle || 'Undo'));
+    undo.setDisabled(readOnly || !(canUndo || borrow));
+    say(undo.slot, sayTitle(borrow?.title || undoTitle || 'Undo'));
     redo.setDisabled(readOnly || !canRedo || !onRedo);
     say(redo.slot, sayTitle(redoTitle || 'Redo'));
     const { besideCheck } = publishGroup.dataset;
@@ -134,6 +146,18 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   }
 
   return { bar, frameControl, toolbar, undoHost: undo.host, undoSlot: undo.slot, sync };
+}
+
+/** Lends the bar's Undo, and its keys, a step of the page's own while the editor has none, as Undo reset after Reset
+ * starts the steps over; null takes it back. @param {Element | null | undefined} bar @param {LentStep | null} step */
+export function lendUndo(bar, step) { if (bar) lent.get(bar)?.lend(step); }
+
+/** Undo as the bar in `host` takes it, the lent step included; a host without a bar undoes on its own.
+ * @param {Element & { undo: () => unknown }} host */
+export function barUndo(host) {
+  const bar = host.querySelector('[data-slot=agility-bar]');
+  const press = bar && lent.get(bar)?.undo;
+  press ? press() : host.undo();
 }
 
 /** The canvas gets the key first. An embedded editor listens on its host, the standalone page on the document too.

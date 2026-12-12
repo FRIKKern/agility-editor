@@ -3,7 +3,8 @@ import {
   DIVIDER_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
-import { leadStyle } from '../../src/canvas/lead.js';
+import { headingStyle, leadStyle } from '../../src/canvas/lead.js';
+import { FIT_WORDS } from '../../src/canvas/prose.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
 import { cleanWords } from '../../src/model/block-words.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
@@ -43,6 +44,7 @@ main[data-live] [data-slot=agility-canvas] {
   /* Text enlarged by a page style isn't counted by the breakpoint: the gaps then never outgrow the canvas. */
   column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
   padding: var(--agility-gap-s);
+  ${FIT_WORDS}
 }
 main[data-live] [data-slot=agility-block] {
   min-width: 0;
@@ -128,7 +130,7 @@ function liveBlock(block, fields, anchors, pageUrl) {
     const anchor = anchorOf(block);
     const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
     const words = escapeHtml(headingWords(block));
-    return `<h${level} ${mark}${id} dir="auto"${styled(leadStyle(block))}>${words}</h${level}>`;
+    return `<h${level} ${mark}${id} dir="auto"${styled(headingStyle(block, level))}>${words}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { mark, escape: escapeHtml });
