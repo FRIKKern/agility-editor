@@ -35,6 +35,7 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     const fonts = (session) => send('Page.setFontSizes',
       { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } }, session);
     listen(async ({ method, params, sessionId }) => {
+      if (method === 'Target.detachedFromTarget') sessions.delete(params.targetId);
       if (method === 'Target.attachedToTarget') {
         sessions.set(params.targetInfo.targetId, params.sessionId);
         await send('Fetch.enable', { patterns: [{ urlPattern: '*height-probe*' }] }, params.sessionId);
@@ -50,15 +51,20 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     /** Evaluate in the sandboxed frame's own document, from an isolated world DevTools makes there.
      * @param {string} expression */
     const inside = async (expression) => {
-      const { targetInfos } = await send('Target.getTargets');
-      const session = sessions.get(targetInfos.find(({ type }) => type === 'iframe')?.targetId);
-      const { frameTree } = await send('Page.getFrameTree', {}, session);
-      const frameId = session ? frameTree.frame.id : frameTree.childFrames?.[0]?.frame.id;
-      if (!frameId) return null;
-      const { executionContextId } = await send('Page.createIsolatedWorld', { frameId }, session);
-      const { result } = await send('Runtime.evaluate', { contextId: executionContextId, returnByValue: true,
-        expression }, session);
-      return result.value;
+      try {
+        // A new email can bring the frame a new process: wait until DevTools has attached to it.
+        const { targetInfos } = await send('Target.getTargets');
+        const target = targetInfos.find(({ type }) => type === 'iframe');
+        const session = target && sessions.get(target.targetId);
+        if (target && !session) return null;
+        const { frameTree } = await send('Page.getFrameTree', {}, session);
+        const frameId = session ? frameTree.frame.id : frameTree.childFrames?.[0]?.frame.id;
+        if (!frameId) return null;
+        const { executionContextId } = await send('Page.createIsolatedWorld', { frameId }, session);
+        const { result } = await send('Runtime.evaluate', { contextId: executionContextId, returnByValue: true,
+          expression }, session);
+        return result.value;
+      } catch { return null; } // the frame was replaced while it was read: read again
     };
     await evaluate(`(async () => {
       const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
