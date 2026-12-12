@@ -26,3 +26,8 @@ test('the plain text marks a picture "[Image: alt]" and says nothing for a decor
     'Plot map']);
   equal(lines?.some((line) => line.includes('swirl') || line.includes('A swirl')), false);
 });
+
+test('on a page with no address, a site-path image reads "[Image: alt]" in the plain text, as any image does', () => {
+  const lines = plain([intro, { id: 'beds', type: 'image', src: '/beds.png', alt: 'Raised beds' }]);
+  deepEqual(lines?.filter((line) => line.trim()), ['Plot news', '[Image: Raised beds]']);
+});
