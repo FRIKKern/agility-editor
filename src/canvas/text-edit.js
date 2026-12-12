@@ -22,6 +22,9 @@ const BOX = 'display:block;box-sizing:border-box;width:100%;margin:0;padding:0;b
   + 'font:inherit;line-height:inherit;letter-spacing:inherit;text-align:inherit;color:inherit;resize:none;'
   + 'overflow:hidden;field-sizing:content;cursor:text;box-shadow:none';
 const SLOT = 'agility-text';
+const ERROR = 'display:block;margin:calc(var(--ui-spacing, 0.25rem)*1.5) 0 0;font-size:0.8125rem;font-weight:400;'
+  + 'font-style:normal;line-height:1.25;letter-spacing:normal;text-align:start';
+let errors = 0;
 
 /**
  * The field the canvas edits on `block`: `heading` on a heading, `text` on a paragraph, else null. A field that holds
@@ -69,9 +72,8 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
 
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
- * words selected. A blank Enter stays open,
- * marked invalid and announced; a blank blur cancels. A refused commit stays open while the box is still on the
- * canvas, and otherwise announces the words it drops.
+ * words selected. A blank Enter stays open, marked invalid, announced and said under the box; a blank blur cancels.
+ * A refused commit stays open while the box is still on the canvas, and otherwise announces the words it drops.
  * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit @returns {HTMLTextAreaElement | null}
  */
 export function editText(node, { multiline, label, words, starter, say, commit, wait }) {
@@ -87,6 +89,11 @@ export function editText(node, { multiline, label, words, starter, say, commit, 
   box.setAttribute('aria-label', `${label} text`);
   box.setAttribute('aria-keyshortcuts', multiline ? 'Meta+Enter Control+Enter Escape' : 'Enter Escape');
   box.style.cssText = BOX;
+  // A blank Enter's error shows under the box, in the inspector's field-error style; the block grows to hold it.
+  const error = doc.createElement('span');
+  error.dataset.slot = 'field-error';
+  error.id = `${SLOT}-error-${++errors}`;
+  error.style.cssText = ERROR;
   let open = true;
   /** @param {boolean} save @param {boolean} refocus */
   const finish = (save, refocus) => {
@@ -119,11 +126,15 @@ export function editText(node, { multiline, label, words, starter, say, commit, 
     if (cleanText(box.value, multiline)) { finish(true, true); return; }
     box.title = `${label} cannot be empty`;
     box.setAttribute('aria-invalid', 'true');
-    box.setAttribute('aria-errormessage', say(`${box.title}: type words, or Esc to cancel`));
+    error.textContent = `${box.title}: type words, or Esc to cancel.`;
+    say(error.textContent);
+    host.append(error);
+    box.setAttribute('aria-errormessage', error.id);
   });
   box.addEventListener('input', () => {
     if (!box.hasAttribute('aria-invalid')) return;
     for (const name of ['aria-invalid', 'aria-errormessage', 'title']) box.removeAttribute(name);
+    error.remove();
   });
   // A blur can come from a render that is clearing the canvas: commit after it, never inside it. A blur from
   // leaving the window keeps the box; a blur from a press on the canvas commits once the press ends, so the

@@ -56,10 +56,10 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // Email keeps the pair as columns and leaves out the page-top link.
     await load(1280);
-    const START = '1 difference in Email · 2 differences in Terminal';
+    const START = 'Email: 1 difference from Web · Terminal: 2';
     equal(await until(line, (text) => !text.includes('not checked')), START);
     deepEqual(await described(),
-      [['Web', ''], ['Email', '1 difference in Email'], ['Terminal', '2 differences in Terminal']]);
+      [['Web', ''], ['Email', 'Email: 1 difference from Web'], ['Terminal', 'Terminal: 2']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
       return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
@@ -121,7 +121,7 @@ test('the editor page says next to the surface switch how the saved page transla
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
     for (const width of [375, 1280]) {
       await load(width);
-      equal(await until(line, (text) => !text.includes('not checked')), START.replace(/2(?= d\w+ in T)/, '3'));
+      equal(await until(line, (text) => !text.includes('not checked')), START.replace(/Terminal: 2$/, 'Terminal: 3'));
       await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
@@ -150,7 +150,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const count = { 80: '3 differences', 100: '2 differences', 120: '1 difference' }[cols];
       equal(await until(summary, (text) => text.endsWith(`at ${cols} characters.`)),
         `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} characters.`);
-      equal(await line(), `1 difference in Email · ${count} in Terminal`);
+      equal(await line(), `Email: 1 difference from Web · Terminal: ${parseInt(count)}`);
       const art = `${IMAGE} — Drawn as block art, coarser than on Web.`;
       // The long note prevents the whole frame from drawing below 120 columns.
       const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);

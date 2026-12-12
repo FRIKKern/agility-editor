@@ -93,7 +93,7 @@ for (const width of [1440, 390]) {
       const look = await lookTab(t, CANVAS, CAPTURES);
       const { evaluate } = look;
       await open(look, width, theme);
-      const view = button('View');
+      const view = button('Width');
       await tabTo(look, view);
       deepEqual(await evaluate(`${EDITOR}.selected`), []);
       await visibleFocus(look, view);

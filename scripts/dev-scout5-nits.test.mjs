@@ -54,10 +54,10 @@ for (const width of [390, 1280]) {
         await reveal(PANEL);
         await shot('02-no-selection');
         const trigger = `${STRESS} [data-slot=select-trigger]`;
-        // Under 600 px the viewport tools start folded behind View.
-        if (width < 600) await enter(BUTTON(STRESS, 'View'));
+        // Under 600 px the viewport tools start folded behind Width.
+        if (width < 600) await enter(BUTTON(STRESS, 'Width'));
         equal(await visible(trigger), true);
-        equal(await evaluate(`${query(STRESS + ' [data-slot=field-label]')}.textContent`), 'Preview with');
+        equal(await evaluate(`${query(STRESS + ' [data-slot=field-label]')}.textContent`), 'Canvas text');
         await reveal(trigger);
         await shot('08-test-page-text');
       });
