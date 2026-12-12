@@ -3,7 +3,8 @@
 // words, so a sighted keyboard user reads the same wherever the canvas has scrolled (the standalone editor scrolls
 // sideways, so a sticky note would only stick inside the editor's own box). Each time it speaks it reads the top
 // edge of any fixed or sticky box of the host's that it would cover, such as the standalone inspector's bottom sheet,
-// and finds a spot that hides neither the focused element nor a control outside the canvas (see place). It empties
+// and finds a spot that hides neither the focused element, a control outside the canvas, nor the canvas's words
+// (see place). It empties
 // when the selection changes or the section is replaced, or when focus goes on to something outside the canvas.
 // Presses pass through it.
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
@@ -40,9 +41,25 @@ function coverTop(note) {
   return top;
 }
 
-/** Places a shown note where it hides neither the focused element nor a control outside the canvas: above a host's
- * sheet (or the window's bottom), then just above the focused element, just below it, or at the window's top. If no
- * spot is clear, the first that leaves the focus in view (WCAG 2.4.11). @param {HTMLElement} note
+/** The boxes of the canvas's shown words, outside the focused element (a text box is the focus, not words).
+ * @param {HTMLElement} canvas @param {Element | null} focus */
+function wordsOf(canvas, focus) {
+  const doc = canvas.ownerDocument, walk = doc.createTreeWalker(canvas, 4), boxes = [];
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+    const box = t.parentElement?.getBoundingClientRect();
+    // A visually hidden name is clipped to a pixel: nothing there to read.
+    if (!t.nodeValue?.trim() || focus?.contains(t) || !box || box.width <= 1 || box.height <= 1) continue;
+    const range = doc.createRange();
+    range.selectNodeContents(t);
+    boxes.push(...[...range.getClientRects?.() ?? []].filter((r) => r.width && r.height));
+  }
+  return boxes;
+}
+
+/** Places a shown note where it hides neither the focused element, a control outside the canvas, nor the canvas's
+ * words: above a host's sheet (or the window's bottom), then just above the focused element, just below it, at the
+ * window's top, or else in a gap between lines of words, lowest first. If no spot is clear, the first that hides no
+ * control or focus, then the first that leaves the focus in view (WCAG 2.4.11). @param {HTMLElement} note
  * @param {HTMLElement} canvas */
 function place(note, canvas) {
   const doc = note.ownerDocument, win = doc.defaultView;
@@ -54,7 +71,9 @@ function place(note, canvas) {
   const floor = Math.min(coverTop(note), win.innerHeight) - GAP;
   const focus = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
   const f = focus?.getBoundingClientRect?.();
-  const spots = [floor - h, f ? f.top - GAP - h : -1, f ? f.bottom + GAP : -1, GAP]
+  const words = wordsOf(canvas, focus);
+  const gaps = words.flatMap((r) => [r.bottom + GAP / 2, r.top - GAP / 2 - h]).sort((a, b) => b - a);
+  const spots = [floor - h, f ? f.top - GAP - h : -1, f ? f.bottom + GAP : -1, GAP, ...gaps]
     .filter((top) => top >= GAP && top + h <= floor + 0.5);
   const controls = [...doc.querySelectorAll(CONTROLS)]
     // The canvas's blocks and the boxes that hold the canvas (the editor, the page) are not what the words may hide.
@@ -62,8 +81,9 @@ function place(note, canvas) {
     .filter((r) => r.width && r.height);
   const box = (/** @type {number} */ top) => /** @type {DOMRect} */ ({ left, right, top, bottom: top + h });
   const clearOfFocus = (/** @type {number} */ top) => !f || !meets(box(top), f);
-  const best = spots.find((top) => clearOfFocus(top) && !controls.some((r) => meets(box(top), r)))
-    ?? spots.find(clearOfFocus) ?? spots[0];
+  const clearOfControls = (/** @type {number} */ top) => clearOfFocus(top) && !controls.some((r) => meets(box(top), r));
+  const best = spots.find((top) => clearOfControls(top) && !words.some((r) => meets(box(top), r)))
+    ?? spots.find(clearOfControls) ?? spots.find(clearOfFocus) ?? spots[0];
   if (best !== undefined) Object.assign(note.style, { top: `${best}px`, bottom: 'auto' });
 }
 

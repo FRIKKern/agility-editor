@@ -190,3 +190,40 @@ test('the key note sits above a host sheet, beside the focus rather than over it
     window.close();
   }
 });
+
+test('the key note keeps clear of the canvas\'s words too, in a gap between them, and reads past a hidden name', () => {
+  const { window } = new JSDOM('<main><div data-slot="agility-canvas"><h1>Welcome</h1><span>Image</span>'
+    + '<p>A study in simple shapes.</p></div></main><aside></aside>');
+  try {
+    const { document } = window;
+    const canvas = /** @type {HTMLElement} */ (document.querySelector('[data-slot=agility-canvas]'));
+    const sheet = /** @type {HTMLElement} */ (document.querySelector('aside'));
+    sheet.style.position = 'sticky';
+    const rect = (top, bottom, width = 358) => /** @type {DOMRect} */ ({ top, bottom, left: 16, right: 16 + width,
+      width, height: bottom - top });
+    sheet.getBoundingClientRect = () => rect(500, 768);
+    canvas.getBoundingClientRect = () => rect(0, 500);
+    /** @type {Record<string, DOMRect>} */
+    const at = { H1: rect(20, 40), SPAN: rect(400, 401, 1), P: rect(440, 460) };
+    for (const el of canvas.children) el.getBoundingClientRect = () => at[el.tagName];
+    // Each run of words sits in its element's box.
+    window.Range.prototype.getClientRects = function () {
+      return [this.startContainer.parentElement.getBoundingClientRect()];
+    };
+    document.elementsFromPoint = (x, y) => (y > 500 ? [sheet, document.body] : [canvas, document.body]);
+    syncKeyNote(canvas, ['p1']);
+    const note = /** @type {HTMLElement} */ (canvas.nextElementSibling);
+    note.getBoundingClientRect = () => rect(700, 750);
+
+    sayKey(canvas, '⌘Enter saves your words, Enter starts a new line, Esc cancels.');
+    // Above the sheet (434) is over the caption and the window's top (16) over the heading: the gap just above the
+    // caption is clear. The hidden name, a pixel square at 400, is not words to keep clear of.
+    assert.deepEqual([note.style.top, note.style.bottom], ['382px', 'auto']);
+
+    at.P = rect(60, 480);
+    sayKey(canvas, 'Row 1, column 1.');
+    assert.deepEqual([note.style.top, note.style.bottom], ['434px', 'auto'], 'no gap is clear: above the sheet');
+  } finally {
+    window.close();
+  }
+});

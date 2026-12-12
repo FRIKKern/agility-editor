@@ -20,6 +20,8 @@ export { compatibleTypes, fieldIssue };
  */
 
 const EVENTS = ['bp-agility:select', 'bp-agility:ops', 'bp-agility:error'];
+const WRAP = { boxSizing: 'border-box', maxWidth: '100%', height: 'auto', minHeight: 'var(--bark-button-height)',
+  paddingBlock: 'var(--ui-spacing, 0.25rem)', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'start' };
 
 /**
  * What the panel shows for the editor's current selection: one selected block, or nothing.
@@ -104,6 +106,17 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   empty.textContent = 'Select one block on the canvas to fill it from a document field.';
   host.append(heading, empty, inspector.panel);
   parent.append(host);
+  // Its one column follows the window, so nothing scrolls sideways on a phone at 200 % text (WCAG 1.4.10): the
+  // fields narrow, and a button's words wrap inside it, growing it down rather than out.
+  const creation = /** @type {HTMLElement} */ (inspector.panel.querySelector('[data-slot=agility-field-creation]'));
+  for (const grid of [inspector.panel, creation]) grid.style.gridTemplateColumns = 'minmax(0, 1fr)';
+  for (const button of inspector.panel.querySelectorAll('[data-slot=button]')) {
+    Object.assign(/** @type {HTMLElement} */ (button).style, WRAP);
+  }
+  // BarkUI's select is at least 12rem wide: 384 px at 200 % text.
+  for (const trigger of inspector.panel.querySelectorAll('[data-slot=select-trigger]')) {
+    /** @type {HTMLElement} */ (trigger).style.minInlineSize = '0';
+  }
 
   function sync() {
     const block = selectedBlock(editor, fields);
