@@ -24,7 +24,7 @@ const status = '[data-slot=agility-surface-status]';
 
 const cases = [
   { id: 'empty-link', message: 'No URL yet.', field: 'Link URL', value: 'https://example.test/guide' },
-  { id: 'intro', message: 'intro has no value yet.', field: 'Document field' },
+  { id: 'intro', message: 'intro — No value yet.', field: 'Document field' },
   { id: 'title', message: 'Still uses starter words.', field: 'Heading', value: 'Notes from the garden' },
 ];
 const emailOnly = [
