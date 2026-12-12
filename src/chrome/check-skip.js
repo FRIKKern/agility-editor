@@ -13,7 +13,7 @@ const HIDDEN = {
   clipPath: 'inset(50%)', whiteSpace: 'nowrap', margin: '0',
 };
 // In its own row under the canvas, with room for its ring. Below 1660 px the inspector sheet can sit over the
-// window's lower edge, so focus brings it into view above the sheet's 38dvh, as a focused block does.
+// window's lower edge, and a Tab's own scroll leaves it there, so focus brings it into view above the sheet's 38dvh.
 const SHOWN = {
   display: 'block', position: 'static', inlineSize: 'fit-content', blockSize: 'auto', overflow: 'visible',
   clipPath: 'none', whiteSpace: 'normal', margin: '0.75rem 1rem', scrollMarginBlock: '1rem 38dvh',
@@ -34,7 +34,10 @@ export function mountCheckSkip(doc, editor) {
   host.setAttribute('focusable-when-disabled', '');
   const show = (/** @type {boolean} */ seen) => Object.assign(host.style, seen ? SHOWN : HIDDEN);
   show(false);
-  host.addEventListener('focusin', () => show(true));
+  host.addEventListener('focusin', () => {
+    show(true);
+    host.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  });
   host.addEventListener('focusout', () => show(false));
   const follow = () => setDisabled(check.hasAttribute('disabled'));
   follow();

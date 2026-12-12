@@ -16,9 +16,11 @@ function page() {
   const { window } = new JSDOM(html);
   const doc = window.document;
   const editor = doc.querySelector('bp-agility');
+  /** @type {unknown[]} */ const scrolls = [];
+  window.HTMLElement.prototype.scrollIntoView = function (options) { scrolls.push(options); };
   const skip = mountCheckSkip(doc, editor);
   assert.ok(skip);
-  return { doc, editor, ...skip };
+  return { doc, editor, scrolls, ...skip };
 }
 
 test('Go to Check page comes right after the canvas, before the inspector', () => {
@@ -31,7 +33,7 @@ test('Go to Check page comes right after the canvas, before the inspector', () =
 });
 
 test('it is drawn only while focused, in its own row under the canvas', () => {
-  const { doc, host, slot } = page();
+  const { doc, host, slot, scrolls } = page();
   assert.equal(host.style.position, 'absolute', 'unseen, and no row in the wide grid');
   assert.equal(host.style.clipPath, 'inset(50%)');
   slot.tabIndex = 0;
@@ -40,6 +42,8 @@ test('it is drawn only while focused, in its own row under the canvas', () => {
   assert.equal(host.style.position, 'static', 'in the flow, so it covers nothing');
   assert.equal(host.style.clipPath, 'none');
   assert.equal(host.style.scrollMarginBlock, '1rem 38dvh', 'kept clear of the inspector sheet');
+  assert.deepEqual(scrolls, [{ block: 'nearest', inline: 'nearest', behavior: 'instant' }],
+    'focus scrolls it above the sheet: a Tab’s own scroll left it under the sheet below 1660 px');
   slot.blur();
   assert.equal(host.style.position, 'absolute');
 });
