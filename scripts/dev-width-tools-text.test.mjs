@@ -44,8 +44,13 @@ const COVER = `(() => {
 // Every distinct frame the canvas drew the page in, as its column count, from the first animation frame with blocks.
 const RECORD = `(() => {
   const seen = (window.agilityFrames = []);
+  const held = (window.agilityHeld = []);
   const step = () => {
-    const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]');
+    const editor = document.querySelector('bp-agility');
+    const canvas = editor?.querySelector('[data-slot=agility-canvas]');
+    const attr = editor?.getAttribute('frame');
+    const now = attr && canvas?.checkVisibility() ? attr + ' ' + Math.round(canvas.getBoundingClientRect().width) : '';
+    if (now && held.at(-1) !== now) held.push(now);
     const drawn = canvas?.checkVisibility() && canvas.querySelector('[data-slot=agility-block]');
     const cols = drawn ? getComputedStyle(canvas).gridTemplateColumns.split(' ').length : 0;
     if (cols > 1 && seen.at(-1) !== cols) seen.push(cols);
@@ -160,8 +165,8 @@ for (const scheme of ['light', 'dark']) {
         : null;
       await load({ width, height: 900, font: text === 'browser 200%' ? 32 : 16, scheme });
       await pause(500);
-      const frames = await tab.evaluate('window.agilityFrames');
-      rows.push({ name: `first frame ${width} ${text} ${scheme}`, frames });
+      const [frames, held] = await tab.evaluate('[window.agilityFrames, window.agilityHeld]');
+      rows.push({ name: `first frame ${width} ${text} ${scheme}`, frames, held });
       if (style) await tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: style.identifier });
       if (cols) check(frames, [cols], `${width} px at ${text}: frames painted, as columns`);
     }
