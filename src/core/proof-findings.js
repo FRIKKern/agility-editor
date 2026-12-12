@@ -6,7 +6,7 @@
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
 /**
  * @typedef {{ law: string, blockId?: string, widths: number[], other?: string, level?: number, previous?: number,
- *   ratio?: number, min?: number }} ProofFinding
+ *   ratio?: number, min?: number, reason?: 'text-mismatch' | 'timeout' | 'unknown' }} ProofFinding
  */
 
 const WORDS = /[\p{L}\p{N}]/u;

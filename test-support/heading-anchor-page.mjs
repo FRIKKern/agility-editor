@@ -94,11 +94,11 @@ export async function openProduct(t, width, scheme, specs, href) {
 }
 
 /**
- * Evaluates in the sandboxed email frame inside the full-size dialog: its own DevTools target, picked by the iframe
- * element that owns it. @param {number} port @param {(method: string, params?: object) => Promise<any>} send
- * @param {string} expression
+ * Evaluates in a sandboxed email frame, the full-size dialog's or the inline one: its own DevTools target, picked by
+ * the iframe element that owns it. @param {number} port @param {(method: string, params?: object) => Promise<any>} send
+ * @param {string} slot the data-slot the frame sits in @param {string} expression
  */
-export async function inDialogFrame(port, send, expression) {
+export async function inDialogFrame(port, send, slot, expression) {
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   for (const { id, type, url, webSocketDebuggerUrl } of targets) {
     if (type !== 'iframe' || url.split('#')[0] !== 'about:srcdoc') continue;
@@ -106,7 +106,7 @@ export async function inDialogFrame(port, send, expression) {
     if (!backendNodeId) continue;
     const { object } = await send('DOM.resolveNode', { backendNodeId });
     const { result } = await send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true,
-      functionDeclaration: 'function () { return !!this.closest("[data-slot=agility-mail-full-size]"); }' });
+      functionDeclaration: `function () { return !!this.closest("[data-slot=${slot}]"); }` });
     if (!result.value) continue;
     const socket = new WebSocket(webSocketDebuggerUrl);
     try {
@@ -119,5 +119,5 @@ export async function inDialogFrame(port, send, expression) {
       return reply.result.result.value;
     } finally { socket.close(); }
   }
-  throw new Error('no email frame in the full-size dialog');
+  throw new Error(`no email frame in ${slot}`);
 }
