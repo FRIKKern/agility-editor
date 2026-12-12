@@ -170,8 +170,10 @@ test('keyboard journey: add a Quote, edit it, return, move it with Alt+ArrowUp, 
     assert.equal((await state()).active, quote, 'the moved Quote keeps focus');
     await tab.shot('moved-quote');
     const tabs = counts.tabs, total = counts.total;
+    await press('Tab');
+    assert.equal(await active('#check-skip [data-slot=button]'), true, 'the next Tab stop is Go to Check page');
     await tabTo(`${FIELD} textarea[name=quote]`);
     t.diagnostic(`whole journey: ${counts.tabs} Tabs / ${counts.total} keypresses; block to inspector: `
       + `${counts.tabs - tabs} Tabs / ${counts.total - total} keypresses`);
-    assert.equal(counts.tabs - tabs, 1, 'one Tab from the block reaches the inspector');
+    assert.equal(counts.tabs - tabs, 2, 'two Tabs from the block reach the inspector, past Go to Check page');
   });

@@ -106,6 +106,8 @@ test('at 1680, Tab from Delete block scrolls Field name only as far as needed', 
   equal(await evaluate(`getComputedStyle(${query('main')}).display`), 'grid', 'the inspector is a column');
   await evaluate(`${EDITOR}.focusBlock('body')`);
   await press('Enter');
+  // Into the inspector past Go to Check page, whose own scroll under the canvas would show the details here.
+  await evaluate(`${query('[data-slot=agility-block-inspector] :is(textarea, input)')}.focus()`);
   for (let i = 0; i < 20 && !(await evaluate(is(DELETE))); i++) await press('Tab');
   ok(await evaluate(is(DELETE)), 'Tab reached Delete block');
   const from = await evaluate('scrollY');
