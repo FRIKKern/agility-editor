@@ -7,6 +7,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { headingWords, isHeading } from '../src/model/reader-words.js';
 import { ciFont, freePort } from '../test-support/chrome-env.mjs';
 import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { startDevServer } from './dev.mjs';
@@ -32,8 +33,11 @@ test('/live names its tab, its links and its Submit for a reader, and prints whe
   const { send, evaluate } = tab;
   await ciFont(send);
   const { section, fields } = everyBlockPage();
-  // No heading and no title: the tab takes the first words.
-  section.blocks = section.blocks.filter((block) => block.type !== 'heading' && typeof block.heading !== 'string');
+  // No heading and no title: the tab takes the first words. Headings become paragraphs, so the layout holds.
+  for (const block of section.blocks.filter(isHeading)) {
+    Object.assign(block, { type: 'paragraph', text: headingWords(block) });
+    delete block.heading;
+  }
   delete section.title;
   section.blocks.unshift({ id: 'r-open', type: 'paragraph', text: 'Opening hours for the trail centre.' });
   section.blocks.push({ id: 'r-address', type: 'link', text: URL_WORDS, href: URL_WORDS });
