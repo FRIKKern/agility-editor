@@ -11,8 +11,8 @@ import { findChrome } from './lib/chrome.mjs';
 const SHOTS = process.env.AGILITY_TAB_SHOTS;
 // Each unlinked action and each starter heading is a difference with a Show button on both surfaces.
 const blocks = [
-  ...[1, 2, 3, 4, 5].map((n) => ({ id: `link-${n}`, type: 'action', label: `Read part ${n}` })),
   ...[1, 2, 3, 4].map((n) => ({ id: `head-${n}`, type: 'heading', heading: 'Write a heading', level: 2 })),
+  ...[1, 2, 3, 4, 5].map((n) => ({ id: `link-${n}`, type: 'action', label: `Read part ${n}` })),
 ].map((block, row) => ({ ...block, wide: [row + 1, 1, row + 2, 13], compact: [row + 1, 1, row + 2, 9] }));
 const SWITCH = '[data-slot=agility-surface-bar] ui-segmented-control';
 const SHOW = (panel) => `${panel} [data-slot=agility-surface-differences] li [data-slot=button]`;
@@ -21,6 +21,13 @@ const surfaces = [
   { value: 'email', panel: '#mail-preview', target: 'Open at 100%', ready: SHEET },
   { value: 'tui', panel: '#tui-preview', target: 'Next block', ready: 'pre[tabindex="0"]' },
 ];
+
+/** The whole window to SHOTS, when set. */
+async function shot(send, name) {
+  if (!SHOTS) return;
+  const { data } = await send('Page.captureScreenshot', { format: 'png' });
+  await writeFile(join(SHOTS, `${name}.png`), Buffer.from(data, 'base64'));
+}
 
 /** What the focused element is called: its label, else its words, else its tag. */
 const NAME = `(() => {
@@ -34,11 +41,6 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
   { timeout: 240000, skip: !findChrome() }, async (t) => {
     const look = await lookTab(t, blocks);
     const { evaluate, open, view, send, choose, key } = look;
-    const shot = async (name) => {
-      if (!SHOTS) return;
-      const { data } = await send('Page.captureScreenshot', { format: 'png' });
-      await writeFile(join(SHOTS, `${name}.png`), Buffer.from(data, 'base64'));
-    };
     const found = [];
     for (const [width, theme] of [[1440, 'light'], [390, 'dark'], [1440, 'dark'], [390, 'light']]) {
       await view(width, theme, 900);
@@ -65,12 +67,12 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
             .getBoundingClientRect();
           return [box.top >= 0 && box.bottom <= innerHeight, list.top >= preview.bottom || list.right <= preview.left];
         })()`);
-        await shot(`${at}-controls`);
+        await shot(send, `${at}-controls`);
         // Tab on past the preview: the list's first Show comes next.
         for (let tab = 0; tab < 6 && !(await evaluate(NAME)).startsWith('Show'); tab++) await key('Tab');
         const list = (await evaluate(NAME)).startsWith('Show');
         await evaluate(`document.activeElement.scrollIntoView({ block: 'center' })`);
-        await shot(`${at}-list`);
+        await shot(send, `${at}-list`);
         const shows = stops.filter((stop) => stop.startsWith('Show')).length;
         t.diagnostic(`${at}: ${stops.length} Tabs to ${target}, ${shows} of them Show (${stops.join(' › ')})`);
         found.push({ at, reached: stops.at(-1) === target, few: stops.length <= 4, shows, seen, after, list });
@@ -78,4 +80,47 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
     }
     deepEqual(found, found.map(({ at }) => ({ at, reached: true, few: true, shows: 0, seen: true, after: true,
       list: true })));
+  });
+
+test('With nothing to preview, or a preview that fails, the differences stay in view after the hidden preview',
+  { timeout: 180000, skip: !findChrome() }, async (t) => {
+    const look = await lookTab(t, blocks.slice(0, 1));
+    const { evaluate, open, view, send, choose } = look;
+    const editor = "document.querySelector('bp-agility')";
+    const found = [];
+    for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) {
+      await view(width, theme, 900);
+      for (const { value, panel } of surfaces) {
+        await look.seed(blocks.slice(0, 1));
+        await open('/', `${editor}?.readOnly === false`, theme);
+        await choose(value);
+        await until(() => evaluate(`document.querySelectorAll(${JSON.stringify(SHOW(panel))}).length`), Boolean);
+        const state = (name) => evaluate(`(async () => {
+          await new Promise((done) => requestIdleCallback(() => requestAnimationFrame(done)));
+          const note = document.querySelector('${panel} > [role=status]');
+          const box = document.querySelector('${panel} [data-slot=agility-surface-differences]');
+          const preview = box.previousElementSibling;
+          return { at: '${value}-${width}-${theme}-${name}', note: note.textContent.split('.')[0],
+            hiddenBefore: preview.hidden, shown: box.checkVisibility(), below: box.getBoundingClientRect().top
+              >= note.getBoundingClientRect().bottom, words: box.querySelector('p').textContent.split(' ')[0] };
+        })()`);
+        // The page's only block loses its words.
+        deepEqual(await evaluate(`${editor}.apply({ op: 'patch-block', id: 'head-1', set: { heading: '' } })`), true);
+        await until(() => evaluate(`document.querySelector('${panel} > [role=status]').textContent`),
+          (note) => note.startsWith('Nothing to preview yet'));
+        found.push(await state('empty'));
+        await shot(send, `${value}-${width}-${theme}-empty`);
+        // A copy that can't be taken: the preview and the comparison both say so, and saving goes on.
+        await evaluate(`window.realClone = structuredClone; window.structuredClone = () => { throw new Error('x') }`);
+        await evaluate(`${editor}.apply({ op: 'patch-block', id: 'head-1', set: { heading: 'Again' } })`);
+        await until(() => evaluate(`document.querySelector('${panel} > [role=status]').textContent`),
+          (note) => note.startsWith('Could not build'));
+        found.push(await state('failed'));
+        await shot(send, `${value}-${width}-${theme}-failed`);
+        await evaluate('window.structuredClone = window.realClone');
+      }
+    }
+    t.diagnostic(JSON.stringify(found));
+    deepEqual(found.map(({ at, hiddenBefore, shown, below }) => ({ at, hiddenBefore, shown, below })),
+      found.map(({ at }) => ({ at, hiddenBefore: true, shown: true, below: true })));
   });
