@@ -23,5 +23,5 @@ export function spacer(count) {
  * text the spacers alone keep the inbox from previewing the body's first words, which repeat the subject.
  * @param {string} text @param {number} count */
 export function preheaderHtml(text, count) {
-  return `<div style="${PREHEADER_STYLE}">${escape(text)}${PREHEADER_SPACER.repeat(count)}</div>`;
+  return `<div style="${PREHEADER_STYLE}" dir="auto">${escape(text)}${PREHEADER_SPACER.repeat(count)}</div>`;
 }

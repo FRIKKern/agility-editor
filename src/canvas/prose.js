@@ -77,6 +77,7 @@ export function proseParts(block, label, fields) {
 export function buildHeading(doc, block, label) {
   const raw = typeof block.level === 'number' ? block.level : 2;
   const heading = doc.createElement(`h${Math.min(6, Math.max(1, Math.round(raw)))}`);
+  heading.dir = 'auto';
   heading.textContent = String(headingWords(block) ?? label);
   const style = leadStyle(block);
   if (style) heading.setAttribute('style', style);
@@ -89,6 +90,7 @@ export function buildProse(doc, block, label, fields) {
   if (list) return buildList(doc, list);
   const parts = proseParts(block, label, fields);
   const root = doc.createElement(parts.tag);
+  if ('words' in parts) root.dir = 'auto';
   if (parts.style) root.setAttribute('style', parts.style);
   if ('words' in parts) {
     root.textContent = parts.words;
@@ -96,6 +98,7 @@ export function buildProse(doc, block, label, fields) {
   }
   for (const [tag, inner, words, style] of parts.lines) {
     const line = doc.createElement(tag);
+    line.dir = 'auto';
     (inner ? line.appendChild(doc.createElement(inner)) : line).textContent = words;
     if (style) line.setAttribute('style', style);
     root.append(line);
@@ -113,10 +116,10 @@ export function proseHtml(block, { mark, escape, fields }) {
   if (list) return listHtml(list, { mark, escape });
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
   const style = parts.style ? ` style="${parts.style}"` : '';
-  if ('words' in parts) return `<${parts.tag} ${mark}${style}>${escape(parts.words)}</${parts.tag}>`;
+  if ('words' in parts) return `<${parts.tag} ${mark} dir="auto"${style}>${escape(parts.words)}</${parts.tag}>`;
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
-    return `<${tag}${style ? ` style="${style}"` : ''}>${text}</${tag}>`;
+    return `<${tag} dir="auto"${style ? ` style="${style}"` : ''}>${text}</${tag}>`;
   }).join('');
   return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

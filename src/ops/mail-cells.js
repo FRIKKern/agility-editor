@@ -35,6 +35,7 @@ export const BUTTON_CLOSE = '</a></td></tr></table>';
 export const CHIP_OPEN = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' +
   ` style="margin: 12px 0;"><tr><td style="border: 1px solid; mso-padding-alt: 4px 8px; ${BUTTON_FILL}">`;
 export const CHIP_LINK = ` style="display: inline-block; padding: 4px 8px; ${BUTTON_FILL} color: Canvas;"`;
-/** A chip around a link's address and words, as mail-render.js writes it and mail-markup.js reads it (a pattern).
- * @param {string} href @param {string} words */
-export const chip = (href, words) => `${CHIP_OPEN}<a href="${href}"${CHIP_LINK}>${words}${BUTTON_CLOSE}`;
+/** A chip around a link's address and words, also used as a pattern by mail-markup.js.
+ * @param {string} href @param {string} words @param {string} [dir] */
+export const chip = (href, words, dir = ' dir="auto"') =>
+  `${CHIP_OPEN}<a href="${href}"${CHIP_LINK}${dir}>${words}${BUTTON_CLOSE}`;

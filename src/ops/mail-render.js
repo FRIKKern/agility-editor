@@ -35,7 +35,7 @@ const typeOf = (/** @type {MailNode} */ node) => node?.sourceType ?? node?.type;
 function heading(value, level = 2, style = '') {
   if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 6)
     refuse('mail-heading', 'heading level must be from 1 to 6');
-  return `<h${level}${style}>${escape(plain(value))}</h${level}>`;
+  return `<h${level}${style} dir="auto">${escape(plain(value))}</h${level}>`;
 }
 
 /** @param {unknown} href @param {unknown} label @param {Row} row @param {boolean} [lead] */
@@ -54,10 +54,10 @@ function action(href, label, row, lead) {
   const outside = typeof href === 'string' && ABSOLUTE.test(href);
   // A Hero's action is the filled button; any other is Web's smaller chip, also for a fragment inside the message.
   if (lead && outside && visible(words))
-    return `${BUTTON_OPEN}<a href="${escape(href)}"${BUTTON_LINK}>${escape(words)}${BUTTON_CLOSE}`;
+    return `${BUTTON_OPEN}<a href="${escape(href)}"${BUTTON_LINK} dir="auto">${escape(words)}${BUTTON_CLOSE}`;
   if ((outside || (typeof href === 'string' && href.startsWith('#') && safeUrl(href, true))) && visible(words))
     return chip(escape(href), escape(words));
-  return `<a href="${urlAttribute(href)}">${escape(words)}</a>`;
+  return `<a href="${urlAttribute(href)}" dir="auto">${escape(words)}</a>`;
 }
 
 /** @param {Data} content @param {Row} row @param {unknown} [value] @param {boolean} [lead] */
@@ -120,7 +120,7 @@ function renderContent(node, value, row, pageUrl) {
     case 'callout': {
       const { title, text } = blockWords({ ...content, type: 'callout' });
       const figure = isMetric({ ...content, type: 'callout' }) ? FIGURE : '';
-      return (title && `<p${figure}><strong>${escape(title)}</strong></p>`) + paragraph(value ?? text);
+      return (title && `<p${figure} dir="auto"><strong>${escape(title)}</strong></p>`) + paragraph(value ?? text);
     }
     case 'body':
     case 'paragraph':

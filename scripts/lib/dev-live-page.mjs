@@ -118,7 +118,7 @@ function liveBlock(block, fields, anchors, pageUrl) {
     const href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
     const name = addressLinkName(block, label, href), paper = printedAddress(label, href, pageUrl);
-    const slot = `${mark} data-slot="agility-${kind}"${styled(leadStyle(block, !!href))}`
+    const slot = `${mark} data-slot="agility-${kind}" dir="auto"${styled(leadStyle(block, !!href))}`
       + (name ? ` aria-label="${escapeHtml(name)}"` : '') + (paper ? ` data-print="${escapeHtml(paper)}"` : '');
     return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
       : `<span ${slot}>${escapeHtml(label)}</span>`;
@@ -127,7 +127,8 @@ function liveBlock(block, fields, anchors, pageUrl) {
   if (level) {
     const anchor = anchorOf(block);
     const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
-    return `<h${level} ${mark}${id}${styled(leadStyle(block))}>${escapeHtml(headingWords(block))}</h${level}>`;
+    const words = escapeHtml(headingWords(block));
+    return `<h${level} ${mark}${id} dir="auto"${styled(leadStyle(block))}>${words}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { mark, escape: escapeHtml });
@@ -197,7 +198,7 @@ function frameCss(section, frameName) {
 export function liveEmptySection(section) {
   const id = escapeHtml(section.id);
   const title = readerSectionTitle(section);
-  const heading = title ? `<h1>${escapeHtml(title)}</h1>` : '';
+  const heading = title ? `<h1 dir="auto">${escapeHtml(title)}</h1>` : '';
   return `<section data-section="${id}" id="${id}" data-live-empty>`
     + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>`;
 }

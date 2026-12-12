@@ -175,7 +175,8 @@ test('the editor page says next to the surface switch how the saved page transla
     deepEqual(await buttons(), Array(2).fill([false, false]));
 
     await click(SURFACE('email'));
-    await key('Tab');
+    // The list follows the Email preview and its own controls: focus its Show.
+    await evaluate(`document.querySelector(${JSON.stringify(showBlock('mail-preview', 'Return to the top'))}).focus()`);
     const focused = () => evaluate(`(() => {
       const active = document.activeElement;
       const button = active.closest('ui-button');

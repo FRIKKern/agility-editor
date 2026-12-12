@@ -14,8 +14,8 @@ const DESCRIBED = 'Image shown as its description: an email cannot carry an imag
 
 test('a missing anchor preserves the Email message and sends the action words as plain text', () => {
   const { html, findings } = inspect([intro, { ...jump, href: '#visit' }]);
-  assert.match(html, /<h2>Intro<\/h2>/);
-  assert.match(html, /<p>Read more<\/p>/);
+  assert.match(html, /<h2 dir="auto">Intro<\/h2>/);
+  assert.match(html, /<p dir="auto">Read more<\/p>/);
   assert.doesNotMatch(html, /#visit/);
   assert.deepEqual(findings, [{
     blockId: 'jump', fix: 'href', message: 'Links to #visit, which has no target in this email. Sent as plain text.',
@@ -41,7 +41,7 @@ test('only explicit fragment targets count, including in nested actions', () => 
     { blocks: [intro, { ...link, href: '#intro' }], href: '#intro' },
   ]) {
     const { html, findings } = inspect(blocks);
-    assert.match(html, /<p>Read more<\/p>/);
+    assert.match(html, /<p dir="auto">Read more<\/p>/);
     assert.deepEqual(findings, [{ blockId: blocks.at(-1).id, message: missing(href, words), fix: 'href' }]);
   }
 });
@@ -57,8 +57,8 @@ test('duplicate anchors and their ambiguous links fall back without hiding the m
   const targets = [{ ...intro, anchor: 'route-café' }, { ...intro, id: 'second', anchor: { slug: 'route-café' } }];
   const href = '#route-caf%C3%A9';
   const { html, findings } = inspect([...targets, { ...jump, href }]);
-  assert.equal(html.match(/<h2>Intro<\/h2>/g)?.length, 2);
-  assert.match(html, /<p>Read more<\/p>/);
+  assert.equal(html.match(/<h2 dir="auto">Intro<\/h2>/g)?.length, 2);
+  assert.match(html, /<p dir="auto">Read more<\/p>/);
   assert.doesNotMatch(html, / id="route-café"| href=/);
   assert.deepEqual(findings, [
     { blockId: 'intro', message: shared('route-café') },
@@ -71,7 +71,7 @@ test('email preview detects heading anchors that collide in UTF-8', () => {
   const { html, findings } = inspect([
     { ...intro, anchor: '\uD800' }, { ...intro, id: 'second', anchor: '\uFFFD' },
   ]);
-  assert.match(html, /<h2>Intro<\/h2>/);
+  assert.match(html, /<h2 dir="auto">Intro<\/h2>/);
   assert.doesNotMatch(html, / id="\uFFFD"/);
   assert.deepEqual(findings, ['intro', 'second'].map((blockId) => ({ blockId, message: shared('\uFFFD') })));
 });
@@ -115,9 +115,9 @@ test('an image without alt text is left out and listed once, keeping its anchor,
   const broken = { ...jump, id: 'missing', href: '#missing' };
   const { html, findings } = inspect([broken, img, jump, missingAlt, captioned, decorative]);
   assert.match(html, /<td data-block-id="missing-alt" id="chapter"><p><\/p><\/td>/);
-  assert.match(html, /<td data-block-id="captioned"><p>The {2}trail map\n<\/p><\/td>/);
+  assert.match(html, /<td data-block-id="captioned"><p dir="auto">The {2}trail map\n<\/p><\/td>/);
   assert.ok(html.includes('<td data-block-id="flourish"><img src="https://example.test/flourish.png" alt="" style="'));
-  assert.match(html, /<a href="#chapter" style="[^"]*">Read more<\/a>/);
+  assert.match(html, /<a href="#chapter" style="[^"]*" dir="auto">Read more<\/a>/);
   assert.deepEqual(findings, [
     { blockId: 'missing', message: missing('#missing'), fix: 'href' },
     { blockId: 'img', message: DESCRIBED },
@@ -150,7 +150,7 @@ test('Email parity reports every omission and keeps the rendered preview', () =>
   assert.deepEqual(findings, expected);
   assert.deepEqual(surfaceParity({ id: 'story', type: 'section', blocks }).email,
     { state: 'differs', differences: expected });
-  assert.match(html, /<h2>Intro<\/h2>/);
+  assert.match(html, /<h2 dir="auto">Intro<\/h2>/);
 
   const empty = inspect(blocks.slice(1, 3));
   assert.equal(empty.omittedAll, true);
@@ -158,6 +158,6 @@ test('Email parity reports every omission and keeps the rendered preview', () =>
   assert.deepEqual(empty.findings, expected);
 
   const broken = inspect([...blocks, { ...jump, id: 'broken', href: '#missing' }]);
-  assert.match(broken.html, /<p>Read more<\/p>/);
+  assert.match(broken.html, /<p dir="auto">Read more<\/p>/);
   assert.deepEqual(broken.findings, [...expected, { blockId: 'broken', message: missing('#missing'), fix: 'href' }]);
 });

@@ -28,11 +28,10 @@ test('the default starting page previews as an email: its image by description, 
   assert.ok(html, 'the Email preview renders');
   assert.doesNotMatch(html, /data:/i, 'mail never carries a data: URL');
   assert.doesNotMatch(html, /href="#s1"|<img/);
-  assert.match(html, new RegExp(`<p style="font-style: italic;">Image: ${ALT}</p><p>A study in simple shapes\\.</p>`));
-  // The row stays (its anchor and field markers would too) but says nothing: a message has no page top.
+  assert.match(html, new RegExp(`<p style="font-style: italic;" dir="auto">Image: ${ALT}</p>`
+    + '<p dir="auto">A study in simple shapes\\.</p>'));
   assert.match(html, /<td data-block-id="a1"><\/td>/);
   assert.doesNotMatch(html, /Return to the top/);
-  // The text and its figure stay side by side as two columns, so placement is no difference.
   assert.match(html, /<td data-columns="2">.*data-block-id="p1".*<\/div>.*data-block-id="img"/);
   assert.deepEqual(findings, [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: LEFT_OUT }]);
   // The rows name blocks the way the canvas does.
@@ -50,7 +49,7 @@ test('all casing of a raster data scheme uses the image description', () => {
     const page = createM1Page();
     page.blocks[2].src = `${protocol}image/png;base64,AAAA`;
     const { html, findings } = inspect(page);
-    assert.match(html, /<p style="font-style: italic;">Image: /);
+    assert.match(html, /<p style="font-style: italic;" dir="auto">Image: /);
     assert.doesNotMatch(html, /data:/i);
     assert.ok(findings.some(({ blockId, message }) => blockId === 'img' && message === DESCRIBED));
   }
@@ -64,8 +63,8 @@ test('every Block template renders in Email when added to the starting page', ()
     assert.ok(html, `${title}: ${findings.map(({ message }) => message).join(' ')}`);
     for (const blockId of blockIds) assert.ok(html.includes(`data-block-id="${blockId}"`), blockId);
     if (id === 'split-feature') {
-      assert.match(html, /<h2>Feature title<\/h2>/);
-      assert.match(html, /<p>Describe the feature\.<\/p>/);
+      assert.match(html, /<h2 dir="auto">Feature title<\/h2>/);
+      assert.match(html, /<p dir="auto">Describe the feature\.<\/p>/);
       assert.doesNotMatch(html, /<img|No image yet/);
       assert.deepEqual(findings.at(-1), { blockId: blockIds[2], message: OMITTED });
     }
@@ -82,7 +81,7 @@ test('a figure with an absent or blank source keeps its row and caption', () => 
     assert.deepEqual(fallbacks, [{ blockId: 'cover', kind: 'image-omitted' }]);
   }
   const html = renderMailHtml([{ ...figure, content: { caption: 'This month' } }]);
-  assert.match(html, /<td data-block-id="cover"><p>This month<\/p><\/td>/);
+  assert.match(html, /<td data-block-id="cover"><p dir="auto">This month<\/p><\/td>/);
 });
 
 test('the exported starting page carries the same fallback and no data: URL', () => {
@@ -110,7 +109,7 @@ test('the exported page sends a missing fragment link as text, like the preview'
   const { email } = buildSurfaceExport(page, exportOptions);
   assert.deepEqual(email.findings, []);
   for (const html of [inspect(page).html, email.html]) {
-    assert.match(html, /<p>Return to the top<\/p>/);
+    assert.match(html, /<p dir="auto">Return to the top<\/p>/);
     assert.doesNotMatch(html, /#nowhere/);
   }
 });
@@ -124,7 +123,8 @@ test('page-top links are left out and a declared target stays a link', () => {
   assert.doesNotMatch(html, /<a /);
   assert.deepEqual(fallbacks, [{ blockId: 'top', kind: 'page-top-link' }, { blockId: 'hero', kind: 'page-top-link' }]);
   const anchored = { ...hero, content: { ...hero.content, anchor: 'story' } };
-  assert.match(renderMailHtml([anchored], { sectionId: 'story' }), /<a href="#story" style="[^"]*">Back<\/a>/);
+  assert.match(renderMailHtml([anchored], { sectionId: 'story' }),
+    /<a href="#story" style="[^"]*" dir="auto">Back<\/a>/);
   const root = { ...action, content: { href: '#story', label: 'Top' } };
   assert.throws(() => renderMailHtml([root]), { code: 'broken-anchor' }, 'without a section id it stays refused');
 });
@@ -153,8 +153,8 @@ test('a Hero\'s action with an absolute link is a filled button in the message a
   assert.match(html, new RegExp('<td data-block-id="a1"><table role="presentation" cellpadding="0" cellspacing="0" '
     + 'border="0" style="margin: 16px 0;"><tr><td style="border: 2px solid; mso-padding-alt: 12px 24px; '
     + 'background-color: CanvasText;"><a href="https://example.com/start" style="display: inline-block; '
-    + 'padding: 12px 24px; font-weight: bold; background-color: CanvasText; color: Canvas; text-decoration: none;">'
-    + 'Return to the top</a>'
+    + 'padding: 12px 24px; font-weight: bold; background-color: CanvasText; color: Canvas; text-decoration: none;"'
+    + ' dir="auto">Return to the top</a>'
     + '</td></tr></table></td>'));
   const { window } = new JSDOM('');
   const frame = new window.DOMParser().parseFromString(mailFrameDoc(html), 'text/html');
@@ -181,12 +181,13 @@ test('only an absolute link with words is a button or a chip and relative destin
   for (const href of ['https://example.com/a', 'http://example.com/', 'mailto:team@example.com', 'tel:+4712345678'])
     assert.match(renderMailHtml([node(href)]), /<table role="presentation" [^>]*><tr><td style="border/, href);
   for (const href of ['/start', 'start.html', '?q=1'])
-    assert.ok(renderMailHtml([node(href)]).includes('<td data-block-id="go"><p>Go</p></td>'), href);
-  assert.match(renderMailHtml([node('https://example.com/', ' ')]), /<a href="https:\/\/example.com\/"> <\/a>/);
+    assert.ok(renderMailHtml([node(href)]).includes('<td data-block-id="go"><p dir="auto">Go</p></td>'), href);
+  assert.match(renderMailHtml([node('https://example.com/', ' ')]),
+    /<a href="https:\/\/example.com\/" dir="auto"> <\/a>/);
   const hero = { id: 'hero', type: 'card', sourceType: 'hero',
     content: { heading: 'Hi', action: { href: 'https://example.com/start', label: 'Learn more' } } };
   assert.match(renderMailHtml([hero]),
-    /<h2>Hi<\/h2><table role="presentation" .*>Learn more<\/a><\/td><\/tr><\/table>/, 'a hero keeps its button');
+    /<h2 dir="auto">Hi<\/h2><table role="presentation" .*>Learn more<\/a><\/td><\/tr><\/table>/);
 });
 
 test('the email draws the description as its one italic line', () => {

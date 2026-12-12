@@ -11,6 +11,8 @@ const figure = {
 const action = { id: 'next', type: 'button', sourceType: 'action', content: { href: '/next', label: 'Read more' } };
 const text = { id: 'details', type: 'callout', sourceType: 'paragraph', content: { text: 'Coming soon' } };
 const entry = (id, sourceType, boundFieldRefs = []) => ({ id, sourceType, boundFieldRefs });
+const H1 = '<h1 dir="auto">';
+const MORE = '<p dir="auto">Read more</p>';
 
 function accept(html, ledger = undefined) {
   assert.deepEqual(validateMailHtml(html, ledger), { ok: true, findings: [] });
@@ -33,11 +35,12 @@ test('preserves reading order and heading levels in one responsive presentation 
   assert.equal([...html.matchAll(/<table\b/g)].length, 1);
   const rows = [...html.matchAll(/<tr><td data-block-id="([^"]+)">(.+?)<\/td><\/tr>/g)];
   assert.deepEqual(rows.map((row) => row[1]), ['headline', 'subhead', 'details', 'cover', 'next']);
-  assert.equal(rows[0][2], '<h1>Updates</h1>');
-  assert.equal(rows[1][2], '<h3>Schedule</h3>');
-  assert.equal(rows[2][2], '<p>Coming soon</p>');
-  assert.match(rows[3][2], /^<img src="\/media\/cover\.png" alt="An open book" style="[^"]+"><p>This month<\/p>$/);
-  assert.equal(rows[4][2], '<p>Read more</p>');
+  assert.equal(rows[0][2], H1 + 'Updates</h1>');
+  assert.equal(rows[1][2], '<h3 dir="auto">Schedule</h3>');
+  assert.equal(rows[2][2], '<p dir="auto">Coming soon</p>');
+  assert.match(rows[3][2],
+    /^<img src="\/media\/cover\.png" alt="An open book" style="[^"]+"><p dir="auto">This month<\/p>$/);
+  assert.equal(rows[4][2], MORE);
   assert.equal([...html.matchAll(/<td\b/g)].length, nodes.length);
   accept(html);
   assert.deepEqual(nodes, snapshot);
@@ -58,7 +61,7 @@ test('escapes all five characters in text, ids, alt text, and URL attributes', (
   assert.ok(html.includes(`alt="${escaped}"`));
   assert.ok(html.includes('href="https://example.invalid/?a=&quot;&#39;&lt;&gt;&amp;b=2"'));
   assert.equal(html.split(escaped).length - 1, 3);
-  assert.ok(html.includes('<p>&amp;lt;</p>'));
+  assert.ok(html.includes('<p dir="auto">&amp;lt;</p>'));
   assert.doesNotMatch(html, /<(?:script|iframe)\b/i);
   accept(html);
 });
@@ -93,13 +96,14 @@ test('resolves links to explicit block anchors in later rows', () => {
 
 test('resolves unique fragment targets and reports collisions', () => {
   const cell = 'data-block-id="headline"';
-  const linked = renderMailHtml([title, action]).replace('<p>Read more</p>', '<a href="#chapter">Read more</a>');
+  const linked = renderMailHtml([title, action]).replace(MORE, '<a href="#chapter">Read more</a>');
   accept(linked.replace(cell, '$& id="chapter"'));
-  for (const target of ['<h1 id="chapter">', '<a name="chapter"></a><h1>',
-    '<a id="chapter" name="chapter"></a><h1>']) accept(linked.replace('<h1>', target));
+  const named = '<a name="chapter"></a>' + H1;
+  for (const target of ['<h1 id="chapter" dir="auto">', named,
+    '<a id="chapter" name="chapter"></a>' + H1]) accept(linked.replace(H1, target));
   reject(linked.replace(cell, '$& name="chapter"'), 'broken-anchor');
   const row = linked.replace('<tr>', '<tr id="chapter">');
-  for (const duplicate of [row.replace(cell, '$& id="chapter"'), row.replace('<h1>', '<a name="chapter"></a><h1>')]) {
+  for (const duplicate of [row.replace(cell, '$& id="chapter"'), row.replace(H1, named)]) {
     reject(duplicate.replace('#chapter', '/next'), 'duplicate-anchor');
     reject(duplicate.replace('#chapter', '#%63hapter'), 'duplicate-anchor', 'ambiguous-anchor');
   }
@@ -119,7 +123,7 @@ test('reports missing fragments and ignores row metadata', () => {
 });
 
 test('rejects active markup, unexpected attributes, and encoded unsafe URLs', () => {
-  const html = renderMailHtml([title, figure, action]).replace('<p>Read more</p>', '<a href="/next">Read more</a>');
+  const html = renderMailHtml([title, figure, action]).replace(MORE, '<a href="/next">Read more</a>');
   for (const extra of ['<script>run</script>', '<IFRAME src="/elsewhere"></IFRAME>',
     '<img src="/other.png" alt="Cover" onerror="run">', '<svg onload="run"></svg>',
     '<p id="chapter" onclick="run">Hidden</p>',
@@ -153,7 +157,7 @@ test('rejects missing or blank heading text, and alt text of only spaces', () =>
   accept(html.replace('alt="An open book"', 'alt=""'));
   reject(html.replace(' alt="An open book"', ''), 'mail-markup');
   const fallback = renderMailHtml([{ ...figure, content: {}, fallback: { kind: 'alt-text', alt: 'An open book' } }]);
-  assert.match(fallback, /<p>An open book<\/p>/);
+  assert.match(fallback, /<p dir="auto">An open book<\/p>/);
 });
 
 test('preserves Document Field references on their blocks, including unresolved fields', () => {
@@ -174,12 +178,12 @@ test('preserves Document Field references on their blocks, including unresolved 
   const html = renderMailHtml([boundTitle, boundText], { expectedSpec: ledger });
   const titleRef = '<span data-field-ref="story.title"></span>';
   const subtitleRef = '<span data-field-ref="story.subtitle"></span>';
-  assert.ok(html.includes('data-block-id="headline">' + titleRef + subtitleRef + '<h1>Live &amp; current</h1>'));
-  assert.ok(html.includes('data-block-id="details">' + titleRef + '<p>Draft</p>'));
+  assert.ok(html.includes('data-block-id="headline">' + titleRef + subtitleRef + H1 + 'Live &amp; current</h1>'));
+  assert.ok(html.includes('data-block-id="details">' + titleRef + '<p dir="auto">Draft</p>'));
   accept(html, ledger);
   const mutations = [
     html.replace(subtitleRef, ''),
-    html.replace(subtitleRef, '').replace('<p>Draft', subtitleRef + '<p>Draft'),
+    html.replace(subtitleRef, '').replace('<p dir="auto">Draft', subtitleRef + '<p dir="auto">Draft'),
     html.replace(subtitleRef, '&lt;span data-field-ref=&quot;story.subtitle&quot;&gt;'),
     html.replace(subtitleRef, titleRef + subtitleRef),
     html.replace(subtitleRef, subtitleRef.replace('story.subtitle', 'story.body')),
@@ -206,7 +210,7 @@ test('applies the same safety checks to live media and link bindings', () => {
   assert.throws(() => renderMailHtml([boundAction]), { code: 'mail-url' });
 });
 
-// A mismatched ledger (order, types, an empty one) is checked in mail-callout.test.mjs.
+// Ledger mismatches are covered in mail-callout.test.mjs.
 test('rejects empty, malformed, and multi-column tables', () => {
   const html = renderMailHtml([title, text]);
   for (const changed of ['', html.replace(/<tr>.*<\/tr>/, ''), html.replace('</td>', '</td><td>Other</td>'),

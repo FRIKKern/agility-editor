@@ -30,39 +30,39 @@ function both(/** @type {any} */ block, fields = []) {
 }
 
 test('a callout draws its title above its body on a card, a quote its text above its attribution', () => {
-  equal(both(CALLOUT).live, `<div ${CARDED}><p><strong>Take note</strong></p><p>Add a key detail.</p></div>`);
-  equal(both(QUOTE).live, `<blockquote ${QUOTED}><p${SLANT}>Good tools stay out of the way.</p>`
-    + `<footer${MUTED}><small>— A designer</small></footer></blockquote>`);
+  equal(both(CALLOUT).live, `<div ${CARDED}><p dir="auto"><strong>Take note</strong></p>`
+    + '<p dir="auto">Add a key detail.</p></div>');
+  equal(both(QUOTE).live, `<blockquote ${QUOTED}><p dir="auto"${SLANT}>Good tools stay out of the way.</p>`
+    + `<footer dir="auto"${MUTED}><small>— A designer</small></footer></blockquote>`);
 });
 
-test('a paragraph writes the same live markup as before', () => {
-  // Pinned from the live page before callouts and quotes had parts of their own.
-  equal(both({ id: 'b', type: 'paragraph', text: 'Fish & chips' }).live, `<p ${MARK}>Fish &amp; chips</p>`);
-  equal(both({ id: 'b', type: 'paragraph', content: 'From content' }).live, `<p ${MARK}>From content</p>`);
-  equal(both({ id: 'b', type: 'paragraph', text: '' }).live, `<p ${MARK}></p>`);
+test('a paragraph keeps its words and uses automatic direction', () => {
+  equal(both({ id: 'b', type: 'paragraph', text: 'Fish & chips' }).live, `<p ${MARK} dir="auto">Fish &amp; chips</p>`);
+  equal(both({ id: 'b', type: 'paragraph', content: 'From content' }).live, `<p ${MARK} dir="auto">From content</p>`);
+  equal(both({ id: 'b', type: 'paragraph', text: '' }).live, `<p ${MARK} dir="auto"></p>`);
 });
 
 test('a missing part is left out, never drawn empty', () => {
-  equal(both({ ...CALLOUT, title: undefined }).live, `<div ${CARDED}><p>Add a key detail.</p></div>`);
-  equal(both({ ...CALLOUT, text: '' }).live, `<div ${CARDED}><p><strong>Take note</strong></p></div>`);
+  equal(both({ ...CALLOUT, title: undefined }).live, `<div ${CARDED}><p dir="auto">Add a key detail.</p></div>`);
+  equal(both({ ...CALLOUT, text: '' }).live, `<div ${CARDED}><p dir="auto"><strong>Take note</strong></p></div>`);
   equal(both({ ...CALLOUT, title: '', text: '' }).live, `<div ${CARDED}></div>`);
   equal(both({ id: 'b', type: 'callout', content: '' }).live, `<div ${CARDED}></div>`);
   equal(both({ ...QUOTE, attribution: ' ' }).live,
-    `<blockquote ${QUOTED}><p${SLANT}>Good tools stay out of the way.</p></blockquote>`);
+    `<blockquote ${QUOTED}><p dir="auto"${SLANT}>Good tools stay out of the way.</p></blockquote>`);
 });
 
 test('a quote with empty text draws only its attribution on the canvas and live page', () => {
   const block = { id: 'q-7f3', type: 'quote', text: '', attribution: 'Me' };
   const { live, canvas } = both(block);
-  equal(live, `<blockquote ${QUOTED}><footer${MUTED}><small>— Me</small></footer></blockquote>`);
+  equal(live, `<blockquote ${QUOTED}><footer dir="auto"${MUTED}><small>— Me</small></footer></blockquote>`);
   equal(canvas, live.replace(` ${MARK}`, ''));
 });
 
 test('a bound callout keeps its title and shows its placeholder as the body', () => {
   const fields = [{ name: 'note', title: 'Key detail' }];
   equal(both({ ...CALLOUT, binding: { field: 'note' } }, fields).live,
-    `<div ${MARK} style="${CARD} overflow-wrap: anywhere;"><p><strong>Take note</strong></p>`
-    + '<p>[Key detail: no value yet]</p></div>');
+    `<div ${MARK} style="${CARD} overflow-wrap: anywhere;"><p dir="auto"><strong>Take note</strong></p>`
+    + '<p dir="auto">[Key detail: no value yet]</p></div>');
 });
 
 test('a callout card is a tint with an accent rule, all in BarkUI tokens; a quote and a paragraph have none', () => {
@@ -78,16 +78,16 @@ test('a callout card is a tint with an accent rule, all in BarkUI tokens; a quot
 });
 
 test('rich prose uses the displayed words and explicit empty content stays empty', () => {
-  equal(both({ id: 'b', type: 'paragraph', content: [] }).live, `<p ${MARK}></p>`);
+  equal(both({ id: 'b', type: 'paragraph', content: [] }).live, `<p ${MARK} dir="auto"></p>`);
   equal(both({ id: 'b', type: 'quote', content: RICH }).live,
-    `<blockquote ${QUOTED}><p${SLANT}>Read carefully &amp; slowly</p></blockquote>`);
+    `<blockquote ${QUOTED}><p dir="auto"${SLANT}>Read carefully &amp; slowly</p></blockquote>`);
   equal(both({ id: 'b', type: 'callout', content: RICH }).live,
-    `<div ${CARDED}><p>Read carefully &amp; slowly</p></div>`);
+    `<div ${CARDED}><p dir="auto">Read carefully &amp; slowly</p></div>`);
   equal(both({ id: 'b', type: 'callout', content: [] }).live, `<div ${CARDED}></div>`);
   const callout = both({ id: 'b', type: 'callout', text: [] });
   equal(callout.live, `<div ${CARDED}></div>`);
   equal(callout.canvas, `<div style="${CARD}"></div>`);
-  equal(both({ id: 'b', type: 'body', text: 'Plain body text' }).live, `<p ${MARK}>Plain body text</p>`);
+  equal(both({ id: 'b', type: 'body', text: 'Plain body text' }).live, `<p ${MARK} dir="auto">Plain body text</p>`);
 });
 
 test('the canvas and the live page draw authored prose alike', () => {
@@ -106,23 +106,24 @@ test('the canvas and the live page draw authored prose alike', () => {
 
 test('wordless prose keeps its type name on the canvas and an empty element on the live page', () => {
   const paragraph = both({ id: 'b', type: 'paragraph' });
-  equal(paragraph.canvas, '<p>Paragraph</p>');
-  equal(paragraph.live, `<p ${MARK}></p>`);
+  equal(paragraph.canvas, '<p dir="auto">Paragraph</p>');
+  equal(paragraph.live, `<p ${MARK} dir="auto"></p>`);
   const callout = both({ id: 'b', type: 'callout' });
-  equal(callout.canvas, `<div style="${CARD}"><p>Callout</p></div>`);
+  equal(callout.canvas, `<div style="${CARD}"><p dir="auto">Callout</p></div>`);
   equal(callout.live, `<div ${CARDED}></div>`);
   const quote = both({ id: 'b', type: 'quote' });
-  equal(quote.canvas, `<blockquote style="${RULED}"><p${SLANT}>Quote</p></blockquote>`);
+  equal(quote.canvas, `<blockquote style="${RULED}"><p dir="auto"${SLANT}>Quote</p></blockquote>`);
   equal(quote.live, `<blockquote ${QUOTED}></blockquote>`);
-  equal(both({ id: 'b', type: 'cards', label: 'Cards' }).live, `<p ${MARK}>Cards</p>`, 'an authored label stays');
+  equal(both({ id: 'b', type: 'cards', label: 'Cards' }).live, `<p ${MARK} dir="auto">Cards</p>`);
 });
 
 test('a metric draws as a tile, with only its visible figure and label read on the live page', () => {
   const metric = { ...CALLOUT, tone: 'metric', title: '48%', text: 'Readers who finish the page' };
   const { live, canvas } = both(metric);
   equal(live, `<div ${MARK} style="${METRIC}">`
-    + '<p style="font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;"><strong>48%</strong></p>'
-    + `<p${MUTED}>Readers who finish the page</p></div>`);
+    + '<p dir="auto" style="font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;">'
+    + '<strong>48%</strong></p>'
+    + `<p dir="auto"${MUTED}>Readers who finish the page</p></div>`);
   equal(canvas, live.replace(` ${MARK}`, ''));
   equal(/var\(--ui-muted\)/.test(METRIC) && !/#[0-9a-f]{3}|rgb|hsl|border-inline/i.test(METRIC), true,
     'BarkUI tokens only, and no callout accent rule');

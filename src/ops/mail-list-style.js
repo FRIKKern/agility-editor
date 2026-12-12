@@ -16,13 +16,31 @@ export const LIST_ITEM = ' style="margin: 0 0 4px;"';
 export const listBox = (level, kind) => ` style="margin: ${level ? '4px 0 0' : '1em 0 1em'} 24px; padding: 0;`
   + ` list-style-type: ${kind ?? BULLETS[level % BULLETS.length]};"${kind === 'none' ? ' role="list"' : ''}`;
 
-// The list grammar, one pattern per level so each list is closed by its own tag and draws its own level's style.
-// The deepest level holds no list.
-const ITEM = (/** @type {string} */ inner) => `<li${LIST_ITEM}>${ESCAPED}${inner && `(?:${inner})*`}</li>`;
-const level = (/** @type {number} */ at, /** @type {string} */ inner) => {
-  const items = `(?:${ITEM(inner)})+`;
-  return `<ul(?:${listBox(at)}|${listBox(at, 'none')})>${items}</ul>`
-    + `|<ol(?: start="-?\\d{1,16}")?${listBox(at, 'decimal')}>${items}</ol>`;
-};
-/** A whole list, nested lists and all, as a pattern source. */
-export const LIST = Array.from({ length: LEVELS }, (_, at) => at).reduceRight((inner, at) => level(at, inner), '');
+const OPEN = Array.from({ length: LEVELS }, (_, at) => new RegExp(
+  `<(ul)(?:${listBox(at)}|${listBox(at, 'none')})>|<(ol)(?: start="-?\\d{1,16}")?${listBox(at, 'decimal')}>`, 'y'));
+const ITEM = new RegExp(`<li${LIST_ITEM}>(?:<div dir="auto">${ESCAPED}</div>|${ESCAPED})`, 'y');
+
+/** Read a list and its nested items, including older mail with unwrapped item text. Return -1 for invalid markup.
+ * @param {string} html @param {number} at
+ */
+export function readList(html, at, depth = 0) {
+  const opening = OPEN[depth];
+  if (!opening) return -1;
+  opening.lastIndex = at;
+  const list = opening.exec(html);
+  if (!list) return -1;
+  const end = `</${list[1] ?? list[2]}>`;
+  at = opening.lastIndex;
+  do {
+    ITEM.lastIndex = at;
+    if (!ITEM.test(html)) return -1;
+    at = ITEM.lastIndex;
+    while (html.startsWith('<ul', at) || html.startsWith('<ol', at)) {
+      at = readList(html, at, depth + 1);
+      if (at < 0) return -1;
+    }
+    if (!html.startsWith('</li>', at)) return -1;
+    at += '</li>'.length;
+  } while (html.startsWith('<li', at));
+  return html.startsWith(end, at) ? at + end.length : -1;
+}

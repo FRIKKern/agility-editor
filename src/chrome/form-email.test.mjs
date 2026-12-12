@@ -20,8 +20,8 @@ test('a page with a form renders Email: a readable summary, no input, and a pari
   const { html, findings } = inspectSection(section, {}, section.blocks);
   ok(html, 'Email no longer refuses the page');
   equal(validateMailHtml(html).ok, true);
-  match(html, /<td data-block-id="rsvp"><p>Your name: —<\/p><p>Coming\? Yes \/ No<\/p>/);
-  match(html, /<p>Meal: Fish \/ Vegetarian<\/p><p>Open the page to see this form\.<\/p>/);
+  match(html, /<td data-block-id="rsvp"><p dir="auto">Your name: —<\/p><p dir="auto">Coming\? Yes \/ No<\/p>/);
+  match(html, /<p dir="auto">Meal: Fish \/ Vegetarian<\/p><p dir="auto">Open the page to see this form\.<\/p>/);
   equal(/<(?:input|form|textarea|select|button)\b/i.test(html), false, 'never an input in mail');
   equal(/<a\b/.test(html), false, 'no link without a safe page URL');
   deepEqual(findings, [{
@@ -40,19 +40,20 @@ test('a page with a form renders Email: a readable summary, no input, and a pari
 
 test('the submit action links to the published page only when the form names an absolute http(s) URL', () => {
   const linked = mailForm({ ...form, submit: { label: 'Send RSVP', href: 'https://example.test/rsvp?a=1&b=2' } });
-  match(linked, /<a href="https:\/\/example\.test\/rsvp\?a=1&amp;b=2">Open the page to see this form\.<\/a>$/);
+  match(linked,
+    /<a href="https:\/\/example\.test\/rsvp\?a=1&amp;b=2" dir="auto">Open the page to see this form\.<\/a>$/);
   for (const href of ['/rsvp', '#rsvp', '#', 'javascript:alert(1)', '//example.test', 'mailto:x@example.test',
     'https://example.test/r\u202esvp']) {
     const html = mailForm({ ...form, href });
-    equal(html.endsWith(`<p>${FORM_NOTE}</p>`), true, href);
+    equal(html.endsWith(`<p dir="auto">${FORM_NOTE}</p>`), true, href);
     equal(html.includes('<a'), false, href);
   }
   const section = page({ ...form, title: 'RSVP', intro: 'Tell us by Friday.', href: 'https://example.test/rsvp' });
   const { html, findings } = inspectSection(section, {}, section.blocks);
   equal(validateMailHtml(html).ok, true);
-  match(html, /<h3>RSVP<\/h3><p>Tell us by Friday\.<\/p>/);
+  match(html, /<h3 dir="auto">RSVP<\/h3><p dir="auto">Tell us by Friday\.<\/p>/);
   equal(findings[0].message, 'The form is shown as a summary with a link to the page.');
-  match(mailForm({ questions: [{ prompt: '<script>' }] }), /<p>&lt;script&gt;: —<\/p>/);
+  match(mailForm({ questions: [{ prompt: '<script>' }] }), /<p dir="auto">&lt;script&gt;: —<\/p>/);
 });
 
 test('Email removes controls from form content', () => {
@@ -63,6 +64,6 @@ test('Email removes controls from form content', () => {
   const { html } = inspectSection(section, {}, section.blocks);
   equal(/[\u001b\u0007\p{Bidi_Control}]/u.test(html), false);
   equal(validateMailHtml(html).ok, true);
-  match(html, /<p>Tell us<\/p><p>Your name: First name \/ Last name<\/p>/);
+  match(html, /<p dir="auto">Tell us<\/p><p dir="auto">Your name: First name \/ Last name<\/p>/);
   match(html, />Open the page to see this form\.<\/a>/);
 });
