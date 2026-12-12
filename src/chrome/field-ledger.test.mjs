@@ -63,3 +63,27 @@ test('the shell saves the field list Undo and Redo leave: Create and bind, Undo,
   await step(undefined);
   assert.deepEqual(sent(), ['title', 'lead'], 'Unbind by hand keeps it');
 });
+
+test('Undo of Stop filling a block whose field is missing saves it as missing, so no field is added', async (t) => {
+  const { editor, initial, fetch } = fixture(t);
+  fetch.mock.mockImplementation(async (path, options) => {
+    if (path === '/api/draft' && !options) return Response.json({ ...initial, fields: [TITLE] });
+    const { section, fields } = JSON.parse(options.body);
+    return Response.json({ section, fields, rev: '2' });
+  });
+  await bootStandalone(editor, []);
+  const body = () => JSON.parse(fetch.mock.calls.at(-1).arguments[1].body);
+  const step = async (/** @type {string | undefined} */ field, /** @type {string} */ history = '') => {
+    const section = structuredClone(initial.section);
+    if (field) section.blocks[0].binding = { field };
+    editor.section = section;
+    editor.dispatchEvent(new CustomEvent('bp-agility:ops', { detail: { ops: [], rev: '1', history } }));
+    await setImmediate();
+  };
+  await step(undefined);
+  assert.equal(body().missing, undefined, 'Stop filling says nothing is missing');
+  await step('intro', 'undo');
+  assert.deepEqual([body().fields.map(({ name }) => name), body().missing], [['title'], ['intro']]);
+  await step('intro');
+  assert.equal(body().missing, undefined, 'the next edit leaves it to the stored draft');
+});

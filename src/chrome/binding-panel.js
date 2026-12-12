@@ -125,8 +125,10 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   const unbind = createChromeButton(doc, 'Stop filling this block', () => {
     if (!locked && block.binding) onUnbind(block.id);
   });
+  // Picked, the taken name has done its work: the box empties, so its error and this button go.
   const taken = createTakenPick(doc, nameField, () => {
     syncSelect(fieldSelect, fieldSelect.items, nameInput.value.trim(), locked, false);
+    nameInput.value = '';
     syncActions();
     bind.slot.focus();
   });

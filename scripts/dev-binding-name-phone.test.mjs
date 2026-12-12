@@ -1,6 +1,7 @@
 // Field name on a phone at 200 % text (32 px), light and dark: from the window's bottom edge, a bad name's error and a
 // taken name's words and button come into view with the box as the author types. Tab reaches the button, which picks
-// the field in Document field and moves to Fill this block, its ring in view. Set AGILITY_EVIDENCE_DIR for the shots.
+// the field in Document field, empties the box so its error and the button go, and moves to Fill this block, its
+// ring in view. Set AGILITY_EVIDENCE_DIR for the shots.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
@@ -83,6 +84,9 @@ test('at 390 px and 200 % text, Field name keeps its error and the way to a take
       await wait(`${is(FILL)} && document.querySelector('#field-binding ui-select').value === 'intro'`);
       await evaluate(PAINT);
       assert.deepEqual(await evaluate(SEEN), [true, true, true], 'Fill this block, with its ring');
+      const left = `[document.querySelector('${NAME}').value, !!document.querySelector('${FIELD}[invalid]'),
+        !!document.querySelector('${PICK}')?.checkVisibility()]`;
+      assert.deepEqual(await evaluate(left), ['', false, false], 'picked: the box empties, and its error and Pick go');
       await saveEvidence(tab, `field-name-picked-390-200-${scheme}`);
       await press('Enter');
       await wait(`/filled from Intro$/.test(document.querySelector('#field-binding [data-slot=agility-current-binding]')
