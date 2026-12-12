@@ -126,3 +126,32 @@ test('a sheet that is not pinned, such as the wide column, is left to the browse
   await frame();
   assert.deepEqual(scrolls, []);
 });
+
+test('a pointer press never moves the sheet before its release, so the release lands where it pressed', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const href = /** @type {HTMLElement} */ (document.querySelector('[name=href]'));
+  rect(/** @type {Element} */ (href.closest('ui-field')), 600, 709);
+  window.dispatchEvent(new window.Event('pointerdown'));
+  // The field under the press blurs first; only the window's own blur ends a press.
+  href.dispatchEvent(new window.FocusEvent('blur'));
+  href.focus();
+  await frame();
+  assert.deepEqual(scrolls, [], 'nothing moves while the pointer is down');
+  window.dispatchEvent(new window.Event('pointerup'));
+  await frame();
+  assert.deepEqual(scrolls, [['sheet', { top: 17, behavior: 'instant' }]], 'the field is fitted after the release');
+});
+
+test('a press whose click moves focus on fits only where focus went', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const href = /** @type {HTMLElement} */ (document.querySelector('[name=href]'));
+  rect(/** @type {Element} */ (href.closest('ui-field')), 600, 709);
+  window.dispatchEvent(new window.Event('pointerdown'));
+  href.focus();
+  href.blur();
+  window.dispatchEvent(new window.Event('pointerup'));
+  await frame();
+  assert.deepEqual(scrolls, []);
+});
