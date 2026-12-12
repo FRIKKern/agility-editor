@@ -10,9 +10,9 @@ import { createPlaceInspector } from './place-inspector.js';
 let nextRegion = 0;
 
 /**
- * Mounts Row, Column and their spans at the end of the block's own fields, behind Position and size (closed, so the
- * sheet keeps its height until an author opens it), so a block moves and resizes by typing and a press as well as by
- * a drag (WCAG 2.5.7). They change the frame being edited, Wide or Compact, as a drag does: the place and the rows it
+ * Mounts Row, Column and their spans at the end of the block's panel, behind Placement (closed, so the sheet keeps
+ * its height until an author opens it), so a block moves and resizes by typing and a press as well as by a drag
+ * (WCAG 2.5.7). They change the frame being edited, Wide or Compact, as a drag does: the place and the rows it
  * leaves empty closed go through the editor's apply as one undo step. A value out of range keeps its field's own
  * words and applies nothing. Returns its sync, for a loaded or saved draft.
  * @param {Document} doc @param {ShellEditor} editor @param {Element} panel the block inspector's panel
@@ -33,29 +33,34 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
       editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`);
     },
   });
-  // A disclosure: the button keeps focus as it opens, and Row is the next stop after it.
+  // A disclosure. Its button sits in the Apply row after Delete block, so the sheet keeps its height, and its fields
+  // end the panel: the row, pinned at the sheet's foot, never sits over them, and Row is the next stop after it.
   const region = doc.createElement('div');
   region.id = `agility-place-fields-${++nextRegion}`;
+  region.dataset.slot = 'agility-place-disclosure';
   region.style.flexBasis = '100%';
   place.panel.removeAttribute('aria-label');
   region.append(place.panel);
   const open = (/** @type {boolean} */ expanded) => {
-    region.hidden = !expanded;
+    region.hidden = !expanded || toggle.host.hidden;
     toggle.slot.setAttribute('aria-expanded', String(expanded));
   };
-  const toggle = createChromeButton(doc, 'Position and size', () => open(region.hidden));
+  const toggle = createChromeButton(doc, 'Placement', () => open(region.hidden));
+  toggle.host.dataset.slot = 'agility-place-toggle';
   toggle.setDisabled(false);
   toggle.slot.setAttribute('aria-controls', region.id);
   open(false);
-  const box = doc.createElement('div');
-  box.dataset.slot = 'agility-place-disclosure';
-  box.append(toggle.host, region);
-  panel.insertBefore(box, panel.querySelector(':scope > [data-slot=agility-block-actions]'));
+  const row = panel.querySelector(':scope > [data-slot=agility-block-actions]');
+  const note = row?.querySelector(':scope > p');
+  if (note) note.before(toggle.host);
+  else (row ?? panel).append(toggle.host);
+  panel.append(region);
   const sync = () => {
     const [id, other] = editor.selected;
     const block = (!other && editor.section?.blocks.find((block) => block.id === id)) || null;
     place.sync({ section: editor.section, frame: editor.frame ?? '', block, readOnly: readOnly() });
-    box.hidden = place.panel.hidden;
+    toggle.host.hidden = place.panel.hidden;
+    open(toggle.slot.getAttribute('aria-expanded') === 'true');
   };
   editor.addEventListener('bp-agility:select', sync);
   editor.addEventListener('bp-agility:ops', sync);

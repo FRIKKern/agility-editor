@@ -30,6 +30,7 @@ function fixture(t) {
       return true;
     },
     focusBlock: () => true,
+    deleteBlock: () => true,
   }));
   const details = doc.querySelector('.details'), inspector = doc.querySelector('.inspector');
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
@@ -45,7 +46,7 @@ function fixture(t) {
   const input = (name) => /** @type {HTMLInputElement} */ (panel.querySelector(`input[name=${name}]`));
   const error = (name) => /** @type {HTMLElement} */ (input(name).closest('ui-field').querySelector('ui-field-error'));
   const disclosure = () => /** @type {HTMLElement} */ (inspector.querySelector('[data-slot=agility-place-disclosure]'));
-  const toggle = () => /** @type {HTMLElement} */ (disclosure().querySelector('[data-slot=button]'));
+  const toggle = () => /** @type {HTMLElement} */ (inspector.querySelector('[data-slot=agility-place-toggle] > span'));
   const button = (label) => /** @type {HTMLElement} */ (panel.querySelector(`ui-button[aria-label="${label}"]`));
   return {
     window, editor, inspector, panel, calls, input, error, button, disclosure, toggle,
@@ -65,25 +66,26 @@ function fixture(t) {
   };
 }
 
-test('Position and size, closed, ends the block\'s fields; open, it has Row, Column and their spans', (t) => {
+test('Placement, a closed disclosure: its button in the Apply row, its fields at the panel\'s end', (t) => {
   const i = fixture(t);
   assert.deepEqual([...i.inspector.children].map((node) => node.getAttribute('data-slot')),
     ['agility-block-inspector'], 'no panel of its own');
-  const block = i.inspector.firstElementChild, box = i.disclosure();
-  assert.equal(box.parentElement, block);
-  assert.equal(box.nextElementSibling.getAttribute('data-slot'), 'agility-block-actions', 'just before Apply');
-  assert.equal(box.hidden, true, 'nothing to place with no block selected');
+  const block = i.inspector.firstElementChild, region = i.disclosure(), toggle = i.toggle();
+  const row = block.querySelector(':scope > [data-slot=agility-block-actions]');
+  assert.deepEqual([...row.children].slice(0, 3).map((node) => node.getAttribute('aria-label')),
+    ['Apply', 'Delete block', 'Placement'], 'after Delete block, before its note');
+  assert.equal(region.parentElement, block);
+  assert.equal(region.nextElementSibling, null, 'last in the panel, after the row');
+  assert.equal(toggle.parentElement.hidden, true, 'nothing to place with no block selected');
   i.select('h1');
-  assert.equal(box.hidden, false);
-  const toggle = i.toggle(), region = i.panel.parentElement;
-  assert.equal(toggle.textContent, 'Position and size');
+  assert.equal(toggle.parentElement.hidden, false);
+  assert.equal(toggle.textContent, 'Placement');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   assert.equal(toggle.getAttribute('aria-controls'), region.id);
   assert.equal(region.hidden, true, 'closed: the sheet keeps its height');
   assert.equal(toggle.parentElement.hasAttribute('disabled'), false);
   i.open();
   assert.equal([toggle.getAttribute('aria-expanded'), region.hidden].join(), 'true,false');
-  assert.equal(region.nextElementSibling, null);
   assert.deepEqual(i.shown(), AREA);
   assert.deepEqual(AREA.map((name) => i.input(name).value), ['1', '2', '3', '10']);
   assert.equal(i.status(), 'Screen size: Wide');
@@ -92,7 +94,7 @@ test('Position and size, closed, ends the block\'s fields; open, it has Row, Col
   assert.equal(i.button('Apply layout').hasAttribute('disabled'), true, 'nothing changed yet');
   i.editor.selected = ['h1', 'p1'];
   i.editor.dispatchEvent(new i.window.Event('bp-agility:select'));
-  assert.equal(box.hidden, true, 'one block at a time');
+  assert.deepEqual([toggle.parentElement.hidden, region.hidden], [true, true], 'one block at a time');
   i.select('p1');
   assert.equal(region.hidden, false, 'it stays open from block to block');
   i.open();

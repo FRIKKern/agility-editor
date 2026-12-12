@@ -2,7 +2,7 @@
 // headless Chrome at 390 and 1440, light and dark, 100 % and 200 % text (font size 32 px).
 // - Handles: each selected block's handles are scanned point by point (the sheet hidden) for the box that takes their
 //   presses. Each takes a whole 24 px square, and in a block 70 px or more each way the three never share a point.
-// - Fields: a click on the heading and on Position and size (it keeps the focus, and Row is one Tab away), then only
+// - Fields: a click on the heading and on Placement (it keeps the focus, and Row is one Tab away), then only
 //   clicks and typing in its fields: Column span, then Column, each with a click on Apply layout. Each lands in the
 //   frame being edited, and one click on Undo takes each back. A field focused by a click shows whole below the
 //   inspector's top fade, clear of the pinned Apply row; typing, its control stays whole below the fade. A column
@@ -44,8 +44,8 @@ const HANDLES = `(() => {
   });
 })()`;
 
-// The focused field and control in the inspector: its edge, the line under the panel's top fade (when scrolled), its
-// bottom, and whether a pinned Apply row overlaps the field (both ways: panels may sit side by side).
+// The focused field and control: the inspector's edge, the line under its top fade (when scrolled), its bottom, and
+// whether a pinned Apply row overlaps the field.
 const FOCUS = `(() => {
   const control = document.activeElement.getBoundingClientRect();
   const field = document.activeElement.closest('[data-slot=field]').getBoundingClientRect();
@@ -154,9 +154,9 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       return [f, JSON.stringify((s.layout.frames[f].places ?? {}).h1?.area)]; })()`;
 
     await click('bp-agility [data-block-id=h1]');
-    // Position and size opens by a click and keeps the focus; Row is one Tab away.
-    const toggle = `${OPEN} [data-slot=button]`;
-    await wait(`!document.querySelector(${JSON.stringify(OPEN)}).hidden`);
+    // Placement opens by a click and keeps the focus; Row is one Tab away.
+    const toggle = '.inspector [data-slot=agility-place-toggle] > span';
+    await wait(`!document.querySelector(${JSON.stringify(toggle)}).parentElement.hidden`);
     assert.equal(await evaluate(`document.querySelector('${toggle}').getAttribute('aria-expanded')`), 'false');
     await click(toggle);
     await wait(`document.querySelector('${toggle}').getAttribute('aria-expanded') === 'true'`);
