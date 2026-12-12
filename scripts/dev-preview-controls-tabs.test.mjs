@@ -104,15 +104,19 @@ test('With nothing to preview, or a preview that fails, the differences stay in 
             hiddenBefore: preview.hidden, shown: box.checkVisibility(), below: box.getBoundingClientRect().top
               >= note.getBoundingClientRect().bottom, words: box.querySelector('p').textContent.split(' ')[0] };
         })()`);
-        // The page's only block loses its words.
-        deepEqual(await evaluate(`${editor}.apply({ op: 'patch-block', id: 'head-1', set: { heading: '' } })`), true);
+        // The page's only block takes its words from a field with no value yet: readers see nothing.
+        const apply = (op) => until(() => evaluate(`${editor}.apply(${JSON.stringify({ ...op, id: 'head-1' })})`),
+          Boolean);
+        await apply({ op: 'set-block-binding', field: 'intro' });
         await until(() => evaluate(`document.querySelector('${panel} > [role=status]').textContent`),
           (note) => note.startsWith('Nothing to preview yet'));
         found.push(await state('empty'));
         await shot(send, `${value}-${width}-${theme}-empty`);
-        // A copy that can't be taken: the preview and the comparison both say so, and saving goes on.
-        await evaluate(`window.realClone = structuredClone; window.structuredClone = () => { throw new Error('x') }`);
-        await evaluate(`${editor}.apply({ op: 'patch-block', id: 'head-1', set: { heading: 'Again' } })`);
+        // The previews can't copy the saved page: each says so, and saving goes on.
+        await evaluate(`window.realClone = structuredClone; window.structuredClone = (value, options) => {
+          if (value && 'section' in value && 'fields' in value) throw new Error('x');
+          return window.realClone(value, options); }`);
+        await apply({ op: 'clear-block-binding' });
         await until(() => evaluate(`document.querySelector('${panel} > [role=status]').textContent`),
           (note) => note.startsWith('Could not build'));
         found.push(await state('failed'));
