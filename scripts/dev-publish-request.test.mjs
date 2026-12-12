@@ -127,8 +127,8 @@ test('Check page unlocks Publish request for the saved revision only',
     await click('ui-button[aria-label=Apply] [data-slot=button]');
     await wait("editor.hasAttribute('draft-unsaved') && !editor.readOnly");
     assert.equal(await evaluate("document.querySelector('#check').hasAttribute('disabled')"), true);
-    assert.deepEqual(await publishState(), [true, 'true', -1, 'Save the draft first', true, 'visible']);
-    assert.equal(await evaluate('note.textContent'), 'Save the draft first');
+    assert.deepEqual(await publishState(), [true, 'true', -1, 'Retry save first', true, 'visible']);
+    assert.equal(await evaluate('note.textContent'), 'Retry save first');
     await screenshot('04-save-required.png');
     await click('#retry-save [data-slot=button]');
     await wait("editor.rev === '2' && !editor.readOnly");
