@@ -32,6 +32,6 @@ test('draft PUTs use the UTF-8 byte limit for edits without a changed embedded i
   assert.equal(path, '/api/draft');
   assert.equal(options.method, 'PUT');
   assert.equal(Buffer.byteLength(options.body), MAX_DRAFT_BYTES);
-  assert.equal(elements.get('draft-error').textContent, '');
+  assert.equal(elements.get('draft-error').textContent, 'Saved.', 'a save after a failed one says it worked');
   assert.equal(editor.rev, '2');
 });

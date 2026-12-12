@@ -128,9 +128,15 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
         await writeFile(join(dir, `3-save-failed-skip-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
       }
 
-      // Retry save works now; the note goes, and Apply applies the kept words.
+      // Retry save works now and says so; the note goes, and Apply applies the kept words.
       await evaluate(`window.gate = null; document.querySelector('#retry-save [data-slot=button]').click(); true`);
       await wait(`${EDITOR}.readOnly === false && !${EDITOR}.hasAttribute('draft-unsaved')`);
+      if (dir) {
+        await evaluate("document.getElementById('draft-error').scrollIntoView({ block: 'center' })");
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(dir, `4-saved-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
+      }
+      assert.equal(await evaluate("document.getElementById('draft-error').textContent"), 'Saved.');
       assert.equal(await evaluate(`document.querySelector('${NOTE}').hidden`), true);
       await evaluate(`document.querySelector('${APPLY}').focus()`);
       await press('Enter');
