@@ -119,12 +119,14 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
     await send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } });
   });
 
-// The focused control in the open preview: whole in the window, on top at its centre, and above a pinned sheet. The
+// The focused control in the open preview: whole in the window, on top at its centre, and, with the preview itself,
+// above a pinned sheet. The
 // email's frame and the Terminal's can be taller than the preview, which scrolls them: for those, that is the part
 // the preview shows.
 const STOP = `(() => {
   const el = document.activeElement;
-  const own = el.getBoundingClientRect(), shown = el.closest('section')?.getBoundingClientRect() ?? own;
+  const region = el.closest('[data-slot=agility-preview-dock] > *');
+  const own = el.getBoundingClientRect(), shown = region?.getBoundingClientRect() ?? own;
   const box = !el.matches('iframe, pre') ? own : { left: own.left, right: own.right,
     top: Math.max(own.top, shown.top), bottom: Math.min(own.bottom, shown.bottom) };
   const sheet = document.querySelector('.inspector');
@@ -133,7 +135,7 @@ const STOP = `(() => {
   return { name: (el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 40), pinned,
     inPreview: !!el.closest('[data-slot=agility-preview-dock]'), whole: box.top >= 0 && box.bottom <= innerHeight,
     onTop: !!hit && (el.contains(hit) || hit.contains(el)),
-    clear: !pinned || box.bottom <= sheet.getBoundingClientRect().top };
+    clear: !pinned || Math.max(box.bottom, shown.bottom) <= sheet.getBoundingClientRect().top };
 })()`;
 
 test('with a block selected, Tab through the open preview never lands under the inspector sheet', {
