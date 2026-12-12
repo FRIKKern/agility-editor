@@ -72,7 +72,10 @@ test('the start page with a Form group passes Check page, and Publish request op
     // The start page, then "+ Block → Form group", as an author adds it.
     equal((await fetch(new URL('/api/reset', server.url), { method: 'POST' })).status, 200);
     await open(1280, 'light');
+    // The saved draft comparison and font load can move the palette trigger before Chrome dispatches its click.
     await until(`(async () => {
+      const status = ${q('[data-slot=agility-surface-parity] [data-surface=tui]')}?.dataset.parity;
+      if (!status || status === 'unchecked') return false;
       await document.fonts.ready;
       const button = ${q(TRIGGER)};
       if (button?.getAttribute('aria-expanded') !== 'false') return false;
