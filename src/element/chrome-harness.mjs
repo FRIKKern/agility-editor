@@ -7,6 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { assertBrowserAllowed } from '../../scripts/lib/no-browser.mjs';
 import { ciFont } from '../../test-support/chrome-env.mjs';
 
 export { freePort } from '../../test-support/chrome-env.mjs';
@@ -117,8 +118,10 @@ export async function startServer() {
   return { url: `http://127.0.0.1:${addr.port}/`, close: () => new Promise((r) => server.close(() => r(undefined))) };
 }
 
-/** Opens one tab on headless Chrome over CDP WebSocket with helpers for eval, real clicks and keys. */
+/** Opens one tab on headless Chrome over CDP WebSocket with helpers for eval, real clicks and keys. A new tab on a
+ * Chrome already on the port is a browser window too, so a machine marked no-browser refuses first. */
 export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } = {}) {
+  assertBrowserAllowed();
   const base = `http://127.0.0.1:${port}`;
   const target = await (await fetch(`${base}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(target.webSocketDebuggerUrl);
