@@ -165,7 +165,7 @@ export function mountStandaloneProof(doc, showIssue) {
       return;
     }
     // One row per issue, with Show; the notes (reader gaps, starter words, video) follow, as on a clean proof. The
-    // layout line leads the summary, right under the headline, where a clean proof says its layout holds.
+    // layout line leads the summary, right under the headline, where a clean proof says the same of its layout.
     const issues = proofIssueList(bundle.laws, findings, saved.section.blocks, saved.fields);
     showProof('Blocked', `${parity} ${blockedSummary(issues.length)}`, '',
       [...headingWarnings, videoNote].filter(Boolean).join('\n'), emptyNote);

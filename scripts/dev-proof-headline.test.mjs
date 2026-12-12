@@ -18,8 +18,8 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const EVIDENCE = process.env.AGILITY_PROOF_HEADLINE_EVIDENCE;
 const CHECK = '#check [data-slot=button]';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
-const LAYOUT = 'Layout holds at all 5 widths.';
-const GAP = 'Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.';
+const LAYOUT = 'The live page matches the canvas at all 5 widths.';
+const GAP = `${LAYOUT} 1 block is left out until it is filled, so it wasn’t measured.`;
 const NEXT = new RegExp('^This version of the page passed Check page and is ready to publish\\. Your site publishes '
   + 'it; this local copy of the editor doesn’t, so nothing was sent\\.$');
 const STARTER = 'Clean on Web · Email: 1 difference from Web · Terminal: 2';
