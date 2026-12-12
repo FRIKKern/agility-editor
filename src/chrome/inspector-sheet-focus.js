@@ -133,7 +133,6 @@ export function keepSheetFocusInView(win, aside) {
     const { target, relatedTarget: from } = event;
     if (!(target instanceof win.Element) || !pinned()) return;
     if (aside.contains(target)) {
-      pinRowIfRoom(); // before the browser's own scroll to a typed caret, which reads the end padding
       if (!target.closest(FIELD)) return;
       if (pressed) held = target;
       else win.requestAnimationFrame(() => fitInSheet(target));
