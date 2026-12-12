@@ -3,8 +3,12 @@
 // words not yet saved on the clipboard first. Overwriting the other version is not offered. Publish request waits
 // with its reason while the conflict stands, as do Check page's hint in Proof and Reset in More, whose reset would
 // drop the newer version too. When the line appears, focus moves to it and its buttons scroll whole into view. Load
-// moves focus to the page's first block, Copy keeps it. With no unsaved edit (an Undo reset refused), Copy is hidden
-// and Load asks nothing.
+// moves focus to the page's first block, Copy keeps it. With no unsaved edit (a Reset, its Redo or Undo reset
+// refused), Copy is hidden and Load asks nothing; an edit made after that is unsaved as a refused save's is, so Copy
+// shows and leaving the page warns. The buttons' words wrap at large text, and focus stays in view in the dialog.
+
+import { BUTTON_WRAP } from './button.js';
+import { focusInView, keepFocusInView } from './focus-in-view.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
@@ -49,7 +53,9 @@ function make(doc, tag, attrs = {}, ...kids) {
 /** @param {import('./standalone-shell.js').ShellEditor} el @param {HTMLElement} retry @param {ConflictHooks} hooks */
 export function mountConflict(el, retry, hooks) {
   const doc = el.ownerDocument;
-  const button = (/** @type {string} */ label) => make(doc, 'button', { type: 'button', 'data-slot': 'button' }, label);
+  const win = doc.defaultView;
+  const button = (/** @type {string} */ label, /** @type {Record<string, string>} */ more = {}) => make(doc, 'button',
+    { type: 'button', 'data-slot': 'button', style: BUTTON_WRAP, ...more }, label);
   const loadButton = button('Load the newer version');
   const load = make(doc, 'ui-button', { id: 'load-newer', 'focusable-when-disabled': '' }, loadButton);
   const copy = make(doc, 'ui-button', { id: 'copy-edit', 'focusable-when-disabled': '' }, button('Copy my edit'));
@@ -58,8 +64,7 @@ export function mountConflict(el, retry, hooks) {
     style: 'display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 1rem 0.75rem;' },
   load, copy, note);
   const close = (/** @type {string} */ label, value = '') => make(doc, 'ui-dialog-close', value ? { value } : {},
-    make(doc, 'ui-button', {}, make(doc, 'button', { type: 'button', 'data-slot': 'button',
-      ...(value && { 'data-variant': 'destructive' }) }, label)));
+    make(doc, 'ui-button', {}, button(label, value ? { 'data-variant': 'destructive' } : {})));
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (make(doc, 'ui-dialog', { 'data-slot': 'dialog' },
     make(doc, 'ui-dialog-backdrop', { 'data-slot': 'dialog-backdrop', hidden: '' }),
     make(doc, 'ui-dialog-content', { 'data-slot': 'dialog-content', 'final-focus': 'none', hidden: '' },
@@ -69,6 +74,7 @@ export function mountConflict(el, retry, hooks) {
         close('Load the newer version', 'load')))));
   wrap.hidden = true;
   retry.after(wrap, dialog);
+  keepFocusInView(dialog);
   const reset = doc.getElementById('reset');
   const resetButton = reset?.querySelector?.('button');
   const resetTitle = resetButton?.title ?? '';
@@ -77,23 +83,35 @@ export function mountConflict(el, retry, hooks) {
   held.hidden = true;
   reset?.after(held);
   let locked = false;
+  let standing = false;
   const unsaved = () => JSON.stringify(el.section) !== JSON.stringify(hooks.saved()?.section);
+  /** @param {BeforeUnloadEvent} event */
+  const warn = (event) => { event.preventDefault(); event.returnValue = true; };
+  // The page holds an edit the server hasn't got: Copy my edit offers its words, and leaving the page warns.
+  const track = () => {
+    const mine = standing && unsaved();
+    copy.hidden = !mine;
+    win[mine ? 'addEventListener' : 'removeEventListener']('beforeunload', warn);
+  };
+  // While the conflict stands the shell saves nothing (standalone-shell.js), so each edit is checked here.
+  el.addEventListener('bp-agility:ops', track);
 
   load.addEventListener('action', () => {
     if (locked) return;
+    track();
     if (unsaved()) dialog.open = true;
     else void loadNewer();
   });
   dialog.addEventListener('openchange', async (event) => {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
     if (value !== false) return;
-    if (returnValue !== 'load') return void loadButton.focus();
+    if (returnValue !== 'load') return void focusInView(loadButton);
     await loadNewer();
   });
   async function loadNewer() {
     const draft = await hooks.load();
     // A load that failed keeps the page; the save status says why, and Load stays where focus was.
-    if (!draft) return void loadButton.focus();
+    if (!draft) return void focusInView(loadButton);
     const first = draft.section.blocks[0];
     if (!first || !el.focusBlock(first.id)) el.focus();
   }
@@ -114,6 +132,7 @@ export function mountConflict(el, retry, hooks) {
      * @param {boolean} on @param {boolean} busy */
     sync(on, busy) {
       locked = busy;
+      standing = on;
       if (on) el.setAttribute('draft-unsaved', 'conflict');
       const appears = on && wrap.hidden;
       if (wrap.hidden === on) note.textContent = '';
@@ -124,8 +143,8 @@ export function mountConflict(el, retry, hooks) {
       held.hidden = !on;
       if (resetButton) resetButton.title = on ? HELD : resetTitle;
       hooks.hold?.(on ? `${HELD}, then run Check page.` : '');
+      track();
       if (!appears) return;
-      copy.hidden = !unsaved();
       // At phone width the line sits at the top of the page, far above the block being edited.
       const region = doc.getElementById('draft-error');
       region?.focus();
