@@ -7,6 +7,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { createM1Page } from '../src/model/m1-page.js';
 import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
@@ -63,6 +64,12 @@ const SETTLE = `document.fonts.ready.then(() => new Promise((done) =>
 async function looker(t) {
   const tab = await journeyTab(t);
   const rows = [];
+  // Every look is taken before any is judged, so a run lists all that differ, the before and after tables whole.
+  const misses = [];
+  /** @param {unknown} got @param {unknown} want @param {string} what */
+  const check = (got, want, what) => {
+    if (!isDeepStrictEqual(got, want)) misses.push(`${what}: ${JSON.stringify(got)}`);
+  };
   t.after(() => { console.log(JSON.stringify(rows)); });
   /** @param {{ width: number, height: number, font?: number, scheme: string }} at */
   const load = async ({ width, height, font = 32, scheme }) => {
@@ -89,7 +96,7 @@ async function looker(t) {
       headers: { 'content-type': 'application/json' }, body: JSON.stringify({ section }) });
     equal(sent.status, 200, 'the draft is set');
   };
-  return { tab, rows, load, cover, draft };
+  return { tab, rows, load, cover, draft, check, misses };
 }
 
 /** An empty page, and the every-block page with an image that fails to load. */
@@ -107,7 +114,7 @@ for (const scheme of ['light', 'dark']) {
   test(`at 200 % text Width's open tools cover no control and not the focus (${scheme})`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
-    const { tab, load, cover, draft } = await looker(t);
+    const { tab, load, cover, draft, check, misses } = await looker(t);
     const open = async () => {
       await tab.evaluate(`document.querySelector(${JSON.stringify(WIDTH)}).focus()`);
       await tab.key('Enter');
@@ -118,33 +125,35 @@ for (const scheme of ['light', 'dark']) {
       for (const [width, height] of label === 'every block' ? [[390, 844], [768, 1024], [1440, 900]] : [[390, 844]]) {
         const name = `${label} ${width} 200% ${scheme}`;
         await load({ width, height, scheme });
-        equal((await tab.evaluate(COVER)).open, 'false', `${name}: folded in a window short for its text`);
+        check((await tab.evaluate(COVER)).open, 'false', `${name}: folded in a window short for its text`);
         await open();
         const seen = await cover(`${name} Width open`);
-        deepEqual([seen.open, seen.covered, seen.width, seen.focus, seen.inTools, seen.sideways],
-          ['true', [], false, false, true, 0], `${name}: ${JSON.stringify(seen)}`);
-        ok(seen.tools[0] >= seen.bar[0], `${name}: the tools sit in the editor's bar, not above it`);
+        check([seen.open, seen.covered, seen.width, seen.focus, seen.inTools, seen.sideways],
+          ['true', [], false, false, true, 0], `${name}: open, covered, Width covered, focus covered, focus in tools`);
+        check(seen.tools[0] >= seen.bar[0], true, `${name}: the tools sit in the editor's bar, not above it`);
         await tab.key('Escape');
         const shut = await cover(`${name} Escape`);
-        deepEqual([shut.open, shut.onWidth], ['false', true], `${name}: Escape folds them, focus back on Width`);
+        check([shut.open, shut.onWidth], ['false', true], `${name}: Escape folds them, focus back on Width`);
         await open();
         await tab.evaluate(`[...document.querySelectorAll('[data-slot=agility-viewport-tools] :is([data-slot=button],
           [tabindex="0"])')].filter((node) => node.checkVisibility()).at(-1).focus()`);
         await tab.key('Tab');
         const past = await cover(`${name} Tab past the last tool`);
-        deepEqual([past.open, past.inTools], ['false', false], `${name}: Tab past the last tool folds them`);
+        check([past.open, past.inTools], ['false', false], `${name}: Tab past the last tool folds them`);
       }
     }
+    deepEqual(misses, []);
   });
 
   test(`the first frame painted is the one the width bar keeps (${scheme})`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {
-    const { tab, rows, load, draft } = await looker(t);
+    const { tab, rows, load, draft, check, misses } = await looker(t);
     await draft(null);
     const { identifier } = await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: RECORD });
-    for (const [width, text, cols] of /** @type {const} */ ([[1440, '100%', 24], [768, 'browser 200%', 8],
-      [1440, 'browser 200%', 8], [768, 'page style 200%', 8], [1440, 'page style 200%', 8]])) {
+    for (const [width, text, cols] of /** @type {const} */ ([[1440, '100%', 24], [768, '100%', 0],
+      [768, 'browser 200%', 8], [1440, 'browser 200%', 8],
+      [768, 'page style 200%', 8], [1440, 'page style 200%', 8]])) {
       const style = text.startsWith('page') ? await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: BIG })
         : null;
       await load({ width, height: 900, font: text === 'browser 200%' ? 32 : 16, scheme });
@@ -152,8 +161,9 @@ for (const scheme of ['light', 'dark']) {
       const frames = await tab.evaluate('window.agilityFrames');
       rows.push({ name: `first frame ${width} ${text} ${scheme}`, frames });
       if (style) await tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: style.identifier });
-      deepEqual(frames, [cols], `${width} px at ${text}: frames painted, as columns`);
+      if (cols) check(frames, [cols], `${width} px at ${text}: frames painted, as columns`);
     }
     await tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    deepEqual(misses, []);
   });
 }
