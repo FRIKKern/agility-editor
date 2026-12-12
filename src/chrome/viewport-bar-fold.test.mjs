@@ -123,10 +123,10 @@ test('tools in use stay open when the window narrows, and with no window to meas
 test('under 600 px the open tools lie under the bar, then at the window\'s top, and fold on Escape or outside', () => {
   const { doc, view, bar, slot, tools, fold } = mount(media(false));
   const place = () => [tools.style.position, tools.style.top];
-  bar.bottom = 284;
+  Object.assign(bar, { bottom: 284 });
   slot.dispatchEvent(new Event('click'));
   assert.deepEqual([...fold(), ...place()], ['true', false, 'flex', 'fixed', '284px'], 'under the bar, not over it');
-  bar.bottom = -40;
+  Object.assign(bar, { bottom: -40 });
   view.dispatchEvent(new Event('scroll'));
   assert.deepEqual(place(), ['fixed', '0px'], 'the page scrolled the bar away: at the window\'s top');
   doc.dispatchEvent(Object.defineProperty(new Event('pointerdown'), 'target', { value: tools.children[0] }));
