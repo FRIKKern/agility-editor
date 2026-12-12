@@ -33,6 +33,11 @@ const LOOK = `(() => {
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     line: line?.textContent.trim() ?? null };
 })()`;
+// A page style that doubles the text from the moment the page has an <html>, before any of its scripts run.
+const PAGE_STYLE = `(() => { const set = () => { const root = document.documentElement;
+  if (root) root.style.fontSize = '200%'; return !!root; };
+  if (!set()) new MutationObserver((_, seen) => { if (set()) seen.disconnect(); })
+    .observe(document, { childList: true }); })()`;
 const READY = {
   '/': `document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false
     && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')`,
@@ -43,12 +48,13 @@ const READY = {
 async function looker(t) {
   const tab = await journeyTab(t);
   await ciFont(tab.send);
+  await tab.send('Page.enable'); // without it Chrome never runs the page style
   let style = null;
   /** @param {string} path @param {number} width @param {'100' | 'browser' | 'page'} text @param {string} scheme */
   return async (path, width, text, scheme) => {
     if (style) await tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: style });
-    style = text !== 'page' ? null : (await tab.send('Page.addScriptToEvaluateOnNewDocument',
-      { source: `document.documentElement.style.fontSize = '200%'` })).identifier;
+    style = text !== 'page' ? null
+      : (await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_STYLE })).identifier;
     const font = text === 'browser' ? 32 : 16;
     await tab.send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
     await tab.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
