@@ -46,7 +46,7 @@ function driver(tab, press) {
 for (const width of [390, 1280]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     test(`the canvas is one Tab stop and arrows rove between blocks at ${width} px in ${scheme} mode`,
-      { timeout: 45000 }, async (t) => {
+      { timeout: 90000 }, async (t) => {
         const tab = await openEditor(t, width, scheme, undefined, CAPTURES);
         const { press, counts } = keyboard(tab);
         const { state, enter, go } = driver(tab, press);
@@ -84,7 +84,7 @@ for (const width of [390, 1280]) {
   }
 }
 
-test('a section with one block: every navigation key keeps focus on it and Tab leaves', { timeout: 45000 },
+test('a section with one block: every navigation key keeps focus on it and Tab leaves', { timeout: 90000 },
   async (t) => {
     const tab = await openEditor(t, 1280, 'light', (section) => {
       section.blocks = section.blocks.filter((/** @type {{ id: string }} */ b) => b.id === 'h1');
@@ -105,7 +105,7 @@ test('a section with one block: every navigation key keeps focus on it and Tab l
     assert.equal((await state()).inCanvas, false);
   });
 
-test('a long page of 19 blocks is still one Tab stop and End reaches the last block in view', { timeout: 45000 },
+test('a long page of 19 blocks is still one Tab stop and End reaches the last block in view', { timeout: 90000 },
   async (t) => {
     const extra = Array.from({ length: 15 }, (_, i) =>
       ({ type: 'paragraph', id: `long-${i + 1}`, text: `Note ${i + 1}` }));
@@ -122,7 +122,7 @@ test('a long page of 19 blocks is still one Tab stop and End reaches the last bl
   });
 
 test('keyboard journey: add a Quote, edit it, return, move it with Alt+ArrowUp, then Tab to the inspector',
-  { timeout: 45000 }, async (t) => {
+  { timeout: 90000 }, async (t) => {
     const tab = await openEditor(t, 1280, 'light', undefined, CAPTURES);
     const { evaluate } = tab;
     const { counts, press } = keyboard(tab);

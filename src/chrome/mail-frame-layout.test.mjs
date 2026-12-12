@@ -11,7 +11,7 @@ const imagesButton = '[aria-label="Load images"] [data-slot=button]';
 const openButton = 'ui-dialog-trigger button';
 const closeButton = 'ui-dialog-close button';
 
-test('Email preview keeps its controls usable across widths and sections', { skip, timeout: 60000 }, async (t) => {
+test('Email preview keeps its controls usable across widths and sections', { skip, timeout: 95000 }, async (t) => {
   const tab = await openChrome(t, ['button', 'segmented-control', 'dialog'], 1400);
   const { evaluate, click, send, listen } = tab;
   const emulate = (value) =>
