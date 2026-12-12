@@ -10,7 +10,7 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
-import { afterStep, chromeState, publishBlock } from './history-view.js';
+import { afterStep, chromeState, publishBlock, titlesChanged } from './history-view.js';
 import { sayKey } from './key-note.js';
 import { ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -62,11 +62,11 @@ export class BpAgility extends ReflectedAttrs {
   }
 
   get fields() { return this.#fields; }
-  /** A new list repaints at once: a Redo can bring back a field's title after the canvas painted. */
+  /** New titles repaint at once (history-view.js). */
   set fields(list) {
     const was = this.#fields;
     this.#fields = list;
-    if (this.#mounted && list !== was) this.#render();
+    if (this.#mounted && titlesChanged(list, was)) this.#render();
   }
 
   connectedCallback() {
