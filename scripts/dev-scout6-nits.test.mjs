@@ -64,7 +64,7 @@ test('Email cards, lists, chips and SVG notes, Terminal captions and stacking, a
       await open('/', `${query('bp-agility')}?.readOnly === false`, theme);
       await choose('email');
       for (const mode of ['desktop', 'mobile']) {
-        await pick('Preview width', mode);
+        await pick('Email width', mode);
         for (const dark of ['off', 'on']) {
           await pick('Dark-mode checks', dark);
           const at = `${tag} ${mode} dark-mode checks ${dark}`;
@@ -86,7 +86,7 @@ test('Email cards, lists, chips and SVG notes, Terminal captions and stacking, a
           await capture(`email-${tag}-${mode}-dark-${dark}`, STAGE);
         }
       }
-      await pick('Preview width', 'desktop');
+      await pick('Email width', 'desktop');
       await pick('Dark-mode checks', 'off');
       const findings = await until(() => evaluate(`[...document.querySelectorAll(
         '#mail-preview [data-slot=agility-mail-findings] li')].map((li) => li.textContent)`),

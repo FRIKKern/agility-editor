@@ -72,14 +72,14 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
         await choose('email');
         const email = {};
         for (const mode of ['desktop', 'mobile']) {
-          await pick('Preview width', mode);
+          await pick('Email width', mode);
           for (const dark of ['off', 'on']) {
             await pick('Dark-mode checks', dark);
             email[`${mode}-${dark}`] = await until(() => evaluate(emailRead([title, intro, action])), Boolean);
             await capture(`hero-email-${label}-${mode}-dark-${dark}`, '#mail-preview [data-slot=agility-mail-stage]');
           }
         }
-        await pick('Preview width', 'desktop');
+        await pick('Email width', 'desktop');
         await pick('Dark-mode checks', 'off');
         await choose('tui');
         const terminal = await until(() => evaluate(`${query('#tui-preview pre')}?.textContent ?? ''`),

@@ -62,14 +62,14 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
         await choose('email');
         const email = {};
         for (const mode of ['desktop', 'mobile']) {
-          await pick('Preview width', mode);
+          await pick('Email width', mode);
           for (const dark of ['off', 'on']) {
             await pick('Dark-mode checks', dark);
             email[`${mode}-${dark}`] = await until(() => evaluate(emailRead), (read) => read?.with && read?.without);
             await capture(`quote-email-${label}-${mode}-dark-${dark}`, '#mail-preview [data-slot=agility-mail-stage]');
           }
         }
-        await pick('Preview width', 'desktop');
+        await pick('Email width', 'desktop');
         await pick('Dark-mode checks', 'off');
         await choose('tui');
         const terminal = await until(() => evaluate(`${query('#tui-preview pre')}?.textContent ?? ''`),

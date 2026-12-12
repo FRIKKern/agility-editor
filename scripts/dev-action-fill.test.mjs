@@ -59,7 +59,7 @@ test('an action is the same filled button on Web, /live and Email, light and dar
         await choose('email');
         const email = {};
         for (const mode of ['desktop', 'mobile']) {
-          await pick('Preview width', mode);
+          await pick('Email width', mode);
           for (const dark of ['off', 'on']) {
             await pick('Dark-mode checks', dark);
             email[`${mode}-${dark}`] = await until(() => evaluate(emailRead),
@@ -67,7 +67,7 @@ test('an action is the same filled button on Web, /live and Email, light and dar
             await capture(`action-email-${label}-${mode}-dark-${dark}`, STAGE);
           }
         }
-        await pick('Preview width', 'desktop');
+        await pick('Email width', 'desktop');
         await pick('Dark-mode checks', 'off');
         const clients = await items('clients'), findings = await items('findings');
         await capture(`action-email-checks-${label}`, '#mail-preview [data-slot=agility-mail-clients]');

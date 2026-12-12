@@ -73,7 +73,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       assert.ok(review.includes(text), text);
     }
     const { nodes } = await send('Accessibility.getFullAXTree');
-    for (const [role, name] of [['radiogroup', 'Preview width'], ['radiogroup', 'Dark-mode checks'],
+    for (const [role, name] of [['radiogroup', 'Email width'], ['radiogroup', 'Dark-mode checks'],
       ['button', 'Export email HTML'], ['button', 'View HTML source'], ['region', 'Email preview'],
       ['region', 'Email content preview'], ['region', 'Email checks'], ['list', 'Email checks to review']]) {
       assert.ok(nodes.some((node) => node.role?.value === role && node.name?.value === name), name);
@@ -120,7 +120,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     assert.deepEqual(await evaluate(`(() => {
       const other = mount().element;
       panel.element.after(other);
-      const width = q('[aria-label="Preview width"]');
+      const width = q('[aria-label="Email width"]');
       const dark = q('[aria-label="Dark-mode checks"]');
       const field = dark.parentNode;
       width.remove();

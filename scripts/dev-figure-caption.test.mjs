@@ -101,7 +101,7 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
 
       await choose('email');
       if (width === 375) {
-        const mobile = '#mail-preview ui-segmented-control[aria-label="Preview width"] [value=mobile]';
+        const mobile = '#mail-preview ui-segmented-control[aria-label="Email width"] [value=mobile]';
         await evaluate(`${query(mobile)}.scrollIntoView({ block: 'center' })`);
         await click(mobile);
       }

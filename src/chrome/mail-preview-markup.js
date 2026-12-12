@@ -12,7 +12,8 @@ const TWO_LINES = 'overflow: hidden; display: -webkit-box; -webkit-box-orient: v
 
 export const MAIL_PREVIEW_MARKUP = `
 <section data-slot="agility-mail-preview-panel" aria-label="Email preview">
-  <ui-segmented-control data-slot="segmented-control" aria-label="Preview width" value="desktop">
+  <ui-segmented-control data-slot="segmented-control" aria-label="Email width" value="desktop"
+    style="flex-wrap: wrap;">
     <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
     <ui-segmented-control-item data-slot="segmented-control-item" value="desktop">Desktop</ui-segmented-control-item>
     <ui-segmented-control-item data-slot="segmented-control-item" value="mobile">Mobile</ui-segmented-control-item>
