@@ -19,7 +19,7 @@ const BACK = '[data-slot=agility-difference-return] [data-slot=button]';
 const STAGE = EMAIL + ' [data-slot=agility-mail-stage]';
 const DIFFERENCES = '[data-slot=agility-surface-differences]';
 const PAGE = 'https://example.test/rsvp';
-const PROMPT = 'Open the page to fill in this form.';
+const PROMPT = 'Open the page to see this form.';
 const IMAGE_ISSUE = 'Image “The ridge at dusk” has no alt text. Screen readers have nothing to say for it.';
 
 const blocks = [

@@ -13,7 +13,7 @@ export function formDetail(block) {
   const form = formWords(block);
   if (!form) return null;
   const { intro, fields, submit, href } = form;
-  if (!fields.length) return [intro, 'Open the page to fill in this form.'].filter(Boolean);
+  if (!fields.length) return [intro, 'Open the page to see this form.'].filter(Boolean);
   // The pane cannot show format characters visibly or round-trip whitespace through wrapping and padding.
   const shown = CONTROLS.test(href) || /[\s\p{Cf}]/u.test(href) ? '' : href;
   return [intro, fields.map(({ label, value }) => `${label}${/[?:]$/.test(label) ? '' : ':'} [ ${value} ]`).join('\n'),

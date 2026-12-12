@@ -2,7 +2,7 @@ import { formHref, formWords } from '../model/form-words.js';
 import { escape } from './mail-markup.js';
 
 /** The page prompt shared by HTML and plain-text email. */
-export const FORM_NOTE = 'Open the page to fill in this form.';
+export const FORM_NOTE = 'Open the page to see this form.';
 
 const absolute = (/** @type {string} */ url) => (
   /^https?:/i.test(url) && !/\p{Bidi_Control}/u.test(url) ? url : ''

@@ -19,21 +19,21 @@ test('Email links to the public page, ahead of the form submit destination', () 
   equal(envelope.preheader.text, 'Please RSVP.');
   ok(html.startsWith(envelope.preheader.html));
   equal(envelope.multipart.plainText.body, ['Please RSVP.', '', form.title, form.intro,
-    'Open the page to fill in this form. (https://example.test/invite?a=1&b=2)'].join('\n'));
-  match(html, /<a href="https:\/\/example\.test\/invite\?a=1&amp;b=2">Open the page to fill in this form\.<\/a>/);
+    'Open the page to see this form. (https://example.test/invite?a=1&b=2)'].join('\n'));
+  match(html, /<a href="https:\/\/example\.test\/invite\?a=1&amp;b=2">Open the page to see this form\.<\/a>/);
   match(html, /<h3>Form title<\/h3><p>Add form instructions\.<\/p>/);
   deepEqual(findings, [{ blockId: 'form', message: 'The form is shown as a summary with a link to the page.' }]);
 });
 
 test('Email and Terminal explain what readers miss when the form has no public page', () => {
   const { html, findings, envelope } = inspectSection(page, {}, page.blocks);
-  equal(envelope.multipart.plainText.body, [form.title, form.intro, 'Open the page to fill in this form.'].join('\n'));
-  match(html, /<p>Open the page to fill in this form\.<\/p>/);
+  equal(envelope.multipart.plainText.body, [form.title, form.intro, 'Open the page to see this form.'].join('\n'));
+  match(html, /<p>Open the page to see this form\.<\/p>/);
   ok(!html.includes('<a '));
   deepEqual(findings, [{
     blockId: 'form', message: 'The form is left out of the email. Readers need to open the page to fill it in.',
   }]);
-  deepEqual(formDetail(form), [form.intro, 'Open the page to fill in this form.']);
+  deepEqual(formDetail(form), [form.intro, 'Open the page to see this form.']);
   const { tui } = createSurfaceParity(page)();
   equal(tui.state, 'differs');
   deepEqual(tui.differences, [
