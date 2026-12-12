@@ -27,8 +27,8 @@ const PREVIEW = `((radio) => {
   return { id: region.id, top: box.top >= 0 && heading.bottom <= innerHeight, clear: region.contains(hit),
     order: radio.bottom <= box.top && box.bottom <= canvas.top, room: canvas.top - box.top <= innerHeight / 2 };
 })`;
-// The focused radio, its box in the window, whether the topmost element at each corner and its centre is the radio
-// (nothing drawn over it), and its ring.
+// The focused radio, its box in the window, whether the topmost element at each corner and its centre is the radio or
+// the control it sits in (nothing drawn over it; at 200 % text its stepped corner shows the control), and its ring.
 const FOCUSED = `(() => {
   const radio = document.activeElement;
   const box = radio.getBoundingClientRect();
@@ -36,7 +36,8 @@ const FOCUSED = `(() => {
     [box.right - 2, box.bottom - 2], [(box.left + box.right) / 2, (box.top + box.bottom) / 2]];
   return { value: radio.getAttribute('value'), role: radio.getAttribute('role'),
     inside: box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth && box.height > 0,
-    clear: points.every(([x, y]) => radio.contains(document.elementFromPoint(x, y))),
+    clear: points.map(([x, y]) => document.elementFromPoint(x, y)).every((hit) => radio.contains(hit)
+      || hit?.contains(radio)),
     ring: radio.matches(':focus-visible') && getComputedStyle(radio).boxShadow !== 'none',
     scrollY: Math.round(scrollY),
     status: document.querySelector('[data-slot=agility-surface-status]').textContent, preview: ${PREVIEW}(box) };
