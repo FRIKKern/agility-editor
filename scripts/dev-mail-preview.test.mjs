@@ -67,7 +67,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       const bar = document.querySelector('[data-slot=agility-surface-bar]');
       const part = (name) => region.querySelector('[data-slot=agility-mail-' + name + ']');
       return { surface: bar.querySelector('ui-segmented-control').value, hidden: region.hidden,
-        follows: bar.previousElementSibling.id, inDetails: region.parentElement.className,
+        follows: bar.previousElementSibling.id, in: region.parentElement.dataset.slot,
         content: part('content') && ${mailBodyIn()}.textContent,
         findings: part('findings') && region.querySelector('[data-slot=agility-surface-differences]').textContent,
         status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
@@ -79,7 +79,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await until(() => evaluate(`document.querySelector('#surface-parity-email').textContent`),
       (line) => line.startsWith('Clean on Email'));
     const closed = await preview();
-    deepEqual(closed, { surface: 'web', hidden: true, follows: 'more', inDetails: 'details',
+    deepEqual(closed, { surface: 'web', hidden: true, follows: 'more', in: 'agility-preview-dock',
       content: null, findings: null, status: null, buttons: [] });
     const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
       : document.activeElement.id`);
@@ -104,7 +104,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await until(terminal, (content) => content.includes('Welcome'));
 
     // Each preview fits in a row of its own: on a desktop the terminal shows every column and the email draws at
-    // 600 px. The last pass squeezes the details into a 14rem column, where the width options wrap.
+    // 600 px. The last pass squeezes the dock into a 14rem column, where the width options wrap.
     const assertFits = async (id, size) => {
       const fits = await until(() => evaluate(`(() => {
         const fit = (el) => el.scrollWidth <= el.clientWidth;
@@ -114,9 +114,10 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       })()`), ({ page, panel }) => page && panel);
       deepEqual(fits, { page: true, panel: true, controls: true }, `${id} at ${size}`);
     };
+    const squeeze = (max) => evaluate(`document.getElementById('tui-preview').parentNode.style.maxWidth = '${max}'`);
     for (const [width, column, scrolls] of [[375, '', true], [1280, '', false], [1280, '14rem', true]]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 1400, deviceScaleFactor: 1, mobile: false });
-      await evaluate(`document.querySelector('.details').style.maxWidth = '${column && `calc(${column} + 2rem)`}'`);
+      await squeeze(column && `calc(${column} + 2rem)`);
       const size = `${width} px ${column}`;
       await assertFits('tui-preview', size);
       deepEqual(await evaluate(`(() => {
@@ -132,7 +133,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       })()`), [true, !scrolls], `Email at ${size}`);
       await choose('tui', 'tui-preview-heading');
     }
-    await evaluate(`document.querySelector('.details').style.maxWidth = ''`);
+    await squeeze('');
     await send('Emulation.setDeviceMetricsOverride',
       { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
 

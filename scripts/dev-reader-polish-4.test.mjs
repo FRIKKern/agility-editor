@@ -57,6 +57,8 @@ async function reader(t) {
   async function shot(selector, name) {
     const clip = await evaluate(`(async () => {
       await document.fonts.ready;
+      // The whole frame: the preview it sits in scrolls inside a box of its own.
+      ${q(selector)}.closest('[data-slot=agility-preview-dock] > *')?.style.setProperty('max-height', 'none');
       const { x, y, width, height } = ${q(selector)}.getBoundingClientRect();
       return { x: Math.round(x + scrollX), y: Math.round(y + scrollY),
         width: Math.floor(width), height: Math.floor(height), scale: 1 };

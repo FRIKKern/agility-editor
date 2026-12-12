@@ -62,9 +62,10 @@ test('changing the terminal width or saving never moves the width control', { ti
   /** One save of several edits. */
   const save = (ops) => evaluate(`document.querySelector('bp-agility').apply(${JSON.stringify(ops)})`);
 
-  const cases = [[1024, 20, ''], [1280, 20, ''], [375, 16, ''], [1024, 20, 'h1'], [375, 16, '', true]];
-  for (const [width, fontSize, selected, paddingInView] of cases) {
-    const scene = `${width}px${selected ? ', block selected' : paddingInView ? ', editor padding in view' : ''}`;
+  // The preview sits above the editor, so no part of the editor can be in view above it.
+  const cases = [[1024, 20, ''], [1280, 20, ''], [375, 16, ''], [1024, 20, 'h1']];
+  for (const [width, fontSize, selected] of cases) {
+    const scene = `${width}px${selected ? ', block selected' : ''}`;
     await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: fontSize } });
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
@@ -78,17 +79,6 @@ test('changing the terminal width or saving never moves the width control', { ti
     await click(TERMINAL);
     await settled(80);
     await evaluate(`document.querySelector(${JSON.stringify(CONTROL)}).scrollIntoView({ block: 'center' })`);
-    if (paddingInView) {
-      // With just the editor's bottom padding visible, Chrome otherwise anchors to the editor's top edge.
-      const [padding, canvas] = await evaluate(`(() => {
-        const editor = document.querySelector('bp-agility');
-        scrollBy(0, editor.getBoundingClientRect().bottom - 5);
-        return [editor.getBoundingClientRect().bottom,
-          editor.querySelector('[data-slot=agility-canvas]').getBoundingClientRect().bottom];
-      })()`);
-      ok(padding > 0 && padding < 10 && canvas < 0,
-        `only editor padding in view: editor ${padding}px, canvas ${canvas}px`);
-    }
     // Every frame from here on records where the control is drawn.
     const centres = await evaluate(`new Promise((done) => {
       const control = document.querySelector(${JSON.stringify(CONTROL)});
