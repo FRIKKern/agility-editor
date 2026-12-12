@@ -32,12 +32,17 @@ export function fitPreviews(dock, editor) {
   const view = dock.ownerDocument.defaultView;
   if (!view) return;
   const regions = /** @type {HTMLElement[]} */ ([...dock.children]);
+  const sheet = view.matchMedia?.('(width < 1820px)');
   let last = '';
   const fit = () => {
     const canvas = [...editor.querySelectorAll('[data-slot$=canvas]')].find((node) => node.checkVisibility?.());
     const rem = parseFloat(view.getComputedStyle(dock.ownerDocument.documentElement).fontSize) || 16;
     const below = (canvas ?? editor).getBoundingClientRect().top - dock.getBoundingClientRect().bottom;
-    const height = `${room(view.innerHeight, below, rem)}px`;
+    // Under 1820 px a selected block pins the inspector as a sheet over the window's bottom 38 % (index.html). The
+    // preview ends above it, selected or not, so nothing in it is ever under the sheet and a selection moves nothing.
+    const top = dock.getBoundingClientRect().top + view.scrollY + rem;
+    const clear = sheet?.matches ? Math.floor(view.innerHeight * SHEET_TOP - top) : Infinity;
+    const height = `${Math.min(room(view.innerHeight, below, rem), clear)}px`;
     if (height === last) return;
     last = height;
     for (const region of regions) {
@@ -49,12 +54,17 @@ export function fitPreviews(dock, editor) {
   let queued = 0;
   const later = () => { queued ||= view.requestAnimationFrame(() => { queued = 0; fit(); }); };
   view.addEventListener('resize', later);
+  sheet?.addEventListener?.('change', later);
   // The dock resizes as a preview opens; the editor as its bar wraps or the viewport tools join it.
   if (view.ResizeObserver) {
     const observer = new view.ResizeObserver(later);
     for (const node of [dock, editor]) observer.observe(node);
   }
 }
+
+/** Where a pinned inspector sheet starts, as a share of the window's height: it is at most 38dvh tall. It grows
+ * taller only when the canvas ends higher up (inspector-sheet-room.js), and the preview is above the canvas. */
+export const SHEET_TOP = 0.62;
 
 /**
  * A preview's tallest box: half the window, less what sits between the dock and the canvas (the editor's bar and the

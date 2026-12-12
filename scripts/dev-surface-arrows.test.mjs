@@ -14,7 +14,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const EVIDENCE = process.env.AGILITY_ARROWS_EVIDENCE;
 const ITEM = '[data-slot=agility-surface-bar] ui-segmented-control-item';
-const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13 };
+const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13, Tab: 9 };
 
 // The open preview: its top and heading in the window and on top, under the switch and over the canvas.
 const PREVIEW = `((radio) => {
@@ -43,35 +43,41 @@ const FOCUSED = `(() => {
     status: document.querySelector('[data-slot=agility-surface-status]').textContent, preview: ${PREVIEW}(box) };
 })()`;
 
+/** A dev server and a Chrome tab on it, closed after the test. @param {import('node:test').TestContext} t */
+async function session(t) {
+  const port = await freePort();
+  ok(port > 18000 || port < 8792, `port ${port}`);
+  const server = await startDevServer(0);
+  let pid, tab;
+  t.after(async () => {
+    try { await tab?.close(); } finally {
+      try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
+    }
+  });
+  pid = await startTestChrome(t, port);
+  tab = await openTab(port);
+  const { evaluate, send } = tab;
+  const until = async (/** @type {string} */ expression, /** @type {string} */ what) => {
+    const deadline = Date.now() + 30000;
+    while (!await evaluate(expression).catch(() => false)) {
+      ok(Date.now() < deadline, what);
+      await setTimeout(50);
+    }
+  };
+  const press = async (/** @type {keyof KEYS} */ key) => {
+    const params = { key, code: key, windowsVirtualKeyCode: KEYS[key] };
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...params });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
+    await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    await setTimeout(150);
+  };
+  return { evaluate, send, until, press, server };
+}
+
 test('the arrow keys keep the focused radio fully in view, and the status says which surface is shown',
   { timeout: 240000, skip: !findChrome() }, async (t) => {
-    const port = await freePort();
-    ok(port > 18000 || port < 8792, `port ${port}`);
-    const server = await startDevServer(0);
-    let pid, tab;
-    t.after(async () => {
-      try { await tab?.close(); } finally {
-        try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
-      }
-    });
+    const { evaluate, send, until, press, server } = await session(t);
     if (EVIDENCE) await mkdir(EVIDENCE, { recursive: true });
-    pid = await startTestChrome(t, port);
-    tab = await openTab(port);
-    const { evaluate, send } = tab;
-    const until = async (/** @type {string} */ expression, /** @type {string} */ what) => {
-      const deadline = Date.now() + 30000;
-      while (!await evaluate(expression).catch(() => false)) {
-        ok(Date.now() < deadline, what);
-        await setTimeout(50);
-      }
-    };
-    const press = async (/** @type {keyof KEYS} */ key) => {
-      const params = { key, code: key, windowsVirtualKeyCode: KEYS[key] };
-      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...params });
-      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
-      await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
-      await setTimeout(150);
-    };
 
     // The last pass is 1440 × 900 at 200 % text (Chrome's font size at 32 px).
     for (const [width, height, font, themes] of /** @type {const} */ ([[390, 844, 16, ['light', 'dark']],
@@ -112,3 +118,50 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
     }
     await send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } });
   });
+
+// The focused control in the open preview: whole in the window, on top at its centre, and above a pinned sheet. The
+// email's frame is taller than the preview, which scrolls it: for the frame, that is the part the preview shows.
+const STOP = `(() => {
+  const el = document.activeElement;
+  const own = el.getBoundingClientRect(), shown = el.closest('section')?.getBoundingClientRect() ?? own;
+  const box = el.localName !== 'iframe' ? own : { left: own.left, right: own.right,
+    top: Math.max(own.top, shown.top), bottom: Math.min(own.bottom, shown.bottom) };
+  const sheet = document.querySelector('.inspector');
+  const pinned = getComputedStyle(sheet).position === 'sticky' && sheet.getBoundingClientRect().height > 0;
+  const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+  return { name: (el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 40), pinned,
+    inPreview: !!el.closest('[data-slot=agility-preview-dock]'), whole: box.top >= 0 && box.bottom <= innerHeight,
+    onTop: !!hit && (el.contains(hit) || hit.contains(el)),
+    clear: !pinned || box.bottom <= sheet.getBoundingClientRect().top };
+})()`;
+
+test('with a block selected, Tab through the open preview never lands under the inspector sheet', {
+  timeout: 240000, skip: !findChrome(),
+}, async (t) => {
+  const { evaluate, send, until, press, server } = await session(t);
+  for (const [width, height, font] of [[390, 844, 16], [1440, 900, 32]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
+    for (const [presses, id] of /** @type {const} */ ([[1, 'mail-preview'], [2, 'tui-preview']])) {
+      const at = `${width}-${font} ${id}`;
+      equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+      await until(`document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false`,
+        `${at}: the editor is ready`);
+      equal(await evaluate(`document.querySelector('bp-agility').focusBlock('h1')`), true, `${at}: h1 selected`);
+      await evaluate(`document.querySelector('${ITEM}[value=web]').focus()`);
+      for (let i = 0; i < presses; i++) await press('ArrowRight');
+      await until(`!document.getElementById('${id}').hidden`, `${at}: the preview opens`);
+      const stops = [];
+      for (let i = 0; i < 40; i++) {
+        await press('Tab');
+        const stop = await evaluate(STOP);
+        if (stops.length && !stop.inPreview) break;
+        if (stop.inPreview) stops.push(stop);
+      }
+      ok(stops.length > 0 && stops.every((stop) => stop.pinned), `${at}: Tab reached the preview, sheet pinned`);
+      deepEqual(stops.filter((stop) => !stop.whole || !stop.onTop || !stop.clear), [],
+        `${at}: every stop in the preview is whole, on top and above the sheet`);
+    }
+  }
+  await send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } });
+});
