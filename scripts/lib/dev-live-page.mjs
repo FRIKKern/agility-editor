@@ -218,12 +218,14 @@ export function renderLive({ section, fields }, frame, links) {
       css: LIVE_CSS, links, title,
     });
   }
-  // The breakpoint is in em, 768 px at the usual 16 px text: a reader who sets larger text gets the narrow frame
-  // sooner, before the wide frame's 23 gaps outgrow the window.
+  // Wide needs 48em of page in the page's own text, 768 px at the usual 16 px (the canvas's frameAt): larger text, by
+  // the browser or a page style, gets the narrow frame sooner, before words break in the wide frame's narrow columns.
+  // A container query's em is the body's text; a media query's em never sees a page style.
   const at = `${BREAKPOINT / 16}em`;
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
-    : `@media (width < ${at}){${frameCss(section, 'compact')}}
-@media (width >= ${at}){${frameCss(section, 'wide')}}`;
+    : `body{container-type:inline-size}
+@container (width < ${at}){${frameCss(section, 'compact')}}
+@container (width >= ${at}){${frameCss(section, 'wide')}}`;
   const style = `${LIVE_CSS}
 .canvas { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 ${layout}`;

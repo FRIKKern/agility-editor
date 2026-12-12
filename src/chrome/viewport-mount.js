@@ -4,8 +4,7 @@
 import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
-import { selectFrame } from '../geometry/breakpoints.js';
-import { canvasFit, fitCap } from './canvas-fit.js';
+import { canvasFit, fitCap, frameAt } from './canvas-fit.js';
 import { createViewportBar } from './viewport-bar.js';
 
 /** @typedef {import('./viewport-bar.js').StressMode} StressMode */
@@ -75,19 +74,12 @@ export function stripInteraction(root) {
 const isStressMode = (value) => STRESS_MODES.some((mode) => mode === value);
 
 /**
- * The frame a preview width selects, or null when the width is not one of the bar's.
+ * The frame a preview width selects at 16 px text, or null when the width is not one of the bar's.
  * @param {unknown} width
  * @returns {import('../geometry/breakpoints.js').FrameName | null}
  */
 export function frameForWidth(width) {
-  return VIEWPORT_WIDTHS.some((known) => known === width) ? selectFrame(/** @type {number} */ (width)) : null;
-}
-
-/** @param {number} available @param {string[]} frames */
-function fittingWidth(available, frames) {
-  if (!available) return undefined;
-  const widths = VIEWPORT_WIDTHS.filter((width) => !frames.length || frames.includes(selectFrame(width)));
-  return widths.findLast((width) => width <= available) ?? widths[0];
+  return VIEWPORT_WIDTHS.some((known) => known === width) ? frameAt(/** @type {number} */ (width)) : null;
 }
 
 /**
@@ -100,6 +92,12 @@ export function mountViewport(editor, { width, parent } = {}) {
   const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-canvas"]'));
   if (!canvas) throw new Error('Mount the viewport bar after <bp-agility> is connected.');
   const activeFrame = () => effectiveFrame(editor.section, editor.frame);
+  /** @param {number} available @param {string[]} frames */
+  const fittingWidth = (available, frames) => {
+    if (!available) return undefined;
+    const widths = VIEWPORT_WIDTHS.filter((width) => !frames.length || frames.includes(frameAt(width, canvas)));
+    return widths.findLast((width) => width <= available) ?? widths[0];
+  };
   /** @type {ViewportState} */
   const state = {
     width: FRAME_WIDTHS.get(activeFrame()) ?? 1280,
@@ -128,10 +126,10 @@ export function mountViewport(editor, { width, parent } = {}) {
   const canvasHidden = canvas.hidden;
   const canvasViewport = canvas.dataset.viewport;
   canvas.after(preview);
-  // A Wide width wider than the window scrolls inside the editor; a Compact one fits it (canvas-fit.js).
+  // A Wide frame wider than the window scrolls inside the editor; a Compact one fits it (canvas-fit.js).
   editor.style.overflowX = 'auto';
-  // The editor's own bar stays in view, inside the editor's gutter, while the canvas scrolls. Sticky insets count
-  // from the editor's padding edge, so zero keeps the gutter on both sides.
+  // The editor's own bar stays in view, in its gutter, while the canvas scrolls: sticky insets count from the
+  // padding edge.
   if (editorBar) Object.assign(editorBar.style, { position: 'sticky', insetInlineStart: '0' });
   // The canvas takes the editor's gutter too: a width as wide as the window fits it at 1:1 without scrolling, and only
   // a wider one scrolls.
@@ -145,7 +143,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   });
   const fit = canvasFit(editor, [canvas, preview], () => show());
   // The width line says when the canvas is drawn narrower than its width.
-  function show() { sync({ ...state, narrowed: fit.narrowed }); }
+  function show() { sync({ ...state, narrowed: fit.narrowed, frame: activeFrame() }); }
   if (parent) parent.append(bar);
   else editor.before(bar);
   // In the editor's own bar its controls join that bar's row, after Undo and Redo, and share their baseline.
@@ -162,8 +160,8 @@ export function mountViewport(editor, { width, parent } = {}) {
     for (const [node, shown] of /** @type {const} */ ([[canvas, !stressed], [preview, stressed]])) {
       node.hidden = !shown;
       Object.assign(node.style, shown
-        ? { display: '', inlineSize: `${state.width}px`, maxInlineSize: fitCap(state.width), boxSizing: 'border-box',
-          alignSelf: 'safe center', marginInline: bleed }
+        ? { display: '', inlineSize: `${state.width}px`, maxInlineSize: fitCap(state.width, canvas),
+          boxSizing: 'border-box', alignSelf: 'safe center', marginInline: bleed }
         : { display: 'none' });
       node.dataset.viewport = String(state.width);
     }
@@ -186,7 +184,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   const Observer = doc.defaultView?.MutationObserver ?? MutationObserver;
   const observer = new Observer(() => {
     const frame = activeFrame();
-    if (selectFrame(state.width) !== frame) {
+    if (frameAt(state.width, canvas) !== frame) {
       state.width = fittingWidth(editor.clientWidth, [frame]) ?? FRAME_WIDTHS.get(frame) ?? state.width;
     }
     paint();
@@ -197,7 +195,7 @@ export function mountViewport(editor, { width, parent } = {}) {
 
   /** @param {unknown} next one of VIEWPORT_WIDTHS; anything else is refused */
   function setWidth(next) {
-    const frame = frameForWidth(next);
+    const frame = frameForWidth(next) && frameAt(/** @type {number} */ (next), canvas);
     if (destroyed || !frame) return false;
     const frames = availableFrames(editor.section);
     if (frames.length && !frames.includes(frame)) return false;
