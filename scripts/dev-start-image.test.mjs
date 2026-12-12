@@ -119,6 +119,9 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await capture('email-1280-images-on', '#mail-preview');
 
     await size(375);
+    // Click once the page has settled from the resize.
+    await evaluate(nextFrame);
+    await evaluate(nextFrame);
     // The preview scrolls in a box of its own: bring the control into it first.
     const mobile = '#mail-preview ui-segmented-control-item[value=mobile]';
     await evaluate(`${query(mobile)}.scrollIntoView({ block: 'nearest' })`);

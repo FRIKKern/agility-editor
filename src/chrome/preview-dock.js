@@ -32,6 +32,7 @@ export function fitPreviews(dock, editor) {
   const view = dock.ownerDocument.defaultView;
   if (!view) return;
   const regions = /** @type {HTMLElement[]} */ ([...dock.children]);
+  for (const region of regions) moreBelow(region, view);
   const sheet = view.matchMedia?.('(width < 1820px)');
   let last = '';
   const fit = () => {
@@ -41,8 +42,9 @@ export function fitPreviews(dock, editor) {
     // Under 1820 px a selected block pins the inspector as a sheet over the window's bottom 38 % (index.html). The
     // preview ends above it, selected or not, so nothing in it is ever under the sheet and a selection moves nothing.
     const top = dock.getBoundingClientRect().top + view.scrollY + rem;
-    const clear = sheet?.matches ? Math.floor(view.innerHeight * SHEET_TOP - top) : Infinity;
-    const height = `${Math.min(room(view.innerHeight, below, rem), clear)}px`;
+    // Less the 1rem under it, where "More below" shows, so that is above the sheet too.
+    const clear = sheet?.matches ? Math.floor(view.innerHeight * SHEET_TOP - top - rem) : Infinity;
+    const height = `${cap(room(view.innerHeight, below, rem), clear, rem)}px`;
     if (height === last) return;
     last = height;
     for (const region of regions) {
@@ -74,3 +76,48 @@ export const SHEET_TOP = 0.62;
  * @param {number} height the window's @param {number} below dock to canvas @param {number} rem one rem in px
  */
 export const room = (height, below, rem) => Math.floor(Math.max(8 * rem, height / 2 - below - rem));
+
+/**
+ * The box's height: the room, and above the sheet where there is one. When the header alone ends at or just above
+ * the sheet's top (a short window, large text), less than 3rem is left above it, not even the heading and a line:
+ * the box then keeps 8rem rather than no cap at all, so it never grows to its whole content.
+ * @param {number} room @param {number} clear above the sheet, or Infinity @param {number} rem one rem in px
+ */
+export const cap = (room, clear, rem) => (clear >= 3 * rem ? Math.min(room, clear) : 8 * rem);
+
+export const MORE = 'More below \u2193';
+
+/**
+ * Under a preview taller than its box, "More below ↓" until the box is scrolled to its end. It sits in the 1rem under
+ * the box (a -1rem top margin), so showing or hiding it moves nothing, covers nothing and is never under the sheet.
+ * Screen readers read the whole preview anyway, so it is hidden from them and nothing is announced as it scrolls.
+ * @param {HTMLElement} region @param {Window & typeof globalThis} view
+ */
+function moreBelow(region, view) {
+  const more = region.ownerDocument.createElement('p');
+  more.dataset.slot = 'agility-preview-more';
+  more.setAttribute('aria-hidden', 'true');
+  more.textContent = MORE;
+  more.style.cssText = 'margin: -1rem 0 0; height: 1rem; overflow: hidden; font-size: 0.8125rem; line-height: 1rem;'
+    + ' text-align: end; color: var(--ui-muted-foreground)';
+  region.after(more);
+  const resize = view.ResizeObserver && new view.ResizeObserver(() => later());
+  const update = () => {
+    // The box keeps its height once capped, while what is in it grows: a picture loads, a frame redraws.
+    for (const node of [region, ...region.children]) resize?.observe(node);
+    more.hidden = region.hidden;
+    const left = region.scrollHeight - region.clientHeight - region.scrollTop;
+    more.style.visibility = left > 1 ? '' : 'hidden';
+  };
+  let queued = 0;
+  const later = () => {
+    if (!view.requestAnimationFrame) update();
+    else queued ||= view.requestAnimationFrame(() => { queued = 0; update(); });
+  };
+  region.addEventListener('scroll', later, { passive: true });
+  // The region opens and closes, its panel redraws on each save, and fitPreviews sets its height.
+  new view.MutationObserver(later).observe(region, {
+    attributes: true, attributeFilter: ['hidden', 'style'], childList: true, subtree: true, characterData: true,
+  });
+  update();
+}

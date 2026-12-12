@@ -4,7 +4,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { fitPreviews, mountPreviewDock, room } from './preview-dock.js';
+import { MORE, cap, fitPreviews, mountPreviewDock, room } from './preview-dock.js';
 import { mountSurfaceSwitch } from './surface-switch.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -21,11 +21,13 @@ test('the previews join a dock first in main, before the canvas and the details'
   fitPreviews(dock, $('#agility-canvas'));
   deepEqual([...$('main').children].map((node) => node.id || node.className || node.getAttribute('data-slot')),
     ['agility-preview-dock', 'draft-error', 'agility-canvas', 'inspector', 'details']);
-  deepEqual([...dock.children].map((node) => node.id), ['mail-preview', 'tui-preview']);
+  // Each preview has its "More below" line right under it.
+  deepEqual([...dock.children].map((node) => node.id || node.getAttribute('data-slot')),
+    ['mail-preview', 'agility-preview-more', 'tui-preview', 'agility-preview-more']);
   equal($('.details').children.length, 0, 'nothing joins the details');
   // The inspector column spans the dock's row too, from 1660 px.
   equal($('.inspector').style.gridRow, '1 / span 7');
-  for (const region of /** @type {HTMLElement[]} */ ([...dock.children])) {
+  for (const region of /** @type {HTMLElement[]} */ ([...dock.querySelectorAll(':scope > section')])) {
     equal(region.hidden, true, 'Web shows no preview there');
     deepEqual([region.style.marginBlock, region.style.overflowY], ['1rem', 'auto']);
     ok(parseFloat(region.style.maxHeight) > 0, 'a preview has a height to scroll in');
@@ -48,3 +50,60 @@ test('a preview is at most half the window, less what sits between it and the ca
   // A short window keeps 8rem: the heading and a few lines.
   equal(room(400, 98, 16), 128);
 });
+
+test('a header that ends below the sheet still leaves the preview a cap: 8rem, never none', () => {
+  // 1440 × 900 at 200 % text: 177 px above the sheet is under 8rem, and the box keeps to it.
+  equal(cap(292, 177, 32), 177);
+  // Under 3rem above the sheet: 8rem.
+  equal(cap(292, 95, 32), 256);
+  // 390 × 844 at 200 % text: the header ends below 62 % of the window, so the room above the sheet is negative.
+  equal(cap(room(844, 300, 32), Math.floor(844 * 0.62 - 700 - 32), 32), 256);
+  // 320 × 568 at 200 % text, the same.
+  equal(cap(room(568, 300, 32), Math.floor(568 * 0.62 - 650 - 32), 32), 256);
+  // With room above the sheet, the lower of the two, as before.
+  equal(cap(336, 280, 16), 280);
+  equal(cap(336, Infinity, 16), 336);
+});
+
+test('under a preview taller than its box, "More below" shows until it is scrolled to the end, and never speaks',
+  async () => {
+    const { window } = new JSDOM('<!doctype html><main><div id="c"></div></main>', { pretendToBeVisual: true });
+    const doc = window.document;
+    const editor = /** @type {HTMLElement} */ (doc.getElementById('c'));
+    const dock = mountPreviewDock(editor);
+    const region = doc.createElement('section');
+    region.hidden = true;
+    dock.append(region);
+    fitPreviews(dock, editor);
+    const more = /** @type {HTMLElement} */ (region.nextElementSibling);
+    const frame = () => new Promise((done) => window.requestAnimationFrame(() => done(undefined)));
+    // jsdom has no layout: the box shows 200 px of 500.
+    let top = 0;
+    Object.defineProperties(region, { scrollHeight: { get: () => 500 }, clientHeight: { get: () => 200 },
+      scrollTop: { get: () => top } });
+    const seen = () => [more.hidden, more.style.visibility];
+    deepEqual([more.textContent, more.getAttribute('aria-hidden'), more.getAttribute('role')],
+      ['More below \u2193', 'true', null]);
+    equal(MORE, 'More below \u2193');
+    equal(more.hidden, true, 'a closed preview has no cue');
+    region.hidden = false;
+    await frame();
+    deepEqual(seen(), [false, ''], 'open, with more below');
+    // It sits in the 1rem under the box, so it takes no room of its own and covers nothing.
+    deepEqual([more.style.marginTop, more.style.height], ['-1rem', '1rem']);
+    top = 298;
+    region.dispatchEvent(new window.Event('scroll'));
+    await frame();
+    deepEqual(seen(), [false, ''], 'two pixels short of the end');
+    top = 300;
+    region.dispatchEvent(new window.Event('scroll'));
+    await frame();
+    deepEqual(seen(), [false, 'hidden'], 'scrolled to the end');
+    top = 0;
+    region.dispatchEvent(new window.Event('scroll'));
+    await frame();
+    deepEqual(seen(), [false, '']);
+    region.hidden = true;
+    await frame();
+    equal(more.hidden, true, 'closing the preview hides it too');
+  });
