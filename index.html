@@ -131,7 +131,7 @@
         position: sticky; bottom: 0; z-index: 1; max-height: 38dvh; overflow: auto; background: var(--ui-background);
       }
       main:has([data-slot=agility-block][aria-selected=true])
-        :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin-bottom: 38dvh; }
+        :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin: 4px 0 38dvh; }
     }
     @media (width >= 1660px) {
       main { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; }
@@ -154,7 +154,7 @@
           position: sticky; top: auto; bottom: 0; z-index: 1; max-height: 38dvh; background: var(--ui-background);
         }
         &:has([data-slot=agility-block][aria-selected=true])
-          :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin-bottom: 38dvh; }
+          :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin: 4px 0 38dvh; }
       }
     }
   </style>
