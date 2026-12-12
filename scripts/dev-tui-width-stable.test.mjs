@@ -91,7 +91,7 @@ test('changing the terminal width or saving never moves the width control', { ti
       const tick = () => {
         const { x, y, width, height } = control.getBoundingClientRect();
         controlRects.add(JSON.stringify({ x, y, width, height }));
-        frameTops.add(frame.getBoundingClientRect().top);
+        if (frame.checkVisibility()) frameTops.add(frame.getBoundingClientRect().top);
         // Only frames drawn while the width change holds the region count: once its comparison has run the region
         // may settle to its new height, which is not a jump under the pointer.
         const held = Boolean(region.style.minBlockSize || region.querySelector('[style*="min-block-size"]'));

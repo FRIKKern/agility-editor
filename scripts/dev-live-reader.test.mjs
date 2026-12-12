@@ -116,6 +116,14 @@ test('/live never scrolls sideways for a reader with twice the usual text, and k
     await look(width);
     deepEqual(await evaluate(ROOM), { side: 0, past: 0, cols }, `${width} at 16 px`);
   }
+  // Text enlarged by a page style, which media queries don't count: at 768 the wide frame's gaps must still fit.
+  for (const width of [320, 390, 768, 1440]) {
+    await look(width);
+    equal(await evaluate(`getComputedStyle(document.querySelector('.canvas')).columnGap`), '16px', `${width} gaps`);
+    await evaluate(`document.documentElement.style.fontSize = '200%'`);
+    const { side, past } = await evaluate(ROOM);
+    deepEqual({ side, past }, { side: 0, past: 0 }, `${width} at 200 % text by a page style`);
+  }
   // The browser's own text size (Settings › Font size), which media queries count em in.
   await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
   for (const width of [768, 1024, 1440]) {
