@@ -144,7 +144,9 @@ test('readers miss a block bound to a field with no value, and an image with no 
     deepEqual(missed({ ...heading, binding: { field: 'title', fallback } }), { message, alone, kind: 'empty-binding' });
   }
   deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: '' }).message, message);
-  deepEqual(missed({ ...action, binding: { field: 'cta', mode: 'link' } }).alone, `cta has no value yet. ${UNSEEN}`);
+  // A field the list lacks is named as the author wrote it, and said to be gone (missing-field.js).
+  deepEqual(missed({ ...action, binding: { field: 'cta', mode: 'link' } }).alone,
+    `A block is filled from “cta”, which the document no longer has. ${UNSEEN}`);
   // A value or a fallback fills it, so readers see it.
   deepEqual(missed({ ...heading, binding: { field: 'title' } }, { title: 'Welcome' }), none);
   deepEqual(missed({ ...heading, binding: { field: 'title', fallback: 'Welcome' } }), none);

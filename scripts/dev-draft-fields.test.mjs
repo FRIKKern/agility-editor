@@ -31,9 +31,14 @@ test('the draft keeps its document fields, and every bound field is in them', as
   // A body without fields (a bare section, or an older client) keeps the stored list.
   deepEqual((await (await put({ section, rev: saved.rev })).json()).fields, [headline]);
   deepEqual((await (await put(section)).json()).fields, [headline]);
-  // A list that lacks a bound field gets it back, named as its title, so the binding still has its field.
-  const recovered = await (await put({ section, fields: [], rev: (await draft()).rev })).json();
-  deepEqual(recovered.fields, [{ name: 'headline', title: 'headline', type: 'string' }]);
+  // A list that drops a field the draft had keeps it out: the editor names it as missing and offers it back.
+  const dropped = await (await put({ section, fields: [], rev: (await draft()).rev })).json();
+  deepEqual(dropped.fields, []);
+  deepEqual(dropped.section.blocks[0].binding, { field: 'headline' });
+  // A later save keeps it out too; a newly bound field the list lacks gets it back, named as its title.
+  section.blocks[1].binding = { field: 'lead' };
+  const later = await (await put({ section, fields: [], rev: dropped.rev })).json();
+  deepEqual(later.fields, [{ name: 'lead', title: 'lead', type: 'string' }]);
   deepEqual((await (await post('/api/reset')).json()).fields, []);
 });
 
@@ -77,9 +82,11 @@ test('an incompatible listed type or shared binding refuses the whole save', asy
   section.blocks[2].binding = { field: 'headline' };
   // An older client keeps the existing list. Both bindings must fit even though its body has no fields.
   equal((await put(section)).status, 400);
-  // Removing the list cannot repair two bindings that need different types.
-  equal((await put({ section, fields: [], rev: lastGood.rev })).status, 400);
   deepEqual(await draft(), lastGood);
+  // Dropping the field from the list leaves both blocks filled from a field the draft no longer has.
+  const dropped = await put({ section, fields: [], rev: lastGood.rev });
+  equal(dropped.status, 200);
+  deepEqual((await dropped.json()).fields, []);
   await post('/api/reset');
 });
 

@@ -4,6 +4,7 @@ import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js'
 import { actionWords } from './block-words.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
 import { imageName, isImageBlock } from './image-name.js';
+import { fieldGone, GONE, goneWords } from './missing-field.js';
 import { actionUrlIssue } from './page-url.js';
 import { shortLabel } from './short-label.js';
 
@@ -54,9 +55,8 @@ export function displayBlock(block, doc = {}, fields) {
   if (projected !== block) return /** @type {B} */ (projected);
   const words = noValueText(field, fields);
   if (block.type === 'figure' || block.type === 'image') {
-    // A figure binds only in media mode: the field owns its picture and alt, the caption and words stay the figure's.
-    // The stored picture is not the field's, so no surface shows it; the alt carries the words in the canvas's image
-    // slot (its empty frame, see `frameWords`), caption below. Readers miss the figure until it has a value.
+    // A figure binds only in media mode: the field owns its picture and alt, the caption stays the figure's. No
+    // surface shows the stored picture; the alt carries the words in the empty frame (`frameWords`).
     const next = { ...block, alt: words };
     for (const slot of ['src', 'child', 'content']) delete next[slot];
     return next;
@@ -174,8 +174,10 @@ export function readerGap(block, doc = {}, fields) {
   const projected = field ? projectBlock(block, doc) : block;
   if (field && (projected === block || (typeof projected.content === 'string' && !filled(projected.content)))) {
     // The panels put the field's title before `message`, as the canvas does: "Intro — No value yet."
-    const alone = `${shortFieldTitle(field, fields)} has no value yet. ${UNSEEN}`;
-    return { message: `No value yet. ${UNSEEN}`, alone, kind: 'empty-binding' };
+    const gone = fieldGone(field, fields);
+    const alone = gone ? goneWords(field, 'A block') : `${shortFieldTitle(field, fields)} has no value yet.`;
+    return { message: `${gone ? GONE : 'No value yet'}. ${UNSEEN}`, alone: `${alone} ${UNSEEN}`,
+      kind: 'empty-binding' };
   }
   if (block.type === 'action') {
     const issue = actionUrlIssue(projected.href);

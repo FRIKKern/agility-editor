@@ -1,7 +1,9 @@
 import { fieldTypeName } from '../model/block-type-name.js';
 import { fieldTitle } from '../model/bound-display.js';
 import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
+import { fieldGone, goneWords } from '../model/missing-field.js';
 import { withoutStop } from '../model/short-label.js';
+import { syncSelect } from './binding-select.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
 import { NAME_REQUIRED, createTakenPick, fieldLabels, fieldNameIssue } from './field-name-words.js';
@@ -58,41 +60,11 @@ const MARKUP = `
   </div>
 </section>`;
 
-/** @typedef {{ value: string, label: string }} Option */
-/**
- * @typedef {HTMLElement & {
- *   items: Option[], value: string | null, close?: () => void, api?: { close: () => void }
- * }} SelectPart
- */
+/** @typedef {import('./binding-select.js').SelectPart} SelectPart */
 /** @typedef {{ name: string, title?: string, type: string }} Field */
 /** @typedef {{ id: string, label: string, binding?: string | null, compatibleTypes: string[] }} Block */
 /** @typedef {{ block: Block | null, fields?: Field[], readOnly?: boolean }} BindingState */
 /** @typedef {{ name: string, title: string, type: string, bindBlockId: string }} FieldRequest */
-
-/**
- * @param {SelectPart} select
- * @param {Option[]} options
- * @param {string | null} value
- * @param {boolean} locked
- * @param {boolean} changedBlock
- */
-function syncSelect(select, options, value, locked, changedBlock) {
-  const disabled = locked || options.length === 0;
-  if (disabled || changedBlock) {
-    if (select.close) select.close();
-    else select.api?.close();
-  }
-  const previous = select.items;
-  const changed = previous?.length !== options.length || options.some(({ value, label }, i) =>
-    value !== previous[i].value || label !== previous[i].label);
-  if (changed) select.items = options;
-  if (select.value !== value) {
-    // BarkUI's select ignores value changes while disabled.
-    select.removeAttribute('disabled');
-    select.value = value;
-  }
-  select.toggleAttribute('disabled', disabled);
-}
 
 /**
  * Builds a controlled inspector. The host supplies schema compatibility and applies requests through callbacks.
@@ -100,10 +72,10 @@ function syncSelect(select, options, value, locked, changedBlock) {
  * @param {{
  *   onBind: (blockId: string, fieldName: string) => void,
  *   onUnbind: (blockId: string) => void,
- *   onCreateField: (request: FieldRequest) => void,
+ *   onCreateField: (request: FieldRequest) => void, onAddBack?: (blockId: string, fieldName: string) => void,
  * }} options
  */
-export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
+export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAddBack }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-current-binding"]'));
@@ -120,7 +92,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   limitHint.hidden = true;
 
   /** @type {Block | null} */ let block = null;
-  let locked = true;
+  let locked = true, gone = false;
   let atLimit = false;
   let fieldNames = new Set();
   let labels = new Map();
@@ -147,6 +119,9 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   const bind = createChromeButton(doc, 'Fill this block', () => {
     if (canBind()) onBind(block.id, fieldSelect.value);
   });
+  const addBack = createChromeButton(doc, 'Add field back', () => {
+    if (!locked && gone) onAddBack?.(block.id, block.binding);
+  });
   const unbind = createChromeButton(doc, 'Stop filling this block', () => {
     if (!locked && block.binding) onUnbind(block.id);
   });
@@ -161,7 +136,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     submittedName = request.name;
     onCreateField(request);
   });
-  panel.querySelector('[data-slot="agility-binding-actions"]').append(bind.host, unbind.host);
+  panel.querySelector('[data-slot="agility-binding-actions"]').append(addBack.host, bind.host, unbind.host);
   const row = doc.createElement('div');
   const titleHint = doc.createElement('div');
   titleHint.id = `agility-title-${++titleHints}`;
@@ -172,6 +147,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   function syncActions() {
     bind.setDisabled(!canBind());
     unbind.setDisabled(locked || !block.binding);
+    addBack.setDisabled(locked);
     create.setDisabled(!newField());
     const name = nameInput.value.trim(), issue = issueOf(name);
     const note = !titleInput.disabled && !issue && !titleInput.value.trim()
@@ -192,7 +168,8 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   titleInput.addEventListener('input', syncActions);
 
   /** @param {BindingState} state */
-  function sync({ block: next, fields = [], readOnly = false }) {
+  function sync({ block: next, fields: list, readOnly = false }) {
+    const fields = list ?? [];
     const changedBlock = next?.id !== block?.id;
     const changedBinding = (next?.binding || null) !== (block?.binding || null);
     block = next;
@@ -204,8 +181,10 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const label = labels.get(boundName) ?? title;
     // A name that ends a sentence drops its full stop before the dash.
     const name = withoutStop(block?.label ?? '');
-    const parts = !block ? ['', '', ''] : boundName ? [name, ' — filled from', ` ${label}`]
-      : [name, '', ' — not filled from a field'];
+    // Only a list the host gave can lack the field.
+    gone = Boolean(boundName) && fieldGone(boundName, list);
+    const parts = !block ? ['', '', ''] : gone ? [goneWords(boundName), '', '']
+      : boundName ? [name, ' — filled from', ` ${label}`] : [name, '', ' — not filled from a field'];
     parts.forEach((text, index) => {
       const part = summary.children[index];
       const wrapPath = index === 2 && label === boundName && title === boundName && boundName.includes('.');
@@ -227,8 +206,14 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     compatibleNames = new Set(fieldsForBlock.map(({ name }) => name));
     picker.hidden = !compatibleNames.size;
     bind.host.hidden = picker.hidden;
-    if (!changedBlock && !boundName && unbind.host.contains(doc.activeElement)) summary.focus();
+    const left = !boundName ? unbind.host : !gone && addBack.host;
+    if (!changedBlock && left && left.contains(doc.activeElement)) summary.focus();
     unbind.host.hidden = !boundName;
+    addBack.host.hidden = !gone;
+    // Its name says which field, as its words do.
+    const back = gone ? `Add field “${boundName}” back` : 'Add field back';
+    if (addBack.slot.textContent !== back) addBack.slot.textContent = back;
+    addBack.host.setAttribute('aria-label', back);
     const field = changedBlock || changedBinding ? block?.binding : fieldSelect.value;
     const type = changedBlock ? null : typeSelect.value;
 
