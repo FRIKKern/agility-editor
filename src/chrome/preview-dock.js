@@ -93,7 +93,7 @@ export const MORE = 'More below \u2193';
  * the box (a -1rem top margin), so showing or hiding it moves nothing, covers nothing and is never under the sheet.
  * Screen readers read the whole preview anyway, so it is hidden from them and nothing is announced as it scrolls.
  * @param {HTMLElement} region @param {Window & typeof globalThis} view
- * @param {() => void} settle keeps the focus in sight after the preview's content changes (holdFocus)
+ * @param {(() => void) & { hold: () => void }} settle keeps the focus in sight after a change (holdFocus)
  */
 function moreBelow(region, view, settle) {
   const more = region.ownerDocument.createElement('p');
@@ -105,7 +105,7 @@ function moreBelow(region, view, settle) {
   region.after(more);
   // Its content changed: the focus may have moved. A scroll in the box is the author's own and moves nothing.
   let changed = false;
-  const grew = () => { changed = true; later(); };
+  const grew = () => { settle.hold(); changed = true; later(); };
   const resize = view.ResizeObserver && new view.ResizeObserver(grew);
   const update = () => {
     // The box keeps its height once capped, while what is in it grows: a picture loads, a frame redraws.
@@ -151,9 +151,12 @@ function holdFocus(dock, view) {
     held = node && node !== doc.body ? { node, ...read(node) } : undefined;
   };
   doc.addEventListener('focusin', note);
-  // Capture: a scroll inside a preview's box doesn't bubble.
-  doc.addEventListener('scroll', note, { capture: true, passive: true });
-  return () => {
+  // Capture: a scroll inside a preview's box doesn't bubble. From a change until it is settled, a scroll is the
+  // change's own (scroll events run before the frame that settles it), so the place noted before it stands.
+  let pending = false;
+  doc.addEventListener('scroll', () => { if (!pending) note(); }, { capture: true, passive: true });
+  const settle = () => {
+    pending = false;
     const node = doc.activeElement;
     const now = node && held?.node === node ? read(node) : undefined;
     const moved = now && now.box === held?.box && now.size === held?.size ? now.at - held.at : 0;
@@ -163,4 +166,5 @@ function holdFocus(dock, view) {
     }
     note();
   };
+  return Object.assign(settle, { hold: () => { pending = true; } });
 }
