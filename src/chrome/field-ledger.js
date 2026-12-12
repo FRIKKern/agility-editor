@@ -21,10 +21,13 @@ export function createFieldLedger() {
   /** @type {Map<string, DocField>} */
   const made = new Map();
   return {
-    /** The host replaced its list with `next`: each field `prior` lacked was added by an edit on this page.
+    /** The host replaced its list with `next`: each field `prior` lacked was added by an edit on this page, and one
+     * it took out (Undo of "Add field back", binding-mount.js) stays out.
      * @param {FieldTitles | undefined} prior @param {readonly DocField[]} next */
     note(prior, next) {
       const had = new Set((prior ?? []).map(({ name }) => name));
+      const has = new Set(next.map(({ name }) => name));
+      for (const name of had) if (!has.has(name)) made.delete(name);
       for (const field of next) if (!had.has(field.name)) made.set(field.name, { ...field });
     },
     /** A loaded or reset draft starts a new history: its fields are its own. */

@@ -171,16 +171,13 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   // rollback.
   assert.deepEqual(await read('reported'),
     [['title', 'headline'], ['title', 'headline', 'lead'], ['title', 'headline']]);
-  // The shell hands each saved draft to load: its list replaces the panel's, and a bound field it lacks (a draft
-  // saved before the list was) comes back, so the bound heading still shows and can pick its field.
+  // The shell hands each saved draft to load: its list replaces the panel's. A bound field the list lacks stays out:
+  // the panel says so and offers it back (binding-add-back.test.mjs). A draft with no list gets its bound fields.
   await read(`mount.load({ section: el.section, fields: [{ name: 'lead', title: 'Lead', type: 'text' }] })`);
-  const recovered = [{ name: 'lead', title: 'Lead', type: 'text' },
-    { name: 'headline', title: 'headline', type: 'string' }];
-  assert.deepEqual(await read('mount.fields'), recovered);
-  assert.deepEqual(await read('reported.at(-1)'), ['lead', 'headline']);
+  assert.deepEqual(await read('mount.fields'), [{ name: 'lead', title: 'Lead', type: 'text' }]);
+  assert.deepEqual(await read('reported.at(-1)'), ['lead']);
   await read(`el.select(['h1'])`);
-  assert.equal(await summary(), 'Hero — filled from headline', 'a recovered field is titled by its name');
-  assert.equal(await read(`mount.host.querySelector('${fieldSelect}').value`), 'headline');
+  assert.equal(await summary(), 'This block is filled from “headline”, which the document no longer has.');
   await read(`mount.load({ section: el.section })`);
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['headline']);
 

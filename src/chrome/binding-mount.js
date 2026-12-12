@@ -41,10 +41,10 @@ export function selectedBlock({ section, selected }, fields) {
  *
  * The document's field list is the host's: seeded by `fields`, grown by "New field", and reported through `onFields`
  * on each change so the host can save it with its draft. `load(draft)` replaces it from a saved draft (the standalone
- * shell's onSaved, which also covers a reset), recovering a field for any
- * bound block the saved list lacks. A binding is a block slot and goes through `editor.apply`. Undoing a
- * create-and-bind restores the block's previous binding, and the host that keeps the list takes the new field out
- * until Redo binds it again (the standalone shell, field-ledger.js).
+ * shell's onSaved, which also covers a reset). A draft with no list gets a field for each bound block; a list that
+ * lacks a bound field leaves it out, and the panel says so and offers "Add field back". A binding is a block slot
+ * and goes through `editor.apply`. Undoing a create-and-bind restores the block's previous binding, and the host that
+ * keeps the list takes the new field out until Redo binds it again (the standalone shell, field-ledger.js).
  * A refused bind (read-only, or an acceptor set) takes the new field back out, so create-and-bind is one step.
  * The panel follows the editor's events; the host calls `sync` (or `load`) after it replaces `editor.section`, since
  * a new section emits no event.
@@ -75,23 +75,59 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
-      const block = selectedBlock(editor, fields);
-      const field = { name, title: title.trim(), type: /** @type {DocField['type']} */ (type) };
-      if (fields.length < MAX_DOC_FIELDS && block?.id === bindBlockId
-        && block.compatibleTypes.includes(type) && !fieldIssue(fields, field)) {
-        fields.push(field);
-        // Reported before the bind, so the save its ops event starts carries the new field. One step: a refused
-        // binding takes its new field back out. With no acceptor an apply settles at once (an acceptor refuses the
-        // verb outright), so no pending apply can leave the field behind.
-        report();
-        if (!bind(bindBlockId, name)) {
-          fields.pop();
-          report();
-        }
-      }
+      addField({ name, title: title.trim(), type: /** @type {DocField['type']} */ (type) }, bindBlockId);
+      sync();
+    },
+    // The field comes back with the title and type it last had here, else titled by its name, as "Add field" makes it.
+    onAddBack: (id, name) => {
+      const types = selectedBlock(editor, fields)?.compatibleTypes ?? [];
+      const last = known.get(name);
+      const type = /** @type {DocField['type']} */ (types.includes(last?.type) ? last.type : types[0]);
+      const field = { name, title: last?.title ?? name, type };
+      if (addField(field, id)) backs.push({ field, step: steps, undone: false });
       sync();
     },
   });
+
+  /** Adds `field` and binds the block to it, as one step. @param {DocField} field @param {string} id */
+  function addField(field, id) {
+    const block = selectedBlock(editor, fields);
+    if (fields.length >= MAX_DOC_FIELDS || block?.id !== id || !block.compatibleTypes.includes(field.type)
+      || fieldIssue(fields, field)) return false;
+    fields.push(field);
+    // Reported before the bind, so the save its ops event starts carries the new field. One step: a refused
+    // binding takes its new field back out. With no acceptor an apply settles at once (an acceptor refuses the
+    // verb outright), so no pending apply can leave the field behind.
+    report();
+    if (bind(id, field.name)) return true;
+    fields.pop();
+    report();
+    return false;
+  }
+
+  // Add field back binds a block that was bound already, so its Undo leaves the section bound as before and only the
+  // list tells the two apart. The list follows that step here: steps are counted from the editor's ops events, and
+  // this listener runs before the host's (capture on the document), so the host saves the list Undo or Redo left.
+  let steps = 0;
+  /** @type {{ field: DocField, step: number, undone: boolean }[]} */ let backs = [];
+  /** @param {Event} event */
+  const onStep = (event) => {
+    if (event.target !== editor) return;
+    const side = /** @type {CustomEvent} */ (event).detail?.history;
+    steps += side === 'undo' ? -1 : 1;
+    backs = backs.filter(({ undone }) => side || !undone);
+    for (const back of backs) {
+      const at = fields.findIndex(({ name }) => name === back.field.name);
+      if (side === 'undo' && !back.undone && steps < back.step && at >= 0) fields.splice(at, 1);
+      else if (side === 'redo' && back.undone && steps === back.step && at < 0) fields.push({ ...back.field });
+      else continue;
+      back.undone = !back.undone;
+      report();
+    }
+  };
+  doc.addEventListener('bp-agility:ops', onStep, true);
+  /** @type {Map<string, DocField>} The title and type each field last had here. */
+  const known = new Map();
 
   const host = doc.createElement('section');
   host.className = 'panel';
@@ -119,6 +155,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   }
 
   function sync() {
+    for (const field of fields) known.set(field.name, { ...field });
     const block = selectedBlock(editor, fields);
     inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: editor.readOnly });
     empty.hidden = Boolean(block);
@@ -129,7 +166,8 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
 
   /** @param {{ section?: { blocks?: unknown } | null, fields?: unknown }} draft */
   function load({ section, fields: saved } = {}) {
-    fields.splice(0, fields.length, ...docFields(saved, section));
+    // A saved list is the author's: a bound field it lacks stays out, and the panel offers it back.
+    fields.splice(0, fields.length, ...docFields(saved, Array.isArray(saved) ? null : section));
     report();
     sync();
   }
@@ -145,6 +183,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     get fields() { return fields.map((field) => ({ ...field })); },
     destroy() {
       for (const name of EVENTS) editor.removeEventListener(name, sync);
+      doc.removeEventListener('bp-agility:ops', onStep, true);
       host.remove();
     },
   };

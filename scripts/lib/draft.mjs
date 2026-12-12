@@ -44,20 +44,26 @@ export function sectionError(section) {
 /**
  * The section and fields a PUT body asks to store, or the error that refuses it. The body is `{ section, fields?,
  * rev? }` or a bare section; one without `fields` keeps the stored list. Safe missing fields are recovered, and a
- * binding that does not fit the resulting list refuses the whole save.
+ * binding that does not fit the resulting list refuses the whole save. A sent list that drops a field the stored
+ * draft had, listed or bound, keeps it out: the editor names it as missing and offers it back.
  * @param {any} body @param {import('../../src/model/doc-fields.js').DocField[]} stored
+ * @param {{ blocks?: unknown }} [before] the stored section
  */
-export function readDraftBody(body, stored) {
+export function readDraftBody(body, stored, before) {
   const section = body?.section ?? body;
-  const input = body?.section && body.fields !== undefined ? body.fields : stored;
+  const sent = body?.section && body.fields !== undefined;
+  const input = sent ? body.fields : stored;
   const error = sectionError(section) || fieldsError(input);
   if (error) return { error };
-  const fields = docFields(input, section);
+  const listed = new Set(docFields(input, null).map(({ name }) => name));
+  const had = new Set(sent ? docFields(stored, before).map(({ name }) => name) : []);
+  const fields = docFields(input, section).filter(({ name }) => listed.has(name) || !had.has(name));
   if (fields.length > MAX_DOC_FIELDS) return { error: TOO_MANY_FIELDS };
   const byName = new Map(fields.map((field) => [field.name, field]));
   for (const block of section.blocks) {
     if (block.binding === undefined) continue;
     const field = byName.get(block.binding?.field);
+    if (!field && had.has(block.binding?.field)) continue;
     const finding = bindingFinding(block, { type: 'document', fields: field ? [field] : [] }, 'binding');
     if (finding) return { error: `Block "${block.id}" has an invalid binding (${finding.message}).` };
   }
