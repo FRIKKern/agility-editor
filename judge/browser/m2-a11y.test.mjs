@@ -62,6 +62,26 @@ describe('M2 accessibility proof in headless Chrome', { skip: !findChrome() }, (
     for (const { ratio, min, text } of proof.contrast.samples) assert.ok(ratio >= min, text);
   });
 
+  test('planted: the figure drawn beside the heading is walked in drawn order, not the page\'s order', async () => {
+    const section = createM1Page();
+    // The page lists h1, p1, img, a1. Drawn, the figure now sits beside the heading: h1, img, p1, a1.
+    section.layout.frames.wide.places.img.area = [1, 14, 5, 22];
+    const proof = await runM2A11yProof({ port, section });
+    assert.equal(proof.ok, true, JSON.stringify(proof, null, 2));
+    if (proof.keyboard.model === 'roving') {
+      // The arrows, Home and End and each block's "i of n" go by where the blocks are drawn.
+      assert.deepEqual(proof.keyboard.stops, ['frame:wide', 'block:h1', 'block:a1', 'block:h1', 'block:img',
+        'block:p1', 'block:a1', 'block:h1', 'after-editor', 'block:h1']);
+      assert.deepEqual(proof.keyboard.positions.map(({ block, description, ok }) => [block, description, ok]), [
+        ['h1', '1 of 4', true], ['img', '2 of 4, selected', true], ['p1', '3 of 4', true], ['a1', '4 of 4', true],
+      ]);
+    } else {
+      // Tab goes by the page's order, wherever the blocks are drawn.
+      assert.deepEqual(proof.keyboard.stops, ['frame:wide', 'block:h1', 'block:p1', 'block:img', 'block:a1',
+        'after-editor']);
+    }
+  });
+
   test('an H3 after H1 fails the outline audit', async () => {
     const section = createM1Page();
     section.blocks.push({ type: 'heading', id: 'details', level: 3, heading: 'Details' });
