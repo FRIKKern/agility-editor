@@ -1,11 +1,12 @@
 import { deepEqual, equal } from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { lookTab, until } from '../test-support/look-tab.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_READER_RTL_CAPTURES;
-const STAGE = '#mail-preview [data-slot=agility-mail-stage]';
 const blocks = [
   { id: 'title', type: 'heading', level: 1, heading: 'جولات الربيع' },
   { id: 'intro', type: 'paragraph', text: 'Meet at the trailhead.' },
@@ -43,12 +44,20 @@ const measure = `(async () => {
 })()`;
 
 test('Email lays out each line at its reading start', { timeout: 180000, skip: !findChrome() }, async (t) => {
-  const { capture, choose, evaluate, open, pick, view } = await lookTab(t, blocks, CAPTURES);
+  const { choose, evaluate, open, pick, send, view } = await lookTab(t, blocks, CAPTURES);
+  // The whole window, Email preview and inbox row included. A clip of the stage lands off it at 1440.
+  const capture = async (/** @type {string} */ name) => {
+    if (!CAPTURES) return;
+    await evaluate(`scrollTo({ top: 0, behavior: 'instant' });
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(data, 'base64'));
+  };
   const results = [];
   for (const width of [390, 1440]) {
     for (const theme of ['light', 'dark']) {
       const name = `${width}-${theme}`;
-      await view(width, theme, 900);
+      await view(width, theme, 2000);
       await open('/', 'document.querySelector("bp-agility")?.readOnly === false', theme);
       equal(await evaluate('innerWidth'), width);
       await choose('email');
@@ -56,7 +65,7 @@ test('Email lays out each line at its reading start', { timeout: 180000, skip: !
       if (theme === 'dark') await pick('Dark-mode checks', 'on');
       const email = await until(() => evaluate(measure), Array.isArray);
       results.push([`email-${name}`, email]);
-      await capture(`email-${name}`, STAGE);
+      await capture(`email-${name}`);
     }
   }
   const rtl = ['rtl', 'start', true, false, true];
