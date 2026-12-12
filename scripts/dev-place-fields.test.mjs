@@ -124,7 +124,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       await wait(`document.activeElement?.matches(${JSON.stringify(field(name))})`);
       await press('a', MOD);
       if (words) await send('Input.insertText', { text: words });
-      else await press('Backspace');
+      else await press('Delete');
       await evaluate(PAINT);
       assert.deepEqual(await evaluate(FOCUS_SHOWN), { whole: true, covered: false }, `${name} shows whole`);
     };
