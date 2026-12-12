@@ -64,7 +64,7 @@ test('a blocked proof names each issue plainly, Show lands on its field, and a n
           .map((row) => row.firstChild.textContent)`), ISSUES.map(([text]) => text), at);
         ok(!LAWS.test(await words('#proof-findings')), `${at}: no law id and no "warning"`);
         const notes = await words('#proof-surfaces');
-        ok(notes.includes('“Write a paragraph.”') && notes.includes('starter words'), `${at}: ${notes}`);
+        ok(notes.includes('“Write a paragraph”') && notes.includes('starter words'), `${at}: ${notes}`);
         equal(await evaluate('document.documentElement.scrollWidth'), width, at);
         await capture(`blocked-${at}`, PANEL);
 

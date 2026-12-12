@@ -116,13 +116,24 @@ export function blockedLayoutLine(widths, shift, at, over = shift > 1) {
   return `The live page matches the canvas at all 5 widths.${shift ? ` Largest shift ${shift}px (limit 1px).` : ''}`;
 }
 
+/** @typedef {{ starters?: number, links?: boolean, unseen?: number }} ReaderNotes what the Proof note warns of on Web:
+ * blocks with starter words (`links`: or a starter link) and blocks readers won't see. */
+
 /**
  * The next step after a publish request on the dev server, in an author's words: no revision number and no "proof".
- * Problems on Web don't block publishing, so the note names them instead of calling the page ready. The editor only
- * hands the request to the page that hosts it; this server has no publish step, so nothing leaves the browser.
- * @param {number} [problems] the problems on Web the Proof lists
+ * Problems on Web, starter words and blocks readers won't see don't block publishing: an author may mean to publish
+ * them. So the note counts each as the Proof lists it instead of calling the page ready. The editor only hands the
+ * request to the page that hosts it; this server has no publish step, so nothing leaves the browser.
+ * @param {number} [problems] the problems on Web the Proof lists @param {ReaderNotes} [notes]
  */
-export const publishNote = (problems = 0) => (problems
-  ? `Checked: ${problemsOnWeb(problems)}, which ${problems === 1 ? 'doesn’t' : 'don’t'} block publishing. `
-  : 'This version of the page passed Check page and is ready to publish. ')
-  + 'Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.';
+export function publishNote(problems = 0, { starters = 0, links = false, unseen = 0 } = {}) {
+  const blocks = (/** @type {number} */ count) => `${count} ${count === 1 ? 'block' : 'blocks'}`;
+  const found = [problems && problemsOnWeb(problems),
+    starters && `${blocks(starters)} with starter words${links ? ' or links' : ''}`,
+    unseen && `${blocks(unseen)} readers won’t see`].filter((words) => typeof words === 'string');
+  const one = problems + starters + unseen === 1;
+  return (found.length
+    ? `Checked: ${listed(found)}. ${one ? 'It doesn’t' : 'They don’t'} block publishing. `
+    : 'This version of the page passed Check page and is ready to publish. ')
+    + 'Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.';
+}

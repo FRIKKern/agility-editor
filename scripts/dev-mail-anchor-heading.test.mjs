@@ -101,7 +101,7 @@ test('a broken Email anchor and a rewritten heading remain readable on each surf
     const look = `${width}-${scheme}`;
     await open(width, scheme);
     const note = await check();
-    ok(note.includes('Paragraph “Write a paragraph.” still says its starter words.'), `${look}: ${note}`);
+    ok(note.includes('Paragraph “Write a paragraph” still says its starter words.'), `${look}: ${note}`);
     ok(!/Heading|Write a heading/.test(note), `${look}: ${note}`);
     await scroll(NOTE, 'center');
     await shoot(`check-heading-${look}`);

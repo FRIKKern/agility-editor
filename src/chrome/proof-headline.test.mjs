@@ -67,15 +67,20 @@ test('the publish note says who publishes in plain words, and never says somethi
   doesNotMatch(note, /\b(revision|proof|judge|embeds?|dev server)\b/i);
 });
 
-test('with problems on Web, the publish note names them and never calls the page ready', () => {
-  // Problems on Web don't block a publish request, so the note says what is there instead of "passed".
-  for (const [count, words] of /** @type {const} */ ([[1, '1 problem on Web, which doesn’t'],
-    [2, '2 problems on Web, which don’t']])) {
-    const note = publishNote(count);
+test('with problems on Web, starter words or gaps, the publish note counts them and never calls the page ready', () => {
+  // None of them block a publish request, so the note says what is there instead of "passed".
+  for (const [note, words] of /** @type {const} */ ([[publishNote(1), '1 problem on Web. It doesn’t'],
+    [publishNote(2), '2 problems on Web. They don’t'],
+    [publishNote(0, { starters: 13, unseen: 3 }),
+      '13 blocks with starter words and 3 blocks readers won’t see. They don’t'],
+    [publishNote(1, { starters: 2, links: true, unseen: 1 }),
+      '1 problem on Web, 2 blocks with starter words or links and 1 block readers won’t see. They don’t'],
+    [publishNote(0, { unseen: 1 }), '1 block readers won’t see. It doesn’t']])) {
     equal(note, `Checked: ${words} block publishing. `
       + 'Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.');
     doesNotMatch(note, /passed|ready/);
   }
+  equal(publishNote(0, {}), publishNote());
 });
 
 test('the Proof words use curly apostrophes only, never a straight one beside a curly one', () => {
