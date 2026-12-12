@@ -59,8 +59,9 @@ function wordsOf(canvas, focus) {
 /** Places a shown note where it hides neither the focused element, a control outside the canvas, nor the canvas's
  * words: above a host's sheet (or the window's bottom), then just above the focused element, just below it, at the
  * window's top, or else in a gap between lines of words, lowest first. If no spot is clear, the first that hides no
- * control or focus, then the first that leaves the focus in view (WCAG 2.4.11). @param {HTMLElement} note
- * @param {HTMLElement} canvas */
+ * control or focus, then the first that leaves the focus in view (WCAG 2.4.11). If none does (a tall open box at
+ * 200 % text on a phone), it lies over the host's sheet: its controls are past the focus, and leaving the box for
+ * them takes the words away. @param {HTMLElement} note @param {HTMLElement} canvas */
 function place(note, canvas) {
   const doc = note.ownerDocument, win = doc.defaultView;
   // A page with no layout (a test's mock document) has nothing to cover.
@@ -82,8 +83,9 @@ function place(note, canvas) {
   const box = (/** @type {number} */ top) => /** @type {DOMRect} */ ({ left, right, top, bottom: top + h });
   const clearOfFocus = (/** @type {number} */ top) => !f || !meets(box(top), f);
   const clearOfControls = (/** @type {number} */ top) => clearOfFocus(top) && !controls.some((r) => meets(box(top), r));
+  const sheet = [win.innerHeight - GAP - h].filter((top) => top > floor - h && top >= GAP && clearOfFocus(top));
   const best = spots.find((top) => clearOfControls(top) && !words.some((r) => meets(box(top), r)))
-    ?? spots.find(clearOfControls) ?? spots.find(clearOfFocus) ?? spots[0];
+    ?? spots.find(clearOfControls) ?? spots.find(clearOfFocus) ?? sheet[0] ?? spots[0];
   if (best !== undefined) Object.assign(note.style, { top: `${best}px`, bottom: 'auto' });
 }
 
