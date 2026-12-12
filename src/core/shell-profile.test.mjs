@@ -10,7 +10,7 @@ test('the four shells specify authoring capabilities and Tier-1 previews', () =>
     layoutMode: 'freeform-grid',
     allowedBlockKinds: [
       'section', 'heading', 'paragraph', 'figure', 'image', 'action', 'quote', 'callout', 'cards',
-      'text', 'rich-text', 'link', 'button', 'list', 'table',
+      'text', 'rich-text', 'link', 'button', 'list', 'table', 'form',
     ],
     capabilities: { inspector: true, fieldBinding: true, inlineNewField: true },
     previewTargets: ['web', 'email', 'tui'],

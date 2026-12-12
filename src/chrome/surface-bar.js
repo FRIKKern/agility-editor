@@ -1,6 +1,7 @@
 import { planPreviewStage, planSurfaceSwitch } from '../core/surface-switcher.js';
 import { isRecord } from '../model/binding.js';
 import { TASTE_PRESETS } from '../ops/taste-presets.js';
+import { blockNames } from './block-name.js';
 
 /** @typedef {import('../core/surface-switcher.js').Surface} Surface */
 /** @typedef {import('../core/surface-switcher.js').Stage} Stage */
@@ -134,11 +135,12 @@ function previewStatus(source, from, surface, stage, preview) {
   const shown = plan?.preview ?? planPreviewStage(surface, stage, inputs);
   const showing = `Showing ${SHOWN[surface]}${shown.stage === 2 ? ' with its style preset' : ''}.`;
   const warnings = plan?.warnings ?? [];
-  const blocks = warnings.some(({ code }) => code === 'block-kind-unavailable');
+  const blocks = warnings.flatMap((warning) => 'blockKind' in warning && warning.code === 'block-kind-unavailable'
+    ? [{ id: warning.path, type: warning.blockKind }] : []);
+  const names = [...blockNames(blocks, (block) => isRecord(block) && block.id).values()];
   const fields = warnings.some(({ code }) => code === 'binding-read-only');
-  const readOnly = blocks && fields ? 'Some blocks and field bindings are read-only here.'
-    : blocks ? 'Some blocks are read-only here.' : fields ? 'Some field bindings are read-only here.' : '';
-  return [showing, shown.reason && FALLBACK[shown.reason], readOnly]
+  return [showing, shown.reason && FALLBACK[shown.reason], names.length && `Read-only here: ${names.join(', ')}.`,
+    fields && 'Some field bindings are read-only here.']
     .filter(Boolean).join(' ');
 }
 

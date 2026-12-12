@@ -207,7 +207,8 @@ test('availability and read-only changes lock requests while allowing host updat
 test('keeps the Email warning for sparse trees and incomplete siblings', () => {
   const { sync, status } = mount();
   const cards = { id: 'routes', type: 'cards' };
-  const section = { id: 'story', blocks: [null, cards] };
+  const form = { id: 'rsvp', type: 'form' };
+  const section = { id: 'story', blocks: [null, form, cards, { ...cards, id: 'stops' }] };
   const doc = { sections: [undefined, {}, section, { id: 'pending', type: 'section' }] };
   const group = { id: 'group', type: 'group', blocks: [, undefined, cards] };
   const checkpoints = [{ sections: [{}, { blocks: [0, group] }] }, { chunks: [null, { nodes: [null] }] },
@@ -216,7 +217,7 @@ test('keeps the Email warning for sparse trees and incomplete siblings', () => {
   const before = structuredClone(data);
 
   sync({ doc, surface: 'email' });
-  assert.equal(status.textContent, 'Showing the email. Some blocks are read-only here.');
+  assert.equal(status.textContent, 'Showing the email. Read-only here: Form, Cards 1, Cards 2.');
   const writes = status.textWrites;
   sync({ doc: {}, section, surface: 'mail' });
   assert.equal(status.textWrites, writes);
@@ -253,7 +254,7 @@ for (const saved of [checkpoint, null, { blocks: null }]) {
       const input = freeze({ doc: { blocks: [cards] }, surface: 'mail', stage: 2, ...change });
       const before = structuredClone(input);
       sync(input);
-      assert.equal(status.textContent, `${message} Some blocks are read-only here.`);
+      assert.equal(status.textContent, `${message} Read-only here: Cards.`);
       assert.deepEqual(input, before);
       sync({ ...input, doc: undefined });
       assert.equal(status.textContent, message);
