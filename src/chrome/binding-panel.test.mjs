@@ -165,7 +165,7 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     await enterText(nameInput, ' image ');
     await enterText(titleInput, 'Standfirst');
     assert.equal(await disabled(CREATE), true);
-    assert.equal(await visibleNameError(), 'A field with this name already exists.');
+    assert.equal(await visibleNameError(), '“image” already exists. It can’t fill this block. Choose another name.');
   });
 
   for (const [reason, state, name] of [

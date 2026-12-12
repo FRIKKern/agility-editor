@@ -14,5 +14,5 @@ test('an empty page is compared with neither Email nor Terminal, and shows no re
 test('a page whose blocks readers miss lists only what they miss', () => {
   const page = { id: 'story', type: 'section', blocks: [{ id: 'title', type: 'heading', binding: { field: 'name' } }] };
   const { email } = createSurfaceParity(page, [{ name: 'name', title: 'Trip name' }])(80);
-  deepEqual(email.differences.map(({ message }) => message), ['Trip name has no value yet. Readers won’t see it.']);
+  deepEqual(email.differences.map(({ message }) => message), ['No value yet. Readers won’t see it.']);
 });

@@ -56,7 +56,8 @@ test('parity reads the same display state the previews draw, from one shared hel
   deepEqual(surfaceParity(BOUND), surfaceParity(drawn.section));
 });
 
-const GAPS = ['title', 'intro', 'cta'].map((field) => `${field} has no value yet. Readers won’t see it.`);
+// Each row names its block once, then the gap, in the canvas's words.
+const GAPS = ['title', 'intro', 'cta'].map(() => 'No value yet. Readers won’t see it.');
 
 test('a bound heading, paragraph and action with no value: Email and Terminal leave them out and name each one',
   async () => {
@@ -110,7 +111,7 @@ test('Email and Terminal give an all-gaps page a reader message and keep its sec
   ] };
   const { $, buttons } = await saved(page, [{ name: 'title', title: 'Trip\u001b\u202e\nname' }]);
   equal($('#mail-preview [data-slot=agility-surface-differences] li > span').textContent,
-    'Trip name — Trip name has no value yet. Readers won’t see it.');
+    'Trip name — No value yet. Readers won’t see it.');
   equal(buttons('mail-preview')[0].getAttribute('aria-label'), 'Show Trip name on the Web canvas');
   for (const id of ['mail-preview', 'tui-preview']) {
     equal($(`#${id} > h3`).textContent, 'Trail notes');

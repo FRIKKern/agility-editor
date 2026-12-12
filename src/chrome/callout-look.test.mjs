@@ -89,7 +89,7 @@ test('a bound callout keeps its placeholder in the same look on Web; readers mis
   const { email, tui } = surfaceParity(section);
   for (const { differences } of [email, tui]) {
     deepEqual(differences.filter(({ blockId }) => blockId === callout),
-      [{ blockId: callout, fix: 'binding', message: 'note has no value yet. Readers won’t see it.' }]);
+      [{ blockId: callout, fix: 'binding', message: 'No value yet. Readers won’t see it.' }]);
   }
 });
 

@@ -98,6 +98,6 @@ test('a bound list shows its placeholder on Web; readers miss it, never its stor
     ok(!reader.some((line) => line.includes(words) || line.includes('Register')), reader.join('\n'));
   }
   const { email, tui } = surfaceParity(section);
-  const missed = { blockId: 'steps', fix: 'binding', message: 'steps has no value yet. Readers won’t see it.' };
+  const missed = { blockId: 'steps', fix: 'binding', message: 'No value yet. Readers won’t see it.' };
   deepEqual([...email.differences, ...tui.differences].filter(({ blockId }) => blockId === 'steps'), [missed, missed]);
 });
