@@ -119,7 +119,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     const click = async (/** @type {string} */ selector) => {
       const [x, y] = await evaluate(`(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
-        el.scrollIntoView({ block: 'nearest' });
+        el.scrollIntoView({ block: 'start' });
         const r = el.getBoundingClientRect();
         return [r.left + Math.min(r.width / 2, 12), r.top + r.height / 2];
       })()`);
