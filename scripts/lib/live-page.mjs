@@ -168,9 +168,13 @@ export function renderLiveCss(section, { frame } = {}) {
   const row = tokenVar(section.layout.grid.row, 'row-m');
   const gap = tokenVar(section.layout.grid.gap, 'gap-m');
   const tokens = `[data-section] { --agility-row: ${row}; --agility-gap: ${gap}; }`;
+  // Wide needs 48em of page in the page's own text, as on /live (dev-live-page.mjs) and the canvas (frameAt): 768 px
+  // at 16 px text, more at larger text. A container query's em is the body's text; a media query's never sees a page
+  // style.
   const frames = frame ? frameCss(section, frame) : [
-    '@media (width < 768px) {', frameCss(section, 'compact').replace(/^/gm, '  '), '}',
-    '@media (min-width: 768px) {', frameCss(section, 'wide').replace(/^/gm, '  '), '}',
+    'body { container-type: inline-size; }',
+    '@container (width < 48em) {', frameCss(section, 'compact').replace(/^/gm, '  '), '}',
+    '@container (width >= 48em) {', frameCss(section, 'wide').replace(/^/gm, '  '), '}',
   ].join('\n');
   return [BASE_CSS, tokens, frames, ''].join('\n');
 }

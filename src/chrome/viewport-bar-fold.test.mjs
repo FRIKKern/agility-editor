@@ -84,7 +84,10 @@ test('Width is a named button that controls the tools, with the readout beside i
   assert.equal(slot.getAttribute('aria-controls'), tools.id);
   assert.ok(tools.id);
   assert.deepEqual(tools.children.map(({ localName }) => localName),
-    ['ui-segmented-control', 'ui-button', 'ui-field']);
+    ['ui-segmented-control', 'ui-button', 'ui-field', 'ui-button']);
+  // Wide layout, offered only at large text.
+  const wide = tools.children[3];
+  assert.deepEqual([wide.getAttribute('aria-label'), wide.style.display], ['Wide layout', 'none']);
   assert.deepEqual([status.dataset.slot, status.textContent], ['agility-viewport-status', '1280 px · Wide']);
 });
 
