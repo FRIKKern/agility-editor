@@ -97,7 +97,7 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
           await saveEvidence(tab, `edit-note-${width}-${font}-${scheme}`);
           // Emptied, then refused for it (marked invalid), the box keeps the focus and stays clear of the note.
           await press('a', MOD);
-          await press('Backspace');
+          await press('Delete');
           await wait(`document.activeElement?.matches('${TEXT}') && document.activeElement.value === ''`);
           for (const state of ['empty', 'refused']) {
             if (state === 'refused') await press('Enter', MOD);
