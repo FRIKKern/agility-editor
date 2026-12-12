@@ -65,7 +65,8 @@ test('the envelope opens the HTML with the escaped hidden preheader and leads th
   const envelope = planInbox(inbox(web));
   assert.equal(envelope.headers.Subject, title.heading);
   assert.equal(envelope.headers.From, undefined);
-  assert.match(envelope.preheader.html, /^<div style="display: none;[^"]*">Beans &lt;&amp; peas&gt; &quot;today&quot;/);
+  assert.match(envelope.preheader.html,
+    /^<div style="display: none;[^"]*" dir="auto">Beans &lt;&amp; peas&gt; &quot;today&quot;/);
   assert.equal(envelope.multipart.plainText.body, ['Beans <& peas> "today"', title.heading,
     'Beans <& peas> "today"', 'Read the full issue (https://example.org/march)'].join('\n\n'));
   // A heading with braces is words, not a template.

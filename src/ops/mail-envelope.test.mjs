@@ -53,7 +53,8 @@ test('the preheader opens the HTML as one hidden element and leads the text part
   assert.equal(plan.preheader.text, 'Inbox brief');
   assert.equal(plan.preheader.graphemes, 11);
   assert.deepEqual(plan.preheader.spacer, { count: 129, placement: 'after-preheader' });
-  assert.equal(plan.preheader.html, '<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">'
+  assert.equal(plan.preheader.html, '<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;"'
+    + ' dir="auto">'
     + `Inbox brief${'&zwnj;&nbsp;'.repeat(129)}</div>`);
   assert.deepEqual(plan.multipart, { contentType: 'multipart/alternative', plainText: {
     contentType: 'text/plain', charset: 'UTF-8', body: 'Inbox brief\n\nSite navigation',
@@ -61,7 +62,7 @@ test('the preheader opens the HTML as one hidden element and leads the text part
   // No preheader: spacers alone, so the inbox does not preview the body's first words, and the text part is the body.
   const none = planMailEnvelope(doc, settings);
   assert.equal(none.preheader.spacer.count, 140);
-  assert.match(none.preheader.html, /^<div style="[^"]+">(?:&zwnj;&nbsp;){140}<\/div>$/);
+  assert.match(none.preheader.html, /^<div style="[^"]+" dir="auto">(?:&zwnj;&nbsp;){140}<\/div>$/);
   assert.equal(none.multipart.plainText.body, 'Site navigation');
 });
 

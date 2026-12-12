@@ -16,7 +16,7 @@ test('an image without alt text is left out, keeping its caption, and its row sa
     const html = renderMailHtml([title, media], { fallbacks });
     accept(html);
     assert.doesNotMatch(html, /<img/);
-    assert.match(html, /<td data-block-id="cover"><p>This month<\/p><\/td>/);
+    assert.match(html, /<td data-block-id="cover"><p dir="auto">This month<\/p><\/td>/);
     assert.deepEqual(fallbacks, [{ blockId: 'cover', kind: 'image-no-alt', label: 'This month' }]);
   }
   /** @type {any[]} */ const fallbacks = [];
@@ -39,7 +39,7 @@ test('a decorative image is sent with empty alt and is not a difference', () => 
       assert.ok(html.includes(`<td data-block-id="${id}"><img src="${src}" alt="" style="`), id);
     }
     // An image saved inside the page never travels by mail; a decorative one has no words to stand in for it.
-    assert.match(html, /<td data-block-id="dot"><p>Dot<\/p><\/td>/);
+    assert.match(html, /<td data-block-id="dot"><p dir="auto">Dot<\/p><\/td>/);
     assert.deepEqual(fallbacks, []);
   }
 });

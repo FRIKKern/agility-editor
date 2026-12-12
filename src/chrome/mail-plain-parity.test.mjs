@@ -16,7 +16,8 @@ test('the plain text says what the HTML says, word for word, row by row', () => 
     value.replace(/\([^)]*\)/g, ' ').replace(/[\s\u2003\u2014]+/g, ' ').trim();
   const plain = renderMailPlainText(section).replace(/^ *(?:[•◦▪]|-?\d+\.) /gm, '')
     .replace(/^\[Image: (.*)\]$/gm, '$1');
-  const shown = [...html.matchAll(/<(?:h[1-6]|p|a|strong|li)\b[^>]*>([^<]*)<(?:\/|[uo]l )|alt="([^"]+)"/g)]
+  const text = /<(?:(?:h[1-6]|p|a|strong)\b[^>]*|div dir="auto")>([^<]*)<\/|alt="([^"]+)"/g;
+  const shown = [...html.matchAll(text)]
     .map(([, inner, alt]) => words(inner ?? alt)).filter(Boolean);
   assert.equal(shown.join(' '), words(plain));
   assert.match(renderMailPlainText(section), /^• Seed swap on Saturday$/m, 'the plain text keeps its markers');

@@ -4,9 +4,10 @@ import { renderMailHtml, validateMailHtml } from './mail-render.js';
 
 const heading = (id, anchor) => ({ id, type: 'heading', content: { heading: 'Updates', anchor } });
 const action = (href) => ({ id: 'jump', type: 'action', content: { label: 'Read more', href } });
-// The validator also accepts raw mail HTML. Seed its unstyled link without using the action renderer.
+// The validator also accepts older HTML with unstyled links.
 const next = { id: 'jump', type: 'paragraph', content: { text: 'Read more' } };
-const rawMail = (nodes) => renderMailHtml(nodes).replace('<p>Read more</p>', '<a href="/next">Read more</a>');
+const rawMail = (nodes) => renderMailHtml(nodes).replaceAll(' dir="auto"', '')
+  .replace('<p>Read more</p>', '<a href="/next">Read more</a>');
 const figure = { id: 'figure', type: 'image', content: { src: '/image', alt: 'A map' } };
 const utf8 = (html) => Buffer.from(html, 'utf8').toString('utf8');
 const codes = (html) => validateMailHtml(html).findings.map(({ code }) => code);

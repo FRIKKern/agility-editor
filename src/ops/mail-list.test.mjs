@@ -27,18 +27,20 @@ function row(html, id) {
 
 /** A row's markup without its styles, to read its structure and words. @param {string} markup */
 const bare = (markup) => markup.replace(/ style="[^"]*"/g, '');
+const item = (words) => `<div dir="auto">${words}</div>`;
 
 test('a list is a real list in Email, so a screen reader announces it: one item per point', () => {
   const html = mail([{ id: 'list', type: 'list', items: ['First point', 'Second point'] }]);
   ok(validateMailHtml(html).ok);
-  equal(bare(row(html, 'list')), '<ul><li>First point</li><li>Second point</li></ul>');
+  equal(bare(row(html, 'list')), `<ul><li>${item('First point')}</li><li>${item('Second point')}</li></ul>`);
 });
 
 test('a numbered list keeps its start; nested lists sit in their item; a task item keeps its box in its words', () => {
-  equal(bare(row(mail([STEPS]), 'steps')), '<ol start="9"><li>Register &amp; &lt;sign&gt;</li><li>Prepare'
-    + '<ul><li>Notebook</li><li>Pen<ul role="list"><li>☑ Packed</li><li>☐ Charged</li></ul></li></ul></li></ol>');
+  equal(bare(row(mail([STEPS]), 'steps')), `<ol start="9"><li>${item('Register &amp; &lt;sign&gt;')}</li>`
+    + `<li>${item('Prepare')}<ul><li>${item('Notebook')}</li><li>${item('Pen')}`
+    + `<ul role="list"><li>${item('☑ Packed')}</li><li>${item('☐ Charged')}</li></ul></li></ul></li></ol>`);
   equal(bare(row(mail([{ id: 'one', type: 'list', ordered: true, items: ['Alone'] }]), 'one')),
-    '<ol><li>Alone</li></ol>', 'a list from 1 needs no start');
+    `<ol><li>${item('Alone')}</li></ol>`, 'a list from 1 needs no start');
 });
 
 test('inline styles only: each level draws its own bullet, a task list none, and the items sit tight', () => {
@@ -72,6 +74,7 @@ test('an empty list keeps its row with one empty paragraph; a bound list is draw
   const schema = { type: 'document', fields: [{ name: 'steps', title: 'Steps', type: 'string' }] };
   const html = mail([{ id: 'list', type: 'list', items: ['Stored'], binding: { field: 'steps' },
     text: '[steps: no value yet]' }], { doc: {}, schema });
-  ok(html.includes('<td data-block-id="list"><span data-field-ref="steps"></span><p>[steps: no value yet]</p>'));
+  ok(html.includes('<td data-block-id="list"><span data-field-ref="steps"></span>'
+    + '<p dir="auto">[steps: no value yet]</p>'));
   ok(!html.includes('Stored'));
 });

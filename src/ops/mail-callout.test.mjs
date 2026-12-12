@@ -6,8 +6,8 @@ import { renderMailHtml, validateMailHtml } from './mail-render.js';
 const codes = (html, spec) => validateMailHtml(html, spec).findings.map(({ code }) => code);
 
 test('mail allows the exact callout cell and a single optional bold first line after field markers', () => {
-  const title = '<p><strong>Take &amp; note</strong></p>';
-  const body = '<p>Read this.</p>';
+  const title = '<p dir="auto"><strong>Take &amp; note</strong></p>';
+  const body = '<p dir="auto">Read this.</p>';
   // Web's soft card fill as a system colour pair, and its accent rule; no hard frame (mail-cells.js).
   const style = ' style="padding: 12px 16px; border-left: 4px solid;'
     + ' background-color: ButtonFace; color: ButtonText;"';
@@ -39,7 +39,7 @@ test('mail allows the exact callout cell and a single optional bold first line a
     html.replace(title, '<p><strong>\u200b\u2060</strong></p>'),
     html.replace(title, '<p><strong>\u2800</strong></p>'),
     html.replace(body, '<h2>Read this.</h2>'),
-    html.replace('<p>Other words.</p>', title),
+    html.replace('<p dir="auto">Other words.</p>', title),
   ]) {
     assert.notEqual(invalid, html);
     assert.deepEqual(codes(invalid), ['mail-markup']);
@@ -52,7 +52,7 @@ test('mail allows the exact callout cell and a single optional bold first line a
 test('an empty callout title leaves only the body in Email', () => {
   for (const title of [undefined, '', '  ', '\u200b', '\u2800', 0, false, ['Rich']]) {
     const html = renderMailHtml([{ id: 'note', type: 'callout', content: { title, text: 'Read this.' } }]);
-    assert.match(html, /<p>Read this\.<\/p><\/td>/);
+    assert.match(html, /<p dir="auto">Read this\.<\/p><\/td>/);
     assert.doesNotMatch(html, /<strong>/);
   }
 });
@@ -76,8 +76,8 @@ test('a mail ledger names every row\'s type in order, so a callout cell is check
 test('mail chooses the same callout body when rich or plain text is blank', () => {
   for (const text of [' ', [], [{ text: ' ' }], { blocks: [{ text: ' ' }] }]) {
     const render = (content) => renderMailHtml([{ id: 'note', type: 'callout', content: { text, ...content } }]);
-    assert.match(render({ content: 'From content & notes' }), /<p>From content &amp; notes<\/p>/);
-    assert.match(render({ content: [{ text: ' ' }], slots: { body: 'From slot' } }), /<p>From slot<\/p>/);
+    assert.match(render({ content: 'From content & notes' }), /<p dir="auto">From content &amp; notes<\/p>/);
+    assert.match(render({ content: [{ text: ' ' }], slots: { body: 'From slot' } }), /<p dir="auto">From slot<\/p>/);
   }
 });
 

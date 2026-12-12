@@ -74,7 +74,7 @@ test('retains the rendered link and body fallback when adding only the head mark
   assert.ok(!result.plan.headHtml.includes('Subscribe'));
   // An in-message link is an Action's chip (mail-cells.js).
   assert.match(html, new RegExp('<td data-block-id="subscribe" id="subscribe"><table [^>]*><tr><td [^>]*>'
-    + '<a href="#subscribe" style="[^"]*">Subscribe</a>'));
+    + '<a href="#subscribe" style="[^"]*" dir="auto">Subscribe</a>'));
   assert.equal(renderMailHtml([node]), html);
 });
 
