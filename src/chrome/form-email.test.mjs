@@ -21,11 +21,11 @@ test('a page with a form renders Email: a readable summary, no input, and a pari
   ok(html, 'Email no longer refuses the page');
   equal(validateMailHtml(html).ok, true);
   match(html, /<td data-block-id="rsvp"><p>Your name: —<\/p><p>Coming\? Yes \/ No<\/p>/);
-  match(html, /<p>Meal: Fish \/ Vegetarian<\/p><p>Open the page to fill in this form\.<\/p>/);
+  match(html, /<p>Meal: Fish \/ Vegetarian<\/p><p>Open the page to see this form\.<\/p>/);
   equal(/<(?:input|form|textarea|select|button)\b/i.test(html), false, 'never an input in mail');
   equal(/<a\b/.test(html), false, 'no link without a safe page URL');
   deepEqual(findings, [{
-    blockId: 'rsvp', message: 'The form is left out of the email. Readers need to open the page to fill it in.',
+    blockId: 'rsvp', message: 'The form is left out of the email. Readers need to open the page to see it.',
   }]);
   const plain = { ...section, blocks: section.blocks.slice(0, 1) };
   const baseline = inspectSection(plain, {}, plain.blocks).html;
@@ -40,7 +40,7 @@ test('a page with a form renders Email: a readable summary, no input, and a pari
 
 test('the submit action links to the published page only when the form names an absolute http(s) URL', () => {
   const linked = mailForm({ ...form, submit: { label: 'Send RSVP', href: 'https://example.test/rsvp?a=1&b=2' } });
-  match(linked, /<a href="https:\/\/example\.test\/rsvp\?a=1&amp;b=2">Open the page to fill in this form\.<\/a>$/);
+  match(linked, /<a href="https:\/\/example\.test\/rsvp\?a=1&amp;b=2">Open the page to see this form\.<\/a>$/);
   for (const href of ['/rsvp', '#rsvp', '#', 'javascript:alert(1)', '//example.test', 'mailto:x@example.test',
     'https://example.test/r\u202esvp']) {
     const html = mailForm({ ...form, href });
@@ -64,5 +64,5 @@ test('Email removes controls from form content', () => {
   equal(/[\u001b\u0007\p{Bidi_Control}]/u.test(html), false);
   equal(validateMailHtml(html).ok, true);
   match(html, /<p>Tell us<\/p><p>Your name: First name \/ Last name<\/p>/);
-  match(html, />Open the page to fill in this form\.<\/a>/);
+  match(html, />Open the page to see this form\.<\/a>/);
 });

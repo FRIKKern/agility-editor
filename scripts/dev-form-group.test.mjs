@@ -174,7 +174,7 @@ test('"+ Block → Form group" adds one form with its own words, and it reads so
       const email = await until(() => evaluate(`${mailBodyIn()}.textContent`),
         (text) => text?.includes('Your name: —'));
       for (const part of ['Garden party', 'Will you come to the garden party? Yes / No', 'Meal: Fish / Vegetarian',
-        'Open the page to fill in this form.']) ok(email.includes(part), part);
+        'Open the page to see this form.']) ok(email.includes(part), part);
       ok(!NO_VALUE.test(email) && !NO_VALUE.test(await words(FINDINGS)), 'Email: no placeholders');
       equal(email.includes(ID), false, 'Email: no id');
       const findings = await mailFindings();

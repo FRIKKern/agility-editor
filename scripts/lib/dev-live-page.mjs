@@ -9,7 +9,8 @@ import { cleanWords } from '../../src/model/block-words.js';
 import { boundField, readerGap, shortFieldTitle } from '../../src/model/bound-display.js';
 import { anchorOf, uniqueAnchors } from '../../src/model/heading-anchor.js';
 import {
-  EMPTY_READER_COPY, actionWords, headingWords, isAction, isHeading, liveReaderBlock, readerSectionTitle,
+  EMPTY_READER_COPY, actionWords, addressLinkName, firstWords, headingWords, isAction, isHeading, liveReaderBlock,
+  printedAddress, readerSectionTitle,
 } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 
@@ -86,12 +87,14 @@ main[data-live] [data-slot=agility-block] img::after {
   background: var(--ui-background);
   color: var(--ui-foreground);
 }
-/* On paper the page is light and a button's fill is left out, so its words take the text colour and an outline. */
+/* On paper the page is light and a button's fill is left out, so its words take the text colour and an outline.
+   A link prints where it goes after its words. */
 @media print {
   :root[data-color-scheme] { color-scheme: light; }
   main[data-live] :is(a[data-slot=agility-action], [data-slot=agility-form-submit]) {
     background: none !important; color: var(--ui-foreground) !important; outline: 1px solid; outline-offset: -1px;
   }
+  main[data-live] a[data-print]::after { content: ' (' attr(data-print) ')'; }
 }
 `;
 
@@ -103,8 +106,8 @@ const styled = (style) => style ? ` style="${style}"` : '';
 
 /** A block readers miss leaves its grid cell empty, so its track can collapse. A heading's link target is its id
  * when it names no other heading and not the page. @param {import('../../src/model/types.js').Block | undefined} block
- * @param {ReadonlySet<string>} anchors */
-function liveBlock(block, fields, anchors) {
+ * @param {ReadonlySet<string>} anchors @param {unknown} [pageUrl] */
+function liveBlock(block, fields, anchors, pageUrl) {
   if (!block) return '';
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
@@ -112,7 +115,9 @@ function liveBlock(block, fields, anchors) {
     const label = actionWords(block);
     const href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
-    const slot = `${mark} data-slot="agility-${kind}"${styled(leadStyle(block, !!href))}`;
+    const name = addressLinkName(block, label, href), paper = printedAddress(label, href, pageUrl);
+    const slot = `${mark} data-slot="agility-${kind}"${styled(leadStyle(block, !!href))}`
+      + (name ? ` aria-label="${escapeHtml(name)}"` : '') + (paper ? ` data-print="${escapeHtml(paper)}"` : '');
     return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
       : `<span ${slot}>${escapeHtml(label)}</span>`;
   }
@@ -125,7 +130,9 @@ function liveBlock(block, fields, anchors) {
   if (block.type === 'figure' || block.type === 'image') {
     return figureHtml(block, { mark, escape: escapeHtml });
   }
-  if (block.type === 'form') return formHtml(block, { mark, escape: escapeHtml });
+  if (block.type === 'form') {
+    return formHtml(block, { mark, escape: escapeHtml, note: escapeHtml(`${block.id}-preview-note`) });
+  }
   return proseHtml(block, { mark, escape: escapeHtml, fields });
 }
 
@@ -201,9 +208,10 @@ export function renderLive({ section, fields }, frame, links) {
   const shown = section.blocks.map((block) => liveReaderBlock(block, fields));
   const headings = shown.filter((block) => block && isHeading(block));
   const heading = headings.find((block) => headingLevel(block) === 1) ?? headings[0];
-  const title = (heading && cleanWords(headingWords(heading))) || readerSectionTitle(section) || undefined;
+  const title = (heading && cleanWords(headingWords(heading))) || readerSectionTitle(section) || firstWords(shown)
+    || undefined;
   const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
-  const content = shown.map((block) => liveBlock(block, fields, anchors));
+  const content = shown.map((block) => liveBlock(block, fields, anchors, section.pageUrl));
   if (!content.some(Boolean)) {
     return assetDocument(liveSurface(liveEmptySection(section)), {
       css: LIVE_CSS, links, title,

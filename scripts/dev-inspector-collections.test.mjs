@@ -220,7 +220,7 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo
     await applied(form.id, (block) => block.questions[0].prompt === 'Your route');
     const words = ['Trail survey', 'Tell us about your hike.', 'Your route', 'Ridge path'];
     await surfaces(form.id, [...words, 'Send survey'], 'Your response',
-      [...words, 'Open the page to fill in this form.']);
+      [...words, 'Open the page to see this form.']);
     await select(form.id);
     await capture('form');
     await undo(form);

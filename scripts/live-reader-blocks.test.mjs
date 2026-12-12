@@ -77,7 +77,7 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
   deepEqual(validateTuiFrame(frame, 80, { blocks, focusId: 'cards' }), []);
 });
 
-test('the live title prefers the visible level-one heading and falls back when no heading is shown', (t) => {
+test('the live title prefers the visible level-one heading, else a heading, the title or the first words', (t) => {
   const section = createM1Page();
   section.title = 'Section title';
   const binding = { field: 'title', fallback: 'Trails & <maps>' };
@@ -97,5 +97,7 @@ test('the live title prefers the visible level-one heading and falls back when n
   section.blocks.shift();
   equal(title(), 'Section title');
   delete section.title;
+  equal(title(), 'Plan a visit.');
+  section.blocks = [];
   equal(title(), 'Live page');
 });
