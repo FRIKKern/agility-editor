@@ -5,7 +5,7 @@ import { rovingTarget, syncRoving } from './roving.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
-/** A canvas of blocks with [rowStart, colStart, rowEnd, colEnd] areas, in reading order. */
+/** A canvas of blocks with [rowStart, colStart, rowEnd, colEnd] areas, in the page's order. */
 function canvasOf(/** @type {Record<string, number[]>} */ areas) {
   const { document } = new JSDOM('<main></main>').window;
   const canvas = document.createElement('div');

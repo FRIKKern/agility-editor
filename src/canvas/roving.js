@@ -1,5 +1,5 @@
 // The canvas is one Tab stop, a composite with a roving tabindex. One block holds tabindex 0: the focused block, else
-// the first selected block in reading order, else the first block. Every other block holds -1, so Tab enters the
+// the first selected block in drawn order, else the first block. Every other block holds -1, so Tab enters the
 // canvas on that block and the next Tab leaves it. Arrows move focus without moving anything: Up and Down go to the
 // block before or after in drawn order (top to bottom, then left to right, by where each block is drawn now, so a
 // keyboard move changes it), Left and Right to the nearest block beside this one whose rows overlap it, Home and End
@@ -31,7 +31,7 @@ function blockShortcuts(placed, cols) {
   return `Enter F2 ${MOVE} ${RESIZE}${cols > 1 ? ' Shift+F2' : ''}`;
 }
 
-/** The canvas's blocks in reading order. @param {HTMLElement} canvas @returns {HTMLElement[]} */
+/** The canvas's blocks in the page's order. @param {HTMLElement} canvas @returns {HTMLElement[]} */
 export function canvasBlocks(canvas) {
   return /** @type {HTMLElement[]} */ ([...canvas.childNodes].filter((node) =>
     /** @type {Element} */ (node).matches?.(BLOCK)));
@@ -40,7 +40,7 @@ export function canvasBlocks(canvas) {
 /** @param {Element} node @returns {number[]} [rowStart, colStart, rowEnd, colEnd] */
 const areaOf = (node) => (node.getAttribute('data-area') ?? '').split(',').map(Number);
 
-/** The canvas's blocks in drawn order: by the row they start on, then the column, then reading order on a tie.
+/** The canvas's blocks in drawn order: by the row they start on, then the column, then the page's order on a tie.
  * @param {HTMLElement} canvas */
 export function drawnBlocks(canvas) {
   const drawn = canvasBlocks(canvas).map((node) => ({ node, area: areaOf(node) }));
@@ -48,7 +48,7 @@ export function drawnBlocks(canvas) {
   return drawn.map(({ node }) => node);
 }
 
-/** The nearest block beside `from` on side `dir` (1 right, -1 left) whose rows overlap it; the earlier in reading
+/** The nearest block beside `from` on side `dir` (1 right, -1 left) whose rows overlap it; the earlier in drawn
  * order on a tie. @param {HTMLElement[]} blocks @param {HTMLElement} from @param {1 | -1} dir */
 function beside(blocks, from, dir) {
   const [r0, c0, r1, c1] = areaOf(from);

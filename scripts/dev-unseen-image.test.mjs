@@ -37,7 +37,7 @@ async function until(read, what) {
   fail(`${what}: ${JSON.stringify(value)}`);
 }
 
-/** The counts a text gives: problems on Web, and differences in Email and Terminal (or "can't be built"). */
+/** The counts a text gives: problems on Web, and each surface's differences from Web (or "can't be built"). */
 function counts(/** @type {string} */ text) {
   const found = {};
   for (const [, n, name] of text.matchAll(/(\d+) problems? on (Web)/g)) found[name] = Number(n);

@@ -34,7 +34,7 @@ test('Check page never moves the canvas: the summary keeps its row as its counts
     });
     const draftUrl = new URL('/api/draft', server.url);
     const start = await fetch(draftUrl).then((response) => response.json());
-    // A link to a missing link target: a problem on Web, and a difference in Email.
+    // A link to a missing link target: a problem on Web, and in Email a difference from Web.
     const section = structuredClone(start.section);
     section.blocks.find((/** @type {any} */ block) => block.type === 'action').href = '#nowhere';
     pid = await startTestChrome(t, port);
