@@ -17,9 +17,12 @@ const blocks = [
 const SWITCH = '[data-slot=agility-surface-bar] ui-segmented-control';
 const SHOW = (panel) => `${panel} [data-slot=agility-surface-differences] li [data-slot=button]`;
 const SHEET = '[data-slot=agility-mail-sheet]:not([hidden])';
+// The last of the preview's own controls: Open at 100% shows only while the email is drawn scaled down.
+const OPEN = '#mail-preview ui-button[aria-label="Open at 100%"]';
 const surfaces = [
-  { value: 'email', panel: '#mail-preview', target: 'Open at 100%', ready: SHEET },
-  { value: 'tui', panel: '#tui-preview', target: 'Next block', ready: 'pre[tabindex="0"]' },
+  { value: 'email', panel: '#mail-preview', ready: SHEET,
+    last: `${query(OPEN)}?.checkVisibility() ? 'Open at 100%' : 'Dark-mode checks'` },
+  { value: 'tui', panel: '#tui-preview', last: "'Next block'", ready: 'pre[tabindex="0"]' },
 ];
 
 /** The whole window to SHOTS, when set. */
@@ -44,15 +47,16 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
     const found = [];
     for (const [width, theme] of [[1440, 'light'], [390, 'dark'], [1440, 'dark'], [390, 'light']]) {
       await view(width, theme, 900);
-      for (const { value, panel, target, ready } of surfaces) {
+      for (const { value, panel, last, ready } of surfaces) {
         const at = `${value}-${width}-${theme}`;
         await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
         await choose(value);
         await until(() => evaluate(`document.querySelectorAll(${JSON.stringify(SHOW(panel))}).length`),
           (shows) => shows >= blocks.length);
         await until(() => evaluate(`Boolean(${query(`${panel} ${ready}`)})`), Boolean);
-        // From the chosen surface in the switch, Tab until the preview's control, naming each stop. The header's
-        // + Block comes first, then the preview's own controls: Email's width, dark mode and Open at 100%.
+        const target = await evaluate(last);
+        // From the chosen surface in the switch, Tab until the preview's last control, naming each stop. The
+        // header's + Block comes first, then the preview's own: Email's width, dark mode and Open at 100%.
         await evaluate(`${query(`${SWITCH} [role=radio][aria-checked=true]`)}.focus()`);
         const stops = [];
         for (let tab = 0; tab < 40 && stops.at(-1) !== target; tab++) {
