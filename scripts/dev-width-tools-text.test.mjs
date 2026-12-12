@@ -41,12 +41,13 @@ const COVER = `(() => {
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   };
 })()`;
-// Every distinct frame the canvas showed, as its column count, from the first animation frame it was drawn in.
+// Every distinct frame the canvas drew the page in, as its column count, from the first animation frame with blocks.
 const RECORD = `(() => {
   const seen = (window.agilityFrames = []);
   const step = () => {
     const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]');
-    const cols = canvas?.checkVisibility() ? getComputedStyle(canvas).gridTemplateColumns.split(' ').length : 0;
+    const drawn = canvas?.checkVisibility() && canvas.querySelector('[data-slot=agility-block]');
+    const cols = drawn ? getComputedStyle(canvas).gridTemplateColumns.split(' ').length : 0;
     if (cols > 1 && seen.at(-1) !== cols) seen.push(cols);
     if (performance.now() < 6000) requestAnimationFrame(step);
   };
@@ -135,8 +136,9 @@ for (const scheme of ['light', 'dark']) {
         const shut = await cover(`${name} Escape`);
         check([shut.open, shut.onWidth], ['false', true], `${name}: Escape folds them, focus back on Width`);
         await open();
-        await tab.evaluate(`[...document.querySelectorAll('[data-slot=agility-viewport-tools] :is([data-slot=button],
-          [tabindex="0"])')].filter((node) => node.checkVisibility()).at(-1).focus()`);
+        await tab.evaluate(`[...document.querySelectorAll(
+          '[data-slot=agility-viewport-tools] :is([data-slot=button], [tabindex="0"])',
+        )].filter((node) => node.checkVisibility()).at(-1).focus()`);
         await tab.key('Tab');
         const past = await cover(`${name} Tab past the last tool`);
         check([past.open, past.inTools], ['false', false], `${name}: Tab past the last tool folds them`);
