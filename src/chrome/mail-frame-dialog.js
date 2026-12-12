@@ -20,12 +20,10 @@ const MARKUP = `
       </ui-dialog-close>
     </div>
     <ui-dialog-description data-slot="dialog-description" style="margin-block: var(--ui-spacing, 0.25rem);">
-      Press Esc to close, or Tab out of the email to reach Close.
+      Press Esc to close.
     </ui-dialog-description>
     <div data-slot="agility-mail-full-size" role="region" aria-label="Full-size email content" tabindex="0"
-      style="overflow: auto; outline: 1px solid var(--ui-border);"></div>
-    <span data-mail-frame-exit tabindex="0" aria-hidden="true"
-      style="position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;"></span>
+      style="overflow: auto; max-height: 65dvh; border: 1px solid var(--ui-input);"></div>
   </ui-dialog-content>
 </ui-dialog>`;
 
@@ -36,21 +34,27 @@ export function createMailFrameDialog(source, parser, focusPreview) {
   const doc = source.ownerDocument;
   const parsed = parser.parseFromString(MARKUP, 'text/html');
   const element = /** @type {Dialog} */ (doc.importNode(parsed.body.firstElementChild, true));
+  const wrap = /** @type {HTMLElement} */ (element.querySelector('ui-dialog-trigger'));
   const trigger = element.querySelector('button');
   const close = /** @type {HTMLButtonElement} */ (element.querySelector('ui-dialog-close button'));
   const content = /** @type {HTMLElement} */ (element.querySelector('ui-dialog-content'));
-  const exit = element.querySelector('[data-mail-frame-exit]');
   const scroll = /** @type {HTMLElement} */ (element.querySelector('[data-slot=agility-mail-full-size]'));
   /** @type {HTMLIFrameElement | undefined} */ let frame;
+  let wasOpen = false;
 
   function sync() {
     const srcdoc = source.getAttribute('srcdoc');
     trigger.disabled = !srcdoc;
     element.hidden = !srcdoc;
-    if (!srcdoc && element.open) {
-      element.open = false;
-      focusPreview();
+    // An email the page already draws at 100 % has no bigger view to open: the trigger shows only while it is scaled.
+    wrap.hidden = !source.style.transform;
+    if (!srcdoc && element.open) element.open = false;
+    // Closed: bring the trigger focus returns to into view, or focus the preview when the trigger is gone.
+    if (wasOpen && !element.open) {
+      if (!srcdoc || wrap.hidden) focusPreview();
+      else trigger.scrollIntoView({ block: 'nearest' });
     }
+    wasOpen = Boolean(element.open);
     if (!element.open || !srcdoc) {
       frame?.remove();
       frame = undefined;
@@ -59,7 +63,9 @@ export function createMailFrameDialog(source, parser, focusPreview) {
     if (!frame) {
       // Copy the sandbox, referrer policy and document from the inline preview before mounting.
       frame = /** @type {HTMLIFrameElement} */ (source.cloneNode());
-      frame.style.cssText = `display: block; border: 0; height: min(${FRAME_HEIGHT}px, 65dvh);`;
+      frame.style.cssText = `display: block; border: 0; height: ${FRAME_HEIGHT}px;`;
+      frame.tabIndex = -1;
+      frame.addEventListener('focus', hold);
       scroll.append(frame);
     }
     frame.style.width = source.style.width;
@@ -67,15 +73,19 @@ export function createMailFrameDialog(source, parser, focusPreview) {
     if (frame.srcdoc !== srcdoc) frame.srcdoc = srcdoc;
   }
 
-  // Keep a forward Tab stop after the iframe even while BarkUI is rebuilding its iframe guards.
-  exit.addEventListener('focus', () => close.focus({ preventScroll: true }));
-  // Chrome can skip an email with no links. Enter explicitly from either end of the dialog's tab order.
+  // The sandboxed email passes no keys on, so Esc there could not close the dialog. Focus never stays in it: a click
+  // in the email hands focus to the region, which scrolls it, and Tab goes between Close and the region.
+  function hold() {
+    if (frame && doc.activeElement === frame) scroll.focus({ preventScroll: true });
+  }
+  doc.defaultView?.addEventListener('blur', () => setTimeout(hold));
   content.addEventListener('keydown', (event) => {
-    const entry = event.shiftKey ? close : scroll;
-    if (event.target !== entry || event.key !== 'Tab' || event.defaultPrevented || !frame) return;
+    const next = event.target === scroll ? close : event.target === close && scroll;
+    if (!next || event.key !== 'Tab' || event.defaultPrevented) return;
     event.preventDefault();
-    frame.focus({ preventScroll: true });
+    next.focus();
   }, { capture: true });
+  new (doc.defaultView?.MutationObserver ?? MutationObserver)(sync).observe(source, { attributeFilter: ['style'] });
   element.addEventListener('openchange', () => queueMicrotask(sync));
   return { element, sync };
 }

@@ -2,78 +2,21 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { openPage } from '../judge/browser/cdp.mjs';
-import { FRAMES, measurePage } from '../judge/browser/measure.mjs';
 import { judge } from '../judge/judge.mjs';
+import { incompleteMeasurementWords } from '../src/core/proof-issues.js';
 import {
-  assetDocument, injectBarkui, loadBarkuiAssets, MIME, PARTS, resolveAsset, stylesheets, withAssetBase,
+  injectBarkui, loadBarkuiAssets, MIME, PARTS, resolveAsset, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import {
-  BREAKPOINT, LIVE_CSS, liveEmptySection, liveProofInput, liveSurface, readerProofNotes, renderLive,
-} from './lib/dev-live-page.mjs';
+import { liveProofInput, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
 import { readDraftBody, readDraftJson, serverErrorWords } from './lib/draft.mjs';
+import { FRAMES, LiveMeasurementError, measureCanvases, measureLive } from './lib/proof-canvas.mjs';
 import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
 
 export { stopOwnedChrome };
 
 const ROOT = resolve(import.meta.dirname, '..');
 const HTML = MIME['.html'];
-
-async function captureCanvases(origin, port, { section, fields }) {
-  const page = await openPage(port);
-  try {
-    const url = `${origin}/`;
-    const nav = await page.send('Page.navigate', { url });
-    if (nav.errorText) throw new Error(nav.errorText);
-    const until = Date.now() + 10000;
-    const ready = `location.href === ${JSON.stringify(url)} && !!customElements.get('bp-agility')`;
-    while (!(await page.evaluate(ready).catch(() => false))) {
-      if (Date.now() > until) throw new Error('Editor did not load.');
-      await new Promise((done) => setTimeout(done, 50));
-    }
-    const frames = await page.evaluate(`(async (section, fields) => {
-  const { REFUSED_SLOT, renderCanvas, unshownFrame } = await import('/src/canvas/grid.js');
-  const { liveReaderBlock } = await import('/src/model/reader-words.js');
-  // The live page leaves individual gaps as empty cells and gives a wholly empty page a reader message.
-  const gone = new Set(section.blocks.filter((block) => !liveReaderBlock(block, fields)).map(({ id }) => id));
-  if (gone.size === section.blocks.length) return null;
-  const el = document.createElement('bp-agility');
-  document.body.append(el);
-  el.section = section;
-  const frames = {};
-  for (const frame of ['compact', 'wide']) {
-    el.frame = frame;
-    const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(false);
-    // Take content and placement from the canvas renderer. Measure it with the published stylesheet.
-    renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields });
-    for (const chrome of canvas.querySelectorAll('[data-resize]')) chrome.remove();
-    // The live page draws a refused picture's frame with words for readers, not the canvas's fix.
-    const escape = (text) => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-    for (const frame of canvas.querySelectorAll('[data-slot=' + REFUSED_SLOT + ']')) {
-      const id = frame.closest('[data-block-id]')?.dataset.blockId;
-      frame.outerHTML = unshownFrame(section.blocks.find((block) => block.id === id) ?? {}, escape);
-    }
-    for (const item of canvas.children) {
-      if (gone.has(item.dataset.blockId)) {
-        item.replaceChildren();
-        continue;
-      }
-      const content = item.querySelector('figure > img') ?? item.firstElementChild;
-      content.dataset.block = item.dataset.blockId;
-    }
-    frames[frame] = canvas.outerHTML;
-  }
-  return frames;
-})(${JSON.stringify(section)}, ${JSON.stringify(fields)})`);
-    if (frames) return frames;
-    const empty = liveEmptySection(section);
-    return { compact: empty, wide: empty };
-  } finally {
-    await page.close();
-  }
-}
 
 export function judgeLivePage(snapshot, section) {
   return judge(liveProofInput(snapshot, section).input);
@@ -99,27 +42,14 @@ export async function prove(origin, { section, fields, rev }, frames = FRAMES, p
     if (ownChrome) pid = await startChrome(port);
     const file = join(dir, 'live.html');
     await writeFile(file, withAssetBase(await live.text(), origin));
-    const canvases = await captureCanvases(origin, port, { section, fields });
-    const snapshot = await measurePage(file, { port, frames, docId: 'm1' });
-    const canvasFrames = {};
-    const liveBlocks = JSON.stringify(snapshot.blocks);
+    const snapshot = await measureLive(file, port, frames);
     const links = stylesheets(loadBarkuiAssets(ROOT, PARTS).baseCss);
-    for (const [frame, markup] of Object.entries(canvases)) {
-      const sizes = frames.filter(({ w }) => (w < BREAKPOINT) === (frame === 'compact'));
-      if (!sizes.length) continue;
-      const path = join(dir, `${frame}.html`);
-      await writeFile(path, withAssetBase(assetDocument(liveSurface(markup), { css: LIVE_CSS, links }), origin));
-      const { blocks, frames: canvas } = await measurePage(path, { port, frames: sizes });
-      // A content mismatch leaves the proof incomplete.
-      if (JSON.stringify(blocks) !== liveBlocks) continue;
-      for (const { name, w } of sizes) {
-        (canvasFrames[name] ??= {})[w] = canvas[name][w];
-      }
-    }
+    const { canvasFrames, dropped } = await measureCanvases(origin, port, { section, fields },
+      { frames, liveBlocks: snapshot.blocks, dir, links });
     const { input, findings } = liveProofInput({ ...snapshot, rev, canvas_frames: canvasFrames }, section);
     const bundle = judge(input);
     const skipped = bundle.laws.some(({ id, status }) => id === 'skipped-heading-level' && status === 'fail');
-    result = { bundle, liveUrl, findings,
+    result = { bundle, liveUrl, findings: [...findings, ...dropped],
       ...readerProofNotes({ section, fields }, snapshot.blocks, skipped) };
   } finally {
     let cleanup;
@@ -196,7 +126,9 @@ export async function startDevServer(port = 4173, runProof = prove) {
     } catch (error) {
       // The author reads `error`; whoever runs the server keeps the raw error in `detail` and in this log.
       console.error(error);
-      return json(500, { error: serverErrorWords(error), detail: String(error?.message ?? error) });
+      const words = error instanceof LiveMeasurementError
+        ? incompleteMeasurementWords(error.reason) : serverErrorWords(error);
+      return json(500, { error: words, detail: String(error?.message ?? error) });
     }
   });
   const origin = `http://127.0.0.1:${await listen(server, port)}`;
