@@ -78,33 +78,33 @@ async function reader(t) {
 const SETTLED = `${q('[data-slot=agility-surface-parity]')}?.getAttribute('aria-busy') === null`;
 const RECT = `(() => { const r = ${q(TERMINAL)}.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY]; })()`;
 for (const mode of ['old', 'new']) {
-  test(`PROBE terminal seam ${mode}`, { timeout: 600000 }, async (t) => {
-    const page = await reader(t);
+  test(`PROBE terminal seam ${mode}`, { timeout: 900000 }, async (t) => {
     const out = [];
     for (let i = 0; i < Number(process.env.PROBE_N || 10); i++) {
-      await page.open();
-      await page.surface('tui', TERMINAL);
-      await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="100"]');
-      await page.wait(SETTLED);
-      await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="120"]');
-      if (mode === 'new') await page.wait(SETTLED);
-      await page.look(LOOKS[0]);
-      const { line, cell, bottom } = await page.evaluate(`(() => {
-        const pre = ${q(TERMINAL)}, style = getComputedStyle(pre), rows = pre.textContent.split('\\n');
-        return { line: parseFloat(style.lineHeight), cell: parseFloat(style.fontSize) * 0.63,
-          bottom: rows.findIndex((row) => row.startsWith('┗')) };
-      })()`);
-      const busy = await page.evaluate(`!(${SETTLED})`);
-      const rows = pngPixels(await page.shot(TERMINAL, `probe-${mode}-${i}`));
-      const after = await page.evaluate(RECT);
-      const clip = await page.evaluate(`window.__clip`);
-      const contrast = (pixel, ground) => Math.max(...pixel.map((value, k) => Math.abs(value - ground[k])));
-      let gap = -1;
-      for (let y = Math.ceil(line * 0.7); y < Math.floor(line * (bottom + 0.3)); y++) {
-        const row = rows[y];
-        if (!row.slice(0, Math.ceil(cell)).some((p) => contrast(p, row[Math.ceil(cell) + 1]) > 12)) { gap = y; break; }
-      }
-      out.push({ i, busy, clip, after, moved: Math.abs(after[1] - clip[1]) >= 1, gap });
+      await t.test(`${mode} ${i}`, async (t) => {
+        const page = await reader(t);
+        await page.open();
+        await page.surface('tui', TERMINAL);
+        await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="120"]');
+        if (mode === 'new') await page.wait(SETTLED);
+        await page.look(LOOKS[0]);
+        const { line, cell, bottom } = await page.evaluate(`(() => {
+          const pre = ${q(TERMINAL)}, style = getComputedStyle(pre), rows = pre.textContent.split('\\n');
+          return { line: parseFloat(style.lineHeight), cell: parseFloat(style.fontSize) * 0.63,
+            bottom: rows.findIndex((row) => row.startsWith('┗')) };
+        })()`);
+        const busy = await page.evaluate(`!(${SETTLED})`);
+        const rows = pngPixels(await page.shot(TERMINAL, `probe-${mode}-${i}`));
+        const after = await page.evaluate(RECT);
+        const clip = await page.evaluate(`window.__clip`);
+        const contrast = (pixel, ground) => Math.max(...pixel.map((value, k) => Math.abs(value - ground[k])));
+        let gap = -1;
+        for (let y = Math.ceil(line * 0.7); y < Math.floor(line * (bottom + 0.3)); y++) {
+          const row = rows[y];
+          if (!row.slice(0, Math.ceil(cell)).some((p) => contrast(p, row[Math.ceil(cell) + 1]) > 12)) { gap = y; break; }
+        }
+        out.push({ i, busy, clip, after, moved: Math.abs(after[1] - clip[1]) >= 1, gap });
+      });
     }
     t.diagnostic(`PROBE ${mode}: moved ${out.filter((o) => o.moved).length} of ${out.length}, ` +
       `gap ${out.filter((o) => o.gap >= 0).length} of ${out.length}, busy ${out.filter((o) => o.busy).length}`);
