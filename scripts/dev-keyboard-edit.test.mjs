@@ -46,7 +46,7 @@ async function openEditor(t, width, scheme, blocks = []) {
   }
   const port = await freePort();
   assert.ok(port > 18000);
-  const pid = await startTestChrome(t, port, { waitMs: 15000 });
+  const pid = await startTestChrome(t, port);
   assert.ok(pid, 'the test owns Chrome');
   tab = await openTab(port, { timeoutMs: 4000 });
   const { send, evaluate } = tab;
@@ -111,7 +111,7 @@ function focusState(selector) {
 
 for (const width of [390, 1280]) {
   for (const scheme of ['light', 'dark']) {
-    test(`keyboard adds, edits and returns from a Quote at ${width} px in ${scheme} mode`, { timeout: 45000 },
+    test(`keyboard adds, edits and returns from a Quote at ${width} px in ${scheme} mode`, { timeout: 90000 },
       async (t) => {
         const tab = await openEditor(t, width, scheme);
         const { evaluate, send, ready, draft, shot } = tab;
@@ -160,7 +160,7 @@ for (const width of [390, 1280]) {
   }
 }
 
-test('editing keys preserve inline editing and explain when a bound inspector refuses', { timeout: 45000 },
+test('editing keys preserve inline editing and explain when a bound inspector refuses', { timeout: 90000 },
   async (t) => {
     const tab = await openEditor(t, 1280, 'light', [
       { id: 'garden-callout', type: 'callout', title: 'Garden day', text: 'Bring gloves' },

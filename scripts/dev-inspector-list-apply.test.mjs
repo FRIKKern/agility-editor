@@ -56,7 +56,7 @@ async function openEditor(t, width) {
   const body = JSON.stringify(start);
   const seeded = await fetch(draftUrl, { method: 'PUT', body, signal: AbortSignal.timeout(4000) });
   assert.equal(seeded.status, 200);
-  pid = await startChrome(port, { waitMs: 15000, signal: t.signal });
+  pid = await startChrome(port, { signal: t.signal });
   tab = await openTab(port, { timeoutMs: 4000 });
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await tab.send('Emulation.setDeviceMetricsOverride', { width, height: 980, mobile: false, deviceScaleFactor: 1 });

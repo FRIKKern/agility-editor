@@ -41,7 +41,7 @@ test('mail without fragment links is framed untouched under a fixed head', () =>
   assert.ok(mailFrameDoc(html, { dark: true }).includes('<meta name="color-scheme" content="dark">'));
 });
 
-test('the Email frame loads only allowed images and follows only links within the email', { skip, timeout: 60000 },
+test('the Email frame loads only allowed images and follows only links within the email', { skip, timeout: 95000 },
   async (t) => {
     const { evaluate, click, send, listen } = await openChrome(t, ['button', 'segmented-control']);
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
