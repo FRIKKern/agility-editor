@@ -82,14 +82,14 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
   for (const s of ['data-skin="neutral" data-color-scheme="system"',
     '<section data-section="s1" data-slot="agility-canvas"', '<h1 data-block="h1">Welcome</h1>',
     '<p data-block="p1">Start with a shape.', '<figcaption>A study in simple shapes.</figcaption>',
-    '<a data-block="a1" data-slot="agility-action" href="#">Return to the top</a>', '@media (width >= 48em)']) {
+    '<a data-block="a1" data-slot="agility-action" href="#">Return to the top</a>', '@container (width >= 48em)']) {
     ok(html.includes(s), s);
   }
   match(html, /<figure><img data-block="img" .*alt="A triangle centered on a plain background\."/);
   for (const [frame, cols] of [['compact', 8], ['wide', 24]]) {
     const fixed = await readHtml(`/live?frame=${frame}`);
     match(fixed, new RegExp(`--agility-cols:${cols}\\b`));
-    doesNotMatch(fixed, /@media \(width [<>]=? 48em\)/);
+    doesNotMatch(fixed, /@container \(width/);
   }
 });
 
