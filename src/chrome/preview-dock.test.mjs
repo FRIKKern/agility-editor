@@ -107,3 +107,33 @@ test('under a preview taller than its box, "More below" shows until it is scroll
     await frame();
     equal(more.hidden, true, 'closing the preview hides it too');
   });
+
+test('content that arrives in a preview never pushes a focused control below it out of place', async () => {
+  const { window } = new JSDOM('<!doctype html><main><div id="c"><div tabindex="0">Block</div></div></main>',
+    { pretendToBeVisual: true });
+  const doc = window.document;
+  const editor = /** @type {HTMLElement} */ (doc.getElementById('c'));
+  const dock = mountPreviewDock(editor);
+  const region = doc.createElement('section');
+  dock.append(region);
+  fitPreviews(dock, editor);
+  const frame = () => new Promise((done) => window.requestAnimationFrame(() => done(undefined)));
+  // jsdom has no layout: the block is at 100 until the preview's content pushes it to 452.
+  let top = 100;
+  const button = /** @type {HTMLElement} */ (doc.querySelector('[tabindex]'));
+  button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top });
+  /** @type {unknown[]} */ const scrolled = [];
+  window.scrollBy = /** @type {any} */ ((/** @type {unknown} */ by) => { scrolled.push(by); top = 100; });
+  button.focus();
+  await frame();
+  top = 452;
+  region.append(doc.createElement('ul'));
+  await frame();
+  await frame();
+  deepEqual(scrolled, [{ top: 352, behavior: 'instant' }], 'the page scrolls back by as much');
+  // The author's own scroll is theirs: a later change measures from there.
+  region.append(doc.createElement('p'));
+  await frame();
+  await frame();
+  equal(scrolled.length, 1, 'nothing moved, nothing scrolls');
+});

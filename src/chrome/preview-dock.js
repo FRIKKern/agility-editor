@@ -32,7 +32,8 @@ export function fitPreviews(dock, editor) {
   const view = dock.ownerDocument.defaultView;
   if (!view) return;
   const regions = /** @type {HTMLElement[]} */ ([...dock.children]);
-  for (const region of regions) moreBelow(region, view);
+  const settle = holdFocus(dock, view);
+  for (const region of regions) moreBelow(region, view, settle);
   const sheet = view.matchMedia?.('(width < 1820px)');
   let last = '';
   const fit = () => {
@@ -92,8 +93,9 @@ export const MORE = 'More below \u2193';
  * the box (a -1rem top margin), so showing or hiding it moves nothing, covers nothing and is never under the sheet.
  * Screen readers read the whole preview anyway, so it is hidden from them and nothing is announced as it scrolls.
  * @param {HTMLElement} region @param {Window & typeof globalThis} view
+ * @param {() => void} settle keeps the focus in sight after the preview's content changes (holdFocus)
  */
-function moreBelow(region, view) {
+function moreBelow(region, view, settle) {
   const more = region.ownerDocument.createElement('p');
   more.dataset.slot = 'agility-preview-more';
   more.setAttribute('aria-hidden', 'true');
@@ -101,13 +103,18 @@ function moreBelow(region, view) {
   more.style.cssText = 'margin: -1rem 0 0; height: 1rem; overflow: hidden; font-size: 0.8125rem; line-height: 1rem;'
     + ' text-align: end; color: var(--ui-muted-foreground)';
   region.after(more);
-  const resize = view.ResizeObserver && new view.ResizeObserver(() => later());
+  // Its content changed: the focus may have moved. A scroll in the box is the author's own and moves nothing.
+  let changed = false;
+  const grew = () => { changed = true; later(); };
+  const resize = view.ResizeObserver && new view.ResizeObserver(grew);
   const update = () => {
     // The box keeps its height once capped, while what is in it grows: a picture loads, a frame redraws.
     for (const node of [region, ...region.children]) resize?.observe(node);
     more.hidden = region.hidden;
     const left = region.scrollHeight - region.clientHeight - region.scrollTop;
     more.style.visibility = left > 1 ? '' : 'hidden';
+    if (changed) settle();
+    changed = false;
   };
   let queued = 0;
   const later = () => {
@@ -116,8 +123,35 @@ function moreBelow(region, view) {
   };
   region.addEventListener('scroll', later, { passive: true });
   // The region opens and closes, its panel redraws on each save, and fitPreviews sets its height.
-  new view.MutationObserver(later).observe(region, {
+  new view.MutationObserver(grew).observe(region, {
     attributes: true, attributeFilter: ['hidden', 'style'], childList: true, subtree: true, characterData: true,
   });
   update();
+}
+
+/**
+ * Content that arrives after the focus (Email's differences fill in when the browser is idle) never carries the
+ * focused control out of sight. Inside a preview, it is brought back into view by the shortest distance, which also
+ * scrolls the preview's box; the box ends above the inspector sheet. Below the dock, the page scrolls back by as much
+ * as the dock pushed it down. Returns the check to run once a preview's content has changed.
+ * @param {HTMLElement} dock @param {Window & typeof globalThis} view
+ */
+function holdFocus(dock, view) {
+  const doc = dock.ownerDocument;
+  /** @type {{ node: Element, top: number } | undefined} */ let held;
+  const note = () => {
+    const node = doc.activeElement;
+    held = node && node !== doc.body ? { node, top: node.getBoundingClientRect().top } : undefined;
+  };
+  doc.addEventListener('focusin', note);
+  view.addEventListener('scroll', note, { passive: true });
+  return () => {
+    const node = doc.activeElement;
+    if (node && dock.contains(node) && node !== dock) node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    else if (node && held?.node === node && dock.compareDocumentPosition(node) & 4) {
+      const moved = node.getBoundingClientRect().top - held.top;
+      if (Math.abs(moved) >= 1) view.scrollBy({ top: moved, behavior: 'instant' });
+    }
+    note();
+  };
 }
