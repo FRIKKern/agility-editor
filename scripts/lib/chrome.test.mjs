@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { chromeUp, profileDir, startChrome, stopChrome, stopOwnedChrome } from './chrome.mjs';
+import { CHROME_ARGS, chromeUp, profileDir, startChrome, stopChrome, stopOwnedChrome } from './chrome.mjs';
 import { files } from './files.mjs';
 import { assertBrowserAllowed, NO_BROWSER_MARKER, NO_BROWSER_MARKERS, NO_BROWSER_MESSAGE } from './no-browser.mjs';
 import { freePort, useChrome } from '../../test-support/chrome-env.mjs';
@@ -79,7 +79,7 @@ for (const failure of ['PID file write', 'DevTools readiness', 'first group stop
       await assert.rejects(startChrome(port, { waitMs: 0, stopMs: 0 }),
         (/** @type {NodeJS.ErrnoException} */ error) => {
           if (failure === 'PID file write') assert.equal(error.code, 'EISDIR');
-          else assert.match(error.message, /was not up/);
+          else assert.match(error.message, /launch timed out/);
           if (stopFailed) {
             assert.ok(error instanceof AggregateError);
             assert.equal(error.errors[1].code, 'EPERM');
@@ -226,4 +226,29 @@ test('every file that starts a browser calls the no-browser guard', () => {
     && !f.endsWith('/no-browser.mjs') && LAUNCH.test(read(f)));
   assert.ok(launchers.includes('scripts/lib/chrome.mjs'), 'the fence found no launcher, so it fences nothing');
   assert.deepEqual(launchers.filter((f) => !read(f).includes('assertBrowserAllowed(')), []);
+});
+
+// Chrome without a usable keychain waits forever on a prompt it cannot show, so every launch takes CHROME_ARGS.
+test('the one Chrome launcher uses the mock keychain and no other file builds launch flags', () => {
+  assert.ok(CHROME_ARGS.includes('--use-mock-keychain'));
+  const root = new URL('../../', import.meta.url).pathname;
+  const own = files(root).filter((f) => /\.m?js$/.test(f) && !f.startsWith('docs/') && !f.endsWith('chrome.test.mjs')
+    && /--remote-debugging|--headless/.test(readFileSync(root + f, 'utf8')));
+  assert.deepEqual(own, ['scripts/lib/chrome.mjs']);
+});
+
+// A stand-in that never answers on DevTools, with a worker in its group. Time runs 15 times fast, so the
+// 15 s launch limit (not the 60 s asked for) passes in about a second.
+test('a Chrome that never comes up is killed with its group at the launch limit', { timeout: 20000 }, async (t) => {
+  fakeMarker(t, false);
+  const bin = `${tempDir(t)}/chrome`;
+  writeFileSync(bin, '#!/bin/sh\necho "$@" > "$0.args"\nsleep 60 & echo $! > "$0.worker"\nwait\n', { mode: 0o755 });
+  useChrome(t, bin);
+  const now = performance.now.bind(performance), start = now();
+  t.mock.method(performance, 'now', () => start + (now() - start) * 15);
+  const port = await freePort();
+  await assert.rejects(startChrome(port, { waitMs: 60000 }), /launch timed out after 15 s .*DevTools never answered/);
+  assert.ok(readFileSync(`${bin}.args`, 'utf8').trim().split(' ').includes('--use-mock-keychain'));
+  assert.throws(() => process.kill(Number(readFileSync(`${bin}.worker`, 'utf8')), 0), { code: 'ESRCH' });
+  assert.equal(existsSync(profileDir(port)), false);
 });
