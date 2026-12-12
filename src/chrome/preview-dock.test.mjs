@@ -30,6 +30,7 @@ test('the previews join a dock first in main, before the canvas and the details'
   for (const region of /** @type {HTMLElement[]} */ ([...dock.querySelectorAll(':scope > section')])) {
     equal(region.hidden, true, 'Web shows no preview there');
     deepEqual([region.style.marginBlock, region.style.overflowY], ['1rem', 'auto']);
+    equal(region.style.scrollPaddingBlock, '8px', 'Tab brings a control in with its focus ring');
     ok(parseFloat(region.style.maxHeight) > 0, 'a preview has a height to scroll in');
   }
 });
