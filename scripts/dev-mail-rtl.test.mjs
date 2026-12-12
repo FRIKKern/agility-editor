@@ -61,7 +61,7 @@ test('Email lays out each line at its reading start', { timeout: 180000, skip: !
       await open('/', 'document.querySelector("bp-agility")?.readOnly === false', theme);
       equal(await evaluate('innerWidth'), width);
       await choose('email');
-      if (width === 390) await pick('Preview width', 'mobile');
+      if (width === 390) await pick('Email width', 'mobile');
       if (theme === 'dark') await pick('Dark-mode checks', 'on');
       const email = await until(() => evaluate(measure), Array.isArray);
       results.push([`email-${name}`, email]);

@@ -28,7 +28,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   const parser = new (doc.defaultView?.DOMParser ?? DOMParser)();
   const page = parser.parseFromString(MAIL_PREVIEW_MARKUP, 'text/html');
   const element = doc.importNode(/** @type {HTMLElement} */ (page.body.firstElementChild), true);
-  const widthControl = element.querySelector('[aria-label="Preview width"]');
+  const widthControl = element.querySelector('[aria-label="Email width"]');
   const darkControl = element.querySelector('[aria-label="Dark-mode checks"]');
   const darkField = darkControl.parentNode;
   const darkDescription = doc.createElement('p');

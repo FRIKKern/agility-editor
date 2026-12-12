@@ -87,7 +87,7 @@ test('the form has an Email link and a Terminal difference, and the Proof focuse
         equal(await evaluate(`Boolean(${query(BACK)})`), false, at);
 
         await choose('email');
-        if (width === 390) await pick('Preview width', 'mobile');
+        if (width === 390) await pick('Email width', 'mobile');
         if (theme === 'dark') await pick('Dark-mode checks', 'on');
         const mail = await until(() => evaluate(`(() => {
           const body = ${mailBodyIn()};

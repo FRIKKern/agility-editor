@@ -78,7 +78,7 @@ export async function openProduct(t, width, scheme, specs, href) {
   const surface = async (value) => {
     await press(`[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`);
     if (value !== 'email') return;
-    if (width === 390) await press(`${PANEL} [aria-label="Preview width"] ui-segmented-control-item[value=mobile]`);
+    if (width === 390) await press(`${PANEL} [aria-label="Email width"] ui-segmented-control-item[value=mobile]`);
     if (scheme === 'dark') {
       await press(`${PANEL} [aria-label="Dark-mode checks"] ui-segmented-control-item[value=on]`);
       await waitFor(`${q(`${PANEL} iframe`)}.title.endsWith(', dark')`);
