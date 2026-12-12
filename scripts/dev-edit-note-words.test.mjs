@@ -19,20 +19,21 @@ const UNDER = `(() => {
   const note = document.querySelector('[data-slot=agility-key-note]'), n = note.getBoundingClientRect();
   const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]'), focus = document.activeElement;
   const meets = (b) => n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom;
-  const words = [], walk = document.createTreeWalker(canvas, NodeFilter.SHOW_TEXT);
-  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-    const box = t.parentElement.getBoundingClientRect();
-    if (!t.nodeValue.trim() || focus.contains(t) || box.width <= 1 || box.height <= 1) continue;
-    const range = document.createRange();
-    range.selectNodeContents(t);
-    if ([...range.getClientRects()].some(meets)) words.push(t.nodeValue.trim());
-  }
   let floor = innerHeight;
   for (const hit of document.elementsFromPoint(innerWidth / 2, innerHeight - 2)) {
     for (let el = hit; el && !el.contains(note); el = el.parentElement) {
       const { position } = getComputedStyle(el);
       if (position === 'fixed' || position === 'sticky') floor = Math.min(floor, el.getBoundingClientRect().top);
     }
+  }
+  const words = [], walk = document.createTreeWalker(canvas, NodeFilter.SHOW_TEXT);
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+    const box = t.parentElement.getBoundingClientRect();
+    if (!t.nodeValue.trim() || focus.contains(t) || box.width <= 1 || box.height <= 1) continue;
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    // Words behind the sheet are not shown, so they are not the note's to hide.
+    if ([...range.getClientRects()].some((r) => r.top < floor && meets(r))) words.push(t.nodeValue.trim());
   }
   // Lying over the sheet, below the box, the note may hide the sheet's own controls.
   const f = focus.getBoundingClientRect(), over = n.top >= f.bottom && n.bottom > floor;
