@@ -88,7 +88,7 @@ test('Layout, a closed disclosure: its button in the Apply row, its fields at th
   assert.equal([toggle.getAttribute('aria-expanded'), region.hidden].join(), 'true,false');
   assert.deepEqual(i.shown(), AREA);
   assert.deepEqual(AREA.map((name) => i.input(name).value), ['1', '2', '3', '10']);
-  assert.equal(i.status(), 'Screen size: Wide');
+  assert.equal(i.status(), 'Changes the Wide layout');
   assert.equal(i.button('Pin frame').hidden, true);
   assert.equal(i.button('Reset to derived layout').hidden, true);
   assert.equal(i.button('Apply layout').hasAttribute('disabled'), true, 'nothing changed yet');
@@ -116,7 +116,7 @@ test('a typed move and resize apply once each, in the frame being edited, named 
   assert.equal(i.calls[1].label, `Resized ${name}`);
   i.editor.setAttribute('frame', 'compact');
   await new Promise((done) => setTimeout(done));
-  assert.equal(i.status(), 'Screen size: Compact');
+  assert.equal(i.status(), 'Changes the Compact layout');
   assert.deepEqual(AREA.map((key) => i.input(key).value), ['1', '1', '2', '8']);
   i.edit('row', '4');
   i.edit('colSpan', '4');

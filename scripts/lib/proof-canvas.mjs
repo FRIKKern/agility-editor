@@ -4,8 +4,10 @@ import { openPage } from '../../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../../judge/browser/measure.mjs';
 import { assetDocument, withAssetBase } from './barkui-serve.mjs';
 import { BREAKPOINT, LIVE_CSS, liveEmptySection, liveSurface } from './dev-live-page.mjs';
+import { LARGE_FRAMES, LARGE_PX } from './large-text.mjs';
 
 export { FRAMES };
+export { LARGE_LAW, largeTextFindings, withLargeText } from './large-text.mjs';
 
 async function captureCanvases(origin, port, { section, fields }) {
   const page = await openPage(port);
@@ -80,13 +82,18 @@ export class LiveMeasurementError extends Error {
   }
 }
 
-export async function measureLive(file, port, frames) {
+/** @param {string} file /live, saved @param {number} port @param {{ name: string, w: number, h: number }[]} frames
+ * @param {number} [fontPx] the browser's text size */
+export async function measureLive(file, port, frames, fontPx = undefined) {
   try {
-    return await measurePage(file, { port, frames, docId: 'm1' });
+    return await measurePage(file, { port, frames, docId: 'm1', fontPx });
   } catch (error) {
     throw new LiveMeasurementError(error);
   }
 }
+
+/** /live at 200 % text, for the large-text pass (large-text.mjs). @param {string} file @param {number} port */
+export const measureLarge = (file, port) => measureLive(file, port, LARGE_FRAMES, LARGE_PX);
 
 /** Compare the same block even when the two renderers return their blocks in a different order. */
 function differentWords(blocks, liveBlocks) {

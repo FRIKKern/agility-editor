@@ -1,3 +1,4 @@
+import { BUTTON_WRAP } from './button.js';
 import { FRAME_HEIGHT } from './mail-frame.js';
 
 const MARKUP = `
@@ -5,7 +6,7 @@ const MARKUP = `
   <ui-dialog-trigger>
     <ui-button aria-label="Open at 100%">
       <button type="button" data-slot="button" aria-haspopup="dialog"
-        style="margin-block-end: calc(var(--ui-spacing, 0.25rem)*3);">Open at 100%</button>
+        style="margin-block-end: calc(var(--ui-spacing, 0.25rem)*3); ${BUTTON_WRAP}">Open at 100%</button>
     </ui-button>
   </ui-dialog-trigger>
   <ui-dialog-backdrop data-slot="dialog-backdrop" hidden></ui-dialog-backdrop>
