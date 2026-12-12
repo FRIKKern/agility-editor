@@ -229,8 +229,8 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     wide.host.style.display = state.wide === undefined ? 'none' : '';
     wide.slot.setAttribute('aria-pressed', String(pressed));
     wide.slot.toggleAttribute('data-pressed', pressed);
-    const frame = pressed ? 'Wide layout, as readers on a large screen see it. Your text size would pick Compact here, '
-      + 'so the canvas may scroll sideways' : `${shown === 'compact' ? 'Compact' : 'Wide'}${
+    const frame = pressed ? 'Wide layout, as readers on a large screen see it · Your text size would pick Compact, so '
+      + 'the canvas may scroll sideways' : `${shown === 'compact' ? 'Compact' : 'Wide'}${
         state.narrowed === true ? ', fit to the window' : ''}`;
     const message = stress === 'off'
       ? `${width} px · ${frame}`

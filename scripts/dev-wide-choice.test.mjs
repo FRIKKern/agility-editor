@@ -103,7 +103,7 @@ for (const scheme of ['light', 'dark']) {
     for (let i = 0; i < 40 && (await tab.evaluate(LOOK)).cols !== 24; i++) await pause(50);
     const chosen = await look('', { width: 1440, font: 32, scheme, name: 'editor 1440 200% Wide chosen' });
     deepEqual([chosen.cols, chosen.pressed, chosen.focused, chosen.sideways], [24, 'true', true, 0], 'Wide chosen');
-    ok(/^1440 px · Wide layout, as readers on a large screen see it\. Your text size would pick Compact here/
+    ok(/^1440 px · Wide layout, as readers on a large screen see it · Your text size would pick Compact, so the/
       .test(chosen.line), chosen.line);
     const narrow = await look('', { width: 1024, font: 32, scheme, name: 'editor 1024 200% Wide chosen' });
     ok(narrow.inside > 0 && narrow.sideways === 0, `scrolls inside the editor: ${JSON.stringify(narrow)}`);
