@@ -9,7 +9,8 @@
 // --hide-scrollbars, bare: the checks' oracles are measured without scrollbars, so bars stay hidden.
 // To draw real bars, see #508.
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { setTimeout as pause } from 'node:timers/promises';
 import { closeOwnedChrome, ownChrome, reapStaleChrome } from './chrome-process.mjs';
 import { assertBrowserAllowed } from './no-browser.mjs';
@@ -47,23 +48,69 @@ export function stopOwnedChrome(port, pid) {
   return closeOwnedChrome(profileDir(port), pid);
 }
 
+// A loopback port for DevTools, below every usual ephemeral range (Linux 32768–60999, macOS 49152–65535). A port
+// from bind(0) is released before Chrome binds it, and a server started on port 0 in that gap could take it: Chrome
+// then waits behind it and never answers (three CI failures on 2026-12-12). No port-0 bind or outgoing socket lands
+// here, and it stays under the fixed ports the judge and some dev tests use (22000–28499).
+export async function freePort(tries = 50) {
+  for (let i = 0; i < tries; i++) {
+    const port = 10000 + Math.floor(Math.random() * 12000);
+    const server = createServer();
+    const bound = await new Promise((done) => {
+      server.once('error', () => done(false));
+      server.listen(port, '127.0.0.1', () => done(true));
+    });
+    if (bound) return new Promise((done) => server.close(() => done(port)));
+  }
+  throw new Error(`no free loopback port between 10000 and 21999 after ${tries} tries`);
+}
+
+// What answers on the port when Chrome is not up: another server (Chrome waits behind it, so a retry can't help).
+async function portHolder(port) {
+  try {
+    const { status } = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1500) });
+    return `another server answers HTTP ${status} there`;
+  } catch { return null; }
+}
+
+// The last lines Chrome wrote to stderr (its log in the profile), for a start that failed.
+function chromeLog(dir) {
+  try { return readFileSync(`${dir}/chrome.log`, 'utf8').trim().split('\n').slice(-3).join(' | ').slice(0, 600); }
+  catch { return ''; }
+}
+
 // Refuses on a machine marked no-browser before it reaps, borrows or spawns anything (no-browser.mjs).
 // A borrowed DevTools port has no owned PID. Only the process that started a group can stop it.
-export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal = undefined } = {}) {
+// When the wait runs out with nothing on the port, the Chrome is stopped and one fresh one starts, and `log` says why.
+export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal = undefined,
+  log = (/** @type {string} */ line) => console.error(line) } = {}) {
   assertBrowserAllowed();
-  const dir = profileDir(port);
   reapStaleChrome(profilePrefix);
   const up = await chromeUp(port, signal);
   signal?.throwIfAborted();
   if (up) return null;
   const chrome = findChrome();
   if (!chrome) throw new Error('no Chrome found: set CHROME to the path of a Chrome or Chromium binary');
+  try {
+    return await launch(chrome, port, { waitMs, stopMs, signal });
+  } catch (error) {
+    if (!error.retry || signal?.aborted) throw error;
+    log(`${error.message}; nothing answers on ${port}, so the first Chrome is stopped and a fresh one starts`);
+    return launch(chrome, port, { waitMs, stopMs, signal });
+  }
+}
+
+async function launch(chrome, port, { waitMs, stopMs, signal }) {
+  const dir = profileDir(port);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   closeSync(openSync(`${dir}/chrome.lock`, 'wx', 0o600));
-  let child;
+  let child, retry = false;
   try {
-    child = spawn(chrome, chromeArgs(port, dir),
-      { detached: true, stdio: 'ignore', env: { ...process.env, TMPDIR: '/tmp/' } });
+    const err = openSync(`${dir}/chrome.log`, 'a', 0o600);
+    try {
+      child = spawn(chrome, chromeArgs(port, dir),
+        { detached: true, stdio: ['ignore', 'ignore', err], env: { ...process.env, TMPDIR: '/tmp/' } });
+    } finally { closeSync(err); }
     let gone = false;
     child.once('exit', () => { gone = true; });
     child.once('error', () => { gone = true; });
@@ -78,8 +125,11 @@ export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal 
       if (gone || remaining <= 0) break;
       await pause(Math.min(200, remaining), undefined, { signal });
     }
-    throw new Error(gone ? `headless Chrome on ${port} exited before it came up`
-      : `headless Chrome on ${port} was not up after ${waitMs / 1000} s`);
+    const holder = gone ? null : await portHolder(port);
+    retry = !gone && !holder;
+    const why = [holder, chromeLog(dir) && `Chrome's last words: ${chromeLog(dir)}`].filter(Boolean).join('; ');
+    throw new Error((gone ? `headless Chrome on ${port} exited before it came up`
+      : `headless Chrome on ${port} was not up after ${waitMs / 1000} s`) + (why ? `: ${why}` : ''));
   } catch (error) {
     try {
       if (child) {
@@ -92,7 +142,7 @@ export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal 
     } catch (cleanup) {
       throw new AggregateError([error, cleanup], error.message, { cause: error });
     }
-    throw error;
+    throw Object.assign(error, { retry });
   }
 }
 
@@ -104,6 +154,12 @@ export function startTestChrome(t, port, { waitMs = 60000 } = {}) {
     const pid = await startup?.catch(() => null);
     await stopOwnedChrome(port, pid);
   });
-  startup = startChrome(port, { waitMs, signal: t.signal });
+  // Each start prints its time, so CI logs show how long starts take, not only the ones that fail.
+  const begin = performance.now();
+  const log = (/** @type {string} */ line) => t.diagnostic(line);
+  startup = startChrome(port, { waitMs, signal: t.signal, log }).then((pid) => {
+    if (pid) log(`Chrome on ${port} up in ${Math.round(performance.now() - begin)} ms`);
+    return pid;
+  });
   return startup;
 }
