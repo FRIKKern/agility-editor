@@ -7,7 +7,7 @@ import { incompleteMeasurementWords } from '../src/core/proof-issues.js';
 import {
   injectBarkui, loadBarkuiAssets, MIME, PARTS, resolveAsset, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
-import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, freePort, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { liveProofInput, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
 import { readDraftBody, readDraftJson, serverErrorWords } from './lib/draft.mjs';
 import {
@@ -32,9 +32,7 @@ export async function prove(origin, { section, fields, rev }, frames = FRAMES, p
   }
   const ownChrome = port === undefined;
   if (ownChrome) {
-    const probe = createServer();
-    port = await listen(probe, 0);
-    await new Promise((done) => probe.close(done));
+    port = await freePort();
     if (await chromeUp(port)) throw new Error('Chrome port is in use.');
   }
 
