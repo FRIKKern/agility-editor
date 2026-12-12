@@ -3,12 +3,11 @@
 import { deepEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from './lib/chrome.mjs';
-import { EDITOR, PAINT, waiter } from './lib/keyboard-journey.mjs';
+import { EDITOR, PAINT, keyboard, waiter } from './lib/keyboard-journey.mjs';
 import { openEditor } from '../test-support/dev-editor-tab.mjs';
+import { BUTTONS, LATE, RING, SEEN, SIDEWAYS, SURFACE, reloadAt } from './lib/preview-dock-probes.mjs';
 
 const EVIDENCE = process.env.AGILITY_DOCK_EVIDENCE;
-const SURFACE = (/** @type {string} */ value) =>
-  `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 
 // At 200 % text on a phone the header alone ends below the sheet's top (62 % of the window). The preview still gets a
 // cap, so it scrolls in its box instead of growing to its whole content (4298 px at 390 before).
@@ -46,20 +45,6 @@ test('at 390 and 320 with 200 % text, the docked preview has a height cap and it
   }
 });
 
-
-// Where the focused control is: in its preview's box, in the window, above the inspector sheet. Numbers in px.
-const SEEN = (/** @type {string} */ id) => `(() => {
-  const r = document.activeElement.getBoundingClientRect(), px = (n) => Math.round(n);
-  const region = document.getElementById('${id}'), box = region.getBoundingClientRect();
-  const sheet = document.querySelector('.inspector').getBoundingClientRect();
-  return { top: px(region.scrollTop), inBox: r.top >= box.top - 1 && r.bottom <= box.bottom + 1,
-    inWindow: r.top >= 0 && r.bottom <= innerHeight, aboveSheet: r.bottom <= sheet.top + 1,
-    at: [px(r.top), px(r.bottom)], box: [px(box.top), px(box.bottom)], sheet: px(sheet.top) };
-})()`;
-// 352 px of late content right under the preview's heading, as #515 measured Email's differences arriving.
-const LATE = (/** @type {string} */ id) => `(() => { const late = document.createElement('div');
-  late.dataset.late = ''; late.style.height = '352px'; document.querySelector('#${id} > h2').after(late); })()`;
-
 // Email's differences fill in when the browser is idle, above the controls. A focused control there stays inside its
 // box and above the sheet (WCAG 2.4.11). With the focus elsewhere, the browser's own scroll anchoring is untouched.
 for (const scheme of /** @type {const} */ (['light', 'dark'])) {
@@ -72,12 +57,7 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     // A window the author is in: focus fires its events, as it does for a person.
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     for (const [width, height, text] of [[390, 844, 16], [1440, 900, 16], [390, 844, 32], [1440, 900, 32]]) {
-      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-      await send('Page.setFontSizes', { fontSizes: { standard: text, fixed: text * 13 / 16 } });
-      await evaluate('window.agilityBefore = true');
-      await send('Page.reload', {});
-      await wait('!window.agilityBefore && document.readyState === "complete"');
-      await ready();
+      await reloadAt({ send, evaluate, ready }, width, height, text);
       for (const [value, id] of [['email', 'mail-preview'], ['tui', 'tui-preview']]) {
         const look = `${width} ${text * 100 / 16} % ${value} ${scheme}`;
         await evaluate(`${EDITOR}.focusBlock('h1')`);
@@ -136,17 +116,6 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
 
 // Every button in Email's and Terminal's boxes wraps its label rather than run past the box's side, so neither box
 // scrolls sideways (View HTML source ran 92 px past at 320 with 200 % text, Previous block 38 px).
-const BUTTONS = (/** @type {string} */ id) =>
-  `[...document.querySelectorAll('#${id} :is(button, [data-slot=button])')]`;
-const SIDEWAYS = (/** @type {string} */ id) => `(() => {
-  const region = document.getElementById('${id}'), box = region.getBoundingClientRect();
-  const right = box.left + region.clientLeft + region.clientWidth;
-  return { sideways: region.scrollWidth - region.clientWidth, cut: ${BUTTONS(id)}.filter((el) => {
-    const r = el.getBoundingClientRect();
-    const out = r.left < box.left - 0.5 || r.right > right + 0.5;
-    return el.checkVisibility() && (out || el.scrollWidth > el.clientWidth);
-  }).map((el) => el.textContent) };
-})()`;
 
 for (const scheme of /** @type {const} */ (['light', 'dark'])) {
   test(`at 390 and 320, 100 and 200 % text, Email's and Terminal's buttons wrap in their boxes, ${scheme}`, {
@@ -156,12 +125,7 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     const wait = waiter(evaluate);
     /** @type {string[]} */ const failed = [];
     for (const [width, height, text] of [[390, 844, 16], [320, 568, 16], [390, 844, 32], [320, 568, 32]]) {
-      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-      await send('Page.setFontSizes', { fontSizes: { standard: text, fixed: text * 13 / 16 } });
-      await evaluate('window.agilityBefore = true');
-      await send('Page.reload', {});
-      await wait('!window.agilityBefore && document.readyState === "complete"');
-      await ready();
+      await reloadAt({ send, evaluate, ready }, width, height, text);
       // Open at 100% shows once the email is drawn smaller than its width, as it is at 390 and 320.
       for (const [value, id, labels] of /** @type {[string, string, string[]][]} */ ([
         ['email', 'mail-preview', ['View HTML source', 'Open at 100%', 'Load images']],
@@ -180,5 +144,48 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
       }
     }
     deepEqual(failed, [], 'no box scrolls sideways and every button is whole in its box');
+  });
+}
+
+// Tab and Shift+Tab bring each control in the boxes in with its ring whole, 4px past it where BarkUI draws it outside
+// (Open at 100%, the width switch, the terminal): main cut up to 4.5px. A control taller than the box is left out.
+for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+  test(`Tab brings each control in Email's and Terminal's boxes in with its whole ring, ${scheme}`, {
+    skip: !findChrome(), timeout: 240000,
+  }, async (t) => {
+    const { evaluate, send, ready, shot } = await openEditor(t, 390, scheme, undefined, EVIDENCE);
+    const wait = waiter(evaluate), { press } = keyboard(send);
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    /** @type {string[]} */ const failed = [];
+    for (const [width, height, text] of [[390, 844, 16], [1440, 900, 16], [390, 844, 32], [1440, 900, 32]]) {
+      await reloadAt({ send, evaluate, ready }, width, height, text);
+      for (const [value, id] of [['email', 'mail-preview'], ['tui', 'tui-preview']]) {
+        const look = `${width} ${text * 100 / 16} % ${value} ${scheme}`;
+        await evaluate(`document.querySelector('${SURFACE(value)}').click()`);
+        await wait(`!document.getElementById('${id}').hidden`);
+        if (value === 'email') await wait(`!!document.querySelector('#${id} iframe')?.getAttribute('srcdoc')`);
+        await evaluate(PAINT);
+        await evaluate(`(() => { document.getElementById('${id}').scrollTop = 0;
+          document.querySelector('${SURFACE(value)}').focus(); })()`);
+        let seen = 0;
+        for (const shift of [0, 8]) {
+          for (let i = 0, inside = false; i < 40; i++) {
+            await press('Tab', shift);
+            await evaluate(PAINT);
+            const ring = await evaluate(RING(id));
+            if (!ring) { if (inside) break; continue; }
+            inside = true;
+            if (!ring.fits) continue;
+            seen++;
+            if (ring.above >= -0.5 && ring.below >= -0.5) continue;
+            failed.push(`${look} ${shift ? 'Shift+Tab' : 'Tab'}: ${JSON.stringify(ring)}`);
+            await shot(`dock-ring-${value}-${width}-${text * 100 / 16}-${shift ? 'up' : 'down'}-${i}`);
+          }
+        }
+        t.diagnostic(`${look}: ${seen} rings measured`);
+        if (!seen) failed.push(`${look}: no control in the box took the focus`);
+      }
+    }
+    deepEqual(failed, [], 'every ring is whole in its box');
   });
 }
