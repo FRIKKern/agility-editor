@@ -23,8 +23,9 @@ function page(position) {
   const { document } = window;
   /** @type {unknown[]} */ const scrolls = [];
   const aside = /** @type {HTMLElement} */ (document.querySelector('aside'));
-  const rect = (/** @type {Element} */ el, /** @type {number} */ top, /** @type {number} */ bottom) => {
-    el.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top, bottom, height: bottom - top });
+  const rect = (/** @type {Element} */ el, /** @type {number} */ top, /** @type {number} */ bottom, left = 0,
+    right = 390) => {
+    el.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top, bottom, height: bottom - top, left, right });
   };
   aside.scrollBy = /** @type {any} */ ((/** @type {unknown} */ to) => scrolls.push(['sheet', to]));
   const style = window.getComputedStyle.bind(window);
@@ -117,7 +118,7 @@ test('Tab from Delete block in the pinned sheet brings the next control up from 
 });
 
 test('Tab onto a control above the sheet that the sheet covers lifts the page just clear of it', async (t) => {
-  const { window, document, rect, scrolls, frame } = page('sticky');
+  const { window, document, aside, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());
   const view = /** @type {Element} */ (document.querySelector('[aria-label=View]'));
   const block = /** @type {Element} */ (document.querySelector('[data-slot=agility-block]'));
@@ -140,6 +141,10 @@ test('Tab onto a control above the sheet that the sheet covers lifts the page ju
   await focus(view);
   // One taller than the room above the sheet keeps its top 16 px into the window.
   rect(view, 100, 600);
+  await focus(view);
+  // From 1660 px the pinned inspector is a column on the right: View, left of it, is not under it.
+  rect(aside, 79, 304, 1236, 1680);
+  rect(view, 150, 186, 160, 220);
   await focus(view);
   assert.deepEqual(scrolls, [['page', { top: 506 + 16 - 450, behavior: 'instant' }],
     ['page', { top: 100 - 16, behavior: 'instant' }]]);

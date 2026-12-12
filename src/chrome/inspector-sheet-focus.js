@@ -69,11 +69,13 @@ export function keepSheetFocusInView(win, aside) {
   });
   /** @param {Element} target */
   function riseAboveSheet(target) {
-    const top = aside.getBoundingClientRect().top;
+    const sheet = aside.getBoundingClientRect();
     const box = target.getBoundingClientRect();
+    // From 1660 px the pinned inspector is a column beside the canvas: what is beside it is not under it.
+    if (box.bottom <= sheet.top || box.right <= sheet.left || box.left >= sheet.right) return;
     // As far as its top stays in the window: one taller than the room keeps its start in view.
-    const delta = Math.min(box.bottom + GAP - top, box.top - GAP);
-    if (box.bottom > top && delta > 0.5) win.scrollBy({ top: delta, behavior: 'instant' });
+    const delta = Math.min(box.bottom + GAP - sheet.top, box.top - GAP);
+    if (delta > 0.5) win.scrollBy({ top: delta, behavior: 'instant' });
   }
   // Focus that keys moved, not a click: a control the author clicked is where they can see it.
   let keyed = false;
