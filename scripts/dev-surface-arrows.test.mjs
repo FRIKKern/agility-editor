@@ -120,9 +120,8 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
   });
 
 // The focused control in the open preview: whole in the window, on top at its centre, and, with the preview itself,
-// above a pinned sheet. The
-// email's frame and the Terminal's can be taller than the preview, which scrolls them: for those, that is the part
-// the preview shows.
+// above a pinned sheet. The email's frame and the Terminal's can be taller than the preview, which scrolls them: for
+// those, that is the part the preview shows.
 const STOP = `(() => {
   const el = document.activeElement;
   const region = el.closest('[data-slot=agility-preview-dock] > *');
