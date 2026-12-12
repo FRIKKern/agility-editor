@@ -53,6 +53,11 @@ test('Tab from a docked Email preview to the canvas, with a block selected at 20
         await evaluate('scrollTo(0, 0)');
         await click(`[...document.querySelectorAll('[role=radio]')].find((r) => r.textContent.trim() === 'Email')`);
         await wait(`document.activeElement?.closest('#mail-preview') !== null`);
+        // Tab once the preview is whole: the comparison that lists its differences from Web runs when the browser is
+        // idle. Tabbing before it ends, on a slow runner, focused Desktop, and the list then arrived above it and
+        // pushed it 352 px down, out of the preview's box and under the sheet.
+        await wait(`!document.querySelector('[data-slot=agility-surface-parity]').hasAttribute('aria-busy')
+          && document.querySelectorAll('#mail-preview [data-slot=agility-surface-differences] li').length > 0`);
         const stops = [];
         for (let i = 0; i < 14 && !(await evaluate(`document.activeElement.matches('${BLOCK}')`)); i++) {
           await press('Tab');
