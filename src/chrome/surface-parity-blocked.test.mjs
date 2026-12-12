@@ -41,7 +41,7 @@ test('Email that cannot be built says so next to the switch and above its rows',
   deepEqual(differences('mail-preview'),
     ['A trap — the URL is outside the allowed mail URL schemes']);
   await parity.sync(page([{ id: 'plain', type: 'figure', src: '/plain.png', caption: 'Plain' }]));
-  deepEqual(status('email'), { text: '1 difference from the Web page in Email', state: 'differs' });
+  deepEqual(status('email'), { text: 'Email: 1 difference from Web', state: 'differs' });
   deepEqual(differences('mail-preview'),
     ['Plain — Image “Plain” has no alt text, so it is left out of the email. Add alt text to send it.']);
 });

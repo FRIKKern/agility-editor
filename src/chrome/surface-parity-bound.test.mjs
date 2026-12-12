@@ -61,7 +61,7 @@ const GAPS = ['title', 'intro', 'cta'].map((field) => `${field} has no value yet
 test('a bound heading, paragraph and action with no value: Email and Terminal leave them out and name each one',
   async () => {
     const { $, shown, buttons, line } = await saved(BOUND);
-    equal(line, '3 differences from the Web page in Email · 4 in Terminal');
+    equal(line, 'Email: 3 differences from Web · Terminal: 4');
     const body = mailBody($('#mail-preview'));
     const mail = body.textContent ?? '';
     equal(body.querySelector('td[data-block-id=back-up]'), null);
@@ -94,7 +94,7 @@ test('a difference on a bound block still shows that block on the canvas', async
   Object.assign(page.blocks[0], { binding: { field: 'title', fallback: '' } });
   Object.assign(page.blocks[2], { binding: { field: 'cta', fallback: '#nowhere' } });
   const { $, shown, buttons, line } = await saved(page);
-  equal(line, '3 differences from the Web page in Email · 3 in Terminal');
+  equal(line, 'Email: 3 differences from Web · Terminal: 3');
   const list = $('#mail-preview [data-slot=agility-surface-differences]');
   deepEqual([...list.querySelectorAll('li > span')].map((row) => row.textContent),
     [...GAPS.slice(0, 2).map((gap, i) => `${['title', 'intro'][i]} — ${gap}`),

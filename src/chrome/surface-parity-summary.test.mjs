@@ -43,7 +43,7 @@ test('the summary beside the switch says what the Proof headline says, problems 
   ok(line.startsWith('2 problems on Web · '), 'the separator is its own text, outside the inline-block part');
   // The same counts and words the Proof headline gives for this comparison.
   const told = /** @type {RegExpMatchArray} */ (
-    line.match(/(\d+ differences? from the Web page in Email|Email can’t be built)/));
+    line.match(/(Email: \d+ differences? from Web|Email can’t be built)/));
   ok(told, line);
   // The dead link has Show, as the refused image below it does; Show leads to Link URL.
   const shows = [...proofNote.querySelectorAll('p')].filter((p) => p.querySelector('ui-button'));

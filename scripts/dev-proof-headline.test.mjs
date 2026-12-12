@@ -22,7 +22,7 @@ const LAYOUT = 'Layout holds at all 5 widths.';
 const GAP = 'Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.';
 const NEXT = new RegExp('^This version of the page passed Check page and is ready to publish\\. Your site publishes '
   + 'it; this local copy of the editor doesn’t, so nothing was sent\\.$');
-const STARTER = 'Clean on Web · 1 difference from the Web page in Email · 2 in Terminal';
+const STARTER = 'Clean on Web · Email: 1 difference from Web · Terminal: 2';
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 /** Records the status region's read-out text at each change. */
@@ -111,7 +111,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
         .map((id) => ${q('#proof-status')}.querySelector(id).innerText)`);
       // The headline counts what the surface line next to the switch counts, in the same words.
       const bar = await evaluate(`${q('[data-slot=agility-surface-parity]')}.textContent`);
-      for (const [words] of state.matchAll(/\d+ (differences? from the Web page in \w+|in \w+|problems? on Web)/g)) {
+      for (const [words] of state.matchAll(/\w+: \d+( differences? from Web)?|\d+ problems? on Web/g)) {
         ok(bar.includes(words), `${state} | ${bar}`);
       }
       return { state, lines };
@@ -159,7 +159,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
 
       const missing = await checkPage(([h1]) => { h1.binding = { field: 'title' }; },
         [{ name: 'title', title: 'Page title', type: 'string' }]);
-      equal(missing.state, 'Clean on Web, with gaps · 2 differences from the Web page in Email · 3 in Terminal',
+      equal(missing.state, 'Clean on Web, with gaps · Email: 2 differences from Web · Terminal: 3',
         `${width}: ${JSON.stringify(missing)}`);
       equal(missing.lines[0], GAP);
       match(missing.lines[1], /^Page title has no value yet\. Readers won’t see it\./);

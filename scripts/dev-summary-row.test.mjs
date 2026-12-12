@@ -73,7 +73,7 @@ test('Check page never moves the canvas: the summary keeps its row as its counts
         await settle();
         const after = await evaluate(ROW);
         assert.match(after.summary,
-          /^1 problem on Web · 1 difference from the Web page in Email · \d+ in Terminal$/, at);
+          /^1 problem on Web · Email: 1 difference from Web · Terminal: \d+$/, at);
         assert.equal(after.canvas, before.canvas, `${at}: the counts move nothing ${JSON.stringify([before, after])}`);
         assert.ok(before.beside && after.beside, `${at}: the status line stays on the summary's first line`);
       }

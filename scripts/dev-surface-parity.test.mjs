@@ -56,10 +56,10 @@ test('the editor page says next to the surface switch how the saved page transla
 
     // Email keeps the pair as columns and leaves out the page-top link.
     await load(1280);
-    const START = '1 difference from the Web page in Email · 2 in Terminal';
+    const START = 'Email: 1 difference from Web · Terminal: 2';
     equal(await until(line, (text) => !text.includes('not checked')), START);
     deepEqual(await described(),
-      [['Web', ''], ['Email', '1 difference from the Web page in Email'], ['Terminal', '2 in Terminal']]);
+      [['Web', ''], ['Email', 'Email: 1 difference from Web'], ['Terminal', 'Terminal: 2']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
       return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
@@ -150,7 +150,7 @@ test('the editor page says next to the surface switch how the saved page transla
       const count = { 80: '3 differences', 100: '2 differences', 120: '1 difference' }[cols];
       equal(await until(summary, (text) => text.endsWith(`at ${cols} characters.`)),
         `${cols === 120 ? 'One difference' : count} between the saved Web page and Terminal at ${cols} characters.`);
-      equal(await line(), `1 difference from the Web page in Email · ${parseInt(count)} in Terminal`);
+      equal(await line(), `Email: 1 difference from Web · Terminal: ${parseInt(count)}`);
       const art = `${IMAGE} — Drawn as block art, coarser than on Web.`;
       // The long note prevents the whole frame from drawing below 120 columns.
       const rows = await until(() => list('tui-preview'), (rows) => cols !== 120 || rows[0]?.[0] === art);
