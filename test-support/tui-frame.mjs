@@ -1,10 +1,14 @@
 export const afterPaint = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
-/** Whether a shade shows at one edge of the frame: a 6px strip there, captured with and without the background. */
+/** Whether a shade shows at one edge of the frame: a 6px strip there, captured with and without the background.
+ * The preview scrolls inside its own box, so the strip is the part of the frame the preview shows. */
 export async function frameShaded({ evaluate, send }, side) {
   const clip = await evaluate(`(() => {
-    const pre = document.querySelector('#tui-preview pre'), box = pre.getBoundingClientRect();
+    const pre = document.querySelector('#tui-preview pre');
+    pre.scrollIntoView({ block: 'nearest' });
+    const box = pre.getBoundingClientRect(), shown = pre.closest('#tui-preview').getBoundingClientRect();
+    const top = Math.max(box.top, shown.top), bottom = Math.min(box.top + pre.clientHeight, shown.bottom);
     const x = ${side === 'left' ? 'box.left' : 'box.left + pre.clientWidth - 6'};
-    return { x: x + scrollX, y: box.top + scrollY, width: 6, height: pre.clientHeight, scale: 1 };
+    return { x: x + scrollX, y: top + scrollY, width: 6, height: bottom - top, scale: 1 };
   })()`);
   const shot = async () => {
     await evaluate(afterPaint);
