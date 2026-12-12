@@ -88,6 +88,10 @@ for (const [width, height, scheme] of LOOKS) {
         === ${JSON.stringify(value)}`), `the ${value} surface`);
     };
     const saved = async () => (await draft()).section.blocks.find(({ id }) => id === 'img');
+    // The server holds a save before the page has read its reply, and until it has the editor is read-only: undo,
+    // redo and Use a web address do nothing. So a save counts once the draft has it and the editor is writable again.
+    const stored = (/** @type {(img: any) => boolean} */ check, /** @type {string} */ what) =>
+      until(async () => check(await saved()) && await evaluate(`${EDITOR}.readOnly === false`), what);
 
     await evaluate(`${EDITOR}.select(['img'])`);
     await until(() => evaluate(`${query(WEB)}?.innerText.includes('No image yet') && !!${query(CHOOSE)}`),
@@ -129,7 +133,7 @@ for (const [width, height, scheme] of LOOKS) {
     equal(await evaluate(`${query(SRC)}.value`), 'Embedded image (PNG, 48 × 32)');
     await until(() => evaluate(`${query(`${WEB} img`)}?.naturalWidth === 48`), 'the picture on the canvas');
     match(await evaluate(`${query(`${WEB} img`)}.getAttribute('src')`), /^data:image\/png;base64,/);
-    await until(async () => /^data:image\/png;base64,/.test((await saved()).src ?? ''), 'the saved draft');
+    await stored(({ src }) => /^data:image\/png;base64,/.test(src ?? ''), 'the saved draft');
     await reveal(IMAGE_FIELD);
     await shot('05-chosen');
 
@@ -146,7 +150,8 @@ for (const [width, height, scheme] of LOOKS) {
 
     equal(await evaluate(`${EDITOR}.undo()`), true);
     await until(() => evaluate(`${query(WEB)}?.innerText.includes('No image yet')`), 'one undo removes the image');
-    await until(async () => (await saved()).src === undefined, 'the draft without the image');
+    await stored(({ src }) => src === undefined, 'the draft without the image');
+    await until(() => evaluate(`${EDITOR}.canRedo()`), 'the undo settled');
     equal(await evaluate(`${EDITOR}.redo()`), true);
     await until(() => evaluate(`${query(`${WEB} img`)}?.naturalWidth === 48`), 'redo brings it back');
 
@@ -154,7 +159,7 @@ for (const [width, height, scheme] of LOOKS) {
     await evaluate(`${query(ALT)}.focus()`);
     await send('Input.insertText', { text: WORDS });
     await press('Enter');
-    await until(async () => (await saved()).alt === WORDS, 'the alt text saved');
+    await stored(({ alt }) => alt === WORDS, 'the alt text saved');
     await reveal(WEB);
     await shot('06-web');
 
@@ -177,7 +182,7 @@ for (const [width, height, scheme] of LOOKS) {
     await until(() => evaluate(active(SRC)), 'the open address field');
     await send('Input.insertText', { text: '/no-such-image.png' });
     await press('Enter');
-    await until(async () => (await saved()).src === '/no-such-image.png', 'the broken address saved');
+    await stored(({ src }) => src === '/no-such-image.png', 'the broken address saved');
     await until(async () => await text(PROBLEM) === LOAD_ERROR, 'the could-not-load error');
     await reveal(IMAGE_FIELD);
     await shot('10-broken-url');
