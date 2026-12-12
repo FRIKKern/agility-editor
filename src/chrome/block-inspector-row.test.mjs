@@ -57,7 +57,8 @@ function fixture({ accept = true } = {}) {
 
 test('mounts first in the inspector, not the details row, with the Block content title', () => {
   const { details, inspector, panel } = fixture();
-  assert.deepEqual([...inspector.children].map((node) => node.dataset.slot), ['agility-block-inspector']);
+  assert.deepEqual([...inspector.children].map((node) => node.dataset.slot),
+    ['agility-block-inspector', 'agility-place-inspector']);
   assert.deepEqual([...details.children].map((node) => node.id), ['proof']);
   assert.ok(panel.classList.contains('panel'));
   assert.equal(panel.querySelector('h2').textContent, 'Block content');

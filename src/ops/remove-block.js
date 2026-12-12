@@ -13,7 +13,7 @@
 import { typeName } from '../model/block-type-name.js';
 import { isPinned } from '../model/place.js';
 import { checkTarget, refuseNewFaults } from './insert-after.js';
-import { OpRefused } from './place.js';
+import { applyOp, OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./insert-after.js').InsertAfterOp} InsertAfterOp */
@@ -87,6 +87,25 @@ export function closeEmptyRows(places) {
     place.area = [r0 - up, c0, r1 - up, c1];
   }
   return Object.fromEntries(moved);
+}
+
+/**
+ * Plans the final places for a move or resize in one frame. Close rows after every member lands so the
+ * preview can use the original grid. The resulting place ops share one revision and one undo step.
+ * @param {Section} base @param {import('./place.js').PlaceOp[]} ops
+ */
+export function closeGestureRows(base, ops) {
+  const { frame } = ops[0];
+  const next = ops.reduce((section, op) => applyOp(section, op).section, base);
+  const { places } = next.layout.frames[frame];
+  const moved = closeEmptyRows(places);
+  const planned = ops.map((op) => {
+    if (!Object.hasOwn(moved, op.id)) return op;
+    delete moved[op.id];
+    return { ...op, area: places[op.id].area };
+  });
+  for (const id of Object.keys(moved)) planned.push({ op: 'place', frame, id, area: places[id].area });
+  return planned;
 }
 
 /** @param {Section} section @param {RestoreOp} op */

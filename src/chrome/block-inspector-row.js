@@ -1,6 +1,7 @@
 import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
+import { mountPlaceFields } from './block-inspector-place.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
@@ -102,6 +103,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   panel.classList.add('panel');
   panel.prepend(title);
   aside.prepend(panel);
+  const place = mountPlaceFields(doc, editor, panel, () => editor.readOnly);
   mountEmptyPage(doc, editor, panel);
 
   const sync = (selectionChanged = false, cancel = false) => {
@@ -155,5 +157,5 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   const Observer = doc.defaultView?.MutationObserver;
   if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter: ['readonly'] });
   sync();
-  return () => sync();
+  return () => { sync(); place(); };
 }

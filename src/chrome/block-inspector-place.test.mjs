@@ -1,0 +1,159 @@
+// Row, Column and their spans move and resize the selected block without a drag (WCAG 2.5.7), and each resize
+// handle takes presses on 24px square (2.5.8).
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { renderCanvas } from '../canvas/grid.js';
+import { stepName } from '../model/block-said.js';
+import { createM1Page } from '../model/m1-page.js';
+import { applyOp } from '../ops/place.js';
+import { mountBlockInspector } from './block-inspector-row.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+const AREA = ['row', 'col', 'rowSpan', 'colSpan'];
+
+function fixture(t) {
+  const { window } = new JSDOM('<bp-agility></bp-agility><aside class="inspector"></aside><div class="details"></div>',
+    { pretendToBeVisual: true });
+  t.after(() => window.close());
+  const { document: doc } = window;
+  const calls = [];
+  const host = doc.querySelector('bp-agility');
+  const editor = Object.defineProperties(host, Object.getOwnPropertyDescriptors({
+    section: createM1Page(), selected: [],
+    get frame() { return host.getAttribute('frame') || 'wide'; },
+    get readOnly() { return host.hasAttribute('readonly'); },
+    apply(ops, label) {
+      calls.push({ ops, label });
+      this.section = ops.reduce((section, op) => applyOp(section, op).section, this.section);
+      host.dispatchEvent(new window.Event('bp-agility:ops'));
+      return true;
+    },
+    focusBlock: () => true,
+  }));
+  const details = doc.querySelector('.details'), inspector = doc.querySelector('.inspector');
+  Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
+  try {
+    mountBlockInspector({
+      doc, editor, details, inspector, nav: details, getDraft: () => undefined,
+      isBusy: () => false, onBusy: () => () => {}, setFields: () => {},
+    });
+  } finally {
+    Reflect.deleteProperty(globalThis, 'DOMParser');
+  }
+  const panel = /** @type {HTMLElement} */ (inspector.querySelector('[data-slot=agility-place-inspector]'));
+  const input = (name) => /** @type {HTMLInputElement} */ (panel.querySelector(`input[name=${name}]`));
+  const error = (name) => /** @type {HTMLElement} */ (input(name).closest('ui-field').querySelector('ui-field-error'));
+  const button = (label) => /** @type {HTMLElement} */ (panel.querySelector(`ui-button[aria-label="${label}"]`));
+  return {
+    window, editor, inspector, panel, calls, input, error, button,
+    select(id) {
+      editor.selected = id ? [id] : [];
+      editor.dispatchEvent(new window.Event('bp-agility:select'));
+    },
+    edit(name, value) {
+      input(name).value = value;
+      input(name).dispatchEvent(new window.Event('input'));
+    },
+    enter: (name) => input(name).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' })),
+    press: (label) => button(label).querySelector('[data-slot=button]').dispatchEvent(new window.Event('click')),
+    shown: () => [...panel.querySelectorAll('ui-field:not([hidden]) input')].map((node) => node.getAttribute('name')),
+    status: () => panel.querySelector('[data-slot=agility-place-status]').textContent,
+  };
+}
+
+test('Placement follows the block fields with Row, Column and their spans for one selected block', (t) => {
+  const i = fixture(t);
+  assert.deepEqual([...i.inspector.children].map((node) => node.getAttribute('data-slot')),
+    ['agility-block-inspector', 'agility-place-inspector']);
+  assert.equal(i.panel.hidden, true, 'nothing to place with no block selected');
+  i.select('h1');
+  assert.equal(i.panel.hidden, false);
+  assert.equal(i.panel.querySelector('h2').textContent, 'Placement');
+  assert.equal(i.panel.getAttribute('aria-labelledby'), i.panel.querySelector('h2').id);
+  assert.ok(i.panel.classList.contains('panel'));
+  assert.deepEqual(i.shown(), AREA);
+  assert.deepEqual(AREA.map((name) => i.input(name).value), ['1', '2', '3', '10']);
+  assert.equal(i.status(), 'Screen size: Wide');
+  assert.equal(i.button('Pin frame').hidden, true);
+  assert.equal(i.button('Reset to derived layout').hidden, true);
+  assert.equal(i.button('Apply layout').hasAttribute('disabled'), true, 'nothing changed yet');
+  i.editor.selected = ['h1', 'p1'];
+  i.editor.dispatchEvent(new i.window.Event('bp-agility:select'));
+  assert.equal(i.panel.hidden, true, 'one block at a time');
+});
+
+test('a typed move and resize apply once each, in the frame being edited, named as a drag', async (t) => {
+  const i = fixture(t);
+  i.select('h1');
+  const name = stepName(i.editor.section.blocks[0]);
+  i.edit('col', '4');
+  i.press('Apply layout');
+  assert.deepEqual(i.calls, [{ ops: [{ op: 'place', section: 's1', frame: 'wide', id: 'h1', area: [1, 4, 4, 14] }],
+    label: `Moved ${name}` }]);
+  assert.equal(i.input('col').value, '4', 'the fields show where it landed');
+  i.edit('colSpan', '6');
+  i.enter('colSpan');
+  assert.deepEqual(i.calls[1].ops[0].area, [1, 4, 4, 10]);
+  assert.equal(i.calls[1].label, `Resized ${name}`);
+  i.editor.setAttribute('frame', 'compact');
+  await new Promise((done) => setTimeout(done));
+  assert.equal(i.status(), 'Screen size: Compact');
+  assert.deepEqual(AREA.map((key) => i.input(key).value), ['1', '1', '2', '8']);
+  i.edit('row', '4');
+  i.edit('colSpan', '4');
+  i.press('Apply layout');
+  // As a drag's drop does, the rows the move left empty close: the heading lands under the paragraph's rows.
+  const [moved, ...closed] = i.calls[2].ops;
+  assert.equal(i.calls[2].label, `Moved and resized ${name}`);
+  assert.deepEqual([moved.frame, moved.id, moved.area], ['compact', 'h1', [2, 1, 4, 5]]);
+  assert.deepEqual(closed.map(({ id, area }) => [id, area]), [['p1', [1, 1, 4, 9]], ['img', [4, 1, 10, 9]],
+    ['a1', [10, 1, 12, 9]]]);
+  assert.deepEqual(i.editor.section.layout.frames.wide.places.h1.area, [1, 4, 4, 10], 'Wide is left as it was');
+});
+
+test('an empty or out-of-range value says the field’s own words and applies nothing', (t) => {
+  const i = fixture(t);
+  i.select('h1');
+  const cases = [
+    ['row', '', 'row', 'Enter a whole row number of 1 or more.'],
+    ['col', '30', 'col', 'Enter a whole column number from 1 to 24.'],
+    ['colSpan', '24', 'colSpan', 'Column and span must fit within 24 columns.'],
+    ['rowSpan', '0', 'rowSpan', 'Enter a whole row span of 1 or more.'],
+  ];
+  for (const [name, value, shown, words] of cases) {
+    i.edit(name, value);
+    assert.equal(i.error(shown).hidden, false, `${name} = ${value}`);
+    assert.equal(i.error(shown).textContent, words);
+    assert.equal(i.input(shown).hasAttribute('data-invalid'), true);
+    assert.equal(i.button('Apply layout').hasAttribute('disabled'), true);
+    i.press('Apply layout');
+    i.enter(name);
+    assert.deepEqual(i.calls, [], 'never clamped and applied');
+    i.edit(name, i.input(name).defaultValue || String({ row: 1, col: 2, rowSpan: 3, colSpan: 10 }[name]));
+  }
+  i.editor.setAttribute('readonly', '');
+  i.select('h1');
+  assert.ok(AREA.every((name) => i.input(name).readOnly), 'locked with the editor');
+});
+
+test('each resize handle takes presses on 24px square, inside its block', (t) => {
+  const { window } = new JSDOM('<div data-slot="agility-canvas"></div>');
+  t.after(() => window.close());
+  globalThis.CSS ??= /** @type {any} */ ({ escape: (/** @type {string} */ s) => s });
+  const canvas = /** @type {HTMLElement} */ (window.document.querySelector('div'));
+  renderCanvas(canvas, createM1Page(), 'wide', { selected: ['h1'], lifted: null });
+  const handles = [...canvas.querySelectorAll('[data-block-id=h1] > [data-resize]')];
+  assert.deepEqual(handles.map((handle) => handle.getAttribute('data-resize')), ['e', 's', 'se']);
+  for (const handle of handles) {
+    const [hit, ...rest] = handle.children;
+    assert.equal(rest.length, 0);
+    const { position, inset } = /** @type {HTMLElement} */ (hit).style;
+    assert.equal(position, 'absolute');
+    // From the handle's 8px inside (14px less its 3px border each side), out to its right and bottom edges.
+    const [t0, r0, b0, l0] = inset.split(' ').map((v) => -parseFloat(v));
+    assert.deepEqual([8 + l0 + r0, 8 + t0 + b0], [24, 24]);
+    assert.deepEqual([r0, b0], [3, 3], 'no further right or down than the handle, so the block never clips it');
+    assert.equal(hit.textContent, '');
+  }
+});
