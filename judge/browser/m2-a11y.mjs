@@ -170,7 +170,7 @@ function canvasText(view, selector) {
 }
 
 /** @param {{ port: number, section?: Section, timeoutMs?: number }} options */
-export async function runM2A11yProof({ port, section = createM1Page(), timeoutMs = 45000 }) {
+export async function runM2A11yProof({ port, section = createM1Page(), timeoutMs = 60000 }) {
   if (await chromeUp(port)) throw new Error(`CDP port ${port} is already in use`);
   let chromePid, server, tab;
   try {

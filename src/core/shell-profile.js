@@ -28,7 +28,9 @@ function defineProfile(profile) {
 export const SHELL_PROFILES = Object.freeze({
   'page-builder': defineProfile({
     id: 'page-builder', layoutMode: 'freeform-grid',
-    allowedBlockKinds: [...Object.keys(BLOCK_CONTRACTS), 'text', 'rich-text', 'link', 'button', 'list', 'table'],
+    allowedBlockKinds: [
+      ...Object.keys(BLOCK_CONTRACTS), 'text', 'rich-text', 'link', 'button', 'list', 'table', 'form',
+    ],
     capabilities: { inspector: true, fieldBinding: true, inlineNewField: true },
     previewTargets: ['web', 'email', 'tui'],
   }),

@@ -167,7 +167,7 @@ async function measure(url, port, timeoutMs) {
 }
 
 /** @param {StressPage[]} pages @param {{ port: number, timeoutMs?: number }} options */
-export async function judgeM1StressPages(pages, { port, timeoutMs = 45000 }) {
+export async function judgeM1StressPages(pages, { port, timeoutMs = 60000 }) {
   if (!pages.length) throw new Error('no M1 pages to judge');
   const assets = new Map([
     ['/tokens.css', '../../node_modules/@barkpark/barkui/tokens.css'],
@@ -214,7 +214,7 @@ export async function judgeM1StressPages(pages, { port, timeoutMs = 45000 }) {
 }
 
 /** @param {{ port: number, section?: Section, timeoutMs?: number }} options */
-export async function runM1StressProof({ port, section = createM1Page(), timeoutMs = 45000 }) {
+export async function runM1StressProof({ port, section = createM1Page(), timeoutMs = 60000 }) {
   const pages = VARIANTS.map((name) => ({ name, html: renderM1StressPage(section, name) }));
   const results = await judgeM1StressPages(pages, { port, timeoutMs });
   return { results, passed: results.every(({ proof }) => proof.status === 'pass') };

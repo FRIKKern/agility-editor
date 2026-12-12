@@ -1,11 +1,14 @@
 import { blockedSummary, proofIssueList } from '../core/proof-issues.js';
+import { starterNotes } from '../core/starter-words.js';
 import { EMPTY_PAGE } from '../canvas/empty-page.js';
+import { readerState } from '../model/bound-display.js';
 import { typeName } from '../model/block-type-name.js';
 import {
   blockedLayoutLine, cleanHeadline, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
 } from './proof-headline.js';
 import { placePublish } from './publish-place.js';
 import { backToProof, createShowButton } from './show-label.js';
+import { directBlocks } from './surface-parity-checks.js';
 import { followProof } from './web-summary.js';
 
 /** Proof's state word before a check, and after an edit: no result for this draft yet. The summary shows it too. */
@@ -16,6 +19,19 @@ export const UNCHECKED_HINT = 'Run Check page to test this page at 5 widths and 
 /** The same place on a page with no blocks: there is nothing to test, so it says how to start, as the canvas does. */
 export const EMPTY_HINT = `${EMPTY_PAGE} There is nothing to check yet. `
   + 'Use Start again on the canvas to bring back the starting blocks.';
+
+/**
+ * What the Proof note warns of on the saved page, as it counts it: blocks with starter words or a starter link, and
+ * blocks readers won't see. Never throws.
+ * @param {import('./standalone-shell.js').Draft | undefined} saved @returns {import('./proof-headline.js').ReaderNotes}
+ */
+export function readerNotes(saved) {
+  try {
+    const shown = readerState(/** @type {any} */ (saved?.section), saved?.fields);
+    const notes = starterNotes(directBlocks(shown.section), shown.context.doc, saved?.fields);
+    return { starters: notes.length, links: !notes.every(({ words }) => words), unseen: shown.gaps.length };
+  } catch { return {}; }
+}
 
 /**
  * Shows an issue's block on the Web canvas and lands on the field that fixes it (none: the block itself); Back to
@@ -60,6 +76,8 @@ export function mountStandaloneProof(doc, showIssue) {
   let surfaces;
   /** The Web headline of the clean proof on show, else empty. */
   let cleanWeb = '';
+  /** @type {import('./standalone-shell.js').Draft | undefined} the draft of the latest clean proof */
+  let checked;
 
   /** A clean proof's headline follows each new comparison, so it never contradicts the surface note below it. */
   proofSurfaces.addEventListener(SURFACES_EVENT, (/** @type {Event} */ event) => {
@@ -141,6 +159,7 @@ export function mountStandaloneProof(doc, showIssue) {
       showProof(surfacesHeadline(web, surfaces), layoutLine(omitted - videoOmitted),
         maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
       cleanWeb = web;
+      checked = saved;
       listSurfaces(true);
       placePublish(doc, true);
       return;
@@ -174,8 +193,8 @@ export function mountStandaloneProof(doc, showIssue) {
     status.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: 'instant' });
   }
 
-  /** The next step after a publish request, naming the problems on Web the Proof lists. */
-  const showPublished = () => showNext(publishNote(webProblems(surfaces)));
+  /** The next step after a publish request, counting what the Proof lists on Web: problems, starter words, gaps. */
+  const showPublished = () => showNext(publishNote(webProblems(surfaces), readerNotes(checked)));
 
   return { showNext, showProof, showBundle, showFocused, showPublished, showEmpty };
 }

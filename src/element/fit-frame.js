@@ -1,8 +1,8 @@
 // Which layout <bp-agility> shows. A `frame` attribute wins, whether the host set it or the author picked a Screen
-// size. Without one the element takes the layout that fits the space its host gives it: Compact below 768 px, Wide
-// from 768 px (selectFrame), and it follows a resize across 768. It keeps measuring while the attribute is set, so
-// removing the attribute lands on the layout that fits.
-import { selectFrame } from '../geometry/breakpoints.js';
+// size. Without one the element takes the layout that fits the space its host gives it: Wide from 48em in its own
+// text, 768 px at the usual 16 px (frameAt), Compact below, and it follows a resize across that. It keeps measuring
+// while the attribute is set, so removing the attribute lands on the layout that fits.
+import { frameAt } from '../chrome/canvas-fit.js';
 
 /** @typedef {import('../geometry/breakpoints.js').FrameName} FrameName */
 /** @typedef {HTMLElement & { frame: string,
@@ -18,7 +18,7 @@ export function fitFrame(host, frames) {
   // An element that is not laid out (detached, hidden, no layout engine) measures 0 and keeps the layout it has.
   const measure = () => {
     const width = host.getBoundingClientRect?.().width ?? 0;
-    const next = width > 0 ? selectFrame(width) : fit;
+    const next = width > 0 ? frameAt(width, host) : fit;
     if (next === fit) return;
     fit = next;
     // The same path as a changed `frame` attribute: finish a key run, drop a lift, render.

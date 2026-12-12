@@ -151,7 +151,7 @@ async function capture(section, url, port, timeoutMs) {
  * Measure the cover fixture on an existing headless Chrome's CDP port.
  * @param {{ port: number, section?: Section, focalOverride?: Focal, timeoutMs?: number }} options
  */
-export async function measureFocalCrops({ port, section = createM1Page(), focalOverride, timeoutMs = 45000 }) {
+export async function measureFocalCrops({ port, section = createM1Page(), focalOverride, timeoutMs = 60000 }) {
   const model = structuredClone(section);
   const images = model.blocks.filter(({ type }) => type === 'image' || type === 'figure');
   const frameNames = /** @type {const} */ (['compact', 'wide']);

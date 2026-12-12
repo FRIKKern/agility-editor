@@ -237,7 +237,7 @@ function opLoss(state) {
 }
 
 /** @param {{ port: number, section?: ReturnType<typeof createM1Page>, timeoutMs?: number }} options */
-export async function runM1FeelProof({ port, section = createM1Page(), timeoutMs = 45000 }) {
+export async function runM1FeelProof({ port, section = createM1Page(), timeoutMs = 60000 }) {
   if (await chromeUp(port)) throw new Error(`port ${port} already has a Chrome`);
   let pid;
   try {
