@@ -19,7 +19,7 @@ function both(/** @type {any} */ block) {
   const shown = displayBlock(block);
   return {
     live: proseHtml(shown, { mark: MARK, escape: escapeHtml }),
-    canvas: buildProse(document, shown, canvasLabel(shown)).outerHTML,
+    canvas: buildProse(document, shown, canvasLabel(shown)),
   };
 }
 
@@ -35,10 +35,12 @@ test('the canvas and the live page draw a list alike', () => {
   for (const block of [STEPS, { id: 'l', type: 'list', items: ['"Quoted" & <b>bold</b>'] },
     { id: 'l', type: 'list', task: true, items: ['Open'] }, { id: 'l', type: 'list', items: [] }]) {
     const { live, canvas } = both(block);
+    // The canvas wraps each item's words for automatic direction. Compare structure and text outside that wrapper.
+    for (const words of canvas.querySelectorAll('li > div[dir="auto"]')) words.replaceWith(...words.childNodes);
     // Parsed, so an escaped quote in the live text and a bare one on the canvas read alike.
     const parsed = document.createElement('template');
     parsed.innerHTML = live.replace(` ${MARK}`, '');
-    equal(canvas, parsed.content.firstElementChild?.outerHTML, JSON.stringify(block));
+    equal(canvas.outerHTML, parsed.content.firstElementChild?.outerHTML, JSON.stringify(block));
   }
 });
 

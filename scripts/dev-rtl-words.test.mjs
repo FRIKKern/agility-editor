@@ -127,3 +127,36 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     assert.deepEqual(titleField, [TITLE, 'rtl', 'start', true, true, true], 'inspector single-line input');
   });
 }
+
+test('the canvas edit box keeps a centred heading centred in English and Arabic', { timeout: 90000 }, async (t) => {
+  const tab = await openEditor(t, 390, 'light', (section) => {
+    section.blocks[0].heading = 'Spring tours';
+    section.blocks.splice(1, 0, { id: 'rtl-heading', type: 'heading', level: 2, heading: TITLE });
+    Object.assign(section.layout.frames.compact.places, {
+      h1: { area: [1, 1, 2, 9] }, 'rtl-heading': { area: [2, 1, 3, 9] },
+    });
+  }, CAPTURES);
+  const { evaluate, shot } = tab;
+  const { press } = keyboard(tab);
+  await evaluate(`(() => {
+    const style = document.createElement('style');
+    style.textContent = '[data-slot=agility-block] > :is(h1, h2) { text-align: center; }';
+    document.head.append(style);
+  })()`);
+  await shot('centered-headings');
+
+  const alignments = [];
+  for (const [id, tag, language] of [['h1', 'h1', 'english'], ['rtl-heading', 'h2', 'arabic']]) {
+    const heading = `${block(id)} > ${tag}`;
+    const before = await evaluate(`getComputedStyle(document.querySelector('${heading}')).textAlign`);
+    assert.equal(await evaluate(`${EDITOR}.focusBlock(${JSON.stringify(id)})`), true);
+    await press('Enter');
+    const [value, direction, textAlign, focused] = await evaluate(field(EDIT));
+    alignments.push([value, direction, before, textAlign, focused]);
+    await shot(`centered-edit-${language}`);
+    await press('Escape');
+  }
+  assert.deepEqual(alignments, [
+    ['Spring tours', 'ltr', 'center', 'center', true], [TITLE, 'rtl', 'center', 'center', true],
+  ]);
+});
