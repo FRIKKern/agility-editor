@@ -24,6 +24,7 @@ const FRAMES = [
  * @property {() => void} onUndo
  * @property {() => void} [onRedo]
  * @property {() => void} [onPublishRequest]
+ * @property {Document | HTMLElement} [undoKeysTarget]
  */
 
 /**
@@ -43,7 +44,7 @@ const FRAMES = [
  * @param {Document} doc
  * @param {BarOptions} opts
  */
-export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublishRequest }) {
+export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublishRequest, undoKeysTarget }) {
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-bar';
 
@@ -85,6 +86,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
 
   toolbar.append(undo.host, redo.host);
   bar.append(frameControl, toolbar, publishGroup);
+  mountUndoKeys(undoKeysTarget ?? bar, onUndo, onRedo);
 
   /**
    * Synchronizes the chrome parts with the editor's current state.
@@ -132,6 +134,23 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   }
 
   return { bar, frameControl, toolbar, undoHost: undo.host, undoSlot: undo.slot, sync };
+}
+
+/** The canvas gets the key first. An embedded editor listens on its host, the standalone page on the document too.
+ * @param {Document | HTMLElement} target
+ * @param {() => void} undo @param {() => void} [redo]
+ */
+export function mountUndoKeys(target, undo, redo) {
+  target.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
+    if (ev.defaultPrevented || ev.isComposing || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return;
+    const key = ev.key.toLowerCase();
+    if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
+    const run = key === 'y' || ev.shiftKey ? redo : undo;
+    if (!run || ev.composedPath().some((node) =>
+      /** @type {Element} */ (node).matches?.('input, textarea, bp-paper-editor, :read-write'))) return;
+    ev.preventDefault();
+    run();
+  });
 }
 
 /**

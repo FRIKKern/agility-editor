@@ -1,3 +1,4 @@
+import { mountUndoKeys } from '../chrome/bar.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { mountCheckSkip } from '../chrome/check-skip.js';
@@ -12,6 +13,7 @@ import { BpAgility } from './bp-agility.js';
 
 const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
+  mountUndoKeys(document, () => editor.undo(), () => editor.redo());
   /** @type {import('../chrome/standalone-proof.js').ShowIssue} */
   let showIssue = (id) => { editor.focusBlock(id); };
   /** Check page's image load probe, from the surface switch. */
