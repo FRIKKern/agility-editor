@@ -160,6 +160,8 @@ for (const scheme of ['light', 'dark']) {
   }, async (t) => {
     const { tab, rows, load, draft, check, misses } = await looker(t);
     await draft(null);
+    // Without Page.enable, Linux Chrome never runs the recorder, and every look reads null.
+    await tab.send('Page.enable');
     const { identifier } = await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: RECORD });
     for (const [width, text, cols] of /** @type {const} */ ([[1440, '100%', 24], [768, '100%', 0],
       [768, 'browser 200%', 8], [1440, 'browser 200%', 8],
