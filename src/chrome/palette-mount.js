@@ -21,8 +21,9 @@ import { insertionOps } from './palette-insertion.js';
  */
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
-// it names the way out: Reset brings back the starting blocks
-const EMPTY_SECTION = 'This page has no blocks, so there is nowhere to place one. Use More › Reset to start again.';
+// it names the way out in the canvas's and inspector's words (empty-page-start.js)
+const EMPTY_SECTION = 'This page has no blocks, so there is nowhere to place one. '
+  + 'Use Start again on the canvas to bring back the starting blocks.';
 // under the trigger, its end edge on the trigger's, kept 16px inside the window; the filter takes focus first
 const PLACEMENT = { side: 'bottom', align: 'end', 'side-offset': '8', 'collision-padding': '16' };
 let mounts = 0;
@@ -47,9 +48,12 @@ function compact(panel) {
     list.style.cssText = `${bare}; display: ${basics ? 'flex; flex-wrap: wrap' : 'grid; gap: 0.75rem'}`;
     if (basics) continue;
     for (const item of Array.from(list.children)) {
-      const [title, summary] = /** @type {HTMLElement[]} */ (Array.from(item.children));
+      const [title, summary, add] = /** @type {HTMLElement[]} */ (Array.from(item.children));
       title.style.cssText = 'margin: 0; font-size: inherit';
       summary.style.cssText = 'margin: 0.25rem 0';
+      // "Add Callout card" wraps rather than hold the popover wider than a 320px window at 200 % text
+      const slot = /** @type {HTMLElement | undefined} */ (add?.children[0]);
+      if (slot) slot.style.cssText = 'white-space: normal; height: auto; min-height: calc(var(--ui-spacing) * 8)';
     }
   }
 }
@@ -78,6 +82,9 @@ export function mount({ doc, editor, nav }) {
   const content = doc.createElement('ui-popover-content');
   content.id = `agility-block-palette-${++mounts}`;
   for (const [name, value] of Object.entries(PLACEMENT)) content.setAttribute(name, value);
+  // and no wider than the window less 16px each side, padding and all: at 200 % text on a 320px phone it ran 57px
+  // past the edge, held there by UI SDK's 10rem least width
+  content.style.cssText = 'box-sizing: border-box; min-inline-size: 0; max-inline-size: calc(100vw - 32px)';
   const title = doc.createElement('ui-popover-title');
   title.textContent = 'Add a block';
   panel.removeAttribute('aria-label');

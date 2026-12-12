@@ -1,6 +1,6 @@
 // "+ Block" Basics in headless Chrome against the dev server: the one-block buttons sit above the Layouts, in the
-// keyboard order they are drawn, inside a 375 px window in light and dark; the filter hides a group with no match; and
-// Enter on a basic saves one block at the page's left edge with focus on it.
+// keyboard order they are drawn, inside a 375 px window in light and dark and a 320 px one at 200 % text; the filter
+// hides a group with no match; and Enter on a basic saves one block at the page's left edge with focus on it.
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -43,8 +43,8 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
   const { send, evaluate, click, key } = tab;
   const draft = () => fetch(new URL('/api/draft', server.url)).then((response) => response.json());
 
-  /** Opens the palette on the starting page, or on `section` sent as the draft. */
-  async function load(width, scheme, section = null) {
+  /** Opens the palette on the starting page, or on `section` sent as the draft, at `font` px text. */
+  async function load(width, scheme, section = null, font = 16) {
     const reset = await fetch(new URL('/api/reset', server.url), { method: 'POST' });
     let { rev } = await reset.json();
     if (section) {
@@ -54,6 +54,7 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
       ({ rev } = await put.json());
     }
     await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
     let previous;
@@ -87,8 +88,9 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
   const shown = () => evaluate(`[...document.querySelectorAll('${CONTENT} [data-template-id]')]
     .filter((item) => item.checkVisibility()).map((item) => item.dataset.templateId)`);
 
-  for (const [width, scheme] of [[1280, 'light'], [375, 'dark']]) {
-    await load(width, scheme);
+  const looks = /** @type {const} */ ([[1280, 'light', 16], [375, 'dark', 16], [320, 'light', 32]]);
+  for (const [width, scheme, font] of looks) {
+    await load(width, scheme, null, font);
     const look = await evaluate(`(() => {
       const content = ${q(CONTENT)};
       const box = (el) => el.getBoundingClientRect();
@@ -101,10 +103,10 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
         sideways: document.documentElement.scrollWidth - innerWidth };
     })()`);
     deepEqual(look, { headings: ['Basics', 'Layouts'], above: true, inside: true, fits: true, scheme, sideways: 0 },
-      `${width} ${scheme}`);
+      `${width} ${scheme} ${font}px`);
     if (CAPTURES) {
       const shot = await send('Page.captureScreenshot', { format: 'png' });
-      await writeFile(join(CAPTURES, `palette-${width}-${scheme}.png`), Buffer.from(shot.data, 'base64'));
+      await writeFile(join(CAPTURES, `palette-${width}-${font}-${scheme}.png`), Buffer.from(shot.data, 'base64'));
     }
     const order = [];
     for (let step = 0; step < 6; step++) {
@@ -155,7 +157,8 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
     const { top, bottom } = status.getBoundingClientRect(), frame = ${q(CONTENT)}.getBoundingClientRect();
     return status.textContent && { words: status.textContent, inView: top >= frame.top && bottom <= frame.bottom };
   })()`), Boolean, 'no refusal on an empty page');
-  const words = 'This page has no blocks, so there is nowhere to place one. Use More › Reset to start again.';
+  const words = 'This page has no blocks, so there is nowhere to place one. '
+    + 'Use Start again on the canvas to bring back the starting blocks.';
   deepEqual(refusal, { words, inView: true });
   const disabled = await evaluate(`[...document.querySelectorAll('${CONTENT} [data-group=basics] [data-slot=button]')]
     .map((button) => [button.closest('[data-template-id]').dataset.templateId, button.getAttribute('aria-disabled')])`);
