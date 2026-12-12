@@ -131,26 +131,29 @@ function moreBelow(region, view, settle) {
 
 /**
  * Content that arrives after the focus (Email's differences fill in when the browser is idle) never carries the
- * focused control out of sight. Inside a preview, it is brought back into view by the shortest distance, which also
- * scrolls the preview's box; the box ends above the inspector sheet. Below the dock, the page scrolls back by as much
- * as the dock pushed it down. Returns the check to run once a preview's content has changed.
+ * focused control away. Its place is noted on focus and on every scroll, the author's own included. When a preview's
+ * content changes and the control has moved, its preview's box, or below the dock the page, scrolls back by as much.
+ * A control that didn't move, or a window that changed size, is left alone. Returns the check to run after a change.
  * @param {HTMLElement} dock @param {Window & typeof globalThis} view
  */
 function holdFocus(dock, view) {
   const doc = dock.ownerDocument;
-  /** @type {{ node: Element, top: number } | undefined} */ let held;
+  /** @type {{ node: Element, top: number, size: string } | undefined} */ let held;
+  const size = () => `${view.innerWidth}x${view.innerHeight}`;
   const note = () => {
     const node = doc.activeElement;
-    held = node && node !== doc.body ? { node, top: node.getBoundingClientRect().top } : undefined;
+    held = node && node !== doc.body ? { node, top: node.getBoundingClientRect().top, size: size() } : undefined;
   };
   doc.addEventListener('focusin', note);
-  view.addEventListener('scroll', note, { passive: true });
+  // Capture: a scroll inside a preview's box doesn't bubble.
+  doc.addEventListener('scroll', note, { capture: true, passive: true });
   return () => {
     const node = doc.activeElement;
-    if (node && dock.contains(node) && node !== dock) node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    else if (node && held?.node === node && dock.compareDocumentPosition(node) & 4) {
-      const moved = node.getBoundingClientRect().top - held.top;
-      if (Math.abs(moved) >= 1) view.scrollBy({ top: moved, behavior: 'instant' });
+    const moved = held && held.node === node && held.size === size() ? node.getBoundingClientRect().top - held.top : 0;
+    if (node && Math.abs(moved) >= 1) {
+      const box = [...dock.children].find((region) => region !== node && region.contains(node));
+      if (box) box.scrollTop += moved;
+      else if (dock.compareDocumentPosition(node) & 4) view.scrollBy({ top: moved, behavior: 'instant' });
     }
     note();
   };
