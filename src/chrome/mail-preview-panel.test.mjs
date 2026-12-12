@@ -65,7 +65,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       performance.getEntriesByName(location.origin + '/preview-probe').length, q('img', mail()).alt]`),
     ['Desktop preview (600 px)', markup, null, 0, 'Trail map']);
     assert.deepEqual([await copy('subject'), await copy('preheader')], [markup, envelope?.preheader.text]);
-    assert.match(await copy('budget'), /^Gmail message size: [\d.]+ KB of 100 KB · Won’t be clipped$/);
+    assert.match(await copy('budget'), /^Gmail message size: [\d.]+ KB of 100 KB\. Won’t be clipped\.$/);
     assert.match(await copy('clients'), /Apple Mail: No issues/);
     const review = await copy('findings');
     for (const text of ['Partially supports rounded corners.',
@@ -207,7 +207,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     await evaluate(`sync({ section: { ...section, blocks: Array.from({ length: 30 }, (_, i) => ({
       type: 'paragraph', id: 'p' + i, text: 'é'.repeat(1800),
     })) } })`);
-    assert.match(await copy('budget'), /May be clipped in Gmail/);
+    assert.match(await copy('budget'), /KB\. May be clipped in Gmail\.$/);
     await evaluate(`sync({ section: { ...section, blocks: [
       { id: 'jump', type: 'link', label: 'Jump', href: 'bad url', features: ['interactive-widgets'] },
     ] } }); exportSlot.click()`);
