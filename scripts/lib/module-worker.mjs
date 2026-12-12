@@ -34,9 +34,12 @@ function target(spec, from) {
 }
 
 const fileOf = new WeakMap();
+/** @type {Map<string, any>} each file's one parse, linked in step 2 */
+const parsed = new Map();
 function parse(f) {
   const m = new vm.SourceTextModule(source.get(f), { identifier: pathToFileURL(join(root, f)).href, context });
   fileOf.set(m, f);
+  parsed.set(f, m);
   return m;
 }
 /** @returns {string[]} */
@@ -91,19 +94,24 @@ for (const f of source.keys()) {
   edges.set(f, to);
 }
 
-// 2. Every import links: the name it asks for is exported. Each file links a fresh copy of its own graph, its
-// imports first, so a missing name is reported at the file that asks for it and not again at every importer.
+// 2. Every import links: the name it asks for is exported. Files link in dependency order, each module parsed and
+// linked once: by a file's turn every import outside its own cycle has linked, or the file is skipped as bad, so a
+// missing name is reported at the file that asks for it and not again at every importer. (Linking a fresh copy of
+// each file's graph gave the same failures, but parsed the whole tree once per file: 4.6 s of a 4.9 s read.)
+const stand = new Map();
+const get = (g) => {
+  if (parsed.has(g)) return parsed.get(g);
+  if (!stand.has(g)) {
+    const names = g.startsWith('external:') ? namesFrom(g.slice(9)) : ['default'];
+    stand.set(g, new vm.SyntheticModule(names, () => {}, { context, identifier: g }));
+  }
+  return stand.get(g);
+};
 async function linkError(f) {
-  const mine = new Map();
-  const get = (g) => {
-    if (!mine.has(g)) {
-      const names = g.startsWith('external:') ? namesFrom(g.slice(9)) : data.has(g) ? ['default'] : null;
-      mine.set(g, names ? new vm.SyntheticModule(names, () => {}, { context, identifier: g }) : parse(g));
-    }
-    return mine.get(g);
-  };
+  const m = get(f);
+  if (m.status === 'linked') return ''; // linked with an earlier file of its own cycle
   try {
-    await get(f).link((spec, ref) => get(edges.get(fileOf.get(ref)).find((e) => e.spec === spec).file));
+    await m.link((spec, ref) => get(edges.get(fileOf.get(ref)).find((e) => e.spec === spec).file));
     return '';
   } catch (e) { return e.message; }
 }
