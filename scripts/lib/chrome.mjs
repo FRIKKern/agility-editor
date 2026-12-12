@@ -51,10 +51,11 @@ export function stopOwnedChrome(port, pid) {
 // A loopback port for DevTools, below every usual ephemeral range (Linux 32768–60999, macOS 49152–65535). A port
 // from bind(0) is released before Chrome binds it, and a server started on port 0 in that gap could take it: Chrome
 // then waits behind it and never answers (three CI failures on 2026-12-12). No port-0 bind or outgoing socket lands
-// here, and it stays under the fixed ports the judge and some dev tests use (22000–28499).
+// here. It stays above 18000, which dev tests assert to keep clear of 8792 and 8793, and under the fixed ports the
+// judge and some dev tests use (22000–28499).
 export async function freePort(tries = 50) {
   for (let i = 0; i < tries; i++) {
-    const port = 10000 + Math.floor(Math.random() * 12000);
+    const port = 18001 + Math.floor(Math.random() * 3999);
     const server = createServer();
     const bound = await new Promise((done) => {
       server.once('error', () => done(false));
@@ -62,7 +63,7 @@ export async function freePort(tries = 50) {
     });
     if (bound) return new Promise((done) => server.close(() => done(port)));
   }
-  throw new Error(`no free loopback port between 10000 and 21999 after ${tries} tries`);
+  throw new Error(`no free loopback port between 18001 and 21999 after ${tries} tries`);
 }
 
 // What answers on the port when Chrome is not up: another server (Chrome waits behind it, so a retry can't help).

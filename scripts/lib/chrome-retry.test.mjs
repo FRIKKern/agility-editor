@@ -74,7 +74,7 @@ test('the no-browser guard still refuses before any fetch, spawn or retry', asyn
 
 test('freePort picks a port below the ephemeral ranges and the fixed ports, and one that can be bound', async () => {
   const port = await freePort();
-  assert.ok(port >= 10000 && port < 22000, `${port} is below the ephemeral ranges and the fixed test ports`);
+  assert.ok(port > 18000 && port < 22000, `${port}: above the dev tests' 18000 fence, below the fixed and OS ports`);
   const server = createServer();
   await new Promise((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', () => done(undefined)));
   await new Promise((done) => server.close(done));
