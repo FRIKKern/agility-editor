@@ -144,7 +144,8 @@ for (const [width, height] of SIZES) {
     }
     assert.deepEqual(['Ordered', 'Item 12', 'Add item'].filter((name) => !stops.includes(name)), [],
       `Tab went through every field: ${stops.join(', ')}`);
-    assert.equal(stops.at(-1), 'Delete block');
+    // Layout, after Delete block in the same row, opens the block's Row, Column and span fields.
+    assert.equal(stops.at(-1), 'Layout');
   });
 }
 

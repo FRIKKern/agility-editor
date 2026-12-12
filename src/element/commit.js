@@ -2,8 +2,9 @@
 // ops fenced with ifRev and emits { ops, rev } only after acceptance (never fabricating a server rev when bound
 // to a doc-id or dataset without an acceptor).
 
-import { applyOp, OpRefused } from '../ops/place.js';
-import { closeEmptyRows } from '../ops/remove-block.js';
+import { OpRefused } from '../ops/place.js';
+
+export { closeGestureRows } from '../ops/remove-block.js';
 
 /** Advances a local revision string in standalone (unbound) mode when no external acceptor is attached. */
 export function nextRev(/** @type {string} */ rev) {
@@ -34,25 +35,6 @@ export function errorDetail(/** @type {unknown} */ err, /** @type {string} */ fa
     code: typeof e?.code === 'string' ? e.code : fallbackCode,
     message: typeof e?.message === 'string' ? e.message : String(err),
   };
-}
-
-/**
- * Plans the final places for a move or resize in one frame. Close rows after every member lands so the
- * preview can use the original grid. The resulting place ops share one revision and one undo step.
- * @param {import('../model/types.js').Section} base @param {import('../ops/place.js').PlaceOp[]} ops
- */
-export function closeGestureRows(base, ops) {
-  const { frame } = ops[0];
-  const next = ops.reduce((section, op) => applyOp(section, op).section, base);
-  const { places } = next.layout.frames[frame];
-  const moved = closeEmptyRows(places);
-  const planned = ops.map((op) => {
-    if (!Object.hasOwn(moved, op.id)) return op;
-    delete moved[op.id];
-    return { ...op, area: places[op.id].area };
-  });
-  for (const id of Object.keys(moved)) planned.push({ op: 'place', frame, id, area: places[id].area });
-  return planned;
 }
 
 /** Collapses a lifted keyboard move's intermediate ops into one net place op. */
