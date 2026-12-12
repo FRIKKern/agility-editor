@@ -123,7 +123,13 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   // Inline, as the delete note's rule is: index.html and layout.css are at their byte budgets.
   note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--bark-danger-text)';
   panel.querySelector('[data-slot=agility-block-actions]')?.append(note);
-  const say = (/** @type {string} */ words = '') => { note.textContent = words; note.hidden = !words; };
+  // The note grows the pinned row over what is above it, such as Position and size, so the sheet goes to its end, where
+  // the row covers nothing.
+  const say = (/** @type {string} */ words = '') => {
+    note.textContent = words;
+    note.hidden = !words;
+    if (words) aside.scrollTop = aside.scrollHeight;
+  };
   editor.addEventListener('bp-agility:select', () => { say(); sync(true); });
   editor.addEventListener('bp-agility:ops', () => say());
   // The save has ended: apply what waited, unless the author is still in a field, whose own Tab or Enter applies it.

@@ -10,7 +10,7 @@ import { createPlaceInspector } from './place-inspector.js';
 let nextRegion = 0;
 
 /**
- * Mounts Row, Column and their spans at the end of the block's panel, behind Position and size (closed, so the
+ * Mounts Row, Column and their spans at the end of the block's own fields, behind Position and size (closed, so the
  * sheet keeps its height until an author opens it), so a block moves and resizes by typing and a press as well as by
  * a drag (WCAG 2.5.7). They change the frame being edited, Wide or Compact, as a drag does: the place and the rows it
  * leaves empty closed go through the editor's apply as one undo step. A value out of range keeps its field's own
@@ -50,8 +50,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
   const box = doc.createElement('div');
   box.dataset.slot = 'agility-place-disclosure';
   box.append(toggle.host, region);
-  // After Apply and Delete block: the row, pinned at the sheet's foot, never sits over what comes after it.
-  panel.append(box);
+  panel.insertBefore(box, panel.querySelector(':scope > [data-slot=agility-block-actions]'));
   const sync = () => {
     const [id, other] = editor.selected;
     const block = (!other && editor.section?.blocks.find((block) => block.id === id)) || null;

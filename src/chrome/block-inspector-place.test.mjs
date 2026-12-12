@@ -65,14 +65,13 @@ function fixture(t) {
   };
 }
 
-test('Position and size, closed, ends the block\'s panel; open, it has Row, Column and their spans', (t) => {
+test('Position and size, closed, ends the block\'s fields; open, it has Row, Column and their spans', (t) => {
   const i = fixture(t);
   assert.deepEqual([...i.inspector.children].map((node) => node.getAttribute('data-slot')),
     ['agility-block-inspector'], 'no panel of its own');
   const block = i.inspector.firstElementChild, box = i.disclosure();
   assert.equal(box.parentElement, block);
-  assert.equal(box.previousElementSibling.getAttribute('data-slot'), 'agility-block-actions', 'after Apply');
-  assert.equal(box.nextElementSibling, null, 'last in the panel');
+  assert.equal(box.nextElementSibling.getAttribute('data-slot'), 'agility-block-actions', 'just before Apply');
   assert.equal(box.hidden, true, 'nothing to place with no block selected');
   i.select('h1');
   assert.equal(box.hidden, false);
