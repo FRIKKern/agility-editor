@@ -13,6 +13,7 @@ import {
   printedAddress, readerSectionTitle,
 } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
+import { framesByText } from './live-page.mjs';
 
 export const BREAKPOINT = 768;
 
@@ -218,14 +219,10 @@ export function renderLive({ section, fields }, frame, links) {
       css: LIVE_CSS, links, title,
     });
   }
-  // Wide needs 48em of page in the page's own text, 768 px at the usual 16 px (the canvas's frameAt): larger text, by
-  // the browser or a page style, gets the narrow frame sooner, before words break in the wide frame's narrow columns.
-  // A container query's em is the body's text; a media query's em never sees a page style.
-  const at = `${BREAKPOINT / 16}em`;
+  // Wide from 48em of page in the page's own text, with a 768 px fallback (framesByText): larger text, by the browser
+  // or a page style, gets the narrow frame sooner, before words break in the wide frame's narrow columns.
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
-    : `body{container-type:inline-size}
-@container (width < ${at}){${frameCss(section, 'compact')}}
-@container (width >= ${at}){${frameCss(section, 'wide')}}`;
+    : framesByText(frameCss(section, 'compact'), frameCss(section, 'wide'));
   const style = `${LIVE_CSS}
 .canvas { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 ${layout}`;

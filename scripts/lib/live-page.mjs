@@ -159,6 +159,17 @@ function frameCss(section, name) {
 }
 
 /**
+ * The frames by the page's own text, for this page and /live (dev-live-page.mjs): Wide from 48em of body, 768 px at
+ * 16 px text, as the canvas's frameAt. A container query's em is the body's text; a media query's never sees a page
+ * style. A browser without container queries keeps the 768 px media rules, so its readers still get a layout.
+ * @param {string} compact @param {string} wide the two frames' rules
+ */
+export const framesByText = (compact, wide) => ['body { container-type: inline-size; }',
+  `@container (width < 48em) {\n${compact}\n}`, `@container (width >= 48em) {\n${wide}\n}`,
+  '@supports not (container-type: inline-size) {', `@media not all and (min-width: 768px) {\n${compact}\n}`,
+  `@media (min-width: 768px) {\n${wide}\n}`, '}'].join('\n');
+
+/**
  * Geometry matches the canvas border box at the same width and origin, with matching BarkUI tokens and frame.
  * Measurement markers are on [data-section] and [data-block]. A figure's hidden sizing image and flowing
  * caption contribute the intrinsic height used by the editor.
@@ -168,14 +179,8 @@ export function renderLiveCss(section, { frame } = {}) {
   const row = tokenVar(section.layout.grid.row, 'row-m');
   const gap = tokenVar(section.layout.grid.gap, 'gap-m');
   const tokens = `[data-section] { --agility-row: ${row}; --agility-gap: ${gap}; }`;
-  // Wide needs 48em of page in the page's own text, as on /live (dev-live-page.mjs) and the canvas (frameAt): 768 px
-  // at 16 px text, more at larger text. A container query's em is the body's text; a media query's never sees a page
-  // style.
-  const frames = frame ? frameCss(section, frame) : [
-    'body { container-type: inline-size; }',
-    '@container (width < 48em) {', frameCss(section, 'compact').replace(/^/gm, '  '), '}',
-    '@container (width >= 48em) {', frameCss(section, 'wide').replace(/^/gm, '  '), '}',
-  ].join('\n');
+  const frames = frame ? frameCss(section, frame)
+    : framesByText(frameCss(section, 'compact').replace(/^/gm, '  '), frameCss(section, 'wide').replace(/^/gm, '  '));
   return [BASE_CSS, tokens, frames, ''].join('\n');
 }
 
