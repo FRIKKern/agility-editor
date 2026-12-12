@@ -270,5 +270,5 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
 
   darkDescription.hidden = true;
   sync();
-  return { element, sync, destroy };
+  return { element, after: sheet, sync, destroy };
 }
