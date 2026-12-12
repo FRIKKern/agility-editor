@@ -3,6 +3,7 @@ const ACTIONS = '[data-slot=agility-block-actions]';
 const BACK = ':scope > [data-slot=agility-difference-return]';
 const CANVAS = '[data-slot=agility-canvas]';
 const GAP = 16;
+const RING = 8; // a focus ring, 2px with a 2px gap, and some ground under it
 
 /** @param {Element} el */
 const fieldOf = (el) => el.closest(FIELD) ?? el;
@@ -19,6 +20,8 @@ const fieldOf = (el) => el.closest(FIELD) ?? el;
  * - Focus on a control above the sheet on the page that the sheet covers rises just clear of it. At large text a
  *   docked Email or Terminal preview puts the editor's bar (Undo, Redo, Width) under the sheet, and Tab landed there
  *   unseen: the browser scrolls only a control outside the window. The canvas lifts its own blocks.
+ * - A sheet with no room above its Apply and Delete row for its tallest field lets the row go with the fields, at
+ *   their end: at 200 % text on a phone the row and its fade were taller than the room, so every field sat under it.
  * Each fix runs on the next frame, after the browser's own scroll, and before that frame is painted.
  * A pointer press focuses its control before the release, so a fix then waits for the release: moving the sheet in
  * between took the control out from under the pointer, and the release missed it, as Use a web address did.
@@ -30,8 +33,31 @@ export function keepSheetFocusInView(win, aside) {
     const style = win.getComputedStyle(aside);
     return style.position === 'sticky' && style.bottom !== 'auto';
   };
+  /** @param {Element} el @returns {number} the height of its fade, its ::before */
+  const fadeOf = (el) => parseFloat(win.getComputedStyle(el, '::before').height) || 0;
+  // The row stays pinned while the sheet has room above it, under the panel's fade and Back to Proof, for every field.
+  function pinRowIfRoom() {
+    const row = aside.querySelector(ACTIONS);
+    if (!(row instanceof win.HTMLElement)) return;
+    row.style.removeProperty('bottom');
+    if (!pinned()) return;
+    const panel = row.closest('.panel'), back = aside.querySelector(BACK);
+    const height = (/** @type {Element | null} */ el) => el?.getBoundingClientRect().height ?? 0;
+    const room = height(aside) - height(row) - fadeOf(row) - (panel ? fadeOf(panel) : 0) - height(back);
+    const fields = Array.from(aside.querySelectorAll(FIELD), height);
+    if (Math.max(0, ...fields) > room) row.style.bottom = 'auto';
+  }
+  let queued = false;
+  const queuePin = () => {
+    if (!queued) win.requestAnimationFrame(() => { queued = false; pinRowIfRoom(); });
+    queued = true;
+  };
+  win.addEventListener('resize', queuePin);
+  doc.addEventListener('bp-agility:select', queuePin, true);
+  if (win.ResizeObserver) new win.ResizeObserver(queuePin).observe(aside);
   /** @param {Element} target @param {boolean} [down] only down, as while the author types */
   function fitInSheet(target, down = false) {
+    pinRowIfRoom();
     const row = aside.querySelector(ACTIONS);
     if (!row || row.contains(target)) return;
     const box = aside.getBoundingClientRect();
@@ -39,13 +65,14 @@ export function keepSheetFocusInView(win, aside) {
     // the sheet's top, so the field starts below both.
     const panel = target.closest('.panel');
     const back = aside.querySelector(BACK);
-    const fadeTop = panel ? parseFloat(win.getComputedStyle(panel, '::before').height) || 0 : 0;
+    const fadeTop = panel ? fadeOf(panel) : 0;
     const top = Math.max(box.top + aside.clientTop + fadeTop,
       back?.getClientRects().length ? back.getBoundingClientRect().bottom : -Infinity);
     const field = fieldOf(target).getBoundingClientRect();
-    // The row's fade (its ::before) dims what is just above it, so the field ends above the fade.
-    const fade = parseFloat(win.getComputedStyle(row, '::before').height) || 0;
-    const bottom = Math.min(row.getBoundingClientRect().top - fade, box.bottom);
+    // The row's fade (its ::before) dims what is just above it, so the field ends above the fade. A row that goes
+    // with the fields leaves the sheet's whole height, but for the ring of a control at the field's end.
+    const free = win.getComputedStyle(row).bottom === 'auto';
+    const bottom = free ? box.bottom - RING : Math.min(row.getBoundingClientRect().top - fadeOf(row), box.bottom);
     // A field that fits shows whole, from above or below. One taller than the room keeps its label in view, as far
     // as the focused control stays whole: a control near the field's end brings that end up to the row.
     const control = target.getBoundingClientRect();

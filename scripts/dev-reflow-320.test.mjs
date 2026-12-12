@@ -3,7 +3,8 @@
 // canvas fits the window and its width line says so. Light and dark, with a block selected and without.
 // At 200 % text (Chrome's font size at 32 px), at 320 and 390, the field-binding panel a selected block brings fits
 // the window, and "Live page" stays one box beside or under the editor's name. (The surface switch's own overflow
-// there is #515's; once it lands the whole page can be held to nothing sideways at 200 % too.)
+// there is #515's; once it lands the whole page can be held to nothing sideways at 200 % too.) There Tab and Shift+Tab
+// through the inspector sheet find every stop with its ring, whole and on top, never under the Apply row (2.4.11).
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { keyboard, SEEN } from './lib/keyboard-journey.mjs';
 
 const BLOCK = 'bp-agility [data-slot=agility-canvas] [data-slot=agility-block]';
 
@@ -116,6 +118,23 @@ for (const [width, font, scheme] of /** @type {const} */ ([[320, 16, 'light'], [
     const block = await evaluate(`document.querySelector(${JSON.stringify(BLOCK)}).getBoundingClientRect().right`);
     assert.ok(block <= start[2] + 0.5, `the selected block ends at ${block} in a ${start[2]} px window`);
     await shot('selected');
+    if (large) {
+      const { press } = keyboard(send);
+      const inSheet = `!!document.activeElement?.closest('aside.inspector')`;
+      const name = `document.activeElement.getAttribute('aria-label') || document.activeElement.textContent.trim()`;
+      for (const shift of [0, 8]) {
+        const stops = [];
+        for (let i = 0; i < 20 && !(stops.length && !(await evaluate(inSheet))); i++) {
+          await press('Tab', shift);
+          await frame();
+          if (await evaluate(inSheet)) stops.push([await evaluate(name), ...await evaluate(SEEN)]);
+        }
+        await shot(shift ? 'sheet-shift-tab' : 'sheet-tab');
+        assert.ok(stops.length >= 5, `the sheet's stops: ${JSON.stringify(stops)}`);
+        assert.deepEqual(stops.filter(([, ...seen]) => seen.join() !== 'true,true,true'), [],
+          `${shift ? 'Shift+Tab' : 'Tab'}: [name, ring, whole, on top] of each stop under the row or cut`);
+      }
+    }
     await evaluate(`document.getElementById('field-binding').scrollIntoView({ block: 'start' })`);
     await frame();
     await shot('binding');

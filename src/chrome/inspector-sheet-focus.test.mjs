@@ -74,23 +74,42 @@ test('an error that shows as the author types is fitted above the row too', asyn
   assert.deepEqual(scrolls, [['sheet', { top: 38, behavior: 'instant' }]]);
 });
 
-test('a field taller than the room shows from its label, but never cuts the focused control', async (t) => {
+test('a field taller than the whole sheet shows from its label, but never cuts the focused control', async (t) => {
   const { window, document, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());
   const href = /** @type {Element} */ (document.querySelector('[name=href]'));
   const field = /** @type {Element} */ (href.closest('ui-field'));
-  // The room is 450–692 and the field 260 high, with its label above the top: it comes down to its label.
-  rect(field, 300, 560);
-  rect(href, 330, 370);
+  // The sheet is 450–768 and the field 360 high, with its label above the top: it comes down to its label.
+  rect(field, 250, 610);
+  rect(href, 280, 320);
   href.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
   await frame();
-  // A control at the field's end, such as Choose image… below an error, brings that end up to the row instead.
-  rect(field, 500, 760);
-  rect(href, 720, 760);
+  // A control at the field's end, such as Choose image… below an error, brings that end up to the sheet's instead.
+  rect(field, 420, 780);
+  rect(href, 740, 780);
   href.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
   await frame();
-  assert.deepEqual(scrolls, [['sheet', { top: -150, behavior: 'instant' }],
-    ['sheet', { top: 68, behavior: 'instant' }]]);
+  assert.deepEqual(scrolls, [['sheet', { top: -200, behavior: 'instant' }],
+    ['sheet', { top: 20, behavior: 'instant' }]], 'it ends 8 px above the sheet\'s edge, for its ring');
+});
+
+test('a row taller than the room above it, as at 200 % text on a phone, goes with the fields', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const href = /** @type {Element} */ (document.querySelector('[name=href]'));
+  const row = /** @type {HTMLElement} */ (document.querySelector('[data-slot=agility-block-actions]'));
+  // Apply and Delete block wrap to 248 of the sheet's 318: the 100 high field under the row has 70 above it.
+  rect(row, 520, 768);
+  rect(/** @type {Element} */ (href.closest('ui-field')), 600, 700);
+  href.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+  await frame();
+  assert.equal(row.style.bottom, 'auto', 'the row is no longer pinned over the field');
+  assert.deepEqual(scrolls, [], 'the field is whole in the sheet, so nothing scrolls');
+  // Normal text gives the room back, and the row is pinned again.
+  rect(row, 692, 768);
+  window.dispatchEvent(new window.Event('resize'));
+  await frame();
+  assert.equal(row.style.bottom, '');
 });
 
 test('Shift+Tab to a field under the top fade brings it down whole', async (t) => {

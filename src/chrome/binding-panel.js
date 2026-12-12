@@ -8,6 +8,7 @@ import { fieldPathText } from './field-path-text.js';
 
 const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 const NAME_REQUIRED = 'Enter a field name.';
+let titleHints = 0;
 
 // Fixed BarkUI slot markup. Document and schema values enter through DOM properties.
 const MARKUP = `
@@ -171,13 +172,23 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     onCreateField(request);
   });
   panel.querySelector('[data-slot="agility-binding-actions"]').append(bind.host, unbind.host);
-  creation.append(create.host, limitHint);
+  const row = doc.createElement('div');
+  const titleHint = doc.createElement('div');
+  titleHint.id = `agility-title-${++titleHints}`;
+  titleHint.setAttribute('role', 'status');
+  row.append(create.host, titleHint);
+  creation.append(row, limitHint);
 
   function syncActions() {
     bind.setDisabled(!canBind());
     unbind.setDisabled(locked || !block.binding);
     create.setDisabled(!newField());
     const issue = fieldNameIssue(nameInput.value.trim());
+    const note = !titleInput.disabled && !issue && !titleInput.value.trim()
+      ? 'Add a field title to add this field.' : '';
+    if (titleHint.textContent !== note) titleHint.textContent = note;
+    if (note) create.slot.setAttribute('aria-describedby', titleHint.id);
+    else create.slot.removeAttribute('aria-describedby');
     const message = issue || NAME_REQUIRED;
     if (nameError.textContent !== message) nameError.textContent = message;
     nameField.toggleAttribute('invalid', !nameInput.disabled && Boolean(nameInput.value && issue));
