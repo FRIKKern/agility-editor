@@ -1,36 +1,24 @@
 // The wide frame only where words fit, in headless Chrome against the dev server, light and dark. Wide needs 48em of
 // room in the canvas's own text: 768 px at the usual 16 px, 1536 px at 32 px. At 200 % text, set by the browser or by
-// a page style, the editor's canvas and /live pick Compact at 768 and 1440, no word breaks inside itself or runs past
-// its block, and nothing scrolls sideways. At 100 % text 768 px is still Wide. With CI_FONT=1 it runs with CI's text.
+// a page style, the editor's canvas and /live pick Compact at 768 and 1440, no word breaks inside itself with no
+// hyphen or runs past its block, and nothing scrolls sideways. At 100 % text 768 px is still Wide. With CI_FONT=1 it
+// runs with CI's text.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { ciFont } from '../test-support/chrome-env.mjs';
 import { journeyTab } from '../test-support/journey-tab.mjs';
+import { wordFit } from '../test-support/word-fit.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
-// The canvas's frame and columns, the words that break inside themselves or run past their block, and sideways scroll.
+// The canvas's frame and columns and the bar's line. Words that split with no hyphen or run past their block, and
+// sideways scroll, are read by wordFit: a hyphenated split (large text, prose.js) is a fit.
+const CANVAS = 'main[data-live] .canvas, bp-agility [data-slot=agility-canvas]';
 const LOOK = `(() => {
-  const canvas = document.querySelector('main[data-live] .canvas, bp-agility [data-slot=agility-canvas]');
+  const canvas = document.querySelector(${JSON.stringify(CANVAS)});
   const cols = getComputedStyle(canvas).gridTemplateColumns.split(' ').length;
-  const broken = [], past = [];
-  for (const block of canvas.querySelectorAll('[data-slot=agility-block]')) {
-    const right = block.getBoundingClientRect().right;
-    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      for (const word of walker.currentNode.data.matchAll(/\\S+/g)) {
-        const range = document.createRange();
-        range.setStart(walker.currentNode, word.index);
-        range.setEnd(walker.currentNode, word.index + word[0].length);
-        const boxes = [...range.getClientRects()].filter((box) => box.width > 0.5);
-        if (new Set(boxes.map((box) => Math.round(box.top))).size > 1) broken.push(word[0]);
-        if (boxes.some((box) => box.right > right + 0.5)) past.push(word[0]);
-      }
-    }
-  }
   const line = document.querySelector('[data-slot=agility-viewport-status]');
-  return { cols, frame: canvas.dataset.frame ?? (cols < 24 ? 'compact' : 'wide'), broken, past,
-    sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  return { cols, frame: canvas.dataset.frame ?? (cols < 24 ? 'compact' : 'wide'), ...${wordFit(CANVAS)},
     line: line?.textContent.trim() ?? null };
 })()`;
 // A page style that doubles the text from the moment the page has an <html>, before any of its scripts run.

@@ -18,6 +18,19 @@ const INTRO = `font-size: 1.25rem; line-height: 1.5; padding-block-end: calc(${U
 const WORDS = 'font-size: 1.125rem; font-weight: 600;';
 const BUTTON = `${WORDS} padding: calc(${UNIT}*3) calc(${UNIT}*6);`;
 
+// At large text a heading steps down toward the body's size on a narrow canvas (its own width, cqi), so a one-word
+// heading fits its block: Chrome never hyphenates a capitalized word, so "Welcome" would split with no hyphen. The
+// level sizes are the browser's own (BarkUI sets none); at 16 px of root text they stand and nothing moves.
+const LEVEL = ['2em', '1.5em', '1.17em'];
+const fit = (size) => `font-size: if(style(1rem > 16px): clamp(1em, 15cqi, ${size}); else: ${size});`;
+
+/** A heading's inline style: its Hero look (leadStyle), then its size fitted to the canvas at large text.
+ * @param {Block} block @param {number} level 1 to 6 */
+export function headingStyle(block, level) {
+  const lead = leadStyle(block), size = lead && level === 1 ? '2.5rem' : LEVEL[level - 1];
+  return size ? `${lead} ${fit(size)}`.trim() : lead;
+}
+
 /** A Hero part's inline style, '' for any other block. `linked`: whether an action draws as a link (a button).
  * @param {Block} block @param {boolean} [linked] */
 export function leadStyle(block, linked = true) {
