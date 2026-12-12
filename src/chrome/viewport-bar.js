@@ -132,8 +132,8 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const toggle = createChromeButton(doc, 'Width', () => {
     chosen = true;
     fold(!open);
-    // Lying over the window, the tools take focus as a popover does, since the page may scroll Width out of sight.
-    if (over) /** @type {HTMLElement | null} */ (widthControl.querySelector('[tabindex="0"]'))?.focus();
+    // Opened in their own row, the tools take focus, as the canvas may have the window's height under them.
+    if (own) /** @type {HTMLElement | null} */ (widthControl.querySelector('[tabindex="0"]'))?.focus();
     reveal();
   });
   toggle.setDisabled(false);
@@ -153,12 +153,12 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const view = doc.defaultView;
   const roomy = view?.matchMedia?.(ROOMY);
 
-  // Where they start folded, the open tools lie over the top of the window instead of pushing the canvas down, and
-  // the page scrolls just enough to keep the selected block between them and the inspector. Escape, or a press or
-  // focus outside the bar, folds them.
-  const OVER = { position: 'fixed', insetInline: '0', top: '0', zIndex: '2', flexWrap: 'wrap', alignItems: 'end',
-    gap: space, padding: space, background: 'var(--ui-background)', borderBottom: '1px solid var(--ui-border)' };
-  let over = false;
+  // Where they start folded, the open tools take a row of their own under the bar and push the canvas down. Lying
+  // over the top of the window, they covered the bar, Width with it, at 200 % text. The page scrolls just enough to
+  // keep the selected block between them and the inspector. Escape, or a press or focus outside the bar, folds them.
+  const ROW = { flexBasis: '100%', flexWrap: 'wrap', alignItems: 'end', gap: space, paddingBlock: space,
+    borderBlock: '1px solid var(--ui-border)' };
+  let own = false;
   /** @param {Event} event */
   const outside = (event) => { if (!bar.contains(/** @type {Node} */ (event.target))) fold(false); };
   // Escape closes the innermost thing first: a list open in the tools, even while focus is still on its trigger, keeps
@@ -173,27 +173,24 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   };
   function place() {
     const next = open && !!roomy && !roomy.matches;
-    const styles = Object.entries(OVER).map(([key, value]) => [key, next ? value : '']);
+    const styles = Object.entries(ROW).map(([key, value]) => [key, next ? value : '']);
     Object.assign(tools.style, Object.fromEntries(styles));
     tools.style.display = !open ? 'none' : next ? 'flex' : 'contents';
-    if (next !== over) {
-      // The editor's bar is sticky, so its stacking order, not the tools', decides whether the canvas paints over them.
-      const host = /** @type {HTMLElement | null} */ (bar.parentElement);
-      if (host) host.style.zIndex = next ? '2' : '';
+    if (next !== own) {
       const on = next ? 'addEventListener' : 'removeEventListener';
       for (const type of ['pointerdown', 'focusin']) doc[on](type, outside, true);
       bar[on]('keydown', escape);
       bar[on]('keydown', lists, true);
     }
-    over = next;
+    own = next;
   }
   // On opening the tools, and as a new width redraws the canvas: the block clears the tools above and, by the scroll
   // margin the page gives a selected block, the inspector below.
   function reveal() {
-    const picked = over && doc.querySelector('[data-slot=agility-block][aria-selected=true]');
+    const picked = own && doc.querySelector('[data-slot=agility-block][aria-selected=true]');
     if (!picked || !view) return;
     const { top, bottom } = picked.getBoundingClientRect();
-    const start = tools.getBoundingClientRect().bottom;
+    const start = Math.max(0, tools.getBoundingClientRect().bottom);
     const end = view.innerHeight - (parseFloat(view.getComputedStyle(picked).scrollMarginBottom) || 0);
     const shift = bottom > end ? Math.min(bottom - end, top - start) : Math.min(top - start, 0);
     if (shift) view.scrollBy(0, shift);

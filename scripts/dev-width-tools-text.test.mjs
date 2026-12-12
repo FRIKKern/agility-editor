@@ -1,0 +1,159 @@
+// Width's tools and the first frame at 200 % text, in headless Chrome against the dev server, light and dark. With
+// CI_FONT=1 it runs with CI's text; with AGILITY_EVIDENCE_DIR set it saves a screenshot of each look.
+// - Open, the tools cover no control and not the focus at 390, 768 and 1440 px, on an empty page and a broken image
+//   too. Escape folds them and focus goes back to Width; Tab past the last tool folds them.
+// - The first frame painted is the one the width bar keeps: Compact at 768 and 1440 px, with 200 % browser text or
+//   a 200 % page style; Wide at 1440 px at 100 %.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
+import { createM1Page } from '../src/model/m1-page.js';
+import { everyBlockPage } from '../test-support/every-block-page.mjs';
+import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
+import { findChrome } from './lib/chrome.mjs';
+
+const WIDTH = '[data-slot=agility-viewport-bar] > ui-button[aria-label=Width] [data-slot=button]';
+// What the open tools lie over: each visible control outside them (in the header, the editor's bar or the canvas)
+// that they share a point with and paint over there, and whether the focus or Width is one.
+const COVER = `(() => {
+  const tools = document.querySelector('[data-slot=agility-viewport-tools]');
+  const t = tools.getBoundingClientRect();
+  const under = (node) => {
+    const r = node.getBoundingClientRect();
+    const x = (Math.max(r.left, t.left) + Math.min(r.right, t.right)) / 2;
+    const y = (Math.max(r.top, t.top, 0) + Math.min(r.bottom, t.bottom, innerHeight)) / 2;
+    const overlap = r.width && r.height && r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top;
+    return !!overlap && tools.contains(document.elementFromPoint(x, y));
+  };
+  const name = (node) => (node.getAttribute('aria-label') || node.textContent).trim().slice(0, 24);
+  const controls = [...document.querySelectorAll('button, a[href], input, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter((node) => !tools.contains(node) && node.checkVisibility());
+  const active = document.activeElement;
+  const bar = document.querySelector('bp-agility > [data-slot=agility-bar]').getBoundingClientRect();
+  return {
+    open: document.querySelector(${JSON.stringify(WIDTH)}).getAttribute('aria-expanded'),
+    covered: controls.filter(under).map(name),
+    width: under(document.querySelector(${JSON.stringify(WIDTH)})),
+    focus: !!active && !tools.contains(active) && under(active),
+    inTools: tools.contains(active), onWidth: active?.matches(${JSON.stringify(WIDTH)}),
+    tools: [Math.round(t.top), Math.round(t.bottom)], bar: [Math.round(bar.top), Math.round(bar.bottom)],
+    sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  };
+})()`;
+// Every distinct frame the canvas showed, as its column count, from the first animation frame it was drawn in.
+const RECORD = `(() => {
+  const seen = (window.agilityFrames = []);
+  const step = () => {
+    const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]');
+    const cols = canvas?.checkVisibility() ? getComputedStyle(canvas).gridTemplateColumns.split(' ').length : 0;
+    if (cols > 1 && seen.at(-1) !== cols) seen.push(cols);
+    if (performance.now() < 6000) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+})()`;
+const BIG = `new MutationObserver((_, watch) => {
+  if (document.documentElement) { document.documentElement.style.fontSize = '200%'; watch.disconnect(); }
+}).observe(document, { childList: true })`;
+const READY = `document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false
+  && !!document.querySelector(${JSON.stringify(WIDTH)})`;
+const SETTLE = `document.fonts.ready.then(() => new Promise((done) =>
+  requestAnimationFrame(() => requestAnimationFrame(done))))`;
+
+/** @param {import('node:test').TestContext} t */
+async function looker(t) {
+  const tab = await journeyTab(t);
+  const rows = [];
+  t.after(() => { console.log(JSON.stringify(rows)); });
+  /** @param {{ width: number, height: number, font?: number, scheme: string }} at */
+  const load = async ({ width, height, font = 32, scheme }) => {
+    await tab.send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
+    await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    equal((await tab.send('Page.navigate', { url: tab.server.url })).errorText, undefined);
+    for (let i = 0; i < 300 && !(await tab.evaluate(READY).catch(() => false)); i++) await pause(50);
+    ok(await tab.evaluate(READY), 'the editor is ready');
+    await tab.evaluate(SETTLE);
+  };
+  /** @param {string} name */
+  const cover = async (name) => {
+    await tab.evaluate(SETTLE);
+    const seen = await tab.evaluate(COVER);
+    rows.push({ name, ...seen });
+    await saveEvidence(tab, name.replace(/[^\w-]+/g, '-'));
+    return seen;
+  };
+  /** @param {unknown} section */
+  const draft = async (section) => {
+    if (!section) return equal((await fetch(new URL('/api/reset', tab.server.url), { method: 'POST' })).ok, true);
+    const sent = await fetch(new URL('/api/draft', tab.server.url), { method: 'PUT',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ section }) });
+    equal(sent.status, 200, 'the draft is set');
+  };
+  return { tab, rows, load, cover, draft };
+}
+
+/** An empty page, and the every-block page with an image that fails to load. */
+function pages() {
+  const empty = structuredClone(createM1Page());
+  empty.blocks = [];
+  for (const frame of Object.values(empty.layout.frames)) frame.places = {};
+  const { section: broken } = everyBlockPage();
+  const image = broken.blocks.find((block) => block.type === 'image');
+  image.src = '/missing-picture.png';
+  return /** @type {const} */ ([['every block', null], ['empty', empty], ['broken image', broken]]);
+}
+
+for (const scheme of ['light', 'dark']) {
+  test(`at 200 % text Width's open tools cover no control and not the focus (${scheme})`, {
+    skip: !findChrome(), timeout: 240000,
+  }, async (t) => {
+    const { tab, load, cover, draft } = await looker(t);
+    const open = async () => {
+      await tab.evaluate(`document.querySelector(${JSON.stringify(WIDTH)}).focus()`);
+      await tab.key('Enter');
+      for (let i = 0; i < 40 && (await tab.evaluate(COVER)).open !== 'true'; i++) await pause(50);
+    };
+    for (const [label, section] of pages()) {
+      await draft(section);
+      for (const [width, height] of label === 'every block' ? [[390, 844], [768, 1024], [1440, 900]] : [[390, 844]]) {
+        const name = `${label} ${width} 200% ${scheme}`;
+        await load({ width, height, scheme });
+        equal((await tab.evaluate(COVER)).open, 'false', `${name}: folded in a window short for its text`);
+        await open();
+        const seen = await cover(`${name} Width open`);
+        deepEqual([seen.open, seen.covered, seen.width, seen.focus, seen.inTools, seen.sideways],
+          ['true', [], false, false, true, 0], `${name}: ${JSON.stringify(seen)}`);
+        ok(seen.tools[0] >= seen.bar[0], `${name}: the tools sit in the editor's bar, not above it`);
+        await tab.key('Escape');
+        const shut = await cover(`${name} Escape`);
+        deepEqual([shut.open, shut.onWidth], ['false', true], `${name}: Escape folds them, focus back on Width`);
+        await open();
+        await tab.evaluate(`[...document.querySelectorAll('[data-slot=agility-viewport-tools] :is([data-slot=button],
+          [tabindex="0"])')].filter((node) => node.checkVisibility()).at(-1).focus()`);
+        await tab.key('Tab');
+        const past = await cover(`${name} Tab past the last tool`);
+        deepEqual([past.open, past.inTools], ['false', false], `${name}: Tab past the last tool folds them`);
+      }
+    }
+  });
+
+  test(`the first frame painted is the one the width bar keeps (${scheme})`, {
+    skip: !findChrome(), timeout: 120000,
+  }, async (t) => {
+    const { tab, rows, load, draft } = await looker(t);
+    await draft(null);
+    const { identifier } = await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: RECORD });
+    for (const [width, text, cols] of /** @type {const} */ ([[1440, '100%', 24], [768, 'browser 200%', 8],
+      [1440, 'browser 200%', 8], [768, 'page style 200%', 8], [1440, 'page style 200%', 8]])) {
+      const style = text.startsWith('page') ? await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: BIG })
+        : null;
+      await load({ width, height: 900, font: text === 'browser 200%' ? 32 : 16, scheme });
+      await pause(500);
+      const frames = await tab.evaluate('window.agilityFrames');
+      rows.push({ name: `first frame ${width} ${text} ${scheme}`, frames });
+      if (style) await tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: style.identifier });
+      deepEqual(frames, [cols], `${width} px at ${text}: frames painted, as columns`);
+    }
+    await tab.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  });
+}

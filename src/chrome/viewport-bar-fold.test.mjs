@@ -1,5 +1,5 @@
 // Width folds the viewport tools: shut in a window under 600 px, open in a wider one, following the window until
-// Width or a tool is used. The readout stays beside Width either way. Under 600 px the open tools lie over the window.
+// Width or a tool is used. The readout stays beside Width either way. Under 600 px the open tools take a row under it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createViewportBar } from './viewport-bar.js';
@@ -113,19 +113,21 @@ test('tools in use stay open when the window narrows, and with no window to meas
   resize(roomy, false);
   assert.deepEqual(fold(), ['true', false, 'flex']);
   resize(roomy, true);
-  assert.deepEqual([...fold(), tools.style.position], ['true', false, 'contents', '']);
+  assert.deepEqual([...fold(), tools.style.flexBasis], ['true', false, 'contents', '']);
   assert.deepEqual(mount(undefined).fold(), ['true', false, 'contents']);
 });
 
-test('under 600 px the open tools lie over the top of the window, and fold on Escape or outside', () => {
+test('under 600 px the open tools take a row under the bar, over nothing, and fold on Escape or outside', () => {
   const { doc, bar, slot, tools, fold } = mount(media(false));
-  const place = () => [tools.style.position, tools.style.top];
+  const place = () => [tools.style.flexBasis, tools.style.position, tools.style.top];
   slot.dispatchEvent(new Event('click'));
-  assert.deepEqual([...fold(), ...place()], ['true', false, 'flex', 'fixed', '0']);
+  assert.deepEqual([...fold(), ...place()], ['true', false, 'flex', '100%', undefined, undefined],
+    'in the bar\'s flow, so they push the canvas down instead of covering the bar');
   doc.dispatchEvent(Object.defineProperty(new Event('pointerdown'), 'target', { value: tools.children[0] }));
   assert.equal(fold()[0], 'true', 'a press on a tool keeps them open');
   doc.dispatchEvent(Object.defineProperty(new Event('pointerdown'), 'target', { value: new Element('div') }));
-  assert.deepEqual([...fold(), ...place()], ['false', true, 'none', '', ''], 'a press outside folds them');
+  assert.deepEqual([...fold(), ...place()], ['false', true, 'none', '', undefined, undefined],
+    'a press outside folds them');
 
   slot.dispatchEvent(new Event('click'));
   focused = null;
@@ -142,6 +144,6 @@ test('under 600 px the open tools lie over the top of the window, and fold on Es
   const wide = mount(media(true));
   wide.doc.dispatchEvent(Object.defineProperty(new Event('pointerdown'), 'target', { value: new Element('div') }));
   wide.bar.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
-  assert.deepEqual([...wide.fold(), wide.tools.style.position], ['true', false, 'contents', ''],
+  assert.deepEqual([...wide.fold(), wide.tools.style.flexBasis], ['true', false, 'contents', ''],
     'at 600 px and wider the tools stay in the bar and ignore Escape and outside presses');
 });
