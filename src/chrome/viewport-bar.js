@@ -5,7 +5,7 @@ import { ROOMY } from './header-room.js';
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
 /** @typedef {'off' | Case} StressMode */
 /** @typedef {{ width: number, showGuides: boolean, stress: StressMode }} ViewportState */
-/** @typedef {ViewportState & { narrowed?: boolean }} ViewportShown */
+/** @typedef {ViewportState & { narrowed?: boolean, frame?: string }} ViewportShown */
 /** @typedef {HTMLElement & { value?: string | null }} ValuePart */
 /** @typedef {ValuePart & { items: { value: string, label: string }[] }} SelectPart */
 
@@ -216,7 +216,8 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     guides.slot.setAttribute('aria-pressed', String(showGuides));
     guides.slot.toggleAttribute('data-pressed', showGuides);
     guides.slot.title = showGuides ? 'Hide grid guides' : 'Show grid guides';
-    const frame = `${selectFrame(width) === 'compact' ? 'Compact' : 'Wide'}${
+    // The frame the canvas shows, which at large text can be Compact at a Wide width (frameAt in canvas-fit.js).
+    const frame = `${(state.frame ?? selectFrame(width)) === 'compact' ? 'Compact' : 'Wide'}${
       state.narrowed === true ? ', fit to the window' : ''}`;
     const message = stress === 'off'
       ? `${width} px · ${frame}`
