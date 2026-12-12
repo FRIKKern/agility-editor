@@ -38,7 +38,8 @@ export function keepSheetFocusInView(win, aside) {
   // The row stays pinned while the sheet has room above it, under the panel's fade and Back to Proof, for every field.
   function pinRowIfRoom() {
     const row = aside.querySelector(ACTIONS);
-    if (!(row instanceof win.HTMLElement)) return;
+    // Never while focus is in it: a note said beside Apply grows the row, which must not then leave the author.
+    if (!(row instanceof win.HTMLElement) || row.contains(doc.activeElement)) return;
     row.style.removeProperty('bottom');
     if (!pinned()) return;
     const panel = row.closest('.panel'), back = aside.querySelector(BACK);

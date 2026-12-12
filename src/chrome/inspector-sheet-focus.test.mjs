@@ -110,6 +110,12 @@ test('a row taller than the room above it, as at 200 % text on a phone, goes wit
   window.dispatchEvent(new window.Event('resize'));
   await frame();
   assert.equal(row.style.bottom, '');
+  // A note beside Apply grows the row again while focus is in it: the row stays with the author.
+  /** @type {HTMLElement} */ (row.querySelector('[tabindex]')).focus();
+  rect(row, 520, 768);
+  window.dispatchEvent(new window.Event('resize'));
+  await frame();
+  assert.equal(row.style.bottom, '', 'Apply and its note stay in view');
 });
 
 test('Shift+Tab to a field under the top fade brings it down whole', async (t) => {
