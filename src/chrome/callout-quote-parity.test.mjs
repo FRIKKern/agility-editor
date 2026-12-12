@@ -82,7 +82,7 @@ test('a bound callout keeps its title and shows its placeholder as the body on W
     ok(!shown[surface].includes(TITLE) && !shown[surface].includes(words), `${surface}: ${shown[surface]}`);
     ok(!shown[surface].includes(BODY) && shown[surface].includes(QUOTE), `${surface} keeps the rest`);
   }
-  const missed = { blockId: callout, fix: 'binding', message: 'note has no value yet. Readers won’t see it.' };
+  const missed = { blockId: callout, fix: 'binding', message: 'No value yet. Readers won’t see it.' };
   deepEqual(named(section, [callout]), [missed, missed]);
 });
 

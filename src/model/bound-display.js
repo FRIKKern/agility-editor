@@ -173,8 +173,9 @@ export function readerGap(block, doc = {}, fields) {
   const field = boundField(block);
   const projected = field ? projectBlock(block, doc) : block;
   if (field && (projected === block || (typeof projected.content === 'string' && !filled(projected.content)))) {
-    const words = `${shortFieldTitle(field, fields)} has no value yet. ${UNSEEN}`;
-    return { message: words, alone: words, kind: 'empty-binding' };
+    // The panels put the field's title before `message`, as the canvas does: "Intro — No value yet."
+    const alone = `${shortFieldTitle(field, fields)} has no value yet. ${UNSEEN}`;
+    return { message: `No value yet. ${UNSEEN}`, alone, kind: 'empty-binding' };
   }
   if (block.type === 'action') {
     const issue = actionUrlIssue(projected.href);
