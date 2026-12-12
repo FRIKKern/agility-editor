@@ -128,3 +128,52 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     deepEqual(failed, [], 'every look keeps the focused control in its box, and anchoring with the focus elsewhere');
   });
 }
+
+// Every button in Email's and Terminal's boxes wraps its label rather than run past the box's side, so neither box
+// scrolls sideways (View HTML source ran 92 px past at 320 with 200 % text, Previous block 38 px).
+const BUTTONS = (/** @type {string} */ id) =>
+  `[...document.querySelectorAll('#${id} :is(button, [data-slot=button])')]`;
+const SIDEWAYS = (/** @type {string} */ id) => `(() => {
+  const region = document.getElementById('${id}'), box = region.getBoundingClientRect();
+  const right = box.left + region.clientLeft + region.clientWidth;
+  return { sideways: region.scrollWidth - region.clientWidth, cut: ${BUTTONS(id)}.filter((el) => {
+    const r = el.getBoundingClientRect();
+    const out = r.left < box.left - 0.5 || r.right > right + 0.5;
+    return el.checkVisibility() && (out || el.scrollWidth > el.clientWidth);
+  }).map((el) => el.textContent) };
+})()`;
+
+for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+  test(`at 390 and 320, 100 and 200 % text, Email's and Terminal's buttons wrap in their boxes, ${scheme}`, {
+    skip: !findChrome(), timeout: 120000,
+  }, async (t) => {
+    const { evaluate, send, ready, shot } = await openEditor(t, 390, scheme, undefined, EVIDENCE);
+    const wait = waiter(evaluate);
+    /** @type {string[]} */ const failed = [];
+    for (const [width, height, text] of [[390, 844, 16], [320, 568, 16], [390, 844, 32], [320, 568, 32]]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await send('Page.setFontSizes', { fontSizes: { standard: text, fixed: text * 13 / 16 } });
+      await evaluate('window.agilityBefore = true');
+      await send('Page.reload', {});
+      await wait('!window.agilityBefore && document.readyState === "complete"');
+      await ready();
+      // Open at 100% shows once the email is drawn smaller than its width, as it is at 390 and 320.
+      for (const [value, id, labels] of /** @type {[string, string, string[]][]} */ ([
+        ['email', 'mail-preview', ['View HTML source', 'Open at 100%', 'Load images']],
+        ['tui', 'tui-preview', ['Previous block', 'Next block']]])) {
+        const look = `${width} ${text * 100 / 16} % ${value} ${scheme}`;
+        await evaluate(`document.querySelector('${SURFACE(value)}').click()`);
+        for (const label of labels) {
+          await wait(`${BUTTONS(id)}.some((el) => el.checkVisibility() && el.textContent === '${label}')`);
+        }
+        await evaluate(PAINT);
+        await evaluate(PAINT);
+        const seen = await evaluate(SIDEWAYS(id));
+        t.diagnostic(`${look}: ${JSON.stringify(seen)}`);
+        if (seen.sideways > 0 || seen.cut.length) failed.push(`${look}: ${JSON.stringify(seen)}`);
+        await shot(`dock-wrap-${value}-${width}-${text * 100 / 16}`);
+      }
+    }
+    deepEqual(failed, [], 'no box scrolls sideways and every button is whole in its box');
+  });
+}
