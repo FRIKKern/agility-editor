@@ -63,7 +63,7 @@ test('Esc stops at the box, and a blank Enter is announced and shown under the b
   // On screen too, next to the box, in the field-error style, and the box points at it.
   const host = node(el, 'h1').childNodes[0];
   const error = host.childNodes.find((child) => child.dataset?.slot === 'field-error');
-  assert.deepEqual([host.childNodes.indexOf(area), error?.textContent], [0,
+  assert.deepEqual([host.childNodes.indexOf(area), error?.childNodes.map((child) => child.textContent).join('')], [0,
     'Hero cannot be empty: type words, or Esc to cancel.']);
   assert.equal(area.getAttribute('aria-errormessage'), error.id);
   dispatchFrom(area, 'input');

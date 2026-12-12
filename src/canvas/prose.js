@@ -77,6 +77,7 @@ export function proseParts(block, label, fields) {
 export function buildHeading(doc, block, label) {
   const raw = typeof block.level === 'number' ? block.level : 2;
   const heading = doc.createElement(`h${Math.min(6, Math.max(1, Math.round(raw)))}`);
+  heading.dir = 'auto';
   heading.textContent = String(headingWords(block) ?? label);
   const style = leadStyle(block);
   if (style) heading.setAttribute('style', style);
@@ -91,11 +92,13 @@ export function buildProse(doc, block, label, fields) {
   const root = doc.createElement(parts.tag);
   if (parts.style) root.setAttribute('style', parts.style);
   if ('words' in parts) {
+    root.dir = 'auto';
     root.textContent = parts.words;
     return root;
   }
   for (const [tag, inner, words, style] of parts.lines) {
     const line = doc.createElement(tag);
+    line.dir = 'auto';
     (inner ? line.appendChild(doc.createElement(inner)) : line).textContent = words;
     if (style) line.setAttribute('style', style);
     root.append(line);

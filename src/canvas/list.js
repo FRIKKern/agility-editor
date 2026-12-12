@@ -29,7 +29,11 @@ export function buildList(doc, list, level = 0) {
   for (const [name, value] of attributes(list)) root.setAttribute(name, value);
   list.items.forEach((item, index) => {
     const li = doc.createElement('li');
-    li.textContent = itemWords(list, index, level);
+    // Each item's words have their own direction without moving the list marker or the nested items.
+    const words = doc.createElement('div');
+    words.dir = 'auto';
+    words.textContent = itemWords(list, index, level);
+    li.append(words);
     for (const nested of item.lists) li.append(buildList(doc, nested, level + 1));
     root.append(li);
   });

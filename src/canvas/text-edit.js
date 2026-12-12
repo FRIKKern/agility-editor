@@ -19,7 +19,7 @@ import { fieldTitle } from '../model/bound-display.js';
  */
 
 const BOX = 'display:block;box-sizing:border-box;width:100%;margin:0;padding:0;border:0;background:none;'
-  + 'font:inherit;line-height:inherit;letter-spacing:inherit;text-align:inherit;color:inherit;resize:none;'
+  + 'font:inherit;line-height:inherit;letter-spacing:inherit;text-align:start;color:inherit;resize:none;'
   + 'overflow:hidden;field-sizing:content;cursor:text;box-shadow:none';
 const SLOT = 'agility-text';
 const ERROR = 'display:block;margin:calc(var(--ui-spacing, 0.25rem)*1.5) 0 0;font-size:0.8125rem;font-weight:400;'
@@ -82,6 +82,7 @@ export function editText(node, { multiline, label, words, starter, say, commit, 
   const shown = host.textContent ?? '', doc = node.ownerDocument;
   const box = /** @type {HTMLTextAreaElement} */ (doc.createElement('textarea'));
   box.dataset.slot = SLOT;
+  box.dir = 'auto';
   box.value = words;
   if (!words) box.placeholder = shown;
   box.rows = multiline ? 2 : 1;
@@ -93,6 +94,7 @@ export function editText(node, { multiline, label, words, starter, say, commit, 
   const error = doc.createElement('span');
   error.dataset.slot = 'field-error';
   error.id = `${SLOT}-error-${++errors}`;
+  error.dir = 'ltr';
   error.style.cssText = ERROR;
   let open = true;
   /** @param {boolean} save @param {boolean} refocus */
@@ -124,10 +126,15 @@ export function editText(node, { multiline, label, words, starter, say, commit, 
     if (ev.key !== 'Enter' || ev.altKey || (multiline && !ev.metaKey && !ev.ctrlKey)) return;
     ev.preventDefault();
     if (cleanText(box.value, multiline)) { finish(true, true); return; }
-    box.title = `${label} cannot be empty`;
+    const reason = ' cannot be empty';
+    const instruction = `${reason}: type words, or Esc to cancel.`;
+    box.title = label + reason;
     box.setAttribute('aria-invalid', 'true');
-    error.textContent = `${box.title}: type words, or Esc to cancel.`;
-    say(error.textContent);
+    const name = doc.createElement('bdi'), message = doc.createElement('span');
+    name.textContent = label;
+    message.textContent = instruction;
+    error.replaceChildren(name, message);
+    say(label + instruction);
     host.append(error);
     box.setAttribute('aria-errormessage', error.id);
   });

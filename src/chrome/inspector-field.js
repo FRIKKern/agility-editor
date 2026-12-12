@@ -6,6 +6,13 @@ import { fieldPathText } from './field-path-text.js';
 const BOUND_START = 'Filled from ';
 const BOUND_END = '. Stop filling this block to edit these words here.';
 
+/** @param {HTMLInputElement | HTMLTextAreaElement} input */
+export function setInspectorTextDirection(input) {
+  if (input.type !== 'text' && input.type !== 'textarea') return;
+  input.dir = 'auto';
+  input.style.textAlign = 'start';
+}
+
 /** @param {HTMLInputElement | HTMLTextAreaElement} input @param {boolean} locked @param {boolean} viewOnly */
 export function setReadOnly(input, locked, viewOnly) {
   input.readOnly = locked;
@@ -53,6 +60,7 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
   const error = /** @type {HTMLElement} */ (field.querySelector('ui-field-error'));
   input.name = name;
   if (settings.type) input.setAttribute('type', settings.type);
+  setInspectorTextDirection(input);
   function nameField(label) {
     title.textContent = label;
     input.setAttribute('aria-label', label);
