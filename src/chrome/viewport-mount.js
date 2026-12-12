@@ -4,7 +4,8 @@
 import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
-import { canvasFit, fitCap, frameAt } from './canvas-fit.js';
+import { canvasFit, frameAt } from './canvas-fit.js';
+import { saveStyles } from './save-styles.js';
 import { createViewportBar } from './viewport-bar.js';
 
 /** @typedef {import('./viewport-bar.js').StressMode} StressMode */
@@ -19,20 +20,6 @@ const EMPTY = /** @type {Parameters<typeof synthesizeCopyStressVariants>[0]} */ 
   /** @type {unknown} */ ({ type: 'section', id: 'viewport', blocks: [] }));
 const STRESS_MODES = /** @type {readonly StressMode[]} */ (
   ['off', ...synthesizeCopyStressVariants(EMPTY).map(({ name }) => name)]);
-/**
- * Capture only the inline properties this mount owns, including their priorities.
- * @param {HTMLElement} node @param {string[]} properties
- */
-function saveStyles(node, properties) {
-  const { style } = node;
-  const saved = properties.map((key) => ({
-    key, value: style.getPropertyValue(key), priority: style.getPropertyPriority(key),
-  }));
-  return () => {
-    for (const { key, value, priority } of saved) style.setProperty(key, value, priority);
-  };
-}
-
 // The copy keeps only what draws it: its look, its words and what they mean. Every other attribute goes, so whatever
 // makes an element reachable (a Tab stop, a link, editable text, drag, media controls, a handler) goes with it, even
 // one the canvas only starts drawing later.
@@ -136,14 +123,17 @@ export function mountViewport(editor, { width, parent } = {}) {
   const bleed = 'calc(var(--agility-unit, var(--ui-spacing, 0.25rem))*-3)';
 
   let destroyed = false;
+  const onWidth = (/** @type {number} */ next) => { if (!setWidth(next) && !destroyed) show(); };
+  // A Compact width clears the choice of Wide; choosing Wide at one moves to the Wide frame's width.
   const { bar, sync } = createViewportBar(doc, {
-    onWidthChange: (next) => { if (!setWidth(next) && !destroyed) show(); },
+    onWidthChange: (next) => { fit.wide &&= frameForWidth(next) === 'wide'; onWidth(next); },
+    onWideChange: (next) => { fit.wide = next; onWidth(frameForWidth(state.width) === 'wide' ? state.width : 1280); },
     onToggleGuides: (next) => { setGuides(next); },
     onStressChange: (next) => { setStress(next); },
   });
-  const fit = canvasFit(editor, [canvas, preview], () => show());
+  const fit = canvasFit(editor, [canvas, preview], () => onWidth(state.width));
   // The width line says when the canvas is drawn narrower than its width.
-  function show() { sync({ ...state, narrowed: fit.narrowed, frame: activeFrame() }); }
+  function show() { sync({ ...state, narrowed: fit.narrowed, wide: fit.offered, frame: activeFrame() }); }
   if (parent) parent.append(bar);
   else editor.before(bar);
   // In the editor's own bar its controls join that bar's row, after Undo and Redo, and share their baseline.
@@ -160,7 +150,7 @@ export function mountViewport(editor, { width, parent } = {}) {
     for (const [node, shown] of /** @type {const} */ ([[canvas, !stressed], [preview, stressed]])) {
       node.hidden = !shown;
       Object.assign(node.style, shown
-        ? { display: '', inlineSize: `${state.width}px`, maxInlineSize: fitCap(state.width, canvas),
+        ? { display: '', inlineSize: `${state.width}px`, maxInlineSize: fit.cap(state.width),
           boxSizing: 'border-box', alignSelf: 'safe center', marginInline: bleed }
         : { display: 'none' });
       node.dataset.viewport = String(state.width);
@@ -184,7 +174,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   const Observer = doc.defaultView?.MutationObserver ?? MutationObserver;
   const observer = new Observer(() => {
     const frame = activeFrame();
-    if (frameAt(state.width, canvas) !== frame) {
+    if (fit.frame(state.width) !== frame) {
       state.width = fittingWidth(editor.clientWidth, [frame]) ?? FRAME_WIDTHS.get(frame) ?? state.width;
     }
     paint();
@@ -195,7 +185,7 @@ export function mountViewport(editor, { width, parent } = {}) {
 
   /** @param {unknown} next one of VIEWPORT_WIDTHS; anything else is refused */
   function setWidth(next) {
-    const frame = frameForWidth(next) && frameAt(/** @type {number} */ (next), canvas);
+    const frame = frameForWidth(next) && fit.frame(/** @type {number} */ (next));
     if (destroyed || !frame) return false;
     const frames = availableFrames(editor.section);
     if (frames.length && !frames.includes(frame)) return false;

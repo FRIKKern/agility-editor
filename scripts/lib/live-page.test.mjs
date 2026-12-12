@@ -96,9 +96,18 @@ test('a captionless figure sizer uses authored words when available', () => {
   assert.doesNotMatch(renderLiveHtml(section), /<span class="live-image-size"/);
 });
 
-test('compact is the default and wide starts at 768px with its own placements and focal point', () => {
+test('compact is the default and wide starts at 48em of page, 768 px at 16 px text, with its own placements', () => {
   const css = renderLiveCss(createM1Page());
-  const [compact, wide] = css.split('@media (min-width: 768px) {');
+  // /live's rule: the body's own text counts, so a page style that doubles it needs 1536 px for Wide.
+  assert.match(css, /body \{ container-type: inline-size; \}\n@container \(width < 48em\) \{\n/);
+  const [queries, fallback] = css.split('@supports not (container-type: inline-size) {');
+  assert.doesNotMatch(queries, /@media|768px/);
+  const [compact, wide] = queries.split('@container (width >= 48em) {');
+  // A browser without container queries keeps the 768 px media rules, so readers still get a layout.
+  const [old, oldWide] = fallback.split('@media (min-width: 768px) {');
+  assert.match(old, /^\n@media not all and \(min-width: 768px\) \{\n[^@]*--agility-cols: 8;/);
+  assert.doesNotMatch(old, /--agility-cols: 24;/);
+  assert.match(oldWide, /--agility-cols: 24;[^@]*\}\n\}\n$/);
   assert.match(compact, /grid-template-columns: repeat\(var\(--agility-cols\), minmax\(0, 1fr\)\)/);
   assert.match(compact, /grid-auto-rows: minmax\(var\(--agility-row, var\(--agility-row-m\)\), auto\)/);
   assert.match(compact, /--agility-gap: var\(--bark-grid-gap-m, var\(--agility-gap-m\)\)/);
@@ -114,7 +123,8 @@ test('compact is the default and wide starts at 768px with its own placements an
 test('only the frame with a focal point styles a crop', () => {
   const section = createM1Page();
   delete section.layout.frames.wide.places.img.focal;
-  const [compact, wide] = renderLiveCss(section).split('@media (min-width: 768px) {');
+  const [queries] = renderLiveCss(section).split('@supports not');
+  const [compact, wide] = queries.split('@container (width >= 48em) {');
   assert.match(compact, /aspect-ratio: 2 \/ 1; object-fit: cover; object-position: 50% 50%;/);
   assert.doesNotMatch(wide, /aspect-ratio|object-fit|object-position/);
 });
@@ -124,7 +134,7 @@ test('fixed frames emit only the chosen placements, focal points and stacking', 
   section.layout.frames.wide.places.h1.z = 2;
   const wide = renderLiveCss(section, { frame: 'wide' });
   const compact = renderLiveCss(section, { frame: 'compact' });
-  assert.doesNotMatch(wide + compact, /@media/);
+  assert.doesNotMatch(wide + compact, /@media|@container|container-type/);
   assert.match(wide, /--agility-cols: 24;/);
   assert.doesNotMatch(wide, /--agility-cols: 8;/);
   assert.match(wide, /:nth-child\(1\) \{ grid-area: 1 \/ 2 \/ 4 \/ 12; z-index: 2/);
