@@ -11,19 +11,24 @@ export const NO_BROWSER_MARKERS = Object.freeze([
 ]);
 export const NO_BROWSER_MARKER = NO_BROWSER_MARKERS[1];
 
+// The Air is the fleet's visual host; the Mini takes no visual steps either.
 export function noBrowserMessage(marker) {
   return (
-    `Nettleseren startes ikke her: maskinen er merket med ${marker} (eierens arbeidsmaskin). ` +
-    'Kjør skjermbilde-, nettleser-, Playwright-, simulator- og vindutester på Mac mini: ' +
-    "zsh ~/rex-tailscale-setup/scripts/mac-run.sh mac-mini '<kommando>'. " +
-    'Air er reserve.'
+    `Nettleseren startes ikke her: maskinen er merket med ${marker}. ` +
+    'Kjør nettleser-, skjermbilde- og vindutester på Air: ' +
+    "zsh /Users/frikk/pilot/pilot-kit/fleet/scripts/mac-run.sh air '<kommando>', under visual-lock."
   );
 }
 export const NO_BROWSER_MESSAGE = noBrowserMessage('~/.config/fleet/no-browser');
 
+// FLEET_NO_BROWSER_MARKER names one more marker, so a test can mark a child process (a temp path, never the real
+// file). It adds to the two markers and never replaces them: it can mark a machine, never unmark one.
+export const noBrowserMarkers = (env = process.env) =>
+  (env.FLEET_NO_BROWSER_MARKER ? [...NO_BROWSER_MARKERS, env.FLEET_NO_BROWSER_MARKER] : NO_BROWSER_MARKERS);
+
 // markerPath: one path or a list; tests pass a temp path. Default: both markers, machine-wide first.
 /** @param {string | readonly string[]} [markerPath] */
-export function assertBrowserAllowed(markerPath = NO_BROWSER_MARKERS) {
+export function assertBrowserAllowed(markerPath = noBrowserMarkers()) {
   const markers = Array.isArray(markerPath) ? markerPath : [markerPath];
   const hit = markers.find((m) => existsSync(m));
   if (hit) {
