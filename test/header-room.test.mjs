@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { mountHeader, mountMore } from '../src/chrome/standalone-header.js';
+import { TWO_LINES_NARROW, mountHeader, mountMore } from '../src/chrome/standalone-header.js';
 import { createViewportBar } from '../src/chrome/viewport-bar.js';
 
 const PAGE = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -98,4 +98,24 @@ test('Width\'s tools start folded in a window short for its text, and open in a 
   assert.deepEqual(fold({ width: 1440, height: 900, em: 16 }), [false, 'true'], '1440 × 900, 100 % text');
   assert.deepEqual(fold({ width: 1280, height: 720, em: 16 }), [false, 'true'], '1280 × 720, 100 % text');
   assert.deepEqual(fold({ width: 390, height: 844, em: 16 }), [true, 'false'], '390 × 844, as before');
+});
+
+test('the summary keeps two lines below 1024 px from the layout a new size makes, not a frame later', () => {
+  const { window } = new JSDOM(PAGE);
+  /** @type {string[]} */ const asked = [];
+  Object.assign(window, { matchMedia: (/** @type {string} */ media) => {
+    asked.push(media);
+    return Object.assign(new window.EventTarget(), { matches: false, media });
+  } });
+  const doc = window.document;
+  const nav = /** @type {Element} */ (doc.querySelector('.top nav'));
+  const summary = doc.createElement('p');
+  summary.dataset.slot = 'agility-surface-parity';
+  nav.append(summary);
+  mountHeader({ doc, editor: doc.createElement('div'), nav });
+  // One expression: 2lh while 100vw is under 1024 px, 0 from there. A width listener set it a frame late, and the
+  // controls under the header moved 24 px after a resize (dev-start-image missed Mobile at 375 px in CI).
+  assert.equal(TWO_LINES_NARROW, 'max(0px, min(2lh, (1024px - 100vw) * 1000))');
+  assert.equal(summary.style.getPropertyValue('min-block-size') || summary.style.minBlockSize, TWO_LINES_NARROW);
+  assert.deepEqual(asked.filter((media) => media.includes('1024')), [], 'no width listener for the summary');
 });

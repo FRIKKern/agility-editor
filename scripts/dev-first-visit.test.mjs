@@ -65,7 +65,7 @@ test('a first visit is told what Proof and the inspector are for, and how a text
       await evaluate('document.fonts.ready.then(() => true)');
 
       // 1. Before any check, Proof and the inspector say what they are for.
-      assert.equal(await text('#proof-state'), 'Unchecked');
+      assert.equal(await text('#proof-state'), 'Not checked yet');
       assert.equal(await text('#proof-summary'), PROOF);
       assert.equal(await text('[data-slot=agility-block-empty]'), EMPTY);
       await evaluate(`document.getElementById('proof-status').scrollIntoView({ block: 'center' })`);

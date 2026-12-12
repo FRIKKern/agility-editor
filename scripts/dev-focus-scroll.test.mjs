@@ -166,7 +166,7 @@ for (const width of [1440, 390]) {
 
       await send('Input.insertText', { text: 'A triangle on a plain background' });
       await press('Tab');
-      await until(() => evaluate(`${READY} && ${query('#proof-state')}.textContent === 'Unchecked'`), Boolean);
+      await until(() => evaluate(`${READY} && ${query('#proof-state')}.textContent === 'Not checked yet'`), Boolean);
       equal(await evaluate(`Boolean(${query(BACK)})`), false, 'editing retires the originating Proof row');
       for (const [id, set] of [['notes', { level: 2 }], ['action', { label: 'Map' }]]) {
         ok(await evaluate(`${EDITOR}.apply(${JSON.stringify({ op: 'patch-block', id, set })})`));

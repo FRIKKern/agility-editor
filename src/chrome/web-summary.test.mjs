@@ -8,7 +8,7 @@ import { mountSurfaceParity } from './surface-parity.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
-const PROOF = `<div id="proof-status" role="status"><p id="proof-state">Unchecked</p><p id="proof-summary"></p>
+const PROOF = `<div id="proof-status" role="status"><p id="proof-state">Not checked yet</p><p id="proof-summary"></p>
   <ul id="proof-issues"></ul><p id="proof-empty" hidden></p><div id="proof-surfaces" hidden></div>
   <p id="proof-parity"></p><p id="proof-warnings"></p></div><p id="proof-next" hidden></p>`;
 const blocks = [
@@ -38,8 +38,8 @@ test('before a check the summary says what the Proof says; after one it counts w
   const described = () => $('#surface-parity-email').textContent;
   parity.sync(saved.section);
   await parity.settled();
-  equal(web(), 'Unchecked', 'the dead link is not counted while the Proof lists nothing');
-  equal(line(), 'Unchecked', 'no surface counts before a check, as the Proof shows none');
+  equal(web(), 'Not checked yet', 'the dead link is not counted while the Proof lists nothing');
+  equal(line(), 'Not checked yet', 'no surface counts before a check, as the Proof shows none');
   match(described(), /^Email: \d+ differences? from Web$/,
     'the hidden part still describes the Email switch');
   proof.showProof('Checking', 'Checking Web at 5 widths…');
@@ -47,8 +47,8 @@ test('before a check the summary says what the Proof says; after one it counts w
   proof.showBundle(saved, result('pass'));
   equal($('#proof-surfaces').hidden, false);
   match(line(), /^1 problem on Web · Email: \d+ differences? from Web · Terminal: \d+$/, 'once listed');
-  proof.showProof('Unchecked', 'Draft changed since the last check. Run Check page again.');
-  equal(line(), 'Unchecked');
+  proof.showProof('Not checked yet', 'Draft changed since the last check. Run Check page again.');
+  equal(line(), 'Not checked yet');
   proof.showBundle(saved, result('fail'));
   match(line(), /^Blocked · Email: \d+ differences? from Web · Terminal: \d+$/,
     'a blocked result leads with Blocked, as the Proof does, never only the counts beside it');

@@ -1,5 +1,6 @@
 // A save that fails while Apply waits for it: the Apply is not run on the page the server doesn't have, the words
 // stay in the field, and the author reads why beside Apply, in view and on top. Retry save, then Apply, applies them.
+// While the save has failed, Check page is held, and so is Go to Check page after the canvas: still a Tab stop.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { openTab, freePort } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { EDITOR, MOD, PAINT, SEEN, is, keyboard } from './lib/keyboard-journey.mjs';
+import { EDITOR, MOD, PAINT, SEEN, SKIP, is, keyboard } from './lib/keyboard-journey.mjs';
 
 const PANEL = '[data-slot=agility-block-inspector]';
 const APPLY = `${PANEL} ui-button[aria-label=Apply] [data-slot=button]`;
@@ -113,6 +114,18 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
         await mkdir(dir, { recursive: true });
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
         await writeFile(join(dir, `3-save-failed-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
+      }
+      await evaluate(`${EDITOR}.focusBlock('a1')`);
+      await press('Tab');
+      assert.equal(await evaluate(is(SKIP)), true, 'Go to Check page is still the Tab stop after the canvas');
+      assert.equal(await evaluate(`document.activeElement.getAttribute('aria-disabled')`), 'true', 'held');
+      await press('Enter');
+      assert.equal(await evaluate(is(SKIP)), true, 'Enter on it does nothing while Check page is held');
+      await evaluate(PAINT);
+      assert.deepEqual(await evaluate(SEEN), [true, true, true], 'held, it still shows whole and on top');
+      if (dir) {
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(dir, `3-save-failed-skip-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
       }
 
       // Retry save works now; the note goes, and Apply applies the kept words.

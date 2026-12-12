@@ -1,4 +1,5 @@
 import { blockedSummary, proofIssueList } from '../core/proof-issues.js';
+import { EMPTY_PAGE } from '../canvas/empty-page.js';
 import { typeName } from '../model/block-type-name.js';
 import {
   blockedLayoutLine, cleanHeadline, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
@@ -7,9 +8,14 @@ import { placePublish } from './publish-place.js';
 import { backToProof, createShowButton } from './show-label.js';
 import { followProof } from './web-summary.js';
 
+/** Proof's state word before a check, and after an edit: no result for this draft yet. The summary shows it too. */
+export const UNCHECKED = 'Not checked yet';
 /** What an unchecked Proof says under its state, so a first visit knows what Check page does and where it answers. */
 export const UNCHECKED_HINT = 'Run Check page to test this page at 5 widths and in Email and Terminal. '
   + 'Its result shows here.';
+/** The same place on a page with no blocks: there is nothing to test, so it says how to start, as the canvas does. */
+export const EMPTY_HINT = `${EMPTY_PAGE} There is nothing to check yet. `
+  + 'Use Start again on the canvas to bring back the starting blocks.';
 
 /**
  * Shows an issue's block on the Web canvas and lands on the field that fixes it (none: the block itself); Back to
@@ -72,8 +78,16 @@ export function mountStandaloneProof(doc, showIssue) {
   }
   listSurfaces(false);
   const summary = byId('proof-summary');
-  if (byId('proof-state')?.textContent === 'Unchecked' && summary && !summary.textContent) {
-    summary.textContent = UNCHECKED_HINT;
+  let empty = false;
+  const hint = () => empty ? EMPTY_HINT : UNCHECKED_HINT;
+  if (byId('proof-state')?.textContent === UNCHECKED && summary && !summary.textContent) {
+    summary.textContent = hint();
+  }
+  /** Whether the saved page has no blocks: the hint under Not checked yet follows it. @param {boolean} next */
+  function showEmpty(next) {
+    const was = hint();
+    empty = next;
+    if (byId('proof-state')?.textContent === UNCHECKED && summary?.textContent === was) summary.textContent = hint();
   }
 
   function clearReturn() {
@@ -97,13 +111,13 @@ export function mountStandaloneProof(doc, showIssue) {
     if (proofIssues) proofIssues.textContent = '';
     showNext();
     byId('proof-empty').hidden = !values[4];
-    // The status is a Tab stop only while it has a result to read; it is announced as a status either way. Unchecked,
-    // it still takes focus from Back to Proof, and keeps it when a save clears the result under it.
-    if (/^(Unchecked|Checking)$/.test(values[0])) {
+    // The status is a Tab stop only while it has a result to read; it is announced as a status either way. Not checked
+    // yet, it still takes focus from Back to Proof, and keeps it when a save clears the result under it.
+    if (values[0] === UNCHECKED || values[0] === 'Checking') {
       status.setAttribute('tabindex', '-1');
       status.removeAttribute('aria-live');
     } else status.setAttribute('tabindex', '0');
-    if (values[0] === 'Unchecked' && !values[1]) values[1] = UNCHECKED_HINT;
+    if (values[0] === UNCHECKED && !values[1]) values[1] = hint();
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
       byId(`proof-${key}`).textContent = values[i] ?? '';
     });
@@ -163,5 +177,5 @@ export function mountStandaloneProof(doc, showIssue) {
   /** The next step after a publish request, naming the problems on Web the Proof lists. */
   const showPublished = () => showNext(publishNote(webProblems(surfaces)));
 
-  return { showNext, showProof, showBundle, showFocused, showPublished };
+  return { showNext, showProof, showBundle, showFocused, showPublished, showEmpty };
 }

@@ -1,5 +1,5 @@
-// Show leads from a Proof issue to the field that fixes it. Fixing it saves the page, the Proof turns Unchecked and its
-// Show is gone, so Back to Proof lands on the Proof result: it stays focusable, though no Tab stop, while Unchecked.
+// Show leads from a Proof issue to the field that fixes it. Fixing it saves the page, the Proof reads Not checked yet
+// and its Show is gone, so Back to Proof lands on the Proof result: focusable, though no Tab stop, until a check.
 import { equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,7 +10,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const proof = /<section class="panel" aria-labelledby="proof-label">[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 
-test('Back to Proof lands on the Proof result after the fix turned it Unchecked', () => {
+test('Back to Proof lands on the Proof result after the fix turned it Not checked yet', () => {
   ok(proof.includes('id="proof-status"'), 'the Proof markup is read from index.html');
   const { document } = new JSDOM(`<!doctype html><main>${proof}</main>`).window;
   /** @type {(() => void)[]} */ const backs = [];
@@ -28,9 +28,9 @@ test('Back to Proof lands on the Proof result after the fix turned it Unchecked'
   show.click();
   equal(backs.length, 1, 'Show leads to the block');
 
-  showProof('Unchecked'); // the fix saved the page
+  showProof('Not checked yet'); // the fix saved the page
   const status = /** @type {HTMLElement} */ (document.getElementById('proof-status'));
-  equal(status.getAttribute('tabindex'), '-1', 'Unchecked is no Tab stop');
+  equal(status.getAttribute('tabindex'), '-1', 'Not checked yet is no Tab stop');
   equal(show.isConnected, false, 'its Show is gone');
   backs[0]();
   equal(document.activeElement, status, 'Back to Proof lands on the Proof, not the page body');

@@ -78,7 +78,7 @@ test('Email sends an image without alt text as its caption, and mail and phone A
         await pointerClick(look, '#check [data-slot=button]');
         // Web's own missing alt text blocks the Proof; the reader notes still name each Action.
         equal(await until(() => evaluate(`${query('#proof-state')}.textContent`),
-          (state) => !/^(Unchecked|Checking)/.test(state)), 'Blocked', at);
+          (state) => !/^(Not checked yet|Checking)/.test(state)), 'Blocked', at);
         const proof = await evaluate(`${query('#proof-status')}.innerText`);
         ok(proof.includes(TRAP), at);
         ok(!/Email the crew|Call the hut/.test(proof), `${at}: the Proof does not call mail or phone links invalid`);

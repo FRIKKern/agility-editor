@@ -95,12 +95,12 @@ test('a proof in flight during an edit cannot make the saved draft ready', async
   result(clean('1'));
   await inFlight;
   publish();
-  assert.equal(state.textContent, 'Unchecked');
+  assert.equal(state.textContent, 'Not checked yet');
 
   const stale = check();
   result(clean('1'));
   await stale;
-  assert.equal(state.textContent, 'Unchecked');
+  assert.equal(state.textContent, 'Not checked yet');
   assert.equal(editor.proofBundle, null);
 
   const current = check();
@@ -113,7 +113,7 @@ test('a proof in flight during an edit cannot make the saved draft ready', async
   await setImmediate();
   assert.equal(editor.rev, '3');
   assert.equal(editor.proofBundle, null);
-  assert.equal(state.textContent, 'Unchecked');
+  assert.equal(state.textContent, 'Not checked yet');
   assert.equal(elements.get('proof-next').hidden, true);
 });
 
