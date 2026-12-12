@@ -7,6 +7,7 @@ import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
+import { showEditHint } from './edit-hint.js';
 import { syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
@@ -95,8 +96,8 @@ export function createCanvas(doc, ctrl) {
   });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  const start = (/** @type {Event} */ ev, key = '') => {
-    const node = liveBlock(canvas, ev.target), id = node?.dataset.blockId ?? '';
+  const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
+    const node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
     const context = ctrl.pointerContext(id);
     if (!node || (key && ev.target !== node) || context?.ids.length !== 1) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
@@ -129,7 +130,9 @@ export function createCanvas(doc, ctrl) {
     };
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
     const starter = starterWords(block).has(words.trim());
-    return Boolean(editText(node, { multiline, label, words, starter, say, commit, wait }));
+    const box = editText(node, { multiline, label, words, starter, say, commit, wait });
+    if (box) showEditHint(canvas, box, multiline);
+    return Boolean(box);
   };
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
@@ -140,9 +143,11 @@ export function createCanvas(doc, ctrl) {
       ev.preventDefault();
     }
   });
+  // A press captures the pointer, so a double-click lands on the canvas itself: the block is the one under it.
   canvas.addEventListener('dblclick', (ev) => {
-    const handle = /** @type {Element} */ (ev.target).closest?.('[data-resize]');
-    if (!handle && !isTextInput(ev) && start(ev)) ev.preventDefault();
+    const at = ev.target === canvas ? doc.elementFromPoint?.(ev.clientX, ev.clientY) ?? canvas : ev.target;
+    const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
+    if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
   return canvas;
 }

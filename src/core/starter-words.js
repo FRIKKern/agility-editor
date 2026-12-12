@@ -13,6 +13,8 @@ const WORD_SLOTS = ['heading', 'text', 'title', 'label', 'caption', 'attribution
 const LINK_SLOTS = ['href'];
 /** More starter blocks than this are named in one sentence. */
 const ALONE_MAX = 3;
+/** What the author does about them: the note says what's wrong, then this. */
+export const STARTER_NEXT = 'Write your own before you publish.';
 
 /** A link as the browser reads it, so `https://example.com` matches `https://example.com/`. @param {string} href */
 function normal(href) {
@@ -125,12 +127,15 @@ export function starterNotes(blocks, doc, fields) {
 /**
  * The note's starter words: a sentence for each of up to three blocks, past that one sentence naming them all:
  * "5 blocks still have their starter words: Heading “Introduce your page”, …, Action “Name this link” (also links
- * to example.com)." @param {ReturnType<typeof starterNotes>} notes @returns {string}
+ * to example.com)." Either way it ends on what to do: STARTER_NEXT.
+ * @param {ReturnType<typeof starterNotes>} notes @returns {string}
  */
 export function starterText(notes) {
-  if (notes.length <= ALONE_MAX) return notes.map(({ alone }) => alone).join('\n');
+  if (!notes.length) return '';
+  if (notes.length <= ALONE_MAX) return `${notes.map(({ alone }) => alone).join('\n')} ${STARTER_NEXT}`;
   const what = notes.every(({ words }) => words) ? 'starter words' : 'starter words or link';
   const list = notes.map(({ item }) => item).join(', ');
   // A list that ends on quoted words with their own stop keeps that stop: “Write a paragraph.” not “….”.
-  return `${notes.length} blocks still have their ${what}: ${list}${/[.!?]”$/.test(list) ? '' : '.'}`;
+  const stop = /[.!?]”$/.test(list) ? '' : '.';
+  return `${notes.length} blocks still have their ${what}: ${list}${stop} ${STARTER_NEXT}`;
 }

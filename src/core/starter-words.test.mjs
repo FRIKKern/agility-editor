@@ -113,14 +113,17 @@ test('up to three blocks get a sentence each; past three, one sentence names the
   ];
   equal(starterText(starterNotes(blocks.slice(0, 3))), 'Heading “Introduce your page” still says its starter words.\n'
     + 'Paragraph “Explain what readers will find here.” still says its starter words.\n'
-    + 'Action “Name this link” still says its starter words and links to example.com.');
+    + 'Action “Name this link” still says its starter words and links to example.com. '
+    + 'Write your own before you publish.');
   equal(starterText(starterNotes(blocks.slice(0, 3).concat({ id: 'q', type: 'quote', text: 'Add a quotation' }))),
     '4 blocks still have their starter words: Heading “Introduce your page”, '
     + 'Paragraph “Explain what readers will find here.”, '
-    + 'Action “Name this link” (also links to example.com), Quote “Add a quotation”.');
+    + 'Action “Name this link” (also links to example.com), Quote “Add a quotation”. '
+    + 'Write your own before you publish.');
   equal(starterText(starterNotes(blocks)), '4 blocks still have their starter words or link: '
     + 'Heading “Introduce your page”, Paragraph “Explain what readers will find here.”, '
-    + 'Action “Name this link” (also links to example.com), Action “Book a visit” (links to example.com).');
+    + 'Action “Name this link” (also links to example.com), Action “Book a visit” (links to example.com). '
+    + 'Write your own before you publish.');
   equal(starterText([]), '');
 });
 
@@ -137,5 +140,5 @@ test('a grouped sentence that ends on quoted words with their own stop adds no s
     { id: 'h3', type: 'heading', text: words[0] }, { id: 'p', type: 'paragraph', text: words[1] },
   ];
   const text = starterText(starterNotes(blocks));
-  ok(text.endsWith('“Write a paragraph.”'), text);
+  ok(text.endsWith('“Write a paragraph.” Write your own before you publish.'), text);
 });

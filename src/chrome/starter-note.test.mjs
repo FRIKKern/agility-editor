@@ -19,7 +19,8 @@ test('a Hero names each of its blocks in page order, in the proof note after wha
     '“A study” has no picture yet. Readers won’t see it.\n'
     + 'Heading “Introduce your page” still says its starter words.\n'
     + 'Paragraph “Explain what readers will find here.” still says its starter words.\n'
-    + 'Action “Name this link” still says its starter words and links to example.com.\n'
+    + 'Action “Name this link” still says its starter words and links to example.com. '
+    + 'Write your own before you publish.\n'
     + 'Email shows 4 differences and Terminal shows 4 differences at 80 characters.\n'
     + 'Email and Terminal differences don’t block publishing. See the Email and Terminal previews.');
 });
@@ -28,7 +29,7 @@ test('past three starter blocks the note names them in one sentence, before the 
   const text = note([...inserted('hero'), ...inserted('metric-strip')]);
   ok(text.startsWith('6 blocks still have their starter words: Heading “Introduce your page”, '
     + 'Paragraph “Explain what readers will find here.”, Action “Name this link” (also links to example.com), '
-    + 'Metric “00%”, Metric “0 min”, Metric “00”.'), text);
+    + 'Metric “00%”, Metric “0 min”, Metric “00”. Write your own before you publish.'), text);
 });
 
 test('the Image basic starts without a caption: a reader gap once, never a starter caption', () => {
