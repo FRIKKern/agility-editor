@@ -35,16 +35,16 @@ export const TUI_PREVIEW = {
  * heading, or for Web to the canvas (the selected block, else the first). Call `sync` with each saved section only;
  * it copies it and never throws, so saving is unaffected.
  * @param {Element} nav the container the switch joins
- * @param {Element} details the container the preview regions join
+ * @param {Element} dock the container the preview regions join, under the header (preview-dock.js)
  * @param {HTMLElement} editor the canvas Web controls; it gets an ID if it has none
  * @param {HTMLElement | null} [proofNote] where the Web proof shows surface differences
  * @param {Element | null} [inspector] the standalone inspector
  */
-export function mountSurfaceSwitch(nav, details, editor, proofNote, inspector) {
+export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
   editor.id ||= 'agility-canvas';
   const previews = {
-    email: mountPreviewRegion(details, MAIL_PREVIEW, 'mail-preview'),
-    tui: mountPreviewRegion(details, {
+    email: mountPreviewRegion(dock, MAIL_PREVIEW, 'mail-preview'),
+    tui: mountPreviewRegion(dock, {
       ...TUI_PREVIEW,
       createPanel: (doc) => createTuiPreviewPanel(doc, {
         onWidthChange: (cols) => parity.setTerminalWidth(cols),

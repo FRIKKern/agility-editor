@@ -1,5 +1,7 @@
 // The surface switch by arrow key: focus stays on the switch, so the focused radio stays fully in the window, nothing
 // drawn over it, with its ring; the page doesn't move; and the status beside the switch says which surface is shown.
+// The chosen preview sits right under the header, so its top and heading are in the window too, uncovered, between
+// the switch and the canvas; Web shows none. At 200 % text the preview leaves the canvas half the window.
 // Enter then brings the chosen preview into view. Set AGILITY_ARROWS_EVIDENCE to a folder to keep screenshots.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -14,6 +16,17 @@ const EVIDENCE = process.env.AGILITY_ARROWS_EVIDENCE;
 const ITEM = '[data-slot=agility-surface-bar] ui-segmented-control-item';
 const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13 };
 
+// The open preview: its top and heading in the window and on top, under the switch and over the canvas.
+const PREVIEW = `((radio) => {
+  const region = ['mail-preview', 'tui-preview'].map((id) => document.getElementById(id)).find((r) => !r.hidden);
+  if (!region) return null;
+  const box = region.getBoundingClientRect();
+  const heading = region.querySelector('h2').getBoundingClientRect();
+  const canvas = document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect();
+  const hit = document.elementFromPoint(heading.left + 4, (heading.top + heading.bottom) / 2);
+  return { id: region.id, top: box.top >= 0 && heading.bottom <= innerHeight, clear: region.contains(hit),
+    order: radio.bottom <= box.top && box.bottom <= canvas.top, room: canvas.top - box.top <= innerHeight / 2 };
+})`;
 // The focused radio, its box in the window, whether the topmost element at each corner and its centre is the radio
 // (nothing drawn over it), and its ring.
 const FOCUSED = `(() => {
@@ -26,7 +39,7 @@ const FOCUSED = `(() => {
     clear: points.every(([x, y]) => radio.contains(document.elementFromPoint(x, y))),
     ring: radio.matches(':focus-visible') && getComputedStyle(radio).boxShadow !== 'none',
     scrollY: Math.round(scrollY),
-    status: document.querySelector('[data-slot=agility-surface-status]').textContent };
+    status: document.querySelector('[data-slot=agility-surface-status]').textContent, preview: ${PREVIEW}(box) };
 })()`;
 
 test('the arrow keys keep the focused radio fully in view, and the status says which surface is shown',
@@ -59,26 +72,33 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
       await setTimeout(150);
     };
 
-    for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
-      for (const theme of ['light', 'dark']) {
-        const at = `${width}-${theme}`;
+    // The last pass is 1440 × 900 at 200 % text (Chrome's font size at 32 px).
+    for (const [width, height, font, themes] of /** @type {const} */ ([[390, 844, 16, ['light', 'dark']],
+      [768, 1024, 16, ['light', 'dark']], [1440, 900, 16, ['light', 'dark']], [1680, 1050, 16, ['light', 'dark']],
+      [1440, 900, 32, ['light']]])) {
+      for (const theme of themes) {
+        const at = `${width}-${font}-${theme}`;
         await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+        await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
         equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
         await until(`document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false`,
           `${at}: the editor is ready`);
         await evaluate(`document.querySelector('${ITEM}[value=web]').focus()`);
-        for (const [key, value, said] of /** @type {const} */ ([['ArrowRight', 'email', 'Showing the email.'],
-          ['ArrowRight', 'tui', 'Showing the Terminal view.'], ['ArrowLeft', 'email', 'Showing the email.'],
-          ['ArrowLeft', 'web', 'Showing the Web page.']])) {
+        for (const [key, value, said, id] of /** @type {const} */ ([
+          ['ArrowRight', 'email', 'Showing the email.', 'mail-preview'],
+          ['ArrowRight', 'tui', 'Showing the Terminal view.', 'tui-preview'],
+          ['ArrowLeft', 'email', 'Showing the email.', 'mail-preview'],
+          ['ArrowLeft', 'web', 'Showing the Web page.', null]])) {
           await press(key);
           const focused = await evaluate(FOCUSED);
+          const preview = id && { id, top: true, clear: true, order: true, room: true };
           deepEqual({ ...focused, status: undefined }, { value, role: 'radio', inside: true, clear: true, ring: true,
-            scrollY: 0, status: undefined }, `${at} ${key} to ${value}: ${JSON.stringify(focused)}`);
+            scrollY: 0, status: undefined, preview }, `${at} ${key} to ${value}: ${JSON.stringify(focused)}`);
           ok(focused.status.startsWith(said), `${at}: the status says it: ${focused.status}`);
-          if (EVIDENCE && value === 'email' && key === 'ArrowRight') {
+          if (EVIDENCE && key === 'ArrowRight') {
             const { data } = await send('Page.captureScreenshot', { format: 'png' });
-            await writeFile(join(EVIDENCE, `arrow-email-${at}.png`), Buffer.from(data, 'base64'));
+            await writeFile(join(EVIDENCE, `arrow-${value}-${at}.png`), Buffer.from(data, 'base64'));
           }
         }
         // Enter still brings the chosen preview into view, with focus on its heading.
@@ -89,4 +109,5 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
         deepEqual(heading, ['mail-preview-heading', true], `${at}: Enter`);
       }
     }
+    await send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } });
   });

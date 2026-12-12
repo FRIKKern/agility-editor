@@ -47,8 +47,7 @@
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem; }
     #tui-preview, #mail-preview { flex-basis: 100%; }
     /* At wide sizes the email sits at its true width beside the preview controls and checks. */
-    .details { container: details / inline-size; }
-    @container details (width >= 58rem) {
+    @container preview (width >= 58rem) {
       #mail-preview {
         /* 8 parts + 1 spare */
         display: grid; grid-template: repeat(9, auto) 1fr / minmax(16rem, 36rem) minmax(0, 600px);

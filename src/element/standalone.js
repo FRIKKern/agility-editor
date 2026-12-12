@@ -1,6 +1,7 @@
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { mount as mountBlockPalette } from '../chrome/palette-mount.js';
+import { fitPreviews, mountPreviewDock } from '../chrome/preview-dock.js';
 import { mountHeader, mountMore } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
@@ -26,12 +27,14 @@ if (editor instanceof BpAgility) {
         return binding.load;
       },
     },
-    // The previews join the details after the editing panels, so the full-row Terminal frame never pushes them down.
+    // The open preview sits under the header, by the switch, before the canvas (preview-dock.js).
     {
       id: 'surface-switch',
-      mount({ doc, nav, details, inspector, editor: canvas }) {
-        if (!nav || !details) return;
-        const surfaces = mountSurfaceSwitch(nav, details, canvas, doc.getElementById('proof-surfaces'), inspector);
+      mount({ doc, nav, inspector, editor: canvas }) {
+        if (!nav) return;
+        const dock = mountPreviewDock(canvas, inspector);
+        const surfaces = mountSurfaceSwitch(nav, dock, canvas, doc.getElementById('proof-surfaces'), inspector);
+        fitPreviews(dock, canvas);
         showIssue = surfaces.showProofIssue;
         checkImages = surfaces.checkImages;
         return ({ section, fields }) => surfaces.sync(section, fields);
