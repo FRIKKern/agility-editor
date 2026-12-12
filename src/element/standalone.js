@@ -17,9 +17,10 @@ if (editor instanceof BpAgility) {
   let checkImages = async () => {};
   mountMore(document);
   mountTabNearest(document);
-  mountCheckSkip(document, editor);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
+    // Go to Check page: the first Tab stop after the canvas, at the inspector's top, before the block's fields.
+    { id: 'check-skip', mount: ({ doc, inspector }) => { mountCheckSkip(doc, inspector); } },
     {
       id: 'binding',
       mount({ editor: el, details, setFields, onBusy }) {

@@ -86,8 +86,8 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       }
       step('1 insert five');
 
-      // From the new list to Check page: one Tab to "Go to Check page", drawn under the canvas, and Enter. Before
-      // the first check the header's summary says "Not checked yet". Then back to the list, not counted.
+      // From the new list to Check page: one Tab to "Go to Check page", drawn at the inspector's top, and Enter.
+      // Before the first check the header's summary says "Not checked yet". Then back to the list, not counted.
       const list = `[data-block-id="${await evaluate(`${blockOf('list')}.id`)}"]`;
       assert.equal(await evaluate(is(list)), true);
       await press('Tab');

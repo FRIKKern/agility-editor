@@ -1,5 +1,5 @@
-// "Go to Check page" is the next Tab stop after the canvas: drawn under it only while focused, it puts focus on Check
-// page in the header, and it is held while Check page is.
+// "Go to Check page" is the next Tab stop after the canvas: first in the inspector, drawn only while focused, it puts
+// focus on Check page in the header, and it is held while Check page is.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -16,34 +16,34 @@ function page() {
   const { window } = new JSDOM(html);
   const doc = window.document;
   const editor = doc.querySelector('bp-agility');
-  /** @type {unknown[]} */ const scrolls = [];
-  window.HTMLElement.prototype.scrollIntoView = function (options) { scrolls.push(options); };
-  const skip = mountCheckSkip(doc, editor);
+  const inspector = doc.querySelector('.inspector');
+  const panel = doc.createElement('section');
+  inspector.append(panel);
+  const skip = mountCheckSkip(doc, inspector);
   assert.ok(skip);
-  return { doc, editor, scrolls, ...skip };
+  return { doc, editor, inspector, panel, ...skip };
 }
 
-test('Go to Check page comes right after the canvas, before the inspector', () => {
-  const { editor, host, slot } = page();
-  assert.equal(editor.nextElementSibling, host);
-  assert.equal(host.nextElementSibling?.localName, 'aside', 'the inspector follows it');
+test('Go to Check page comes right after the canvas: first in the inspector, before its panels', () => {
+  const { editor, inspector, panel, host, slot } = page();
+  assert.equal(editor.nextElementSibling, inspector, 'the inspector follows the canvas');
+  assert.equal(inspector.firstElementChild, host);
+  assert.equal(host.nextElementSibling, panel);
   assert.equal(slot.textContent, CHECK_SKIP_LABEL);
   assert.equal(host.getAttribute('aria-label'), 'Go to Check page');
   assert.ok(host.hasAttribute('focusable-when-disabled'), 'a Tab stop even while Check page is held');
 });
 
-test('it is drawn only while focused, in its own row under the canvas', () => {
-  const { doc, host, slot, scrolls } = page();
-  assert.equal(host.style.position, 'absolute', 'unseen, and no row in the wide grid');
+test('it is drawn only while focused, in its own row at the inspector’s top', () => {
+  const { doc, host, slot } = page();
+  assert.equal(host.style.position, 'absolute', 'unseen, and no room in the inspector’s row');
   assert.equal(host.style.clipPath, 'inset(50%)');
   slot.tabIndex = 0;
   slot.focus();
   assert.equal(doc.activeElement, slot);
   assert.equal(host.style.position, 'static', 'in the flow, so it covers nothing');
+  assert.equal(host.style.flex, '0 0 100%', 'a row of its own: the panels wrap under it');
   assert.equal(host.style.clipPath, 'none');
-  assert.equal(host.style.scrollMarginBlock, '1rem 38dvh', 'kept clear of the inspector sheet');
-  assert.deepEqual(scrolls, [{ block: 'nearest', inline: 'nearest', behavior: 'instant' }],
-    'focus scrolls it above the sheet: a Tab’s own scroll left it under the sheet below 1660 px');
   slot.blur();
   assert.equal(host.style.position, 'absolute');
 });
