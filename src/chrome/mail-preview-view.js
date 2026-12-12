@@ -165,8 +165,9 @@ export function exportCopy(active, html, readOnly, canExport = true, listDiffere
 export function gmailSizeCopy(size) {
   if (!size) return 'Gmail message size unavailable until preview is ready.';
   const kb = (bytes) => `${Number((bytes / 1024).toFixed(1))} KB`;
-  const clipping = size.clipped ? 'May be clipped in Gmail' : 'Won’t be clipped';
-  return `Gmail message size: ${kb(size.bytes)} of ${kb(size.limitBytes)} · ${clipping}`;
+  // Two sentences, not a "·" list: on a phone the line wraps between them, never after a dangling dot.
+  const clipping = size.clipped ? 'May be clipped in Gmail.' : 'Won’t be clipped.';
+  return `Gmail message size: ${kb(size.bytes)} of ${kb(size.limitBytes)}. ${clipping}`;
 }
 
 /** @param {Matrix['clients'][number]['client']} client @param {string} support */
