@@ -131,28 +131,34 @@ function moreBelow(region, view, settle) {
 
 /**
  * Content that arrives after the focus (Email's differences fill in when the browser is idle) never carries the
- * focused control away. Its place is noted on focus and on every scroll, the author's own included. When a preview's
- * content changes and the control has moved, its preview's box, or below the dock the page, scrolls back by as much.
- * A control that didn't move, or a window that changed size, is left alone. Returns the check to run after a change.
+ * focused control away. Noted on focus and on every scroll, the author's own included: inside a preview, the control's
+ * place in its box; below the dock, the dock's height. After a preview's content changes, the box scrolls back by as
+ * much as the control moved in it, or the page by as much as the dock grew. Nothing else that moves the control
+ * (a block moved by key, a window that changed size) is undone here.
  * @param {HTMLElement} dock @param {Window & typeof globalThis} view
  */
 function holdFocus(dock, view) {
   const doc = dock.ownerDocument;
-  /** @type {{ node: Element, top: number, size: string } | undefined} */ let held;
-  const size = () => `${view.innerWidth}x${view.innerHeight}`;
+  const boxOf = (/** @type {Element} */ node) => [...dock.children].find((box) => box !== node && box.contains(node));
+  const read = (/** @type {Element} */ node) => {
+    const box = boxOf(node);
+    return { box, at: box ? node.getBoundingClientRect().top - box.getBoundingClientRect().top
+      : dock.getBoundingClientRect().height, size: `${view.innerWidth}x${view.innerHeight}` };
+  };
+  /** @type {{ node: Element, box?: Element, at: number, size: string } | undefined} */ let held;
   const note = () => {
     const node = doc.activeElement;
-    held = node && node !== doc.body ? { node, top: node.getBoundingClientRect().top, size: size() } : undefined;
+    held = node && node !== doc.body ? { node, ...read(node) } : undefined;
   };
   doc.addEventListener('focusin', note);
   // Capture: a scroll inside a preview's box doesn't bubble.
   doc.addEventListener('scroll', note, { capture: true, passive: true });
   return () => {
     const node = doc.activeElement;
-    const moved = held && held.node === node && held.size === size() ? node.getBoundingClientRect().top - held.top : 0;
+    const now = node && held?.node === node ? read(node) : undefined;
+    const moved = now && now.box === held?.box && now.size === held?.size ? now.at - held.at : 0;
     if (node && Math.abs(moved) >= 1) {
-      const box = [...dock.children].find((region) => region !== node && region.contains(node));
-      if (box) box.scrollTop += moved;
+      if (now?.box) now.box.scrollTop += moved;
       else if (dock.compareDocumentPosition(node) & 4) view.scrollBy({ top: moved, behavior: 'instant' });
     }
     note();

@@ -118,20 +118,20 @@ test('content that arrives in a preview never pushes a focused control below it 
   dock.append(region);
   fitPreviews(dock, editor);
   const frame = () => new Promise((done) => window.requestAnimationFrame(() => done(undefined)));
-  // jsdom has no layout: the block is at 100 until the preview's content pushes it to 452.
-  let top = 100;
-  const button = /** @type {HTMLElement} */ (doc.querySelector('[tabindex]'));
-  button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top });
+  // jsdom has no layout: the dock is 100 px tall until the preview's content makes it 452.
+  let tall = 100;
+  dock.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 0, height: tall });
+  const block = /** @type {HTMLElement} */ (doc.querySelector('[tabindex]'));
   /** @type {unknown[]} */ const scrolled = [];
-  window.scrollBy = /** @type {any} */ ((/** @type {unknown} */ by) => { scrolled.push(by); top = 100; });
-  button.focus();
+  window.scrollBy = /** @type {any} */ ((/** @type {unknown} */ by) => { scrolled.push(by); });
+  block.focus();
   await frame();
-  top = 452;
+  tall = 452;
   region.append(doc.createElement('ul'));
   await frame();
   await frame();
-  deepEqual(scrolled, [{ top: 352, behavior: 'instant' }], 'the page scrolls back by as much');
-  // The author's own scroll is theirs: a later change measures from there.
+  deepEqual(scrolled, [{ top: 352, behavior: 'instant' }], 'the page scrolls back by as much as the dock grew');
+  // A change that doesn't grow the dock scrolls nothing.
   region.append(doc.createElement('p'));
   await frame();
   await frame();
