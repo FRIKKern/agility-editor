@@ -9,7 +9,9 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 /** The save status, Retry save and an editor holding the M1 page with one unsaved heading. */
 function mount(/** @type {{ load?: () => Promise<undefined>, write?: (text: string) => Promise<void> }} */ opts = {}) {
-  const { window } = new JSDOM('<p id="draft-error"></p><ui-button id="retry-save"></ui-button><main></main>');
+  const { window } = new JSDOM(
+    '<p id="draft-error"></p><ui-button id="retry-save"><button data-slot="button">Retry save</button></ui-button>'
+    + '<main></main>');
   const doc = window.document;
   /** @type {string[]} */ const copied = [];
   Object.defineProperty(window.navigator, 'clipboard', {
