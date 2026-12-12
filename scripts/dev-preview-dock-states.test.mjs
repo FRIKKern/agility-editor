@@ -149,3 +149,29 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     });
   }
 }
+
+// At 200 % text on a phone the header alone ends below the sheet's top (62 % of the window). The preview still gets a
+// cap, so it scrolls in its box instead of growing to its whole content (4298 px at 390 before).
+test('at 390 and 320 with 200 % text, the docked preview still has a height cap', {
+  skip: !findChrome(), timeout: 90000,
+}, async (t) => {
+  const { evaluate, send } = await openEditor(t, 390, 'light', undefined, EVIDENCE);
+  await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+  const wait = waiter(evaluate);
+  for (const [width, height] of [[390, 844], [320, 568]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    for (const [value, id] of [['email', 'mail-preview'], ['tui', 'tui-preview']]) {
+      await evaluate(`document.querySelector('${SURFACE(value)}').click()`);
+      await wait(`!document.getElementById('${id}').hidden`);
+      await evaluate(PAINT);
+      await evaluate(PAINT);
+      const box = await evaluate(`(() => {
+        const region = document.getElementById('${id}'), cap = parseFloat(region.style.maxHeight);
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        return { cap: cap >= 8 * rem, fits: region.getBoundingClientRect().height <= cap + 1,
+          scrolls: region.scrollHeight > region.clientHeight };
+      })()`);
+      deepEqual(box, { cap: true, fits: true, scrolls: true }, `${width} ${value}`);
+    }
+  }
+});

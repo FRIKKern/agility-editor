@@ -44,7 +44,7 @@ export function fitPreviews(dock, editor) {
     const top = dock.getBoundingClientRect().top + view.scrollY + rem;
     // Less the 1rem under it, where "More below" shows, so that is above the sheet too.
     const clear = sheet?.matches ? Math.floor(view.innerHeight * SHEET_TOP - top - rem) : Infinity;
-    const height = `${Math.min(room(view.innerHeight, below, rem), clear)}px`;
+    const height = `${cap(room(view.innerHeight, below, rem), clear, rem)}px`;
     if (height === last) return;
     last = height;
     for (const region of regions) {
@@ -76,6 +76,14 @@ export const SHEET_TOP = 0.62;
  * @param {number} height the window's @param {number} below dock to canvas @param {number} rem one rem in px
  */
 export const room = (height, below, rem) => Math.floor(Math.max(8 * rem, height / 2 - below - rem));
+
+/**
+ * The box's height: the room, and above the sheet where there is one. When the header alone ends below the sheet's
+ * top (a short window, large text), there is no height above it: the box keeps 8rem rather than no cap at all, so it
+ * never grows to its whole content and pushes the canvas pages down.
+ * @param {number} room @param {number} clear above the sheet, or Infinity @param {number} rem one rem in px
+ */
+export const cap = (room, clear, rem) => Math.max(8 * rem, Math.min(room, clear));
 
 export const MORE = 'More below \u2193';
 

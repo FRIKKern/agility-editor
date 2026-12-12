@@ -4,7 +4,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { MORE, fitPreviews, mountPreviewDock, room } from './preview-dock.js';
+import { MORE, cap, fitPreviews, mountPreviewDock, room } from './preview-dock.js';
 import { mountSurfaceSwitch } from './surface-switch.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -49,6 +49,16 @@ test('a preview is at most half the window, less what sits between it and the ca
   equal(room(900, 122, 32), 296);
   // A short window keeps 8rem: the heading and a few lines.
   equal(room(400, 98, 16), 128);
+});
+
+test('a header that ends below the sheet still leaves the preview a cap: 8rem, never none', () => {
+  // 390 × 844 at 200 % text: the header ends below 62 % of the window, so the room above the sheet is negative.
+  equal(cap(room(844, 300, 32), Math.floor(844 * 0.62 - 700 - 32), 32), 256);
+  // 320 × 568 at 200 % text, the same.
+  equal(cap(room(568, 300, 32), Math.floor(568 * 0.62 - 650 - 32), 32), 256);
+  // With room above the sheet, the lower of the two, as before.
+  equal(cap(336, 280, 16), 280);
+  equal(cap(336, Infinity, 16), 336);
 });
 
 test('under a preview taller than its box, "More below" shows until it is scrolled to the end, and never speaks',
