@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { openChrome } from './chrome-test.mjs';
+import { FAILED_NEXT } from './preview-region.js';
 import { mailBodyIn } from '../../test-support/mail-frame.mjs';
 
 const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
@@ -171,13 +172,14 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
       try { surfaces.sync({ ...${JSON.stringify(section('Broken'))}, read() {} }); return 'ok'; }
       catch (error) { return String(error); }
     })()`), 'ok');
-    assert.deepEqual(await evaluate(notes), ['Could not build the email preview for the saved page.', '']);
+    const email = `Could not build the email preview for the saved page. ${FAILED_NEXT}`;
+    assert.deepEqual(await evaluate(notes), [email, '']);
     assert.deepEqual(await evaluate(`[q('[data-slot=agility-mail-preview-panel]').hidden,
       q('[data-slot=agility-mail-preview-panel] [role=status]').textContent]`),
     [true, 'Select a section to preview it as an email.'], 'the failed section leaves no stale email behind');
     await choose('tui');
-    assert.deepEqual(await evaluate(notes), ['Could not build the email preview for the saved page.',
-      'Could not build the terminal preview for the saved page.']);
+    assert.deepEqual(await evaluate(notes), [email,
+      `Could not build the terminal preview for the saved page. ${FAILED_NEXT}`]);
     assert.deepEqual(await evaluate(`[q('[data-slot=agility-tui-preview-panel]').hidden,
       q('#tui-preview pre').textContent]`), [true, ''], 'the failed section leaves no stale frame behind');
     assert.equal(await evaluate('state().status'), 'Showing the Terminal view.');

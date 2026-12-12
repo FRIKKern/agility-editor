@@ -79,10 +79,10 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
     const { evaluate, send, until, press, server } = await session(t);
     if (EVIDENCE) await mkdir(EVIDENCE, { recursive: true });
 
-    // The last pass is 1440 × 900 at 200 % text (Chrome's font size at 32 px).
+    // The last pass is 1440 × 900 at 200 % text (Chrome's font size at 32 px), light and dark.
     for (const [width, height, font, themes] of /** @type {const} */ ([[390, 844, 16, ['light', 'dark']],
       [768, 1024, 16, ['light', 'dark']], [1440, 900, 16, ['light', 'dark']], [1680, 1050, 16, ['light', 'dark']],
-      [1440, 900, 32, ['light']]])) {
+      [1440, 900, 32, ['light', 'dark']]])) {
       for (const theme of themes) {
         const at = `${width}-${font}-${theme}`;
         await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });

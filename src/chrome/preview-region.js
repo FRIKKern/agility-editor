@@ -1,6 +1,15 @@
 import { H3 } from './mail-preview-markup.js';
 import { readerState } from '../model/bound-display.js';
-import { EMPTY_READER_COPY, emptyReaderBlock, readerSectionTitle } from '../model/reader-words.js';
+import { emptyReaderBlock, readerSectionTitle } from '../model/reader-words.js';
+
+// The note's words when there is nothing to draw, or the preview can't be built: plain words, what to do next, and
+// never an empty frame or an error's own text. Start again is the empty canvas's way back (empty-page-start.js).
+export const NO_BLOCKS = 'Nothing to preview yet. This page has no blocks: use Start again on the canvas to bring '
+  + 'back the starting blocks.';
+export const NO_WORDS = 'Nothing to preview yet. Add words or a picture to a block on the canvas, and they show here '
+  + 'once saved.';
+export const FAILED_NEXT = 'Saving is not affected. Undo your last change or keep editing; the preview tries again '
+  + 'after each save.';
 
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -65,7 +74,9 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
         hide(true);
         emptyTitle.textContent = readerSectionTitle(shown.section);
         if (emptyTitle.textContent) note.before(emptyTitle);
-        note.textContent = EMPTY_READER_COPY;
+        // Blocks the reader can't see yet (an unfilled field) are not in `shown`: count the saved page's own.
+        note.textContent = /** @type {any} */ (section).blocks?.length ? NO_WORDS : NO_BLOCKS;
+        note.style.color = '';
         return;
       }
       if (!panel) {
@@ -86,7 +97,9 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       failed = true;
       hide(true);
     }
-    note.textContent = failed ? FAILED : '';
+    note.textContent = failed ? `${FAILED} ${FAILED_NEXT}` : '';
+    // The editor's error style: danger-coloured words, as under the inspector's Apply (block-inspector-row.js).
+    note.style.color = failed ? 'var(--bark-danger-text)' : '';
   }
 
   return {
