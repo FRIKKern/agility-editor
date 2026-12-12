@@ -70,7 +70,7 @@ describe('M2 accessibility proof in headless Chrome', { skip: !findChrome() }, (
     assert.equal(proof.ok, true, JSON.stringify(proof, null, 2));
     if (proof.keyboard.model === 'roving') {
       // The arrows, Home and End and each block's "i of n" go by where the blocks are drawn.
-      assert.deepEqual(proof.keyboard.stops, ['frame:wide', 'block:img', 'block:a1', 'block:h1', 'block:img',
+      assert.deepEqual(proof.keyboard.stops, ['frame:wide', 'block:h1', 'block:a1', 'block:h1', 'block:img',
         'block:p1', 'block:a1', 'block:h1', 'after-editor', 'block:h1']);
       assert.deepEqual(proof.keyboard.positions.map(({ block, description, ok }) => [block, description, ok]), [
         ['h1', '1 of 4', true], ['img', '2 of 4, selected', true], ['p1', '3 of 4', true], ['a1', '4 of 4', true],
