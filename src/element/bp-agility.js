@@ -9,7 +9,7 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
-import { chromeState, publishBlock } from './history-view.js';
+import { afterStep, chromeState, publishBlock } from './history-view.js';
 import { sayKey } from './key-note.js';
 import { ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -29,7 +29,7 @@ export class BpAgility extends ReflectedAttrs {
   #pointer = null;
   #ctrl;
   #fit = fitFrame(this, () => this.#ctrl.availableFrames());
-  /** @type {import('../model/bound-display.js').FieldTitles} */ fields;
+  /** @type {import('../model/bound-display.js').FieldTitles} */ #fields;
   constructor() {
     super();
     this.#ctrl = createController({
@@ -52,8 +52,20 @@ export class BpAgility extends ReflectedAttrs {
         if (reveal) this.#revealFocusedBlock();
       },
       onSay: (text) => sayKey(this.#canvas, text),
-      onEmit: this.#emit,
+      onEmit: (name, detail) => {
+        this.#emit(name, detail);
+        const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
+        if (side) afterStep(this.#canvas, this.#ctrl, side, () => this.#revealFocusedBlock());
+      },
     });
+  }
+
+  get fields() { return this.#fields; }
+  /** A new list repaints at once: a Redo can bring back a field's title after the canvas painted. */
+  set fields(list) {
+    const was = this.#fields;
+    this.#fields = list;
+    if (this.#mounted && list !== was) this.#render();
   }
 
   connectedCallback() {
