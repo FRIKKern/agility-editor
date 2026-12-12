@@ -1,5 +1,5 @@
-// View folds the viewport tools: shut in a window under 600 px, open in a wider one, following the window until
-// View or a tool is used. The readout stays beside View either way. Under 600 px the open tools lie over the window.
+// Width folds the viewport tools: shut in a window under 600 px, open in a wider one, following the window until
+// Width or a tool is used. The readout stays beside Width either way. Under 600 px the open tools lie over the window.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createViewportBar } from './viewport-bar.js';
@@ -76,10 +76,10 @@ const media = (matches) => Object.assign(new EventTarget(), { matches });
 /** @param {EventTarget & { matches: boolean }} roomy @param {boolean} matches */
 const resize = (roomy, matches) => { roomy.matches = matches; roomy.dispatchEvent(new Event('change')); };
 
-test('View is a named button that controls the tools, with the readout beside it', () => {
+test('Width is a named button that controls the tools, with the readout beside it', () => {
   const { toggle, slot, status, tools } = mount(media(false));
   assert.deepEqual([toggle.localName, toggle.getAttribute('aria-label'), slot.textContent],
-    ['ui-button', 'View', 'View']);
+    ['ui-button', 'Width', 'Width']);
   assert.equal(toggle.hasAttribute('disabled'), false);
   assert.equal(slot.getAttribute('aria-controls'), tools.id);
   assert.ok(tools.id);
@@ -88,7 +88,7 @@ test('View is a named button that controls the tools, with the readout beside it
   assert.deepEqual([status.dataset.slot, status.textContent], ['agility-viewport-status', '1280 px · Wide']);
 });
 
-test('the tools start shut under 600 px and open wider, following the window until View is pressed', () => {
+test('the tools start shut under 600 px and open wider, following the window until Width is pressed', () => {
   const roomy = media(false);
   const { slot, fold } = mount(roomy);
   assert.deepEqual(fold(), ['false', true, 'none']);
@@ -98,7 +98,7 @@ test('the tools start shut under 600 px and open wider, following the window unt
   assert.deepEqual(fold(), ['false', true, 'none']);
   resize(roomy, false);
   resize(roomy, true);
-  assert.deepEqual(fold(), ['false', true, 'none'], 'a pressed View keeps its choice');
+  assert.deepEqual(fold(), ['false', true, 'none'], 'a pressed Width keeps its choice');
   slot.dispatchEvent(new Event('click'));
   assert.deepEqual(fold(), ['true', false, 'contents']);
 });
@@ -131,7 +131,7 @@ test('under 600 px the open tools lie over the top of the window, and fold on Es
   bar.dispatchEvent(prevented);
   assert.equal(fold()[0], 'true', 'an Escape a tool has used (a list closing) leaves them open');
   bar.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
-  assert.deepEqual([fold()[0], focused], ['false', slot], 'Escape folds them and focus goes back to View');
+  assert.deepEqual([fold()[0], focused], ['false', slot], 'Escape folds them and focus goes back to Width');
   slot.dispatchEvent(new Event('click'));
   doc.dispatchEvent(Object.defineProperty(new Event('focusin'), 'target', { value: new Element('div') }));
   assert.equal(fold()[0], 'false', 'focus moving outside folds them');
