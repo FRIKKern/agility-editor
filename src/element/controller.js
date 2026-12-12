@@ -224,7 +224,7 @@ export function createController(host) {
     undoTitle: () => history.title('undo'),
     canRedo: () => !busy() && history.steps('redo').length > 0,
     redoTitle: () => history.title('redo'),
-    proofBlock: () => proof.blocker(rev, !!section && !busy() && !keys.lifted() && !run.preview),
+    proofBlock: () => proof.blocker(rev, !busy() && !keys.lifted() && !run.preview, section),
     keyRunActive: () => !!run.preview, releaseKey: run.release, finishKeyRun, cancelKeyRun: run.clear,
     proof,
     setSelection,
