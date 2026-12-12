@@ -66,20 +66,20 @@ function fixture(t) {
   };
 }
 
-test('Placement, a closed disclosure: its button in the Apply row, its fields at the panel\'s end', (t) => {
+test('Layout, a closed disclosure: its button in the Apply row, its fields at the panel\'s end', (t) => {
   const i = fixture(t);
   assert.deepEqual([...i.inspector.children].map((node) => node.getAttribute('data-slot')),
     ['agility-block-inspector'], 'no panel of its own');
   const block = i.inspector.firstElementChild, region = i.disclosure(), toggle = i.toggle();
   const row = block.querySelector(':scope > [data-slot=agility-block-actions]');
   assert.deepEqual([...row.children].slice(0, 3).map((node) => node.getAttribute('aria-label')),
-    ['Apply', 'Delete block', 'Placement'], 'after Delete block, before its note');
+    ['Apply', 'Delete block', 'Layout'], 'after Delete block, before its note');
   assert.equal(region.parentElement, block);
   assert.equal(region.nextElementSibling, null, 'last in the panel, after the row');
   assert.equal(toggle.parentElement.hidden, true, 'nothing to place with no block selected');
   i.select('h1');
   assert.equal(toggle.parentElement.hidden, false);
-  assert.equal(toggle.textContent, 'Placement');
+  assert.equal(toggle.textContent, 'Layout');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   assert.equal(toggle.getAttribute('aria-controls'), region.id);
   assert.equal(region.hidden, true, 'closed: the sheet keeps its height');

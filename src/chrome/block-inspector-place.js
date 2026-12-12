@@ -10,8 +10,8 @@ import { createPlaceInspector } from './place-inspector.js';
 let nextRegion = 0;
 
 /**
- * Mounts Row, Column and their spans at the end of the block's panel, behind Placement (closed, so the sheet keeps
- * its height until an author opens it), so a block moves and resizes by typing and a press as well as by a drag
+ * Mounts Row, Column and their spans at the end of the block's panel, behind Layout (closed, so the sheet keeps its
+ * height until an author opens it), so a block moves and resizes by typing and a press as well as by a drag
  * (WCAG 2.5.7). They change the frame being edited, Wide or Compact, as a drag does: the place and the rows it
  * leaves empty closed go through the editor's apply as one undo step. A value out of range keeps its field's own
  * words and applies nothing. Returns its sync, for a loaded or saved draft.
@@ -33,7 +33,8 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
       editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`);
     },
   });
-  // A disclosure. Its button sits in the Apply row after Delete block, so the sheet keeps its height, and its fields
+  // A disclosure. Its button sits in the Apply row after Delete block (short, so the row stays one line in the 22rem
+  // column), so the sheet keeps its height, and its fields
   // end the panel: the row, pinned at the sheet's foot, never sits over them, and Row is the next stop after it.
   const region = doc.createElement('div');
   region.id = `agility-place-fields-${++nextRegion}`;
@@ -45,7 +46,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
     region.hidden = !expanded || toggle.host.hidden;
     toggle.slot.setAttribute('aria-expanded', String(expanded));
   };
-  const toggle = createChromeButton(doc, 'Placement', () => open(region.hidden));
+  const toggle = createChromeButton(doc, 'Layout', () => open(region.hidden));
   toggle.host.dataset.slot = 'agility-place-toggle';
   toggle.setDisabled(false);
   toggle.slot.setAttribute('aria-controls', region.id);

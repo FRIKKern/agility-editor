@@ -44,7 +44,7 @@ export function keepSheetFocusInView(win, aside) {
     if (!(row instanceof win.HTMLElement) || row.contains(doc.activeElement)) return;
     row.style.removeProperty('bottom');
     // The sheet's end scroll padding (index.html) keeps a typed caret above the pinned row. With the row gone with the
-    // fields, or with focus after the row (Placement's fields), it left a caret 25 px at 200 % text on a phone, and
+    // fields, or with focus after the row (Layout's fields), it left a caret 25 px at 200 % text on a phone, and
     // the first key lifted the field under the top fade.
     const sheet = /** @type {HTMLElement} */ (aside), focus = doc.activeElement;
     sheet.style.scrollPaddingBlockEnd = focus && aside.contains(focus) && follows(row, focus) ? '0px' : '';
@@ -81,7 +81,7 @@ export function keepSheetFocusInView(win, aside) {
     const field = fieldOf(target).getBoundingClientRect();
     // The row's fade (its ::before) dims what is just above it, so the field ends above the fade. A row that goes
     // with the fields leaves the sheet's whole height, but for the ring of a control at the field's end, as does one
-    // before the field (Placement's fields): pinned at the foot, it never sits over what follows it.
+    // before the field (Layout's fields): pinned at the foot, it never sits over what follows it.
     const free = win.getComputedStyle(row).bottom === 'auto' || follows(row, target);
     const bottom = free ? box.bottom - RING : Math.min(row.getBoundingClientRect().top - fadeOf(row), box.bottom);
     // A field that fits shows whole, from above or below. One taller than the room keeps its label in view, as far
