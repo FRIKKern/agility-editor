@@ -31,13 +31,13 @@ test('Email and Terminal explain what readers miss when the form has no public p
   match(html, /<p>Open the page to see this form\.<\/p>/);
   ok(!html.includes('<a '));
   deepEqual(findings, [{
-    blockId: 'form', message: 'The form is left out of the email. Readers need to open the page to fill it in.',
+    blockId: 'form', message: 'The form is left out of the email. Readers need to open the page to see it.',
   }]);
   deepEqual(formDetail(form), [form.intro, 'Open the page to see this form.']);
   const { tui } = createSurfaceParity(page)();
   equal(tui.state, 'differs');
   deepEqual(tui.differences, [
-    { blockId: 'form', message: 'The form is shown as text. Open the page to fill it in.' },
+    { blockId: 'form', message: 'The form is shown as text. Open the page to see it.' },
     { blockId: 'form', fix: 'title', message: 'Still uses starter words.' },
   ]);
 });

@@ -20,4 +20,4 @@ export function formDetail(block) {
     `[ ${submit} ]${shown ? ` → ${shown}` : ''}`].filter(Boolean);
 }
 
-export const FORM_DIFFERENCE = 'The form is shown as text. Open the page to fill it in.';
+export const FORM_DIFFERENCE = 'The form is shown as text. Open the page to see it.';

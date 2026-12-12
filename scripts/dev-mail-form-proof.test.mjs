@@ -111,7 +111,7 @@ test('the form has an Email link and a Terminal difference, and the Proof focuse
         ok(!text.slice(text.indexOf('Form title')).includes('[ Submit ]'), at);
         const differences = await words(`${TUI} ${DIFFERENCES}`);
         for (const title of ['Trail day RSVP', 'Form title']) {
-          ok(differences.includes(`${title} — The form is shown as text. Open the page to fill it in.`), at);
+          ok(differences.includes(`${title} — The form is shown as text. Open the page to see it.`), at);
         }
         await capture(`terminal-${at}`, TUI + ' pre');
         equal(await evaluate('document.documentElement.scrollWidth'), width, at);

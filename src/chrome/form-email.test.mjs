@@ -25,7 +25,7 @@ test('a page with a form renders Email: a readable summary, no input, and a pari
   equal(/<(?:input|form|textarea|select|button)\b/i.test(html), false, 'never an input in mail');
   equal(/<a\b/.test(html), false, 'no link without a safe page URL');
   deepEqual(findings, [{
-    blockId: 'rsvp', message: 'The form is left out of the email. Readers need to open the page to fill it in.',
+    blockId: 'rsvp', message: 'The form is left out of the email. Readers need to open the page to see it.',
   }]);
   const plain = { ...section, blocks: section.blocks.slice(0, 1) };
   const baseline = inspectSection(plain, {}, plain.blocks).html;

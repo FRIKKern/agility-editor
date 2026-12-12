@@ -41,5 +41,5 @@ export function formSummaryNote(content, pageUrl) {
   const form = formWords({ ...content, type: 'form' });
   return formPage(pageUrl, form.href)
     ? 'The form is shown as a summary with a link to the page.'
-    : 'The form is left out of the email. Readers need to open the page to fill it in.';
+    : 'The form is left out of the email. Readers need to open the page to see it.';
 }
