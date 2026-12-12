@@ -5,7 +5,7 @@ import { ROOMY } from './header-room.js';
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
 /** @typedef {'off' | Case} StressMode */
 /** @typedef {{ width: number, showGuides: boolean, stress: StressMode }} ViewportState */
-/** @typedef {ViewportState & { narrowed?: boolean, frame?: string }} ViewportShown */
+/** @typedef {ViewportState & { narrowed?: boolean, frame?: string, wide?: boolean }} ViewportShown */
 /** @typedef {HTMLElement & { value?: string | null }} ValuePart */
 /** @typedef {ValuePart & { items: { value: string, label: string }[] }} SelectPart */
 
@@ -69,9 +69,10 @@ function onCommittedValue(part, change) {
  *   onWidthChange: (width: number) => void,
  *   onToggleGuides: (showGuides: boolean) => void,
  *   onStressChange: (stress: StressMode) => void,
+ *   onWideChange?: (wide: boolean) => void,
  * }} options
  */
-export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStressChange }) {
+export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStressChange, onWideChange }) {
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-viewport-bar';
   // Layout only, from the spacing token: the editor's page gutter, and rows that wrap with room between controls.
@@ -99,6 +100,12 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   let current = { width: 1280, showGuides: false, stress: 'off' };
   const guides = createChromeButton(doc, 'Grid guides', () => onToggleGuides(!current.showGuides));
   guides.setDisabled(false);
+  // At large text a Wide width can show Compact (frameAt in canvas-fit.js): this shows the Wide layout anyway, so the
+  // author can still edit what most readers see. Shown only then, and pressed while the canvas shows it.
+  const wide = createChromeButton(doc, 'Wide layout', () => onWideChange?.(!pressed));
+  wide.setDisabled(false);
+  wide.slot.title = 'Show the Wide layout at your text size';
+  let pressed = false;
 
   const parser = new (doc.defaultView?.DOMParser ?? DOMParser)();
   const parsed = parser.parseFromString(STRESS_MARKUP, 'text/html');
@@ -121,7 +128,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const tools = doc.createElement('div');
   tools.dataset.slot = 'agility-viewport-tools';
   tools.id = `${labelId}-tools`;
-  tools.append(widthControl, guides.host, stressField);
+  tools.append(widthControl, guides.host, stressField, wide.host);
   const toggle = createChromeButton(doc, 'Width', () => {
     chosen = true;
     fold(!open);
@@ -217,8 +224,14 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     guides.slot.toggleAttribute('data-pressed', showGuides);
     guides.slot.title = showGuides ? 'Hide grid guides' : 'Show grid guides';
     // The frame the canvas shows, which at large text can be Compact at a Wide width (frameAt in canvas-fit.js).
-    const frame = `${(state.frame ?? selectFrame(width)) === 'compact' ? 'Compact' : 'Wide'}${
-      state.narrowed === true ? ', fit to the window' : ''}`;
+    const shown = state.frame ?? selectFrame(width);
+    pressed = state.wide === true && shown === 'wide';
+    wide.host.style.display = state.wide === undefined ? 'none' : '';
+    wide.slot.setAttribute('aria-pressed', String(pressed));
+    wide.slot.toggleAttribute('data-pressed', pressed);
+    const frame = pressed ? 'Wide layout, as readers on a large screen see it · Your text size would pick Compact, so '
+      + 'the canvas may scroll sideways' : `${shown === 'compact' ? 'Compact' : 'Wide'}${
+        state.narrowed === true ? ', fit to the window' : ''}`;
     const message = stress === 'off'
       ? `${width} px · ${frame}`
       : `${width} px · ${frame} · Preview with ${STRESS_LABELS[stress].toLowerCase()} · Read-only`;

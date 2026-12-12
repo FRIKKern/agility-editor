@@ -23,21 +23,36 @@ export const fitCap = (/** @type {number} */ width, /** @type {Element} */ node)
   frameAt(width, node) === 'compact' ? ROOM : '';
 
 /**
- * Whether the shown canvas is drawn narrower than its width, and a call to `onChange` when a resize changes that.
+ * Whether the shown canvas is drawn narrower than its width, the frame a width shows, and a call to `onChange` when a
+ * resize changes that or the canvas's text size: a text size changed while the editor is open, by the browser or a
+ * page style, resizes the canvas, so the observer the fit already needs sees it with no probe or listener of its own.
  * @param {HTMLElement} editor @param {HTMLElement[]} nodes the canvas and its preview @param {() => void} onChange
  */
 export function canvasFit(editor, nodes, onChange) {
   let last = false;
+  let text = textOf(nodes[0]);
   const measure = () => {
     const shown = nodes.find((node) => !node.hidden);
     const drawn = shown?.getBoundingClientRect?.().width ?? 0;
     return (last = drawn > 0 && drawn < Number(shown?.dataset.viewport) - 0.5);
   };
   const Observer = editor.ownerDocument?.defaultView?.ResizeObserver;
-  const observer = Observer ? new Observer(() => { if (last !== measure()) onChange(); }) : null;
-  observer?.observe(editor);
-  return {
+  const observer = Observer ? new Observer(() => {
+    if ((last !== measure()) || text !== (text = textOf(nodes[0]))) onChange();
+  }) : null;
+  for (const node of [editor, ...nodes]) observer?.observe(node);
+  /** @param {number} width */
+  const frame = (width) => fit.wide && selectFrame(width) === 'wide' ? 'wide' : frameAt(width, nodes[0]);
+  const fit = {
+    // The author's choice of Wide at a width readers see Wide at 16 px text, even where the canvas's text would pick
+    // Compact: the layout most readers see stays editable at large text, at 1:1, scrolling sideways if need be.
+    wide: false,
+    frame,
+    cap: (/** @type {number} */ width) => frame(width) === 'compact' ? ROOM : '',
+    /** The choice, offered where the canvas's text makes a Wide width Compact; undefined at the usual text size. */
+    get offered() { return frameAt(768, nodes[0]) === 'compact' ? fit.wide : undefined; },
     get narrowed() { return measure(); },
     disconnect() { observer?.disconnect(); },
   };
+  return fit;
 }
