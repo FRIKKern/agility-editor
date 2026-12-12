@@ -1,10 +1,11 @@
 // A page with no blocks, at 390, 768 and 1440, light and dark: the canvas says so in a clear box with Start again,
 // the inspector says the same, and the keyboard reaches Start again from the bar above the canvas. Start again is
 // Reset: its dialog says nothing is removed, and once the starting blocks are back, focus is on the first one.
+// The next Tab after Start again is Go to Check page, whole and on top, beside a header that reads Not checked yet.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from './lib/chrome.mjs';
-import { EDITOR, PAINT, SEEN, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
+import { EDITOR, PAINT, SEEN, SKIP, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
 import { openEditor } from '../test-support/dev-editor-tab.mjs';
 
 const EMPTY = '[data-slot=agility-canvas-empty]';
@@ -46,6 +47,15 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       assert.equal(await evaluate(`document.querySelector('[data-slot=agility-block-empty]').textContent`),
         'This page has no blocks yet. Use Start again on the canvas to bring back the starting blocks.');
       await shot('empty-page');
+      await press('Tab');
+      assert.ok(await evaluate(is(SKIP)), 'the next Tab after the canvas is Go to Check page');
+      await evaluate(PAINT);
+      assert.deepEqual(await evaluate(SEEN), [true, true, true], 'Go to Check page: ring, whole, on top');
+      assert.equal(await evaluate(`document.querySelector('nav [data-slot=agility-surface-parity]').innerText`),
+        'Not checked yet');
+      await shot('empty-go-to-check-page');
+      await press('Tab', 8);
+      assert.ok(await evaluate(is(`${EMPTY} ui-button [data-slot=button]`)), 'Shift+Tab is back on Start again');
 
       await press('Enter');
       await wait(`document.getElementById('reset-dialog').open === true`);
