@@ -4,6 +4,9 @@
 // At each frame's viewport width it reads every block's box (page coordinates), the scroll content size of text and
 // heading blocks, every section's box and the page's scroll width; once per frame it reads the computed text and
 // background colour of each text and heading block. Blocks and reading order come from the first frame, in DOM order.
+// Each frame also reads the root's text size (root_px), each grid section's column tracks and gap (columns), and
+// each block's cell width (cell_w, the section child that holds it). fontPx sets the browser's text size, as a reader
+// who enlarges text does: 32 is 200 %.
 //
 // CLI: node judge/browser/measure.mjs <page.html> <port>   prints the snapshot (a Chrome must be up on the port)
 import { basename, resolve } from 'node:path';
@@ -48,8 +51,18 @@ const IN_PAGE = `(async () => {
     const r = el.getBoundingClientRect();
     return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
   };
-  const sections = {};
-  for (const s of document.querySelectorAll('[data-section]')) sections[s.dataset.section] = box(s);
+  const sections = {}, columns = {};
+  for (const s of document.querySelectorAll('[data-section]')) {
+    sections[s.dataset.section] = box(s);
+    const style = getComputedStyle(s);
+    const tracks = style.gridTemplateColumns.split(' ').filter((t) => /px$/.test(t)).map(parseFloat);
+    if (!/grid$/.test(style.display) || !tracks.length) continue;
+    // A gap with a percentage in it computes to its formula, not px: then it is the room the tracks leave.
+    const room = s.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const left = (room - tracks.reduce((sum, t) => sum + t, 0)) / Math.max(1, tracks.length - 1);
+    const gap = /^[0-9.]+px$/.test(style.columnGap) ? parseFloat(style.columnGap) : left;
+    columns[s.dataset.section] = { tracks, gap };
+  }
   const background = (el) => {
     for (let n = el; n; n = n.parentElement) {
       const v = getComputedStyle(n).backgroundColor;
@@ -65,6 +78,8 @@ const IN_PAGE = `(async () => {
     if (kind === 'image') block.alt = el.getAttribute('alt') ?? '';
     else block.text = el.textContent.trim();
     const b = { block: block.id, ...box(el) };
+    const cell = el.closest('[data-section] > *');
+    if (cell) b.cell_w = cell.getBoundingClientRect().width;
     let colour = null;
     if (kind !== 'image') {
       b.content_w = b.w + Math.max(0, el.scrollWidth - el.clientWidth);
@@ -78,7 +93,8 @@ const IN_PAGE = `(async () => {
   }).reduce((m, r) => {
     m.blocks.push(r.block); m.boxes.push(r.box); if (r.colour) m.colours.push(r.colour);
     return m;
-  }, { blocks: [], boxes: [], colours: [], sections, scroll_w: document.documentElement.scrollWidth });
+  }, { blocks: [], boxes: [], colours: [], sections, columns, scroll_w: document.documentElement.scrollWidth,
+    root_px: parseFloat(getComputedStyle(document.documentElement).fontSize) });
 })()`;
 
 // rgb(r, g, b) (or rgba with alpha 1) as #rrggbb. Any other value is kept as read, so the judge finds a colour it
@@ -94,9 +110,10 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * @param {string} file the page, a local HTML file
  * @param {{ port: number, frames?: { name: string, w: number, h: number }[], docId?: string, rev?: number,
- *   now?: string, timeoutMs?: number }} options port: a headless Chrome's DevTools port
+ *   now?: string, timeoutMs?: number, fontPx?: number }} options port: a headless Chrome's DevTools port; fontPx:
+ *   the browser's text size in px for this tab (Chrome's own, 16, when not given)
  */
-export async function measurePage(file, { port, frames = FRAMES, docId, rev = 1, now, timeoutMs = 30000 }) {
+export async function measurePage(file, { port, frames = FRAMES, docId, rev = 1, now, timeoutMs = 30000, fontPx }) {
   if (!frames.length) throw new Error('no frames to measure');
   const url = pathToFileURL(resolve(file)).href;
   const page = await openPage(port, { timeoutMs });
@@ -104,6 +121,10 @@ export async function measurePage(file, { port, frames = FRAMES, docId, rev = 1,
     const metrics = (f) => page.send('Emulation.setDeviceMetricsOverride',
       { width: f.w, height: f.h, deviceScaleFactor: 1, mobile: false });
     await metrics(frames[0]);
+    if (fontPx !== undefined) {
+      if (!(fontPx > 0)) throw new Error(`text size ${fontPx} px is not a size`);
+      await page.send('Page.setFontSizes', { fontSizes: { standard: fontPx, fixed: Math.round(fontPx * 13 / 16) } });
+    }
     const nav = await page.send('Page.navigate', { url });
     if (nav.errorText) throw new Error(`${file} did not open: ${nav.errorText}`);
     const loaded = `location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`;
@@ -128,6 +149,7 @@ export async function measurePage(file, { port, frames = FRAMES, docId, rev = 1,
       }
       (snapshot.frames[f.name] ??= {})[f.w] = {
         viewport: { w: f.w, h: f.h }, scroll_w: m.scroll_w, sections: m.sections, boxes: m.boxes,
+        columns: m.columns, root_px: m.root_px,
       };
       for (const c of m.colours) {
         const pair = { fg: rgbHex(c.fg), bg: rgbHex(c.bg), where: c.where, ...(c.large ? { large: true } : {}) };
