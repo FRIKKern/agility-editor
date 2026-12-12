@@ -6,7 +6,7 @@ import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
-import { resetPage } from '../test-support/reset.mjs';
+import { loadNewer, resetPage } from '../test-support/reset.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const ALT = 'A triangle centered on a plain background.';
@@ -36,7 +36,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     });
     const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
     const put = (body) => api('/api/draft', { method: 'PUT', body: JSON.stringify(body) });
-    // Use an image at a full web address and a real link, so the email draws an <img> and a link.
+    // A full web address and a real link: the email draws an <img> and a link.
     const start = await api('/api/draft');
     Object.assign(start.section.blocks[2], { src: 'https://example.test/favicon.svg' });
     Object.assign(start.section.blocks[3], { href: 'https://example.test/guide' });
@@ -103,8 +103,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await preview()).hidden, true, 'one preview at a time');
     await until(terminal, (content) => content.includes('Welcome'));
 
-    // Each preview fits in a row of its own: on a desktop the terminal shows every column and the email draws at
-    // 600 px, no Open at 100%. Last, the dock is squeezed to 14rem: the width options wrap.
+    // Each preview fits its row: on a desktop the terminal shows every column and the email draws at 600 px, no
+    // Open at 100%. Last, in a 14rem dock the width options wrap.
     const assertFits = async (id, size) => {
       const fits = await until(() => evaluate(`(() => {
         const fit = (el) => el.scrollWidth <= el.clientWidth;
@@ -145,7 +145,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
         { value: ${JSON.stringify(heading)} }).dispatchEvent(new Event('input'))`);
       await click(`${inspector} [aria-label=Apply] [data-slot=button]`);
     };
-    // Hold the save: the canvas has the edit; the preview keeps the saved page until the store takes it.
+    // Hold the save: the preview keeps the saved page until the store takes the canvas's edit.
     await evaluate(`(() => {
       const send = window.fetch;
       const held = new Promise((done) => { window.release = done; });
@@ -168,7 +168,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await api('/api/draft')).section.blocks[0].heading, 'Edited welcome');
     await ready();
 
-    // The canvas keeps the local edit; the previews keep the last confirmed save.
+    // The canvas keeps the refused edit; the previews keep the last saved page.
     const stored = await api('/api/draft');
     stored.section.blocks[0].heading = 'Stored elsewhere';
     await put(stored);
@@ -182,8 +182,9 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await api('/api/draft')).section.blocks[0].heading, 'Stored elsewhere');
     await ready();
 
-    // Reset restores the starting page. Its email draws the served starting image and leaves the page-top link out
-    // (ADR 0008), and says so; not blocked.
+    // After Load, Reset restores the starting page. Its email draws the served starting image and leaves the
+    // page-top link out (ADR 0008), and says so; not blocked.
+    await loadNewer(evaluate, tap);
     await resetPage(evaluate, tap);
     const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
     const reset = await until(preview, ({ findings, content }) => findings?.includes(TOP)
