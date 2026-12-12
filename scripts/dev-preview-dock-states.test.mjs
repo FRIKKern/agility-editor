@@ -19,7 +19,7 @@ const empty = (/** @type {any} */ section) => {
   for (const frame of Object.values(section.layout.frames)) if (frame.places) frame.places = {};
 };
 // The region can't copy the saved page: the preview can't be built. Only preview-region.js's copy fails.
-const FAULT = `{ const copy = globalThis.structuredClone;
+const FAULT = `{ globalThis.agilityFault = true; const copy = globalThis.structuredClone;
   globalThis.structuredClone = (value, ...rest) => {
     if (new Error().stack.includes('preview-region.js')) throw new TypeError('rows[3] is undefined');
     return copy(value, ...rest);
@@ -76,6 +76,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       if (fault) {
         await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: FAULT });
         await tab.send('Page.reload', {});
+        // The page before the reload is ready too: wait for the one that carries the fault.
+        await waiter(tab.evaluate)('globalThis.agilityFault === true');
         await tab.ready();
       }
       await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });

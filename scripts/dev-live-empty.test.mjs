@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
+import { NO_WORDS } from '../src/chrome/preview-region.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -142,7 +143,7 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
       await evaluate(`document.querySelector('${item}').scrollIntoView({ block: 'center' })`);
       await click(item);
       await until(() => evaluate(`document.querySelector('#${region} > [role=status]').textContent`)
-        .then((text) => text === COPY));
+        .then((text) => text === NO_WORDS));
       equal(await evaluate(`document.querySelector('#${region} > h3').textContent`), TITLE);
       await shot(`empty-${surface}-1280-light`);
     }
