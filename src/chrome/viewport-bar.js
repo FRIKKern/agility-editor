@@ -132,14 +132,13 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const view = doc.defaultView;
   const roomy = view?.matchMedia?.(ROOMY);
 
-  // Where they start folded, the open tools lie over the canvas instead of pushing it down, and the page scrolls just
-  // enough to keep the selected block between them and the inspector. Escape, or a press or focus outside the bar,
-  // folds them. They sit under the bar while it shows, and at the window's top once the page scrolls it away: at the
-  // top all along, they covered the bar, Width with it, at 200 % text.
+  // Where they start folded, the open tools lie over the canvas, under the bar (its own box, or the editor's bar's
+  // that it joins) and at the window's top once the page scrolls the bar away; at the top all along they covered it at
+  // 200 % text. The page scrolls just enough to show them whole and keep the selected block between them and the
+  // inspector. Escape, or a press or focus outside the bar, folds them.
   const OVER = { position: 'fixed', insetInline: '0', zIndex: '2', flexWrap: 'wrap', alignItems: 'end',
     gap: space, padding: space, background: 'var(--ui-background)', borderBottom: '1px solid var(--ui-border)' };
   let over = false;
-  // The bar's box: its own, or the editor's bar's when it joins that one's row.
   const box = () => (bar.style.display === 'contents' ? bar.parentElement ?? bar : bar).getBoundingClientRect();
   const pin = () => { if (over) tools.style.top = `${Math.max(0, box().bottom)}px`; };
   /** @param {Event} event */
@@ -177,6 +176,8 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   // margin the page gives a selected block, the inspector below.
   function reveal() {
     pin();
+    const past = over && view ? Math.min(tools.getBoundingClientRect().bottom - view.innerHeight, box().bottom) : 0;
+    if (past > 0) { view?.scrollBy(0, past); pin(); }
     const picked = over && doc.querySelector('[data-slot=agility-block][aria-selected=true]');
     if (!picked || !view) return;
     const { top, bottom } = picked.getBoundingClientRect();

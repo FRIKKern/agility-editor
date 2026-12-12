@@ -1,8 +1,9 @@
 // Width's tools and the first frame at 200 % text, in headless Chrome against the dev server, light and dark. With
 // CI_FONT=1 it runs with CI's text; with AGILITY_EVIDENCE_DIR set it saves a screenshot of each look.
-// - Open, the tools lie under the editor's bar and cover none of its or the header's controls, nor the focus, at 390,
-//   768 and 1440 px, on an empty page and a broken image too. Escape folds them and focus goes back to Width; Tab
-//   past the last tool folds them. The canvas under them is the editing area: a press or focus there folds them.
+// - Open, the tools lie under the editor's bar, whole in the window, and cover none of its or the header's controls,
+//   nor the focus, at 390, 768 and 1440 px, on an empty page and a broken image too. Escape folds them and focus
+//   goes back to Width; Tab past the last tool folds them. The canvas under them is the editing area: a press or
+//   focus there folds them.
 // - The first frame painted is the one the width bar keeps: Compact at 768 and 1440 px, with 200 % browser text or
 //   a 200 % page style; Wide at 1440 px at 100 %.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -38,6 +39,7 @@ const COVER = `(() => {
     width: under(document.querySelector(${JSON.stringify(WIDTH)})),
     focus: !!active && !tools.contains(active) && under(active),
     inTools: tools.contains(active), onWidth: active?.matches(${JSON.stringify(WIDTH)}),
+    whole: t.top >= 0 && t.bottom <= innerHeight + 1,
     tools: [Math.round(t.top), Math.round(t.bottom)], bar: [Math.round(bar.top), Math.round(bar.bottom)],
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   };
@@ -135,8 +137,8 @@ for (const scheme of ['light', 'dark']) {
         check((await tab.evaluate(COVER)).open, 'false', `${name}: folded in a window short for its text`);
         await open();
         const seen = await cover(`${name} Width open`);
-        check([seen.open, seen.covered, seen.width, seen.focus, seen.inTools, seen.sideways],
-          ['true', [], false, false, true, 0], `${name}: open, covered, Width covered, focus covered, focus in tools`);
+        check([seen.open, seen.covered, seen.width, seen.focus, seen.inTools, seen.whole, seen.sideways],
+          ['true', [], false, false, true, true, 0], `${name}: open, covered, Width/focus covered, focus in, whole`);
         check(seen.tools[0] >= seen.bar[1] - 1, true, `${name}: the tools sit under the editor's bar`);
         await tab.key('Escape');
         const shut = await cover(`${name} Escape`);
