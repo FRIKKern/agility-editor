@@ -46,8 +46,13 @@ const STATE = `(() => {
   const more = region.nextElementSibling, box = more.getBoundingClientRect();
   const over = (r) => r.width > 0 && r.left < box.right && r.right > box.left && r.top < box.bottom
     && r.bottom > box.top;
+  // What scrolls in the preview's box is drawn only inside that box.
+  const seenPart = (node) => { const r = node.getBoundingClientRect(); if (!region.contains(node)) return r;
+    const b = region.getBoundingClientRect();
+    return DOMRect.fromRect({ x: r.left, y: r.top, width: r.width,
+      height: Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top)) }); };
   const controls = [...document.querySelectorAll('button, a[href], input, select, textarea, [tabindex], [role]')]
-    .filter((node) => node !== more && shown(node) && !node.contains(more) && over(node.getBoundingClientRect()));
+    .filter((node) => node !== more && shown(node) && !node.contains(more) && over(seenPart(node)));
   const sheet = document.querySelector('.inspector').getBoundingClientRect();
   const pinned = getComputedStyle(document.querySelector('.inspector')).position === 'sticky' && sheet.height > 0;
   const hit = document.elementFromPoint(box.right - 4, (box.top + box.bottom) / 2);
@@ -55,7 +60,7 @@ const STATE = `(() => {
     noteRatio: note.textContent ? ratio(note) : 0, frames: frames.length,
     more: { text: more.textContent, aria: more.getAttribute('aria-hidden'), seen: shown(more)
       && getComputedStyle(more).visibility === 'visible', ratio: ratio(more), onTop: more.contains(hit),
-    controls: controls.map((node) => node.localName), focus: over(document.activeElement.getBoundingClientRect()),
+    controls: controls.map((node) => node.localName), focus: over(seenPart(document.activeElement)),
     pinned, underSheet: pinned && box.bottom > sheet.top + 0.5 },
     overflow: region.scrollHeight - region.clientHeight };
 })()`;
@@ -89,8 +94,11 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       for (const value of ['email', 'tui']) {
         await choose(value);
         const state = await evaluate(STATE);
-        deepEqual([state.note, state.danger, state.frames, state.more.seen], [NO_BLOCKS, false, 0, false],
-          `${value}: words, not an error, no frame, no cue`);
+        // The cue shows only where the words and Differences from Web are taller than the box.
+        deepEqual([state.note, state.danger, state.frames, state.more.seen], [NO_BLOCKS, false, 0, state.overflow > 1],
+          `${value}: words, not an error, no frame`);
+        const words = await evaluate(`document.querySelector('main').innerText`);
+        ok(!words.includes('expected a section'), `${value}: no renderer words`);
         ok(state.noteRatio >= 4.5, `${value}: the words read at ${state.noteRatio}:1`);
         await shot(`dock-empty-${value}`);
       }
@@ -104,7 +112,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
         await choose(value);
         const state = await evaluate(STATE);
         deepEqual([state.note, state.danger, state.frames, state.more.seen],
-          [`Could not build the ${name} preview for the saved page. ${FAILED_NEXT}`, true, 0, false], value);
+          [`Could not build the ${name} preview for the saved page. ${FAILED_NEXT}`, true, 0, state.overflow > 1],
+          value);
         ok(state.noteRatio >= 4.5, `${value}: the error reads at ${state.noteRatio}:1`);
         ok(!(await evaluate(`document.querySelector('main').innerText`)).includes('rows[3]'), 'no error text');
         await shot(`dock-error-${value}`);
