@@ -52,7 +52,7 @@ test('after a clean check, Publish request is the next Tab stop after the result
   assert.equal(nav.style.minBlockSize, '', 'until a new window size lays the header out again');
 
   // An edit makes the result stale: back beside Check page, where it says what it waits on.
-  proof.showProof('Unchecked', 'Draft changed since the last check. Run Check page again.');
+  proof.showProof('Not checked yet', 'Draft changed since the last check. Run Check page again.');
   assert.equal(doc.getElementById('check').nextElementSibling, group);
   assert.deepEqual([nav.style.minBlockSize, group.style.marginBlockStart], ['', '']);
 });

@@ -60,7 +60,8 @@ export async function openProduct(t, width, scheme, specs, href) {
   };
   /** Runs Check and returns the Web proof's note on the other surfaces. */
   // A save locks the editor and disables Check for a moment; a press then does nothing, so it is pressed again.
-  const checked = `!${q('#proof-surfaces')}.hidden && !/^(Unchecked|Checking)/.test(${q('#proof-state')}.textContent)`;
+  const checked = `!${q('#proof-surfaces')}.hidden
+    && !/^(Not checked yet|Checking)/.test(${q('#proof-state')}.textContent)`;
   const check = async () => {
     for (let attempt = 1; ; attempt++) {
       await waitFor(`!${q('#check')}.hasAttribute('disabled') && ${q('bp-agility')}.readOnly === false`, 'Check');

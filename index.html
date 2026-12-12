@@ -136,7 +136,7 @@
     @media (width >= 1660px) {
       main { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; }
       main > * { grid-column: 1; min-width: 0; }
-      /* Span the status, editor and details rows so the column can stick alongside them. */
+      /* Span the status, editor and details rows so the column sticks beside them. */
       main > .inspector {
         grid-column: 2; grid-row: 1 / span 6; position: sticky; top: 0; max-height: 100dvh;
         overflow: auto; box-sizing: border-box; border-inline-start: 1px solid var(--ui-border);
@@ -192,7 +192,7 @@
         <h2 id="proof-label">Proof</h2>
         <div id="proof-status" role="status" aria-labelledby="proof-label"
           aria-describedby="proof-state proof-findings proof-next">
-          <p id="proof-state">Unchecked</p>
+          <p id="proof-state">Not checked yet</p>
           <div id="proof-findings">
             <p id="proof-summary"></p>
             <ul id="proof-issues"></ul>

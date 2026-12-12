@@ -77,7 +77,7 @@ test('a broken Email anchor and a rewritten heading remain readable on each surf
   };
   const check = async () => {
     await press('#check [data-slot=button]');
-    await ready(`!${q(NOTE)}.hidden && !/^(Unchecked|Checking)/.test(${q('#proof-state')}.textContent)`);
+    await ready(`!${q(NOTE)}.hidden && !/^(Not checked yet|Checking)/.test(${q('#proof-state')}.textContent)`);
     return evaluate(`${q(NOTE)}.textContent`);
   };
 

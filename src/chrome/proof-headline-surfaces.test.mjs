@@ -1,6 +1,6 @@
 // The Proof headline names every surface: clean ones once, then each surface that differs, can't be built or wasn't
 // checked, with the counts its own preview lists. The surface comparison tells the headline through the Proof's
-// surface note; Blocked, Unchecked and Checking never change with it.
+// surface note; Blocked, Not checked yet and Checking never change with it.
 import { deepEqual, equal, match } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
@@ -51,9 +51,9 @@ test('the standalone Proof headline follows the surface comparison only while it
   const blocks = [{ type: 'paragraph', id: 'p', text: 'Words.' }];
   const saved = /** @type {any} */ ({ section: { blocks }, fields: [], rev: '1' });
 
-  showProof('Unchecked');
+  showProof('Not checked yet');
   tell(differs(2), matches);
-  equal(state.textContent, 'Unchecked', 'no result: the comparison waits for one');
+  equal(state.textContent, 'Not checked yet', 'no result: the comparison waits for one');
   equal(status.getAttribute('tabindex'), '-1', 'still no Tab stop');
   showBundle(saved, { bundle: clean });
   equal(state.textContent, 'Clean on Web and Terminal · Email: 2 differences from Web');

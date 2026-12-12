@@ -5,7 +5,7 @@ import { openTab, startServer } from '../../src/element/chrome-harness.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { contrastRatio, hexColour } from '../judge.mjs';
 import { axProperty, blocksSaid, headingOutline, namesAudit, saysWords } from './ax-said.mjs';
-import { canvasModel, positions, press, walkPlan } from './canvas-walk.mjs';
+import { canvasWalk, positions, press, walkPlan } from './canvas-walk.mjs';
 import { rgbHex } from './measure.mjs';
 
 /** @typedef {Awaited<ReturnType<typeof openTab>>} Tab */
@@ -102,8 +102,7 @@ async function readFocus(tab) {
  * @param {Tab} tab @param {Section} section */
 async function traverse(tab, section) {
   const figure = section.blocks.find((block) => block.type === 'figure');
-  const order = section.blocks.map(({ id }) => id);
-  const { model, tabStops } = await canvasModel(tab.evaluate, CANVAS);
+  const { model, tabStops, order } = await canvasWalk(tab.evaluate, CANVAS, section.blocks.map(({ id }) => id));
   const picks = () => tab.evaluate(`document.querySelector('bp-agility').selected`);
   const selected = await picks();
   const entry = order.find((id) => selected.includes(id)) ?? order[0];

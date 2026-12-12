@@ -6,7 +6,7 @@ import { planTurnInto } from '../../src/model/contracts.js';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { applyTurnInto } from '../../src/ops/turn-into.js';
 import { loadFeelLaws, verifyFeelLaws } from '../lib/feel-laws.mjs';
-import { canvasModel, settle, stepKey } from './canvas-walk.mjs';
+import { canvasWalk, settle, stepKey } from './canvas-walk.mjs';
 
 const HERO = '[data-block-id="h1"]';
 const FIGURE = '[data-block-id="img"]';
@@ -129,11 +129,9 @@ async function capture(tab, url, section) {
     const code = key === ' ' ? 'Space' : key.toLowerCase() === 'z' ? 'KeyZ' : key;
     for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code, modifiers });
   };
-  let model;
-  // A step one block on in reading order, or back (shift_key): Tab or Shift+Tab, or on a roving canvas ArrowDown or Up.
+  // A step one block on in the canvas's walk order, or back (shift_key): Tab or Shift+Tab, or roving ArrowDown or Up.
   async function tabOrder(shift_key, count) {
     await settle(evaluate);
-    model ??= (await canvasModel(evaluate, '[data-slot="agility-canvas"]')).model;
     for (let i = 0; i < count; i++) {
       const { focus: from } = await snap();
       const step = stepKey(model, shift_key);
@@ -194,7 +192,10 @@ async function capture(tab, url, section) {
     await mouse('mouseReleased', 1, 0);
     await record(action, before);
   }
-  const distance = reading_order.indexOf('img') - reading_order.indexOf('h1');
+  // Tab goes in page order, roving arrows in drawn order (canvas-walk.mjs).
+  await settle(evaluate);
+  const { model, order: walk } = await canvasWalk(evaluate, '[data-slot="agility-canvas"]', reading_order);
+  const distance = walk.indexOf('img') - walk.indexOf('h1');
   await tabOrder(true, distance);
   const move = await snap();
   await record('move', move, await keys(move, ['Space', 'ArrowRight', 'Space']));
@@ -208,7 +209,7 @@ async function capture(tab, url, section) {
   await tabOrder(false, distance);
   const resize = await snap();
   await record('resize', resize, await keys(resize, ['ArrowRight'], true));
-  await tabOrder(false, reading_order.length - 1 - reading_order.indexOf('img'));
+  await tabOrder(false, walk.length - 1 - walk.indexOf('img'));
 
   // The host supplies the edit surface.
   const beforeEdit = await read('textBoxes');
