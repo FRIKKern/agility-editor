@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { EDITOR, PAINT, SEEN, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
+import { EDITOR, MOD, PAINT, SEEN, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
 
 const TEXT = '[data-slot=agility-text]';
 // What the shown note meets: [canvas words, controls outside the canvas, the focused box], each as a list, and
@@ -95,6 +95,16 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
           const under = await evaluate(UNDER);
           assert.deepEqual(under, [[], [], [], true], 'the note shows and covers no words, no control and not the box');
           await saveEvidence(tab, `edit-note-${width}-${font}-${scheme}`);
+          // Emptied, then refused for it (marked invalid), the box keeps the focus and stays clear of the note.
+          await press('a', MOD);
+          await press('Backspace');
+          await wait(`document.activeElement?.matches('${TEXT}') && document.activeElement.value === ''`);
+          for (const state of ['empty', 'refused']) {
+            if (state === 'refused') await press('Enter', MOD);
+            if (state === 'refused') await wait(`document.activeElement.getAttribute('aria-invalid') === 'true'`);
+            await evaluate(PAINT);
+            assert.deepEqual([await evaluate(SEEN), await evaluate(UNDER)], [[true, true, true], under], state);
+          }
           await press('Escape');
           await wait(`!document.activeElement?.matches('${TEXT}')`);
         });
