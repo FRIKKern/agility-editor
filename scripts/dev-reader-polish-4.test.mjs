@@ -94,13 +94,23 @@ test('Terminal pane sides join between rows at phone and desktop widths', { time
     })()`);
     match(text, /^┏━/);
     ok(bottom > 1, 'a focused pane has a top, text rows and a bottom');
-    const rows = pngPixels(await page.shot(TERMINAL, `terminal-${look.join('-')}`));
     const contrast = (pixel, ground) => Math.max(...pixel.map((value, i) => Math.abs(value - ground[i])));
-    for (let y = Math.ceil(line * 0.7); y < Math.floor(line * (bottom + 0.3)); y++) {
-      const row = rows[y];
-      ok(row.slice(0, Math.ceil(cell)).some((pixel) => contrast(pixel, row[Math.ceil(cell) + 1]) > 12),
-        `${look.join(' ')}: left border has a gap at pixel row ${y} (line height ${line}, cell ${cell})`);
+    const ground = Math.ceil(cell) + 1;
+    const inked = (row) => row.slice(0, Math.ceil(cell)).some((pixel) => contrast(pixel, row[ground]) > 12);
+    const gapIn = (rows) => {
+      for (let y = Math.ceil(line * 0.7); y < Math.floor(line * (bottom + 0.3)); y++) if (!inked(rows[y])) return y;
+      return -1;
+    };
+    let rows = pngPixels(await page.shot(TERMINAL, `terminal-${look.join('-')}`));
+    // On CI a shot now and then had no left border from row 9, the first row read: inside the corner's stroke, not
+    // between rows, and gone from the same frame's other paints. A seam a reader sees is in every paint, so the frame,
+    // unchanged (shot checks it did not move), is shot once more, and a gap that is there again fails.
+    if (gapIn(rows) >= 0) {
+      await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      rows = pngPixels(await page.shot(TERMINAL, `terminal-${look.join('-')}-again`));
     }
+    const y = gapIn(rows), ink = rows.slice(0, 14).map((row) => (inked(row) ? '#' : '.')).join('');
+    equal(y, -1, `${look.join(' ')}: left border has a gap at pixel row ${y} (line ${line}, cell ${cell}, ink ${ink})`);
   }
 });
 
