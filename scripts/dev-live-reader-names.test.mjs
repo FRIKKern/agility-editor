@@ -89,9 +89,7 @@ test('/live names its tab, its links and its Submit for a reader, and prints whe
     ok((await evaluate(AFTER)).every(([, content]) => content === 'none'), `${at}: the screen shows no address`);
     await look(width, 'print', scheme);
     const printed = Object.fromEntries(await evaluate(AFTER));
-    deepEqual([printed['Sign up'], printed['Read more'], printed[URL_WORDS]],
-      ['" (" attr(data-print) ")"', '" (" attr(data-print) ")"', 'none'], `${at}: on paper`);
-    deepEqual(await evaluate(`['Sign up', 'Read more'].map((words) => [...document.querySelectorAll('main a')]
-      .find((a) => a.textContent === words).dataset.print)`), ['/join', '/more'], `${at}: the addresses`);
+    deepEqual([printed['Sign up'], printed['Read more'], printed[URL_WORDS]], ['" (/join)"', '" (/more)"', 'none'],
+      `${at}: on paper`);
   }
 });
