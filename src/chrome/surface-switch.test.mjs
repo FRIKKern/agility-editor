@@ -4,6 +4,9 @@ import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { openChrome } from './chrome-test.mjs';
 import { FAILED_NEXT } from './preview-region.js';
 import { mailBodyIn } from '../../test-support/mail-frame.mjs';
+import { backToDifference } from './surface-switch-return-cases.mjs';
+
+test('Back returns to the difference that opened Web', backToDifference);
 
 const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
 const section = (heading) => ({

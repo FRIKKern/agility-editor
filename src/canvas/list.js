@@ -47,7 +47,7 @@ export function buildList(doc, list, level = 0) {
 export function listHtml(list, { mark, escape }, level = 0) {
   const tag = tagOf(list);
   const attrs = attributes(list).map(([name, value]) => ` ${name}="${escape(value)}"`).join('');
-  const items = list.items.map((item, index) => `<li>${escape(itemWords(list, index, level))}`
+  const items = list.items.map((item, index) => `<li><div dir="auto">${escape(itemWords(list, index, level))}</div>`
     + `${item.lists.map((nested) => listHtml(nested, { escape }, level + 1)).join('')}</li>`).join('');
   return `<${tag}${mark ? ` ${mark}` : ''}${attrs}>${items}</${tag}>`;
 }

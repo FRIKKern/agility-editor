@@ -95,7 +95,7 @@ export function anchorLook(width, scheme) {
     await fits();
     await shot('7-live-followed');
 
-    // Email: the heading's row carries the id, and the link follows it in the full-size dialog.
+    // Email: the heading's row carries the id, and the link follows it in the email at 100 %.
     equal((await send('Page.navigate', { url: origin })).errorText, undefined);
     await page.ready();
     await surface('email');
@@ -104,33 +104,41 @@ export function anchorLook(width, scheme) {
         body.querySelector('a[href$="#specifications"]')?.textContent]; })()`), ['p-specs', 'See the specs']);
     ok((await differences(PANEL)).every((row) => !row.includes('See the specs')), 'Email lists no dead link');
     await fits();
-    await openFullSizeEmail(page, PANEL);
+    // Where the page already draws the email at 100 % (1280), Open at 100% isn't offered: the link is followed inline.
+    const full = await evaluate(`!!${q(`${PANEL} ui-button[aria-label="Open at 100%"] button`)}.checkVisibility()`);
+    equal(full, width < 600, 'Open at 100% only while the email is scaled down');
+    const slot = full ? 'agility-mail-full-size' : 'agility-mail-content';
+    const frame = q(`${PANEL} [data-slot=${slot}] iframe`);
+    if (full) await openFullSizeEmail(page, PANEL);
+    else await evaluate(`${frame}.scrollIntoView({ block: 'center' })`);
     await send('DOM.getDocument', { depth: 0 });
     await shot('8-email-fullsize');
     // Under load a press can land before the dialog's frame takes input, so it is tried again until the link moves.
     let followed;
     for (let attempt = 0; attempt < 10 && followed?.[0] !== '#specifications'; attempt++) {
-      const [x, y] = await inDialogFrame(page.port, send, `(() => {
+      const [x, y] = await inDialogFrame(page.port, send, slot, `(() => {
         const link = document.querySelector('a[href$="#specifications"]');
         link.scrollIntoView({ block: 'center' });
         const { x, y, width, height } = link.getBoundingClientRect();
         return [x + width / 2, y + height / 2]; })()`);
       const [left, upper] = await evaluate(`(() => {
-        const frame = ${q('[data-slot=agility-mail-full-size] iframe')}, box = frame.getBoundingClientRect();
+        const frame = ${frame}, box = frame.getBoundingClientRect();
         return [box.x + frame.clientLeft, box.y + frame.clientTop]; })()`);
       for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
         await send('Input.dispatchMouseEvent', { type, x: left + x, y: upper + y, button: 'left', clickCount: 1 });
       }
       for (let i = 0; i < 20 && followed?.[0] !== '#specifications'; i++) {
         await new Promise((done) => setTimeout(done, 50));
-        followed = await inDialogFrame(page.port, send,
+        followed = await inDialogFrame(page.port, send, slot,
           `[location.hash, document.querySelector(':target')?.dataset.blockId]`);
       }
     }
     deepEqual(followed.slice(0, 2), ['#specifications', 'p-specs'], 'the email link lands on the heading');
     await shot('9-email-fullsize-followed');
-    await press('ui-button[aria-label="Close email preview"] button');
-    await waitFor(`!${q('[data-slot=agility-mail-full-size] iframe')}?.checkVisibility()`, 'the dialog closed');
+    if (full) {
+      await press('ui-button[aria-label="Close email preview"] button');
+      await waitFor(`!${frame}?.checkVisibility()`, 'the dialog closed');
+    }
 
     await surface('tui');
     await waitFor(`${q('#tui-preview pre')}?.textContent.includes('#specifications')`, 'Terminal');

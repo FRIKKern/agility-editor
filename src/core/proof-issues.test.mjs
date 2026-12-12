@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, ok } from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { judge, LAWS, loadSnapshot } from '../../judge/judge.mjs';
@@ -68,6 +68,39 @@ test('a failed law with no named block, or one the table does not know, still re
   deepEqual(proofIssueList([fail('new-law')], [], []),
     [{ text: 'A check on the live page failed. Check the page again.', name: '' }]);
   deepEqual(proofIssueList([{ id: 'contrast', status: 'pass', measured: 0 }], [], []), []);
+});
+
+const welcome = { id: 'h1', type: 'heading', heading: 'Welcome', level: 1 };
+const mismatch = { law: 'incomplete', reason: 'text-mismatch', blockId: 'h1', widths: [320, 480] };
+
+test('a text mismatch names the block whose layout could not be compared', () => {
+  deepEqual(proofIssueList([fail('incomplete')], [mismatch], [welcome]), [{
+    text: 'Heading “Welcome” shows different words in the editor and on the live page, '
+      + 'so its layout couldn’t be compared.',
+    blockId: 'h1', name: 'Welcome', type: 'heading',
+  }]);
+});
+
+test('a text mismatch never asks the author to check the page again', () => {
+  const issues = proofIssueList([fail('incomplete')], [mismatch], [welcome]);
+  equal(issues.length, 1);
+  doesNotMatch(issues[0].text, /check the page again/i);
+});
+
+test('a measurement timeout explains the wait and offers a retry', () => {
+  const finding = { law: 'incomplete', reason: 'timeout', widths: [320, 480] };
+  deepEqual(proofIssueList([fail('incomplete')], [finding], []), [{
+    text: 'The layout check took too long. Check the page again.', name: '',
+  }]);
+});
+
+test('an unknown measurement failure still offers a retry when other widths have a named mismatch', () => {
+  const finding = { law: 'incomplete', reason: 'unknown', widths: [768, 1280, 1440] };
+  const issues = proofIssueList([fail('incomplete')], [mismatch, finding], [welcome]);
+  equal(issues.length, 2);
+  deepEqual(issues[1], {
+    text: 'Part of the page couldn’t be measured, so the check can’t vouch for it. Check the page again.', name: '',
+  });
 });
 
 test('the summary counts issues that need a fix, never warnings', () => {
