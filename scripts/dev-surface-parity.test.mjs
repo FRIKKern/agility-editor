@@ -121,7 +121,7 @@ test('the editor page says next to the surface switch how the saved page transla
     equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
     for (const width of [375, 1280]) {
       await load(width);
-      equal(await until(line, (text) => !text.includes('not checked')), START.replace(/2(?= d\w+ in T)/, '3'));
+      equal(await until(line, (text) => !text.includes('not checked')), START.replace(/Terminal: 2$/, 'Terminal: 3'));
       await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
       await click(SURFACE('tui'));
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
