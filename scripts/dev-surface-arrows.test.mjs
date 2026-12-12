@@ -120,11 +120,12 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
   });
 
 // The focused control in the open preview: whole in the window, on top at its centre, and above a pinned sheet. The
-// email's frame is taller than the preview, which scrolls it: for the frame, that is the part the preview shows.
+// email's frame and the Terminal's can be taller than the preview, which scrolls them: for those, that is the part
+// the preview shows.
 const STOP = `(() => {
   const el = document.activeElement;
   const own = el.getBoundingClientRect(), shown = el.closest('section')?.getBoundingClientRect() ?? own;
-  const box = el.localName !== 'iframe' ? own : { left: own.left, right: own.right,
+  const box = !el.matches('iframe, pre') ? own : { left: own.left, right: own.right,
     top: Math.max(own.top, shown.top), bottom: Math.min(own.bottom, shown.bottom) };
   const sheet = document.querySelector('.inspector');
   const pinned = getComputedStyle(sheet).position === 'sticky' && sheet.getBoundingClientRect().height > 0;
