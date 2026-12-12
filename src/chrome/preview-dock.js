@@ -32,8 +32,7 @@ export function fitPreviews(dock, editor) {
   const view = dock.ownerDocument.defaultView;
   if (!view) return;
   const regions = /** @type {HTMLElement[]} */ ([...dock.children]);
-  const settle = holdFocus(dock, view);
-  for (const region of regions) moreBelow(region, view, settle);
+  for (const region of regions) moreBelow(region, view);
   const sheet = view.matchMedia?.('(width < 1820px)');
   let last = '';
   const fit = () => {
@@ -93,9 +92,8 @@ export const MORE = 'More below \u2193';
  * the box (a -1rem top margin), so showing or hiding it moves nothing, covers nothing and is never under the sheet.
  * Screen readers read the whole preview anyway, so it is hidden from them and nothing is announced as it scrolls.
  * @param {HTMLElement} region @param {Window & typeof globalThis} view
- * @param {(() => void) & { hold: () => void }} settle keeps the focus in sight after a change (holdFocus)
  */
-function moreBelow(region, view, settle) {
+function moreBelow(region, view) {
   const more = region.ownerDocument.createElement('p');
   more.dataset.slot = 'agility-preview-more';
   more.setAttribute('aria-hidden', 'true');
@@ -103,18 +101,13 @@ function moreBelow(region, view, settle) {
   more.style.cssText = 'margin: -1rem 0 0; height: 1rem; overflow: hidden; font-size: 0.8125rem; line-height: 1rem;'
     + ' text-align: end; color: var(--ui-muted-foreground)';
   region.after(more);
-  // Its content changed: the focus may have moved. A scroll in the box is the author's own and moves nothing.
-  let changed = false;
-  const grew = () => { settle.hold(); changed = true; later(); };
-  const resize = view.ResizeObserver && new view.ResizeObserver(grew);
+  const resize = view.ResizeObserver && new view.ResizeObserver(() => later());
   const update = () => {
     // The box keeps its height once capped, while what is in it grows: a picture loads, a frame redraws.
     for (const node of [region, ...region.children]) resize?.observe(node);
     more.hidden = region.hidden;
     const left = region.scrollHeight - region.clientHeight - region.scrollTop;
     more.style.visibility = left > 1 ? '' : 'hidden';
-    if (changed) settle();
-    changed = false;
   };
   let queued = 0;
   const later = () => {
@@ -123,48 +116,8 @@ function moreBelow(region, view, settle) {
   };
   region.addEventListener('scroll', later, { passive: true });
   // The region opens and closes, its panel redraws on each save, and fitPreviews sets its height.
-  new view.MutationObserver(grew).observe(region, {
+  new view.MutationObserver(later).observe(region, {
     attributes: true, attributeFilter: ['hidden', 'style'], childList: true, subtree: true, characterData: true,
   });
   update();
-}
-
-/**
- * Content that arrives after the focus (Email's differences fill in when the browser is idle) never carries the
- * focused control away. Noted on focus and on every scroll, the author's own included: inside a preview, the control's
- * place in its box; below the dock, the dock's height. After a preview's content changes, the box scrolls back by as
- * much as the control moved in it, or the page by as much as the dock grew. Nothing else that moves the control
- * (a block moved by key, a window that changed size) is undone here.
- * @param {HTMLElement} dock @param {Window & typeof globalThis} view
- */
-function holdFocus(dock, view) {
-  const doc = dock.ownerDocument;
-  const boxOf = (/** @type {Element} */ node) => [...dock.children].find((box) => box !== node && box.contains(node));
-  const read = (/** @type {Element} */ node) => {
-    const box = boxOf(node);
-    return { box, at: box ? node.getBoundingClientRect().top - box.getBoundingClientRect().top
-      : dock.getBoundingClientRect().height, size: `${view.innerWidth}x${view.innerHeight}` };
-  };
-  /** @type {{ node: Element, box?: Element, at: number, size: string } | undefined} */ let held;
-  const note = () => {
-    const node = doc.activeElement;
-    held = node && node !== doc.body ? { node, ...read(node) } : undefined;
-  };
-  doc.addEventListener('focusin', note);
-  // Capture: a scroll inside a preview's box doesn't bubble. From a change until it is settled, a scroll is the
-  // change's own (scroll events run before the frame that settles it), so the place noted before it stands.
-  let pending = false;
-  doc.addEventListener('scroll', () => { if (!pending) note(); }, { capture: true, passive: true });
-  const settle = () => {
-    pending = false;
-    const node = doc.activeElement;
-    const now = node && held?.node === node ? read(node) : undefined;
-    const moved = now && now.box === held?.box && now.size === held?.size ? now.at - held.at : 0;
-    if (node && Math.abs(moved) >= 1) {
-      if (now?.box) now.box.scrollTop += moved;
-      else if (dock.compareDocumentPosition(node) & 4) view.scrollBy({ top: moved, behavior: 'instant' });
-    }
-    note();
-  };
-  return Object.assign(settle, { hold: () => { pending = true; } });
 }

@@ -1,9 +1,9 @@
-// The docked preview's room on a phone and at 200 % text: it always has a height cap, and content that arrives after
-// the focus keeps the focused control in sight. Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
-import { deepEqual, equal } from 'node:assert/strict';
+// The docked preview's room on a phone at 200 % text: it always has a height cap.
+// Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
+import { deepEqual } from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from './lib/chrome.mjs';
-import { EDITOR, PAINT, waiter } from './lib/keyboard-journey.mjs';
+import { PAINT, waiter } from './lib/keyboard-journey.mjs';
 import { openEditor } from '../test-support/dev-editor-tab.mjs';
 
 const EVIDENCE = process.env.AGILITY_DOCK_EVIDENCE;
@@ -41,33 +41,3 @@ test('at 390 and 320 with 200 % text, the docked preview still has a height cap'
   }
 });
 
-// Content that arrives after the focus (Email's differences fill in when the browser is idle) keeps a focused control
-// in the preview in sight: inside its box, in the window and above the inspector sheet.
-test('content arriving in the open preview keeps its focused control in sight, 390', {
-  skip: !findChrome(), timeout: 90000,
-}, async (t) => {
-  const { evaluate, send } = await openEditor(t, 390, 'light', undefined, EVIDENCE);
-  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
-  const wait = waiter(evaluate);
-  equal(await evaluate(`${EDITOR}.focusBlock('h1')`), true);
-  await evaluate(`document.querySelector('${SURFACE('tui')}').click()`);
-  await wait(`!document.getElementById('tui-preview').hidden`);
-  // A control near the top of the box, the box not scrolled: there the browser's own scroll anchoring does nothing.
-  const item = '#tui-preview ui-segmented-control-item[value="80"]';
-  await evaluate(`document.getElementById('tui-preview').scrollTop = 0`);
-  await evaluate(`document.querySelector('${item}').focus()`);
-  await evaluate(PAINT);
-  // 352 px of late content above it, as #515 measured.
-  await evaluate(`(() => { const late = document.createElement('div'); late.style.height = '352px';
-    document.querySelector('#tui-preview > h2').after(late); })()`);
-  await evaluate(PAINT);
-  await evaluate(PAINT);
-  const seen = await evaluate(`(() => {
-    const r = document.activeElement.getBoundingClientRect();
-    const box = document.getElementById('tui-preview').getBoundingClientRect();
-    const sheet = document.querySelector('.inspector').getBoundingClientRect();
-    return { focused: document.activeElement.matches('${item}'), inBox: r.top >= box.top && r.bottom <= box.bottom,
-      inWindow: r.top >= 0 && r.bottom <= innerHeight, aboveSheet: r.bottom <= sheet.top };
-  })()`);
-  deepEqual(seen, { focused: true, inBox: true, inWindow: true, aboveSheet: true });
-});

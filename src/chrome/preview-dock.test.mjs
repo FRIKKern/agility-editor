@@ -107,33 +107,3 @@ test('under a preview taller than its box, "More below" shows until it is scroll
     await frame();
     equal(more.hidden, true, 'closing the preview hides it too');
   });
-
-test('content that arrives in a preview never pushes a focused control below it out of place', async () => {
-  const { window } = new JSDOM('<!doctype html><main><div id="c"><div tabindex="0">Block</div></div></main>',
-    { pretendToBeVisual: true });
-  const doc = window.document;
-  const editor = /** @type {HTMLElement} */ (doc.getElementById('c'));
-  const dock = mountPreviewDock(editor);
-  const region = doc.createElement('section');
-  dock.append(region);
-  fitPreviews(dock, editor);
-  const frame = () => new Promise((done) => window.requestAnimationFrame(() => done(undefined)));
-  // jsdom has no layout: the dock is 100 px tall until the preview's content makes it 452.
-  let tall = 100;
-  dock.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 0, height: tall });
-  const block = /** @type {HTMLElement} */ (doc.querySelector('[tabindex]'));
-  /** @type {unknown[]} */ const scrolled = [];
-  window.scrollBy = /** @type {any} */ ((/** @type {unknown} */ by) => { scrolled.push(by); });
-  block.focus();
-  await frame();
-  tall = 452;
-  region.append(doc.createElement('ul'));
-  await frame();
-  await frame();
-  deepEqual(scrolled, [{ top: 352, behavior: 'instant' }], 'the page scrolls back by as much as the dock grew');
-  // A change that doesn't grow the dock scrolls nothing.
-  region.append(doc.createElement('p'));
-  await frame();
-  await frame();
-  equal(scrolled.length, 1, 'nothing moved, nothing scrolls');
-});
