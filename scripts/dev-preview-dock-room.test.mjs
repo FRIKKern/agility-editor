@@ -12,7 +12,7 @@ const SURFACE = (/** @type {string} */ value) =>
 
 // At 200 % text on a phone the header alone ends below the sheet's top (62 % of the window). The preview still gets a
 // cap, so it scrolls in its box instead of growing to its whole content (4298 px at 390 before).
-test('at 390 and 320 with 200 % text, the docked preview still has a height cap', {
+test('at 390 and 320 with 200 % text, the docked preview has a height cap and its width switch is whole', {
   skip: !findChrome(), timeout: 90000,
 }, async (t) => {
   const { evaluate, send, ready } = await openEditor(t, 390, 'light', undefined, EVIDENCE);
@@ -30,13 +30,18 @@ test('at 390 and 320 with 200 % text, the docked preview still has a height cap'
       await wait(`!document.getElementById('${id}').hidden`);
       await evaluate(PAINT);
       await evaluate(PAINT);
+      // The width switch wraps whole into the box: at 320 Email's "Mobile" ran out of it, cut to "Mo".
       const box = await evaluate(`(() => {
         const region = document.getElementById('${id}'), cap = parseFloat(region.style.maxHeight);
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const { left } = region.getBoundingClientRect(), right = left + region.clientLeft + region.clientWidth;
+        const items = [...region.querySelector('ui-segmented-control').querySelectorAll('[value]')];
         return { cap: cap >= 8 * rem, fits: region.getBoundingClientRect().height <= cap + 1,
-          scrolls: region.scrollHeight > region.clientHeight };
+          scrolls: region.scrollHeight > region.clientHeight,
+          whole: items.length > 1 && items.every((item) => { const r = item.getBoundingClientRect();
+            return r.left >= left - 1 && r.right <= right + 1 && item.scrollWidth <= item.clientWidth + 1; }) };
       })()`);
-      deepEqual(box, { cap: true, fits: true, scrolls: true }, `${width} ${value}`);
+      deepEqual(box, { cap: true, fits: true, scrolls: true, whole: true }, `${width} ${value}`);
     }
   }
 });

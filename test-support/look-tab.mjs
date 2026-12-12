@@ -103,7 +103,7 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
     await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
       (surface) => surface === value);
   };
-  /** Set an Email control: 'Preview width' (desktop, mobile) or 'Dark-mode checks' (on, off). */
+  /** Set an Email control: 'Email width' (desktop, mobile) or 'Dark-mode checks' (on, off). */
   const pick = async (label, name) => {
     const items = `#mail-preview [role=radiogroup][aria-label=${JSON.stringify(label)}] [role=radio]`;
     const radio = `[...document.querySelectorAll(${JSON.stringify(items)})]

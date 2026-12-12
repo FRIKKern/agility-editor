@@ -108,7 +108,7 @@ test('a broken Email anchor and a rewritten heading remain readable on each surf
     await shoot(`check-heading-${look}`);
 
     await press(SURFACE('email'));
-    if (width === 390) await press(`${PANEL} [aria-label="Preview width"] ui-segmented-control-item[value=mobile]`);
+    if (width === 390) await press(`${PANEL} [aria-label="Email width"] ui-segmented-control-item[value=mobile]`);
     if (scheme === 'dark') {
       await press(`${PANEL} [aria-label="Dark-mode checks"] ui-segmented-control-item[value=on]`);
       await ready(`${q(PANEL + ' iframe')}.title.endsWith(', dark')`);

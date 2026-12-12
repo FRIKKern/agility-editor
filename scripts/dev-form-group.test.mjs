@@ -165,7 +165,7 @@ test('"+ Block → Form group" adds one form with its own words, and it reads so
       await choose('email');
       // The Email preview can still change the layout above its controls while rendering the saved draft.
       await mailFindings();
-      if (width === 375) await press('#mail-preview ui-segmented-control[aria-label="Preview width"] [value=mobile]');
+      if (width === 375) await press('#mail-preview ui-segmented-control[aria-label="Email width"] [value=mobile]');
       if (theme === 'dark') {
         const dark = '#mail-preview ui-segmented-control[aria-label="Dark-mode checks"]';
         await press(`${dark} [value=on]`);
