@@ -9,6 +9,7 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
+import { chromeState, publishBlock } from './history-view.js';
 import { sayKey } from './key-note.js';
 import { ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -121,7 +122,7 @@ export class BpAgility extends ReflectedAttrs {
   get proofProvider() { return this.#ctrl.proof.proofProvider; }
   set proofProvider(fn) { this.#ctrl.proof.proofProvider = fn; }
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
-  isProofClean() { return !this.#publishBlock(); }
+  isProofClean() { return !publishBlock(this, this.#ctrl); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
   apply(/** @type {EditorOp | EditorOp[]} */ ops, label) { return this.#ctrl.apply(ops, label); }
   deleteBlock(focusFromPanel = false) {
@@ -137,18 +138,9 @@ export class BpAgility extends ReflectedAttrs {
     return this.#ctrl.focusBlock(id);
   }
 
-  #publishBlock() { return this.hasAttribute('draft-unsaved') ? 'Save the draft first' : this.#ctrl.proofBlock(); }
-
   #syncChrome() {
     this.#pointer?.check();
-    this.#chrome?.sync({
-      frame: this.#ctrl.activeFrame(),
-      frames: this.#ctrl.availableFrames(),
-      canUndo: this.#ctrl.canUndo(),
-      undoTitle: this.#ctrl.undoTitle(), canRedo: this.canRedo(), redoTitle: this.redoTitle(),
-      proofBlock: this.#publishBlock(),
-      readOnly: this.readOnly,
-    });
+    this.#chrome?.sync(chromeState(this, this.#ctrl));
   }
 
   #syncSelection() {
