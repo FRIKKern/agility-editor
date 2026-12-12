@@ -96,6 +96,7 @@ for (const [width, font, scheme] of /** @type {const} */ ([[320, 16, 'light'], [
       document.documentElement.clientWidth,
       document.querySelector('[data-slot=agility-viewport-status]').getBoundingClientRect().height]`);
     assert.deepEqual(await evaluate(LIVE), [1, 0], 'Live page is one box, cut off nowhere');
+    assert.deepEqual(await evaluate(PANEL), [], 'the panel fits while it says to select a block');
     if (!large) {
       assert.deepEqual(await evaluate(SIDEWAYS), [], 'nothing scrolls sideways at the start');
       assert.ok(start[1] <= start[2] + 0.5, `the canvas ends at ${start[1]} in a ${start[2]} px window`);
@@ -118,5 +119,14 @@ for (const [width, font, scheme] of /** @type {const} */ ([[320, 16, 'light'], [
     await evaluate(`document.getElementById('field-binding').scrollIntoView({ block: 'start' })`);
     await frame();
     await shot('binding');
+    if (large) {
+      // A name that breaks the rule: its error wraps inside the panel too.
+      await evaluate(`(() => { const input = document.querySelector('#field-binding input[aria-label="Field name"]');
+        input.value = '1st'; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await until(() => evaluate(`document.querySelector('#field-binding ui-field[invalid] ui-field-error')
+        ?.checkVisibility() === true`), 'the field name error');
+      assert.deepEqual(await evaluate(PANEL), [], 'the panel fits with the field name error shown');
+      await shot('binding-error');
+    }
   });
 }
