@@ -65,7 +65,9 @@ test('below another heading a Hero title keeps its level size on Web and Email: 
   const { document } = new JSDOM('').window;
   const heading = buildHeading(document, title, '');
   assert.equal(heading.localName, 'h2');
-  assert.doesNotMatch(heading.getAttribute('style'), /font-size/);
+  // Its level's size; only at large text does it step down toward the body's on a narrow canvas (lead.js).
+  assert.match(heading.getAttribute('style'), /font-size: if\(style\(1rem > 16px\): clamp\(1em, 15cqi, 1\.5em\); /);
+  assert.match(heading.getAttribute('style'), / else: 1\.5em\);$/);
   assert.match(heading.getAttribute('style'), /padding-block-start/);
   assert.match(leadStyle(intro), /font-size: 1\.25rem/);
   assert.match(leadStyle(action), /font-size: 1\.125rem/);
@@ -97,8 +99,10 @@ test('the canvas and /live draw a Hero from one style, with no colour value and 
     assert.doesNotMatch(leadStyle(block), /#[\da-f]{3}|rgb|hsl|background|border|image/i);
   }
   // Other blocks keep their own look.
-  assert.equal(leadStyle({ id: 'h', type: 'heading', heading: 'Plain', level: 1 }), '');
-  assert.equal(buildHeading(document, { id: 'h', type: 'heading', heading: 'Plain' }, '').getAttribute('style'), null);
+  assert.equal(leadStyle({ id: 'h', type: 'heading', heading: 'Plain', level: 1 }),
+    'font-size: if(style(1rem > 16px): clamp(1em, 15cqi, 2em); else: 2em);');
+  assert.equal(buildHeading(document, { id: 'h', type: 'heading', heading: 'Plain' }, '').getAttribute('style'),
+    'font-size: if(style(1rem > 16px): clamp(1em, 15cqi, 1.5em); else: 1.5em);');
 });
 
 test('Email draws a Hero larger in pixels with its filled button, and reads it back as valid mail', () => {

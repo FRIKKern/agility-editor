@@ -10,7 +10,7 @@ import {
 } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { listOf } from '../model/list-items.js';
-import { leadStyle } from './lead.js';
+import { headingStyle, leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -20,6 +20,14 @@ import { buildList, listHtml } from './list.js';
 const MUTED = 'var(--ui-muted-foreground)';
 const QUIET = `color: ${MUTED};`;
 const WRAP = 'overflow-wrap: anywhere;';
+/**
+ * Words fit their block at large text, set on the canvas so all its words inherit it: hyphenated in the page's
+ * language, and broken anywhere only where that can't break a word (a long name or address). Only above 16 px of
+ * root text: hyphenation would also move line breaks at 100 %, so there nothing applies and the parent's value stands.
+ * The canvas is then also the container a heading's size is fitted to (lead.js).
+ */
+export const FIT_WORDS = 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
+  + 'container-type: if(style(1rem > 16px): inline-size);';
 const UNIT = 'var(--ui-spacing, 0.25rem)';
 /**
  * A callout's card: it reads as a note set apart from the paragraphs around it, not as one more paragraph. A dark
@@ -76,10 +84,11 @@ export function proseParts(block, label, fields) {
  * @param {Document} doc @param {Block} block @param {string} label */
 export function buildHeading(doc, block, label) {
   const raw = typeof block.level === 'number' ? block.level : 2;
-  const heading = doc.createElement(`h${Math.min(6, Math.max(1, Math.round(raw)))}`);
+  const level = Math.min(6, Math.max(1, Math.round(raw)));
+  const heading = doc.createElement(`h${level}`);
   heading.dir = 'auto';
   heading.textContent = String(headingWords(block) ?? label);
-  const style = leadStyle(block);
+  const style = headingStyle(block, level);
   if (style) heading.setAttribute('style', style);
   return heading;
 }

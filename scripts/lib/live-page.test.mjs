@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../../src/model/m1-page.js';
+import { headingFitCss } from '../../src/canvas/lead.js';
+import { FIT_WORDS } from '../../src/canvas/prose.js';
 import { escapeHtml, renderLiveCss, renderLiveHtml, sanitizeHref, sanitizeSrc } from './live-page.mjs';
 
 test('M1 renders a script-free document with one semantic measurement marker per block', () => {
@@ -120,6 +122,20 @@ test('compact is the default and wide starts at 48em of page, 768 px at 16 px te
   assert.match(wide, /:nth-child\(3\) > :is\(img\[data-block\], img\.live-image-size\) \{[^}]+50% 40%/);
 });
 
+test('words fit their block at large text as on the canvas and /live; at 16 px text nothing changes', () => {
+  const css = renderLiveCss(createM1Page());
+  // One source with the canvas and /live (prose.js, lead.js): hyphens, a fallback break and a heading size by the
+  // section's own width, all behind one gate on the root text.
+  assert.ok(css.includes(`padding: var(--agility-gap-s);\n  ${FIT_WORDS}\n}`), 'the section carries FIT_WORDS');
+  assert.ok(css.includes(`[data-section] > h1 { font-size: 2em; }\n${headingFitCss('[data-section]')}\n`));
+  const gated = [...css.matchAll(/if\(([^:]+):/g)].map((match) => match[1]);
+  assert.ok(gated.length === 6 && gated.every((when) => when === 'style(1rem > 16px)'), gated.join(', '));
+  // At 16 px each heading keeps the browser's level size, and the frames (above) don't depend on the gate at all.
+  assert.deepEqual([...css.matchAll(/> (h\d) \{ font-size: if\([^;]+; else: ([\d.]+em)\); \}/g)]
+    .map((match) => match.slice(1)), [['h1', '2em'], ['h2', '1.5em'], ['h3', '1.17em']]);
+  assert.doesNotMatch(css.slice(css.indexOf('body { container-type')), /if\(/);
+});
+
 test('only the frame with a focal point styles a crop', () => {
   const section = createM1Page();
   delete section.layout.frames.wide.places.img.focal;
@@ -134,7 +150,8 @@ test('fixed frames emit only the chosen placements, focal points and stacking', 
   section.layout.frames.wide.places.h1.z = 2;
   const wide = renderLiveCss(section, { frame: 'wide' });
   const compact = renderLiveCss(section, { frame: 'compact' });
-  assert.doesNotMatch(wide + compact, /@media|@container|container-type/);
+  // No frame query; the word fit's container (large text only, for heading sizes) picks no frame.
+  assert.doesNotMatch((wide + compact).replaceAll(FIT_WORDS, ''), /@media|@container|container-type/);
   assert.match(wide, /--agility-cols: 24;/);
   assert.doesNotMatch(wide, /--agility-cols: 8;/);
   assert.match(wide, /:nth-child\(1\) \{ grid-area: 1 \/ 2 \/ 4 \/ 12; z-index: 2/);
