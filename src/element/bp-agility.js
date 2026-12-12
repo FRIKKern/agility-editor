@@ -42,10 +42,14 @@ export class BpAgility extends ReflectedAttrs {
         this.#pointer?.cancel();
         previewPlaces(this.#canvas, section, frame, ids);
         if (this.#ctrl.proof.isClean(this.rev)) this.#syncChrome();
+        this.#revealFocusedBlock();
       },
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
-      onFocusSelected: () => this.#focusSelected(),
+      onFocusSelected: (reveal) => {
+        this.#focusSelected();
+        if (reveal) this.#revealFocusedBlock();
+      },
       onSay: (text) => sayKey(this.#canvas, text),
       onEmit: this.#emit,
     });
@@ -184,6 +188,12 @@ export class BpAgility extends ReflectedAttrs {
   }
 
   #canFocus() { return canFocusCanvas(this.#canvas); }
+
+  #revealFocusedBlock() {
+    if (!this.#canvas) return;
+    liveBlock(this.#canvas, deepActiveElement(this.#canvas))
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
 
   #focusSelected(/** @type {Element | null} */ prev = null) {
     const ids = this.#ctrl.selected;

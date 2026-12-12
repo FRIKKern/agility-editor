@@ -7,6 +7,7 @@ import { openTab, freePort } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { longMovePage, moveFocus } from './lib/key-move-focus.mjs';
 
 const EDITOR = 'document.querySelector("bp-agility")';
 const NOTE = 'bp-agility [data-slot=agility-key-note]';
@@ -57,22 +58,25 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
       pageLog.push((init?.method ?? 'GET') + ' ' + url + ' ' + res.status);
       return res;
     };` });
+  const openPage = async (width, frame, theme, section = createM1Page()) => {
+    // The last page goes first, so nothing it does on a resize can race the fresh draft.
+    await send('Page.navigate', { url: 'about:blank' });
+    await wait(`location.href === 'about:blank' && document.readyState === 'complete'`);
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    const body = JSON.stringify({ section, fields: [] });
+    assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
+    const url = new URL('/', server.url).href;
+    assert.equal((await send('Page.navigate', { url })).errorText, undefined);
+    await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
+    // The editor fits its frame to the window after load; a lift begun before that would be put back.
+    await wait(`${EDITOR}.frame === '${frame}'`);
+    await evaluate('document.fonts.ready.then(() => true)');
+  };
   for (const [width, frame] of [[390, 'compact'], [1440, 'wide']]) {
     for (const theme of ['light', 'dark']) {
       await t.test(`${width} ${theme}`, async () => {
-        // The last page goes first, so nothing it does on a resize can race the fresh draft.
-        await send('Page.navigate', { url: 'about:blank' });
-        await wait(`location.href === 'about:blank' && document.readyState === 'complete'`);
-        await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false });
-        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-        const body = JSON.stringify({ section: createM1Page(), fields: [] });
-        assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
-        const url = new URL('/', server.url).href;
-        assert.equal((await send('Page.navigate', { url })).errorText, undefined);
-        await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
-        // The editor fits its frame to the window after load; a lift begun before that would be put back.
-        await wait(`${EDITOR}.frame === '${frame}'`);
-        await evaluate('document.fonts.ready.then(() => true)');
+        await openPage(width, frame, theme);
         await evaluate(`document.querySelector('${PARAGRAPH}').scrollIntoView({ block: 'center' }); true`);
         await click(PARAGRAPH);
         assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1');
@@ -149,6 +153,10 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         // Another block selected: the words go, so they never describe a block the author has left.
         await click('bp-agility [data-slot=agility-canvas] [data-block-id=h1]');
         await wait(`document.querySelector('${NOTE}').textContent === ''`);
+      });
+      await t.test(`eight moves at ${width} ${theme}`, async (look) => {
+        await openPage(width, frame, theme, longMovePage());
+        await moveFocus(look, { evaluate, send, click, wait, shot }, `${width}-${theme}`);
       });
     }
   }
