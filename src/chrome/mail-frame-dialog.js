@@ -1,5 +1,4 @@
 import { BUTTON_WRAP } from './button.js';
-import { FRAME_HEIGHT } from './mail-frame.js';
 
 const MARKUP = `
 <ui-dialog data-slot="dialog" hidden>
@@ -64,12 +63,14 @@ export function createMailFrameDialog(source, parser, focusPreview) {
     if (!frame) {
       // Copy the sandbox, referrer policy and document from the inline preview before mounting.
       frame = /** @type {HTMLIFrameElement} */ (source.cloneNode());
-      frame.style.cssText = `display: block; border: 0; height: ${FRAME_HEIGHT}px;`;
+      frame.style.cssText = 'display: block; border: 0;';
       frame.tabIndex = -1;
       frame.addEventListener('focus', hold);
       scroll.append(frame);
     }
+    // As wide and as tall as the inline frame: the email's own height, which needs no scaling here.
     frame.style.width = source.style.width;
+    frame.style.height = source.style.height;
     frame.title = source.title;
     if (frame.srcdoc !== srcdoc) frame.srcdoc = srcdoc;
   }

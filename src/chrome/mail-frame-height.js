@@ -1,0 +1,73 @@
+// How tall the email frame is: as tall as its email, from MIN_HEIGHT to MAX_HEIGHT. The frame's sandbox runs no
+// script and gives it an opaque origin, so the editor can neither read the email's height nor be told it. Instead
+// the editor lays the same document out a second time in a copy that nobody sees: a closed shadow root at the
+// sheet's width, holding the frame's body under the frame's body style.
+//   inert        the copy is hidden, inert and aria-hidden: it takes no pointer, no focus and no screen reader.
+//   runs nothing the HTML passed validateMailHtml (fixed tables, text, links and images, inline styles of its own),
+//                and is parsed by DOMParser, which loads and runs nothing.
+//   images       with images blocked the copy's images have no src, so it asks the network for nothing. With "Load
+//                images" it loads only what the frame's policy lets the frame load (https: and the editor's own
+//                origin), with no referrer, so it learns each image's height. A load or error event stays in the
+//                shadow root.
+// Past MAX_HEIGHT the email scrolls inside the frame; below it the page scrolls, one scroller instead of two.
+
+export const MIN_HEIGHT = 120;
+export const MAX_HEIGHT = 4800;
+
+/** @param {string} src @param {string} base @param {string} origin the editor's own http(s) origin, or '' */
+function allowed(src, base, origin) {
+  if (!URL.canParse(src, base)) return false;
+  const url = new URL(src, base);
+  return url.protocol === 'https:' || (!!origin && url.origin === origin);
+}
+
+/** @param {Document} doc @param {string} bodyStyle @param {(height: number) => void} onHeight */
+export function createMailMeasure(doc, bodyStyle, onHeight) {
+  const host = doc.createElement('div');
+  host.inert = true;
+  host.setAttribute('aria-hidden', 'true');
+  host.setAttribute('style', 'position: absolute; top: 0; left: 0; height: 0; overflow: hidden;' +
+    ' visibility: hidden; pointer-events: none; contain: layout paint style;');
+  const root = host.attachShadow({ mode: 'closed' });
+  // The frame's root: the browser's default text, and nothing inherited from the editor.
+  const page = doc.createElement('div');
+  page.setAttribute('style', 'all: initial; display: flow-root; direction: ltr;');
+  const body = doc.createElement('div');
+  body.setAttribute('style', `display: block; ${bodyStyle}`);
+  page.append(body);
+  root.append(page);
+  let shown = '';
+
+  const height = () => {
+    const drawn = page.getBoundingClientRect().height;
+    return drawn ? Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(drawn))) : 0;
+  };
+  const report = () => {
+    const next = height();
+    if (next) onHeight(next);
+  };
+  const Observer = doc.defaultView?.ResizeObserver;
+  const observer = Observer && new Observer(report);
+  observer?.observe(page);
+
+  /** Lay out `srcdoc` at `width` px and return its height, or 0 while the copy is not drawn.
+   * @param {string} srcdoc the frame's document @param {number} width @param {boolean} images */
+  function measure(srcdoc, width, images) {
+    host.style.width = `${width}px`;
+    if (srcdoc !== shown) {
+      shown = srcdoc;
+      const View = doc.defaultView;
+      const parsed = new (View?.DOMParser ?? DOMParser)().parseFromString(srcdoc, 'text/html');
+      const origin = /^https?:/.test(View?.location?.protocol ?? '') ? View?.location?.origin ?? '' : '';
+      for (const img of parsed.querySelectorAll('img')) {
+        const src = img.getAttribute('src') ?? '';
+        if (!images || !allowed(src, doc.baseURI, origin)) img.removeAttribute('src');
+        img.setAttribute('referrerpolicy', 'no-referrer');
+      }
+      body.replaceChildren(...[...parsed.body.childNodes].map((node) => doc.importNode(node, true)));
+    }
+    return height();
+  }
+
+  return { element: host, measure, destroy: () => observer?.disconnect() };
+}

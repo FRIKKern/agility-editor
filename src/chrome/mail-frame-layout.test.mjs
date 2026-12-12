@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { openFullSizeEmail } from '../../test-support/mail-frame.mjs';
 import { openChrome } from './chrome-test.mjs';
-import { FRAME_HEIGHT } from './mail-frame.js';
 
 const skip = !findChrome() && 'no Chrome found (set CHROME)';
 const sourceButton = '[aria-label="View HTML source"] [data-slot=button]';
@@ -56,7 +55,8 @@ test('Email preview keeps its controls usable across widths and sections', { ski
         return {
           hitsButton: source.contains(document.elementFromPoint(button.x + button.width / 2,
             button.y + button.height / 2)),
-          stageHeight: stage.height, expectedHeight: stage.width * ${FRAME_HEIGHT} / ${frameWidth},
+          stageHeight: stage.height,
+          expectedHeight: stage.width * parseFloat(q('iframe').style.height) / ${frameWidth},
           frameBottom: frame.bottom, stageBottom: stage.bottom, buttonTop: button.top,
           scaled: q('iframe').style.transform !== '', frameWidth: frame.width,
         };
