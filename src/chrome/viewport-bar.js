@@ -1,6 +1,8 @@
 import { selectFrame } from '../geometry/breakpoints.js';
 import { createChromeButton } from './button.js';
 import { ROOMY } from './header-room.js';
+import { onCommittedValue, syncValue } from './value-part.js';
+import { isStressMode, STRESS_LABELS, STRESS_MARKUP } from './viewport-stress.js';
 
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
 /** @typedef {'off' | Case} StressMode */
@@ -10,57 +12,7 @@ import { ROOMY } from './header-room.js';
 /** @typedef {ValuePart & { items: { value: string, label: string }[] }} SelectPart */
 
 const WIDTHS = new Map([375, 430, 768, 1280, 1440].map((width) => [String(width), width]));
-/** @type {Record<StressMode, string>} */
-const STRESS_LABELS = {
-  off: 'Your own text',
-  'text+40%': 'Text 40% longer',
-  'heading-3x': 'Headings 3× longer',
-  rtl: 'Right-to-left text',
-  'unbroken-tokens': 'Long unbroken words',
-  missing: 'Missing values',
-  empty: 'Empty values',
-};
-
-const STRESS_MARKUP = `
-<ui-field data-slot="field">
-  <ui-field-label data-slot="field-label">Canvas text</ui-field-label>
-  <ui-select data-slot="select" aria-label="Canvas text">
-    <ui-select-trigger>
-      <button type="button" data-slot="select-trigger">
-        <ui-select-value></ui-select-value>
-      </button>
-    </ui-select-trigger>
-  </ui-select>
-</ui-field>`;
-
 let nextStressId = 0;
-
-/** @param {unknown} value @returns {value is StressMode} */
-function isStressMode(value) {
-  return typeof value === 'string' && Object.hasOwn(STRESS_LABELS, value);
-}
-
-/** @param {ValuePart} part @param {string | null} value */
-function syncValue(part, value) {
-  if (part.getAttribute('value') !== value) {
-    if (value === null) part.removeAttribute('value');
-    else part.setAttribute('value', value);
-  }
-  if ('value' in part && part.value !== value) part.value = value;
-}
-
-/** @param {ValuePart} part @param {(value: string) => void} change */
-function onCommittedValue(part, change) {
-  part.addEventListener('valuechange', (event) => {
-    if (event.target !== part) return;
-    const value = /** @type {CustomEvent} */ (event).detail?.value;
-    if (typeof value !== 'string') return;
-    // BarkUI emits valuechange before committing the value.
-    queueMicrotask(() => {
-      if (!event.defaultPrevented && part.value === value) change(value);
-    });
-  });
-}
 
 /**
  * Create the controls and status for a preview. The caller loads the BarkUI parts and applies requests via sync.
@@ -132,7 +84,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const toggle = createChromeButton(doc, 'Width', () => {
     chosen = true;
     fold(!open);
-    // Lying over the window, the tools take focus as a popover does, since the page may scroll Width out of sight.
+    // Lying over the canvas, the tools take focus as a popover does, since the page may scroll Width out of sight.
     if (over) /** @type {HTMLElement | null} */ (widthControl.querySelector('[tabindex="0"]'))?.focus();
     reveal();
   });
@@ -153,12 +105,23 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const view = doc.defaultView;
   const roomy = view?.matchMedia?.(ROOMY);
 
-  // Where they start folded, the open tools lie over the top of the window instead of pushing the canvas down, and
-  // the page scrolls just enough to keep the selected block between them and the inspector. Escape, or a press or
-  // focus outside the bar, folds them.
-  const OVER = { position: 'fixed', insetInline: '0', top: '0', zIndex: '2', flexWrap: 'wrap', alignItems: 'end',
+  // Where they start folded, the open tools lie over the canvas: under the bar (its box, or the editor's bar it joins;
+  // at the window's top they covered it at 200 % text), at the top once the page scrolls the bar away, and never past
+  // the editor, which keeps room below for them so what follows is never under them. The page scrolls to show them
+  // whole and keep the selected block between them and the inspector. Escape, or a press or focus outside, folds them.
+  const OVER = { position: 'fixed', insetInline: '0', zIndex: '2', flexWrap: 'wrap', alignItems: 'end',
     gap: space, padding: space, background: 'var(--ui-background)', borderBottom: '1px solid var(--ui-border)' };
   let over = false;
+  const box = () => (bar.style.display === 'contents' ? bar.parentElement ?? bar : bar).getBoundingClientRect();
+  const pin = () => {
+    const ed = /** @type {HTMLElement | null | undefined} */ (bar.closest?.('bp-agility'));
+    if (ed) ed.style.marginBlockEnd = '';
+    if (!over) return;
+    const [at, high, end] = [box().bottom, tools.offsetHeight || 0, ed?.getBoundingClientRect().bottom ?? Infinity];
+    const gap = Math.max(0, high - (end - at));
+    if (ed && gap) ed.style.marginBlockEnd = `${gap}px`;
+    tools.style.top = `${Math.min(Math.max(0, at), end + gap - high)}px`;
+  };
   /** @param {Event} event */
   const outside = (event) => { if (!bar.contains(/** @type {Node} */ (event.target))) fold(false); };
   // Escape closes the innermost thing first: a list open in the tools, even while focus is still on its trigger, keeps
@@ -182,20 +145,27 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
       if (host) host.style.zIndex = next ? '2' : '';
       const on = next ? 'addEventListener' : 'removeEventListener';
       for (const type of ['pointerdown', 'focusin']) doc[on](type, outside, true);
+      for (const type of ['scroll', 'resize']) view?.[on](type, pin);
       bar[on]('keydown', escape);
       bar[on]('keydown', lists, true);
     }
     over = next;
+    if (!over) tools.style.top = '';
+    pin();
   }
   // On opening the tools, and as a new width redraws the canvas: the block clears the tools above and, by the scroll
   // margin the page gives a selected block, the inspector below.
   function reveal() {
+    pin();
+    const past = over && view ? Math.min(tools.getBoundingClientRect().bottom - view.innerHeight, box().bottom) : 0;
+    if (past > 0) { view?.scrollBy(0, past); pin(); }
     const picked = over && doc.querySelector('[data-slot=agility-block][aria-selected=true]');
     if (!picked || !view) return;
     const { top, bottom } = picked.getBoundingClientRect();
     const start = tools.getBoundingClientRect().bottom;
     const end = view.innerHeight - (parseFloat(view.getComputedStyle(picked).scrollMarginBottom) || 0);
-    const shift = bottom > end ? Math.min(bottom - end, top - start) : Math.min(top - start, 0);
+    // Scrolled down, the bar goes and the tools rise to the window's top: the block may then come up to their height.
+    const shift = bottom > end ? Math.min(bottom - end, top - tools.offsetHeight) : Math.min(top - start, 0);
     if (shift) view.scrollBy(0, shift);
   }
   fold(roomy ? roomy.matches : true);
