@@ -88,6 +88,9 @@ for (const failure of ['PID file write', 'DevTools readiness', 'first group stop
         });
       assert.equal(spawn.mock.callCount(), 1);
       assert.ok(spawn.mock.calls[0].arguments[1].includes('--use-mock-keychain'), 'Chrome starts with a mock keychain');
+      const argv = spawn.mock.calls[0].arguments[1];
+      assert.ok(!argv.some((a) => a.startsWith('--hide-scrollbars')), 'Chrome starts without --hide-scrollbars');
+      assert.ok(argv.includes('--disable-features=MacAppCodeSignClone,OverlayScrollbar'), 'Chrome draws classic bars');
       const signals = Array.from({ length: expectedRefusals }, () => [-pid, 'SIGTERM']);
       if (!stopFailed) signals.push([-pid, 'SIGTERM'], [-pid, 0]);
       assert.deepEqual(kill.mock.calls.map(({ arguments: args }) => args), signals);
