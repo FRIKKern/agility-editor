@@ -9,10 +9,11 @@
 //                images" it loads only what the frame's policy lets the frame load (https: and the editor's own
 //                origin), with no referrer, so it learns each image's height. A load or error event stays in the
 //                shadow root.
-// Past MAX_HEIGHT the email scrolls inside the frame; below it the page scrolls, one scroller instead of two.
+// A long email still scrolls inside the frame, from the frame's old fixed height: a link within the email (Back to
+// the top) can scroll only the frame, as the sandbox keeps the email from scrolling the editor's page.
 
 export const MIN_HEIGHT = 120;
-export const MAX_HEIGHT = 4800;
+export const MAX_HEIGHT = 720;
 
 /** @param {string} src @param {string} base @param {string} origin the editor's own http(s) origin, or '' */
 function allowed(src, base, origin) {

@@ -11,6 +11,7 @@ const LOCAL = '/height-probe.svg';
 const INSECURE = 'http://localhost/height-probe.svg';
 const PROBE = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"/>').toString('base64');
 const WORDS = 'The trail closes at dusk, so bring a lamp, water and a map of the lower loop. ';
+const fit = (email) => Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, email));
 const heading = (text) => ({ id: 'h', type: 'heading', heading: text, level: 1 });
 const words = (count) => Array.from({ length: count }, (_, i) => ({ id: `p${i}`, type: 'paragraph',
   text: WORDS.repeat(3) }));
@@ -18,6 +19,7 @@ const figures = [REMOTE, LOCAL, INSECURE].map((src, i) => ({ id: `f${i}`, type: 
 /** @type {[name: string, blocks: (name: string) => object[]][]} */
 const EMAILS = [
   ['short', (name) => [heading(name)]],
+  ['medium', (name) => [heading(name), ...words(3)]],
   ['long', (name) => [heading(name), ...words(24)]],
   ['images', (name) => [heading(name), ...figures, ...words(1)]],
 ];
@@ -28,11 +30,15 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     const { frameTree: { frame: top } } = await send('Page.getFrameTree');
     /** @type {{ url: string, frameId: string }[]} */ const requests = [];
     const sessions = new Map();
+    // The browser's text size, set in the page and in the frame's own process, as a browser setting reaches both.
+    let font = 16;
+    const fonts = (session) => send('Page.setFontSizes',
+      { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } }, session);
     listen(async ({ method, params, sessionId }) => {
       if (method === 'Target.attachedToTarget') {
         sessions.set(params.targetInfo.targetId, params.sessionId);
         await send('Fetch.enable', { patterns: [{ urlPattern: '*height-probe*' }] }, params.sessionId);
-        await send('Runtime.runIfWaitingForDebugger', {}, params.sessionId);
+        await fonts(params.sessionId);
       }
       if (method !== 'Fetch.requestPaused') return;
       requests.push({ url: params.request.url, frameId: params.frameId });
@@ -40,7 +46,7 @@ test('the Email frame is as tall as its email, without a jump as the email chang
         responseHeaders: [{ name: 'content-type', value: 'image/svg+xml' }] }, sessionId);
     });
     await send('Fetch.enable', { patterns: [{ urlPattern: '*height-probe*' }] });
-    await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+    await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     /** Evaluate in the sandboxed frame's own document, from an isolated world DevTools makes there.
      * @param {string} expression */
     const inside = async (expression) => {
@@ -74,10 +80,13 @@ test('the Email frame is as tall as its email, without a jump as the email chang
           && [...document.images].every((image) => image.complete) && {
           email: document.documentElement.getBoundingClientRect().height,
           scrolls: document.documentElement.scrollHeight > innerHeight }`);
-        if (drawn) {
+        // The copy may load an image a moment after the frame does: give its height up to a second to follow.
+        for (let j = 0; drawn && j < 20; j++) {
           const frame = await evaluate(`[parseFloat(frame.style.height), frame.getBoundingClientRect().height,
             q('[data-slot=agility-mail-stage]').getBoundingClientRect().height]`);
-          return { ...drawn, height: frame[0], drawnHeight: frame[1], stage: frame[2] };
+          const seen = { ...drawn, height: frame[0], drawnHeight: frame[1], stage: frame[2] };
+          if (Math.abs(seen.height - fit(seen.email)) <= 1 || j === 19) return seen;
+          await wait(50);
         }
         await wait(50);
       }
@@ -90,7 +99,8 @@ test('the Email frame is as tall as its email, without a jump as the email chang
       assert.deepEqual(requests, []);
       await click('[aria-label="Load images"] [data-slot="button"]');
       const seen = await look('Pictures');
-      assert.ok(Math.abs(seen.height - seen.email) <= 1 && !seen.scrolls, JSON.stringify(seen));
+      assert.ok(Math.abs(seen.height - fit(seen.email)) <= 1 && seen.scrolls === seen.email > MAX_HEIGHT,
+        JSON.stringify(seen));
       const inFrame = () => requests.filter(({ frameId }) => frameId !== top.id);
       for (let i = 0; i < 40 && inFrame().length < 2; i++) await wait(50);
       const urls = (/** @type {boolean} */ fromTop) => [...new Set(requests.filter(({ frameId }) =>
@@ -102,12 +112,16 @@ test('the Email frame is as tall as its email, without a jump as the email chang
 
     // Each width meets both sheets and both schemes, once at each text size.
     const looks = [320, 390, 1440].flatMap((width) => [16, 32].flatMap((font) =>
-      [['mobile', font > 16], ['desktop', font === 16]].map(([mode, dark]) => ({ width, font, mode, dark }))));
-    await t.test('short, long and image emails at 320, 390 and 1440 px, 100 and 200 % text', async () => {
+      /** @type {[string, boolean][]} */ ([['mobile', font > 16], ['desktop', font === 16]])
+        .map(([mode, dark]) => ({ width, font, mode, dark }))));
+    await t.test('short, medium, long and image emails at 320, 390 and 1440 px, 100 and 200 % text', async () => {
       let n = 0;
-      for (const { width, font, mode, dark } of looks) {
+      /** @type {Record<number, number[]>} */ const short = { 16: [], 32: [] };
+      for (const view of looks) {
+        const { width, mode, dark } = view;
+        font = view.font;
         await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
-        await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
+        for (const session of [undefined, ...sessions.values()]) await fonts(session).catch(() => {});
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme',
           value: dark ? 'dark' : 'light' }] });
         await click(`ui-segmented-control-item[value="${mode}"]`);
@@ -117,18 +131,23 @@ test('the Email frame is as tall as its email, without a jump as the email chang
           const at = `${name}: ${width} px, ${font * 100 / 16} % text, ${mode}, ${dark ? 'dark' : 'light'}`;
           await evaluate(`show(${JSON.stringify(name)}, ${JSON.stringify(blocks(name))})`);
           const seen = await look(name);
-          const expected = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, seen.email));
-          assert.ok(Math.abs(seen.height - expected) <= 1 && !seen.scrolls, `${at}: ${JSON.stringify(seen)}`);
+          if (kind === 'short') short[font].push(seen.email);
+          // Up to the maximum the frame shows the whole email; past it, the rest scrolls inside the frame.
+          assert.ok(Math.abs(seen.height - fit(seen.email)) <= 1 && seen.scrolls === seen.email > MAX_HEIGHT,
+            `${at}: ${JSON.stringify(seen)}`);
           assert.ok(Math.abs(seen.drawnHeight - seen.stage) <= 0.5, `${at}: ${JSON.stringify(seen)}`);
         }
       }
-      await send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } });
+      assert.ok(Math.min(...short[32]) > Math.max(...short[16]),
+        `200 % text reaches the email: ${JSON.stringify(short)}`);
+      font = 16;
+      for (const session of [undefined, ...sessions.values()]) await fonts(session).catch(() => {});
     });
 
     await t.test('typing that changes the email\'s height sizes the frame once, in the same task', async () => {
       const phone = { width: 390, height: 900, deviceScaleFactor: 1, mobile: false };
       await send('Emulation.setDeviceMetricsOverride', phone);
-      for (const count of [2, 6, 1, 0]) {
+      for (const count of [2, 4, 1, 0]) {
         const name = `Typing ${count}`;
         const heights = await evaluate(`(async () => {
           const heights = [];
@@ -142,12 +161,12 @@ test('the Email frame is as tall as its email, without a jump as the email chang
         })()`);
         const seen = await look(name);
         assert.deepEqual(heights, [`${seen.height}px`, `${seen.height}px`], `${name}: ${JSON.stringify(seen)}`);
-        assert.ok(!seen.scrolls, `${name}: ${JSON.stringify(seen)}`);
+        assert.ok(seen.email < MAX_HEIGHT && !seen.scrolls, `${name}: ${JSON.stringify(seen)}`);
       }
     });
 
     await t.test('an email past the maximum scrolls inside the frame; an empty one hides it', async () => {
-      await evaluate(`show('huge', ${JSON.stringify([heading('Huge'), ...words(160)])})`);
+      await evaluate(`show('huge', ${JSON.stringify([heading('Huge'), ...words(40)])})`);
       const seen = await look('Huge');
       assert.ok(seen.height === MAX_HEIGHT && seen.email > MAX_HEIGHT && seen.scrolls, JSON.stringify(seen));
       await evaluate(`show('empty', [])`);
