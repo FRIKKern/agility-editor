@@ -1,21 +1,25 @@
 import { resolvePlaces } from '../canvas/grid.js';
 import { stepName } from '../model/block-said.js';
 import { closeGestureRows } from '../ops/remove-block.js';
+import { createChromeButton } from './button.js';
 import { createPlaceInspector } from './place-inspector.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 /** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
 
+let nextRegion = 0;
+
 /**
- * Mounts Row, Column and their spans after the block's own fields, so a block moves and resizes by typing and a press
- * as well as by a drag (WCAG 2.5.7). They change the frame being edited, Wide or Compact, as a drag does: the place
- * and the rows it leaves empty closed go through the editor's apply as one undo step. A value out of range keeps its
- * field's own words and applies nothing. Returns its sync, for a loaded or saved draft.
- * @param {Document} doc @param {ShellEditor} editor @param {Element} after the block inspector's panel
+ * Mounts Row, Column and their spans at the end of the block's own fields, behind Position and size (closed, so the
+ * sheet keeps its height until an author opens it), so a block moves and resizes by typing and a press as well as by
+ * a drag (WCAG 2.5.7). They change the frame being edited, Wide or Compact, as a drag does: the place and the rows it
+ * leaves empty closed go through the editor's apply as one undo step. A value out of range keeps its field's own
+ * words and applies nothing. Returns its sync, for a loaded or saved draft.
+ * @param {Document} doc @param {ShellEditor} editor @param {Element} panel the block inspector's panel
  * @param {() => boolean} readOnly
  */
-export function mountPlaceFields(doc, editor, after, readOnly) {
-  const { panel, sync: show } = createPlaceInspector(doc, {
+export function mountPlaceFields(doc, editor, panel, readOnly) {
+  const place = createPlaceInspector(doc, {
     area: true,
     onOp(op) {
       const section = editor.section;
@@ -29,19 +33,29 @@ export function mountPlaceFields(doc, editor, after, readOnly) {
       editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`);
     },
   });
-  // The heading names the region once, as the block inspector's does.
-  const title = doc.createElement('h2');
-  title.id = 'place-inspector-label';
-  title.textContent = panel.getAttribute('aria-label');
-  panel.removeAttribute('aria-label');
-  panel.setAttribute('aria-labelledby', title.id);
-  panel.classList.add('panel');
-  panel.prepend(title);
-  after.after(panel);
+  // A disclosure: the button keeps focus as it opens, and Row is the next stop after it.
+  const region = doc.createElement('div');
+  region.id = `agility-place-fields-${++nextRegion}`;
+  region.style.flexBasis = '100%';
+  place.panel.removeAttribute('aria-label');
+  region.append(place.panel);
+  const open = (/** @type {boolean} */ expanded) => {
+    region.hidden = !expanded;
+    toggle.slot.setAttribute('aria-expanded', String(expanded));
+  };
+  const toggle = createChromeButton(doc, 'Position and size', () => open(region.hidden));
+  toggle.setDisabled(false);
+  toggle.slot.setAttribute('aria-controls', region.id);
+  open(false);
+  const box = doc.createElement('div');
+  box.dataset.slot = 'agility-place-disclosure';
+  box.append(toggle.host, region);
+  panel.insertBefore(box, panel.querySelector(':scope > [data-slot=agility-block-actions]'));
   const sync = () => {
     const [id, other] = editor.selected;
     const block = (!other && editor.section?.blocks.find((block) => block.id === id)) || null;
-    show({ section: editor.section, frame: editor.frame ?? '', block, readOnly: readOnly() });
+    place.sync({ section: editor.section, frame: editor.frame ?? '', block, readOnly: readOnly() });
+    box.hidden = place.panel.hidden;
   };
   editor.addEventListener('bp-agility:select', sync);
   editor.addEventListener('bp-agility:ops', sync);

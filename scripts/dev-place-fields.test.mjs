@@ -2,10 +2,11 @@
 // headless Chrome at 390 and 1440, light and dark, 100 % and 200 % text (font size 32 px).
 // - Handles: each selected block's handles are scanned point by point (the sheet hidden) for the box that takes their
 //   presses. Each takes a whole 24 px square, and in a block 70 px or more each way the three never share a point.
-// - Fields: a click on the heading, then only clicks and typing in Placement: Column span, then Column, each with a
-//   click on Apply layout. Each lands in the frame being edited, and one click on Undo takes each back. A field focused
-//   by a click shows whole below the inspector's top fade, clear of the pinned Apply row; typing, its control stays
-//   whole below the fade. A column past the last and an empty row keep their field's own words and apply nothing.
+// - Fields: a click on the heading and on Position and size (it keeps the focus, and Row is one Tab away), then only
+//   clicks and typing in its fields: Column span, then Column, each with a click on Apply layout. Each lands in the
+//   frame being edited, and one click on Undo takes each back. A field focused by a click shows whole below the
+//   inspector's top fade, clear of the pinned Apply row; typing, its control stays whole below the fade. A column
+//   past the last and an empty row keep their field's own words and apply nothing.
 // With AGILITY_EVIDENCE_DIR set it saves place-fields-<width>-<font>-<scheme>-<step>.png, handles-<case>.json and
 // focus-<case>.json there.
 import assert from 'node:assert/strict';
@@ -17,7 +18,8 @@ import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, MOD, PAINT, keyboard, waiter } from './lib/keyboard-journey.mjs';
 
-const PLACE = '.inspector [data-slot=agility-place-inspector]';
+const OPEN = '.inspector [data-slot=agility-place-disclosure]';
+const PLACE = `${OPEN} [data-slot=agility-place-inspector]`;
 const APPLY = `${PLACE} ui-button[aria-label="Apply layout"]`;
 const UNDO = 'bp-agility ui-button[aria-label=Undo] [data-slot=button]';
 const CASES = [390, 1440].flatMap((width) => [16, 32].flatMap((font) => ['light', 'dark'].map((scheme) => ({
@@ -149,7 +151,15 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       return [f, JSON.stringify((s.layout.frames[f].places ?? {}).h1?.area)]; })()`;
 
     await click('bp-agility [data-block-id=h1]');
-    await wait(`!document.querySelector(${JSON.stringify(PLACE)}).hidden`);
+    // Position and size opens by a click and keeps the focus; Row is one Tab away.
+    const toggle = `${OPEN} [data-slot=button]`;
+    await wait(`!document.querySelector(${JSON.stringify(OPEN)}).hidden`);
+    assert.equal(await evaluate(`document.querySelector('${toggle}').getAttribute('aria-expanded')`), 'false');
+    await click(toggle);
+    await wait(`document.querySelector('${toggle}').getAttribute('aria-expanded') === 'true'`);
+    assert.ok(await evaluate(`document.activeElement === document.querySelector('${toggle}')`), 'focus stays');
+    await press('Tab');
+    await wait(`document.activeElement?.matches(${JSON.stringify(`${PLACE} input[name=row]`)})`);
     const [frame, start] = await evaluate(area);
     assert.equal(await evaluate(`document.querySelector('${PLACE} [data-slot=agility-place-status]').textContent`),
       `Screen size: ${frame === 'wide' ? 'Wide' : 'Compact'}`);

@@ -44,9 +44,12 @@ function fixture(t) {
   const panel = /** @type {HTMLElement} */ (inspector.querySelector('[data-slot=agility-place-inspector]'));
   const input = (name) => /** @type {HTMLInputElement} */ (panel.querySelector(`input[name=${name}]`));
   const error = (name) => /** @type {HTMLElement} */ (input(name).closest('ui-field').querySelector('ui-field-error'));
+  const disclosure = () => /** @type {HTMLElement} */ (inspector.querySelector('[data-slot=agility-place-disclosure]'));
+  const toggle = () => /** @type {HTMLElement} */ (disclosure().querySelector('[data-slot=button]'));
   const button = (label) => /** @type {HTMLElement} */ (panel.querySelector(`ui-button[aria-label="${label}"]`));
   return {
-    window, editor, inspector, panel, calls, input, error, button,
+    window, editor, inspector, panel, calls, input, error, button, disclosure, toggle,
+    open: () => toggle().dispatchEvent(new window.Event('click')),
     select(id) {
       editor.selected = id ? [id] : [];
       editor.dispatchEvent(new window.Event('bp-agility:select'));
@@ -62,16 +65,25 @@ function fixture(t) {
   };
 }
 
-test('Placement follows the block fields with Row, Column and their spans for one selected block', (t) => {
+test('Position and size, closed, ends the block\'s fields; open, it has Row, Column and their spans', (t) => {
   const i = fixture(t);
   assert.deepEqual([...i.inspector.children].map((node) => node.getAttribute('data-slot')),
-    ['agility-block-inspector', 'agility-place-inspector']);
-  assert.equal(i.panel.hidden, true, 'nothing to place with no block selected');
+    ['agility-block-inspector'], 'no panel of its own');
+  const block = i.inspector.firstElementChild, box = i.disclosure();
+  assert.equal(box.parentElement, block);
+  assert.equal(box.nextElementSibling.getAttribute('data-slot'), 'agility-block-actions', 'just before Apply');
+  assert.equal(box.hidden, true, 'nothing to place with no block selected');
   i.select('h1');
-  assert.equal(i.panel.hidden, false);
-  assert.equal(i.panel.querySelector('h2').textContent, 'Placement');
-  assert.equal(i.panel.getAttribute('aria-labelledby'), i.panel.querySelector('h2').id);
-  assert.ok(i.panel.classList.contains('panel'));
+  assert.equal(box.hidden, false);
+  const toggle = i.toggle(), region = i.panel.parentElement;
+  assert.equal(toggle.textContent, 'Position and size');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(toggle.getAttribute('aria-controls'), region.id);
+  assert.equal(region.hidden, true, 'closed: the sheet keeps its height');
+  assert.equal(toggle.parentElement.hasAttribute('disabled'), false);
+  i.open();
+  assert.equal([toggle.getAttribute('aria-expanded'), region.hidden].join(), 'true,false');
+  assert.equal(region.nextElementSibling, null);
   assert.deepEqual(i.shown(), AREA);
   assert.deepEqual(AREA.map((name) => i.input(name).value), ['1', '2', '3', '10']);
   assert.equal(i.status(), 'Screen size: Wide');
@@ -80,7 +92,11 @@ test('Placement follows the block fields with Row, Column and their spans for on
   assert.equal(i.button('Apply layout').hasAttribute('disabled'), true, 'nothing changed yet');
   i.editor.selected = ['h1', 'p1'];
   i.editor.dispatchEvent(new i.window.Event('bp-agility:select'));
-  assert.equal(i.panel.hidden, true, 'one block at a time');
+  assert.equal(box.hidden, true, 'one block at a time');
+  i.select('p1');
+  assert.equal(region.hidden, false, 'it stays open from block to block');
+  i.open();
+  assert.equal([toggle.getAttribute('aria-expanded'), region.hidden].join(), 'false,true');
 });
 
 test('a typed move and resize apply once each, in the frame being edited, named as a drag', async (t) => {
