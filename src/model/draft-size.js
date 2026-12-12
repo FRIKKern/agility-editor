@@ -12,3 +12,13 @@ export const draftPayload = (section, fields, rev, missing) => JSON.stringify({ 
 
 /** @param {string} payload */
 export const draftTooLarge = (payload) => new TextEncoder().encode(payload).length > MAX_DRAFT_BYTES;
+
+/** @typedef {{ blocks: { id: string, src?: unknown }[] }} Sized */
+/** What a save too big to send says: the image's words when the page's change is a new embedded image.
+ * @param {Sized} section @param {Sized} previous */
+export function tooLargeWords(section, previous) {
+  const oldSources = new Map(previous.blocks.map(({ id, src }) => [id, src]));
+  const image = section.blocks.some(({ id, src }) =>
+    typeof src === 'string' && /^data:/i.test(src) && src !== oldSources.get(id));
+  return image ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
+}

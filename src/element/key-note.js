@@ -131,17 +131,18 @@ function noteOf(canvas) {
   return entry;
 }
 
-/** @param {HTMLElement} note @param {string} text @param {HTMLElement | null} [canvas] */
-function show(note, text, canvas = null) {
+/** @param {HTMLElement} note @param {string} text @param {HTMLElement | null} [canvas] @param {boolean} [quiet] */
+function show(note, text, canvas = null, quiet = false) {
   note.textContent = text;
-  note.style.cssText = text ? SHOWN : EMPTY;
-  if (text && canvas) place(note, canvas);
-  watch(note, text ? canvas : null);
+  note.style.cssText = text && !quiet ? SHOWN : EMPTY;
+  if (text && canvas && !quiet) place(note, canvas);
+  watch(note, text && !quiet ? canvas : null);
 }
 
-/** Says `text` beside `canvas`, polite and visible. @param {HTMLElement | null} canvas @param {string} text */
-export function sayKey(canvas, text) {
-  if (canvas?.parentNode) show(noteOf(canvas).note, text, canvas);
+/** Says `text` beside `canvas`, polite and visible, or `quiet`: said, not shown.
+ * @param {HTMLElement | null} canvas @param {string} text @param {boolean} [quiet] */
+export function sayKey(canvas, text, quiet = false) {
+  if (canvas?.parentNode) show(noteOf(canvas).note, text, canvas, quiet);
 }
 
 /** Puts the note in place and empties it once the selected ids change. @param {HTMLElement} canvas

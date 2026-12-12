@@ -153,6 +153,9 @@ touched.
   `bp-agility:ops {ops, rev, history?}` (seam 2 ops, after the server accepted them; `history` is `undo` or `redo`
   when Undo or Redo made the batch, additive), `bp-agility:proof {bundle}` (seam 3),
   `bp-agility:error {code, message}`.
+- **No reset event:** Reset, Undo reset and Redo of Reset are the standalone page's, not the element's, so a host
+  never gets one. The page sends the dev server the `rev` it last saw, `POST /api/reset {rev}` as `PUT /api/draft`
+  does, and the server refuses a stale one with 409, so the page shows its save conflict.
 - **Host-local ops:** `set-block-binding` and `clear-block-binding` change a block's page-local field binding.
   `restore-removed-block` lets Undo put back a block at its original index and restore its frame placements.
   The element refuses these ops (`unsupported-op`) whenever an acceptor is set or a `doc-id`/`dataset` needs

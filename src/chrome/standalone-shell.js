@@ -1,7 +1,7 @@
-import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { draftPayload, draftTooLarge, tooLargeWords } from '../model/draft-size.js';
 import { checkRunning } from './bar.js';
 import { frameAt } from './canvas-fit.js';
-import { createFieldLedger } from './field-ledger.js';
+import { createFieldLedger, unlisted } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
@@ -51,7 +51,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
-  const { showProof, showBundle, showFocused, showPublished, showEmpty } = mountStandaloneProof(doc, showIssue);
+  const { showProof, showBundle, showFocused, showPublished, showEmpty, showHeld } =
+    mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -66,9 +67,10 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
   let runId = 0;
-  const conflict = mountConflict(el, retry, { load: () => save(null, 'load'), saved: () => saved });
+  const conflict = mountConflict(el, retry,
+    { load: () => save(null, 'load'), saved: () => saved, hold: showHeld });
   const reset = mountReset(doc, {
-    isBusy: () => !saved || saving,
+    isBusy: () => !saved || saving || saveState.conflicted,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
     startBlocks: () => startBlocks,
     current: () => el.section && { section: el.section, fields: el.fields },
@@ -91,7 +93,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       }
     }
     byId('check').toggleAttribute('disabled', locked || saveState.hasError);
-    byId('reset').toggleAttribute('disabled', locked);
+    // A conflict ends Undo reset and its Redo: either would go over the newer version (standalone-conflict.js).
+    if (saveState.conflicted) reset.edited();
     reset.sync(locked);
     saveState.syncRetry(locked);
   }
@@ -107,8 +110,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     el.rev = draft.rev;
   }
 
-  /** A save PUTs `section`, a reset POSTs, a restore PUTs the page a reset replaced, with its fields, and a load GETs
-   * the server's page after a conflict.
+  /** A save PUTs `section`, a reset POSTs this tab's rev, a restore PUTs the page a reset replaced, with its fields,
+   * and a load GETs the server's page after a conflict.
    * @param {Section | null} section @param {SaveKind} [kind] */
   async function save(section, kind = section ? 'save' : 'reset', fields = el.fields) {
     saving = true;
@@ -125,16 +128,14 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     /** @type {Draft | undefined} */
     let draft;
     try {
-      const payload = section ? draftPayload(section, fields, saved.rev, isSave ? ledger.gone : undefined) : undefined;
-      if (section && draftTooLarge(payload)) {
-        throw new Error(hasChangedEmbeddedImage(section, saved.section) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP);
-      }
-      const next = section ? await requestStandalone('/api/draft', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: payload,
-      }) : kind === 'load' ? await requestStandalone('/api/draft')
-        : await requestStandalone('/api/reset', { method: 'POST' });
+      // An Undo reset names the bound fields its page lacked, so the server keeps them out as that page had them.
+      const missing = isSave ? ledger.gone : unlisted(section, fields);
+      const payload = section ? draftPayload(section, fields, saved.rev, missing) : undefined;
+      if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
+      // A reset sends this tab's rev, as a save does, so one over a newer version is refused.
+      const next = kind === 'load' ? await requestStandalone('/api/draft') : await requestStandalone(
+        section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST',
+          headers: { 'content-type': 'application/json' }, body: payload ?? JSON.stringify({ rev: saved.rev }) });
       // Reset, Undo reset and Load end the Undo steps too; the reset status line already says what the page now holds.
       if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
@@ -263,11 +264,4 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   } catch (error) {
     saveState.showEditorError(error.message);
   }
-}
-
-/** @param {Section} section @param {Section} previous */
-function hasChangedEmbeddedImage(section, previous) {
-  const oldSources = new Map(previous.blocks.map(({ id, src }) => [id, src]));
-  return section.blocks.some(({ id, src }) =>
-    typeof src === 'string' && /^data:/i.test(src) && src !== oldSources.get(id));
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { pressReset, standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
+import { madeParts, pressReset, standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
 import { bootStandalone } from './standalone-shell.js';
 
 test('a failed save keeps the working draft and retry sends its latest local fields and section', async (t) => {
@@ -66,7 +66,7 @@ test('a response processing TypeError is reported without calling it a network f
   assert.match(elements.get('draft-error').textContent, /Response processing failed/);
 });
 
-test('a revision conflict on Retry focuses the status and keeps local edits until reset or reload', async (t) => {
+test('a revision conflict on Retry focuses the status and keeps local edits; Reset waits for Load', async (t) => {
   const { doc, editor, elements, initial, fetch } = fixture(t);
   const retry = elements.get('retry-save');
   const status = elements.get('draft-error');
@@ -108,32 +108,14 @@ test('a revision conflict on Retry focuses the status and keeps local edits unti
   assert.equal(fetch.mock.callCount(), 3);
   assert.equal(editor.section, section);
   assert.equal(editor.rev, initial.rev);
+  // A reset would drop the newer version too, and Undo reset would then write this page over it.
   pressReset(elements);
   await setImmediate();
-  assert.equal(editor.rev, '3');
-  assert.equal(elements.get('draft-error').textContent, '');
-  assert.equal(canUnload(), true);
-  editor.dispatchEvent(new Event('bp-agility:ops'));
-  await setImmediate();
-  assert.equal(fetch.mock.callCount(), 5);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(elements.get('reset').attributes.get('disabled'), true);
+  assert.equal(editor.rev, initial.rev);
+  assert.equal(canUnload(), false);
 });
-
-/** Keeps the conflict's parts as the shell makes them: each by its id, and its dialog. @param {any} doc */
-function madeParts(doc) {
-  /** @type {Map<string, any>} */ const made = new Map();
-  const create = doc.createElement;
-  doc.createElement = (/** @type {string} */ tag) => {
-    const node = create(tag);
-    const set = node.setAttribute.bind(node);
-    node.setAttribute = (/** @type {string} */ name, /** @type {string} */ value) => {
-      if (name === 'id') made.set(value, node);
-      set(name, value);
-    };
-    if (tag === 'ui-dialog') made.set('dialog', node);
-    return node;
-  };
-  return made;
-}
 
 test('Load the newer version after a conflict replaces the page with the server’s, ends Undo, and saves again',
   async (t) => {

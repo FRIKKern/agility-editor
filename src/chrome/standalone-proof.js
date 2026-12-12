@@ -98,16 +98,25 @@ export function mountStandaloneProof(doc, showIssue) {
   listSurfaces(false);
   const summary = byId('proof-summary');
   let empty = false;
-  const hint = () => empty ? EMPTY_HINT : UNCHECKED_HINT;
+  let held = '';
+  const hint = () => held || (empty ? EMPTY_HINT : UNCHECKED_HINT);
   if (byId('proof-state')?.textContent === UNCHECKED && summary && !summary.textContent) {
     summary.textContent = hint();
   }
-  /** Whether the saved page has no blocks: the hint under Not checked yet follows it. @param {boolean} next */
-  function showEmpty(next) {
+  /** The hint under Not checked yet follows a change; a held one stays until the hold lifts.
+   * @param {() => void} change */
+  function swapHint(change) {
     const was = hint();
-    empty = next;
-    if (byId('proof-state')?.textContent === UNCHECKED && summary?.textContent === was) summary.textContent = hint();
+    change();
+    if (byId('proof-state')?.textContent === UNCHECKED && summary && (summary.textContent === was || held)) {
+      summary.textContent = hint();
+    }
   }
+  /** Whether the saved page has no blocks. @param {boolean} next */
+  const showEmpty = (next) => swapHint(() => { empty = next; });
+  /** What holds Check page while a save conflict stands, as Publish request says it, or '' once it lifts.
+   * @param {string} why */
+  const showHeld = (why) => swapHint(() => { held = why; });
 
   function clearReturn() {
     if (retireReturn) retireReturn();
@@ -200,5 +209,5 @@ export function mountStandaloneProof(doc, showIssue) {
   /** The next step after a publish request, counting what the Proof lists on Web: problems, starter words, gaps. */
   const showPublished = () => showNext(publishNote(webProblems(surfaces), readerNotes(checked)));
 
-  return { showNext, showProof, showBundle, showFocused, showPublished, showEmpty };
+  return { showNext, showProof, showBundle, showFocused, showPublished, showEmpty, showHeld };
 }

@@ -9,7 +9,7 @@ import {
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, freePort, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { liveProofInput, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
-import { readDraftBody, readDraftJson, serverErrorWords } from './lib/draft.mjs';
+import { readDraftBody, readDraftJson, serverErrorWords, staleRev } from './lib/draft.mjs';
 import {
   FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
 } from './lib/proof-canvas.mjs';
@@ -113,12 +113,16 @@ export async function startDevServer(port = 4173, runProof = prove) {
         const { body } = parsed;
         const { error, section, fields } = readDraftBody(body, draft.fields, draft.section);
         if (error) return json(400, { error });
-        if (body?.section && body.rev !== undefined && body.rev !== draft.rev) {
-          return json(409, { error: 'Draft changed.' });
-        }
+        if (body?.section && staleRev(body, draft.rev)) return json(409, { error: 'Draft changed.' });
         return json(200, update(section, fields));
       }
-      if (req.method === 'POST' && pathname === '/api/reset') return json(200, update(startPage()));
+      if (req.method === 'POST' && pathname === '/api/reset') {
+        // `{ rev }`, the revision the tab last saw: a reset over a newer version is refused, as a save over it is.
+        const { status, error, body } = await readDraftJson(req, true);
+        if (error) return json(status, { error });
+        if (staleRev(body, draft.rev)) return json(409, { error: 'Draft changed.' });
+        return json(200, update(startPage()));
+      }
       if (req.method === 'POST' && pathname === '/api/proof') {
         const error = 'Check page needs Chrome to measure the page, and none was found.';
         if (!findChrome()) return json(503, { error });

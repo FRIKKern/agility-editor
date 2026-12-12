@@ -77,3 +77,20 @@ export function pressReset(/** @type {Map<string, EventTarget>} */ elements) {
   const answer = { value: false, reason: 'close-press', returnValue: 'reset' };
   elements.get('reset-dialog').dispatchEvent(new CustomEvent('openchange', { detail: answer }));
 }
+
+/** Keeps the parts the shell makes (the conflict's): each by its id, and its dialog. @param {any} doc */
+export function madeParts(doc) {
+  /** @type {Map<string, any>} */ const made = new Map();
+  const create = doc.createElement;
+  doc.createElement = (/** @type {string} */ tag) => {
+    const node = create(tag);
+    const set = node.setAttribute.bind(node);
+    node.setAttribute = (/** @type {string} */ name, /** @type {string} */ value) => {
+      if (name === 'id') made.set(value, node);
+      set(name, value);
+    };
+    if (tag === 'ui-dialog') made.set('dialog', node);
+    return node;
+  };
+  return made;
+}
