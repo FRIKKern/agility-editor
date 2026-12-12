@@ -78,5 +78,5 @@ export async function openConflictTab(t, width, scheme, px) {
       headers: { 'content-type': 'application/json' }, body: JSON.stringify(page) });
     assert.equal(put.status, 200);
   };
-  return { ...tab, wait, shot, status, note, focusIn, draft, enter, elsewhere };
+  return { ...tab, port, url: server.url, wait, shot, status, note, focusIn, draft, enter, elsewhere };
 }

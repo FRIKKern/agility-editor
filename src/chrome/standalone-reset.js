@@ -9,6 +9,7 @@
 // kept for Undo reset once more, so redoing loses nothing.
 
 import { lendUndo } from './bar.js';
+import { keepFocusInView } from './focus-in-view.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
@@ -35,6 +36,8 @@ export function mountReset(doc, hooks) {
   /** the blocks the last reset left, which Undo reset's page is compared with */
   let resetTo = 0;
   undo.hidden = true;
+  // At phone width with large text, Cancel is focused below the panel's edge unless it is brought into view.
+  keepFocusInView(dialog);
   const bar = () => doc.querySelector('bp-agility [data-slot=agility-bar]');
 
   function drop() {
