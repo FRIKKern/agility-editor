@@ -43,7 +43,7 @@ async function until(read, what) {
 function counts(/** @type {string} */ text) {
   const found = {};
   for (const [, n, name] of text.matchAll(/(\d+) problems? on (Web)/g)) found[name] = Number(n);
-  for (const [, n, name] of text.matchAll(/(\d+) differences? in (Email|Terminal)/g)) found[name] = Number(n);
+  for (const [, name, n] of text.matchAll(/(Email|Terminal): (\d+)/g)) found[name] = Number(n);
   for (const [, name, n] of text.matchAll(/(Email|Terminal) shows (\d+) differences?/g)) found[name] = Number(n);
   for (const [, name] of text.matchAll(/(Email|Terminal) can’t be built/g)) found[name] = 'unbuilt';
   return found;
@@ -160,7 +160,7 @@ test('Check page moves focus to its result, and the headline counts what the lin
         equal(allClean.note, '');
 
         const differing = await look('web-clean-others-differ', ([, p1]) => { p1.text = 'Write a paragraph.'; });
-        match(differing.state, /^Clean on Web · \d+ differences? in Email · \d+ differences? in Terminal$/, at);
+        match(differing.state, /^Clean on Web · Email: \d+ differences? from Web · Terminal: \d+$/, at);
         match(differing.note,
           /^Paragraph “Write a paragraph\.” still says its starter words\. Write your own before you publish\.\n/, at);
 

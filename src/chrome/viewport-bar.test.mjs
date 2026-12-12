@@ -138,10 +138,10 @@ test('builds named BarkUI parts and all canonical choices with usable defaults',
   assert.equal(field.getAttribute('data-slot'), 'field');
   assert.equal(label.localName, 'ui-field-label');
   assert.equal(label.getAttribute('data-slot'), 'field-label');
-  assert.equal(label.textContent, 'Preview with');
+  assert.equal(label.textContent, 'Canvas text');
   assert.equal(stress.localName, 'ui-select');
   assert.equal(stress.getAttribute('data-slot'), 'select');
-  assert.equal(stress.getAttribute('aria-label'), 'Preview with');
+  assert.equal(stress.getAttribute('aria-label'), 'Canvas text');
   const [trigger] = stress.children;
   const [slot] = trigger.children;
   const [value] = slot.children;

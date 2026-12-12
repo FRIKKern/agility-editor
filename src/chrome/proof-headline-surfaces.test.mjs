@@ -20,11 +20,11 @@ const clean = { status: 'pass', rev: '1', laws: [], diffs: [320, 1440].map((widt
 test('the headline says clean once for every clean surface, then what differs elsewhere', () => {
   equal(surfacesHeadline(CLEAN, { email: matches, tui: matches }), 'Clean on Web, Email and Terminal');
   equal(surfacesHeadline(CLEAN, { email: differs(2), tui: differs(1) }),
-    'Clean on Web · 2 differences in Email · 1 difference in Terminal');
+    'Clean on Web · Email: 2 differences from Web · Terminal: 1');
   equal(surfacesHeadline(CLEAN, { email: matches, tui: differs(3) }),
-    'Clean on Web and Email · 3 differences in Terminal');
+    'Clean on Web and Email · Terminal: 3 differences from Web');
   equal(surfacesHeadline(CLEAN_WITH_GAPS, { email: differs(1), tui: matches }),
-    'Clean on Web and Terminal, with gaps · 1 difference in Email');
+    'Clean on Web and Terminal, with gaps · Email: 1 difference from Web');
   equal(surfacesHeadline(CLEAN, { email: { ...differs(1), blocked: true }, tui: matches }),
     'Clean on Web and Terminal · Email can’t be built');
   equal(surfacesHeadline(CLEAN, { email: unchecked, tui: { state: 'failed', differences: [] } }),
@@ -35,7 +35,7 @@ test('the headline says clean once for every clean surface, then what differs el
 test('a link to a missing link target is a problem on Web, so the headline never says Web is clean', () => {
   const dead = ['Action “Top” links to #gone, but no heading on this page has that link target.'];
   equal(surfacesHeadline(CLEAN, { email: differs(1), tui: differs(2), deadLinks: dead }),
-    '1 problem on Web · 1 difference in Email · 2 differences in Terminal');
+    '1 problem on Web · Email: 1 difference from Web · Terminal: 2');
   equal(surfacesHeadline(CLEAN_WITH_GAPS, { email: matches, tui: matches, deadLinks: [...dead, ...dead] }),
     '2 problems on Web, with gaps · Clean on Email and Terminal');
   equal(surfacesHeadline(CLEAN, { email: matches, tui: matches, deadLinks: [] }), 'Clean on Web, Email and Terminal');
@@ -56,7 +56,7 @@ test('the standalone Proof headline follows the surface comparison only while it
   equal(state.textContent, 'Not checked yet', 'no result: the comparison waits for one');
   equal(status.getAttribute('tabindex'), '-1', 'still no Tab stop');
   showBundle(saved, { bundle: clean });
-  equal(state.textContent, 'Clean on Web and Terminal · 2 differences in Email');
+  equal(state.textContent, 'Clean on Web and Terminal · Email: 2 differences from Web');
   equal(status.getAttribute('tabindex'), '0');
   tell(matches, matches);
   equal(state.textContent, 'Clean on Web, Email and Terminal', 'a new comparison rewrites the headline');

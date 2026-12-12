@@ -101,7 +101,9 @@ export function createHistoryPanel(doc, { onUndo, onRedo, onRestore } = {}) {
     onRestore?.(structuredClone(request));
   });
   restore.host.hidden = !onRestore;
-  panel.append(toolbar, empty, timeline, preview, restore.host);
+  // A host that steps Undo and Redo elsewhere gives neither: the panel is then the named steps alone.
+  if (onUndo || onRedo) panel.append(toolbar);
+  panel.append(empty, timeline, preview, restore.host);
 
   function syncPreview() {
     const disabled = locked || !head || !onRestore;

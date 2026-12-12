@@ -87,7 +87,7 @@ test('Email sends an image without alt text as its caption, and mail and phone A
 
         await choose('email');
         const status = () => evaluate(`${query('#surface-parity-email')}?.textContent`);
-        equal(await until(status, (words) => /difference/.test(words)), '2 differences in Email', at);
+        equal(await until(status, (words) => /difference/.test(words)), 'Email: 2 differences from Web', at);
         for (const mode of ['desktop', 'mobile']) {
           await pick('Preview width', mode);
           for (const dark of ['off', 'on']) {

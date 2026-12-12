@@ -1,5 +1,5 @@
-// A window short for its text (1440 × 900 at 200 % text is 28em tall) gives the canvas room: the header drops its
-// tagline and draws its rows closer, and View's tools start folded. At 100 % text nothing changes. Publish request's
+// A window short for its text (1440 × 900 at 200 % text is 28em tall) gives the canvas room: the header draws its
+// rows closer, and Width's tools start folded. At 100 % text nothing changes. Publish request's
 // column is the button's own width, so More follows it with the nav's gap.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -47,24 +47,31 @@ function open({ width, height, em }) {
 }
 
 const room = (/** @type {ReturnType<typeof open>} */ { header, nav }) => ({
-  tagline: /** @type {HTMLElement} */ (header.querySelector(':scope > div > p')).style.display,
   padding: header.style.paddingBlock, rowGap: header.style.rowGap, navGap: nav.style.gap,
 });
 
-test('at 1440 × 900 with 200 % text the header drops its tagline and draws its rows closer', () => {
+test('at 1440 × 900 with 200 % text the header draws its rows closer', () => {
   const page = open({ width: 1440, height: 900, em: 32 });
-  assert.deepEqual(room(page), { tagline: 'none', padding: '0.75rem', rowGap: '0.5rem', navGap: '0.5rem' });
+  assert.deepEqual(room(page), { padding: '0.75rem', rowGap: '0.5rem', navGap: '0.5rem' });
   const { header } = page;
   assert.ok(header.querySelector('h1') && header.querySelector('a[href="/live"]'), 'the name and Live page stay');
   // Back to 100 % text, the header is laid out as before.
   page.resize({ width: 1440, height: 900, em: 16 });
-  assert.deepEqual(room(page), { tagline: '', padding: '', rowGap: '', navGap: '' });
+  assert.deepEqual(room(page), { padding: '', rowGap: '', navGap: '' });
 });
 
 test('at 100 % text the header is unchanged, at 1440 × 900, 1280 × 720 and 390 × 844', () => {
   for (const [width, height] of [[1440, 900], [1280, 720], [390, 844]]) {
-    assert.deepEqual(room(open({ width, height, em: 16 })), { tagline: '', padding: '', rowGap: '', navGap: '' });
+    assert.deepEqual(room(open({ width, height, em: 16 })), { padding: '', rowGap: '', navGap: '' });
   }
+});
+
+// A tagline ("Pages ship with their proof.") meant nothing before a first check. The header names the editor and
+// links the live page; Proof says what Check page does.
+test('the header holds the name and Live page, with no tagline', () => {
+  const { header } = open({ width: 1440, height: 900, em: 16 });
+  const top = /** @type {HTMLElement} */ (header.firstElementChild);
+  assert.deepEqual([...top.children].map((node) => node.textContent?.trim()), ['Agility', 'Live page']);
 });
 
 test('Publish request takes its own width beside Check page, so More follows it with the nav\'s gap', () => {
@@ -78,7 +85,7 @@ test('Publish request takes its own width beside Check page, so More follows it 
   assert.equal(note.style.minBlockSize, '2lh');
 });
 
-test('View\'s tools start folded in a window short for its text, and open in a roomy one', () => {
+test('Width\'s tools start folded in a window short for its text, and open in a roomy one', () => {
   const noop = () => {};
   const fold = (/** @type {{ width: number, height: number, em: number }} */ size) => {
     const { doc } = open(size);
