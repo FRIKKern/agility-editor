@@ -9,6 +9,7 @@ import {
   attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
 } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
+import { goneText } from '../model/missing-field.js';
 import { listOf } from '../model/list-items.js';
 import { headingStyle, leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
@@ -77,7 +78,8 @@ export function proseParts(block, label, fields) {
   if (text || (!title && none)) lines.push(['p', '', text || none, metric ? QUIET : '']);
   if (metric) return { tag: 'div', lines, style: METRIC };
   const field = boundField(block);
-  return { tag: 'div', lines, style: field && text === noValueText(field, fields) ? `${CARD} ${WRAP}` : CARD };
+  const wrap = field && [noValueText(field, fields), goneText(field)].includes(text);
+  return { tag: 'div', lines, style: wrap ? `${CARD} ${WRAP}` : CARD };
 }
 
 /** A heading at its level (1 to 6, 2 when it has none); a Hero's title in its lead look (lead.js).

@@ -66,7 +66,8 @@ test('a bound action with no value shows its placeholder on Web and names its ca
     const section = page();
     const index = section.blocks.findIndex((block) => block.type === 'action');
     section.blocks[index].binding = { field: 'cta' };
-    const shown = surfaces(section); // An older draft without any saved fields.
+    // Listed with no title: a list that lacks it would name it as missing (missing-field.test.mjs).
+    const shown = surfaces(section, [{ name: 'cta', type: 'string' }]);
     const words = '[cta: no value yet]';
     equal(shown.web[index], words);
     equal(shown.labels[index], `Action: ${words}`, 'the canvas group name says its type, then the words inside it');

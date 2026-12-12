@@ -1,5 +1,6 @@
 import { shortLabel } from '../model/block-name.js';
 import { fieldTitle } from '../model/bound-display.js';
+import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
 
@@ -30,9 +31,12 @@ export function bindingNote(note, field, fields, hint = '', end = BOUND_END) {
   const title = field ? fieldTitle(field, fields) : '';
   const wrapPath = title === field && field.includes('.');
   const label = title === field ? field : shortLabel(title);
-  const text = field ? BOUND_START + label + end : hint;
+  // A field the document's list lacks is named in quotes, as Fill from a field names it.
+  const gone = Boolean(field) && fieldGone(field, fields);
+  const [start, close] = gone ? [`${BOUND_START}“`, `”, ${NO_LONGER}`] : [BOUND_START, ''];
+  const text = field ? start + label + close + end : hint;
   if (note.textContent !== text || Boolean(note.firstElementChild) !== wrapPath) {
-    if (wrapPath) note.replaceChildren(BOUND_START, fieldPathText(note.ownerDocument, field), end);
+    if (wrapPath) note.replaceChildren(start, fieldPathText(note.ownerDocument, field), close + end);
     else note.textContent = text;
   }
   if (label !== title) note.title = BOUND_START + title + end;

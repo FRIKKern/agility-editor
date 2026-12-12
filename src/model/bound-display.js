@@ -4,7 +4,7 @@ import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js'
 import { actionWords } from './block-words.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
 import { imageName, isImageBlock } from './image-name.js';
-import { fieldGone, GONE, goneWords } from './missing-field.js';
+import { fieldGone, GONE, goneText, goneWords } from './missing-field.js';
 import { actionUrlIssue } from './page-url.js';
 import { shortLabel } from './short-label.js';
 
@@ -53,7 +53,7 @@ export function displayBlock(block, doc = {}, fields) {
   if (!field) return block;
   const projected = projectBlock(block, doc);
   if (projected !== block) return /** @type {B} */ (projected);
-  const words = noValueText(field, fields);
+  const words = fieldGone(field, fields) ? goneText(field) : noValueText(field, fields);
   if (block.type === 'figure' || block.type === 'image') {
     // A figure binds only in media mode: the field owns its picture and alt, the caption stays the figure's. No
     // surface shows the stored picture; the alt carries the words in the empty frame (`frameWords`).

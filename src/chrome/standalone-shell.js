@@ -125,7 +125,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     /** @type {Draft | undefined} */
     let draft;
     try {
-      const payload = section ? draftPayload(section, fields, saved.rev) : undefined;
+      const payload = section ? draftPayload(section, fields, saved.rev, isSave ? ledger.gone : undefined) : undefined;
       if (section && draftTooLarge(payload)) {
         throw new Error(hasChangedEmbeddedImage(section, saved.section) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP);
       }

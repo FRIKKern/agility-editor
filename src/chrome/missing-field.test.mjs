@@ -1,14 +1,17 @@
 import { deepEqual, equal, match } from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { readDraftBody } from '../../scripts/lib/draft.mjs';
-import { readerGap } from '../model/bound-display.js';
+import { displayBlock, readerGap } from '../model/bound-display.js';
 import { createM1Page } from '../model/m1-page.js';
 import { goneWords } from '../model/missing-field.js';
 import { blockNames } from './block-name.js';
 import { createFieldLedger } from './field-ledger.js';
+import { bindingNote } from './inspector-field.js';
 import { createSurfaceParity } from './surface-parity-checks.js';
 import { proofNoteText } from './surface-parity-words.js';
 
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const GONE = 'A block is filled from “intro”, which the document no longer has. Readers won’t see it.';
 const BLOCK = { id: 'p', type: 'paragraph', text: 'Hello', binding: { field: 'intro' } };
 const page = (blocks) => ({ ...createM1Page(), blocks });
@@ -65,4 +68,32 @@ test('a field the host takes back out is not brought back by the next edit', () 
   // Redo puts it back through the host's list again.
   ledger.note([], [intro]);
   deepEqual(ledger.settle([intro], section, 'redo'), [intro]);
+});
+
+test('the canvas and Block content name a missing field in quotes, and a listed one as before', () => {
+  equal(displayBlock(BLOCK, {}, []).text, '[“intro”: the document no longer has this field]');
+  equal(displayBlock(BLOCK, {}, [{ name: 'intro', title: 'Intro' }]).text, '[Intro: no value yet]');
+  equal(displayBlock(BLOCK).text, '[intro: no value yet]', 'a host with no list has nothing missing');
+  const note = new JSDOM('').window.document.createElement('p');
+  const end = '. Stop filling this block to edit these words here.';
+  bindingNote(note, 'intro', [], '');
+  equal(note.textContent, `Filled from “intro”, which the document no longer has${end}`);
+  bindingNote(note, 'page.words', [], '');
+  equal(note.textContent, `Filled from “page.words”, which the document no longer has${end}`);
+  bindingNote(note, 'intro', [{ name: 'intro', title: 'Intro' }], '');
+  equal(note.textContent, `Filled from Intro${end}`);
+});
+
+test('a save that names a bound field as missing keeps it out, as an Undo of Stop filling sends it', () => {
+  const section = createM1Page();
+  section.blocks[1].binding = { field: 'intro' };
+  // Stored after Stop filling: no binding and no field. The Undo binds the block again and names the field.
+  deepEqual(readDraftBody({ section, fields: [], missing: ['intro'] }, [], createM1Page()), { section, fields: [] });
+  deepEqual(readDraftBody({ section, fields: [] }, [], createM1Page()).fields.map(({ name }) => name), ['intro'],
+    'unnamed, a new binding still gets its field');
+  const ledger = createFieldLedger();
+  ledger.settle([], section, 'undo');
+  deepEqual(ledger.gone, ['intro']);
+  ledger.settle([], section, undefined);
+  equal(ledger.gone, undefined);
 });

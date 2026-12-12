@@ -75,6 +75,7 @@ test('a taken name names the field, says where Document field offers it, and a b
   const fields = [{ name: 'intro', title: 'Intro', type: 'text' }, { name: 'hero', title: 'Hero', type: 'image' }];
   sync({ block: { id: 'p2', label: 'Paragraph', compatibleTypes: ['text'] }, fields });
   const [name] = panel.querySelectorAll('input');
+  const nameField = name.closest('ui-field');
   const error = () => panel.querySelector('ui-field-error').textContent;
   // The button under Field name, before Add field and fill this block.
   const pick = /** @type {HTMLElement} */ (panel.querySelector('[data-slot=agility-field-creation] ui-button'));
@@ -91,6 +92,8 @@ test('a taken name names the field, says where Document field offers it, and a b
   pick.querySelector('[data-slot=button]').dispatchEvent(new window.MouseEvent('click'));
   equal(/** @type {any} */ (panel.querySelector('ui-select')).value, 'intro', 'Document field now has it');
   equal(fill.hasAttribute('disabled'), false, 'one press on Fill this block fills the block from it');
+  // Picked, the name has done its work: the box empties, and its error and the button go.
+  equal([name.value, nameField.hasAttribute('invalid'), pick.hidden].join(), ',false,true');
   type('hero');
   equal(error(), '“hero” already exists. It can’t fill this block. Choose another name.');
   equal(pick.hidden, true, 'Document field doesn’t offer a field of another type');

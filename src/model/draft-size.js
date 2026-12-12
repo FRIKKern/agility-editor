@@ -6,8 +6,9 @@ export const DRAFT_SIZE_HELP = `${DRAFT_TOO_LARGE} Use smaller images or shorten
 export const DRAFT_IMAGE_TOO_LARGE = 'This image is too big: with it, the page would be over 1 MB '
   + 'and can’t be saved. Choose a smaller image or paste a web address.';
 
-/** The exact PUT body, so the inspector and the save count the same bytes. */
-export const draftPayload = (section, fields, rev) => JSON.stringify({ section, fields, rev });
+/** The exact PUT body, so the inspector and the save count the same bytes. `missing` names bound fields the list
+ * leaves out on purpose (field-ledger.js). */
+export const draftPayload = (section, fields, rev, missing) => JSON.stringify({ section, fields, rev, missing });
 
 /** @param {string} payload */
 export const draftTooLarge = (payload) => new TextEncoder().encode(payload).length > MAX_DRAFT_BYTES;
