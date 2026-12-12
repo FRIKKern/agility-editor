@@ -5,7 +5,7 @@ import { headingWords } from '../model/block-words.js';
 import { renderMailHtml } from '../ops/mail-render.js';
 import { MailTransformError, verifyMailIntegrity } from '../ops/mail-transform.js';
 import { renderTuiArt } from '../ops/tui-art.js';
-import { paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
+import { mediaStandIn, paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
 import { auditSurfaceParity } from './surface-parity.js';
 import { buildWebSnapshot } from './web-snapshot.js';
@@ -192,11 +192,9 @@ export function buildSurfaceExport(input, options = {}) {
     }
     tui.findings = validateBindings(section, doc, schema);
     if (!tui.findings.length) {
-      const ir = transformWebToTui(projectSectionWithDoc(section, doc), terminal);
-      const projected = { blocks: ir.nodes.map(({ block, fallback }) => parityBlock({ ...block,
-        ...(fallback && { fallback: visible(fallback.alt) ? fallback.alt : textOf(fallback.caption) }),
-      })) };
-      parity.tui = auditSurfaceParity(source, 'tui', projected, { schema });
+      // A video is left out, as in the Terminal preview: a terminal can't play it.
+      const [kept, shown] = [section, source].map(({ blocks }) => blocks.filter(({ type }) => type !== 'video'));
+      const ir = transformWebToTui(projectSectionWithDoc({ ...section, blocks: kept }, doc), terminal);
       tui.findings = verifyTuiSurfaceIntegrity(ir);
       const panes = ir.nodes.map((node, index) => {
         const { id, fallback } = node;
@@ -206,14 +204,15 @@ export function buildSurfaceExport(input, options = {}) {
         return { ...node, title: paneLabel(node), fieldKey: node.fieldKey ?? keys[0],
           fallback: fallback && { ...fallback, caption: textOf(fallback.caption) } };
       });
+      // A media pane's fallback is the stand-in the frame draws ("no description" for no alt).
+      const alts = panes.map((pane) => pane.fallback ? mediaStandIn(pane) : undefined);
+      const projected = panes.map(({ block }, i) => parityBlock({ ...block, ...(alts[i] && { fallback: alts[i] }) }));
+      parity.tui = auditSurfaceParity({ blocks: shown }, 'tui', { blocks: projected }, { schema });
       if (parity.tui.ok && !tui.findings.length) {
         const opts = { cols: ir.cols, focusId: terminal.focusId, sectionId: section.id, fields: schema.fields };
         const frame = renderTuiFrame(panes, opts);
-        const blocks = panes.map((pane) => {
-          const { title: label, fallback } = pane;
-          return { ...paneExpectation(pane, section.id), label, figure: Boolean(fallback), detail: paneDetail(pane),
-            alt: visible(fallback?.alt) ? fallback.alt : fallback?.caption };
-        });
+        const blocks = panes.map((pane, i) => ({ ...paneExpectation(pane, section.id), label: pane.title,
+          figure: Boolean(pane.fallback), detail: paneDetail(pane), alt: alts[i] }));
         tui.findings = validateTuiFrame(frame, ir.cols, { ...opts, blocks });
         if (!tui.findings.length) Object.assign(tui, { ir, frame, art: renderArt(ir, terminal) });
       }
