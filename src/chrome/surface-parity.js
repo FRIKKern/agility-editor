@@ -1,5 +1,5 @@
 import { blockNames, nameDash } from './block-name.js';
-import { SURFACES_EVENT, surfaceWords, webProblems } from './proof-headline.js';
+import { differs, SURFACES_EVENT, surfaceWords, webProblems } from './proof-headline.js';
 import { H3 } from './mail-preview-markup.js';
 import { own } from './mail-preview-view.js';
 import { writeProofNote } from './proof-note.js';
@@ -126,11 +126,11 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     return row;
   }
 
-  /** @param {typeof views[number]} view @param {Parity} current */
-  function renderStatus(view, current) {
+  /** @param {typeof views[number]} view @param {Parity} current @param {boolean} [first] see surfaceWords */
+  function renderStatus(view, current, first) {
     const where = comparedAt(view.key);
     view.tag.dataset.parity = current.state;
-    write(view.status, surfaceWords(view.name, current));
+    write(view.status, surfaceWords(view.name, current, first));
     write(view.summary, longCopy(current, view.name, where, view.more));
   }
 
@@ -142,9 +142,11 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     const previous = focus && buttons.find(({ slot }) => slot.contains(doc.activeElement));
     revision++;
     buttons.length = 0;
+    let first = true;
     for (const view of views) {
       const current = parity[view.key];
-      renderStatus(view, current);
+      renderStatus(view, current, first);
+      if (differs(current)) first = false;
       const rows = current.differences.map((difference) => item(difference, view.key));
       view.list.hidden = !rows.length;
       view.list.replaceChildren(...rows);

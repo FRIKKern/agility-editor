@@ -1,5 +1,5 @@
 // At 390 x 844 the selected block and the field being edited stay in sight: between the window's top and the
-// inspector sheet, and with View open, between its tools (lying over the top of the window) and the sheet. Escape or
+// inspector sheet, and with Width open, between its tools (lying over the top of the window) and the sheet. Escape or
 // a press outside folds the tools; at 1440 they stay in the bar.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -11,7 +11,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
-const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label=View] [data-slot=button]';
+const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label=Width] [data-slot=button]';
 const LAST = `[...document.querySelectorAll('bp-agility [data-slot=agility-canvas] [data-slot=agility-block]')].at(-1)`;
 
 async function until(read, what) {
@@ -46,7 +46,7 @@ const SIGHT = `(() => {
   };
 })()`;
 
-test('at 390 px the selected block and its field stay in sight with the sheet and with View open', {
+test('at 390 px the selected block and its field stay in sight with the sheet and with Width open', {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -88,14 +88,14 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   }
 
   await load(390, 844);
-  // Empty state: nothing selected. View's tools open over the top of the window and the canvas does not move.
+  // Empty state: nothing selected. Width's tools open over the top of the window and the canvas does not move.
   const rest = await evaluate(SIGHT);
   assert.equal(rest.expanded, 'false');
   await click(VIEW);
   await frame();
   const empty = await evaluate(SIGHT);
   assert.deepEqual([empty.expanded, empty.canvasTop, empty.inTools], ['true', rest.canvasTop, true],
-    'opening View moves nothing and focus goes into its tools');
+    'opening Width moves nothing and focus goes into its tools');
   await shot('390-empty-view.png');
   await press(200, 800);
   await frame();
@@ -120,14 +120,14 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
     'the field being edited and the block are both in sight');
   await shot('390-sheet-field.png');
 
-  // View is at the top of the editor: scroll up to it, as a person would, and open it with the keyboard.
+  // Width is at the top of the editor: scroll up to it, as a person would, and open it with the keyboard.
   await evaluate(`document.querySelector(${JSON.stringify(VIEW)}).scrollIntoView({ block: 'nearest' })`);
   await evaluate(`document.querySelector(${JSON.stringify(VIEW)}).focus()`);
   await key('Enter');
-  await until(() => evaluate(`${SIGHT}.expanded === 'true'`), 'View to open');
+  await until(() => evaluate(`${SIGHT}.expanded === 'true'`), 'Width to open');
   await frame();
   const view = await evaluate(SIGHT);
-  assert.ok(view.room >= 844 / 3, `with View open ${view.room} px of canvas is left`);
+  assert.ok(view.room >= 844 / 3, `with Width open ${view.room} px of canvas is left`);
   assert.deepEqual([view.block, view.inTools, view.ring, view.activeInWindow], [true, true, true, true],
     'the block is between the tools and the sheet, and focus shows in the tools');
   await shot('390-view-open.png');
@@ -151,7 +151,7 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   await frame();
   const shut = await evaluate(SIGHT);
   assert.deepEqual([shut.expanded, shut.onView, shut.ring, shut.activeInWindow], ['false', true, true, true],
-    'Escape folds the tools and focus returns to View, in sight');
+    'Escape folds the tools and focus returns to Width, in sight');
 
   // At 1440 the tools stay in the bar: no layer over the window, and Escape or a press outside leaves them open.
   await load(1440, 900);

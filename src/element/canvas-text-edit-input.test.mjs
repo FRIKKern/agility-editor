@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  box, createM1Page, dispatchFrom, edits, editing, field, flush, key, status, words,
+  box, createM1Page, dispatchFrom, edits, editing, field, flush, key, node, status, words,
 } from './text-edit-harness.mjs';
 
 // The in-place text box opens on the stored words, leaves an IME alone, and says what it refuses.
@@ -53,16 +53,22 @@ test('an IME still composing keeps Enter and Esc: isComposing and Safari keyCode
   assert.equal(box(el, 'h1'), undefined, 'a composing Enter on the block opens nothing');
 });
 
-test('Esc stops at the box, and a blank Enter is announced, not only marked invalid', () => {
+test('Esc stops at the box, and a blank Enter is announced and shown under the box, not only marked invalid', () => {
   const { el, area } = editing('h1');
   area.value = ' ';
   key(area, 'Enter');
   const live = status(el);
   assert.equal(live.getAttribute('role'), 'alert');
   assert.match(live.textContent, /^Hero cannot be empty/);
-  assert.equal(area.getAttribute('aria-errormessage'), live.id);
+  // On screen too, next to the box, in the field-error style, and the box points at it.
+  const host = node(el, 'h1').childNodes[0];
+  const error = host.childNodes.find((child) => child.dataset?.slot === 'field-error');
+  assert.deepEqual([host.childNodes.indexOf(area), error?.textContent], [0,
+    'Hero cannot be empty: type words, or Esc to cancel.']);
+  assert.equal(area.getAttribute('aria-errormessage'), error.id);
   dispatchFrom(area, 'input');
   assert.equal(area.hasAttribute('aria-errormessage'), false);
+  assert.equal(host.childNodes.includes(error), false, 'typing takes the error away');
   const esc = key(area, 'Escape');
   assert.equal(esc.defaultPrevented, true);
   assert.equal(esc.cancelBubble, true);

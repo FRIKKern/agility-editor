@@ -8,7 +8,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const CHECK = '#check [data-slot=button]';
-const STARTER = 'Clean on Web · 1 difference in Email · 2 differences in Terminal';
+const STARTER = 'Clean on Web · 1 difference from the Web page in Email · 2 in Terminal';
 
 test('Check page unlocks Publish request for the saved revision only',
   { skip: !findChrome(), timeout: 120000 }, async (t) => {
@@ -87,7 +87,7 @@ test('Check page unlocks Publish request for the saved revision only',
     const [email, terminal] = await evaluate(`['email', 'tui']
       .map((surface) => document.getElementById('surface-parity-' + surface).textContent)`);
     // The summary beside the switch says what the headline says.
-    assert.deepEqual([email, terminal], ['1 difference in Email', '2 differences in Terminal']);
+    assert.deepEqual([email, terminal], ['1 difference from the Web page in Email', '2 in Terminal']);
     const advisory = 'Email shows 1 difference and Terminal shows 2 differences at 80 characters.\n'
       + 'Email and Terminal differences don’t block publishing. See the Email and Terminal previews.';
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),

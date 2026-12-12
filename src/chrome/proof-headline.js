@@ -54,15 +54,20 @@ export const problemsOnWeb = (count) => `${count} ${count === 1 ? 'problem' : 'p
 
 /**
  * One surface in the headline's words, also for the summary beside the surface switch: clean, its differences,
- * can't be built, else not checked.
- * @param {string} name @param {SurfaceResult} result
+ * can't be built, else not checked. Differences are from the Web page: the first surface with any says so, and a
+ * later one counts them alone ("2 in Terminal"), so the summary keeps its rows.
+ * @param {string} name @param {SurfaceResult} result @param {boolean} [first] no surface before it has differences
  */
-export function surfaceWords(name, { state, differences: { length }, blocked }) {
+export function surfaceWords(name, { state, differences: { length }, blocked }, first = true) {
   if (blocked) return `${name} can’t be built`;
   if (state === 'matches') return `Clean on ${name}`;
-  if (state === 'differs') return `${length} ${length === 1 ? 'difference' : 'differences'} in ${name}`;
-  return `${name} not checked`;
+  if (state !== 'differs') return `${name} not checked`;
+  return first ? `${length} ${length === 1 ? 'difference' : 'differences'} from the Web page in ${name}`
+    : `${length} in ${name}`;
 }
+
+/** Whether a surface's words count differences. @param {SurfaceResult} result */
+export const differs = ({ state, blocked }) => !blocked && state === 'differs';
 
 /**
  * A clean proof's headline across all surfaces: how many problems the Proof lists on Web, where the page is clean,
@@ -77,8 +82,10 @@ export function surfacesHeadline(web, surfaces) {
   const clean = problems ? [] : ['Web'];
   const rest = [];
   const unchecked = [];
+  let first = true;
   for (const [key, name] of SURFACES) {
-    const words = surfaceWords(name, surfaces[key]);
+    const words = surfaceWords(name, surfaces[key], first);
+    if (differs(surfaces[key])) first = false;
     if (words.startsWith('Clean')) clean.push(name);
     else if (words.endsWith('not checked')) unchecked.push(name);
     else rest.push(words);

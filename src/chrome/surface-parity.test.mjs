@@ -66,10 +66,10 @@ test('each surface item is described by its status, which sits next to the switc
   equal(line.textContent, `Clean on Email · ${NONE}`);
   equal(proofNote.textContent, '');
   await parity.sync(DIFFERENT);
-  deepEqual([status('email'), status('tui')], [{ text: '2 differences in Email', state: 'differs' },
-    { text: '2 differences in Terminal', state: 'differs' }]);
+  deepEqual([status('email'), status('tui')], [{ text: '2 differences from the Web page in Email', state: 'differs' },
+    { text: '2 in Terminal', state: 'differs' }]);
   equal($('[value=web]').hasAttribute('aria-describedby'), false, 'Web is the source');
-  for (const [key, text] of [['email', '2 differences in Email'], ['tui', '2 differences in Terminal']]) {
+  for (const [key, text] of [['email', '2 differences from the Web page in Email'], ['tui', '2 in Terminal']]) {
     const described = $(`[value=${key}]`).getAttribute('aria-describedby');
     equal($(`#${described}`).textContent, text);
   }
@@ -83,7 +83,7 @@ test('a save is compared once the page is idle, never during the save, and the l
     'the save returns before the email HTML or the terminal frame is built; the line is busy, so nothing is read');
   await mounted.settled();
   deepEqual([status('tui').text, line.hasAttribute('aria-busy')],
-    ['2 differences in Terminal', false]);
+    ['2 in Terminal', false]);
   mounted.sync(DIFFERENT);
   mounted.sync(CLEAN);
   await mounted.settled();
@@ -172,7 +172,7 @@ test('only saved sections count: later edits to the object handed over change no
   await mounted.settled();
   equal(status('email').text, 'Clean on Email', 'an edit before the idle compare does not count');
   await parity.sync(draft);
-  equal(status('email').text, '1 difference in Email');
+  equal(status('email').text, '1 difference from the Web page in Email');
   await parity.sync(page([...CLEAN.blocks, ...DIFFERENT.blocks.slice(3)]));
   mounted.setTerminalWidth(120);
   await mounted.settled();

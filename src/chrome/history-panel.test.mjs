@@ -237,7 +237,7 @@ test('counts newer edits and tracks picks with identical labels', () => {
 
 test('blocks restore controls without a writable revision or callback', () => {
   for (const lock of [{ busy: true }, { readOnly: true }, { currentRev: '' }, null]) {
-    const p = mount(lock ? undefined : {});
+    const p = mount(lock ? undefined : { onUndo() {} }); // no Restore callback
     p.sync(state);
     p.sync({ ...state, ...lock });
     pressDisabled(p.button(oldestLabel), p.restore);

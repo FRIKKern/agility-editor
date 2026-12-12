@@ -40,16 +40,17 @@ test('before a check the summary says what the Proof says; after one it counts w
   await parity.settled();
   equal(web(), 'Unchecked', 'the dead link is not counted while the Proof lists nothing');
   equal(line(), 'Unchecked', 'no surface counts before a check, as the Proof shows none');
-  match(described(), /^\d+ differences? in Email$/, 'the hidden part still describes the Email switch');
+  match(described(), /^\d+ differences? from the Web page in Email$/,
+    'the hidden part still describes the Email switch');
   proof.showProof('Checking', 'Checking Web at 5 widths…');
   equal(line(), 'Checking');
   proof.showBundle(saved, result('pass'));
   equal($('#proof-surfaces').hidden, false);
-  match(line(), /^1 problem on Web · \d+ differences? in Email · \d+ differences? in Terminal$/, 'once listed');
+  match(line(), /^1 problem on Web · \d+ differences? from the Web page in Email · \d+ in Terminal$/, 'once listed');
   proof.showProof('Unchecked', 'Draft changed since the last check. Run Check page again.');
   equal(line(), 'Unchecked');
   proof.showBundle(saved, result('fail'));
-  match(line(), /^Blocked · \d+ differences? in Email · \d+ differences? in Terminal$/,
+  match(line(), /^Blocked · \d+ differences? from the Web page in Email · \d+ in Terminal$/,
     'a blocked result leads with Blocked, as the Proof does, never only the counts beside it');
   proof.showBundle(saved, result('pass'));
   equal(web(), '1 problem on Web', 'a passing result counts the problems on Web again');

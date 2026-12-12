@@ -23,8 +23,8 @@ const STRESS_LABELS = {
 
 const STRESS_MARKUP = `
 <ui-field data-slot="field">
-  <ui-field-label data-slot="field-label">Preview with</ui-field-label>
-  <ui-select data-slot="select" aria-label="Preview with">
+  <ui-field-label data-slot="field-label">Canvas text</ui-field-label>
+  <ui-select data-slot="select" aria-label="Canvas text">
     <ui-select-trigger>
       <button type="button" data-slot="select-trigger">
         <ui-select-value></ui-select-value>
@@ -115,17 +115,17 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   status.dataset.slot = 'agility-viewport-status';
   status.setAttribute('aria-live', 'polite');
   Object.assign(status.style, { margin: '0', fontSize: '0.875rem', lineHeight: `calc(${space}*3)` });
-  // The tools fold behind View, which keeps the readout beside it. A window under 600 px, or one short for its text,
-  // starts folded, as the canvas needs the room; a roomier one starts open. The fold follows the window until View or
-  // a tool is used.
+  // The tools fold behind Width, named for what it changes and read with the readout beside it ("Width 375 px ·
+  // Compact"). A window under 600 px, or one short for its text, starts folded, as the canvas needs the room; a
+  // roomier one starts open. The fold follows the window until Width or a tool is used.
   const tools = doc.createElement('div');
   tools.dataset.slot = 'agility-viewport-tools';
   tools.id = `${labelId}-tools`;
   tools.append(widthControl, guides.host, stressField);
-  const toggle = createChromeButton(doc, 'View', () => {
+  const toggle = createChromeButton(doc, 'Width', () => {
     chosen = true;
     fold(!open);
-    // Lying over the window, the tools take focus as a popover does, since the page may scroll View out of sight.
+    // Lying over the window, the tools take focus as a popover does, since the page may scroll Width out of sight.
     if (over) /** @type {HTMLElement | null} */ (widthControl.querySelector('[tabindex="0"]'))?.focus();
     reveal();
   });

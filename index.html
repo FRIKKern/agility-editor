@@ -31,11 +31,10 @@
         }
       }
     }
-    /* Under 600 px the canvas gets the room: no tagline, and the surface status is unseen. */
+    /* Under 600 px the canvas gets the room: the surface status is unseen. */
     @media (width < 600px) {
       .top { padding-block: 0.75rem; row-gap: 0.5rem; }
       .top nav { gap: 0.5rem; }
-      .top > div > p { display: none; }
       .top nav [data-slot=agility-surface-status] {
         position: absolute; inline-size: 1px; overflow: hidden; clip-path: inset(50%);
       }
@@ -169,7 +168,6 @@
     <div>
       <h1>Agility</h1>
       <a href="/live" title="Open the live page">Live page</a>
-      <p>Pages ship with their proof.</p>
     </div>
     <nav aria-label="Page">
       <ui-button id="check" disabled>

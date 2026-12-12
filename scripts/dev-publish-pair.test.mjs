@@ -2,7 +2,7 @@
 // and 1920: Check page then Publish request, side by side; Publish request waits, with its reason shown, until a clean
 // check; Reset waits in More, never beside Check page; Undo and Redo sit in the editor's bar right over the canvas,
 // and the widths alone pick the frame. At 390 the controls end in the top third, with the viewport tools folded
-// behind View, which opens them in one row. Tab walks the controls in the order they are drawn. With
+// behind Width, which opens them in one row. Tab walks the controls in the order they are drawn. With
 // AGILITY_EVIDENCE_DIR set it runs in light and dark and saves <what>-<width>-<scheme>.png there.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -19,7 +19,7 @@ const WINDOWS = [[390, 844], [768, 1024], [1280, 800], [1920, 1080]];
 const SCHEMES = DIR ? ['light', 'dark'] : ['light'];
 const CHECK = '#check [data-slot=button]';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
-const VIEW = 'ui-button[aria-label=View] [data-slot=button]';
+const VIEW = 'ui-button[aria-label=Width] [data-slot=button]';
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 // Where each part is drawn, and what the editor's bar holds.
@@ -38,7 +38,7 @@ const LAYOUT = `(() => {
     undo: box(${q('ui-button[aria-label=Undo] [data-slot=button]')}),
     redo: box(${q('ui-button[aria-label=Redo] [data-slot=button]')}),
     pairInNav: ${q('#check')}.nextElementSibling?.contains(publish) && !!publish.closest('.top nav'),
-    editsInBar: ['Undo', 'Redo', 'View'].every((name) => bar.querySelector('ui-button[aria-label=' + name + ']')),
+    editsInBar: ['Undo', 'Redo', 'Width'].every((name) => bar.querySelector('ui-button[aria-label=' + name + ']')),
     frame: getComputedStyle(bar.querySelector(':scope > [data-slot=segmented-control]')).display,
     publishDisabled: publish.getAttribute('aria-disabled'), reason: note?.textContent,
     reasonShown: !!note && getComputedStyle(note).visibility === 'visible' && note.getClientRects().length > 0,
@@ -110,7 +110,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
           ['true', 'Run Check page first', true],
           `${at}: Publish request waits for a check and says why`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);
-        assert.equal(first.editsInBar, true, `${at}: Undo, Redo and View share the editor's bar`);
+        assert.equal(first.editsInBar, true, `${at}: Undo, Redo and Width share the editor's bar`);
         assert.ok(first.bar.bottom <= first.canvas.top && first.canvas.top - first.bar.bottom <= 24,
           `${at}: the bar with Undo sits right over the canvas ${JSON.stringify([first.bar, first.canvas])}`);
         assert.ok(Math.abs(first.redo.top - first.undo.top) < 1 && first.redo.left >= first.undo.right - 1,
@@ -136,9 +136,9 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         await key('Escape');
         await until(`${q('#reset [data-slot=button]')}.getClientRects().length === 0`, `${at} More closes`);
 
-        // View opens the tools, the five widths on one row.
+        // Width opens the tools, the five widths on one row.
         if (first.expanded === 'false') await click(VIEW);
-        await until(`${q(VIEW)}.getAttribute('aria-expanded') === 'true'`, `${at} View opens`);
+        await until(`${q(VIEW)}.getAttribute('aria-expanded') === 'true'`, `${at} Width opens`);
         const open = await evaluate(LAYOUT);
         assert.equal(open.widths.length, 5);
         assert.ok(open.widths.every((box) => box && Math.abs(box.top - open.widths[0].top) < 1),
@@ -147,7 +147,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         await shot('view-open');
         if (width < 600) {
           await click(VIEW);
-          await until(`${q(VIEW)}.getAttribute('aria-expanded') === 'false'`, `${at} View folds`);
+          await until(`${q(VIEW)}.getAttribute('aria-expanded') === 'false'`, `${at} Width folds`);
         }
 
         await evaluate('scrollTo(0, 0)');
@@ -174,7 +174,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
           `${at}: ${names.join(' → ')}`);
         const under = `${q('#proof-status')}.nextElementSibling?.dataset.slot`;
         assert.equal(await evaluate(under), 'agility-publish', `${at}: Publish request follows the result`);
-        assert.ok(names.indexOf('View') > names.indexOf('+ Block'), `${at}: ${names.join(' → ')}`);
+        assert.ok(names.indexOf('Width') > names.indexOf('+ Block'), `${at}: ${names.join(' → ')}`);
         stops.slice(0, -1).forEach((stop, i) => {
           assert.ok(follows(stop, stops[i + 1]), `${at}: ${stop.name} → ${stops[i + 1].name} goes backwards`);
         });

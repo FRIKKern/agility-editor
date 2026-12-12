@@ -55,7 +55,7 @@ async function until(read, what) {
 function counts(/** @type {string} */ text) {
   const found = {};
   for (const [, n, name] of text.matchAll(/(\d+) problems? on (Web)/g)) found[name] = Number(n);
-  for (const [, n, name] of text.matchAll(/(\d+) differences? in (Email|Terminal)/g)) found[name] = Number(n);
+  for (const [, n, name] of text.matchAll(/(\d+) [\w ]*?in (Email|Terminal)/g)) found[name] = Number(n);
   for (const [, name, n] of text.matchAll(/(Email|Terminal) shows (\d+) differences?/g)) found[name] = Number(n);
   for (const [, name] of text.matchAll(/(Email|Terminal) can’t be built/g)) found[name] = 'unbuilt';
   return found;
