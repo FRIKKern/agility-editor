@@ -182,7 +182,8 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
       || next?.baseline.some((value, index) => value !== state?.baseline[index]);
     state = next;
     panel.hidden = !(area ? next?.block : next);
-    const size = next && `Screen size: ${next.frame[0].toUpperCase()}${next.frame.slice(1)}`;
+    // The frame's name as the Width readout says it: the editor's Screen size switch is hidden beside it.
+    const size = next && `Changes the ${next.frame[0].toUpperCase()}${next.frame.slice(1)} layout`;
     const message = !next ? '' : area ? size : next.pinned ? 'Pinned frame' : 'Derived frame';
     if (status.textContent !== message) status.textContent = message;
     pin.host.hidden = area || !next || next.pinned;

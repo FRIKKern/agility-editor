@@ -1,12 +1,13 @@
 // A block moves and resizes without a drag (WCAG 2.5.7), and each resize handle is big enough to press (2.5.8), in
-// headless Chrome at 390 and 1440, light and dark, 100 % and 200 % text (font size 32 px).
+// headless Chrome at 390 and 1440, light and dark, 100 % and 200 % text.
 // - Handles: each selected block's handles are scanned point by point (the sheet hidden) for the box that takes their
 //   presses. Each takes a whole 24 px square, and in a block 70 px or more each way the three never share a point.
-// - Fields: a click on the heading and on Layout (it keeps the focus, and Row is one Tab away), then only
-//   clicks and typing in its fields: Column span, then Column, each with a click on Apply layout. Each lands in the
-//   frame being edited, and one click on Undo takes each back. A field focused by a click shows whole below the
-//   inspector's top fade, clear of the pinned Apply row; typing, its control stays whole below the fade. A column
-//   past the last and an empty row keep their field's own words and apply nothing.
+// - Fields: a click on the heading and on Layout (it keeps the focus, and Row is one Tab away), then clicks and
+//   typing in its fields: Column span, then Column, each with a click on Apply layout. Each lands in the frame being
+//   edited, and one click on Undo takes each back. A field focused by a click shows whole below the inspector's top
+//   fade, clear of the pinned Apply row; typing, its control stays whole below the fade. Tab from Column span shows
+//   Apply layout's ring whole in the window. A column past the last and an empty row keep their field's own words
+//   and apply nothing.
 // With AGILITY_EVIDENCE_DIR set it saves place-fields-<width>-<font>-<scheme>-<step>.png, handles-<case>.json and
 // focus-<case>.json there.
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { EDITOR, MOD, PAINT, keyboard, waiter } from './lib/keyboard-journey.mjs';
+import { EDITOR, MOD, PAINT, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
 
 const OPEN = '.inspector [data-slot=agility-place-disclosure]';
 const PLACE = `${OPEN} [data-slot=agility-place-inspector]`;
@@ -133,41 +134,46 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       await evaluate(PAINT);
     };
     const field = (name) => `${PLACE} input[name=${name}]`;
+    const whole = (f, [top, end]) => top >= f.clear && end <= f.bottom && !f.covered;
     const type = async (name, words) => {
       await click(field(name));
-      await wait(`document.activeElement?.matches(${JSON.stringify(field(name))})`);
-      // Focused by a click, the field shows whole, label too, below the top fade and clear of the Apply row.
+      await wait(is(field(name)));
+      // Clicked: the field, label too, is whole below the top fade, clear of the Apply row.
       const at = await evaluate(FOCUS);
-      assert.ok(at.field[0] >= at.clear && at.field[1] <= at.bottom && !at.covered, `${name} ${JSON.stringify(at)}`);
+      assert.ok(whole(at, at.field), `${name} ${JSON.stringify(at)}`);
       await press('a', MOD);
       if (words) await send('Input.insertText', { text: words });
       else await press('Delete');
       await evaluate(PAINT);
-      // Typing, the control stays whole below the top fade.
+      // Typed: the control stays whole too.
       const typed = await evaluate(FOCUS);
       seen.push({ step: `${name}=${words}`, clicked: at, typed });
-      assert.ok(typed.control[0] >= typed.clear && typed.control[1] <= typed.bottom && !typed.covered,
-        `${name} typed ${JSON.stringify(typed)}`);
+      assert.ok(whole(typed, typed.control), `${name} typed ${JSON.stringify(typed)}`);
     };
     /** @type {object[]} */ const seen = [];
     const area = `(() => { const s = ${EDITOR}.section, f = ${EDITOR}.frame;
       return [f, JSON.stringify((s.layout.frames[f].places ?? {}).h1?.area)]; })()`;
 
     await click('bp-agility [data-block-id=h1]');
-    // Layout opens by a click and keeps the focus; Row is one Tab away.
     const toggle = '.inspector [data-slot=agility-place-toggle] > span';
     await wait(`!document.querySelector(${JSON.stringify(toggle)}).parentElement.hidden`);
     assert.equal(await evaluate(`document.querySelector('${toggle}').getAttribute('aria-expanded')`), 'false');
     await click(toggle);
     await wait(`document.querySelector('${toggle}').getAttribute('aria-expanded') === 'true'`);
-    assert.ok(await evaluate(`document.activeElement === document.querySelector('${toggle}')`), 'focus stays');
+    assert.ok(await evaluate(is(toggle)), 'focus stays');
     await press('Tab');
-    await wait(`document.activeElement?.matches(${JSON.stringify(`${PLACE} input[name=row]`)})`);
+    await wait(is(`${PLACE} input[name=row]`));
     const [frame, start] = await evaluate(area);
     assert.equal(await evaluate(`document.querySelector('${PLACE} [data-slot=agility-place-status]').textContent`),
-      `Screen size: ${frame === 'wide' ? 'Wide' : 'Compact'}`);
+      `Changes the ${frame === 'wide' ? 'Wide' : 'Compact'} layout`);
     const steps = [];
     await type('colSpan', '4');
+    await press('Tab');
+    await evaluate(PAINT);
+    const ring = await evaluate(`${is(`${APPLY} *`)} && (({ top, bottom }) => [top, innerHeight - bottom])(
+      document.activeElement.getBoundingClientRect())`);
+    assert.ok(ring && Math.min(...ring) >= 4, `ring ${ring}`);
+    await saveEvidence(tab, `place-fields-${c.name}-ring`);
     await click(`${APPLY} [data-slot=button]`);
     await wait(`${area}[1] !== ${JSON.stringify(start)}`);
     steps.push((await evaluate(area))[1]);
@@ -185,17 +191,14 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       await click(UNDO);
       await wait(`${area}[1] === ${JSON.stringify(back)}`);
     }
-    // Out of range, then empty: the field's own words, and Apply layout stays off.
+    // Out of range, then empty: the field's words; Apply layout off.
     for (const [name, words, says] of [['col', '99', 'Enter a whole column number from 1 to '],
       ['row', '', 'Enter a whole row number of 1 or more.']]) {
       await type(name, words);
-      const error = await evaluate(`(() => {
-        const e = document.activeElement.closest('[data-slot=field]').querySelector('[data-slot=field-error]');
-        return [e.hidden, e.textContent, document.querySelector('${APPLY}').hasAttribute('disabled')];
-      })()`);
-      assert.equal(error[0], false, name);
-      assert.ok(error[1].startsWith(says), error[1]);
-      assert.equal(error[2], true);
+      const [hidden, said, off] = await evaluate(`[...((e) => [e.hidden, e.textContent])(document.activeElement
+        .closest('[data-slot=field]').querySelector('[data-slot=field-error]')), document.querySelector('${APPLY}')
+        .hasAttribute('disabled')]`);
+      assert.ok(!hidden && said.startsWith(says) && off, `${name}: ${said} ${off}`);
       await saveEvidence(tab, `place-fields-${c.name}-${words ? 'wrong' : 'empty'}`);
     }
     assert.equal((await evaluate(area))[1], start, 'nothing applied');

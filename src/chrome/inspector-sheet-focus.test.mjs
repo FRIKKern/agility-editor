@@ -94,7 +94,7 @@ test('a field taller than the whole sheet shows from its label, but never cuts t
 });
 
 test('a row taller than the room above it, as at 200 % text on a phone, goes with the fields', async (t) => {
-  const { window, document, rect, scrolls, frame } = page('sticky');
+  const { window, document, aside, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());
   const href = /** @type {Element} */ (document.querySelector('[name=href]'));
   const row = /** @type {HTMLElement} */ (document.querySelector('[data-slot=agility-block-actions]'));
@@ -116,6 +116,11 @@ test('a row taller than the room above it, as at 200 % text on a phone, goes wit
   window.dispatchEvent(new window.Event('resize'));
   await frame();
   assert.equal(row.style.bottom, '', 'Apply and its note stay in view');
+  // Focus after the row, as on Apply layout, leaves its ring room at the sheet's end: 0 px cut it at the window's edge.
+  Object.assign(aside.appendChild(document.createElement('span')), { tabIndex: 0 }).focus();
+  window.dispatchEvent(new window.Event('resize'));
+  await frame();
+  assert.equal(aside.style.scrollPaddingBlockEnd, '8px');
 });
 
 test('Shift+Tab to a field under the top fade brings it down whole', async (t) => {
