@@ -76,6 +76,7 @@ test('mounts "+ Block" in the nav as a closed BarkUI popover: a native button sl
   assert.equal(trigger.textContent, '+ Block');
   assert.equal(content.tag, 'ui-popover-content');
   assert.ok(content.id);
+  assert.match(content.style.cssText, /100vw - 32px/);
   assert.deepEqual([content.getAttribute('side'), content.getAttribute('align')], ['bottom', 'end'],
     'it opens under its trigger, not in the panel row under the canvas');
   const [title, body] = content.children;
@@ -155,8 +156,8 @@ test('an empty section has disabled add buttons and explains why when the palett
   const { state, calls, click, press, ui, status, panel } = setup({ section: empty });
   const before = structuredClone(state.section);
   click();
-  assert.equal(status.textContent,
-    'This page has no blocks, so there is nowhere to place one. Use More › Reset to start again.');
+  assert.equal(status.textContent, 'This page has no blocks, so there is nowhere to place one. '
+    + 'Use Start again on the canvas to bring back the starting blocks.');
   const mockPanel = /** @type {MockElement} */ (/** @type {unknown} */ (panel));
   const buttons = mockPanel.descendants().filter(({ tag }) => tag === 'ui-button');
   assert.ok(buttons.length > 0);
