@@ -10,10 +10,12 @@ const PANEL = '[aria-labelledby=proof-label]';
 const CHECK = '#check [data-slot=button]';
 const STATUS = '#proof-status';
 const SHOW = '#proof-issues [data-slot=button]';
+const NOTHING = 'Nothing to check yet: add a block first.';
+const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const HEADING = { id: 'welcome', type: 'heading', heading: 'Welcome', level: 1,
   wide: [1, 1, 2, 16], compact: [1, 1, 2, 9] };
 
-test('Check page explains a text mismatch, keeps focus on the result, and still checks an empty page',
+test('Check page explains a text mismatch, keeps focus on the result, and never calls an empty page clean',
   { timeout: 180000, skip: !findChrome() }, async (t) => {
     let mismatch = false;
     /** @type {import('../src/core/proof-findings.js').ProofFinding[]} */ let findings = [];
@@ -34,7 +36,7 @@ test('Check page explains a text mismatch, keeps focus on the result, and still 
     const check = async () => {
       await evaluate(`${query(CHECK)}.focus()`);
       await press('Enter');
-      return until(() => words('#proof-state'), (state) => /^(Blocked$|Clean on Web\b)/.test(state));
+      return until(() => words('#proof-state'), (state) => /^(Blocked$|Clean on Web\b|Nothing to check)/.test(state));
     };
     for (const theme of ['light', 'dark']) {
       await view(390, theme);
@@ -66,8 +68,12 @@ test('Check page explains a text mismatch, keeps focus on the result, and still 
       await seed([]);
       await open('/', ready, theme);
       equal(await words('#proof-state'), 'Not checked yet', theme);
-      match(await check(), /^Clean on Web\b/, theme);
-      equal(await words('#proof-empty'), 'Readers would see an empty page. Every block is left out.', theme);
+      // Nothing is measured on a page with no blocks: never clean, and Publish request is held with the same words.
+      equal(await check(), NOTHING, theme);
+      equal(await evaluate(`${query('#proof-empty')}.hidden`), true, theme);
+      deepEqual(await evaluate(`[${query(PUBLISH)}.getAttribute('aria-disabled'), ${query(PUBLISH)}.title]`),
+        ['true', NOTHING], theme);
+      ok(await focused(STATUS), `${theme}: the line has visible focus`);
       equal(await evaluate("document.querySelectorAll('#proof-issues li').length"), 0, theme);
       equal(await evaluate('document.documentElement.scrollWidth'), 390, theme);
       await capture(`empty-390-${theme}`, PANEL);
