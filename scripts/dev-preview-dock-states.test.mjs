@@ -6,7 +6,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from './lib/chrome.mjs';
-import { PAINT, waiter } from './lib/keyboard-journey.mjs';
+import { EDITOR, PAINT, waiter } from './lib/keyboard-journey.mjs';
 import { MORE } from '../src/chrome/preview-dock.js';
 import { FAILED_NEXT, NO_BLOCKS } from '../src/chrome/preview-region.js';
 import { openEditor } from '../test-support/dev-editor-tab.mjs';
@@ -18,8 +18,9 @@ const empty = (/** @type {any} */ section) => {
   section.blocks = [];
   for (const frame of Object.values(section.layout.frames)) if (frame.places) frame.places = {};
 };
-// The region can't copy the saved page: the preview can't be built. Only preview-region.js's copy fails.
-const FAULT = `{ globalThis.agilityFault = true; const copy = globalThis.structuredClone;
+// Planted in the open page, then a save: the region can't copy the saved page, so the preview can't be built.
+// Only preview-region.js's copy fails.
+const FAULT = `{ const copy = globalThis.structuredClone;
   globalThis.structuredClone = (value, ...rest) => {
     if (new Error().stack.includes('preview-region.js')) throw new TypeError('rows[3] is undefined');
     return copy(value, ...rest);
@@ -71,15 +72,8 @@ const STATE = `(() => {
 for (const [width, height] of [[390, 844], [1440, 900]]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     /** @param {import("node:test").TestContext} t @param {(section: any) => void} [edit] */
-    const open = async (t, edit, fault = false) => {
+    const open = async (t, edit) => {
       const tab = await openEditor(t, width, scheme, edit, EVIDENCE);
-      if (fault) {
-        await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: FAULT });
-        await tab.send('Page.reload', {});
-        // The page before the reload is ready too: wait for the one that carries the fault.
-        await waiter(tab.evaluate)('globalThis.agilityFault === true');
-        await tab.ready();
-      }
       await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       const wait = waiter(tab.evaluate);
       /** @param {string} value */
@@ -89,7 +83,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
         await tab.evaluate(PAINT);
         await tab.evaluate(PAINT);
       };
-      return { ...tab, choose };
+      return { ...tab, choose, wait };
     };
 
     test(`an empty page's preview says there is nothing yet and how to start, ${width} ${scheme}`, {
@@ -112,7 +106,11 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     test(`a preview that can't be built says so as an error, with what to do, ${width} ${scheme}`, {
       skip: !findChrome(), timeout: 90000,
     }, async (t) => {
-      const { choose, evaluate, shot } = await open(t, undefined, true);
+      const { choose, evaluate, shot, wait } = await open(t);
+      await evaluate(FAULT);
+      await choose('email');
+      ok(await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Welcome back' } })`));
+      await wait(`document.querySelector('#mail-preview > [role=status]').textContent.startsWith('Could not')`);
       for (const [value, name] of [['email', 'email'], ['tui', 'terminal']]) {
         await choose(value);
         const state = await evaluate(STATE);
