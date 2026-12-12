@@ -49,7 +49,7 @@ test('Email keeps a relative hero action readable and lists where it changed',
         await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
         await choose('email');
         for (const mode of ['desktop', 'mobile']) {
-          await pick('Preview width', mode);
+          await pick('Email width', mode);
           for (const dark of ['off', 'on']) {
             await pick('Dark-mode checks', dark);
             const at = `${viewport}-${theme}-${mode}-checks-${dark}`;

@@ -114,7 +114,7 @@ test('a URL-less Action stays on the canvas and its omission is explained across
         }
 
         await press(select('email'));
-        if (width === 390) await press(`${EMAIL} [aria-label="Preview width"] [value=mobile]`);
+        if (width === 390) await press(`${EMAIL} [aria-label="Email width"] [value=mobile]`);
         if (scheme === 'dark') await press(`${EMAIL} [aria-label="Dark-mode checks"] [value=on]`);
         await ready(`${q(EMAIL + ' iframe')}?.checkVisibility()
           && ${q(EMAIL + ' iframe')}.title.endsWith(', dark') === ${scheme === 'dark'}`);

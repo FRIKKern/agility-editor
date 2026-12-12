@@ -19,7 +19,7 @@ const SHOW = (panel) => `${panel} [data-slot=agility-surface-differences] li [da
 const SHEET = '[data-slot=agility-mail-sheet]:not([hidden])';
 // The preview's own controls. Email's Open at 100% shows only while the email is drawn scaled down.
 const surfaces = [
-  { value: 'email', panel: '#mail-preview', ready: SHEET, own: ['Preview width', 'Dark-mode checks', 'Open at 100%'] },
+  { value: 'email', panel: '#mail-preview', ready: SHEET, own: ['Email width', 'Dark-mode checks', 'Open at 100%'] },
   { value: 'tui', panel: '#tui-preview', ready: 'pre[tabindex="0"]', own: ['Terminal width', 'Next block'] },
 ];
 
