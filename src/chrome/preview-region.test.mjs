@@ -107,7 +107,7 @@ test('several previews in one document use distinct region and heading IDs', () 
   deepEqual(ids, [['first', 'first-heading', 'first-heading'], ['second', 'second-heading', 'second-heading']]);
 });
 
-test("a panel's controls go right under the heading's note, above what joins the region later, and hide with it",
+test("a panel's controls go right under the heading's note and hide with it; the host's rows follow the panel",
   () => {
     const { document, dock, kind } = setup();
     let fault = false;
@@ -123,12 +123,13 @@ test("a panel's controls go right under the heading's note, above what joins the
     preview.sync(section('Saved'));
     preview.setOpen(true);
     const [heading, note, ...rest] = /** @type {HTMLElement[]} */ ([...preview.region.children]);
-    const panel = rest[2];
-    deepEqual([heading, note.getAttribute('role'), ...rest], [preview.heading, 'status', controls, notes, panel]);
+    const panel = rest[1];
+    deepEqual([heading, note.getAttribute('role'), ...rest], [preview.heading, 'status', controls, panel, notes]);
     deepEqual([controls.hidden, panel.hidden, panel.textContent], [false, false, 'Saved']);
     fault = true;
     preview.sync(section('Broken'));
     deepEqual([controls.hidden, panel.hidden, note.textContent], [true, true, `${kind.failed} ${FAILED_NEXT}`]);
+    deepEqual([panel.nextElementSibling, notes.hidden], [notes, false]);
     fault = false;
     preview.sync(section('Again'));
     deepEqual([controls.hidden, panel.hidden, preview.region.children[2]], [false, false, controls]);
@@ -164,4 +165,34 @@ test('an empty page says there is nothing to preview yet and how to start, with 
   equal(NO_WORDS, note());
   preview.sync(section('Back'));
   deepEqual([note(), panel.hidden, panel.textContent], ['', false, 'Back']);
+});
+
+test("the host's rows go after the panel's own preview, leave it while the panel hides, and keep focus", () => {
+  const { document, dock, kind } = setup();
+  const build = kind.createPanel;
+  /** @type {HTMLElement} */ let sheet;
+  kind.createPanel = (doc) => {
+    const { element } = build(doc);
+    sheet = doc.createElement('div');
+    element.append(sheet, doc.createElement('section'));
+    return { element, after: sheet, sync: (state) => { sheet.textContent = state?.section?.blocks[0].heading ?? ''; } };
+  };
+  const preview = mountPreviewRegion(dock, kind, 'sample');
+  const rows = document.createElement('section');
+  const show = rows.appendChild(document.createElement('span'));
+  show.tabIndex = 0;
+  preview.region.append(rows);
+  preview.sync(section('Saved'));
+  preview.setOpen(true);
+  const panel = /** @type {HTMLElement} */ (preview.region.lastElementChild);
+  deepEqual([...panel.children].map((node) => node.localName), ['div', 'section', 'section']);
+  equal(sheet.nextElementSibling, rows);
+  show.focus();
+  preview.setOpen(true);
+  preview.sync(section('Again'));
+  equal(document.activeElement, show);
+  preview.sync({ id: 'story', type: 'section', blocks: [] });
+  deepEqual([panel.hidden, panel.nextElementSibling, rows.hidden], [true, rows, false]);
+  preview.sync(section('Back'));
+  equal(sheet.nextElementSibling, rows);
 });

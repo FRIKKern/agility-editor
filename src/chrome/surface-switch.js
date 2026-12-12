@@ -48,7 +48,7 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     tui: mountPreviewRegion(dock, {
       ...TUI_PREVIEW,
       createPanel: (doc) => createTuiPreviewPanel(doc, {
-        // The list of differences above the frame keeps its room, so the frame stays where the reader looks.
+        // The list of differences under the frame keeps its room, so the page under the reader doesn't jump.
         onWidthChange: (cols) => keepRoom(differences(), () => parity.setTerminalWidth(cols)),
         onPaintArt: (ids) => {
           if (!previews.tui.region.hidden) parity.setTerminalArt(ids);
