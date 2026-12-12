@@ -41,9 +41,10 @@ test('other gaps stay in the layout line, and an empty page is clean with gaps',
 
 test('the layout line parses at every count', () => {
   deepEqual([0, 1, 2].map(layoutLine), [
-    'Layout holds at all 5 widths.',
-    'Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.',
-    'Layout holds at all 5 widths. 2 blocks are left out until they are filled, so they weren’t measured.',
+    'The live page matches the canvas at all 5 widths.',
+    'The live page matches the canvas at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.',
+    'The live page matches the canvas at all 5 widths. '
+      + '2 blocks are left out until they are filled, so they weren’t measured.',
   ]);
 });
 
@@ -57,6 +58,7 @@ test('a blocked proof says what it measured in plain words, never "parity", and 
     'Layout shifts 1px at 768px wide (limit 1px).']);
   // its issues may be layout ones, such as an overlap
   for (const line of lines) doesNotMatch(line, /holds/);
+  equal(lines[0], layoutLine(0), 'a clean proof says the same measurement in the same words');
 });
 
 test('the publish note says who publishes in plain words, and never says something was sent', () => {

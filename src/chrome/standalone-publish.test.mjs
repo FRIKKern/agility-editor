@@ -39,7 +39,7 @@ test('a publish request keeps the clean proof and focuses it with the next step'
   const { doc, editor, elements, check, result, publish } = await fixture(t);
   const state = elements.get('proof-state');
   const next = elements.get('proof-next');
-  const layout = 'Layout holds at all 5 widths.';
+  const layout = 'The live page matches the canvas at all 5 widths.';
   publish();
   assert.equal(next.textContent, '', 'an unchecked draft has no next step');
 
@@ -52,7 +52,7 @@ test('a publish request keeps the clean proof and focuses it with the next step'
   await checking;
   assert.equal(state.textContent, 'Clean on Web');
   assert.equal(stop(), '0', 'a result is a Tab stop');
-  assert.equal(elements.get('proof-summary').textContent, 'Layout holds at all 5 widths.');
+  assert.equal(elements.get('proof-summary').textContent, 'The live page matches the canvas at all 5 widths.');
   assert.deepEqual(editor.proofBundle, clean(1));
   publish('0');
   assert.equal(state.textContent, 'Clean on Web');
@@ -127,7 +127,8 @@ test('a clean layout whose only heading has no value yet is clean with gaps, and
     await running;
     assert.equal(elements.get('proof-state').textContent, 'Clean on Web, with gaps');
     assert.equal(elements.get('proof-summary').textContent,
-      'Layout holds at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.');
+      'The live page matches the canvas at all 5 widths. '
+        + '1 block is left out until it is filled, so it wasn’t measured.');
   });
 
 test('a check moves focus from Check page to its result, read once by focus; focus put elsewhere stays',

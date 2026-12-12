@@ -96,9 +96,12 @@ export function surfacesHeadline(web, surfaces) {
   return rest.join(' · ');
 }
 
+/** The live page matching the canvas, in the same words for a passing and a blocked proof. */
+const MATCHES = 'The live page matches the canvas at all 5 widths.';
+
 /** The layout line of a passing proof. @param {number} unfilled blocks left out until filled, so not measured */
 export function layoutLine(unfilled) {
-  const line = 'Layout holds at all 5 widths.';
+  const line = MATCHES;
   if (unfilled === 1) return `${line} 1 block is left out until it is filled, so it wasn’t measured.`;
   if (unfilled > 1) return `${line} ${unfilled} blocks are left out until they are filled, so they weren’t measured.`;
   return line;
@@ -106,14 +109,15 @@ export function layoutLine(unfilled) {
 
 /**
  * The layout line of a blocked proof: whether the live page matches the canvas at every width, else the widest shift
- * and where, else how many widths were measured. It never says the layout holds, as the issues after it may be layout.
+ * and where, else how many widths were measured. It never says the layout holds, as the issues after it may be layout;
+ * a passing proof says the same words for the same measurement.
  * @param {number} widths the widths measured @param {number} shift the largest shift in px, rounded to show
  * @param {number} at its width @param {boolean} [over] whether the shift is over the limit, before rounding
  */
 export function blockedLayoutLine(widths, shift, at, over = shift > 1) {
   if (widths < 5) return `Layout measured at only ${widths} of 5 widths.`;
   if (over) return `Layout shifts ${shift}px at ${at}px wide (limit 1px).`;
-  return `The live page matches the canvas at all 5 widths.${shift ? ` Largest shift ${shift}px (limit 1px).` : ''}`;
+  return `${MATCHES}${shift ? ` Largest shift ${shift}px (limit 1px).` : ''}`;
 }
 
 /** @typedef {{ starters?: number, links?: boolean, unseen?: number }} ReaderNotes what the Proof note warns of on Web:
