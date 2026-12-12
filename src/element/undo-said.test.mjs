@@ -1,11 +1,11 @@
 // Undo and Redo say what they did, in the step's own label, in the canvas's polite note; the block with focus is
-// brought into view after either; a field list set after the canvas painted shows its titles at once; and Publish
-// request names Retry save while a save has failed.
+// brought into view after either; a field list set after the canvas painted shows its titles at once, and an equal
+// copy repaints nothing; and Publish request names Retry save while a save has failed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { mount } from './embed-harness.mjs';
-import { publishBlock, stepSaid } from './history-view.js';
+import { publishBlock, stepSaid, titlesChanged } from './history-view.js';
 
 const MOVED = 'Moved Heading “Welcome”';
 /** @type {import('../ops/place.js').PlaceOp} */
@@ -72,6 +72,18 @@ test('a field list set after the canvas painted repaints it with the field’s t
   el.fields = [{ name: 'intro', title: 'Intro' }];
   assert.match(wordsOf(canvas()), /\[Intro: no value yet\]/, 'no other edit needed');
   assert.doesNotMatch(wordsOf(canvas()), /\[intro:/);
+});
+
+test('a save’s equal copy of the field list repaints nothing, so a press or the page’s scroll goes on', () => {
+  const section = createM1Page();
+  section.blocks[0] = { ...section.blocks[0], binding: { field: 'intro' } };
+  const { el, block } = editor(section), id = section.blocks[0].id;
+  el.fields = [{ name: 'intro', title: 'Intro' }];
+  const shown = block(id);
+  el.fields = JSON.parse(JSON.stringify(el.fields));
+  assert.ok(shown && block(id) === shown, 'the same blocks');
+  assert.equal(titlesChanged(el.fields, [{ name: 'intro', title: 'Intro.' }]), true, 'a new title repaints');
+  assert.equal(titlesChanged(el.fields, []), true, 'and so does a field gone');
 });
 
 test('while a save has failed, Publish request names the button there is: Retry save', () => {

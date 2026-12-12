@@ -1,7 +1,9 @@
 // The last step of the keyboard journey, at every width, light and dark: after a clean Check page, Publish request
-// is at most 2 key presses from the result that takes focus, and the header keeps its height so the canvas stays. A
-// check that blocks keeps focus on the result and Publish request beside Check page. At 1680, Tab from Layout, the
-// block inspector's last control after Delete block, onto Field name scrolls only as far as needed.
+// is at most 2 key presses from the result that takes focus: the result carries one of its own, which presses the
+// bar's. The bar's stays beside Check page, so the header keeps its height and the canvas stays. A check that blocks
+// keeps focus on the result and hides the result's. On Web, Email and Terminal alike, the result's is one Tab from the
+// result and the bar's two from the top. At 1680, Tab from Layout, the block inspector's last control after Delete
+// block, onto Field name scrolls only as far as needed.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -14,6 +16,8 @@ const CAPTURES = process.env.AGILITY_EVIDENCE_DIR;
 const EDITOR = query('bp-agility');
 const CHECK = '#check [data-slot=button]';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
+const HERE = '[data-slot=agility-publish-here]';
+const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const DELETE = '[data-slot=agility-block-inspector] ui-button[aria-label="Delete block"] [data-slot=button]';
 const LAYOUT = '[data-slot=agility-block-inspector] ui-button[aria-label=Layout] [data-slot=button]';
 const FIELD_NAME = 'input[aria-label="Field name"]';
@@ -74,8 +78,10 @@ for (const width of [390, 768, 1440, 1680]) {
       const reached = await evaluate(is(PUBLISH));
       t.diagnostic(`${at}: result → Publish request ${reached ? `in ${presses} key presses` : 'not in 2 Tabs'}`);
       ok(reached, 'Publish request is within 2 key presses of the result');
-      equal(await evaluate(`${query('#proof-status')}.nextElementSibling.dataset.slot`), 'agility-publish');
-      equal(await evaluate(`document.querySelectorAll(${JSON.stringify(PUBLISH)}).length`), 1, 'moved, not copied');
+      ok(await evaluate(is(`${HERE} [data-slot=button]`)), 'the result\'s own Publish request');
+      equal(await evaluate(`${query('#proof-status')}.nextElementSibling.dataset.slot`), 'agility-publish-here');
+      const beside = `${query('#check')}.nextElementSibling.dataset.slot`;
+      equal(await evaluate(beside), 'agility-publish', 'the bar keeps its own');
       deepEqual(await evaluate(STEADY), before, 'the header keeps its height and the canvas stays');
       await shot('9-publish-focus');
       await press('Enter');
@@ -88,8 +94,56 @@ for (const width of [390, 768, 1440, 1680]) {
       const blocked = await evaluate(STEADY);
       await check(/^Blocked$/);
       equal(await evaluate(`${query('#check')}.nextElementSibling.dataset.slot`), 'agility-publish');
+      equal(await evaluate(`${query(HERE)}?.hidden ?? true`), true, 'a blocked result carries no Publish request');
       deepEqual(await evaluate(STEADY), blocked, 'a blocked result moves nothing either');
       await shot('9-blocked-result');
+    });
+  }
+}
+
+/** Tabs from the focused node to a Publish request, at most 60: the count, and whether the result's own is reached. */
+const TO_PUBLISH = async (evaluate, press) => {
+  const on = `document.activeElement?.closest('ui-button')?.getAttribute('aria-label') === 'Publish request'`;
+  let tabs = 0;
+  for (; tabs < 60 && !(await evaluate(on)); tabs++) await press('Tab');
+  const here = await evaluate(`!!document.activeElement.closest('${HERE}')`);
+  return { tabs: (await evaluate(on)) ? tabs : Infinity, here };
+};
+
+for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
+  for (const [surface, name] of [['web', 'web'], ['email', 'email'], ['tui', 'terminal']]) {
+    const at = `${name}-${width}-${theme}`;
+    test(`after a clean check on ${at}, Publish request is 1 Tab from the result, 2 from the top`, {
+      timeout: 60000,
+    }, async (t) => {
+      const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
+      const { evaluate, send } = look;
+      const { press } = keyboard(look);
+      await look.view(width, theme, 844);
+      await look.open('/', `${EDITOR}?.readOnly === false`, theme);
+      await evaluate('document.fonts.ready.then(() => true)');
+      await evaluate(`${query(SURFACE(surface))}.click()`);
+      await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
+        (value) => value === surface);
+      await evaluate(`${query(CHECK)}.focus()`);
+      await press('Enter');
+      await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => /^Clean/.test(text ?? ''));
+      ok(await evaluate(is('#proof-status')), 'the result takes focus');
+      const result = await TO_PUBLISH(evaluate, press);
+      deepEqual(await evaluate(SEEN), [true, true, true], 'the result\'s Publish request shows, whole and on top');
+      if (CAPTURES) {
+        await evaluate(PAINT);
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(CAPTURES, `9-publish-here-${at}.png`), Buffer.from(data, 'base64'));
+      }
+      await evaluate(`${query('.top a[href="/live"]')}.focus()`);
+      const top = await TO_PUBLISH(evaluate, press);
+      t.diagnostic(`${at}: result → Publish request ${result.tabs} Tabs; top → Publish request ${top.tabs} Tabs`);
+      deepEqual(result, { tabs: 1, here: true }, 'one Tab from the result, the result\'s own');
+      deepEqual(top, { tabs: 2, here: false }, 'the bar\'s, beside Check page: Live page, Check page, Publish request');
+      await press('Enter');
+      await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));
+      ok(await evaluate(is('#proof-status')), 'focus goes back to the result');
     });
   }
 }
