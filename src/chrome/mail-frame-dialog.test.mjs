@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { contrast } from '../../test-support/look-tab.mjs';
-import { openFullSizeEmail } from '../../test-support/mail-frame.mjs';
 import { openChrome } from './chrome-test.mjs';
 
 const skip = !findChrome() && 'no Chrome found (set CHROME)';
@@ -13,8 +12,7 @@ const FRAME = `${SCROLL} iframe`;
 
 test('the full-size Email dialog is offered while the email is scaled, and Escape closes it from anywhere',
   { skip, timeout: 95000 }, async (t) => {
-    const tab = await openChrome(t, ['button', 'segmented-control', 'dialog'], 900);
-    const { evaluate, click, send } = tab;
+    const { evaluate, click, send } = await openChrome(t, ['button', 'segmented-control', 'dialog'], 900);
     const scheme = (value) => send('Emulation.setEmulatedMedia',
       { features: [{ name: 'prefers-color-scheme', value }] });
     await scheme('light');
@@ -22,6 +20,9 @@ test('the full-size Email dialog is offered while the email is scaled, and Escap
       const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
       const panel = createMailPreviewPanel(document);
       const section = { id: 'news', type: 'section', blocks: [{ id: 'story', type: 'heading', text: 'Trail news' }] };
+      // Narrow from the start, so the inline email mounts scaled: a press right after the email shrinks can still be
+      // routed to the sandboxed frame by the layout Chrome drew before.
+      document.querySelector('main').style.width = '320px';
       document.querySelector('main').append(panel.element);
       document.body.append(Object.assign(document.createElement('div'), { style: 'height: 3000px' }));
       panel.sync({ section });
@@ -45,7 +46,12 @@ test('the full-size Email dialog is offered while the email is scaled, and Escap
           window.fullEmailLoaded = true;
         }, true);
       })()`);
-      await openFullSizeEmail(tab);
+      // By keys, as a keyboard author opens it: focus the trigger and press Enter.
+      await evaluate(`document.querySelector('${OPEN}').focus()`);
+      for (const type of ['keyDown', 'keyUp']) {
+        await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13,
+          ...(type === 'keyDown' && { text: '\r' }) });
+      }
       await evaluate("waitFrames(() => fullEmailLoaded, 'The full-size sandboxed Email frame did not load')");
       await focused(CLOSE);
     };
@@ -63,13 +69,11 @@ test('the full-size Email dialog is offered while the email is scaled, and Escap
     const offered = (yes) => evaluate(`waitFrames(() => document.querySelector('${OPEN}').checkVisibility() === ${yes},
       'Open at 100% should be ${yes ? 'shown' : 'hidden'}')`);
 
-    await t.test('Open at 100% is offered only while the page draws the email scaled down', async () => {
-      // A wide page draws the 600 px email at 100 %: the dialog would show the same email again, smaller.
-      await offered(false);
-      assert.equal(await evaluate("document.querySelector('[data-slot=agility-mail-content] iframe').style.transform"),
-        '');
-      await evaluate("document.querySelector('main').style.width = '320px'");
+    const transform = () => evaluate(
+      "document.querySelector('[data-slot=agility-mail-content] iframe').style.transform");
+    await t.test('Open at 100% is offered while the page draws the email scaled down', async () => {
       await offered(true);
+      assert.match(await transform(), /^scale\(/);
     });
 
     await t.test('Tab goes between Close and the email region, which shows its ring and a 3:1 edge', async () => {
@@ -125,12 +129,20 @@ test('the full-size Email dialog is offered while the email is scaled, and Escap
 
         // A press in the sandboxed email would keep every key there; focus goes back to the region instead.
         await open();
-        const [x, y] = await evaluate(`(() => {
-          const { x, y, width, height } = document.querySelector('${FRAME}').getBoundingClientRect();
-          return [x + Math.min(width, 200) / 2, y + Math.min(height, 200) / 2];
-        })()`);
-        for (const type of ['mousePressed', 'mouseReleased']) {
-          await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+        // Pressed again until it lands: right after the dialog opens, Chrome can still route it by the page behind.
+        for (let attempt = 0; ; attempt++) {
+          const [x, y] = await evaluate(`(async () => {
+            for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
+            const { x, y, width, height } = document.querySelector('${FRAME}').getBoundingClientRect();
+            return [x + Math.min(width, 200) / 2, y + Math.min(height, 200) / 2];
+          })()`);
+          for (const type of ['mousePressed', 'mouseReleased']) {
+            await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+          }
+          const landed = await evaluate(`waitFrames(() => document.activeElement
+            === document.querySelector('${SCROLL}'), '').then(() => true, () => false)`);
+          if (landed) break;
+          assert.ok(attempt < 10, 'a press in the email should hand focus to the region');
         }
         await focused(SCROLL);
         // The page behind scrolled away while the dialog was open: closing brings the trigger back, whole and on top.
@@ -144,4 +156,11 @@ test('the full-size Email dialog is offered while the email is scaled, and Escap
             && button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
         }, 'the trigger should be in view').then(() => true)`), true);
       });
+
+    await t.test('Open at 100% is not offered while the page draws the email at 100 %', async () => {
+      // A wide page draws the 600 px email unscaled: the dialog would show the same email again, smaller.
+      await evaluate("document.querySelector('main').style.width = ''");
+      await offered(false);
+      assert.equal(await transform(), '');
+    });
   });
