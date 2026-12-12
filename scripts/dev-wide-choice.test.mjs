@@ -23,7 +23,7 @@ const LOOK = `(() => {
   const root = document.documentElement;
   return {
     cols: getComputedStyle(canvas).gridTemplateColumns.split(' ').length,
-    offered: !!wide && wide.getClientRects().length > 0,
+    offered: !!slot && slot.getClientRects().length > 0,
     pressed: slot?.getAttribute('aria-pressed') ?? null,
     focused: !!slot && wide.contains(document.activeElement),
     line: document.querySelector('[data-slot=agility-viewport-status]')?.textContent.trim() ?? null,
@@ -148,7 +148,9 @@ for (const scheme of ['light', 'dark']) {
     skip: !findChrome(), timeout: 180000,
   }, async (t) => {
     const { tab, look, press, draft, focusWide } = await looker(t);
-    const empty = { ...createM1Page(), blocks: [] };
+    const empty = structuredClone(createM1Page());
+    empty.blocks = [];
+    for (const frame of Object.values(empty.layout.frames)) frame.places = {};
     const { section: every } = everyBlockPage();
     const image = every.blocks.find((block) => block.type === 'image');
     image.src = '/missing-picture.png';
