@@ -41,13 +41,15 @@ const HANDLES = `(() => {
   });
 })()`;
 
-// The focused field, whole in the inspector's shown part and clear of a pinned Apply row that shows.
+// The focused field, whole in the inspector's shown part and clear of a pinned Apply row that shows. Where the
+// panels sit side by side, the row may share the field's height in the other column.
 const FOCUS_SHOWN = `(() => {
   const field = document.activeElement.closest('[data-slot=field]').getBoundingClientRect();
   const aside = document.querySelector('.inspector').getBoundingClientRect();
   const row = document.querySelector('[data-slot=agility-block-actions]').getBoundingClientRect();
   const top = Math.max(0, aside.top), bottom = Math.min(innerHeight, aside.bottom);
-  const covered = row.height > 0 && row.top < field.bottom && field.top < row.bottom;
+  const covered = row.height > 0 && row.top < field.bottom && field.top < row.bottom
+    && row.left < field.right && field.left < row.right;
   return { whole: field.top >= top - 0.5 && field.bottom <= bottom + 0.5, covered };
 })()`;
 
