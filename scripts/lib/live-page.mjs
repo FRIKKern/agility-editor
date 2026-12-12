@@ -44,7 +44,7 @@ function renderBlock(block) {
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
     const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`;
-    return `<${tag}${marker}>${escapeHtml(headingWords(block) ?? canvasLabel(block, ''))}</${tag}>`;
+    return `<${tag}${marker} dir="auto">${escapeHtml(headingWords(block) ?? canvasLabel(block, ''))}</${tag}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
@@ -63,9 +63,9 @@ function renderBlock(block) {
     const words = actionWords(block);
     const label = typeof words === 'string' ? words : text;
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
-    return `<a${marker}${href}>${escapeHtml(label)}</a>`;
+    return `<a${marker} dir="auto"${href}>${escapeHtml(label)}</a>`;
   }
-  return `<p${marker}>${escapeHtml(text)}</p>`;
+  return `<p${marker} dir="auto">${escapeHtml(text)}</p>`;
 }
 
 const BASE_CSS = `body {

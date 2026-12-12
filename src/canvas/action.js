@@ -35,6 +35,7 @@ export function buildAction(doc, block, label) {
   const showButton = block.type === 'action' && !waitingForField(block);
   const node = link ?? doc.createElement(showButton ? 'a' : 'span');
   node.dataset.slot = block.type === 'link' ? 'agility-link' : 'agility-action';
+  node.dir = 'auto';
   node.textContent = String(actionWords({ text: block.text, label }));
   const lead = leadStyle(block, !!link);
   if (lead) node.style.cssText = lead;

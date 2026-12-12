@@ -29,7 +29,11 @@ export function buildList(doc, list, level = 0) {
   for (const [name, value] of attributes(list)) root.setAttribute(name, value);
   list.items.forEach((item, index) => {
     const li = doc.createElement('li');
-    li.textContent = itemWords(list, index, level);
+    // Each item's words have their own direction without moving the list marker or the nested items.
+    const words = doc.createElement('div');
+    words.dir = 'auto';
+    words.textContent = itemWords(list, index, level);
+    li.append(words);
     for (const nested of item.lists) li.append(buildList(doc, nested, level + 1));
     root.append(li);
   });
@@ -43,7 +47,7 @@ export function buildList(doc, list, level = 0) {
 export function listHtml(list, { mark, escape }, level = 0) {
   const tag = tagOf(list);
   const attrs = attributes(list).map(([name, value]) => ` ${name}="${escape(value)}"`).join('');
-  const items = list.items.map((item, index) => `<li>${escape(itemWords(list, index, level))}`
+  const items = list.items.map((item, index) => `<li><div dir="auto">${escape(itemWords(list, index, level))}</div>`
     + `${item.lists.map((nested) => listHtml(nested, { escape }, level + 1)).join('')}</li>`).join('');
   return `<${tag}${mark ? ` ${mark}` : ''}${attrs}>${items}</${tag}>`;
 }
