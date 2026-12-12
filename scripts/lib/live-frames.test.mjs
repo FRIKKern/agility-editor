@@ -8,9 +8,11 @@ import { renderLive } from './dev-live-page.mjs';
 test('/live: Wide from 48em of body, with the 768 px media rules where container queries are missing', () => {
   const html = renderLive({ section: createM1Page(), fields: [] }, null, []);
   const [queries, fallback = ''] = html.split('@supports not (container-type: inline-size) {');
-  assert.match(queries, /body \{ container-type: inline-size; \}\n/);
-  assert.match(queries, /@container \(width < 48em\) \{\n[^@]*--agility-cols:8\b/);
-  assert.match(queries, /@container \(width >= 48em\) \{\n[^@]*--agility-cols:24\b/);
+  assert.match(queries, /body \{ container-type: inline-size; container-name: page; \}\n/);
+  assert.match(queries, /@container page \(width < 48em\) \{\n[^@]*--agility-cols:8\b/);
+  assert.match(queries, /@container page \(width >= 48em\) \{\n[^@]*--agility-cols:24\b/);
+  // Named: the section's word-fit container (large text, prose.js) would otherwise answer for its blocks.
+  assert.doesNotMatch(html, /@container \(/);
   assert.match(fallback, /^\n@media not all and \(min-width: 768px\) \{\n[^@]*--agility-cols:8\b/);
   assert.match(fallback, /\n@media \(min-width: 768px\) \{\n[^@]*--agility-cols:24\b[^@]*\}\n\}/);
 });
