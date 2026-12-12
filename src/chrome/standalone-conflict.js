@@ -1,0 +1,103 @@
+// A save the server refused because the page changed somewhere else gets a way forward, under the save status: Load
+// the newer version (after a confirm that says the unsaved edit is lost for good) and Copy my edit, which puts the
+// words not yet saved on the clipboard first. Overwriting the other version is not offered. Publish request waits
+// with its reason while the conflict stands; Load moves focus to the page's first block, Copy keeps it.
+
+/** @typedef {import('./standalone-shell.js').Draft} Draft */
+/** @typedef {import('./standalone-shell.js').Section} Section */
+/** @typedef {{ load: () => Promise<Draft | undefined>, saved: () => Draft | undefined }} ConflictHooks */
+
+export const LOST = 'Your unsaved edit will be lost. This can’t be undone. Copy my edit keeps its words first.';
+const WORDS = ['heading', 'title', 'text', 'content', 'body', 'alt', 'caption', 'attribution', 'items', 'slots'];
+const LINKS = new Set(['action', 'button', 'link']);
+
+/** A block's words, one part a line: its text, a link's label, nested items and slots. @param {unknown} value
+ * @returns {string[]} */
+function wordsOf(value) {
+  if (typeof value === 'string') return value.trim() ? [value.trim()] : [];
+  if (Array.isArray(value)) return value.flatMap(wordsOf);
+  if (!value || typeof value !== 'object') return [];
+  const node = /** @type {Record<string, unknown>} */ (value);
+  const keys = LINKS.has(String(node.type)) ? ['label', ...WORDS] : WORDS;
+  return keys.flatMap((key) => wordsOf(node[key]));
+}
+
+/** What Copy my edit copies: the one block that differs from the saved page, or the whole page as plain text when
+ * no single block does (a move, a delete, or several edits). @param {Section | null} page @param {Section} [saved] */
+export function unsavedText(page, saved) {
+  const before = new Map(saved?.blocks.map((block) => [block.id, JSON.stringify(block)]));
+  const blocks = page?.blocks ?? [];
+  const changed = blocks.filter((block) => before.get(block.id) !== JSON.stringify(block));
+  const one = changed.length === 1 && wordsOf(changed[0]).join('\n');
+  return one || blocks.map((block) => wordsOf(block).join('\n')).filter(Boolean).join('\n\n');
+}
+
+/** @param {Document} doc @param {string} tag @param {Record<string, string>} attrs @param {(Node | string)[]} kids */
+function make(doc, tag, attrs = {}, ...kids) {
+  const node = doc.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+  node.append(...kids);
+  return node;
+}
+
+/** @param {import('./standalone-shell.js').ShellEditor} el @param {HTMLElement} retry @param {ConflictHooks} hooks */
+export function mountConflict(el, retry, hooks) {
+  const doc = el.ownerDocument;
+  const button = (/** @type {string} */ label) => make(doc, 'button', { type: 'button', 'data-slot': 'button' }, label);
+  const loadButton = button('Load the newer version');
+  const load = make(doc, 'ui-button', { id: 'load-newer', 'focusable-when-disabled': '' }, loadButton);
+  const copy = make(doc, 'ui-button', { id: 'copy-edit', 'focusable-when-disabled': '' }, button('Copy my edit'));
+  const note = make(doc, 'p', { role: 'status' });
+  const wrap = make(doc, 'div', { 'data-slot': 'agility-conflict',
+    style: 'display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 1rem 0.75rem;' },
+  load, copy, note);
+  const close = (/** @type {string} */ label, value = '') => make(doc, 'ui-dialog-close', value ? { value } : {},
+    make(doc, 'ui-button', {}, make(doc, 'button', { type: 'button', 'data-slot': 'button',
+      ...(value && { 'data-variant': 'destructive' }) }, label)));
+  const dialog = /** @type {HTMLElement & { open?: boolean }} */ (make(doc, 'ui-dialog', { 'data-slot': 'dialog' },
+    make(doc, 'ui-dialog-backdrop', { 'data-slot': 'dialog-backdrop', hidden: '' }),
+    make(doc, 'ui-dialog-content', { 'data-slot': 'dialog-content', 'final-focus': 'none', hidden: '' },
+      make(doc, 'ui-dialog-title', { 'data-slot': 'dialog-title' }, 'Load the newer version?'),
+      make(doc, 'ui-dialog-description', { 'data-slot': 'dialog-description' }, LOST),
+      make(doc, 'div', { 'data-dialog-actions': '' }, close('Cancel'),
+        close('Load the newer version', 'load')))));
+  wrap.hidden = true;
+  retry.after(wrap, dialog);
+  let locked = false;
+
+  load.addEventListener('action', () => { if (!locked) dialog.open = true; });
+  dialog.addEventListener('openchange', async (event) => {
+    const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
+    if (value !== false) return;
+    if (returnValue !== 'load') return void loadButton.focus();
+    const draft = await hooks.load();
+    // A load that failed keeps the page; the save status says why, and Load stays where focus was.
+    if (!draft) return void loadButton.focus();
+    const first = draft.section.blocks[0];
+    if (!first || !el.focusBlock(first.id)) el.focus();
+  });
+  copy.addEventListener('action', async () => {
+    note.textContent = '';
+    const text = unsavedText(el.section, hooks.saved()?.section);
+    if (!text) return void (note.textContent = 'Nothing to copy: the page has no words.');
+    try {
+      await doc.defaultView.navigator.clipboard.writeText(text);
+      note.textContent = 'Copied.';
+    } catch {
+      note.textContent = 'Couldn’t copy. Select the words on the page and copy them yourself.';
+    }
+  });
+
+  return {
+    /** Shows the way forward while the conflict stands, and holds Publish request with its reason.
+     * @param {boolean} on @param {boolean} busy */
+    sync(on, busy) {
+      locked = busy;
+      if (on) el.setAttribute('draft-unsaved', 'conflict');
+      if (wrap.hidden === on) note.textContent = '';
+      wrap.hidden = !on;
+      load.toggleAttribute('disabled', busy);
+      copy.toggleAttribute('disabled', busy);
+    },
+  };
+}

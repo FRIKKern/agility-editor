@@ -6,13 +6,16 @@ import { sayKey } from './key-note.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
-/** @typedef {{ readOnly: boolean, hasAttribute(name: string): boolean, canRedo(): boolean, redoTitle(): string }}
- *  Host */
+/** @typedef {{ readOnly: boolean, getAttribute(name: string): string | null, canRedo(): boolean,
+ *  redoTitle(): string }} Host */
 
 /** Why Publish request waits: a draft that didn't save (the button then is Retry save), or the proof.
  * @param {Host} host @param {Controller} ctrl */
 export function publishBlock(host, ctrl) {
-  return host.hasAttribute('draft-unsaved') ? 'Retry save first' : ctrl.proofBlock();
+  const unsaved = host.getAttribute('draft-unsaved');
+  if (unsaved === null) return ctrl.proofBlock();
+  // A page that changed elsewhere can't be saved: its way forward is Load (standalone-conflict.js).
+  return unsaved === 'conflict' ? 'Load the newer version first' : 'Retry save first';
 }
 
 /** The bar's state. @param {Host} host @param {Controller} ctrl */

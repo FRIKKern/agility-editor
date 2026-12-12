@@ -174,7 +174,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await put(stored);
     await editHeading('Refused edit');
     await until(() => evaluate(`document.getElementById('draft-error').textContent`),
-      (s) => s.includes('Your edits are still here') && s.includes('changed elsewhere'));
+      (s) => s === 'This page changed somewhere else, so your last edit wasn’t saved.');
     ok((await evaluate(canvas)).includes('Refused edit'));
     ok(!(await terminal()).includes('Refused edit'));
     await choose('email', 'mail-preview-heading');

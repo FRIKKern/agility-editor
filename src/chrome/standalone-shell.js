@@ -3,6 +3,7 @@ import { checkRunning } from './bar.js';
 import { frameAt } from './canvas-fit.js';
 import { createFieldLedger } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
+import { mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
@@ -13,7 +14,7 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {{ id?: string, section: Section, rev: string, fields?: DocField[], start?: boolean }} Draft */
-/** @typedef {'save' | 'reset' | 'restore'} SaveKind */
+/** @typedef {'save' | 'reset' | 'restore' | 'load'} SaveKind */
 /** @typedef {(draft: Draft) => void} OnSaved */
 /** @typedef {(busy: boolean) => void} OnBusy */
 /**
@@ -65,6 +66,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
   let runId = 0;
+  const conflict = mountConflict(el, retry, { load: () => save(null, 'load'), saved: () => saved });
   const reset = mountReset(doc, {
     isBusy: () => !saved || saving,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
@@ -78,6 +80,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   function syncControls() {
     const locked = !saved || saving;
     el.toggleAttribute('draft-unsaved', saveState.hasError);
+    conflict.sync(saveState.conflicted, locked);
     el.readOnly = locked;
     history?.sync(locked);
     if (locked !== busy) {
@@ -104,7 +107,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     el.rev = draft.rev;
   }
 
-  /** A save PUTs `section`, a reset POSTs, and a restore PUTs the page a reset replaced, with its fields.
+  /** A save PUTs `section`, a reset POSTs, a restore PUTs the page a reset replaced, with its fields, and a load GETs
+   * the server's page after a conflict.
    * @param {Section | null} section @param {SaveKind} [kind] */
   async function save(section, kind = section ? 'save' : 'reset', fields = el.fields) {
     saving = true;
@@ -129,8 +133,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: payload,
-      }) : await requestStandalone('/api/reset', { method: 'POST' });
-      // Reset and Undo reset end the Undo steps too; the reset status line already says what the page now holds.
+      }) : kind === 'load' ? await requestStandalone('/api/draft')
+        : await requestStandalone('/api/reset', { method: 'POST' });
+      // Reset, Undo reset and Load end the Undo steps too; the reset status line already says what the page now holds.
       if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
       const note = isSave ? history?.save(next) : undefined;
