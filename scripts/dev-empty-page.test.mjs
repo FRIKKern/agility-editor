@@ -46,6 +46,9 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       });
       assert.equal(await evaluate(`document.querySelector('[data-slot=agility-block-empty]').textContent`),
         'This page has no blocks yet. Use Start again on the canvas to bring back the starting blocks.');
+      assert.equal(await evaluate(`document.getElementById('proof-summary').textContent`),
+        'This page has no blocks yet. There is nothing to check yet. '
+        + 'Use Start again on the canvas to bring back the starting blocks.', 'Proof: nothing to check yet');
       await shot('empty-page');
       await press('Tab');
       assert.ok(await evaluate(is(SKIP)), 'the next Tab after the canvas is Go to Check page');

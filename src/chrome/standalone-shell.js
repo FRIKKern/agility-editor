@@ -49,7 +49,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
-  const { showProof, showBundle, showFocused, showPublished } = mountStandaloneProof(doc, showIssue);
+  const { showProof, showBundle, showFocused, showPublished, showEmpty } = mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -95,6 +95,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
     saved = draft;
+    showEmpty(!draft.section.blocks.length);
     if (draft.start) startBlocks = draft.section.blocks.length;
     if (replace) ledger.clear();
     el.fields = draft.fields;
