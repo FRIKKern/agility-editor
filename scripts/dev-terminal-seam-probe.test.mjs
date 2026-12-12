@@ -77,44 +77,38 @@ async function reader(t) {
 // TEMPORARY probe (window 30): the Terminal look right after a width change, the old way and the new. Not for merge.
 const SETTLED = `${q('[data-slot=agility-surface-parity]')}?.getAttribute('aria-busy') === null`;
 const RECT = `(() => { const r = ${q(TERMINAL)}.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY]; })()`;
-for (const mode of ['old', 'shifted']) {
-  test(`PROBE terminal seam ${mode}`, { timeout: 900000 }, async (t) => {
-    const out = [];
-    for (let i = 0; i < Number(process.env.PROBE_N || 10); i++) {
-      await t.test(`${mode} ${i}`, async (t) => {
-        const page = await reader(t);
-        await page.open();
-        await page.surface('tui', TERMINAL);
-        await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="120"]');
-        if (mode === 'shifted') await page.wait(SETTLED);
-        await page.look(LOOKS[0]);
-        const { line, cell, bottom } = await page.evaluate(`(() => {
+test('PROBE terminal seam v5', { timeout: 900000 }, async (t) => {
+  const out = [];
+  for (let i = 0; i < Number(process.env.PROBE_N || 12); i++) {
+    await t.test(`v5 ${i}`, async (t) => {
+      const page = await reader(t);
+      await page.open();
+      await page.surface('tui', TERMINAL);
+      await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="120"]');
+      await page.wait(SETTLED);
+      for (const look of LOOKS.slice(0, 2)) {
+        await page.look(look);
+        const info = await page.evaluate(`(() => {
           const pre = ${q(TERMINAL)}, style = getComputedStyle(pre), rows = pre.textContent.split('\\n');
           return { line: parseFloat(style.lineHeight), cell: parseFloat(style.fontSize) * 0.63,
-            bottom: rows.findIndex((row) => row.startsWith('┗')) };
+            bottom: rows.findIndex((row) => row.startsWith('┗')), st: pre.scrollTop, sl: pre.scrollLeft,
+            sh: pre.scrollHeight, ch: pre.clientHeight, n: rows.length, focus: pre.dataset.focusBlock,
+            sel: ${q('bp-agility')}?.selectedBlockId ?? null, lefts: rows.slice(0, 14).map((r) => r[0]).join('') };
         })()`);
-        const busy = await page.evaluate(`!(${SETTLED})`);
-        let rows = pngPixels(await page.shot(TERMINAL, `probe-${mode}-${i}`));
-        if (mode === 'shifted') {
-          // As if the frame had moved up 100 px after the measure, as the Air saw while the check was busy.
-          const [x, y] = await page.evaluate('window.__clip');
-          const clip = { x: Math.round(x), y: Math.round(y) + 100, width: 340, height: 218, scale: 1 };
-          const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
-          rows = pngPixels(Buffer.from(data, 'base64'));
-        }
-        const after = await page.evaluate(RECT);
-        const clip = await page.evaluate(`window.__clip`);
+        const { line, cell, bottom } = info;
+        const rows = pngPixels(await page.shot(TERMINAL, `probe-${i}`));
+        const st2 = await page.evaluate(`${q(TERMINAL)}.scrollTop`);
         const contrast = (pixel, ground) => Math.max(...pixel.map((value, k) => Math.abs(value - ground[k])));
         let gap = -1;
         for (let y = Math.ceil(line * 0.7); y < Math.floor(line * (bottom + 0.3)); y++) {
           const row = rows[y];
           if (!row.slice(0, Math.ceil(cell)).some((p) => contrast(p, row[Math.ceil(cell) + 1]) > 12)) { gap = y; break; }
         }
-        out.push({ i, busy, clip, after, moved: Math.abs(after[1] - clip[1]) >= 1, gap });
-      });
-    }
-    t.diagnostic(`PROBE ${mode}: moved ${out.filter((o) => o.moved).length} of ${out.length}, ` +
-      `gap ${out.filter((o) => o.gap >= 0).length} of ${out.length}, busy ${out.filter((o) => o.busy).length}`);
-    for (const o of out) t.diagnostic(`PROBE ${mode} ${JSON.stringify(o)}`);
-  });
-}
+        const ink = rows.slice(0, 30).map((row) => row.slice(0, 9).map((p) => contrast(p, row[Math.ceil(cell) + 1]) > 12 ? '#' : '.').join(''));
+        out.push({ i, look: look.join(' '), gap, st2, ...info, ink: gap >= 0 || i < 2 ? ink.join('|') : '' });
+      }
+    });
+  }
+  t.diagnostic(`PROBE v5: gap ${out.filter((o) => o.gap >= 0).length} of ${out.length}, scrolled ${out.filter((o) => o.st || o.sl).length}`);
+  for (const o of out) t.diagnostic(`PROBE v5 ${JSON.stringify(o)}`);
+});
