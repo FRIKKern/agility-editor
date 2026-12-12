@@ -95,7 +95,7 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
         await evaluate(PAINT);
         const after = await evaluate(SEEN(id));
         t.diagnostic(`${look}: before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
-        await shot(`dock-focus-${value}-${text * 100 / 16}`);
+        await shot(`dock-focus-${value}-${width}-${text * 100 / 16}`);
         const whole = (/** @type {Record<string, unknown>} */ { inBox, inWindow, aboveSheet }) =>
           inBox && inWindow && aboveSheet;
         ok(whole(before), `${look}: the focused control is whole in its box to start with`);
