@@ -6,8 +6,10 @@ on:
     branches: [main]
 permissions:
   contents: read
+# Every main commit keeps its run: one group per run, so no run waits on or replaces another. A shared group, even
+# without cancel-in-progress, cancels a pending run when the next push arrives (two main runs on 2026-12-12).
 concurrency:
-  group: main
+  group: ${{ github.workflow }}-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   plan:
@@ -30,6 +32,8 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
+      # 2 jobs at a time: agility holds 4 hosted jobs at once across its runs (see scripts/ci-list.mjs).
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     uses: ./.github/workflows/run.yml
     with:
