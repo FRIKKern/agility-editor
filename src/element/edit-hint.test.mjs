@@ -1,0 +1,29 @@
+// The words a text box on the canvas shows while it is open: how it ends, in the key note, gone once focus moves on.
+import { equal } from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { editHintText, showEditHint } from './edit-hint.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+test('a heading ends on Enter; a paragraph on Cmd+Enter on a Mac and Ctrl+Enter elsewhere', () => {
+  equal(editHintText(false, 'MacIntel'), 'Enter saves your words, Esc cancels.');
+  equal(editHintText(true, 'MacIntel'), '⌘Enter saves your words, Enter starts a new line, Esc cancels.');
+  equal(editHintText(true, 'Win32'), 'Ctrl+Enter saves your words, Enter starts a new line, Esc cancels.');
+});
+
+test('the key note says how the open box ends, and empties once focus leaves the box', () => {
+  // The box stands in for the text box: anything focusable inside a block.
+  const { document: doc } = new JSDOM('<main><div id="canvas"><div id="a" tabindex="0"><p id="box" tabindex="0"></p>'
+    + '</div><div id="b" tabindex="0"></div></div></main>').window;
+  const canvas = /** @type {HTMLElement} */ (doc.getElementById('canvas'));
+  const box = /** @type {HTMLTextAreaElement} */ (/** @type {unknown} */ (doc.getElementById('box')));
+  box.focus();
+  showEditHint(canvas, box, true);
+  const note = () => doc.querySelector('main > [data-slot=agility-key-note]')?.textContent;
+  equal(note(), editHintText(true, doc.defaultView?.navigator.platform ?? ''));
+  box.focus();
+  equal(note(), editHintText(true, doc.defaultView?.navigator.platform ?? ''), 'focus in the box keeps it');
+  doc.getElementById('b')?.focus();
+  equal(note(), '', 'focus on a block, as when the edit ends');
+});
