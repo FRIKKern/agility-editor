@@ -69,7 +69,7 @@ test('the start page with a Form group passes Check page, and Publish request op
       t.diagnostic(`${at}: ${state} · ${summary}`);
       await shot(name);
       ok(state.startsWith('Clean'), `${at}: Check page passes, not "${state} · ${summary}"`);
-      ok(summary.startsWith('Layout holds at all 5 widths.'), `${at}: ${summary}`);
+      ok(summary.startsWith('The live page matches the canvas at all 5 widths.'), `${at}: ${summary}`);
       await until(`${q(PUBLISH)}.getAttribute('aria-disabled') !== 'true'`, `${at}: Publish request opens`);
     };
 

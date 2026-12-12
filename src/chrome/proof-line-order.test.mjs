@@ -25,7 +25,7 @@ test('clean or blocked, the layout line comes first under the headline', () => {
   const { document } = new JSDOM(`<!doctype html><main>${proof}</main>`).window;
   const { showBundle } = mountStandaloneProof(/** @type {any} */ (document), () => {});
   showBundle(saved, { bundle: /** @type {any} */ ({ status: 'pass', rev: '1', laws: [], diffs }) });
-  match(lines(document)[0], /^Layout holds at all 5 widths\./, 'clean');
+  match(lines(document)[0], /^The live page matches the canvas at all 5 widths\./, 'clean');
   const law = { id: 'missing-alt', status: 'fail', measured: 1 };
   showBundle(saved, { bundle: /** @type {any} */ ({ status: 'fail', rev: '1', laws: [law], diffs }),
     findings: [{ law: 'missing-alt', blockId: 'map', widths: [390] }] });

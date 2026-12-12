@@ -5,6 +5,7 @@ import { isStepVerb } from '../history/step-said.js';
 import { sayKey } from './key-note.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ readOnly: boolean, hasAttribute(name: string): boolean, canRedo(): boolean, redoTitle(): string }}
  *  Host */
 
@@ -49,3 +50,10 @@ export function afterStep(canvas, ctrl, side, reveal) {
   if (hasCanvasFocus(canvas)) reveal();
   sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()));
 }
+
+/** Whether the canvas must repaint for a new list of field titles: a Redo can bring a field's title back after the
+ * canvas painted. A save hands back an equal copy of the list, which repaints nothing: a repaint then would end a
+ * press in progress and bring the page back to the selected block.
+ * @param {FieldTitles | undefined} list @param {FieldTitles | undefined} was */
+export const titlesChanged = (list, was) => list !== was && (!list || !was || list.length !== was.length
+  || list.some(({ name, title }, i) => name !== was[i].name || title !== was[i].title));

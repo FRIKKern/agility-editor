@@ -53,7 +53,7 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
     'else: 2em);">Welcome</h1>',
     '<p data-block="p1" dir="auto">Start with a shape.', '<figcaption>A study in simple shapes.</figcaption>',
     '<a data-block="a1" data-slot="agility-action" dir="auto" href="#">Return to the top</a>',
-    '@container (width >= 48em)']) {
+    '@container page (width >= 48em)']) {
     ok(html.includes(s), s);
   }
   match(html, /<figure><img data-block="img" .*alt="A triangle centered on a plain background\."/);

@@ -101,10 +101,12 @@ test('a captionless figure sizer uses authored words when available', () => {
 test('compact is the default and wide starts at 48em of page, 768 px at 16 px text, with its own placements', () => {
   const css = renderLiveCss(createM1Page());
   // /live's rule: the body's own text counts, so a page style that doubles it needs 1536 px for Wide.
-  assert.match(css, /body \{ container-type: inline-size; \}\n@container \(width < 48em\) \{\n/);
+  assert.match(css, /body \{ container-type: inline-size; container-name: page; \}\n@container page \(width < 48em\) /);
+  // Named, so the section's word-fit container (large text, prose.js) can't answer for its blocks.
+  assert.doesNotMatch(css, /@container \(/);
   const [queries, fallback] = css.split('@supports not (container-type: inline-size) {');
   assert.doesNotMatch(queries, /@media|768px/);
-  const [compact, wide] = queries.split('@container (width >= 48em) {');
+  const [compact, wide] = queries.split('@container page (width >= 48em) {');
   // A browser without container queries keeps the 768 px media rules, so readers still get a layout.
   const [old, oldWide] = fallback.split('@media (min-width: 768px) {');
   assert.match(old, /^\n@media not all and \(min-width: 768px\) \{\n[^@]*--agility-cols: 8;/);
@@ -140,7 +142,7 @@ test('only the frame with a focal point styles a crop', () => {
   const section = createM1Page();
   delete section.layout.frames.wide.places.img.focal;
   const [queries] = renderLiveCss(section).split('@supports not');
-  const [compact, wide] = queries.split('@container (width >= 48em) {');
+  const [compact, wide] = queries.split('@container page (width >= 48em) {');
   assert.match(compact, /aspect-ratio: 2 \/ 1; object-fit: cover; object-position: 50% 50%;/);
   assert.doesNotMatch(wide, /aspect-ratio|object-fit|object-position/);
 });

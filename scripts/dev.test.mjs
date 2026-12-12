@@ -120,7 +120,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     equal(await evaluate(`${query('#check button')}.hasAttribute('data-pending')`), true);
     return until(() => text('#proof-summary'), (s) => s && !s.startsWith('Checking'));
   };
-  equal(await check(), 'Layout holds at all 5 widths.');
+  equal(await check(), 'The live page matches the canvas at all 5 widths.');
   const { bundle } = proof;
   equal(bundle.rev, linked.rev);
   deepEqual(bundle.reading_order, ['h1', 'p1', 'img', 'a1']);

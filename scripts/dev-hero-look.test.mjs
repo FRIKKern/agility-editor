@@ -1,7 +1,7 @@
 // A Hero from + Block reads as the page's lead on Web (the canvas and /live alike), Email and Terminal, light and dark,
 // at 390 and 1280: a level-1 title drawn larger, a larger intro, a larger primary button. Check page keeps the 1px
 // parity proof clean. With no link, the canvas flags the action and readers miss it. Below another heading its
-// title is level 2 at its own size, and the proof is clean about it. The /live button shows the focus ring.
+// title is level 2 at its own size, and the proof is clean. The /live button shows the focus ring.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { instantiateTemplate } from '../src/core/block-templates.js';
@@ -13,6 +13,7 @@ import { findChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_HERO_LOOK_CAPTURES;
 const CHECK = '#check [data-slot=button]';
+const SAME = 'The live page matches the canvas at all 5 widths.';
 
 /** The blocks a Hero inserts below `before` (each `[block, wide, compact]`), with every frame's area. */
 function heroPage(before = []) {
@@ -128,7 +129,7 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
       return [state.split(' · ')[0], ...words];
     };
     const clean = await proof('hero-proof-lead');
-    deepEqual(clean.slice(0, 2), ['Clean on Web', 'Layout holds at all 5 widths.'], `the lead Hero proof: ${clean}`);
+    deepEqual(clean.slice(0, 2), ['Clean on Web', SAME], `the lead Hero proof: ${clean}`);
 
     // The /live button takes the focus ring from the keyboard.
     for (const theme of ['light', 'dark']) {
@@ -182,7 +183,7 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
     deepEqual([page.tag, sub.tag], ['h1', 'h2']);
     ok(parseFloat(sub.size) < parseFloat(page.size), `the level-2 Hero title (${sub.size}) is smaller than the h1`);
     const honest = await proof('hero-below-heading-proof');
-    deepEqual(honest.slice(0, 2), ['Clean on Web', 'Layout holds at all 5 widths.'], `below a heading: ${honest}`);
+    deepEqual(honest.slice(0, 2), ['Clean on Web', SAME], `below a heading: ${honest}`);
     await capture('hero-below-heading-canvas-1280-light', '[data-slot=agility-canvas]');
     // Below a level-2 heading the page starts at level 2: the proof names that skip, and the Hero adds none.
     const section = { type: 'heading', id: 'section', level: 2, heading: 'Section' };
