@@ -86,9 +86,12 @@ test('changing the terminal width or saving never moves the width control', { ti
       const region = document.querySelector('#tui-preview');
       window.minH = Infinity;
       window.wasHeld = false;
+      const frame = document.querySelector('#tui-preview pre');
+      window.frameTops = new Set();
       const tick = () => {
         const { x, y, width, height } = control.getBoundingClientRect();
         controlRects.add(JSON.stringify({ x, y, width, height }));
+        frameTops.add(frame.getBoundingClientRect().top);
         // Only frames drawn while the width change holds the region count: once its comparison has run the region
         // may settle to its new height, which is not a jump under the pointer.
         const held = Boolean(region.style.minBlockSize || region.querySelector('[style*="min-block-size"]'));
@@ -125,8 +128,8 @@ test('changing the terminal width or saving never moves the width control', { ti
     for (const [name, act, cols, count] of steps) {
       // A width change holds the Terminal region's height until its comparison runs, so the page never shrinks
       // under the pointer for a frame (#351). Record the height before the step; it must never dip below it.
-      const before = await evaluate(`(minH = Infinity, wasHeld = false, document.querySelector('#tui-preview')
-        .getBoundingClientRect().height)`);
+      const before = await evaluate(`(minH = Infinity, wasHeld = false, frameTops = new Set(),
+        document.querySelector('#tui-preview').getBoundingClientRect().height)`);
       await act();
       await moves();
       equal(await evaluate(`document.querySelector('${CONTROL}').value`), String(cols),
@@ -140,6 +143,9 @@ test('changing the terminal width or saving never moves the width control', { ti
       equal(await until(rows, (n) => n === count), count, `${scene}, ${name}: the list changes`);
       ok((await summary()).startsWith(count === 1 ? 'One difference' : `${count} differences`), `${scene}, ${name}`);
       deepEqual(await moves(), [], `${scene}, ${name}: the width control never moves`);
+      // The list above the frame keeps its room through a width change: the frame stays where the reader looks.
+      if (!name.startsWith('save')) deepEqual(await evaluate('[...frameTops]'), [await evaluate(`document
+        .querySelector('#tui-preview pre').getBoundingClientRect().top`)], `${scene}, ${name}: the frame never moves`);
     }
     // The control comes before the list in the DOM, as it is drawn, so keyboard and screen readers meet it first.
     equal(await evaluate(`(() => {
