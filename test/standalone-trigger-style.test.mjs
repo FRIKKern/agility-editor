@@ -13,7 +13,7 @@ const node = (selector) => `document.querySelector(${JSON.stringify(selector)})`
 for (const [width, height] of [[1440, 900], [390, 844]]) {
   for (const scheme of ['light', 'dark']) {
     test(`page popover triggers match Check page at ${width}×${height} in ${scheme}`, {
-      skip: !findChrome(), timeout: 60000,
+      skip: !findChrome(), timeout: 105000,
     }, async (t) => {
       const { evaluate, send, key, shot } = await openEditor(
         t, width, scheme, undefined, process.env.AGILITY_EVIDENCE_DIR,

@@ -154,6 +154,7 @@ for (const [width, height, scheme] of LOOKS) {
     await until(() => evaluate(`${EDITOR}.canRedo()`), 'the undo settled');
     equal(await evaluate(`${EDITOR}.redo()`), true);
     await until(() => evaluate(`${query(`${WEB} img`)}?.naturalWidth === 48`), 'redo brings it back');
+    await stored(({ src }) => /^data:image\/png;base64,/.test(src ?? ''), 'the draft with the image again');
 
     // Proof still asks for alt text until the author writes it.
     await evaluate(`${query(ALT)}.focus()`);
