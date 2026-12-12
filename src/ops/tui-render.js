@@ -34,6 +34,21 @@ function fieldKey(/** @type {TuiNode} */ node) {
 }
 
 /**
+ * The words in a media pane's stand-in, `[image: …]`, as the frame draws them; the export's parity reads the same.
+ * '' when there is nothing to name, which the frame draws as "Media unavailable". @param {TuiNode} node
+ */
+export function mediaStandIn(node) {
+  const { block, fallback } = node;
+  const caption = firstText([fallback?.caption, node.caption, block?.caption]);
+  // A caption is not a description: one the label already shows reads once, below a stand-in that says so.
+  const none = block?.decorative === true || block?.decorative === 'yes' ? 'decorative' : 'no description';
+  // An image with an address but no alt is there, just unnamed: only one with nothing to show is unavailable.
+  const shown = fallback?.mediaType === 'image' && firstText([fallback?.src, block?.src]);
+  const alt = firstText([fallback?.alt, node.alt, block?.alt]);
+  return alt || (caption && caption === firstText([paneLabel(node)]) && none) || caption || (shown ? none : '');
+}
+
+/**
  * A pane's rows from its left edge, in Web's order: the field badge, the image's stand-in above its caption, the
  * label (a heading's underlined), the link's destination, then the detail paragraphs and list items. A figure with
  * art rows (half-blocks, tui-figure-art.js) draws them in place of its stand-in.
@@ -50,13 +65,7 @@ function paneRows(node, cols, sectionId, fields, art) {
   const type = node.type ?? block?.type, [lead] = leads(type);
   const label = actionLabel(type, paneLabel(node));
   if (fallback?.kind === 'media' || MEDIA.has(type) || (node.binding ?? block?.binding)?.mode === 'media') {
-    const caption = firstText([fallback?.caption, node.caption, block?.caption]);
-    // A caption is not a description: one the label already shows reads once, below a stand-in that says so.
-    const none = block?.decorative === true || block?.decorative === 'yes' ? 'decorative' : 'no description';
-    // An image with an address but no alt is there, just unnamed: only one with nothing to show is unavailable.
-    const shown = fallback?.mediaType === 'image' && firstText([fallback?.src, block?.src]);
-    const alt = firstText([fallback?.alt, node.alt, block?.alt]) || (caption && caption === firstText([label]) && none)
-      || caption || (shown ? none : 'Media unavailable');
+    const alt = mediaStandIn(node) || 'Media unavailable';
     if (art?.length && art.every((row) => ART.test(row) && row.length <= cols)) rows.push(...art);
     else rows.push(...hang(mediaMarker(type) + alt + ']', cols));
   }
