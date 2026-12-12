@@ -3,10 +3,11 @@
 // - Handles: each selected block's handles are scanned point by point (the sheet hidden) for the box that takes their
 //   presses. Each takes a whole 24 px square, and in a block 70 px or more each way the three never share a point.
 // - Fields: a click on the heading, then only clicks and typing in Placement: Column span, then Column, each with a
-//   click on Apply layout. Each lands in the frame being edited, and one click on Undo takes each back. The focused
-//   field shows whole in the inspector, clear of the pinned Apply row. A column past the last and an empty row keep
-//   their field's own words and apply nothing.
-// With AGILITY_EVIDENCE_DIR set it saves place-fields-<width>-<font>-<scheme>-<step>.png and handles-<case>.json there.
+//   click on Apply layout. Each lands in the frame being edited, and one click on Undo takes each back. A field focused
+//   by a click shows whole below the inspector's top fade, clear of the pinned Apply row; typing, its control stays
+//   whole in the sheet. A column past the last and an empty row keep their field's own words and apply nothing.
+// With AGILITY_EVIDENCE_DIR set it saves place-fields-<width>-<font>-<scheme>-<step>.png, handles-<case>.json and
+// focus-<case>.json there.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -41,16 +42,22 @@ const HANDLES = `(() => {
   });
 })()`;
 
-// The focused field, whole in the inspector's shown part and clear of a pinned Apply row that shows. Where the
-// panels sit side by side, the row may share the field's height in the other column.
-const FOCUS_SHOWN = `(() => {
+// Where the focused field and its control are in the inspector: its edge, the line under the panel's top fade (when it
+// is scrolled), its bottom, and whether a pinned Apply row overlaps the field. Where the panels sit side by side, the
+// row may share the field's height in the other column.
+const FOCUS = `(() => {
+  const control = document.activeElement.getBoundingClientRect();
   const field = document.activeElement.closest('[data-slot=field]').getBoundingClientRect();
-  const aside = document.querySelector('.inspector').getBoundingClientRect();
+  const sheet = document.querySelector('.inspector'), aside = sheet.getBoundingClientRect();
   const row = document.querySelector('[data-slot=agility-block-actions]').getBoundingClientRect();
-  const top = Math.max(0, aside.top), bottom = Math.min(innerHeight, aside.bottom);
+  const panel = document.activeElement.closest('.panel');
+  const fade = sheet.scrollTop > 0 ? parseFloat(getComputedStyle(panel, '::before').height) || 0 : 0;
+  const edge = Math.max(0, aside.top + sheet.clientTop), bottom = Math.min(innerHeight, aside.bottom);
   const covered = row.height > 0 && row.top < field.bottom && field.top < row.bottom
     && row.left < field.right && field.left < row.right;
-  return { whole: field.top >= top - 0.5 && field.bottom <= bottom + 0.5, covered };
+  const r = Math.round;
+  return { field: [r(field.top), r(field.bottom)], control: [r(control.top), r(control.bottom)], edge: r(edge),
+    clear: r(edge + fade), bottom: r(bottom), covered };
 })()`;
 
 /** @param {import('node:test').TestContext} t @param {(tab: any, c: typeof CASES[number]) => Promise<void>} each */
@@ -124,12 +131,20 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     const type = async (name, words) => {
       await click(field(name));
       await wait(`document.activeElement?.matches(${JSON.stringify(field(name))})`);
+      // Focused by a click, the field shows whole, label too, below the top fade and clear of the Apply row.
+      const at = await evaluate(FOCUS);
+      assert.ok(at.field[0] >= at.clear && at.field[1] <= at.bottom && !at.covered, `${name} ${JSON.stringify(at)}`);
       await press('a', MOD);
       if (words) await send('Input.insertText', { text: words });
       else await press('Delete');
       await evaluate(PAINT);
-      assert.deepEqual(await evaluate(FOCUS_SHOWN), { whole: true, covered: false }, `${name} shows whole`);
+      // Typing, the browser keeps the caret in the sheet's scroll padding: the control stays whole in the sheet.
+      const typed = await evaluate(FOCUS);
+      seen.push({ step: `${name}=${words}`, clicked: at, typed });
+      assert.ok(typed.control[0] >= typed.edge && typed.control[1] <= typed.bottom && !typed.covered,
+        `${name} typed ${JSON.stringify(typed)}`);
     };
+    /** @type {object[]} */ const seen = [];
     const area = `(() => { const s = ${EDITOR}.section, f = ${EDITOR}.frame;
       return [f, JSON.stringify((s.layout.frames[f].places ?? {}).h1?.area)]; })()`;
 
@@ -171,5 +186,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       await saveEvidence(tab, `place-fields-${c.name}-${words ? 'wrong' : 'empty'}`);
     }
     assert.equal((await evaluate(area))[1], start, 'nothing applied');
+    const dir = process.env.AGILITY_EVIDENCE_DIR;
+    if (dir) await writeFile(join(dir, `focus-${c.name}.json`), JSON.stringify(seen, null, 1));
   });
 });
