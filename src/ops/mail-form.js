@@ -13,7 +13,7 @@ const absolute = (/** @type {string} */ url) => (
  */
 const formPage = (pageUrl, href) => absolute(formHref(pageUrl)) || absolute(href);
 /** @param {string} tag @param {string} text */
-const element = (tag, text) => `<${tag}>${escape(text)}</${tag}>`;
+const element = (tag, text) => `<${tag} dir="auto">${escape(text)}</${tag}>`;
 
 /**
  * The words and public destination of a form in the two parts of an email.
@@ -30,7 +30,7 @@ export function mailForm(content, pageUrl) {
   const { title, intro, fields, href } = mailFormWords(content, pageUrl);
   return (title ? element('h3', title) : '') + (intro ? element('p', intro) : '')
     + fields.map((line) => element('p', line)).join('')
-    + (href ? `<a href="${escape(href)}">${FORM_NOTE}</a>` : element('p', FORM_NOTE));
+    + (href ? `<a href="${escape(href)}" dir="auto">${FORM_NOTE}</a>` : element('p', FORM_NOTE));
 }
 
 /**

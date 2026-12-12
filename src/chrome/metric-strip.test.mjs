@@ -47,12 +47,12 @@ test('Email keeps three metric columns, each figure large over its label on a pl
   const html = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands });
   equal(ir.columns, 3);
   for (const figure of FIGURES) {
-    ok(html.includes(`<p${FIGURE}><strong>${figure}</strong></p><p>${LABEL}</p>`), figure);
+    ok(html.includes(`<p${FIGURE} dir="auto"><strong>${figure}</strong></p><p dir="auto">${LABEL}</p>`), figure);
   }
   equal(validateMailHtml(html, ir.ledger).ok, true);
-  const plain = html.replace(`<p${FIGURE}><strong>00%`, '<p><strong>00%');
+  const plain = html.replace(`<p${FIGURE} dir="auto"><strong>00%`, '<p><strong>00%');
   equal(validateMailHtml(plain, ir.ledger).ok, true, 'a plain callout title still reads back');
-  const odd = html.replace(`<p${FIGURE}><strong>00%`, '<p style="font-size: 9px;"><strong>00%');
+  const odd = html.replace(`<p${FIGURE} dir="auto"><strong>00%`, '<p style="font-size: 9px;"><strong>00%');
   deepEqual(validateMailHtml(odd, ir.ledger).findings.map(({ code }) => code), ['mail-markup']);
   const note = renderMailHtml([{ id: 'n', type: 'callout', content: { title: 'Note', text: 'Words.' } }]);
   ok(!note.includes(FIGURE));

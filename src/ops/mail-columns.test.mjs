@@ -52,8 +52,8 @@ test('the starting page keeps its text and figure side by side as two top-aligne
       + ' padding-right: 24px;',
     'display: inline-block; width: 100%; max-width: 235px; vertical-align: top;',
   ]);
-  assert.match(columns[0][3], /data-block-id="p1"><p>Start with a shape/);
-  assert.match(columns[1][3], /data-block-id="img"><p style="font-style: italic;">Image: A triangle/);
+  assert.match(columns[0][3], /data-block-id="p1"><p dir="auto">Start with a shape/);
+  assert.match(columns[1][3], /data-block-id="img"><p style="font-style: italic;" dir="auto">Image: A triangle/);
   assert.match(band, /<!--\[if mso\]><\/td><td width="24"><\/td><!\[endif\]-->/, 'Outlook keeps the gutter');
   assert.deepEqual(validateMailHtml(html, ir.ledger), { ok: true, findings: [] });
   assert.deepEqual(verifyMailIntegrity(createM1Page(), ir), { ok: true, findings: [] });

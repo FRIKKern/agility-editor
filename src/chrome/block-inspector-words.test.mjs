@@ -100,7 +100,7 @@ test('a body edit updates the first string in text or content before falling bac
     assert.equal(blockWords(updated)?.text, 'New', 'Web, live and Terminal read the new words');
     // A quote's words are slanted in Email, as on Web.
     assert.match(renderMailHtml([{ id: block.id, type: block.type, content: updated }]),
-      /<p(?: style=\x22font-style: italic;\x22)?>New<\/p>/);
+      /<p(?: style=\x22font-style: italic;\x22)? dir="auto">New<\/p>/);
   }
 });
 
@@ -193,7 +193,7 @@ test('a callout\'s rich text is what every surface shows, so the body is view-on
   i.sync({ block });
   assert.equal(i.control('body').value, 'Rich words');
   assert.equal(i.control('body').readOnly, true);
-  assert.match(renderMailHtml([{ id: 'c1', type: 'callout', content: block }]), /<p>Rich words<\/p>/);
+  assert.match(renderMailHtml([{ id: 'c1', type: 'callout', content: block }]), /<p dir="auto">Rich words<\/p>/);
   assert.deepEqual(patchSet(block, 'body', 'New'), { text: 'New' }, 'never behind the array Email reads');
 });
 

@@ -16,7 +16,8 @@ function draw(list, level) {
   const start = numbered && list.start !== 1 ? ` start="${list.start}"` : '';
   const items = list.items.map(({ text, lists }, index) => {
     const words = list.task ? `${listMarker(list, index, level)}${text && ` ${text}`}` : text;
-    return `<li${LIST_ITEM}>${escape(words)}${lists.map((nested) => draw(nested, level + 1)).join('')}</li>`;
+    const nested = lists.map((child) => draw(child, level + 1)).join('');
+    return `<li${LIST_ITEM}><div dir="auto">${escape(words)}</div>${nested}</li>`;
   });
   const kind = numbered ? 'decimal' : list.task ? 'none' : undefined;
   return `<${tag}${start}${listBox(level, kind)}>${items.join('')}</${tag}>`;

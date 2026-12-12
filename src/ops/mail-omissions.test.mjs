@@ -41,7 +41,7 @@ test('omitting a placed block leaves the remaining columns intact', () => {
 test('a mixed page renders only supported content and validates against those exact ledger rows', () => {
   const { chunks, ledger } = transformWebToMail(section([title, divider, video, body]));
   const html = renderMailHtml(chunks.flatMap(({ nodes }) => nodes), { expectedSpec: ledger });
-  assert.match(html, /<h1>Trail guide<\/h1>.*<p>Cross at the bridge\.<\/p>/);
+  assert.match(html, /<h1 dir="auto">Trail guide<\/h1>.*<p dir="auto">Cross at the bridge\.<\/p>/);
   assert.doesNotMatch(html, /<hr|<video|clip\.mp4|data-block-id=\x22(?:rule|clip)\x22/);
   assert.deepEqual(validateMailHtml(html, ledger), { ok: true, findings: [] });
   const entries = [...ledger.entries, { id: divider.id, sourceType: divider.type, boundFieldRefs: [] }];
