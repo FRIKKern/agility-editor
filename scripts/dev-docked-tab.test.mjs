@@ -26,6 +26,14 @@ test('Tab from a docked Email preview to the canvas, with a block selected at 20
   const { evaluate, send, server } = tab;
   const wait = waiter(evaluate);
   const { press } = keyboard(send);
+  /** A press and release at the element's middle, as a mouse does. @param {string} element */
+  const click = async (element) => {
+    const [x, y] = await evaluate(`(() => { const el = ${element}; el.scrollIntoView({ block: 'nearest' });
+      const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + Math.min(r.height / 2, 10)]; })()`);
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    }
+  };
   for (const width of [768, 1440]) {
     for (const scheme of ['light', 'dark']) {
       await t.test(`${width} ${scheme}`, async () => {
@@ -39,11 +47,11 @@ test('Tab from a docked Email preview to the canvas, with a block selected at 20
         await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false && !!document.querySelector(
           '${BLOCK}')`);
         await evaluate('document.fonts.ready.then(() => true)');
-        // A block selected pins the sheet; Email opens its preview over the canvas, focus on the preview.
-        await evaluate(`document.querySelectorAll('${BLOCK}')[1].click()`);
+        // A block selected by a click pins the sheet; Email opens its preview over the canvas, focus on the preview.
+        await click(`document.querySelectorAll('${BLOCK}')[1]`);
         await wait(`getComputedStyle(document.querySelector('.inspector')).position === 'sticky'`);
-        await evaluate(`[...document.querySelectorAll('[role=radio]')].find((r) => r.textContent.trim() === 'Email')
-          .click(); scrollTo(0, 0)`);
+        await evaluate('scrollTo(0, 0)');
+        await click(`[...document.querySelectorAll('[role=radio]')].find((r) => r.textContent.trim() === 'Email')`);
         await wait(`document.activeElement?.closest('#mail-preview') !== null`);
         const stops = [];
         for (let i = 0; i < 14 && !(await evaluate(`document.activeElement.matches('${BLOCK}')`)); i++) {
