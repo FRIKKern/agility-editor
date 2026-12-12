@@ -2,7 +2,8 @@
 // waits for Load, Copy my edit puts the unsaved words on the clipboard and keeps focus, a Load that can't reach the
 // server keeps the page and says why, Cancel loads nothing, and Load replaces the page and focuses its first block.
 // The refused save takes focus to its line with Load and Copy whole in the window, also at 390 with 200 % text, and
-// Proof and Reset wait for Load too. An Undo reset refused the same way says why and offers Load, which asks nothing.
+// Proof and Reset wait for Load too. An Undo reset refused the same way says why and offers Load, which asks nothing,
+// and so does a Redo of Reset after another tab saved.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -17,6 +18,7 @@ const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const LOAD = '#load-newer [data-slot=button]';
 const COPY = '#copy-edit [data-slot=button]';
 const CONFIRM = 'ui-dialog-close[value=load] button';
+const REDO = 'bp-agility ui-button[aria-label=Redo] [data-slot=button]';
 /** @type {[number, string, number][]} */
 const RUNS = [[390, 'dark', 32], [1440, 'light', 16]];
 /** Each selector's box is whole in the window. @param {string[]} selectors */
@@ -150,3 +152,37 @@ test('an Undo reset refused for a newer version says why, and Load takes the new
   assert.equal(await status(), '');
   await shot('07-loaded');
 });
+
+// Undo reset, a save in another tab, then Redo of Reset: the reset carries this tab's rev, so it is refused, not
+// written over the newer version, and the tab offers Load as after any conflict.
+for (const [width, scheme, px] of RUNS) {
+  test(`a Redo of Reset refused for a newer version is a conflict at ${width} in ${scheme}, ${px} px text`, {
+    skip: !findChrome(), timeout: 120000,
+  }, async (t) => {
+    const { evaluate, click, wait, shot, status, draft, enter, elsewhere } = await open(t, width, scheme, px);
+    assert.equal(await evaluate(`editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Mine' } })`), true);
+    await wait(`editor.rev === '2' && !editor.readOnly`);
+    await resetPage(evaluate, click);
+    await wait(`editor.rev === '3' && !editor.readOnly`);
+    await evaluate("document.querySelector('#undo-reset button').focus()");
+    await enter();
+    await wait(`editor.rev === '4' && !editor.readOnly`);
+    await elsewhere();
+    await evaluate(`document.querySelector('${REDO}').focus()`);
+    await enter();
+    await wait(`document.activeElement?.id === 'draft-error' && ${whole(['#draft-error', LOAD])}`);
+    await shot('08-redo-reset-refused');
+    assert.equal(await status(), 'This page changed somewhere else, so it wasn’t reset.');
+    const kept = await draft();
+    assert.deepEqual([kept.rev, kept.section.blocks[0].heading], ['5', 'Saved in another tab'], 'nothing is reset');
+    assert.deepEqual(await evaluate(`[editor.getAttribute('draft-unsaved'), document.querySelector('${WRAP}').hidden,
+      document.getElementById('copy-edit').hidden, document.querySelector('#reset').hasAttribute('disabled'),
+      document.getElementById('reset-held').hidden, document.querySelector('${PUBLISH}').title,
+      document.querySelector('${REDO}').title]`), ['conflict', false, true, true, false, HELD, 'Redo']);
+    await evaluate(`document.querySelector('${LOAD}').focus()`);
+    await enter();
+    await wait(`editor.section.blocks[0].heading === 'Saved in another tab' && !editor.readOnly`);
+    assert.equal(await status(), '');
+    await shot('09-redo-reset-loaded');
+  });
+}

@@ -85,7 +85,13 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   const live = await readHtml();
   match(live, /&lt;script&gt;test&lt;\/script&gt; &amp; &quot;text&quot;/);
   doesNotMatch(live, /data-block="a1"|<script\b|javascript:/i);
-  deepEqual(await (await post('/api/reset')).json(), { ...initial, rev: '3' });
+  // A reset is fenced on its rev as a save is: a stale one is refused and changes nothing; one without rev still works.
+  const reset = (/** @type {string} */ body) => request('/api/reset', { method: 'POST', body });
+  equal((await reset('{')).status, 400);
+  equal((await reset(JSON.stringify({ rev: initial.rev }))).status, 409);
+  equal((await draft()).rev, '2');
+  deepEqual(await (await reset(JSON.stringify({ rev: '2' }))).json(), { ...initial, rev: '3' });
+  deepEqual(await (await post('/api/reset')).json(), { ...initial, rev: '4' });
   match(await readHtml(), /<h1 data-block="h1" dir="auto" style="[^"]*else: 2em\);">Welcome<\/h1>/);
 });
 

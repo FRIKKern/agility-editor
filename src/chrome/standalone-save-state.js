@@ -8,6 +8,9 @@ export const UNREACHABLE = 'Couldn’t reach the editor’s server. Try again in
 /** An Undo reset the server refused because the page changed after the reset. */
 export const AFTER_RESET = 'This page changed somewhere else after the reset, so the reset can’t be undone.';
 
+/** A Reset, or a Redo of one, the server refused because the page changed after this tab last saw it. */
+export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset.';
+
 /** @param {string} path @param {RequestInit} [options] */
 export async function requestStandalone(path, options) {
   let response;
@@ -67,10 +70,10 @@ export function createSaveState(editor, retry, region) {
     /** @param {Error} error @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
       saving = false;
-      if (kind === 'restore' && error instanceof DraftConflict) {
-        // Nothing of the author's is unsaved: the page is the reset's. The way forward is Load, as after a save's.
+      if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
+        // Nothing of the author's is unsaved: the page is the saved one. The way forward is Load, as after a save's.
         conflicted = true;
-        saveError = AFTER_RESET;
+        saveError = kind === 'reset' ? NOT_RESET : AFTER_RESET;
         show(saveError);
       } else if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
