@@ -1,6 +1,6 @@
 // The Web part of the summary beside the surface switch. It follows the Proof: once a check's result lists the
 // problems on Web, it counts them in the Proof headline's words, followed by each surface; before that the summary
-// shows only what the Proof says ("Unchecked", "Checking"), as the Proof does, so it never counts what the Proof
+// shows only what the Proof says ("Not checked yet", "Checking"), as the Proof does, so it never counts what the Proof
 // doesn't list yet. The surface parts it hides still describe the switch. With no Proof on the page, it counts the
 // problems as each comparison finds them.
 import { problemsOnWeb } from './proof-headline.js';

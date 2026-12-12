@@ -1,10 +1,10 @@
 // The Proof headline is honest across all surfaces and a publish request keeps it, in headless Chrome against the dev
 // server at 1440×900 and 390×844: the starting page reads "Clean on Web" with the Email and Terminal differences the
 // surface line counts; cut to its heading and paragraph it reads clean on all three, once; with its only H1 bound to
-// a new, empty field it reads "with gaps" and its width line parses; a skipped heading level reads "Blocked"; before
-// a check it reads "Unchecked". Each check changes the status region once after "Checking", while the region is quiet
-// because focus moves to the result and reads it; a publish request leaves it alone: it adds the next step outside it
-// and moves focus to it, so the status is read once. Set
+// a new, empty field it reads "with gaps" and its width line parses; a skipped heading level reads "Blocked";
+// before a check it reads "Not checked yet". Each check changes the status region once after "Checking", while the
+// region is quiet because focus moves to the result and reads it; a publish request leaves it alone: it adds the
+// next step outside it and moves focus to it, so the status is read once. Set
 // AGILITY_PROOF_HEADLINE_EVIDENCE to a folder to save each look there, light and dark.
 import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -95,7 +95,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       await tab.click(CHECK);
       const state = await until(() => evaluate(`(() => {
         const text = ${q('#proof-state')}.textContent;
-        return !['Unchecked', 'Checking'].includes(text) && text;
+        return !['Not checked yet', 'Checking'].includes(text) && text;
       })()`), 'the check ends');
       await until(() => evaluate(`!${q('[data-slot=agility-surface-parity]')}.hasAttribute('aria-busy')`),
         'the surface comparison ends');
@@ -179,7 +179,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
         [0, true, 'Blocked'], 'a blocked proof has no next step');
       await shot('blocked', width);
       await evaluate(`${q('bp-agility')}.dispatchEvent(new Event('bp-agility:ops'))`);
-      await until(() => evaluate(`${q('#proof-state')}.textContent === 'Unchecked'`), 'an edit makes it unchecked');
+      await until(() => evaluate(`${q('#proof-state')}.textContent === 'Not checked yet'`), 'an edit: not checked');
       equal(await evaluate(`${q('#proof-status')}.getAttribute('tabindex')`), '-1', 'no Tab stop without a result');
       await shot('unchecked', width);
     }

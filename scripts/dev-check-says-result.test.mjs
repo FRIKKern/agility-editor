@@ -3,7 +3,7 @@
 // quiet while focus reads it), and the headline gives the counts the line under it gives. States: clean on every
 // surface, clean on Web with Email and Terminal differing (starter words included), a link to a missing link target
 // (a problem on Web, never "Clean on Web"), Email that can't be built (its image's address is refused: a problem on Web
-// too), Blocked, then Unchecked after an edit. Set
+// too), Blocked, then Not checked yet after an edit. Set
 // AGILITY_CHECK_RESULT_EVIDENCE to a folder to save each look there.
 import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -89,7 +89,7 @@ test('Check page moves focus to its result, and the headline counts what the lin
       else await press('Enter');
       const state = await until(() => evaluate(`(() => {
         const text = ${q('#proof-state')}.textContent;
-        return !['Unchecked', 'Checking'].includes(text) && text;
+        return !['Not checked yet', 'Checking'].includes(text) && text;
       })()`), 'the check ends');
       await until(() => evaluate(`!${q('[data-slot=agility-surface-parity]')}.hasAttribute('aria-busy')`),
         'the surface comparison ends');
@@ -179,8 +179,8 @@ test('Check page moves focus to its result, and the headline counts what the lin
         equal(blocked.state, 'Blocked', at);
 
         await evaluate(`${q('bp-agility')}.dispatchEvent(new Event('bp-agility:ops'))`);
-        await until(() => evaluate(`${q('#proof-state')}.textContent === 'Unchecked'`), 'an edit makes it unchecked');
-        equal(await evaluate(`${q('#proof-status')}.getAttribute('aria-live')`), null, 'Unchecked is spoken');
+        await until(() => evaluate(`${q('#proof-state')}.textContent === 'Not checked yet'`), 'an edit: not checked');
+        equal(await evaluate(`${q('#proof-status')}.getAttribute('aria-live')`), null, 'Not checked yet is spoken');
         await evaluate(`${q('#proof-status')}.scrollIntoView({ block: 'center' })`);
         await shot('unchecked', at);
       }

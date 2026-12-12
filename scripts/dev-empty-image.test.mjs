@@ -76,11 +76,12 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
   const scheme = (theme) => evaluate(`document.documentElement.dataset.colorScheme = '${theme}';
     const editor = document.querySelector('bp-agility');
     if (editor) editor.scheme = '${theme}';`);
-  // Before Check page the summary shows only "Unchecked", as Proof does; each surface's part describes the switch.
+  // Before Check page the summary shows only "Not checked yet", as Proof does; each surface's part describes the
+  // switch.
   const summary = async (words) => {
     await until(() => evaluate(`[...document.querySelectorAll('${SUMMARY} [id^=surface-parity-]')]
       .map((part) => part.textContent).join(' · ')`), (actual) => actual === words);
-    equal(await evaluate(`${query(SUMMARY)}.innerText`), 'Unchecked');
+    equal(await evaluate(`${query(SUMMARY)}.innerText`), 'Not checked yet');
   };
   const readFrame = (selector) => evaluate(`(() => {
     const figure = ${query(selector)}.closest('figure') ?? ${query(selector)}.querySelector('figure');

@@ -106,7 +106,7 @@ test('a URL-less Action stays on the canvas and its omission is explained across
         await capture('canvas-focus', tag);
 
         await check();
-        await ready(`!${q(CHECK)}.hidden && !/^(Unchecked|Checking)/.test(${q('#proof-state')}.textContent)`);
+        await ready(`!${q(CHECK)}.hidden && !/^(Not checked yet|Checking)/.test(${q('#proof-state')}.textContent)`);
         equal((await evaluate(`${q(CHECK)}.textContent`)).includes(NOTE), !href, tag);
         if (!href) {
           await scroll('#proof-state');

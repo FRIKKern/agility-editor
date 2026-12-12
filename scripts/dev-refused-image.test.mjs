@@ -105,7 +105,7 @@ test('a refused image address is a problem on Web, with Show to its Image URL fi
       await until(() => evaluate(`!${q('#check')}.hasAttribute('disabled')`), 'Check page is ready');
       await evaluate(`${q(CHECK)}.focus()`);
       await press('Enter');
-      await until(() => evaluate(`!['Unchecked', 'Checking'].includes(${q('#proof-state')}.textContent)`),
+      await until(() => evaluate(`!['Not checked yet', 'Checking'].includes(${q('#proof-state')}.textContent)`),
         'the check ends');
       await until(() => evaluate(`!${q('[data-slot=agility-surface-parity]')}.hasAttribute('aria-busy')`),
         'the surface comparison ends');
@@ -163,9 +163,9 @@ test('a refused image address is a problem on Web, with Show to its Image URL fi
         await press('a', 4);
         await send('Input.insertText', { text: START_IMAGE });
         await press('Enter');
-        await until(() => evaluate(`${q('#proof-state')}.textContent === 'Unchecked'
+        await until(() => evaluate(`${q('#proof-state')}.textContent === 'Not checked yet'
           && ${q('[data-block-id=img] figure > img')}?.complete === true`), `${at}: the fixed address is saved`);
-        // The fix turned the Proof Unchecked and took its Show away: Back to Proof lands on the Proof, with its ring.
+        // The fix left the Proof not checked and took its Show away: Back to Proof lands on the Proof, with its ring.
         await evaluate(`[...document.querySelectorAll(${JSON.stringify(BACK)})].find((b) => b.getClientRects().length)
           .focus()`);
         await press('Enter');

@@ -4,6 +4,17 @@ import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
 
 export const EDITOR = 'document.querySelector("bp-agility")';
+export const NOTE = 'bp-agility [data-slot=agility-key-note]';
+export const PALETTE = '[data-slot=agility-block-popover] [data-slot=popover-trigger]';
+export const FILTER = '[data-slot=agility-block-palette] input';
+export const PANEL = '[data-slot=agility-block-inspector]';
+export const APPLY = `${PANEL} ui-button[aria-label=Apply] [data-slot=button]`;
+export const MORE = '#more ui-popover-trigger button';
+export const CHECK = '#check [data-slot=button]';
+export const SKIP = '#check-skip [data-slot=button]';
+export const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
+export const DELETE = `${PANEL} ui-button[aria-label="Delete block"] [data-slot=button]`;
+export const KINDS = [['hea', 'heading'], ['par', 'paragraph'], ['quo', 'quote'], ['act', 'action'], ['lis', 'list']];
 export const blockOf = (/** @type {string} */ type) => `${EDITOR}.section.blocks.findLast((b) => b.type === '${type}')`;
 export const MOD = process.platform === 'darwin' ? 4 : 2;
 const CODES = { Home: 36, Tab: 9, Enter: 13, Escape: 27, ' ': 32, ArrowUp: 38, ArrowDown: 40, Delete: 46, '.': 190 };

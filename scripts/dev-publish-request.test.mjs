@@ -77,7 +77,7 @@ test('Check page unlocks Publish request for the saved revision only',
     const publishAX = nodes.find((node) => node.role?.value === 'button' && node.name?.value === 'Publish request');
     assert.equal(publishAX?.description?.value, 'Run Check page first');
     await click(PUBLISH);
-    await proofState('Unchecked');
+    await proofState('Not checked yet');
     const top = await canvasTop();
     await screenshot('01-check-required.png');
 
@@ -133,7 +133,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await click('#retry-save [data-slot=button]');
     await wait("editor.rev === '2' && !editor.readOnly");
     assert.equal(await evaluate('editor.proofBundle'), null);
-    await proofState('Unchecked');
+    await proofState('Not checked yet');
     assert.equal(await evaluate('proofSurfaces.hidden'), true);
     assert.deepEqual(await publishState(), checkFirst);
     await evaluate('scrollTo(0, 0)');

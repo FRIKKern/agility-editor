@@ -94,7 +94,7 @@ test('Check page names starter blocks one by one up to three, then in one senten
         await send('Input.dispatchKeyEvent', { type: 'keyDown', ...enter, text: '\r' });
         await send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
       } else await click(CHECK);
-      const shown = await until(proof, (value) => value && !/^(Unchecked|Checking)/.test(value.state),
+      const shown = await until(proof, (value) => value && !/^(Not checked yet|Checking)/.test(value.state),
         `${width} ${scheme} proof`, t.signal);
       match(shown.state, /^Clean on Web\b(?!.*, with gaps)/, `${width} ${scheme}: ${JSON.stringify(shown)}`);
       equal(shown.hidden, false);

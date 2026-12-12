@@ -141,7 +141,7 @@ for (const [width, height, scheme] of LOOKS) {
     await reveal('#check [data-slot=button]');
     await tab.click('#check [data-slot=button]');
     // The server renders the page at 5 widths, which under load takes longer than a click's 8 s.
-    const proved = `!/^(Unchecked|Checking)/.test(${query('#proof-state')}.textContent)`;
+    const proved = `!/^(Not checked yet|Checking)/.test(${query('#proof-state')}.textContent)`;
     await until(() => evaluate(proved), 'the Proof', 30000);
     equal(await evaluate(`${query('#proof-state')}.textContent`), 'Blocked');
     match(await evaluate(`${query('#proof-status')}.innerText`), /has no alt text/);

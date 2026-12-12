@@ -1,22 +1,15 @@
-// One whole edit by keyboard only, as an author: insert five kinds of block, edit, reorder, apply in the inspector,
-// delete, undo, reset and undo it, Check page and Publish request. Each step counts its key presses, and each place
-// focus lands is checked: visible, in the window and not covered.
+// One whole edit by keyboard only, as an author: insert five kinds of block, go from the new one to Check page,
+// edit, reorder, apply in the inspector, delete, undo, reset and undo it, Check page and Publish request. Each step
+// counts its key presses, and each place focus lands is checked: visible, in the window and not covered.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { EDITOR, HINT, MOD, PAINT, SEEN, TOP, blockOf, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
-
-const NOTE = 'bp-agility [data-slot=agility-key-note]';
-const PALETTE = '[data-slot=agility-block-popover] [data-slot=popover-trigger]';
-const FILTER = '[data-slot=agility-block-palette] input';
-const PANEL = '[data-slot=agility-block-inspector]';
-const APPLY = `${PANEL} ui-button[aria-label=Apply] [data-slot=button]`;
-const MORE = '#more ui-popover-trigger button';
-const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
-const DELETE = `${PANEL} ui-button[aria-label="Delete block"] [data-slot=button]`;
-const KINDS = [['hea', 'heading'], ['par', 'paragraph'], ['quo', 'quote'], ['act', 'action'], ['lis', 'list']];
+import {
+  APPLY, CHECK, DELETE, EDITOR, FILTER, HINT, KINDS, MOD, MORE, NOTE, PAINT, PALETTE, PANEL, PUBLISH, SEEN, SKIP, TOP,
+  blockOf, is, keyboard, waiter,
+} from './lib/keyboard-journey.mjs';
 
 test('a whole edit by keyboard only: every step is reached, said and kept in view', {
   skip: !findChrome(), timeout: 300000,
@@ -92,6 +85,23 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
         await wait(is(`[data-block-id="${await evaluate(`${blockOf('action')}.id`)}"]`));
       }
       step('1 insert five');
+
+      // From the new list to Check page: one Tab to "Go to Check page", drawn under the canvas, and Enter. Before
+      // the first check the header's summary says "Not checked yet". Then back to the list, not counted.
+      const list = `[data-block-id="${await evaluate(`${blockOf('list')}.id`)}"]`;
+      assert.equal(await evaluate(is(list)), true);
+      await press('Tab');
+      assert.equal(await evaluate(is(SKIP)), true, 'one Tab from the canvas reaches Go to Check page');
+      await shot('1-go-to-check-page');
+      await press('Enter');
+      assert.equal(await evaluate(is(CHECK)), true, 'Enter puts focus on Check page');
+      const summary = `document.querySelector('nav [data-slot=agility-surface-parity]').innerText`;
+      assert.equal(await evaluate(summary), 'Not checked yet', 'the header says what its state means');
+      await shot('1-check-page-focus');
+      step('1 block to Check page');
+      assert.ok(counts['1 block to Check page'] <= 3, 'Check page is at most 3 presses from a block');
+      await tabTo(list);
+      from = presses();
 
       // 2. Edit the new heading's words in place.
       const heading = await evaluate(`${blockOf('heading')}.id`);
@@ -193,7 +203,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       step('7 reset and undo reset');
 
       // 8–9. Check page, then Publish request.
-      await tabTo('#check [data-slot=button]', 8);
+      await tabTo(CHECK, 8);
       await press('Enter');
       await wait(`document.getElementById('proof-state')?.textContent.startsWith('Clean')`);
       step('8 check page');

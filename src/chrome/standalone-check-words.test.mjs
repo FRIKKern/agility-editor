@@ -79,7 +79,7 @@ test('a Check page that can’t reach the server never talks about saving', asyn
     'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.']);
   equal(note()[0], 'Check page couldn’t run. Try again.');
   await edit();
-  equal(said()[0], 'Unchecked');
+  equal(said()[0], 'Not checked yet');
   sync();
   deepEqual(note(), ['Run Check page first', 'Run Check page first'], 'a new version has not been tried yet');
 });

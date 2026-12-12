@@ -1,5 +1,6 @@
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
+import { mountCheckSkip } from '../chrome/check-skip.js';
 import { mount as mountBlockPalette } from '../chrome/palette-mount.js';
 import { mountHeader, mountMore } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
@@ -16,6 +17,7 @@ if (editor instanceof BpAgility) {
   let checkImages = async () => {};
   mountMore(document);
   mountTabNearest(document);
+  mountCheckSkip(document, editor);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
     {

@@ -115,7 +115,7 @@ test('Email cards, lists, chips and SVG notes, Terminal captions and stacking, a
       await click('#check [data-slot=button]');
       // The proof measures the live page at five widths, so it takes longer than a preview.
       const state = `(() => { const text = ${query('#proof-state')}.textContent;
-        return !['Unchecked', 'Checking'].includes(text) && text; })()`;
+        return !['Not checked yet', 'Checking'].includes(text) && text; })()`;
       for (const end = Date.now() + 180000; !(await evaluate(state));) {
         ok(Date.now() < end, `${tag}: the proof finishes: ${await evaluate(`${query('#proof-status')}.innerText`)}`);
         await setTimeout(250);

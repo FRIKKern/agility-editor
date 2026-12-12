@@ -7,6 +7,9 @@ import { placePublish } from './publish-place.js';
 import { backToProof, createShowButton } from './show-label.js';
 import { followProof } from './web-summary.js';
 
+/** Proof's state word before a check, and after an edit: no result for this draft yet. The summary shows it too. */
+export const UNCHECKED = 'Not checked yet';
+
 /**
  * Shows an issue's block on the Web canvas and lands on the field that fixes it (none: the block itself); Back to
  * Proof runs `onBack`. The returned callback retires that button when the proof is replaced.
@@ -89,9 +92,9 @@ export function mountStandaloneProof(doc, showIssue) {
     if (proofIssues) proofIssues.textContent = '';
     showNext();
     byId('proof-empty').hidden = !values[4];
-    // The status is a Tab stop only while it has a result to read; it is announced as a status either way. Unchecked,
-    // it still takes focus from Back to Proof, and keeps it when a save clears the result under it.
-    if (/^(Unchecked|Checking)$/.test(values[0])) {
+    // The status is a Tab stop only while it has a result to read; it is announced as a status either way. Not checked
+    // yet, it still takes focus from Back to Proof, and keeps it when a save clears the result under it.
+    if (values[0] === UNCHECKED || values[0] === 'Checking') {
       status.setAttribute('tabindex', '-1');
       status.removeAttribute('aria-live');
     } else status.setAttribute('tabindex', '0');

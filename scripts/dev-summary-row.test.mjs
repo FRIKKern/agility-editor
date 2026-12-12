@@ -1,7 +1,7 @@
-// The summary beside the surface switch keeps its row through Check page, in headless Chrome against the dev server
-// at 390, 768, 1024 and 1280, light and dark: on a page with a problem on Web, the summary grows from "Unchecked" to
-// its counts, and the canvas stays where it was. Its status line stays on the summary's first line. With CI_FONT=1
-// on a Mac it runs with CI's wider text (CONTRIBUTING.md).
+// The summary beside the surface switch keeps its row through Check page, in headless Chrome against the dev
+// server at 390, 768, 1024 and 1280, light and dark: on a page with a problem on Web, the summary grows from
+// "Not checked yet" to its counts, and the canvas stays where it was. Its status line stays on the summary's first
+// line. With CI_FONT=1 on a Mac it runs with CI's wider text (CONTRIBUTING.md).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -62,11 +62,12 @@ test('Check page never moves the canvas: the summary keeps its row as its counts
           && !${q('#check')}.hasAttribute('disabled') && !${SUMMARY}?.hasAttribute('aria-busy')`, `${at} ready`);
         await settle();
         const before = await evaluate(ROW);
-        assert.equal(before.summary, 'Unchecked', at);
+        assert.equal(before.summary, 'Not checked yet', at);
         assert.equal(await evaluate(`${STATUS}.textContent`), 'Showing the Web page.', at);
 
         await click('#check [data-slot=button]');
-        await until(`!['Unchecked', 'Checking'].includes(${q('#proof-state')}.textContent)`, `${at} the check ends`);
+        await until(`!['Not checked yet', 'Checking'].includes(${q('#proof-state')}.textContent)`,
+          `${at} the check ends`);
         await until(`!${SUMMARY}.hasAttribute('aria-busy') && ${SUMMARY}.innerText.includes('Terminal')`,
           `${at} the counts`);
         await evaluate('scrollTo(0, 0)');

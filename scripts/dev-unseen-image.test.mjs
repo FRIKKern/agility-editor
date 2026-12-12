@@ -104,7 +104,7 @@ test('an image that doesn\'t load, or is on http://, is a problem on Web with Sh
     await until(() => evaluate(`!${q('#check')}.hasAttribute('disabled')`), 'Check page is ready');
     await evaluate(`${q(CHECK)}.focus()`);
     await press('Enter');
-    await until(() => evaluate(`!['Unchecked', 'Checking'].includes(${q('#proof-state')}.textContent)`),
+    await until(() => evaluate(`!['Not checked yet', 'Checking'].includes(${q('#proof-state')}.textContent)`),
       'the check ends');
     await until(() => evaluate(`!${q('[data-slot=agility-surface-parity]')}.hasAttribute('aria-busy')`),
       'the surface comparison ends');
@@ -147,7 +147,7 @@ test('an image that doesn\'t load, or is on http://, is a problem on Web with Sh
     await press('a', 4);
     await send('Input.insertText', { text: next });
     await press('Enter');
-    await until(() => evaluate(`${q('#proof-state')}.textContent === 'Unchecked'
+    await until(() => evaluate(`${q('#proof-state')}.textContent === 'Not checked yet'
       && ${q('[data-block-id=img] figure > img')}?.getAttribute('src') === ${JSON.stringify(next)}
       && ${q('[data-block-id=img] figure > img')}.complete`), `${at}: the new address is saved`);
   };
