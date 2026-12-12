@@ -172,8 +172,7 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
       ])`), true);
       saved = await savedAfter(saved.rev, 'alt text');
       await ready(saved.rev);
-      equal(await evaluate(`${query('[data-slot=agility-surface-status]')}.textContent`),
-        'Showing the Web page. Some blocks are read-only here.');
+      equal(await evaluate(`${query('[data-slot=agility-surface-status]')}.textContent`), 'Showing the Web page.');
     }
     await assertLayout(WEB, 'data-block-id');
     equal(await evaluate(`document.querySelector('[data-block-id=hero-action-1] a').getAttribute('href')`), LEARN_MORE);
