@@ -62,7 +62,7 @@ export async function openChrome(t, parts, height) {
 
   const port = await freePort();
   if (await chromeUp(port)) throw new Error(`Chrome port ${port} is already in use`);
-  await startTestChrome(t, port, { waitMs: 25000 });
+  await startTestChrome(t, port);
   const signal = AbortSignal.any([t.signal, AbortSignal.timeout(10000)]);
   const [target] = await fetch(`http://127.0.0.1:${port}/json/list`, { signal }).then((response) => response.json())
     .catch((error) => {

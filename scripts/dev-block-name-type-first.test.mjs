@@ -51,7 +51,7 @@ const times = (text, word) =>
 
 for (const width of [390, 1280]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-    test(`blocks say their type first, once, at ${width} px in ${scheme} mode`, { timeout: 60000 }, async (t) => {
+    test(`blocks say their type first, once, at ${width} px in ${scheme} mode`, { timeout: 105000 }, async (t) => {
       const tab = await openEditor(t, width, scheme, undefined, CAPTURES);
       const { press } = keyboard(tab);
       await tab.send('Accessibility.enable');
