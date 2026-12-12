@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
-import { mount } from './embed-harness.mjs';
+import { lendUndo } from '../chrome/bar.js';
+import { dispatchFrom, mount } from './embed-harness.mjs';
 import { publishBlock, stepSaid, titlesChanged } from './history-view.js';
 
 const MOVED = 'Moved Heading “Welcome”';
@@ -95,4 +96,28 @@ test('while a save has failed, Publish request names the button there is: Retry 
   el.setAttribute('draft-unsaved', 'conflict');
   assert.equal(publishBlock(/** @type {any} */ (el), /** @type {any} */ ({ proofBlock: () => '' })),
     'Load the newer version first', 'a page changed elsewhere: Load, not Retry save');
+});
+
+test('a step the page lends Redo, as Redo reset, runs while the editor has no step of its own', () => {
+  const { el, note } = editor();
+  const bar = el.querySelector('[data-slot="agility-bar"]');
+  const redo = bar.querySelector('[aria-label="Redo"]');
+  const slot = /** @type {HTMLElement} */ (redo.querySelector('[data-slot="button"]'));
+  const shown = () => [redo.hasAttribute('disabled'), slot.title];
+  /** @type {string[]} */ const ran = [];
+  lendUndo(bar, { title: 'Redo reset', run: () => ran.push('reset') }, 'redo');
+  assert.deepEqual(shown(), [false, 'Redo: reset']);
+  slot.dispatchEvent(new Event('click'));
+  dispatchFrom(slot, 'keydown', { key: 'z', metaKey: true, shiftKey: true });
+  assert.deepEqual(ran, ['reset', 'reset'], 'the bar’s Redo and ⌘⇧Z both run it');
+  assert.equal(stepSaid('redo', 'Undo reset the page'), 'Redid: reset the page.', 'Redo reset’s words, as steps say');
+  el.apply(move, MOVED);
+  assert.deepEqual(shown(), [true, 'Redo'], 'a new edit comes first');
+  el.undo();
+  assert.deepEqual(shown(), [false, 'Redo: move Heading “Welcome”'], 'and so does the editor’s own Redo');
+  slot.dispatchEvent(new Event('click'));
+  assert.equal(note(), 'Redid: moved Heading “Welcome”.');
+  lendUndo(bar, null, 'redo');
+  assert.deepEqual(shown(), [true, 'Redo']);
+  assert.deepEqual(ran, ['reset', 'reset']);
 });

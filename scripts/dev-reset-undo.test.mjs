@@ -16,6 +16,7 @@ const RUNS = DIR ? [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark
 const RESET = '#reset [data-slot=button]';
 const UNDO = '#undo-reset [data-slot=button]';
 const BAR_UNDO = 'bp-agility ui-button[aria-label=Undo]';
+const BAR_REDO = 'bp-agility ui-button[aria-label=Redo]';
 const EXTRA = Array.from({ length: 13 }, (_, i) =>
   ({ type: 'paragraph', id: `extra${i + 1}`, text: `Note ${i + 1}.` }));
 
@@ -111,7 +112,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await wait("!editor.readOnly && editor.rev === '3'");
         assert.equal(await evaluate('editor.section.blocks.length'), 4);
         assert.equal(await text('reset-status'),
-          'The page is back to its 4 blocks. Undo reset brings back your 17 blocks.');
+          'The page is back to its 4 blocks. Undo reset brings back your 17 blocks. ⌘Z (or Ctrl+Z) works too.');
         assert.equal(await evaluate("document.getElementById('reset-status').getAttribute('role')"), 'status');
         assert.equal(await focusIn('#more'), true, 'focus is back on More after the reset');
         await evaluate('scrollTo(0, 0)');
@@ -129,8 +130,8 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
 
         // Reset starts Undo over, so the bar's Undo and ⌘Z (here Ctrl+Z) take Undo reset's place: ⌘Z from More,
         // where Reset leaves focus, then the bar's Undo by the keyboard. Once undone, each is plain Undo again.
-        const barUndo = () => evaluate(`(() => {
-          const host = document.querySelector('${BAR_UNDO}');
+        const barUndo = (button = BAR_UNDO) => evaluate(`(() => {
+          const host = document.querySelector('${button}');
           return [host.hasAttribute('disabled'), host.querySelector('[data-slot=button]').title];
         })()`);
         assert.deepEqual(await barUndo(), [true, 'Undo'], 'Undo reset gave the bar its Undo back');
@@ -152,6 +153,25 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
           assert.equal(await evaluate("document.getElementById('undo-reset').hidden"), true);
           assert.deepEqual(await barUndo(), [true, 'Undo'], `${how}: one press, one undo`);
           assert.equal(await focusIn(how === 'keys' ? '#more' : BAR_UNDO), true, `${how}: focus stays where it was`);
+        }
+
+        // After Undo reset, Redo resets again: ⌘⇧Z (here Ctrl+Shift+Z) from More, then the bar's Redo by keyboard.
+        for (const how of ['keys', 'bar']) {
+          assert.deepEqual(await barUndo(BAR_REDO), [false, 'Redo: reset'], `${how}: the bar offers the reset again`);
+          if (how === 'keys') {
+            await evaluate(`document.querySelector('${MORE}').focus()`);
+            await key('Z', 'KeyZ', 10);
+          } else await press(`${BAR_REDO} [data-slot=button]`);
+          await wait(`!editor.readOnly && editor.rev === '${++rev}'`);
+          assert.equal(await evaluate('editor.section.blocks.length'), 4);
+          assert.equal(await text('reset-status'), 'Redid: reset the page.');
+          assert.equal(await evaluate("document.getElementById('undo-reset').hidden"), false);
+          assert.deepEqual([await barUndo(), await barUndo(BAR_REDO)], [[false, 'Undo: reset'], [true, 'Redo']]);
+          assert.equal(await focusIn(how === 'keys' ? '#more' : BAR_REDO), true, `${how}: focus stays where it was`);
+          if (how === 'keys') await shot('redid');
+          await key('z', 'KeyZ', 2);
+          await wait(`!editor.readOnly && editor.rev === '${++rev}'`);
+          assert.deepEqual((await draft()).section, kept.section, `${how}: ⌘Z brings every block back again`);
         }
 
         // A reset the server refuses says so plainly and keeps the page.
