@@ -125,7 +125,6 @@ for (const [width, scheme] of RUNS) {
     assert.match(await evaluate("document.querySelector('ui-dialog-content:not([hidden])').textContent"),
       /Load the newer version\?.*Your unsaved edit will be lost\. This can’t be undone\./s);
     await shot('03-confirm');
-    console.log('PROBE', await evaluate("[...document.querySelectorAll('ui-dialog')].map((d) => d.outerHTML.slice(0, 1500)).join('\\n')"));
     await click(CONFIRM);
     await wait(`/^Could not load the newer version/.test(document.getElementById('draft-error').textContent)`);
     assert.match(await status(), /The page is unchanged\. Couldn’t reach the editor’s server\./);
