@@ -3,6 +3,7 @@ import { starterNotes } from '../core/starter-words.js';
 import { EMPTY_PAGE } from '../canvas/empty-page.js';
 import { readerState } from '../model/bound-display.js';
 import { typeName } from '../model/block-type-name.js';
+import { NOTHING_TO_CHECK } from './bar.js';
 import {
   blockedLayoutLine, cleanHeadline, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
 } from './proof-headline.js';
@@ -144,6 +145,8 @@ export function mountStandaloneProof(doc, showIssue) {
 
   /** @param {import('./standalone-shell.js').Draft} saved */
   function showBundle(saved, { bundle, omitted = 0, videoOmitted = 0, headingWarnings = [], findings = [] }) {
+    // No blocks, no measure: whatever the check says, the page is not clean, and Publish request stays held.
+    if (!saved.section.blocks.length) return showProof(NOTHING_TO_CHECK);
     const widths = new Set(bundle.diffs.map((diff) => diff.width)).size;
     const worst = bundle.diffs.reduce((max, diff) => diff.changed_px > max.changed_px ? diff : max,
       { changed_px: 0 });

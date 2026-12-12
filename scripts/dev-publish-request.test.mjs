@@ -8,6 +8,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const CHECK = '#check [data-slot=button]';
+const NOTHING = 'Nothing to check yet: add a block first.';
 const STARTER = 'Clean on Web · Email: 1 difference from Web · Terminal: 2';
 
 test('Check page unlocks Publish request for the saved revision only',
@@ -183,4 +184,14 @@ test('Check page unlocks Publish request for the saved revision only',
         + '2 blocks are left out until they are filled, so they weren’t measured.');
     assert.equal(await evaluate("publish.hasAttribute('aria-disabled')"), false);
     await screenshot('07-omitted-blocks.png', '#proof-summary');
+
+    // No blocks: nothing is measured, so the check is never clean, and Publish request stays held and says why.
+    draft.section.blocks = [];
+    for (const frame of Object.values(draft.section.layout.frames)) frame.places = {};
+    await saveAndCheck(NOTHING);
+    await evaluate("window.note = document.querySelector('[data-slot=agility-publish] small')");
+    assert.deepEqual(await publishState(), [true, 'true', -1, NOTHING, true, 'visible']);
+    assert.equal(await evaluate('note.textContent'), NOTHING);
+    assert.equal(await evaluate('document.activeElement.id'), 'proof-status', 'focus lands on the line');
+    await screenshot('08-no-blocks.png', '#proof-status');
   });

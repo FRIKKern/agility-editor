@@ -12,6 +12,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const COPY = 'This page has nothing to show yet.';
 const NOTICE = 'Readers would see an empty page. Every block is left out.';
 const TITLE = 'Field notes';
+const NOTHING = 'Nothing to check yet: add a block first.';
 
 async function until(read) {
   const deadline = Date.now() + 30000;
@@ -61,7 +62,7 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
       const button = '#check [data-slot=button]';
       await evaluate(`document.querySelector('${button}').scrollIntoView({ block: 'center' })`);
       await click(button);
-      await until(() => evaluate(`/^(Clean on Web\\b|Blocked$)/
+      await until(() => evaluate(`/^(Clean on Web\\b|Blocked$|Nothing to check)/
         .test(document.querySelector('#proof-state').textContent)`));
       match(await evaluate("document.querySelector('#proof-state').textContent"), state,
         await evaluate("document.querySelector('#proof-summary').textContent"));
@@ -146,5 +147,29 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
         .then((text) => text === NO_WORDS));
       equal(await evaluate(`document.querySelector('#${region} > h3').textContent`), TITLE);
       await shot(`empty-${surface}-1280-light`);
+    }
+
+    // No blocks at all: nothing is measured, so it is not clean, and Publish request is held and says why.
+    section.blocks = [];
+    for (const frame of Object.values(section.layout.frames)) frame.places = {};
+    const none = await fetch(new URL('/api/draft', server.url), {
+      method: 'PUT', body: JSON.stringify({ section, fields }),
+    });
+    equal(none.status, 200, 'the empty draft saves');
+    await metrics(390);
+    await open('/', editorReady);
+    const publish = 'ui-button[aria-label="Publish request"] [data-slot=button]';
+    const held = `[document.querySelector('${publish}').getAttribute('aria-disabled'),
+      document.querySelector('${publish}').title]`;
+    deepEqual(await evaluate(held), ['true', NOTHING], 'before a check');
+    await check(new RegExp(`^${NOTHING}$`));
+    deepEqual(await evaluate(held), ['true', NOTHING], 'after it');
+    equal(await evaluate("document.querySelector('bp-agility').isProofClean()"), false);
+    equal(await evaluate("document.querySelector('#proof-empty').hidden"), true, 'no "every block" of no blocks');
+    equal(await evaluate('document.activeElement.id'), 'proof-status', 'focus lands on the line');
+    equal(await evaluate('document.documentElement.scrollWidth === innerWidth'), true);
+    for (const theme of ['light', 'dark']) {
+      await scheme(theme);
+      await shot(`no-blocks-check-390-${theme}`);
     }
   });
