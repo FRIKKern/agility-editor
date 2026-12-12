@@ -58,6 +58,12 @@ for (const [width, scheme] of RUNS) {
     const focusIn = (/** @type {string} */ selector) => evaluate(
       `document.activeElement === document.querySelector(${JSON.stringify(selector)})`);
     const draft = async () => (await fetch(new URL('/api/draft', server.url))).json();
+    // Enter as a keyboard types it: with its text, so the focused native button is pressed.
+    const enter = async () => {
+      const press = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...press });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...press });
+    };
 
     await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
@@ -98,7 +104,7 @@ for (const [width, scheme] of RUNS) {
 
     // Copy my edit, by keys: the unsaved heading's words, "Copied.", and focus stays on the button.
     await evaluate(`document.querySelector('${COPY}').focus()`);
-    await key('Enter');
+    await enter();
     await wait(`document.querySelector('${WRAP} [role=status]').textContent !== ''`);
     assert.equal(await note(), 'Copied.');
     assert.equal(await focusIn(COPY), true);
@@ -127,18 +133,18 @@ for (const [width, scheme] of RUNS) {
     await shot('04-load-failed');
 
     // Esc closes the confirm with nothing loaded, and focus goes back to Load.
-    await key('Enter');
+    await enter();
     await wait("document.querySelector('ui-dialog-content:not([hidden])')");
     await key('Escape');
     await wait(`!document.querySelector('ui-dialog-content:not([hidden])')
       && document.activeElement === document.querySelector('${LOAD}')`);
-    assert.equal(await evaluate('editor.rev'), '1');
+    assert.equal(await evaluate('editor.section.blocks[0].heading'), 'Typed here', 'nothing loaded');
 
     // Load: the server's newer page, focus on its first block, the conflict gone, and the next edit saves.
-    await key('Enter');
+    await enter();
     await wait("document.querySelector('ui-dialog-content:not([hidden])')");
     await click(CONFIRM);
-    await wait(`editor.rev === '2' && !editor.readOnly`);
+    await wait(`editor.section.blocks[0].heading === 'Saved in another tab' && !editor.readOnly`);
     await wait("document.activeElement?.closest('[data-block-id]')?.dataset.blockId === 'h1'");
     assert.equal(await evaluate('editor.section.blocks[0].heading'), 'Saved in another tab');
     assert.equal(await status(), '');
@@ -148,7 +154,10 @@ for (const [width, scheme] of RUNS) {
     await shot('05-loaded');
     assert.equal(await evaluate(`editor.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Typed again' } })`),
       true);
-    await wait(`editor.rev === '3' && !editor.readOnly`);
-    assert.equal((await draft()).section.blocks[0].heading, 'Typed again');
+    for (let tries = 0; (await draft()).section.blocks[0].heading !== 'Typed again'; tries++) {
+      assert.ok(tries < 100, 'the edit after Load saves');
+      await pause(50);
+    }
+    await wait("!editor.readOnly && !editor.hasAttribute('draft-unsaved')");
   });
 }
