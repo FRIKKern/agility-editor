@@ -90,9 +90,9 @@ export function buildProse(doc, block, label, fields) {
   if (list) return buildList(doc, list);
   const parts = proseParts(block, label, fields);
   const root = doc.createElement(parts.tag);
+  if ('words' in parts) root.dir = 'auto';
   if (parts.style) root.setAttribute('style', parts.style);
   if ('words' in parts) {
-    root.dir = 'auto';
     root.textContent = parts.words;
     return root;
   }
@@ -116,10 +116,10 @@ export function proseHtml(block, { mark, escape, fields }) {
   if (list) return listHtml(list, { mark, escape });
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
   const style = parts.style ? ` style="${parts.style}"` : '';
-  if ('words' in parts) return `<${parts.tag} ${mark}${style}>${escape(parts.words)}</${parts.tag}>`;
+  if ('words' in parts) return `<${parts.tag} ${mark} dir="auto"${style}>${escape(parts.words)}</${parts.tag}>`;
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
-    return `<${tag}${style ? ` style="${style}"` : ''}>${text}</${tag}>`;
+    return `<${tag} dir="auto"${style ? ` style="${style}"` : ''}>${text}</${tag}>`;
   }).join('');
   return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

@@ -97,7 +97,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
   await apply();
   const edited = await saved((value) => heading(value) === 'Edited welcome');
   equal(at(edited), '1,3,4,13');
-  match(await readHtml(), /<h2 data-block="h1">Edited welcome<\/h2>/);
+  match(await readHtml(), /<h2 data-block="h1" dir="auto">Edited welcome<\/h2>/);
   await click(UNDO);
   const undone = await saved((value) => heading(value) === 'Welcome');
   equal(at(undone), '1,3,4,13');

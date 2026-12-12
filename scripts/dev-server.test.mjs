@@ -49,9 +49,10 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
   const html = await live.text();
   doesNotMatch(html, /<script\b|text-wrap:\s*pretty/i);
   for (const s of ['data-skin="neutral" data-color-scheme="system"',
-    '<section data-section="s1" data-slot="agility-canvas"', '<h1 data-block="h1">Welcome</h1>',
-    '<p data-block="p1">Start with a shape.', '<figcaption>A study in simple shapes.</figcaption>',
-    '<a data-block="a1" data-slot="agility-action" href="#">Return to the top</a>', '@container (width >= 48em)']) {
+    '<section data-section="s1" data-slot="agility-canvas"', '<h1 data-block="h1" dir="auto">Welcome</h1>',
+    '<p data-block="p1" dir="auto">Start with a shape.', '<figcaption>A study in simple shapes.</figcaption>',
+    '<a data-block="a1" data-slot="agility-action" dir="auto" href="#">Return to the top</a>',
+    '@container (width >= 48em)']) {
     ok(html.includes(s), s);
   }
   match(html, /<figure><img data-block="img" .*alt="A triangle centered on a plain background\."/);
@@ -84,7 +85,7 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   match(live, /&lt;script&gt;test&lt;\/script&gt; &amp; &quot;text&quot;/);
   doesNotMatch(live, /data-block="a1"|<script\b|javascript:/i);
   deepEqual(await (await post('/api/reset')).json(), { ...initial, rev: '3' });
-  match(await readHtml(), /<h1 data-block="h1">Welcome<\/h1>/);
+  match(await readHtml(), /<h1 data-block="h1" dir="auto">Welcome<\/h1>/);
 });
 
 test('proof returns 503 without Chrome', async (t) => {

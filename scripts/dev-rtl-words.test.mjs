@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EDITOR, keyboard, openEditor } from '../test-support/dev-editor-tab.mjs';
+import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
 
 const ARABIC = 'تبدأ الجولة في Spring.';
 const ENGLISH = 'Spring starts in مارس.';
@@ -159,4 +159,31 @@ test('the canvas edit box keeps a centred heading centred in English and Arabic'
   assert.deepEqual(alignments, [
     ['Spring tours', 'ltr', 'center', 'center', true], [TITLE, 'rtl', 'center', 'center', true],
   ]);
+});
+
+test('/live gives the heading, each prose line and each list item its own direction', { timeout: 90000 }, async (t) => {
+  const { evaluate, send, shot } = await openEditor(t, 390, 'light', (section) => {
+    page(section);
+    section.blocks.push({ id: 'rtl-quote', type: 'quote', text: ARABIC, attribution: 'A guide' },
+      { id: 'rtl-list', type: 'list', items: [{ text: HEBREW,
+        children: [{ type: 'list', items: ['Meet here.'] }] }] });
+  }, CAPTURES);
+  const url = await evaluate('new URL("/live", location.href).href');
+  assert.equal((await send('Page.navigate', { url })).errorText, undefined);
+  await until(() => evaluate(`location.pathname === '/live' && !!document.querySelector('[data-block=rtl-list]')`)
+    .catch(() => false), 'the live page');
+  await evaluate('document.fonts.ready.then(() => true)');
+  await shot('live-rtl');
+
+  const directions = await evaluate(`[
+    '.canvas', '[data-block=h1]', '[data-block=p1]', '[data-block=rtl-paragraph]',
+    '[data-block=rtl-callout] p:first-child', '[data-block=rtl-callout] p:last-child',
+    '[data-block=rtl-quote] p', '[data-block=rtl-quote] footer',
+    '[data-block=rtl-list] > li > div', '[data-block=rtl-list] li li > div',
+  ].map((selector) => {
+    const el = document.querySelector(selector);
+    return el ? getComputedStyle(el).direction : null;
+  })`);
+  assert.deepEqual(directions, ['ltr', 'rtl', 'ltr', 'rtl', 'rtl', 'ltr', 'rtl', 'ltr', 'rtl', 'ltr']);
+  assert.deepEqual(await evaluate(prose('[data-block=rtl-paragraph]')), ['rtl', 'start', true, false, true]);
 });
