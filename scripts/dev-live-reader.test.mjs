@@ -26,6 +26,12 @@ const ROOM = `(() => { const width = document.documentElement.clientWidth;
   return { side: document.documentElement.scrollWidth - width, past,
     cols: getComputedStyle(document.querySelector('.canvas')).getPropertyValue('--agility-cols').trim() }; })()`;
 
+// The gap the canvas draws between its columns, in px: its room less its tracks, over the gaps between them.
+const GAP = `(() => { const canvas = document.querySelector('.canvas'), style = getComputedStyle(canvas);
+  const tracks = style.gridTemplateColumns.split(' ').map(parseFloat);
+  const room = canvas.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  return Math.round((room - tracks.reduce((sum, track) => sum + track)) / (tracks.length - 1) * 100) / 100; })()`;
+
 /** @param {import('node:test').TestContext} t */
 async function liveTab(t) {
   const port = await freePort();
@@ -115,6 +121,14 @@ test('/live never scrolls sideways for a reader with twice the usual text, and k
   for (const [width, cols] of /** @type {const} */ ([[767, '8'], [768, '24'], [1440, '24']])) {
     await look(width);
     deepEqual(await evaluate(ROOM), { side: 0, past: 0, cols }, `${width} at 16 px`);
+  }
+  // Text enlarged by a page style, which media queries don't count: at 768 the wide frame's gaps must still fit.
+  for (const width of [320, 390, 768, 1440]) {
+    await look(width);
+    equal(await evaluate(GAP), 16, `${width} at 100 %: the author's gaps`);
+    await evaluate(`document.documentElement.style.fontSize = '200%'`);
+    const { side, past } = await evaluate(ROOM);
+    deepEqual({ side, past }, { side: 0, past: 0 }, `${width} at 200 % text by a page style`);
   }
   // The browser's own text size (Settings › Font size), which media queries count em in.
   await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
