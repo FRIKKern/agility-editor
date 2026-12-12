@@ -45,9 +45,9 @@ export function keepSheetFocusInView(win, aside) {
     row.style.removeProperty('bottom');
     // The sheet's end scroll padding (index.html) keeps a typed caret above the pinned row. With the row gone with the
     // fields, or with focus after the row (Layout's fields), it left a caret 25 px at 200 % text on a phone, and
-    // the first key lifted the field under the top fade.
+    // the first key lifted the field under the top fade. 0 px cut Apply layout's ring at the window's edge.
     const sheet = /** @type {HTMLElement} */ (aside), focus = doc.activeElement;
-    sheet.style.scrollPaddingBlockEnd = focus && aside.contains(focus) && follows(row, focus) ? '0px' : '';
+    sheet.style.scrollPaddingBlockEnd = focus && aside.contains(focus) && follows(row, focus) ? `${RING}px` : '';
     if (!pinned()) return;
     const panel = row.closest('.panel'), back = aside.querySelector(BACK);
     const height = (/** @type {Element | null} */ el) => el?.getBoundingClientRect().height ?? 0;

@@ -10,7 +10,9 @@ import {
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { liveProofInput, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
 import { readDraftBody, readDraftJson, serverErrorWords } from './lib/draft.mjs';
-import { FRAMES, LiveMeasurementError, measureCanvases, measureLive } from './lib/proof-canvas.mjs';
+import {
+  FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
+} from './lib/proof-canvas.mjs';
 import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
 
 export { stopOwnedChrome };
@@ -44,12 +46,14 @@ export async function prove(origin, { section, fields, rev }, frames = FRAMES, p
     await writeFile(file, withAssetBase(await live.text(), origin));
     const snapshot = await measureLive(file, port, frames);
     const links = stylesheets(loadBarkuiAssets(ROOT, PARTS).baseCss);
-    const { canvasFrames, dropped } = await measureCanvases(origin, port, { section, fields },
-      { frames, liveBlocks: snapshot.blocks, dir, links });
+    // The 200 % text pass runs in its own tab while the editor's canvases are measured.
+    const [{ canvasFrames, dropped }, large] = await Promise.all([measureCanvases(origin, port, { section, fields },
+      { frames, liveBlocks: snapshot.blocks, dir, links }), measureLarge(file, port)]);
     const { input, findings } = liveProofInput({ ...snapshot, rev, canvas_frames: canvasFrames }, section);
-    const bundle = judge(input);
+    const largeFindings = largeTextFindings(large, section);
+    const bundle = withLargeText(judge(input), largeFindings);
     const skipped = bundle.laws.some(({ id, status }) => id === 'skipped-heading-level' && status === 'fail');
-    result = { bundle, liveUrl, findings: [...findings, ...dropped],
+    result = { bundle, liveUrl, findings: [...findings, ...dropped, ...largeFindings],
       ...readerProofNotes({ section, fields }, snapshot.blocks, skipped) };
   } finally {
     let cleanup;

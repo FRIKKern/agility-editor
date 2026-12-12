@@ -79,14 +79,14 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     if (owns(controls, exportButton.host, exportButton.slot) && !readOnly && preview?.html) {
       onExportHtml({ html: preview.html, envelope: preview.envelope, valid: true });
     }
-  });
+  }, true);
   if (exportButton) controls.append(exportButton.host);
 
   const sourceButton = createChromeButton(doc, 'View HTML source', () => {
     if (owns(sheet, source, sourceButton.host, sourceButton.slot) && code.parentNode === source && preview?.html) {
       setSourceExpanded(code.hidden);
     }
-  });
+  }, true);
   source.prepend(sourceButton.host);
 
   const mailFrame = createMailFrame(doc);
@@ -109,7 +109,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
       loadImages = !loadImages;
       updateSheet();
     }
-  });
+  }, true);
   images.append(imagesButton.host);
 
   function setSourceExpanded(expanded) {

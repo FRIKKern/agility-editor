@@ -70,6 +70,10 @@ const LAWS = {
     page: ({ widths, at }) => widths.length ? `The page scrolls sideways${at}. Readers have to pan to read it.`
       : 'The page wasn’t measured at 320 px, so sideways scrolling wasn’t checked. Check the page again.',
   },
+  'large-text': {
+    say: (f) => (LARGE[String(f.kind)] ?? LARGE.unmeasured)(f, atLarge(f.widths ?? [])),
+    page: (f) => (f.kind === 'sideways' ? LARGE.page : LARGE.unmeasured)(f, atLarge(f.widths ?? [])),
+  },
   'reading-order': {
     say: ({ name }) => `${name} is read out of the order it’s shown in. Screen reader users hear a different page.`,
     page: () => 'Blocks are read out of the order they’re shown in. Screen reader users hear a different page.',
@@ -78,6 +82,17 @@ const LAWS = {
     say: ({ reason, name }) => incompleteMeasurementWords(reason, name),
     page: ({ reason }) => incompleteMeasurementWords(reason),
   },
+};
+/** What the 200 % text pass found (scripts/lib/large-text.mjs), by kind.
+ * @type {Record<string, (f: Said, at: string) => string>} */
+const LARGE = {
+  squeezed: ({ name, drawn, span }, at) => `${name} is squeezed to ${drawn} of its ${span} px${at}. `
+    + 'Readers who enlarge their text get a narrow strip.',
+  clipped: ({ name }, at) => `The words in ${name} are cut off${at}. Shorten them or give the block more room.`,
+  sideways: ({ name }, at) => `${name} is wider than the screen${at}, so the page scrolls sideways.`,
+  page: (_, at) => `The page scrolls sideways${at}. Readers who enlarge their text have to pan to read it.`,
+  unmeasured: (_, at) => `The page couldn’t be measured${at}, so the check can’t vouch for it. `
+    + 'Check the page again.',
 };
 const ALT_HELP = 'Screen readers have nothing to say for it.';
 const UNKNOWN = 'A check on the live page failed. Check the page again.';
@@ -101,6 +116,10 @@ function atWidths(widths) {
   const list = widths.length > 1 ? `${widths.slice(0, -1).join(', ')} and ${widths.at(-1)}` : String(widths[0]);
   return ` at ${list} px wide`;
 }
+
+/** " at 200 % text, 1544 px wide": the large-text pass (scripts/lib/large-text.mjs) reads 32 px text.
+ * @param {number[]} widths */
+const atLarge = (widths) => ` at 200 % text${widths.length ? `,${atWidths(widths).slice(3)}` : ''}`;
 
 /** 'Heading “Harbour notes”', or 'A heading' with no words. A sentence's full stop stays out of the quotes, as the
  * line goes on after it. @param {Block | undefined} block @param {boolean} lead starts the sentence */

@@ -94,11 +94,11 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     button.host.parentNode === actions && button.slot.parentNode === button.host;
   const previous = createChromeButton(doc, 'Previous block', () => {
     if (ownsButton(previous)) move('ArrowUp');
-  });
+  }, true);
   previous.slot.title = 'Previous block (Shift+Tab or Up arrow)';
   const next = createChromeButton(doc, 'Next block', () => {
     if (ownsButton(next)) move('ArrowDown');
-  });
+  }, true);
   next.slot.title = 'Next block (Tab or Down arrow)';
   actions.append(previous.host, next.host);
 
