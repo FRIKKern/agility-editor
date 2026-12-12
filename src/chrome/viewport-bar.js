@@ -2,6 +2,7 @@ import { selectFrame } from '../geometry/breakpoints.js';
 import { createChromeButton } from './button.js';
 import { ROOMY } from './header-room.js';
 import { onCommittedValue, syncValue } from './value-part.js';
+import { isStressMode, STRESS_LABELS, STRESS_MARKUP } from './viewport-stress.js';
 
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
 /** @typedef {'off' | Case} StressMode */
@@ -11,35 +12,7 @@ import { onCommittedValue, syncValue } from './value-part.js';
 /** @typedef {ValuePart & { items: { value: string, label: string }[] }} SelectPart */
 
 const WIDTHS = new Map([375, 430, 768, 1280, 1440].map((width) => [String(width), width]));
-/** @type {Record<StressMode, string>} */
-const STRESS_LABELS = {
-  off: 'Your own text',
-  'text+40%': 'Text 40% longer',
-  'heading-3x': 'Headings 3× longer',
-  rtl: 'Right-to-left text',
-  'unbroken-tokens': 'Long unbroken words',
-  missing: 'Missing values',
-  empty: 'Empty values',
-};
-
-const STRESS_MARKUP = `
-<ui-field data-slot="field">
-  <ui-field-label data-slot="field-label">Canvas text</ui-field-label>
-  <ui-select data-slot="select" aria-label="Canvas text">
-    <ui-select-trigger>
-      <button type="button" data-slot="select-trigger">
-        <ui-select-value></ui-select-value>
-      </button>
-    </ui-select-trigger>
-  </ui-select>
-</ui-field>`;
-
 let nextStressId = 0;
-
-/** @param {unknown} value @returns {value is StressMode} */
-function isStressMode(value) {
-  return typeof value === 'string' && Object.hasOwn(STRESS_LABELS, value);
-}
 
 /**
  * Create the controls and status for a preview. The caller loads the BarkUI parts and applies requests via sync.
@@ -132,15 +105,23 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const view = doc.defaultView;
   const roomy = view?.matchMedia?.(ROOMY);
 
-  // Where they start folded, the open tools lie over the canvas, under the bar (its own box, or the editor's bar's
-  // that it joins) and at the window's top once the page scrolls the bar away; at the top all along they covered it at
-  // 200 % text. The page scrolls just enough to show them whole and keep the selected block between them and the
-  // inspector. Escape, or a press or focus outside the bar, folds them.
+  // Where they start folded, the open tools lie over the canvas: under the bar (its box, or the editor's bar it joins;
+  // at the window's top they covered it at 200 % text), at the top once the page scrolls the bar away, and never past
+  // the editor, which keeps room below for them so what follows is never under them. The page scrolls to show them
+  // whole and keep the selected block between them and the inspector. Escape, or a press or focus outside, folds them.
   const OVER = { position: 'fixed', insetInline: '0', zIndex: '2', flexWrap: 'wrap', alignItems: 'end',
     gap: space, padding: space, background: 'var(--ui-background)', borderBottom: '1px solid var(--ui-border)' };
   let over = false;
   const box = () => (bar.style.display === 'contents' ? bar.parentElement ?? bar : bar).getBoundingClientRect();
-  const pin = () => { if (over) tools.style.top = `${Math.max(0, box().bottom)}px`; };
+  const pin = () => {
+    const ed = /** @type {HTMLElement | null | undefined} */ (bar.closest?.('bp-agility'));
+    if (ed) ed.style.marginBlockEnd = '';
+    if (!over) return;
+    const [at, high, end] = [box().bottom, tools.offsetHeight || 0, ed?.getBoundingClientRect().bottom ?? Infinity];
+    const gap = Math.max(0, high - (end - at));
+    if (ed && gap) ed.style.marginBlockEnd = `${gap}px`;
+    tools.style.top = `${Math.min(Math.max(0, at), end + gap - high)}px`;
+  };
   /** @param {Event} event */
   const outside = (event) => { if (!bar.contains(/** @type {Node} */ (event.target))) fold(false); };
   // Escape closes the innermost thing first: a list open in the tools, even while focus is still on its trigger, keeps
