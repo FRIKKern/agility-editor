@@ -165,7 +165,8 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       match(missing.lines[1], /^Page title has no value yet\. Readers won’t see it\./);
       await shot('missing-h1', width);
       const gapPublish = await publish();
-      match(gapPublish.next, NEXT);
+      // the gap Proof lists is counted, never called ready: it warns, as the note does, and doesn't block
+      match(gapPublish.next, /^Checked: 1 block readers won’t see\. It doesn’t block publishing\. Your site publishes/);
       ok(gapPublish.description.startsWith('Clean on Web, with gaps'), gapPublish.description);
       await shot('missing-h1-publish-request', width);
 
