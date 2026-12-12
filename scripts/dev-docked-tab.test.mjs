@@ -60,9 +60,9 @@ test('Tab from a docked Email preview to the canvas, with a block selected at 20
           await evaluate(PAINT);
           const stop = await evaluate(STOP);
           stops.push(stop);
-          if (stop.name === 'View') await saveEvidence(tab, `docked-tab-${width}-${scheme}`);
+          if (stop.name === 'Width') await saveEvidence(tab, `docked-tab-${width}-${scheme}`);
         }
-        assert.ok(stops.some((stop) => stop.name === 'View'), 'Tab reaches View in the editor\'s bar');
+        assert.ok(stops.some((stop) => stop.name === 'Width'), 'Tab reaches Width in the editor\'s bar');
         assert.deepEqual(stops.filter((stop) => stop.seen.join() !== 'true,true,true'), [], 'every stop is seen');
       });
     }
