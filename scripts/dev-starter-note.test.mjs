@@ -143,7 +143,14 @@ test('Check page names starter blocks one by one up to three, then in one senten
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
     })()`);
-    await click('ui-button[aria-label=Apply] [data-slot=button]');
+    // The sheet refits to the edited fields a frame later (inspector-sheet-room.js), which can move Apply: a press
+    // measured before then lands on the control under it. Press Apply once it holds still for two frames.
+    const apply = 'ui-button[aria-label=Apply] [data-slot=button]';
+    await ready(`new Promise((done) => {
+      const at = () => JSON.stringify(${q(apply)}.getBoundingClientRect()), was = at();
+      requestAnimationFrame(() => requestAnimationFrame(() => done(at() === was)));
+    })`, 'Apply did not hold still');
+    await click(apply);
     const saved = await until(get, (d) => d?.rev !== rev, 'Apply did not save', t.signal);
     const action = saved.section.blocks.find((block) => block.id === id);
     equal(`${action.label} ${action.href}`, 'Plan a visit https://trail.example.test/visit');
