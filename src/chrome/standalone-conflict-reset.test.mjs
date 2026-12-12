@@ -98,10 +98,10 @@ test('Undo reset names the bound fields its page lacked, so the server keeps the
   assert.deepEqual(JSON.parse(options.body).missing, ['intro']);
 });
 
-test('a save conflict takes Redo reset back from the bar, so Redo resets nothing over the newer version', async (t) => {
-  const { doc, editor, elements, fetch, initial } = await afterReset(t);
+/** The editor's bar, which Undo reset lends its Redo to, then Undo reset: the bar offers Redo reset.
+ * @param {Awaited<ReturnType<typeof afterReset>>} parts @param {string[]} own the bar's own Redo presses */
+async function undoneWithBar({ doc, elements }, own = []) {
   const { document } = new JSDOM('<div id="host"></div>').window;
-  const own = [];
   const bar = createChromeBar(document, { frame: 'wide', onFrame() {}, onUndo() {}, onRedo: () => own.push('redo') });
   const host = Object.assign(document.getElementById('host'), { undo() {}, redo() {} });
   host.append(bar.bar);
@@ -112,6 +112,14 @@ test('a save conflict takes Redo reset back from the bar, so Redo resets nothing
   await setImmediate();
   const slot = /** @type {HTMLElement} */ (bar.toolbar.querySelector('[aria-label=Redo] [data-slot=button]'));
   assert.equal(slot.title, 'Redo: reset');
+  return { host, slot };
+}
+
+test('a save conflict takes Redo reset back from the bar, so Redo resets nothing over the newer version', async (t) => {
+  const parts = await afterReset(t);
+  const { editor, fetch, initial } = parts;
+  const own = [];
+  const { host, slot } = await undoneWithBar(parts, own);
   fetch.mock.mockImplementationOnce(REFUSED);
   const mine = structuredClone(initial.section);
   mine.blocks[0].heading = 'Typed here';
@@ -125,4 +133,26 @@ test('a save conflict takes Redo reset back from the bar, so Redo resets nothing
   await setImmediate();
   assert.equal(fetch.mock.callCount(), calls, 'no reset is sent');
   assert.deepEqual(own, ['redo'], 'Redo is the editor’s own again');
+});
+
+test('Redo of Reset sends the rev this tab saw, and a reset refused for a newer version is a conflict', async (t) => {
+  const parts = await afterReset(t);
+  const { doc, editor, elements, fetch, made, section } = parts;
+  const { host, slot } = await undoneWithBar(parts);
+  assert.equal(editor.rev, '2');
+  fetch.mock.mockImplementationOnce(REFUSED);
+  barUndo(host, 'redo');
+  await setImmediate();
+  const [path, options] = fetch.mock.calls.at(-1).arguments;
+  assert.equal(`${options.method} ${path}`, 'POST /api/reset');
+  assert.deepEqual(JSON.parse(options.body), { rev: '2' }, 'fenced on the restored draft, as a save is');
+  const status = elements.get('draft-error');
+  assert.equal(status.textContent, 'This page changed somewhere else, so it wasn’t reset.');
+  assert.equal(doc.activeElement, status);
+  assert.equal(editor.getAttribute('draft-unsaved'), 'conflict');
+  assert.deepEqual(editor.section, section, 'the page stays as this tab last saved it');
+  assert.equal(made.get('copy-edit').hidden, true, 'there is no unsaved edit to copy');
+  assert.equal(elements.get('reset').attributes.get('disabled'), true);
+  assert.equal(made.get('reset-held').hidden, false, 'Reset waits for Load');
+  assert.equal(slot.title, 'Redo', 'Redo reset is gone');
 });

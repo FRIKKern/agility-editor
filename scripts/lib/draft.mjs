@@ -8,10 +8,10 @@ const MAX_DRAIN_BYTES = 2 * MAX_DRAFT_BYTES;
 const BODY_TOO_LARGE = { status: 413, error: DRAFT_TOO_LARGE };
 
 /**
- * Reads one bounded JSON body, including when its length is unknown.
+ * Reads one bounded JSON body, including when its length is unknown. With `emptyOk`, no body reads as undefined.
  * @param {import('node:http').IncomingMessage} req
  */
-export async function readDraftJson(req) {
+export async function readDraftJson(req, emptyOk = false) {
   let oversized = Number(req.headers['content-length']) > MAX_DRAFT_BYTES;
   try {
     const chunks = [];
@@ -25,11 +25,17 @@ export async function readDraftJson(req) {
       else chunks.push(chunk);
     }
     if (oversized) return BODY_TOO_LARGE;
+    if (emptyOk && !bytes) return { body: undefined };
     return { body: JSON.parse(Buffer.concat(chunks).toString()) };
   } catch {
     return { status: 400, error: 'Invalid JSON.' };
   }
 }
+
+/** A save or reset body fenced on a revision other than the stored one: another tab saved since, so it is refused
+ * (409) rather than written over that newer version. A body without `rev` is not fenced.
+ * @param {any} body @param {string} rev */
+export const staleRev = (body, rev) => body?.rev !== undefined && body.rev !== rev;
 
 /** Why a section cannot be the draft's, or undefined when it can. */
 export function sectionError(section) {

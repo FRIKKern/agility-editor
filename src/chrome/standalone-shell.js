@@ -110,8 +110,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     el.rev = draft.rev;
   }
 
-  /** A save PUTs `section`, a reset POSTs, a restore PUTs the page a reset replaced, with its fields, and a load GETs
-   * the server's page after a conflict.
+  /** A save PUTs `section`, a reset POSTs this tab's rev, a restore PUTs the page a reset replaced, with its fields,
+   * and a load GETs the server's page after a conflict.
    * @param {Section | null} section @param {SaveKind} [kind] */
   async function save(section, kind = section ? 'save' : 'reset', fields = el.fields) {
     saving = true;
@@ -132,12 +132,10 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       const missing = isSave ? ledger.gone : unlisted(section, fields);
       const payload = section ? draftPayload(section, fields, saved.rev, missing) : undefined;
       if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
-      const next = section ? await requestStandalone('/api/draft', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: payload,
-      }) : kind === 'load' ? await requestStandalone('/api/draft')
-        : await requestStandalone('/api/reset', { method: 'POST' });
+      // A reset sends this tab's rev, as a save does, so one over a newer version is refused.
+      const next = kind === 'load' ? await requestStandalone('/api/draft') : await requestStandalone(
+        section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST',
+          headers: { 'content-type': 'application/json' }, body: payload ?? JSON.stringify({ rev: saved.rev }) });
       // Reset, Undo reset and Load end the Undo steps too; the reset status line already says what the page now holds.
       if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
