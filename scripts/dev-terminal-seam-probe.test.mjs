@@ -77,7 +77,7 @@ async function reader(t) {
 // TEMPORARY probe (window 30): the Terminal look right after a width change, the old way and the new. Not for merge.
 const SETTLED = `${q('[data-slot=agility-surface-parity]')}?.getAttribute('aria-busy') === null`;
 const RECT = `(() => { const r = ${q(TERMINAL)}.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY]; })()`;
-for (const mode of ['old', 'new']) {
+for (const mode of ['old', 'shifted']) {
   test(`PROBE terminal seam ${mode}`, { timeout: 900000 }, async (t) => {
     const out = [];
     for (let i = 0; i < Number(process.env.PROBE_N || 10); i++) {
@@ -86,7 +86,7 @@ for (const mode of ['old', 'new']) {
         await page.open();
         await page.surface('tui', TERMINAL);
         await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="120"]');
-        if (mode === 'new') await page.wait(SETTLED);
+        if (mode === 'shifted') await page.wait(SETTLED);
         await page.look(LOOKS[0]);
         const { line, cell, bottom } = await page.evaluate(`(() => {
           const pre = ${q(TERMINAL)}, style = getComputedStyle(pre), rows = pre.textContent.split('\\n');
@@ -94,7 +94,14 @@ for (const mode of ['old', 'new']) {
             bottom: rows.findIndex((row) => row.startsWith('┗')) };
         })()`);
         const busy = await page.evaluate(`!(${SETTLED})`);
-        const rows = pngPixels(await page.shot(TERMINAL, `probe-${mode}-${i}`));
+        let rows = pngPixels(await page.shot(TERMINAL, `probe-${mode}-${i}`));
+        if (mode === 'shifted') {
+          // As if the frame had moved up 100 px after the measure, as the Air saw while the check was busy.
+          const [x, y] = await page.evaluate('window.__clip');
+          const clip = { x: Math.round(x), y: Math.round(y) + 100, width: 340, height: 218, scale: 1 };
+          const { data } = await page.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
+          rows = pngPixels(Buffer.from(data, 'base64'));
+        }
         const after = await page.evaluate(RECT);
         const clip = await page.evaluate(`window.__clip`);
         const contrast = (pixel, ground) => Math.max(...pixel.map((value, k) => Math.abs(value - ground[k])));
