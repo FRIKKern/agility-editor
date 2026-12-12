@@ -6,7 +6,8 @@
 // rather than counting blocks: after only a move, "Your 4 blocks will be removed" would say nothing true.
 // Reset starts the Undo steps over, so while Undo reset is offered the bar's Undo and ⌘Z (Ctrl+Z) take it too. After
 // Undo reset, the bar's Redo and ⌘⇧Z reset the page again, until the next edit: the page Undo reset brought back is
-// kept for Undo reset once more, so redoing loses nothing.
+// kept for Undo reset once more, so redoing loses nothing. ⌘Z or ⌘⇧Z on a block keeps the author's place: the redraw
+// drops the block's focus, so it goes back to the block with the same id, or else to the first block.
 
 import { lendUndo } from './bar.js';
 import { keepFocusInView } from './focus-in-view.js';
@@ -39,6 +40,29 @@ export function mountReset(doc, hooks) {
   // At phone width with large text, Cancel is focused below the panel's edge unless it is brought into view.
   keepFocusInView(dialog);
   const bar = () => doc.querySelector('bp-agility [data-slot=agility-bar]');
+  const editor = () => /** @type {(HTMLElement & { focusBlock?: (id: string) => boolean }) | null} */ (
+    doc.querySelector('bp-agility'));
+  const canvas = () => editor()?.querySelector('[data-slot=agility-canvas]');
+  /** Where focus is on the canvas: a block's id, '' for elsewhere on it, or null when it is off the canvas. */
+  function onCanvas() {
+    const at = doc.activeElement;
+    if (!at || !canvas()?.contains(at)) return null;
+    return at.closest('[data-block-id]')?.getAttribute('data-block-id') ?? '';
+  }
+  /** Focus the redraw left on the whole canvas or on nothing goes back to the block it was on, or else to the first
+   * block, as after Start again (empty-page-start.js) and Load. @param {string | null} id @param {Draft} draft */
+  function refocus(id, draft) {
+    const el = editor(), now = doc.activeElement;
+    if (id === null || !el?.focusBlock || (now && now !== doc.body && now !== canvas())) return;
+    const block = (/** @type {string | undefined} */ key) => /** @type {HTMLElement | null | undefined} */ (
+      key ? canvas()?.querySelector(`[data-block-id=${JSON.stringify(key)}]`) : null);
+    const to = block(id) ? id : draft.section.blocks[0]?.id;
+    if (!to) return;
+    // With its ring, and in view: a focus that ⌘Z moved draws none of its own, as the key is a shortcut, not a move,
+    // and the first block may be far above where the author was.
+    block(to)?.focus(/** @type {FocusOptions} */ ({ focusVisible: true }));
+    el.focusBlock(to);
+  }
 
   function drop() {
     if (kept) lendUndo(bar(), null);
@@ -56,9 +80,11 @@ export function mountReset(doc, hooks) {
   async function reset(redo = false) {
     if (hooks.isBusy()) return;
     const before = hooks.current();
+    const at = onCanvas();
     status.textContent = '';
     const draft = await hooks.reset();
     if (!draft || !before) return;
+    refocus(at, draft);
     kept = before;
     undo.hidden = false;
     lendUndo(bar(), null, 'redo');
@@ -96,9 +122,12 @@ export function mountReset(doc, hooks) {
   async function undoReset() {
     if (!kept || hooks.isBusy()) return;
     const page = kept;
+    const at = onCanvas();
     status.textContent = '';
-    if (!(await hooks.restore(page))) return;
+    const draft = await hooks.restore(page);
+    if (!draft) return;
     drop();
+    refocus(at, draft);
     lendUndo(bar(), { title: 'Redo reset', run: () => reset(true) }, 'redo');
     const count = page.section.blocks.length;
     status.textContent = count === resetTo ? 'Reset undone: your edits are back.'

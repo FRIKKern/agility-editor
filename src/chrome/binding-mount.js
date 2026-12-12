@@ -64,11 +64,12 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   for (const field of seed) if (!fieldIssue(fields, field)) fields.push({ ...field });
   const report = () => onFields(fields.map((field) => ({ ...field })));
 
-  // Undo names the step by the field's title, as the panel does: "Undo Filled from Form title".
-  const bind = (/** @type {string} */ id, /** @type {string} */ field) =>
+  // Undo names the step by the field's title, as the panel does: "Undo Filled from Form title". Add field back names
+  // what it did instead, as its button says it: "Added field “intro” back".
+  const bind = (/** @type {string} */ id, /** @type {string} */ field, label = '') =>
     editor.apply({ op: 'set-block-binding', id, field,
       mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode },
-    `Filled from ${shortLabel(fieldTitle(field, fields))}`);
+    label || `Filled from ${shortLabel(fieldTitle(field, fields))}`);
   const inspector = createBindingPanel(doc, {
     onBind: (id, field) => {
       if (fields.some(({ name }) => name === field)) bind(id, field);
@@ -89,13 +90,13 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
       const last = known.get(name);
       const type = /** @type {DocField['type']} */ (types.includes(last?.type) ? last.type : types[0]);
       const field = { name, title: last?.title ?? name, type };
-      if (addField(field, id)) backs.push({ field, step: steps, undone: false });
+      if (addField(field, id, `Added field “${name}” back`)) backs.push({ field, step: steps, undone: false });
       sync();
     },
   });
 
   /** Adds `field` and binds the block to it, as one step. @param {DocField} field @param {string} id */
-  function addField(field, id) {
+  function addField(field, id, label = '') {
     const block = selectedBlock(editor, fields);
     if (fields.length >= MAX_DOC_FIELDS || block?.id !== id || !block.compatibleTypes.includes(field.type)
       || fieldIssue(fields, field)) return false;
@@ -104,7 +105,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     // binding takes its new field back out. With no acceptor an apply settles at once (an acceptor refuses the
     // verb outright), so no pending apply can leave the field behind.
     report();
-    if (bind(id, field.name)) return true;
+    if (bind(id, field.name, label)) return true;
     fields.pop();
     report();
     return false;
