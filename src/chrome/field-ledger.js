@@ -56,3 +56,12 @@ export function createFieldLedger() {
     },
   };
 }
+
+/** The fields `section` binds that `list` lacks, or undefined when it lacks none or there is no list.
+ * @param {{ blocks?: unknown } | null} section @param {FieldTitles | undefined} list */
+export function unlisted(section, list) {
+  if (!list) return undefined;
+  const listed = new Set(list.map(({ name }) => name));
+  const lacking = [...boundNames(section)].filter((name) => !listed.has(name));
+  return lacking.length ? lacking : undefined;
+}
