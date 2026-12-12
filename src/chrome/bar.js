@@ -146,8 +146,10 @@ export function mountUndoKeys(target, undo, redo) {
     const key = ev.key.toLowerCase();
     if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
     const run = key === 'y' || ev.shiftKey ? redo : undo;
-    if (!run || ev.composedPath().some((node) =>
-      /** @type {Element} */ (node).matches?.('input, textarea, bp-paper-editor, :read-write'))) return;
+    if (!run || ev.composedPath().some((target) => {
+      const node = /** @type {Element} */ (target);
+      return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
+    })) return;
     ev.preventDefault();
     run();
   });
