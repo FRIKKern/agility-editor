@@ -79,7 +79,7 @@ const SETTLED = `${q('[data-slot=agility-surface-parity]')}?.getAttribute('aria-
 const RECT = `(() => { const r = ${q(TERMINAL)}.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY]; })()`;
 test('PROBE terminal seam v5', { timeout: 900000 }, async (t) => {
   const out = [];
-  for (let i = 0; i < Number(process.env.PROBE_N || 12); i++) {
+  for (let i = 0; i < Number(process.env.PROBE_N || 16); i++) {
     await t.test(`v5 ${i}`, async (t) => {
       const page = await reader(t);
       await page.open();
@@ -96,7 +96,7 @@ test('PROBE terminal seam v5', { timeout: 900000 }, async (t) => {
             sel: ${q('bp-agility')}?.selectedBlockId ?? null, lefts: rows.slice(0, 14).map((r) => r[0]).join('') };
         })()`);
         const { line, cell, bottom } = info;
-        const rows = pngPixels(await page.shot(TERMINAL, `probe-${i}`));
+        const png = await page.shot(TERMINAL, `probe-${i}`), rows = pngPixels(png);
         const st2 = await page.evaluate(`${q(TERMINAL)}.scrollTop`);
         const contrast = (pixel, ground) => Math.max(...pixel.map((value, k) => Math.abs(value - ground[k])));
         let gap = -1;
@@ -105,7 +105,9 @@ test('PROBE terminal seam v5', { timeout: 900000 }, async (t) => {
           if (!row.slice(0, Math.ceil(cell)).some((p) => contrast(p, row[Math.ceil(cell) + 1]) > 12)) { gap = y; break; }
         }
         const ink = rows.slice(0, 30).map((row) => row.slice(0, 9).map((p) => contrast(p, row[Math.ceil(cell) + 1]) > 12 ? '#' : '.').join(''));
-        out.push({ i, look: look.join(' '), gap, st2, ...info, ink: gap >= 0 || i < 2 ? ink.join('|') : '' });
+        out.push({ i, look: look.join(' '), gap, st2, ...info, ink: gap >= 0 ? ink.join('|') : '' });
+        if (gap >= 0) t.diagnostic(`PROBE PNG ${png.toString('base64')}`);
+        if (gap >= 0) t.diagnostic(`PROBE HTML ${await page.evaluate(`${q(TERMINAL)}.outerHTML.slice(0, 3000)`)}`);
       }
     });
   }
