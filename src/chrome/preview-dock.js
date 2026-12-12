@@ -101,7 +101,9 @@ function moreBelow(region, view) {
   more.style.cssText = 'margin: -1rem 0 0; height: 1rem; overflow: hidden; font-size: 0.8125rem; line-height: 1rem;'
     + ' text-align: end; color: var(--ui-muted-foreground)';
   region.after(more);
-  const resize = view.ResizeObserver && new view.ResizeObserver(() => later());
+  const keep = holdFocus(region);
+  const changed = () => { keep(); later(); };
+  const resize = view.ResizeObserver && new view.ResizeObserver(changed);
   const update = () => {
     // The box keeps its height once capped, while what is in it grows: a picture loads, a frame redraws.
     for (const node of [region, ...region.children]) resize?.observe(node);
@@ -116,8 +118,36 @@ function moreBelow(region, view) {
   };
   region.addEventListener('scroll', later, { passive: true });
   // The region opens and closes, its panel redraws on each save, and fitPreviews sets its height.
-  new view.MutationObserver(later).observe(region, {
+  new view.MutationObserver(changed).observe(region, {
     attributes: true, attributeFilter: ['hidden', 'style'], childList: true, subtree: true, characterData: true,
   });
   update();
+}
+
+/**
+ * Content that arrives above the focus (Email's differences fill in when the browser is idle) never carries a focused
+ * control out of its preview's box. The browser's scroll anchoring (`overflow-anchor`) can't do this: Chrome doesn't
+ * anchor a box scrolled to its top, and it anchors the first thing shown, not the focus. So the control's place in the
+ * box is noted on focus and on each scroll. When the box's content changes (`keep`, from its observers, so before the
+ * next frame is drawn) and the box hasn't scrolled since, the box scrolls by as much as the control moved. Any scroll
+ * (the author's, focus brought into view, the browser's own anchoring) counts as wanted: nothing is undone.
+ * @param {HTMLElement} region
+ */
+function holdFocus(region) {
+  const doc = region.ownerDocument;
+  /** @type {{ node: Element, at: number, top: number } | undefined} */ let held;
+  const at = (/** @type {Element} */ node) => node.getBoundingClientRect().top - region.getBoundingClientRect().top;
+  const note = () => {
+    const node = doc.activeElement;
+    held = node && node !== region && region.contains(node) ? { node, at: at(node), top: region.scrollTop } : undefined;
+  };
+  region.addEventListener('focusin', note);
+  region.addEventListener('focusout', () => { held = undefined; });
+  region.addEventListener('scroll', note, { passive: true });
+  return () => {
+    if (!held || doc.activeElement !== held.node || !held.node.isConnected) return note();
+    const moved = held.top === region.scrollTop ? at(held.node) - held.at : 0;
+    if (Math.abs(moved) >= 1) region.scrollTop += moved;
+    note();
+  };
 }

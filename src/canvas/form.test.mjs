@@ -1,7 +1,7 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { canvasLabel } from '../model/block-name.js';
-import { buildForm, formHtml, formParts } from './form.js';
+import { buildForm, FORM_PREVIEW, formHtml, formParts } from './form.js';
 import { blockLabel } from './grid.js';
 
 const escape = (/** @type {unknown} */ text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -42,6 +42,7 @@ test('Web draws a form as its words, the same on the canvas and the live page, w
   deepEqual(text('dt'), ['Your response', 'Coming?']);
   deepEqual(text('dd'), ['—', 'Yes / No']);
   deepEqual(text('span'), ['Submit']);
+  equal(text('p').at(-1), FORM_PREVIEW, 'the canvas says what the live page says under Submit');
   deepEqual(all.filter((n) => /^(?:input|textarea|select|button|form|a)$/.test(n.tag)), [], 'nothing takes input');
   equal(node.textContent.includes(form.id), false);
   const live = formHtml(/** @type {any} */ (form), { mark: 'data-block="f"', escape });
@@ -49,6 +50,10 @@ test('Web draws a form as its words, the same on the canvas and the live page, w
   equal(live.startsWith('<div data-block="f" data-slot="agility-form" style="'), true);
   equal(formHtml(/** @type {any} */ ({ id: 'p', type: 'paragraph' }), { mark: '', escape }), '');
   equal(formParts(/** @type {any} */ ({ id: 'p', type: 'paragraph' })), null);
+  const reached = formHtml(/** @type {any} */ (form), { mark: '', escape, note: 'n' });
+  equal(reached.match(/<button[^>]*>|<p[^>]*id="n"/g)?.length, 2, 'live: Submit is a button, the line its note');
+  const words = (/** @type {string} */ html) => html.replace(/<[^>]+>/g, '');
+  equal(words(reached), words(node.markup), 'the canvas and the live page read the same words');
 });
 
 test('the canvas and every panel name a form by its title, else "Form"', () => {

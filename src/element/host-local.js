@@ -18,7 +18,7 @@ export const acceptHostBatch = (accept, ops, rev, opts, onAccepted, onRejected) 
  *   getFields?: () => import('../model/bound-display.js').FieldTitles,
  *   onPreview?: (section: import('../model/types.js').Section, frame: string, ids: string[]) => void,
  *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
- *   onSyncSelection: () => void, onFocusSelected: () => void, onSay?: (text: string) => void,
+ *   onSyncSelection: () => void, onFocusSelected: (reveal?: boolean) => void, onSay?: (text: string) => void,
  *   onEmit: (name: string, detail: object) => void }} ControllerHost */
 
 /** @param {{ epoch: () => number, rev: () => string, accept: () => Parameters<typeof acceptBatch>[0],

@@ -4,6 +4,7 @@ import { H3 } from './mail-preview-markup.js';
 import { own } from './mail-preview-view.js';
 import { writeProofNote } from './proof-note.js';
 import { createSurfaceParity, directBlocks, UNCHECKED } from './surface-parity-checks.js';
+import { rememberDifference, restoreListFocus } from './surface-parity-return.js';
 import { longCopy, proofNoteText } from './surface-parity-words.js';
 import { createShowButton, stackNote } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
@@ -161,14 +162,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     }
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);
-    if (focus) {
-      const fresh = buttons.filter(({ slot }) => focus.list.contains(slot));
-      const same = fresh.filter(({ blockId }) => blockId === previous?.blockId);
-      const exact = same.find(({ difference }) => difference.message === previous?.difference.message
-        && difference.fix === previous.difference.fix && difference.fieldIndex === previous.difference.fieldIndex);
-      const target = exact?.slot ?? same[0]?.slot ?? fresh[0]?.slot ?? focus.heading;
-      target.focus();
-    }
+    if (focus) restoreListFocus(focus, buttons, previous);
   }
 
   function showFailure(focus = focusedView()) {
@@ -220,8 +214,8 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
 
   return {
     line,
-    focusDifferences(/** @type {'email' | 'tui'} */ key) {
-      views.find((view) => view.key === key)?.heading.focus();
+    remember(/** @type {'email' | 'tui'} */ key, /** @type {Difference} */ difference) {
+      return rememberDifference(views.find((view) => view.key === key), buttons, difference);
     },
     /** Compares again at `cols`, then settles. */
     setTerminalWidth(/** @type {number} */ cols) {

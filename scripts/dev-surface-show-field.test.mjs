@@ -2,8 +2,10 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { FOCUS_BOX } from '../test-support/focus-box.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
+import { PAINT } from './lib/keyboard-journey.mjs';
 
 const CAPTURES = process.env.AGILITY_SHOW_FIELD_CAPTURES;
 const blocks = [
@@ -17,6 +19,8 @@ const blocks = [
 const selected = '[data-slot=agility-block][aria-selected=true]';
 const back = '[data-slot=agility-difference-return]:not([hidden]) [data-slot=button]';
 const surfaceBar = '[data-slot=agility-surface-bar] ui-segmented-control';
+const parity = '[data-slot=agility-surface-parity]';
+const status = '[data-slot=agility-surface-status]';
 
 const cases = [
   { id: 'empty-link', message: 'No URL yet.', field: 'Link URL', value: 'https://example.test/guide' },
@@ -58,8 +62,16 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
       .find((entry) => entry.firstElementChild.textContent.includes(${JSON.stringify(message)}))`;
     const target = `${row}?.querySelector('[data-slot=button]')`;
     await until(() => evaluate(`${target}?.tabIndex`), (tabIndex) => tabIndex === 0);
+    const index = await evaluate(`[...(${row}).parentElement.children].indexOf(${row})`);
     await evaluate(`${target}.focus()`);
+    const source = await evaluate(FOCUS_BOX);
     await key('Enter');
+    return { index, source };
+  };
+  const focusAfterBack = async () => {
+    await until(() => evaluate(`!${query(parity)}.hasAttribute('aria-busy')`), Boolean);
+    await evaluate(PAINT);
+    return evaluate(FOCUS_BOX);
   };
   const visibleFocus = (selector) => evaluate(`(() => {
     const active = document.activeElement;
@@ -75,7 +87,7 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
       !field || field.getBoundingClientRect().top >= 0];
   })()`);
   const visit = async (surface, panel, list, { id, message, field, value = '' }, at) => {
-    await activateRow(list, message);
+    const { index } = await activateRow(list, message);
     deepEqual(await visibleFocus(back), ['web', id, field, true, true, true], at);
     equal(await evaluate(`${query(back)}.textContent`), surface === 'email' ? 'Back to Email' : 'Back to Terminal', at);
     await shot(`${at}-show`);
@@ -98,37 +110,57 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
     await press(back);
     equal(await evaluate(`${query(surfaceBar)}.value`), surface, at);
-    equal(await evaluate('document.activeElement.id'), `${panel.slice(1)}-differences`, at);
     equal(await evaluate(`Boolean(${query(back)})`), false, at);
     await until(() => evaluate(`({
       at: ${JSON.stringify(at)},
       rows: ${query(list)}.textContent,
       readOnly: document.querySelector('bp-agility').readOnly,
     })`), (result) => result && !result.rows.includes(message));
+    const landed = await focusAfterBack();
     await shot(`${at}-back`);
+    const fallback = await evaluate(`(() => {
+      const rows = ${query(list + ' ul')}.children;
+      const row = rows[Math.min(${index}, rows.length - 1)];
+      const target = row?.querySelector('[data-slot=button]') ?? row ?? ${query(panel + '-differences')};
+      return [document.activeElement === target, rows.length, ${query(status)}.textContent,
+        target?.getAttribute('aria-label') ?? target?.textContent];
+    })()`);
+    const [rightTarget, length, words, target] = fallback;
+    equal(rightTarget, true, `${at} expected ${target}, got ${JSON.stringify(landed)}. Status: ${words}`);
+    deepEqual([landed.ring, landed.whole, landed.onTop], [true, true, true], JSON.stringify(landed));
+    if (!length && CAPTURES) t.diagnostic(JSON.stringify({ at, empty: landed, words }));
+    if (!length) ok(words.includes('Differences from Web'), words);
+    else ok(words.includes('nearest difference'), words);
   };
 
-  for (const width of [390, 1280]) {
+  for (const width of [390, 1440]) {
     for (const theme of ['light', 'dark']) {
-      await view(width, theme);
-      await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       for (const surface of ['email', 'tui']) {
-        await look.seed(blocks);
-        await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
-        await choose(surface);
         const panel = surface === 'email' ? '#mail-preview' : '#tui-preview';
         const list = `${panel} [data-slot=agility-surface-differences]`;
-        for (const entry of surface === 'email' ? [...emailOnly, ...cases] : cases) {
-          await visit(surface, panel, list, entry, `${surface}-${width}-${theme}-${entry.id}`);
-        }
-        if (surface === 'tui') {
-          await activateRow(list, 'Our garden seal');
-          equal(await evaluate('document.activeElement.dataset.blockId'), 'photo');
-          equal(await evaluate(`${query(back)}.textContent`), 'Back to Terminal');
-          await shot(`tui-${width}-${theme}-no-fixing-field`);
+        const at = `${surface}-${width}-${theme}`;
+        await t.test(at, async (lookCase) => {
+          await view(width, theme, 900);
+          await look.seed(blocks);
+          await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
+          await choose(surface);
+          const { source } = await activateRow(list, 'Our garden seal');
+          if (surface === 'tui') {
+            equal(await evaluate('document.activeElement.dataset.blockId'), 'photo');
+            equal(await evaluate(`${query(back)}.textContent`), 'Back to Terminal');
+            await shot(`${at}-no-fixing-field`);
+          }
           await press(back);
+          const landed = await focusAfterBack();
+          await shot(`${at}-same-show`);
+          if (CAPTURES) lookCase.diagnostic(JSON.stringify({ from: source, back: landed }));
+          deepEqual([landed.name, landed.ring, landed.whole, landed.onTop],
+            [source.name, true, true, true], JSON.stringify(landed));
           ok(await evaluate(`${query(list)}.textContent.includes('Our garden seal')`));
-        }
+          for (const entry of surface === 'email' ? [...emailOnly, ...cases] : cases) {
+            await visit(surface, panel, list, entry, `${at}-${entry.id}`);
+          }
+        });
       }
     }
   }
