@@ -16,6 +16,7 @@ const TERMINAL = '#tui-preview pre';
 const EMAIL = '[data-slot=agility-mail-preview-panel]';
 const DARK = `${EMAIL} [aria-label="Dark-mode checks"]`;
 const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+const SETTLED = `${q('[data-slot=agility-surface-parity]')}?.getAttribute('aria-busy') === null`;
 
 async function reader(t) {
   ok(findChrome(), 'Chrome is required for reader polish evidence');
@@ -39,8 +40,7 @@ async function reader(t) {
   }
   async function open() {
     equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
-    await wait(`document.readyState === 'complete' && ${q('bp-agility')}?.readOnly === false
-      && ${q('[data-slot=agility-surface-parity]')}?.getAttribute('aria-busy') === null`);
+    await wait(`document.readyState === 'complete' && ${q('bp-agility')}?.readOnly === false && ${SETTLED}`);
   }
   /** @param {(typeof LOOKS)[number]} look */
   async function look([width, value]) {
@@ -64,6 +64,9 @@ async function reader(t) {
         width: Math.floor(width), height: Math.floor(height), scale: 1 };
     })()`);
     const { data } = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
+    // Pixels are read by row: a frame that moved after it was measured would be read at the wrong rows.
+    deepEqual(await evaluate(`(() => { const { x, y } = ${q(selector)}.getBoundingClientRect();
+      return [Math.round(x + scrollX), Math.round(y + scrollY)]; })()`), [clip.x, clip.y], `${name} moved`);
     const png = Buffer.from(data, 'base64');
     const dir = process.env.AGILITY_READER_POLISH_EVIDENCE;
     if (dir) await writeFile(join(dir, `${name}.png`), png);
@@ -77,6 +80,9 @@ test('Terminal pane sides join between rows at phone and desktop widths', { time
   await page.open();
   await page.surface('tui', TERMINAL);
   await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="120"]');
+  // A new width checks the surfaces again once the browser is idle, and the Terminal's list of differences above the
+  // frame redraws. Unwaited, the frame moved up 100 px between the measure and the shot, which began mid-frame.
+  await page.wait(SETTLED);
   for (const look of LOOKS) {
     await page.look(look);
     const { line, cell, bottom, text } = await page.evaluate(`(() => {

@@ -60,6 +60,7 @@ async function reader(t) {
       // The whole frame: the preview it sits in scrolls inside a box of its own.
       ${q(selector)}.closest('[data-slot=agility-preview-dock] > *')?.style.setProperty('max-height', 'none');
       const { x, y, width, height } = ${q(selector)}.getBoundingClientRect();
+      window.__clip = [x + scrollX, y + scrollY];
       return { x: Math.round(x + scrollX), y: Math.round(y + scrollY),
         width: Math.floor(width), height: Math.floor(height), scale: 1 };
     })()`);
@@ -73,43 +74,40 @@ async function reader(t) {
 }
 
 
-// TEMPORARY probe (window 30): repeats the Terminal pane look and records what moves. Not for merge.
-const GEO = `(() => {
-  const pre = ${q(TERMINAL)}, r = pre.getBoundingClientRect(), region = pre.closest('[data-slot=agility-preview-dock] > *');
-  const g = region?.getBoundingClientRect();
-  return { pre: [r.x, r.y, r.width, r.height].map((v) => +v.toFixed(3)), sl: pre.scrollLeft, st: pre.scrollTop,
-    reg: g && [g.y, g.height, region.scrollTop, region.style.maxHeight].map((v) => typeof v === 'number' ? +v.toFixed(3) : v),
-    page: [scrollX, scrollY, innerWidth, innerHeight, document.documentElement.scrollWidth],
-    fs: getComputedStyle(pre).fontSize, first: pre.textContent.split('\\n')[0].slice(0, 3) };
-})()`;
-test('PROBE terminal seam', { timeout: 600000 }, async (t) => {
-  const page = await reader(t);
-  const out = [];
-  for (let i = 0; i < Number(process.env.PROBE_N || 10); i++) {
-    await page.open();
-    await page.surface('tui', TERMINAL);
-    await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="120"]');
-    for (const look of LOOKS.slice(0, 2)) {
-      await page.look(look);
+// TEMPORARY probe (window 30): the Terminal look right after a width change, the old way and the new. Not for merge.
+const SETTLED = `${q('[data-slot=agility-surface-parity]')}?.getAttribute('aria-busy') === null`;
+const RECT = `(() => { const r = ${q(TERMINAL)}.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY]; })()`;
+for (const mode of ['old', 'new']) {
+  test(`PROBE terminal seam ${mode}`, { timeout: 600000 }, async (t) => {
+    const page = await reader(t);
+    const out = [];
+    for (let i = 0; i < Number(process.env.PROBE_N || 10); i++) {
+      await page.open();
+      await page.surface('tui', TERMINAL);
+      await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="100"]');
+      await page.wait(SETTLED);
+      await page.click('[aria-label="Terminal width"] ui-segmented-control-item[value="120"]');
+      if (mode === 'new') await page.wait(SETTLED);
+      await page.look(LOOKS[0]);
       const { line, cell, bottom } = await page.evaluate(`(() => {
         const pre = ${q(TERMINAL)}, style = getComputedStyle(pre), rows = pre.textContent.split('\\n');
         return { line: parseFloat(style.lineHeight), cell: parseFloat(style.fontSize) * 0.63,
           bottom: rows.findIndex((row) => row.startsWith('┗')) };
       })()`);
-      const before = await page.evaluate(GEO);
-      const rows = pngPixels(await page.shot(TERMINAL, `probe-${i}-${look.join('-')}`));
-      const after = await page.evaluate(GEO);
+      const busy = await page.evaluate(`!(${SETTLED})`);
+      const rows = pngPixels(await page.shot(TERMINAL, `probe-${mode}-${i}`));
+      const after = await page.evaluate(RECT);
+      const clip = await page.evaluate(`window.__clip`);
       const contrast = (pixel, ground) => Math.max(...pixel.map((value, k) => Math.abs(value - ground[k])));
-      const ink = rows.slice(0, 16).map((row) => row.slice(0, 9).map((p) => contrast(p, row[Math.ceil(cell) + 1]) > 12 ? '#' : '.').join(''));
       let gap = -1;
       for (let y = Math.ceil(line * 0.7); y < Math.floor(line * (bottom + 0.3)); y++) {
         const row = rows[y];
         if (!row.slice(0, Math.ceil(cell)).some((p) => contrast(p, row[Math.ceil(cell) + 1]) > 12)) { gap = y; break; }
       }
-      out.push({ i, look: look.join(' '), gap, line, cell, before, after, ink: gap >= 0 || i === 0 ? ink.join('|') : '' });
+      out.push({ i, busy, clip, after, moved: Math.abs(after[1] - clip[1]) >= 1, gap });
     }
-  }
-  const fails = out.filter((o) => o.gap >= 0);
-  t.diagnostic(`PROBE fails ${fails.length} of ${out.length}`);
-  for (const o of out) t.diagnostic(`PROBE ${JSON.stringify(o)}`);
-});
+    t.diagnostic(`PROBE ${mode}: moved ${out.filter((o) => o.moved).length} of ${out.length}, ` +
+      `gap ${out.filter((o) => o.gap >= 0).length} of ${out.length}, busy ${out.filter((o) => o.busy).length}`);
+    for (const o of out) t.diagnostic(`PROBE ${mode} ${JSON.stringify(o)}`);
+  });
+}
