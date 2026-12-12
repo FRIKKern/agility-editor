@@ -1,8 +1,9 @@
 import { canvasLabel } from './block-name.js';
 import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHeadingWords, paragraphWords }
   from './block-words.js';
-import { displayBlock, readerGap } from './bound-display.js';
+import { displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
 import { listOf } from './list-items.js';
+import { fieldGone, goneWords } from './missing-field.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -81,4 +82,13 @@ export function printedAddress(words, href, pageUrl) {
     return new URL(href, pageUrl).href;
   }
   return href.replace(/^(?:mailto|tel):/i, '');
+}
+
+/** Proof's warning when a heading readers miss leaves a gap in their levels, `jump` the gap ("jump from level 1 to
+ * level 3"). A field the list lacks is named in quotes, as Block content names it.
+ * @param {string} field @param {import('./bound-display.js').FieldTitles | undefined} fields @param {string} jump */
+export function headingGapWarning(field, fields, jump) {
+  const fix = `headings ${jump}. Give it a fallback.`;
+  return fieldGone(field, fields) ? `${goneWords(field, 'A heading')} Readers’ ${fix}`
+    : `${shortFieldTitle(field, fields)} has no value yet, so readers’ ${fix}`;
 }

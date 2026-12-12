@@ -1,6 +1,7 @@
 import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { displayBlock, fieldTitle } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
+import { fieldGone } from '../model/missing-field.js';
 import { createBindingPanel } from './binding-panel.js';
 
 export { compatibleTypes, fieldIssue };
@@ -36,6 +37,11 @@ export function selectedBlock({ section, selected }, fields) {
     binding: typeof field === 'string' ? field : null, compatibleTypes: types };
 }
 
+/** Stop filling's step, by the field's title, or in quotes when `fields` lacks it, as the panel names it.
+ * @param {string} field @param {readonly DocField[]} fields */
+export const stoppedLabel = (field, fields) =>
+  `Stopped filling from ${fieldGone(field, fields) ? `“${field}”` : shortLabel(fieldTitle(field, fields))}`;
+
 /**
  * Mounts the field binding panel as a `.panel` region in `parent` and keeps it in step with the editor's selection.
  *
@@ -70,8 +76,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     },
     onUnbind: (id) => {
       const field = editor.section?.blocks.find((block) => block.id === id)?.binding?.field;
-      const label = field ? `Stopped filling from ${shortLabel(fieldTitle(field, fields))}` : undefined;
-      editor.apply({ op: 'clear-block-binding', id }, label);
+      editor.apply({ op: 'clear-block-binding', id }, field ? stoppedLabel(field, fields) : undefined);
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
