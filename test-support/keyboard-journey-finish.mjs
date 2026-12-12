@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import {
+  APPLY, CHECK, DELETE, EDITOR, MOD, MORE, NOTE, PAINT, PANEL, PUBLISH, TOP, blockOf, is,
+} from '../scripts/lib/keyboard-journey.mjs';
+
+/** Continue the keyboard edit through reorder, the inspector, undo, reset, check and publish.
+ * @param {{ width: number, heading: string, evaluate: (code: string) => Promise<any>,
+ *   wait: (condition: string) => Promise<void>, settled: () => Promise<void>,
+ *   press: (key: string, modifiers?: number) => Promise<void>, type: (words: string) => Promise<void>,
+ *   tabTo: (selector: string, modifiers?: number) => Promise<void>, arrowTo: (id: string) => Promise<void>,
+ *   step: (name: string) => void, shot: (name: string) => Promise<void>, counts: Record<string, number> }} journey
+ */
+export async function finishKeyboardEdit({ width, heading, evaluate, wait, settled, press, type, tabTo, arrowTo,
+  step, shot, counts }) {
+  const count = () => evaluate(`${EDITOR}.section.blocks.length`);
+
+  const note = () => evaluate(`document.querySelector('${NOTE}')?.textContent ?? ''`);
+
+  // 3. Move the heading below the others: lift, arrows until it overlaps nothing, drop.
+  await press(' ');
+  assert.match(await note(), /^Lifted Heading “Opening hours”/);
+  // The overlap is said as it begins and as it ends: the list, drawn last, ends it.
+  for (let i = 0; i < 20 && !/List “[^”]*”\.$/.test(await note()); i++) await press('ArrowDown');
+  assert.match(await note(), /^Row \d+, column \d+\. No longer overlaps .*List “[^”]*”\.$/);
+  await press(' ');
+  assert.match(await note(), /^Dropped Heading “Opening hours”/);
+  await settled();
+  assert.ok(await evaluate(`(() => {
+    const top = (id) => document.querySelector('bp-agility [data-block-id="' + id + '"]')
+      .getBoundingClientRect().top;
+    return top('${heading}') > top(${blockOf('list')}.id);
+  })()`), 'the heading now comes after the list');
+  step('3 reorder');
+
+  // 4. The quote's inspector: Enter opens it, Tab from the last field applies and stops on Apply.
+  const quote = await evaluate(`${blockOf('quote')}.id`);
+  await arrowTo(quote);
+  await press('Enter');
+  assert.equal(await evaluate(is(`${PANEL} textarea[name=quote]`)), true);
+  await press('a', MOD);
+  await type('Doors open at nine.');
+  // Straight on while the text saves: every key is kept, and the Tab out applies once the save ends.
+  await press('Tab');
+  await type('The caretaker');
+  await press('Tab');
+  await wait(`${blockOf('quote')}.attribution === 'The caretaker'`);
+  await settled();
+  assert.equal(await evaluate(`${blockOf('quote')}.text`), 'Doors open at nine.');
+  assert.equal(await evaluate(is(APPLY)), true, 'Tab stops on Apply, not on Delete block');
+  assert.equal(await evaluate(`document.activeElement.getAttribute('aria-disabled')`), 'true');
+  await shot('4-apply-focus');
+  await press('Enter');
+  assert.equal(await count(), 9, 'an Enter on the dimmed Apply deletes nothing');
+  // Tab on from the sheet's Delete block lands below it, where the next panel is drawn, not higher up the window.
+  // From 1660 px the inspector is a column beside the details: the next stop shows where the browser puts it.
+  await press('Tab');
+  assert.equal(await evaluate(is(DELETE)), true);
+  const deleteTop = await evaluate(TOP);
+  await press('Tab');
+  await evaluate(PAINT);
+  assert.equal(await evaluate(`!document.activeElement.closest('.inspector')`), true, 'Tab leaves the inspector');
+  const nextTop = await evaluate(TOP);
+  assert.ok(width > 1660 || nextTop > deleteTop, `the next stop is below Delete block (${nextTop} > ${deleteTop})`);
+  await shot('4-tab-after-delete');
+  // Shift+Tab comes back to the sheet's last control, Delete block, in view and on top.
+  await press('Tab', 8);
+  assert.equal(await evaluate(is(DELETE)), true, 'Shift+Tab comes back to Delete block');
+  await shot('4-back-to-delete');
+  await tabTo(APPLY, 8);
+  await press('Escape');
+  await wait(is(`[data-block-id="${quote}"]`));
+  step('4 inspector and Apply');
+
+  // 5–6. Delete it, then Undo brings it back with focus.
+  await press('Delete');
+  await wait(`${EDITOR}.section.blocks.length === 8`);
+  await settled();
+  assert.equal(await evaluate(is('[data-block-id]')), true, 'focus moves to a neighbour');
+  step('5 delete');
+  await press('z', MOD);
+  await wait(`${EDITOR}.section.blocks.length === 9`);
+  await settled();
+  await wait(is(`[data-block-id="${quote}"]`));
+  step('6 undo');
+
+  // 7. Reset from More, then Undo reset: focus comes back to More both times, not to the whole editor.
+  await tabTo(MORE, 8);
+  await press('Enter');
+  await wait(is('#reset [data-slot=button]'));
+  await press('Enter');
+  await wait(`document.activeElement?.textContent === 'Cancel'`);
+  await press('Tab');
+  await press('Enter');
+  await wait(`${EDITOR}.section.blocks.length === 4`);
+  await settled();
+  await wait(is(MORE));
+  await tabTo('#undo-reset [data-slot=button]');
+  await press('Enter');
+  await wait(`${EDITOR}.section.blocks.length === 9`);
+  await settled();
+  assert.equal(await evaluate(is(MORE)), true, 'Undo reset hands focus back to More');
+  await shot('7-undo-reset-focus');
+  step('7 reset and undo reset');
+
+  // 8–9. Check page, then Publish request.
+  await tabTo(CHECK, 8);
+  await press('Enter');
+  await wait(`document.getElementById('proof-state')?.textContent.startsWith('Clean')`);
+  step('8 check page');
+  await tabTo(PUBLISH);
+  await press('Enter');
+  // new blocks keep starter words: counted, never "ready"
+  await wait(`/Checked: .*starter words.* block publishing/.test(document.body.innerText)`);
+  step('9 publish request');
+  assert.ok(counts['9 publish request'] <= 3, 'at most 2 presses from the result');
+}

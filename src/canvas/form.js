@@ -2,8 +2,9 @@
 // for words: its title (strong) and intro, each question's label above a box with its value, placeholder or a dash
 // (muted), then its submit action drawn like an action button. Nothing here takes input: the canvas arranges the
 // page and never edits through a form. Structure is inline, so layout.css keeps its budget; colour is BarkUI tokens.
-// On the live page nothing collects a form's answers yet, so its Submit is a button a reader can reach that is
-// marked unavailable and described by a line under it that says so, and why.
+// Nothing collects a form's answers yet, so a line under its Submit says so, and why, on the canvas as on the live
+// page: Check page compares their words. On the live page Submit is a button a reader can reach, marked unavailable
+// and described by that line.
 import { formWords } from '../model/form-words.js';
 
 /** The line under a live form's Submit. */
@@ -24,7 +25,7 @@ const STYLE = {
   note: 'margin: 0; color: var(--ui-muted-foreground);',
 };
 
-/** What a form draws, or null for any other block. With `note`, the id of the line under it, its Submit is the
+/** What a form draws, or null for any other block. With `note`, the id of the line under Submit, its Submit is the
  * live page's unavailable button. @param {Block} block @param {string} [note] @returns {Part | null} */
 export function formParts(block, note) {
   const form = formWords(block);
@@ -42,7 +43,7 @@ export function formParts(block, note) {
     ...submit, tag: 'button', style: `${STYLE.submit} ${STYLE.button}`,
     attrs: ` type="button" aria-disabled="true" aria-describedby="${note}"`,
   } : { ...submit, tag: 'span' }] });
-  if (note) children.push({ tag: 'p', style: STYLE.note, text: FORM_PREVIEW, attrs: ` id="${note}"` });
+  children.push({ tag: 'p', style: STYLE.note, text: FORM_PREVIEW, ...(note && { attrs: ` id="${note}"` }) });
   return { tag: 'div', slot: 'agility-form', style: STYLE.root, children };
 }
 

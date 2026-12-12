@@ -1,35 +1,21 @@
-import { deepEqual, doesNotMatch, equal, fail, match, ok, rejects } from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import { syncBuiltinESMExports } from 'node:module';
-import { after, before, test } from 'node:test';
+import { deepEqual, equal, fail, match } from 'node:assert/strict';
+import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { FRAMES } from '../judge/browser/measure.mjs';
-import clean from '../judge/mutations/clean/snapshot.json' with { type: 'json' };
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { judgeLivePage, prove, startDevServer } from './dev.mjs';
-import { PARTS } from './lib/barkui-parts.mjs';
-import { freePort, useChrome } from '../test-support/chrome-env.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { devTestServer } from '../test-support/dev-test-server.mjs';
+import { prove } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
 const WIDTHS = [375, 430, 768, 1280, 1440];
 // Scroll law: 320px.
 const FRAMES_TO_TEST = [FRAMES[0], ...FRAMES.map((frame, i) => ({ ...frame, w: WIDTHS[i] }))];
-let server, proof, proofPort;
-
-before(async () => {
-  server = await startDevServer(0, async (origin, draft) =>
-    (proof = await prove(origin, draft, FRAMES_TO_TEST, proofPort)));
-});
-after(() => server?.close());
-
-const request = (path, init) => fetch(new URL(path, server.url), init);
-const readHtml = async (path = '/live') => (await request(path)).text();
-const draft = async () => (await request('/api/draft')).json();
-const put = (value) => request('/api/draft', {
-  method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(value),
-});
-const post = (path) => request(path, { method: 'POST' });
+let proof, proofPort;
+const server = devTestServer(async (origin, draft) =>
+  (proof = await prove(origin, draft, FRAMES_TO_TEST, proofPort)));
+const { draft, put, readHtml } = server;
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -39,108 +25,6 @@ async function until(read, matches) {
     if (Date.now() >= end) fail(`Unexpected value: ${JSON.stringify(actual)}`);
     await setTimeout(50);
   }
-}
-
-test('empty alt needs decoration', () => {
-  const snapshot = structuredClone(clean);
-  const image = snapshot.blocks[1];
-  image.alt = '';
-  for (const [decorative, faults] of [['yes', 0], [true, 0], ['no', 1], [undefined, 1]]) {
-    const section = { id: image.section, blocks: [{ id: image.id, type: 'figure', decorative }] };
-    const { status, laws } = judgeLivePage(snapshot, section);
-    equal(status, faults ? 'fail' : 'pass');
-    equal(laws.find(({ id }) => id === 'missing-alt').measured, faults);
-  }
-});
-
-test('HTTP serves the editor, assets and script-free live page', async () => {
-  const res = await request('/');
-  equal(res.status, 200);
-  match(res.headers.get('content-type'), /^text\/html/);
-  const index = await res.text();
-  equal(await readHtml('/index.html'), index);
-  for (const s of ['<title>Agility — page editor</title>', '<script type="importmap">', '<bp-agility ',
-    'href="/live"']) {
-    ok(index.includes(s), s);
-  }
-  const type = async (path) => (await request(path)).headers.get('content-type');
-  for (const part of PARTS) {
-    const path = `/barkui/parts/${part}/part.css`;
-    ok(index.includes(path));
-    match(await type(path), /^text\/css/);
-  }
-  match(await type('/barkui/boot.js'), /^text\/javascript/);
-  match(await type('/src/element/bp-agility.js'), /^text\/javascript/);
-  equal(await type('/favicon.svg'), 'image/svg+xml');
-  equal((await request('/src/model/')).status, 404);
-  equal((await request('/barkui/..%2f..%2fpackage.json')).status, 404);
-
-  const live = await request('/live');
-  equal(live.status, 200);
-  const html = await live.text();
-  doesNotMatch(html, /<script\b|text-wrap:\s*pretty/i);
-  for (const s of ['data-skin="neutral" data-color-scheme="system"',
-    '<section data-section="s1" data-slot="agility-canvas"', '<h1 data-block="h1">Welcome</h1>',
-    '<p data-block="p1">Start with a shape.', '<figcaption>A study in simple shapes.</figcaption>',
-    '<a data-block="a1" data-slot="agility-action" href="#">Return to the top</a>', '@container (width >= 48em)']) {
-    ok(html.includes(s), s);
-  }
-  match(html, /<figure><img data-block="img" .*alt="A triangle centered on a plain background\."/);
-  for (const [frame, cols] of [['compact', 8], ['wide', 24]]) {
-    const fixed = await readHtml(`/live?frame=${frame}`);
-    match(fixed, new RegExp(`--agility-cols:${cols}\\b`));
-    doesNotMatch(fixed, /@container \(width/);
-  }
-});
-
-test('draft validation, escaping, revision fencing and reset', async () => {
-  const initial = await draft();
-  equal(initial.rev, '1');
-  for (const body of [{ section: {} }, { section: { ...initial.section, blocks: [null] } },
-    { section: { ...initial.section, layout: { ...initial.section.layout, frames: {} } } }]) {
-    const res = await put(body);
-    equal(res.status, 400);
-    equal(typeof (await res.json()).error, 'string');
-  }
-  equal((await request('/api/draft', { method: 'PUT', body: '{' })).status, 400);
-  deepEqual(await draft(), initial);
-  const section = structuredClone(initial.section);
-  section.blocks[0].heading = '<script>test</script> & "text"';
-  section.blocks[3].href = 'javascript:alert(1)';
-  const res = await put({ section, rev: initial.rev });
-  equal(res.status, 200);
-  deepEqual(await res.json(), { section, fields: [], rev: '2', start: false });
-  equal((await put(initial)).status, 409);
-  const live = await readHtml();
-  match(live, /&lt;script&gt;test&lt;\/script&gt; &amp; &quot;text&quot;/);
-  doesNotMatch(live, /data-block="a1"|<script\b|javascript:/i);
-  deepEqual(await (await post('/api/reset')).json(), { ...initial, rev: '3' });
-  match(await readHtml(), /<h1 data-block="h1">Welcome<\/h1>/);
-});
-
-test('proof returns 503 without Chrome', async (t) => {
-  useChrome(t, '/nonexistent');
-  const res = await post('/api/proof');
-  equal(res.status, 503);
-  deepEqual(await res.json(), { error: 'Check page needs Chrome to measure the page, and none was found.' });
-});
-
-for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {
-  test(`proof keeps startup error on ${dir} cleanup failure`, async (t) => {
-    useChrome(t, '/usr/bin/false');
-    const remove = fs.rm;
-    const rm = t.mock.method(fs, 'rm', async (path, options) => {
-      await remove(path, options);
-      if (path.includes(`/agility-${dir}-`)) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
-    });
-    syncBuiltinESMExports();
-    t.after(() => { rm.mock.restore(); syncBuiltinESMExports(); });
-    const res = await post('/api/proof');
-    equal(res.status, 500);
-    equal(rm.mock.callCount(), 3 - index);
-    await rejects(rm.mock.calls[index].result, { code: 'EACCES' });
-    match((await res.json()).detail, /^headless Chrome on \d+ exited before it came up$/);
-  });
 }
 
 test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, async (t) => {
