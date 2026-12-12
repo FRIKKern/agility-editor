@@ -1,5 +1,6 @@
 import { focusDifference, mountDifferenceReturn } from './difference-focus.js';
 import { unseenImages } from './image-probe.js';
+import { keepRoom } from './keep-room.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { createSurfaceBar } from './surface-bar.js';
@@ -47,13 +48,16 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     tui: mountPreviewRegion(dock, {
       ...TUI_PREVIEW,
       createPanel: (doc) => createTuiPreviewPanel(doc, {
-        onWidthChange: (cols) => parity.setTerminalWidth(cols),
+        // The list of differences above the frame keeps its room, so the frame stays where the reader looks.
+        onWidthChange: (cols) => keepRoom(differences(), () => parity.setTerminalWidth(cols)),
         onPaintArt: (ids) => {
           if (!previews.tui.region.hidden) parity.setTerminalArt(ids);
         },
       }),
     }, 'tui-preview'),
   };
+  /** @returns {HTMLElement | null} */
+  const differences = () => previews.tui.region.querySelector('[data-slot=agility-surface-differences]');
   /** @type {Surface} */ let surface = 'web';
   /** @type {unknown} */ let section;
   const bar = createSurfaceBar(nav.ownerDocument, {
@@ -160,7 +164,7 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields) {
       try { section = structuredClone(saved); } catch { section = undefined; }
       for (const preview of Object.values(previews)) preview.sync(saved, fields);
-      parity.sync(saved, fields);
+      keepRoom(differences(), () => (parity.sync(saved, fields), parity.settled()), true);
       syncBar();
     },
   };

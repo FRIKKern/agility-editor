@@ -39,7 +39,8 @@ main[data-live] [data-slot=agility-canvas] {
   grid-template-columns: repeat(var(--agility-cols), minmax(0, 1fr));
   grid-auto-rows: auto;
   align-items: start;
-  column-gap: var(--agility-gap, var(--agility-gap-m));
+  /* Text enlarged by a page style isn't counted by the breakpoint: the gaps then never outgrow the canvas. */
+  column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
   padding: var(--agility-gap-s);
 }
 main[data-live] [data-slot=agility-block] {
