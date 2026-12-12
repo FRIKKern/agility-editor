@@ -63,6 +63,7 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
   }, async (t) => {
     const { evaluate, send, ready, shot } = await openEditor(t, 390, scheme, undefined, EVIDENCE);
     const wait = waiter(evaluate);
+    /** @type {string[]} */ const failed = [];
     // A window the author is in: focus fires its events, as it does for a person.
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     for (const [width, height, text] of [[390, 844, 16], [1440, 900, 16], [390, 844, 32], [1440, 900, 32]]) {
@@ -95,11 +96,10 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
         const after = await evaluate(SEEN(id));
         t.diagnostic(`${look}: before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
         await shot(`dock-focus-${value}-${text * 100 / 16}`);
-        const seen = (/** @type {Record<string, unknown>} */ { inBox, inWindow, aboveSheet }) =>
-          ({ inBox, inWindow, aboveSheet });
-        const whole = { inBox: true, inWindow: true, aboveSheet: true };
-        deepEqual(seen(before), whole, `${look}, before`);
-        deepEqual(seen(after), whole, look);
+        const whole = (/** @type {Record<string, unknown>} */ { inBox, inWindow, aboveSheet }) =>
+          inBox && inWindow && aboveSheet;
+        ok(whole(before), `${look}: the focused control is whole in its box to start with`);
+        if (!whole(after)) failed.push(look);
         // Focus elsewhere and the box scrolled: what the box shows stays put as content arrives above it.
         const moved = await evaluate(`(async () => {
           document.querySelectorAll('[data-late]').forEach((late) => late.remove());
@@ -109,7 +109,8 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
           const region = document.getElementById('${id}'), box = region.getBoundingClientRect();
           region.append(room);
           // The heading scrolled out: the browser anchors the first thing shown, and the content arrives above it.
-          region.scrollTop = region.querySelector(':scope > h2').getBoundingClientRect().bottom - box.top + 40;
+          const heading = region.querySelector(':scope > h2').getBoundingClientRect();
+          region.scrollTop += heading.bottom - box.top + 40;
           await ${PAINT};
           const shown = [...region.querySelectorAll('*')].find((node) => node.getBoundingClientRect().top > box.top
             && node.getBoundingClientRect().height > 0);
@@ -121,8 +122,9 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
           return { scrolled: region.scrollTop > 0, moved: Math.round(moved) };
         })()`);
         t.diagnostic(`${look}, focus elsewhere: ${JSON.stringify(moved)}`);
-        ok(moved.scrolled && Math.abs(moved.moved) <= 1, `${look}: anchoring keeps what the box shows`);
+        if (!moved.scrolled || Math.abs(moved.moved) > 1) failed.push(`${look}, focus elsewhere`);
       }
     }
+    deepEqual(failed, [], 'every look keeps the focused control in its box, and anchoring with the focus elsewhere');
   });
 }
