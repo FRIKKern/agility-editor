@@ -1,6 +1,7 @@
 import { selectFrame } from '../geometry/breakpoints.js';
 import { createChromeButton } from './button.js';
 import { ROOMY } from './header-room.js';
+import { onCommittedValue, syncValue } from './value-part.js';
 
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
 /** @typedef {'off' | Case} StressMode */
@@ -38,28 +39,6 @@ let nextStressId = 0;
 /** @param {unknown} value @returns {value is StressMode} */
 function isStressMode(value) {
   return typeof value === 'string' && Object.hasOwn(STRESS_LABELS, value);
-}
-
-/** @param {ValuePart} part @param {string | null} value */
-function syncValue(part, value) {
-  if (part.getAttribute('value') !== value) {
-    if (value === null) part.removeAttribute('value');
-    else part.setAttribute('value', value);
-  }
-  if ('value' in part && part.value !== value) part.value = value;
-}
-
-/** @param {ValuePart} part @param {(value: string) => void} change */
-function onCommittedValue(part, change) {
-  part.addEventListener('valuechange', (event) => {
-    if (event.target !== part) return;
-    const value = /** @type {CustomEvent} */ (event).detail?.value;
-    if (typeof value !== 'string') return;
-    // BarkUI emits valuechange before committing the value.
-    queueMicrotask(() => {
-      if (!event.defaultPrevented && part.value === value) change(value);
-    });
-  });
 }
 
 /**
@@ -132,8 +111,8 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const toggle = createChromeButton(doc, 'Width', () => {
     chosen = true;
     fold(!open);
-    // Opened in their own row, the tools take focus, as the canvas may have the window's height under them.
-    if (own) /** @type {HTMLElement | null} */ (widthControl.querySelector('[tabindex="0"]'))?.focus();
+    // Lying over the canvas, the tools take focus as a popover does, since the page may scroll Width out of sight.
+    if (over) /** @type {HTMLElement | null} */ (widthControl.querySelector('[tabindex="0"]'))?.focus();
     reveal();
   });
   toggle.setDisabled(false);
@@ -153,12 +132,16 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const view = doc.defaultView;
   const roomy = view?.matchMedia?.(ROOMY);
 
-  // Where they start folded, the open tools take a row of their own under the bar and push the canvas down. Lying
-  // over the top of the window, they covered the bar, Width with it, at 200 % text. The page scrolls just enough to
-  // keep the selected block between them and the inspector. Escape, or a press or focus outside the bar, folds them.
-  const ROW = { flexBasis: '100%', flexWrap: 'wrap', alignItems: 'end', gap: space, paddingBlock: space,
-    borderBlock: '1px solid var(--ui-border)' };
-  let own = false;
+  // Where they start folded, the open tools lie over the canvas instead of pushing it down, and the page scrolls just
+  // enough to keep the selected block between them and the inspector. Escape, or a press or focus outside the bar,
+  // folds them. They sit under the bar while it shows, and at the window's top once the page scrolls it away: at the
+  // top all along, they covered the bar, Width with it, at 200 % text.
+  const OVER = { position: 'fixed', insetInline: '0', zIndex: '2', flexWrap: 'wrap', alignItems: 'end',
+    gap: space, padding: space, background: 'var(--ui-background)', borderBottom: '1px solid var(--ui-border)' };
+  let over = false;
+  // The bar's box: its own, or the editor's bar's when it joins that one's row.
+  const box = () => (bar.style.display === 'contents' ? bar.parentElement ?? bar : bar).getBoundingClientRect();
+  const pin = () => { if (over) tools.style.top = `${Math.max(0, box().bottom)}px`; };
   /** @param {Event} event */
   const outside = (event) => { if (!bar.contains(/** @type {Node} */ (event.target))) fold(false); };
   // Escape closes the innermost thing first: a list open in the tools, even while focus is still on its trigger, keeps
@@ -173,26 +156,34 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   };
   function place() {
     const next = open && !!roomy && !roomy.matches;
-    const styles = Object.entries(ROW).map(([key, value]) => [key, next ? value : '']);
+    const styles = Object.entries(OVER).map(([key, value]) => [key, next ? value : '']);
     Object.assign(tools.style, Object.fromEntries(styles));
     tools.style.display = !open ? 'none' : next ? 'flex' : 'contents';
-    if (next !== own) {
+    if (next !== over) {
+      // The editor's bar is sticky, so its stacking order, not the tools', decides whether the canvas paints over them.
+      const host = /** @type {HTMLElement | null} */ (bar.parentElement);
+      if (host) host.style.zIndex = next ? '2' : '';
       const on = next ? 'addEventListener' : 'removeEventListener';
       for (const type of ['pointerdown', 'focusin']) doc[on](type, outside, true);
+      for (const type of ['scroll', 'resize']) view?.[on](type, pin);
       bar[on]('keydown', escape);
       bar[on]('keydown', lists, true);
     }
-    own = next;
+    over = next;
+    if (!over) tools.style.top = '';
+    pin();
   }
   // On opening the tools, and as a new width redraws the canvas: the block clears the tools above and, by the scroll
   // margin the page gives a selected block, the inspector below.
   function reveal() {
-    const picked = own && doc.querySelector('[data-slot=agility-block][aria-selected=true]');
+    pin();
+    const picked = over && doc.querySelector('[data-slot=agility-block][aria-selected=true]');
     if (!picked || !view) return;
     const { top, bottom } = picked.getBoundingClientRect();
-    const start = Math.max(0, tools.getBoundingClientRect().bottom);
+    const start = tools.getBoundingClientRect().bottom;
     const end = view.innerHeight - (parseFloat(view.getComputedStyle(picked).scrollMarginBottom) || 0);
-    const shift = bottom > end ? Math.min(bottom - end, top - start) : Math.min(top - start, 0);
+    // Scrolled down, the bar goes and the tools rise to the window's top: the block may then come up to their height.
+    const shift = bottom > end ? Math.min(bottom - end, top - tools.offsetHeight) : Math.min(top - start, 0);
     if (shift) view.scrollBy(0, shift);
   }
   fold(roomy ? roomy.matches : true);
