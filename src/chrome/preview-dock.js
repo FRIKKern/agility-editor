@@ -78,12 +78,12 @@ export const SHEET_TOP = 0.62;
 export const room = (height, below, rem) => Math.floor(Math.max(8 * rem, height / 2 - below - rem));
 
 /**
- * The box's height: the room, and above the sheet where there is one. When the header alone ends below the sheet's
- * top (a short window, large text), there is no height above it: the box keeps 8rem rather than no cap at all, so it
- * never grows to its whole content and pushes the canvas pages down.
+ * The box's height: the room, and above the sheet where there is one. When the header alone ends at or just above
+ * the sheet's top (a short window, large text), less than 3rem is left above it, not even the heading and a line:
+ * the box then keeps 8rem rather than no cap at all, so it never grows to its whole content.
  * @param {number} room @param {number} clear above the sheet, or Infinity @param {number} rem one rem in px
  */
-export const cap = (room, clear, rem) => Math.max(8 * rem, Math.min(room, clear));
+export const cap = (room, clear, rem) => (clear >= 3 * rem ? Math.min(room, clear) : 8 * rem);
 
 export const MORE = 'More below \u2193';
 

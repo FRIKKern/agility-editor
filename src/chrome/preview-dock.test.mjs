@@ -52,6 +52,10 @@ test('a preview is at most half the window, less what sits between it and the ca
 });
 
 test('a header that ends below the sheet still leaves the preview a cap: 8rem, never none', () => {
+  // 1440 × 900 at 200 % text: 177 px above the sheet is under 8rem, and the box keeps to it.
+  equal(cap(292, 177, 32), 177);
+  // Under 3rem above the sheet: 8rem.
+  equal(cap(292, 95, 32), 256);
   // 390 × 844 at 200 % text: the header ends below 62 % of the window, so the room above the sheet is negative.
   equal(cap(room(844, 300, 32), Math.floor(844 * 0.62 - 700 - 32), 32), 256);
   // 320 × 568 at 200 % text, the same.

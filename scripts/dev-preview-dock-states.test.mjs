@@ -155,11 +155,16 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 test('at 390 and 320 with 200 % text, the docked preview still has a height cap', {
   skip: !findChrome(), timeout: 90000,
 }, async (t) => {
-  const { evaluate, send } = await openEditor(t, 390, 'light', undefined, EVIDENCE);
+  const { evaluate, send, ready } = await openEditor(t, 390, 'light', undefined, EVIDENCE);
   await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
   const wait = waiter(evaluate);
   for (const [width, height] of [[390, 844], [320, 568]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    // A page that starts at this size and text: a cap set earlier would stay, as a browser ignores a negative one.
+    await evaluate('window.agilityBefore = true');
+    await send('Page.reload', {});
+    await wait('!window.agilityBefore && document.readyState === "complete"');
+    await ready();
     for (const [value, id] of [['email', 'mail-preview'], ['tui', 'tui-preview']]) {
       await evaluate(`document.querySelector('${SURFACE(value)}').click()`);
       await wait(`!document.getElementById('${id}').hidden`);
