@@ -1,5 +1,6 @@
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { checkRunning } from './bar.js';
+import { frameAt } from './canvas-fit.js';
 import { createFieldLedger } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { mountConflict } from './standalone-conflict.js';
@@ -152,7 +153,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     return draft;
   }
 
-  el.frame = win.matchMedia('(min-width: 768px)').matches ? 'wide' : 'compact';
+  // The first frame takes the width bar's rule (canvas-fit.js), Wide only from 48em in the editor's text, which the
+  // canvas shares: at 200 % text a media query's 768 px painted Wide until the bar re-picked Compact.
+  el.frame = frameAt(win.innerWidth, el);
   el.addEventListener('bp-agility:ops', (event) => {
     if (!saved || saving || saveState.conflicted) return;
     const section = el.section;

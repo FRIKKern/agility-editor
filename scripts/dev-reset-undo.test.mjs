@@ -15,6 +15,7 @@ const DIR = process.env.AGILITY_EVIDENCE_DIR;
 const RUNS = DIR ? [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']] : [[1280, 'light'], [390, 'dark']];
 const RESET = '#reset [data-slot=button]';
 const UNDO = '#undo-reset [data-slot=button]';
+const BAR_UNDO = 'bp-agility ui-button[aria-label=Undo]';
 const EXTRA = Array.from({ length: 13 }, (_, i) =>
   ({ type: 'paragraph', id: `extra${i + 1}`, text: `Note ${i + 1}.` }));
 
@@ -126,6 +127,33 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await evaluate('scrollTo(0, 0)');
         await shot('undone');
 
+        // Reset starts Undo over, so the bar's Undo and ⌘Z (here Ctrl+Z) take Undo reset's place: ⌘Z from More,
+        // where Reset leaves focus, then the bar's Undo by the keyboard. Once undone, each is plain Undo again.
+        const barUndo = () => evaluate(`(() => {
+          const host = document.querySelector('${BAR_UNDO}');
+          return [host.hasAttribute('disabled'), host.querySelector('[data-slot=button]').title];
+        })()`);
+        assert.deepEqual(await barUndo(), [true, 'Undo'], 'Undo reset gave the bar its Undo back');
+        let rev = 4;
+        for (const how of ['keys', 'bar']) {
+          await pressReset();
+          await wait(`document.activeElement?.closest('${CONTENT}')`);
+          await key('Tab');
+          await key(' ', 'Space');
+          await wait(`!editor.readOnly && editor.rev === '${++rev}'`);
+          assert.deepEqual(await barUndo(), [false, 'Undo: reset'], `${how}: the bar offers to undo the reset`);
+          if (how === 'keys') {
+            assert.equal(await focusIn('#more'), true);
+            await key('z', 'KeyZ', 2);
+          } else await press(`${BAR_UNDO} [data-slot=button]`);
+          await wait(`!editor.readOnly && editor.rev === '${++rev}'`);
+          assert.deepEqual((await draft()).section, kept.section, `${how}: every block is back`);
+          assert.equal(await text('reset-status'), 'Reset undone: the page has its 17 blocks again.');
+          assert.equal(await evaluate("document.getElementById('undo-reset').hidden"), true);
+          assert.deepEqual(await barUndo(), [true, 'Undo'], `${how}: one press, one undo`);
+          assert.equal(await focusIn(how === 'keys' ? '#more' : BAR_UNDO), true, `${how}: focus stays where it was`);
+        }
+
         // A reset the server refuses says so plainly and keeps the page.
         await evaluate(`(() => {
           const real = window.fetch;
@@ -136,7 +164,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await wait("document.getElementById('draft-error').textContent.startsWith('Could not')");
         assert.equal(await text('draft-error'), 'Could not reset the page. The page is unchanged. The disk is full.');
         assert.equal(await evaluate('editor.section.blocks.length'), 17);
-        assert.equal((await draft()).rev, '4');
+        assert.equal((await draft()).rev, String(rev));
         await evaluate('scrollTo(0, 0)');
         await shot('error');
       } finally {

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { pressReset, standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
+import { barUndo, createChromeBar } from './bar.js';
 import { bootStandalone } from './standalone-shell.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 /** @param {import('node:test').TestContext} t */
 async function boot(t, start = false) {
@@ -108,6 +112,55 @@ test('the next edit ends the Undo reset offer, and a failed undo keeps it', asyn
   await setImmediate();
   assert.equal(elements.get('undo-reset').hidden, true);
   assert.equal(text('reset-status'), '');
+});
+
+test('after Reset, the bar’s Undo and ⌘Z undo the reset, until the next edit gives them back', async (t) => {
+  const setup = await boot(t);
+  const { editor, elements, fetch, text, doc } = setup;
+  const page = editor.section;
+  const { document, KeyboardEvent } = new JSDOM('<div id="host"></div>').window;
+  const own = [];
+  const bar = createChromeBar(document, { frame: 'wide', onFrame() {}, onUndo: () => own.push('undo') });
+  const host = Object.assign(document.getElementById('host'), { undo: () => own.push('host') });
+  host.append(bar.bar);
+  const at = doc.querySelector;
+  doc.querySelector = (/** @type {string} */ s) => (s === 'bp-agility [data-slot=agility-bar]' ? bar.bar : at(s));
+  const state = { frame: 'wide', canUndo: false, undoTitle: '', readOnly: false };
+  bar.sync(state);
+  const offered = () => [bar.undoHost.hasAttribute('disabled'), bar.undoSlot.title];
+  assert.deepEqual(offered(), [true, 'Undo'], 'nothing to undo before the reset');
+  const undone = async (/** @type {() => void} */ press) => {
+    pressReset(elements);
+    await setImmediate();
+    assert.deepEqual(offered(), [false, 'Undo: reset']);
+    press();
+    await setImmediate();
+    const [path, options] = fetch.mock.calls.at(-1).arguments;
+    assert.equal(`${options.method} ${path}`, 'PUT /api/draft');
+    assert.deepEqual(editor.section, page);
+    assert.equal(text('reset-status'), 'Reset undone: the page has its 8 blocks again.');
+    assert.equal(elements.get('undo-reset').hidden, true);
+    assert.deepEqual(offered(), [true, 'Undo'], 'one undo each');
+  };
+  await undone(() => bar.undoSlot.click());
+  const key = new KeyboardEvent('keydown', { key: 'z', metaKey: true, cancelable: true, bubbles: true });
+  await undone(() => bar.bar.dispatchEvent(key));
+  assert.equal(key.defaultPrevented, true);
+  await undone(() => barUndo(host));
+  assert.deepEqual(own, [], 'the editor had no step of its own');
+
+  // A step of the editor's own comes first, and once an edit is saved the bar's Undo is the editor's again.
+  pressReset(elements);
+  await setImmediate();
+  bar.sync({ ...state, canUndo: true, undoTitle: 'Undo Moved Heading' });
+  bar.undoSlot.click();
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  bar.sync(state);
+  assert.equal(elements.get('undo-reset').hidden, true);
+  assert.deepEqual(offered(), [true, 'Undo']);
+  barUndo(host);
+  assert.deepEqual(own, ['undo', 'undo']);
 });
 
 /** Boots on the starting page, then saves the author's edit of its blocks. @param {import('node:test').TestContext} t

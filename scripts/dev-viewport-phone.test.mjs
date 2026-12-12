@@ -1,6 +1,6 @@
 // At 390 x 844 the selected block and the field being edited stay in sight: between the window's top and the
-// inspector sheet, and with Width open, between its tools (lying over the top of the window) and the sheet. Escape or
-// a press outside folds the tools; at 1440 they stay in the bar.
+// inspector sheet, and with Width open, between its tools (lying over the canvas) and the sheet. Escape or a press
+// outside folds the tools; at 1440 they stay in the bar.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -88,7 +88,7 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   }
 
   await load(390, 844);
-  // Empty state: nothing selected. Width's tools open over the top of the window and the canvas does not move.
+  // Empty state: nothing selected. Width's tools open over the canvas, under the bar, and the canvas does not move.
   const rest = await evaluate(SIGHT);
   assert.equal(rest.expanded, 'false');
   await click(VIEW);
