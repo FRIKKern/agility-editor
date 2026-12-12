@@ -44,7 +44,7 @@ const measure = `(async () => {
 })()`;
 
 test('Email lays out each line at its reading start', { timeout: 180000, skip: !findChrome() }, async (t) => {
-  const { choose, evaluate, open, pick, send, view } = await lookTab(t, blocks, CAPTURES);
+  const { choose, evaluate, open, pick, seed, send, view } = await lookTab(t, blocks, CAPTURES);
   // The whole window, Email preview and inbox row included. A clip of the stage lands off it at 1440.
   const capture = async (/** @type {string} */ name) => {
     if (!CAPTURES) return;
@@ -73,4 +73,18 @@ test('Email lays out each line at its reading start', { timeout: 180000, skip: !
   t.diagnostic(JSON.stringify(results));
   deepEqual(results, results.map(([name]) => [name, [rtl, ltr, ltr, rtl, rtl, 'ltr', 'rtl',
     String(name).endsWith('-dark')]]));
+
+  // An empty page draws no email, only the panel's English message, left to right.
+  await seed([]);
+  await view(390, 'light', 2000);
+  await open('/', 'document.querySelector("bp-agility")?.readOnly === false', 'light');
+  await choose('email');
+  const empty = await until(() => evaluate(`(() => {
+    const note = [...document.querySelectorAll('#mail-preview *')].find((el) => !el.children.length
+      && el.checkVisibility() && el.textContent.startsWith('Nothing to preview yet.'));
+    const frame = document.querySelector('#mail-preview [data-slot=agility-mail-content] iframe');
+    return note && [getComputedStyle(note).direction, !!frame?.checkVisibility()];
+  })()`), Boolean);
+  deepEqual(empty, ['ltr', false]);
+  await capture('email-empty-390-light');
 });
