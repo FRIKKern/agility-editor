@@ -22,7 +22,7 @@ test('the frame rejects malformed links and markup outside the allowlist inside 
   const content = { href: '#notes', label: 'Notes', anchor: 'notes' };
   const html = renderMailHtml([{ id: 'notes', type: 'action', content }]);
   // An in-message link is an Action's chip; swap its link for each case.
-  const link = `<a href="#notes"${CHIP_LINK}>Notes</a>`;
+  const link = `<a href="#notes"${CHIP_LINK} dir="auto">Notes</a>`;
   assert.ok(html.includes(link));
   const cases = [
     ['unpaired quote in an unquoted value', "<a href=/notes?title=it's>Notes</a>"],

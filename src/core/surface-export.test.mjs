@@ -61,9 +61,9 @@ test('builds one compatible bundle in authored order with live field values', ()
   assert.deepEqual(web.snapshot.frames.wide.blocks[0].boundFieldRefs, ['trail.title']);
   assert.deepEqual([...email.html.matchAll(/data-block-id="([^"]+)"/g)].map((match) => match[1]), ids);
   assert.match(email.html, /data-field-ref="trail\.title"/);
-  assert.match(email.html, /<h1>Walk &amp; explore<\/h1>/);
+  assert.match(email.html, /<h1 dir="auto">Walk &amp; explore<\/h1>/);
   assert.match(email.html, /Cross at the bridge &lt;then turn&gt;\./);
-  assert.match(email.html, /<p>Open route<\/p>/);
+  assert.match(email.html, /<p dir="auto">Open route<\/p>/);
   assert.deepEqual(email.compatibility, analyzeMailCompatibility(email.html));
   const rows = tui.frame.split('\n').map((line) => line.slice(2, -2).trim());
   assert.ok(!tui.frame.includes('data-block-id') && !rows.some((row) => ids.includes(row)), 'no pane draws an id');
@@ -107,7 +107,7 @@ test('retains an unresolved field with its fallback and supports heading label a
   options.doc = {};
   const bundle = buildSurfaceExport(input, options);
   assert.equal(bundle.ok, true);
-  assert.match(bundle.email.html, /<h1>Pending trail name<\/h1>.*<h2>Next steps<\/h2>/);
+  assert.match(bundle.email.html, /<h1 dir="auto">Pending trail name<\/h1>.*<h2 dir="auto">Next steps<\/h2>/);
   assert.match(bundle.tui.frame, /Pending trail name/);
   assert.match(bundle.tui.frame, /Next steps/);
 });

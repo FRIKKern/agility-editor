@@ -16,18 +16,18 @@ test('plain-text action placeholders use the same field titles as HTML', () => {
   const plan = planMailEnvelope(doc, { from: 'editor@example.test', fieldTitles });
   assert.equal(plan.multipart.plainText.body, expected);
   const html = renderMailHtml([{ ...action, content, boundFields: [{ field, placeholder: true }] }]);
-  assert.ok(html.includes(`<p>${expected}</p>`));
+  assert.ok(html.includes(`<p dir="auto">${expected}</p>`));
 });
 
 test('legacy text-mode actions keep their bound words on the relative path fallback', () => {
   const content = { href: '/guide', binding: { field: 'cta', mode: 'text' } };
   const field = { name: 'cta', title: 'Guide label' };
   const missing = { ...action, content, boundFields: [{ field, placeholder: true }] };
-  assert.ok(renderMailHtml([missing]).includes('<p>[Guide label: no value yet]</p>'));
+  assert.ok(renderMailHtml([missing]).includes('<p dir="auto">[Guide label: no value yet]</p>'));
   const valued = { ...missing, boundFields: [{ field, placeholder: false, value: 'Read the guide' }] };
-  assert.ok(renderMailHtml([valued]).includes('<p>Read the guide</p>'));
+  assert.ok(renderMailHtml([valued]).includes('<p dir="auto">Read the guide</p>'));
   const noLink = { ...missing, content: { ...content, href: undefined } };
-  assert.ok(renderMailHtml([noLink]).includes('<p>[Guide label: no value yet]</p>'));
+  assert.ok(renderMailHtml([noLink]).includes('<p dir="auto">[Guide label: no value yet]</p>'));
 });
 
 test('plain text gives a legacy text-mode action its bound words without the website path', () => {

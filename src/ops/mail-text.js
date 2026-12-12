@@ -28,6 +28,6 @@ export function plain(value) {
 }
 
 /** @param {unknown} value @param {string} [style] */
-export const paragraph = (value, style = '') => `<p${style}>${escape(plain(value))}</p>`;
+export const paragraph = (value, style = '') => `<p${style} dir="auto">${escape(plain(value))}</p>`;
 /** @param {unknown} value */
 export const optionalParagraph = (value) => value == null ? '' : paragraph(value);

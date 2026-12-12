@@ -34,6 +34,7 @@ export function createInboxRow(row, note) {
   const part = (name) => /** @type {HTMLElement} */ (row.querySelector(`[data-slot=agility-mail-${name}]`));
   const subject = part('subject');
   const preheader = part('preheader');
+  subject.dir = preheader.dir = 'auto';
 
   /** @param {HTMLElement} line @param {string} text @param {string} empty */
   function fill(line, text, empty) {

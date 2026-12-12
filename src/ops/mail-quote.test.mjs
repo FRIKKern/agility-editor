@@ -18,15 +18,16 @@ const spec = (...entries) => ({ entries: entries.map(([id, sourceType]) => ({ id
 
 test('a quote is a ruled, indented cell: its words slanted, then the attribution after a dash', () => {
   const html = renderMailHtml([quote('q', 'A designer')]);
-  assert.ok(html.includes(`<td data-block-id="q"${QUOTE_CELL}><p${DESCRIPTION_STYLE}>Good tools stay out of the way.`
-    + '</p><p>— A designer</p></td>'), html);
+  assert.ok(html.includes(`<td data-block-id="q"${QUOTE_CELL}><p${DESCRIPTION_STYLE} dir="auto">`
+    + 'Good tools stay out of the way.</p><p dir="auto">— A designer</p></td>'), html);
   assert.deepEqual(codes(html, spec(['q', 'quote'])), []);
 });
 
 test('a quote with no attribution keeps its rule and draws no dash line', () => {
   for (const attribution of [undefined, '', '   ']) {
     const html = renderMailHtml([quote('q', attribution)]);
-    assert.ok(html.includes(`${QUOTE_CELL}><p${DESCRIPTION_STYLE}>Good tools stay out of the way.</p></td>`), html);
+    assert.ok(html.includes(`${QUOTE_CELL}><p${DESCRIPTION_STYLE} dir="auto">`
+      + 'Good tools stay out of the way.</p></td>'), html);
     assert.ok(!html.includes('—'), `${JSON.stringify(attribution)}: no dash`);
   }
 });

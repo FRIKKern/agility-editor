@@ -49,7 +49,7 @@ test('Client support names the apps that may keep the button outlined, and only 
 });
 
 test('any other Action is Web\'s chip: smaller, regular words, for an address outside or a fragment inside', () => {
-  const chip = (href) => `${CHIP_OPEN}<a href="${href}"${CHIP_LINK}>Read more</a></td></tr></table>`;
+  const chip = (href) => `${CHIP_OPEN}<a href="${href}"${CHIP_LINK} dir="auto">Read more</a></td></tr></table>`;
   for (const href of ['https://example.com/read', 'mailto:team@example.com']) {
     const html = renderMailHtml([action(href, '')]);
     assert.ok(html.includes(`<td data-block-id="jump">${chip(href)}</td>`), html);

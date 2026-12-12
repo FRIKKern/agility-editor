@@ -8,9 +8,9 @@ import { columnState, readColumns } from './mail-columns.js';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 import { anchorCount, linkFragment } from './mail-fragments.js';
 import { LEAD_ACTION, LEAD_INTRO, LEAD_STYLE, LEAD_TITLE } from './mail-lead.js';
-import { LIST } from './mail-list-style.js';
+import { readList } from './mail-list-style.js';
 import { METRIC_CELL, TITLE } from './mail-metric.js';
-import { ESCAPED, ESCAPED_CHAR, LEADING_PREHEADER } from './mail-preheader.js';
+import { AUTO_DIR, ESCAPED, ESCAPED_CHAR, LEADING_PREHEADER } from './mail-preheader.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {{ id: string, boundFieldRefs: string[], sourceType: string }} MailEntry */
@@ -34,17 +34,15 @@ const STRAY_NAME = `(?: name="(?:${ESCAPED_CHAR}|${ATTRIBUTE_REFERENCE})*")`;
 const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}`
   + `(?:(${CALLOUT_CELL}|${METRIC_CELL})|${QUOTE_CELL})?>`, 'y');
-const CALLOUT = new RegExp(`(?:${TITLE}(${ESCAPED})</strong></p>)?<p>${ESCAPED}</p>${END_ROW}`, 'y');
+const CALLOUT = new RegExp(`(?:${TITLE}(${ESCAPED})</strong></p>)?<p${AUTO_DIR}>${ESCAPED}</p>${END_ROW}`, 'y');
 const P_STYLE = [DESCRIPTION_STYLE, LEAD_STYLE].join('|');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
-// Both link forms allow only their listed attributes. The preview controls link targets.
 const CONTENT = new RegExp([
-  String.raw`<(?<tag>h[1-6]|p)(?:${P_STYLE})?${ELEMENT_ATTRS}>(?<text>${ESCAPED})</\k<tag>>`,
-  `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})>${ESCAPED}</a>`,
+  String.raw`<(?<tag>h[1-6]|p)(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>(?<text>${ESCAPED})</\k<tag>>`,
+  `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})${AUTO_DIR}>${ESCAPED}</a>`,
   `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
-  `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}>(?<label>${ESCAPED})${BUTTON_CLOSE}`,
-  chip(`(?<chip>${ATTRIBUTE_VALUE})`, `(?<word>${ESCAPED})`),
-  LIST,
+  `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}${AUTO_DIR}>(?<label>${ESCAPED})${BUTTON_CLOSE}`,
+  chip(`(?<chip>${ATTRIBUTE_VALUE})`, `(?<word>${ESCAPED})`, AUTO_DIR),
 ].join('|'), 'y');
 
 /** @param {string} value */
@@ -184,7 +182,15 @@ export function validateMailHtml(input, expectedSpec) {
       continue;
     }
 
-    for (let token; (token = match(CONTENT, html, at)); at += token[0].length) {
+    while (!html.startsWith(END_ROW, at)) {
+      const listEnd = readList(html, at);
+      if (listEnd >= 0) {
+        at = listEnd;
+        continue;
+      }
+      const token = match(CONTENT, html, at);
+      if (!token) return malformed();
+      at += token[0].length;
       const { tag, text, src, alt, button, chip, word } = token.groups, label = token.groups.label ?? word;
       const href = token.groups.href ?? chip;
       const opening = token[0].slice(0, token[0].indexOf('>'));
@@ -208,8 +214,7 @@ export function validateMailHtml(input, expectedSpec) {
         links.push({ fragment, path });
       }
     }
-    // A row may be empty: a block a message leaves out (a page-top link) keeps its row, anchor and field markers.
-    if (!html.startsWith(END_ROW, at)) return malformed();
+    // A page-top link keeps its row and markers even when it has no content.
     at += END_ROW.length;
     columns.rows++;
   }

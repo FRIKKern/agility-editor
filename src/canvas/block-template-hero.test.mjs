@@ -71,8 +71,8 @@ test('below another heading a Hero title keeps its level size on Web and Email: 
   assert.match(leadStyle(action), /font-size: 1\.125rem/);
   const mail = transformWebToMail(state([above, title, intro, action]).section);
   const html = renderMailHtml(mail.chunks.flatMap(({ nodes }) => nodes));
-  assert.ok(html.includes('<h2>Introduce your page</h2>'), html);
-  assert.ok(html.includes(`<p${LEAD_INTRO}>`), html);
+  assert.ok(html.includes('<h2 dir="auto">Introduce your page</h2>'), html);
+  assert.ok(html.includes(`<p${LEAD_INTRO} dir="auto">`), html);
   assert.deepEqual(validateMailHtml(html, mail.ledger), { ok: true, findings: [] });
 });
 
@@ -107,8 +107,8 @@ test('Email draws a Hero larger in pixels with its filled button, and reads it b
   const mail = transformWebToMail(section);
   const nodes = mail.chunks.flatMap(({ nodes }) => nodes);
   const html = renderMailHtml(nodes);
-  assert.ok(html.includes(`<h1${LEAD_TITLE}>Introduce your page</h1>`), html);
-  assert.ok(html.includes(`<p${LEAD_INTRO}>Explain what readers will find here.</p>`), html);
+  assert.ok(html.includes(`<h1${LEAD_TITLE} dir="auto">Introduce your page</h1>`), html);
+  assert.ok(html.includes(`<p${LEAD_INTRO} dir="auto">Explain what readers will find here.</p>`), html);
   assert.match(html, /background-color: CanvasText;[^>]*>Name this link</);
   assert.deepEqual(validateMailHtml(html, mail.ledger), { ok: true, findings: [] });
   // The lead styles are read back only as whole attributes: an altered one is malformed.
