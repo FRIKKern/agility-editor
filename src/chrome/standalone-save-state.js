@@ -15,7 +15,7 @@ export async function requestStandalone(path, options) {
   }
   if (response.status === 413) throw new Error(DRAFT_SIZE_HELP);
   if (response.status === 409) {
-    throw new DraftConflict('This draft changed elsewhere. Copy your edits before reloading to get the newer draft.');
+    throw new DraftConflict('This page changed somewhere else, so your last edit wasn’t saved.');
   }
   if (response.ok) return response.json();
   const data = await response.json().catch(() => ({}));
@@ -59,11 +59,12 @@ export function createSaveState(editor, retry, region) {
     failed(error, kind) {
       if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
-        saveError = `Draft not saved. Your edits are still here. ${error.message}`;
+        // A conflict is said plainly: its way forward is Load and Copy (standalone-conflict.js), not Retry save.
+        saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;
         win.addEventListener('beforeunload', warnUnsaved);
         show(saveError);
       } else {
-        const what = kind === 'reset' ? 'reset the page' : 'undo the reset';
+        const what = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' }[kind];
         show(`Could not ${what}. The page is unchanged. ${error.message} ${saveError}`.trim());
       }
     },

@@ -91,7 +91,8 @@ test('a revision conflict on Retry focuses the status and keeps local edits unti
   editor.dispatchEvent(new CustomEvent('bp-agility:error', { detail: { message: 'Editor is readonly' } }));
   assert.equal(status.textContent, 'Saving…');
   await setImmediate();
-  assert.match(status.textContent, /Your edits are still here.*Copy your edits before reloading/);
+  assert.equal(status.textContent, 'This page changed somewhere else, so your last edit wasn’t saved.');
+  assert.equal(editor.getAttribute('draft-unsaved'), 'conflict', 'Publish request waits for Load');
   assert.equal(retry.hidden, true);
   assert.equal(doc.activeElement, status);
   assert.equal(canUnload(), false);
@@ -111,4 +112,85 @@ test('a revision conflict on Retry focuses the status and keeps local edits unti
   editor.dispatchEvent(new Event('bp-agility:ops'));
   await setImmediate();
   assert.equal(fetch.mock.callCount(), 5);
+});
+
+/** Keeps the conflict's parts as the shell makes them: each by its id, and its dialog. @param {any} doc */
+function madeParts(doc) {
+  /** @type {Map<string, any>} */ const made = new Map();
+  const create = doc.createElement;
+  doc.createElement = (/** @type {string} */ tag) => {
+    const node = create(tag);
+    const set = node.setAttribute.bind(node);
+    node.setAttribute = (/** @type {string} */ name, /** @type {string} */ value) => {
+      if (name === 'id') made.set(value, node);
+      set(name, value);
+    };
+    if (tag === 'ui-dialog') made.set('dialog', node);
+    return node;
+  };
+  return made;
+}
+
+test('Load the newer version after a conflict replaces the page with the server’s, ends Undo, and saves again',
+  async (t) => {
+    const { doc, editor, elements, initial, fetch } = fixture(t);
+    const made = madeParts(doc);
+    const status = elements.get('draft-error');
+    await bootStandalone(editor);
+    const newer = { section: structuredClone(initial.section), rev: '5' };
+    newer.section.blocks[0].heading = 'Saved in another tab';
+    fetch.mock.mockImplementationOnce(async () => Response.json({ error: 'Rev conflict' }, { status: 409 }));
+    const section = structuredClone(initial.section);
+    section.blocks[0].heading = 'Local heading';
+    editor.section = section;
+    editor.dispatchEvent(new Event('bp-agility:ops'));
+    await setImmediate();
+    assert.equal(made.get('load-newer').hidden, false);
+    assert.match(status.textContent, /^This page changed somewhere else/);
+
+    fetch.mock.mockImplementationOnce(async (path, options) => {
+      assert.deepEqual([path, options], ['/api/draft', undefined]);
+      return Response.json(newer);
+    });
+    made.get('load-newer').dispatchEvent(new Event('action'));
+    assert.equal(made.get('dialog').open, true);
+    let focused = '';
+    editor.focusBlock = (id) => { focused = id; return true; };
+    made.get('dialog').dispatchEvent(new CustomEvent('openchange', {
+      detail: { value: false, returnValue: 'load' } }));
+    await setImmediate();
+    await setImmediate();
+    assert.deepEqual(editor.section, newer.section);
+    assert.equal(editor.rev, '5');
+    assert.equal(status.textContent, '');
+    assert.equal(made.get('load-newer').hidden, false, 'the wrap, not the button, hides');
+    assert.equal(editor.getAttribute('draft-unsaved'), false);
+    assert.equal(focused, 'h1');
+    assert.equal(elements.get('check').attributes.get('disabled'), false);
+
+    editor.dispatchEvent(new Event('bp-agility:ops'));
+    await setImmediate();
+    assert.equal(JSON.parse(fetch.mock.calls.at(-1).arguments[1].body).rev, '5', 'the next save builds on it');
+  });
+
+test('a load that fails after a conflict keeps the page and the conflict, and says why', async (t) => {
+  const { doc, editor, elements, initial, fetch } = fixture(t);
+  const made = madeParts(doc);
+  await bootStandalone(editor);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ error: 'Rev conflict' }, { status: 409 }));
+  const section = structuredClone(initial.section);
+  section.blocks[0].heading = 'Local heading';
+  editor.section = section;
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  fetch.mock.mockImplementationOnce(async () => { throw new TypeError('Failed to fetch'); });
+  editor.focusBlock = () => assert.fail('focus stays');
+  made.get('dialog').dispatchEvent(new CustomEvent('openchange', { detail: { value: false, returnValue: 'load' } }));
+  await setImmediate();
+  await setImmediate();
+  assert.equal(editor.section, section);
+  assert.equal(elements.get('draft-error').textContent, 'Could not load the newer version. The page is unchanged. '
+    + 'Couldn’t reach the editor’s server. Try again in a moment. '
+    + 'This page changed somewhere else, so your last edit wasn’t saved.');
+  assert.equal(editor.getAttribute('draft-unsaved'), 'conflict');
 });

@@ -139,7 +139,12 @@ export class BpAgility extends ReflectedAttrs {
     return this.#ctrl.focusBlock(id);
   }
 
-  #publishBlock() { return this.hasAttribute('draft-unsaved') ? 'Save the draft first' : this.#ctrl.proofBlock(); }
+  /** A conflict's way forward is Load the newer version (standalone-conflict.js). */
+  #publishBlock() {
+    const unsaved = this.getAttribute('draft-unsaved');
+    if (unsaved === null) return this.#ctrl.proofBlock();
+    return unsaved === 'conflict' ? 'Load the newer version first' : 'Save the draft first';
+  }
 
   #syncChrome() {
     this.#pointer?.check();

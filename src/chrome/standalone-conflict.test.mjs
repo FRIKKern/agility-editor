@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { createM1Page } from '../model/m1-page.js';
+import { LOST, mountConflict, unsavedText } from './standalone-conflict.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+/** The save status, Retry save and an editor holding the M1 page with one unsaved heading. */
+function mount(/** @type {{ load?: () => Promise<undefined>, write?: (text: string) => Promise<void> }} */ opts = {}) {
+  const { window } = new JSDOM('<p id="draft-error"></p><ui-button id="retry-save"></ui-button><main></main>');
+  const doc = window.document;
+  /** @type {string[]} */ const copied = [];
+  Object.defineProperty(window.navigator, 'clipboard', {
+    value: { writeText: opts.write ?? (async (/** @type {string} */ text) => { copied.push(text); }) },
+  });
+  const saved = { section: createM1Page(), rev: '1' };
+  const el = Object.assign(doc.createElement('div'), {
+    section: structuredClone(saved.section),
+    /** @type {string[]} */ focused: [],
+    focusBlock(/** @type {string} */ id) { this.focused.push(id); return true; },
+  });
+  el.section.blocks[0].heading = 'Welcome, edited here';
+  doc.querySelector('main').append(el);
+  let loads = 0;
+  const newer = { section: { ...createM1Page(), blocks: createM1Page().blocks.slice(1) }, rev: '2' };
+  const conflict = mountConflict(/** @type {never} */ (el), doc.getElementById('retry-save'), {
+    load: async () => { loads += 1; return opts.load ? opts.load() : newer; },
+    saved: () => saved,
+  });
+  const part = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (doc.querySelector(selector));
+  const press = (/** @type {string} */ id) => part(`#${id}`).dispatchEvent(new window.Event('action'));
+  const answer = (/** @type {string | undefined} */ returnValue) => part('ui-dialog').dispatchEvent(
+    new window.CustomEvent('openchange', { detail: { value: false, returnValue } }));
+  return { doc, el, conflict, copied, part, press, answer, loads: () => loads, newer };
+}
+
+test('a conflict shows Load the newer version and Copy my edit, and holds Publish request with its reason', () => {
+  const { el, conflict, part } = mount();
+  const wrap = part('[data-slot=agility-conflict]');
+  assert.equal(wrap.hidden, true);
+  assert.equal(part('#retry-save').nextElementSibling, wrap, 'right under the save status and Retry save');
+  conflict.sync(true, false);
+  assert.equal(wrap.hidden, false);
+  assert.deepEqual([...wrap.querySelectorAll('button')].map((b) => b.textContent),
+    ['Load the newer version', 'Copy my edit']);
+  assert.equal(el.getAttribute('draft-unsaved'), 'conflict');
+  assert.equal(part('[role=status]').textContent, '');
+  assert.doesNotMatch(wrap.textContent, /overwrite|replace theirs/i, 'no way to overwrite the other version');
+  conflict.sync(true, true);
+  assert.equal(part('#load-newer').hasAttribute('disabled'), true, 'held while a load runs');
+  conflict.sync(false, false);
+  assert.equal(wrap.hidden, true);
+});
+
+test('Copy my edit copies the unsaved block’s words, says Copied., and keeps focus on the button', async () => {
+  const { doc, conflict, copied, part, press } = mount();
+  conflict.sync(true, false);
+  const button = part('#copy-edit button');
+  button.focus();
+  press('copy-edit');
+  await setImmediate();
+  assert.deepEqual(copied, ['Welcome, edited here']);
+  assert.equal(part('[data-slot=agility-conflict] [role=status]').textContent, 'Copied.');
+  assert.equal(doc.activeElement, button);
+  conflict.sync(false, false);
+  conflict.sync(true, false);
+  assert.equal(part('[data-slot=agility-conflict] [role=status]').textContent, '', 'a new conflict starts clean');
+});
+
+test('Copy my edit says so when the clipboard refuses or the page has no words', async () => {
+  const refused = mount({ write: async () => { throw new Error('denied'); } });
+  refused.conflict.sync(true, false);
+  refused.press('copy-edit');
+  await setImmediate();
+  assert.match(refused.part('[data-slot=agility-conflict] [role=status]').textContent, /^Couldn’t copy\. Select/);
+
+  const empty = mount();
+  empty.el.section = { ...empty.el.section, blocks: [] };
+  empty.conflict.sync(true, false);
+  empty.press('copy-edit');
+  await setImmediate();
+  assert.deepEqual(empty.copied, []);
+  assert.equal(empty.part('[data-slot=agility-conflict] [role=status]').textContent,
+    'Nothing to copy: the page has no words.');
+});
+
+test('Load asks first, says the edit is lost for good, and moves focus to the first block once loaded', async () => {
+  const { el, conflict, part, press, answer, loads, doc } = mount();
+  conflict.sync(true, false);
+  const dialog = /** @type {HTMLElement & { open?: boolean }} */ (part('ui-dialog'));
+  assert.equal(part('ui-dialog-title').textContent, 'Load the newer version?');
+  assert.equal(part('ui-dialog-description').textContent, LOST);
+  assert.match(LOST, /will be lost\. This can’t be undone\./);
+  press('load-newer');
+  assert.equal(dialog.open, true);
+  assert.equal(loads(), 0, 'nothing loads before the confirm');
+
+  answer(undefined);
+  await setImmediate();
+  assert.equal(loads(), 0, 'Cancel or Esc loads nothing');
+  assert.equal(doc.activeElement, part('#load-newer button'), 'and focus goes back to Load');
+
+  press('load-newer');
+  answer('load');
+  await setImmediate();
+  assert.equal(loads(), 1);
+  assert.deepEqual(el.focused, ['p1'], 'focus on the newer page’s first block');
+});
+
+test('a load that fails keeps focus on Load', async () => {
+  const { el, conflict, press, answer, doc, part } = mount({ load: async () => undefined });
+  conflict.sync(true, false);
+  press('load-newer');
+  answer('load');
+  await setImmediate();
+  assert.deepEqual(el.focused, []);
+  assert.equal(doc.activeElement, part('#load-newer button'));
+});
+
+test('unsavedText: the one changed block, else the whole page as plain text', () => {
+  const saved = createM1Page();
+  const one = structuredClone(saved);
+  one.blocks[3].label = 'Back up';
+  assert.equal(unsavedText(one, saved), 'Back up');
+  const two = structuredClone(one);
+  two.blocks[1].text = 'New words';
+  assert.equal(unsavedText(two, saved), ['Welcome', 'New words',
+    'A triangle centered on a plain background.\nA study in simple shapes.', 'Back up'].join('\n\n'));
+  const moved = structuredClone(saved);
+  moved.blocks.reverse();
+  assert.match(unsavedText(moved, saved), /^Return to the top\n\n/, 'a move copies the page in its new order');
+  assert.equal(unsavedText(null, saved), '');
+});
