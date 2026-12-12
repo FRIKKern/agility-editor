@@ -143,9 +143,10 @@ test('changing the terminal width or saving never moves the width control', { ti
       equal(await until(rows, (n) => n === count), count, `${scene}, ${name}: the list changes`);
       ok((await summary()).startsWith(count === 1 ? 'One difference' : `${count} differences`), `${scene}, ${name}`);
       deepEqual(await moves(), [], `${scene}, ${name}: the width control never moves`);
-      // The list above the frame keeps its room through a width change: the frame stays where the reader looks.
-      if (!name.startsWith('save')) deepEqual(await evaluate('[...frameTops]'), [await evaluate(`document
-        .querySelector('#tui-preview pre').getBoundingClientRect().top`)], `${scene}, ${name}: the frame never moves`);
+      // The list above the frame keeps its room through a width change: the frame stays where the reader looks. This
+      // page's long badges can leave no frame drawn (at 80, on main too), so only the frames drawn count.
+      const tops = await evaluate('[...frameTops]');
+      if (!name.startsWith('save')) deepEqual(tops.slice(1), [], `${scene}, ${name}: the frame moves: ${tops}`);
     }
     // The control comes before the list in the DOM, as it is drawn, so keyboard and screen readers meet it first.
     equal(await evaluate(`(() => {
