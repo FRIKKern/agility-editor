@@ -19,6 +19,8 @@ const CORNER = `polygon(
 // paragraph. Both start at the row's top, so the status line sits on the summary's first line.
 const SUMMARY = { alignSelf: 'flex-start', order: '1', margin: '-0.75rem 0 0' };
 const LINES = '[data-slot=agility-surface-parity], [data-slot=agility-surface-status]';
+// Two lines while the window is under 1024 px wide (100vw, as the media width), none from there.
+export const TWO_LINES_NARROW = 'max(0px, min(2lh, (1024px - 100vw) * 1000))';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -86,12 +88,8 @@ export function mountHeader({ doc, editor, nav }) {
   // The summary takes the row's room left of the status line and wraps inside it, so the status line never drops to a
   // row of its own. Under 1024 px the counts a check shows can take a second line, so it keeps room for two: a new
   // result never moves the canvas. Wider, the counts fit one row beside the status line and take no more room.
+  // The rule is one expression, 2lh below 1024 px and 0 from there, so it holds in the layout a new window size
+  // makes. A listener on the width set it a frame later, and everything under the header moved 24 px after a resize.
   const summary = /** @type {HTMLElement | null} */ (nav.querySelector('[data-slot=agility-surface-parity]'));
-  if (summary) Object.assign(summary.style, { flex: '1 1 0', minInlineSize: '0' });
-  const narrow = doc.defaultView?.matchMedia?.('(width < 1024px)');
-  if (summary && narrow) {
-    const fit = () => { summary.style.minBlockSize = narrow.matches ? '2lh' : ''; };
-    fit();
-    narrow.addEventListener('change', fit);
-  }
+  if (summary) Object.assign(summary.style, { flex: '1 1 0', minInlineSize: '0', minBlockSize: TWO_LINES_NARROW });
 }

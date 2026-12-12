@@ -121,7 +121,7 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
     const proof = async (name) => {
       await click(CHECK);
       const state = await until(() => evaluate(`${query('#proof-state')}.textContent`),
-        (text) => text && !['Unchecked', 'Checking…', 'Checking'].includes(text));
+        (text) => text && !['Not checked yet', 'Checking…', 'Checking'].includes(text));
       const words = await evaluate(`['#proof-summary', '#proof-parity', '#proof-warnings']
         .map((id) => document.querySelector(id).textContent)`);
       await capture(name, '.details');

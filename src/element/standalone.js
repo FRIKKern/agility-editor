@@ -1,5 +1,6 @@
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
+import { mountCheckSkip } from '../chrome/check-skip.js';
 import { mount as mountBlockPalette } from '../chrome/palette-mount.js';
 import { fitPreviews, mountPreviewDock } from '../chrome/preview-dock.js';
 import { mountHeader, mountMore } from '../chrome/standalone-header.js';
@@ -19,6 +20,8 @@ if (editor instanceof BpAgility) {
   mountTabNearest(document);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
+    // Go to Check page: the first Tab stop after the canvas, at the inspector's top, before the block's fields.
+    { id: 'check-skip', mount: ({ doc, inspector }) => { mountCheckSkip(doc, inspector); } },
     {
       id: 'binding',
       mount({ editor: el, details, setFields, onBusy }) {

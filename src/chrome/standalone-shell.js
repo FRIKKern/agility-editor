@@ -3,7 +3,7 @@ import { checkRunning } from './bar.js';
 import { createFieldLedger } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { mountStandaloneHistory } from './standalone-history.js';
-import { mountStandaloneProof } from './standalone-proof.js';
+import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, requestStandalone } from './standalone-save-state.js';
 
@@ -49,7 +49,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
-  const { showProof, showBundle, showFocused, showPublished } = mountStandaloneProof(doc, showIssue);
+  const { showProof, showBundle, showFocused, showPublished, showEmpty } = mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -95,6 +95,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
     saved = draft;
+    showEmpty(!draft.section.blocks.length);
     if (draft.start) startBlocks = draft.section.blocks.length;
     if (replace) ledger.clear();
     el.fields = draft.fields;
@@ -114,7 +115,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       // A new version: Publish request says to run Check page, not that the last one couldn't.
       checkRunning(doc.querySelector('[data-slot=agility-publish]'), false);
       el.setProof(null);
-      showProof('Unchecked', stale);
+      showProof(UNCHECKED, stale);
     }
     /** @type {Draft | undefined} */
     let draft;
@@ -136,7 +137,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       saveState.succeeded();
       if (isSave) reset.edited(note);
     } catch (error) {
-      if (isSave && runId) showProof('Unchecked');
+      if (isSave && runId) showProof(UNCHECKED);
       saveState.failed(error, kind);
     } finally {
       saving = false;
@@ -184,7 +185,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       await images;
       if (run !== runId) return;
       const { bundle } = result;
-      if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof('Unchecked', stale);
+      if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof(UNCHECKED, stale);
       show(() => showBundle(saved, result));
       el.setProof(bundle);
     } catch (error) {

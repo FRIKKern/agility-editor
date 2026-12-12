@@ -14,12 +14,12 @@ test('an unchecked Proof says what Check page does, and a check or a stale draft
   const doc = new JSDOM(PAGE, { virtualConsole: new VirtualConsole() }).window.document;
   const summary = () => doc.getElementById('proof-summary')?.textContent;
   const proof = mountStandaloneProof(doc, () => {});
-  equal(doc.getElementById('proof-state')?.textContent, 'Unchecked');
+  equal(doc.getElementById('proof-state')?.textContent, 'Not checked yet');
   equal(summary(), HINT, 'the first visit');
   proof.showProof('Checking', 'Checking Web at 5 widths…');
   equal(summary(), 'Checking Web at 5 widths…');
-  proof.showProof('Unchecked');
+  proof.showProof('Not checked yet');
   equal(summary(), HINT, 'a save that failed while a check ran');
-  proof.showProof('Unchecked', 'Draft changed since the last check. Run Check page again.');
+  proof.showProof('Not checked yet', 'Draft changed since the last check. Run Check page again.');
   equal(summary(), 'Draft changed since the last check. Run Check page again.');
 });

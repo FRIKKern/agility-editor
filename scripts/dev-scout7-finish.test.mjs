@@ -124,15 +124,15 @@ for (const width of [390, 1280]) {
         });
 
         await t.test('the Proof status is a Tab stop only with a result', async () => {
-          equal(await evaluate(`${query('#proof-state')}.textContent`), 'Unchecked');
+          equal(await evaluate(`${query('#proof-state')}.textContent`), 'Not checked yet');
           equal(await evaluate(`${query(STATUS)}.getAttribute('role')`), 'status');
-          equal(await tabsOntoStatus(), false, 'Unchecked is not a Tab stop');
+          equal(await tabsOntoStatus(), false, 'Not checked yet is not a Tab stop');
           await center(STATUS);
           await shot('30-tab-without-result');
           await evaluate(`${query(CHECK)}.click()`);
           const state = await waitFor(() => evaluate(`(() => {
             const text = ${query('#proof-state')}.textContent;
-            return !['Unchecked', 'Checking'].includes(text) && text;
+            return !['Not checked yet', 'Checking'].includes(text) && text;
           })()`), 'the check ends');
           match(state, /^Clean on Web/);
           equal(await evaluate(`${query(STATUS)}.getAttribute('role')`), 'status');

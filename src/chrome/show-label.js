@@ -49,7 +49,7 @@ export function createShowButton(doc, blockName, show) {
 
 /**
  * Back to Proof: focus goes back to the Show that left, else (gone or hidden) to the Proof result, which stays
- * focusable while it reads Unchecked. The ring shows after a click too, so the eye lands where focus did.
+ * focusable while it reads Not checked yet. The ring shows after a click too, so the eye lands where focus did.
  * @param {HTMLElement} slot the Show button's own button
  */
 export function backToProof(slot) {
