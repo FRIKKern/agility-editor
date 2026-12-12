@@ -169,7 +169,8 @@ export function barUndo(host, side = 'undo') {
   press ? press(side) : side === 'undo' ? host.undo() : host.redo?.();
 }
 
-/** The canvas gets the key first. An embedded editor listens on its host, the standalone page on the document too.
+/** The canvas gets the key first, and passes on one it has no step for. An embedded editor listens on its host, the
+ * standalone page on the document too.
  * @param {Document | HTMLElement} target
  * @param {() => void} undo @param {() => void} [redo]
  */

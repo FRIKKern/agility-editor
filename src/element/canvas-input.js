@@ -224,9 +224,7 @@ function rove(canvas, ev) {
  * @param {(ev: KeyboardEvent) => boolean} handleKey */
 export function handleCanvasKey(ev, editor, handleKey) {
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-    ev.preventDefault();
-    if (ev.shiftKey) editor.redo();
-    else editor.undo();
+    if (ev.shiftKey ? editor.redo() : editor.undo()) ev.preventDefault();
     return;
   }
   const target = /** @type {Element} */ (ev.target);

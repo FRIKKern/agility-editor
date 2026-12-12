@@ -99,7 +99,7 @@ test('while a save has failed, Publish request names the button there is: Retry 
 });
 
 test('a step the page lends Redo, as Redo reset, runs while the editor has no step of its own', () => {
-  const { el, note } = editor();
+  const { el, note, block } = editor();
   const bar = el.querySelector('[data-slot="agility-bar"]');
   const redo = bar.querySelector('[aria-label="Redo"]');
   const slot = /** @type {HTMLElement} */ (redo.querySelector('[data-slot="button"]'));
@@ -110,6 +110,11 @@ test('a step the page lends Redo, as Redo reset, runs while the editor has no st
   slot.dispatchEvent(new Event('click'));
   dispatchFrom(slot, 'keydown', { key: 'z', metaKey: true, shiftKey: true });
   assert.deepEqual(ran, ['reset', 'reset'], 'the bar’s Redo and ⌘⇧Z both run it');
+  el.select(['h1']);
+  lendUndo(bar, { title: 'Undo reset', run: () => ran.push('undo') });
+  for (const shiftKey of [false, true]) dispatchFrom(block('h1'), 'keydown', { key: 'z', ctrlKey: true, shiftKey });
+  assert.deepEqual(ran.splice(2), ['undo', 'reset'], 'so do Ctrl+Z and Ctrl+Shift+Z on a selected block');
+  lendUndo(bar, null);
   assert.equal(stepSaid('redo', 'Undo reset the page'), 'Redid: reset the page.', 'Redo reset’s words, as steps say');
   el.apply(move, MOVED);
   assert.deepEqual(shown(), [true, 'Redo'], 'a new edit comes first');
