@@ -65,7 +65,7 @@ async function openEditor(t, scheme) {
   wide.places.list = { area: [10, 2, 14, 12] };
   const body = JSON.stringify(start);
   assert.equal((await fetch(draftUrl, { method: 'PUT', body, signal: AbortSignal.timeout(4000) })).status, 200);
-  await startTestChrome(t, port, { waitMs: 15000 });
+  await startTestChrome(t, port);
   tab = await openTab(port, { timeoutMs: 8000 });
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   const metrics = { width: 390, height: 844, deviceScaleFactor: 1, mobile: false };

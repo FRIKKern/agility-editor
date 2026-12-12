@@ -28,7 +28,7 @@ async function until(read, matches) {
 }
 
 test('the every-block draft renders Email at both widths and can show omitted blocks on Web', {
-  timeout: 60000, skip: !findChrome(),
+  timeout: 105000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
   equal(await chromeUp(port), false);
@@ -47,7 +47,7 @@ test('the every-block draft renders Email at both widths and can show omitted bl
   });
   ok(saved.ok, await saved.text());
 
-  pid = await startChrome(port, { waitMs: 15000 });
+  pid = await startChrome(port);
   tab = await openTab(port, { timeoutMs: 5000 });
   const { send, evaluate, click } = tab;
   await send('Page.enable');

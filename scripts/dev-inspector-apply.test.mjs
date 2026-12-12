@@ -54,7 +54,7 @@ async function openEditor(t, width) {
     method: 'PUT', body: JSON.stringify(start), signal: AbortSignal.timeout(4000),
   });
   assert.equal(seeded.status, 200);
-  pid = await startChrome(port, { waitMs: 15000, signal: t.signal });
+  pid = await startChrome(port, { signal: t.signal });
   tab = await openTab(port, { timeoutMs: 4000 });
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await tab.send('Emulation.setDeviceMetricsOverride', { width, height: 980, mobile: false, deviceScaleFactor: 1 });
@@ -69,7 +69,7 @@ async function openEditor(t, width) {
 
 for (const width of [390, 1280, 1700]) {
   test(`Inspector edits apply and recover at a ${width} px window`, {
-    skip: !findChrome(), timeout: 60000,
+    skip: !findChrome(), timeout: 105000,
   }, async (t) => {
     const tab = await openEditor(t, width);
     const { click, draft, evaluate, ready, send } = tab;

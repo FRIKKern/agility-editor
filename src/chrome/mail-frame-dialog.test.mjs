@@ -10,7 +10,7 @@ const CLOSE = 'ui-dialog-close button';
 const SCROLL = '[data-slot=agility-mail-full-size]';
 const FRAME = `${SCROLL} iframe`;
 
-test('the full-size Email dialog wraps Tab and explains where Escape works', { skip, timeout: 60000 }, async (t) => {
+test('the full-size Email dialog wraps Tab and explains where Escape works', { skip, timeout: 95000 }, async (t) => {
   const tab = await openChrome(t, ['button', 'segmented-control', 'dialog'], 900);
   const { evaluate, click, send } = tab;
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });

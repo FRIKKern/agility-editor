@@ -49,7 +49,7 @@ export async function openEditor(t, width, scheme, edit, captures) {
   }
   const port = await freePort();
   assert.ok(port > 18000 && port !== 8792 && port !== 8793);
-  assert.ok(await startTestChrome(t, port, { waitMs: 15000 }), 'the test owns Chrome');
+  assert.ok(await startTestChrome(t, port), 'the test owns Chrome');
   tab = await openTab(port, { timeoutMs: 4000 });
   const { send, evaluate } = tab;
   await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
