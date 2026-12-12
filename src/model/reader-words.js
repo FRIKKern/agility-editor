@@ -3,6 +3,7 @@ import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHea
   from './block-words.js';
 import { displayBlock, readerGap } from './bound-display.js';
 import { listOf } from './list-items.js';
+import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./types.js').Block} Block */
 
@@ -46,4 +47,38 @@ export function liveReaderBlock(block, fields) {
   if (block.type === 'video' || readerGap(block, {}, fields).message) return;
   const shown = displayBlock(block, {}, fields);
   if (!emptyReaderBlock(shown)) return shown;
+}
+
+/** The page's first words, cut short, for a tab title when it has no heading and no title.
+ * @param {(Block | undefined)[]} shown */
+export const firstWords = (shown) =>
+  shortLabel(shown.map((block) => block && cleanWords(canvasLabel(block, ''))).find(Boolean) ?? '');
+
+/** An address without its scheme, `www.` or closing slash. @param {string} url */
+const bare = (url) => url.trim().replace(/^(?:https?:\/\/|mailto:|tel:)/i, '').replace(/^www\./i, '')
+  .replace(/\/$/, '');
+
+/** Whether a link's words are its own address. @param {string} words @param {string} href */
+export const wordsAreAddress = (words, href) => !!href && bare(words).toLowerCase() === bare(href).toLowerCase();
+
+/** How a link whose words are its own address is read out: its label, title or name with its address bare, else
+ * the bare address. '' for any other link, which its words name. @param {Block} block @param {string} words
+ * @param {string} href */
+export function addressLinkName(block, words, href) {
+  if (!wordsAreAddress(words, href)) return '';
+  const own = ['label', 'title', 'name'].map((key) => cleanWords(block[key]))
+    .find((name) => name && !wordsAreAddress(name, href));
+  const short = bare(href);
+  return own ? `${own}, ${short}` : short === words.trim() ? '' : short;
+}
+
+/** Where a link goes, as paper prints it after its words: '' for a place on this page or a link whose words are its
+ * address. A path on this site starts from the page's address when that is known.
+ * @param {string} words @param {string} href @param {unknown} pageUrl */
+export function printedAddress(words, href, pageUrl) {
+  if (!href || href.startsWith('#') || wordsAreAddress(words, href)) return '';
+  if (href.startsWith('/') && typeof pageUrl === 'string' && URL.canParse(href, pageUrl)) {
+    return new URL(href, pageUrl).href;
+  }
+  return href.replace(/^(?:mailto|tel):/i, '');
 }

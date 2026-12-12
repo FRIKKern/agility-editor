@@ -1,6 +1,7 @@
 const FIELD = '[data-slot=field]';
 const ACTIONS = '[data-slot=agility-block-actions]';
 const BACK = ':scope > [data-slot=agility-difference-return]';
+const CANVAS = '[data-slot=agility-canvas]';
 const GAP = 16;
 
 /** @param {Element} el */
@@ -15,6 +16,9 @@ const fieldOf = (el) => el.closest(FIELD) ?? el;
  * - Tab out of the pinned sheet to the panels below it brings the next control up from the bottom of the window,
  *   under the sheet's own place on the page. The browser centred it, so focus seemed to jump up the page from
  *   Delete block.
+ * - Focus on a control above the sheet on the page that the sheet covers rises just clear of it. At large text a
+ *   docked Email or Terminal preview puts the editor's bar (Undo, Redo, Width) under the sheet, and Tab landed there
+ *   unseen: the browser scrolls only a control outside the window. The canvas lifts its own blocks.
  * Each fix runs on the next frame, after the browser's own scroll, and before that frame is painted.
  * A pointer press focuses its control before the release, so a fix then waits for the release: moving the sheet in
  * between took the control out from under the pointer, and the release missed it, as Use a web address did.
@@ -65,6 +69,16 @@ export function keepSheetFocusInView(win, aside) {
       win.requestAnimationFrame(() => fitInSheet(target, true));
     }
   });
+  /** @param {Element} target */
+  function riseAboveSheet(target) {
+    const sheet = aside.getBoundingClientRect();
+    const box = target.getBoundingClientRect();
+    // From 1660 px the pinned inspector is a column beside the canvas: what is beside it is not under it.
+    if (box.bottom <= sheet.top || box.right <= sheet.left || box.left >= sheet.right) return;
+    // As far as its top stays in the window: one taller than the room keeps its start in view.
+    const delta = Math.min(box.bottom + GAP - sheet.top, box.top - GAP);
+    if (delta > 0.5) win.scrollBy({ top: delta, behavior: 'instant' });
+  }
   let pressed = false;
   /** @type {Element | null} */ let held = null;
   const release = () => {
@@ -84,6 +98,12 @@ export function keepSheetFocusInView(win, aside) {
       if (!target.closest(FIELD)) return;
       if (pressed) held = target;
       else win.requestAnimationFrame(() => fitInSheet(target));
+      return;
+    }
+    // Only by keyboard, or by a script after a click, as for a preview heading: a pressed control is in view.
+    if (!pressed && aside.compareDocumentPosition(target) & aside.DOCUMENT_POSITION_PRECEDING
+      && !target.closest(CANVAS)) {
+      win.requestAnimationFrame(() => riseAboveSheet(target));
       return;
     }
     // From the sheet to a control after it on the page, which is still below the sheet's top. Only by keyboard: a

@@ -1,5 +1,6 @@
 // A window short for its text (1440 × 900 at 200 % text is 28em tall) gives the canvas room: the header draws its
-// rows closer, and Width's tools start folded. At 100 % text nothing changes. Publish request's
+// rows closer, its surface status is unseen, and Width's tools start folded. At 100 % text nothing changes. The surface
+// switch wraps in a narrow window. Publish request's
 // column is the button's own width, so More follows it with the nav's gap.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -42,6 +43,10 @@ function open({ width, height, em }) {
     + 'Publish request</button></ui-button><small>Run Check page first</small></div>';
   mountMore(doc);
   const nav = doc.querySelector('.top nav');
+  // The surface switch and its status line, as the surface bar puts them in the nav before the header lays it out.
+  nav?.insertAdjacentHTML('beforeend', '<div data-slot="agility-surface-bar"><ui-segmented-control '
+    + 'data-slot="segmented-control"></ui-segmented-control><p data-slot="agility-surface-status">Showing the email.'
+    + '</p></div>');
   mountHeader({ doc, editor, nav });
   return { doc, window, nav, resize, header: /** @type {HTMLElement} */ (doc.querySelector('.top')) };
 }
@@ -118,4 +123,24 @@ test('the summary keeps two lines below 1024 px from the layout a new size makes
   assert.equal(TWO_LINES_NARROW, 'max(0px, min(2lh, (1024px - 100vw) * 1000))');
   assert.equal(summary.style.getPropertyValue('min-block-size') || summary.style.minBlockSize, TWO_LINES_NARROW);
   assert.deepEqual(asked.filter((media) => media.includes('1024')), [], 'no width listener for the summary');
+});
+
+// Beside the summary at 768 × 900 and 200 % text the status took two thirds of the row: the counts stood five lines
+// tall, and the docked preview under them had no room left above the inspector sheet.
+test('in a window short for its text the surface status is unseen but still read, as under 600 px', () => {
+  const unseen = (/** @type {ReturnType<typeof open>} */ { doc }) => {
+    const { style, textContent } = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-surface-status]'));
+    return [style.position, style.inlineSize, style.overflow, style.clipPath, textContent];
+  };
+  const page = open({ width: 768, height: 900, em: 32 });
+  assert.deepEqual(unseen(page), ['absolute', '1px', 'hidden', 'inset(50%)', 'Showing the email.']);
+  page.resize({ width: 768, height: 900, em: 16 });
+  assert.deepEqual(unseen(page), ['', '', '', '', 'Showing the email.']);
+  assert.deepEqual(unseen(open({ width: 1440, height: 900, em: 16 })), ['', '', '', '', 'Showing the email.']);
+});
+
+test('the surface switch wraps rather than run past a narrow window', () => {
+  const { doc } = open({ width: 390, height: 844, em: 32 });
+  const surfaces = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=segmented-control]'));
+  assert.equal(surfaces.style.flexWrap, 'wrap');
 });
