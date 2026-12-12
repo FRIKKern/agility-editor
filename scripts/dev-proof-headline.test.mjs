@@ -1,7 +1,8 @@
 // The Proof headline is honest across all surfaces and a publish request keeps it, in headless Chrome against the dev
 // server at 1440×900 and 390×844: the starting page reads "Clean on Web" with the Email and Terminal differences the
 // surface line counts; cut to its heading and paragraph it reads clean on all three, once; with its only H1 bound to
-// a new, empty field it reads "with gaps" and its width line parses; a skipped heading level reads "Blocked";
+// a new, empty field it reads "with gaps" and its width line parses, as with a paragraph filled from a field the
+// document no longer has, which the line names; a skipped heading level reads "Blocked";
 // before a check it reads "Not checked yet". Each check changes the status region once after "Checking", while the
 // region is quiet because focus moves to the result and reads it; a publish request leaves it alone: it adds the
 // next step outside it and moves focus to it, so the status is read once. Set
@@ -169,6 +170,19 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       match(gapPublish.next, /^Checked: 1 block readers won’t see\. It doesn’t block publishing\. Your site publishes/);
       ok(gapPublish.description.startsWith('Clean on Web, with gaps'), gapPublish.description);
       await shot('missing-h1-publish-request', width);
+
+      // A paragraph filled from a field a save from elsewhere dropped: it warns with gaps, names the field, and
+      // Publish request stays, as for an empty field. The first save brings the field, the second takes it out.
+      const goneSection = structuredClone(start.section);
+      const fill = (blocks) => { blocks.find(({ type }) => type === 'paragraph').binding = { field: 'intro' }; };
+      fill(goneSection.blocks);
+      equal((await fetch(draftUrl, { method: 'PUT', body: JSON.stringify({ section: goneSection }) })).status, 200);
+      const gone = await checkPage(fill);
+      match(gone.state, /^Clean on Web, with gaps · /, `${width}: ${JSON.stringify(gone)}`);
+      equal(gone.lines[0], `${LAYOUT} 1 block is filled from “intro”, which the document no longer has, so it `
+        + 'wasn’t measured.');
+      await shot('gone-field', width);
+      match((await publish()).next, /^Checked: 1 block readers won’t see\. It doesn’t block publishing\./);
 
       const blocked = await checkPage(([h1]) => { h1.level = 3; });
       equal(blocked.state, 'Blocked', `${width}: ${JSON.stringify(blocked)}`);
