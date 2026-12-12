@@ -50,20 +50,21 @@ test('content arriving in the open preview keeps its focused control in sight, 3
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   const wait = waiter(evaluate);
   equal(await evaluate(`${EDITOR}.focusBlock('h1')`), true);
-  await evaluate(`document.querySelector('${SURFACE('email')}').click()`);
-  await wait(`!document.getElementById('mail-preview').hidden`);
-  const item = '#mail-preview ui-segmented-control-item[value=desktop]';
+  await evaluate(`document.querySelector('${SURFACE('tui')}').click()`);
+  await wait(`!document.getElementById('tui-preview').hidden`);
+  // A control near the top of the box, the box not scrolled: there the browser's own scroll anchoring does nothing.
+  const item = '#tui-preview ui-segmented-control-item[value="80"]';
+  await evaluate(`document.getElementById('tui-preview').scrollTop = 0`);
   await evaluate(`document.querySelector('${item}').focus()`);
-  await evaluate(`document.querySelector('${item}').scrollIntoView({ block: 'nearest' })`);
   await evaluate(PAINT);
   // 352 px of late content above it, as #515 measured.
   await evaluate(`(() => { const late = document.createElement('div'); late.style.height = '352px';
-    document.querySelector('#mail-preview > h2').after(late); })()`);
+    document.querySelector('#tui-preview > h2').after(late); })()`);
   await evaluate(PAINT);
   await evaluate(PAINT);
   const seen = await evaluate(`(() => {
     const r = document.activeElement.getBoundingClientRect();
-    const box = document.getElementById('mail-preview').getBoundingClientRect();
+    const box = document.getElementById('tui-preview').getBoundingClientRect();
     const sheet = document.querySelector('.inspector').getBoundingClientRect();
     return { focused: document.activeElement.matches('${item}'), inBox: r.top >= box.top && r.bottom <= box.bottom,
       inWindow: r.top >= 0 && r.bottom <= innerHeight, aboveSheet: r.bottom <= sheet.top };
