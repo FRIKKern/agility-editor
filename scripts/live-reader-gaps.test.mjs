@@ -73,13 +73,13 @@ test('a page of reader gaps keeps its section title and shows a reader message',
   section.blocks.pop();
 
   const html = renderLive({ section }, undefined, '');
-  ok(html.includes('<h1>Field notes &amp; sketches</h1>'), 'the section title survives with escaped text');
+  ok(html.includes('<h1 dir="auto">Field notes &amp; sketches</h1>'), 'the section title survives with escaped text');
   ok(html.includes('This page has nothing to show yet.'), 'readers get a message');
   ok(!html.includes('data-slot="agility-block"'), 'the empty grid is replaced');
 
   delete section.title;
   section.heading = 'Field notes';
-  ok(renderLive({ section }, undefined, '').includes('<h1>Field notes</h1>'));
+  ok(renderLive({ section }, undefined, '').includes('<h1 dir="auto">Field notes</h1>'));
   delete section.heading;
   const untitled = renderLive({ section }, undefined, '');
   ok(!untitled.includes('<h1>'), 'an untitled section has no invented heading');

@@ -9,7 +9,7 @@ import { createInspectorImage } from './block-inspector-image.js';
 import { revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
-import { bindingNote, setReadOnly } from './inspector-field.js';
+import { bindingNote, setInspectorTextDirection, setReadOnly } from './inspector-field.js';
 import { unappliedNotice } from './inspector-notice.js';
 import { createListInspector } from './list-inspector.js';
 
@@ -38,6 +38,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     type: node.getAttribute('data-block-type'),
     fields: [...node.querySelectorAll('ui-field')].map((/** @type {HTMLElement} */ field) => {
       const input = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (field.querySelector('input, textarea'));
+      setInspectorTextDirection(input);
       const error = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-error'));
       const note = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-description'));
       const hint = note?.textContent ?? '';

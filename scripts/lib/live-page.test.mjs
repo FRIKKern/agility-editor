@@ -16,17 +16,17 @@ test('M1 renders a script-free document with one semantic measurement marker per
   assert.deepEqual([...html.matchAll(/<(\w+) data-block="([^"]+)"/g)].map((match) => match.slice(1)), [
     ['h1', 'h1'], ['p', 'p1'], ['img', 'img'], ['a', 'a1'],
   ]);
-  assert.match(html, /<h1 data-block="h1">Welcome<\/h1>/);
-  assert.match(html, /<p data-block="p1">Start with a shape\./);
+  assert.match(html, /<h1 data-block="h1" dir="auto">Welcome<\/h1>/);
+  assert.match(html, /<p data-block="p1" dir="auto">Start with a shape\./);
   assert.match(html, /<figure><img data-block="img" src="data:image\/png;base64,[^"]+" alt="A triangle centered/);
   assert.match(html, /<figcaption>A study in simple shapes\.<\/figcaption><\/figure>/);
-  assert.match(html, /<a data-block="a1" href="#s1">Return to the top<\/a>/);
+  assert.match(html, /<a data-block="a1" dir="auto" href="#s1">Return to the top<\/a>/);
 });
 
 test('a wordless action keeps its measurement marker without becoming a link', () => {
   const section = createM1Page();
   section.blocks.push({ id: 'bare-action', type: 'action', href: '/go' });
-  assert.match(renderLiveHtml(section), /<a data-block="bare-action"><\/a>/);
+  assert.match(renderLiveHtml(section), /<a data-block="bare-action" dir="auto"><\/a>/);
 });
 
 test('document text and attributes are escaped and unsafe resource attributes are omitted', () => {
@@ -46,10 +46,10 @@ test('document text and attributes are escaped and unsafe resource attributes ar
   assert.doesNotMatch(html, /<script\b|data:text\/html|javascript:/i);
   assert.ok(html.includes(`<title>${escaped}</title>`));
   assert.ok(html.includes(`<section id="${escaped}" data-section="${escaped}">`));
-  assert.ok(html.includes(`<h1 data-block="h1">${escaped}</h1>`) && html.includes(`>${escaped}</p>`));
+  assert.ok(html.includes(`<h1 data-block="h1" dir="auto">${escaped}</h1>`) && html.includes(`>${escaped}</p>`));
   assert.ok(html.includes(`<img data-block="img" alt="${escaped}">`));
   assert.ok(html.includes(`<figcaption>${escaped}</figcaption>`));
-  assert.ok(html.includes(`<a data-block="a1">${escaped}</a>`));
+  assert.ok(html.includes(`<a data-block="a1" dir="auto">${escaped}</a>`));
   assert.ok(html.includes('href="/live.css?x=&quot;&amp;y=2"'));
 });
 
@@ -79,7 +79,7 @@ test('image aliases and heading levels keep their semantic tags', () => {
   section.blocks[2].type = 'image';
   delete section.blocks[2].caption;
   const html = renderLiveHtml(section);
-  assert.match(html, /<h6 data-block="h1">Welcome<\/h6>/);
+  assert.match(html, /<h6 data-block="h1" dir="auto">Welcome<\/h6>/);
   assert.match(html, /<figure><img data-block="img"[^>]+alt="A triangle centered/);
   assert.doesNotMatch(html, /<figcaption>/);
 });

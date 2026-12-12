@@ -83,7 +83,7 @@ test('the canvas and /live draw a Hero from one style, with no colour value and 
   assert.equal(heading.localName, 'h1');
   assert.match(leadStyle(title), /font-size: 2\.5rem/);
   assert.equal(proseHtml(intro, { mark: 'data-block="i"', escape: String }),
-    `<p data-block="i" style="${leadStyle(intro)}">${intro.text}</p>`);
+    `<p data-block="i" dir="auto" style="${leadStyle(intro)}">${intro.text}</p>`);
   const button = buildAction(document, action, '');
   assert.equal(button.localName, 'a');
   assert.match(button.getAttribute('style'), /padding: calc\(/);
