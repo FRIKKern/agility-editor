@@ -44,9 +44,8 @@ const HANDLES = `(() => {
   });
 })()`;
 
-// Where the focused field and its control are in the inspector: its edge, the line under the panel's top fade (when it
-// is scrolled), its bottom, and whether a pinned Apply row overlaps the field. Where the panels sit side by side, the
-// row may share the field's height in the other column.
+// The focused field and control in the inspector: its edge, the line under the panel's top fade (when scrolled), its
+// bottom, and whether a pinned Apply row overlaps the field (both ways: panels may sit side by side).
 const FOCUS = `(() => {
   const control = document.activeElement.getBoundingClientRect();
   const field = document.activeElement.closest('[data-slot=field]').getBoundingClientRect();
@@ -117,6 +116,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     const wait = waiter(evaluate);
     const { press } = keyboard(send);
     const click = async (/** @type {string} */ selector) => {
+      await evaluate(PAINT); // after the sheet's focus fit
       const [x, y] = await evaluate(`(() => {
         const el = document.querySelector(${JSON.stringify(selector)}), sheet = el.closest('.inspector');
         // As an author scrolls the sheet: below its top fade, above the pinned row.

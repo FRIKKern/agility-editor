@@ -41,12 +41,18 @@ export function keepSheetFocusInView(win, aside) {
     // Never while focus is in it: a note said beside Apply grows the row, which must not then leave the author.
     if (!(row instanceof win.HTMLElement) || row.contains(doc.activeElement)) return;
     row.style.removeProperty('bottom');
+    // The sheet's end scroll padding (index.html) keeps a typed caret above the pinned row. With the row gone with the
+    // fields it left a caret 25 px at 200 % text on a phone, and the first key lifted the field under the top fade.
+    const sheet = /** @type {HTMLElement} */ (aside);
+    sheet.style.removeProperty('scroll-padding-block-end');
     if (!pinned()) return;
     const panel = row.closest('.panel'), back = aside.querySelector(BACK);
     const height = (/** @type {Element | null} */ el) => el?.getBoundingClientRect().height ?? 0;
     const room = height(aside) - height(row) - fadeOf(row) - (panel ? fadeOf(panel) : 0) - height(back);
     const fields = Array.from(aside.querySelectorAll(FIELD), height);
-    if (Math.max(0, ...fields) > room) row.style.bottom = 'auto';
+    if (Math.max(0, ...fields) <= room) return;
+    row.style.bottom = 'auto';
+    sheet.style.scrollPaddingBlockEnd = '1rem';
   }
   let queued = false;
   const queuePin = () => {
