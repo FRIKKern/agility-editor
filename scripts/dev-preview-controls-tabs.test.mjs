@@ -1,7 +1,7 @@
 // Email's and Terminal's own controls come before their list of Show buttons: from the surface switch, a keyboard
 // user reaches Open at 100% and Next block in a few Tabs, however many differences the page has. The list follows the
 // preview on screen too, so what is read first is what Tab reaches first. Shots go to AGILITY_TAB_SHOTS when set.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -39,7 +39,7 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(SHOTS, `${name}.png`), Buffer.from(data, 'base64'));
     };
-    const counts = [];
+    const found = [];
     for (const [width, theme] of [[1440, 'light'], [390, 'dark'], [1440, 'dark'], [390, 'light']]) {
       await view(width, theme, 900);
       for (const { value, panel, target, ready } of surfaces) {
@@ -56,25 +56,25 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
           await key('Tab');
           stops.push(await evaluate(NAME));
         }
-        counts.push(`${at}: ${stops.length} Tabs (${stops.join(' › ')})`);
-        equal(stops.at(-1), target, at);
-        ok(stops.length <= 3, `${at}: ${stops.length} Tabs: ${stops.join(' › ')}`);
-        ok(!stops.some((stop) => stop.startsWith('Show')), at);
-        // The focused control is whole and on screen, with the differences drawn after the preview.
-        deepEqual(await evaluate(`(() => {
+        // The control is whole and on screen, and the differences are drawn after the preview, below or beside it.
+        const [seen, after] = await evaluate(`(() => {
           const box = document.activeElement.getBoundingClientRect();
           const list = ${query(`${panel} [data-slot=agility-surface-differences]`)}.getBoundingClientRect();
           const preview = ${query(`${panel} ${value === 'email' ? '[data-slot=agility-mail-content]' : 'pre'}`)}
             .getBoundingClientRect();
           return [box.top >= 0 && box.bottom <= innerHeight, list.top >= preview.bottom || list.right <= preview.left];
-        })()`), [true, true], at);
+        })()`);
         await shot(`${at}-controls`);
-        // Then the list: Tab on past the preview reaches the first Show.
+        // Tab on past the preview: the list's first Show comes next.
         for (let tab = 0; tab < 6 && !(await evaluate(NAME)).startsWith('Show'); tab++) await key('Tab');
-        ok((await evaluate(NAME)).startsWith('Show'), `${at}: no Show after the preview`);
+        const list = (await evaluate(NAME)).startsWith('Show');
         await evaluate(`document.activeElement.scrollIntoView({ block: 'center' })`);
         await shot(`${at}-list`);
+        const shows = stops.filter((stop) => stop.startsWith('Show')).length;
+        t.diagnostic(`${at}: ${stops.length} Tabs to ${target}, ${shows} of them Show (${stops.join(' › ')})`);
+        found.push({ at, reached: stops.at(-1) === target, few: stops.length <= 3, shows, seen, after, list });
       }
     }
-    t.diagnostic(counts.join('\n'));
+    deepEqual(found, found.map(({ at }) => ({ at, reached: true, few: true, shows: 0, seen: true, after: true,
+      list: true })));
   });
