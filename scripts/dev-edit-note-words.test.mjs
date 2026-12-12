@@ -11,7 +11,8 @@ import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, PAINT, SEEN, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
 
 const TEXT = '[data-slot=agility-text]';
-// What the shown note meets: [canvas words, controls outside the canvas, the focused box], each as a list.
+// What the shown note meets: [canvas words, controls outside the canvas, the focused box], each as a list, and
+// whether the note could fit above or below the box at all: above a host's fixed or sticky sheet, 16 px clear.
 const UNDER = `(() => {
   const note = document.querySelector('[data-slot=agility-key-note]'), n = note.getBoundingClientRect();
   const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]'), focus = document.activeElement;
@@ -28,7 +29,15 @@ const UNDER = `(() => {
   const controls = [...document.querySelectorAll(named)]
     .filter((c) => c !== focus && !canvas.contains(c) && !c.contains(canvas) && meets(c.getBoundingClientRect()))
     .map((c) => (c.textContent || c.getAttribute('aria-label') || c.localName).trim());
-  return [words, controls, meets(focus.getBoundingClientRect()) ? [focus.localName] : []];
+  let floor = innerHeight;
+  for (const hit of document.elementsFromPoint(innerWidth / 2, innerHeight - 2)) {
+    for (let el = hit; el && !el.contains(note); el = el.parentElement) {
+      const { position } = getComputedStyle(el);
+      if (position === 'fixed' || position === 'sticky') floor = Math.min(floor, el.getBoundingClientRect().top);
+    }
+  }
+  const f = focus.getBoundingClientRect(), room = Math.max(f.top - 32, floor - 32 - f.bottom);
+  return [words, controls, meets(f) ? [focus.localName] : [], n.height <= room - 1];
 })()`;
 
 test('the edit note covers none of the canvas\'s words, no control and not the box, at 390 and 320', {
@@ -74,11 +83,12 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
           await wait(`!!document.querySelector('[data-slot=agility-key-note]')?.textContent.includes('Enter saves')`);
           await evaluate(PAINT);
           assert.deepEqual(await evaluate(SEEN), [true, true, true], 'the box shows, whole and on top');
-          const [words, controls, box] = await evaluate(UNDER);
+          const [words, controls, box, fits] = await evaluate(UNDER);
           assert.deepEqual([words, controls], [[], []], 'the note covers no words and no control');
-          // At 320 px and 200 % text the box (288 px tall) and the note (244 px) can't both fit above the sheet: the
-          // note leaves the box's first line in view (SEEN), as #486 does. Window 28 lists it.
-          if (width > 320 || font === 16) assert.deepEqual(box, [], 'the note does not cover the box');
+          // With 200 % text on a phone the box and the note may not both fit above the sheet (at 320, and at 390 in
+          // CI's fonts): the note then leaves the box's first line in view (SEEN), as #486 does. Window 28 lists it.
+          if (fits) assert.deepEqual(box, [], 'the note does not cover the box');
+          else assert.equal(font, 32, 'only 200 % text leaves no room beside the box');
           await saveEvidence(tab, `edit-note-${width}-${font}-${scheme}`);
           await press('Escape');
           await wait(`!document.activeElement?.matches('${TEXT}')`);
