@@ -1,9 +1,12 @@
 // One page in a headless Chrome, driven over the DevTools protocol on its WebSocket. openPage(port) opens a fresh
 // tab; send(method, params) answers with the command's result or throws its error; evaluate(expression) returns the
 // expression's value (promises awaited); close() closes the tab. Every command is bounded by timeoutMs, and a closed
-// socket fails every command still waiting.
+// socket fails every command still waiting. A new tab on a Chrome already on the port is a browser window too, so a
+// machine marked no-browser refuses before anything is fetched (scripts/lib/no-browser.mjs).
+import { assertBrowserAllowed } from '../../scripts/lib/no-browser.mjs';
 
 export async function openPage(port, { timeoutMs = 30000 } = {}) {
+  assertBrowserAllowed();
   const base = `http://127.0.0.1:${port}`;
   const target = await (await fetch(`${base}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(target.webSocketDebuggerUrl);
