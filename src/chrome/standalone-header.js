@@ -80,6 +80,9 @@ export function mountHeader({ doc, editor, nav }) {
     node.style.setProperty('--fs', 'calc(100% - var(--s))');
     node.style.setProperty('--trigger-corner', CORNER);
   }
+  // The surface switch wraps rather than run past a narrow window: at 390 px and 200 % text Terminal was 57 px out.
+  const surfaces = /** @type {HTMLElement | null} */ (nav.querySelector('[data-slot=segmented-control]'));
+  if (surfaces) surfaces.style.flexWrap = 'wrap';
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll(LINES))) {
     Object.assign(node.style, SUMMARY);
   }

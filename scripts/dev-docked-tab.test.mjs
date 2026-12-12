@@ -1,0 +1,62 @@
+// Tab from an open Email preview to the canvas while a block is selected, in headless Chrome at 200 % text (the
+// browser's font size at 32 px), 768 and 1440 wide, light and dark. The preview docked over the canvas (#509) puts the
+// editor's bar under the inspector sheet the selection pins; each stop is still ringed, whole and on top, the sheet
+// over none of them. With AGILITY_EVIDENCE_DIR set it saves docked-tab-<width>-<scheme>.png at the editor's bar.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createM1Page } from '../src/model/m1-page.js';
+import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
+import { findChrome } from './lib/chrome.mjs';
+import { EDITOR, PAINT, keyboard, waiter } from './lib/keyboard-journey.mjs';
+
+const BLOCK = '[data-slot=agility-canvas] [data-slot=agility-block]';
+// The focused control: its name, and whether it is ringed, whole in the window and on top at its centre.
+const STOP = `(() => {
+  const el = document.activeElement, box = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 12));
+  return { name: (el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30),
+    seen: [el.matches(':focus-visible'), box.top >= 0 && box.bottom <= innerHeight,
+      !!hit && (el === hit || el.contains(hit) || hit.contains(el))] };
+})()`;
+
+test('Tab from a docked Email preview to the canvas, with a block selected at 200 % text, stops on nothing hidden', {
+  skip: !findChrome(), timeout: 240000,
+}, async (t) => {
+  const tab = await journeyTab(t);
+  const { evaluate, send, server } = tab;
+  const wait = waiter(evaluate);
+  const { press } = keyboard(send);
+  for (const width of [768, 1440]) {
+    for (const scheme of ['light', 'dark']) {
+      await t.test(`${width} ${scheme}`, async () => {
+        await send('Page.navigate', { url: 'about:blank' });
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+        await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+        const body = JSON.stringify({ section: createM1Page(), fields: [] });
+        assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
+        assert.equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+        await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false && !!document.querySelector(
+          '${BLOCK}')`);
+        await evaluate('document.fonts.ready.then(() => true)');
+        // A block selected pins the sheet; Email opens its preview over the canvas, focus on the preview.
+        await evaluate(`document.querySelectorAll('${BLOCK}')[1].click()`);
+        await wait(`getComputedStyle(document.querySelector('.inspector')).position === 'sticky'`);
+        await evaluate(`[...document.querySelectorAll('[role=radio]')].find((r) => r.textContent.trim() === 'Email')
+          .click(); scrollTo(0, 0)`);
+        await wait(`document.activeElement?.closest('#mail-preview') !== null`);
+        const stops = [];
+        for (let i = 0; i < 14 && !(await evaluate(`document.activeElement.matches('${BLOCK}')`)); i++) {
+          await press('Tab');
+          await evaluate(PAINT);
+          await evaluate(PAINT);
+          const stop = await evaluate(STOP);
+          stops.push(stop);
+          if (stop.name === 'View') await saveEvidence(tab, `docked-tab-${width}-${scheme}`);
+        }
+        assert.ok(stops.some((stop) => stop.name === 'View'), 'Tab reaches View in the editor\'s bar');
+        assert.deepEqual(stops.filter((stop) => stop.seen.join() !== 'true,true,true'), [], 'every stop is seen');
+      });
+    }
+  }
+});

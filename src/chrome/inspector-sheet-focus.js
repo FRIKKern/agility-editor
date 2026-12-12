@@ -1,6 +1,7 @@
 const FIELD = '[data-slot=field]';
 const ACTIONS = '[data-slot=agility-block-actions]';
 const BACK = ':scope > [data-slot=agility-difference-return]';
+const CANVAS = '[data-slot=agility-canvas]';
 const GAP = 16;
 
 /** @param {Element} el */
@@ -15,6 +16,9 @@ const fieldOf = (el) => el.closest(FIELD) ?? el;
  * - Tab out of the pinned sheet to the panels below it brings the next control up from the bottom of the window,
  *   under the sheet's own place on the page. The browser centred it, so focus seemed to jump up the page from
  *   Delete block.
+ * - Keyboard focus on a control above the sheet on the page that the sheet covers rises just clear of it. At large
+ *   text a docked Email or Terminal preview puts the editor's bar (Undo, Redo, View) under the sheet, and Tab landed
+ *   there unseen: the browser scrolls only a control outside the window. The canvas lifts its own blocks.
  * Each fix runs on the next frame, after the browser's own scroll, and before that frame is painted.
  * @param {Window & typeof globalThis} win @param {Element} aside the inspector
  */
@@ -63,11 +67,29 @@ export function keepSheetFocusInView(win, aside) {
       win.requestAnimationFrame(() => fitInSheet(target, true));
     }
   });
-  aside.ownerDocument.addEventListener('focusin', (event) => {
+  /** @param {Element} target */
+  function riseAboveSheet(target) {
+    const top = aside.getBoundingClientRect().top;
+    const box = target.getBoundingClientRect();
+    // As far as its top stays in the window: one taller than the room keeps its start in view.
+    const delta = Math.min(box.bottom + GAP - top, box.top - GAP);
+    if (box.bottom > top && delta > 0.5) win.scrollBy({ top: delta, behavior: 'instant' });
+  }
+  // Focus that keys moved, not a click: a control the author clicked is where they can see it.
+  let keyed = false;
+  const doc = aside.ownerDocument;
+  doc.addEventListener('keydown', () => { keyed = true; }, true);
+  doc.addEventListener('pointerdown', () => { keyed = false; }, true);
+  doc.addEventListener('focusin', (event) => {
     const { target, relatedTarget: from } = event;
     if (!(target instanceof win.Element) || !pinned()) return;
     if (aside.contains(target)) {
       if (target.closest(FIELD)) win.requestAnimationFrame(() => fitInSheet(target));
+      return;
+    }
+    if (keyed && aside.compareDocumentPosition(target) & aside.DOCUMENT_POSITION_PRECEDING
+      && !target.closest(CANVAS)) {
+      win.requestAnimationFrame(() => riseAboveSheet(target));
       return;
     }
     // From the sheet to a control after it on the page, which is still below the sheet's top.

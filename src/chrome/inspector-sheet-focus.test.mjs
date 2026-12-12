@@ -10,7 +10,9 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 /** @param {string} position */
 function page(position) {
-  const { window } = new JSDOM(`<main><aside class="inspector" style="position:${position};bottom:0">
+  const { window } = new JSDOM(`<main><div data-slot="agility-bar"><div aria-label="View">View</div></div>
+    <div data-slot="agility-canvas"><div data-slot="agility-block">Welcome</div></div>
+    <aside class="inspector" style="position:${position};bottom:0">
     <section><ui-field data-slot="field"><ui-field-label data-slot="field-label">Link URL</ui-field-label>
       <ui-textarea><textarea data-slot="textarea" name="href" aria-label="Link URL"></textarea></ui-textarea>
       <p>Paste a web address…</p></ui-field>
@@ -112,6 +114,35 @@ test('Tab from Delete block in the pinned sheet brings the next control up from 
   rect(/** @type {Element} */ (next.closest('ui-field')), 380, 440);
   await frame();
   assert.deepEqual(scrolls, [['page', { top: 440 - (768 - 16), behavior: 'instant' }]]);
+});
+
+test('Tab onto a control above the sheet that the sheet covers lifts the page just clear of it', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const view = /** @type {Element} */ (document.querySelector('[aria-label=View]'));
+  const block = /** @type {Element} */ (document.querySelector('[data-slot=agility-block]'));
+  const focus = async (/** @type {Element} */ el) => {
+    el.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+    await frame();
+  };
+  // View, in the editor's bar under a docked preview, is drawn under the sheet's top (450).
+  rect(view, 470, 506);
+  rect(block, 600, 700);
+  // Clicked, it is where the author sees it: nothing moves.
+  document.dispatchEvent(new window.Event('pointerdown'));
+  await focus(view);
+  // By keyboard it rises to 16 px above the sheet.
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab' }));
+  await focus(view);
+  // The canvas lifts its own blocks; a control already above the sheet stays.
+  await focus(block);
+  rect(view, 380, 416);
+  await focus(view);
+  // One taller than the room above the sheet keeps its top 16 px into the window.
+  rect(view, 100, 600);
+  await focus(view);
+  assert.deepEqual(scrolls, [['page', { top: 506 + 16 - 450, behavior: 'instant' }],
+    ['page', { top: 100 - 16, behavior: 'instant' }]]);
 });
 
 test('a sheet that is not pinned, such as the wide column, is left to the browser', async (t) => {
