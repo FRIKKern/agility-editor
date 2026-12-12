@@ -1,7 +1,7 @@
-import { deepEqual, doesNotThrow, equal } from 'node:assert/strict';
+import { deepEqual, doesNotThrow, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { mountPreviewRegion } from './preview-region.js';
+import { FAILED_NEXT, NO_BLOCKS, NO_WORDS, mountPreviewRegion } from './preview-region.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const section = (heading) => ({ id: 'story', type: 'section', blocks: [{ id: 'title', type: 'heading', heading }] });
@@ -82,7 +82,7 @@ test('a section it cannot copy shows a note, clears the panel and never throws',
   const panel = /** @type {HTMLElement} */ (preview.region.lastElementChild);
   doesNotThrow(() => preview.sync({ ...section('Broken'), read() {} }));
   deepEqual([preview.region.children[1].textContent, panel.hidden, panel.textContent, calls.at(-1)],
-    [kind.failed, true, '', undefined], 'the failed section leaves no stale preview behind');
+    [`${kind.failed} ${FAILED_NEXT}`, true, '', undefined], 'the failed section leaves no stale preview behind');
   preview.sync(section('Recovered'));
   deepEqual([preview.region.children[1].textContent, panel.hidden, panel.textContent], ['', false, 'Recovered']);
 });
@@ -94,9 +94,9 @@ test('a panel that cannot be built or synced shows a note and never throws', () 
     const preview = mountPreviewRegion(dock, kind, 'sample');
     doesNotThrow(() => preview.sync(section('Saved')));
     doesNotThrow(() => preview.setOpen(true));
-    equal(preview.region.children[1].textContent, kind.failed);
+    equal(preview.region.children[1].textContent, `${kind.failed} ${FAILED_NEXT}`);
     doesNotThrow(() => preview.sync(section('Again')));
-    equal(preview.region.children[1].textContent, kind.failed);
+    equal(preview.region.children[1].textContent, `${kind.failed} ${FAILED_NEXT}`);
   }
 });
 
@@ -128,8 +128,40 @@ test("a panel's controls go right under the heading's note, above what joins the
     deepEqual([controls.hidden, panel.hidden, panel.textContent], [false, false, 'Saved']);
     fault = true;
     preview.sync(section('Broken'));
-    deepEqual([controls.hidden, panel.hidden, note.textContent], [true, true, kind.failed]);
+    deepEqual([controls.hidden, panel.hidden, note.textContent], [true, true, `${kind.failed} ${FAILED_NEXT}`]);
     fault = false;
     preview.sync(section('Again'));
     deepEqual([controls.hidden, panel.hidden, preview.region.children[2]], [false, false, controls]);
   });
+
+test('a preview that cannot be built says so in the error style, says what to do, and shows no error text', () => {
+  const { dock, kind } = setup({ show: () => { throw new Error('TypeError: rows[3] is undefined'); } });
+  const preview = mountPreviewRegion(dock, kind, 'sample');
+  preview.sync(section('Saved'));
+  preview.setOpen(true);
+  const note = /** @type {HTMLElement} */ (preview.region.children[1]);
+  equal(note.textContent, 'Could not build the sample preview for the saved page. Saving is not affected. Undo your '
+    + 'last change or keep editing; the preview tries again after each save.');
+  equal(note.style.color, 'var(--bark-danger-text)');
+  ok(!preview.region.textContent.includes('rows[3]'), 'no error text');
+  preview.sync({ id: 'story', type: 'section', blocks: [] });
+  deepEqual([note.textContent, note.style.color], [NO_BLOCKS, ''], 'an empty page is not an error');
+});
+
+test('an empty page says there is nothing to preview yet and how to start, with no empty frame', () => {
+  const { dock, kind } = setup();
+  const preview = mountPreviewRegion(dock, kind, 'sample');
+  preview.sync(section('Saved'));
+  preview.setOpen(true);
+  const panel = /** @type {HTMLElement} */ (preview.region.lastElementChild);
+  preview.sync({ id: 'story', type: 'section', blocks: [] });
+  const note = () => preview.region.querySelector('[role=status]')?.textContent;
+  deepEqual([note(), panel.hidden], ['Nothing to preview yet. This page has no blocks: use Start again on the '
+    + 'canvas to bring back the starting blocks.', true]);
+  preview.sync({ id: 'story', type: 'section', blocks: [{ id: 'title', type: 'heading', heading: ' ' }] });
+  deepEqual([note(), panel.hidden], ['Nothing to preview yet. Add words or a picture to a block on the canvas, and '
+    + 'they show here once saved.', true]);
+  equal(NO_WORDS, note());
+  preview.sync(section('Back'));
+  deepEqual([note(), panel.hidden, panel.textContent], ['', false, 'Back']);
+});

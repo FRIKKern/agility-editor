@@ -54,6 +54,8 @@ const missed = (gaps) => gaps.map(({ blockId, message, kind }) => {
 function emailParity(section, context, gaps) {
   if (own(section, 'type') !== 'section') return gaps.length ? result(missed(gaps)) : UNCHECKED;
   const blocks = directBlocks(section);
+  // Nothing on the page, nothing to compare, as Terminal says: the preview says how to start, never the refusal.
+  if (!blocks.length) return gaps.length ? result(missed(gaps)) : UNCHECKED;
   const { html, findings, omittedAll } = inspectSection(section, context, blocks, gaps);
   const checked = findings.slice(gaps.length).map(({ message, blockId, fix, stops }) =>
     ({ message, ...(isId(blockId) && { blockId, ...(fix && { fix }) }), ...(stops && { stops }) }));

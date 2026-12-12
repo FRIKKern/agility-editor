@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { displayState } from '../model/bound-display.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
-import { mountPreviewRegion } from './preview-region.js';
+import { NO_WORDS, mountPreviewRegion } from './preview-region.js';
 import { surfaceParity } from './surface-parity-checks.js';
 import { mountSurfaceParity } from './surface-parity.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
@@ -114,7 +114,7 @@ test('Email and Terminal give an all-gaps page a reader message and keep its sec
   equal(buttons('mail-preview')[0].getAttribute('aria-label'), 'Show Trip name on the Web canvas');
   for (const id of ['mail-preview', 'tui-preview']) {
     equal($(`#${id} > h3`).textContent, 'Trail notes');
-    equal($(`#${id} > [role=status]`).textContent, 'This page has nothing to show yet.');
+    equal($(`#${id} > [role=status]`).textContent, NO_WORDS);
   }
 });
 
