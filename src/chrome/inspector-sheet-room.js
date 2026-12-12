@@ -5,13 +5,19 @@
 // It grows only when the selection, its content or the window changes, never as the page scrolls: a control the
 // author is reaching for in the sheet must not move under the pointer. Scrolling back up only gives the room back,
 // so a grown sheet never covers more of the canvas than the cap.
+// A fit waits for the next frame. A lift above the sheet in that frame (inspector-sheet-focus.js) runs it first.
+// At 768 px and 200 % text, after a Delete at the page's end, the sheet had grown to the room. Shift+Tab up to the
+// bar's Undo then lifted the page against that tall sheet, the sheet shrank back to its cap, and Undo ended above
+// the window's top edge with its ring cut.
 
-/** @param {Window & typeof globalThis} win @param {Element} aside the inspector, right after the editor */
+/** @param {Window & typeof globalThis} win @param {Element} aside the inspector, right after the editor
+ * @returns {() => void} settle: runs a fit that waits for the next frame now */
 export function fitSheetToRoom(win, aside) {
   const sheet = /** @type {HTMLElement} */ (aside);
-  if (!win.requestAnimationFrame) return;
+  if (!win.requestAnimationFrame) return () => {};
   /** @type {'grow' | 'shrink' | ''} */ let queued = '';
   const fit = () => {
+    if (!queued) return;
     const grow = queued === 'grow';
     queued = '';
     const now = parseFloat(sheet.style.maxHeight) || 0;
@@ -37,4 +43,5 @@ export function fitSheetToRoom(win, aside) {
   }
   aside.ownerDocument.addEventListener('bp-agility:select', () => queue('grow'), true);
   queue('grow');
+  return fit;
 }
