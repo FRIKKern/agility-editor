@@ -1,9 +1,9 @@
-// The docked preview's room on a phone at 200 % text: it always has a height cap.
-// Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
-import { deepEqual } from 'node:assert/strict';
+// The docked preview's room on a phone at 200 % text: it always has a height cap. Content that arrives above the focus
+// keeps the focused control in its box. Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
+import { deepEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from './lib/chrome.mjs';
-import { PAINT, waiter } from './lib/keyboard-journey.mjs';
+import { EDITOR, PAINT, waiter } from './lib/keyboard-journey.mjs';
 import { openEditor } from '../test-support/dev-editor-tab.mjs';
 
 const EVIDENCE = process.env.AGILITY_DOCK_EVIDENCE;
@@ -41,3 +41,88 @@ test('at 390 and 320 with 200 % text, the docked preview still has a height cap'
   }
 });
 
+
+// Where the focused control is: in its preview's box, in the window, above the inspector sheet. Numbers in px.
+const SEEN = (/** @type {string} */ id) => `(() => {
+  const r = document.activeElement.getBoundingClientRect(), px = (n) => Math.round(n);
+  const region = document.getElementById('${id}'), box = region.getBoundingClientRect();
+  const sheet = document.querySelector('.inspector').getBoundingClientRect();
+  return { top: px(region.scrollTop), inBox: r.top >= box.top - 1 && r.bottom <= box.bottom + 1,
+    inWindow: r.top >= 0 && r.bottom <= innerHeight, aboveSheet: r.bottom <= sheet.top + 1,
+    at: [px(r.top), px(r.bottom)], box: [px(box.top), px(box.bottom)], sheet: px(sheet.top) };
+})()`;
+// 352 px of late content right under the preview's heading, as #515 measured Email's differences arriving.
+const LATE = (/** @type {string} */ id) => `(() => { const late = document.createElement('div');
+  late.dataset.late = ''; late.style.height = '352px'; document.querySelector('#${id} > h2').after(late); })()`;
+
+// Email's differences fill in when the browser is idle, above the controls. A focused control there stays inside its
+// box and above the sheet (WCAG 2.4.11). With the focus elsewhere, the browser's own scroll anchoring is untouched.
+for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+  test(`content arriving above a focused control in the open preview keeps it in its box, ${scheme}`, {
+    skip: !findChrome(), timeout: 240000,
+  }, async (t) => {
+    const { evaluate, send, ready, shot } = await openEditor(t, 390, scheme, undefined, EVIDENCE);
+    const wait = waiter(evaluate);
+    // A window the author is in: focus fires its events, as it does for a person.
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    for (const [width, height, text] of [[390, 844, 16], [1440, 900, 16], [390, 844, 32], [1440, 900, 32]]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await send('Page.setFontSizes', { fontSizes: { standard: text, fixed: text * 13 / 16 } });
+      await evaluate('window.agilityBefore = true');
+      await send('Page.reload', {});
+      await wait('!window.agilityBefore && document.readyState === "complete"');
+      await ready();
+      for (const [value, id] of [['email', 'mail-preview'], ['tui', 'tui-preview']]) {
+        const look = `${width} ${text * 100 / 16} % ${value} ${scheme}`;
+        await evaluate(`${EDITOR}.focusBlock('h1')`);
+        await evaluate(`document.querySelector('${SURFACE(value)}').click()`);
+        await wait(`!document.getElementById('${id}').hidden`);
+        // The first control in the box scrolled to its top, brought into view as Tab does (Email's runs 10 px past
+        // the box at 390): with the box at or near its top, the browser's own scroll anchoring doesn't hold it.
+        ok(await evaluate(`(() => {
+          const region = document.getElementById('${id}'), box = region.getBoundingClientRect();
+          region.scrollTop = 0;
+          const control = [...region.querySelectorAll('*')].find((node) => node.tabIndex >= 0
+            && node.getBoundingClientRect().height > 0 && node.getBoundingClientRect().top >= box.top);
+          control?.focus();
+          return !!control && control.contains(document.activeElement);
+        })()`), `${look}: a control near the top of the box takes the focus`);
+        await evaluate(PAINT);
+        const before = await evaluate(SEEN(id));
+        await evaluate(LATE(id));
+        await evaluate(PAINT);
+        await evaluate(PAINT);
+        const after = await evaluate(SEEN(id));
+        t.diagnostic(`${look}: before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
+        await shot(`dock-focus-${value}-${text * 100 / 16}`);
+        const seen = (/** @type {Record<string, unknown>} */ { inBox, inWindow, aboveSheet }) =>
+          ({ inBox, inWindow, aboveSheet });
+        const whole = { inBox: true, inWindow: true, aboveSheet: true };
+        deepEqual(seen(before), whole, `${look}, before`);
+        deepEqual(seen(after), whole, look);
+        // Focus elsewhere and the box scrolled: what the box shows stays put as content arrives above it.
+        const moved = await evaluate(`(async () => {
+          document.querySelectorAll('[data-late]').forEach((late) => late.remove());
+          document.activeElement.blur();
+          const room = document.createElement('div');
+          room.dataset.late = ''; room.style.height = '600px';
+          const region = document.getElementById('${id}'), box = region.getBoundingClientRect();
+          region.append(room);
+          // The heading scrolled out: the browser anchors the first thing shown, and the content arrives above it.
+          region.scrollTop = region.querySelector(':scope > h2').getBoundingClientRect().bottom - box.top + 40;
+          await ${PAINT};
+          const shown = [...region.querySelectorAll('*')].find((node) => node.getBoundingClientRect().top > box.top
+            && node.getBoundingClientRect().height > 0);
+          const was = shown.getBoundingClientRect().top;
+          ${LATE(id)};
+          await ${PAINT};
+          const moved = shown.getBoundingClientRect().top - was;
+          document.querySelectorAll('[data-late]').forEach((late) => late.remove());
+          return { scrolled: region.scrollTop > 0, moved: Math.round(moved) };
+        })()`);
+        t.diagnostic(`${look}, focus elsewhere: ${JSON.stringify(moved)}`);
+        ok(moved.scrolled && Math.abs(moved.moved) <= 1, `${look}: anchoring keeps what the box shows`);
+      }
+    }
+  });
+}
