@@ -22,3 +22,15 @@ test('a job over the cap is refused', () => {
   JOBS.push({ name: 'slow', run: 'x', minutes: CAP + 1 });
   try { assert.throws(() => plan(null), /over the 15-minute cap/); } finally { JOBS.pop(); }
 });
+
+test('a run holds 2 jobs at once, a PR push cancels only its own older run, and main never cancels', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { parse } = await import('../scripts/lib/yaml-subset.mjs');
+  const pr = parse(readFileSync('.github/workflows/pr.yml', 'utf8'));
+  const main = parse(readFileSync('.github/workflows/main.yml', 'utf8'));
+  for (const wf of [pr, main]) assert.equal(String(wf.jobs.run.strategy['max-parallel']), '2');
+  assert.match(pr.concurrency.group, /github\.event\.pull_request\.number/);
+  assert.equal(String(pr.concurrency['cancel-in-progress']), 'true');
+  assert.match(main.concurrency.group, /github\.run_id/);
+  assert.equal(String(main.concurrency['cancel-in-progress']), 'false');
+});
