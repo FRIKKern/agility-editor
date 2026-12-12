@@ -9,6 +9,7 @@ import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
+const CANVAS = '[data-slot=agility-canvas]';
 
 /**
  * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
@@ -51,9 +52,15 @@ function keepSelectedClear(doc, editor, aside) {
   win.addEventListener('pointerup', release);
   win.addEventListener('pointercancel', release);
   win.addEventListener('blur', release);
-  editor.addEventListener('bp-agility:select', queueReveal);
+  // A selection made while focus is on a control outside the canvas and the inspector (the bar's Undo bringing a
+  // deleted block back) leaves the page put: the pressed control stays in the window, and focus moving to the block
+  // brings it in (below).
+  editor.addEventListener('bp-agility:select', () => {
+    const at = doc.activeElement;
+    if (!at || at === doc.body || at === editor || at.closest(CANVAS) || aside.contains(at)) queueReveal();
+  });
   editor.addEventListener('focusin', (event) => {
-    if (event.target instanceof win.Element && event.target.closest('[data-slot=agility-canvas]')) queueReveal();
+    if (event.target instanceof win.Element && event.target.closest(CANVAS)) queueReveal();
   });
 }
 

@@ -8,7 +8,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const CHECK = '#check [data-slot=button]';
-const NOTHING = 'Nothing to check yet: add a block first.';
+const NOTHING = 'Nothing to check yet: use Start again on the canvas to bring back the starting blocks.';
 const STARTER = 'Clean on Web · Email: 1 difference from Web · Terminal: 2';
 
 test('Check page unlocks Publish request for the saved revision only',
