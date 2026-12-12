@@ -4,7 +4,9 @@
 // says what happened each time; a failed reset or undo is reported by the save state and leaves the page as it was.
 // When the page has as many blocks as the starting page, or that count isn't known, the words name the author's edits
 // rather than counting blocks: after only a move, "Your 4 blocks will be removed" would say nothing true.
-// Reset starts the Undo steps over, so while Undo reset is offered the bar's Undo and ⌘Z (Ctrl+Z) take it too.
+// Reset starts the Undo steps over, so while Undo reset is offered the bar's Undo and ⌘Z (Ctrl+Z) take it too. After
+// Undo reset, the bar's Redo and ⌘⇧Z reset the page again, until the next edit: the page Undo reset brought back is
+// kept for Undo reset once more, so redoing loses nothing.
 
 import { lendUndo } from './bar.js';
 
@@ -37,6 +39,7 @@ export function mountReset(doc, hooks) {
 
   function drop() {
     if (kept) lendUndo(bar(), null);
+    lendUndo(bar(), null, 'redo');
     kept = null;
     if (undo.hidden) return;
     const focused = doc.activeElement && undo.contains(doc.activeElement);
@@ -47,7 +50,7 @@ export function mountReset(doc, hooks) {
     if (focused) more ? more.focus() : hooks.focusEditor();
   }
 
-  async function reset() {
+  async function reset(redo = false) {
     if (hooks.isBusy()) return;
     const before = hooks.current();
     status.textContent = '';
@@ -55,13 +58,14 @@ export function mountReset(doc, hooks) {
     if (!draft || !before) return;
     kept = before;
     undo.hidden = false;
+    lendUndo(bar(), null, 'redo');
     lendUndo(bar(), { title: 'Undo reset', run: undoReset });
     resetTo = draft.section.blocks.length;
     const was = before.section.blocks.length;
     const back = was ? `your ${blocks(was)}` : 'the empty page';
-    status.textContent = was === resetTo
+    status.textContent = redo ? 'Redid: reset the page.' : `${was === resetTo
       ? 'The page is back to its starting blocks. Undo reset brings back your edits.'
-      : `The page is back to its ${blocks(resetTo)}. Undo reset brings back ${back}.`;
+      : `The page is back to its ${blocks(resetTo)}. Undo reset brings back ${back}.`} ⌘Z (or Ctrl+Z) works too.`;
   }
 
   button.addEventListener('click', () => {
@@ -92,6 +96,7 @@ export function mountReset(doc, hooks) {
     status.textContent = '';
     if (!(await hooks.restore(page))) return;
     drop();
+    lendUndo(bar(), { title: 'Redo reset', run: () => reset(true) }, 'redo');
     const count = page.section.blocks.length;
     status.textContent = count === resetTo ? 'Reset undone: your edits are back.'
       : count ? `Reset undone: the page has its ${blocks(count)} again.` : 'Reset undone: the page is empty again.';

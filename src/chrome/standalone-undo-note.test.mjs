@@ -70,7 +70,8 @@ test('Reset with Undo steps says only what Reset did', async (t) => {
   await setImmediate();
   await setImmediate();
   assert.equal(text('draft-error'), '', 'pressing Reset is not an error');
-  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 3 blocks.');
+  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 3 blocks.'
+    + ' ⌘Z (or Ctrl+Z) works too.');
 });
 
 test('the next saved edit clears the note', async (t) => {
