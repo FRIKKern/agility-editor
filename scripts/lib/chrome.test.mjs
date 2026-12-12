@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { chromeUp, profileDir, startChrome, stopChrome, stopOwnedChrome } from './chrome.mjs';
+import { chromeArgs, chromeUp, profileDir, startChrome, stopChrome, stopOwnedChrome } from './chrome.mjs';
 import { files } from './files.mjs';
 import { assertBrowserAllowed, NO_BROWSER_MARKER, NO_BROWSER_MARKERS, NO_BROWSER_MESSAGE } from './no-browser.mjs';
 import { freePort, useChrome } from '../../test-support/chrome-env.mjs';
@@ -228,4 +228,26 @@ test('every file that starts a browser calls the no-browser guard', () => {
     && !f.endsWith('/no-browser.mjs') && LAUNCH.test(read(f)));
   assert.ok(launchers.includes('scripts/lib/chrome.mjs'), 'the fence found no launcher, so it fences nothing');
   assert.deepEqual(launchers.filter((f) => !read(f).includes('assertBrowserAllowed(')), []);
+});
+
+// Chrome without a usable keychain waits forever on a prompt it cannot show, so every start takes chromeArgs.
+test('the one Chrome launcher uses the mock keychain and no other file builds launch flags', () => {
+  assert.ok(chromeArgs(1, '/tmp/p').includes('--use-mock-keychain'));
+  const root = new URL('../../', import.meta.url).pathname;
+  const own = files(root).filter((f) => /\.m?js$/.test(f) && !f.startsWith('docs/') && !f.endsWith('chrome.test.mjs')
+    && /--remote-debugging|--headless/.test(readFileSync(root + f, 'utf8')));
+  assert.deepEqual(own, ['scripts/lib/chrome.mjs']);
+});
+
+// A stand-in that never answers on DevTools, with a worker in its group, given a short wait of its own.
+test('a Chrome that never comes up is killed with its group when its wait runs out', { timeout: 20000 }, async (t) => {
+  fakeMarker(t, false);
+  const bin = `${tempDir(t)}/chrome`;
+  writeFileSync(bin, '#!/bin/sh\necho "$@" > "$0.args"\nsleep 60 & echo $! > "$0.worker"\nwait\n', { mode: 0o755 });
+  useChrome(t, bin);
+  const port = await freePort();
+  await assert.rejects(startChrome(port, { waitMs: 1000 }), /was not up after 1 s/);
+  assert.ok(readFileSync(`${bin}.args`, 'utf8').trim().split(' ').includes('--use-mock-keychain'));
+  assert.throws(() => process.kill(Number(readFileSync(`${bin}.worker`, 'utf8')), 0), { code: 'ESRCH' });
+  assert.equal(existsSync(profileDir(port)), false);
 });
