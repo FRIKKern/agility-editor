@@ -1,7 +1,7 @@
 // The last step of the keyboard journey, at every width, light and dark: after a clean Check page, Publish request
 // is at most 2 key presses from the result that takes focus, and the header keeps its height so the canvas stays. A
-// check that blocks keeps focus on the result and Publish request beside Check page. At 1680, Tab from Delete block
-// onto Field name scrolls only as far as needed.
+// check that blocks keeps focus on the result and Publish request beside Check page. At 1680, Tab from Layout, the
+// block inspector's last control after Delete block, onto Field name scrolls only as far as needed.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,6 +15,7 @@ const EDITOR = query('bp-agility');
 const CHECK = '#check [data-slot=button]';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const DELETE = '[data-slot=agility-block-inspector] ui-button[aria-label="Delete block"] [data-slot=button]';
+const LAYOUT = '[data-slot=agility-block-inspector] ui-button[aria-label=Layout] [data-slot=button]';
 const FIELD_NAME = 'input[aria-label="Field name"]';
 const HEAD = {
   id: 'main', type: 'heading', heading: 'Trail guide', level: 1, wide: [1, 1, 3, 12], compact: [1, 1, 3, 9],
@@ -93,7 +94,7 @@ for (const width of [390, 768, 1440, 1680]) {
   }
 }
 
-test('at 1680, Tab from Delete block scrolls Field name only as far as needed', { timeout: 60000 }, async (t) => {
+test('at 1680, Tab from Layout scrolls Field name only as far as needed', { timeout: 60000 }, async (t) => {
   // A page as long as the journey's, so the details start below the window.
   const more = Array.from({ length: 12 }, (_, i) => ({
     ...BODY, id: `more${i}`, wide: [7 + 2 * i, 1, 9 + 2 * i, 12], compact: [8 + 3 * i, 1, 11 + 3 * i, 9],
@@ -108,6 +109,8 @@ test('at 1680, Tab from Delete block scrolls Field name only as far as needed', 
   await press('Enter');
   for (let i = 0; i < 20 && !(await evaluate(is(DELETE))); i++) await press('Tab');
   ok(await evaluate(is(DELETE)), 'Tab reached Delete block');
+  await press('Tab');
+  ok(await evaluate(is(LAYOUT)), 'and then Layout, the last in its row');
   const from = await evaluate('scrollY');
   ok(await evaluate(`${query('.details')}.getBoundingClientRect().top > innerHeight`), 'the details start below');
   await press('Tab');

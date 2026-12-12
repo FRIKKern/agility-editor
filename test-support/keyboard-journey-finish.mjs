@@ -3,6 +3,9 @@ import {
   APPLY, CHECK, DELETE, EDITOR, MOD, MORE, NOTE, PAINT, PANEL, PUBLISH, TOP, blockOf, is,
 } from '../scripts/lib/keyboard-journey.mjs';
 
+// Layout, after Delete block in the same row, opens the block's Row, Column and span fields.
+const LAYOUT = `${PANEL} ui-button[aria-label=Layout] [data-slot=button]`;
+
 /** Continue the keyboard edit through reorder, the inspector, undo, reset, check and publish.
  * @param {{ width: number, heading: string, evaluate: (code: string) => Promise<any>,
  *   wait: (condition: string) => Promise<void>, settled: () => Promise<void>,
@@ -51,20 +54,23 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   await shot('4-apply-focus');
   await press('Enter');
   assert.equal(await count(), 9, 'an Enter on the dimmed Apply deletes nothing');
-  // Tab on from the sheet's Delete block lands below it, where the next panel is drawn, not higher up the window.
-  // From 1660 px the inspector is a column beside the details: the next stop shows where the browser puts it.
+  // Tab on from the sheet's last control, Layout after Delete block, lands below it, where the next panel is drawn,
+  // not higher up the window. From 1660 px the inspector is a column beside the details: the next stop shows where
+  // the browser puts it.
   await press('Tab');
   assert.equal(await evaluate(is(DELETE)), true);
+  await press('Tab');
+  assert.equal(await evaluate(is(LAYOUT)), true, 'then Layout, the last in its row');
   const deleteTop = await evaluate(TOP);
   await press('Tab');
   await evaluate(PAINT);
   assert.equal(await evaluate(`!document.activeElement.closest('.inspector')`), true, 'Tab leaves the inspector');
   const nextTop = await evaluate(TOP);
-  assert.ok(width > 1660 || nextTop > deleteTop, `the next stop is below Delete block (${nextTop} > ${deleteTop})`);
+  assert.ok(width > 1660 || nextTop > deleteTop, `the next stop is below Layout (${nextTop} > ${deleteTop})`);
   await shot('4-tab-after-delete');
-  // Shift+Tab comes back to the sheet's last control, Delete block, in view and on top.
+  // Shift+Tab comes back to the sheet's last control, Layout, in view and on top.
   await press('Tab', 8);
-  assert.equal(await evaluate(is(DELETE)), true, 'Shift+Tab comes back to Delete block');
+  assert.equal(await evaluate(is(LAYOUT)), true, 'Shift+Tab comes back to Layout');
   await shot('4-back-to-delete');
   await tabTo(APPLY, 8);
   await press('Escape');

@@ -1,13 +1,10 @@
-import { fieldPath } from '../model/binding.js';
 import { fieldTypeName } from '../model/block-type-name.js';
-import { fieldTitle, shortFieldTitle } from '../model/bound-display.js';
+import { fieldTitle } from '../model/bound-display.js';
 import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
 import { withoutStop } from '../model/short-label.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
-
-const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
-const NAME_REQUIRED = 'Enter a field name.';
+import { NAME_REQUIRED, createTakenPick, fieldLabels, fieldNameIssue } from './field-name-words.js';
 let titleHints = 0;
 
 // Fixed BarkUI slot markup. Document and schema values enter through DOM properties.
@@ -97,14 +94,6 @@ function syncSelect(select, options, value, locked, changedBlock) {
   select.toggleAttribute('disabled', disabled);
 }
 
-/** @param {Field[]} fields */
-function fieldLabels(fields) {
-  const entries = fields.map((field) => [field.name, shortFieldTitle(field.name, [field])]);
-  const counts = new Map();
-  for (const [, label] of entries) counts.set(label, (counts.get(label) ?? 0) + 1);
-  return new Map(entries.map(([name, label]) => [name, counts.get(label) > 1 ? `${label} (${name})` : label]));
-}
-
 /**
  * Builds a controlled inspector. The host supplies schema compatibility and applies requests through callbacks.
  * @param {Document} doc
@@ -134,6 +123,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   let locked = true;
   let atLimit = false;
   let fieldNames = new Set();
+  let labels = new Map();
   let compatibleNames = new Set();
   let compatibleTypes = new Set();
   /** @type {string | null} */ let submittedName = null;
@@ -142,20 +132,15 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     return !locked && compatibleNames.has(fieldSelect.value) && fieldSelect.value !== block.binding;
   }
 
-  /** @param {string} name */
-  function fieldNameIssue(name) {
-    if (Boolean(name) && fieldNames.has(name)) return 'A field with this name already exists.';
-    if (!name) return NAME_REQUIRED;
-    if (!FIELD_NAME.test(name)) return 'Start with a letter and use only letters, numbers, or underscores.';
-    if (!fieldPath(name)) return 'This field name is reserved.';
-    return '';
-  }
+  /** @param {string} name Document field's label for it, when it offers it for this block */
+  const offered = (name) => (compatibleNames.has(name) ? labels.get(name) : '');
+  const issueOf = (/** @type {string} */ name) => fieldNameIssue(name, fieldNames, offered(name));
 
   function newField() {
     if (locked || block.binding || atLimit || !compatibleTypes.has(typeSelect.value)) return null;
     const name = nameInput.value.trim();
     const title = titleInput.value.trim();
-    if (!title || fieldNameIssue(name)) return null;
+    if (!title || issueOf(name)) return null;
     return { name, title, type: typeSelect.value, bindBlockId: block.id };
   }
 
@@ -164,6 +149,11 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
   });
   const unbind = createChromeButton(doc, 'Stop filling this block', () => {
     if (!locked && block.binding) onUnbind(block.id);
+  });
+  const taken = createTakenPick(doc, nameField, () => {
+    syncSelect(fieldSelect, fieldSelect.items, nameInput.value.trim(), locked, false);
+    syncActions();
+    bind.slot.focus();
   });
   const create = createChromeButton(doc, 'Add field and fill this block', () => {
     const request = newField();
@@ -183,7 +173,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     bind.setDisabled(!canBind());
     unbind.setDisabled(locked || !block.binding);
     create.setDisabled(!newField());
-    const issue = fieldNameIssue(nameInput.value.trim());
+    const name = nameInput.value.trim(), issue = issueOf(name);
     const note = !titleInput.disabled && !issue && !titleInput.value.trim()
       ? 'Add a field title to add this field.' : '';
     if (titleHint.textContent !== note) titleHint.textContent = note;
@@ -192,6 +182,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     const message = issue || NAME_REQUIRED;
     if (nameError.textContent !== message) nameError.textContent = message;
     nameField.toggleAttribute('invalid', !nameInput.disabled && Boolean(nameInput.value && issue));
+    taken.offer(nameField.hasAttribute('invalid') && fieldNames.has(name) ? offered(name) : '');
   }
 
   // BarkUI reports a select change before committing its value.
@@ -207,7 +198,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField }) {
     block = next;
     locked = readOnly || !block;
     panel.hidden = !block;
-    const labels = fieldLabels(fields);
+    labels = fieldLabels(fields);
     const boundName = block?.binding || '';
     const title = boundName ? fieldTitle(boundName, fields) : '';
     const label = labels.get(boundName) ?? title;

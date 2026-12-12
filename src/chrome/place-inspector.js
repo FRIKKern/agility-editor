@@ -81,10 +81,11 @@ const toPercent = (value) => Number((value * 100).toPrecision(15));
 
 /**
  * Builds a controlled inspector. Pass the updated section to sync after applying a request.
+ * With `area` it has Row, Column and their spans only, names the screen size they change and hides with no block.
  * @param {Document} doc
- * @param {{ onOp: (op: LayoutOp) => void }} options
+ * @param {{ onOp: (op: LayoutOp) => void, area?: boolean }} options
  */
-export function createPlaceInspector(doc, { onOp }) {
+export function createPlaceInspector(doc, { onOp, area = false }) {
   const panel = doc.createElement('section');
   panel.dataset.slot = 'agility-place-inspector';
   panel.setAttribute('aria-label', 'Placement');
@@ -140,10 +141,17 @@ export function createPlaceInspector(doc, { onOp }) {
       ...(focal && { focal }), ...(!pinned && { derived: structuredClone(places) }) });
   });
 
+  apply.host.setAttribute('focusable-when-disabled', '');
   pin.host.dataset.slot = 'agility-place-pin';
   reset.host.dataset.slot = 'agility-place-reset';
   panel.append(status, pin.host, reset.host, empty, ...fields.map(({ field }) => field), apply.host);
-  for (const { input } of fields) input.addEventListener('input', () => apply.setDisabled(!readDraft()));
+  for (const { input } of fields) {
+    input.addEventListener('input', () => apply.setDisabled(!readDraft()));
+    // Enter applies, as in the block's own fields.
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.isComposing) apply.slot.click();
+    });
+  }
 
   /** @param {{ section: Section | null, frame: string, block: Block | null, readOnly?: boolean }} view */
   function readState({ section, frame, block, readOnly = false }) {
@@ -173,17 +181,18 @@ export function createPlaceInspector(doc, { onOp }) {
       || next?.active.cols !== state?.active.cols || next?.pinned !== state?.pinned
       || next?.baseline.some((value, index) => value !== state?.baseline[index]);
     state = next;
-    panel.hidden = !next;
-    const message = next ? (next.pinned ? 'Pinned frame' : 'Derived frame') : '';
+    panel.hidden = !(area ? next?.block : next);
+    const size = next && `Screen size: ${next.frame[0].toUpperCase()}${next.frame.slice(1)}`;
+    const message = !next ? '' : area ? size : next.pinned ? 'Pinned frame' : 'Derived frame';
     if (status.textContent !== message) status.textContent = message;
-    pin.host.hidden = !next || next.pinned;
-    reset.host.hidden = !next?.pinned || next.active.ref === true;
+    pin.host.hidden = area || !next || next.pinned;
+    reset.host.hidden = area || !next?.pinned || next.active.ref === true;
     pin.setDisabled(pin.host.hidden || next.readOnly);
     reset.setDisabled(reset.host.hidden || next.readOnly);
     empty.hidden = Boolean(next?.block);
     fields.forEach(({ field, input }, index) => {
       const value = next?.baseline[index];
-      field.hidden = value === undefined;
+      field.hidden = value === undefined || (area && index > 3);
       input.readOnly = field.hidden || next.readOnly;
       if (index === 1 || index === 3) input.max = next ? String(next.active.cols) : '';
       if (changed) input.value = value === undefined ? '' : String(value);
