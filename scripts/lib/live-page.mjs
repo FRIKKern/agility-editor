@@ -165,11 +165,12 @@ function frameCss(section, name) {
 /**
  * The frames by the page's own text, for this page and /live (dev-live-page.mjs): Wide from 48em of body, 768 px at
  * 16 px text, as the canvas's frameAt. A container query's em is the body's text; a media query's never sees a page
- * style. A browser without container queries keeps the 768 px media rules, so its readers still get a layout.
+ * style. The queries name the body (page), so the section's word-fit container (prose.js) can't answer them for its
+ * blocks. A browser without container queries keeps the 768 px media rules, so its readers still get a layout.
  * @param {string} compact @param {string} wide the two frames' rules
  */
-export const framesByText = (compact, wide) => ['body { container-type: inline-size; }',
-  `@container (width < 48em) {\n${compact}\n}`, `@container (width >= 48em) {\n${wide}\n}`,
+export const framesByText = (compact, wide) => ['body { container-type: inline-size; container-name: page; }',
+  `@container page (width < 48em) {\n${compact}\n}`, `@container page (width >= 48em) {\n${wide}\n}`,
   '@supports not (container-type: inline-size) {', `@media not all and (min-width: 768px) {\n${compact}\n}`,
   `@media (min-width: 768px) {\n${wide}\n}`, '}'].join('\n');
 
