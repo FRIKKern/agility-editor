@@ -44,8 +44,9 @@ const STATE = `(() => {
   const shown = (node) => !!node?.checkVisibility() && node.getBoundingClientRect().height > 0;
   const frames = [...region.querySelectorAll('iframe, pre, [data-slot=agility-mail-sheet]')].filter(shown);
   const more = region.nextElementSibling, box = more.getBoundingClientRect();
-  const over = (r) => r.width > 0 && r.left < box.right && r.right > box.left && r.top < box.bottom
-    && r.bottom > box.top;
+  // Half a pixel either way is rounding, not a cover; a part the box clips to nothing is not drawn.
+  const over = (r) => r.width > 0 && r.height > 0.5 && r.left < box.right && r.right > box.left
+    && r.top < box.bottom - 0.5 && r.bottom > box.top + 0.5;
   // What scrolls in the preview's box is drawn only inside that box.
   const seenPart = (node) => { const r = node.getBoundingClientRect(); if (!region.contains(node)) return r;
     const b = region.getBoundingClientRect();
@@ -60,7 +61,9 @@ const STATE = `(() => {
     noteRatio: note.textContent ? ratio(note) : 0, frames: frames.length,
     more: { text: more.textContent, aria: more.getAttribute('aria-hidden'), seen: shown(more)
       && getComputedStyle(more).visibility === 'visible', ratio: ratio(more), onTop: more.contains(hit),
-    controls: controls.map((node) => node.localName), focus: over(seenPart(document.activeElement)),
+    controls: controls.map((node) => [node.localName, node.getAttribute('data-slot') ?? node.className,
+      Math.round(seenPart(node).top), Math.round(seenPart(node).bottom), Math.round(box.top)].join(' ')),
+    focus: over(seenPart(document.activeElement)),
     pinned, underSheet: pinned && box.bottom > sheet.top + 0.5 },
     overflow: region.scrollHeight - region.clientHeight };
 })()`;
