@@ -2,6 +2,8 @@
 // publish request. A layout can hold at every width while readers still miss the page's main heading; the headline
 // says so instead of reading as fully clean. It names Email and Terminal too, so "Clean on Web" never reads as done
 // while the other surfaces still differ, and never says it while the Proof lists a problem on the Web page.
+import { boundField } from '../model/bound-display.js';
+import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 import { isHeading, liveReaderBlock } from '../model/reader-words.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -37,13 +39,26 @@ export function losesMainHeading(blocks, fields) {
 }
 
 /**
- * The headline of a passing proof: with gaps when readers lose the main heading or every block.
+ * The fields of the blocks readers miss because the document no longer has their field, one per block. Such a block
+ * warns and doesn't block, as one whose field has no value yet, but it can't be filled, so the Proof names it apart.
+ * @param {readonly Block[]} blocks @param {FieldTitles} [fields] @returns {string[]}
+ */
+export function goneFields(blocks, fields) {
+  return blocks.flatMap((block) => {
+    const field = boundField(block);
+    return field && fieldGone(field, fields) && !liveReaderBlock(block, fields) ? [field] : [];
+  });
+}
+
+/**
+ * The headline of a passing proof: with gaps when readers lose the main heading or every block, or miss a block
+ * whose field the document no longer has.
  * @param {readonly Block[]} blocks @param {FieldTitles | undefined} fields
  * @param {number} omitted the blocks the live page leaves out
  */
 export function cleanHeadline(blocks, fields, omitted) {
   const empty = blocks.length > 0 && omitted >= blocks.length;
-  return empty || losesMainHeading(blocks, fields) ? CLEAN_WITH_GAPS : CLEAN;
+  return empty || losesMainHeading(blocks, fields) || goneFields(blocks, fields).length ? CLEAN_WITH_GAPS : CLEAN;
 }
 
 /** The Proof's problems on Web, as the headline counts them.
@@ -99,12 +114,18 @@ export function surfacesHeadline(web, surfaces) {
 /** The live page matching the canvas, in the same words for a passing and a blocked proof. */
 const MATCHES = 'The live page matches the canvas at all 5 widths.';
 
-/** The layout line of a passing proof. @param {number} unfilled blocks left out until filled, so not measured */
-export function layoutLine(unfilled) {
-  const line = MATCHES;
-  if (unfilled === 1) return `${line} 1 block is left out until it is filled, so it wasn’t measured.`;
-  if (unfilled > 1) return `${line} ${unfilled} blocks are left out until they are filled, so they weren’t measured.`;
-  return line;
+/** The layout line of a passing proof. Blocks filled from a field the document no longer has are named by it, in
+ * quotes, as Fill from a field names it: "1 block is filled from “intro”, which the document no longer has, …".
+ * @param {number} unfilled blocks left out until filled, so not measured
+ * @param {readonly string[]} [gone] `goneFields`: the field of each block left out because its field is gone */
+export function layoutLine(unfilled, gone = []) {
+  let line = MATCHES;
+  if (unfilled === 1) line += ' 1 block is left out until it is filled, so it wasn’t measured.';
+  if (unfilled > 1) line += ` ${unfilled} blocks are left out until they are filled, so they weren’t measured.`;
+  if (!gone.length) return line;
+  const one = gone.length === 1, names = listed([...new Set(gone)].map((field) => `“${field}”`));
+  return `${line} ${gone.length} ${one ? 'block is' : 'blocks are'} filled from ${names}, ${NO_LONGER}, so `
+    + `${one ? 'it wasn’t' : 'they weren’t'} measured.`;
 }
 
 /**

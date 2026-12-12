@@ -2,7 +2,7 @@ import { deepEqual, equal, doesNotMatch } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import {
-  blockedLayoutLine, CLEAN, CLEAN_WITH_GAPS, cleanHeadline, layoutLine, losesMainHeading, publishNote,
+  blockedLayoutLine, CLEAN, CLEAN_WITH_GAPS, cleanHeadline, goneFields, layoutLine, losesMainHeading, publishNote,
 } from './proof-headline.js';
 
 const TITLE = [{ name: 'title', title: 'Page title', type: 'string' }];
@@ -40,7 +40,7 @@ test('other gaps stay in the layout line, and an empty page is clean with gaps',
 });
 
 test('the layout line parses at every count', () => {
-  deepEqual([0, 1, 2].map(layoutLine), [
+  deepEqual([0, 1, 2].map((count) => layoutLine(count)), [
     'The live page matches the canvas at all 5 widths.',
     'The live page matches the canvas at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.',
     'The live page matches the canvas at all 5 widths. '
@@ -88,4 +88,22 @@ test('with problems on Web, starter words or gaps, the publish note counts them 
 test('the Proof words use curly apostrophes only, never a straight one beside a curly one', () => {
   const words = [layoutLine(1), layoutLine(2), publishNote(), publishNote(1), publishNote(2)];
   deepEqual(words.filter((text) => text.includes("'")), []);
+});
+
+test('a block filled from a field the document no longer has reads with gaps, and the layout line names it', () => {
+  const { blocks } = createM1Page();
+  const gone = blocks.map((block) => block.id === 'p1' ? { ...block, binding: { field: 'intro' } } : block);
+  deepEqual(goneFields(gone, []), ['intro']);
+  equal(cleanHeadline(gone, [], 1), CLEAN_WITH_GAPS, 'it warns: Publish request stays, as for an empty field');
+  deepEqual(goneFields(gone, [{ name: 'intro', title: 'Intro' }]), [], 'a listed field is only empty');
+  deepEqual(goneFields(gone), [], 'a host with no list has nothing missing');
+  const kept = gone.map((block) => block.id === 'p1'
+    ? { ...block, binding: { field: 'intro', fallback: 'Hi' } } : block);
+  deepEqual(goneFields(kept, []), [], 'a fallback readers see leaves nothing out');
+  const line = 'The live page matches the canvas at all 5 widths.';
+  equal(layoutLine(0, ['intro']),
+    `${line} 1 block is filled from “intro”, which the document no longer has, so it wasn’t measured.`);
+  equal(layoutLine(1, ['intro', 'intro', 'outro']), `${line} 1 block is left out until it is filled, so it wasn’t `
+    + 'measured. 3 blocks are filled from “intro” and “outro”, which the document no longer has, so they weren’t '
+    + 'measured.');
 });
