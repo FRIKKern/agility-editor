@@ -2,10 +2,15 @@
 // for words: its title (strong) and intro, each question's label above a box with its value, placeholder or a dash
 // (muted), then its submit action drawn like an action button. Nothing here takes input: the canvas arranges the
 // page and never edits through a form. Structure is inline, so layout.css keeps its budget; colour is BarkUI tokens.
+// On the live page nothing collects a form's answers yet, so its Submit is a button a reader can reach that is
+// marked unavailable and described by a line under it that says so, and why.
 import { formWords } from '../model/form-words.js';
 
+/** The line under a live form's Submit. */
+export const FORM_PREVIEW = 'This form is a preview and can’t be sent yet: nothing collects its answers.';
+
 /** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {{ tag: string, slot?: string, style?: string, text?: string, children?: Part[] }} Part */
+/** @typedef {{ tag: string, slot?: string, style?: string, text?: string, attrs?: string, children?: Part[] }} Part */
 
 const UNIT = 'var(--agility-unit, var(--ui-spacing, 0.25rem))';
 const PAD = `padding: ${UNIT} calc(${UNIT}*2);`;
@@ -15,10 +20,13 @@ const STYLE = {
   line: 'margin: 0;',
   box: `margin: 0; border: 1px dashed var(--ui-border); ${PAD} color: var(--ui-muted-foreground);`,
   submit: `display: inline-block; ${PAD} background: var(--ui-primary); color: var(--ui-primary-foreground);`,
+  button: 'border: 0; font: inherit; cursor: not-allowed;',
+  note: 'margin: 0; color: var(--ui-muted-foreground);',
 };
 
-/** What a form draws, or null for any other block. @param {Block} block @returns {Part | null} */
-export function formParts(block) {
+/** What a form draws, or null for any other block. With `note`, the id of the line under it, its Submit is the
+ * live page's unavailable button. @param {Block} block @param {string} [note] @returns {Part | null} */
+export function formParts(block, note) {
   const form = formWords(block);
   if (!form) return null;
   /** @type {Part[]} */ const children = [];
@@ -29,9 +37,12 @@ export function formParts(block) {
       tag: 'div', children: [{ tag: 'dt', text: label }, { tag: 'dd', style: STYLE.box, text: value }],
     })) });
   }
-  children.push({ tag: 'p', style: STYLE.line, children: [
-    { tag: 'span', slot: 'agility-form-submit', style: STYLE.submit, text: form.submit },
-  ] });
+  const submit = { slot: 'agility-form-submit', style: STYLE.submit, text: form.submit };
+  children.push({ tag: 'p', style: STYLE.line, children: [note ? {
+    ...submit, tag: 'button', style: `${STYLE.submit} ${STYLE.button}`,
+    attrs: ` type="button" aria-disabled="true" aria-describedby="${note}"`,
+  } : { ...submit, tag: 'span' }] });
+  if (note) children.push({ tag: 'p', style: STYLE.note, text: FORM_PREVIEW, attrs: ` id="${note}"` });
   return { tag: 'div', slot: 'agility-form', style: STYLE.root, children };
 }
 
@@ -52,15 +63,16 @@ export function buildForm(doc, block) {
 }
 
 /**
- * The live page's form as markup: the same parts, `mark` (the block's data attribute) on the outer element.
- * @param {Block} block @param {{ mark: string, escape: (text: unknown) => string }} opts
+ * The live page's form as markup: the same parts, `mark` (the block's data attribute) on the outer element. `note`
+ * is an escaped id for the line under a Submit that can't send, as on /live.
+ * @param {Block} block @param {{ mark: string, escape: (text: unknown) => string, note?: string }} opts
  */
-export function formHtml(block, { mark, escape }) {
+export function formHtml(block, { mark, escape, note }) {
   /** @param {Part} part @param {string} [extra] @returns {string} */
-  const html = ({ tag, slot, style, text, children = [] }, extra = '') => {
-    const attrs = `${extra}${slot ? ` data-slot="${slot}"` : ''}${style ? ` style="${escape(style)}"` : ''}`;
+  const html = ({ tag, slot, style, text, attrs: own = '', children = [] }, extra = '') => {
+    const attrs = `${extra}${own}${slot ? ` data-slot="${slot}"` : ''}${style ? ` style="${escape(style)}"` : ''}`;
     return `<${tag}${attrs}>${text === undefined ? '' : escape(text)}${children.map((c) => html(c)).join('')}</${tag}>`;
   };
-  const parts = formParts(block);
+  const parts = formParts(block, note);
   return parts ? html(parts, ` ${mark}`) : '';
 }
