@@ -58,12 +58,16 @@ test('the start page with a Form group passes Check page, and Publish request op
       await evaluate(`document.documentElement.dataset.colorScheme = '${scheme}';
         document.querySelector('bp-agility').scheme = '${scheme}';`);
     };
-    const check = async (/** @type {string} */ at) => {
-      await evaluate(`${q(CHECK)}.scrollIntoView({ block: 'center' })`);
-      await click(CHECK);
+    const press = async (/** @type {string} */ selector) => {
+      await evaluate(`${q(selector)}.scrollIntoView({ block: 'center' })`);
+      await click(selector);
+    };
+    const check = async (/** @type {string} */ at, /** @type {string} */ name) => {
+      await press(CHECK);
       await until(`/^(Blocked|Clean)/.test(${q('#proof-state')}?.textContent ?? '')`, `${at}: Check page ends`);
       const [state, summary] = [await words('#proof-state'), await words('#proof-summary')];
       t.diagnostic(`${at}: ${state} · ${summary}`);
+      await shot(name);
       ok(state.startsWith('Clean'), `${at}: Check page passes, not "${state} · ${summary}"`);
       ok(summary.startsWith('Layout holds at all 5 widths.'), `${at}: ${summary}`);
       await until(`${q(PUBLISH)}.getAttribute('aria-disabled') !== 'true'`, `${at}: Publish request opens`);
@@ -82,9 +86,9 @@ test('the start page with a Form group passes Check page, and Publish request op
       const { x, y, width, height } = button.getBoundingClientRect();
       return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
     })()`, 'the palette trigger');
-    await click(TRIGGER);
+    await press(TRIGGER);
     await until(`!!${q(TEMPLATE)}?.getClientRects().length`, 'Form group in the palette');
-    await click(TEMPLATE);
+    await press(TEMPLATE);
     const draftUrl = new URL('/api/draft', server.url);
     const draft = () => fetch(draftUrl).then((response) => response.json());
     let saved;
@@ -93,16 +97,16 @@ test('the start page with a Form group passes Check page, and Publish request op
       await pause(50);
     }
     ok(saved?.section.blocks.some(({ id }) => id === ID), 'the Form group is saved');
-    await until(`${q(WEB)}?.textContent.includes(${JSON.stringify(PREVIEW)})`, 'the canvas says what /live says');
 
     for (const [width, scheme] of /** @type {const} */ ([[1280, 'light'], [390, 'light'], [390, 'dark']])) {
       const at = `${width} ${scheme}`;
       await open(width, scheme);
       await evaluate(`${q(WEB)}.scrollIntoView({ block: 'center' })`);
       await shot(`form-${width}-${scheme}`);
-      await check(`${at}, as added`);
-      await shot(`checked-${width}-${scheme}`);
+      await check(`${at}, as added`, `checked-${width}-${scheme}`);
     }
+
+    await until(`${q(WEB)}?.textContent.includes(${JSON.stringify(PREVIEW)})`, 'the canvas says what /live says');
 
     // The author's questions keep the canvas and /live in step.
     saved = await draft();
@@ -119,6 +123,6 @@ test('the start page with a Form group passes Check page, and Publish request op
       await open(390, scheme);
       await evaluate(`${q(WEB)}.scrollIntoView({ block: 'center' })`);
       await shot(`questions-390-${scheme}`);
-      await check(`390 ${scheme}, with questions`);
+      await check(`390 ${scheme}, with questions`, `questions-checked-390-${scheme}`);
     }
   });
