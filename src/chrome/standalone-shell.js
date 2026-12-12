@@ -1,7 +1,7 @@
-import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { draftPayload, draftTooLarge, tooLargeWords } from '../model/draft-size.js';
 import { checkRunning } from './bar.js';
 import { frameAt } from './canvas-fit.js';
-import { createFieldLedger } from './field-ledger.js';
+import { createFieldLedger, unlisted } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
@@ -51,7 +51,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
-  const { showProof, showBundle, showFocused, showPublished, showEmpty } = mountStandaloneProof(doc, showIssue);
+  const { showProof, showBundle, showFocused, showPublished, showEmpty, showHeld } =
+    mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -66,9 +67,10 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
   let runId = 0;
-  const conflict = mountConflict(el, retry, { load: () => save(null, 'load'), saved: () => saved });
+  const conflict = mountConflict(el, retry,
+    { load: () => save(null, 'load'), saved: () => saved, hold: showHeld });
   const reset = mountReset(doc, {
-    isBusy: () => !saved || saving,
+    isBusy: () => !saved || saving || saveState.conflicted,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
     startBlocks: () => startBlocks,
     current: () => el.section && { section: el.section, fields: el.fields },
@@ -91,7 +93,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       }
     }
     byId('check').toggleAttribute('disabled', locked || saveState.hasError);
-    byId('reset').toggleAttribute('disabled', locked);
+    // A conflict ends Undo reset and its Redo: either would go over the newer version (standalone-conflict.js).
+    if (saveState.conflicted) reset.edited();
     reset.sync(locked);
     saveState.syncRetry(locked);
   }
@@ -125,10 +128,10 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     /** @type {Draft | undefined} */
     let draft;
     try {
-      const payload = section ? draftPayload(section, fields, saved.rev, isSave ? ledger.gone : undefined) : undefined;
-      if (section && draftTooLarge(payload)) {
-        throw new Error(hasChangedEmbeddedImage(section, saved.section) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP);
-      }
+      // An Undo reset names the bound fields its page lacked, so the server keeps them out as that page had them.
+      const missing = isSave ? ledger.gone : unlisted(section, fields);
+      const payload = section ? draftPayload(section, fields, saved.rev, missing) : undefined;
+      if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
       const next = section ? await requestStandalone('/api/draft', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
@@ -263,11 +266,4 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   } catch (error) {
     saveState.showEditorError(error.message);
   }
-}
-
-/** @param {Section} section @param {Section} previous */
-function hasChangedEmbeddedImage(section, previous) {
-  const oldSources = new Map(previous.blocks.map(({ id, src }) => [id, src]));
-  return section.blocks.some(({ id, src }) =>
-    typeof src === 'string' && /^data:/i.test(src) && src !== oldSources.get(id));
 }

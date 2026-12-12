@@ -1,12 +1,18 @@
 // A save the server refused because the page changed somewhere else gets a way forward, under the save status: Load
 // the newer version (after a confirm that says the unsaved edit is lost for good) and Copy my edit, which puts the
 // words not yet saved on the clipboard first. Overwriting the other version is not offered. Publish request waits
-// with its reason while the conflict stands; Load moves focus to the page's first block, Copy keeps it.
+// with its reason while the conflict stands, as do Check page's hint in Proof and Reset in More, whose reset would
+// drop the newer version too. When the line appears, focus moves to it and its buttons scroll whole into view. Load
+// moves focus to the page's first block, Copy keeps it. With no unsaved edit (an Undo reset refused), Copy is hidden
+// and Load asks nothing.
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
-/** @typedef {{ load: () => Promise<Draft | undefined>, saved: () => Draft | undefined }} ConflictHooks */
+/** @typedef {{ load: () => Promise<Draft | undefined>, saved: () => Draft | undefined,
+ *   hold?: (why: string) => void }} ConflictHooks */
 
+/** Publish request's and Reset's reason while the conflict stands (history-view.js words Publish request's). */
+export const HELD = 'Load the newer version first';
 export const LOST = 'Your unsaved edit will be lost. This can’t be undone. Copy my edit keeps its words first.';
 const WORDS = ['heading', 'title', 'text', 'content', 'body', 'alt', 'caption', 'attribution', 'items', 'slots'];
 const LINKS = new Set(['action', 'button', 'link']);
@@ -63,19 +69,34 @@ export function mountConflict(el, retry, hooks) {
         close('Load the newer version', 'load')))));
   wrap.hidden = true;
   retry.after(wrap, dialog);
+  const reset = doc.getElementById('reset');
+  const resetButton = reset?.querySelector?.('button');
+  const resetTitle = resetButton?.title ?? '';
+  // Under Reset in More, as Publish request's reason is under it; the button's title says it to a screen reader.
+  const held = make(doc, 'small', { id: 'reset-held', 'aria-hidden': 'true', style: 'display: block' }, HELD);
+  held.hidden = true;
+  reset?.after(held);
   let locked = false;
+  const unsaved = () => JSON.stringify(el.section) !== JSON.stringify(hooks.saved()?.section);
 
-  load.addEventListener('action', () => { if (!locked) dialog.open = true; });
+  load.addEventListener('action', () => {
+    if (locked) return;
+    if (unsaved()) dialog.open = true;
+    else void loadNewer();
+  });
   dialog.addEventListener('openchange', async (event) => {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
     if (value !== false) return;
     if (returnValue !== 'load') return void loadButton.focus();
+    await loadNewer();
+  });
+  async function loadNewer() {
     const draft = await hooks.load();
     // A load that failed keeps the page; the save status says why, and Load stays where focus was.
     if (!draft) return void loadButton.focus();
     const first = draft.section.blocks[0];
     if (!first || !el.focusBlock(first.id)) el.focus();
-  });
+  }
   copy.addEventListener('action', async () => {
     note.textContent = '';
     const text = unsavedText(el.section, hooks.saved()?.section);
@@ -94,10 +115,21 @@ export function mountConflict(el, retry, hooks) {
     sync(on, busy) {
       locked = busy;
       if (on) el.setAttribute('draft-unsaved', 'conflict');
+      const appears = on && wrap.hidden;
       if (wrap.hidden === on) note.textContent = '';
       wrap.hidden = !on;
       load.toggleAttribute('disabled', busy);
       copy.toggleAttribute('disabled', busy);
+      reset?.toggleAttribute('disabled', busy || on);
+      held.hidden = !on;
+      if (resetButton) resetButton.title = on ? HELD : resetTitle;
+      hooks.hold?.(on ? `${HELD}, then run Check page.` : '');
+      if (!appears) return;
+      copy.hidden = !unsaved();
+      // At phone width the line sits at the top of the page, far above the block being edited.
+      const region = doc.getElementById('draft-error');
+      region?.focus();
+      if (wrap.getBoundingClientRect().bottom > doc.defaultView.innerHeight) wrap.scrollIntoView({ block: 'end' });
     },
   };
 }

@@ -5,6 +5,9 @@ class DraftConflict extends Error {}
 /** As Check page says it: the editor's server, not a "save service" the author never chose. */
 export const UNREACHABLE = 'Couldn’t reach the editor’s server. Try again in a moment.';
 
+/** An Undo reset the server refused because the page changed after the reset. */
+export const AFTER_RESET = 'This page changed somewhere else after the reset, so the reset can’t be undone.';
+
 /** @param {string} path @param {RequestInit} [options] */
 export async function requestStandalone(path, options) {
   let response;
@@ -64,7 +67,12 @@ export function createSaveState(editor, retry, region) {
     /** @param {Error} error @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
       saving = false;
-      if (kind === 'save') {
+      if (kind === 'restore' && error instanceof DraftConflict) {
+        // Nothing of the author's is unsaved: the page is the reset's. The way forward is Load, as after a save's.
+        conflicted = true;
+        saveError = AFTER_RESET;
+        show(saveError);
+      } else if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
         // A conflict is said plainly: its way forward is Load and Copy (standalone-conflict.js), not Retry save.
         saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;

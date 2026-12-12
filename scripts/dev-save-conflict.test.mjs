@@ -1,99 +1,49 @@
 // A save the server refuses because the page changed in another tab: the save status says so plainly, Publish request
 // waits for Load, Copy my edit puts the unsaved words on the clipboard and keeps focus, a Load that can't reach the
 // server keeps the page and says why, Cancel loads nothing, and Load replaces the page and focuses its first block.
+// The refused save takes focus to its line with Load and Copy whole in the window, also at 390 with 200 % text, and
+// Proof and Reset wait for Load too. An Undo reset refused the same way says why and offers Load, which asks nothing.
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { freePort, openTab } from '../src/element/chrome-harness.mjs';
-import { startDevServer } from './dev.mjs';
-import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { openConflictTab as open } from '../test-support/conflict-tab.mjs';
+import { openMore, resetPage } from '../test-support/reset.mjs';
+import { findChrome } from './lib/chrome.mjs';
 
-const DIR = process.env.AGILITY_EVIDENCE_DIR;
 const CONFLICT = 'This page changed somewhere else, so your last edit wasn’t saved.';
-const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
+const HELD = 'Load the newer version first';
 const WRAP = '[data-slot=agility-conflict]';
+const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const LOAD = '#load-newer [data-slot=button]';
 const COPY = '#copy-edit [data-slot=button]';
 const CONFIRM = 'ui-dialog-close[value=load] button';
-const RUNS = [[390, 'dark'], [1440, 'light']];
+/** @type {[number, string, number][]} */
+const RUNS = [[390, 'dark', 32], [1440, 'light', 16]];
+/** Each selector's box is whole in the window. @param {string[]} selectors */
+const whole = (selectors) => `${JSON.stringify(selectors)}.every((s) => {
+  const r = document.querySelector(s).getBoundingClientRect();
+  return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; })`;
 
-for (const [width, scheme] of RUNS) {
-  test(`a save refused for a newer version offers Copy my edit and Load at ${width} in ${scheme}`, {
+for (const [width, scheme, px] of RUNS) {
+  test(`a save refused for a newer version offers Copy my edit and Load at ${width} in ${scheme}, ${px} px text`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {
-    const server = await startDevServer(0);
-    let tab, pid, port;
-    t.after(async () => {
-      try { if (tab) await Promise.race([tab.close(), pause(2000, undefined, { ref: false })]); }
-      finally {
-        try { await stopOwnedChrome(port, pid); }
-        finally { await server.close(); }
-      }
-    });
-    port = await freePort();
-    assert.ok(port > 18000);
-    pid = await startTestChrome(t, port);
-    tab = await openTab(port, { timeoutMs: 15000 });
-    const { send, evaluate, click, key } = tab;
-    const wait = async (/** @type {string} */ expression) => {
-      const deadline = performance.now() + 10000;
-      do {
-        if (await evaluate(expression)) return;
-        await pause(40, undefined, { signal: t.signal });
-      } while (performance.now() < deadline);
-      assert.fail(`Waiting for ${expression}: ${await evaluate(`JSON.stringify({ rev: editor.rev,
-        status: document.getElementById('draft-error').textContent, focus: document.activeElement?.outerHTML
-          .slice(0, 100) })`)}`);
-    };
-    const shot = async (/** @type {string} */ name) => {
-      if (!DIR) return;
-      await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
-      const { data } = await send('Page.captureScreenshot', { format: 'png' });
-      await writeFile(join(DIR, `${name}-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
-    };
-    const status = () => evaluate("document.getElementById('draft-error').textContent");
-    const note = () => evaluate(`document.querySelector('${WRAP} [role=status]').textContent`);
-    const focusIn = (/** @type {string} */ selector) => evaluate(
-      `document.activeElement === document.querySelector(${JSON.stringify(selector)})`);
-    const draft = async () => (await fetch(new URL('/api/draft', server.url))).json();
-    // Enter as a keyboard types it: with its text, so the focused native button is pressed.
-    const enter = async () => {
-      const press = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...press });
-      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...press });
-    };
-
-    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-    await send('Page.enable');
-    await send('Page.addScriptToEvaluateOnNewDocument', {
-      source: "Object.defineProperty(window, 'editor', { get: () => document.querySelector('bp-agility') });",
-    });
-    await send('Browser.grantPermissions', {
-      origin: new URL(server.url).origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'],
-    });
-    assert.equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
-    await wait(`document.readyState === 'complete' && !!customElements.get('ui-button')
-      && window.editor?.readOnly === false && editor.rev === '1'`);
-    await send('Page.bringToFront');
-
-    // Another tab saves first; this tab's edit is then refused for the newer version.
-    const elsewhere = await draft();
-    elsewhere.section.blocks[0].heading = 'Saved in another tab';
-    const put = await fetch(new URL('/api/draft', server.url), { method: 'PUT',
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify(elsewhere) });
-    assert.equal(put.status, 200);
+    const { evaluate, click, key, wait, shot, status, note, focusIn, draft, enter, elsewhere } =
+      await open(t, width, scheme, px);
+    // This tab's edit, made far down the page, is then refused for the newer version.
+    await elsewhere();
+    await evaluate('scrollTo(0, document.documentElement.scrollHeight)');
     assert.equal(await evaluate(`editor.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Typed here' } })`),
       true);
     await wait(`editor.hasAttribute('draft-unsaved') && !editor.readOnly`);
-    await evaluate("document.getElementById('draft-error').scrollIntoView({ block: 'center' })");
+    await wait(`document.activeElement?.id === 'draft-error' && ${whole(['#draft-error', LOAD, COPY])}`);
     await shot('01-conflict');
     assert.equal(await status(), CONFLICT);
+    assert.equal(await evaluate("document.getElementById('proof-summary').textContent"),
+      `${HELD}, then run Check page.`);
     assert.equal(await evaluate(`document.querySelector('${WRAP}').hidden`), false);
     assert.equal(await evaluate("document.getElementById('retry-save').hidden"), true);
-    assert.equal(await evaluate(`document.querySelector('${PUBLISH}').title`), 'Load the newer version first');
+    assert.equal(await evaluate(`document.querySelector('${PUBLISH}').title`), HELD);
     assert.equal(await evaluate(`document.querySelector('${PUBLISH}').getAttribute('aria-disabled')`), 'true');
     assert.equal(await evaluate("document.querySelector('#check').hasAttribute('disabled')"), true);
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${WRAP} [data-slot=button]')].map((b) => {
@@ -101,6 +51,19 @@ for (const [width, scheme] of RUNS) {
       return [b.textContent, r.height >= 24, r.left >= 0 && r.right <= innerWidth];
     })`), [['Load the newer version', true, true], ['Copy my edit', true, true]]);
     assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no sideways scroll');
+
+    // Reset waits too, with its reason under it: it would drop the newer version, and Undo reset write over it.
+    await evaluate("document.getElementById('more').scrollIntoView({ block: 'center' })");
+    await openMore(evaluate, click);
+    assert.deepEqual(await evaluate(`[document.querySelector('#reset').hasAttribute('disabled'),
+      document.querySelector('#reset button').title, document.querySelector('#reset-held').textContent]`),
+    [true, HELD, HELD]);
+    await shot('01b-reset-held');
+    await click('#reset button');
+    await pause(300);
+    assert.equal(await evaluate("document.querySelector('#reset-dialog [data-slot=dialog-content]').hidden"), true);
+    await key('Escape');
+    assert.equal((await draft()).section.blocks[0].heading, 'Saved in another tab');
 
     // Copy my edit, by keys: the unsaved heading's words, "Copied.", and focus stays on the button.
     await evaluate(`document.querySelector('${COPY}').focus()`);
@@ -161,3 +124,29 @@ for (const [width, scheme] of RUNS) {
     await wait("!editor.readOnly && !editor.hasAttribute('draft-unsaved')");
   });
 }
+
+test('an Undo reset refused for a newer version says why, and Load takes the newer page without asking', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { evaluate, click, wait, shot, status, draft, enter, elsewhere } = await open(t, 390, 'dark', 32);
+  assert.equal(await evaluate(`editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Mine' } })`), true);
+  await wait(`editor.rev === '2' && !editor.readOnly`);
+  await resetPage(evaluate, click);
+  await wait(`!document.getElementById('undo-reset').hidden && !editor.readOnly`);
+  await elsewhere();
+  await evaluate("document.querySelector('#undo-reset button').focus()");
+  await enter();
+  await wait(`document.activeElement?.id === 'draft-error' && ${whole(['#draft-error', LOAD])}`);
+  await shot('06-undo-reset-refused');
+  assert.equal(await status(), 'This page changed somewhere else after the reset, so the reset can’t be undone.');
+  assert.deepEqual(await evaluate(`[document.getElementById('undo-reset').hidden,
+    document.getElementById('copy-edit').hidden, document.querySelector('${PUBLISH}').title]`), [true, true, HELD]);
+  await evaluate(`document.querySelector('${LOAD}').focus()`);
+  await enter();
+  await wait(`editor.section.blocks[0].heading === 'Saved in another tab' && !editor.readOnly`);
+  assert.equal(await evaluate("!!document.querySelector('ui-dialog-content:not([hidden])')"), false, 'nothing asked');
+  await wait("document.activeElement?.closest('[data-block-id]')?.dataset.blockId === 'h1'");
+  assert.equal((await draft()).section.blocks[0].heading, 'Saved in another tab');
+  assert.equal(await status(), '');
+  await shot('07-loaded');
+});
