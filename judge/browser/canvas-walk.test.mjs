@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { modelOf, placesSaid, stepKey, walkPlan } from './canvas-walk.mjs';
+import { drawnOrder, modelOf, placesSaid, stepKey, walkOrder, walkPlan } from './canvas-walk.mjs';
 
 const ORDER = ['h1', 'p1', 'img', 'a1'];
 const walk = (/** @type {string} */ model, entry = 'h1') => walkPlan(model, ORDER, entry, 'exit')
@@ -15,7 +15,26 @@ test('a canvas is roving only when exactly one block is a Tab stop and every oth
   }
 });
 
-test('the per-block walk tabs through every block in reading order, then out', () => {
+test('drawn order goes top to bottom, then left to right, then by the page\'s order on a tie', () => {
+  // The M1 page's wide frame: the paragraph and the figure start on the same row, the paragraph to the left.
+  const box = (/** @type {string} */ id, /** @type {number} */ top, /** @type {number} */ left) => ({ id, top, left });
+  assert.deepEqual(drawnOrder([box('h1', 0, 10), box('p1', 90, 10), box('img', 90.4, 300), box('a1', 200, 10)]), ORDER);
+  // Planted: the action is moved up beside the heading, so drawn order is not the page's order.
+  assert.deepEqual(drawnOrder([box('h1', 0, 10), box('p1', 90, 10), box('img', 90, 300), box('a1', 0, 300)]),
+    ['h1', 'a1', 'p1', 'img']);
+  // A block drawn after another in the page's order but above it comes first; level boxes keep the page's order.
+  assert.deepEqual(drawnOrder([box('h1', 50, 10), box('p1', 0, 10)]), ['p1', 'h1']);
+  assert.deepEqual(drawnOrder([box('h1', 0, 10), box('p1', 0.5, 10)]), ['h1', 'p1']);
+});
+
+test('Tab walks the page\'s order, arrows walk drawn order, and a block not drawn stays in the walk, last', () => {
+  const drawn = ['h1', 'a1', 'p1', 'img'];
+  assert.deepEqual(walkOrder('per-block', ORDER, drawn), ORDER);
+  assert.deepEqual(walkOrder('roving', ORDER, drawn), drawn);
+  assert.deepEqual(walkOrder('roving', ORDER, ['a1', 'h1', 'ghost']), ['a1', 'h1', 'p1', 'img']);
+});
+
+test('the per-block walk tabs through every block in the page\'s order, then out', () => {
   assert.deepEqual(walk('per-block'), ['Tab>block:h1', 'Tab>block:p1', 'Tab>block:img', 'Tab>block:a1', 'Tab>exit']);
 });
 
