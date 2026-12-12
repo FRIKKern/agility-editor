@@ -86,6 +86,13 @@ main[data-live] [data-slot=agility-block] img::after {
   background: var(--ui-background);
   color: var(--ui-foreground);
 }
+/* On paper the page is light and a button's fill is left out, so its words take the text colour and an outline. */
+@media print {
+  :root[data-color-scheme] { color-scheme: light; }
+  main[data-live] :is(a[data-slot=agility-action], [data-slot=agility-form-submit]) {
+    background: none !important; color: var(--ui-foreground) !important; outline: 1px solid; outline-offset: -1px;
+  }
+}
 `;
 
 export const liveSurface = (content) => `<main data-live>${content}</main>`;
@@ -202,9 +209,12 @@ export function renderLive({ section, fields }, frame, links) {
       css: LIVE_CSS, links, title,
     });
   }
+  // The breakpoint is in em, 768 px at the usual 16 px text: a reader who sets larger text gets the narrow frame
+  // sooner, before the wide frame's 23 gaps outgrow the window.
+  const at = `${BREAKPOINT / 16}em`;
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
-    : `@media (width < ${BREAKPOINT}px){${frameCss(section, 'compact')}}
-@media (width >= ${BREAKPOINT}px){${frameCss(section, 'wide')}}`;
+    : `@media (width < ${at}){${frameCss(section, 'compact')}}
+@media (width >= ${at}){${frameCss(section, 'wide')}}`;
   const style = `${LIVE_CSS}
 .canvas { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 ${layout}`;
