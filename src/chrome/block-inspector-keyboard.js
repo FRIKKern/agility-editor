@@ -54,11 +54,11 @@ export function wireInspectorKeyboard(editor, panel, discard) {
   });
 
   // Let fields handle Escape first. Reset the draft before moving focus so blur sees only the stored values.
-  // Escape on Apply or Delete block, where Tab from the last field stops, goes back to the block too.
+  // Escape on Apply, Delete block or Apply layout, where Tab from a last field stops, goes back to the block too.
   panel.addEventListener('keydown', (event) => {
     const target = /** @type {Element} */ (event.target);
     if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.keyCode === 229
-      || !target.closest(`${FIELD}, [data-slot=agility-block-actions]`)) return;
+      || !target.closest(`${FIELD}, [data-slot=agility-block-actions], [data-slot=agility-place-disclosure]`)) return;
     const [id, other] = editor.selected;
     if (!id || other || !discard()) return;
     event.preventDefault();

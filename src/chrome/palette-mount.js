@@ -4,6 +4,7 @@
 // An empty section has no block to follow, so it is refused until Barkpark has a verb that adds into a section.
 // No template adds document fields: a block's words are its own until the author binds it.
 
+import { typeName } from '../model/block-type-name.js';
 import { createBlockPalette } from './block-palette.js';
 import { insertionOps } from './palette-insertion.js';
 
@@ -17,7 +18,9 @@ import { insertionOps } from './palette-insertion.js';
  *   fields?: import('../model/bound-display.js').FieldTitles, doc?: Record<string, unknown>,
  *   schema?: { type: string, fields: any[] },
  *   apply: (ops: Op[], label?: string) => boolean, focusBlock: (id: string) => boolean }} PaletteEditor
- * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element }} MountContext
+ * `say` speaks where the editor's moves and Undo do (its canvas's key note); `quiet` says without showing.
+ * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, say?: (text: string, quiet?: boolean) => void }}
+ *   MountContext
  */
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -27,6 +30,19 @@ const EMPTY_SECTION = 'This page has no blocks, so there is nowhere to place one
 // under the trigger, its end edge on the trigger's, kept 16px inside the window; the filter takes focus first
 const PLACEMENT = { side: 'bottom', align: 'end', 'side-offset': '8', 'collision-padding': '16' };
 let mounts = 0;
+
+/** What an insert added, for the canvas's key note: "Added Heading.", "Added Hero: heading, paragraph, action.",
+ * "Added Metric strip: 3 metrics." @param {Insertion} insertion */
+export function addedSaid({ label, state, blockIds }) {
+  const name = label.replace(/^Inserted /, '');
+  if (blockIds.length < 2) return `Added ${name}.`;
+  /** @type {Map<string, number>} */ const kinds = new Map();
+  for (const id of blockIds) {
+    const kind = typeName(state.section.blocks.find((block) => block.id === id)?.type).toLowerCase();
+    kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+  }
+  return `Added ${name}: ${[...kinds].map(([kind, n]) => (n > 1 ? `${n} ${kind}s` : kind)).join(', ')}.`;
+}
 
 /**
  * Lays the palette out as two groups of compact rows with no bullets, under the filter and its status line: the
@@ -62,10 +78,11 @@ function compact(panel) {
  * Mounts "+ Block" into `ctx.nav` as a BarkUI popover: the trigger is a native button slot, like the nav's other
  * buttons, and the palette opens under it, over the page but not modal. Opening puts focus in the filter; Escape
  * closes it with focus back on the trigger, and a press or focus outside closes it. After an insert, focus goes to
- * the last new block, or back to the trigger when the editor cannot show it yet.
+ * the first new block (a Hero's title, where its reading starts), or back to the trigger when the editor cannot show
+ * it yet, and the canvas's key note, where moves and Undo speak, says what was added.
  * @param {MountContext} ctx
  */
-export function mount({ doc, editor, nav }) {
+export function mount({ doc, editor, nav, say }) {
   const palette = createBlockPalette(doc, { onInsert });
   const { panel } = palette;
   const status = panel.querySelector('[role="status"]');
@@ -129,9 +146,10 @@ export function mount({ doc, editor, nav }) {
     try { ok = editor.apply(insertionOps(now.section, insertion, selected), insertion.label); } catch { ok = false; }
     if (!ok) return refuse('Could not add the block. The page is unchanged.');
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
-    const shown = editor.focusBlock(insertion.blockIds.at(-1));
+    const shown = editor.focusBlock(insertion.blockIds[0]);
     close();
     if (!shown) button.focus();
+    say?.(addedSaid(insertion), !shown);
   }
 
   // the palette plans against the page as it is when it opens, however it was opened

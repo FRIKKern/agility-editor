@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mount as mountPalette } from '../chrome/palette-mount.js';
+import { addedSaid, mount as mountPalette } from '../chrome/palette-mount.js';
 import { createM1Page } from '../model/m1-page.js';
 import { createMockDoc, MockElement, paletteHandles } from '../../test-support/palette-dom.mjs';
 import { idTree, patchPage } from '../../test-support/barkpark-patch.mjs';
@@ -14,13 +14,15 @@ function setup(section = createM1Page(), attrs = {}) {
   const { el, doc, details } = mount(attrs, section);
   const chrome = createMockDoc();
   const nav = new MockElement('nav', chrome);
-  const ui = mountPalette(/** @type {any} */ ({ doc: chrome, editor: el, nav }));
+  /** @type {[string, boolean | undefined][]} */ const said = [];
+  const say = (/** @type {string} */ text, /** @type {boolean} */ quiet) => said.push([text, quiet]);
+  const ui = mountPalette(/** @type {any} */ ({ doc: chrome, editor: el, nav, say }));
   const undoSlot = () => /** @type {HTMLElement} */ (el.querySelector('[aria-label="Undo"]').childNodes[0]);
-  return { el, doc, details, undoSlot, ...paletteHandles(ui) };
+  return { el, doc, details, undoSlot, said, ...paletteHandles(ui) };
 }
 
 test('+ Block through the element: one ops batch, one labelled undo step, focus on the new block', () => {
-  const { el, doc, details, undoSlot, click, press } = setup();
+  const { el, doc, details, undoSlot, said, click, press } = setup();
   const before = el.section;
   el.focusBlock('h1');
   click();
@@ -32,8 +34,9 @@ test('+ Block through the element: one ops batch, one labelled undo step, focus 
     [['insert-after', 'h1'], ['insert-after', 'hero-title-1'], ['insert-after', 'hero-intro-1']]);
   assert.ok(batches[0].ops.every(({ section, ifRev }) => section === 's1' && ifRev === '0'));
   assert.equal(undoSlot().title, 'Undo: insert Hero', 'apply(ops, label) names the step');
-  assert.deepEqual(el.selected, ['hero-action-1']);
-  assert.equal(doc.activeElement?.getAttribute('data-block-id'), 'hero-action-1', 'focus lands on the last new block');
+  assert.deepEqual(el.selected, ['hero-title-1']);
+  assert.equal(doc.activeElement?.getAttribute('data-block-id'), 'hero-title-1', 'focus lands where the Hero starts');
+  assert.deepEqual(said, [['Added Hero: heading, paragraph, action.', false]], 'it says what was added, once');
 
   assert.equal(el.undo(), true);
   assert.deepEqual(el.section, before, 'one undo takes every new block and place back');
@@ -93,4 +96,16 @@ test('every batch + Block saves, and its undo and redo, means the same on the ho
       `batch ${i}: the host's page has the element's blocks inside s1`);
   }
   assert.deepEqual(ids(el.section), ['h1', 'p1', 'img', 'a1', ...HERO]);
+});
+
+test('the words for an insert name the template and its parts, a repeated kind counted', () => {
+  const insertion = (/** @type {string} */ label, /** @type {string[]} */ types) => /** @type {any} */ ({
+    label, blockIds: types.map((_, i) => `b${i}`),
+    state: { section: { blocks: types.map((type, i) => ({ id: `b${i}`, type })) } },
+  });
+  assert.equal(addedSaid(insertion('Inserted Heading', ['heading'])), 'Added Heading.');
+  assert.equal(addedSaid(insertion('Inserted Metric strip', ['metric', 'metric', 'metric'])),
+    'Added Metric strip: 3 metrics.');
+  assert.equal(addedSaid(insertion('Inserted Split feature', ['heading', 'paragraph', 'figure'])),
+    'Added Split feature: heading, paragraph, image.');
 });

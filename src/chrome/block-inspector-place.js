@@ -63,6 +63,11 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
     toggle.host.hidden = place.panel.hidden;
     open(toggle.slot.getAttribute('aria-expanded') === 'true');
   };
+  // Escape that discards the block's words discards the numbers typed here too, before the panel moves focus.
+  panel.addEventListener('keydown', (event) => {
+    const key = /** @type {KeyboardEvent} */ (event);
+    if (key.key === 'Escape' && !key.isComposing && key.keyCode !== 229) place.discard();
+  }, true);
   editor.addEventListener('bp-agility:select', sync);
   editor.addEventListener('bp-agility:ops', sync);
   const Observer = doc.defaultView?.MutationObserver;

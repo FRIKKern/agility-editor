@@ -2,7 +2,6 @@ import { barUndo, mountUndoKeys } from '../chrome/bar.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { mountCheckSkip } from '../chrome/check-skip.js';
-import { mount as mountBlockPalette } from '../chrome/palette-mount.js';
 import { fitPreviews, mountPreviewDock } from '../chrome/preview-dock.js';
 import { mountHeader, mountMore } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
@@ -10,6 +9,7 @@ import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
 import { mountTabNearest } from '../chrome/tab-nearest.js';
 import { mountViewport } from '../chrome/viewport-mount.js';
 import { BpAgility } from './bp-agility.js';
+import { mountBlockPalette } from './palette-say.js';
 
 const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility) {
