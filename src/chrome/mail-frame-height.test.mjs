@@ -100,7 +100,8 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     };
 
     await t.test('blocked images ask the network for nothing; loaded, the copy loads what the frame may', async () => {
-      await evaluate(`show('pics', ${JSON.stringify(EMAILS[2][1]('Pictures'))})`);
+      const pictures = [heading('Pictures'), ...figures, ...words(1)];
+      await evaluate(`show('pics', ${JSON.stringify(pictures)})`);
       await look('Pictures');
       assert.deepEqual(requests, []);
       await click('[aria-label="Load images"] [data-slot="button"]');
