@@ -50,15 +50,32 @@ export function goneFields(blocks, fields) {
   });
 }
 
+/** @param {number} count */
+export const warningsOnWeb = (count) => `${count} ${count === 1 ? 'warning' : 'warnings'} on Web`;
+
 /**
  * The headline of a passing proof: with gaps when readers lose the main heading or every block, or miss a block
- * whose field the document no longer has.
+ * whose field the document no longer has. While the Proof warns that readers get no heading, it counts the warnings
+ * and never calls Web clean.
  * @param {readonly Block[]} blocks @param {FieldTitles | undefined} fields
- * @param {number} omitted the blocks the live page leaves out
+ * @param {number} omitted the blocks the live page leaves out @param {number} [warnings] the Proof's heading warnings
  */
-export function cleanHeadline(blocks, fields, omitted) {
+export function cleanHeadline(blocks, fields, omitted, warnings = 0) {
+  if (warnings) return warningsOnWeb(warnings);
   const empty = blocks.length > 0 && omitted >= blocks.length;
   return empty || losesMainHeading(blocks, fields) || goneFields(blocks, fields).length ? CLEAN_WITH_GAPS : CLEAN;
+}
+
+/**
+ * A passing proof's heading warnings as Proof rows. They hold nothing, so Publish request stays; a pass warns only
+ * that readers get no heading, and each row's Show goes to the first heading's field.
+ * @param {readonly Block[]} blocks @param {readonly string[]} warnings
+ * @returns {import('../core/proof-issues.js').ProofIssue[]}
+ */
+export function warningRows(blocks, warnings) {
+  const top = blocks.find(isHeading);
+  return top ? warnings.map((text) => ({ text, blockId: top.id, fix: 'heading', name: String(top.label ?? ''),
+    type: top.type })) : [];
 }
 
 /** The Proof's problems on Web, as the headline counts them.
@@ -88,13 +105,14 @@ export const differs = ({ state, blocked }) => !blocked && state === 'differs';
  * A clean proof's headline across all surfaces: how many problems the Proof lists on Web, where the page is clean,
  * said once, then what differs or wasn't checked elsewhere, with each count as the surface's own preview lists it and
  * the note under the headline repeats it. No comparison: the Web headline alone.
- * @param {string} web the Web headline, `CLEAN` or `CLEAN_WITH_GAPS` @param {SurfaceResults} [surfaces]
+ * @param {string} web the Web headline: `CLEAN`, `CLEAN_WITH_GAPS` or its warnings @param {SurfaceResults} [surfaces]
  */
 export function surfacesHeadline(web, surfaces) {
   if (!surfaces) return web;
   const problems = webProblems(surfaces);
   const gaps = web === CLEAN_WITH_GAPS ? ', with gaps' : '';
-  const clean = problems ? [] : ['Web'];
+  const warned = web.startsWith('Clean') ? '' : web;
+  const clean = problems || warned ? [] : ['Web'];
   const rest = [];
   const unchecked = [];
   let first = true;
@@ -107,6 +125,7 @@ export function surfacesHeadline(web, surfaces) {
   }
   if (unchecked.length) rest.push(`${listed(unchecked)} not checked`);
   if (clean.length) rest.unshift(`Clean on ${listed(clean)}${problems ? '' : gaps}`);
+  if (warned) rest.unshift(warned);
   if (problems) rest.unshift(`${problemsOnWeb(problems)}${gaps}`);
   return rest.join(' · ');
 }

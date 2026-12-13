@@ -6,6 +6,7 @@ import { typeName } from '../model/block-type-name.js';
 import { NOTHING_TO_CHECK } from './bar.js';
 import {
   blockedLayoutLine, cleanHeadline, goneFields, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
+  warningRows,
 } from './proof-headline.js';
 import { placePublish } from './publish-place.js';
 import { backToProof, createShowButton } from './show-label.js';
@@ -127,6 +128,8 @@ export function mountStandaloneProof(doc, showIssue) {
     if (retireReturn) retireReturn();
     retireReturn = undefined;
   }
+  /** @type {ShowIssue} */
+  const showRow = (id, onBack, fix) => { clearReturn(); retireReturn = showIssue(id, onBack, fix); };
 
   /** The next step after a publish request sits outside the status region: focus reads it, once. */
   function showNext(text = '') {
@@ -172,10 +175,12 @@ export function mountStandaloneProof(doc, showIssue) {
       ? 'Readers would see an empty page. Every block is left out.' : '';
     if (bundle.status === 'pass') {
       // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
-      const web = cleanHeadline(saved.section.blocks, saved.fields, omitted);
+      const web = cleanHeadline(saved.section.blocks, saved.fields, omitted, headingWarnings.length);
       const gone = goneFields(saved.section.blocks, saved.fields);
       showProof(surfacesHeadline(web, surfaces), layoutLine(omitted - videoOmitted - gone.length, gone),
         maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
+      const rows = warningRows(saved.section.blocks, headingWarnings);
+      if (rows.length) showIssueRows(proofIssues, rows, showRow);
       cleanWeb = web;
       checked = saved;
       listSurfaces(true);
@@ -188,10 +193,7 @@ export function mountStandaloneProof(doc, showIssue) {
     showProof('Blocked', `${parity} ${blockedSummary(issues.length)}`, '',
       [...headingWarnings, videoNote].filter(Boolean).join('\n'), emptyNote);
     listSurfaces(true, 'Blocked');
-    showIssueRows(proofIssues, issues, (id, onBack, fix) => {
-      clearReturn();
-      retireReturn = showIssue(id, onBack, fix);
-    });
+    showIssueRows(proofIssues, issues, showRow);
   }
 
   /**
