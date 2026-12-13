@@ -12,7 +12,9 @@ import { longMovePage, moveFocus } from './lib/key-move-focus.mjs';
 const EDITOR = 'document.querySelector("bp-agility")';
 const NOTE = 'bp-agility [data-slot=agility-key-note]';
 const PARAGRAPH = 'bp-agility [data-slot=agility-canvas] [data-block-id=p1]';
-const OVERLAP = /^Row \d+, column \d+\. Overlaps .+: one hides part of the other\.$/;
+// A move closes the rows it leaves empty, as a drag does, and then says so (at 390 the paragraph is alone in its rows).
+const CLOSED = String.raw`( The (\d+ )?empty rows? above it closes?\.)?`;
+const OVERLAP = new RegExp(String.raw`^Row \d+, column \d+\.${CLOSED} Overlaps .+: one hides part of the other\.$`);
 
 test('a Space lift, its arrows and drop, and an Alt+Down onto another block are said and shown as they happen', {
   skip: !findChrome(), timeout: 180000,
@@ -91,7 +93,8 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         assert.match(lifted, /^Row \d+, column \d+\./);
         let rev = await evaluate(`${EDITOR}.rev`);
         await key(' ', 'Space');
-        assert.match(await note(), /^Dropped Paragraph “.+”$/);
+        const dropped = String.raw`^Dropped Paragraph “.+”(\. Row \d+, column \d+\.${CLOSED})?$`;
+        assert.match(await note(), new RegExp(dropped));
         await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
 
         // Alt+Down until the paragraph lands on the next block: the words come with the press that overlaps, once.
@@ -107,7 +110,8 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
           // press waits for that.
           await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
         }
-        assert.match(said, begun ? /^Row \d+, column \d+\.$/ : OVERLAP, 'the overlap is said as it begins, not again');
+        const where = new RegExp(String.raw`^Row \d+, column \d+\.${CLOSED}$`);
+        assert.match(said, begun ? where : OVERLAP, 'the overlap is said as it begins, not again');
         assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1', 'focus stays on the block');
         const box = await evaluate(`(() => {
           const note = document.querySelector('${NOTE}');
