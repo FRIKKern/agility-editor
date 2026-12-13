@@ -67,7 +67,7 @@ export function imageSources(doc) {
   return /^https?:\/\//.test(origin) && !origin.startsWith('https:') ? `https: ${origin}` : 'https:';
 }
 
-const BARE = { outline: '', outlineOffset: '', maxHeight: '', overflowY: '' };
+const RINGLESS = { outline: '', outlineOffset: '' }, BARE = { ...RINGLESS, maxHeight: '', overflowY: '' };
 // Room for the ring, 2px with a 2px gap, and some ground: the dock's scroll padding (preview-dock.js).
 const RING_ROOM = 8;
 
@@ -106,9 +106,17 @@ export function createMailFrame(doc, region) {
     host.style.outlineColor = was;
     return { outline: `2px solid ${color}`, outlineOffset: '2px' };
   };
-  const ring = () => setTimeout(() => {
-    Object.assign(region.style, region.contains(doc.activeElement) ? pageRing() : BARE);
-  });
+  // Tab from the region into the email's link puts the editor's focus on its body for a moment, before the window
+  // blurs. Clearing the fit then let the region grow to its full height around the link, and the box cut its ring
+  // (pull request 575). So while focus is on the body the fit stays and the ring goes, and a moment later focus is
+  // checked again: by then it is in the email, or it has really left, as a click on the page's empty ground leaves it.
+  /** @param {boolean} [again] */
+  const look = (again) => {
+    const at = doc.activeElement, passing = !again && at === doc.body;
+    Object.assign(region.style, region.contains(at) ? pageRing() : passing ? RINGLESS : BARE);
+    if (passing) setTimeout(() => look(true), 250);
+  };
+  const ring = () => setTimeout(look);
   for (const type of ['focusin', 'focusout']) region.addEventListener(type, ring);
   // Focus moving into the sandboxed email, or out of it, blurs or focuses the editor's window: no element hears it.
   for (const type of ['blur', 'focus']) win?.addEventListener(type, ring);

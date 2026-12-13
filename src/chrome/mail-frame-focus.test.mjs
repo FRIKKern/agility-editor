@@ -61,3 +61,44 @@ test('the email region is a Tab stop only while it shows an email, and ringed in
       left: { stop: -1, ring: 'none', focused: false, stage: false },
     });
   });
+
+// Pull request 575: one Tab on from the region, into the email's link, the region lost its fit to a box shorter
+// than the email, stood at its full height around the link, and the box cut its ring at the top or the foot.
+test('Tab from the region into the email\'s link keeps the region no taller than its box, its ring whole in it',
+  { skip, timeout: 60000 }, async (t) => {
+    const { evaluate, send } = await openChrome(t, [], 600);
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    const link = { id: 'a', type: 'action', label: 'Read the guide', href: 'https://example.test/' };
+    const words = { id: 'p', type: 'paragraph', text: 'Trail news for the week. '.repeat(30) };
+    const blocks = [section.blocks[0], words, link];
+    const html = inspectSection({ ...section, blocks }, undefined, blocks).html;
+    assert.ok(html?.includes('https://example.test/'));
+    const tab = (type) => send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    const fit = `(() => {
+      const region = document.querySelector('[role=region]'), r = region.getBoundingClientRect();
+      const box = region.parentElement.getBoundingClientRect();
+      return { at: document.activeElement.localName, capped: !!region.style.maxHeight, ring: region.style.outlineStyle,
+        whole: r.top - 4 >= box.top && r.bottom + 4 <= box.bottom };
+    })()`;
+    await evaluate(`(async () => {
+      const { createMailFrame } = await import('/src/chrome/mail-frame.js');
+      // A scroll box shorter than the email, with room for the ring as the dock's scroll padding gives it.
+      const box = document.createElement('div');
+      box.style.cssText = 'overflow-y: auto; height: 160px; padding: 8px';
+      const region = Object.assign(document.createElement('div'), { role: 'region' });
+      region.setAttribute('aria-label', 'Email content preview');
+      box.append(region);
+      document.querySelector('main').append(box);
+      const mail = createMailFrame(document, region);
+      const loaded = new Promise((done) => mail.frame.addEventListener('load', done, { once: true }));
+      mail.show(${JSON.stringify(html)}, { width: 600, label: 'Desktop email (600 px)', dark: false, images: false });
+      await loaded;
+      region.focus();
+      await new Promise((done) => setTimeout(done, 50));
+    })()`);
+    assert.deepEqual(await evaluate(fit), { at: 'div', capped: true, ring: 'solid', whole: true }, 'on the region');
+    await tab('rawKeyDown');
+    await tab('keyUp');
+    await evaluate('new Promise((done) => setTimeout(done, 400))');
+    assert.deepEqual(await evaluate(fit), { at: 'iframe', capped: true, ring: 'solid', whole: true }, 'on its link');
+  });
