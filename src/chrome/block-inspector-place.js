@@ -1,5 +1,7 @@
 import { resolvePlaces } from '../canvas/grid.js';
+import { landedSaid } from '../canvas/landed-said.js';
 import { stepName } from '../model/block-said.js';
+import { applyOp } from '../ops/place.js';
 import { closeGestureRows } from '../ops/remove-block.js';
 import { createChromeButton } from './button.js';
 import { createPlaceInspector } from './place-inspector.js';
@@ -30,9 +32,27 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
       const moved = n0 !== r0 || m0 !== c0, resized = n1 - n0 !== r1 - r0 || m1 - m0 !== c1 - c0;
       const verb = resized ? (moved ? 'Moved and resized' : 'Resized') : 'Moved';
       const ops = closeGestureRows(section, [/** @type {PlaceOp} */ (op)]);
-      editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`);
+      say('');
+      if (!editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`)) return;
+      // The rows the block left empty closed, so it may not be where the fields asked (Row 2 on the top block lands
+      // in row 1): the fields show where it is, and the note says why, as a key move does.
+      sync();
+      place.discard();
+      try { say(editor.section ? landedSaid(editor.section, op.frame, op.id, applyOp(section, op).section) : ''); }
+      catch { say(''); }
+      // At 200 % text the sheet shows little more than Row: the words come in under it, once the canvas has drawn the
+      // closed rows and the sheet has settled to the page's new height.
+      const show = () => said.textContent && said.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+      const win = doc.defaultView;
+      win?.requestAnimationFrame?.(() => win.requestAnimationFrame(show));
     },
   });
+  // Said under the Row box, in its field, where focus stays after Enter: the sheet keeps a focused field whole.
+  const said = doc.createElement('p');
+  said.dataset.slot = 'agility-place-said';
+  said.setAttribute('role', 'status');
+  said.style.margin = '0.5rem 0 0';
+  const say = (/** @type {string} */ words) => { if (said.textContent !== words) said.textContent = words; };
   // A disclosure. Its button sits in the Apply row after Delete block (short, so the row stays one line in the 22rem
   // column), so the sheet keeps its height, and its fields
   // end the panel: the row, pinned at the sheet's foot, never sits over them, and Row is the next stop after it.
@@ -42,6 +62,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
   region.style.flexBasis = '100%';
   place.panel.removeAttribute('aria-label');
   region.append(place.panel);
+  place.panel.querySelector('input[name=row]')?.closest('[data-slot=field]')?.append(said);
   const open = (/** @type {boolean} */ expanded) => {
     region.hidden = !expanded || toggle.host.hidden;
     toggle.slot.setAttribute('aria-expanded', String(expanded));
@@ -56,8 +77,12 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
   if (note) note.before(toggle.host);
   else (row ?? panel).append(toggle.host);
   panel.append(region);
+  let shown = '';
   const sync = () => {
     const [id, other] = editor.selected;
+    // Another block, or none: what Apply said was of the block before.
+    if (`${id}${other}` !== shown) say('');
+    shown = `${id}${other}`;
     const block = (!other && editor.section?.blocks.find((block) => block.id === id)) || null;
     place.sync({ section: editor.section, frame: editor.frame ?? '', block, readOnly: readOnly() });
     toggle.host.hidden = place.panel.hidden;

@@ -237,7 +237,7 @@ test('a block picked under the pinned sheet is lifted clear once the pointer let
   Object.assign(block.dataset, { slot: 'agility-block', blockId: 'h1' });
   const lifts = [];
   block.scrollIntoView = (options) => lifts.push(options);
-  block.getBoundingClientRect = () => ({ bottom: 800 });
+  block.getBoundingClientRect = () => ({ top: 600, bottom: 800 });
   inspector.getBoundingClientRect = () => ({ top: 700 });
   const style = window.getComputedStyle;
   let pinned = true;
@@ -255,7 +255,7 @@ test('a block picked under the pinned sheet is lifted clear once the pointer let
   // A keyboard pick lifts at once; a block above the sheet, or in the window beside the column, never moves.
   select('h1');
   assert.equal(lifts.length, 2);
-  block.getBoundingClientRect = () => ({ bottom: 690 });
+  block.getBoundingClientRect = () => ({ top: 600, bottom: 690 });
   select('h1');
   block.getBoundingClientRect = () => ({ top: 700, bottom: 760 });
   pinned = false;
