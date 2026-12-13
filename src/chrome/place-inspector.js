@@ -201,6 +201,15 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     apply.setDisabled(!readDraft());
   }
 
+  /** Puts the block's own place back in every field, as Escape does to the block's own words. */
+  function discard() {
+    fields.forEach(({ input }, index) => {
+      const value = state?.baseline[index];
+      input.value = value === undefined ? '' : String(value);
+    });
+    apply.setDisabled(!readDraft());
+  }
+
   sync({ section: null, frame: '', block: null });
-  return { panel, sync };
+  return { panel, sync, discard };
 }
