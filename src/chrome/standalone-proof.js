@@ -62,6 +62,11 @@ function showIssueRows(list, issues, show) {
   }));
 }
 
+/** Writes `text` into `node` only when its words change: the status is read aloud, and the same words written again
+ * after each save were read again around the edit's own (Not checked yet, its hint, three times an edit).
+ * @param {Element} node @param {string} text */
+const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
 /** @param {Document} doc @param {ShowIssue} showIssue */
 export function mountStandaloneProof(doc, showIssue) {
   const byId = (id) => doc.getElementById(id);
@@ -92,7 +97,7 @@ export function mountStandaloneProof(doc, showIssue) {
    * says what Proof says, so it never counts a problem Proof doesn't show. A blocked result leads with "Blocked".
    * @param {boolean} shown @param {string} [lead] */
   function listSurfaces(shown, lead) {
-    proofSurfaces.hidden = !shown;
+    if (proofSurfaces.hidden === shown) proofSurfaces.hidden = !shown;
     followProof(doc, shown ? '' : byId('proof-state').textContent ?? '', lead);
   }
   listSurfaces(false);
@@ -109,7 +114,7 @@ export function mountStandaloneProof(doc, showIssue) {
     const was = hint();
     change();
     if (byId('proof-state')?.textContent === UNCHECKED && summary && (summary.textContent === was || held)) {
-      summary.textContent = hint();
+      write(summary, hint());
     }
   }
   /** Whether the saved page has no blocks. @param {boolean} next */
@@ -138,16 +143,16 @@ export function mountStandaloneProof(doc, showIssue) {
     cleanWeb = '';
     if (proofIssues) proofIssues.textContent = '';
     showNext();
-    byId('proof-empty').hidden = !values[4];
+    if (byId('proof-empty').hidden === Boolean(values[4])) byId('proof-empty').hidden = !values[4];
     // The status is a Tab stop only while it has a result to read; it is announced as a status either way. Not checked
     // yet, it still takes focus from Back to Proof, and keeps it when a save clears the result under it.
     if (values[0] === UNCHECKED || values[0] === 'Checking') {
-      status.setAttribute('tabindex', '-1');
+      if (status.getAttribute('tabindex') !== '-1') status.setAttribute('tabindex', '-1');
       status.removeAttribute('aria-live');
-    } else status.setAttribute('tabindex', '0');
+    } else if (status.getAttribute('tabindex') !== '0') status.setAttribute('tabindex', '0');
     if (values[0] === UNCHECKED && !values[1]) values[1] = hint();
     ['state', 'summary', 'parity', 'warnings', 'empty'].forEach((key, i) => {
-      byId(`proof-${key}`).textContent = values[i] ?? '';
+      write(byId(`proof-${key}`), values[i] ?? '');
     });
     listSurfaces(false);
   }

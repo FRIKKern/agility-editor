@@ -6,7 +6,10 @@
 // leaves empty, as a drag does (PR 433), so the words say where the block is once they close, and why it is still in
 // row 1 after Alt+Down. A key that cannot move or resize the block says why, so the press is never silent.
 import { resolvePlaces } from '../canvas/grid.js';
+import { landedSaid } from '../canvas/landed-said.js';
 import { stepName } from '../model/block-said.js';
+
+export { landedSaid };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -22,18 +25,6 @@ function covered(section, frame, ids) {
   const covers = (/** @type {string} */ id) =>
     ids.some((own) => places[own] && meets(places[own].area, places[id].area));
   return section.blocks.filter(({ id }) => !ids.includes(id) && places[id] && covers(id));
-}
-
-const closes = (/** @type {number} */ up) =>
-  up === 1 ? 'The empty row above it closes.' : `The ${up} empty rows above it close.`;
-
-/** Where block `id` starts in `section`, and the rows that closed above it since `open`, the same move with its
- * empty rows still there; '' when none closed. @param {Section} section @param {string} frame @param {string} id
- * @param {Section} open */
-export function landedSaid(section, frame, id, open) {
-  const area = resolvePlaces(section, frame)[id]?.area, was = resolvePlaces(open, frame)[id]?.area;
-  const up = area && was ? was[0] - area[0] : 0;
-  return up > 0 ? `Row ${area[0]}, column ${area[1]}. ${closes(up)}` : '';
 }
 
 const MOVE = { ArrowLeft: 'at the left edge', ArrowRight: 'at the right edge', ArrowUp: 'in row 1' };

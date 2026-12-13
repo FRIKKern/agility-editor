@@ -10,6 +10,8 @@ import { fitSheetToRoom } from './inspector-sheet-room.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 const CANVAS = '[data-slot=agility-canvas]';
+/** The room kept above a block brought in by its top, for its focus ring. */
+const RING = 16;
 
 /**
  * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
@@ -31,14 +33,20 @@ function keepSelectedClear(doc, editor, aside) {
     const [id, other] = editor.selected;
     const style = win.getComputedStyle(aside);
     if (!id || other) return;
-    const node = [...editor.querySelectorAll('[data-slot=agility-block]')]
-      .find((block) => block instanceof win.HTMLElement && block.dataset.blockId === id);
+    const node = /** @type {HTMLElement | undefined} */ ([...editor.querySelectorAll('[data-slot=agility-block]')]
+      .find((block) => block instanceof win.HTMLElement && block.dataset.blockId === id));
     if (!node) return;
     const { top, bottom } = node.getBoundingClientRect();
     const sheet = style.position === 'sticky' && style.bottom !== 'auto';
-    if (sheet ? bottom > aside.getBoundingClientRect().top : top < 0 || bottom > win.innerHeight) {
-      node.scrollIntoView({ block: 'nearest' });
-    }
+    const end = sheet ? aside.getBoundingClientRect().top : win.innerHeight;
+    if (top >= 0 && bottom <= end) return;
+    // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
+    // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.
+    if (bottom - top + RING <= end) return node.scrollIntoView({ block: 'nearest' });
+    const margin = node.style.scrollMarginTop;
+    node.style.scrollMarginTop = `${RING}px`;
+    node.scrollIntoView({ block: 'start', behavior: 'instant' });
+    node.style.scrollMarginTop = margin;
   };
   const release = () => {
     pressed = false;
