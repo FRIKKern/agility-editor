@@ -118,13 +118,14 @@ test('a typed move and resize apply once each, in the frame being edited, named 
   await new Promise((done) => setTimeout(done));
   assert.equal(i.status(), 'Changes the Compact layout');
   assert.deepEqual(AREA.map((key) => i.input(key).value), ['1', '1', '2', '8']);
-  i.edit('row', '4');
+  i.edit('row', '14');
   i.edit('colSpan', '4');
   i.press('Apply layout');
-  // As a drag's drop does, the rows the move left empty close: the heading lands under the paragraph's rows.
+  // As a drag's drop does, the rows the move left empty close once it lands clear: the heading lands under the action.
+  // (Row 4 lands on the paragraph, so those rows stay: closing them would carry it back up, polish window 78.)
   const [moved, ...closed] = i.calls[2].ops;
   assert.equal(i.calls[2].label, `Moved and resized ${name}`);
-  assert.deepEqual([moved.frame, moved.id, moved.area], ['compact', 'h1', [2, 1, 4, 5]]);
+  assert.deepEqual([moved.frame, moved.id, moved.area], ['compact', 'h1', [12, 1, 14, 5]]);
   assert.deepEqual(closed.map(({ id, area }) => [id, area]), [['p1', [1, 1, 4, 9]], ['img', [4, 1, 10, 9]],
     ['a1', [10, 1, 12, 9]]]);
   assert.deepEqual(i.editor.section.layout.frames.wide.places.h1.area, [1, 4, 4, 10], 'Wide is left as it was');

@@ -47,6 +47,7 @@ bp-agility [data-slot=agility-block] {
 }
 
 bp-agility [data-slot=agility-block][aria-selected=true] {
+  z-index: 1;
   border-color: var(--ui-ring-border);
   --bark-corner-edge: var(--ui-ring-border);
   --c: var(--bark-corner, 4px);
@@ -85,13 +86,8 @@ bp-agility [role=img] { display: grid; place-items: center; aspect-ratio: 2; bor
 bp-agility:not([data-readonly]) [data-arrangeable] { cursor: grab; touch-action: none; user-select: none; }
 
 bp-agility [data-resize] {
-  display: none;
-  position: absolute;
-  box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  border: 3px solid var(--ui-background);
-  background: var(--ui-ring-border);
+  display: none; position: absolute; box-sizing: border-box; width: 14px; height: 14px;
+  border: 3px solid var(--ui-background); background: var(--ui-ring-border);
 }
 
 bp-agility:not([data-readonly]) [data-selected]:not([aria-grabbed]) > [data-resize] { display: block; }
@@ -101,10 +97,7 @@ bp-agility [data-resize=s] { bottom: 0; left: calc(50% - 7px); cursor: ns-resize
 bp-agility [data-resize=se] { right: 3px; bottom: 3px; cursor: nwse-resize; }
 
 bp-agility [data-slot=agility-ghost] {
-  position: absolute;
-  box-sizing: border-box;
-  pointer-events: none;
-  z-index: 2147483647;
+  position: absolute; box-sizing: border-box; pointer-events: none; z-index: 2147483647;
   border: 2px dashed var(--ui-ring-border);
 }
 

@@ -1,7 +1,8 @@
 // Polish window 74. Slice 1: a block moved down off its top row was said to be in row 2, then the rows it left closed
-// and put it back in row 1, so the words named a place it never took. A move closes those rows as a drag does (PR 433);
-// the words, the shown preview and the saved draft now all say where it lands. Slice 2: a move or resize key with
-// nowhere to go was taken and said nothing; it now says why.
+// and put it back in row 1, so the words named a place it never took. Slice 2: a move or resize key with nowhere to go
+// was taken and said nothing; it now says why. Polish window 78: closing that row put the heading back in row 1 with
+// the paragraph slid up under it, so Alt+Down never moved it. The row now stays while the moved block sits on another,
+// a drop says the overlap it makes, and Alt+Down on the bottom block says it is already at the bottom.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyOp } from '../ops/place.js';
@@ -11,6 +12,7 @@ import { createController } from './controller.js';
 
 const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
 const H = 'Heading “Hero”';
+const A = 'Action “Return to the top”';
 const altDown = { key: 'ArrowDown', altKey: true };
 
 /** The M1 page in `frame` with `id` selected; `said` is what the editor says, `shown` each chord preview. */
@@ -33,35 +35,57 @@ function mount(frame, id) {
 /** The row and column the last words name. @param {string[]} said */
 const named = (said) => (said.at(-1)?.match(/Row (\d+), column (\d+)\./) ?? []).slice(1).map(Number);
 
-test('Alt+Down on the top heading says the row it lands in, once the row it left closes, as a drag lands it', () => {
+test('Alt+Down on the top heading lands it a row down, over the paragraph, as a drag lands it, and says so', () => {
   const { ctrl, said, shown, places } = mount('wide', 'h1');
   ctrl.handleKey(altDown);
-  const words = `Row 1, column 2. The empty row above it closes. Overlaps ${P}: one hides part of the other.`;
-  assert.deepEqual(said, [words]);
+  assert.deepEqual(said, [`Row 2, column 2. Overlaps ${P}: one hides part of the other.`]);
   const preview = places(shown.at(-1));
   ctrl.finishKeyRun();
   const after = places();
   assert.deepEqual(after.h1.slice(0, 2), named(said), 'the heading is where the words say');
+  assert.deepEqual(after.p1, [4, 2, 7, 12], 'the paragraph stays where it was');
   assert.deepEqual(after, preview, 'the preview already showed it there, so nothing jumps when the run ends');
   const base = createM1Page(), drag = { op: 'place', frame: 'wide', id: 'h1', area: [2, 2, 5, 12] };
   const dragged = closeGestureRows(base, [/** @type {any} */ (drag)]).reduce((s, op) => applyOp(s, op).section, base);
   assert.deepEqual(after, places(dragged), 'the same rule as a mouse drag one row down');
 });
 
-test('a Space lift dropped two rows down says where it lands after the rows close', () => {
-  const { ctrl, said, places, press } = mount('wide', 'h1');
-  press([{ key: ' ' }, { key: 'ArrowDown' }, { key: 'ArrowDown' }, { key: ' ' }]);
-  assert.equal(said.at(-1), `Dropped ${H}. Row 1, column 2. The 2 empty rows above it close.`);
-  assert.deepEqual(places().h1.slice(0, 2), named(said));
-  assert.deepEqual(places().p1, [2, 2, 5, 12]);
+test('Alt+Down twice moves the top heading two rows; held on, it passes the blocks below and the rows close', () => {
+  const { ctrl, said, places } = mount('wide', 'h1');
+  ctrl.handleKey(altDown);
+  ctrl.handleKey(altDown);
+  assert.equal(said.at(-1), 'Row 3, column 2.', 'the overlap was said once, on the first press');
+  assert.deepEqual(places(ctrl.section).h1, [1, 2, 4, 12], 'the run is still a preview');
+  while (said.length < 20 && !/No longer/.test(said.at(-1) ?? '')) ctrl.handleKey(altDown);
+  ctrl.finishKeyRun();
+  assert.equal(said.at(-1), `Row 7, column 2. The 3 empty rows above it close. No longer overlaps ${A}.`);
+  assert.deepEqual(places(), { h1: [7, 2, 10, 12], p1: [1, 2, 4, 12], img: [1, 14, 5, 22], a1: [5, 2, 7, 8] });
 });
 
-test('on a phone, Alt+Down on a block alone in its rows says it stays in its row while the image moves up', () => {
+test('a Space lift dropped two rows down lands there and says the overlap it makes', () => {
+  const { said, places, press } = mount('wide', 'h1');
+  press([{ key: ' ' }, { key: 'ArrowDown' }, { key: 'ArrowDown' }, { key: ' ' }]);
+  assert.equal(said.at(-1), `Dropped ${H}. Row 3, column 2. Overlaps Paragraph: one hides part of the other.`);
+  assert.deepEqual(places().h1.slice(0, 2), named(said));
+  assert.deepEqual(places().p1, [4, 2, 7, 12]);
+});
+
+test('on a phone, Alt+Down on a block alone in its rows moves it onto the image, which stays', () => {
   const { ctrl, said, places } = mount('compact', 'p1');
   ctrl.handleKey(altDown);
   ctrl.finishKeyRun();
-  assert.match(said[0], /^Row 3, column 1\. The empty row above it closes\. Overlaps Image/);
+  assert.match(said[0], /^Row 4, column 1\. Overlaps Image/);
   assert.deepEqual(places().p1.slice(0, 2), named(said));
+  assert.deepEqual(places().img, createM1Page().layout.frames.compact.places.img.area);
+});
+
+test('Alt+Down on the bottom block says it is already at the bottom, and moves nothing', () => {
+  for (const frame of ['wide', 'compact']) {
+    const { ctrl, said, places, press } = mount(frame, 'a1');
+    assert.deepEqual(press([altDown, altDown]), [`${A} is already at the bottom.`, `${A} is already at the bottom.`]);
+    ctrl.finishKeyRun();
+    assert.deepEqual(places(), places(createM1Page()), `${frame}: nothing moved`);
+  }
 });
 
 test('a key with nowhere to go says why, and moves nothing', () => {

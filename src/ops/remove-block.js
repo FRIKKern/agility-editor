@@ -9,6 +9,7 @@
 // /live sizes rows to their content, so a row no block covers is not there for readers. A local remove therefore
 // closes the rows it leaves empty in each frame it held a place in: later blocks move up by whole rows and keep
 // their columns, so side-by-side blocks stay side by side. The inverse holds the old rows, so Undo is exact.
+// A move or resize closes the rows it leaves the same way (closeGestureRows), unless that would undo the move.
 
 import { typeName } from '../model/block-type-name.js';
 import { isPinned } from '../model/place.js';
@@ -89,16 +90,25 @@ export function closeEmptyRows(places) {
   return Object.fromEntries(moved);
 }
 
+const meets = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
+  a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
 /**
  * Plans the final places for a move or resize in one frame. Close rows after every member lands so the
  * preview can use the original grid. The resulting place ops share one revision and one undo step.
+ * The rows stay open while closing them would carry a block the gesture moved back up as it sits on another block:
+ * Alt+Down on the top block then lands it a row down, over the block below and said so, not back in row 1 with that
+ * block slid up under it. Once the block lands clear, the rows it left close as before.
  * @param {Section} base @param {import('./place.js').PlaceOp[]} ops
  */
 export function closeGestureRows(base, ops) {
   const { frame } = ops[0];
   const next = ops.reduce((section, op) => applyOp(section, op).section, base);
   const { places } = next.layout.frames[frame];
-  const moved = closeEmptyRows(places);
+  const moved = closeEmptyRows(places), own = new Set(ops.map(({ id }) => id));
+  const sits = (/** @type {string} */ id) => Object.entries(places)
+    .some(([other, { area }]) => !own.has(other) && meets(places[id].area, area));
+  if ([...own].some((id) => Object.hasOwn(moved, id) && sits(id))) return ops;
   const planned = ops.map((op) => {
     if (!Object.hasOwn(moved, op.id)) return op;
     delete moved[op.id];
