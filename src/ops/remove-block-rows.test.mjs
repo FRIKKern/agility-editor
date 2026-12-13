@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createBesidePage } from '../../test-support/beside-page.mjs';
 import { createM1Page } from '../model/m1-page.js';
 import { applyRemoveBlock, closeEmptyRows, closeGestureRows } from './remove-block.js';
 
@@ -34,4 +35,18 @@ test('a gesture closes the rows it leaves, but never carries the moved block bac
     a1: [10, 1, 12, 9] });
   // Moved up onto the heading, the paragraph keeps its place and the rows it left close under it, as before.
   assert.deepEqual(plan('p1', [1, 1, 4, 9]), { p1: [1, 1, 4, 9], img: [4, 1, 10, 9], a1: [10, 1, 12, 9] });
+});
+
+test('a move down that passes no block keeps its rows open rather than move the blocks beside it up', () => {
+  const page = createBesidePage();
+  const plan = (/** @type {string} */ id, /** @type {number[]} */ area) => Object.fromEntries(closeGestureRows(page,
+    [/** @type {any} */ ({ op: 'place', frame: 'wide', id, area })]).map((op) => [op.id, op.area]));
+  // Alt+Down (or a drag one row down) on the heading. On main row 1 closed: the heading went back to row 1 and the
+  // paragraph, the image and the action moved up a row instead.
+  assert.deepEqual(plan('h1', [2, 1, 3, 3]), { h1: [2, 1, 3, 3] });
+  // Two rows down it is wholly below the paragraph, so row 1 closes, as it does for a block that lands clear.
+  assert.deepEqual(plan('h1', [3, 1, 4, 3]), { h1: [2, 1, 3, 3], p1: [1, 3, 2, 5], img: [2, 5, 4, 9],
+    a1: [4, 5, 5, 9] });
+  // The bottom block's row still closes back under it, and nothing else moves.
+  assert.deepEqual(plan('a1', [6, 5, 7, 9]), { a1: [5, 5, 6, 9] });
 });

@@ -124,9 +124,9 @@ for (const dropKey of ['Enter', ' ']) {
     assert.equal(el.rev, '0');
 
     const after = structuredClone(preview);
+    // The pair passes no block, so row 1 stays rather than close and move the image and the action up instead.
     /** @type {Record<string, import('../model/types.js').Area>} */
-    const closed = { h1: [1, 4, 4, 14], p1: [4, 4, 7, 14], img: [3, 14, 7, 22], a1: [7, 2, 9, 8] };
-    for (const [id, area] of Object.entries(closed)) after.layout.frames.wide.places[id].area = area;
+    const closed = { h1: [2, 4, 5, 14], p1: [5, 4, 8, 14] };
     assert.equal(key(doc, dropKey).defaultPrevented, true);
     assert.deepEqual(el.section, after);
     assert.deepEqual(el.selected, ids);

@@ -113,10 +113,10 @@ async function proveGroupMove(/** @type {Tab} */ tab) {
     const expected = structuredClone(SECTION.layout.frames);
     const { places } = expected.wide;
     if (cols) {
-      // The drop closes the leading row and the gaps between the blocks.
-      places.hero.area = [1, 2 + cols, 4, 5 + cols];
-      places.figure.area = [4, 5 + cols, 6, 9 + cols];
-      places.note.area = [6, 2, 8, 5];
+      // The drag moves the pair a row down too. No row closes: that would carry the pair back up and the note, a
+      // block not chosen, with it.
+      places.hero.area = [2, 2 + cols, 5, 5 + cols];
+      places.figure.area = [6, 5 + cols, 8, 9 + cols];
     }
     assert.deepEqual(state.frames, expected);
     assert.deepEqual(state.selection, GROUP);
@@ -126,8 +126,7 @@ async function proveGroupMove(/** @type {Tab} */ tab) {
     assert.equal(state.commits.length, rev);
     const last = state.commits.at(-1);
     assert.equal(last.rev, String(rev));
-    const edited = [1, 4, 5].includes(rev) ? [...GROUP, 'note'] : [...GROUP];
-    assert.deepEqual(last.ops.map(({ id }) => id).sort(), edited.sort());
+    assert.deepEqual(last.ops.map(({ id }) => id).sort(), [...GROUP].sort());
     for (const { op, section, frame, area, id, ifRev } of last.ops) {
       assert.deepEqual({ op, section, frame, area, ifRev }, {
         op: 'place', section: 's', frame: 'wide', area: expected.wide.places[id].area, ifRev: String(rev - 1),

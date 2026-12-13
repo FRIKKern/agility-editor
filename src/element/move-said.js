@@ -3,9 +3,10 @@
 // say so at once, in Check page's terms, instead of waiting for Check page to find it. The overlap is said once, on
 // the key that first lands the block on others, and once more on the key that leaves it clear: a move over a run of
 // blocks names the first it lands on and the last it leaves, not each one in between. A move closes the rows it
-// leaves empty, as a drag does (PR 433), so the words say where the block is once they close. A key that cannot move
-// or resize the block says why, so the press is never silent: Alt+Down on the bottom block, whose row closes back
-// under it, says it is already at the bottom.
+// leaves empty, as a drag does (PR 433), so the words say where the block is once they close. They stay open when
+// closing them would only move blocks the key did not choose (closeGestureRows), and the words then name the row the
+// key put it in. A key that cannot move or resize the block says why, so the press is never silent: Alt+Down on the
+// bottom block, whose row closes back under it, says it is already at the bottom.
 import { resolvePlaces } from '../canvas/grid.js';
 import { landedSaid, landingSaid, overlapSaid } from '../canvas/landed-said.js';
 import { stepName } from '../model/block-said.js';

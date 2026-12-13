@@ -32,9 +32,11 @@ function fixture() {
   return section;
 }
 
+// The heading has the paragraph below it in the other columns, so a move down closes no row: closing would carry the
+// heading back up and only move the blocks not chosen (polish window 81). A resize still closes the row it leaves.
 const expectedRows = {
-  drag: { h1: [1, 3], p1: [1, 3], img: [3, 5], a1: [3, 5] },
-  keyboard: { h1: [1, 3], p1: [2, 4], img: [4, 6], a1: [4, 6] },
+  drag: { h1: [3, 5], p1: [3, 5], img: [5, 7], a1: [5, 7] },
+  keyboard: { h1: [2, 4], p1: [3, 5], img: [5, 7], a1: [5, 7] },
   resize: { h1: [1, 2], p1: [2, 4], img: [4, 6], a1: [4, 6] },
 };
 
@@ -42,7 +44,7 @@ const drawn = (selector) => `[...document.querySelectorAll('${selector} > [data-
   node.dataset.blockId ?? node.querySelector('[data-block]')?.dataset.block, getComputedStyle(node).gridArea,
 ])`;
 
-test('drag, keyboard move and resize close vacant rows on commit and Undo restores the draft', {
+test('drag and keyboard move only the moved block, resize closes the row it leaves, and Undo restores the draft', {
   skip: !findChrome(), timeout: 180000,
 }, async (t) => {
   const port = await freePort();
@@ -133,7 +135,7 @@ test('drag, keyboard move and resize close vacant rows on commit and Undo restor
             area[0] = start;
             area[2] = end;
           }
-          assert.deepEqual((await api('/api/draft')).section, after, `${name} closes rows and preserves columns`);
+          assert.deepEqual((await api('/api/draft')).section, after, `${name} lands as planned and preserves columns`);
           const canvasAfter = await evaluate(drawn(CANVAS));
           await shot(`${name}-after`);
           await key('z', 'KeyZ', 2);
