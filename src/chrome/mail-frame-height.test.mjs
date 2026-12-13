@@ -79,13 +79,16 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     await evaluate(`show('warm', ${JSON.stringify([heading('Warm')])})`);
     for (let i = 0; i < 40 && !(await inside('document.body?.textContent'))?.includes('Warm'); i++) await wait(50);
 
-    /** The frame's height and the email's, once the frame draws `name` with its images settled. @param {string} name */
+    /** The frame's height and the email's, once the frame draws `name` with its images settled. It scrolls when it
+     * can scroll by more than 2 px: a blocked image's broken-image box can reach a pixel past the email's own box.
+     * @param {string} name */
     const look = async (name) => {
       for (let i = 0; i < 100; i++) {
         const drawn = await inside(`document.body?.textContent.includes(${JSON.stringify(name)})
           && [...document.images].every((image) => image.complete) && {
           email: document.documentElement.getBoundingClientRect().height,
-          scrolls: document.documentElement.scrollHeight > innerHeight }`);
+          overflow: document.documentElement.scrollHeight - innerHeight,
+          scrolls: document.documentElement.scrollHeight > innerHeight + 2 }`);
         // The copy may load an image a moment after the frame does: give its height up to a second to follow.
         for (let j = 0; drawn && j < 20; j++) {
           const frame = await evaluate(`[parseFloat(frame.style.height), frame.getBoundingClientRect().height,
