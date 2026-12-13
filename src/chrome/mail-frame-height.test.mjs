@@ -10,7 +10,7 @@ const REMOTE = 'https://images.example/height-probe.svg';
 const LOCAL = '/height-probe.svg';
 const INSECURE = 'http://localhost/height-probe.svg';
 const PROBE = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"/>').toString('base64');
-const WORDS = 'The trail closes at dusk, so bring a lamp, water and a map of the lower loop. ';
+const WORDS = 'The trail closes at dusk, so bring a lamp and water. ';
 const fit = (email) => Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, email));
 const heading = (text) => ({ id: 'h', type: 'heading', heading: text, level: 1 });
 const words = (count) => Array.from({ length: count }, (_, i) => ({ id: `p${i}`, type: 'paragraph',
@@ -30,7 +30,7 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     const { frameTree: { frame: top } } = await send('Page.getFrameTree');
     /** @type {{ url: string, frameId: string }[]} */ const requests = [];
     const sessions = new Map();
-    // The browser's text size, set in the page and in the frame's own process, as a browser setting reaches both.
+    // The browser's text size, set in the page and in the frame's process alike.
     let font = 16;
     const fonts = (session) => send('Page.setFontSizes',
       { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } }, session);
@@ -48,8 +48,7 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     });
     await send('Fetch.enable', { patterns: [{ urlPattern: '*height-probe*' }] });
     await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
-    /** Evaluate in the sandboxed frame's own document, from an isolated world DevTools makes there.
-     * @param {string} expression */
+    /** Evaluate in the sandboxed frame's document, in an isolated world. @param {string} expression */
     const inside = async (expression) => {
       try {
         // A new email can bring the frame a new process: wait until DevTools has attached to it.
@@ -75,47 +74,51 @@ test('the Email frame is as tall as its email, without a jump as the email chang
       window.frame = q('iframe');
       window.show = (name, blocks) => panel.sync({ section: { id: name, type: 'section', blocks } });
     })()`);
-    // A first email gives the frame its document and process, so DevTools watches it before the emails under test.
+    // A first email gives the frame its process, so DevTools watches it before the emails under test.
     await evaluate(`show('warm', ${JSON.stringify([heading('Warm')])})`);
     for (let i = 0; i < 40 && !(await inside('document.body?.textContent'))?.includes('Warm'); i++) await wait(50);
 
-    /** The frame's height and the email's, once the frame draws `name` with its images settled. It scrolls when it
-     * can scroll by more than 2 px: a blocked image's broken-image box can reach a pixel past the email's own box.
-     * @param {string} name */
+    /** The frame's height and its email's, once it draws `name` (and `ready` holds) with images settled. It scrolls
+     * past 2 px: a broken-image box can reach a pixel past the email. @param {string} name @param {string} [ready] */
     const look = async (name, ready = 'true') => {
-      for (let i = 0; i < 100; i++) {
+      let seen, settled = 0;
+      for (let i = 0; i < 100 && settled < 20; i++) {
         const drawn = await inside(`document.body?.textContent.includes(${JSON.stringify(name)}) && (${ready})
           && [...document.images].every((image) => image.complete) && {
           images: [...document.images].map((image) => Math.round(image.getBoundingClientRect().height)),
-          // The email's height: its box, or all it can scroll to when it reaches past the frame.
           email: Math.max(document.documentElement.getBoundingClientRect().height,
             document.documentElement.scrollHeight > innerHeight ? document.documentElement.scrollHeight : 0),
           overflow: document.documentElement.scrollHeight - innerHeight,
           scrolls: document.documentElement.scrollHeight > innerHeight + 2 }`);
-        // The copy may load an image a moment after the frame does: give its height up to a second to follow.
-        for (let j = 0; drawn && j < 20; j++) {
+        if (drawn) {
           const frame = await evaluate(`[parseFloat(frame.style.height), frame.getBoundingClientRect().height,
             q('[data-slot=agility-mail-stage]').getBoundingClientRect().height]`);
-          const seen = { ...drawn, height: frame[0], drawnHeight: frame[1], stage: frame[2] };
-          if (Math.abs(seen.height - fit(seen.email)) <= 1 || j === 19) return seen;
-          await wait(50);
+          seen = { ...drawn, height: frame[0], drawnHeight: frame[1], stage: frame[2] };
+          if (Math.abs(seen.height - fit(seen.email)) <= 1 && seen.scrolls === seen.email > MAX_HEIGHT) return seen;
+          settled++;
         }
         await wait(50);
       }
-      assert.fail(`the frame never drew ${name}`);
+      return seen ?? assert.fail(`the frame never drew ${name}`);
     };
 
     await t.test('blocked images ask the network for nothing; loaded, the copy loads what the frame may', async () => {
       const pictures = [heading('Pictures'), ...figures, ...words(1)];
       await evaluate(`show('pics', ${JSON.stringify(pictures)})`);
-      await look('Pictures');
+      const blocked = await look('Pictures');
       assert.deepEqual(requests, []);
+      // Every height the frame takes after the click: one change, and none between.
+      await evaluate(`window.heights = [];
+        new MutationObserver(() => heights.push(frame.style.height)).observe(frame, { attributeFilter: ['style'] })`);
       await click('[aria-label="Load images"] [data-slot="button"]');
       // The frame's new document: the one whose policy lets images load.
       const allowsImages = `!document.querySelector('meta[http-equiv]').content.includes("img-src 'none'")`;
       const seen = await look('Pictures', allowsImages);
-      assert.ok(Math.abs(seen.height - fit(seen.email)) <= 1 && seen.scrolls === seen.email > MAX_HEIGHT,
-        JSON.stringify(seen));
+      const heights = [...new Set(await evaluate('heights'))];
+      const log = JSON.stringify({ blocked, loaded: seen, heights });
+      t.diagnostic(`frame heights after Load images: ${log}`);
+      assert.ok(Math.abs(seen.height - fit(seen.email)) <= 1 && seen.scrolls === seen.email > MAX_HEIGHT, log);
+      assert.deepEqual(heights, [`${seen.height}px`], log);
       const inFrame = () => requests.filter(({ frameId }) => frameId !== top.id);
       for (let i = 0; i < 40 && inFrame().length < 2; i++) await wait(50);
       const urls = (/** @type {boolean} */ fromTop) => [...new Set(requests.filter(({ frameId }) =>

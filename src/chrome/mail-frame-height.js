@@ -7,8 +7,8 @@
 //                and is parsed by DOMParser, which loads and runs nothing.
 //   images       with images blocked the copy's images have no src, so it asks the network for nothing. With "Load
 //                images" it loads only what the frame's policy lets the frame load (https: and the editor's own
-//                origin), with no referrer, so it learns each image's height. A load or error event stays in the
-//                shadow root.
+//                origin), with no referrer, so it learns each image's height. Until each has loaded or failed,
+//                the frame keeps its height and then changes it once. A load or error event stays in the shadow root.
 // A long email still scrolls inside the frame, from the frame's old fixed height: a link within the email (Back to
 // the top) can scroll only the frame, as the sandbox keeps the email from scrolling the editor's page.
 
@@ -41,6 +41,8 @@ export function createMailMeasure(doc, bodyStyle, onHeight) {
   let shown = '';
 
   const height = () => {
+    // An image still loading measures 0 px tall: wait for it, so the frame changes height once and not twice.
+    if ([...body.getElementsByTagName('img')].some((image) => image.hasAttribute('src') && !image.complete)) return 0;
     const drawn = Math.max(page.getBoundingClientRect().height, page.scrollHeight);
     return drawn ? Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(drawn))) : 0;
   };
@@ -54,7 +56,8 @@ export function createMailMeasure(doc, bodyStyle, onHeight) {
   // An image that loads past the email's box changes no box size the observer sees.
   for (const type of ['load', 'error']) root.addEventListener(type, report, true);
 
-  /** Lay out `srcdoc` at `width` px and return its height, or 0 while the copy is not drawn.
+  /** Lay out `srcdoc` at `width` px and return its height, or 0 while the copy is not drawn or an image
+   * in it is still loading.
    * @param {string} srcdoc the frame's document @param {number} width @param {boolean} images */
   function measure(srcdoc, width, images) {
     host.style.width = `${width}px`;
