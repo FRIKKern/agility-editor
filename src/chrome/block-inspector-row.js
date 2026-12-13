@@ -156,8 +156,9 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   wireInspectorKeyboard(editor, panel, () => sync(false, true));
   keepSelectedClear(doc, editor, aside);
   if (doc.defaultView) {
-    keepSheetFocusInView(doc.defaultView, aside);
-    fitSheetToRoom(doc.defaultView, aside);
+    let settle = () => {};
+    keepSheetFocusInView(doc.defaultView, aside, () => settle());
+    settle = fitSheetToRoom(doc.defaultView, aside);
   }
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());

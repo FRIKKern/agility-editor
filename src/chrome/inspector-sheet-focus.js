@@ -28,8 +28,9 @@ const follows = (row, el) => !row.contains(el) && Boolean(row.compareDocumentPos
  * A pointer press focuses its control before the release, so a fix then waits for the release: moving the sheet in
  * between took the control out from under the pointer, and the release missed it, as Use a web address did.
  * @param {Window & typeof globalThis} win @param {Element} aside the inspector
+ * @param {() => void} [settle] sizes the sheet for the page's scroll now (inspector-sheet-room.js)
  */
-export function keepSheetFocusInView(win, aside) {
+export function keepSheetFocusInView(win, aside, settle = () => {}) {
   const doc = aside.ownerDocument;
   const pinned = () => {
     const style = win.getComputedStyle(aside);
@@ -109,6 +110,9 @@ export function keepSheetFocusInView(win, aside) {
   });
   /** @param {Element} target */
   function riseAboveSheet(target) {
+    // The scroll that brought the control into view may shrink a sheet grown to the room: lift against the sheet
+    // that stays, or the page rose too far and took the control past the window's top.
+    settle();
     const sheet = aside.getBoundingClientRect();
     const box = target.getBoundingClientRect();
     // From 1660 px the pinned inspector is a column beside the canvas: what is beside it is not under it.

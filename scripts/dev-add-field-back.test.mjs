@@ -97,11 +97,18 @@ test('a block whose field the draft no longer has gets it back by keyboard, and 
   const saved = (fields) => until(draft, (now) => JSON.stringify(now?.fields) === JSON.stringify(fields), 'saved');
   await saved([{ name: 'intro', title: 'intro', type: 'string' }]);
   await shot('added-back-390-dark.png');
+  // The step is named for what it did, as the button says it, not for a fill.
+  const rows = `[...document.querySelectorAll('[data-slot=agility-history-panel] li')].map((row) => row.textContent)`;
+  equal((await evaluate(rows)).some((row) => row.includes('Added field “intro” back')), true, 'the History row');
+  equal(await evaluate(`document.querySelector('bp-agility ui-button[aria-label=Undo] [data-slot=button]').title`),
+    'Undo: add field “intro” back');
 
   await ready();
   // One Undo, by keys from that line: the field is out of the saved draft and the panel says so again.
   await key('z', 'KeyZ', 2);
   equal(await until(line, (text) => text === GONE, 'Undo takes the field back out'), GONE);
+  await until(() => evaluate(`document.querySelector('[data-slot=agility-key-note]')?.textContent`),
+    (text) => text === 'Undid: added field “intro” back.', 'the Undid note names the step');
   await saved([]);
   deepEqual((await draft()).section.blocks.find(({ id }) => id === 'p1').binding, { field: 'intro' });
   await ready();
