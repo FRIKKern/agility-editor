@@ -2,7 +2,7 @@ import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { inspectorCapture, checkAddItemStyle } from '../test-support/inspector-capture.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
@@ -45,7 +45,7 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo
 
     pid = await startTestChrome(t, port);
     tab = await openTab(port);
-    const { send, evaluate, click, key } = tab;
+    const { send, evaluate, key } = tab;
     const size = (width, height = 1150) => send('Emulation.setDeviceMetricsOverride',
       { width, height, deviceScaleFactor: 1, mobile: false });
     await size(1280);
@@ -56,19 +56,7 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo
     })()`), Boolean, `Editor ready at revision ${rev}`);
     const press = async (selector) => {
       await evaluate(`${FIND(selector)}?.scrollIntoView({ block: 'center' })`);
-      let previous;
-      await until(() => evaluate(`(() => {
-        const target = ${FIND(selector)};
-        if (!target) return null;
-        const { x, y, width, height } = target.getBoundingClientRect();
-        return target.contains(document.elementFromPoint(x + width / 2, y + height / 2))
-          ? [x, y, width, height].join(',') : null;
-      })()`), (bounds) => {
-        const settled = bounds && bounds === previous;
-        previous = bounds;
-        return settled;
-      }, `Click target settled: ${selector}`);
-      await click(selector);
+      await pressWhenStill(tab, selector);
     };
     const select = async (id) => {
       await press(BLOCK(id));

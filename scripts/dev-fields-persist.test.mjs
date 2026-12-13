@@ -2,7 +2,7 @@ import { deepEqual, equal, fail } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -62,7 +62,7 @@ test('a field made with "Add field and fill this block" is still the document\'s
   }
   await evaluate(`document.querySelector(${JSON.stringify(BUTTON('Add field and fill this block'))})
     .scrollIntoView({ block: 'nearest' })`);
-  await click(BUTTON('Add field and fill this block'));
+  await pressWhenStill(tab, BUTTON('Add field and fill this block'));
   const saved = await until(() => api('/api/draft'), ({ fields }) => fields?.length === 1);
   deepEqual(saved.fields, [HEADLINE], 'the created field is saved with the draft');
   deepEqual(saved.section.blocks.find(({ id }) => id === 'h1').binding, { field: 'headline' });
@@ -81,7 +81,7 @@ test('a field made with "Add field and fill this block" is still the document\'s
   await select('p1');
   await click(`${PANEL} [data-slot="select-trigger"][aria-label="Document field"]`);
   await click(`${FIELD} ui-select-item[value="headline"]`);
-  await click(BUTTON('Fill this block'));
+  await pressWhenStill(tab, BUTTON('Fill this block'));
   const both = await until(() => api('/api/draft'), ({ section }) =>
     section.blocks.find(({ id }) => id === 'p1').binding?.field === 'headline');
   deepEqual(both.fields, [HEADLINE]);

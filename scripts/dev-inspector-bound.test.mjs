@@ -2,7 +2,7 @@ import { deepEqual, equal, fail } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -54,10 +54,11 @@ test('binding a block in the Fill from a field panel makes its words read-only i
       described: (input.getAttribute('aria-describedby') ?? '').split(' ').includes(note.id),
       show: !!document.querySelector(${JSON.stringify(SHOW)}) };
   })()`);
-  // The panels sit below the canvas and the inspector, so a button is brought into view before it is pressed.
+  // The panels sit below the canvas and the inspector, so a button is brought into view before it is pressed, and
+  // pressed once it holds still: the sheet refits a frame after an edit.
   const press = async (selector) => {
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'nearest' })`);
-    await click(selector);
+    await pressWhenStill(tab, selector);
   };
   await click('[data-block-id=h1]');
   deepEqual(await until(heading, ({ value }) => value === 'Welcome'),
