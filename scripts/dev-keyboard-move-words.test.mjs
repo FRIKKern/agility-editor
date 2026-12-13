@@ -115,6 +115,9 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         const where = new RegExp(String.raw`^Row \d+, column \d+\.${CLOSED}$`);
         assert.match(said, begun ? where : OVERLAP, 'the overlap is said as it begins, not again');
         assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1', 'focus stays on the block');
+        // The landed save takes its Saving… line off the page top in the task the wait above sees, so the block
+        // has moved up and the words find their spot on the next frame, before it is painted. Read what is painted.
+        await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
         const box = await evaluate(`(() => {
           const note = document.querySelector('${NOTE}');
           const { top, bottom, left, right } = note.getBoundingClientRect();
