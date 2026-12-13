@@ -145,7 +145,7 @@ for (const dropKey of ['Enter', ' ']) {
     assert.equal(el.redo(), false);
     assert.deepEqual(el.section, after);
     assert.deepEqual(el.selected, ids);
-    assert.deepEqual(details('ops').map(({ ops }) => ops.length), [4, 4, 4]);
+    assert.deepEqual(details('ops').map(({ ops }) => ops.length), [2, 2, 2], 'the pair only, no closed rows');
   });
 }
 
