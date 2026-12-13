@@ -85,7 +85,8 @@ test('moved past three blocks, the overlap is said once as it begins and once as
     return words ? [`${i + 1} ${words}`] : [];
   });
   assert.deepEqual(overlaps, [
-    `1 Overlaps ${P}: one hides part of the other.`,
+    `1 The empty row above it closes. Overlaps ${P}: one hides part of the other.`,
+    '2 The empty row above it closes.',
     '13 No longer overlaps Action “Return to the top”.',
   ]);
 });
@@ -103,13 +104,6 @@ test('an overlap begun on two blocks names both; moving between blocks says noth
   assert.equal(moveSaid(onOne, 'wide', ['img'], true, undefined, onOne), '8 columns wide, 3 rows tall.');
   assert.equal(moveSaid(clear, 'wide', ['img'], false, undefined, onOne),
     'Row 4, column 14. No longer overlaps Action “Return to the top”.');
-});
-
-test('a key with nowhere to go says nothing', () => {
-  const { ctrl, said } = mount();
-  ctrl.select(['h1']);
-  ctrl.handleKey({ key: 'ArrowUp', altKey: true });
-  assert.deepEqual(said, []);
 });
 
 test('the key note is a polite status after the canvas, shown while it has words, emptied by a new selection', () => {

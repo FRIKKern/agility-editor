@@ -4,8 +4,8 @@ import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
 import { createStack } from '../history/stack.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
-import { collapseLiftOps } from './commit.js';
-import { moveSaid } from './move-said.js';
+import { closeGestureRows, collapseLiftOps } from './commit.js';
+import { landedSaid, moveSaid, stuckSaid } from './move-said.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -22,6 +22,11 @@ export function keyFlags({ key, shiftKey, metaKey, ctrlKey, altKey }) {
   return { plain: !shiftKey && !command, arrow: isArrow(key) && !command, modifier: MODIFIERS.has(key) };
 }
 
+/** `section` once `ops` apply and the rows they leave empty close, as the editor commits a move or a drop.
+ * @param {Section} section @param {PlaceOp[]} ops */
+const landed = (section, ops) =>
+  closeGestureRows(section, ops).reduce((next, op) => applyOp(next, op).section, section);
+
 /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
  * @param {FieldTitles} [fields] */
 export function moveByKey(section, frame, ids, ev, fields) {
@@ -37,18 +42,26 @@ export function moveByKey(section, frame, ids, ev, fields) {
 export function createKeyboardLift({ getFields, onSay } = {}) {
   // The key models plan the move here. The editor records its own undo step after acceptance.
   const history = createStack({ limit: 1 });
-  const say = (/** @type {string} */ text) => { if (text) onSay?.(text); };
+  let landing = '';
+  // A drop says where the block lands too, once the rows it left close under it.
+  const say = (/** @type {string} */ text) => { if (text) onSay?.(landing ? `${text}. ${landing}` : text); };
   const single = createKeyLift({ history, boxes: resolvePlaces, getFields, say });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
   /** @type {Section | null} */ let before = null;
   /** @type {PlaceOp[]} */ let singleOps = [];
 
-  /** Says where a key left `ids` once `ops` apply to `section`, and what they now overlap.
-   * @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev @param {PlaceOp[]} ops */
-  function tell(section, frame, ids, ev, ops) {
-    let next = section;
-    try { for (const op of ops) next = applyOp(next, op).section; } catch { return; }
-    if (next !== section) say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section));
+  /** Says where a key left `ids` once `ops` apply to `section` and the rows they leave close (`lifted`: a lift's
+   * run, still open), what they now overlap, or why the key did nothing.
+   * @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev @param {PlaceOp[]} ops
+   * @param {boolean} [lifted] */
+  function tell(section, frame, ids, ev, ops, lifted = false) {
+    if (!ops.length) { say(stuckSaid(section, ids, ev, getFields?.())); return; }
+    let open = section, next;
+    try {
+      for (const op of ops) open = applyOp(open, op).section;
+      next = lifted ? open : landed(section, ops);
+    } catch { return; }
+    say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open));
   }
 
   return {
@@ -67,12 +80,12 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       const held = group.lifted();
       if (held) {
         const { section: next, ops } = group.press(section, held, ev);
-        tell(section, held.frame, held.ids, ev, ops ?? []);
+        tell(section, held.frame, held.ids, ev, ops ?? [], true);
         return next;
       }
       const target = single.lifted(), result = single.press(section, target, ev);
       if (result.op) singleOps.push(result.op);
-      tell(section, target.frame, [target.id], ev, result.op ? [result.op] : []);
+      tell(section, target.frame, [target.id], ev, result.op ? [result.op] : [], true);
       return result.section;
     },
     /** @param {Section} section @param {boolean} drop */
@@ -88,10 +101,14 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       }
       const target = single.lifted();
       // lift.js says the drop or the put-back; the editor then commits the run as its own step.
-      if (drop) single.drop();
-      else single.press(section, target, { key: 'Escape' });
       const ops = drop ? collapseLiftOps(singleOps) : [];
       singleOps = [];
+      try { landing = ops.length ? landedSaid(landed(base, ops), target.frame, target.id, section) : ''; }
+      catch { landing = ''; }
+      try {
+        if (drop) single.drop();
+        else single.press(section, target, { key: 'Escape' });
+      } finally { landing = ''; }
       const name = stepName(base.blocks.find((block) => block.id === target.id), undefined, getFields?.());
       return { base, ops, label: `Moved ${name} by keyboard` };
     },
@@ -174,8 +191,10 @@ export function createKeyRun(finish) {
      * @param {NonNullable<ReturnType<typeof keyChord>>} kind */
     push(base, ops, name, kind) {
       if (ops.length) {
-        preview = ops.reduce((next, op) => applyOp(next, op).section, preview ?? base);
-        for (const op of ops) {
+        // The preview closes the rows the move leaves, as the commit will, so the block stays where it is shown.
+        const from = preview ?? base, planned = closeGestureRows(from, ops);
+        preview = planned.reduce((next, op) => applyOp(next, op).section, from);
+        for (const op of planned) {
           const derived = plan.get(op.id)?.derived ?? op.derived;
           plan.set(op.id, derived ? { ...op, derived } : op);
         }
