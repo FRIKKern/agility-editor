@@ -58,3 +58,21 @@ export const RING = (/** @type {string} */ id) => `(() => {
     above: px(r.top - ring - top), below: px(top + region.clientHeight - r.bottom - ring),
     fits: r.height + 2 * ring <= region.clientHeight };
 })()`;
+
+// The Terminal's heavy pane (┏ to ┛): its share in the box and the window, its height and the box's, and its line.
+export const PANE = `(() => {
+  const region = document.getElementById('tui-preview'), pre = region.querySelector('pre');
+  const walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT), range = document.createRange();
+  let start = false;
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const at = start ? -1 : node.nodeValue.indexOf('\\u250f'), last = node.nodeValue.lastIndexOf('\\u251b');
+    if (at >= 0) { range.setStart(node, at); start = true; }
+    if (start && last >= 0) range.setEnd(node, last + 1);
+  }
+  const pane = range.getBoundingClientRect(), box = region.getBoundingClientRect();
+  const top = Math.max(box.top + region.clientTop, 0);
+  const bottom = Math.min(box.top + region.clientTop + region.clientHeight, innerHeight);
+  const seen = Math.max(0, Math.min(pane.bottom, bottom) - Math.max(pane.top, top));
+  return { share: Math.round(100 * seen / pane.height), pane: Math.round(pane.height), box: region.clientHeight,
+    line: region.querySelector('[data-slot=agility-tui-focus]').textContent, scrolled: Math.round(region.scrollTop) };
+})()`;

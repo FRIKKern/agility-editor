@@ -2,6 +2,7 @@
 // It used to join the details row under the canvas, 1059 to 1408 px below the switch, so an arrow key on the
 // switch changed a preview the author couldn't see. Read in order, the page is now: header, switch, preview, canvas.
 // The page has one stylesheet, so this sets inline styles, as header-room.js does.
+import { followBlock } from './preview-follow.js';
 
 /**
  * The dock keeps the details row's 1rem inset, so a preview is as wide as it was there, and it is the container the
@@ -127,7 +128,7 @@ function moreBelow(region, view) {
   new view.MutationObserver(changed).observe(region, {
     attributes: true, attributeFilter: ['hidden', 'style'], childList: true, subtree: true, characterData: true,
   });
-  followBlock(region, view);
+  followBlock(region, view, parseFloat(RING));
   update();
 }
 
@@ -157,47 +158,4 @@ function holdFocus(region) {
     if (Math.abs(moved) >= 1) region.scrollTop += moved;
     note();
   };
-}
-
-/**
- * Stepping through the Terminal preview (Tab, the arrows, Next block) moves its heavy border, and the frame scrolls
- * only itself (`reveal`, tui-preview-panel.js). In a box capped at a few lines, "Block 4 of 4" showed blocks 2-3.
- * So when the frame's block changes, the box scrolls by the least that shows that pane whole, with its ring's room;
- * a pane taller than the box starts at its top. Opening the preview moves nothing. The scroll is instant, as every
- * scroll here is, so there is no motion to reduce. Observed after `holdFocus`, so its anchoring runs first.
- * @param {HTMLElement} region @param {Window & typeof globalThis} view
- */
-function followBlock(region, view) {
-  new view.MutationObserver((records) => {
-    const pre = records.findLast(({ target, oldValue }) => oldValue !== null
-      && oldValue !== /** @type {HTMLElement} */ (target).dataset.focusBlock)?.target;
-    const pane = pre && !region.hidden && paneRect(/** @type {HTMLElement} */ (pre));
-    if (!pane) return;
-    const box = region.getBoundingClientRect().top + region.clientTop, room = parseFloat(RING);
-    const top = box + room, bottom = box + region.clientHeight - room;
-    const by = pane.top < top ? pane.top - top : Math.max(0, Math.min(pane.bottom - bottom, pane.top - top));
-    if (Math.abs(by) >= 1) region.scrollTop += by;
-  }).observe(region, { attributeFilter: ['data-focus-block'], attributeOldValue: true, subtree: true });
-}
-
-/**
- * Where the frame's heavy pane is, from its top corner (┏) to its last (┛), cut to the frame's own view: none
- * without one. A range over the text, as the panel draws art into the frame too.
- * @param {HTMLElement} pre @returns {{ top: number, bottom: number } | undefined}
- */
-function paneRect(pre) {
-  const doc = pre.ownerDocument, range = doc.createRange(), walk = doc.createTreeWalker(pre, 4);
-  let start = false, end = false;
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    const text = node.nodeValue ?? '', at = start ? -1 : text.indexOf('\u250f'), last = text.lastIndexOf('\u251b');
-    if (at >= 0) range.setStart(node, at);
-    start ||= at >= 0;
-    if (start && last >= 0) range.setEnd(node, last + 1);
-    end ||= start && last >= 0;
-  }
-  if (!end || !range.getBoundingClientRect) return undefined;
-  const { top, bottom } = range.getBoundingClientRect();
-  if (pre.scrollHeight <= pre.clientHeight) return { top, bottom };
-  const shown = pre.getBoundingClientRect().top + pre.clientTop;
-  return { top: Math.max(top, shown), bottom: Math.min(bottom, shown + pre.clientHeight) };
 }
