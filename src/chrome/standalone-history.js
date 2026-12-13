@@ -33,7 +33,8 @@ export function mountStandaloneHistory(el, ledger) {
   heading.textContent = 'History';
   panel.prepend(heading);
   panel.classList.add('panel');
-  panel.style.margin = '1rem';
+  // Its sides follow .details' inset, which stops at 5vw: on a phone at 200 % text, the words keep the width.
+  panel.style.margin = '1rem min(1rem, 5vw)';
   doc.querySelector('.details')?.after(panel);
   return {
     sync(/** @type {boolean} */ busy) {
