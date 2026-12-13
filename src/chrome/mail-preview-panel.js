@@ -89,8 +89,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   }, true);
   source.prepend(sourceButton.host);
 
-  const mailFrame = createMailFrame(doc);
-  content.append(mailFrame.stage);
+  const mailFrame = createMailFrame(doc, content);
   const fullSize = createMailFrameDialog(mailFrame.frame, parser, () => {
     const label = element.parentElement?.getAttribute('aria-labelledby');
     const heading = doc.getElementById(label ?? '');

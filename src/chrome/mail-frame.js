@@ -67,8 +67,10 @@ export function imageSources(doc) {
   return /^https?:\/\//.test(origin) && !origin.startsWith('https:') ? `https: ${origin}` : 'https:';
 }
 
-/** @param {Document} doc */
-export function createMailFrame(doc) {
+const BARE = { outline: '', outlineOffset: '' };
+
+/** @param {Document} doc @param {HTMLElement} region the named region the email is drawn in */
+export function createMailFrame(doc, region) {
   const stage = doc.createElement('div');
   stage.dataset.slot = 'agility-mail-stage';
   stage.setAttribute('style', 'position: relative; width: 100%; overflow: hidden; contain: paint;' +
@@ -87,6 +89,36 @@ export function createMailFrame(doc) {
   };
   const copy = createMailMeasure(doc, BODY_STYLE, setHeight);
   stage.append(frame, copy.element);
+  region.append(stage);
+  // A frame is no Tab stop of its own: Chrome takes Tab into the email's links, and past an email without one. So
+  // the region takes the stop while it shows an email, with the name a screen reader reads; Tab goes on through the
+  // email's links, in order, and then to the editor's next control. A ring shows while focus is anywhere in it:
+  // the stage clips a ring on the frame, and the email draws a link's ring at the email's scale.
+  const win = doc.defaultView;
+  // The ring a BarkUI control draws, a 2px edge in --ui-ring-border, 2px off the email. The region draws the email
+  // with light colours in either scheme (ADR 0010), but its ring lies on the page: the colour is the page's.
+  const pageRing = () => {
+    const host = region.parentElement ?? region, was = host.style.outlineColor;
+    host.style.outlineColor = 'var(--ui-ring-border)';
+    const color = win?.getComputedStyle(host).outlineColor;
+    host.style.outlineColor = was;
+    return { outline: `2px solid ${color}`, outlineOffset: '2px' };
+  };
+  const ring = () => setTimeout(() => {
+    Object.assign(region.style, region.contains(doc.activeElement) ? pageRing() : BARE);
+  });
+  for (const type of ['focusin', 'focusout']) region.addEventListener(type, ring);
+  // Focus moving into the sandboxed email, or out of it, blurs or focuses the editor's window: no element hears it.
+  for (const type of ['blur', 'focus']) win?.addEventListener(type, ring);
+  // Docked over the canvas, the preview scrolls in a box shorter than the email, and Tab from above showed the email's
+  // foot: its top, where it starts, and the ring's top edge were out of the box. Bring the top in, with the ring.
+  region.addEventListener('focus', () => {
+    for (let box = region.parentElement; box && win; box = box.parentElement) {
+      if (!/auto|scroll/.test(win.getComputedStyle(box).overflowY)) continue;
+      box.scrollTop += Math.min(0, region.getBoundingClientRect().top - box.getBoundingClientRect().top - 8);
+      return;
+    }
+  });
 
   /** @param {number} room */
   function fit(room) {
@@ -103,6 +135,8 @@ export function createMailFrame(doc) {
   function show(html, view) {
     const srcdoc = mailFrameDoc(html, { dark: view.dark, images: view.images ? imageSources(doc) : '' });
     stage.hidden = !srcdoc;
+    // No email, or a refused one: nothing to read, so no Tab stop. Focus already there stays until it moves on.
+    region.tabIndex = srcdoc ? 0 : -1;
     width = view.width;
     stage.style.maxWidth = `${width}px`;
     frame.style.width = `${width}px`;
@@ -117,6 +151,7 @@ export function createMailFrame(doc) {
   }
 
   return { stage, frame, show, destroy: () => {
+    for (const type of ['blur', 'focus']) win?.removeEventListener(type, ring);
     observer?.disconnect();
     copy.destroy();
   } };
