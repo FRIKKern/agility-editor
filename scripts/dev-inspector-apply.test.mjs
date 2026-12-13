@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -72,16 +72,11 @@ for (const width of [390, 1280, 1700]) {
     skip: !findChrome(), timeout: 105000,
   }, async (t) => {
     const tab = await openEditor(t, width);
-    const { click, draft, evaluate, ready, send } = tab;
+    const { draft, evaluate, ready, send } = tab;
     assert.equal(await evaluate("getComputedStyle(document.querySelector('main')).display === 'grid'"), width >= 1660);
     const press = async (selector) => {
       await evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
-      await until(() => evaluate(`(() => {
-        const target = ${query(selector)};
-        const { x, y, width, height } = target.getBoundingClientRect();
-        return target.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-      })()`), `a click target for ${selector}`);
-      await click(selector);
+      await pressWhenStill({ evaluate, send }, selector);
     };
     const select = async (id) => {
       await press(block(id));

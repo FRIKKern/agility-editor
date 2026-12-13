@@ -5,7 +5,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { loadNewer, resetPage } from '../test-support/reset.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
@@ -36,7 +36,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     });
     const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
     const put = (body) => api('/api/draft', { method: 'PUT', body: JSON.stringify(body) });
-    // A full web address and a real link: the email draws an <img> and a link.
+    // A full web address and a real link: the email draws both.
     const start = await api('/api/draft');
     Object.assign(start.section.blocks[2], { src: 'https://example.test/favicon.svg' });
     Object.assign(start.section.blocks[3], { href: 'https://example.test/guide' });
@@ -75,7 +75,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
           .map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
-    // An image at a full web address, a real link and side-by-side columns stay the same in Email.
+    // An image at a full web address, a real link and side-by-side columns match in Email.
     await until(() => evaluate(`document.querySelector('#surface-parity-email').textContent`),
       (line) => line.startsWith('Clean on Email'));
     const closed = await preview();
@@ -140,10 +140,10 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
 
     const editHeading = async (heading) => {
       await click('[data-block-id=h1]');
-      const inspector = '[data-slot=agility-block-inspector]';
-      await evaluate(`Object.assign(document.querySelector('${inspector} input[name=heading]'),
+      const sheet = '[data-slot=agility-block-inspector]';
+      await evaluate(`Object.assign(document.querySelector('${sheet} input[name=heading]'),
         { value: ${JSON.stringify(heading)} }).dispatchEvent(new Event('input'))`);
-      await click(`${inspector} [aria-label=Apply] [data-slot=button]`);
+      await pressWhenStill(tab, `${sheet} [aria-label=Apply] [data-slot=button]`);
     };
     // Hold the save: the preview keeps the saved page until the store takes the canvas's edit.
     await evaluate(`(() => {

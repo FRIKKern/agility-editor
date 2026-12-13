@@ -2,7 +2,7 @@ import { deepEqual, equal, fail } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { withoutStop } from '../src/model/short-label.js';
@@ -89,7 +89,7 @@ test('the Fill from a field panel names a paragraph as it appears on the canvas'
     await send('Input.insertText', { text });
   }
   await evaluate(`document.querySelector(${JSON.stringify(CREATE)}).scrollIntoView({ block: 'nearest' })`);
-  await click(CREATE);
+  await pressWhenStill(tab, CREATE);
   const [canvas, summary, innerText] = await until(words, ([text, binding]) =>
     text === PLACEHOLDER && binding.endsWith(' — filled from Summary'));
   equal(summary, `${canvas} — filled from Summary`, 'the field is named by its title, in words');

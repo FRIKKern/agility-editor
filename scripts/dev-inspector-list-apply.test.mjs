@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -73,15 +73,10 @@ for (const width of [390, 1280]) {
   test(`The List inspector applies on blur, Enter and selection at a ${width} px window`, {
     skip: !findChrome(), timeout: 90000,
   }, async (t) => {
-    const { click, draft, evaluate, ready, send } = await openEditor(t, width);
+    const { draft, evaluate, ready, send } = await openEditor(t, width);
     const press = async (selector) => {
       await evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
-      await until(() => evaluate(`(() => {
-        const target = ${query(selector)};
-        const { x, y, width, height } = target.getBoundingClientRect();
-        return target.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-      })()`), `a click target for ${selector}`);
-      await click(selector);
+      await pressWhenStill({ evaluate, send }, selector);
     };
     const key = async (name, windowsVirtualKeyCode) => {
       const data = { key: name, code: name, windowsVirtualKeyCode };
