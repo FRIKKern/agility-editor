@@ -1,8 +1,8 @@
 // The Proof headline is honest across all surfaces and a publish request keeps it, in headless Chrome against the dev
 // server at 1440×900 and 390×844: the starting page reads "Clean on Web" with the Email and Terminal differences the
 // surface line counts; cut to its heading and paragraph it reads clean on all three, once; with its only H1 bound to
-// a new, empty field it reads "with gaps" and its width line parses, as with a paragraph filled from a field the
-// document no longer has, which the line names; a skipped heading level reads "Blocked";
+// a new, empty field it warns, never clean, and its width line parses; a paragraph filled from a field the document
+// no longer has reads "with gaps", and the line names it; a skipped heading level reads "Blocked";
 // before a check it reads "Not checked yet". Each check changes the status region once after "Checking", while the
 // region is quiet because focus moves to the result and reads it; a publish request leaves it alone: it adds the
 // next step outside it and moves focus to it, so the status is read once. Set
@@ -160,7 +160,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
 
       const missing = await checkPage(([h1]) => { h1.binding = { field: 'title' }; },
         [{ name: 'title', title: 'Page title', type: 'string' }]);
-      equal(missing.state, 'Clean on Web, with gaps · Email: 2 differences from Web · Terminal: 3',
+      equal(missing.state, '1 warning on Web · Email: 2 differences from Web · Terminal: 3',
         `${width}: ${JSON.stringify(missing)}`);
       equal(missing.lines[0], GAP);
       match(missing.lines[1], /^Page title has no value yet\. Readers won’t see it\./);
@@ -168,7 +168,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       const gapPublish = await publish();
       // the gap Proof lists is counted, never called ready: it warns, as the note does, and doesn't block
       match(gapPublish.next, /^Checked: 1 block readers won’t see\. It doesn’t block publishing\. Your site publishes/);
-      ok(gapPublish.description.startsWith('Clean on Web, with gaps'), gapPublish.description);
+      ok(gapPublish.description.startsWith('1 warning on Web'), gapPublish.description);
       await shot('missing-h1-publish-request', width);
 
       // A paragraph filled from a field a save from elsewhere dropped: it warns with gaps, names the field, and

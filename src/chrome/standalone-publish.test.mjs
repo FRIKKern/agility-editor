@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
+import { readerProofNotes } from '../../scripts/lib/dev-live-page.mjs';
 import { pressReset, standaloneFixture } from '../../test-support/standalone-shell.mjs';
 import { bootStandalone } from './standalone-shell.js';
 
@@ -9,7 +10,8 @@ const clean = (rev) => ({
   diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })),
 });
 
-async function fixture(t, edit = (initial) => initial) {
+/** @param {import('./standalone-proof.js').ShowIssue} [showIssue] */
+async function fixture(t, edit = (initial) => initial, showIssue = undefined) {
   const { doc, editor, elements, initial, fetch } = standaloneFixture(t);
   edit(initial);
   const proofs = [];
@@ -19,16 +21,16 @@ async function fixture(t, edit = (initial) => initial) {
     if (path === '/api/reset') return Response.json({ ...initial, rev: '3' });
     return Response.json(initial);
   });
-  await bootStandalone(editor);
+  await bootStandalone(editor, [], showIssue);
   const check = () => {
     let completed = Promise.resolve();
     const detail = { waitUntil: (work) => { completed = work; } };
     elements.get('check').dispatchEvent(new CustomEvent('action', { detail }));
     return completed;
   };
-  const result = (bundle, omitted = 0) => {
+  const result = (bundle, omitted = 0, notes = {}) => {
     assert.ok(proofs.length, 'waiting for a judge response');
-    proofs.shift()(Response.json({ bundle, omitted }));
+    proofs.shift()(Response.json({ bundle, omitted, ...notes }));
   };
   const publish = (rev = editor.rev) =>
     editor.dispatchEvent(new CustomEvent('bp-agility:publish-request', { detail: { rev } }));
@@ -117,18 +119,36 @@ test('a proof in flight during an edit cannot make the saved draft ready', async
   assert.equal(elements.get('proof-next').hidden, true);
 });
 
-test('a clean layout whose only heading has no value yet is clean with gaps, and its width line parses',
+test('a clean layout whose only heading has no value yet warns, goes to its field, and still publishes',
   async (t) => {
-    const { elements, check, result } = await fixture(t, ({ section }) => {
-      section.blocks[0].binding = { field: 'title' };
-    });
+    /** @type {any} */ let draft;
+    const shown = [];
+    const { editor, elements, check, result, publish } = await fixture(t, (initial) => {
+      initial.section.blocks[0].binding = { field: 'title' };
+      Object.assign(initial, { fields: [{ name: 'title', title: 'Page title', type: 'string' }] });
+      draft = initial;
+    }, (id, _back, fix) => { shown.push([id, fix]); });
     const running = check();
-    result(clean(1), 1);
+    // What the dev server sends: the judge's bundle and what readers get on the live page.
+    result(clean(1), 1, readerProofNotes(draft, [], false));
     await running;
-    assert.equal(elements.get('proof-state').textContent, 'Clean on Web, with gaps');
+    const state = elements.get('proof-state').textContent;
+    assert.equal(state, '1 warning on Web', 'never called clean while readers get no heading');
     assert.equal(elements.get('proof-summary').textContent,
       'The live page matches the canvas at all 5 widths. '
         + '1 block is left out until it is filled, so it wasn’t measured.');
+    const [row, ...more] = /** @type {any[]} */ (elements.get('proof-issues').children);
+    assert.equal(more.length, 0);
+    assert.equal(row.children[0], 'Page title has no value yet, so the live page has no heading. Give it a fallback.');
+    const show = row.children.at(-1);
+    show.isConnected = true;
+    assert.equal(show.getAttribute('aria-label'), 'Show Hero on the Web canvas');
+    show.children[0].dispatchEvent(new Event('click'));
+    assert.deepEqual(shown, [['h1', 'heading']], 'Show goes to the heading’s field');
+    assert.equal(editor.isProofClean(), true, 'a warning doesn’t hold Publish request');
+    publish();
+    assert.match(elements.get('proof-next').textContent,
+      /^Checked: 1 block readers won’t see\. It doesn’t block publishing\./);
   });
 
 test('a check moves focus from Check page to its result, read once by focus; focus put elsewhere stays',
