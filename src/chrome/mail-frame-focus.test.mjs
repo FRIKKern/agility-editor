@@ -69,8 +69,8 @@ test('Tab from the region into the email\'s link keeps the region no taller than
     const { evaluate, send } = await openChrome(t, [], 600);
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     const link = { id: 'a', type: 'action', label: 'Read the guide', href: 'https://example.test/' };
-    const blocks = [...section.blocks, link];
-    blocks[1] = { ...blocks[1], text: 'Trail news for the week. '.repeat(30) };
+    const words = { id: 'p', type: 'paragraph', text: 'Trail news for the week. '.repeat(30) };
+    const blocks = [section.blocks[0], words, link];
     const html = inspectSection({ ...section, blocks }, undefined, blocks).html;
     assert.ok(html?.includes('https://example.test/'));
     const tab = (type) => send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
