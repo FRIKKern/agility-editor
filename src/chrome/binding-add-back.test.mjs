@@ -49,7 +49,7 @@ test('Add field back makes the missing field again, fills the block, and undoes 
   assert.equal(await read(`document.activeElement?.dataset.slot`), 'agility-current-binding',
     'focus leaves the button it hid for the line that names the field');
   assert.equal(await read(`el.querySelector('ui-button[aria-label="Undo"] [data-slot="button"]').title`),
-    'Undo: fill from Main headline');
+    'Undo: add field “headline” back');
 
   // One Undo: the field is gone again and the panel says so. Redo brings it back.
   assert.equal(await read('el.undo()'), true);

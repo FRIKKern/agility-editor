@@ -1,6 +1,8 @@
 // The standalone page with no blocks: the canvas and the inspector say what to do. + Block can't add to an empty
 // page (a new block needs one to follow: palette-mount.js), so the way on is Reset, which brings back the starting
-// blocks. "Start again" under the canvas words is that Reset, and the canvas's one tab stop while it is empty.
+// blocks. "Start again" under the canvas words is that Reset, and the canvas's one tab stop while it is empty. It
+// waits while Reset does, and says why under it as Reset does in More: a reset refused while a save conflict stands
+// holds both until Load (standalone-conflict.js), and a press then would do nothing.
 
 import { EMPTY_PAGE, EMPTY_SLOT } from '../canvas/empty-page.js';
 import { createChromeButton } from './button.js';
@@ -21,7 +23,24 @@ export function mountEmptyPage(doc, editor, panel) {
   const win = doc.defaultView;
   if (!canvas || !note || !win?.MutationObserver) return;
   const select = note.textContent;
+  const reset = doc.getElementById('reset');
   let started = false;
+  /** @type {ReturnType<typeof createChromeButton> | null} */ let start = null;
+  const why = doc.createElement('small');
+  why.id = 'start-again-held';
+  why.style.cssText = 'display: block';
+  // Reset's own reason (reset-held), shown while Reset waits; a Reset busy saving waits with no words.
+  // Writes only what changed: the watch below can see these nodes, and an unchanged write would wake it again.
+  const hold = () => {
+    const held = doc.getElementById('reset-held');
+    const said = held && !held.hidden ? held.textContent ?? '' : '';
+    if (why.textContent !== said) why.textContent = said;
+    if (why.hidden !== !said) why.hidden = !said;
+    const off = Boolean(reset?.hasAttribute('disabled'));
+    if (start && start.host.hasAttribute('disabled') !== off) start.setDisabled(off);
+    if (said && !start?.slot.hasAttribute('aria-describedby')) start?.slot.setAttribute('aria-describedby', why.id);
+    if (!said && start?.slot.hasAttribute('aria-describedby')) start.slot.removeAttribute('aria-describedby');
+  };
   const fill = () => {
     const box = canvas.querySelector(`[data-slot=${EMPTY_SLOT}]`);
     note.textContent = box ? EMPTY_INSPECTOR : select;
@@ -29,12 +48,14 @@ export function mountEmptyPage(doc, editor, panel) {
       const next = doc.createElement('p');
       next.style.cssText = 'margin: 0';
       next.textContent = EMPTY_NEXT;
-      const start = createChromeButton(doc, 'Start again', () => {
+      start = createChromeButton(doc, 'Start again', () => {
         started = true;
         /** @type {HTMLElement | null} */ (doc.querySelector('#reset [data-slot=button]'))?.click();
       });
-      start.setDisabled(false);
-      box.append(next, start.host);
+      // Held, it stays the canvas's tab stop, so the reason under it is read.
+      start.host.setAttribute('focusable-when-disabled', '');
+      box.append(next, start.host, why);
+      hold();
     }
     const first = canvas.querySelector('[data-slot=agility-block]');
     if (!started || !first) return;
@@ -48,6 +69,10 @@ export function mountEmptyPage(doc, editor, panel) {
     });
   };
   new win.MutationObserver(fill).observe(canvas, { childList: true });
+  // Reset and its reason (added beside it by standalone-conflict.js) share a parent in More.
+  const more = reset?.parentElement;
+  const watch = { subtree: true, childList: true, attributeFilter: ['disabled', 'hidden'] };
+  if (more) new win.MutationObserver(hold).observe(more, watch);
   // Cancel in the Reset dialog leaves the page empty: nothing to hand focus on for.
   doc.getElementById('reset-dialog')?.addEventListener('openchange', (event) => {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
