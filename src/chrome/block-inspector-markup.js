@@ -22,6 +22,10 @@ export function inspectorKind(block) {
 export const EMPTY_HINT = 'Select a block on the canvas to edit its content here. To change a heading or paragraph '
   + 'on the canvas itself, double-click it or press Enter.';
 
+// In the bottom sheet, Chrome can leave a text box's top and bottom edge unpainted after the page scrolls. Containing
+// the box's paint keeps all four edges.
+const PAINT = 'style="contain:paint"';
+
 // The URL textarea keeps pasted line breaks available for validation.
 export const MARKUP = `
 <section data-slot="agility-block-inspector" aria-label="Block content" style="overflow-wrap:anywhere">
@@ -30,7 +34,7 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Heading</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="heading" aria-label="Heading" required>
+        <input data-slot="input" ${PAINT} name="heading" aria-label="Heading" required>
       </ui-input>
       <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.heading}</ui-field-error>
@@ -38,14 +42,14 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Level</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="level" type="number" min="1" max="6" aria-label="Level" required>
+        <input data-slot="input" ${PAINT} name="level" type="number" min="1" max="6" aria-label="Level" required>
       </ui-input>
       <ui-field-error data-slot="field-error" hidden>${LEVEL_ERROR}</ui-field-error>
     </ui-field>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Link target</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="anchor" aria-label="Link target" autocomplete="off" spellcheck="false">
+        <input data-slot="input" ${PAINT} name="anchor" aria-label="Link target" autocomplete="off" spellcheck="false">
       </ui-input>
       <ui-field-description data-slot="field-description">
         ${ANCHOR_HINT}
@@ -67,7 +71,7 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Image URL</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="src" aria-label="Image URL">
+        <input data-slot="input" ${PAINT} name="src" aria-label="Image URL">
       </ui-input>
       <ui-field-description data-slot="field-description">${IMAGE_HINT}</ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${IMAGE_URL_ERROR}</ui-field-error>
@@ -78,7 +82,7 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Alt text</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="alt" aria-label="Alt text" required>
+        <input data-slot="input" ${PAINT} name="alt" aria-label="Alt text" required>
       </ui-input>
       <ui-field-description data-slot="field-description">Describe what the image shows.</ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.alt}</ui-field-error>
@@ -86,7 +90,7 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Caption</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="caption" aria-label="Caption">
+        <input data-slot="input" ${PAINT} name="caption" aria-label="Caption">
       </ui-input>
       <ui-field-description data-slot="field-description">Optional.</ui-field-description>
     </ui-field>
@@ -95,7 +99,7 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Link text</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="label" aria-label="Link text" required>
+        <input data-slot="input" ${PAINT} name="label" aria-label="Link text" required>
       </ui-input>
       <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.label}</ui-field-error>
@@ -117,7 +121,7 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Title</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="title" aria-label="Title">
+        <input data-slot="input" ${PAINT} name="title" aria-label="Title">
       </ui-input>
       <ui-field-description data-slot="field-description">Optional.</ui-field-description>
     </ui-field>
@@ -134,7 +138,7 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Figure</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="metricFigure" aria-label="Figure" required>
+        <input data-slot="input" ${PAINT} name="metricFigure" aria-label="Figure" required>
       </ui-input>
       <ui-field-description data-slot="field-description">The number or short fact, drawn large.</ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.metricFigure}</ui-field-error>
@@ -160,7 +164,7 @@ export const MARKUP = `
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Attribution</ui-field-label>
       <ui-input>
-        <input data-slot="input" name="attribution" aria-label="Attribution">
+        <input data-slot="input" ${PAINT} name="attribution" aria-label="Attribution">
       </ui-input>
       <ui-field-description data-slot="field-description">Optional.</ui-field-description>
     </ui-field>

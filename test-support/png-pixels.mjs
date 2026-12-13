@@ -1,8 +1,8 @@
 // Read a small PNG into rows of [r, g, b], as a browser canvas would, so Node tests can draw real images as Terminal
-// art. Only what the fixtures use: 8-bit greyscale or RGB, not interlaced.
+// art, and a Chrome screenshot. Only 8-bit greyscale, RGB or RGBA (alpha dropped), not interlaced.
 import { inflateSync } from 'node:zlib';
 
-const CHANNELS = { 0: 1, 2: 3 };
+const CHANNELS = { 0: 1, 2: 3, 6: 4 };
 
 /** @param {number} a @param {number} b @param {number} c */
 function paeth(a, b, c) {
@@ -14,7 +14,7 @@ function paeth(a, b, c) {
 export function pngPixels(png) {
   const width = png.readUInt32BE(16), height = png.readUInt32BE(20), depth = png[24], type = png[25];
   const channels = CHANNELS[type];
-  if (depth !== 8 || !channels || png[28] !== 0) throw new TypeError('only 8-bit greyscale or RGB PNGs');
+  if (depth !== 8 || !channels || png[28] !== 0) throw new TypeError('only 8-bit greyscale, RGB or RGBA PNGs');
   const parts = [];
   for (let at = 8; at < png.length;) {
     const length = png.readUInt32BE(at), kind = png.toString('latin1', at + 4, at + 8);
@@ -35,7 +35,8 @@ export function pngPixels(png) {
     }
     rows.push(Array.from({ length: width }, (_, x) => {
       const pixel = line.subarray(x * channels, x * channels + channels);
-      return /** @type {[number, number, number]} */ (channels === 1 ? [pixel[0], pixel[0], pixel[0]] : [...pixel]);
+      const [r, g, b] = channels === 1 ? [pixel[0], pixel[0], pixel[0]] : pixel;
+      return /** @type {[number, number, number]} */ ([r, g, b]);
     }));
     previous = line;
   }
