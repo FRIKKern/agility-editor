@@ -206,8 +206,21 @@ export function mountStandaloneProof(doc, showIssue) {
     status.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: 'instant' });
   }
 
-  /** The next step after a publish request, counting what the Proof lists on Web: problems, starter words, gaps. */
-  const showPublished = () => showNext(publishNote(webProblems(surfaces), readerNotes(checked)));
+  /**
+   * The next step after a publish request, counting what the Proof lists on Web: problems, starter words, gaps. It
+   * shows under the result and its button, so a frame after focus goes back to the result it is brought into view:
+   * it was under the window's edge, and the press seemed to do nothing. Focus stays on the result it describes, as
+   * Check page's does, so a screen reader hears it once, on focus, and not again as a status.
+   */
+  const showPublished = () => {
+    showNext(publishNote(webProblems(surfaces), readerNotes(checked)));
+    const next = byId('proof-next'), view = doc.defaultView;
+    if (next.hidden) return;
+    next.style.scrollMarginBlock = '1rem';
+    const show = () => next.isConnected && next.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    if (view?.requestAnimationFrame) view.requestAnimationFrame(show);
+    else show();
+  };
 
   return { showNext, showProof, showBundle, showFocused, showPublished, showEmpty, showHeld };
 }
