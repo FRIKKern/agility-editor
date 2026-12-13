@@ -32,7 +32,8 @@ export function createMailMeasure(doc, bodyStyle, onHeight) {
   const root = host.attachShadow({ mode: 'closed' });
   // The frame's root: the browser's default text, and nothing inherited from the editor.
   const page = doc.createElement('div');
-  page.setAttribute('style', 'all: initial; display: flow-root; direction: ltr;');
+  // A scroll container, so its scrollHeight counts what reaches past the email's own box, such as a loaded image.
+  page.setAttribute('style', 'all: initial; display: block; overflow: hidden; direction: ltr;');
   const body = doc.createElement('div');
   body.setAttribute('style', `display: block; ${bodyStyle}`);
   page.append(body);
@@ -40,7 +41,7 @@ export function createMailMeasure(doc, bodyStyle, onHeight) {
   let shown = '';
 
   const height = () => {
-    const drawn = page.getBoundingClientRect().height;
+    const drawn = Math.max(page.getBoundingClientRect().height, page.scrollHeight);
     return drawn ? Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(drawn))) : 0;
   };
   const report = () => {
@@ -50,6 +51,8 @@ export function createMailMeasure(doc, bodyStyle, onHeight) {
   const Observer = doc.defaultView?.ResizeObserver;
   const observer = Observer && new Observer(report);
   observer?.observe(page);
+  // An image that loads past the email's box changes no box size the observer sees.
+  for (const type of ['load', 'error']) root.addEventListener(type, report, true);
 
   /** Lay out `srcdoc` at `width` px and return its height, or 0 while the copy is not drawn.
    * @param {string} srcdoc the frame's document @param {number} width @param {boolean} images */

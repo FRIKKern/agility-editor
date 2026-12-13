@@ -87,7 +87,9 @@ test('the Email frame is as tall as its email, without a jump as the email chang
         const drawn = await inside(`document.body?.textContent.includes(${JSON.stringify(name)}) && (${ready})
           && [...document.images].every((image) => image.complete) && {
           images: [...document.images].map((image) => Math.round(image.getBoundingClientRect().height)),
-          email: document.documentElement.getBoundingClientRect().height,
+          // The email's height: its box, or all it can scroll to when it reaches past the frame.
+          email: Math.max(document.documentElement.getBoundingClientRect().height,
+            document.documentElement.scrollHeight > innerHeight ? document.documentElement.scrollHeight : 0),
           overflow: document.documentElement.scrollHeight - innerHeight,
           scrolls: document.documentElement.scrollHeight > innerHeight + 2 }`);
         // The copy may load an image a moment after the frame does: give its height up to a second to follow.
