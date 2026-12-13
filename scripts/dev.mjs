@@ -9,7 +9,7 @@ import {
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, freePort, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { liveProofInput, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
-import { readDraftBody, readDraftJson, serverErrorWords, staleRev } from './lib/draft.mjs';
+import { readDraftBody, readDraftJson, serverErrorWords, staleRev, writeRefusal } from './lib/draft.mjs';
 import {
   FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
 } from './lib/proof-canvas.mjs';
@@ -93,6 +93,9 @@ export async function startDevServer(port = 4173, runProof = prove) {
     const json = (status, value, headers = {}) => send(status, JSON.stringify(value), MIME['.json'], headers);
     try {
       const { pathname, searchParams } = new URL(req.url, origin);
+      // Another site's write, or a browser's not sent as JSON, is refused before the draft is read or changed.
+      const refused = req.method !== 'GET' && req.method !== 'HEAD' && writeRefusal(req, origin);
+      if (refused) return json(403, { error: refused });
       if (pathname === START_IMAGE && (req.method === 'GET' || req.method === 'HEAD')) {
         return send(200, image.body, image.type, { 'x-content-type-options': 'nosniff' });
       }

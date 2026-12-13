@@ -31,7 +31,8 @@ for (const [width, scheme] of /** @type {const} */ ([[390, 'dark'], [1440, 'ligh
     // The other tab saves the page.
     assert.equal(await evaluate(`(async () => {
       const draft = await (await fetch('/api/draft')).json();
-      return (await fetch('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).status;
+      const headers = { 'content-type': 'application/json' };
+      return (await fetch('/api/draft', { method: 'PUT', headers, body: JSON.stringify(draft) })).status;
     })()`), 200);
 
     // Start again by keys, then Reset in its dialog: refused, as a save conflict.
