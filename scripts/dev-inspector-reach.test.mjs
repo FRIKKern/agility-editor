@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 
 const HEIGHT = 900;
 // Shorter than the header and canvas above Block content at any font, so only a click can bring it on screen.
@@ -142,7 +142,7 @@ for (const width of [1280, 375]) {
     await tab.send('Input.insertText', { text: 'Back to the top' });
     await tab.evaluate(`document.querySelector(${JSON.stringify(button)}).scrollIntoView({ block: 'nearest' })`);
     assert.equal(await tab.evaluate(clear), false, 'the link is under the sheet before Apply');
-    await tab.click(button);
+    await pressWhenStill(tab, button);
     await until(() => tab.evaluate(`document.activeElement === ${link}`), 'Apply to focus the link');
     assert.equal(await tab.evaluate(clear), true, 'the focused link clears the sheet');
     assert.equal(await tab.evaluate(`${link}.textContent`), 'Back to the top');
