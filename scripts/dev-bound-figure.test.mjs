@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { FRAMES } from '../judge/browser/measure.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { pressWhenStill } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -71,7 +72,7 @@ test('a figure bound in the Fill from a field panel shows its placeholder on Web
     };
     const choose = async (value) => {
       await evaluate(`document.querySelector(${JSON.stringify(SURFACE(value))}).scrollIntoView({ block: 'nearest' })`);
-      await click(SURFACE(value));
+      await pressWhenStill(tab, SURFACE(value), { name: `the ${value} surface` });
       await until(() => evaluate(`document.querySelector('[data-slot=agility-surface-bar] ui-segmented-control')
       .value`), (surface) => surface === value);
     };
@@ -93,7 +94,8 @@ test('a figure bound in the Fill from a field panel shows its placeholder on Web
 
     // Bind the figure in the Fill from a field panel: select it, name a new image field, Add field and fill this block.
     await choose('web');
-    await click('[data-block-id=img] figcaption');
+    // Back on Web the canvas moves up about 630 px: press the caption once it holds still, and say where a miss went.
+    await pressWhenStill(tab, '[data-block-id=img] figcaption', { name: 'the caption' });
     await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding]')?.innerText ?? ''`),
       (summary) => summary === `${withoutStop(ALT)} — not filled from a field`);
     const enter = async (name, text) => {
@@ -147,7 +149,7 @@ test('a figure bound in the Fill from a field panel shows its placeholder on Web
 
     // Undo unbinds: all three surfaces show the stored figure again.
     await choose('web');
-    await click(UNDO);
+    await pressWhenStill(tab, UNDO, { name: 'Undo' });
     await until(() => api('/api/draft'), ({ section }) => section.blocks[2].binding === undefined);
     await ready();
     deepEqual(await walk(ALT), before);
