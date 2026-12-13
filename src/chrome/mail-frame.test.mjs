@@ -180,8 +180,9 @@ test('the Email frame loads only allowed images and follows only links within th
     assert.ok(html.includes(`src="${INSECURE}"`));
     await click('[aria-label="Load images"] [data-slot="button"]');
     await settle();
-    for (let i = 0; i < 40 && fromFrame().length < 2; i++) await wait(50);
-    assert.deepEqual(fromFrame().map(({ url }) => url).sort(), [new URL(LOCAL, top.url).href, REMOTE]);
+    const own = () => requests.filter(({ frameId }) => frameId !== top.id).map(({ url }) => url).sort();
+    for (let i = 0; i < 40 && own().length < 2; i++) await wait(50);
+    assert.deepEqual(own(), [new URL(LOCAL, top.url).href, REMOTE]);
     assert.equal(await evaluate(`q('[aria-label="Load images"] span').ariaPressed`), 'true');
 
     const invalid = { ...section, blocks: [{ id: 'h', type: 'heading', heading: 'Hi', level: 9 }] };

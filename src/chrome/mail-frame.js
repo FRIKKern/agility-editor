@@ -9,10 +9,11 @@
 //   referrer     no-referrer on the frame and in it, so a loaded image never learns the editor's address.
 //   base target  links open a new window, which the sandbox refuses, except for jumps within this same document.
 // The frame lays out at the sheet's real width (600 or 375 px) and is scaled down whole when the panel is narrower.
+// It is as tall as its email (mail-frame-height.js).
 
 import { validateMailHtml } from '../ops/mail-markup.js';
+import { createMailMeasure, MIN_HEIGHT } from './mail-frame-height.js';
 
-export const FRAME_HEIGHT = 720;
 // A mail app's reading pane around the message: a margin and a plain sans-serif face, no colors.
 const BODY_STYLE = 'margin: 16px; font-family: system-ui, sans-serif; line-height: 1.4;';
 const LINK_TAG = /<a(?=[\t\n\f\r />]|$)/gi;
@@ -76,9 +77,16 @@ export function createMailFrame(doc) {
   frame.setAttribute('sandbox', '');
   frame.setAttribute('referrerpolicy', 'no-referrer');
   frame.setAttribute('style', 'position: absolute; top: 0; left: 0; border: 0;' +
-    ` height: ${FRAME_HEIGHT}px; transform-origin: 0 0;`);
-  stage.append(frame);
+    ` height: ${MIN_HEIGHT}px; transform-origin: 0 0;`);
   let width = 0;
+  /** @param {number} height */
+  const setHeight = (height) => {
+    frame.style.height = `${height}px`;
+    // Reserve the scaled height in layout before the observer runs, using the stage's fractional width.
+    stage.style.aspectRatio = width ? `${width} / ${height}` : '';
+  };
+  const copy = createMailMeasure(doc, BODY_STYLE, setHeight);
+  stage.append(frame, copy.element);
 
   /** @param {number} room */
   function fit(room) {
@@ -96,10 +104,10 @@ export function createMailFrame(doc) {
     const srcdoc = mailFrameDoc(html, { dark: view.dark, images: view.images ? imageSources(doc) : '' });
     stage.hidden = !srcdoc;
     width = view.width;
-    // Reserve the scaled height in layout before the observer runs, using the stage's fractional width.
     stage.style.maxWidth = `${width}px`;
-    stage.style.aspectRatio = width ? `${width} / ${FRAME_HEIGHT}` : '';
     frame.style.width = `${width}px`;
+    // Size the frame to the new email in the same task that writes it, so a change in its height never jumps.
+    if (srcdoc) setHeight(copy.measure(srcdoc, width, view.images) || parseFloat(frame.style.height));
     frame.title = view.label;
     // Writing the same srcdoc reloads the frame, so only a changed email, width or setting is written.
     if (!srcdoc) frame.removeAttribute('srcdoc');
@@ -108,5 +116,8 @@ export function createMailFrame(doc) {
     fit(room?.endsWith('px') ? parseFloat(room) : stage.clientWidth);
   }
 
-  return { stage, frame, show, destroy: () => observer?.disconnect() };
+  return { stage, frame, show, destroy: () => {
+    observer?.disconnect();
+    copy.destroy();
+  } };
 }
