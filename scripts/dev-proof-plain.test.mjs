@@ -84,7 +84,8 @@ test('a blocked proof names each issue plainly, Show lands on its field, and a n
         await capture(`clean-${at}`, PANEL);
 
         // The new author's path: start over, delete the "Welcome" title, + Block → Heading, Check page.
-        await evaluate("fetch('/api/reset', { method: 'POST' }).then((response) => response.ok)");
+        await evaluate(`fetch('/api/reset', { method: 'POST', headers: { 'content-type': 'application/json' } })
+          .then((response) => response.ok)`);
         await open('/', `${editorReady} && !!${query('[data-block-id=h1]')}`, theme);
         await evaluate(`${query('bp-agility')}.focusBlock('h1')`);
         await key('Delete');

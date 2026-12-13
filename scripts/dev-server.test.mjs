@@ -8,7 +8,8 @@ import { devTestServer } from '../test-support/dev-test-server.mjs';
 import { judgeLivePage } from './dev.mjs';
 import { PARTS } from './lib/barkui-parts.mjs';
 
-const { request, readHtml, draft, put, post } = devTestServer();
+const server = devTestServer();
+const { request, readHtml, draft, put, post } = server;
 
 test('empty alt needs decoration', () => {
   const snapshot = structuredClone(clean);
@@ -93,6 +94,37 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   deepEqual(await (await reset(JSON.stringify({ rev: '2' }))).json(), { ...initial, rev: '3' });
   deepEqual(await (await post('/api/reset')).json(), { ...initial, rev: '4' });
   match(await readHtml(), /<h1 data-block="h1" dir="auto" style="[^"]*else: 2em\);">Welcome<\/h1>/);
+});
+
+// Another site open in the developer's browser must not reset or save the draft: a browser write (it always sends
+// Origin) needs this server's own origin and JSON, and is refused before the draft is read. A script sends no Origin.
+test('a browser write from another site, or not sent as JSON, is refused and changes nothing', async (t) => {
+  useChrome(t, '/nonexistent');
+  const own = new URL(server.url).origin, JSON_TYPE = 'application/json';
+  const initial = await draft();
+  const section = structuredClone(initial.section);
+  section.blocks[0].heading = 'Kept';
+  equal((await put({ section })).status, 200);
+  const before = await draft();
+  for (const [path, origin, type, method] of [['/api/reset', 'http://evil.example', JSON_TYPE],
+    ['/api/draft', 'http://evil.example', JSON_TYPE, 'PUT'], ['/api/proof', 'http://evil.example', JSON_TYPE],
+    ['/api/reset', 'null', JSON_TYPE], ['/api/reset', 'http://127.0.0.1:1', JSON_TYPE],
+    ['/api/reset', own, 'text/plain'], ['/api/reset', own], ['/api/draft', own, 'text/plain;charset=UTF-8', 'PUT']]) {
+    const body = method ? JSON.stringify({ section: initial.section }) : undefined;
+    const res = await request(path, { method: method ?? 'POST', body,
+      headers: { origin, ...(type ? { 'content-type': type } : {}) } });
+    equal(res.status, 403, `${method ?? 'POST'} ${path} from ${origin} as ${type}`);
+    match((await res.json()).error, /\w/);
+    deepEqual(await draft(), before);
+  }
+  const localhost = `http://localhost:${new URL(server.url).port}`;
+  for (const headers of [{ origin: own, 'content-type': JSON_TYPE },
+    { origin: localhost, 'content-type': 'application/json; charset=utf-8' }, {}]) {
+    equal((await put({ section })).status, 200);
+    const res = await request('/api/reset', { method: 'POST', headers });
+    equal(res.status, 200, JSON.stringify(headers));
+    equal((await res.json()).start, true);
+  }
 });
 
 test('proof returns 503 without Chrome', async (t) => {

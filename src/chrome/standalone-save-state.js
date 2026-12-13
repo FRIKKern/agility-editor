@@ -13,8 +13,11 @@ export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset
 
 /** @param {string} path @param {RequestInit} [options] */
 export async function requestStandalone(path, options) {
+  // A write says JSON: the dev server refuses a browser write that does not (scripts/lib/draft.mjs writeRefusal).
+  const init = options?.method ? { ...options, headers: { 'content-type': 'application/json', ...options.headers } }
+    : options;
   let response;
-  try { response = await fetch(path, options); }
+  try { response = await fetch(path, init); }
   catch (error) {
     if (error instanceof TypeError) throw new Error(UNREACHABLE, { cause: error });
     throw error;

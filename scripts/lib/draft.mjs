@@ -32,6 +32,22 @@ export async function readDraftJson(req, emptyOk = false) {
   }
 }
 
+const JSON_TYPE = /^application\/json\s*(?:;\s*charset="?[\w-]+"?\s*)?$/i;
+
+/** Why a write (any method but GET and HEAD) is refused before the draft is read, or undefined when it may go on.
+ * A browser always sends Origin on a write, so one that does must come from this server's own page and say JSON:
+ * another site open in the same browser can do neither. Without Origin it is not a browser's but a script's (node,
+ * curl, the tests), which could write the draft's files anyway, and it goes on as before.
+ * @param {import('node:http').IncomingMessage} req @param {string} origin this server's, http://127.0.0.1:<port> */
+export function writeRefusal({ headers }, origin) {
+  const from = headers.origin;
+  if (from === undefined) return undefined;
+  if (from !== origin && from !== origin.replace('//127.0.0.1:', '//localhost:')) {
+    return 'Only this editor’s own page may change the draft.';
+  }
+  return JSON_TYPE.test(headers['content-type'] ?? '') ? undefined : 'A change to the draft must be sent as JSON.';
+}
+
 /** A save or reset body fenced on a revision other than the stored one: another tab saved since, so it is refused
  * (409) rather than written over that newer version. A body without `rev` is not fenced.
  * @param {any} body @param {string} rev */
