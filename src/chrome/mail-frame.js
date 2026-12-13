@@ -67,7 +67,9 @@ export function imageSources(doc) {
   return /^https?:\/\//.test(origin) && !origin.startsWith('https:') ? `https: ${origin}` : 'https:';
 }
 
-const BARE = { outline: '', outlineOffset: '' };
+const BARE = { outline: '', outlineOffset: '', maxHeight: '', overflowY: '' };
+// Room for the ring, 2px with a 2px gap, and some ground: the dock's scroll padding (preview-dock.js).
+const RING_ROOM = 8;
 
 /** @param {Document} doc @param {HTMLElement} region the named region the email is drawn in */
 export function createMailFrame(doc, region) {
@@ -110,12 +112,18 @@ export function createMailFrame(doc, region) {
   for (const type of ['focusin', 'focusout']) region.addEventListener(type, ring);
   // Focus moving into the sandboxed email, or out of it, blurs or focuses the editor's window: no element hears it.
   for (const type of ['blur', 'focus']) win?.addEventListener(type, ring);
-  // Docked over the canvas, the preview scrolls in a box shorter than the email, and Tab from above showed the email's
-  // foot: its top, where it starts, and the ring's top edge were out of the box. Bring the top in, with the ring.
+  // Docked over the canvas, the preview scrolls in a box that can be shorter than the email: 175 px for a 541 px
+  // email at 1440 px with 200 % text and the sheet pinned. Focused there, the region stood mostly out of the box,
+  // its foot or its top cut and its middle under what follows. While focus is in it, it is no taller than the box,
+  // and whole in it, and scrolls the email itself; the arrow keys scroll it too.
   region.addEventListener('focus', () => {
     for (let box = region.parentElement; box && win; box = box.parentElement) {
       if (!/auto|scroll/.test(win.getComputedStyle(box).overflowY)) continue;
-      box.scrollTop += Math.min(0, region.getBoundingClientRect().top - box.getBoundingClientRect().top - 8);
+      const room = box.clientHeight - 2 * RING_ROOM;
+      if (region.offsetHeight > room) Object.assign(region.style, { maxHeight: `${room}px`, overflowY: 'auto' });
+      const shown = region.getBoundingClientRect(), { top, bottom } = box.getBoundingClientRect();
+      const up = shown.top - top - RING_ROOM, down = shown.bottom - bottom + RING_ROOM;
+      box.scrollTop += up < 0 ? up : Math.min(up, Math.max(0, down));
       return;
     }
   });
