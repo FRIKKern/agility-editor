@@ -1,7 +1,8 @@
 // Polish window 74, by real key presses. Slice 1: Alt+Down on the top heading said "Row 2", then the row it left closed
 // and the heading sat in row 1 again, with the paragraph slid up under it; a Space lift's drop did the same. The words
 // now name the row it lands in once that row closes, as a drag lands it, the heading never jumps, and the saved draft
-// agrees with the screen. Slice 2: Alt+Left at column 1 was taken and said nothing; it now says why.
+// agrees with the screen. Slice 2: Alt+Left at column 1 was taken and said nothing; it now says why. Polish window 78:
+// the row the heading leaves stays while it sits on the paragraph, so it lands a row down and says the overlap.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -89,7 +90,7 @@ test('a move off the top row lands where its words say, and a move with nowhere 
       const was = await rev();
       await key('ArrowDown', 'ArrowDown', ALT);
       const said = await note();
-      assert.match(said, /^Row \d+, column \d+\. The empty row above it closes\. Overlaps Paragraph/);
+      assert.match(said, /^Row 2, column \d+\. Overlaps Paragraph/);
       const shown = await evaluate(DRAWN);
       await shot(`alt-down-${width}-${theme}`);
       await saved(was);
@@ -111,7 +112,7 @@ test('a move off the top row lands where its words say, and a move with nowhere 
       for (const k of [' ', 'ArrowDown', 'ArrowDown']) await key(k, k === ' ' ? 'Space' : k);
       await key(' ', 'Space');
       const said = await note();
-      assert.match(said, /^Dropped Heading “.+”\. Row \d+, column \d+\. The 2 empty rows above it close\.$/);
+      assert.match(said, /^Dropped Heading “.+”\. Row 3, column \d+\. Overlaps Paragraph: one hides part/);
       await saved(was);
       const after = await draft(frame);
       assert.deepEqual(after.h1.slice(0, 2), named(said), 'the drop lands where its words say');

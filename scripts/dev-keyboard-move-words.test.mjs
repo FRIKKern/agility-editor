@@ -93,7 +93,9 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         assert.match(lifted, /^Row \d+, column \d+\./);
         let rev = await evaluate(`${EDITOR}.rev`);
         await key(' ', 'Space');
-        const dropped = String.raw`^Dropped Paragraph “.+”(\. Row \d+, column \d+\.${CLOSED})?$`;
+        // At 390 the drop lands on the image: it says so, as Alt+Down does (polish window 78).
+        const dropped = String.raw`^Dropped Paragraph “.+”(\. Row \d+, column \d+\.${CLOSED}`
+          + String.raw`( Overlaps .+: one hides part of the other\.)?)?$`;
         assert.match(await note(), new RegExp(dropped));
         await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
 

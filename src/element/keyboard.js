@@ -5,7 +5,7 @@ import { createStack } from '../history/stack.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows, collapseLiftOps } from './commit.js';
-import { landedSaid, moveSaid, stuckSaid } from './move-said.js';
+import { landingSaid, moveSaid, stuckSaid, unmoved } from './move-said.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -43,7 +43,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   // The key models plan the move here. The editor records its own undo step after acceptance.
   const history = createStack({ limit: 1 });
   let landing = '';
-  // A drop says where the block lands too, once the rows it left close under it.
+  // A drop says where the block lands too, once the rows it left close under it, and what it now overlaps.
   const say = (/** @type {string} */ text) => { if (text) onSay?.(landing ? `${text}. ${landing}` : text); };
   const single = createKeyLift({ history, boxes: resolvePlaces, getFields, say });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
@@ -61,6 +61,8 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       for (const op of ops) open = applyOp(open, op).section;
       next = lifted ? open : landed(section, ops);
     } catch { return; }
+    // Alt+Down on the bottom block: its row closes back under it, so it has not moved.
+    if (!lifted && unmoved(section, next, frame)) { say(stuckSaid(section, ids, ev, getFields?.())); return; }
     say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open));
   }
 
@@ -103,7 +105,11 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       // lift.js says the drop or the put-back; the editor then commits the run as its own step.
       const ops = drop ? collapseLiftOps(singleOps) : [];
       singleOps = [];
-      try { landing = ops.length ? landedSaid(landed(base, ops), target.frame, target.id, section) : ''; }
+      // The drop says an overlap it makes too, as a key move does.
+      try {
+        landing = ops.length
+          ? landingSaid(landed(base, ops), target.frame, target.id, section, base) : '';
+      }
       catch { landing = ''; }
       try {
         if (drop) single.drop();

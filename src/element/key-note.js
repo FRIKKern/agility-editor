@@ -91,23 +91,27 @@ function place(note, canvas) {
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string }>} */
 const notes = new WeakMap();
-/** @type {WeakMap<HTMLElement, () => void>} */
+/** @type {WeakMap<HTMLElement, { again: () => void, sized?: ResizeObserver }>} */
 const watching = new WeakMap();
 
-/** While the note has words, a scroll or resize places it again: the page can move the focus under it.
- * @param {HTMLElement} note @param {HTMLElement | null} canvas */
+/** While the note has words, a scroll or resize places it again: the page can move the focus under it. So does the
+ * page's height changing, which moves the focus with no scroll: a line above the canvas goes once a save lands, and a
+ * block moved down a row then sits where the note was. @param {HTMLElement} note @param {HTMLElement | null} canvas */
 function watch(note, canvas) {
   const win = note.ownerDocument.defaultView, held = watching.get(note);
   if (!win?.addEventListener) return;
   if (canvas && !held) {
     const again = () => { if (note.textContent) place(note, canvas); };
-    watching.set(note, again);
+    const sized = win.ResizeObserver ? new win.ResizeObserver(again) : undefined;
+    sized?.observe(note.ownerDocument.documentElement);
+    watching.set(note, { again, sized });
     win.addEventListener('scroll', again, { capture: true, passive: true });
     win.addEventListener('resize', again);
   } else if (!canvas && held) {
     watching.delete(note);
-    win.removeEventListener('scroll', held, { capture: true });
-    win.removeEventListener('resize', held);
+    held.sized?.disconnect();
+    win.removeEventListener('scroll', held.again, { capture: true });
+    win.removeEventListener('resize', held.again);
   }
 }
 

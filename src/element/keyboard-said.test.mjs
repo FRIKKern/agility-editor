@@ -85,9 +85,8 @@ test('moved past three blocks, the overlap is said once as it begins and once as
     return words ? [`${i + 1} ${words}`] : [];
   });
   assert.deepEqual(overlaps, [
-    `1 The empty row above it closes. Overlaps ${P}: one hides part of the other.`,
-    '2 The empty row above it closes.',
-    '13 No longer overlaps Action “Return to the top”.',
+    `1 Overlaps ${P}: one hides part of the other.`,
+    '13 The 2 empty rows above it close. No longer overlaps Action “Return to the top”.',
   ]);
 });
 

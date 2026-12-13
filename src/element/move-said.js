@@ -3,31 +3,22 @@
 // say so at once, in Check page's terms, instead of waiting for Check page to find it. The overlap is said once, on
 // the key that first lands the block on others, and once more on the key that leaves it clear: a move over a run of
 // blocks names the first it lands on and the last it leaves, not each one in between. A move closes the rows it
-// leaves empty, as a drag does (PR 433), so the words say where the block is once they close, and why it is still in
-// row 1 after Alt+Down. A key that cannot move or resize the block says why, so the press is never silent.
+// leaves empty, as a drag does (PR 433), so the words say where the block is once they close. A key that cannot move
+// or resize the block says why, so the press is never silent: Alt+Down on the bottom block, whose row closes back
+// under it, says it is already at the bottom.
 import { resolvePlaces } from '../canvas/grid.js';
-import { landedSaid } from '../canvas/landed-said.js';
+import { landedSaid, landingSaid, overlapSaid } from '../canvas/landed-said.js';
 import { stepName } from '../model/block-said.js';
 
-export { landedSaid };
+export { landedSaid, landingSaid };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 
-const meets = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
-  a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 const count = (/** @type {number} */ n, /** @type {string} */ unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
-/** The other blocks the moved ones cover in `section`, in its block order.
- * @param {Section} section @param {string} frame @param {string[]} ids */
-function covered(section, frame, ids) {
-  const places = resolvePlaces(section, frame);
-  const covers = (/** @type {string} */ id) =>
-    ids.some((own) => places[own] && meets(places[own].area, places[id].area));
-  return section.blocks.filter(({ id }) => !ids.includes(id) && places[id] && covers(id));
-}
-
-const MOVE = { ArrowLeft: 'at the left edge', ArrowRight: 'at the right edge', ArrowUp: 'in row 1' };
+const MOVE = { ArrowLeft: 'at the left edge', ArrowRight: 'at the right edge', ArrowUp: 'in row 1',
+  ArrowDown: 'at the bottom' };
 const SIZE = { ArrowLeft: '1 column wide', ArrowUp: '1 row tall', ArrowRight: 'as wide as it can go' };
 
 /** Why a move or resize key changed nothing. @param {Section} section @param {string[]} ids
@@ -40,8 +31,12 @@ export function stuckSaid(section, ids, ev, fields) {
   return why ? `${who} ${group ? 'are' : 'is'} already ${why}.` : `${who} can't ${resize ? 'grow' : 'move'} that way.`;
 }
 
-/** "A", "A and B", "A, B and C". @param {string[]} names */
-const listed = (names) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+/** Whether `next` places every block in `frame` where `section` does: a move whose rows closed back under it.
+ * @param {Section} section @param {Section} next @param {string} frame */
+export const unmoved = (section, next, frame) => {
+  const was = resolvePlaces(section, frame), now = resolvePlaces(next, frame);
+  return Object.keys(now).every((id) => `${now[id].area}` === `${was[id]?.area}`);
+};
 
 /** @param {Section} section the section after the key @param {string} frame @param {string[]} ids the moved blocks
  * @param {boolean} resize @param {FieldTitles} [fields] @param {Section} [before] the section before the key; without
@@ -54,9 +49,5 @@ export function moveSaid(section, frame, ids, resize, fields, before, open) {
   const where = ids.length > 1 ? ''
     : resize ? `${count(c1 - c0, 'column')} wide, ${count(r1 - r0, 'row')} tall.`
       : (open && landedSaid(section, frame, ids[0], open)) || `Row ${r0}, column ${c0}.`;
-  const now = covered(section, frame, ids), was = before ? covered(before, frame, ids) : [];
-  const names = (/** @type {typeof now} */ list) => listed(list.map((block) => stepName(block, undefined, fields)));
-  const overlap = now.length && !was.length ? `Overlaps ${names(now)}: one hides part of the other.`
-    : was.length && !now.length ? `No longer overlaps ${names(was)}.` : '';
-  return [where, overlap].filter(Boolean).join(' ');
+  return [where, overlapSaid(section, frame, ids, before, fields)].filter(Boolean).join(' ');
 }

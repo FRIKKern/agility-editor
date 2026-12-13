@@ -1,5 +1,5 @@
 import { resolvePlaces } from '../canvas/grid.js';
-import { landedSaid } from '../canvas/landed-said.js';
+import { landingSaid } from '../canvas/landed-said.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows } from '../ops/remove-block.js';
@@ -34,12 +34,15 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
       const ops = closeGestureRows(section, [/** @type {PlaceOp} */ (op)]);
       say('');
       if (!editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`)) return;
-      // The rows the block left empty closed, so it may not be where the fields asked (Row 2 on the top block lands
-      // in row 1): the fields show where it is, and the note says why, as a key move does.
+      // The rows the block left empty closed, so it may not be where the fields asked: the fields show where it is,
+      // and the note says why, as a key move does. Row 2 on the top block lands on the block below: the note says so,
+      // briefly, as the sheet has little room at 200 % text on a phone.
       sync();
       place.discard();
-      try { say(editor.section ? landedSaid(editor.section, op.frame, op.id, applyOp(section, op).section) : ''); }
-      catch { say(''); }
+      try {
+        const landed = editor.section, open = applyOp(section, op).section;
+        say(landed ? landingSaid(landed, op.frame, op.id, open, section, true) : '');
+      } catch { say(''); }
       // At 200 % text the sheet shows little more than Row: the words come in under it, once the canvas has drawn the
       // closed rows and the sheet has settled to the page's new height.
       const show = () => said.textContent && said.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
