@@ -21,3 +21,12 @@ test('a refusal the server words for authors is kept', async (t) => {
   t.mock.method(globalThis, 'fetch', reply(503, { error: 'Check page needs Chrome to measure the page.' }));
   await rejects(requestStandalone('/api/proof'), { message: 'Check page needs Chrome to measure the page.' });
 });
+
+test('a write says JSON, as the dev server asks of a browser write; a read sends no options', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', reply(200, {}));
+  await requestStandalone('/api/proof', { method: 'POST' });
+  await requestStandalone('/api/draft');
+  const [write, read] = fetch.mock.calls.map(({ arguments: [, options] }) => options);
+  equal(new Headers(write.headers).get('content-type'), 'application/json');
+  equal(read, undefined);
+});
