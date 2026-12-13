@@ -35,3 +35,11 @@ test('Proof names a missing field in quotes when its heading leaves a gap in rea
   deepEqual(listed.headingWarnings,
     ['Intro has no value yet, so readers’ headings jump from level 1 to level 3. Give it a fallback.']);
 });
+
+test('Proof names a missing field in quotes when the page’s only heading is filled from it', () => {
+  const section = createM1Page();
+  section.blocks[0].binding = { field: 'title' };
+  deepEqual(readerProofNotes({ section, fields: [] }, [], false).headingWarnings,
+    ['A heading is filled from “title”, which the document no longer has. The live page has no heading. '
+      + 'Give it a fallback.']);
+});

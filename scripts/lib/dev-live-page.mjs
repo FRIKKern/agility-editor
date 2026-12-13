@@ -11,7 +11,7 @@ import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { anchorOf, uniqueAnchors } from '../../src/model/heading-anchor.js';
 import {
   EMPTY_READER_COPY, actionWords, addressLinkName, firstWords, headingGapWarning, headingWords, isAction, isHeading,
-  liveReaderBlock, printedAddress, readerSectionTitle,
+  liveReaderBlock, noHeadingWarnings, printedAddress, readerSectionTitle,
 } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 import { framesByText } from './live-page.mjs';
@@ -149,14 +149,15 @@ function headingLevel(block) {
 }
 
 /**
- * Explain a measured heading skip when an omitted heading could have supplied the first missing level.
+ * Explain a measured heading skip when an omitted heading could have supplied the first missing level, and a page
+ * whose headings readers all miss.
  * @param {{ section: import('../../src/model/types.js').Section,
  *   fields?: import('../../src/model/bound-display.js').FieldTitles }} draft
  * @param {{ id: string, kind: string, level?: number }[]} measured @param {boolean} explainSkips
  */
 export function readerProofNotes({ section, fields }, measured, explainSkips) {
   const levels = new Map(measured.filter(({ kind }) => kind === 'heading').map(({ id, level }) => [id, level]));
-  const headingWarnings = [];
+  const headingWarnings = noHeadingWarnings(section.blocks, fields);
   let omitted = 0, videoOmitted = 0, previous = 0, missing = '';
   for (const block of section.blocks) {
     if (!liveReaderBlock(block, fields)) {

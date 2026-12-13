@@ -1,7 +1,7 @@
 import { canvasLabel } from './block-name.js';
 import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHeadingWords, paragraphWords }
   from './block-words.js';
-import { displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
+import { boundField, displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
 import { listOf } from './list-items.js';
 import { fieldGone, goneWords } from './missing-field.js';
 import { shortLabel } from './short-label.js';
@@ -84,11 +84,28 @@ export function printedAddress(words, href, pageUrl) {
   return href.replace(/^(?:mailto|tel):/i, '');
 }
 
+/** Proof's warning when readers miss a heading filled from `field`, `what` saying what that costs them. A field the
+ * list lacks is named in quotes, as Block content names it.
+ * @param {string} field @param {import('./bound-display.js').FieldTitles | undefined} fields @param {string} what */
+function missedHeading(field, fields, what) {
+  const fix = `${what}. Give it a fallback.`;
+  return fieldGone(field, fields) ? `${goneWords(field, 'A heading')} ${fix[0].toUpperCase()}${fix.slice(1)}`
+    : `${shortFieldTitle(field, fields)} has no value yet, so ${fix}`;
+}
+
 /** Proof's warning when a heading readers miss leaves a gap in their levels, `jump` the gap ("jump from level 1 to
- * level 3"). A field the list lacks is named in quotes, as Block content names it.
- * @param {string} field @param {import('./bound-display.js').FieldTitles | undefined} fields @param {string} jump */
-export function headingGapWarning(field, fields, jump) {
-  const fix = `headings ${jump}. Give it a fallback.`;
-  return fieldGone(field, fields) ? `${goneWords(field, 'A heading')} Readers’ ${fix}`
-    : `${shortFieldTitle(field, fields)} has no value yet, so readers’ ${fix}`;
+ * level 3"). @param {string} field @param {import('./bound-display.js').FieldTitles | undefined} fields
+ * @param {string} jump */
+export const headingGapWarning = (field, fields, jump) => missedHeading(field, fields, `readers’ headings ${jump}`);
+
+/** Proof's warning when the page has headings and readers get none of them, though they get other blocks: no later
+ * heading skips a level, so the gap warning never says it. It names the first heading's field, or its blank words.
+ * With every block left out, the empty page's note says it all. @param {Block[]} blocks
+ * @param {import('./bound-display.js').FieldTitles | undefined} fields @returns {string[]} */
+export function noHeadingWarnings(blocks, fields) {
+  const first = blocks.find(isHeading);
+  const shown = blocks.filter((block) => liveReaderBlock(block, fields));
+  if (!first || !shown.length || shown.some(isHeading)) return [];
+  const field = boundField(first), none = 'the live page has no heading';
+  return [field ? missedHeading(field, fields, none) : `The heading has no words yet, so ${none}. Give it words.`];
 }

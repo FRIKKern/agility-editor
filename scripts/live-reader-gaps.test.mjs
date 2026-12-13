@@ -64,6 +64,41 @@ test('the proof names an omitted heading between two measured levels', () => {
     { omitted: 1, videoOmitted: 0, headingWarnings: [] }, 'a later skip cannot be attributed to the earlier omission');
 });
 
+// The Hero is the page's only heading. When readers miss it the live page has no heading at all, and no later heading
+// skips a level, so only this warning says so. What readers get is read from the live page itself.
+test('the proof warns when the page’s only heading is missing or blank, and not once it shows', () => {
+  const fields = [{ name: 'title', title: 'Page title' }];
+  const notes = (/** @type {(h1: any) => void} */ edit) => {
+    const section = createM1Page();
+    edit(section.blocks[0]);
+    ok(!/<h[1-6]/.test(renderLive({ section, fields }, 'wide', '')), 'readers get no heading');
+    return readerProofNotes({ section, fields }, [], false);
+  };
+  const bound = ['Page title has no value yet, so the live page has no heading. Give it a fallback.'];
+  // (a) missing: filled from a field with no value and no fallback
+  deepEqual(notes((h1) => { h1.binding = { field: 'title' }; }),
+    { omitted: 1, videoOmitted: 0, headingWarnings: bound });
+  // (b) empty or only whitespace: a blank fallback, or its own words blank
+  for (const fallback of ['', ' \t ']) {
+    deepEqual(notes((h1) => { h1.binding = { field: 'title', fallback }; }).headingWarnings, bound, `“${fallback}”`);
+  }
+  for (const heading of ['', '   ']) {
+    deepEqual(notes((h1) => { h1.heading = heading; }).headingWarnings,
+      ['The heading has no words yet, so the live page has no heading. Give it words.'], `“${heading}”`);
+  }
+  // (c) a heading readers see: no warning
+  const section = createM1Page();
+  section.blocks[0].binding = { field: 'title', fallback: 'Welcome back' };
+  ok(renderLive({ section, fields }, 'wide', '').includes('>Welcome back</h1>'));
+  deepEqual(readerProofNotes({ section, fields }, [{ id: 'h1', kind: 'heading', level: 1 }], false).headingWarnings,
+    []);
+  // A page that never had a heading, and one whose every block is left out (its empty page says so), don't warn.
+  section.blocks.shift();
+  deepEqual(readerProofNotes({ section, fields }, [], false), { omitted: 0, videoOmitted: 0, headingWarnings: [] });
+  const empty = { ...createM1Page(), blocks: [{ id: 'h1', type: 'heading', level: 1, binding: { field: 'title' } }] };
+  deepEqual(readerProofNotes({ section: empty, fields }, [], false).headingWarnings, []);
+});
+
 test('a page of reader gaps keeps its section title and shows a reader message', () => {
   const section = createM1Page();
   section.title = 'Field notes & sketches';
