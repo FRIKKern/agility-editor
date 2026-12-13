@@ -1,6 +1,7 @@
-// Layout's Apply closes the rows the block leaves empty, as a drag and a key move do (PR 433): Row 2 on the top
-// block lands it back in row 1. The Row field then shows where the block is, not the "2" typed, and a status under the
-// Row box says why, in a key move's words. On main the field kept "2" and nothing was said.
+// Layout's Apply closes the rows the block leaves empty, as a drag and a key move do (PR 433). The Row field then shows
+// where the block is, not the number typed, and a status under the Row box says why, in a key move's words. Polish
+// window 78: Row 2 on the top block lands on the paragraph, so the row it left stays (closing it would carry the
+// heading back to row 1 with the paragraph under it, as on main), and the status says the overlap.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
@@ -39,7 +40,7 @@ function mounted() {
   return { window, editor, input, said, enter };
 }
 
-test('Row 2 on the top block: the field shows the row it lands in, and the editor says the empty row closed', (t) => {
+test('Row 2 on the top block: it lands in row 2, over the paragraph, and the editor says so', (t) => {
   const { window, editor, input, said, enter } = mounted();
   t.after(() => window.close());
   const [r0, c0] = resolvePlaces(editor.section, 'wide').h1.area;
@@ -48,16 +49,19 @@ test('Row 2 on the top block: the field shows the row it lands in, and the edito
   assert.equal(said.textContent, '');
 
   enter('row', '2');
-  assert.equal(resolvePlaces(editor.section, 'wide').h1.area[0], 1, 'the row it left closed under it');
-  assert.equal(input('row').value, '1', 'the Row field shows where the block is');
-  assert.equal(said.textContent, `Row 1, column ${c0}. The empty row above it closes.`);
+  assert.equal(resolvePlaces(editor.section, 'wide').h1.area[0], 2, 'the heading is in row 2');
+  assert.deepEqual(resolvePlaces(editor.section, 'wide').p1.area, [4, 2, 7, 12], 'the paragraph stays');
+  assert.equal(input('row').value, '2', 'the Row field shows where the block is');
+  assert.equal(said.textContent, 'Overlaps Paragraph: one hides part of the other.', 'Row shows the row; brief');
 
-  // A move that closes nothing says nothing of rows; another block clears the words.
+  // A move that keeps the overlap says nothing new; one that ends it says so; another block clears the words.
   enter('col', String(c0 + 1));
   assert.equal(input('col').value, String(c0 + 1));
   assert.equal(said.textContent, '');
-  enter('row', '2');
-  assert.match(said.textContent ?? '', /^Row 1, .*closes\.$/);
+  enter('row', '1');
+  assert.equal(said.textContent, 'No longer overlaps Paragraph.');
+  enter('row', '7');
+  assert.equal(said.textContent, 'Overlaps Action: one hides part of the other.');
   editor.selected = ['p1'];
   editor.dispatchEvent(new window.Event('bp-agility:select'));
   assert.equal(said.textContent, '', 'another block\'s Layout starts without the words');

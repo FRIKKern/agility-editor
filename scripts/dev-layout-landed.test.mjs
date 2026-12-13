@@ -1,7 +1,8 @@
 // Polish window 76 (left out of #578). Layout → Row 2 on the top heading closes the row it leaves, as a drag and a
 // key move do, so the heading is in row 1 again. The Row field kept "2" and nothing was said. Now the Row field shows
 // the row the heading is in, and a status under the Row box says why, in a key move's words. Light and dark, at
-// 390 px with 200 % text and at 1440.
+// 390 px with 200 % text and at 1440. Polish window 78: that put the heading back in row 1 with the paragraph slid up
+// under it. The row now stays while the heading sits on the paragraph: Row shows 2, and the status says the overlap.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
@@ -24,7 +25,7 @@ const SHOWN = `(() => {
     whole: whole(${q(SAID)}) && whole(${q(ROW)}), focus: document.activeElement === ${q(ROW)} };
 })()`;
 
-test('Row 2 on the top block: Row shows where it lands, and the editor says the empty row closed', {
+test('Row 2 on the top block: Row shows where it lands, and the editor says what it overlaps', {
   skip: !findChrome(), timeout: 240000,
 }, async (t) => {
   const tab = await devLooks(t);
@@ -47,8 +48,8 @@ test('Row 2 on the top block: Row shows where it lands, and the editor says the 
       await press('Enter');
       await saved(was);
       await still();
-      const [row, col] = (await draft()).section.layout.frames[frame].places.h1.area;
-      assert.equal(row, 1, 'the row the heading left closed under it');
+      const [row] = (await draft()).section.layout.frames[frame].places.h1.area;
+      assert.equal(row, 2, 'the heading is in row 2, over the paragraph: the row it left stays');
       // The sheet settles its height and scroll for a frame or two after the save.
       await wait(`${SHOWN}.whole`, 3000).catch(() => {});
       const shown = await evaluate(SHOWN);
@@ -57,8 +58,8 @@ test('Row 2 on the top block: Row shows where it lands, and the editor says the 
         document.querySelector('main > .inspector')].map((el) => { const r = el.getBoundingClientRect();
         return [Math.round(r.top), Math.round(r.bottom), el.scrollTop]; }).concat([innerHeight, scrollY]))`));
       await shot('layout-landed');
-      assert.deepEqual(shown, { row: '1', said: `Row 1, column ${col}. The empty row above it closes.`, role: 'status',
-        whole: true, focus: true }, 'Row shows where the heading is, and the words say why, in view');
+      assert.deepEqual(shown, { row: '2', said: 'Overlaps Paragraph: one hides part of the other.', role: 'status',
+        whole: true, focus: true }, 'Row shows where the heading is, and the words say what it covers, in view');
       assert.equal(await sideways(), true, 'no sideways page');
     });
   }
