@@ -144,3 +144,52 @@ test('content that arrives above a focused control in a preview scrolls its box 
     await settled();
     equal(top, 0, 'nothing scrolls for a focus outside');
   });
+
+test('a step to a Terminal pane outside the box scrolls the box by the least that shows it whole, with ring room',
+  async () => {
+    const { window } = new JSDOM('<!doctype html><main><div id="c"></div></main>', { pretendToBeVisual: true });
+    const doc = window.document;
+    const editor = /** @type {HTMLElement} */ (doc.getElementById('c'));
+    const dock = mountPreviewDock(editor);
+    const region = doc.createElement('section');
+    const pre = doc.createElement('pre');
+    pre.textContent = '┌──┐\n│a │\n└──┘\n┏━━┓\n┃b ┃\n┗━━┛';
+    pre.dataset.focusBlock = 'a';
+    region.append(pre);
+    dock.append(region);
+    fitPreviews(dock, editor);
+    const settled = () => new Promise((done) => window.setTimeout(done, 0));
+    // jsdom has no layout: the box is 200 px tall at the window's top, and the heavy pane is where `pane` says.
+    let top = 0, pane = { top: 300, bottom: 400 };
+    Object.defineProperties(region, { clientHeight: { get: () => 200 },
+      scrollTop: { get: () => top, set: (/** @type {number} */ to) => { top = to; } } });
+    region.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 0 });
+    /** @type {string[]} */ const ranges = [];
+    window.Range.prototype.getBoundingClientRect = function () {
+      ranges.push(this.toString());
+      return /** @type {DOMRect} */ ({ ...pane });
+    };
+    pre.dataset.focusBlock = 'b';
+    await settled();
+    equal(top, 208, 'scrolled down until the pane ends 8 px above the box\'s bottom edge, no further');
+    deepEqual(ranges, ['┏━━┓\n┃b ┃\n┗━━┛'], 'the heavy pane, corner to corner');
+    pane = { top: -40, bottom: 60 };
+    pre.dataset.focusBlock = 'a';
+    await settled();
+    equal(top, 160, 'a pane above the box: scrolled up until it starts 8 px under the box\'s top');
+    pane = { top: 20, bottom: 120 };
+    pre.dataset.focusBlock = 'b';
+    await settled();
+    equal(top, 160, 'a pane already in view moves nothing');
+    pane = { top: 300, bottom: 700 };
+    pre.dataset.focusBlock = 'a';
+    await settled();
+    equal(top, 452, 'a pane taller than the box starts at its top');
+    pre.dataset.focusBlock = 'a';
+    region.hidden = true;
+    pre.dataset.focusBlock = 'b';
+    delete pre.dataset.focusBlock;
+    pre.dataset.focusBlock = 'a';
+    await settled();
+    equal(top, 452, 'a closed preview, the same block again, or a first block moves nothing');
+  });
