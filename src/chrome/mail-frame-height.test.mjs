@@ -82,10 +82,11 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     /** The frame's height and the email's, once the frame draws `name` with its images settled. It scrolls when it
      * can scroll by more than 2 px: a blocked image's broken-image box can reach a pixel past the email's own box.
      * @param {string} name */
-    const look = async (name) => {
+    const look = async (name, ready = 'true') => {
       for (let i = 0; i < 100; i++) {
-        const drawn = await inside(`document.body?.textContent.includes(${JSON.stringify(name)})
+        const drawn = await inside(`document.body?.textContent.includes(${JSON.stringify(name)}) && (${ready})
           && [...document.images].every((image) => image.complete) && {
+          images: [...document.images].map((image) => Math.round(image.getBoundingClientRect().height)),
           email: document.documentElement.getBoundingClientRect().height,
           overflow: document.documentElement.scrollHeight - innerHeight,
           scrolls: document.documentElement.scrollHeight > innerHeight + 2 }`);
@@ -108,7 +109,9 @@ test('the Email frame is as tall as its email, without a jump as the email chang
       await look('Pictures');
       assert.deepEqual(requests, []);
       await click('[aria-label="Load images"] [data-slot="button"]');
-      const seen = await look('Pictures');
+      // The frame's new document: the one whose policy lets images load.
+      const allowsImages = `!document.querySelector('meta[http-equiv]').content.includes("img-src 'none'")`;
+      const seen = await look('Pictures', allowsImages);
       assert.ok(Math.abs(seen.height - fit(seen.email)) <= 1 && seen.scrolls === seen.email > MAX_HEIGHT,
         JSON.stringify(seen));
       const inFrame = () => requests.filter(({ frameId }) => frameId !== top.id);
