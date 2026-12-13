@@ -99,16 +99,26 @@ const meets = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
  * The rows stay open while closing them would carry a block the gesture moved back up as it sits on another block:
  * Alt+Down on the top block then lands it a row down, over the block below and said so, not back in row 1 with that
  * block slid up under it. Once the block lands clear, the rows it left close as before.
+ * They also stay open while closing them would carry a moved block that passes no other block, and blocks the gesture
+ * left alone with it: Alt+Down on a block with another below it in other columns moved that block up, not the chosen
+ * one down. Once the moved block is wholly below a block it was not below before, the rows close as before. A block
+ * the close carries alone (Alt+Down on the bottom block) goes back, and nothing moves.
  * @param {Section} base @param {import('./place.js').PlaceOp[]} ops
  */
 export function closeGestureRows(base, ops) {
   const { frame } = ops[0];
+  const before = /** @type {Record<string, import('../model/types.js').Place>} */ (base.layout.frames[frame]?.places
+    ?? ops[0].derived ?? {});
   const next = ops.reduce((section, op) => applyOp(section, op).section, base);
   const { places } = next.layout.frames[frame];
   const moved = closeEmptyRows(places), own = new Set(ops.map(({ id }) => id));
   const sits = (/** @type {string} */ id) => Object.entries(places)
     .some(([other, { area }]) => !own.has(other) && meets(places[id].area, area));
-  if ([...own].some((id) => Object.hasOwn(moved, id) && sits(id))) return ops;
+  const top = (/** @type {string} */ id) => before[id]?.area?.[0] ?? Infinity;
+  const passes = (/** @type {string} */ id) => Object.entries(before)
+    .some(([other, { area }]) => !own.has(other) && top(id) < area[2] && area[2] <= moved[id][0]);
+  const slides = (/** @type {string} */ id) => !passes(id) && Object.keys(moved).some((other) => !own.has(other));
+  if ([...own].some((id) => Object.hasOwn(moved, id) && (sits(id) || slides(id)))) return ops;
   const planned = ops.map((op) => {
     if (!Object.hasOwn(moved, op.id)) return op;
     delete moved[op.id];

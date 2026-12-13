@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyOp } from '../ops/place.js';
 import { createM1Page } from '../model/m1-page.js';
+import { BESIDE, createBesidePage } from '../../test-support/beside-page.mjs';
 import { closeGestureRows } from './commit.js';
 import { createController } from './controller.js';
 
@@ -15,8 +16,8 @@ const H = 'Heading “Hero”';
 const A = 'Action “Return to the top”';
 const altDown = { key: 'ArrowDown', altKey: true };
 
-/** The M1 page in `frame` with `id` selected; `said` is what the editor says, `shown` each chord preview. */
-function mount(frame, id) {
+/** `page` (the M1 page) in `frame` with `id` selected; `said` is what the editor says, `shown` each chord preview. */
+function mount(frame, id, page = createM1Page()) {
   /** @type {string[]} */ const said = [];
   /** @type {any[]} */ const shown = [];
   const ctrl = createController({
@@ -24,7 +25,7 @@ function mount(frame, id) {
     onRender() {}, onSyncChrome() {}, onSyncSelection() {}, onFocusSelected() {}, onEmit() {},
     onSay: (text) => said.push(text), onPreview: (section) => shown.push(section),
   });
-  ctrl.setSection(createM1Page());
+  ctrl.setSection(page);
   ctrl.select([id]);
   const places = (/** @type {any} */ section = ctrl.section) =>
     Object.fromEntries(Object.entries(section.layout.frames[frame].places).map(([k, v]) => [k, v.area]));
@@ -102,4 +103,20 @@ test('a key with nowhere to go says why, and moves nothing', () => {
   ctrl.handleKey({ key: 'ArrowUp', altKey: true });
   ctrl.finishKeyRun();
   assert.deepEqual(places().h1, createM1Page().layout.frames.wide.places.h1.area, 'nothing moved');
+});
+
+test('Alt+Down on a block with another below it in other columns moves that block, and only that block', () => {
+  for (const frame of ['wide', 'compact']) {
+    const { ctrl, said, places, press } = mount(frame, 'h1', createBesidePage());
+    // On main row 1 closed under the heading: it stayed, and the paragraph, image and action moved up a row.
+    assert.deepEqual(press([altDown]), ['Row 2, column 1.'], `${frame}: the words name where the heading is`);
+    ctrl.finishKeyRun();
+    assert.deepEqual(places(), { ...BESIDE, h1: [2, 1, 3, 3] }, `${frame}: only the heading moved`);
+    press([{ key: 'ArrowUp', altKey: true }]);
+    ctrl.finishKeyRun();
+    assert.deepEqual(places(), BESIDE, `${frame}: Alt+Up puts it back`);
+    // A Space lift dropped one row down lands the same way.
+    press([{ key: ' ' }, { key: 'ArrowDown' }, { key: ' ' }]);
+    assert.deepEqual(places(), { ...BESIDE, h1: [2, 1, 3, 3] }, `${frame}: the drop moved only the heading`);
+  }
 });
