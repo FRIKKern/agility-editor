@@ -18,7 +18,7 @@
     ] },
     { "id": "M2", "name": "Hands", "criteria": [
       { "text": "25 Fluid Editor traces replay", "met": false },
-      { "text": "All Fluid Engine sections import and pass the box law", "met": false },
+      { "text": "All Fluid Engine sections import and pass the box law", "met": true, "proof": "scripts/dev-m2-fluid.mjs" },
       { "text": "Multi-select, group move and typing undo have owner-signed captures", "met": false },
       { "text": "The Agility journeys are signed by someone other than the builder", "met": false }
     ] },

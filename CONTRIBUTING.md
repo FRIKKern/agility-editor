@@ -56,6 +56,18 @@ CI runs Chrome on Ubuntu, whose sans-serif font is wider than a Mac's, so a layo
 CI_FONT=1 node --test src/chrome/mail-frame-layout.test.mjs
 ```
 
+### Fluid section box law
+
+`node --test scripts/dev-m2-fluid.mjs` runs as its own job on every PR and on `main`, outside the regular test
+shards. It shallow-fetches the public commit in `fe/fluid-pin.json` into a temporary directory. For offline runs,
+set `FLUID_EDITOR_DIR` to a clean checkout at that exact commit. Never add captures or generated results here.
+
+Like Fluid's `scripts/place-import.mjs`, the proof counts each `fixtures/index.json` row (including repeated files)
+and each `DEMO.sections` entry in `app/src/demo-data.js`. Both grids lose their outer gutter tracks before import.
+CSS-only boxes and demo shapes use visible placeholders; text and buttons use their words. A grid with no block
+placements imports as a blank section and must measure the reader fallback. The proof compares Agility's canvas
+and `/live` under the published stylesheet at five widths, not pixels on the original sites or unrelated page laws.
+
 ## For coding agents
 
 - Work in your own branch, propose through pull requests, and never push to `main`.

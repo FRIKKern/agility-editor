@@ -126,6 +126,20 @@ check('refuses accessors without calling them, sparse lists, custom prototypes a
   same(reads, 0);
 });
 
+check('imports an explicitly blank grid only by request, never a missing list', () => {
+  const options = { allowEmpty: true };
+  const section = importFluidSection(source(), options);
+  same(section.blocks, []);
+  same(validateSection(section), []);
+  same(auditFluidImport(section, options), { ok: true, findings: [] });
+  same(auditFluidImport(section).ok, false);
+  refused(() => importFluidSection({ id: 'sample' }, options));
+  refused(() => importFluidSection({ ...source(), items: [] }, options));
+  refused(() => importFluidSection(source(), JSON.parse('{"allowEmpty":"yes"}')));
+  section.layout.frames.wide.cols = 12;
+  same(auditFluidImport(section, options).ok, false);
+});
+
 check('refuses malformed descriptors, unsafe targets and row overflow', () => {
   const wide = grid(1, 1, 3, 25);
   const item = block('one', wide);

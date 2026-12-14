@@ -21,6 +21,7 @@ export const JOBS = [
   { name: 'tests 2 of 4', run: 'node --test --test-shard=2/4', minutes: 12 },
   { name: 'tests 3 of 4', run: 'node --test --test-shard=3/4', minutes: 12 },
   { name: 'tests 4 of 4', run: 'node --test --test-shard=4/4', minutes: 12 },
+  { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
