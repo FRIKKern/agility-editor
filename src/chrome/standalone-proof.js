@@ -196,6 +196,8 @@ export function mountStandaloneProof(doc, showIssue) {
     showIssueRows(proofIssues, issues, showRow);
   }
 
+  const focusResult = () => status.focus(/** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true }));
+
   /**
    * Shows the result of a check the author asked for and moves focus to it, in view with its ring. The region is quiet
    * while `show` writes, so a screen reader reads the result once, on focus.
@@ -205,28 +207,25 @@ export function mountStandaloneProof(doc, showIssue) {
     status.setAttribute('aria-live', 'off');
     show();
     // `focusVisible` draws the ring after a click too: the ring marks where the result is.
-    const options = /** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true });
-    if (status.getAttribute('tabindex') === '0') status.focus(options);
+    if (status.getAttribute('tabindex') === '0') focusResult();
     if (doc.activeElement !== status) return status.removeAttribute('aria-live');
     const { top, bottom } = status.getBoundingClientRect();
     const tall = bottom - top > (doc.defaultView?.innerHeight ?? 0);
     status.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: 'instant' });
   }
 
-  /**
-   * The next step after a publish request, counting what the Proof lists on Web: problems, starter words, gaps. It
-   * shows under the result and its button, so a frame after focus goes back to the result it is brought into view:
-   * it was under the window's edge, and the press seemed to do nothing. Focus stays on the result it describes, as
-   * Check page's does, so a screen reader hears it once, on focus, and not again as a status.
-   */
+  // Focus reads the result and its answer once. Scroll just enough to show the answer, keeping at least
+  // three rem of the result above its button when the two won't fit together.
   const showPublished = () => {
     showNext(publishNote(webProblems(surfaces), readerNotes(checked)));
-    const next = byId('proof-next'), view = doc.defaultView;
-    if (next.hidden) return;
-    next.style.scrollMarginBlock = '1rem';
-    const show = () => next.isConnected && next.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
-    if (view?.requestAnimationFrame) view.requestAnimationFrame(show);
-    else show();
+    focusResult();
+    const view = doc.defaultView;
+    if (!view?.innerHeight || doc.activeElement !== status) return;
+    const rem = parseFloat(view.getComputedStyle(doc.documentElement).fontSize);
+    const overflow = byId('proof-next').getBoundingClientRect().bottom + rem - view.innerHeight;
+    const limit = status.getBoundingClientRect().bottom - 3 * rem;
+    const top = Math.min(Math.max(0, overflow), limit);
+    if (top) view.scrollBy({ top, behavior: 'instant' });
   };
 
   return { showNext, showProof, showBundle, showFocused, showPublished, showEmpty, showHeld };
