@@ -14,7 +14,7 @@
       { "text": "All chrome is BarkUI", "met": false },
       { "text": "LAT-1, UNDO-1, KEY-1 and SEAM-1 are green on that page", "met": true, "proof": "judge/browser/m1-feel.test.mjs" },
       { "text": "The judge's first version blocks all ten seeded faults", "met": true, "proof": "judge/judge.test.mjs" },
-      { "text": "The live page equals the canvas within 1px at 5 widths", "met": false }
+      { "text": "The live page equals the canvas within 1px at 5 widths", "met": true, "proof": "scripts/dev-m1-parity.test.mjs" }
     ] },
     { "id": "M2", "name": "Hands", "criteria": [
       { "text": "25 Fluid Editor traces replay", "met": false },
