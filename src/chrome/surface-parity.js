@@ -2,7 +2,7 @@ import { blockNames, nameDash } from './block-name.js';
 import { differs, SURFACES_EVENT, surfaceWords, webProblems } from './proof-headline.js';
 import { H3 } from './mail-preview-markup.js';
 import { own } from './mail-preview-view.js';
-import { writeProofNote } from './proof-note.js';
+import { proofNoteShows, writeProofNote } from './proof-note.js';
 import { createSurfaceParity, directBlocks, UNCHECKED } from './surface-parity-checks.js';
 import { rememberDifference, restoreListFocus } from './surface-parity-return.js';
 import { longCopy, proofNoteText } from './surface-parity-words.js';
@@ -157,7 +157,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     countWeb(problems);
     if (proofNote) {
       const text = proofNoteText(parity, terminalCols, blockLabels);
-      writeProofNote(proofNote, text, [...deadLinks, ...refused], blockLabels, showProblem);
+      writeProofNote(proofNote, text, proofNoteShows(parity, blockLabels), blockLabels, showProblem);
       tell(parity.email, parity.tui, deadLinks, refused);
     }
     line.removeAttribute('aria-busy');
