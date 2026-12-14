@@ -154,3 +154,44 @@ export function planBulkAlign(section, frame, ids, edge, options = {}) {
     return index % 2 ? [0, step] : [step, 0];
   });
 }
+
+export function planAlignMiddle(section, frame, ids, options = {}) {
+  const group = groupOf(section, frame, ids, options);
+  if (!group) return [];
+  const [top, , bottom] = group.bounds;
+  return placeBatch(group, (area) => [Math.round(((top - area[0]) + (bottom - area[2])) / 2), 0]);
+}
+
+export function planLayerStep(section, frame, id, direction) {
+  const source = framePlaces(section, frame);
+  if (!source || !['forward', 'backward'].includes(direction)) return [];
+  const layers = Object.entries(source.places);
+  if (layers.some(([, place]) => !Number.isSafeInteger(place.z))) return [];
+  layers.sort(([, first], [, second]) => first.z - second.z);
+  const index = layers.findIndex(([key]) => key === id);
+  const neighbor = layers[index + (direction === 'forward' ? 1 : -1)];
+  if (index < 0 || !neighbor) return [];
+  const [, target] = layers[index];
+  const [other, adjacent] = neighbor;
+  if (target.z === adjacent.z) return [];
+  return [
+    { op: 'place', section: section.id, frame, id, area: [...target.area], z: adjacent.z },
+    { op: 'place', section: section.id, frame, id: other, area: [...adjacent.area], z: target.z },
+  ];
+}
+
+export function planCompactStep(section, id, direction) {
+  const source = framePlaces(section, 'compact');
+  if (!source || !['up', 'down'].includes(direction)) return [];
+  const group = groupOf(section, 'compact', Object.keys(source.places), {});
+  if (!group) return [];
+  const stack = group.members.sort((first, second) => first.area[0] - second.area[0]);
+  const index = stack.findIndex((member) => member.id === id);
+  const start = direction === 'up' ? index - 1 : index;
+  if (start < 0 || start + 1 >= stack.length) return [];
+  const [upper, lower] = stack.slice(start, start + 2);
+  if (upper.area[2] > lower.area[0]) return [];
+  return placeBatch({ ...group, members: [upper, lower] }, (area) => [
+    area === upper.area ? lower.area[2] - upper.area[2] : upper.area[0] - lower.area[0], 0,
+  ]);
+}

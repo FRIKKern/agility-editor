@@ -17,7 +17,7 @@
       { "text": "The live page equals the canvas within 1px at 5 widths", "met": true, "proof": "scripts/dev-m1-parity.test.mjs" }
     ] },
     { "id": "M2", "name": "Hands", "criteria": [
-      { "text": "25 Fluid Editor traces replay", "met": false },
+      { "text": "25 Fluid Editor traces replay", "met": true, "proof": "scripts/m2-traces.mjs" },
       { "text": "All Fluid Engine sections import and pass the box law", "met": false },
       { "text": "Multi-select, group move and typing undo have owner-signed captures", "met": false },
       { "text": "The Agility journeys are signed by someone other than the builder", "met": false }
