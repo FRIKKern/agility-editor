@@ -52,3 +52,51 @@ test('M2.1 rejects empty, truncated and duplicate trace sets', () => {
   assert.throws(() => gateFiles(names.slice(1)), /expected all active/);
   assert.throws(() => gateFiles([...names.slice(1), names[1]]), /duplicate Fluid trace/);
 });
+
+test('FE:T0009 Shift locks the corner ratio while the same free pull follows the pointer', () => {
+  const trace = fluid.find(item => item.id.startsWith('T0009-'));
+  assert.equal(trace.gesture.shift, true);
+  const plain = fluid.find(item => item.id.startsWith('T0008-'));
+  assert.deepEqual(trace.before, plain.before);
+  assert.deepEqual(trace.gesture, { ...plain.gesture, shift: true });
+  const id = trace.gesture.target;
+  const locked = replay(trace).layout.frames.wide.places[id].area;
+  const free = replay(plain).layout.frames.wide.places[id].area;
+  assert.equal(locked[3], free[3]);
+  assert.notEqual(locked[2], free[2]);
+  const vertical = structuredClone(trace);
+  vertical.gesture.by.rows += 1;
+  assert.throws(() => replay(vertical), { code: 'ERR_ASSERTION', message: /drop placements/ });
+});
+
+test('FE:T0024 Alt keeps the original and places a new copy at the plain drag destination', () => {
+  const trace = fluid.find(item => item.id.startsWith('T0024-'));
+  assert.equal(trace.gesture.alt, true);
+  const plain = structuredClone(trace);
+  delete plain.gesture.alt;
+  const moved = replay(plain);
+  const copied = replay(trace);
+  const id = trace.gesture.target;
+  const places = copied.layout.frames.wide.places;
+  assert.deepEqual(places[id], trace.before.blocks[id]);
+  assert.notDeepEqual(places[id], moved.layout.frames.wide.places[id]);
+  assert.equal(copied.blocks.length, moved.blocks.length + 1);
+  const fresh = copied.blocks.filter(block => !Object.hasOwn(trace.before.blocks, block.id));
+  assert.equal(fresh.length, 1);
+  const copy = places[fresh[0].id];
+  assert.deepEqual(copy.area, moved.layout.frames.wide.places[id].area);
+  assert.ok(Object.values(trace.before.blocks).every(place => copy.z > (place.z ?? 0)));
+});
+
+test('M2.1 rejects changed drop and undo placements for each recorded modifier', () => {
+  const modified = fluid.filter(trace => trace.gesture.shift || trace.gesture.alt);
+  assert.equal(modified.length, 2);
+  for (const trace of modified) {
+    for (const phase of ['drop', 'undo']) {
+      const fault = structuredClone(trace);
+      const state = phase === 'drop' ? fault.after : fault.undo.afterUndo;
+      state.blocks[fault.gesture.target].area[2]++;
+      assert.throws(() => replay(fault), { code: 'ERR_ASSERTION', message: new RegExp(phase + ' placements') });
+    }
+  }
+});

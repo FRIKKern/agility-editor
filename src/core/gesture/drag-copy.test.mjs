@@ -1,6 +1,8 @@
 // dropCopies with recording effects: copy and place are injected, so the test reads every call they get.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { snapshot } from '../../geometry/snapshot.js';
+import { startDrag, updateDrag, dropDragOps } from './drag.js';
 import { dropCopies, DRAG_COPY_LABEL } from './drag-copy.js';
 
 /** Runs fn with effects that record their calls; a copy's id is the block's id, the suffix and "c". */
@@ -54,4 +56,26 @@ test('a broken twin that places a copy with no target fails a case', () => {
   };
   assert.deepEqual(failing(dropCopies), []);
   assert.ok(failing(twin).includes('one block with no target: copied, not placed'), 'the twin passed every case');
+});
+
+test('copying a derived group preserves focal points and relative stacking and avoids existing ids', () => {
+  /** @type {import('../../model/types.js').Section} */
+  const section = {
+    type: 'section', id: 's', blocks: ['a', 'b', 'a-copy'].map(id => ({ id, type: 'figure' })),
+    layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [],
+      frames: { wide: { cols: 24, ref: true }, compact: { cols: 8 } } },
+  };
+  /** @type {Record<string, import('../../model/types.js').Place>} */
+  const derived = {
+    a: { area: [1, 1, 4, 5], z: 3, focal: [0.2, 0.7] },
+    b: { area: [2, 2, 5, 6] },
+    'a-copy': { area: [6, 1, 9, 5], z: 7 },
+  };
+  const grid = snapshot({ left: 0, cols: Array(8).fill(30), rows: Array(8).fill(30) });
+  const start = startDrag(section, 'compact', ['a', 'b'], { x: 0, y: 0, alt: true }, grid, { derived });
+  assert.deepEqual(dropDragOps(section, start), []);
+  const ops = dropDragOps(section, updateDrag(start, { x: 30, y: 0 }));
+  const common = { op: 'place', section: 's', frame: 'compact' };
+  assert.deepEqual(ops[1], { ...common, id: 'a-copy-2', area: [1, 2, 4, 6], z: 9, focal: [0.2, 0.7], derived });
+  assert.deepEqual(ops[3], { ...common, id: 'b-copy', area: [2, 3, 5, 7], z: 8 });
 });

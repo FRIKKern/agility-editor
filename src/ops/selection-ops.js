@@ -162,22 +162,37 @@ export function planAlignMiddle(section, frame, ids, options = {}) {
   return placeBatch(group, (area) => [Math.round(((top - area[0]) + (bottom - area[2])) / 2), 0]);
 }
 
+/**
+ * Swap one pair in paint order without reordering the children. Equal z paints in source order.
+ * @param {Section} section @param {string} frame @param {string} id @param {string} direction
+ * @returns {PlaceOp[]}
+ */
 export function planLayerStep(section, frame, id, direction) {
   const source = framePlaces(section, frame);
   if (!source || !['forward', 'backward'].includes(direction)) return [];
-  const layers = Object.entries(source.places);
-  if (layers.some(([, place]) => !Number.isSafeInteger(place.z))) return [];
-  layers.sort(([, first], [, second]) => first.z - second.z);
-  const index = layers.findIndex(([key]) => key === id);
-  const neighbor = layers[index + (direction === 'forward' ? 1 : -1)];
-  if (index < 0 || !neighbor) return [];
-  const [, target] = layers[index];
-  const [other, adjacent] = neighbor;
-  if (target.z === adjacent.z) return [];
-  return [
-    { op: 'place', section: section.id, frame, id, area: [...target.area], z: adjacent.z },
-    { op: 'place', section: section.id, frame, id: other, area: [...adjacent.area], z: target.z },
-  ];
+  const group = groupOf(section, frame, Object.keys(source.places), {});
+  if (!group) return [];
+  const layers = group.members.map(({ id, area }, index) => ({ id, area, index, z: source.places[id].z ?? 0 }));
+  if (layers.some(({ z }) => !Number.isSafeInteger(z))) return [];
+  layers.sort((a, b) => a.z - b.z || a.index - b.index);
+  const from = layers.findIndex((layer) => layer.id === id);
+  const to = from + (direction === 'forward' ? 1 : -1);
+  if (from < 0 || !layers[to]) return [];
+  const slots = layers.map(({ z }) => z);
+  [layers[from], layers[to]] = [layers[to], layers[from]];
+  // Keep each slot's z unless a tie would paint the new occupants in the wrong order.
+  for (let i = 1; i < layers.length; i++) {
+    const gap = Number(layers[i - 1].index > layers[i].index);
+    slots[i] = Math.max(slots[i], slots[i - 1] + gap);
+  }
+  const overflow = !Number.isSafeInteger(slots.at(-1));
+  /** @type {PlaceOp[]} */
+  const ops = [];
+  layers.forEach((layer, i) => {
+    const z = overflow ? i : slots[i];
+    if (z !== layer.z) ops.push({ op: 'place', section: section.id, frame, id: layer.id, area: [...layer.area], z });
+  });
+  return ops;
 }
 
 export function planCompactStep(section, id, direction) {

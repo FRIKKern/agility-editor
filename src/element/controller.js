@@ -2,7 +2,7 @@ import { validateSection } from '../model/place.js';
 import { createStack } from '../history/stack.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { closeGestureRows, errorDetail, tagOps } from './commit.js';
+import { closeGestureRows, errorDetail, tagOps, reportError, selectionAfter } from './commit.js';
 import { createSubmission } from './host-local.js';
 import { createKeyboardLift, createKeyRun, handleMoveKey, keyChord } from './keyboard.js';
 import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
@@ -88,41 +88,35 @@ export function createController(host) {
   function commitForward(base, label, rawOps, refocus, arrange, deletion = null, rollback = null) {
     if (busy()) return false;
     let plan = structuredClone(rawOps);
-    const reject = (emit, err, code) => {
-      if (deletion) deletion.report(errorDetail(err, code));
-      else emit('error', errorDetail(err, code));
-    };
     try {
       if (arrange && plan.every((op) => op.op === 'place')) plan = closeGestureRows(base, plan);
       checkEditorOps(base, plan, !accept && !host.requiresAccept?.());
     } catch (err) {
       rollback?.();
-      reject(host.onEmit, err, 'apply-failed');
+      reportError(host.onEmit, deletion, err, 'apply-failed');
       return false;
     }
     const at = epoch, reqSel = selGen, sel = selObj();
     const ops = tagOps(plan, base.id, rev);
     return submit(ops, (post, nextRev) => {
-      const after = deletion ? selObj(deletion.after) : sel;
+      const ids = selectionAfter(plan, arrange, deletion);
+      const after = ids ? selObj(ids) : sel;
       section = history.gesture(base, label, plan, { before: sel, after }).section;
-      const follow = deletion && selGen === reqSel;
-      if (deletion) {
-        selected = follow ? deletion.after : selected.filter((id) => id !== sel.ids[0]);
-        selGen += 1;
-      }
+      const follow = ids && selGen === reqSel;
+      if (follow) selected = ids;
+      else if (deletion) selected = selected.filter((id) => id !== sel.ids[0]);
+      if (follow || deletion) selGen++;
       history.select(selObj());
       rev = nextRev;
       proof.clear();
       const gen = selGen;
-      if (!syncView(at, refocus, follow && deletion.focus)) return;
-      if (deletion) {
-        deletion.report();
-        postSelect(post, gen);
-      }
+      if (!syncView(at, refocus || follow, follow && deletion?.focus)) return;
+      deletion?.report();
+      if (follow || deletion) postSelect(post, gen);
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
-      if (syncView(at, refocus)) reject(post, err, 'rejected');
+      if (syncView(at, refocus)) reportError(post, deletion, err, 'rejected');
     }, rollback);
   }
 

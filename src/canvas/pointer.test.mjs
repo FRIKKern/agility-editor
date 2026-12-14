@@ -120,3 +120,30 @@ test('cancel, lost capture and controller invalidation release the pointer witho
   assert.equal(f.capture(), undefined);
   assert.deepEqual(f.commits, []);
 });
+
+test('Alt at press copies on drop, while late Alt leaves a plain drag', () => {
+  const f = setup();
+  f.start('', { altKey: true });
+  f.send('pointerup', 2, 0);
+  assert.deepEqual(f.commits, []);
+  f.start('', { altKey: true });
+  f.send('pointerup', 80, 0, { altKey: false });
+  f.start();
+  f.send('pointerup', 80, 0, { altKey: true });
+  const move = { op: 'place', section: 's', frame: 'wide', id: 'hero', area: [2, 6, 5, 9] };
+  assert.deepEqual(f.commits[0].op, [
+    { op: 'insert-after', section: 's', afterId: 'hero',
+      block: { id: 'hero-copy', type: 'heading', heading: 'Welcome' } },
+    { ...move, id: 'hero-copy', z: 1 },
+  ]);
+  assert.deepEqual(f.commits[1].op, move);
+});
+
+test('Shift on a corner keeps the original square instead of the free pull height', () => {
+  const f = setup();
+  for (const shiftKey of [false, true]) {
+    f.start('se', { shiftKey });
+    f.send('pointerup', 80, 0, { shiftKey });
+  }
+  assert.deepEqual(f.commits.map(({ op }) => op.area), [[2, 4, 5, 9], [2, 4, 7, 9]]);
+});
