@@ -5,7 +5,7 @@
       { "text": "The deriver's agreement with the human phone layouts is published", "met": true, "proof": "docs/brand/deriver-kill-test-light.svg" },
       { "text": "Fluid Editor's own feel scorecard is measured", "met": true, "proof": "README.md" },
       { "text": "BarkUI's AAA failures are listed per skin", "met": true, "proof": "README.md" },
-      { "text": "place is in Barkpark's spec through gen_spec with 10 goldens", "met": false, "waits": "Barkpark" },
+      { "text": "place is in Barkpark's spec through gen_spec with 10 goldens", "met": true, "proof": "test/place-goldens.test.mjs" },
       { "text": "12 laws each fail on their planted defect", "met": true, "proof": "feel/laws.json" },
       { "text": "An empty corpus fails", "met": true, "proof": "scripts/check.mjs" }
     ] },

@@ -1,0 +1,138 @@
+{
+  "after": {
+    "blocks": [
+      {
+        "blocks": [
+          {
+            "id": "library-heading",
+            "level": 2,
+            "text": "Reading room",
+            "type": "heading"
+          },
+          {
+            "content": [
+              {
+                "type": "text",
+                "value": "Open late on Thursdays."
+              }
+            ],
+            "id": "library-hours",
+            "type": "paragraph"
+          }
+        ],
+        "id": "library",
+        "layout": {
+          "frames": {
+            "wide": {
+              "cols": 12,
+              "places": {
+                "library-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    13
+                  ],
+                  "z": 0
+                },
+                "library-hours": {
+                  "area": [
+                    2,
+                    3,
+                    3,
+                    11
+                  ],
+                  "z": 0
+                }
+              },
+              "ref": true
+            }
+          },
+          "grid": {
+            "gap": "token:gap.m",
+            "row": "token:row.m"
+          },
+          "mode": "place",
+          "relations": []
+        },
+        "type": "section"
+      }
+    ],
+    "title": "Library",
+    "version": 1
+  },
+  "before": {
+    "blocks": [
+      {
+        "blocks": [
+          {
+            "id": "library-heading",
+            "level": 2,
+            "text": "Reading room",
+            "type": "heading"
+          },
+          {
+            "content": [
+              {
+                "type": "text",
+                "value": "Open late on Thursdays."
+              }
+            ],
+            "id": "library-hours",
+            "type": "paragraph"
+          }
+        ],
+        "id": "library",
+        "layout": {
+          "frames": {
+            "wide": {
+              "cols": 12,
+              "places": {
+                "library-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    13
+                  ],
+                  "z": 0
+                }
+              },
+              "ref": true
+            }
+          },
+          "grid": {
+            "gap": "token:gap.m",
+            "row": "token:row.m"
+          },
+          "mode": "place",
+          "relations": []
+        },
+        "type": "section"
+      }
+    ],
+    "title": "Library",
+    "version": 1
+  },
+  "inverse": {
+    "area": null,
+    "frame": "wide",
+    "id": "library-hours",
+    "op": "place",
+    "section": "library"
+  },
+  "op": {
+    "area": [
+      2,
+      3,
+      3,
+      11
+    ],
+    "frame": "wide",
+    "id": "library-hours",
+    "ifRev": "7",
+    "op": "place",
+    "section": "library",
+    "z": 0
+  }
+}

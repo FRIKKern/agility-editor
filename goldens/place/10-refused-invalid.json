@@ -1,0 +1,117 @@
+{
+  "before": {
+    "blocks": [
+      {
+        "blocks": [
+          {
+            "id": "market-heading",
+            "level": 2,
+            "text": "Saturday market",
+            "type": "heading"
+          },
+          {
+            "content": [
+              {
+                "type": "text",
+                "value": "Stalls open at eight."
+              }
+            ],
+            "id": "market-copy",
+            "type": "paragraph"
+          }
+        ],
+        "id": "market",
+        "layout": {
+          "frames": {
+            "compact": {
+              "cols": 4,
+              "pin": {
+                "by": "owner",
+                "reason": "stacked"
+              },
+              "places": {
+                "market-copy": {
+                  "area": [
+                    2,
+                    1,
+                    3,
+                    5
+                  ]
+                },
+                "market-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    5
+                  ]
+                }
+              }
+            },
+            "wide": {
+              "cols": 12,
+              "places": {
+                "market-copy": {
+                  "area": [
+                    2,
+                    1,
+                    3,
+                    13
+                  ],
+                  "z": 0
+                },
+                "market-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    13
+                  ],
+                  "z": 0
+                }
+              },
+              "ref": true
+            }
+          },
+          "grid": {
+            "gap": "token:gap.m",
+            "row": "token:row.m"
+          },
+          "mode": "place",
+          "relations": []
+        },
+        "type": "section"
+      }
+    ],
+    "title": "Market",
+    "version": 1
+  },
+  "op": {
+    "area": [
+      3,
+      1,
+      4,
+      7
+    ],
+    "frame": "compact",
+    "id": "market-ghost",
+    "ifRev": "7",
+    "op": "place",
+    "section": "market"
+  },
+  "refused": {
+    "code": "invalid",
+    "findings": [
+      {
+        "code": "place-orphan",
+        "message": "market-ghost is not a child of this section",
+        "path": "layout.frames.compact.places.market-ghost"
+      },
+      {
+        "code": "area-width",
+        "message": "colEnd 7 is past the last line 5",
+        "path": "layout.frames.compact.places.market-ghost.area"
+      }
+    ]
+  }
+}

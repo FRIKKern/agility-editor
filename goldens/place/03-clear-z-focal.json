@@ -1,0 +1,136 @@
+{
+  "after": {
+    "blocks": [
+      {
+        "blocks": [
+          {
+            "id": "orchard-heading",
+            "level": 2,
+            "text": "Orchard rows",
+            "type": "heading"
+          },
+          {
+            "alt": "Pear trees in bloom",
+            "id": "orchard-image",
+            "src": "https://example.com/orchard-image.png",
+            "type": "image"
+          }
+        ],
+        "id": "orchard",
+        "layout": {
+          "frames": {
+            "wide": {
+              "cols": 12,
+              "places": {
+                "orchard-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    13
+                  ],
+                  "z": 0
+                },
+                "orchard-image": {
+                  "area": [
+                    2,
+                    1,
+                    6,
+                    13
+                  ]
+                }
+              },
+              "ref": true
+            }
+          },
+          "grid": {
+            "gap": "token:gap.m",
+            "row": "token:row.m"
+          },
+          "mode": "place",
+          "relations": []
+        },
+        "type": "section"
+      }
+    ],
+    "title": "Orchard",
+    "version": 1
+  },
+  "before": {
+    "blocks": [
+      {
+        "blocks": [
+          {
+            "id": "orchard-heading",
+            "level": 2,
+            "text": "Orchard rows",
+            "type": "heading"
+          },
+          {
+            "alt": "Pear trees in bloom",
+            "id": "orchard-image",
+            "src": "https://example.com/orchard-image.png",
+            "type": "image"
+          }
+        ],
+        "id": "orchard",
+        "layout": {
+          "frames": {
+            "wide": {
+              "cols": 12,
+              "places": {
+                "orchard-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    13
+                  ],
+                  "z": 0
+                },
+                "orchard-image": {
+                  "area": [
+                    2,
+                    1,
+                    6,
+                    13
+                  ],
+                  "focal": [
+                    0.2,
+                    0.8
+                  ],
+                  "z": 3
+                }
+              },
+              "ref": true
+            }
+          },
+          "grid": {
+            "gap": "token:gap.m",
+            "row": "token:row.m"
+          },
+          "mode": "place",
+          "relations": []
+        },
+        "type": "section"
+      }
+    ],
+    "title": "Orchard",
+    "version": 1
+  },
+  "op": {
+    "area": [
+      2,
+      1,
+      6,
+      13
+    ],
+    "focal": null,
+    "frame": "wide",
+    "id": "orchard-image",
+    "ifRev": "7",
+    "op": "place",
+    "section": "orchard",
+    "z": null
+  }
+}

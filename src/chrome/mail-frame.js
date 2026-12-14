@@ -110,11 +110,16 @@ export function createMailFrame(doc, region) {
   // blurs. Clearing the fit then let the region grow to its full height around the link, and the box cut its ring
   // (pull request 575). So while focus is on the body the fit stays and the ring goes, and a moment later focus is
   // checked again: by then it is in the email, or it has really left, as a click on the page's empty ground leaves it.
+  // On a slow machine focus can take longer than that to reach the email, and Shift+Tab can enter the email without
+  // the region's focus: so focus found in the region fits it again, and any later look cancels the pending one.
+  let pending;
   /** @param {boolean} [again] */
   const look = (again) => {
-    const at = doc.activeElement, passing = !again && at === doc.body;
-    Object.assign(region.style, region.contains(at) ? pageRing() : passing ? RINGLESS : BARE);
-    if (passing) setTimeout(() => look(true), 250);
+    clearTimeout(pending);
+    const at = doc.activeElement, passing = !again && at === doc.body, inside = region.contains(at);
+    Object.assign(region.style, inside ? pageRing() : passing ? RINGLESS : BARE);
+    if (inside) fitRegion();
+    if (passing) pending = setTimeout(() => look(true), 250);
   };
   const ring = () => setTimeout(look);
   for (const type of ['focusin', 'focusout']) region.addEventListener(type, ring);
@@ -124,7 +129,7 @@ export function createMailFrame(doc, region) {
   // email at 1440 px with 200 % text and the sheet pinned. Focused there, the region stood mostly out of the box,
   // its foot or its top cut and its middle under what follows. While focus is in it, it is no taller than the box,
   // and whole in it, and scrolls the email itself; the arrow keys scroll it too.
-  region.addEventListener('focus', () => {
+  function fitRegion() {
     for (let box = region.parentElement; box && win; box = box.parentElement) {
       if (!/auto|scroll/.test(win.getComputedStyle(box).overflowY)) continue;
       const room = box.clientHeight - 2 * RING_ROOM;
@@ -134,7 +139,8 @@ export function createMailFrame(doc, region) {
       box.scrollTop += up < 0 ? up : Math.min(up, Math.max(0, down));
       return;
     }
-  });
+  }
+  region.addEventListener('focus', fitRegion);
 
   /** @param {number} room */
   function fit(room) {
@@ -167,6 +173,7 @@ export function createMailFrame(doc, region) {
   }
 
   return { stage, frame, show, destroy: () => {
+    clearTimeout(pending);
     for (const type of ['blur', 'focus']) win?.removeEventListener(type, ring);
     observer?.disconnect();
     copy.destroy();
