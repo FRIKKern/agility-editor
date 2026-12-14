@@ -17,3 +17,15 @@ export const loose = () => {
   box.append(field);
   return box;
 };
+// A real slot, then two that borrow its names from another block: a parameter host, and no data-slot of its own.
+export function real(doc) {
+  const host = doc.createElement('ui-input');
+  const button = doc.createElementNS(XHTML, 'button');
+  button.dataset.slot = 'button';
+  host.append(button);
+}
+export const addTo = (host, doc) => { const b = doc.createElementNS(XHTML, 'button'); b.dataset.slot = 'button'; host.append(b); };
+export function borrow(doc, nav) {
+  const button = doc.createElementNS(XHTML, 'button');
+  nav.append(button);
+}

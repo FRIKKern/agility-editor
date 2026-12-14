@@ -29,3 +29,24 @@ test('a createElementNS control passes only as a slot appended to a ui-* part', 
   const loose = lint(ok.replace("createElement('ui-input')", "createElement('div')"), 'loose.js');
   assert.match(loose.join(), /loose\.js:2: a native input slot made by createElementNS that is not put in a ui-\* /);
 });
+
+test('a createElementNS control cannot borrow a slot or a ui-* host from another block', () => {
+  // The two bypasses #599's review found, beside the real code whose names they borrowed.
+  const palette = ["function createFilter(doc) {", "  const host = doc.createElement('ui-input');",
+    "  const input = doc.createElementNS(XHTML, 'input');", "  input.dataset.slot = 'input';", '  host.append(input);',
+    '}', "export const addTo = (host, doc) => { const b = doc.createElementNS(XHTML, 'button'); "
+    + "b.dataset.slot = 'button'; host.append(b); };"].join('\n');
+  assert.deepEqual(lint(palette, 'palette.js'),
+    ['palette.js:7: a native button slot made by createElementNS that is not put in a ui-* part']);
+  const header = ['export function mountMore(doc) {', "  const trigger = doc.createElement('ui-popover-trigger');",
+    "  const button = doc.createElementNS(XHTML, 'button');", "  button.dataset.slot = 'button';",
+    '  trigger.append(button);', '}', 'export function addBare(doc, nav) {',
+    "  const button = doc.createElementNS(XHTML, 'button');", '  nav.append(button);', '}'].join('\n');
+  assert.deepEqual(lint(header, 'header.js'),
+    ['header.js:8: a native button made by createElementNS that is not a UI SDK slot']);
+  // assigned twice in its own block, a name no longer says which element it holds
+  const twice = header.split('\n').slice(0, 6).join('\n').replace("  trigger.append(button);",
+    "  button = doc.createElement('div');\n  trigger.append(button);");
+  assert.deepEqual(lint(twice, 'twice.js'),
+    ['twice.js:3: a native button made by createElementNS that is not a UI SDK slot']);
+});
