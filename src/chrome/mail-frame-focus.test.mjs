@@ -1,10 +1,14 @@
 // The region an email is drawn in is the email's Tab stop while it shows one, and it is ringed while focus is in it.
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { contrast } from '../../test-support/look-tab.mjs';
 import { openChrome } from './chrome-test.mjs';
 import { inspectSection } from './mail-preview-view.js';
+import { createMailFrame } from './mail-frame.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const skip = !findChrome() && 'no Chrome found (set CHROME)';
 const section = {
@@ -102,3 +106,76 @@ test('Tab from the region into the email\'s link keeps the region no taller than
     await evaluate('new Promise((done) => setTimeout(done, 400))');
     assert.deepEqual(await evaluate(fit), { at: 'iframe', capped: true, ring: 'solid', whole: true }, 'on its link');
   });
+
+// Main run 49336008159: on a loaded runner focus took more than 250 ms to cross from the region into the email, so
+// the later look found it on the body and cleared the fit, and the ring came back on the email without the fit. jsdom
+// lays nothing out and moves no focus across frames: the region is 1200 px tall in a 176 px scroll box, focus is set
+// by hand, and the clock is faked (by hand too: Node's mock timers run a setTimeout with no delay after later ones).
+function boxed(/** @type {import('node:test').TestContext} */ t) {
+  let now = 0, id = 0;
+  /** @type {Map<number, [number, number, () => void]>} */
+  const due = new Map();
+  /** @param {() => void} run */
+  const later = (run, ms = 0) => (due.set(++id, [now + ms, id, run]), id);
+  t.mock.method(globalThis, 'setTimeout', later);
+  t.mock.method(globalThis, 'clearTimeout', (/** @type {number} */ key) => due.delete(key));
+  /** @param {number} ms */
+  const tick = (ms) => {
+    for (const end = now + ms; ;) {
+      const next = [...due.values()].filter(([at]) => at <= end).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0];
+      if (!next) return void (now = end);
+      due.delete(next[1]);
+      now = next[0];
+      next[2]();
+    }
+  };
+  const { window } = new JSDOM('<main></main>'), { document } = window;
+  const box = Object.assign(document.createElement('div'), { style: 'overflow-y: auto' });
+  const region = document.createElement('div');
+  box.append(region);
+  document.querySelector('main').append(box);
+  /** @type {Element} */
+  let at = document.body;
+  Object.defineProperty(document, 'activeElement', { get: () => at });
+  Object.defineProperty(box, 'clientHeight', { value: 176 });
+  Object.defineProperty(region, 'offsetHeight', { get: () => parseFloat(region.style.maxHeight) || 1200 });
+  const { frame } = createMailFrame(document, region);
+  t.after(() => window.close());
+  /** @param {Element} to @param {EventTarget} hears @param {string} type @param {number} [wait] */
+  const move = (to, hears, type, wait = 0) => {
+    at = to;
+    hears.dispatchEvent(new window.FocusEvent(type, { bubbles: type.startsWith('focus') }));
+    tick(wait);
+  };
+  const seen = () => ({ maxHeight: region.style.maxHeight, overflowY: region.style.overflowY,
+    ringed: region.style.outlineOffset === '2px' });
+  return { document, window, region, frame, move, seen, tick };
+}
+const FIT = { maxHeight: '160px', overflowY: 'auto', ringed: true };
+
+test('focus that reaches the email after the 250 ms look fits the region to its box again, its ring with it', (t) => {
+  const { document, window, region, frame, move, seen, tick } = boxed(t);
+  move(region, region, 'focus');
+  move(region, region, 'focusin');
+  assert.deepEqual(seen(), FIT, 'on the region');
+  move(document.body, region, 'focusout');
+  assert.deepEqual(seen(), { ...FIT, ringed: false }, 'on the body for a moment: the fit stays, the ring goes');
+  tick(300);
+  assert.deepEqual(seen(), { maxHeight: '', overflowY: '', ringed: false }, 'still on the body at 250 ms');
+  move(frame, window, 'blur');
+  assert.deepEqual(seen(), FIT, 'in the email at last, as Shift+Tab also enters it without the region\'s focus');
+});
+
+test('a look that finds focus in the region cancels the pending one, which wipes no fit or ring later', (t) => {
+  const { document, window, region, frame, move, seen } = boxed(t);
+  move(region, region, 'focus');
+  move(region, region, 'focusin');
+  move(document.body, region, 'focusout', 100);
+  move(frame, window, 'blur', 100);
+  assert.deepEqual(seen(), FIT, 'in the email before the 250 ms look');
+  // Out of the email again, a pass over the body opens a fresh 250 ms: the first look, due at 250 ms, must not run.
+  move(document.body, window, 'focus', 100);
+  assert.deepEqual(seen(), { ...FIT, ringed: false }, 'at 300 ms, the fit kept while focus passes');
+  move(frame, window, 'blur', 1000);
+  assert.deepEqual(seen(), FIT, 'back in the email, and long after');
+});
