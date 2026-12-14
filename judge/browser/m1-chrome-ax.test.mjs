@@ -26,7 +26,7 @@ const CONTROL = new Set(['button', 'checkbox', 'radio', 'switch', 'slider', 'tex
 const GROUP = new Set(['toolbar', 'radiogroup', 'tablist', 'menu', 'menubar', 'group']);
 const LANDMARK = new Set(['banner', 'main', 'navigation', 'complementary', 'region', 'contentinfo', 'form', 'search']);
 const CANVAS = 'agility-canvas';
-// On 2026-12-14 the loaded page held 305 nodes, 163 of them read, and 31 controls outside the canvas.
+// On 2026-12-14 the loaded page held 302 nodes, 161 of them read, and 18 controls outside the canvas.
 const MIN_READ = 100;
 const MIN_CONTROLS = 15;
 
