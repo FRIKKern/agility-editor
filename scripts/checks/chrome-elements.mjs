@@ -1,9 +1,10 @@
 // Seam 5: the editor's chrome is UI SDK elements through BarkUI, and their names, states and roles are the contract
-// agents and journeys drive. Read from the chrome source (src/chrome, src/element; the canvas may need native
-// elements of its own, such as a hidden text box for typing). It fails on:
+// agents and journeys drive. Read from the chrome source (src/chrome, src/element and the standalone index.html; the
+// canvas may need native elements of its own, such as a hidden text box for typing). It fails on:
 //   an onclick handler, or an element given role="button";
 //   a native button, input, select or textarea that is not a UI SDK slot (BarkUI wraps natives as
 //   <ui-button><button data-slot="button">, so a native control must carry data-slot), or one made by createElement;
+//   a native control made by createElementNS that is not given data-slot and appended to a part made as ui-*;
 //   an interactive ui-* part with no accessible name: no aria-label or aria-labelledby on the host or inside it, no
 //   text inside it, and no ui-field-label beside it in its ui-field.
 // The judge reads the rendered accessibility tree for the same rule in M1.
@@ -14,6 +15,9 @@ import { srcEmpty } from '../lib/ratchet.mjs';
 
 const NATIVE_TAG = /<(button|input|select|textarea)\b([^>]*)>/gi; // [^>] spans lines, so split tags are read whole
 const NATIVE_MADE = /createElement\(\s*['"`](button|input|select|textarea)['"`]/i;
+// createElementNS makes a native control too: it is read as a slot only when its variable is given data-slot and is
+// appended to a variable made by createElement('ui-…') in the same file
+const NATIVE_NS = /(?:\b(\w+)\s*=[^=;\n]*?)?createElementNS\(\s*[^,]+,\s*['"`](button|input|select|textarea)['"`]/g;
 const ONCLICK = /\bonclick\s*=|\.onclick\s*=/i;
 const ROLE = /role\s*=\s*\\?['"]button|setAttribute\(\s*['"`]role['"`]\s*,\s*['"`]button/i;
 export const INTERACTIVE = ['ui-button', 'ui-checkbox', 'ui-radio-group', 'ui-switch', 'ui-slider', 'ui-select',
@@ -32,6 +36,16 @@ export function lint(text, f) {
     const where = at0(m.index);
     if (!/data-slot\s*=/.test(m[2])) out.push(`${where}: a native ${m[1]} that is not a UI SDK slot in a ui-* part`);
     else if (!inside) out.push(`${where}: a native ${m[1]} slot that is not inside a ui-* part`);
+  }
+  for (const m of text.matchAll(NATIVE_NS)) {
+    const [v, tag] = [m[1], m[2]];
+    const slot = v && new RegExp(`\\b${v}\\.(dataset\\.slot\\s*=|setAttribute\\(\\s*['"\`]data-slot)`).test(text);
+    const put = v && new RegExp(`\\b(\\w+)\\.(?:append|appendChild|prepend)\\([^)]*\\b${v}\\b`, 'g');
+    const hosts = put ? [...text.matchAll(put)] : [];
+    const inPart = hosts.some(([, h]) => new RegExp(`\\b${h}\\s*=[^;\\n]*createElement\\(\\s*['"\`]ui-`).test(text));
+    const where = `${at0(m.index)}: a native ${tag}`;
+    if (!slot) out.push(`${where} made by createElementNS that is not a UI SDK slot`);
+    else if (!inPart) out.push(`${where} slot made by createElementNS that is not put in a ui-* part`);
   }
   text.split('\n').forEach((l, i) => {
     const at = `${f}:${i + 1}`;
@@ -52,10 +66,14 @@ export default {
   budgetMs: 5000,
   emptyOk: 'src/ does not exist before the first model and geometry ports land',
   plantExpect: [/an onclick handler/, /role="button"/, /not a UI SDK slot/, /made by createElement/,
-    /ui-button has no accessible name/, /slot that is not inside a ui-\* part/, /bad\.mjs:5: a native button/],
+    /ui-button has no accessible name/, /slot that is not inside a ui-\* part/, /bad\.mjs:5: a native button/,
+    /createElementNS that is not a UI SDK slot/, /createElementNS that is not put in a ui-\* part/,
+    /^index\.html:\d+: a native button that is not a UI SDK slot/],
   run(root) {
     const all = files(root).filter((p) => p.startsWith('src/') && /\.(m?js|html)$/.test(p));
-    const list = all.filter((p) => /^src\/(chrome|element)\//.test(p));
+    // the standalone page's own markup is chrome too: it is served at / and holds the header's controls
+    const page = files(root).filter((p) => p === 'index.html');
+    const list = [...all.filter((p) => /^src\/(chrome|element)\//.test(p)), ...page];
     const failures = list.flatMap((f) => lint(readFileSync(join(root, f), 'utf8'), f));
     failures.push(...srcEmpty(root, all));
     return { inputs: list.length, failures };

@@ -8,3 +8,12 @@ export const markup = `
   <ui-button><button data-slot="button" type="button"></button></ui-button>
 `;
 export const made = () => document.createElement('input');
+const XHTML = 'http://www.w3.org/1999/xhtml';
+export const bare = () => document.createElementNS(XHTML, 'button');
+export const loose = () => {
+  const box = document.createElement('div');
+  const field = document.createElementNS(XHTML, 'input');
+  field.dataset.slot = 'input';
+  box.append(field);
+  return box;
+};

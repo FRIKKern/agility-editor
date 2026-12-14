@@ -19,3 +19,13 @@ test('an unnamed button, a bare native control and a div with onclick fail', () 
   const out = lint('<ui-button><button data-slot="button"></button></ui-button>\n<input>\n<div onclick="x()">', 'x');
   assert.equal(out.length, 3, out.join('; '));
 });
+
+test('a createElementNS control passes only as a slot appended to a ui-* part', () => {
+  const ok = ["const host = doc.createElement('ui-input');", "const input = doc.createElementNS(XHTML, 'input');",
+    "input.dataset.slot = 'input';", 'host.append(input);'].join('\n');
+  assert.deepEqual(lint(ok, 'ok.js'), []);
+  const bare = lint("const b = doc.createElementNS(XHTML, 'button');\nwrap.append(b);", 'bare.js');
+  assert.match(bare.join(), /bare\.js:1: a native button made by createElementNS that is not a UI SDK slot/);
+  const loose = lint(ok.replace("createElement('ui-input')", "createElement('div')"), 'loose.js');
+  assert.match(loose.join(), /loose\.js:2: a native input slot made by createElementNS that is not put in a ui-\* /);
+});
