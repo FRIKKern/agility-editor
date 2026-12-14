@@ -29,3 +29,17 @@ export function borrow(doc, nav) {
   const button = doc.createElementNS(XHTML, 'button');
   nav.append(button);
 }
+// Review round 2: a } in a regex literal, a host shadowed by a parameter, data-slot on a member chain.
+export const addLate = (host, doc) => { const end = /^\s*}/; const b = doc.createElementNS(XHTML, 'button'); b.dataset.slot = 'button'; host.append(b); };
+export function shadow(doc) {
+  const host = doc.createElement('ui-button');
+  const b = doc.createElementNS(XHTML, 'button');
+  b.dataset.slot = 'button';
+  [doc.body].forEach((host) => host.append(b));
+}
+export function member(doc, o) {
+  const host = doc.createElement('ui-button');
+  const b = doc.createElementNS(XHTML, 'button');
+  o.b.dataset.slot = 'button';
+  host.append(b);
+}

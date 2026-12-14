@@ -4,7 +4,8 @@
 //   an onclick handler, or an element given role="button";
 //   a native button, input, select or textarea that is not a UI SDK slot (BarkUI wraps natives as
 //   <ui-button><button data-slot="button">, so a native control must carry data-slot), or one made by createElement;
-//   a native control made by createElementNS that is not given data-slot and appended to a part made as ui-*;
+//   a native control made by createElementNS that is not a slot of a ui-* part, read on the parsed source by scope
+//   (scripts/lib/ns-slots.mjs), or one whose tag is not a literal;
 //   an interactive ui-* part with no accessible name: no aria-label or aria-labelledby on the host or inside it, no
 //   text inside it, and no ui-field-label beside it in its ui-field.
 // The judge reads the rendered accessibility tree for the same rule in M1.
@@ -12,15 +13,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { files } from '../lib/files.mjs';
 import { srcEmpty } from '../lib/ratchet.mjs';
+import { nsSlots } from '../lib/ns-slots.mjs';
 
 const NATIVE_TAG = /<(button|input|select|textarea)\b([^>]*)>/gi; // [^>] spans lines, so split tags are read whole
 const NATIVE_MADE = /createElement\(\s*['"`](button|input|select|textarea)['"`]/i;
-// createElementNS makes a native control too. It is read as a slot only within the {…} block it is made in: there
-// its variable is assigned once, given data-slot, and appended to a variable that the same block assigns once, from
-// createElement('ui-…'). A name from another function, a parameter or a second assignment does not count.
-const NATIVE_NS = /(?:\b(\w+)\s*=[^=;\n]*?)?createElementNS\(\s*[^,]+,\s*['"`](button|input|select|textarea)['"`]/g;
-// strings and comments, blanked before braces are counted, so a brace in them does not end a block
-const QUOTED = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`/g;
 const ONCLICK = /\bonclick\s*=|\.onclick\s*=/i;
 const ROLE = /role\s*=\s*\\?['"]button|setAttribute\(\s*['"`]role['"`]\s*,\s*['"`]button/i;
 export const INTERACTIVE = ['ui-button', 'ui-checkbox', 'ui-radio-group', 'ui-switch', 'ui-slider', 'ui-select',
@@ -28,29 +24,6 @@ export const INTERACTIVE = ['ui-button', 'ui-checkbox', 'ui-radio-group', 'ui-sw
   'ui-tabs', 'ui-menu', 'ui-menubar', 'ui-trigger-menu', 'ui-command', 'ui-toolbar'];
 const PART = new RegExp(`<(${INTERACTIVE.join('|')})\\b([^>]*)>([\\s\\S]*?)</\\1>`, 'g');
 const NAMED = /aria-label(?:ledby)?\s*=\s*\\?['"][^'"]+/;
-
-/** The innermost {…} block around index (the whole text at the top level), and the same with strings and comments
- * blanked, so names are matched in code only and literals are read from the block at the same place.
- * @param {string} text @param {number} index */
-function blockAt(text, index) {
-  const b = text.replace(QUOTED, (q) => q.replace(/[^\n]/g, ' '));
-  let start = -1, end = b.length;
-  for (let i = index - 1, depth = 0; i >= 0 && start < 0; i--) {
-    if (b[i] === '}') depth++;
-    else if (b[i] === '{') { if (depth) depth--; else start = i; }
-  }
-  for (let i = start + 1, depth = 0; start >= 0 && i < b.length && end === b.length; i++) {
-    if (b[i] === '{') depth++;
-    else if (b[i] === '}') { if (depth) depth--; else end = i + 1; }
-  }
-  const from = Math.max(0, start);
-  return { seg: text.slice(from, end), bare: b.slice(from, end) };
-}
-
-/** Where code in bare matches re and the block's own text there starts with then (a literal, read unblanked).
- * @param {{ seg: string, bare: string }} block @param {string} re @param {RegExp} [then] */
-const codeAt = ({ seg, bare }, re, then) => [...bare.matchAll(new RegExp(re, 'g'))]
-  .filter((m) => !then || then.test(seg.slice(/** @type {number} */ (m.index))));
 
 export function lint(text, f) {
   const out = [];
@@ -63,20 +36,8 @@ export function lint(text, f) {
     if (!/data-slot\s*=/.test(m[2])) out.push(`${where}: a native ${m[1]} that is not a UI SDK slot in a ui-* part`);
     else if (!inside) out.push(`${where}: a native ${m[1]} slot that is not inside a ui-* part`);
   }
-  for (const m of text.matchAll(NATIVE_NS)) {
-    const [v, tag] = [m[1], m[2]];
-    const block = blockAt(text, m.index);
-    const set = (/** @type {string} */ name) => `(?<![.\\w$])${name}\\s*=(?![=>])`;
-    const own = v && codeAt(block, set(v)).length === 1;
-    const attr = new RegExp(`^${v}\\.setAttribute\\(\\s*['"\`]data-slot['"\`]`);
-    const slot = own && (codeAt(block, `\\b${v}\\.dataset\\.slot\\s*=`).length
-      || codeAt(block, `\\b${v}\\.setAttribute\\(`, attr).length);
-    const put = own ? codeAt(block, `(?<![.\\w$])(\\w+)\\.(?:append|appendChild|prepend)\\([^)]*\\b${v}\\b`) : [];
-    const ui = (/** @type {string} */ h) => new RegExp(`^${h}\\s*=[^;\\n]*createElement\\(\\s*['"\`]ui-`);
-    const inPart = put.some(([, h]) => codeAt(block, set(h)).length === 1 && codeAt(block, set(h), ui(h)).length === 1);
-    const at = `${at0(m.index)}: a native ${tag}`;
-    if (!slot) out.push(`${at} made by createElementNS that is not a UI SDK slot`);
-    else if (!inPart) out.push(`${at} slot made by createElementNS that is not put in a ui-* part`);
+  if (/createElementNS/.test(text)) {
+    out.push(...f.endsWith('.html') ? [`${f}: a createElementNS in markup, which is not parsed`] : nsSlots(f, text));
   }
   text.split('\n').forEach((l, i) => {
     const at = `${f}:${i + 1}`;
@@ -101,7 +62,10 @@ export default {
     /createElementNS that is not a UI SDK slot/, /createElementNS that is not put in a ui-\* part/,
     /^index\.html:\d+: a native button that is not a UI SDK slot/,
     /bad\.mjs:27: a native button slot made by createElementNS that is not put in a ui-\* part/,
-    /bad\.mjs:29: a native button made by createElementNS that is not a UI SDK slot/],
+    /bad\.mjs:33: a native button slot made by createElementNS that is not put in a ui-\* part/,
+    /bad\.mjs:36: a native button slot made by createElementNS that is not put in a ui-\* part/,
+    /bad\.mjs:29: a native button made by createElementNS that is not a UI SDK slot/,
+    /bad\.mjs:42: a native button made by createElementNS that is not a UI SDK slot/],
   run(root) {
     const all = files(root).filter((p) => p.startsWith('src/') && /\.(m?js|html)$/.test(p));
     // the standalone page's own markup is chrome too: it is served at / and holds the header's controls

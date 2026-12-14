@@ -30,23 +30,44 @@ test('a createElementNS control passes only as a slot appended to a ui-* part', 
   assert.match(loose.join(), /loose\.js:2: a native input slot made by createElementNS that is not put in a ui-\* /);
 });
 
-test('a createElementNS control cannot borrow a slot or a ui-* host from another block', () => {
-  // The two bypasses #599's review found, beside the real code whose names they borrowed.
-  const palette = ["function createFilter(doc) {", "  const host = doc.createElement('ui-input');",
-    "  const input = doc.createElementNS(XHTML, 'input');", "  input.dataset.slot = 'input';", '  host.append(input);',
-    '}', "export const addTo = (host, doc) => { const b = doc.createElementNS(XHTML, 'button'); "
-    + "b.dataset.slot = 'button'; host.append(b); };"].join('\n');
-  assert.deepEqual(lint(palette, 'palette.js'),
-    ['palette.js:7: a native button slot made by createElementNS that is not put in a ui-* part']);
-  const header = ['export function mountMore(doc) {', "  const trigger = doc.createElement('ui-popover-trigger');",
-    "  const button = doc.createElementNS(XHTML, 'button');", "  button.dataset.slot = 'button';",
-    '  trigger.append(button);', '}', 'export function addBare(doc, nav) {',
-    "  const button = doc.createElementNS(XHTML, 'button');", '  nav.append(button);', '}'].join('\n');
-  assert.deepEqual(lint(header, 'header.js'),
-    ['header.js:8: a native button made by createElementNS that is not a UI SDK slot']);
-  // assigned twice in its own block, a name no longer says which element it holds
-  const twice = header.split('\n').slice(0, 6).join('\n').replace("  trigger.append(button);",
-    "  button = doc.createElement('div');\n  trigger.append(button);");
-  assert.deepEqual(lint(twice, 'twice.js'),
-    ['twice.js:3: a native button made by createElementNS that is not a UI SDK slot']);
+// Each review case for #599 (two rounds): the createElementNS rule reads the parsed source and resolves names by scope.
+const HOST = "function make(doc) {\n  const host = doc.createElement('ui-button');\n";
+const SLOT = "  const b = doc.createElementNS(X, 'button');\n  b.dataset.slot = 'button';\n";
+const LET = HOST.replace('const host', 'let host');
+const REAL = "function filter(doc) {\n  const host = doc.createElement('ui-input');\n"
+  + "  const i = doc.createElementNS(X, 'input');\n  i.dataset.slot = 'input';\n  host.append(i);\n}\n";
+const ADD = "addTo = (host, doc) => { %; const b = doc.createElementNS(X, 'button'); b.dataset.slot = 'button'; "
+  + 'host.append(b); };';
+const SLOT_ = 'not a UI SDK slot', PART = 'not put in a ui-* part';
+const CASES = [
+  ['a parameter host (round 1)', REAL + ADD.replace('%; ', ''), 7, PART],
+  ["another function's slot (round 1)", "function more(doc) {\n"
+    + "  const trigger = doc.createElement('ui-popover-trigger');\n"
+    + "  const button = doc.createElementNS(X, 'button');\n  button.dataset.slot = 'button';\n"
+    + "  trigger.append(button);\n}\nfunction bare(doc, nav) {\n  const button = doc.createElementNS(X, 'button');\n"
+    + '  nav.append(button);\n}', 8, SLOT_],
+  ['1: a } in a regex literal', REAL + ADD.replace('%', 'const end = /^\\s*}/'), 7, PART],
+  ['1: a } in a nested template', REAL + ADD.replace('%', 'const t = `${`}`}`'), 7, PART],
+  ['2: host shadowed by a forEach parameter', `${HOST + SLOT}  [doc.body].forEach((host) => host.append(b));\n}`,
+    3, PART],
+  ['2: host shadowed by a function parameter', `${HOST + SLOT}  function put(host) { host.append(b); }\n`
+    + '  put(doc.body);\n}', 3, PART],
+  ['2: host shadowed by for…of', `${HOST + SLOT}  for (const host of [doc.body]) host.append(b);\n}`, 3, PART],
+  ['3: let host &&=', `${LET + SLOT}  { host &&= doc.body; }\n  host.append(b);\n}`, 3, PART],
+  ['3: let host destructured', `${LET + SLOT}  { [host] = [doc.body]; }\n  host.append(b);\n}`, 3, PART],
+  ['3: let host set in a template', LET + SLOT + '  `${host = doc.body}`;\n  host.append(b);\n}', 3, PART],
+  ['4: data-slot on a member chain', `${HOST}  const b = doc.createElementNS(X, 'button');\n`
+    + "  o.b.dataset.slot = 'button';\n  host.append(b);\n}", 3, SLOT_],
+  ['4: a member passed, b put elsewhere', `${HOST + SLOT}  host.append(o.b);\n  doc.body.append(b);\n}`, 3, PART],
+];
+
+test('a createElementNS slot passes only when its own binding is slotted and put in a const ui-* part', () => {
+  assert.deepEqual(lint(`${HOST + SLOT}  host.append(b);\n}`, 'ok.js'), []);
+  assert.deepEqual(lint(REAL, 'real.js'), []);
+  for (const [name, code, line, why] of CASES) {
+    const tag = why === PART ? 'native button slot' : 'native button';
+    assert.deepEqual(lint(code, 'x.js'), [`x.js:${line}: a ${tag} made by createElementNS that is ${why}`], name);
+  }
+  assert.deepEqual(lint("const t = doc.createElementNS(X, tag);", 'tag.js'),
+    ['tag.js:1: a createElementNS whose tag is not a literal']);
 });
