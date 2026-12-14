@@ -1,9 +1,11 @@
 // Seam 5: the editor's chrome is UI SDK elements through BarkUI, and their names, states and roles are the contract
-// agents and journeys drive. Read from the chrome source (src/chrome, src/element; the canvas may need native
-// elements of its own, such as a hidden text box for typing). It fails on:
+// agents and journeys drive. Read from the chrome source (src/chrome, src/element and the standalone index.html; the
+// canvas may need native elements of its own, such as a hidden text box for typing). It fails on:
 //   an onclick handler, or an element given role="button";
 //   a native button, input, select or textarea that is not a UI SDK slot (BarkUI wraps natives as
 //   <ui-button><button data-slot="button">, so a native control must carry data-slot), or one made by createElement;
+//   a native control made by createElementNS that is not a slot of a ui-* part, read on the parsed source by scope
+//   (scripts/lib/ns-slots.mjs), or one whose tag is not a literal;
 //   an interactive ui-* part with no accessible name: no aria-label or aria-labelledby on the host or inside it, no
 //   text inside it, and no ui-field-label beside it in its ui-field.
 // The judge reads the rendered accessibility tree for the same rule in M1.
@@ -11,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { files } from '../lib/files.mjs';
 import { srcEmpty } from '../lib/ratchet.mjs';
+import { nsSlots } from '../lib/ns-slots.mjs';
 
 const NATIVE_TAG = /<(button|input|select|textarea)\b([^>]*)>/gi; // [^>] spans lines, so split tags are read whole
 const NATIVE_MADE = /createElement\(\s*['"`](button|input|select|textarea)['"`]/i;
@@ -33,6 +36,9 @@ export function lint(text, f) {
     if (!/data-slot\s*=/.test(m[2])) out.push(`${where}: a native ${m[1]} that is not a UI SDK slot in a ui-* part`);
     else if (!inside) out.push(`${where}: a native ${m[1]} slot that is not inside a ui-* part`);
   }
+  if (/createElementNS/.test(text)) {
+    out.push(...f.endsWith('.html') ? [`${f}: a createElementNS in markup, which is not parsed`] : nsSlots(f, text));
+  }
   text.split('\n').forEach((l, i) => {
     const at = `${f}:${i + 1}`;
     if (ONCLICK.test(l)) out.push(`${at}: an onclick handler; use a BarkUI ui-* part`);
@@ -52,10 +58,19 @@ export default {
   budgetMs: 5000,
   emptyOk: 'src/ does not exist before the first model and geometry ports land',
   plantExpect: [/an onclick handler/, /role="button"/, /not a UI SDK slot/, /made by createElement/,
-    /ui-button has no accessible name/, /slot that is not inside a ui-\* part/, /bad\.mjs:5: a native button/],
+    /ui-button has no accessible name/, /slot that is not inside a ui-\* part/, /bad\.mjs:5: a native button/,
+    /createElementNS that is not a UI SDK slot/, /createElementNS that is not put in a ui-\* part/,
+    /^index\.html:\d+: a native button that is not a UI SDK slot/,
+    /bad\.mjs:27: a native button slot made by createElementNS that is not put in a ui-\* part/,
+    /bad\.mjs:33: a native button slot made by createElementNS that is not put in a ui-\* part/,
+    /bad\.mjs:36: a native button slot made by createElementNS that is not put in a ui-\* part/,
+    /bad\.mjs:29: a native button made by createElementNS that is not a UI SDK slot/,
+    /bad\.mjs:42: a native button made by createElementNS that is not a UI SDK slot/],
   run(root) {
     const all = files(root).filter((p) => p.startsWith('src/') && /\.(m?js|html)$/.test(p));
-    const list = all.filter((p) => /^src\/(chrome|element)\//.test(p));
+    // the standalone page's own markup is chrome too: it is served at / and holds the header's controls
+    const page = files(root).filter((p) => p === 'index.html');
+    const list = [...all.filter((p) => /^src\/(chrome|element)\//.test(p)), ...page];
     const failures = list.flatMap((f) => lint(readFileSync(join(root, f), 'utf8'), f));
     failures.push(...srcEmpty(root, all));
     return { inputs: list.length, failures };
