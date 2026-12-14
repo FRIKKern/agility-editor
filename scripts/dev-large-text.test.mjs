@@ -3,7 +3,7 @@
 // at 390 it still does. At 1280 px and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches
 // every control before the canvas, each one ringed, whole in the window and on top. Publish request's
 // column is the button's own width, so More follows it with the nav's gap, and every reason it gives
-// beside Check page fits in the two lines the header keeps for it.
+// beside Check page fits in the two lines the header keeps for it, an empty page's too.
 // With AGILITY_EVIDENCE_DIR set it saves large-text-<width>-<font>-<scheme>.png there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -100,7 +100,7 @@ test('Publish request is as wide as its button, so More follows with the nav\'s 
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
   const tab = await journeyTab(t);
-  for (const [width, font] of [[1024, 16], [1152, 16], [1280, 16], [390, 16], [1440, 32]]) {
+  for (const [width, font] of [[1024, 16], [1152, 16], [1280, 16], [390, 16], [768, 16], [1440, 16], [1440, 32]]) {
     await load(tab, { width, font });
     const read = () => tab.evaluate(`(() => {
       const button = ${q(PUBLISH)}.getBoundingClientRect();
@@ -110,7 +110,7 @@ test('Publish request is as wide as its button, so More follows with the nav\'s 
       return { gap: more.left - button.right, navGap: parseFloat(getComputedStyle(nav).columnGap),
         sameRow: more.top === button.top, lines: note.scrollHeight / parseFloat(getComputedStyle(note).lineHeight),
         nav: nav.getBoundingClientRect().height,
-        canvas: ${q(BLOCK)}.closest('[data-slot=agility-canvas]').getBoundingClientRect().top };
+        canvas: ${q(BLOCK)}?.closest('[data-slot=agility-canvas]').getBoundingClientRect().top };
     })()`);
     const start = await read();
     assert.ok(start.sameRow, `at ${width}, More is on Publish request's row`);
@@ -122,6 +122,19 @@ test('Publish request is as wide as its button, so More follows with the nav\'s 
       assert.ok(now.lines <= 2.05, `at ${width}, "${reason}" takes ${now.lines} lines`);
       assert.deepEqual([now.nav, now.canvas], [start.nav, start.canvas], `at ${width}, "${reason}" moves nothing`);
     }
+    // An empty page: the note the bar itself writes, not one set here, fits too and leaves the header as it was.
+    await tab.evaluate(`(() => {
+      const editor = document.querySelector('bp-agility'), section = editor.section;
+      section.blocks = [];
+      for (const frame of Object.values(section.layout.frames)) if (frame.places) frame.places = {};
+      editor.section = section;
+    })()`);
+    await tab.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    const empty = await read();
+    const said = await tab.evaluate(`document.querySelector('[data-slot=agility-publish] small').textContent`);
+    assert.match(said, /Start again/, `at ${width}, the empty page's reason names Start again`);
+    assert.ok(empty.lines <= 2.05, `at ${width}, the empty page's "${said}" takes ${empty.lines} lines`);
+    assert.equal(empty.nav, start.nav, `at ${width}, the empty page's reason leaves the header as it was`);
   }
 });
 
