@@ -20,7 +20,6 @@ export class BpAgility extends ReflectedAttrs {
   static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly', 'draft-unsaved'];
 
   #mounted = false;
-  #readySent = false;
   #renderDepth = 0;
   #renderGen = 0;
   #restoreFocus = null;
@@ -36,7 +35,8 @@ export class BpAgility extends ReflectedAttrs {
     this.#ctrl = createController({
       getFrame: () => this.frame, getFields: () => this.fields,
       isReadOnly: () => this.readOnly,
-      requiresAccept: () => Boolean(this.getAttribute('doc-id') || this.getAttribute('dataset')),
+      getContract: () => this.contract,
+      requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
       hasFocus: () => hasCanvasFocus(this.#canvas),
       canFocus: () => this.#canFocus(),
       onRender: () => { if (this.#mounted) this.#render(); },
@@ -54,7 +54,7 @@ export class BpAgility extends ReflectedAttrs {
       },
       onSay: (text) => sayKey(this.#canvas, text),
       onEmit: (name, detail) => {
-        this.#emit(name, detail);
+        this.emit(name, detail);
         const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
         if (side) afterStep(this.#canvas, this.#ctrl, side, () => this.#revealFocusedBlock());
       },
@@ -89,7 +89,7 @@ export class BpAgility extends ReflectedAttrs {
         onFrame: (next) => this.#fit.pick(next),
         onUndo: () => this.undo(),
         onRedo: () => this.redo(),
-        onPublishRequest: () => requestPublish(this, this.#emit),
+        onPublishRequest: () => requestPublish(this, this.emit),
         undoKeysTarget: this,
       });
       this.append(this.#chrome.bar, this.#canvas);
@@ -97,20 +97,20 @@ export class BpAgility extends ReflectedAttrs {
     }
     syncHostAttrs(this);
     this.#render();
-    if (!this.#readySent) { this.#readySent = true; this.#emit('ready', { contract: this.contract }); }
+    super.connectedCallback();
   }
 
   disconnectedCallback() {
     this.#pointer?.cancel();
     this.#ctrl.cancelKeyRun();
-    this.#readySent = false;
+    super.disconnectedCallback();
   }
 
   /** @param {string} name @param {string | null} oldVal @param {string | null} newVal */
   attributeChangedCallback(name, oldVal, newVal) {
-    if (oldVal === newVal) return;
+    if (oldVal === newVal || (name === 'contract' && (oldVal ?? '0.1') === this.contract)) return;
     let rerender = name === 'frame';
-    if (name === 'doc-id' || name === 'dataset') rerender = this.#ctrl.rebind();
+    if (['doc-id', 'dataset', 'contract'].includes(name)) rerender = this.#ctrl.rebind();
     else if (rerender || (name === 'readonly' && this.readOnly)) {
       if (rerender) this.#ctrl.finishKeyRun();
       else rerender = this.#ctrl.cancelKeyRun();
@@ -118,6 +118,7 @@ export class BpAgility extends ReflectedAttrs {
     }
     syncHostAttrs(this);
     if (this.#mounted) rerender ? this.#render() : this.#syncChrome();
+    if (name === 'contract') this.announceContract();
   }
   get frame() { return this.getAttribute('frame') || this.#fit.frame; }
   set frame(v) { this.setAttribute('frame', v || 'wide'); }
@@ -125,6 +126,11 @@ export class BpAgility extends ReflectedAttrs {
   set rev(v) { this.#ctrl.rev = v; }
   get accept() { return this.#ctrl.accept; }
   set accept(fn) { this.#ctrl.accept = fn; }
+  /** @type {import('./commit.js').CoreAcceptor | null} */
+  get acceptor() { return this.accept; }
+  set acceptor(fn) { this.accept = fn; }
+  get fieldRevs() { return this.#ctrl.fieldRevs; }
+  set fieldRevs(v) { this.#ctrl.fieldRevs = v; }
   get selected() { return this.#ctrl.selected; }
   select(/** @type {string[]} */ ids) { this.#ctrl.select(ids); }
 
@@ -282,11 +288,6 @@ export class BpAgility extends ReflectedAttrs {
     if (!toggle && ctrl.epoch === beforeEpoch && this.#focusGen === beforeFocus && hasCanvasFocus(this.#canvas)) {
       this.#pointer?.start(ev, target);
     }
-  };
-
-  #emit = (/** @type {string} */ name, /** @type {object} */ detail) => {
-    const EventCtor = this.ownerDocument?.defaultView?.CustomEvent ?? CustomEvent;
-    this.dispatchEvent(new EventCtor(`bp-agility:${name}`, { bubbles: true, composed: true, detail }));
   };
 }
 

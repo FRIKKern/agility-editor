@@ -1,54 +1,79 @@
-import { isBlockBindingOp } from '../ops/block-binding.js';
-import { acceptBatch, createOutbox } from './commit.js';
-
-/** Refuses host-local binding ops before a batch can reach a seam 2 acceptor. @type {typeof acceptBatch} */
-export const acceptHostBatch = (accept, ops, rev, opts, onAccepted, onRejected) => {
-  if (accept || opts.requireAccept) {
-    const local = ops.find((op) => isBlockBindingOp(op) || op.op === 'restore-removed-block');
-    if (local) {
-      onRejected(Object.assign(new Error(`${local.op} is host-local; a host that accepts ops cannot send it`),
-        { code: 'unsupported-op' }));
-      return { pending: false, ok: false };
-    }
-  }
-  return acceptBatch(accept, ops, rev, opts, onAccepted, onRejected);
-};
+import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 
 /** @typedef {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
- *   getFields?: () => import('../model/bound-display.js').FieldTitles,
+ *   getContract?: () => string, getFields?: () => import('../model/bound-display.js').FieldTitles,
  *   onPreview?: (section: import('../model/types.js').Section, frame: string, ids: string[]) => void,
  *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
  *   onSyncSelection: () => void, onFocusSelected: (reveal?: boolean) => void, onSay?: (text: string) => void,
  *   onEmit: (name: string, detail: object) => void }} ControllerHost */
 
-/** @param {{ epoch: () => number, rev: () => string, accept: () => Parameters<typeof acceptBatch>[0],
- *   requiresAccept?: () => boolean, sync: () => void, emit: Parameters<typeof createOutbox>[0] }} host */
-export function createSubmission(host) {
-  /** @type {{ abort?: () => void }} */ let pending = null;
-  const settle = createOutbox(host.emit, host.epoch);
+/** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit */
+export function createSubmission(host, epoch, emit) {
+  /** @typedef {{ abort?: () => void, text?: (reason: string) => void }} Pending */
+  /** @type {Pending | null} */ let pending = null;
+  /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
+  const settle = createOutbox(emit, epoch);
+  const core = () => host.getContract?.() === '0.2';
+  let fields = copyFieldRevs({});
   return {
+    get accept() { return accept; },
+    set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
+    get fieldRevs() { return structuredClone(fields); },
+    set fieldRevs(value) {
+      const next = copyFieldRevs(value);
+      const replacing = core() && pending !== null;
+      if (replacing) this.clear(true);
+      fields = next;
+      if (replacing) host.onSyncChrome();
+    },
+    local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
-    settle,
+    core, settle,
+    error: (err, code) => errorDetail(err, code, core()),
+    seed(value) {
+      let next;
+      try { next = copyFieldRevs(core() ? value ?? {} : {}); }
+      catch (err) { emit('error', errorDetail(err, 'invalid-section', true)); return false; }
+      this.clear();
+      fields = next;
+      return true;
+    },
+    // A pending inline edit keeps its box until the server decides. Rejection leaves the draft editable.
+    textResult() {
+      const req = pending;
+      if (!core() || !req) return '';
+      return new Promise(/** @param {(reason: string) => void} resolve */ (resolve) => { req.text = resolve; });
+    },
     clear(abort = false) {
       const req = pending;
       pending = null;
+      fields = {};
+      req?.text?.('the document was replaced');
       if (abort) req?.abort?.();
     },
-    /** @param {any[]} ops @param {(post: import('./commit.js').PostEvent, rev: string) => void} onAccepted
+    /** @param {any[]} ops @param {string} rev
+     * @param {(post: import('./commit.js').PostEvent, rev: string) => void} onAccepted
      * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected */
-    submit(ops, onAccepted, onRejected, abort = null) {
-      const at = host.epoch(), req = { abort };
+    submit(ops, rev, onAccepted, onRejected, abort = null) {
+      const at = epoch();
+      /** @type {Pending} */ const req = { abort };
       pending = req;
-      const live = () => at === host.epoch() && pending === req;
-      const run = (/** @type {typeof onAccepted | typeof onRejected} */ body) => (/** @type {any} */ arg) => {
+      const live = () => at === epoch() && pending === req;
+      const run = (body) => {
         if (!live()) return;
         pending = null;
-        settle(at, (post) => body(post, arg));
+        settle(at, body);
       };
-      const opts = { requireAccept: host.requiresAccept?.() };
-      const st = acceptHostBatch(host.accept(), ops, host.rev(), opts, run(onAccepted), run(onRejected));
-      if (!st.pending && pending === req) pending = null;
-      else if (live()) host.sync();
+      const opts = { requireAccept: host.requiresAccept?.(), ifFieldRev: core() ? fields : undefined };
+      const st = acceptBatch(accept, ops, rev, opts, (next, nextFields) => run((post) => {
+        if (nextFields) fields = nextFields;
+        req.text?.('');
+        onAccepted(post, next);
+      }), (err) => run((post) => {
+        req.text?.('the editor refused the edit');
+        onRejected(post, err);
+      }));
+      if (live()) host.onSyncChrome();
       return st.ok;
     },
   };

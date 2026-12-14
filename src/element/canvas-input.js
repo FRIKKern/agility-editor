@@ -125,8 +125,7 @@ export function createCanvas(doc, ctrl) {
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
       const set = { [field]: value };
-      const done = ctrl.apply({ op: 'patch-block', id, set }, blockEditLabel(block, set));
-      return done ? '' : 'the editor refused the edit';
+      return ctrl.applyText({ op: 'patch-block', id, set }, blockEditLabel(block, set));
     };
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
     const starter = starterWords(block).has(words.trim());

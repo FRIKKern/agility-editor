@@ -12,7 +12,7 @@ import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 /** @typedef {import('../model/types.js').Block} Block */
 /**
  * @typedef {{ multiline: boolean, label: string, words: string, starter?: boolean, say: (text: string) => string,
- *   commit: (value: string) => string, wait: (run: () => void) => boolean }} TextEdit
+ *   commit: (value: string) => string | Promise<string>, wait: (run: () => void) => boolean }} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
  * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
@@ -103,11 +103,16 @@ export function editText(node, { multiline, label, words, starter, say, commit, 
   error.style.cssText = ERROR;
   let open = true;
   /** @param {boolean} save @param {boolean} refocus */
-  const finish = (save, refocus) => {
+  const finish = async (save, refocus) => {
     if (!open) return;
     const value = cleanText(box.value, multiline);
     open = false; // a commit renders, and the render's blur must not end the box a second time
-    const why = save && value ? commit(value) : '';
+    let why = save && value ? commit(value) : '';
+    if (typeof why !== 'string') {
+      box.readOnly = true;
+      why = await why;
+      box.readOnly = false;
+    }
     if (why && box.isConnected) {
       open = true;
       box.title = `${label} not saved: ${why}`;
