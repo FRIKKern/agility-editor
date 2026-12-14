@@ -12,6 +12,13 @@ test('main runs everything, including the judge', () => {
   assert.deepEqual(plan(null).matrix.include.map((j) => j.name), JOBS.map((j) => j.name));
 });
 
+test('every PR and main run the pinned Fluid proof once', () => {
+  for (const changed of [null, ['docs/SEAMS.md']]) {
+    const jobs = plan(changed).matrix.include;
+    assert.equal(jobs.filter(({ run }) => run === 'node --test scripts/dev-m2-fluid.mjs').length, 1);
+  }
+});
+
 test('a PR runs the judge only when it touches src, feel or judge', () => {
   assert.equal(plan(['docs/SEAMS.md', 'scripts/check.mjs']).judge, false);
   assert.equal(plan(['src/model/block.js']).judge, true);

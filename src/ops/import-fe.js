@@ -127,11 +127,13 @@ function compactPlaces(items) {
 
 /** Import a descriptor with one `blocks` or `items` list. Preserve its supplied order when requested.
  * With no compact box, a block stacks after the supplied compact boxes and keeps its wide height and focal point.
- * @param {unknown} source @param {{ preserveOrder?: boolean }} [options] @returns {Section}
+ * @param {unknown} source @param {{ preserveOrder?: boolean, allowEmpty?: boolean }} [options] @returns {Section}
  */
 export function importFluidSection(source, options = {}) {
-  const { preserveOrder = false } = record(snapshot(options, 'options'), ['preserveOrder'], 'options');
+  const { preserveOrder = false, allowEmpty = false } = record(snapshot(options, 'options'),
+    ['preserveOrder', 'allowEmpty'], 'options');
   if (typeof preserveOrder !== 'boolean') refuse('options.preserveOrder', 'expected a boolean');
+  if (typeof allowEmpty !== 'boolean') refuse('options.allowEmpty', 'expected a boolean');
   const fields = record(snapshot(source, 'source'),
     ['id', 'blocks', 'items', 'wideCols', 'compactCols', 'rowToken', 'gapToken'], 'source');
   const { id, blocks, items, wideCols = COLS.wide, compactCols = COLS.compact,
@@ -141,9 +143,10 @@ export function importFluidSection(source, options = {}) {
   if (compactCols !== COLS.compact) refuse('source.compactCols', `expected ${COLS.compact} columns`);
   if (typeof rowToken !== 'string' || typeof gapToken !== 'string')
     refuse('source', 'rowToken and gapToken must be token names');
-  const list = blocks ?? items;
-  if ((blocks !== undefined && items !== undefined) || !Array.isArray(list) || !list.length)
-    refuse('source', 'expected one nonempty blocks or items list');
+  const list = blocks === undefined ? items : blocks;
+  if ((blocks !== undefined && items !== undefined) || !Array.isArray(list))
+    refuse('source', 'expected one blocks or items list');
+  if (!list.length && !allowEmpty) refuse('source', 'expected one nonempty blocks or items list');
   const name = blocks === undefined ? 'items' : 'blocks';
   const placed = list.map((entry, index) => readItem(entry, `source.${name}.${index}`));
   const ids = new Set(placed.map(({ block }) => block.id));
@@ -158,15 +161,15 @@ export function importFluidSection(source, options = {}) {
     frames: { wide: { cols: COLS.wide, ref: true, places: wide },
       compact: { cols: COLS.compact, places: compactPlaces(placed) } },
   } };
-  const findings = audit(section);
+  const findings = audit(section, allowEmpty);
   if (findings.length) throw new OpRefused('fluid-import', findings[0].message, findings);
   return section;
 }
 
 /** @param {any} section @returns {Finding[]} */
-function audit(section) {
+function audit(section, allowEmpty = false) {
   const blocks = section?.blocks;
-  if (!Array.isArray(blocks) || !blocks.length || blocks.some((block) => !idFits(block?.id)))
+  if (!Array.isArray(blocks) || (!allowEmpty && !blocks.length) || blocks.some((block) => !idFits(block?.id)))
     return [{ code: 'blocks', path: 'blocks', message: 'expected a nonempty list of blocks with safe ids' }];
   const findings = validateSection(section);
   // A clean seam pass also establishes dense areas and focal points on the plain data snapshot.
@@ -199,11 +202,13 @@ function audit(section) {
 }
 
 /** Check both pinned grids, including seam validity, focal bounds and overlap. @param {unknown} section */
-export function auditFluidImport(section) {
+export function auditFluidImport(section, options = {}) {
   /** @type {Finding[]} */
   let findings;
   try {
-    findings = audit(snapshot(section, 'section'));
+    const { allowEmpty = false } = record(snapshot(options, 'options'), ['allowEmpty'], 'options');
+    if (typeof allowEmpty !== 'boolean') refuse('options.allowEmpty', 'expected a boolean');
+    findings = audit(snapshot(section, 'section'), allowEmpty);
   } catch (error) {
     findings = error instanceof OpRefused ? error.findings
       : [{ code: 'section', path: '', message: 'expected a valid placement section' }];
