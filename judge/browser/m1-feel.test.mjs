@@ -9,10 +9,12 @@ describe('M1 feel laws in headless Chrome', { skip: !findChrome() }, () => {
   const port = 23500 + (process.pid % 1500);
   /** @type {Awaited<ReturnType<typeof runM1FeelProof>>} */
   let result;
-  before(async () => { result = await runM1FeelProof({ port }); });
+  before(async () => { result = await runM1FeelProof({ port, plant: true }); });
 
-  test('LAT-1, UNDO-1, KEY-1 and SEAM-1 pass on the recorded interactions', async () => {
+  test('LAT-1, UNDO-1, KEY-1 and SEAM-1 pass on the recorded interactions', async (t) => {
     const { passed, verdicts, proof, trace } = result;
+    const said = verdicts.map(({ id, status, measured, threshold }) => ({ id, status, measured, threshold }));
+    t.diagnostic(JSON.stringify(said));
     assert.deepEqual(verdicts.map(({ id, status }) => [id, status]),
       ['LAT-1', 'UNDO-1', 'KEY-1', 'SEAM-1'].map((id) => [id, 'pass']), JSON.stringify(verdicts, null, 2));
     assert.equal(passed, true);
@@ -55,5 +57,28 @@ describe('M1 feel laws in headless Chrome', { skip: !findChrome() }, () => {
     const failed = verifyFeelLaws({ proof, trace }, loadFeelLaws()).filter(({ status }) => status === 'fail');
     assert.deepEqual(failed.map(({ id }) => id), ['UNDO-1']);
     assert.deepEqual(failed[0].failures, [{ event_index: index, metric: 'undo_steps', measured: 2, threshold: 1 }]);
+  });
+
+  test('SEAM-1 measures the editor\'s own text box: the hero\'s first glyph before, open and after', (t) => {
+    const edits = result.trace.events.filter(({ type }) => type === 'text-edit');
+    assert.equal(edits.length, 1);
+    const blocks = ['h1', 'p1', 'img', 'a1', 'glyph:h1:0'];
+    for (const phase of ['before', 'editing', 'after']) {
+      assert.deepEqual(edits[0][phase].map(({ block }) => block), blocks, phase);
+    }
+    t.diagnostic(JSON.stringify(edits[0].editing.at(-1)));
+  });
+
+  test('SEAM-1 rejects a text box the same browser drew 1 px low', () => {
+    const { proof, trace, planted } = structuredClone(result);
+    const index = trace.events.findIndex(({ type }) => type === 'text-edit');
+    trace.events[index] = planted;
+    const failed = verifyFeelLaws({ proof, trace }, loadFeelLaws()).filter(({ status }) => status === 'fail');
+    assert.deepEqual(failed.map(({ id }) => id), ['SEAM-1']);
+    // A 1 px shift reads as 1 px, give or take the float sum of the box's position.
+    const failures = failed[0].failures.map((f) => ({ ...f, measured: Math.round(f.measured * 64) / 64 }));
+    assert.deepEqual(failures, [
+      { event_index: index, metric: 'box-drift-px', measured: 1, threshold: 0, phase: 'editing', block: 'glyph:h1:0' },
+    ]);
   });
 });
