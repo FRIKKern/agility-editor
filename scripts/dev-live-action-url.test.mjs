@@ -156,5 +156,6 @@ test('a URL-less Action stays on the canvas and its omission is explained across
   await ready(`${q('#proof-state')}.textContent === 'Blocked'`);
   const findings = (await evaluate(`${q('#proof-findings')}.innerText`)).split('\n');
   equal(findings.filter((line) => line === NOTE).length, 1, findings.join('\n'));
-  ok((await evaluate(`${q(CHECK)}.innerText`)).split('\n').includes(NOTE));
+  // The note's line ends on its Show, which names the Action.
+  ok((await evaluate(`${q(CHECK)}.innerText`)).split('\n').some((line) => line.startsWith(`${NOTE} Show `)));
 });
