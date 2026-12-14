@@ -11,7 +11,7 @@ Design on a real visual canvas — like Wix Studio / Editor X — where every el
 3. **Focused outputs, no format bloat.** **Web, Email, and Terminal** first — then **Markdown** (native `.md` with selective SVGs, never a whole file turned into an SVG), **PDF / Print, Word, and EPUB**.
 
 > [!NOTE]
-> **Honest status:** The `<bp-agility>` canvas, BarkUI controls, 12 feel laws, headless Chrome judge, and email/terminal converters are tested code on `main`. **There is no standalone page you can open and click around yet** — wiring up the first real editable page (`M1: One real page`) is next.
+> **Honest status:** The `<bp-agility>` canvas, BarkUI controls, 12 feel laws, headless Chrome judge, and email/terminal converters are tested code on `main`. **`npm run dev` opens a standalone page you can click around:** its starting draft (heading, paragraph, figure and action) is editable on the canvas and in the inspector, wide and compact layouts are pinned and edited one at a time, and `/live` shows the saved draft. That is the first of `M1: One real page`'s five criteria; the other four (all-BarkUI chrome, the feel laws green on that page, the judge's ten seeded faults, live within 1px of the canvas) are still in progress.
 
 ## Built as web, adapted with taste
 
@@ -28,7 +28,7 @@ Everything is authored once as web. Content, meaning, and field bindings live on
 
 ## What is live on `main`
 
-The web canvas is an embeddable component (`<bp-agility>`), and the email, terminal, field, and check modules are tested plain JavaScript (no build step). The standalone editable page and Barkpark's publish wall are next.
+The web canvas is an embeddable component (`<bp-agility>`), and the email, terminal, field, and check modules are tested plain JavaScript (no build step). `npm run dev` serves the standalone editable page at `http://127.0.0.1:4173/` and its live page at `/live`; Barkpark's publish wall is next.
 
 | Part | Available today |
 | :--- | :--- |
@@ -50,6 +50,7 @@ Plain JavaScript modules with Node.js 22+ and no build step:
 
 ```sh
 npm ci
+npm run dev   # the editable page at http://127.0.0.1:4173/, its live page at /live
 npm test
 ```
 
