@@ -12,6 +12,8 @@ const CHECK_FIRST = 'Run Check page first';
  * name the way back that + Block names too (palette-mount.js): + Block has nowhere to place one. */
 export const NOTHING_TO_CHECK = 'Nothing to check yet: use Start again on the canvas to bring back the starting '
   + 'blocks.';
+// The note under Publish request keeps to two lines, so it says that much in short; the tooltip keeps all of it.
+const NOTHING_SHORT = 'No blocks yet. Use Start again below.';
 // While that check runs, it waits on its result rather than telling the author to run what they just ran.
 const CHECKING = 'Waiting for Check page';
 // When it couldn't run, nothing was checked: it says so, and to try again.
@@ -140,7 +142,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     // Keep the last reason in the grid so enabling Publish request does not shift the canvas.
     note.style.visibility = reason ? '' : 'hidden';
     if (reason) {
-      if (note.textContent !== reason) note.textContent = reason;
+      const said = reason === NOTHING_TO_CHECK ? NOTHING_SHORT : reason;
+      if (note.textContent !== said) note.textContent = said;
       publish.slot.setAttribute('aria-describedby', note.id);
     } else {
       publish.slot.removeAttribute('aria-describedby');

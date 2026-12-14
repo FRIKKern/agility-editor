@@ -192,7 +192,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await saveAndCheck(NOTHING);
     await evaluate("window.note = document.querySelector('[data-slot=agility-publish] small')");
     assert.deepEqual(await publishState(), [true, 'true', -1, NOTHING, true, 'visible']);
-    assert.equal(await evaluate('note.textContent'), NOTHING);
+    assert.equal(await evaluate('note.textContent'), 'No blocks yet. Use Start again below.', 'two lines, under it');
     assert.equal(await evaluate('document.activeElement.id'), 'proof-status', 'focus lands on the line');
     await screenshot('08-no-blocks.png', '#proof-status');
   });
