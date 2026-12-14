@@ -94,3 +94,23 @@ test('forward and backward step across implicit and tied layers in source order,
     }
   }
 });
+
+test('tied model-valid integers beyond MAX_SAFE_INTEGER renumber densely with exact undo and redo', () => {
+  const big = 9007199254740992;
+  const base = structuredClone(section);
+  base.blocks = [{ id: 'leaf', type: 'figure' }, { id: 'sky', type: 'figure' }];
+  base.layout.frames.compact.places = {
+    leaf: { area: [2, 1, 4, 7], z: big },
+    sky: { area: [2, 1, 4, 7], z: big },
+  };
+  const ops = planLayerStep(base, 'compact', 'leaf', 'forward');
+  assert.ok(ops.length > 0);
+  const history = createStack();
+  const moved = history.gesture(base, 'Layer', ops).section;
+  const { leaf, sky } = moved.layout.frames.compact.places;
+  assert.equal(sky.z < leaf.z, true);
+  assert.equal(Number.isSafeInteger(sky.z) && Number.isSafeInteger(leaf.z), true);
+  const restored = history.undo(moved).section;
+  assert.deepEqual(restored, base);
+  assert.deepEqual(history.redo(restored).section, moved);
+});

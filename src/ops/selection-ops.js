@@ -173,8 +173,8 @@ export function planLayerStep(section, frame, id, direction) {
   const group = groupOf(section, frame, Object.keys(source.places), {});
   if (!group) return [];
   const layers = group.members.map(({ id, area }, index) => ({ id, area, index, z: source.places[id].z ?? 0 }));
-  if (layers.some(({ z }) => !Number.isSafeInteger(z))) return [];
-  layers.sort((a, b) => a.z - b.z || a.index - b.index);
+  if (layers.some(({ z }) => !Number.isInteger(z))) return [];
+  layers.sort((a, b) => (a.z < b.z ? -1 : a.z > b.z ? 1 : a.index - b.index));
   const from = layers.findIndex((layer) => layer.id === id);
   const to = from + (direction === 'forward' ? 1 : -1);
   if (from < 0 || !layers[to]) return [];
@@ -185,7 +185,7 @@ export function planLayerStep(section, frame, id, direction) {
     const gap = Number(layers[i - 1].index > layers[i].index);
     slots[i] = Math.max(slots[i], slots[i - 1] + gap);
   }
-  const overflow = !Number.isSafeInteger(slots.at(-1));
+  const overflow = layers.some(({ z }) => !Number.isSafeInteger(z)) || slots.some((z) => !Number.isSafeInteger(z));
   /** @type {PlaceOp[]} */
   const ops = [];
   layers.forEach((layer, i) => {
