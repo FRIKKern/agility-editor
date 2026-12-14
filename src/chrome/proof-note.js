@@ -1,6 +1,11 @@
 // The note under a clean Proof headline: a paragraph for each line of `proofNoteText`, and Show after each problem on
 // Web that names a block, which leads to the field that fixes it. Back to Proof returns to that Show, or to the Proof.
+// The Show buttons are one Tab stop; the arrow keys move between them (proof-note-roving.js).
+import { roveShows } from './proof-note-roving.js';
 import { backToProof, createShowButton } from './show-label.js';
+
+/** Which of the note's lines get Show, and where each leads. */
+export { proofNoteShows } from './proof-note-shows.js';
 
 /** Shows a block on the Web canvas at the field that fixes it; Back to Proof runs `onBack`. */
 /** @typedef {(id: string, onBack: () => void, fix?: string) => unknown} ShowProblem */
@@ -24,10 +29,12 @@ export function writeProofNote(note, text, problems, names, show) {
   if (written.get(note) === key) return;
   written.set(note, key);
   const lines = text ? text.split('\n') : [];
+  const left = [...buttons]; // two lines alike each Show their own block
   note.replaceChildren(...lines.flatMap((line, index) => {
     const paragraph = doc.createElement('p');
     paragraph.textContent = line;
-    const problem = buttons.find(({ message }) => message === line);
+    const at = left.findIndex(({ message }) => message === line);
+    const [problem] = at < 0 ? [] : left.splice(at, 1);
     if (problem && show) {
       const { blockId, fix } = problem;
       const button = createShowButton(doc, names.get(blockId) || 'Image', () => {
@@ -39,4 +46,5 @@ export function writeProofNote(note, text, problems, names, show) {
     }
     return index ? ['\n', paragraph] : [paragraph];
   }));
+  if (show) roveShows(note); // its Show buttons are one Tab stop
 }

@@ -122,7 +122,10 @@ test('Check page names starter blocks one by one up to three, then in one senten
         await open(width, scheme);
         const note = await check(width, scheme);
         const said = `${words.join('\n')} Write your own before you publish.`;
-        ok(note.includes(said), `${what} at ${width} ${scheme}: ${note}`);
+        // Each line that names one block ends on its Show; the words are the same without them.
+        ok(note.replace(/ ?Show [^\n]*/g, '').includes(said), `${what} at ${width} ${scheme}: ${note}`);
+        const shows = note.split('\n').filter((line) => /still says .* Show \S/.test(line)).length;
+        equal(shows, what === '6' ? 0 : words.length, `${what} at ${width} ${scheme}: ${note}`);
         await shoot(`note-${what}-${width}-${scheme}`, '#proof-surfaces');
       }
     }

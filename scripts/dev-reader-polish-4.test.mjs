@@ -175,7 +175,7 @@ test('Proof shows only its findings and exposes them as one keyboard-focusable s
       } else {
         for (const finding of [/^The live page matches/, /^Email shows .*Terminal shows/, /^Heading .*starter words/,
           /^Paragraph .*starter words/, /^Action .*starter words/, /^“A field sketch” has no picture/,
-          /^Action “Join the trail crew” has no URL yet\. Readers won’t see it\.$/,
+          /^Action “Join the trail crew” has no URL yet\. Readers won’t see it\. Show Join the trail crew$/,
           /^Video isn’t/]) {
           ok(lines.some((line) => finding.test(line)),
             `missing a separate line for ${finding}: ${lines.join(' | ')}`);
@@ -201,7 +201,10 @@ test('Proof shows only its findings and exposes them as one keyboard-focusable s
       equal(status?.name?.value, 'Proof');
       const properties = new Map(status.properties.map(({ name, value }) => [name, value.value]));
       deepEqual([properties.get('live'), properties.get('atomic')], ['polite', true]);
-      equal(status.description.value, lines.join(' '));
+      // Each Show in the note is read by its whole name, which says where it shows the block.
+      const shows = await page.evaluate(`[...document.querySelectorAll('#proof-surfaces [data-slot=button]')]
+        .map((show) => [show.textContent, show.getAttribute('aria-label')])`);
+      equal(status.description.value, shows.reduce((said, [seen, name]) => said.replace(seen, name), lines.join(' ')));
       await page.shot('[aria-labelledby=proof-label]', 'proof-keyboard-focus');
     }
   });

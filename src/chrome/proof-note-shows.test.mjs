@@ -1,0 +1,105 @@
+// Every line of the Proof note that names one block has Show, as Email's and Terminal's rows do: no URL yet, no value
+// yet and starter words, beside the dead links and refused images. Show leads to the field that fixes it.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { mountSurfaceParity } from './surface-parity.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+const blocks = [
+  { id: 'title', type: 'heading', heading: 'Write a heading', level: 1 },
+  { id: 'intro', type: 'paragraph', text: 'Seasonal notes from the garden.', binding: { field: 'intro' } },
+  { id: 'empty-link', type: 'action', label: 'Read the growing guide' },
+  { id: 'dead-link', type: 'action', label: 'Visit the seed library', href: '#gone' },
+  { id: 'bad-img', type: 'figure', src: 'javascript:alert(1)', alt: 'Refused' },
+];
+
+/** Each line that names a block: its start, the block its Show leads to, and the field that fixes it. */
+const NAMED = [
+  ['intro has no value yet.', 'intro', 'binding'],
+  ['Action “Read the growing guide” has no URL yet.', 'empty-link', 'href'],
+  ['Heading “Write a heading” still says its starter words.', 'title', 'heading'],
+  ['Action “Visit the seed library” links to #gone', 'dead-link', 'href'],
+  ['Image “Refused” has an address', 'bad-img', 'src'],
+];
+
+/** @param {object[]} section */
+async function mounted(section) {
+  const { document } = new JSDOM(`<!doctype html><div data-slot="agility-surface-bar">
+    <ui-segmented-control aria-label="Preview surface"></ui-segmented-control></div>
+    ${['mail-preview', 'tui-preview'].map((id) =>
+    `<section id="${id}" hidden><h2>${id}</h2><p role="status"></p></section>`).join('')}
+    <div id="proof-status" tabindex="0"></div>`).window;
+  const region = (/** @type {string} */ id) => ({ region: /** @type {HTMLElement} */ (document.getElementById(id)) });
+  const note = document.createElement('div');
+  document.body.append(note);
+  /** @type {{ id: string, onBack: () => void, fix?: string }[]} */ const shown = [];
+  const parity = mountSurfaceParity(/** @type {HTMLElement} */ (document.querySelector('div')),
+    { email: region('mail-preview'), tui: region('tui-preview') }, () => {}, note,
+    (id, onBack, fix) => shown.push({ id, onBack, fix }));
+  parity.sync({ id: 's', type: 'section', blocks: section }, [{ name: 'intro' }]);
+  await parity.settled();
+  const lines = [...note.querySelectorAll('p')].map((line) => ({ line,
+    words: line.firstChild?.textContent ?? '',
+    show: /** @type {HTMLElement | null} */ (line.querySelector('ui-button [data-slot=button]')) }));
+  return { document, lines, shown };
+}
+
+test('each Proof line that names a block has Show, which leads to the field that fixes it', async () => {
+  const { document, lines, shown } = await mounted(blocks);
+  for (const [start, id, fix] of NAMED) {
+    const found = lines.filter(({ words }) => words.startsWith(start));
+    equal(found.length, 1, `one line says ${start}: ${lines.map(({ words }) => words).join(' / ')}`);
+    const [{ show }] = found;
+    ok(show, `${start} has Show`);
+    ok(/^Show \S/.test(show.textContent ?? ''), `its Show says which block: ${show.textContent}`);
+    ok(show.getAttribute('aria-label')?.endsWith(' on the Web canvas'), show.getAttribute('aria-label') ?? '');
+    show.click();
+    deepEqual(shown.map((each) => [each.id, each.fix]).at(-1), [id, fix], `Show on ${start}`);
+    shown.at(-1)?.onBack();
+    equal(document.activeElement, show, 'Back to Proof returns to that Show');
+    equal(show.getAttribute('tabindex'), '0', 'which now holds the note\'s one Tab stop');
+  }
+  equal(lines.filter(({ show }) => show).length, NAMED.length, 'no line without a block has Show');
+});
+
+test('two starter lines alike each Show their own block', async () => {
+  const twins = [{ ...blocks[0], id: 'one' }, { ...blocks[0], id: 'two' }];
+  const { lines, shown } = await mounted(twins);
+  const shows = lines.filter(({ words }) => words.startsWith(NAMED[2][0])).map(({ show }) => show);
+  equal(shows.length, 2);
+  for (const show of shows) show?.click();
+  deepEqual(shown.map(({ id }) => id), ['one', 'two']);
+});
+
+test('the Show buttons are one Tab stop: Up, Down, Home and End move between them', async () => {
+  const { document, lines } = await mounted(blocks);
+  const shows = /** @type {HTMLElement[]} */ (lines.flatMap(({ show }) => show ? [show] : []));
+  equal(shows.length, 5, 'the three new lines and the dead link and refused image');
+  const stops = () => shows.map((show) => show.getAttribute('tabindex'));
+  deepEqual(stops(), ['0', '-1', '-1', '-1', '-1'], 'the first holds the stop');
+  ok(shows.every((show) => show.getAttribute('aria-keyshortcuts') === 'ArrowUp ArrowDown Home End'));
+  const press = (/** @type {string} */ key) => /** @type {HTMLElement} */ (document.activeElement)
+    .dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  shows[0].focus();
+  equal(press('ArrowUp'), false, 'Up on the first is taken, and stays');
+  equal(document.activeElement, shows[0]);
+  press('ArrowDown');
+  equal(document.activeElement, shows[1]);
+  deepEqual(stops(), ['-1', '0', '-1', '-1', '-1'], 'the stop follows focus');
+  press('End');
+  equal(document.activeElement, shows[4]);
+  press('ArrowDown');
+  equal(document.activeElement, shows[4], 'Down on the last stays');
+  press('Home');
+  equal(document.activeElement, shows[0]);
+  equal(press('Tab'), true, 'Tab is left to the browser, which leaves the note');
+});
+
+test('a lone Show is the stop, with no arrow keys to name', async () => {
+  const { lines } = await mounted([blocks[2]]);
+  const shows = lines.flatMap(({ show }) => show ? [show] : []);
+  const said = shows.map((show) => [show.getAttribute('tabindex'), show.getAttribute('aria-keyshortcuts')]);
+  deepEqual(said, [['0', null]]);
+});

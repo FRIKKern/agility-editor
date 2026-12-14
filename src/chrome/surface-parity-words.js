@@ -1,6 +1,7 @@
 // The words the surface comparison says beside the surface switch's previews and in the Web proof's note: how each
 // preview compares with Web, and what stops one being built, named by block.
 import { starterText } from '../core/starter-words.js';
+import { gapLines } from './proof-note-shows.js';
 import { shortShowName } from './show-label.js';
 
 /** @typedef {import('./surface-parity-checks.js').Parity} Parity */
@@ -60,12 +61,7 @@ export function longCopy({ state, differences: { length }, blocked }, name, wher
  */
 export function proofNoteText(parity, cols, blockNames) {
   const names = /** @type {const} */ ([['email', 'Email', ''], ['tui', 'Terminal', ` at ${cols} characters`]]);
-  // Blocks the same sentence would leave nameless ("An image has no picture yet.") take their names, as Show says them.
-  const said = (parity.gaps ?? []).map(({ alone }) => alone);
-  const missing = (parity.gaps ?? []).map(({ alone, blockId }, i) => {
-    const name = said.indexOf(alone) !== said.lastIndexOf(alone) && blockNames?.get(blockId);
-    return name ? alone.replace(/^An? [a-z]+/, name) : said[i];
-  });
+  const missing = gapLines(parity.gaps ?? [], blockNames);
   const shown = names.filter(([key]) => parity[key].blocked || parity[key].state === 'differs');
   const findings = shown.map(([key, name, where]) =>
     `${name} ${parity[key].blocked ? '' : 'shows '}${shortCopy(parity[key], where, blockNames)}`);
