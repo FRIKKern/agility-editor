@@ -10,7 +10,8 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const TAKEN = 'Heading “More” already uses #more. Pick another link target.';
 
 function fixture() {
-  const { window } = new JSDOM('<bp-agility></bp-agility><aside class="inspector"></aside><div class="details"></div>');
+  const html = '<bp-agility></bp-agility><aside class="inspector"></aside><div class="details"></div>';
+  const { window } = new JSDOM(html, { pretendToBeVisual: true });
   const { document: doc } = window;
   const calls = [];
   const host = doc.querySelector('bp-agility');
@@ -68,6 +69,23 @@ test('a heading offers a link target from its words, and applying it saves the n
   assert.equal(editor.section.blocks[0].anchor, 'welcome');
 });
 
+test('a suggestion can wrap within a long word without changing the saved link target', () => {
+  const { editor, $, select, press } = fixture();
+  const slug = 'balconygarden'.repeat(4);
+  editor.section = applyBlockPatch(editor.section, { op: 'patch-block', id: 'h1', set: { heading: slug } }).section;
+  select('h1');
+  const offer = $('ui-button[aria-label^="Use #"]');
+  const { style } = offer.querySelector('[data-slot=button]');
+  assert.equal(style.whiteSpace, 'normal');
+  assert.equal(style.overflowWrap, 'anywhere');
+  assert.equal(style.maxWidth, '100%');
+  assert.equal(style.height, 'auto');
+  assert.equal(offer.getAttribute('aria-label'), `Use #${slug} as the link target`);
+  press(offer);
+  press($('ui-button[aria-label=Apply]'));
+  assert.equal(editor.section.blocks[0].anchor, slug);
+});
+
 test('a link target another heading uses is a plain error once the author leaves the field, and cannot apply', () => {
   const { window, calls, $, select, edit, press } = fixture();
   select('h1');
@@ -100,7 +118,8 @@ test('emptying the Link target removes it', () => {
 
 test('an Action lists the headings with a link target, and picking one writes and applies its #name', async () => {
   const { editor, calls, $, select, edit, picker } = fixture();
-  editor.section = applyBlockPatch(editor.section, { op: 'patch-block', id: 'h1', set: { anchor: 'welcome' } }).section;
+  const patch = { op: 'patch-block', id: 'h1', set: { anchor: 'welcome' } };
+  editor.section = applyBlockPatch(editor.section, patch).section;
   select('a1');
   const note = picker.closest('ui-field').querySelector('ui-field-description');
   assert.deepEqual(picker.items,
