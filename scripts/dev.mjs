@@ -74,7 +74,7 @@ function listen(server, port) {
   });
 }
 
-export async function startDevServer(port = 4173, runProof = prove) {
+export async function startDevServer(port = 4173, runProof = prove, readAsset = resolveAsset) {
   const assets = loadBarkuiAssets(ROOT, PARTS);
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const liveLinks = stylesheets(assets.baseCss);
@@ -104,7 +104,7 @@ export async function startDevServer(port = 4173, runProof = prove) {
         if (pathname === '/live') return send(200, renderLive(draft, searchParams.get('frame'), liveLinks),
           HTML, { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
         if (pathname === '/api/draft') return json(200, draft);
-        const asset = resolveAsset(assets, pathname);
+        const asset = readAsset(assets, pathname);
         if (asset) return send(200, asset.body, asset.type);
       }
       if (req.method === 'PUT' && pathname === '/api/draft') {

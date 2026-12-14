@@ -2,8 +2,10 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openPage } from '../../judge/browser/cdp.mjs';
 import { FRAMES, measurePage } from '../../judge/browser/measure.mjs';
+import { EMPTY_PAGE } from '../../src/canvas/empty-page.js';
+import { EMPTY_READER_COPY, readerSectionTitle } from '../../src/model/reader-words.js';
 import { assetDocument, withAssetBase } from './barkui-serve.mjs';
-import { BREAKPOINT, LIVE_CSS, liveEmptySection, liveSurface } from './dev-live-page.mjs';
+import { BREAKPOINT, LIVE_CSS, liveSurface } from './dev-live-page.mjs';
 import { LARGE_FRAMES, LARGE_PX } from './large-text.mjs';
 
 export { FRAMES };
@@ -21,12 +23,17 @@ async function captureCanvases(origin, port, { section, fields }) {
       if (Date.now() > until) throw new Error('Editor did not load.');
       await new Promise((done) => setTimeout(done, 50));
     }
-    const frames = await page.evaluate(`(async (section, fields) => {
+    return await page.evaluate(`(async (section, fields) => {
   const { REFUSED_SLOT, renderCanvas, unshownFrame } = await import('/src/canvas/grid.js');
+  const { EMPTY_SLOT } = await import('/src/canvas/empty-page.js');
   const { liveReaderBlock } = await import('/src/model/reader-words.js');
   // The live page leaves individual gaps as empty cells and gives a wholly empty page a reader message.
   const gone = new Set(section.blocks.filter((block) => !liveReaderBlock(block, fields)).map(({ id }) => id));
-  if (gone.size === section.blocks.length) return null;
+  if (gone.size && gone.size === section.blocks.length) {
+    section.blocks = [];
+    section.layout.relations = [];
+    for (const frame of Object.values(section.layout.frames)) frame.places = {};
+  }
   const el = document.createElement('bp-agility');
   document.body.append(el);
   el.section = section;
@@ -45,6 +52,10 @@ async function captureCanvases(origin, port, { section, fields }) {
       frame.outerHTML = unshownFrame(section.blocks.find((block) => block.id === id) ?? {}, escape);
     }
     for (const item of canvas.children) {
+      if (item.dataset.slot === EMPTY_SLOT) {
+        item.dataset.block = 'live-empty';
+        continue;
+      }
       if (gone.has(item.dataset.blockId)) {
         item.replaceChildren();
         continue;
@@ -54,11 +65,8 @@ async function captureCanvases(origin, port, { section, fields }) {
     }
     frames[frame] = canvas.outerHTML;
   }
-  return frames;
+  return { frames, empty: !section.blocks.length };
 })(${JSON.stringify(section)}, ${JSON.stringify(fields)})`);
-    if (frames) return frames;
-    const empty = liveEmptySection(section);
-    return { compact: empty, wide: empty };
   } finally {
     await page.close();
   }
@@ -123,8 +131,11 @@ export async function measureCanvases(origin, port, draft, { frames, liveBlocks,
     drop(measurementFailure(error), sizes);
   };
   const canvases = await captureCanvases(origin, port, draft).catch(onError(frames));
-  const live = JSON.stringify(liveBlocks);
-  for (const [frame, markup] of Object.entries(canvases ?? {})) {
+  const readerCopy = readerSectionTitle(draft.section) + EMPTY_READER_COPY;
+  const expected = canvases?.empty && liveBlocks.length === 1 && liveBlocks[0].id === 'live-empty'
+    && liveBlocks[0].text === readerCopy ? [{ ...liveBlocks[0], text: EMPTY_PAGE }] : liveBlocks;
+  const live = JSON.stringify(expected);
+  for (const [frame, markup] of Object.entries(canvases?.frames ?? {})) {
     const sizes = frames.filter(({ w }) => (w < BREAKPOINT) === (frame === 'compact'));
     if (!sizes.length) continue;
     const path = join(dir, `${frame}.html`);
@@ -132,7 +143,7 @@ export async function measureCanvases(origin, port, draft, { frames, liveBlocks,
     const measured = await measurePage(path, { port, frames: sizes }).catch(onError(sizes));
     if (!measured) continue;
     if (JSON.stringify(measured.blocks) !== live) {
-      const ids = differentWords(measured.blocks, liveBlocks);
+      const ids = differentWords(measured.blocks, expected);
       for (const id of ids) drop('text-mismatch', sizes, id);
       if (!ids.length) drop('unknown', sizes);
       continue;
