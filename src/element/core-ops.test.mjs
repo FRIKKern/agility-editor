@@ -72,6 +72,28 @@ test('0.2 blocks a local restore inverse in existing history and preserves that 
   assert.deepEqual(el.section, before);
 });
 
+test('0.2 refuses a 0.1 redo whose inverse would delete a new heading anchor', () => {
+  const { el, details } = mount({ contract: '0.1' });
+  assert.ok(el.apply({ op: 'patch-block', id: 'h1', set: { anchor: 'new' } }));
+  const edited = el.section;
+  assert.ok(el.undo());
+  const before = el.section, rev = el.rev, batches = details('ops'), calls = [];
+  el.contract = '0.2';
+  el.accept = (ops) => calls.push(ops);
+  assert.equal(el.redo(), false);
+  assert.deepEqual(calls, []);
+  assert.equal(details('error')[0].code, 'patch');
+  assert.deepEqual(details('ops'), batches);
+  assert.deepEqual(el.section, before);
+  assert.equal(el.rev, rev);
+  assert.ok(el.canRedo());
+  assert.equal(el.undo(), false);
+  el.contract = '0.1';
+  el.accept = null;
+  assert.ok(el.redo());
+  assert.deepEqual(el.section, edited);
+});
+
 test('a child move requires its explicit section before tagging and sends sibling anchors on undo', async () => {
   const { el, details } = mount({ contract: '0.2' });
   const before = el.section, calls = [];

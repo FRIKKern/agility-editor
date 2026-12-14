@@ -28,7 +28,9 @@ export function editorHistory(request) {
       const ops = [];
       const trial = createStack({ apply(section, op) {
         ops.push(request.core() ? toCoreOp(op, section) : op);
-        return apply(section, op, true);
+        const result = apply(section, op, true);
+        if (request.core()) toCoreOp(result.inverse, result.section);
+        return result;
       } });
       trial.restoreSnapshot(stack.snapshot(Infinity));
       const result = trial[side](base);
