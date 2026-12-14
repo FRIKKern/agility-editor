@@ -1,0 +1,170 @@
+{
+  "after": {
+    "blocks": [
+      {
+        "blocks": [
+          {
+            "alt": "Boats at the quay",
+            "id": "harbour-image",
+            "src": "https://example.com/harbour-image.png",
+            "type": "image"
+          },
+          {
+            "id": "harbour-heading",
+            "level": 2,
+            "text": "Harbour lights",
+            "type": "heading"
+          },
+          {
+            "content": [
+              {
+                "type": "text",
+                "value": "The ferry leaves at six."
+              }
+            ],
+            "id": "harbour-copy",
+            "type": "paragraph"
+          }
+        ],
+        "id": "harbour",
+        "layout": {
+          "frames": {
+            "wide": {
+              "cols": 12,
+              "places": {
+                "harbour-copy": {
+                  "area": [
+                    9,
+                    1,
+                    10,
+                    13
+                  ],
+                  "z": 0
+                },
+                "harbour-heading": {
+                  "area": [
+                    5,
+                    2,
+                    7,
+                    9
+                  ],
+                  "z": 2
+                },
+                "harbour-image": {
+                  "area": [
+                    1,
+                    1,
+                    8,
+                    13
+                  ],
+                  "z": 0
+                }
+              },
+              "ref": true
+            }
+          },
+          "grid": {
+            "gap": "token:gap.m",
+            "row": "token:row.m"
+          },
+          "mode": "place",
+          "relations": []
+        },
+        "type": "section"
+      }
+    ],
+    "title": "Harbour",
+    "version": 1
+  },
+  "before": {
+    "blocks": [
+      {
+        "blocks": [
+          {
+            "alt": "Boats at the quay",
+            "id": "harbour-image",
+            "src": "https://example.com/harbour-image.png",
+            "type": "image"
+          },
+          {
+            "id": "harbour-heading",
+            "level": 2,
+            "text": "Harbour lights",
+            "type": "heading"
+          },
+          {
+            "content": [
+              {
+                "type": "text",
+                "value": "The ferry leaves at six."
+              }
+            ],
+            "id": "harbour-copy",
+            "type": "paragraph"
+          }
+        ],
+        "id": "harbour",
+        "layout": {
+          "frames": {
+            "wide": {
+              "cols": 12,
+              "places": {
+                "harbour-copy": {
+                  "area": [
+                    9,
+                    1,
+                    10,
+                    13
+                  ],
+                  "z": 0
+                },
+                "harbour-heading": {
+                  "area": [
+                    8,
+                    1,
+                    9,
+                    13
+                  ],
+                  "z": 0
+                },
+                "harbour-image": {
+                  "area": [
+                    1,
+                    1,
+                    8,
+                    13
+                  ],
+                  "z": 0
+                }
+              },
+              "ref": true
+            }
+          },
+          "grid": {
+            "gap": "token:gap.m",
+            "row": "token:row.m"
+          },
+          "mode": "place",
+          "relations": []
+        },
+        "type": "section"
+      }
+    ],
+    "title": "Harbour",
+    "version": 1
+  },
+  "op": {
+    "area": [
+      5,
+      2,
+      7,
+      9
+    ],
+    "frame": "wide",
+    "id": "harbour-heading",
+    "ifRev": "7",
+    "op": "place",
+    "section": "harbour",
+    "z": 2
+  }
+}
