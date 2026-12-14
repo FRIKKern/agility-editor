@@ -1,0 +1,219 @@
+{
+  "after": {
+    "blocks": [
+      {
+        "blocks": [
+          {
+            "id": "bakery-heading",
+            "level": 2,
+            "text": "Morning bread",
+            "type": "heading"
+          },
+          {
+            "alt": "Loaves cooling on a rack",
+            "id": "bakery-image",
+            "src": "https://example.com/bakery-image.png",
+            "type": "image"
+          },
+          {
+            "content": [
+              {
+                "type": "text",
+                "value": "Sold out by noon."
+              }
+            ],
+            "id": "bakery-note",
+            "type": "paragraph"
+          }
+        ],
+        "id": "bakery",
+        "layout": {
+          "frames": {
+            "compact": {
+              "cols": 4,
+              "pin": {
+                "by": "owner",
+                "reason": "note follows on phones"
+              },
+              "places": {
+                "bakery-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    5
+                  ]
+                },
+                "bakery-image": {
+                  "area": [
+                    2,
+                    1,
+                    4,
+                    5
+                  ]
+                }
+              }
+            },
+            "wide": {
+              "cols": 12,
+              "places": {
+                "bakery-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    13
+                  ],
+                  "z": 0
+                },
+                "bakery-image": {
+                  "area": [
+                    2,
+                    1,
+                    6,
+                    7
+                  ],
+                  "z": 0
+                },
+                "bakery-note": {
+                  "area": [
+                    2,
+                    7,
+                    3,
+                    13
+                  ],
+                  "z": 0
+                }
+              },
+              "ref": true
+            }
+          },
+          "grid": {
+            "gap": "token:gap.m",
+            "row": "token:row.m"
+          },
+          "mode": "place",
+          "relations": []
+        },
+        "type": "section"
+      }
+    ],
+    "title": "Bakery",
+    "version": 1
+  },
+  "before": {
+    "blocks": [
+      {
+        "blocks": [
+          {
+            "id": "bakery-heading",
+            "level": 2,
+            "text": "Morning bread",
+            "type": "heading"
+          },
+          {
+            "alt": "Loaves cooling on a rack",
+            "id": "bakery-image",
+            "src": "https://example.com/bakery-image.png",
+            "type": "image"
+          },
+          {
+            "content": [
+              {
+                "type": "text",
+                "value": "Sold out by noon."
+              }
+            ],
+            "id": "bakery-note",
+            "type": "paragraph"
+          }
+        ],
+        "id": "bakery",
+        "layout": {
+          "frames": {
+            "compact": {
+              "cols": 4,
+              "pin": {
+                "by": "owner",
+                "reason": "note follows on phones"
+              },
+              "places": {
+                "bakery-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    5
+                  ]
+                },
+                "bakery-image": {
+                  "area": [
+                    2,
+                    1,
+                    5,
+                    5
+                  ]
+                }
+              }
+            },
+            "wide": {
+              "cols": 12,
+              "places": {
+                "bakery-heading": {
+                  "area": [
+                    1,
+                    1,
+                    2,
+                    13
+                  ],
+                  "z": 0
+                },
+                "bakery-image": {
+                  "area": [
+                    2,
+                    1,
+                    6,
+                    7
+                  ],
+                  "z": 0
+                },
+                "bakery-note": {
+                  "area": [
+                    2,
+                    7,
+                    3,
+                    13
+                  ],
+                  "z": 0
+                }
+              },
+              "ref": true
+            }
+          },
+          "grid": {
+            "gap": "token:gap.m",
+            "row": "token:row.m"
+          },
+          "mode": "place",
+          "relations": []
+        },
+        "type": "section"
+      }
+    ],
+    "title": "Bakery",
+    "version": 1
+  },
+  "op": {
+    "area": [
+      2,
+      1,
+      4,
+      5
+    ],
+    "frame": "compact",
+    "id": "bakery-image",
+    "ifRev": "7",
+    "op": "place",
+    "section": "bakery"
+  }
+}
