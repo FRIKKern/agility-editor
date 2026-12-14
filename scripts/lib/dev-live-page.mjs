@@ -1,6 +1,6 @@
 import { figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
-  DIVIDER_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
+  DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
 import { headingStyle, leadStyle } from '../../src/canvas/lead.js';
@@ -28,13 +28,11 @@ main[data-live] {
   padding: calc(var(--agility-unit) * 3);
 }
 main[data-live] [data-live-empty] {
-  max-inline-size: 40rem;
-  margin-inline: auto;
-  padding: clamp(1rem, 6vw, 4rem) var(--agility-gap-m);
+  padding: var(--agility-gap-s);
   overflow-wrap: anywhere;
 }
-main[data-live] [data-live-empty] h1 { margin: 0 0 var(--agility-gap-s); }
-main[data-live] [data-live-empty] p { margin: 0; }
+main[data-live] [data-live-empty] > div { ${EMPTY_BOX_STYLE} }
+main[data-live] [data-live-empty] :is(h1, p) { margin: 0; }
 main[data-live] [data-slot=agility-canvas] {
   isolation: isolate;
   display: grid;
@@ -196,9 +194,8 @@ function frameCss(section, frameName) {
   return `.canvas{--agility-cols:${frame.cols}}\n${rules.join('\n')}`;
 }
 
-/** The live fallback is also the reference for measuring a canvas with no reader content.
- * @param {import('../../src/model/types.js').Section} section */
-export function liveEmptySection(section) {
+/** @param {import('../../src/model/types.js').Section} section */
+function liveEmptySection(section) {
   const id = escapeHtml(section.id);
   const title = readerSectionTitle(section);
   const heading = title ? `<h1 dir="auto">${escapeHtml(title)}</h1>` : '';

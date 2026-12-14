@@ -2,6 +2,7 @@ import { deepEqual, equal, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { FRAMES } from '../judge/browser/measure.mjs';
 import { prove, startDevServer } from './dev.mjs';
+import { resolveAsset } from './lib/barkui-serve.mjs';
 import { freePort, startTestChrome } from './lib/chrome.mjs';
 import { fluidSections } from './lib/fluid-sections.mjs';
 
@@ -33,17 +34,27 @@ async function plantDrift(origin, draft, port) {
   else area[3]++;
   const proof = await prove(origin, shifted, FRAMES, port);
   throws(() => checkBoxes(draft, proof), /box drift at/);
+  return proof.bundle.diffs.map(({ changed_px }) => changed_px);
+}
+
+function shiftEmptyBox(assets, pathname) {
+  const asset = resolveAsset(assets, pathname);
+  if (pathname !== '/src/canvas/empty-page.js') return asset;
+  const body = asset.body.toString().replace('return box;', 'box.style.translate = "4px"; return box;');
+  return { ...asset, body };
 }
 
 test('every pinned Fluid section imports and matches /live within 1px', { timeout: 810000 }, async (context) => {
   deepEqual(FRAMES.map(({ w: width }) => width), [320, 480, 768, 1280, 1440]);
   const sections = await fluidSections();
   const port = await freePort();
-  const server = await startDevServer(0);
+  let readAsset = resolveAsset;
+  const server = await startDevServer(0, prove, (assets, pathname) => readAsset(assets, pathname));
   context.after(() => server.close());
   ok(await startTestChrome(context, port), 'Chrome required');
   const { origin } = new URL(server.url);
   let measured = 0, blocks = 0, empty = 0, worst = 0;
+  const emptyMax = FRAMES.map(() => 0);
   for (const section of sections) {
     try {
       const saved = await fetch(`${origin}/api/draft`, { method: 'PUT', body: JSON.stringify({ section }) });
@@ -52,8 +63,25 @@ test('every pinned Fluid section imports and matches /live within 1px', { timeou
       deepEqual(draft.section, section);
       const proof = await prove(origin, draft, FRAMES, port);
       worst = Math.max(worst, checkBoxes(draft, proof));
-      if (!section.blocks.length) empty++;
-      else if (!blocks) await plantDrift(origin, draft, port);
+      if (!section.blocks.length) {
+        for (const [index, { changed_px }] of proof.bundle.diffs.entries()) {
+          emptyMax[index] = Math.max(emptyMax[index], changed_px);
+        }
+        if (!empty) {
+          readAsset = shiftEmptyBox;
+          const shifted = await prove(origin, draft, FRAMES, port);
+          readAsset = resolveAsset;
+          deepEqual(shifted.bundle.boxes, proof.bundle.boxes);
+          throws(() => checkBoxes(draft, shifted), /box drift at/);
+          const drift = shifted.bundle.diffs.map(({ changed_px }) => changed_px);
+          deepEqual(drift, FRAMES.map(() => 4));
+          context.diagnostic(`empty canvas plant caught: ${drift} px`);
+        }
+        empty++;
+      } else if (!blocks) {
+        const drift = await plantDrift(origin, draft, port);
+        context.diagnostic(`populated canvas plant caught: ${drift} px`);
+      }
       blocks += section.blocks.length;
       measured++;
     } catch (cause) {
@@ -62,5 +90,7 @@ test('every pinned Fluid section imports and matches /live within 1px', { timeou
   }
   equal(measured, sections.length);
   ok(blocks > 0, 'the drift plant needs a block');
-  context.diagnostic(`${measured} sections, ${blocks} blocks, ${empty} empty fallbacks, max drift ${worst}px`);
+  ok(empty > 0, 'the empty canvas plant needs a blank section');
+  context.diagnostic(`${measured} sections, ${blocks} blocks, ${empty} empty canvases, max drift ${worst}px`);
+  context.diagnostic(`empty max drift at ${FRAMES.map(({ w }) => w)} px: ${emptyMax} px`);
 });
