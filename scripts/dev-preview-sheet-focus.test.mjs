@@ -36,6 +36,7 @@ async function enterEmail(tab, width, height, font, scheme, click) {
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   await reloadAt(tab, width, height, font);
   await evaluate('document.fonts.ready.then(() => true)');
+  await evaluate('scrollTo(0, 0)');
   assert.equal(await evaluate(`${EDITOR}.focusBlock('h1')`), true);
   await settle(tab);
   assert.ok(await evaluate(is(BLOCK)), 'the selected Heading has focus');
@@ -43,11 +44,12 @@ async function enterEmail(tab, width, height, font, scheme, click) {
     await evaluate('scrollTo(0, 0)');
     await pressWhenStill(tab, SURFACE('email'), { timeoutMs: 3000 });
   } else {
-    for (let i = 0; i < 3; i++) {
+    // At desktop width the expanded viewport toolbar adds stops before the canvas.
+    for (let i = 0; i < 12 && !(await evaluate(is(SURFACE('web')))); i++) {
       await press('Tab', SHIFT);
       await evaluate(PAINT);
     }
-    assert.ok(await evaluate(is(SURFACE('web'))), 'three Shift+Tabs reach Web');
+    assert.ok(await evaluate(is(SURFACE('web'))), 'Shift+Tab reaches Web');
     await press('ArrowRight');
     await evaluate(PAINT);
     await press('Enter');
@@ -62,6 +64,34 @@ async function enterEmail(tab, width, height, font, scheme, click) {
   await settle(tab);
   assert.deepEqual(await evaluate(READ), desktop, 'the page and the preview have stopped scrolling');
   return { heading, desktop };
+}
+
+async function returnToCanvas(tab) {
+  const { evaluate } = tab, { press } = keyboard(tab);
+  for (let i = 0; i < 6 && !(await evaluate(is(SURFACE('email')))); i++) {
+    await press('Tab', SHIFT);
+    await evaluate(PAINT);
+  }
+  assert.ok(await evaluate(is(SURFACE('email'))));
+  await press('ArrowLeft');
+  await evaluate(PAINT);
+  await press('Enter');
+  await settle(tab);
+  assert.ok(await evaluate(is(BLOCK)), 'Web returns to the selected Heading');
+  const field = '.inspector [data-slot=field] :is(input, textarea)';
+  for (let i = 0; i < 6 && !(await evaluate(is(field))); i++) {
+    await press('Tab');
+    await evaluate(PAINT);
+  }
+  assert.ok(await evaluate(is(field)), 'Tab reaches the inspector field');
+  await settle(tab);
+  const position = '[scrollY, document.querySelector(".inspector").scrollTop]';
+  const at = await evaluate(position);
+  await settle(tab);
+  assert.deepEqual(await evaluate(position), at);
+  await press('Escape');
+  await settle(tab);
+  assert.ok(await evaluate(is(BLOCK)), 'Escape returns to the selected Heading');
 }
 
 test('Email heading and width stay above the selected block’s inspector, with room for the ring', {
@@ -82,6 +112,7 @@ test('Email heading and width stay above the selected block’s inspector, with 
             assert.deepEqual(stop.hits, ['focus', 'focus', 'focus'], why);
             stops++;
           }
+          if (!click) await returnToCanvas(tab);
         }
       }
     }
