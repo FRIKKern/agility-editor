@@ -7,6 +7,7 @@ import { createM1Page } from '../../src/model/m1-page.js';
 import { applyTurnInto } from '../../src/ops/turn-into.js';
 import { loadFeelLaws, verifyFeelLaws } from '../lib/feel-laws.mjs';
 import { canvasWalk, settle, stepKey } from './canvas-walk.mjs';
+import { seamEdit } from './seam-edit.mjs';
 
 const HERO = '[data-block-id="h1"]';
 const FIGURE = '[data-block-id="img"]';
@@ -19,17 +20,10 @@ const HOST = `(section => {
   const mount = document.querySelector('#mount');
   const block = '[data-slot="agility-block"]', ghost = '[data-slot="agility-ghost"]';
   const canvas = () => mount.querySelector('[data-slot="agility-canvas"]');
-  const heading = () => mount.querySelector('${HERO} h1');
   const boxes = () => [...canvas().querySelectorAll(block)].map((node) => box(node, node.dataset.blockId));
   const box = (node, block) => {
     const { x, y, width: w, height: h } = node.getBoundingClientRect();
     return { block, x, y, w, h };
-  };
-  const textBoxes = () => {
-    const range = document.createRange();
-    range.setStart(heading().firstChild, 0);
-    range.setEnd(heading().firstChild, 1);
-    return [...boxes(), box(range, 'glyph:h1:0')];
   };
   let batches = 0;
   const editor = document.createElement('bp-agility');
@@ -81,24 +75,11 @@ const HOST = `(section => {
   const arm = (expected) => {
     sample = new Promise((resolve) => { next = { expected, resolve }; });
   };
-  const edit = () => {
-    const node = heading();
-    node.contentEditable = 'plaintext-only';
-    node.focus();
-    getSelection().collapse(node, node.childNodes.length);
-    return node.textContent;
-  };
-  const commitText = () => {
-    const state = editor.section;
-    state.blocks.find((b) => b.id === 'h1').heading = heading().textContent;
-    editor.section = state;
-    return heading().textContent;
-  };
-  window.m1 = { snap, undoDepth, visit, target, arm, sample: () => sample, textBoxes, edit, commitText, editor };
+  window.m1 = { snap, undoDepth, visit, target, arm, sample: () => sample, boxes, editor };
 })`;
 
-/** @param {Awaited<ReturnType<typeof openTab>>} tab @param {string} url */
-async function capture(tab, url, section) {
+/** @param {Awaited<ReturnType<typeof openTab>>} tab @param {string} url @param {boolean} plant */
+async function capture(tab, url, section, plant) {
   const { send, evaluate, click } = tab;
   const cpu_throttle = 4;
   await send('Emulation.setCPUThrottlingRate', { rate: cpu_throttle });
@@ -211,15 +192,11 @@ async function capture(tab, url, section) {
   await record('resize', resize, await keys(resize, ['ArrowRight'], true));
   await tabOrder(false, walk.length - 1 - walk.indexOf('img'));
 
-  // The host supplies the edit surface.
-  const beforeEdit = await read('textBoxes');
-  const text = await read('edit') + '!';
-  await send('Input.insertText', { text: '!' });
-  const editing = await read('textBoxes');
-  assert.equal(await read('commitText'), text);
-  events.push({ type: 'text-edit', before: beforeEdit, editing, after: await read('textBoxes') });
+  // SEAM-1 goes through the editor's own text box: click, Enter, a key, Enter (seam-edit.mjs).
+  events.push(await seamEdit(tab, HERO, 'h1'));
   events.push(opLoss((await snap()).state));
-  return { proof: { ...identity, reading_order, boxes }, trace: { ...identity, cpu_throttle, events } };
+  const planted = plant ? await seamEdit(tab, HERO, 'h1', true) : undefined;
+  return { proof: { ...identity, reading_order, boxes }, trace: { ...identity, cpu_throttle, events }, planted };
 }
 
 /** @param {ReturnType<typeof createM1Page>} state */
@@ -236,8 +213,9 @@ function opLoss(state) {
   return { type: 'op-loss', op, lost };
 }
 
-/** @param {{ port: number, section?: ReturnType<typeof createM1Page>, timeoutMs?: number }} options */
-export async function runM1FeelProof({ port, section = createM1Page(), timeoutMs = 60000 }) {
+/** With `plant`, the result also carries `planted`: a second text edit drawn 1 px low on purpose (seam-edit.mjs).
+ * @param {{ port: number, section?: ReturnType<typeof createM1Page>, timeoutMs?: number, plant?: boolean }} options */
+export async function runM1FeelProof({ port, section = createM1Page(), timeoutMs = 60000, plant = false }) {
   if (await chromeUp(port)) throw new Error(`port ${port} already has a Chrome`);
   let pid;
   try {
@@ -246,9 +224,9 @@ export async function runM1FeelProof({ port, section = createM1Page(), timeoutMs
     try {
       const tab = await openTab(port, { timeoutMs });
       try {
-        const bundle = await capture(tab, server.url, section);
+        const { planted, ...bundle } = await capture(tab, server.url, section, plant);
         const verdicts = verifyFeelLaws(bundle, loadFeelLaws());
-        return { ...bundle, verdicts, passed: verdicts.every((v) => v.status === 'pass') };
+        return { ...bundle, planted, verdicts, passed: verdicts.every((v) => v.status === 'pass') };
       } finally { await tab.close(); }
     } finally { await server.close(); }
   } finally {
