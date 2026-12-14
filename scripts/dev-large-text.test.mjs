@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
+import { keyboard } from './lib/keyboard-journey.mjs';
 
 const BLOCK = '[data-slot=agility-canvas] [data-slot=agility-block]';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
@@ -122,4 +123,39 @@ test('Publish request is as wide as its button, so More follows with the nav\'s 
       assert.deepEqual([now.nav, now.canvas], [start.nav, start.canvas], `at ${width}, "${reason}" moves nothing`);
     }
   }
+});
+
+// UI SDK draws a popover 10 to 20 rem wide, 320 px or more at 200 % text: More's ran to x 336 in a 320 px window.
+test('at 320 × 640 with 200 % text More\'s popover, and the ring in it, stay 16 px inside the window', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const tab = await journeyTab(t);
+  const { press } = keyboard(tab.send);
+  const SHOWN = `[...document.querySelectorAll('[data-slot=popover-content]')].find((el) => el.checkVisibility())`;
+  for (const scheme of ['light', 'dark']) {
+    await load(tab, { width: 320, height: 640, font: 32, scheme });
+    await tab.evaluate(`${q(MORE)}.scrollIntoView({ block: 'nearest' }); ${q(MORE)}.focus()`);
+    await press('Enter');
+    const IN = `document.activeElement?.closest('[data-slot=popover-content]')`;
+    for (let i = 0; i < 100 && !(await tab.evaluate(`!!${SHOWN}`)); i++) await pause(50);
+    if (!(await tab.evaluate(`!!${IN}`))) await press('Tab');
+    await tab.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    const open = await tab.evaluate(`(() => {
+      const box = ${SHOWN}.getBoundingClientRect();
+      const ring = document.activeElement.getBoundingClientRect();
+      return { left: box.left, right: box.right, width: innerWidth, inside: !!${IN},
+        ring: [ring.left - 8, ring.right + 8], ringed: document.activeElement.matches(':focus-visible') };
+    })()`);
+    await saveEvidence(tab, `more-320-200-${scheme}`);
+    assert.ok(open.left >= 16 && open.right <= open.width - 16,
+      `${scheme}: the popover runs ${open.left}–${open.right} in a ${open.width} px window`);
+    assert.ok(open.inside && open.ringed && open.ring[0] >= 0 && open.ring[1] <= open.width,
+      `${scheme}: focus in the popover is ringed, its ring ${open.ring} inside the window`);
+  }
+  // At 1440 with 100 % text it keeps UI SDK's 10 rem.
+  await load(tab, {});
+  await tab.evaluate(`${q(MORE)}.focus()`);
+  await press('Enter');
+  for (let i = 0; i < 100 && !(await tab.evaluate(`!!${SHOWN}`)); i++) await pause(50);
+  assert.equal(await tab.evaluate(`${SHOWN}.getBoundingClientRect().width`), 160);
 });

@@ -67,7 +67,10 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const valueId = `${labelId}-value`;
   stressField.querySelector('ui-field-label').setAttribute('id', labelId);
   stressSelect.querySelector('ui-select-value').setAttribute('id', valueId);
-  stressSelect.querySelector('button').setAttribute('aria-labelledby', `${labelId} ${valueId}`);
+  const pick = /** @type {HTMLElement} */ (stressSelect.querySelector('button'));
+  pick.setAttribute('aria-labelledby', `${labelId} ${valueId}`);
+  // Its 12 rem minimum ran past a phone window at 200 % text (384 px): it keeps to the tools' row, ring and all.
+  pick.style.minInlineSize = 'min(calc(var(--ui-spacing)*48), 100vw - var(--ui-spacing)*6)';
   stressSelect.items = Object.entries(STRESS_LABELS).map(([value, label]) => ({ value, label }));
 
   const status = doc.createElement('p');
