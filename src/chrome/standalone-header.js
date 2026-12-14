@@ -42,6 +42,8 @@ export function mountMore(doc) {
   trigger.append(button);
   const content = doc.createElement('ui-popover-content');
   for (const [name, value] of Object.entries(PLACEMENT)) content.setAttribute(name, value);
+  // UI SDK's 20 rem cap is 640 px at 200 % text; in a 320 px window it ran 16 px off. It keeps 16 px inside.
+  content.style.maxInlineSize = 'min(20rem, 100vw - 32px)';
   const title = doc.createElement('ui-popover-title');
   title.textContent = 'Page';
   reset.replaceWith(more);
