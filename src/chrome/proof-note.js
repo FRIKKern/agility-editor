@@ -1,5 +1,7 @@
 // The note under a clean Proof headline: a paragraph for each line of `proofNoteText`, and Show after each problem on
 // Web that names a block, which leads to the field that fixes it. Back to Proof returns to that Show, or to the Proof.
+// The Show buttons are one Tab stop; the arrow keys move between them (proof-note-roving.js).
+import { roveShows } from './proof-note-roving.js';
 import { backToProof, createShowButton } from './show-label.js';
 
 /** Which of the note's lines get Show, and where each leads. */
@@ -44,4 +46,5 @@ export function writeProofNote(note, text, problems, names, show) {
     }
     return index ? ['\n', paragraph] : [paragraph];
   }));
+  if (show) roveShows(note); // its Show buttons are one Tab stop
 }

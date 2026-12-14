@@ -57,9 +57,9 @@ test('each Proof line that names a block has Show, which leads to the field that
     ok(show.getAttribute('aria-label')?.endsWith(' on the Web canvas'), show.getAttribute('aria-label') ?? '');
     show.click();
     deepEqual(shown.map((each) => [each.id, each.fix]).at(-1), [id, fix], `Show on ${start}`);
-    show.tabIndex = 0; // BarkUI makes it a Tab stop in the browser
     shown.at(-1)?.onBack();
     equal(document.activeElement, show, 'Back to Proof returns to that Show');
+    equal(show.getAttribute('tabindex'), '0', 'which now holds the note\'s one Tab stop');
   }
   equal(lines.filter(({ show }) => show).length, NAMED.length, 'no line without a block has Show');
 });
@@ -71,4 +71,35 @@ test('two starter lines alike each Show their own block', async () => {
   equal(shows.length, 2);
   for (const show of shows) show?.click();
   deepEqual(shown.map(({ id }) => id), ['one', 'two']);
+});
+
+test('the Show buttons are one Tab stop: Up, Down, Home and End move between them', async () => {
+  const { document, lines } = await mounted(blocks);
+  const shows = /** @type {HTMLElement[]} */ (lines.flatMap(({ show }) => show ? [show] : []));
+  equal(shows.length, 5, 'the three new lines and the dead link and refused image');
+  const stops = () => shows.map((show) => show.getAttribute('tabindex'));
+  deepEqual(stops(), ['0', '-1', '-1', '-1', '-1'], 'the first holds the stop');
+  ok(shows.every((show) => show.getAttribute('aria-keyshortcuts') === 'ArrowUp ArrowDown Home End'));
+  const press = (/** @type {string} */ key) => /** @type {HTMLElement} */ (document.activeElement)
+    .dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  shows[0].focus();
+  equal(press('ArrowUp'), false, 'Up on the first is taken, and stays');
+  equal(document.activeElement, shows[0]);
+  press('ArrowDown');
+  equal(document.activeElement, shows[1]);
+  deepEqual(stops(), ['-1', '0', '-1', '-1', '-1'], 'the stop follows focus');
+  press('End');
+  equal(document.activeElement, shows[4]);
+  press('ArrowDown');
+  equal(document.activeElement, shows[4], 'Down on the last stays');
+  press('Home');
+  equal(document.activeElement, shows[0]);
+  equal(press('Tab'), true, 'Tab is left to the browser, which leaves the note');
+});
+
+test('a lone Show is the stop, with no arrow keys to name', async () => {
+  const { lines } = await mounted([blocks[2]]);
+  const shows = lines.flatMap(({ show }) => show ? [show] : []);
+  const said = shows.map((show) => [show.getAttribute('tabindex'), show.getAttribute('aria-keyshortcuts')]);
+  deepEqual(said, [['0', null]]);
 });
