@@ -216,9 +216,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   el.addEventListener('bp-agility:publish-request', (event) => {
     const rev = /** @type {CustomEvent} */ (event).detail?.rev;
     if (event.target !== el || el.readOnly || rev !== saved?.rev || rev !== el.rev || !el.isProofClean()) return;
-    // The layout result stays; the status region does not change, so moving focus announces it once.
     showPublished();
-    byId('proof-status').focus();
   });
 
   const base = {

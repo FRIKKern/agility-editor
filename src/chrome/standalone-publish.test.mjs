@@ -174,3 +174,28 @@ test('a check moves focus from Check page to its result, read once by focus; foc
     assert.equal(elements.get('proof-state').textContent, 'Blocked');
     assert.deepEqual([doc.activeElement, live()], [elsewhere, null], 'focus the author moved is kept');
   });
+
+test('Publish scrolls only as far as the answer needs or the focused result allows', async (t) => {
+  const { doc, elements, check, result, publish } = await fixture(t);
+  const status = elements.get('proof-status'), next = elements.get('proof-next');
+  const running = check();
+  result(clean(1));
+  await running;
+  const moves = [];
+  Object.assign(doc.defaultView, {
+    innerHeight: 568, getComputedStyle: () => ({ fontSize: '32px' }),
+    scrollBy: ({ top }) => moves.push(top),
+  });
+  const request = (bottom, height) => {
+    moves.length = 0;
+    status.getBoundingClientRect = () => ({ top: bottom - 936, bottom });
+    next.getBoundingClientRect = () => ({ top: bottom + 104, bottom: bottom + 104 + height });
+    publish();
+    assert.equal(doc.activeElement, status);
+    return bottom - moves.reduce((sum, by) => sum + by, 0);
+  };
+  assert.equal(request(224, 432), 96, 'a long answer leaves three rem of the focused result');
+  assert.equal(request(424, 144), 288, 'a shorter answer fits whole with its one rem margin');
+  assert.equal(request(180, 144), 180, 'both already in view');
+  assert.equal(request(-20, 432), 96, 'an offscreen result comes back into view');
+});
