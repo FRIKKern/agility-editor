@@ -1,6 +1,5 @@
-// The roadmap picture: docs/brand/roadmap.svg, drawn from docs/roadmap.json. Every number in it is counted from that
-// file, and a criterion counts as met only when its proof is a file in this repo. scripts/gen.mjs writes it and the
-// docs-gen check fails when the committed picture differs from what this draws.
+// scripts/gen.mjs draws the adaptive roadmap and both README themes from docs/roadmap.json.
+// A met criterion needs a proof file. The docs-gen check compares all three pictures byte for byte.
 //   node scripts/roadmap.mjs      write docs/brand/roadmap.svg
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -75,13 +74,19 @@ export function summary(r) {
   }
   const later = ms.filter((m) => m.state === 'not started').map((m) => m.id);
   if (later.length) parts.push(`${later.length === 1 ? later[0] : `${later[0]} to ${later.at(-1)}`} not started.`);
-  if (current >= 0) parts.push(`The dog jumps a hurdle at ${ms[current].id}.`);
+  if (current >= 0) parts.push(`The dog jumps at ${ms[current].id}.`);
   return parts.join(' ');
 }
 
-const STYLE = `
+const PALETTE = {
+  light: 'svg{--paper:#faf8f4;--ink:#1c1917;--soft:#61584f;--faint:#a3998e;--rose:#e5577a}',
+  dark: 'svg{--paper:#141210;--ink:#f3eee4;--soft:#a69e94;--faint:#675f57;--rose:#e5577a}',
+  auto: `
 svg{--paper:#ffffff;--ink:#09090b;--soft:#3f3f46;--faint:#8a8a94;--rose:#e5577a}
-@media (prefers-color-scheme: dark){svg{--paper:#09090b;--ink:#f2f2f2;--soft:#b4b4bc;--faint:#6e6e78}}
+@media (prefers-color-scheme: dark){svg{--paper:#09090b;--ink:#f2f2f2;--soft:#b4b4bc;--faint:#6e6e78}}`,
+};
+
+const STYLE = `
 .p{fill:var(--paper)}.i{fill:var(--ink)}.s{fill:var(--soft)}.f{fill:var(--faint)}.r{fill:var(--rose)}
 text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:var(--ink)}
 .pulse{transform-box:fill-box;transform-origin:center;animation:pulse 2.4s steps(6,end) infinite}
@@ -110,7 +115,7 @@ function card(m, i) {
   out.push(`<text x="${x0 + 12}" y="${y0 + 122}" font-size="13" class="s">${m.met} of ${m.total} met</text>`);
   if (m.waits.length) out.push(`<text x="${x0 + 12}" y="${y0 + 139}" font-size="13" class="s">`
     + `waits on ${esc([...new Set(m.waits.map((c) => c.waits))].join(', '))}</text>`);
-  return out.join('');
+  return `<g data-milestone="${m.id}">${out.join('')}</g>`;
 }
 
 function node(m, i) {
@@ -133,30 +138,41 @@ function track(m, i) {
   return (d ? `<path class="i" d="${d}"/>` : '') + (f ? `<path class="f" d="${f}"/>` : '');
 }
 
-/** The dog at the current milestone, clearing a hurdle that stands on the track as far along as the criteria are met.
- * Two frames: over the bar, and a stitch higher. */
-function dog(r) {
+// Reuse the house mark's sprint, jump and reduced-motion pose without its square background.
+function readmeDog(left) {
+  const mark = readFileSync(new URL('../docs/brand/mark.svg', import.meta.url), 'utf8');
+  const style = mark.match(/<style>[\s\S]*?<\/style>/)?.[0];
+  const frames = mark.match(/<g class="f\d+">[\s\S]*?<\/g>/g);
+  if (!style || frames?.length !== 17) throw new Error('Expected the animation and 17 frames in mark.svg');
+  const art = frames.join('\n').replaceAll('#f3eee4', 'var(--ink)').replaceAll('#b89c94', 'var(--soft)');
+  return `<g aria-hidden="true" transform="translate(${left} ${TRACK - 108}) scale(3)">${style}\n${art}</g>`;
+}
+
+/** The dog advances along the track as criteria are met. */
+function dog(r, theme) {
   if (r.current < 0) return '';
-  const m = r.milestones[r.current], s = 3, w = DOG[0].length * s;
+  const m = r.milestones[r.current], s = 3, w = (theme === 'auto' ? DOG[0].length : 35) * s;
   const nose = x(r.current) + 17 + Math.round(((STEP - 34) * m.met) / (m.total || 1));
   const left = Math.min(W - 8 - w, Math.max(8, nose - w)), top = TRACK - 2 - 18 * s;
+  if (theme !== 'auto') return readmeDog(left);
   const frame = (dy, cls) => `<g class="${cls}"><path class="i" d="${stitches(DOG, left, top + dy, s)}"/>`
     + `<path class="r" d="${stitches(DOG, left, top + dy, s, 'o')}"/></g>`;
   return `<path class="i" d="${stitches(HURDLE, left + 3 * s, top + 11 * s, s)}"/>` + frame(0, 'fa') + frame(-s, 'fb');
 }
 
-/** The picture. @param {string} root */
-export function roadmap(root) {
+/** The picture. @param {string} root @param {keyof typeof PALETTE} [theme] */
+export function roadmap(root, theme = 'auto') {
   const r = readRoadmap(root);
   if (r.problems.length) throw new Error(r.problems.join('; '));
   const ms = r.milestones, done = ms.filter((m) => m.state === 'done').length;
   const met = ms.reduce((n, m) => n + m.met, 0), all = ms.reduce((n, m) => n + m.total, 0);
+  const counts = ms.map((m) => `${m.id} ${m.met}/${m.total}`).join(' · ');
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"`
       + ` shape-rendering="crispEdges" role="img" aria-labelledby="t d">`,
     `<title id="t">Agility roadmap</title>`,
-    `<desc id="d">${esc(summary(r))}</desc>`,
-    `<style>${STYLE}</style>`,
+    `<desc id="d">${esc(summary(r))} ${counts} · ${met}/${all} criteria met.</desc>`,
+    `<style>${PALETTE[theme]}${STYLE}</style>`,
     `<path class="p" d="${knitFill(0, 0, W, H, 4)}"/>`,
     `<path class="i" fill-rule="evenodd" d="${knitBox(0, 0, W, H, 2)}"/>`,
     `<text x="40" y="58" font-size="28" font-weight="700">Roadmap</text>`,
@@ -168,7 +184,7 @@ export function roadmap(root) {
     `<text x="${W - 210}" y="86" font-size="15" class="s" text-anchor="end">criteria met</text>`,
     ...ms.slice(0, -1).map(track),
     ...ms.map(node),
-    dog(r),
+    dog(r, theme),
     ...ms.map(card),
     '</svg>',
     '',

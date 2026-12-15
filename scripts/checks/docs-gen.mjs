@@ -8,7 +8,9 @@ export default {
   name: 'docs-gen',
   budgetMs: 3000,
   plantExpect: [/docs\/COVERAGE\.md: differs from what scripts\/gen\.mjs makes/,
-    /docs\/brand\/roadmap\.svg: differs from what scripts\/gen\.mjs makes/],
+    /docs\/brand\/roadmap\.svg: differs from what scripts\/gen\.mjs makes/,
+    /docs\/brand\/roadmap-light\.svg: differs from what scripts\/gen\.mjs makes/,
+    /docs\/brand\/roadmap-dark\.svg: differs from what scripts\/gen\.mjs makes/],
   run(root) {
     const failures = [];
     let inputs = 0;

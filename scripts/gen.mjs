@@ -49,6 +49,8 @@ function coverage(root) {
 export const DOCS = {
   'docs/COVERAGE.md': { inputs: ['fe/index.json', 'fe/coverage.json'], make: coverage },
   [PICTURE]: { inputs: [DATA], make: roadmap },
+  'docs/brand/roadmap-light.svg': { inputs: [DATA], make: (root) => roadmap(root, 'light') },
+  'docs/brand/roadmap-dark.svg': { inputs: [DATA], make: (root) => roadmap(root, 'dark') },
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
