@@ -27,7 +27,6 @@ let nextStressId = 0;
 export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStressChange, onWideChange }) {
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-viewport-bar';
-  // Layout only, from the spacing token: the editor's page gutter, and rows that wrap with room between controls.
   const space = 'calc(var(--ui-spacing, 0.25rem)*3)';
   Object.assign(bar.style, { display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: space, paddingInline: space });
 
@@ -77,9 +76,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   status.dataset.slot = 'agility-viewport-status';
   status.setAttribute('aria-live', 'polite');
   Object.assign(status.style, { margin: '0', fontSize: '0.875rem', lineHeight: `calc(${space}*3)` });
-  // The tools fold behind Width, named for what it changes and read with the readout beside it ("Width 375 px ·
-  // Compact"). A window under 600 px, or one short for its text, starts folded, as the canvas needs the room; a
-  // roomier one starts open. The fold follows the window until Width or a tool is used.
+  // Keep the width beside the toggle even when the tools fold. The fold follows the window until first use.
   const tools = doc.createElement('div');
   tools.dataset.slot = 'agility-viewport-tools';
   tools.id = `${labelId}-tools`;
@@ -208,7 +205,14 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     const message = stress === 'off'
       ? `${width} px · ${frame}`
       : `${width} px · ${frame} · Preview with ${STRESS_LABELS[stress].toLowerCase()} · Read-only`;
-    if (status.textContent !== message) status.textContent = message;
+    if (status.textContent !== message) {
+      // The standalone phone bar already shows the frame. Keep warnings and stress messages in full.
+      if (bar.closest?.('[data-slot=agility-bar]') && !pressed && !state.narrowed && stress === 'off') {
+        const name = doc.createElement('span');
+        name.textContent = ` · ${frame}`;
+        status.replaceChildren(`${width} px`, name);
+      } else status.textContent = message;
+    }
     reveal();
   }
 

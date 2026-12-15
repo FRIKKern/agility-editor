@@ -98,9 +98,9 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
     host.style.setProperty('overflow-x', 'scroll', 'important');
     canvas.style.inlineSize = '640px';
     const mount = mountViewport(host, { width: 375 });
-    // A width picks the frame, so the editor's own Wide and Compact step aside while the bar is mounted.
+    // Screen size stays visible alongside the preview widths.
     const frames = host.querySelector('[data-slot=agility-bar] > [data-slot=segmented-control]');
-    const frameShown = [getComputedStyle(frames).display];
+    const frameShown = [frames.checkVisibility()];
     const refused = [mount.setWidth(375), host.frame, mount.state.width];
     canvas.querySelector('[data-block-id]').focus();
     const startedOnCanvas = canvas.contains(document.activeElement);
@@ -114,7 +114,7 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
       destroyed: [mount.setWidth(1440), mount.setGuides(true), mount.setStress('rtl')] };
   })()`);
   assert.deepEqual(state, {
-    frameShown: ['none', ''], refused: [false, 'wide', 768], startedOnCanvas: true, focusMoved: true,
+    frameShown: [true, ''], refused: [false, 'wide', 768], startedOnCanvas: true, focusMoved: true,
     restored: ['scroll', 'important', '640px', false], destroyed: [false, false, false],
   });
 });

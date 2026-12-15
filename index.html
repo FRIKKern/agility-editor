@@ -28,6 +28,14 @@
     @media (width < 600px) {
       .top { padding-block: 0.75rem; row-gap: 0.5rem; }
       .top nav { gap: 0.5rem; }
+      /* Keep Screen size, Undo, Redo and Width on one row at 390 px. The checked radio names the frame. */
+      bp-agility > [data-slot=agility-bar] {
+        column-gap: var(--ui-spacing);
+        & > [data-slot=segmented-control] [role=radio],
+        & > ui-toolbar [data-slot=button],
+        & > [data-slot=agility-viewport-bar] > ui-button [data-slot=button] { padding-inline: var(--ui-spacing); }
+      }
+      [data-slot=agility-viewport-status] > span,
       .top nav [data-slot=agility-surface-status] {
         position: absolute; inline-size: 1px; overflow: hidden; clip-path: inset(50%);
       }
