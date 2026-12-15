@@ -26,12 +26,13 @@ function content(block, htmlToBlocks) {
   return { type: 'placeholder', text: block.type ?? 'Block' };
 }
 
-function importGrid(source, allowEmpty, htmlToBlocks) {
+export function importGrid(source, allowEmpty, htmlToBlocks) {
   const blocks = source.blocks.map((block) => ({
     id: block.id, ...content(block, htmlToBlocks),
     wide: grid(block.layout.desktop, 24), compact: grid(block.layout.mobile, 8),
   }));
-  const section = importFluidSection({ id: source.id, blocks }, { allowEmpty });
+  const width = source.bgWidth === undefined ? {} : { bgWidth: source.bgWidth };
+  const section = importFluidSection({ id: source.id, blocks, ...width }, { allowEmpty });
   equal(section.id, source.id);
   deepEqual(section.blocks.map(({ id }) => id).sort(), source.blocks.map(({ id }) => id).sort());
   deepEqual(auditFluidImport(section, { allowEmpty }), { ok: true, findings: [] });

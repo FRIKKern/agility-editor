@@ -11,6 +11,11 @@ const TOKEN = /^token:[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isWhole = (v) => Number.isInteger(v) && v >= 1;
 
+/** @param {unknown} value @returns {value is NonNullable<import('./types.js').Section['variant']>} */
+export function isSectionVariant(value) {
+  return value === 'wide' || value === 'inset';
+}
+
 /**
  * A frame with `places` is pinned and always wins; one without is derived (seam 1 rule 3).
  * @param {{ places?: unknown }} frame
@@ -40,6 +45,8 @@ export function validateSection(section) {
   const add = (code, path, message) => out.push({ code, path, message });
   if (!isObject(section)) return add('section', '', 'a section is an object'), out;
   if (section.type !== 'section') add('section-type', 'type', 'type is "section"');
+  if ('variant' in section && !isSectionVariant(section.variant))
+    add('variant', 'variant', 'section variant is "wide" or "inset"');
   if (!Array.isArray(section.blocks)) add('blocks', 'blocks', 'blocks is a list');
   const ids = new Set(readingOrder(section));
   const layout = section.layout;
