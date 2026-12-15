@@ -20,7 +20,7 @@
       { "text": "25 Fluid Editor traces replay", "met": true, "proof": "scripts/m2-traces.mjs" },
       { "text": "All Fluid Engine sections import and pass the box law", "met": true, "proof": "scripts/dev-m2-fluid.mjs" },
       { "text": "Multi-select, group move and typing undo have owner-signed captures", "met": false },
-      { "text": "The Agility journeys are signed by someone other than the builder", "met": false }
+      { "text": "The Agility journeys are signed by someone other than the builder", "met": true, "proof": "scripts/journey-signoff.mjs" }
     ] },
     { "id": "M3", "name": "Holds", "criteria": [
       { "text": "STRESS-1, TYPE-1 and A11Y-1 are green on the corpus", "met": false },

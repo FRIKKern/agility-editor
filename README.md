@@ -40,7 +40,7 @@ Open the address printed in the terminal. Select the image, press **Alt + →** 
 | --- | --- |
 | [Web canvas](src/element/bp-agility.js) | The starter page has a heading, paragraph, image and button. The [live comparison](scripts/dev-m1-parity.test.mjs) allows up to 1 px of drift at widths of 320, 480, 768, 1280 and 1440 px. |
 | [Email](src/ops/mail-render.js) and [Terminal](src/ops/tui-transform.js) | Preview the same blocks as email HTML or terminal cells. [Markdown, print, Word and EPUB](docs/decisions/0008-universal-block-and-graceful-surface-translation.md) are planned. |
-| [Editing gestures](docs/roadmap.json) | CI replays [25 interactions](scripts/m2-traces.mjs). Group edits and typing undo still need signed captures, and the [walkthroughs](docs/JOURNEYS.md) await independent review. |
+| [Editing gestures](docs/roadmap.json) | CI replays [25 interactions](scripts/m2-traces.mjs). An independent verifier [signed off](docs/journeys-m2-4-evidence.md) all five [walkthroughs](docs/JOURNEYS.md). Multi-select, group moves and typing undo still need owner-signed captures. |
 
 ## How we build it
 
