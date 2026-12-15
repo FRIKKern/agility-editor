@@ -10,6 +10,14 @@ Every journey names its source: `FE:<id>` for a Fluid Editor journey in `fe/inde
 text or recordings copied) or `agility` for this repository's own. A journey counts once a non-builder has run it by
 hand on a named commit and signed it; until then its signer line reads unsigned.
 
+After a manual run, replace the journey's entire signer line using this format on one line.
+
+`Signed: builder | signer | YYYY-MM-DD | commit SHA | evidence`
+
+Use distinct account handles for the builder and signer, the full 40-digit commit SHA and an evidence link or
+path. Run `node scripts/journey-signoff.mjs` to check M2.4. It exits with an error until J01–J04 and A01 each have
+one complete sign-off. The check compares the recorded handles. Reviewers still verify the evidence.
+
 The M1 page for all five: a draft `page` document with one section `s1`, frames `wide` (the reference) and
 `compact`, holding a hero block (accessible name "Hero", heading "Welcome") and a figure block (accessible name
 "Figure"), opened in the editor at the `wide` frame.
