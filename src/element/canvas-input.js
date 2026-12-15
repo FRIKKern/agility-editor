@@ -2,7 +2,7 @@ import {
   canvasLabel, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
-import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
+import { boundNote, cleanText, editText, passageField, textField } from '../canvas/text-edit.js';
 import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
@@ -95,14 +95,15 @@ export function createCanvas(doc, ctrl) {
   });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
+  const start = (at, key = '') => {
     const node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
     const context = ctrl.pointerContext(id);
-    if (!node || (key && ev.target !== node) || context?.ids.length !== 1) return false;
+    if (!node || (key && at !== node) || context?.ids.length !== 1) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
     const bound = block?.binding != null;
     if (!block) return false;
-    if (!field || bound) {
+    const row = passageField(block, node, at);
+    if ((!field && !row) || bound) {
       if (!key) return false;
       const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
       const label = node.getAttribute('aria-label') ?? canvasLabel(block);
@@ -115,46 +116,49 @@ export function createCanvas(doc, ctrl) {
       say(boundNote(block, context.fields) || 'This block has no content editor here.');
       return true;
     }
-    const epoch = ctrl.epoch, label = canvasLabel(block), multiline = field === 'text';
-    const words = typeof block[field] === 'string' ? block[field] : '';
+    const epoch = ctrl.epoch, label = canvasLabel(block), multiline = !!row || field === 'text';
+    const words = row?.words ?? (typeof block[field] === 'string' ? block[field] : '');
     const commit = (/** @type {string} */ value) => {
       if (value === words || value === cleanText(words, multiline)) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
       if (!ctrl.hasBlock(id)) return 'the block was removed';
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
-      const set = { [field]: value };
+      const set = row?.set(value) ?? { [field]: value };
       return ctrl.applyText({ op: 'patch-block', id, set }, blockEditLabel(block, set));
     };
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
     const starter = starterWords(block).has(words.trim());
     return !!editText(node, {
-      multiline, label, words, starter, say, commit, wait,
+      multiline, label, words, starter, say, commit, wait, paragraph: row?.index,
       current: () => epoch === ctrl.epoch ? selectionFocusTarget(canvas, id, null) : null,
-      hint: (box) => showEditHint(canvas, box, multiline),
+      hint: (box) => { row?.track(box); showEditHint(canvas, box, multiline); },
     });
   };
+  writing.set(canvas, start);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
     if (!ev.defaultPrevented && plain && !typing && !down && !ctrl.lifted() && rove(canvas, ev)) return;
-    if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
+    if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2')
+      && start(ev.target, ev.key)) {
       ev.preventDefault();
     }
   });
-  // A press captures the pointer, so a double-click lands on the canvas itself: the block is the one under it.
   canvas.addEventListener('dblclick', (ev) => {
     const at = ev.target === canvas ? doc.elementFromPoint?.(ev.clientX, ev.clientY) ?? canvas : ev.target;
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
-    if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
+    if (!handle && !isTextInput(ev) && start(at)) ev.preventDefault();
   });
   return canvas;
 }
 
+const writing = new WeakMap();
+export const writeAt = (canvas, at) => writing.get(canvas)?.(at);
 const counts = new WeakMap();
 
-/** The polite status beside the canvas that says the selection count; there before it first speaks, so it is heard.
+/** Selection count.
  * @param {HTMLElement} canvas @returns {HTMLElement} */
 function countStatus(canvas) {
   let status = counts.get(canvas)?.status;

@@ -32,7 +32,16 @@ npm ci
 npm run dev
 ```
 
-Open the address printed in the terminal. Select the image, press **Alt + →** to move it one column, then **Shift + →** to widen it. Choose **Check page** and open **Live page** to see the saved draft without the grid.
+On this review branch the printed address opens **Willow** on the Vikja draft. Click a heading and type, or press Enter to write at the end. Click a selected paragraph again to place the caret. Choose **Done** or click outside to save. The native box shows the current paragraph as plain text while you type. Its emphasis and links return when you finish.
+
+1. Hover between the linen and breakfast paragraphs, or select the passage to reveal the scissors. Cut before **Breakfast**.
+2. Drag the new passage toward the right edge of the rooms passage. Drop on **Two columns**. Change *eight* to *nine* and choose **Done**.
+3. Drag Breakfast toward the bottom of the rooms passage. Aim at **Join after** to preview the order. Only release on **Release to join** to combine them. Escape cancels.
+4. Write more. Undo twice to recover the edited pair. Reload this tab or narrow the window to check the reading order. The dev server holds the draft until it stops. Undo history belongs to this tab.
+
+For the original workspace, including **Check page**, **Live page** and the inspector, run `npm run dev:classic`. Willow and the Join proposal are for review only. No design approval or production rollout is implied.
+
+Run `node --test scripts/willow-captures.mjs` for the Chrome workflow. Run `node --test scripts/m2-captures.mjs` on the original workspace and `AGILITY_WILLOW=1 node --test scripts/m2-captures.mjs` for the same gestures on Willow. Set `AGILITY_EVIDENCE_DIR` outside the checkout to save screenshots.
 
 ## Where we are
 

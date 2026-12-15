@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en" data-skin="neutral" data-color-scheme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Vikja — Willow · Agility</title>
+  <link rel="icon" href="/favicon.svg">
+  <!-- barkui -->
+  <link rel="stylesheet" href="/src/chrome/layout.css">
+  <style>
+    [hidden] { display: none !important; }
+    /* The Willow standalone host supplies the site theme. Embedded editors keep their own chrome. */
+    @font-face { font-family: Vikja; src: url('/vikja/serif.woff2') format('woff2'); font-weight: 200 900; }
+    html:has(body[data-willow]) { overflow-anchor: none; }
+    body[data-willow] {
+      --sea: #193635; --sand: #f9f7ef; --serif: Vikja, Georgia, serif;
+      margin: 0; background: var(--sand); color: var(--sea);
+      & > .top, & main > :is(.inspector, .details, .panel), & [data-slot=agility-publish],
+      & [data-slot=agility-bar] > ui-segmented-control { display: none !important; }
+      & [data-slot=agility-block-errors], & #draft-error:not([data-saving]) { color: var(--bark-danger-text); }
+      & #draft-error:empty, & #reset-status:empty { margin: 0; }
+      & #draft-error:not(:empty), & #reset-status:not(:empty) { padding: .5rem; }
+      & .vikja { display: flex; align-items: center; justify-content: space-between; padding-inline: 5.6vw; }
+      & header.vikja { height: 84px; }
+      & .vikja a { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+      & .vikja nav { display: flex; gap: 3vw; font-size: 14px; }
+      & .vikja nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+      & .brand { font: 490 39px/1 var(--serif); letter-spacing: -.065em; }
+      & .vikja .book { color: var(--sand); background: var(--sea); padding: 13px 22px; font-size: 14px; gap: 22px; }
+      & footer.vikja { background: var(--sea); color: var(--sand); padding-block: 48px; }
+      & bp-agility { padding: 0; gap: 0; overflow: visible !important; background: var(--sand); }
+      & bp-agility:not([data-pinned]) > [data-slot$=canvas] { inline-size: 100% !important; }
+      & bp-agility > [data-slot$=canvas] {
+        margin: 0 !important; padding: 0; border: 0; gap: 0; grid-auto-rows: minmax(1px, auto);
+        background: var(--sand); align-items: start; container-type: inline-size !important; --space: clamp(42px,
+          4.8vw, 84px);
+        &::before {
+          content: ''; position: absolute; grid-area: 1 / 1 / 4 / -1; inset: 0 0 var(--space); z-index: -1;
+          background: linear-gradient(15deg, #0d1e24d6 3%, #0c1c2255 43%, transparent 72%),
+            url('/vikja/harbour.jpg') center 40% / cover, var(--sea);
+        }
+      }
+      & bp-agility [data-slot=agility-block] {
+        border: 0; padding: 0; margin-inline: 1.25cqw; background: transparent; color: var(--sea);
+        box-shadow: none; clip-path: none; touch-action: pan-y; outline-offset: 4px;
+        &:hover, &:focus-visible, &[data-selected] { outline: 2px solid #397edb; }
+        &:hover:not([data-selected], :focus-visible) { outline-width: 1px; }
+        & :is(h1, h2) { font: inherit !important; letter-spacing: inherit; color: inherit; margin: 0; }
+        & :is(p,h1,h2) { cursor: text; }
+        & > p { font: inherit; margin: 0; color: inherit; letter-spacing: inherit; }
+        & textarea { outline: 0; min-height: 1lh; user-select: text; touch-action: auto; }
+        & [data-resize] { display: none !important; }
+        &[data-block-id=place] {
+          margin-top: clamp(138px, 14cqw, 248px); color: var(--sand);
+          font: 550 11px/18px system-ui; letter-spacing: .19em; text-transform: uppercase;
+          & p:not(:has(textarea))::before {
+            content: ''; display: inline-block; width: 32px; vertical-align: middle;
+            border-top: 1px solid; margin-right: 14px;
+          }
+        }
+        &[data-block-id=h1] {
+          margin-block: 14px 20px; font: 370 7.9cqw/1.04 var(--serif); letter-spacing: -.055em; color: var(--sand);
+        }
+        &[data-block-id=p1] {
+          margin-bottom: calc(54px + var(--space)); color: var(--sand);
+          font: 400 clamp(16px,1.36cqw,23px)/1.5 system-ui; letter-spacing: -.02em;
+        }
+        &:has(h2) { font: 410 clamp(36px,4cqw,72px)/1.06 var(--serif); letter-spacing: -.046em; }
+        &:is([data-block-id=visit], [data-block-id=directions]) { margin-block: 38px 78px; }
+        &[data-block-id=directions] { font: 390 clamp(19px,1.6cqw,24px)/1.55 var(--serif); }
+      }
+      & [data-passage] p {
+        margin: 0; padding-bottom: 24px; white-space: pre-wrap; overflow-wrap: anywhere;
+        font: 390 clamp(19px,1.6vw,24px)/32px var(--serif) !important; letter-spacing: -.013em !important;
+        & strong { font-weight: 660; }
+        & a { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
+        &:empty::before { content: '\00a0'; }
+      }
+      & bp-agility > [data-slot=agility-bar] {
+        display: none; position: fixed !important; inset-inline-start: auto !important; top: 12px; right: 16px;
+        z-index: 15;
+        background: var(--ui-background); color: var(--ui-foreground); padding: 5px; border-radius: 9px;
+        box-shadow: 0 2px 14px #15223724; border: 1px solid var(--ui-border); gap: 4px;
+        & summary { cursor: pointer; padding: 6px; font-size: 14px; }
+        & [data-slot=agility-viewport-bar] {
+          position: absolute; right: 0; top: calc(100% + 8px); width: min(364px, 92vw);
+          background: var(--ui-background); padding: 16px; box-shadow: 0 2px 14px #15223724;
+        }
+      }
+      &:has([data-block-id][data-selected]):not(:has([data-moving])) bp-agility > [data-slot=agility-bar] {
+        display: flex;
+      }
+      &:has([data-block-id][data-selected]) .vikja .book { visibility: hidden; }
+      &:has(textarea, [data-selected] ~ [data-selected]) [data-write],
+      &:not(:has(textarea)) [data-finish] { display: none; }
+      & #draft-error, & #reset-status {
+        position: fixed; left: 1em; top: 0; z-index: 10; background: var(--ui-background);
+        color: var(--ui-foreground); }
+      & [data-slot=agility-key-note]:not(:empty) {
+        clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+      }
+      & [data-cut] {
+        position: absolute; display: flex !important; z-index: 9; transform: translateY(-50%); opacity: 0;
+        pointer-events: none;
+        &:is([data-near], [data-active], :focus-within) { opacity: 1; pointer-events: auto; }
+        & [data-slot=button] { min-width: 32px; height: 24px; padding: 0; font-size: 19px; cursor: pointer; }
+        &:is(:hover, :focus-within)::after {
+          content: ''; position: absolute; top: 50%; left: 100%; width: var(--line);
+        pointer-events: none; border-top: 1px dashed #397edb;
+        }
+      }
+      &:has([data-moving], textarea) #cuts { display: none; }
+      & [data-moving] [data-slot=agility-ghost] { visibility: hidden; }
+      & [data-receiving] > [data-passage] { display: none; }
+      & [data-moving-from] { opacity: .15; }
+      &:has([data-willow-drag=order]) [data-moving-from] { opacity: 0; }
+      & [data-willow-drag] { position: fixed; z-index: 20; pointer-events: none; }
+      & [data-willow-drag=ghost] { background: var(--sand); opacity: .92; outline: 1px dashed #397edb; }
+      & [data-willow-drag=rule] { height: 2px; background: #175dc7; z-index: 21; }
+      & [data-willow-drag=join], & [data-willow-drag=columns] {
+        z-index: 23; display: grid; place-items: center; border: 1px solid #175dc7; border-radius: 8px;
+        background: #fff; color: #124fa9; font: 580 13px/1 system-ui; box-sizing: border-box;
+        width: 130px; height: 32px; box-shadow: 0 2px 7px #092d5738;
+        &[data-armed] { background: #175dc7; color: #fff; }
+      }
+      & [data-willow-drag=columns] {
+        background: linear-gradient(90deg,#e3edfbba 49%,#fff 49% 51%,#e3edfbba 51%); text-shadow: 0 0 4px #fff;
+      }
+      & [data-willow-drag=order] { position: static; }
+      & [data-incoming] { background: #e3edfb; box-shadow: -3px 0 #175dc7; }
+      @media (max-width: 767px) {
+        & header.vikja { height: 72px; }
+        & .brand { font-size: 32px; }
+        &:has([data-block-id][data-selected]) .brand { font-size: 28px; gap: 5px; }
+        & .brand svg { width: 40px; }
+        & .vikja nav { display: none; }
+        & .vikja .book { padding: 11px 16px; gap: 14px; font-size: 13px; }
+        & bp-agility > [data-slot=agility-bar] {
+          top: 9px; right: 6px;
+          & > ui-toolbar [data-slot=button] { padding-inline: var(--ui-spacing); }
+        }
+        & bp-agility [data-arrangeable]:has([data-passage])[data-selected] { touch-action: none; }
+      }
+      @media (max-width: 374px) {
+        &:has([data-block-id][data-selected]) header .brand { font-size: 0; }
+      }
+      @container (width < 768px) {
+        & bp-agility [data-slot=agility-block] {
+          margin-inline: max(28px,6.7cqw);
+          &[data-block-id=h1] { font-size: clamp(38px,11.3cqw,74px); }
+          &[data-block-id=p1] { margin-bottom: calc(40px + var(--space)); }
+          &:has(h2) { margin-bottom: 24px; }
+          &[data-block-id=visit] { margin-bottom: 24px; }
+          &[data-block-id=directions] { margin-top: 0; }
+        }
+        & [data-passage] p { font-size: 18px !important; line-height: 26px !important; }
+      }
+    }
+  </style>
+</head>
+<body data-willow>
+  <header class="vikja" id="top">
+    <a class="brand" href="#top" aria-label="Vikja Hotel, home">
+      <svg aria-hidden="true" viewBox="0 0 64 48" width="52" height="40" fill="none"
+        stroke="currentColor" stroke-width="1.8">
+        <path d="M2 32 17 9l13 20L44 5l18 27M10 32l7-11 7 11m10 0 10-17 11 17M1 33q6-3 12 0t12 0 12 0 12 0 12 0
+          M6 38q5-2 11 0t11 0 11 0 11 0 7 0M15 43q5-2 11 0t11 0 11 0"/>
+        <circle cx="29" cy="10" r="4.5"/></svg>
+      Vikja</a>
+    <nav aria-label="Vikja"><a href="#house">The house</a><a href="#breakfast">Breakfast</a>
+      <a href="#visit">Getting here</a></nav>
+    <a class="book" href="#visit">Plan a stay <span>↗</span></a>
+  </header>
+  <!-- standalone -->
+  <footer class="vikja" id="visit"><a class="brand" href="#top">Vikja</a><span>Balestrand, Norway</span></footer>
+  <script type="module" src="/src/element/willow.js"></script>
+</body>
+</html>

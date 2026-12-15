@@ -1,3 +1,4 @@
+import { isPassage } from '../model/passage.js';
 import { boundSlots } from '../model/bound-display.js';
 import { anchorIssue, anchorShapeIssue } from '../model/heading-anchor.js';
 import { isDataRecord } from '../model/intent.js';
@@ -12,8 +13,7 @@ import { applyOp, OpRefused } from './place.js';
 /** @typedef {{ op: 'patch-block', section?: string, id: string, set: Record<string, unknown> }} PatchBlockOp */
 /** @typedef {{ type: string, slots: Map<string, PropertyDescriptor | undefined> }} Restoration */
 
-// A generated inverse can restore a missing required field or data that predates the edit rules.
-// Keep those exceptions tied to the returned op, with the same public shape as any other patch.
+// Only returned inverses can restore missing or legacy values.
 /** @type {WeakMap<PatchBlockOp, Restoration>} */
 const restorations = new WeakMap();
 
@@ -105,7 +105,9 @@ const FIELDS = {
     heading: nonblank, level: (v) => Number.isInteger(v) && v >= 1 && v <= 6, label: nonblank,
     anchor: (v) => nonblank(v) && !anchorShapeIssue(v),
   },
-  paragraph: { text: nonblank, label: nonblank },
+  paragraph: {
+    text: (v, block) => isPassage(block.text) ? isPassage(v) : nonblank(v), label: nonblank,
+  },
   figure: {
     alt: (v, block) => typeof v === 'string' && (nonblank(v) || own(block, 'decorative') === 'yes'),
     caption: (v) => typeof v === 'string',

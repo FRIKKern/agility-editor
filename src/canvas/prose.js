@@ -4,6 +4,7 @@
 // slanted text above its attribution (small, in the muted foreground token) set in from a muted rule, a list block as
 // list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
 // inline styles, so they add no layout.css and follow light and dark alike.
+import { buildPassage, passageHtml } from './passage.js';
 import { canvasLabel } from '../model/block-name.js';
 import {
   attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
@@ -99,6 +100,8 @@ export function buildHeading(doc, block, label) {
 export function buildProse(doc, block, label, fields) {
   const list = listOf(block);
   if (list) return buildList(doc, list);
+  const rich = buildPassage(doc, block);
+  if (rich) return rich;
   const parts = proseParts(block, label, fields);
   const root = doc.createElement(parts.tag);
   if ('words' in parts) root.dir = 'auto';
@@ -125,6 +128,8 @@ export function buildProse(doc, block, label, fields) {
 export function proseHtml(block, { mark, escape, fields }) {
   const list = listOf(block);
   if (list) return listHtml(list, { mark, escape });
+  const rich = passageHtml(block, mark, escape);
+  if (rich) return rich;
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
   const style = parts.style ? ` style="${parts.style}"` : '';
   if ('words' in parts) return `<${parts.tag} ${mark} dir="auto"${style}>${escape(parts.words)}</${parts.tag}>`;

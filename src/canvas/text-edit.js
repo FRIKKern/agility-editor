@@ -4,6 +4,7 @@
 // keystroke costs no render (LAT-2). The words leave once, when the edit ends: Enter (a heading), Cmd/Ctrl+Enter
 // (a paragraph) or blur commits, Esc cancels. A commit the editor refuses keeps the box open with its words.
 
+export { passageField } from './passage.js';
 import { shortLabel } from '../model/block-name.js';
 import { isRichParagraph } from '../model/block-words.js';
 import { fieldTitle } from '../model/bound-display.js';
@@ -13,6 +14,7 @@ import { deepActiveElement } from './canvas-focus.js';
 /** @typedef {import('../model/types.js').Block} Block */
 /**
  * @typedef {{ multiline: boolean, label: string, words: string, starter?: boolean, say: (text: string) => string,
+ *   paragraph?: number,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
  *   commit: (value: string) => string | Promise<string>, wait: (run: () => void) => boolean }} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
@@ -86,9 +88,10 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
  */
 export function editText(node, edit, draft) {
   const { multiline, label, words, starter, say, commit, wait } = edit;
-  const host = /** @type {HTMLElement | null} */ (node.firstElementChild);
+  const host = /** @type {HTMLElement | null} */ (edit.paragraph === undefined ? node.firstElementChild
+    : node.querySelector('[data-passage]')?.children[edit.paragraph]);
   if (!host) return null;
-  const shown = host.textContent ?? '', doc = node.ownerDocument;
+  const original = [...host.childNodes], shown = host.textContent ?? '', doc = node.ownerDocument;
   const box = /** @type {HTMLTextAreaElement} */ (doc.createElement('textarea'));
   box.dataset.slot = SLOT;
   box.dir = 'auto';
@@ -133,7 +136,7 @@ export function editText(node, edit, draft) {
       say(`${label} not saved: ${why}. Dropped: ${value}`);
     }
     box.remove();
-    host.textContent = shown;
+    host.replaceChildren(...original);
     if (refocus && node.isConnected) node.focus({ preventScroll: true });
   };
   const focused = () => deepActiveElement(box) === box;
