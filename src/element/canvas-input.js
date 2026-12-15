@@ -73,7 +73,6 @@ export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
 
 /**
  * Enter or F2 opens the selected block's editor. Plain headings and paragraphs also edit inline on double-click.
- * Inline changes land as one patch-block operation and announce validation or save refusals through the canvas.
  * @param {Document} doc @param {Controller} ctrl
  */
 export function createCanvas(doc, ctrl) {
@@ -125,14 +124,15 @@ export function createCanvas(doc, ctrl) {
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
       const set = { [field]: value };
-      const done = ctrl.apply({ op: 'patch-block', id, set }, blockEditLabel(block, set));
-      return done ? '' : 'the editor refused the edit';
+      return ctrl.applyText({ op: 'patch-block', id, set }, blockEditLabel(block, set));
     };
     const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
     const starter = starterWords(block).has(words.trim());
-    const box = editText(node, { multiline, label, words, starter, say, commit, wait });
-    if (box) showEditHint(canvas, box, multiline);
-    return Boolean(box);
+    return !!editText(node, {
+      multiline, label, words, starter, say, commit, wait,
+      current: () => epoch === ctrl.epoch ? selectionFocusTarget(canvas, id, null) : null,
+      hint: (box) => showEditHint(canvas, box, multiline),
+    });
   };
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {

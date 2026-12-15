@@ -15,7 +15,7 @@ import { applyRemoveBlock, restoreRemovedBlock } from '../ops/remove-block.js';
  *   | import('../ops/insert-after.js').RemoveBlockOp} BlockListOp */
 /** @typedef {import('../ops/block-binding.js').BlockBindingOp} BlockBindingOp */
 /** @typedef {import('../ops/place.js').ArrangeOp | import('../ops/patch-block.js').PatchBlockOp | PatchOp
- *   | BlockBindingOp | BlockListOp} EditorOp */
+ *   | BlockBindingOp | BlockListOp | import('../ops/move-block.js').MoveBlockOp} EditorOp */
 /** @typedef {import('../ops/remove-block.js').RestoreOp} RestoreOp */
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {{ docId: string, dataset: string, rev: string }} ProofScope */
@@ -36,6 +36,7 @@ export function applyEditorOp(section, op, local = false, replaying = false) {
   if (isBlockBindingOp(op)) return applyBlockBinding(section, op);
   if (isBlockListOp(op)) return op.op === 'remove-block'
     ? applyRemoveBlock(section, op, local, replaying) : BLOCK_VERBS[op.op](section, op);
+  if (op?.op === 'move-block') throw new OpRefused('op', 'Moving a child requires contract 0.2');
   if (op?.op !== 'patch-block') return applyOp(section, op);
   if ('set' in op) return applyBlockPatch(section, op);
   if (op.section !== undefined && op.section !== section.id)
@@ -50,14 +51,6 @@ export function applyEditorOp(section, op, local = false, replaying = false) {
     section: { ...section, blocks },
     inverse: op.section === undefined ? patch : { ...patch, section: op.section },
   };
-}
-
-export function checkEditorOps(/** @type {Section} */ base, /** @type {EditorOp[]} */ ops, local = false) {
-  ops.reduce((section, op) => {
-    if (/** @type {{ op: string }} */ (op)?.op === 'restore-removed-block')
-      throw new OpRefused('unsupported-op', 'Restoring a removed block is only available through Undo.');
-    return applyEditorOp(section, op, local).section;
-  }, base);
 }
 
 export const editorRev = (/** @type {unknown} */ value = null) => typeof value === 'string' && value ? value : '0';

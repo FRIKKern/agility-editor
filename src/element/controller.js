@@ -1,11 +1,11 @@
 import { validateSection } from '../model/place.js';
-import { createStack } from '../history/stack.js';
+import { editorHistory } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { closeGestureRows, errorDetail, tagOps, reportError, selectionAfter } from './commit.js';
+import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
 import { createSubmission } from './host-local.js';
 import { createKeyboardLift, createKeyRun, handleMoveKey, keyChord } from './keyboard.js';
-import { applyEditorOp, checkEditorOps, createProofState, editorRev } from './proof.js';
+import { createProofState, editorRev } from './proof.js';
 import { stepLabel } from './step-label.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -15,35 +15,25 @@ import { stepLabel } from './step-label.js';
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
-  let capture = null;
-  /** @type {((ops: any[], rev: string) => any) | null} */ let accept = null;
   let rev = editorRev();
   let epoch = 0, selGen = 0, lastEmittedSel = '';
   const emitHost = (/** @type {string} */ name, /** @type {any} */ detail) => {
     if (name === 'select' && Array.isArray(detail?.ids)) lastEmittedSel = detail.ids.join('\0');
     host.onEmit(name, detail);
   };
-  const request = createSubmission({
-    epoch: () => epoch, rev: () => rev, accept: () => accept, requiresAccept: host.requiresAccept,
-    sync: () => host.onSyncChrome(), emit: emitHost,
-  });
-  const { busy, settle, submit } = request;
+  const request = createSubmission(host, () => epoch, emitHost);
+  const { busy, settle, submit, error } = request;
   const proof = createProofState(host.onSyncChrome, host.onEmit);
-  const apply = (sec, op) => {
-    const res = applyEditorOp(sec, op, !accept && !host.requiresAccept?.(), capture !== null);
-    capture?.push(op);
-    return res;
-  };
-  let history = createStack({ apply });
+  let history = editorHistory(request);
   let keys = createKeyboardLift(host);
   const run = createKeyRun(finishKeyRun);
 
   function reset() {
     epoch += 1; selGen += 1; lastEmittedSel = '';
     proof.clear();
-    history = createStack({ apply });
+    history = editorHistory(request);
     keys = createKeyboardLift(host);
-    request.clear(); run.clear();
+    run.clear();
   }
 
   const activeFrame = () => effectiveFrame(section, host.getFrame());
@@ -87,18 +77,23 @@ export function createController(host) {
   /** @param {Section} base @param {string} label @param {EditorOp[]} rawOps */
   function commitForward(base, label, rawOps, refocus, arrange, deletion = null, rollback = null) {
     if (busy()) return false;
-    let plan = structuredClone(rawOps);
+    let plan, ops;
+    const reject = (emit, err, code) => {
+      const detail = error(err, code);
+      deletion?.report(detail);
+      if (!deletion || request.core()) emit('error', detail);
+    };
     try {
+      plan = structuredClone(rawOps);
       if (arrange && plan.every((op) => op.op === 'place')) plan = closeGestureRows(base, plan);
-      checkEditorOps(base, plan, !accept && !host.requiresAccept?.());
+      ops = tagOps(history.prepare(base, plan), base.id, rev);
     } catch (err) {
       rollback?.();
-      reportError(host.onEmit, deletion, err, 'apply-failed');
+      reject(host.onEmit, err, 'apply-failed');
       return false;
     }
     const at = epoch, reqSel = selGen, sel = selObj();
-    const ops = tagOps(plan, base.id, rev);
-    return submit(ops, (post, nextRev) => {
+    return submit(ops, rev, (post, nextRev) => {
       const ids = selectionAfter(plan, arrange, deletion);
       const after = ids ? selObj(ids) : sel;
       section = history.gesture(base, label, plan, { before: sel, after }).section;
@@ -116,7 +111,9 @@ export function createController(host) {
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
-      if (syncView(at, refocus)) reportError(post, deletion, err, 'rejected');
+      if (request.core() && !arrange) host.onSyncChrome();
+      else if (!syncView(at, refocus)) return;
+      reject(post, err, 'rejected');
     }, rollback);
   }
 
@@ -143,20 +140,15 @@ export function createController(host) {
     const at = epoch;
     dropLift();
     if (busy() || !section || epoch !== at || host.isReadOnly()) return false;
-    const prev = section, captured = [], restore = history.checkpoint();
-    capture = captured;
     let res;
-    try { res = history[side](prev); } catch (err) {
-      host.onEmit('error', errorDetail(err, 'apply-failed'));
+    try { res = history.preview(side, section); } catch (err) {
+      host.onEmit('error', error(err, 'apply-failed'));
       return false;
-    } finally { capture = null; }
+    }
     if (!res) return false;
-    const ops = tagOps(captured, prev.id, rev);
-    const restoreHistory = () => {
-      restore();
-      history.select(selObj());
-    };
-    return submit(ops, (post, nextRev) => {
+    const ops = tagOps(res.ops, section.id, rev);
+    return submit(ops, rev, (post, nextRev) => {
+      res.commit();
       section = res.section;
       rev = nextRev;
       proof.clear();
@@ -164,15 +156,14 @@ export function createController(host) {
         selected = res.selection ? [...res.selection.ids] : [];
         selGen += 1;
       }
+      history.select(selObj());
       const gen = selGen;
       if (!syncView(at, true)) return;
       postSelect(post, gen);
       if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev, history: side });
     }, (post, err) => {
-      restoreHistory();
-      section = prev;
-      if (syncView(at, false)) post('error', errorDetail(err, 'rejected'));
-    }, restoreHistory);
+      if (syncView(at, false)) post('error', error(err, 'rejected'));
+    });
   }
 
   return {
@@ -200,11 +191,14 @@ export function createController(host) {
     set rev(v) {
       const next = editorRev(v);
       if (next === rev) return;
+      if (request.core()) request.clear(true);
       rev = next; proof.clear();
       if (run.clear()) host.onRender(); else host.onSyncChrome();
     },
-    get accept() { return accept; },
-    set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
+    get accept() { return request.accept; },
+    set accept(fn) { request.accept = fn; },
+    get fieldRevs() { return request.fieldRevs; },
+    set fieldRevs(value) { request.fieldRevs = value; },
     get epoch() { return epoch; },
     get selGen() { return selGen; },
     hasBlock: (/** @type {string} */ id) => Boolean(section?.blocks?.some((b) => b.id === id)),
@@ -237,14 +231,15 @@ export function createController(host) {
     },
     setSection(/** @type {Section | null} */ value) {
       const fault = value == null ? null : validateSection(value)[0];
-      if (fault) { host.onEmit('error', { code: 'invalid-section', message: fault.message }); return; }
+      if (fault) { host.onEmit('error', error({ message: fault.message }, 'invalid-section')); return; }
+      if (!request.seed(value?.field_revs)) return;
       section = structuredClone(value ?? null); selected = []; rev = editorRev(value?._rev);
       reset(); host.onRender();
     },
     /** @param {EditorOp | EditorOp[]} ops @param {import('./commit.js').Deletion} deletion */
     apply(ops, label, deletion = null, arrange = false) {
       if (!section || busy()) return false;
-      const refuseRo = () => (host.onEmit('error', { code: 'readonly', message: 'Editor is readonly' }), false);
+      const refuseRo = () => (host.onEmit('error', error('Editor is readonly', 'readonly')), false);
       if (host.isReadOnly()) return refuseRo();
       const list = Array.isArray(ops) ? ops : [ops];
       if (!list.length) return false;
@@ -253,6 +248,9 @@ export function createController(host) {
       if (busy() || !section || epoch !== at) return false;
       if (host.isReadOnly()) return refuseRo();
       return commitForward(section, stepLabel(label), list, !!deletion, arrange, deletion);
+    },
+    applyText(op, label) {
+      return this.apply(op, label) ? request.textResult() : 'the editor refused the edit';
     },
     undo: () => takeHistory('undo'),
     redo: () => takeHistory('redo'),
@@ -279,7 +277,7 @@ export function createController(host) {
           const chord = keyChord(ev);
           if (!chord) { commitForward(section, label, ops, 'key', true); return; }
           try { run.push(section, ops, label, chord); }
-          catch (err) { host.onEmit('error', errorDetail(err, 'apply-failed')); return; }
+          catch (err) { host.onEmit('error', error(err, 'apply-failed')); return; }
           if (ops.length) host.onPreview?.(run.preview, activeFrame(), selected);
         },
         begin: () => {

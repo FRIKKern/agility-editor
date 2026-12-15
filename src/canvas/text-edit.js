@@ -8,11 +8,13 @@ import { shortLabel } from '../model/block-name.js';
 import { isRichParagraph } from '../model/block-words.js';
 import { fieldTitle } from '../model/bound-display.js';
 import { fieldGone, NO_LONGER } from '../model/missing-field.js';
+import { deepActiveElement } from './canvas-focus.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /**
  * @typedef {{ multiline: boolean, label: string, words: string, starter?: boolean, say: (text: string) => string,
- *   commit: (value: string) => string, wait: (run: () => void) => boolean }} TextEdit
+ *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
+ *   commit: (value: string) => string | Promise<string>, wait: (run: () => void) => boolean }} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
  * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
@@ -78,17 +80,19 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
  * words selected. A blank Enter stays open, marked invalid, announced and said under the box; a blank blur cancels.
- * A refused commit stays open while the box is still on the canvas, and otherwise announces the words it drops.
- * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit @returns {HTMLTextAreaElement | null}
+ * A refused commit reopens on the same block after a repaint, without taking focus back from another control.
+ * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit
+ * @param {string} [draft] untrimmed words from a refused save @returns {HTMLTextAreaElement | null}
  */
-export function editText(node, { multiline, label, words, starter, say, commit, wait }) {
+export function editText(node, edit, draft) {
+  const { multiline, label, words, starter, say, commit, wait } = edit;
   const host = /** @type {HTMLElement | null} */ (node.firstElementChild);
   if (!host) return null;
   const shown = host.textContent ?? '', doc = node.ownerDocument;
   const box = /** @type {HTMLTextAreaElement} */ (doc.createElement('textarea'));
   box.dataset.slot = SLOT;
   box.dir = 'auto';
-  box.value = words;
+  box.value = draft ?? words;
   if (!words) box.placeholder = shown;
   box.rows = multiline ? 2 : 1;
   box.spellcheck = true;
@@ -103,23 +107,36 @@ export function editText(node, { multiline, label, words, starter, say, commit, 
   error.style.cssText = ERROR;
   let open = true;
   /** @param {boolean} save @param {boolean} refocus */
-  const finish = (save, refocus) => {
+  const finish = async (save, refocus) => {
     if (!open) return;
-    const value = cleanText(box.value, multiline);
+    // Save the exact input before calling the host, which can replace the canvas even before returning.
+    const raw = box.value, value = cleanText(raw, multiline);
     open = false; // a commit renders, and the render's blur must not end the box a second time
-    const why = save && value ? commit(value) : '';
-    if (why && box.isConnected) {
-      open = true;
-      box.title = `${label} not saved: ${why}`;
-      say(`${box.title}. The words stay in the box; Esc drops them.`);
-      return;
+    let why = save && value ? commit(value) : '';
+    if (typeof why !== 'string') {
+      box.readOnly = true;
+      why = await why;
     }
-    if (why) say(`${label} not saved: ${why}. Dropped: ${value}`);
+    if (why) {
+      open = box.isConnected;
+      let retry = box;
+      if (!open) {
+        const current = edit.current();
+        retry = current && editText(current, edit, raw);
+      }
+      if (retry) {
+        retry.readOnly = false;
+        retry.title = `${label} not saved: ${why}`;
+        say(`${retry.title}. The words stay in the box; Esc drops them.`);
+        return;
+      }
+      say(`${label} not saved: ${why}. Dropped: ${value}`);
+    }
     box.remove();
     host.textContent = shown;
     if (refocus && node.isConnected) node.focus({ preventScroll: true });
   };
-  const focused = () => (/** @type {any} */ (box.getRootNode?.()) ?? doc).activeElement === box;
+  const focused = () => deepActiveElement(box) === box;
   box.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: an IME is still composing (Safari)
     if (ev.key === 'Escape') {
@@ -159,7 +176,10 @@ export function editText(node, { multiline, label, words, starter, say, commit, 
     });
   });
   host.replaceChildren(box);
-  box.focus({ preventScroll: true });
-  box.setSelectionRange(starter ? 0 : box.value.length, box.value.length);
+  if (draft === undefined || deepActiveElement(node) === node) {
+    box.focus({ preventScroll: true });
+    edit.hint(box);
+  }
+  box.setSelectionRange(starter && draft === undefined ? 0 : box.value.length, box.value.length);
   return box;
 }

@@ -2,6 +2,8 @@
 // ops fenced with ifRev and emits { ops, rev } only after acceptance (never fabricating a server rev when bound
 // to a doc-id or dataset without an acceptor).
 
+import { isDataRecord } from '../model/intent.js';
+import { checkRemoteOp } from './core-ops.js';
 import { OpRefused } from '../ops/place.js';
 
 export { closeGestureRows } from '../ops/remove-block.js';
@@ -27,14 +29,35 @@ export function readAcceptedRev(/** @type {any} */ result) {
   throw new Error('acceptor must resolve with a non-empty { rev } string');
 }
 
-/** Normalizes any error into a Seam 4 bp-agility:error detail payload. */
-export function errorDetail(/** @type {unknown} */ err, /** @type {string} */ fallbackCode) {
-  if (err instanceof OpRefused) return { code: err.code, message: err.message };
-  const e = /** @type {any} */ (err);
-  return {
-    code: typeof e?.code === 'string' ? e.code : fallbackCode,
-    message: typeof e?.message === 'string' ? e.message : String(err),
+/** @typedef {Record<string, string | number>} FieldRevs */
+/** @typedef {{ ifRev: string, ifFieldRev: FieldRevs }} Fence */
+/** @typedef {(ops: any[], fence: Fence) => Promise<{ rev: string, field_revs: FieldRevs }>} CoreAcceptor */
+
+export function copyFieldRevs(value) {
+  if (!isDataRecord(value) || !Object.values(value).every((v) =>
+    typeof v === 'string' ? v.length > 0 : typeof v === 'number' && Number.isSafeInteger(v) && v >= 0))
+    throw new Error('Expected a field_revs map of revision tokens');
+  return /** @type {FieldRevs} */ (structuredClone(value));
+}
+
+/** Normalize Core errors without exposing arbitrary transport properties or changing the 0.1 event. */
+export function errorDetail(/** @type {any} */ err, /** @type {string} */ fallbackCode, core = false) {
+  const body = core ? err?.body ?? err : err;
+  const e = core && isDataRecord(body?.error) ? { ...body, ...body.error } : body;
+  const code = core && typeof e?.error === 'string' ? e.error : fallbackCode;
+  const detail = {
+    code: typeof e?.code === 'string' ? e.code : code,
+    message: typeof e?.message === 'string' ? e.message : String(err?.message ?? err),
   };
+  if (!core) return detail;
+  const fields = Array.isArray(e?.fields) ? e.fields : [];
+  const status = err?.status ?? e?.status;
+  return { ...detail, ...structuredClone({
+    fields, rev: e?.rev ?? err?.rev ?? null,
+    current: Object.hasOwn(e ?? {}, 'current') ? e.current : fields[0]?.current ?? null,
+    path: e?.path ?? fields[0]?.path ?? null,
+    retryable: e?.retryable ?? (status >= 500 || (!status && err instanceof TypeError)),
+  }) };
 }
 
 /** Collapses a lifted keyboard move's intermediate ops into one net place op. */
@@ -82,51 +105,59 @@ export function createOutbox(emit, currentEpoch) {
   };
 }
 
+/** Accept parsed responses and fetch Responses. HTTP failures can arrive on either Promise branch. */
+async function coreResult(result, failed = false) {
+  if (typeof result?.json === 'function') {
+    const response = result;
+    const body = await response.json().catch(() => ({}));
+    result = { ...body, status: response.status, ok: response.ok };
+  }
+  if (failed || result?.ok === false || result?.error ||
+      (result?.status !== undefined && !(result.status >= 200 && result.status < 300))) throw result;
+  if (typeof result?.rev !== 'string' || !result.rev) throw new Error('Expected a non-empty revision');
+  return { rev: result.rev, field_revs: copyFieldRevs(result.field_revs) };
+}
+
 /**
- * Runs acceptance for `ops` fenced on `ifRev`. When `requireAccept` is true (element bound to a doc-id or dataset)
- * and no acceptor is attached, refuses without fabricating a revision or emitting bp-agility:ops.
- * @param {((ops: any[], ifRev: string) => any) | null} accept
- * @param {any[]} ops @param {string} ifRev @param {{ requireAccept?: boolean }} opts
- * @param {(rev: string) => void} onAccepted @param {(err: unknown) => void} onRejected
+ * @param {((ops: any[], fence: any) => any) | null} accept
+ * @param {any[]} ops @param {string} ifRev @param {{ requireAccept?: boolean, ifFieldRev?: FieldRevs }} opts
+ * @param {(rev: string, fields?: FieldRevs) => void} onAccepted @param {(err: unknown) => void} onRejected
  * @returns {{ pending: boolean, ok: boolean }}
  */
-export function acceptBatch(accept, ops, ifRev, { requireAccept = false }, onAccepted, onRejected) {
-  if (ops.some((op) => op.ifRev !== undefined && op.ifRev !== ifRev)) {
-    onRejected(new OpRefused('stale-rev', 'The batch was planned for a different revision'));
+export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifFieldRev }, onAccepted, onRejected) {
+  const refuse = (err) => {
+    onRejected(err);
     return { pending: false, ok: false };
-  }
+  };
+  let res;
+  try {
+    if (accept || requireAccept || ifFieldRev) ops.forEach(checkRemoteOp);
+    if (ops.some((op) => op.ifRev !== undefined && op.ifRev !== ifRev))
+      throw new OpRefused('stale-rev', 'The batch was planned for a different revision');
+    if (!accept && (requireAccept || ifFieldRev))
+      throw new OpRefused('no-acceptor', ifFieldRev ? 'Server acceptance handler required for contract 0.2'
+        : 'Server acceptance handler required for doc-id/dataset edits');
+    const fence = ifFieldRev ? { ifRev, ifFieldRev: copyFieldRevs(ifFieldRev) } : ifRev;
+    if (accept) res = accept(structuredClone(ops), fence);
+  } catch (err) { return refuse(err); }
   if (!accept) {
-    if (requireAccept) {
-      const err = Object.assign(new Error('Server acceptance handler required for doc-id/dataset edits'),
-        { code: 'no-acceptor' });
-      onRejected(err);
-      return { pending: false, ok: false };
-    }
     onAccepted(nextRev(ifRev));
     return { pending: false, ok: true };
   }
-  let res;
-  try {
-    res = accept(structuredClone(ops), ifRev);
-  } catch (err) {
-    onRejected(err);
-    return { pending: false, ok: false };
-  }
-  if (res && typeof res.then === 'function') {
-    res.then(
-      (val) => {
-        let rev;
-        try { rev = readAcceptedRev(val); } catch (err) { onRejected(err); return; }
-        onAccepted(rev);
-      },
-      (err) => onRejected(err),
-    );
+  if (ifFieldRev) {
+    Promise.resolve(res).then((val) => coreResult(val), (err) => coreResult(err, true))
+      .then(({ rev, field_revs }) => onAccepted(rev, field_revs), onRejected);
     return { pending: true, ok: true };
   }
-  let rev;
-  try { rev = readAcceptedRev(res); } catch (err) { onRejected(err); return { pending: false, ok: false }; }
-  onAccepted(rev);
-  return { pending: false, ok: true };
+  const finish = (value) => {
+    let rev;
+    try { rev = readAcceptedRev(value); } catch (err) { return refuse(err); }
+    onAccepted(rev);
+    return { pending: false, ok: true };
+  };
+  if (!res || typeof res.then !== 'function') return finish(res);
+  res.then(finish, onRejected);
+  return { pending: true, ok: true };
 }
 
 /** @typedef {{ after: string[], focus: boolean, report: (error?: ReturnType<typeof errorDetail>) => void }} Deletion */
@@ -138,10 +169,4 @@ export function selectionAfter(ops, arrange, deletion) {
   if (!arrange) return null;
   const ids = ops.flatMap(op => op.op === 'insert-after' ? [op.block.id] : []);
   return ids.length ? ids : null;
-}
-
-export function reportError(emit, deletion, err, code) {
-  const detail = errorDetail(err, code);
-  if (deletion) deletion.report(detail);
-  else emit('error', detail);
 }

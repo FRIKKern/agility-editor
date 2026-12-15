@@ -139,7 +139,7 @@ test('readonly blocks edits even with an acceptor', () => {
 });
 
 test('bound batches wait for acceptance, clone ops and preserve the host contract through undo and redo', async () => {
-  const attrs = { 'doc-id': 'page-home', dataset: 'production', contract: '0.0' };
+  const attrs = { 'doc-id': 'page-home', dataset: 'production', contract: '0.1' };
   const { el, details } = mount(attrs, { ...createM1Page(), _rev: 'server-1' });
   const before = el.section;
   const batch = [move(), move('p1', [4, 3, 7, 13])];
@@ -148,7 +148,7 @@ test('bound batches wait for acceptance, clone ops and preserve the host contrac
   let submitted = [], fence = '';
   el.accept = (ops, ifRev) => { submitted = ops; fence = ifRev; return request.promise; };
 
-  assert.deepEqual(details('ready'), [{ contract: '0.0' }]);
+  assert.deepEqual(details('ready'), [{ contract: '0.1' }]);
   assert.equal(el.apply(batch), true);
   assert.deepEqual(submitted, expected);
   assert.equal(fence, 'server-1');
@@ -165,7 +165,7 @@ test('bound batches wait for acceptance, clone ops and preserve the host contrac
   const accepted = details('ops');
   assert.deepEqual(accepted, [{ ops: expected, rev: 'server-2' }]);
   assert.equal(el.rev, 'server-2');
-  assert.equal(el.getAttribute('contract'), '0.0');
+  assert.equal(el.getAttribute('contract'), '0.1');
   accepted[0].ops[0].area[1] = 6;
   const after = el.section;
   assert.deepEqual(areaOf(el), expected[0].area);
@@ -189,9 +189,9 @@ test('bound batches wait for acceptance, clone ops and preserve the host contrac
     assert.deepEqual(details('ops').slice(count), [{ ops: submitted, rev: next, history: method }]);
     assert.equal(el.rev, next);
     assert.deepEqual(el.section, settled);
-    assert.equal(el.getAttribute('contract'), '0.0');
+    assert.equal(el.getAttribute('contract'), '0.1');
   }
-  assert.deepEqual(details('ready'), [{ contract: '0.0' }]);
+  assert.deepEqual(details('ready'), [{ contract: '0.1' }]);
   assert.deepEqual(details('error'), []);
 });
 
@@ -223,5 +223,57 @@ for (const [attr, staleAccepts] of Object.entries({ 'doc-id': true, dataset: fal
     assert.deepEqual(el.section, before);
     assert.deepEqual(details('ops').map(({ rev }) => rev), ['server-1', 'server-2']);
     assert.deepEqual(details('error'), []);
+  });
+}
+
+test('0.2 preserves the local placement and fences on a 422 field_revision_conflict', async () => {
+  const path = 's1.layout.frames.wide.places.h1';
+  const current = { area: [3, 4, 6, 14], z: 2 };
+  const conflict = {
+    code: 'field_revision_conflict', message: 'Placement changed',
+    fields: [{ path, current }], rev: 'server-3', retryable: false,
+  };
+  const { el, details } = mount({ contract: '0.2' }, { ...createM1Page(), _rev: 'server-1' });
+  el.fieldRevs = { [path]: 'field-1' };
+  const before = el.section;
+  const calls = [];
+  el.accept = async (ops, fence) => {
+    calls.push({ ops, fence });
+    throw { status: 422, ...conflict };
+  };
+  assert.deepEqual(details('ready'), [{ contract: '0.2' }]);
+  assert.equal(el.apply(move()), true);
+  await setImmediate();
+  assert.deepEqual(calls, [{
+    ops: [{ ...move(), section: 's1', ifRev: 'server-1' }],
+    fence: { ifRev: 'server-1', ifFieldRev: { [path]: 'field-1' } },
+  }]);
+  assert.deepEqual(details('error'), [{ ...conflict, path, current }]);
+  assert.deepEqual(details('ops'), []);
+  assert.deepEqual(el.section, before);
+  assert.equal(el.rev, 'server-1');
+  assert.deepEqual(el.fieldRevs, { [path]: 'field-1' });
+  assert.equal(el.undo(), false);
+  assert.equal(el.redo(), false);
+});
+
+for (const contract of ['0.0', '0.3', '', ' 0.1']) {
+  test(`unknown contract "${contract}" fails read-only without announcing ready`, () => {
+    const { el, details } = mount({ contract });
+    let calls = 0;
+    el.accept = () => { calls++; return 'bad'; };
+    assert.equal(el.readOnly, true);
+    el.readOnly = false;
+    assert.equal(el.hasAttribute('data-readonly'), true);
+    assert.equal(details('error')[0].code, 'unsupported-contract');
+    assert.deepEqual(details('ready'), []);
+    assert.equal(el.apply(move()), false);
+    assert.equal(el.undo(), false);
+    assert.equal(el.redo(), false);
+    assert.equal(calls, 0);
+    assert.deepEqual(details('ops'), []);
+    el.contract = '0.2';
+    assert.equal(el.readOnly, false);
+    assert.deepEqual(details('ready'), [{ contract: '0.2' }]);
   });
 }

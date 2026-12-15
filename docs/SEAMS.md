@@ -152,7 +152,7 @@ touched.
 - **Events (CustomEvent, `detail` is JSON):** `bp-agility:ready {contract}`, `bp-agility:select {ids}`,
   `bp-agility:ops {ops, rev, history?}` (seam 2 ops, after the server accepted them; `history` is `undo` or `redo`
   when Undo or Redo made the batch, additive), `bp-agility:proof {bundle}` (seam 3),
-  `bp-agility:error {code, message}`.
+  `bp-agility:error {code, message}` in 0.1. Contract 0.2 adds conflict details below.
 - **No reset event:** Reset, Undo reset and Redo of Reset are the standalone page's, not the element's, so a host
   never gets one. The page sends the dev server the `rev` it last saw, `POST /api/reset {rev}` as `PUT /api/draft`
   does, and the server refuses a stale one with 409, so the page shows its save conflict.
@@ -176,6 +176,47 @@ touched.
   Until it ships, plain-string `heading` and `text` use one interim text box on the canvas
   ([0009](decisions/0009-interim-plain-text-box.md)); `renderer-count` holds it at one.
 - **Chrome** is BarkUI parts only; colour comes from tokens, never values.
+
+### Selecting the embed version
+
+Omitting `contract` selects `0.1`. An explicit `0.1` keeps the same `element.accept(ops, ifRev)` string fence,
+local `patch-block.set` operations and two-field errors. An unbound 0.1 editor can still edit locally.
+Only `0.1` and `0.2` are supported. Other strings, including the empty string, make the element read-only
+and emit `unsupported-contract` instead of `ready`. Changing the contract invalidates pending submissions.
+The standalone draft and reset endpoints belong exclusively to the 0.1 development page.
+
+### Accepting edits in 0.2
+
+The element emits `bp-agility:ready` with `{contract: "0.2"}`. Install a host acceptor even for an unbound
+element. Set the section first, then supply the matching document revision and field revision map.
+
+```js
+editor.section = section;
+editor.rev = rev;
+editor.fieldRevs = field_revs;
+editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
+  const saved = await saveDraft(ops, { ifRev, ifFieldRev });
+  return { rev: saved.rev, field_revs: saved.field_revs };
+};
+```
+
+- `accept` and `acceptor` refer to the same handler. The section's `_rev` and `field_revs` can seed the
+  fences directly. The field map defaults to `{}` and maps paths to revision strings or nonnegative integers.
+  The host receives a copy. Each success replaces both fences for the next edit, including Undo and Redo.
+- `apply`, `undo` and `redo` return whether submission started. The section, history and `bp-agility:ops`
+  advance only after a valid result. The host should reject with the parsed Core error on failure.
+  The element also checks HTTP status when supplied and accepts a JSON fetch Response only on 2xx.
+- Rejection emits `bp-agility:error {code, message, fields, rev, current, path, retryable}`. For a 422
+  `field_revision_conflict`, `fields` contains the conflicting `{path, current}` entries. The first entry
+  supplies missing top-level `path` and `current`. The reported server revision and values are for comparison.
+  They never replace the local draft or its fences. Inline text stays available to retry.
+- The acceptor and the accepted event use Core's `patch-block.patch` for edits and inverses. The adapter
+  preserves nested values and metadata. A patch with both spellings or an edit whose inverse needs a key
+  deletion is refused before submission. Core's shallow merge cannot express deletion by omitting a key.
+  All three host-local verbs above are refused, including during history replay.
+- An inner `move-block` must name its section explicitly. The adapter resolves the local `to` index to the
+  preceding sibling's `after` id, or `null` at the front. Hosts must reject section moves when their Core
+  only supports top-level moves.
 
 Held by: an embed-contract test in M1 (events and methods per contract version), and the editor/renderer count check
 that may only go down.

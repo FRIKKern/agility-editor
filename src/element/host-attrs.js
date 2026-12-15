@@ -1,4 +1,4 @@
-// The <bp-agility> attributes that only reflect: each property reads and writes its attribute, and the host mirrors
+// The <bp-agility> attributes that reflect: each property reads and writes its attribute, and the host mirrors
 // skin, scheme and readonly as data- attributes its stylesheet reads. The element adds the attributes with behaviour.
 
 export class ReflectedAttrs extends HTMLElement {
@@ -8,10 +8,26 @@ export class ReflectedAttrs extends HTMLElement {
   set skin(v) { this.setAttribute('skin', v || 'neutral'); }
   get scheme() { return this.getAttribute('scheme') || 'system'; }
   set scheme(v) { this.setAttribute('scheme', v || 'system'); }
-  get contract() { return this.getAttribute('contract') || '0.1'; }
-  set contract(v) { this.setAttribute('contract', v || '0.1'); }
-  get readOnly() { return this.hasAttribute('readonly'); }
+  get contract() { return this.getAttribute('contract') ?? '0.1'; }
+  set contract(v) { this.setAttribute('contract', v); }
+  get supported() { return this.contract === '0.1' || this.contract === '0.2'; }
+  get readOnly() { return !this.supported || this.hasAttribute('readonly'); }
   set readOnly(v) { this.toggleAttribute('readonly', !!v); }
+  #announced = null;
+  disconnectedCallback() { this.#announced = null; }
+  connectedCallback() { this.announceContract(true); }
+  announceContract(connecting = false) {
+    if (!connecting && this.#announced === null) return;
+    if (this.#announced === this.contract) return;
+    this.#announced = this.contract;
+    if (this.supported) this.emit('ready', { contract: this.contract });
+    else this.emit('error', { code: 'unsupported-contract', message: `Unsupported contract "${this.contract}"` });
+  }
+
+  emit = (/** @type {string} */ name, /** @type {object} */ detail) => {
+    const EventCtor = this.ownerDocument?.defaultView?.CustomEvent ?? CustomEvent;
+    this.dispatchEvent(new EventCtor(`bp-agility:${name}`, { bubbles: true, composed: true, detail }));
+  };
 }
 
 /** Mirrors skin, scheme and readonly onto the host's data- attributes. @param {ReflectedAttrs} el */
