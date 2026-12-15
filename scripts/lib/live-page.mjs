@@ -1,6 +1,6 @@
 import { figureCropStyle } from '../../src/canvas/figure.js';
 import { actionWords, headingWords } from '../../src/model/block-words.js';
-import { canvasLabel, effectiveFrame, resolvePlaces, tokenVar } from '../../src/canvas/grid.js';
+import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
 
@@ -183,7 +183,9 @@ export const framesByText = (compact, wide) => ['body { container-type: inline-s
 export function renderLiveCss(section, { frame } = {}) {
   const row = tokenVar(section.layout.grid.row, 'row-m');
   const gap = tokenVar(section.layout.grid.gap, 'gap-m');
-  const tokens = `[data-section] { --agility-row: ${row}; --agility-gap: ${gap}; }`;
+  const padding = sectionPadding(section);
+  const inset = padding ? ` padding-inline: ${padding};` : '';
+  const tokens = `[data-section] { --agility-row: ${row}; --agility-gap: ${gap};${inset} }`;
   const frames = frame ? frameCss(section, frame)
     : framesByText(frameCss(section, 'compact').replace(/^/gm, '  '), frameCss(section, 'wide').replace(/^/gm, '  '));
   return [BASE_CSS, tokens, frames, ''].join('\n');

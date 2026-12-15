@@ -1,7 +1,7 @@
 // M2 Hands: import a plain Fluid grid descriptor into the editor's pinned placement frames.
 import { acceptsFieldValue } from '../model/binding.js';
 import { copyData, isDataRecord } from '../model/intent.js';
-import { validateSection } from '../model/place.js';
+import { isSectionVariant, validateSection } from '../model/place.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
@@ -125,6 +125,22 @@ function compactPlaces(items) {
   return places;
 }
 
+/** Fluid's background width is independent of its height settings and placement frames.
+ * A normalized descriptor may already name the section variant.
+ * @param {Record<string, unknown>} fields @returns {Section['variant']} */
+function sectionVariant(fields) {
+  const { bgWidth, variant } = fields;
+  if (bgWidth !== undefined) {
+    if (variant !== undefined) refuse('source', 'supply either bgWidth or variant');
+    if (bgWidth === 'full-bleed') return 'wide';
+    if (bgWidth === 'inset') return 'inset';
+    refuse('source.bgWidth', 'expected full-bleed or inset');
+  }
+  if (variant === undefined) return;
+  if (!isSectionVariant(variant)) refuse('source.variant', 'expected wide or inset');
+  return variant;
+}
+
 /** Import a descriptor with one `blocks` or `items` list. Preserve its supplied order when requested.
  * With no compact box, a block stacks after the supplied compact boxes and keeps its wide height and focal point.
  * @param {unknown} source @param {{ preserveOrder?: boolean, allowEmpty?: boolean }} [options] @returns {Section}
@@ -135,7 +151,8 @@ export function importFluidSection(source, options = {}) {
   if (typeof preserveOrder !== 'boolean') refuse('options.preserveOrder', 'expected a boolean');
   if (typeof allowEmpty !== 'boolean') refuse('options.allowEmpty', 'expected a boolean');
   const fields = record(snapshot(source, 'source'),
-    ['id', 'blocks', 'items', 'wideCols', 'compactCols', 'rowToken', 'gapToken'], 'source');
+    ['id', 'blocks', 'items', 'wideCols', 'compactCols', 'rowToken', 'gapToken', 'bgWidth', 'variant'], 'source');
+  const variant = sectionVariant(fields);
   const { id, blocks, items, wideCols = COLS.wide, compactCols = COLS.compact,
     rowToken = 'token:row.m', gapToken = 'token:gap.m' } = fields;
   if (!idFits(id)) refuse('source.id', 'expected a safe section id');
@@ -161,6 +178,7 @@ export function importFluidSection(source, options = {}) {
     frames: { wide: { cols: COLS.wide, ref: true, places: wide },
       compact: { cols: COLS.compact, places: compactPlaces(placed) } },
   } };
+  if (variant !== undefined) section.variant = variant;
   const findings = audit(section, allowEmpty);
   if (findings.length) throw new OpRefused('fluid-import', findings[0].message, findings);
   return section;

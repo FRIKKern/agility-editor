@@ -1,8 +1,8 @@
 // The arrangement verbs of docs/SEAMS.md seam 2 (v1, signed) as pure functions on a section: place, relate, unrelate
-// and pin-frame. Each apply returns a new section and the exact op that undoes it; the input is never changed.
+// and pin-frame, plus the section width edit. Each returns a new section and its exact inverse.
 // An op the seam 1 validator (src/model/place.js) would find a new fault in is refused with an OpRefused error.
 
-import { validateSection, isPinned } from '../model/place.js';
+import { validateSection, isPinned, isSectionVariant } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -22,7 +22,8 @@ import { validateSection, isPinned } from '../model/place.js';
  * @typedef {{ op: 'unrelate', section?: string, index: number }} UnrelateOp
  * @typedef {{ op: 'pin-frame', section?: string, frame: string, pin: { by: string, reason: string } | null,
  *   places?: Record<string, Place> | null }} PinFrameOp
- * @typedef {PlaceOp | RelateOp | UnrelateOp | PinFrameOp} ArrangeOp
+ * @typedef {{ op: 'set-section-variant', section?: string, variant: Section['variant'] | null }} SectionVariantOp
+ * @typedef {PlaceOp | RelateOp | UnrelateOp | PinFrameOp | SectionVariantOp} ArrangeOp
  */
 
 /** An op that is refused: `code` says why, `findings` holds the seam 1 faults it would have made. */
@@ -54,11 +55,10 @@ export function applyOp(section, op) {
   if (op.section !== undefined && op.section !== section?.id)
     throw new OpRefused('section', `the op is for section ${op.section}, not ${section?.id}`);
   const next = structuredClone(section);
-  const layout = next?.layout;
-  if (!isObject(layout)) throw new OpRefused('layout', 'the section has no layout to arrange');
+  if (!isObject(next?.layout)) throw new OpRefused('layout', 'the section has no layout to arrange');
   const verb = Object.hasOwn(VERBS, op.op) ? VERBS[op.op] : undefined;
-  if (!verb) throw new OpRefused('op', `${op.op} is not an arrangement verb (place, relate, unrelate, pin-frame)`);
-  const body = verb(layout, op);
+  if (!verb) throw new OpRefused('op', `${op.op} is not an arrangement verb`);
+  const body = verb(next, op);
   const before = new Set(validateSection(section).map(key));
   const faults = validateSection(next).filter((f) => !before.has(key(f)));
   if (faults.length) throw new OpRefused('invalid', `${op.op} would break seam 1: ${faults[0].message}`, faults);
@@ -73,10 +73,20 @@ function frameOf(layout, name) {
   return f;
 }
 
-/** @type {Record<string, (layout: any, op: any) => object>} */
+/** @type {Record<string, (section: Section, op: any) => object>} */
 const VERBS = {
-  /** @param {PlaceOp} op */
-  place(layout, op) {
+  /** Null restores omission, distinguishing the default from an explicit wide section. @param {SectionVariantOp} op */
+  'set-section-variant'(section, op) {
+    if ('variant' in section && !isSectionVariant(section.variant))
+      throw new OpRefused('variant', 'cannot undo a change to an invalid section variant');
+    const inverse = { op: op.op, variant: section.variant ?? null };
+    if (op.variant === null) delete section.variant;
+    else section.variant = op.variant;
+    return inverse;
+  },
+
+  /** @param {Section} section @param {PlaceOp} op */
+  place({ layout }, op) {
     const f = frameOf(layout, op.frame);
     const id = op.id;
     if (typeof id !== 'string') throw new OpRefused('id', 'place names one block id');
@@ -102,8 +112,8 @@ const VERBS = {
     return inverse;
   },
 
-  /** @param {RelateOp} op */
-  relate(layout, op) {
+  /** @param {Section} section @param {RelateOp} op */
+  relate({ layout }, op) {
     const list = relationsOf(layout);
     const at = op.at ?? list.length;
     if (!Number.isInteger(at) || at < 0 || at > list.length)
@@ -112,8 +122,8 @@ const VERBS = {
     return { op: 'unrelate', index: at };
   },
 
-  /** @param {UnrelateOp} op */
-  unrelate(layout, op) {
+  /** @param {Section} section @param {UnrelateOp} op */
+  unrelate({ layout }, op) {
     const list = relationsOf(layout);
     if (!Number.isInteger(op.index) || op.index < 0 || op.index >= list.length)
       throw new OpRefused('index', `${op.index} is not a relation of this section (0..${list.length - 1})`);
@@ -121,8 +131,8 @@ const VERBS = {
     return { op: 'relate', relation, at: op.index };
   },
 
-  /** @param {PinFrameOp} op */
-  'pin-frame'(layout, op) {
+  /** @param {Section} section @param {PinFrameOp} op */
+  'pin-frame'({ layout }, op) {
     const f = frameOf(layout, op.frame);
     if (op.pin !== null && !isObject(op.pin)) throw new OpRefused('pin', 'pin-frame takes { by, reason } or null');
     const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: f.places ?? null };

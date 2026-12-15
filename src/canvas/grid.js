@@ -25,6 +25,12 @@ export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-blo
 /** @typedef {import('../model/types.js').Place} Place */
 /** @typedef {{ frame: string } & ({ id: string } | { ids: string[] })} Lifted */
 
+/** Inset narrows the content with the large spacing token on both sides. Keep the viewport and grid lines intact.
+ * @param {Section | null} section */
+export function sectionPadding(section) {
+  return section?.variant === 'inset' ? 'var(--agility-gap-l)' : '';
+}
+
 function buildBlockContent(
   /** @type {Document} */ doc,
   /** @type {Block} */ block,
@@ -101,17 +107,17 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
   }
   flushText(canvas);
   if (renderGen.get(canvas) !== gen) return false;
-  if (!section) {
+  const active = effectiveFrame(section, frameName);
+  const frame = section?.layout?.frames?.[active];
+  if (!section || !frame) {
     if (!clearOld(canvas, gen)) return false;
+    canvas.style.paddingInline = '';
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
-    delete canvas.dataset.section;
+    if (section) canvas.dataset.section = section.id ?? '';
+    else delete canvas.dataset.section;
     return true;
   }
-  const active = effectiveFrame(section, frameName);
-  const frame = section.layout?.frames?.[active];
-  canvas.dataset.section = section.id ?? '';
-  if (!frame) return clearOld(canvas, gen);
   const cols = frame.cols;
   const places = resolvePlaces(section, active);
   let nextRow = 1;
@@ -144,6 +150,8 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
   }
   if (!nodes.length) nodes.push(emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
+  canvas.dataset.section = section.id ?? '';
+  canvas.style.paddingInline = sectionPadding(section);
   canvas.dataset.frame = active;
   canvas.dataset.cols = String(cols);
   canvas.style.setProperty('--agility-cols', String(cols));

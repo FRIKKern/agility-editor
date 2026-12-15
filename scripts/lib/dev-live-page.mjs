@@ -1,6 +1,7 @@
 import { figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
-  DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, tokenVar,
+  DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces,
+  sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
 import { headingStyle, leadStyle } from '../../src/canvas/lead.js';
@@ -215,16 +216,13 @@ export function renderLive({ section, fields }, frame, links) {
     || undefined;
   const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
   const content = shown.map((block) => liveBlock(block, fields, anchors, section.pageUrl));
-  if (!content.some(Boolean)) {
-    return assetDocument(liveSurface(liveEmptySection(section)), {
-      css: LIVE_CSS, links, title,
-    });
-  }
-  // Wide from 48em of page in the page's own text, with a 768 px fallback (framesByText): larger text, by the browser
-  // or a page style, gets the narrow frame sooner, before words break in the wide frame's narrow columns.
+  const padding = sectionPadding(section);
+  const css = LIVE_CSS + (padding ? `main[data-live] [data-section] { padding-inline: ${padding}; }` : '');
+  if (!content.some(Boolean)) return assetDocument(liveSurface(liveEmptySection(section)), { css, links, title });
+  // framesByText switches at 48em of page text, with a 768 px fallback.
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
     : framesByText(frameCss(section, 'compact'), frameCss(section, 'wide'));
-  const style = `${LIVE_CSS}
+  const style = `${css}
 .canvas { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 ${layout}`;
   const id = escapeHtml(section.id);

@@ -222,6 +222,7 @@ export function applySectionOp(section, op) {
     case 'place':
     case 'relate':
     case 'unrelate':
+    case 'set-section-variant':
     case 'pin-frame':
       return applyOp(section, /** @type {ArrangeOp} */ (data));
     default:
@@ -229,7 +230,7 @@ export function applySectionOp(section, op) {
   }
 }
 
-/** Encode a history op, including patch slots JSON would omit and the private inverse's restoration permission. */
+/** Serialize unset slots and private restoration permissions. */
 export function encodeHistoryOp(op) {
   if (op.op !== 'patch-block' || !op.set) return { op };
   const restore = restorations.get(op);

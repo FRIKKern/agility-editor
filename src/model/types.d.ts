@@ -50,6 +50,8 @@ export interface PlaceLayout {
 export interface Section {
   type: 'section';
   id: string;
+  /** Omission keeps the wide gutters. Independent of the active frame. */
+  variant?: 'wide' | 'inset';
   /** Absolute reader-facing page URL, when known. */
   pageUrl?: string;
   /** Their order is the reading order on every surface. */
