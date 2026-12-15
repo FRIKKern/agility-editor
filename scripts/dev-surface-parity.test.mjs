@@ -162,7 +162,8 @@ test('the editor page says next to the surface switch how the saved page transla
     }
     await showOnWeb('tui-preview', LONG, SHORT_NOTE);
 
-    // Hold the next check: the save disables the buttons.
+    // Return from the selected note to More in the header. Hold the check while Reset saves.
+    await evaluate('scrollTo(0, 0)');
     await evaluate(`window.requestIdleCallback = (run) => { window.finishParityCheck = run; }`);
     const buttons = () => evaluate(`[...document.querySelectorAll('[data-slot=agility-surface-differences] ui-button')]
       .map((button) => [button.hasAttribute('disabled'),
