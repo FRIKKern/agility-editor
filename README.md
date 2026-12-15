@@ -21,7 +21,7 @@
   <source media="(prefers-color-scheme: light)" srcset="docs/images/brand/hero-light.svg">
   <img src="docs/images/brand/hero-light.svg" width="830" alt="An image snaps to the grid. The Judge compares five widths and reports zero drift for this page."></picture></a></p>
 
-*In this illustration, “Proof signed” stands for a [passing check on one revision](docs/SEAMS.md#seam-3-the-proof-bundle). The [393-section comparison](scripts/dev-m2-fluid.mjs) runs separately in CI.*
+*In this illustration, “Proof signed” means [one revision passed the Judge’s checks](docs/SEAMS.md#seam-3-the-proof-bundle). CI compares [all 393 sections](scripts/dev-m2-fluid.mjs) separately.*
 
 ## Run it
 
@@ -51,7 +51,9 @@ A [universal block](docs/decisions/0008-universal-block-and-graceful-surface-tra
   <source media="(prefers-color-scheme: light)" srcset="docs/brand/architecture-light.svg">
   <img src="docs/brand/architecture-light.svg" width="830" alt="Planned architecture. Authors and agents edit a draft. The Judge checks that revision before Barkpark publishes it."></picture></p>
 
-The diagram includes the planned Barkpark publishing path. The standalone editor checks a local draft and serves it at `/live`. [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Embed package](docs/EMBED-PACKAGE.md)
+The diagram includes the planned Barkpark publishing path. The standalone editor checks a local draft and serves it at `/live`.
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Embed package](docs/EMBED-PACKAGE.md)
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/park-dark.svg">

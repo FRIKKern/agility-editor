@@ -4,7 +4,7 @@ import { stitches } from '../lib/stitches.mjs';
 
 export const T = {
   move: [1.1, 1.92], resize: [3.76, 4.68], check: 6.76, widths: [8.1, 9.12, 10.14, 11.16, 12.18],
-  drift: 12.76, order: 14, contrast: 15.3, sign: 16.9, still: 19, reset: 20.52, end: 22,
+  drift: 12.76, order: 14, contrast: 15.3, sign: 15.9, still: 17.5, end: 19.1,
 };
 const step = 'steps(1,end)';
 export const glide = 'cubic-bezier(.2,.8,.2,1)';
@@ -32,12 +32,14 @@ export function show(from, until, body) {
   return track(points, body);
 }
 
+// The readout and guides switch when the last stitch lands. All tracks reset together at the loop boundary.
+export const snap = (at) => at + .2;
+
 // A column is ten stitches. Both ends of an image move on the same tick as its crop and handles.
 export function columns(times, body) {
   const shift = (n) => move(n * 20);
   const points = [[0, shift(0)]];
-  times.forEach((at, i) => points.push([at, shift(i), 'steps(10,end)'], [at + .2, shift(i + 1)]));
-  points.push([T.reset, shift(2), 'steps(20,end)'], [T.reset + .26, shift(0)]);
+  times.forEach((at, i) => points.push([at, shift(i), 'steps(10,end)'], [snap(at), shift(i + 1)]));
   return track(points, body);
 }
 

@@ -1,6 +1,5 @@
 // npm run hero regenerates the README pair and the image for direct links.
-// The page is an illustration. Its Judge pass, the separate CI corpus and the embed version
-// are described beside the picture in the README.
+// The README caption distinguishes the illustrated Judge pass from the separate CI comparison.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { box, rect, timeline } from './hero/drawing.mjs';
