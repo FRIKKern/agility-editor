@@ -1,20 +1,18 @@
 import { stepName } from '../model/block-said.js';
 import { snapshot } from '../geometry/snapshot.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
-import { dropGroupOps, startGroupMove, updateGroupMove } from '../core/gesture/group-move.js';
-import { startMove, updateMove } from '../core/gesture/move.js';
+import { startDrag, updateDrag, dropDragOps, DRAG_COPY_LABEL } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
-/** @typedef {import('../core/gesture/move.js').MoveState | import('../core/gesture/resize.js').ResizeState
- *   | NonNullable<ReturnType<typeof startGroupMove>>} State */
+/** @typedef {import('../core/gesture/drag.js').Drag | import('../core/gesture/resize.js').ResizeState} State */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ section: Section, frame: string, epoch: number, ids: string[], selGen: number,
  *   fields?: FieldTitles }} Context */
-/** @typedef {NonNullable<ReturnType<typeof dropOp>>} PlaceOp */
-/** @typedef {(ops: PlaceOp | PlaceOp[], label: string) => void} Commit */
+/** @typedef {import('../core/gesture/drag.js').DragOp} DragOp */
+/** @typedef {(ops: DragOp | DragOp[], label: string) => void} Commit */
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
 
 const HANDLE = '[data-resize]';
@@ -133,9 +131,8 @@ export function createPointer(canvas, host) {
     if (measurement) {
       const { grid } = measurement, point = measurement.point(ev);
       const derived = derivedPlaces(section, frame);
-      state = group ? startGroupMove(section, frame, ids, point, grid, { derived })
-        : dir ? startResize(section, frame, id, dir, point, grid, { derived })
-          : startMove(section, frame, id, point, grid, { derived });
+      state = dir ? startResize(section, frame, id, dir, point, grid, { derived })
+        : startDrag(section, frame, ids, point, grid, { derived });
     }
     const previews = [];
     if (state) {
@@ -163,8 +160,7 @@ export function createPointer(canvas, host) {
     const point = state ? measurement.point(ev) : { x: ev.clientX, y: ev.clientY };
     active.dragged ||= Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
     if (state && active.dragged) {
-      active.state = 'members' in state ? updateGroupMove(state, point)
-        : 'dir' in state ? updateResize(state, point) : updateMove(state, point);
+      active.state = 'dir' in state ? updateResize(state, point) : updateDrag(state, point);
     }
     return active;
   }
@@ -195,15 +191,14 @@ export function createPointer(canvas, host) {
       return;
     }
     if (!state) return;
-    if ('members' in state) {
-      const ops = dropGroupOps(state);
-      if (ops.length) host.commit(ops, 'Moved selected blocks');
-    } else {
-      const op = dropOp(state);
-      if (op) {
-        const name = stepName(section.blocks.find((item) => item.id === op.id), undefined, fields);
-        host.commit(op, `${'dir' in state ? 'Resized' : 'Moved'} ${name}`);
-      }
+    const resize = 'dir' in state;
+    const ops = resize ? [dropOp(state)].filter(Boolean) : dropDragOps(section, state);
+    if (!ops.length) return;
+    if (!resize && state.copy) host.commit(ops, DRAG_COPY_LABEL);
+    else if ('members' in state) host.commit(ops, 'Moved selected blocks');
+    else {
+      const name = stepName(section.blocks.find((item) => item.id === blockId), undefined, fields);
+      host.commit(ops[0], `${resize ? 'Resized' : 'Moved'} ${name}`);
     }
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };

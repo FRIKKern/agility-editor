@@ -161,3 +161,12 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifField
 }
 
 /** @typedef {{ after: string[], focus: boolean, report: (error?: ReturnType<typeof errorDetail>) => void }} Deletion */
+
+/** Only pointer arrangements that insert copies should transfer selection to the new blocks.
+ * @param {import('./proof.js').EditorOp[]} ops @param {boolean} arrange @param {Deletion | null} deletion */
+export function selectionAfter(ops, arrange, deletion) {
+  if (deletion) return deletion.after;
+  if (!arrange) return null;
+  const ids = ops.flatMap(op => op.op === 'insert-after' ? [op.block.id] : []);
+  return ids.length ? ids : null;
+}

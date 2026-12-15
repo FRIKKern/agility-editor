@@ -154,3 +154,59 @@ export function planBulkAlign(section, frame, ids, edge, options = {}) {
     return index % 2 ? [0, step] : [step, 0];
   });
 }
+
+export function planAlignMiddle(section, frame, ids, options = {}) {
+  const group = groupOf(section, frame, ids, options);
+  if (!group) return [];
+  const [top, , bottom] = group.bounds;
+  return placeBatch(group, (area) => [Math.round(((top - area[0]) + (bottom - area[2])) / 2), 0]);
+}
+
+/**
+ * Swap one pair in paint order without reordering the children. Equal z paints in source order.
+ * @param {Section} section @param {string} frame @param {string} id @param {string} direction
+ * @returns {PlaceOp[]}
+ */
+export function planLayerStep(section, frame, id, direction) {
+  const source = framePlaces(section, frame);
+  if (!source || !['forward', 'backward'].includes(direction)) return [];
+  const group = groupOf(section, frame, Object.keys(source.places), {});
+  if (!group) return [];
+  const layers = group.members.map(({ id, area }, index) => ({ id, area, index, z: source.places[id].z ?? 0 }));
+  if (layers.some(({ z }) => !Number.isInteger(z))) return [];
+  layers.sort((a, b) => (a.z < b.z ? -1 : a.z > b.z ? 1 : a.index - b.index));
+  const from = layers.findIndex((layer) => layer.id === id);
+  const to = from + (direction === 'forward' ? 1 : -1);
+  if (from < 0 || !layers[to]) return [];
+  const slots = layers.map(({ z }) => z);
+  [layers[from], layers[to]] = [layers[to], layers[from]];
+  // Keep each slot's z unless a tie would paint the new occupants in the wrong order.
+  for (let i = 1; i < layers.length; i++) {
+    const gap = Number(layers[i - 1].index > layers[i].index);
+    slots[i] = Math.max(slots[i], slots[i - 1] + gap);
+  }
+  const overflow = layers.some(({ z }) => !Number.isSafeInteger(z)) || slots.some((z) => !Number.isSafeInteger(z));
+  /** @type {PlaceOp[]} */
+  const ops = [];
+  layers.forEach((layer, i) => {
+    const z = overflow ? i : slots[i];
+    if (z !== layer.z) ops.push({ op: 'place', section: section.id, frame, id: layer.id, area: [...layer.area], z });
+  });
+  return ops;
+}
+
+export function planCompactStep(section, id, direction) {
+  const source = framePlaces(section, 'compact');
+  if (!source || !['up', 'down'].includes(direction)) return [];
+  const group = groupOf(section, 'compact', Object.keys(source.places), {});
+  if (!group) return [];
+  const stack = group.members.sort((first, second) => first.area[0] - second.area[0]);
+  const index = stack.findIndex((member) => member.id === id);
+  const start = direction === 'up' ? index - 1 : index;
+  if (start < 0 || start + 1 >= stack.length) return [];
+  const [upper, lower] = stack.slice(start, start + 2);
+  if (upper.area[2] > lower.area[0]) return [];
+  return placeBatch({ ...group, members: [upper, lower] }, (area) => [
+    area === upper.area ? lower.area[2] - upper.area[2] : upper.area[0] - lower.area[0], 0,
+  ]);
+}

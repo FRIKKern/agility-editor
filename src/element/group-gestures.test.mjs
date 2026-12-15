@@ -63,8 +63,8 @@ function mountPointerGroup(/** @type {boolean} */ unplaced = false) {
   }
   el.select(ids);
   block(el, 'h1').focus();
-  const send = (type, dx, target = canvas) => dispatchFrom(target, type, {
-    isPrimary: true, button: 0, pointerId: 1, clientX: 50 + dx, clientY: 45,
+  const send = (type, dx, target = canvas, altKey = false) => dispatchFrom(target, type, {
+    isPrimary: true, button: 0, pointerId: 1, clientX: 50 + dx, clientY: 45, altKey,
   });
   return { el, before, details, send, capture: () => captured,
     ghosts: () => canvas.querySelectorAll('[data-slot="agility-ghost"]').length };
@@ -187,3 +187,36 @@ test('typing and undo keys inside the text editor stay with that editor', () => 
   assert.deepEqual(details('ops').map(({ rev }) => rev), ['1']);
   assert.deepEqual(el.selected, ids);
 });
+
+for (const originals of [['h1'], ids]) {
+  test(`Alt drag duplicates ${originals.length} block(s) and restores selection across undo and redo`, () => {
+    const { el, before, details, send } = mountPointerGroup();
+    el.select(originals);
+    send('pointerdown', 0, block(el, 'h1'), true);
+    send('pointermove', 30);
+    assert.deepEqual(el.section, before);
+    send('pointerup', 30);
+    const copied = el.section;
+    const copies = originals.map(id => `${id}-copy`);
+    assert.deepEqual(el.selected, copies);
+    assert.equal(details('ops').length, 1);
+    assert.equal(details('ops')[0].ops.length, copies.length * 2);
+    assert.deepEqual(copied.layout.frames.compact, before.layout.frames.compact);
+    for (const [index, id] of originals.entries()) {
+      const source = before.blocks.find(item => item.id === id);
+      const copy = copies[index];
+      assert.deepEqual(copied.blocks.find(item => item.id === copy), { ...source, id: copy });
+      const { places } = copied.layout.frames.wide;
+      assert.deepEqual(places[id], before.layout.frames.wide.places[id]);
+      const [top, left, bottom, right] = places[id].area;
+      assert.deepEqual(places[copy].area, [top, left + 1, bottom, right + 1]);
+    }
+    assert.equal(el.undo(), true);
+    assert.deepEqual(el.section, before);
+    assert.deepEqual(el.selected, originals);
+    assert.equal(el.undo(), false);
+    assert.equal(el.redo(), true);
+    assert.deepEqual(el.section, copied);
+    assert.deepEqual(el.selected, copies);
+  });
+}

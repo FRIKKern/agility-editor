@@ -2,7 +2,7 @@ import { validateSection } from '../model/place.js';
 import { editorHistory } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { closeGestureRows, tagOps } from './commit.js';
+import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
 import { createSubmission } from './host-local.js';
 import { createKeyboardLift, createKeyRun, handleMoveKey, keyChord } from './keyboard.js';
 import { createProofState, editorRev } from './proof.js';
@@ -94,22 +94,20 @@ export function createController(host) {
     }
     const at = epoch, reqSel = selGen, sel = selObj();
     return submit(ops, rev, (post, nextRev) => {
-      const after = deletion ? selObj(deletion.after) : sel;
+      const ids = selectionAfter(plan, arrange, deletion);
+      const after = ids ? selObj(ids) : sel;
       section = history.gesture(base, label, plan, { before: sel, after }).section;
-      const follow = deletion && selGen === reqSel;
-      if (deletion) {
-        selected = follow ? deletion.after : selected.filter((id) => id !== sel.ids[0]);
-        selGen += 1;
-      }
+      const follow = ids && selGen === reqSel;
+      if (follow) selected = ids;
+      else if (deletion) selected = selected.filter((id) => id !== sel.ids[0]);
+      if (follow || deletion) selGen++;
       history.select(selObj());
       rev = nextRev;
       proof.clear();
       const gen = selGen;
-      if (!syncView(at, refocus, follow && deletion.focus)) return;
-      if (deletion) {
-        deletion.report();
-        postSelect(post, gen);
-      }
+      if (!syncView(at, refocus || follow, follow && deletion?.focus)) return;
+      deletion?.report();
+      if (follow || deletion) postSelect(post, gen);
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
