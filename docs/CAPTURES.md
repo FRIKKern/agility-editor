@@ -21,7 +21,7 @@ At 1280 px click the heading, then Shift-click the paragraph. Check both blocks 
 and dark. The editor selection and the blocks with `aria-selected="true"` must agree. The draft and Undo
 history stay unchanged.
 
-Signed: unsigned
+Signed: @FRIKKern | 2026-12-15 | a8691a556bf6e8c9498411c55d6fab7b2a2b2ccf | docs/m2-3-signoff-evidence.md
 
 ## C02: Group move
 
@@ -31,7 +31,7 @@ through commit, Undo and Redo. The pair moves together, keeping its size and spa
 stay put. One Undo restores both blocks and exhausts Undo. One Redo restores the move and exhausts Redo.
 The test compares the canvas boxes, editor section and saved draft, including the untouched compact frame.
 
-Signed: unsigned
+Signed: @FRIKKern | 2026-12-15 | a8691a556bf6e8c9498411c55d6fab7b2a2b2ccf | docs/m2-3-signoff-evidence.md
 
 ## C03: Typing undo
 
@@ -41,4 +41,4 @@ and `C03-typing`. The draft still has its original words. Press Enter and compar
 and `C03-redo`. Focus returns to the heading. One Undo restores the exact previous text. One Redo restores
 the entire edit.
 
-Signed: unsigned
+Signed: @FRIKKern | 2026-12-15 | a8691a556bf6e8c9498411c55d6fab7b2a2b2ccf | docs/m2-3-signoff-evidence.md
