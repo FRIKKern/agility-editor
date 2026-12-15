@@ -1,6 +1,7 @@
 // A product page whose "See the specs" Action links to its Specifications heading, for the heading link target tests.
 // The page runs through openEditor (dev-editor-tab.mjs), which stops the server, Chrome and the tab in teardown.
 import assert from 'node:assert/strict';
+import { pressWhenStill } from './chrome-env.mjs';
 import { openEditor, until } from './dev-editor-tab.mjs';
 import { mailBodyIn, pointerClick } from './mail-frame.mjs';
 
@@ -51,35 +52,43 @@ export async function openProduct(t, width, scheme, specs, href) {
     await evaluate(`${q(selector)}.scrollIntoView({ block: 'center' })`);
     await pointerClick(tab, selector);
   };
+  const editor = q('bp-agility');
+  const button = '#check [data-slot=button]';
+  const ready = `${editor}.readOnly === false && !${q('#check')}.hasAttribute('disabled')
+    && !${q(button)}.matches(':disabled, [data-disabled], [data-pending]')`;
+  // GET can see the new link before the editor has read its PUT response. The picker can already have focus
+  // while that save still holds Check. Wait for the same revision on both sides before the next interaction.
   const saved = (/** @type {(section: any) => boolean} */ test, what = 'the save') =>
-    until(async () => test((await tab.draft()).section), what);
+    until(async () => {
+      const { section, rev } = await tab.draft();
+      return test(section) && await evaluate(`${editor}.rev === ${JSON.stringify(rev)} && ${ready}`);
+    }, `${what} on the server and in the editable page`, 15000);
   /** Selects a block on the canvas and waits for its Block content. @param {string} id */
   const select = async (id) => {
     await press(`bp-agility [data-block-id="${id}"]`);
-    await waitFor(`${q('bp-agility')}.selected?.[0] === '${id}'`, `${id} selected`);
+    await waitFor(`${editor}.selected?.[0] === '${id}'`, `${id} selected`);
   };
-  /** Runs Check and returns the Web proof's note on the other surfaces. */
-  // A save locks the editor and disables Check for a moment; a press then does nothing, or never reaches the button
-  // if the save starts right after Check was seen enabled, so it is waited for and pressed again. Only a press that
-  // started no check: Check page starts Chrome and measures 5 widths, on CI often over 8 s, and a press while it runs
-  // starts it over. A started check gets the 60 s the other Check page tests give it.
-  const checked = `!${q('#proof-surfaces')}.hidden
-    && !/^(Not checked yet|Checking)/.test(${q('#proof-state')}.textContent)`;
-  const watch = `(() => { const state = ${q('#proof-state')}; window.checkStarted = false;
-    new MutationObserver(() => { window.checkStarted ||= state.textContent === 'Checking'; })
-      .observe(state, { childList: true, characterData: true, subtree: true }); })()`;
+  /** Runs Check once and returns the Web proof's note on the other surfaces. */
   const check = async () => {
-    for (let attempt = 1; ; attempt++) {
-      await waitFor(`!${q('#check')}.hasAttribute('disabled') && ${q('bp-agility')}.readOnly === false`, 'Check');
-      try {
-        await evaluate(watch);
-        await press('#check [data-slot=button]');
-        await waitFor('window.checkStarted', 'the check to start');
-        break;
-      } catch (error) { if (attempt === 3) throw error; }
-    }
+    await until(() => evaluate(ready), 'Check');
+    const rev = await evaluate(`${editor}.rev`);
+    await evaluate(`${q(button)}.scrollIntoView({ block: 'center' })`);
+    await evaluate(`(() => {
+      const state = ${q('#proof-state')};
+      window.checkStarted = false;
+      new MutationObserver((_, observer) => {
+        if (state.textContent !== 'Checking') return;
+        window.checkStarted = true;
+        observer.disconnect();
+      }).observe(state, { childList: true, characterData: true, subtree: true });
+    })()`);
+    await pressWhenStill(tab, button);
+    await until(() => evaluate('window.checkStarted'), 'the check to start');
     const start = performance.now();
-    await until(() => evaluate(checked).catch(() => false), 'the check', 60000);
+    const checked = `!${q('#proof-surfaces')}.hidden
+      && !/^(Not checked yet|Checking)/.test(${q('#proof-state')}.textContent)`;
+    await until(() => evaluate(checked), 'the check', 60000);
+    assert.equal(await evaluate(`${editor}.proofBundle?.rev`), rev, 'Check measured the saved revision');
     t.diagnostic(`Check page took ${Math.round(performance.now() - start)} ms`);
     return evaluate(`${q('#proof-surfaces')}.textContent`);
   };

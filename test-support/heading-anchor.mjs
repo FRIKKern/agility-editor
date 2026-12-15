@@ -75,7 +75,8 @@ export function anchorLook(width, scheme) {
     await shot('5-picker-open');
     await key('Enter');
     await saved((section) => block(section, 'p-see').href === '#specifications', 'the picked link');
-    await waitFor(`document.activeElement === ${q(PICKER)}`, 'focus back on the list');
+    await waitFor(`!${q(item)}?.checkVisibility() && document.activeElement === ${q(PICKER)}`,
+      'the heading list closed and focus back on its trigger');
     equal(await evaluate(`${q(HREF)}.value`), '#specifications');
     await shot('6-picker-picked');
     ok(!(await check()).includes('no heading on this page'), 'the link is live now');
