@@ -167,11 +167,15 @@ export function roadmap(root, theme = 'auto') {
   const ms = r.milestones, done = ms.filter((m) => m.state === 'done').length;
   const met = ms.reduce((n, m) => n + m.met, 0), all = ms.reduce((n, m) => n + m.total, 0);
   const counts = ms.map((m) => `${m.id} ${m.met}/${m.total}`).join(' · ');
+  // README images share an 830 px viewport. Keep the original stitch coordinates inside it.
+  const readme = theme !== 'auto';
+  const viewport = readme ? '0 0 830 324' : `0 0 ${W} ${H}`;
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${viewport}"`
       + ` shape-rendering="crispEdges" role="img" aria-labelledby="t d">`,
     `<title id="t">Agility roadmap</title>`,
     `<desc id="d">${esc(summary(r))} ${counts} · ${met}/${all} criteria met.</desc>`,
+    ...(readme ? [`<svg viewBox="0 0 ${W} ${H}">`] : []),
     `<style>${PALETTE[theme]}${STYLE}</style>`,
     `<path class="p" d="${knitFill(0, 0, W, H, 4)}"/>`,
     `<path class="i" fill-rule="evenodd" d="${knitBox(0, 0, W, H, 2)}"/>`,
@@ -186,6 +190,7 @@ export function roadmap(root, theme = 'auto') {
     ...ms.map(node),
     dog(r, theme),
     ...ms.map(card),
+    ...(readme ? ['</svg>'] : []),
     '</svg>',
     '',
   ].join('\n');

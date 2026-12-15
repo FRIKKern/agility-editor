@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="192" viewBox="0 0 384 96" shape-rendering="crispEdges" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="192" viewBox="0 0 830 208" shape-rendering="crispEdges" role="img" aria-labelledby="title desc">
 <title id="title">Kyoto Sakura Garden · Golden Hour Paper</title>
 <desc id="desc">Mount Fuji rises behind a five-story pagoda, a vermilion torii and flowering cherries. Cranes pass overhead as Maske pauses by a stone lantern.</desc>
+<svg viewBox="0 0 384 96">
 <style>
 .motion{display:none}
 .frame,.wings,.mote{opacity:0}
@@ -114,4 +115,5 @@
 <g class="maske" transform="translate(0 66)"><g class="still"><g transform="translate(166 0)"><g style="transform:translateX(0px) scaleX(1)"><use href="#maske-sit"/></g></g></g><g class="motion"><g class="route"><g class="facing"><g class="frame frame-stride-a"><use href="#maske-stride-a"/></g><g class="frame frame-stride-b"><use href="#maske-stride-b"/></g><g class="frame frame-stride-c"><use href="#maske-stride-c"/></g><g class="frame frame-stride-d"><use href="#maske-stride-d"/></g><g class="frame frame-stand"><use href="#maske-stand"/></g><g class="frame frame-sniff"><use href="#maske-sniff"/></g><g class="frame frame-sit"><use href="#maske-sit"/></g><g class="frame frame-wag"><use href="#maske-wag"/></g><g class="frame frame-breathe"><use href="#maske-breathe"/></g></g></g></g></g>
 <path fill="#e8d5be" d="M0 87h384v9H0z"/><pattern id="frieze" width="32" height="9" x="0" y="87" patternUnits="userSpaceOnUse"><path fill="#886675" d="M0 0h1v1h-1zM0 4h1v1h-1zM4 0h1v1h-1zM8 0h1v1h-1zM8 4h1v1h-1zM12 0h1v1h-1zM12 4h1v1h-1zM16 0h1v1h-1zM20 0h1v1h-1zM20 4h1v1h-1zM24 0h1v2h-1zM24 7h1v1h-1zM28 0h1v2h-1zM28 7h1v1h-1zM22 4h1v1h-1zM25 4h3v1h-3zM30 4h1v1h-1zM1 3h1v1h-1zM7 3h1v1h-1zM7 6h1v1h-1zM13 3h1v1h-1zM13 6h1v1h-1zM19 3h1v1h-1zM23 3h1v1h-1zM23 5h1v1h-1zM26 3h1v1h-1zM26 5h1v1h-1zM29 3h1v1h-1zM29 5h1v1h-1zM2 2h5v1h-5zM14 2h5v1h-5zM25 2h1v1h-1zM25 6h1v1h-1zM27 2h1v1h-1zM27 6h1v1h-1zM6 7h1v1h-1zM14 7h1v1h-1zM21 7h1v1h-1zM8 5h5v1h-5z"/><path fill="#b6a08f" d="M0 8h1v1h-1zM2 0h1v1h-1zM2 8h1v1h-1zM4 6h1v1h-1zM4 8h1v1h-1zM6 0h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM10 0h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM14 0h1v1h-1zM14 8h1v1h-1zM16 6h1v1h-1zM16 8h1v1h-1zM18 0h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM22 0h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM26 0h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM30 0h1v1h-1zM30 8h1v1h-1zM3 7h1v1h-1zM5 7h1v1h-1zM15 7h1v1h-1zM17 7h1v1h-1z"/><path fill="#a4838c" d="M1 7h1v2h-1zM3 8h1v1h-1zM5 8h1v1h-1zM7 7h1v2h-1zM9 8h1v1h-1zM11 8h1v1h-1zM13 7h1v2h-1zM15 8h1v1h-1zM17 8h1v1h-1zM19 7h1v2h-1zM21 8h1v1h-1zM23 8h1v1h-1zM25 8h1v1h-1zM27 8h1v1h-1zM29 8h1v1h-1zM31 8h1v1h-1zM9 7h3v1h-3zM2 5h1v1h-1zM6 5h1v1h-1zM14 5h1v1h-1zM18 5h1v1h-1zM24 2h1v2h-1zM24 5h1v2h-1zM28 2h1v2h-1zM28 5h1v2h-1zM3 4h3v1h-3zM15 4h3v1h-3z"/></pattern><path fill="url(#frieze)" d="M0 87h384v9H0z"/>
 </g>
+</svg>
 </svg>
