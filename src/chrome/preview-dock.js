@@ -144,7 +144,12 @@ function moreBelow(region, view) {
 function holdFocus(region) {
   const doc = region.ownerDocument;
   /** @type {{ node: Element, at: number, top: number } | undefined} */ let held;
-  const at = (/** @type {Element} */ node) => node.getBoundingClientRect().top - region.getBoundingClientRect().top;
+  const at = (/** @type {Element} */ node) => {
+    // Tab into a link scrolls the iframe inside the email. If we measured the frame before that scroll,
+    // the next mutation (even the ring itself) would pull the dock back up and clip the ring at the bottom.
+    const anchor = node.closest('[data-slot=agility-mail-content]') ?? node;
+    return anchor.getBoundingClientRect().top - region.getBoundingClientRect().top;
+  };
   const note = () => {
     const node = doc.activeElement;
     held = node && node !== region && region.contains(node) ? { node, at: at(node), top: region.scrollTop } : undefined;

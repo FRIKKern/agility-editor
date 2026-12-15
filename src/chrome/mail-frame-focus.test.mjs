@@ -7,6 +7,7 @@ import { contrast } from '../../test-support/look-tab.mjs';
 import { openChrome } from './chrome-test.mjs';
 import { inspectSection } from './mail-preview-view.js';
 import { createMailFrame } from './mail-frame.js';
+import { fitPreviews } from './preview-dock.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -107,10 +108,9 @@ test('Tab from the region into the email\'s link keeps the region no taller than
     assert.deepEqual(await evaluate(fit), { at: 'iframe', capped: true, ring: 'solid', whole: true }, 'on its link');
   });
 
-// Main run 49336008159: on a loaded runner focus took more than 250 ms to cross from the region into the email, so
-// the later look found it on the body and cleared the fit, and the ring came back on the email without the fit. jsdom
-// lays nothing out and moves no focus across frames: the region is 1200 px tall in a 176 px scroll box, focus is set
-// by hand, and the clock is faked (by hand too: Node's mock timers run a setTimeout with no delay after later ones).
+// Main run 49336008159: focus took over 250 ms to reach the email. In jsdom, model a 1200 px region in a
+// 176 px box and move focus by hand. Node's mock timers run zero-delay callbacks after later ones, so use a
+// clock that preserves their order.
 function boxed(/** @type {import('node:test').TestContext} */ t) {
   let now = 0, id = 0;
   /** @type {Map<number, [number, number, () => void]>} */
@@ -132,6 +132,7 @@ function boxed(/** @type {import('node:test').TestContext} */ t) {
   const { window } = new JSDOM('<main></main>'), { document } = window;
   const box = Object.assign(document.createElement('div'), { style: 'overflow-y: auto' });
   const region = document.createElement('div');
+  region.dataset.slot = 'agility-mail-content';
   box.append(region);
   document.querySelector('main').append(box);
   /** @type {Element} */
@@ -141,15 +142,19 @@ function boxed(/** @type {import('node:test').TestContext} */ t) {
   Object.defineProperty(region, 'offsetHeight', { get: () => parseFloat(region.style.maxHeight) || 1200 });
   const { frame } = createMailFrame(document, region);
   t.after(() => window.close());
-  /** @param {Element} to @param {EventTarget} hears @param {string} type @param {number} [wait] */
-  const move = (to, hears, type, wait = 0) => {
+  /** @param {Element} to @param {EventTarget} hears @param {string} type */
+  const dispatch = (to, hears, type) => {
     at = to;
     hears.dispatchEvent(new window.FocusEvent(type, { bubbles: type.startsWith('focus') }));
+  };
+  /** @param {Element} to @param {EventTarget} hears @param {string} type @param {number} [wait] */
+  const move = (to, hears, type, wait = 0) => {
+    dispatch(to, hears, type);
     tick(wait);
   };
   const seen = () => ({ maxHeight: region.style.maxHeight, overflowY: region.style.overflowY,
     ringed: region.style.outlineOffset === '2px' });
-  return { document, window, region, frame, move, seen, tick };
+  return { document, window, box, region, frame, dispatch, move, seen, tick };
 }
 const FIT = { maxHeight: '160px', overflowY: 'auto', ringed: true };
 
@@ -178,4 +183,35 @@ test('a look that finds focus in the region cancels the pending one, which wipes
   assert.deepEqual(seen(), { ...FIT, ringed: false }, 'at 300 ms, the fit kept while focus passes');
   move(frame, window, 'blur', 1000);
   assert.deepEqual(seen(), FIT, 'back in the email, and long after');
+});
+
+// Main run 49367770124: the ring was present and its top visible, but the dock cut its bottom.
+test('scrolling to a link inside the email leaves the ring whole when the dock observes focus first', async (t) => {
+  const { document, window, box, region, frame, dispatch, move, seen, tick } = boxed(t);
+  fitPreviews(box.parentElement, document.createElement('div'));
+  let above = 264;
+  box.getBoundingClientRect = () => new window.DOMRect(0, 0, 600, box.clientHeight);
+  region.getBoundingClientRect = () => new window.DOMRect(0, above - box.scrollTop, 600, region.offsetHeight);
+  frame.getBoundingClientRect = () => new window.DOMRect(0, above - box.scrollTop - region.scrollTop, 600, 1200);
+  move(region, region, 'focus');
+  move(region, region, 'focusin');
+  assert.equal(box.scrollTop, 256);
+  move(document.body, region, 'focusout');
+  await Promise.resolve();
+
+  // A panel update lets the dock record the focused iframe before Chrome scrolls the link into view.
+  dispatch(frame, window, 'blur');
+  box.append(document.createElement('p'));
+  await Promise.resolve();
+  region.scrollTop = 200;
+  tick(0); // The window blur's look fits the region and the ring style triggers the dock observer again.
+  await Promise.resolve();
+  assert.deepEqual(seen(), FIT);
+  assert.equal(box.scrollTop, 256, 'only the inside of the email scrolled');
+  assert.ok(region.getBoundingClientRect().bottom + 4 <= box.clientHeight, 'the bottom of the ring is visible');
+
+  above += 32;
+  box.prepend(document.createElement('p'));
+  await Promise.resolve();
+  assert.equal(box.scrollTop, 288, 'the dock still compensates for content arriving above the email');
 });

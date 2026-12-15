@@ -117,7 +117,13 @@ for (const [width, scheme, link, large] of CASES) {
     // Read only after the link: once Chrome builds the accessibility tree, focus reaches the email in time and the
     // lost fit no longer shows.
     assert.deepEqual(await ax(), { role: 'region', name: 'Email content preview', description: undefined });
-    if (link) await press('Tab');
+    if (link) {
+      // The sandbox is a separate Chrome target. Key-up can finish before the link receives focus, so the
+      // next Tab must wait for the link itself, even when the editor already reports the iframe as active.
+      await press('Tab');
+      const focused = 'document.hasFocus() && document.activeElement.href';
+      await until(async () => (await inMailFrame(port, focused)) === LINK, 'focus back on the email link');
+    }
     await press('Tab');
     const next = { at: 'View HTML source', ringed: false };
     assert.deepEqual(await stop('', next), next, 'Tab comes back to the editor');
