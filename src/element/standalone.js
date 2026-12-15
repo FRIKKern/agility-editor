@@ -12,7 +12,7 @@ import { BpAgility } from './bp-agility.js';
 import { mountBlockPalette } from './palette-say.js';
 
 const editor = document.querySelector('bp-agility');
-if (editor instanceof BpAgility) {
+if (editor instanceof BpAgility && editor.contract === '0.1') {
   // As the bar takes it: after Reset, ⌘Z out of the canvas runs Undo reset too, and ⌘⇧Z then redoes the reset
   // (standalone-reset.js).
   mountUndoKeys(document, () => barUndo(editor), () => barUndo(editor, 'redo'));
