@@ -1,7 +1,7 @@
 // The standalone header keeps publishing in one place, in headless Chrome against the dev server at 390, 768, 1280
 // and 1920: Check page then Publish request, side by side; Publish request waits, with its reason shown, until a clean
 // check; Reset waits in More, never beside Check page; Undo and Redo sit in the editor's bar right over the canvas,
-// and the widths alone pick the frame. At 390 the controls end in the top third, with the viewport tools folded
+// and Screen size stays visible. At 390 the controls end in the top third, with the viewport tools folded
 // behind Width, which opens them in one row. Tab walks the controls in the order they are drawn. With
 // AGILITY_EVIDENCE_DIR set it runs in light and dark and saves <what>-<width>-<scheme>.png there.
 import assert from 'node:assert/strict';
@@ -39,7 +39,7 @@ const LAYOUT = `(() => {
     redo: box(${q('ui-button[aria-label=Redo] [data-slot=button]')}),
     pairInNav: ${q('#check')}.nextElementSibling?.contains(publish) && !!publish.closest('.top nav'),
     editsInBar: ['Undo', 'Redo', 'Width'].every((name) => bar.querySelector('ui-button[aria-label=' + name + ']')),
-    frame: getComputedStyle(bar.querySelector(':scope > [data-slot=segmented-control]')).display,
+    frame: box(bar.querySelector('ui-segmented-control[role=radiogroup][aria-label="Screen size"]')),
     publishDisabled: publish.getAttribute('aria-disabled'), reason: note?.textContent,
     reasonShown: !!note && getComputedStyle(note).visibility === 'visible' && note.getClientRects().length > 0,
     expanded: ${q(VIEW)}.getAttribute('aria-expanded'),
@@ -115,7 +115,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
           `${at}: the bar with Undo sits right over the canvas ${JSON.stringify([first.bar, first.canvas])}`);
         assert.ok(Math.abs(first.redo.top - first.undo.top) < 1 && first.redo.left >= first.undo.right - 1,
           `${at}: Redo follows Undo`);
-        assert.equal(first.frame, 'none', `${at}: the widths alone pick the frame`);
+        assert.ok(first.frame && first.frame.right > first.frame.left, `${at}: Screen size is visible`);
         assert.equal(first.page, 0, `${at}: no sideways scroll`);
         if (width < 600) {
           assert.equal(first.expanded, 'false', `${at}: the viewport tools start folded`);

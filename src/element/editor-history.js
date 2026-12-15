@@ -39,3 +39,14 @@ export function editorHistory(request) {
     },
   });
 }
+
+/** @param {() => ReturnType<typeof editorHistory>} current @param {() => boolean} busy */
+export function historyControls(current, busy) {
+  return {
+    historySteps: (/** @type {'undo' | 'redo'} */ side) => current().steps(side),
+    canUndo: () => !busy() && current().steps('undo').length > 0,
+    undoTitle: () => current().title('undo'),
+    canRedo: () => !busy() && current().steps('redo').length > 0,
+    redoTitle: () => current().title('redo'),
+  };
+}

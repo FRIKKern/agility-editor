@@ -1,8 +1,13 @@
-// What the dev server's PUT /api/draft may store: a section and the document field list saved beside it.
+// The standalone draft, shared by local saves, resets and Barkpark document operations.
+import { isDeepStrictEqual } from 'node:util';
+import { fromCoreOp } from '../../src/element/core-ops.js';
+import { PERSON } from '../../src/history/stack.js';
 import { bindingFinding } from '../../src/model/binding.js';
 import { docFields, fieldsError, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../../src/model/doc-fields.js';
-import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES } from '../../src/model/draft-size.js';
+import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES, draftPayload, draftTooLarge } from '../../src/model/draft-size.js';
 import { validateSection } from '../../src/model/place.js';
+import { applyBlockPatch, patchBlockOp } from '../../src/ops/patch-block.js';
+import { OpRefused } from '../../src/ops/place.js';
 
 const MAX_DRAIN_BYTES = 2 * MAX_DRAFT_BYTES;
 const BODY_TOO_LARGE = { status: 413, error: DRAFT_TOO_LARGE };
@@ -109,4 +114,89 @@ export function serverErrorWords(error) {
   const code = /** @type {{ code?: unknown }} */ (error)?.code;
   if (typeof code !== 'string') return SERVER_FAILED;
   return FULL.has(code) ? SERVER_FULL : LOCKED.has(code) ? SERVER_LOCKED : SERVER_FAILED;
+}
+
+// One local page, shared with /api/draft. Core reads the raw draft and posts { op, ifRev } to its /ops route.
+// The server names each revision from the configured bearer. Only accepted changes reach open editors.
+const ID = 'drafts.m1-page';
+export const DOC = `/v1/data/doc/verification/page/${ID}`;
+
+/** @param {{ name: string, token: string } | undefined} agent */
+export function devDocument(agent, initial) {
+  const actor = agent?.name?.trim();
+  if (agent && (!actor || actor === PERSON || !/^\S+$/.test(agent.token ?? ''))) {
+    throw new Error('Set both AGILITY_AGENT_NAME and AGILITY_AGENT_TOKEN for a named write token.');
+  }
+  const clients = new Set();
+  const changes = [];
+  const feed = agent ? { watch: true } : {};
+  const created = new Date().toISOString();
+  let updated = created;
+  let draft = { ...feed, section: initial, fields: [], rev: '1', start: true };
+  // An editor save or reset starts a new run of consecutive agent revisions.
+  function update(section, fields = [], agentEdit = false) {
+    if (!agentEdit) changes.length = 0;
+    updated = new Date().toISOString();
+    const start = !fields.length && JSON.stringify(section) === JSON.stringify(initial);
+    return draft = { ...feed, section, fields, rev: String(Number(draft.rev) + 1), start };
+  }
+
+  async function route(req, json) {
+    const fail = (status, code, message, details = undefined) => json(status, { error: { code, message, details } });
+    if (!agent || req.headers.authorization !== `Bearer ${agent.token}`)
+      return fail(401, 'unauthorized', 'A named write token is required.');
+    if (req.method === 'GET') {
+      const { rev, section, fields } = draft;
+      return json(200, { result: { _id: ID, _type: 'page', _rev: rev, _draft: true,
+        _publishedId: ID.slice('drafts.'.length), _createdAt: created, _updatedAt: updated,
+        sections: [section], fields } });
+    }
+    const { body, status, error } = await readDraftJson(req);
+    if (error) return fail(status, 'invalid_request', error);
+    const { op, ifRev } = body ?? {};
+    if (typeof ifRev !== 'string' || !ifRev) return fail(400, 'invalid_request', 'ifRev is required.');
+    // Read after the last await. A competing PUT, reset or op must advance this same fence.
+    if (ifRev !== draft.rev)
+      return fail(412, 'precondition_failed', 'Draft changed.', { expected: ifRev, actual: draft.rev });
+    if (op?.op !== 'patch-block' || !Object.hasOwn(op, 'patch'))
+      return fail(422, 'invalid_op', 'Expected a patch-block with a patch.');
+    let patch, section;
+    try {
+      patch = patchBlockOp(fromCoreOp(op));
+      section = applyBlockPatch(draft.section, patch).section;
+    } catch (err) {
+      if (err instanceof OpRefused) return fail(422, 'invalid_op', err.message);
+      throw err;
+    }
+    const receipt = { op_kind: op.op, block_id: op.id, written_doc_id: ID };
+    if (isDeepStrictEqual(section, draft.section))
+      return json(200, { result: { ...receipt, rev: ifRev, no_op: true } });
+    if (draftTooLarge(draftPayload(section, draft.fields, ifRev, undefined)))
+      return fail(413, 'too_large', DRAFT_TOO_LARGE);
+    const { rev, start } = update(section, draft.fields, true);
+    const change = { prevRev: ifRev, rev, actor, patch, start };
+    changes.push(change);
+    if (changes.length > 50) changes.shift();
+    for (const client of clients) send(client, change);
+    return json(200, { result: { ...receipt, rev } });
+  }
+
+  function send(res, change) {
+    res.write(`id: ${change.rev}\ndata: ${JSON.stringify(change)}\n\n`);
+  }
+
+  return {
+    get draft() { return draft; },
+    update,
+    route,
+    // Replay the gap between loading the draft and subscribing, including EventSource reconnects.
+    listen(res, after) {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+      res.flushHeaders();
+      clients.add(res);
+      res.on('close', () => clients.delete(res));
+      for (const change of changes) if (Number(change.rev) > Number(after)) send(res, change);
+    },
+    close() { for (const res of clients) res.end(); },
+  };
 }

@@ -131,9 +131,16 @@ test('Check page unlocks Publish request for the saved revision only',
     assert.equal(await evaluate("document.querySelector('#check').hasAttribute('disabled')"), true);
     assert.deepEqual(await publishState(), [true, 'true', -1, 'Retry save first', true, 'visible']);
     assert.equal(await evaluate('note.textContent'), 'Retry save first');
+    // Apply returns focus to the canvas, which can scroll the retry button above the window.
+    await evaluate('scrollTo(0, 0)');
     await screenshot('04-save-required.png');
-    await click('#retry-save [data-slot=button]');
-    await wait("editor.rev === '2' && !editor.readOnly");
+    await pressWhenStill(tab, '#retry-save [data-slot=button]');
+    // The local edit already advanced editor.rev before the failed PUT.
+    await wait("editor.rev === '2' && !editor.readOnly && !editor.hasAttribute('draft-unsaved')");
+    const draftUrl = new URL('/api/draft', server.url);
+    const draft = await fetch(draftUrl).then((response) => response.json());
+    assert.equal(draft.rev, '2');
+    assert.equal(draft.section.blocks[0].level, 3);
     assert.equal(await evaluate('editor.proofBundle'), null);
     await proofState('Not checked yet');
     assert.equal(await evaluate('proofSurfaces.hidden'), true);
@@ -147,8 +154,6 @@ test('Check page unlocks Publish request for the saved revision only',
     assert.equal(await evaluate('note.textContent'), 'Fix the issue in Proof first');
     await screenshot('05-blocked-proof.png');
 
-    const draftUrl = new URL('/api/draft', server.url);
-    const draft = await fetch(draftUrl).then((response) => response.json());
     const saveAndCheck = async (state) => {
       const res = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(draft) });
       assert.equal(res.status, 200);

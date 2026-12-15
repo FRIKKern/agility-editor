@@ -3,9 +3,12 @@ import { createHistoryPanel } from './history-panel.js';
 import { historyStore, STORED_STEPS } from './standalone-history-store.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
+/** @typedef {{ prevRev: string, rev: string, actor: string, start: boolean,
+ *   patch: import('../ops/patch-block.js').PatchBlockOp }} AgentEdit */
 /** @typedef {ReturnType<typeof import('./field-ledger.js').createFieldLedger>} Ledger */
 /** @typedef {import('./standalone-shell.js').ShellEditor & {
- *   [STANDALONE_HISTORY]?: () => ReturnType<typeof import('../history/stack.js').createStack>,
+ *   [STANDALONE_HISTORY]?: () => ReturnType<typeof import('../history/stack.js').createStack> & {
+ *     receive?: (edit: AgentEdit) => boolean },
  * }} HistoryEditor */
 
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
@@ -26,6 +29,7 @@ export function mountStandaloneHistory(el, ledger) {
   const doc = el.ownerDocument;
   /** @type {'not yet' | 'shown' | 'over'} */ let told = 'not yet';
   const store = historyStore(doc.defaultView);
+  /** @type {EventSource | undefined} */ let stream;
   // Undo and Redo sit once, in the editor's bar over the canvas, naming the step each would take. The panel lists
   // the steps by name, with Restore revision; it repeats no Undo or Redo of its own.
   const { panel, sync } = createHistoryPanel(doc);
@@ -58,6 +62,14 @@ export function mountStandaloneHistory(el, ledger) {
       told = 'shown';
       return HISTORY_NOT_KEPT[failed];
     },
+    // Resubscribe at every local save so a change arriving during the save is replayed from its receipt.
+    watch(/** @type {Draft} */ draft, /** @type {(edit: AgentEdit) => void} */ onEdit) {
+      if (!draft.watch) return;
+      stream?.close();
+      stream = new doc.defaultView.EventSource(`/api/draft/events?after=${encodeURIComponent(draft.rev)}`);
+      stream.onmessage = ({ data }) => onEdit(JSON.parse(data));
+    },
+    receive: (/** @type {AgentEdit} */ edit) => stack().receive?.(edit),
     drop: store.drop,
   };
 }

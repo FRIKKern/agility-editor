@@ -9,7 +9,9 @@ import {
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, freePort, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { liveProofInput, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
-import { readDraftBody, readDraftJson, serverErrorWords, staleRev, writeRefusal } from './lib/draft.mjs';
+import {
+  devDocument, DOC, readDraftBody, readDraftJson, serverErrorWords, staleRev, writeRefusal,
+} from './lib/draft.mjs';
 import {
   FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
 } from './lib/proof-canvas.mjs';
@@ -74,17 +76,17 @@ function listen(server, port) {
   });
 }
 
-export async function startDevServer(port = 4173, runProof = prove, readAsset = resolveAsset) {
+/** To enable Core locally, set AGILITY_AGENT_NAME and AGILITY_AGENT_TOKEN before running npm run dev.
+ * Use the printed origin as projectUrl, dataset "verification", and the same token. Read page drafts.m1-page
+ * with perspective "raw", then pass its _rev to applyDocOp with a patch-block op.
+ * @param {{ name: string, token: string }} [agent] */
+export async function startDevServer(port = 4173, runProof = prove, readAsset = resolveAsset,
+  agent = undefined) {
   const assets = loadBarkuiAssets(ROOT, PARTS);
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
-  // `start` marks a draft that is still the starting page, so Reset can skip its confirmation.
-  const START = JSON.stringify(startPage());
-  let draft = { section: startPage(), fields: [], rev: '1', start: true };
-  const update = (section, fields = []) => (draft = {
-    section, fields, rev: String(Number(draft.rev) + 1), start: !fields.length && JSON.stringify(section) === START,
-  });
+  const page = devDocument(agent, startPage());
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
@@ -96,14 +98,19 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
       // Another site's write, or a browser's not sent as JSON, is refused before the draft is read or changed.
       const refused = req.method !== 'GET' && req.method !== 'HEAD' && writeRefusal(req, origin);
       if (refused) return json(403, { error: refused });
+      if ((req.method === 'GET' && pathname === DOC) || (req.method === 'POST' && pathname === `${DOC}/ops`))
+        return await page.route(req, json);
       if (pathname === START_IMAGE && (req.method === 'GET' || req.method === 'HEAD')) {
         return send(200, image.body, image.type, { 'x-content-type-options': 'nosniff' });
       }
       if (req.method === 'GET') {
+        const { draft } = page;
         if (pathname === '/' || pathname === '/index.html') return send(200, index, HTML);
         if (pathname === '/live') return send(200, renderLive(draft, searchParams.get('frame'), liveLinks),
           HTML, { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
         if (pathname === '/api/draft') return json(200, draft);
+        if (agent && pathname === '/api/draft/events')
+          return page.listen(res, req.headers['last-event-id'] ?? searchParams.get('after'));
         const asset = readAsset(assets, pathname);
         if (asset) return send(200, asset.body, asset.type);
       }
@@ -114,22 +121,23 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
           return json(parsed.status, { error: parsed.error }, headers);
         }
         const { body } = parsed;
+        const { draft } = page;
         const { error, section, fields } = readDraftBody(body, draft.fields, draft.section);
         if (error) return json(400, { error });
         if (body?.section && staleRev(body, draft.rev)) return json(409, { error: 'Draft changed.' });
-        return json(200, update(section, fields));
+        return json(200, page.update(section, fields));
       }
       if (req.method === 'POST' && pathname === '/api/reset') {
         // `{ rev }`, the revision the tab last saw: a reset over a newer version is refused, as a save over it is.
         const { status, error, body } = await readDraftJson(req, true);
         if (error) return json(status, { error });
-        if (staleRev(body, draft.rev)) return json(409, { error: 'Draft changed.' });
-        return json(200, update(startPage()));
+        if (staleRev(body, page.draft.rev)) return json(409, { error: 'Draft changed.' });
+        return json(200, page.update(startPage()));
       }
       if (req.method === 'POST' && pathname === '/api/proof') {
         const error = 'Check page needs Chrome to measure the page, and none was found.';
         if (!findChrome()) return json(503, { error });
-        return json(200, await runProof(origin, draft));
+        return json(200, await runProof(origin, page.draft));
       }
       return json(404, { error: 'Not found.' });
     } catch (error) {
@@ -141,7 +149,7 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
     }
   });
   const origin = `http://127.0.0.1:${await listen(server, port)}`;
-  return { url: `${origin}/`, close: () => new Promise((done) => server.close(done)) };
+  return { url: `${origin}/`, close: () => new Promise((done) => { page.close(); server.close(done); }) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
@@ -151,7 +159,8 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     console.error('Usage: node scripts/dev.mjs [--port 4173]');
     process.exitCode = 1;
   } else {
-    const server = await startDevServer(port);
+    const { AGILITY_AGENT_NAME: name, AGILITY_AGENT_TOKEN: token } = process.env;
+    const server = await startDevServer(port, prove, resolveAsset, name || token ? { name, token } : undefined);
     console.log(`Listening at ${server.url}`);
   }
 }

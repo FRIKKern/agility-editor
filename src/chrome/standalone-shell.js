@@ -13,7 +13,8 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
-/** @typedef {{ id?: string, section: Section, rev: string, fields?: DocField[], start?: boolean }} Draft */
+/** @typedef {{ id?: string, section: Section, rev: string, fields?: DocField[], start?: boolean,
+ *   watch?: boolean }} Draft */
 /** @typedef {'save' | 'reset' | 'restore' | 'load'} SaveKind */
 /** @typedef {(draft: Draft) => void} OnSaved */
 /** @typedef {(busy: boolean) => void} OnBusy */
@@ -32,12 +33,8 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
  *   setFields: (fields: DocField[]) => void }} PanelContext
  */
 /**
- * Mounts optional panels in order before fetching the draft. A mount can return a listener for
- * the initial draft, successful saves and resets.
- * Busy is the shell's lock: true until the first draft loads (and for good if it fails) and while a
- * save or reset runs; panels disable their controls while it holds. `isBusy()` reads it,
- * `onBusy(cb)` calls cb(busy) on each change (not at once) and returns an unsubscribe. The draft's document field
- * list goes with each save: a loaded draft sets it, and `setFields` replaces it for the next save.
+ * Mounts panels before fetching the draft. Listeners follow loads, saves, resets and agent edits.
+ * Panels stay busy until the first successful load and during writes. onBusy returns an unsubscribe.
  * @template {ShellEditor} Editor
  * @param {Editor} el
  * @param {ReadonlyArray<{ id: string, mount: (ctx: PanelContext<Editor>) => OnSaved | void }>} [panels]
@@ -108,16 +105,17 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     el.fields = draft.fields;
     if (replace) el.section = draft.section;
     el.rev = draft.rev;
+    history?.watch(draft, (edit) => {
+      if (saving || saveState.hasError || saved.rev !== edit.prevRev || !history.receive(edit)) return;
+      invalidateProof();
+      saved = { ...saved, section: el.section, rev: edit.rev, start: edit.start };
+      reset.edited(history.save(saved));
+      syncControls();
+      notifySaved(saved);
+    });
   }
 
-  /** A save PUTs `section`, a reset POSTs this tab's rev, a restore PUTs the page a reset replaced, with its fields,
-   * and a load GETs the server's page after a conflict.
-   * @param {Section | null} section @param {SaveKind} [kind] */
-  async function save(section, kind = section ? 'save' : 'reset', fields = el.fields) {
-    saving = true;
-    syncControls();
-    const isSave = kind === 'save';
-    saveState.start(isSave);
+  function invalidateProof() {
     if (runId) {
       runId += 1;
       // A new version: Publish request says to run Check page, not that the last one couldn't.
@@ -125,6 +123,15 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       el.setProof(null);
       showProof(UNCHECKED, stale);
     }
+  }
+
+  /** @param {Section | null} section @param {SaveKind} [kind] */
+  async function save(section, kind = section ? 'save' : 'reset', fields = el.fields) {
+    saving = true;
+    syncControls();
+    const isSave = kind === 'save';
+    saveState.start(isSave);
+    invalidateProof();
     /** @type {Draft | undefined} */
     let draft;
     try {
@@ -182,7 +189,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     let failed = false;
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
-    // The result takes focus from Check page, as a publish request's does; focus the author moved elsewhere stays.
+    // Keep focus if the author moved it during the check.
     const show = (/** @type {() => void} */ write) => {
       const active = doc.activeElement;
       if (!active || active === doc.body || byId('check').contains(active)) showFocused(write);

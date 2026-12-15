@@ -1,5 +1,5 @@
 import { validateSection } from '../model/place.js';
-import { editorHistory } from './editor-history.js';
+import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
 import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
@@ -166,6 +166,17 @@ export function createController(host) {
     });
   }
 
+  // Already accepted on the server. Record its inverse without emitting a second write.
+  function receive({ prevRev, rev: next, actor, patch }) {
+    if (!request.local() || busy() || host.isReadOnly() || !section || rev !== prevRev) return false;
+    run.clear();
+    cancelLift();
+    section = history.gesture(section, actor, [patch], { actor }).section;
+    rev = next;
+    proof.clear();
+    return syncView(++epoch, true);
+  }
+
   return {
     checkpoint() {
       const base = section, at = epoch, restore = history.checkpoint();
@@ -179,7 +190,7 @@ export function createController(host) {
     },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
-    history: () => history,
+    history: () => ({ ...history, receive }),
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || busy() || keys.lifted() || host.isReadOnly()) {
         return null;
@@ -207,11 +218,7 @@ export function createController(host) {
     activeFrame,
     availableFrames: () => availableFrames(section),
     lifted: () => keys.lifted(),
-    historySteps: (/** @type {'undo' | 'redo'} */ side) => history.steps(side),
-    canUndo: () => !busy() && history.steps('undo').length > 0,
-    undoTitle: () => history.title('undo'),
-    canRedo: () => !busy() && history.steps('redo').length > 0,
-    redoTitle: () => history.title('redo'),
+    ...historyControls(() => history, busy),
     proofBlock: () => proof.blocker(rev, !busy() && !keys.lifted() && !run.preview, section),
     keyRunActive: () => !!run.preview, releaseKey: run.release, finishKeyRun, cancelKeyRun: run.clear,
     proof,
