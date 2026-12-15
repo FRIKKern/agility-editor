@@ -91,7 +91,8 @@ export function editText(node, edit, draft) {
   const host = /** @type {HTMLElement | null} */ (edit.paragraph === undefined ? node.firstElementChild
     : node.querySelector('[data-passage]')?.children[edit.paragraph]);
   if (!host) return null;
-  const original = [...host.childNodes], shown = host.textContent ?? '', doc = node.ownerDocument;
+  const original = edit.paragraph === undefined ? null : [...host.childNodes];
+  const shown = host.textContent ?? '', doc = node.ownerDocument;
   const box = /** @type {HTMLTextAreaElement} */ (doc.createElement('textarea'));
   box.dataset.slot = SLOT;
   box.dir = 'auto';
@@ -136,7 +137,8 @@ export function editText(node, edit, draft) {
       say(`${label} not saved: ${why}. Dropped: ${value}`);
     }
     box.remove();
-    host.replaceChildren(...original);
+    if (original) host.replaceChildren(...original);
+    else host.textContent = shown;
     if (refocus && node.isConnected) node.focus({ preventScroll: true });
   };
   const focused = () => deepActiveElement(box) === box;
