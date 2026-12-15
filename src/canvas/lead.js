@@ -13,7 +13,9 @@ import { isLead } from '../model/block-words.js';
 const UNIT = 'var(--ui-spacing, 0.25rem)';
 // The room is padding, not margin, so each part's block still fits its content (dev-live-layout.test.mjs).
 const ROOM = `padding-block-start: calc(${UNIT}*4);`;
-const TITLE = `font-size: 2.5rem; line-height: 1.15; font-weight: 700; text-wrap: balance; ${ROOM}`;
+// At 200% text the lead's 80px type can extend past a 1.15 line box on macOS.
+const HEIGHT = 'line-height: if(style(1rem > 16px): 1.25; else: 1.15);';
+const TITLE = `font-size: 2.5rem; ${HEIGHT} font-weight: 700; text-wrap: balance; ${ROOM}`;
 const INTRO = `font-size: 1.25rem; line-height: 1.5; padding-block-end: calc(${UNIT}*2);`;
 const WORDS = 'font-size: 1.125rem; font-weight: 600;';
 const BUTTON = `${WORDS} padding: calc(${UNIT}*3) calc(${UNIT}*6);`;
