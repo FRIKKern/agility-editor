@@ -3,7 +3,7 @@
 // squeezed narrower than the columns its frame gives it, words that run past their block, and a page that scrolls
 // sideways. #541 put every block in Compact's 8 of Wide's 24 columns there, and Check page, measuring only at 16 px
 // text, never saw it.
-import { effectiveFrame, resolvePlaces } from '../../src/canvas/frames.js';
+import { effectiveFrame, frameAt, resolvePlaces } from '../../src/canvas/frames.js';
 
 /** @typedef {import('../../src/model/types.js').Section} Section */
 /** @typedef {import('../../src/core/proof-findings.js').ProofFinding} ProofFinding */
@@ -16,7 +16,7 @@ const SHARE = 0.9;
 
 /** Each block's columns in a frame, as /live places them: its area, or a full row. @param {Section} section */
 function spans(section, name) {
-  const cols = section.layout.frames[effectiveFrame(section, name)]?.cols;
+  const cols = frameAt(section, effectiveFrame(section, name))?.cols;
   const places = resolvePlaces(section, name);
   return {
     cols, of: (/** @type {string} */ id) => {

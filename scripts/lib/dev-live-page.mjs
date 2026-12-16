@@ -1,6 +1,6 @@
 import { figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
-  DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces,
+  DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, figureHtml, formHtml, frameAt, proseHtml, resolvePlaces,
   sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionHref } from '../../src/canvas/action.js';
@@ -182,7 +182,7 @@ export function readerProofNotes({ section, fields }, measured, explainSkips) {
 /** One frame's grid rules for the canvas `scope` selects.
  * @param {import('../../src/model/types.js').Section} section */
 export function frameCss(section, frameName, scope = '.canvas') {
-  const frame = section.layout.frames[effectiveFrame(section, frameName)];
+  const frame = frameAt(section, effectiveFrame(section, frameName));
   const places = resolvePlaces(section, frameName);
   let next = Math.max(1, ...Object.values(places).map(({ area }) => area[2]));
   const rules = section.blocks.map(({ id }, i) => {

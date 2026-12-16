@@ -11,7 +11,7 @@ import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import { effectiveFrame, frameAt, resolvePlaces, tokenVar } from './frames.js';
 export { EMPTY_BOX_STYLE } from './empty-page.js';
-export { availableFrames, effectiveFrame, resolvePlaces, tokenVar } from './frames.js';
+export { availableFrames, effectiveFrame, frameAt, resolvePlaces, tokenVar } from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
