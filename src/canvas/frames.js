@@ -35,6 +35,11 @@ export function effectiveFrame(section, frameName) {
   return ref ?? Object.keys(frames)[0] ?? frameName;
 }
 
+/** Block `id`'s own place in `places`, else undefined: an unplaced block named `constructor`, `toString` or
+ * `__proto__` must not read the prototype's member as its place. @param {Record<string, Place>} places
+ * @param {string} id @returns {Place | undefined} */
+export const placeOf = (places, id) => Object.hasOwn(places, id) ? places[id] : undefined;
+
 /**
  * The places to draw for `frameName`: the effective frame's own pinned places, or derived boxes from the reference
  * frame (seam 1 rule 3). The derived boxes are the M0 suggestion (compact-policy.js), which every edit in a derived

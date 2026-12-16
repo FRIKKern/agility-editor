@@ -9,9 +9,9 @@ import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { effectiveFrame, frameAt, resolvePlaces, tokenVar } from './frames.js';
+import { effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
 export { EMPTY_BOX_STYLE } from './empty-page.js';
-export { availableFrames, effectiveFrame, frameAt, resolvePlaces, tokenVar } from './frames.js';
+export { availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
@@ -126,7 +126,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
   const sel = new Set(selected);
   const nodes = [];
   for (const block of section.blocks ?? []) {
-    const place = places[block.id];
+    const place = placeOf(places, block.id);
     const area = place?.area ?? [nextRow, 1, nextRow + 1, cols + 1];
     if (!place) nextRow += 1;
     const node = doc.createElement('div');

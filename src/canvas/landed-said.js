@@ -4,7 +4,7 @@
 // does.
 import { stepName } from '../model/block-said.js';
 import { typeName } from '../model/block-type-name.js';
-import { resolvePlaces } from './grid.js';
+import { placeOf, resolvePlaces } from './grid.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -16,7 +16,7 @@ const closes = (/** @type {number} */ up) =>
  * empty rows still there; '' when none closed. @param {Section} section @param {string} frame @param {string} id
  * @param {Section} open */
 export function landedSaid(section, frame, id, open) {
-  const area = resolvePlaces(section, frame)[id]?.area, was = resolvePlaces(open, frame)[id]?.area;
+  const area = placeOf(resolvePlaces(section, frame), id)?.area, was = placeOf(resolvePlaces(open, frame), id)?.area;
   const up = area && was ? was[0] - area[0] : 0;
   return up > 0 ? `Row ${area[0]}, column ${area[1]}. ${closes(up)}` : '';
 }
@@ -27,10 +27,9 @@ const meets = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
 /** The other blocks the moved ones cover in `section`, in its block order.
  * @param {Section} section @param {string} frame @param {string[]} ids */
 function covered(section, frame, ids) {
-  const places = resolvePlaces(section, frame);
-  const covers = (/** @type {string} */ id) =>
-    ids.some((own) => places[own] && meets(places[own].area, places[id].area));
-  return section.blocks.filter(({ id }) => !ids.includes(id) && places[id] && covers(id));
+  const places = resolvePlaces(section, frame), area = (/** @type {string} */ id) => placeOf(places, id)?.area;
+  const covers = (/** @type {string} */ id) => ids.some((own) => area(own) && meets(area(own), area(id)));
+  return section.blocks.filter(({ id }) => !ids.includes(id) && area(id) && covers(id));
 }
 
 /** "A", "A and B", "A, B and C". @param {string[]} names */
@@ -56,7 +55,7 @@ export function overlapSaid(section, frame, ids, before, fields, brief = false) 
  * @param {boolean} [shown] */
 export function landingSaid(section, frame, id, open, before, shown = false) {
   const overlap = overlapSaid(section, frame, [id], before, undefined, true);
-  const area = resolvePlaces(section, frame)[id]?.area, at = !shown && overlap && area;
+  const area = placeOf(resolvePlaces(section, frame), id)?.area, at = !shown && overlap && area;
   const where = landedSaid(section, frame, id, open) || (at ? `Row ${area[0]}, column ${area[1]}.` : '');
   return [where, overlap].filter(Boolean).join(' ');
 }
