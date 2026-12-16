@@ -103,15 +103,18 @@ frames and keeps each frame's focal crop. It never throws and never draws a valu
 | Answer | Result |
 |---|---|
 | a page shape | `200` with `html`, `css` (wrap it in a style element), `title`, `draft` |
+| with `slots` | each section in the `header`, `main` or `footer` its slot names, each a page element |
 | `null` | `404` |
 | breaks the shape | `422` with the findings of `pageShapeFindings` |
 
 `fetchPage` in [`src/core/page-fetch.js`](../src/core/page-fetch.js) sends `PAGE_QUERY` to the query URL above,
 with settings from `AGILITY_API_URL`, `AGILITY_DATASET`, `AGILITY_API_VERSION`, `AGILITY_PERSPECTIVE` and an
 optional `AGILITY_READ_TOKEN`; a failed ask is a `500` or `502` with findings. The two starters in
-[`starters/`](../starters/README.md), Next and Astro, are thin routes over `loadPage`, which does both.
+[`starters/`](../starters/README.md), Next and Astro, serve a site ([SITE.md](SITE.md)) through `loadSitePath`,
+which reads a page that lists no sections of its own this way and draws it between the site's header and footer.
 
-Held by: `test/page-render.test.mjs`, `test/page-fetch.test.mjs` and `test/website-starters.test.mjs`.
+Held by: `test/page-render.test.mjs`, `test/page-fetch.test.mjs`, `test/site-render.test.mjs` and
+`test/website-starters.test.mjs`.
 
 ## Not yet proven
 

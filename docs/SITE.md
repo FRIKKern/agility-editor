@@ -16,6 +16,7 @@ site ─┬─ baseUrl        https://site.example        (an HTTPS origin, no t
 | Paths | `src/model/site-paths.js` | one leading `/`, dot segments resolved, no query, fragment, space or control character |
 | Sitemap | `src/model/sitemap.js` | published pages that are not `noindex`, at `baseUrl`, in pathname order |
 | Routing | `src/core/site-route.js` | one request path → sitemap, redirect, page or missing |
+| Starters | `src/canvas/site-render.js` | one request path → status, headers and body; see below |
 | Dev server | `scripts/lib/dev-site.mjs` | the editor's draft is the home page; see below |
 
 ## Rules
@@ -43,3 +44,19 @@ site ─┬─ baseUrl        https://site.example        (an HTTPS origin, no t
 
 The page whose id is `m1-page` always shows the editor's draft. A draft edit that breaks the site (a section id a
 global section already has) makes its pages and sitemap answer 500 with the findings until it is fixed.
+
+## In the website starters
+
+`loadSitePath(site, path, { config })` answers one request path as a host sends it, and never throws. The Next and
+Astro starters ([`starters/`](../starters/README.md)) serve [`starters/site.mjs`](../starters/site.mjs) with it.
+
+| Path | Answer |
+|---|---|
+| a page | `200`: `body` is the header, the page's sections in a main, then the footer, each its own landmark, with `title` and `css` for the document the starter writes; a page with no `sections` is read from Barkpark by its id with `PAGE_QUERY` |
+| a draft or `noindex` page | as a page, with `noindex` (the starter writes `<meta name="robots" content="noindex">`) and `X-Robots-Tag: noindex`; a draft only when `config` reads a drafts perspective |
+| a redirect source | its `301`, `302`, `307` or `308` and a `Location` the URL parser wrote, no body |
+| `/sitemap.xml` | `200` `application/xml`, as `buildSitemap` writes it |
+| anything else | `404` |
+| a site or page that breaks its type | `422` with its findings, nothing drawn; a Barkpark that fails is its `500` or `502` |
+
+Pages carry `Content-Security-Policy: script-src 'none'`: the renderer writes no script.
