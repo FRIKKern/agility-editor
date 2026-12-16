@@ -118,12 +118,13 @@ export function auditSiteStyles(value) {
   const counts = [0, 0];
   /** @type {unknown} */ let data = null;
   const done = () => ({ ok: findings.length === 0, findings, pairs: counts[0], passed: counts[1], data });
-  if (!isDataRecord(value)) {
-    return add({ code: 'invalid-site-styles', path: 'site', message: 'site styles are { skins }' }), done();
-  }
-  if (overCap(value, add)) return done();
   /** @type {WeakMap<object, string>} */ const raised = new WeakMap();
+  // The root and cap checks read the value too, so a proxy trap that throws there is caught like one in the copy.
   try {
+    if (!isDataRecord(value)) {
+      return add({ code: 'invalid-site-styles', path: 'site', message: 'site styles are { skins }' }), done();
+    }
+    if (overCap(value, add)) return done();
     data = copyData(value, 'site', (path, message) => {
       const error = new TypeError(`${path}: ${message}`);
       throw (raised.set(error, error.message), error);
@@ -132,6 +133,7 @@ export function auditSiteStyles(value) {
     // Only this copy's own refusals are read. Anything else (a proxy trap's throw, nesting too deep to copy) is
     // unreadable data, and is never touched: instanceof on a revoked proxy, or a read of its message, would throw.
     const why = raised.get(/** @type {object} */ (error)) ?? 'cannot be read as JSON data';
+    findings.length = 0; // a cap finding made before the throw: the value is refused whole
     add({ code: 'invalid-site-styles', path: 'site', message: `site styles are plain JSON data (${why})` });
     return done();
   }

@@ -8,7 +8,7 @@
 //   each has its own identity. A relate without `at` still appends.
 // - A replaced place, pin, variant or site styles comes back as an op that writes it as it stood right after it was
 //   applied. When the frame is derived by the end of the merge, a place restore carries that moment's boxes, so it
-//   can pin the frame.
+//   can pin the frame. A replaced take-out (place, area null) comes back as one while its block still has a place.
 
 import { isPinned } from '../model/place.js';
 import { OpRefused } from '../ops/place.js';
@@ -126,6 +126,12 @@ const draftDomain = (base) => {
         ? structuredClone(Object.fromEntries(Object.entries(frame.places).filter(([id]) => present.has(id)))) : null;
       if (op.op === 'pin-frame') {
         return { op: op.op, section: op.section, frame: op.frame, pin: structuredClone(frame?.pin ?? null), places };
+      }
+      // A take-out comes back as one while its block still has a place to take out. When it has none (it is gone, or
+      // the frame is derived again), the merged draft already holds what the take-out left, so there is none to write.
+      if (op.area === null) {
+        const placed = present.has(op.id) && own(own(own(now.layout.frames, op.frame), 'places'), op.id);
+        return placed ? { op: op.op, section: op.section, frame: op.frame, id: op.id, area: null } : null;
       }
       const place = own(places, op.id);
       if (!place) return null;
