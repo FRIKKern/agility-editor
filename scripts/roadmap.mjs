@@ -63,6 +63,21 @@ function wrap(s, n) {
   return lines;
 }
 
+/** The ids of the milestones in `state`, unbroken runs as one range: "M4 to M6", "M4 and M6", "M2, and M4 to M6".
+ * @param {{ id: string, state: string }[]} ms @param {string} state */
+function ids(ms, state) {
+  /** @type {string[][]} */
+  const runs = [];
+  ms.forEach((m, i) => {
+    if (m.state !== state) return;
+    if (i && ms[i - 1].state === state) runs[runs.length - 1][1] = m.id;
+    else runs.push([m.id, m.id]);
+  });
+  const words = runs.map(([a, b]) => (a === b ? a : `${a} to ${b}`));
+  if (words.length < 2) return words[0] ?? '';
+  return `${words.slice(0, -1).join(', ')}${words.length > 2 ? ',' : ''} and ${words.at(-1)}`;
+}
+
 /** The summary in words, for the title and description. */
 export function summary(r) {
   const { milestones: ms, current } = r;
@@ -72,8 +87,8 @@ export function summary(r) {
     const waits = m.waits.length ? `; waiting on ${m.waits.map((c) => `${c.waits} (${c.text})`).join(', ')}` : '';
     parts.push(`${m.id}, ${m.name}, is moving: ${m.met} of ${m.total} criteria met${waits}.`);
   }
-  const later = ms.filter((m) => m.state === 'not started').map((m) => m.id);
-  if (later.length) parts.push(`${later.length === 1 ? later[0] : `${later[0]} to ${later.at(-1)}`} not started.`);
+  const later = ids(ms, 'not started');
+  if (later) parts.push(`${later} not started.`);
   if (current >= 0) parts.push(`The dog jumps at ${ms[current].id}.`);
   return parts.join(' ');
 }
