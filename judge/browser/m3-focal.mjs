@@ -34,12 +34,15 @@ const HTML = `<!doctype html><meta charset="utf-8">
 </style>
 <bp-agility data-readonly><section id="canvas" data-slot="agility-canvas"></section></bp-agility>`;
 
-function fixtureServer() {
+/** @param {Map<string, string | { type: string, body: string }>} [pages] more files by path: a string is HTML */
+export function fixtureServer(pages = new Map()) {
   return createServer((req, res) => {
     const path = req.url ?? '';
-    if (path === '/') {
-      res.setHeader('content-type', 'text/html; charset=utf-8');
-      res.end(HTML);
+    const file = path === '/' ? HTML : pages.get(path);
+    if (file !== undefined) {
+      const { type, body } = typeof file === 'string' ? { type: 'text/html; charset=utf-8', body: file } : file;
+      res.setHeader('content-type', type);
+      res.end(body);
       return;
     }
     if (/^\/src\/(?:[\w-]+\/)*[\w-]+\.(?:js|css)$/.test(path)) {
@@ -110,18 +113,23 @@ async function inChrome(section, frame, browser, readCrop) {
   return { rows, sectionBox: rect(canvas), scroll_w: document.documentElement.scrollWidth };
 }
 
+/** @param {Awaited<ReturnType<typeof openPage>>} page @param {string} url @param {number} timeoutMs */
+export async function navigate(page, url, timeoutMs) {
+  const nav = await page.send('Page.navigate', { url });
+  if (nav.errorText) throw new Error(`focal fixture did not open: ${nav.errorText}`);
+  const ready = `location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`;
+  const end = Date.now() + timeoutMs;
+  while (!(await page.evaluate(ready).catch(() => false))) {
+    if (Date.now() >= end) throw new Error(`focal fixture did not load: ${url}`);
+    await pause(50);
+  }
+}
+
 /** @param {Section} section @param {string} url @param {number} port @param {number} timeoutMs */
 async function capture(section, url, port, timeoutMs) {
   const page = await openPage(port, { timeoutMs });
   try {
-    const nav = await page.send('Page.navigate', { url });
-    if (nav.errorText) throw new Error(`focal fixture did not open: ${nav.errorText}`);
-    const ready = `location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`;
-    const end = Date.now() + timeoutMs;
-    while (!(await page.evaluate(ready).catch(() => false))) {
-      if (Date.now() >= end) throw new Error('focal fixture did not load');
-      await pause(50);
-    }
+    await navigate(page, url, timeoutMs);
     const frames = { compact: {}, wide: {} };
     const colours = new Map();
     let rows = [];
