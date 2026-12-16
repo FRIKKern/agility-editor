@@ -1,9 +1,11 @@
-import { admitComposition } from './composition-admission.js';
+import { admitComposition, claimBuiltInDoor } from './composition-admission.js';
 
 /** @typedef {import('./composition-admission.js').Member} Member */
 
 /** The ids in use, built-ins first; a third-party composition may not take one. @type {string[]} */
 const IDS = [];
+// Claimed before any built-in is admitted, so the door that skips the field rule is this module's alone.
+const builtIn = claimBuiltInDoor();
 
 /** A figure over its label, 7 tracks wide. @param {string} key @param {string} title @param {number} col
  * @returns {Member} */
@@ -61,12 +63,13 @@ export const COMPOSITIONS = [
 ];
 
 /** Built-ins are admitted like any composition (composition-admission.js); one that fails stops the editor loading.
- * Their field values are held to the full rules by test, so loading needs no URL parser (an embed may load bare).
+ * Their field values are held to the full rules by test, so loading needs no URL parser (an embed may load bare):
+ * the door that skips that rule is claimed once, above, and no other caller can claim or pass an option for it.
  * @param {string} id @param {string} title @param {'normal' | 'high'} priority
  * @param {Member[]} members @param {'basics' | 'layouts'} [group]
  */
 function composition(id, title, priority, members, group = 'layouts') {
-  const result = admitComposition({ id, title, priority, group, members }, { taken: IDS, fields: false });
+  const result = builtIn({ id, title, priority, group, members }, { taken: IDS });
   if (result.ok === false) throw new TypeError(`The ${id} template is refused: ${result.findings[0].message}`);
   IDS.push(id);
   return result.composition;

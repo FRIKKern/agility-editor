@@ -6,7 +6,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { validateSection } from '../model/place.js';
 import { admitBlockTemplate, COMPOSITIONS } from './block-template-catalog.js';
 import { instantiateTemplate } from './block-templates.js';
-import { admitComposition, isAdmittedComposition } from './composition-admission.js';
+import { admitComposition, claimBuiltInDoor, isAdmittedComposition } from './composition-admission.js';
 
 const draft = () => ({ section: createM1Page(), doc: {}, schema: { type: 'page', fields: [] } });
 
@@ -75,13 +75,20 @@ function variant(change) {
   return input;
 }
 
-test('the field rule is left out only on request, never by the third-party door', () => {
+test('no caller can turn the field rule off: there is no option for it, and the built-in door is claimed', () => {
   const unsafe = { id: 'unsafe-link', title: 'Unsafe link', members: [
     { key: 'go', block: { type: 'action', label: 'Go', href: 'javascript:0' }, wide: [1, 1, 2, 9] },
   ] };
-  assert.equal(admitComposition(unsafe).ok, false);
-  assert.equal(admitBlockTemplate(unsafe).ok, false);
-  assert.equal(admitComposition(unsafe, { fields: false }).ok, true);
+  const fieldFinding = [['block-field', 'composition.members.0.block.href']];
+  const codes = (/** @type {any} */ result) => result.ok ? [] : result.findings.map((f) => [f.code, f.path]);
+  assert.deepEqual(codes(admitComposition(unsafe)), fieldFinding);
+  assert.deepEqual(codes(admitBlockTemplate(unsafe)), fieldFinding);
+  /** @type {any[]} */ const asks = [{ fields: false }, { fields: 0 }, { taken: [], fields: false },
+    Object.create({ fields: false }), { get fields() { return false; } }];
+  for (const options of asks) assert.deepEqual(codes(admitComposition(unsafe, options)), fieldFinding);
+  // The catalogue claimed the door as it loaded; a second claim is refused, so the skip stays the built-ins' own.
+  assert.throws(() => claimBuiltInDoor(), { name: 'TypeError', message: /already claimed/ });
+  assert.equal(COMPOSITIONS.length > 0 && COMPOSITIONS.every(isAdmittedComposition), true);
 });
 
 test('invalid compositions are refused with structured findings', () => {
