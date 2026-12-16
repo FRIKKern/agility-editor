@@ -51,8 +51,9 @@ stored site document ──SITE_QUERY($id)──► site ──readSite──►
   draft over it with `id` still the published id; `raw` reads `drafts.<id>` by that id.
 
 `fetchSite(siteId, { config, env, fetch })` sends it to Barkpark's query URL with the settings `fetchPage` reads
-([PAGE-SHAPE.md](PAGE-SHAPE.md)): `config`, or `siteConfig(env)`. It never throws and never runs a getter of its
-options, settings or answer:
+([PAGE-SHAPE.md](PAGE-SHAPE.md)): `config`, or `siteConfig(env)`. It never throws or rejects. Its options,
+settings, env and answer are read through property descriptors, so none of their getters runs. A proxy's traps do
+run, and one that throws is caught and refused like any other bad value:
 
 | Answer | Result |
 |---|---|
@@ -60,7 +61,7 @@ options, settings or answer:
 | `null` | `404` (`site-missing`) |
 | breaks the site type | `422` with the findings of `validateSite` |
 | settings or id that cannot make a query | `500` (`config`); an id is a Barkpark document id, at most 128 characters |
-| Barkpark unreachable, not `ok`, not JSON, or no `result` | `502` (`fetch`) |
+| Barkpark unreachable, not `ok`, not JSON, no `result`, or a response whose `ok`, `status` or `json` throws | `502` (`fetch`) |
 
 Held by: `test/site-fetch.test.mjs` (the query over stored documents through groq-js in every perspective, and each
 answer). The starters still serve a site from a file; reading it with `fetchSite` is their next step.

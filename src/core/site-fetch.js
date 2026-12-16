@@ -2,7 +2,7 @@
 // `site` document, as a starter does at build or request time. Pure but for the one fetch it is handed: it never
 // throws, and every way the ask fails comes back as a status with findings.
 import { readSite } from '../model/site.js';
-import { askBarkpark, configFindings, queryUrl, siteConfig } from './page-fetch.js';
+import { askBarkpark, configFindings, envConfig, ownValue, queryUrl, readConfig } from './page-fetch.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/site.js').Site} Site */
@@ -34,9 +34,6 @@ export const SITE_QUERY = `*[_type == "site" && _id == $id][0]{
 
 /** A Barkpark document id: letters, digits, `.`, `_` and `-`, at most 128, as `drafts.<id>` is under `raw`. */
 const SITE_ID = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
-const CONFIG_KEYS = /** @type {const} */ (['apiUrl', 'dataset', 'apiVersion', 'perspective', 'token']);
-const ENV_KEYS = ['AGILITY_API_URL', 'AGILITY_DATASET', 'AGILITY_API_VERSION', 'AGILITY_PERSPECTIVE',
-  'AGILITY_READ_TOKEN'];
 const finding = (/** @type {string} */ code, /** @type {string} */ path, /** @type {string} */ message) =>
   ({ code, path, message });
 
@@ -44,43 +41,20 @@ const finding = (/** @type {string} */ code, /** @type {string} */ path, /** @ty
  * @param {SiteConfig} config @param {string} id */
 export const siteQueryUrl = (config, id) => queryUrl(config, SITE_QUERY, { id });
 
-/** `value`'s own data property `key`, or undefined: no getter or trap runs.
- * @param {unknown} value @param {string} key */
-function ownValue(value, key) {
-  if (value === null || typeof value !== 'object') return undefined;
-  try {
-    const entry = Object.getOwnPropertyDescriptor(value, key);
-    return entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
-  } catch { return undefined; }
-}
-
-/** `value`'s own data property `key` when it is a string, else ''. @param {unknown} value @param {string} key */
-const ownText = (value, key) => {
-  const text = ownValue(value, key);
-  return typeof text === 'string' ? text : '';
-};
-
-/** The settings as plain strings: a key that is missing, inherited, a getter or not a string reads as unset.
- * @param {unknown} config @returns {SiteConfig} */
-function readConfig(config) {
-  const [apiUrl, dataset, apiVersion, perspective, token] = CONFIG_KEYS.map((key) => ownText(config, key));
-  return { apiUrl, dataset, apiVersion, perspective, ...(token ? { token } : {}) };
-}
-
-/** The settings `options` gives: its `config`, else `siteConfig` over the own string values of its `env`.
- * @param {unknown} options @returns {SiteConfig} */
+/** The settings `options` gives: its `config`, else `siteConfig` over the own string values of its `env`, read
+ * as data either way. @param {unknown} options @returns {SiteConfig} */
 function optionsConfig(options) {
   const config = ownValue(options, 'config');
-  if (config !== undefined) return readConfig(config);
-  const env = ownValue(options, 'env');
-  return readConfig(siteConfig(Object.fromEntries(ENV_KEYS.map((name) => [name, ownText(env, name) || undefined]))));
+  return readConfig(config !== undefined ? config : envConfig(ownValue(options, 'env')));
 }
 
 /**
  * One site from Barkpark, checked by the site type before a host routes it: 200 with `site`, a copy `readSite` made
  * (never the answer itself), 404 when no site document has that id in the perspective, 422 with the site type's
  * findings when the document breaks it, 500 when the settings or id cannot make a query, 502 when Barkpark cannot be
- * reached or does not answer `{ result }`. Never throws. `config` defaults to `siteConfig(env)`.
+ * reached or does not answer `{ result }`. Never throws or rejects. `config` defaults to `siteConfig(env)`. Options,
+ * settings, env and the answer are read through property descriptors, so none of their getters runs; a proxy's traps
+ * do run, and one that throws is caught and refused (500 for options and settings, 502 or 422 for the answer).
  * @param {string} siteId
  * @param {{ config?: SiteConfig, env?: Record<string, string | undefined>, fetch?: Fetch }} [options]
  * @returns {Promise<FetchedSite>}

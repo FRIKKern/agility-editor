@@ -21,6 +21,44 @@ const VERSION = /^\d{4}-\d{2}-\d{2}$/;
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 const finding = (/** @type {string} */ code, /** @type {string} */ path, /** @type {string} */ message) =>
   ({ code, path, message });
+const CONFIG_KEYS = /** @type {const} */ (['apiUrl', 'dataset', 'apiVersion', 'perspective', 'token']);
+const ENV_KEYS = ['AGILITY_API_URL', 'AGILITY_DATASET', 'AGILITY_API_VERSION', 'AGILITY_PERSPECTIVE',
+  'AGILITY_READ_TOKEN'];
+
+/**
+ * `value`'s own data property `key` as `{ value }`, or null when it has none. It reads the property descriptor, so
+ * no getter runs. A proxy's traps do run; one that throws is caught and reads as none.
+ * @param {unknown} value @param {string} key
+ */
+function ownEntry(value, key) {
+  if (value === null || typeof value !== 'object') return null;
+  try {
+    const entry = Object.getOwnPropertyDescriptor(value, key);
+    return entry && Object.hasOwn(entry, 'value') ? { value: entry.value } : null;
+  } catch { return null; }
+}
+
+/** `value`'s own data property `key`, or undefined, read as `ownEntry` reads it.
+ * @param {unknown} value @param {string} key */
+export const ownValue = (value, key) => ownEntry(value, key)?.value;
+
+/** `value`'s own data property `key` when it is a string, else ''. @param {unknown} value @param {string} key */
+const ownText = (value, key) => {
+  const text = ownValue(value, key);
+  return typeof text === 'string' ? text : '';
+};
+
+/** The settings as plain strings: a key that is missing, inherited, a getter or not a string reads as unset.
+ * @param {unknown} config @returns {SiteConfig} */
+export function readConfig(config) {
+  const [apiUrl, dataset, apiVersion, perspective, token] = CONFIG_KEYS.map((key) => ownText(config, key));
+  return { apiUrl, dataset, apiVersion, perspective, ...(token ? { token } : {}) };
+}
+
+/** `siteConfig` over the own string values of `env` only, read as `readConfig` reads settings.
+ * @param {unknown} env @returns {SiteConfig} */
+export const envConfig = (env) =>
+  siteConfig(Object.fromEntries(ENV_KEYS.map((name) => [name, ownText(env, name) || undefined])));
 
 /**
  * The site's Barkpark settings from its environment (AGILITY_API_URL, AGILITY_DATASET, AGILITY_API_VERSION,
@@ -74,9 +112,14 @@ export const pageQueryUrl = (config, id) => queryUrl(config, PAGE_QUERY, { id })
 /** @typedef {(url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean, status: number,
  *   json(): Promise<unknown> }>} Fetch */
 
+const failed = (/** @type {string} */ path, /** @type {string} */ message) =>
+  ({ status: /** @type {const} */ (502), findings: [finding('fetch', path, message)] });
+
 /**
- * The `result` Barkpark answers at `url`, a query URL made from `config`: status 200 with `result` (null included),
- * or 502 when Barkpark cannot be reached or does not answer `{ result }` as data. Never throws.
+ * The `result` Barkpark answers at `url`, a query URL made from `config` (plain strings, as `readConfig` makes them):
+ * status 200 with `result` (null included), or 502 when Barkpark cannot be reached or does not answer `{ result }` as
+ * data. Never throws or rejects: a response whose `ok`, `status` or `json` throws is a 502, and `result` is read by
+ * its descriptor, so a getter there never runs.
  * @param {SiteConfig} config @param {string} url @param {Fetch} fetch
  * @returns {Promise<{ status: 200, result: unknown, findings: Finding[] } | { status: 502, findings: Finding[] }>}
  */
@@ -84,35 +127,29 @@ export async function askBarkpark(config, url, fetch) {
   /** @type {Record<string, string>} */
   const headers = { accept: 'application/json' };
   if (config.token) headers.authorization = `Bearer ${config.token}`;
-  let response;
-  try { response = await fetch(url, { headers }); } catch {
-    return { status: 502, findings: [finding('fetch', '', 'Barkpark could not be reached')] };
-  }
-  if (!response?.ok) {
-    const said = `Barkpark answered ${Number(response?.status) || 'nothing'}`;
-    return { status: 502, findings: [finding('fetch', '', said)] };
-  }
-  let body, entry;
-  try { body = await response.json(); } catch {
-    return { status: 502, findings: [finding('fetch', '', 'Barkpark did not answer JSON')] };
-  }
-  // `result` is read as data: a getter or a trap on the answer never runs.
-  try { entry = body !== null && typeof body === 'object' ? Object.getOwnPropertyDescriptor(body, 'result') : null; }
-  catch { entry = null; }
-  if (!entry || !Object.hasOwn(entry, 'value'))
-    return { status: 502, findings: [finding('fetch', 'result', 'Barkpark answered without a result')] };
+  let response, body;
+  try { response = await fetch(url, { headers }); } catch { return failed('', 'Barkpark could not be reached'); }
+  try {
+    if (!response?.ok) return failed('', `Barkpark answered ${Number(response?.status) || 'nothing'}`);
+  } catch { return failed('', 'Barkpark answered something that is not a response'); }
+  try { body = await response.json(); } catch { return failed('', 'Barkpark did not answer JSON'); }
+  const entry = ownEntry(body, 'result');
+  if (!entry) return failed('result', 'Barkpark answered without a result');
   return { status: 200, result: entry.value, findings: [] };
 }
 
 /**
  * One page answer from Barkpark: status 200 with `page` (null when no page has that id), 500 when the settings
- * cannot make a query, 502 when Barkpark cannot be reached or does not answer `{ result }`. Never throws.
+ * cannot make a query, 502 when Barkpark cannot be reached or does not answer `{ result }`. Never throws or rejects:
+ * the settings and options are read as data (`readConfig`), so no getter of theirs runs.
  * @param {SiteConfig} config @param {string} id @param {{ fetch?: Fetch }} [options]
  * @returns {Promise<Fetched>}
  */
-export async function fetchPage(config, id, { fetch = globalThis.fetch } = {}) {
-  const wrong = configFindings(config, id);
+export async function fetchPage(config, id, options = {}) {
+  const settings = readConfig(config);
+  const wrong = configFindings(settings, id);
   if (wrong.length) return { status: 500, findings: wrong };
-  const got = await askBarkpark(config, pageQueryUrl(config, id), fetch);
+  const fetch = /** @type {Fetch} */ (ownValue(options, 'fetch') ?? globalThis.fetch);
+  const got = await askBarkpark(settings, pageQueryUrl(settings, id), fetch);
   return got.status === 200 ? { status: 200, page: got.result, findings: [] } : got;
 }

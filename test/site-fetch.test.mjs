@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchSite, SITE_QUERY, siteQueryUrl } from '../src/core/site-fetch.js';
-import { API_VERSION, siteConfig } from '../src/core/page-fetch.js';
+import { API_VERSION, fetchPage, siteConfig } from '../src/core/page-fetch.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { validateSite } from '../src/model/site.js';
 import { runQuery } from '../scripts/lib/dev-query.mjs';
@@ -226,4 +226,60 @@ test('an answer that is not plain data is refused unread: getters, holes, protot
   assert.deepEqual(codes((await fetchSite('main', { config, fetch: options.fetch })).findings),
     ['config@apiUrl', 'config@dataset', 'config@perspective']);
   assert.equal(ran, 0, 'no getter in the options or settings ever runs');
+});
+
+test('a response, answer, options, settings or env that throws never makes either loader throw or reject', async () => {
+  let calls = 0;
+  /** An object whose `key` getter counts its calls, then throws or returns `value`. */
+  const counted = (base, key, value) => Object.defineProperty({ ...base }, key, { enumerable: true,
+    get: () => { calls++; if (value === undefined) throw new Error(`${key} ran`); return value; } });
+  const respond = (response) => async () => response;
+  const throwing = new Proxy({}, { get() { throw new Error('get'); },
+    getOwnPropertyDescriptor() { throw new Error('trap'); } });
+  const json = async () => ({ result: null });
+  const cases = [
+    [respond(counted({ status: 200, json }, 'ok')), 'Barkpark answered something that is not a response'],
+    [respond(counted({ ok: false, json }, 'status')), 'Barkpark answered something that is not a response'],
+    [respond(counted({ ok: true, status: 200 }, 'json')), 'Barkpark did not answer JSON'],
+    [respond(throwing), 'Barkpark could not be reached'], // awaiting it reads `then`, and the trap throws
+    [async () => ({ ok: true, status: 200, json: async () => throwing }), 'Barkpark did not answer JSON'],
+  ];
+  for (const [fetch, message] of cases) {
+    const answers = [await fetchSite('main', { config: CONFIG, fetch }), await fetchPage(CONFIG, 'home', { fetch })];
+    for (const got of answers) {
+      assert.deepEqual([got.status, got.findings.map((f) => f.message)], [502, [message]], message);
+    }
+  }
+  assert.equal(calls, 6, 'each loader reads only the response getters a real Response has: ok, status, json');
+
+  calls = 0;
+  const result = await site([stored()], 'main');
+  const answerGetter = counted({ query: 'q' }, 'result', result);
+  const fetch = async () => ({ ok: true, status: 200, json: async () => answerGetter });
+  assert.equal((await fetchSite('main', { config: CONFIG, fetch })).status, 502);
+  assert.equal((await fetchPage(CONFIG, 'home', { fetch })).status, 502);
+  const good = answer(200, { result });
+  const odd = [
+    counted({ config: CONFIG }, 'fetch', good),
+    counted({ fetch: good }, 'config', CONFIG),
+    counted({ fetch: good }, 'env', ENV),
+    { fetch: good, env: counted(ENV, 'AGILITY_API_URL', ENV.AGILITY_API_URL) },
+    { fetch: good, config: counted(CONFIG, 'dataset', CONFIG.dataset) },
+  ];
+  const sites = [], pages = [];
+  const pageAsks = [[null, undefined], [CONFIG, null], [counted(CONFIG, 'apiUrl', CONFIG.apiUrl), {}],
+    [throwing, {}], [CONFIG, throwing], [{ ...CONFIG, dataset: 7 }, {}]];
+  // A `fetch` that reads as unset falls back to the global one, stubbed here so no test reaches the network.
+  const global = globalThis.fetch;
+  let globalCalls = 0;
+  globalThis.fetch = /** @type {any} */ (async () => (globalCalls++, good()));
+  try {
+    for (const options of odd) sites.push((await fetchSite('main', options)).status);
+    for (const [config, options] of pageAsks)
+      pages.push((await fetchPage(/** @type {any} */ (config), 'home', /** @type {any} */ (options))).status);
+  } finally { globalThis.fetch = global; }
+  assert.deepEqual(sites, [200, 500, 500, 500, 500], 'a getter reads as unset');
+  assert.deepEqual(pages, [500, 200, 500, 500, 200, 500]);
+  assert.equal(globalCalls, 3, 'the getter `fetch`, null options and throwing options use the global fetch');
+  assert.equal(calls, 0, 'no getter on the answer, options, settings or env ever runs');
 });
