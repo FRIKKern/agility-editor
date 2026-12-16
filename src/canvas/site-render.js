@@ -4,7 +4,7 @@
 // Barkpark by its id with PAGE_QUERY when the host has settings. Never throws: every answer is a status, headers and
 // a body, and a refusal names its findings.
 import { fetchPage, PERSPECTIVES } from '../core/page-fetch.js';
-import { pageShapeFindings } from '../core/page-shape.js';
+import { readPageShape } from '../core/page-shape.js';
 import { routeSite } from '../core/site-route.js';
 import { readingOrder } from '../model/place.js';
 import { readSite } from '../model/site.js';
@@ -81,9 +81,8 @@ async function pageBody(page, parts, { config, fetch }) {
   const fetched = await fetchPage(config, page.id, fetch ? { fetch } : {});
   if (fetched.status !== 200) return fetched;
   if (fetched.page === null) return { status: 404, findings: [] };
-  const findings = pageShapeFindings(fetched.page);
-  if (findings.length) return { status: 422, findings };
-  const shape = /** @type {PageShape} */ (structuredClone(fetched.page));
+  const { page: shape, findings } = readPageShape(fetched.page);
+  if (!shape) return { status: 422, findings };
   const shown = new Map(parts.filter((part) => part.slot !== 'main').map(({ slot, section }) => [section.id, slot]));
   const clash = shape.sections.flatMap(({ id }, i) => shown.has(id) ? [{ code: 'section-id',
     path: `sections.${i}.id`, message: `the site's ${shown.get(id)} has this section id` }] : []);

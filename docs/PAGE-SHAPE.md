@@ -4,7 +4,8 @@ Status: **version 1, additive only.** A later version adds keys; a key is never 
 
 A site reads an Agility page from Barkpark with one GROQ query and gets one documented shape back. The query is
 `PAGE_QUERY` in [`src/core/page-shape.js`](../src/core/page-shape.js); `pageShapeFindings` in the same file checks a
-value against this page and names each way it breaks it.
+value against this page and names each way it breaks it, and `readPageShape` gives the value back with each section
+read as seam 1 v1, which is what `renderPageShape` and `pageSection` draw.
 
 ```
 stored page document ──PAGE_QUERY($id)──► page shape ──► renderer (site, /live)
@@ -48,8 +49,13 @@ What each value must be, as `pageShapeFindings` checks it:
   `Z` or an offset `±HH:MM`, naming a real instant (no 30 February, no hour 24). A date alone, a time without a zone
   or a number is not one.
 - **A section** is an object whose `blocks` is a list of objects, each with a nonempty `type` and an `id` no other
-  block in that section has. Section ids differ across the page. Its `layout` holds seam 1. A section whose blocks
-  cannot be read is named by those findings alone, and `readingOrder` is then not compared.
+  block in that section has. Section ids differ across the page. Its `layout` holds seam 1 v1, in either stored
+  spelling ([`src/model/migrate-section.js`](../src/model/migrate-section.js)): this editor's, or Barkpark's, whose
+  grid tokens are bare (`"sm"`, `"md"`, `"lg"`, and `"none"` for a gap) and whose empty relation list may be left
+  out. Barkpark's is read as `token:row.s` and the like with `relations: []`. A token v1 does not draw (`"xl"`,
+  `token:row.xl`, a gap token as a row), a mode or relation outside v1, or a `__proto__`, `constructor` or
+  `prototype` key is a finding, never read as a default. A section whose blocks cannot be read is named by those
+  findings alone, and `readingOrder` is then not compared.
 - **A field** is `{ name, title, type }`, as the draft saves it: `name` a field path (dot-separated words of letters,
   digits, `_` and `-`, starting with a letter or `_`; never `__proto__`, `constructor` or `prototype`), `title`
   nonempty, `type` one of `string`, `text`, `portableDoc`, `image`, `url`, `boolean`, `number`. Names differ. A page
