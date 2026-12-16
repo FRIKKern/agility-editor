@@ -31,6 +31,18 @@ const BLOCK_VERBS = {
 /** @param {EditorOp} op @returns {op is BlockListOp} */
 const isBlockListOp = (op) => typeof op?.op === 'string' && Object.hasOwn(BLOCK_VERBS, op.op);
 
+/**
+ * A host that takes ops reads `pin-frame` with `pin: null` as seam 2 rule 2 says: unpin, keep the frame. So with such
+ * a host, the Undo of an edit that stored a wide-only section's compact frame keeps it as `{ cols: 8 }`, drawn as the
+ * frame the section implied, instead of taking it out (`implied`, host-local): editor and host hold the same section.
+ * @param {{ section: Section, inverse: any }} result
+ */
+function asHostReads({ section, inverse }) {
+  if (inverse?.op !== 'pin-frame' || !Object.hasOwn(inverse, 'implied')) return { section, inverse };
+  const { implied: _, ...kept } = inverse;
+  return { section, inverse: kept };
+}
+
 /** @param {Section} section @param {EditorOp | RestoreOp} op @param {boolean} [local] @param {boolean} [replaying]
  * @returns {{ section: Section, inverse: EditorOp | RestoreOp }} */
 export function applyEditorOp(section, op, local = false, replaying = false) {
@@ -39,7 +51,7 @@ export function applyEditorOp(section, op, local = false, replaying = false) {
   if (isBlockListOp(op)) return op.op === 'remove-block'
     ? applyRemoveBlock(section, op, local, replaying) : BLOCK_VERBS[op.op](section, op);
   if (op?.op === 'move-block') throw new OpRefused('op', 'Moving a child requires contract 0.2');
-  if (op?.op !== 'patch-block') return applyOp(section, op);
+  if (op?.op !== 'patch-block') return local ? applyOp(section, op) : asHostReads(applyOp(section, op));
   if ('set' in op) return applyBlockPatch(section, op);
   if (op.section !== undefined && op.section !== section.id)
     throw new OpRefused('section', 'The patch names a different section');

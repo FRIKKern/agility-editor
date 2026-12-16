@@ -2,7 +2,7 @@
 // band, so a new compact frame starts pinned from the wide reading-order suggestion and the author edits it.
 // compactSuggestion is the one suggestion the editor uses: the canvas and live page draw a derived frame with it, and
 // every edit that pins a derived frame (seam 2 rule 1) writes it, so that frame is the one initCompactFrame starts.
-import { isPinned, validateSection } from '../model/place.js';
+import { COMPACT_COLS, isPinned, validateSection } from '../model/place.js';
 import { suggestCompact } from './derive.js';
 
 /** @typedef {import('../model/types.js').Frame} Frame */
@@ -16,7 +16,7 @@ export const M0_DEFAULT_POLICY = Object.freeze({
   deriveAbove: 80,
   suggestAbove: 50,
   defaultMode: 'pin-suggestion',
-  compactCols: 8,
+  compactCols: COMPACT_COLS,
 });
 
 /**

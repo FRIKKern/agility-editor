@@ -31,6 +31,43 @@ export function isPinned(frame) {
   return isObject(frame?.places);
 }
 
+/** The columns of a new compact frame: the M0 default (seam 1 rule 3, src/geometry/compact-policy.js). */
+export const COMPACT_COLS = 8;
+
+/**
+ * Whether `name` is the compact frame a section has without storing it. A section whose wide frame is the reference
+ * and that stores no compact frame still has one: derived, `{ cols: 8 }`, so a phone draws the M0 suggestion, never
+ * the wide boxes. The first edit that pins it stores it (src/ops/place.js), and its Undo takes it out again.
+ * @param {any} section @param {string} name
+ */
+export function isImpliedFrame(section, name) {
+  const frames = section?.layout?.frames;
+  return name === 'compact' && isObject(frames) && !Object.hasOwn(frames, name) && Object.hasOwn(frames, 'wide')
+    && frames.wide?.ref === true;
+}
+
+/**
+ * The frame `name` as the editor draws and edits it: the stored frame, or the implied compact frame (a new object,
+ * never stored), or undefined.
+ * @param {any} section @param {string} name @returns {import('./types.js').Frame | undefined}
+ */
+export function frameAt(section, name) {
+  const frames = section?.layout?.frames;
+  if (isObject(frames) && Object.hasOwn(frames, name)) return frames[name];
+  return isImpliedFrame(section, name) ? { cols: COMPACT_COLS } : undefined;
+}
+
+/**
+ * The frame names a section draws: the stored ones, then the implied compact frame.
+ * @param {any} section @returns {string[]}
+ */
+export function frameNames(section) {
+  const frames = section?.layout?.frames;
+  if (!isObject(frames)) return [];
+  const names = Object.keys(frames);
+  return isImpliedFrame(section, 'compact') ? [...names, 'compact'] : names;
+}
+
 /**
  * The reading order: block order, on every surface (seam 1 rule 8).
  * @param {{ blocks?: { id: string }[] }} section

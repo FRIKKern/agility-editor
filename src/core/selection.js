@@ -1,5 +1,5 @@
 // Selection and group arrangement for one section. Areas use 1-based grid lines with exclusive ends.
-import { readingOrder } from '../model/place.js';
+import { frameAt, readingOrder } from '../model/place.js';
 import { boxOf } from './gesture/drop.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -37,7 +37,7 @@ function boxEdges({ x, y, width, height }) {
  * @returns {string[]}
  */
 export function selectInRect(section, frame, rect, { derived, snapshot } = {}) {
-  const f = section?.layout?.frames?.[frame];
+  const f = frameAt(section, frame);
   const places = f && (f.places ?? derived);
   const pixels = !Array.isArray(rect);
   if (!places || (pixels && !snapshot)) return [];
@@ -58,7 +58,7 @@ export function selectInRect(section, frame, rect, { derived, snapshot } = {}) {
  * @param {FrameOptions['derived']} [derived]
  */
 function groupOf(section, frame, ids, derived) {
-  const f = section?.layout?.frames?.[frame];
+  const f = frameAt(section, frame);
   const places = f && (f.places ?? derived);
   if (!places || !ids.length) return null;
   const pending = new Set(ids);

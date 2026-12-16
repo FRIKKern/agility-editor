@@ -1,7 +1,7 @@
 import { BREAKPOINT_WIDTHS, selectFrame } from '../geometry/breakpoints.js';
 import { compactSuggestion } from '../geometry/compact-policy.js';
 import { isRecord } from '../model/binding.js';
-import { isPinned, validateSection } from '../model/place.js';
+import { frameAt, frameNames, isPinned, validateSection } from '../model/place.js';
 import { isHeading } from '../model/reader-words.js';
 import { OpRefused } from '../ops/place.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
@@ -161,7 +161,7 @@ export function instantiateTemplate(templateId, doc, opts = {}) {
   const refName = Object.keys(frames).find((name) => frames[name].ref === true);
   const inferred = width === undefined ? refName : selectFrame(width);
   const frame = opts.frame === undefined ? inferred : opts.frame;
-  if ((frame !== 'wide' && frame !== 'compact') || !Object.hasOwn(frames, frame)) {
+  if ((frame !== 'wide' && frame !== 'compact') || !frameAt(section, frame)) {
     throw new OpRefused('frame', 'the template needs a frame in this section');
   }
 
@@ -169,7 +169,8 @@ export function instantiateTemplate(templateId, doc, opts = {}) {
   const names = reservedNames(doc);
   const blockIds = mintGroup(names, stems);
   const state = structuredClone(doc);
-  for (const [name, original] of Object.entries(frames)) {
+  for (const name of frameNames(section)) {
+    const original = /** @type {Frame} */ (frameAt(section, name));
     if (name !== frame && !isPinned(original)) continue;
     const options = name === frame ? { row, col, maxRows } : { maxRows };
     const { slot: [top, left], places } = planFrame(section, original, frames[refName], metadata.defaultSize[name],
@@ -177,7 +178,10 @@ export function instantiateTemplate(templateId, doc, opts = {}) {
     for (const [index, [r0, c0, r1, c1]] of areas[name].entries()) {
       places[blockIds[index]] = { area: [top + (r0 - 1), left + (c0 - 1), top + (r1 - 1), left + (c1 - 1)] };
     }
-    state.section.layout.frames[name].places = structuredClone(places);
+    // A wide-only section's compact frame is stored here; the insert's place ops pin it (palette-insertion.js).
+    const stored = state.section.layout.frames;
+    if (!Object.hasOwn(stored, name)) stored[name] = structuredClone(original);
+    stored[name].places = structuredClone(places);
   }
   // A level-1 title is the page's first heading only on a page with none yet; below one it takes level 2.
   const below = section.blocks.some(isHeading);

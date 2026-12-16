@@ -9,9 +9,9 @@ import { buildHeading, buildProse, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { effectiveFrame, resolvePlaces, tokenVar } from './frames.js';
+import { effectiveFrame, frameAt, resolvePlaces, tokenVar } from './frames.js';
 export { EMPTY_BOX_STYLE } from './empty-page.js';
-export { availableFrames, effectiveFrame, resolvePlaces, tokenVar } from './frames.js';
+export { availableFrames, effectiveFrame, frameAt, resolvePlaces, tokenVar } from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
@@ -108,7 +108,7 @@ export function renderCanvas(canvas, section, frameName, { selected, lifted, sho
   flushText(canvas);
   if (renderGen.get(canvas) !== gen) return false;
   const active = effectiveFrame(section, frameName);
-  const frame = section?.layout?.frames?.[active];
+  const frame = frameAt(section, active);
   if (!section || !frame) {
     if (!clearOld(canvas, gen)) return false;
     canvas.style.paddingInline = '';

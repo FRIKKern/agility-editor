@@ -1,6 +1,8 @@
 // Which frame a section draws and where its blocks go (seam 1): grid.js re-exports these, so callers keep one import.
 import { compactSuggestion } from '../geometry/compact-policy.js';
-import { isPinned } from '../model/place.js';
+import { frameAt, frameNames, isImpliedFrame, isPinned } from '../model/place.js';
+
+export { frameAt };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -14,20 +16,21 @@ export function tokenVar(/** @type {string | undefined} */ token, /** @type {str
   return `var(--bark-grid-${key}, var(--agility-${key}))`;
 }
 
-/** Frame names present on `section`. */
+/** Frame names `section` draws: the stored ones, and the compact frame a wide-only section implies (model/place.js). */
 export function availableFrames(/** @type {Section | null} */ section) {
-  return Object.keys(section?.layout?.frames ?? {});
+  return frameNames(section);
 }
 
 /**
- * The effective frame name on `section`: `frameName` when present, else the `ref` frame, else the first frame.
- * Rendering, chrome and placement ops all use this so a missing frame never splits view from edits.
+ * The effective frame name on `section`: `frameName` when present or implied (a wide-only section's compact frame),
+ * else the `ref` frame, else the first frame. Rendering, chrome and placement ops all use this so a missing frame never
+ * splits view from edits.
  * @param {Section | null} section @param {string} frameName @returns {string}
  */
 export function effectiveFrame(section, frameName) {
   const frames = section?.layout?.frames;
   if (!frames) return frameName;
-  if (Object.hasOwn(frames, frameName)) return frameName;
+  if (Object.hasOwn(frames, frameName) || isImpliedFrame(section, frameName)) return frameName;
   const ref = Object.keys(frames).find((k) => frames[k]?.ref === true);
   return ref ?? Object.keys(frames)[0] ?? frameName;
 }
@@ -42,7 +45,7 @@ export function resolvePlaces(section, frameName) {
   const frames = section?.layout?.frames;
   if (!frames) return {};
   const active = effectiveFrame(section, frameName);
-  const frame = frames[active];
+  const frame = frameAt(section, active);
   if (!frame) return {};
   if (isPinned(frame)) return frame.places ?? {};
   const ref = Object.values(frames).find((f) => f?.ref === true);

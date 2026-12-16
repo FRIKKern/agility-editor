@@ -1,4 +1,4 @@
-import { isPinned } from '../../model/place.js';
+import { frameAt, isPinned } from '../../model/place.js';
 import { applyOp } from '../../ops/place.js';
 import { groupBounds, planGroupMove } from '../selection.js';
 
@@ -21,7 +21,7 @@ const STEP = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDo
 /** Resolves frame boxes and rejects an unusable area anywhere in the selection. */
 function frameOptions(/** @type {Section} */ section, /** @type {Target | null} */ target, /** @type {Boxes} */ boxes) {
   if (!Array.isArray(target?.ids) || !target.ids.length) return null;
-  const frame = section?.layout?.frames?.[target.frame];
+  const frame = frameAt(section, target.frame);
   if (!frame || !Number.isInteger(frame.cols) || frame.cols < 1) return null;
   const derived = isPinned(frame) ? undefined : boxes?.(section, target.frame) ?? undefined;
   const places = frame.places ?? derived;

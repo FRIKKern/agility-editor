@@ -93,17 +93,25 @@ test('derived geometry uses the reference stack and focal points while indices f
   assert.equal(compact.height, 232);
 });
 
-test('absent frames follow the reference and an empty pin stacks only at its own column count', () => {
+test('an absent compact frame is the derived one wide implies; an empty pin stacks at its own column count', () => {
   const input = section();
   input.layout.frames.compact.places = {};
   const pinned = buildWebSnapshot(input).frames.compact;
   assert.equal(pinned.pinned, true);
   assert.deepEqual(pinned.blocks.map(({ area }) => area), [[1, 1, 2, 3], [2, 1, 3, 3], [3, 1, 4, 3], [4, 1, 5, 3]]);
   delete input.layout.frames.compact;
-  const fallback = buildWebSnapshot(input).frames.compact;
-  assert.equal(fallback.sourceFrame, 'wide');
-  assert.equal(fallback.cols, 4);
-  assert.deepEqual(fallback.blocks[2].area, [4, 3, 5, 5]);
+  // A wide-only section: the phone gets the M0 suggestion in 8 columns, never the wide boxes.
+  const implied = buildWebSnapshot(input).frames.compact;
+  assert.equal(implied.sourceFrame, 'compact');
+  assert.equal(implied.pinned, false);
+  assert.equal(implied.cols, 8);
+  assert.deepEqual(implied.blocks.map(({ id, area, focal }) => [id, area, focal]), [
+    ['body', [1, 1, 3, 9], null], ['hero', [3, 1, 5, 9], null],
+    ['art', [5, 1, 6, 9], [0.25, 0.75]], ['note', [6, 1, 7, 9], null],
+  ]);
+  const stored = structuredClone(input);
+  stored.layout.frames.compact = { cols: 8 };
+  assert.deepEqual(buildWebSnapshot(input), buildWebSnapshot(stored));
 });
 
 test('resolved tracks capture nonuniform columns, grown rows and independent gutters', () => {

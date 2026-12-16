@@ -2,7 +2,7 @@ import { areaToRect, gridSnapshot, selectFrame } from '../geometry/breakpoints.j
 import { compactSuggestion } from '../geometry/compact-policy.js';
 import { fieldPath, isRecord } from '../model/binding.js';
 import { normalizeIntent } from '../model/intent.js';
-import { isPinned, validateSection } from '../model/place.js';
+import { frameAt, isPinned, validateSection } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -86,8 +86,9 @@ function describeFrame(section, view, details, reference, leads, metrics = {}) {
   const viewportWidth = VIEWPORTS[view];
   const { frames, grid: tokens } = section.layout;
   const preferred = selectFrame(viewportWidth);
-  const sourceFrame = Object.hasOwn(frames, preferred) ? preferred : reference;
-  const frame = frames[sourceFrame];
+  // A wide-only section's compact frame is the derived one it implies (model/place.js), not the wide boxes.
+  const sourceFrame = frameAt(section, preferred) ? preferred : reference;
+  const frame = /** @type {Frame} */ (frameAt(section, sourceFrame));
   const { cols } = frame;
   const gap = GAPS.get(tokens.gap) ?? 16;
   const { width = viewportWidth, rowHeight = ROWS.get(tokens.row) ?? 48,

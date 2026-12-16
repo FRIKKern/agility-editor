@@ -1,5 +1,5 @@
 // Explicit candidates for seam 1 rule 7 and a seam 2 place batch for relations the author has declared.
-import { readingOrder } from '../model/place.js';
+import { frameAt, readingOrder } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Frame} Frame */
@@ -20,7 +20,7 @@ const EDGE = /** @type {const} */ ({ top: 0, bottom: 2, left: 1, right: 3 });
 function boxesOf(section, frame, { derived }) {
   const frames = section?.layout?.frames ?? {};
   const name = typeof frame === 'string' ? frame : Object.keys(frames).find((key) => frames[key] === frame);
-  const stored = typeof frame === 'string' ? (Object.hasOwn(frames, frame) ? frames[frame] : undefined) : frame;
+  const stored = typeof frame === 'string' ? frameAt(section, frame) : frame;
   const last = (stored?.cols ?? 0) + 1;
   const places = stored?.places ?? derived;
   /** @type {Box[]} */
