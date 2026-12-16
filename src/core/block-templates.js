@@ -1,5 +1,5 @@
 import { BREAKPOINT_WIDTHS, selectFrame } from '../geometry/breakpoints.js';
-import { suggestCompact } from '../geometry/derive.js';
+import { compactSuggestion } from '../geometry/compact-policy.js';
 import { isRecord } from '../model/binding.js';
 import { isPinned, validateSection } from '../model/place.js';
 import { isHeading } from '../model/reader-words.js';
@@ -71,7 +71,7 @@ export function leftEdge(places) {
  * @param {Section} section @param {Frame} frame @param {Frame} reference
  */
 function existingPlaces(section, frame, reference) {
-  const placed = isPinned(frame) ? frame.places : suggestCompact(section, reference, frame.cols);
+  const placed = isPinned(frame) ? frame.places : compactSuggestion(section, reference, frame.cols);
   const occupied = Object.values(placed).map(({ area }) => area);
   const end = occupied.reduce((row, area) => Math.max(row, area[2]), 1);
   const edge = leftEdge(placed);

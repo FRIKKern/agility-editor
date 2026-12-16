@@ -1,5 +1,5 @@
 import { areaToRect, gridSnapshot, selectFrame } from '../geometry/breakpoints.js';
-import { suggestCompact } from '../geometry/derive.js';
+import { compactSuggestion } from '../geometry/compact-policy.js';
 import { fieldPath, isRecord } from '../model/binding.js';
 import { normalizeIntent } from '../model/intent.js';
 import { isPinned, validateSection } from '../model/place.js';
@@ -60,14 +60,9 @@ function blockDetails(block) {
 /** @param {Block[]} blocks @param {Frame} frame @param {Frame} ref @returns {Map<string, Place>} */
 function framePlaces(blocks, frame, ref) {
   if (isPinned(frame)) return new Map(Object.entries(frame.places));
-  // Keep block ids opaque to the deriver's object keys, even when an id names a prototype property.
-  const keys = blocks.map(({ id }, index) => ({ id, key: String(index) }));
-  const source = new Map(Object.entries(ref.places ?? {}));
-  const placed = keys.filter(({ id }) => source.has(id));
-  const places = Object.fromEntries(placed.map(({ id, key }) => [key, source.get(id)]));
-  const suggestion = suggestCompact({ blocks: keys.map(({ key }) => ({ id: key })) }, { cols: ref.cols, places },
-    frame.cols);
-  return new Map(keys.map(({ id, key }) => [id, suggestion[key]]));
+  // The M0 suggestion the canvas draws and an edit pins (compact-policy.js), safe for ids such as __proto__.
+  const suggestion = compactSuggestion(/** @type {Section} */ ({ blocks }), ref, frame.cols);
+  return new Map(blocks.map(({ id }) => [id, suggestion[id]]));
 }
 
 /** @param {readonly number[] | undefined} sizes @param {number} count @param {number} gap @param {string} axis */

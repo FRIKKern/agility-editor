@@ -1,7 +1,7 @@
 // STRESS-1 preflight for seam 1. The projection uses equal content columns, synthetic text and media sizes,
 // and minimum row tracks. The judge's browser measurements are the page proof.
 import { isPinned, validateSection } from '../model/place.js';
-import { suggestCompact } from './derive.js';
+import { compactSuggestion } from './compact-policy.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -139,7 +139,7 @@ function rowPositions(blocks, min, gap) {
 function projectFrame(section, frame, ref, name) {
   const { cols } = frame;
   const pinned = isPinned(frame);
-  const places = pinned ? frame.places : suggestCompact(section, ref, cols);
+  const places = pinned ? frame.places : compactSuggestion(section, ref, cols);
   let tail = Object.values(places).reduce((row, { area }) => Math.max(row, area[2]), 1);
   const zoom = name === 'zoom-200' ? 2 : 1;
   const rtl = name === 'rtl';
