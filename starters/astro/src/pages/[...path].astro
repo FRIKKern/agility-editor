@@ -1,11 +1,11 @@
 ---
 // Every path on the site: a page between the site's header and footer, a redirect with its own status, or a 404.
 // A page or site that breaks its type fails the build or the request with its findings, never a half-drawn page.
-import { astroAnswer, astroResponse, staticPaths } from '../lib/agility.mjs';
+import { astroAnswer, astroPath, astroResponse, staticPaths } from '../lib/agility.mjs';
 
 export const getStaticPaths = () => staticPaths();
 
-const answer = await astroAnswer(Astro.url.pathname);
+const answer = await astroAnswer(astroPath(Astro.params.path));
 if (answer.kind === 'refused') throw new Error(answer.body);
 if (answer.kind !== 'page') return astroResponse(answer);
 if (answer.noindex) Astro.response.headers.set('x-robots-tag', 'noindex');

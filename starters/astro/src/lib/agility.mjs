@@ -1,7 +1,7 @@
 // The Astro starter's one seam to Agility: the site (../../../site.mjs) says what each path is, and the editor's
 // renderer draws a page between the site's header and footer, reading its sections from Barkpark with the settings
 // in the environment (docs/SITE.md, docs/PAGE-SHAPE.md). Never throws; the route decides what a refusal is.
-import { loadSitePath, sitePaths } from '../../../../src/canvas/site-render.js';
+import { loadSitePath, previewsDrafts, sitePaths } from '../../../../src/canvas/site-render.js';
 import { siteConfig } from '../../../../src/core/page-fetch.js';
 import starterSite from '../../../site.mjs';
 
@@ -12,11 +12,15 @@ function restParam(path) {
 }
 
 /** The paths `astro build` draws, as getStaticPaths entries: pages (drafts only in a preview) and redirects. */
-export function staticPaths(env = process.env, site = starterSite) {
-  const config = siteConfig(env);
-  return sitePaths(site, { drafts: config.perspective !== 'published' })
-    .map((path) => ({ params: { path: restParam(path) } }));
-}
+export const staticPaths = (env = process.env, site = starterSite) =>
+  sitePaths(site, { drafts: previewsDrafts(siteConfig(env)) }).map((path) => ({ params: { path: restParam(path) } }));
+
+/**
+ * The site path for the rest param, which Astro hands decoded as restParam makes it (`/` is undefined or empty). Not
+ * Astro.url.pathname: a static build in the default directory format asks for `/about/`, which is not `/about`.
+ * @param {unknown} path
+ */
+export const astroPath = (path) => typeof path === 'string' && path ? `/${path}` : '/';
 
 /** The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal. */
 export const astroAnswer = (path, { env = process.env, fetch, site = starterSite } = {}) =>

@@ -2,9 +2,10 @@
 // draws a page between the site's header and footer, from its own sections or from Barkpark's PAGE_QUERY answer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadSitePath, sitePaths } from '../src/canvas/site-render.js';
+import { loadSitePath, previewsDrafts, sitePaths } from '../src/canvas/site-render.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
-import { siteDocument } from '../starters/next/lib/agility.mjs';
+import { nextPath, siteDocument } from '../starters/next/lib/agility.mjs';
+import { requestPath } from '../src/model/site-paths.js';
 import { readingOrder } from '../src/model/place.js';
 
 /** @returns {any} a section of blocks, one row each across a 4-column frame */
@@ -219,6 +220,25 @@ test('Barkpark\'s answer decides: none is a 404, a broken or clashing page a 422
   // A drafts perspective previews the site's draft pages too.
   const soon = await loadSitePath(site(), '/soon', { config: { ...CONFIG, perspective: 'drafts' } });
   assert.deepEqual([soon.status, soon.noindex], [200, true]);
+});
+
+test('only a perspective Barkpark has, other than published, previews drafts: a typo fails closed', async () => {
+  for (const perspective of ['Published', 'PUBLISHED', 'draft', ' drafts', '', 'published', undefined, null, 1]) {
+    const config = /** @type {any} */ ({ ...CONFIG, perspective });
+    assert.equal(previewsDrafts(config), false, String(perspective));
+    assert.equal((await loadSitePath(site(), '/soon', { config })).status, 404, String(perspective));
+  }
+  assert.equal(previewsDrafts(undefined), false);
+  for (const perspective of ['drafts', 'previewDrafts', 'raw']) assert.equal(previewsDrafts({ perspective }), true);
+});
+
+test('Next\'s catch-all segments name the path they were asked as', () => {
+  const cases = [[undefined, '/'], [[], '/'], [['about'], '/about'], [['a', 'b'], '/a/b'], [['blåbær'], '/blåbær'],
+    [['a?b'], '/a%3Fb'], [['a#b'], '/a%23b'], [['//other.test'], '/%2F%2Fother.test'], [['a b'], '/a%20b'],
+    [['a\\b'], '/a%5Cb'], [['100%'], '/100%25'], ['about', '/']];
+  for (const [segments, path] of cases) assert.equal(nextPath(segments), path, String(segments));
+  assert.equal(requestPath(nextPath(['blåbær'])), requestPath('/bl%C3%A5b%C3%A6r'));
+  assert.equal(requestPath(nextPath(['//other.test'])), '/%2F%2Fother.test');
 });
 
 test('sitePaths lists the pages a static build draws, then the redirect sources', () => {

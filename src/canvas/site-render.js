@@ -3,7 +3,7 @@
 // site's header and footer. A page that lists its own sections is drawn from them; one that lists none is read from
 // Barkpark by its id with PAGE_QUERY when the host has settings. Never throws: every answer is a status, headers and
 // a body, and a refusal names its findings.
-import { fetchPage } from '../core/page-fetch.js';
+import { fetchPage, PERSPECTIVES } from '../core/page-fetch.js';
 import { pageShapeFindings } from '../core/page-shape.js';
 import { routeSite } from '../core/site-route.js';
 import { readingOrder } from '../model/place.js';
@@ -26,7 +26,7 @@ import { refusalMessage, renderPageShape } from './page-render.js';
  */
 /**
  * `config` reads a page without sections from Barkpark, with `fetch` in place of the global one. `drafts` shows
- * draft pages, as a preview does; unset, it is on when `config` reads a perspective other than `published`.
+ * draft pages, as a preview does; unset, it is previewsDrafts(config).
  * `frame` as renderPageShape, `mount` as routeSite.
  * @typedef {{ config?: import('../core/page-fetch.js').SiteConfig,
  *   fetch?: NonNullable<Parameters<typeof fetchPage>[2]>['fetch'], drafts?: boolean, frame?: string,
@@ -46,6 +46,14 @@ const refused = (findings, status, what) => ({ kind: 'refused', status, headers:
 /** @returns {SiteResponse} */
 const missing = () => ({ kind: 'missing', status: 404, headers: { 'content-type': TEXT }, body: 'Not found.',
   findings: [] });
+
+/**
+ * Whether `config` reads a preview: a perspective Barkpark has that is not `published`. Anything else, a mistyped
+ * `Published` too, shows no draft page.
+ * @param {{ perspective?: unknown } | undefined} config
+ */
+export const previewsDrafts = (config) => config?.perspective !== 'published'
+  && PERSPECTIVES.includes(/** @type {string} */ (config?.perspective));
 
 /**
  * The paths a static build draws ahead: every page's path (draft pages only with `drafts`), then every redirect's
@@ -91,7 +99,7 @@ async function pageBody(page, parts, { config, fetch }) {
 export async function loadSitePath(site, path, options = {}) {
   try {
     const { config, frame, mount = '' } = options;
-    const drafts = options.drafts ?? (config !== undefined && config.perspective !== 'published');
+    const drafts = options.drafts ?? previewsDrafts(config);
     const answer = routeSite(site, typeof path === 'string' ? path : '', { mount, drafts });
     if (answer.kind === 'invalid') return refused(answer.findings, 422, 'site');
     if (answer.kind === 'missing') return missing();

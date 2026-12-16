@@ -71,13 +71,18 @@ test('Next: the [[...path]] route handler serves pages, redirects, the sitemap a
   assert.deepEqual([route.dynamicParams, route.revalidate], [true, 60]);
   assert.deepEqual(route.generateStaticParams(), [{ path: [] }, { path: ['about'] }, { path: ['home'] },
     { path: ['about-us'] }]);
-  const get = (path) => route.GET(new Request(`https://site.example${path}`));
+  // As Next calls the handler: the catch-all's segments decoded in `params` (none for `/`), not read from the URL.
+  const get = (path) => {
+    const segments = new URL(path, 'https://site.example').pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    return route.GET(new Request(`https://site.example${path}`),
+      { params: Promise.resolve(segments.length ? { path: segments } : {}) });
+  };
 
+  const lib = await import(starter('next/lib/agility.mjs').href);
   for (const path of ['/', '/about']) {
     const response = await get(path);
     const want = await direct(path);
     assert.deepEqual([response.status, Object.fromEntries(response.headers)], [200, want.headers]);
-    const lib = await import(starter('next/lib/agility.mjs').href);
     assert.equal(await response.text(), lib.siteDocument(want));
     assert.deepEqual(sections(want.body).slice(0, 2), ['header', 'site-header']);
     assert.deepEqual(sections(want.body).slice(-2), ['footer', 'site-footer']);
@@ -100,6 +105,15 @@ test('Next: the [[...path]] route handler serves pages, redirects, the sitemap a
     assert.equal((await get(path)).status, 404, path);
   }
 
+  // The path comes from params alone, so a prerendered page never depends on the URL it was asked at.
+  const about = await route.GET(new Request('https://site.example/elsewhere'),
+    { params: Promise.resolve({ path: ['about'] }) });
+  assert.equal(await about.text(), lib.siteDocument(await direct('/about')));
+
+  // A mistyped perspective previews nothing: no draft page is listed or served.
+  process.env.AGILITY_PERSPECTIVE = 'Published';
+  assert.equal((await get('/launch')).status, 404);
+  assert.deepEqual(route.generateStaticParams().map(({ path }) => path.join('/')), ['', 'about', 'home', 'about-us']);
   process.env.AGILITY_PERSPECTIVE = 'drafts';
   const preview = await get('/');
   assert.deepEqual([preview.status, preview.headers.get('x-robots-tag')], [200, 'noindex']);
@@ -110,7 +124,6 @@ test('Next: the [[...path]] route handler serves pages, redirects, the sitemap a
     'about-us']);
   delete process.env.AGILITY_PERSPECTIVE;
 
-  const lib = await import(starter('next/lib/agility.mjs').href);
   await assert.rejects(lib.nextResponse('/broken', { site: withBroken() }),
     { message: 'Agility page not drawn (422): sections.0.layout.frames: exactly one frame has ref: true, found 0.' });
   await assert.rejects(lib.nextResponse('/', { site: { ...starterSite, baseUrl: 'http://site.example' } }),
@@ -120,7 +133,8 @@ test('Next: the [[...path]] route handler serves pages, redirects, the sitemap a
 });
 
 test('Astro: the [...path] route\'s seam and the sitemap endpoint answer as Next does', async () => {
-  const { astroAnswer, astroResponse, staticPaths } = await import(starter('astro/src/lib/agility.mjs').href);
+  const { astroAnswer, astroPath, astroResponse, staticPaths } = await import(starter('astro/src/lib/agility.mjs')
+    .href);
   const fetch = barkpark(documents());
   assert.deepEqual(staticPaths(ENV), [{ params: { path: undefined } }, { params: { path: 'about' } },
     { params: { path: 'home' } }, { params: { path: 'about-us' } }]);
@@ -136,6 +150,14 @@ test('Astro: the [...path] route\'s seam and the sitemap endpoint answer as Next
   const broken = await astroAnswer('/broken', { env: ENV, fetch, site: withBroken() });
   assert.deepEqual([broken.kind, broken.status, broken.body], ['refused', 422,
     'Agility page not drawn (422): sections.0.layout.frames: exactly one frame has ref: true, found 0.']);
+  // The route asks by its rest param, never Astro.url.pathname: a directory-format build asks for `/about/`.
+  assert.deepEqual([undefined, '', 'about', 'a/b', 42].map(astroPath), ['/', '/', '/about', '/a/b', '/']);
+  assert.deepEqual(staticPaths(ENV).map(({ params }) => astroPath(params.path)), ['/', '/about', '/home', '/about-us']);
+  assert.equal((await astroAnswer(astroPath('about'), { env: ENV, fetch })).kind, 'page');
+  assert.equal((await astroAnswer('/about/', { env: ENV, fetch })).status, 404);
+  assert.deepEqual(staticPaths({ ...ENV, AGILITY_PERSPECTIVE: 'Published' }), staticPaths(ENV));
+  assert.equal((await astroAnswer('/launch', { env: { ...ENV, AGILITY_PERSPECTIVE: 'Published' }, fetch })).status,
+    404);
   const unset = await astroAnswer('/', { env: {}, fetch });
   assert.deepEqual([unset.status, unset.findings.map((f) => f.path)], [500, ['apiUrl', 'dataset']]);
 
@@ -149,9 +171,11 @@ test('Astro: the [...path] route\'s seam and the sitemap endpoint answer as Next
   // page as the whole document.
   const file = readFileSync(starter('astro/src/pages/[...path].astro'), 'utf8');
   const [, frontmatter, template] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(file);
-  assert.match(frontmatter, /import \{ astroAnswer, astroResponse, staticPaths \} from '\.\.\/lib\/agility\.mjs';/);
+  assert.match(frontmatter,
+    /import \{ astroAnswer, astroPath, astroResponse, staticPaths \} from '\.\.\/lib\/agility\.mjs';/);
   assert.match(frontmatter, /export const getStaticPaths = \(\) => staticPaths\(\);/);
-  assert.match(frontmatter, /const answer = await astroAnswer\(Astro\.url\.pathname\);/);
+  assert.match(frontmatter, /const answer = await astroAnswer\(astroPath\(Astro\.params\.path\)\);/);
+  assert.doesNotMatch(file, /Astro\.url/);
   assert.match(frontmatter, /if \(answer\.kind === 'refused'\) throw new Error\(answer\.body\);/);
   assert.match(frontmatter, /if \(answer\.kind !== 'page'\) return astroResponse\(answer\);/);
   assert.match(frontmatter, /if \(answer\.noindex\) Astro\.response\.headers\.set\('x-robots-tag', 'noindex'\);/);

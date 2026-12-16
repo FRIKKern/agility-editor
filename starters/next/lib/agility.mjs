@@ -2,7 +2,7 @@
 // draws a page between the site's header and footer, reading its sections from Barkpark with the settings in the
 // environment (docs/SITE.md, docs/PAGE-SHAPE.md). Never throws but for a refusal, which fails the build or request.
 import { escapeHtml } from '../../../src/canvas/page-render.js';
-import { loadSitePath, sitePaths } from '../../../src/canvas/site-render.js';
+import { loadSitePath, previewsDrafts, sitePaths } from '../../../src/canvas/site-render.js';
 import { siteConfig } from '../../../src/core/page-fetch.js';
 import starterSite from '../../site.mjs';
 
@@ -12,10 +12,17 @@ const segments = (path) => path.split('/').filter(Boolean).map((segment) => {
 });
 
 /** The paths `next build` draws ahead, as `[[...path]]` params: pages (drafts only in a preview) and redirects. */
-export function staticParams(env = process.env, site = starterSite) {
-  const config = siteConfig(env);
-  return sitePaths(site, { drafts: config.perspective !== 'published' }).map((path) => ({ path: segments(path) }));
-}
+export const staticParams = (env = process.env, site = starterSite) =>
+  sitePaths(site, { drafts: previewsDrafts(siteConfig(env)) }).map((path) => ({ path: segments(path) }));
+
+/**
+ * The site path for the catch-all's decoded segments (none is `/`). A character the URL parser would not write back
+ * as it is (`%`, `?`, `#`, `/`, a backslash, space or control character) is encoded again, so the path names the
+ * same page it was asked as; everything else the site's own path reading encodes.
+ * @param {unknown} path
+ */
+export const nextPath = (path) => `/${(Array.isArray(path) ? path : []).map((segment) => String(segment)
+  .replace(/[%?#/\\\s\p{Cc}]/gu, (character) => encodeURIComponent(character))).join('/')}`;
 
 /** The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal. */
 export const nextAnswer = (path, { env = process.env, fetch, site = starterSite } = {}) =>
