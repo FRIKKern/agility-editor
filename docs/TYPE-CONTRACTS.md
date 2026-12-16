@@ -49,6 +49,23 @@ No usage numbers exist yet, so "most-used" is not measured. The list is:
 Fields follow the editor's own blocks and PortableDoc's `spec/blocks.schema.json`. The eight palette types keep their
 M1 fields unchanged.
 
+## How a site page draws the seven PortableDoc types
+
+`src/canvas/page-render-catalog.js` draws them for `blockHtml` (page-render.js), which stays the one block renderer:
+
+| Type | Markup |
+|---|---|
+| eyebrow | a small `p` |
+| pullquote | a `blockquote` |
+| toc | a `nav` of lists nested by level, each entry a `#anchor` link; entries past `depth` are left out |
+| steps | an `ol`, a step's title in `strong` above its nested blocks |
+| expandable | a `details`, open when `open` is true |
+| tabs | one `details` per tab in a named group, so one opens at a time; the first is open |
+| gallery | a `figure` holding a list of figures, then its caption |
+
+A nested block is drawn by `blockHtml` too, marked `data-agility-child`, never `data-block`, and nesting stops at six
+levels. A part with no words and nothing nested is left out; a block left with nothing draws an empty cell.
+
 ## Waiting for the owner
 
 Every ledger, each conversion's and each preview's included, reports `signoff: { status: 'unsigned', signer: 'owner' }`,
