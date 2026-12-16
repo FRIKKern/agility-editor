@@ -15,7 +15,7 @@ import {
 import {
   FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
 } from './lib/proof-canvas.mjs';
-import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
+import { START_IMAGE, startImage, startPage, vikja } from './lib/start-page.mjs';
 
 export { stopOwnedChrome };
 
@@ -81,12 +81,20 @@ function listen(server, port) {
  * with perspective "raw", then pass its _rev to applyDocOp with a patch-block op.
  * @param {{ name: string, token: string }} [agent] */
 export async function startDevServer(port = 4173, runProof = prove, readAsset = resolveAsset,
-  agent = undefined) {
+  agent = undefined, willow = process.env.AGILITY_WILLOW === '1') {
   const assets = loadBarkuiAssets(ROOT, PARTS);
-  const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
+  const template = await readFile(join(ROOT, 'index.html'), 'utf8');
+  let host = template;
+  if (willow) {
+    assets.mounts.set('/vikja/', join(ROOT, 'scripts/vikja'));
+    const shell = template.slice(template.indexOf('<body>') + 6, template.indexOf('<script type="module"'));
+    host = (await readFile(join(ROOT, 'willow.html'), 'utf8')).replace('<!-- standalone -->', shell);
+  }
+  const index = injectBarkui(host, assets);
+  const initial = willow ? vikja : startPage;
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
-  const page = devDocument(agent, startPage());
+  const page = devDocument(agent, initial());
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
@@ -132,7 +140,7 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
         const { status, error, body } = await readDraftJson(req, true);
         if (error) return json(status, { error });
         if (staleRev(body, page.draft.rev)) return json(409, { error: 'Draft changed.' });
-        return json(200, page.update(startPage()));
+        return json(200, page.update(initial()));
       }
       if (req.method === 'POST' && pathname === '/api/proof') {
         const error = 'Check page needs Chrome to measure the page, and none was found.';
@@ -160,7 +168,8 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     process.exitCode = 1;
   } else {
     const { AGILITY_AGENT_NAME: name, AGILITY_AGENT_TOKEN: token } = process.env;
-    const server = await startDevServer(port, prove, resolveAsset, name || token ? { name, token } : undefined);
+    const agent = name || token ? { name, token } : undefined;
+    const server = await startDevServer(port, prove, resolveAsset, agent, process.env.AGILITY_WILLOW !== '0');
     console.log(`Listening at ${server.url}`);
   }
 }

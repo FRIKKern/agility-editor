@@ -1,3 +1,4 @@
+import { passageDrag } from './passage-drag.js';
 import { stepName } from '../model/block-said.js';
 import { snapshot } from '../geometry/snapshot.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
@@ -12,7 +13,8 @@ import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
 /** @typedef {{ section: Section, frame: string, epoch: number, ids: string[], selGen: number,
  *   fields?: FieldTitles }} Context */
 /** @typedef {import('../core/gesture/drag.js').DragOp} DragOp */
-/** @typedef {(ops: DragOp | DragOp[], label: string) => void} Commit */
+/** @typedef {import('../ops/patch-block.js').PatchBlockOp | import('../ops/insert-after.js').RemoveBlockOp} JoinOp */
+/** @typedef {(ops: DragOp | (DragOp | JoinOp)[], label: string) => void} Commit */
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
 
 const HANDLE = '[data-resize]';
@@ -88,6 +90,7 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
 /** @typedef {{ offset: Box, ghost: HTMLElement | null }} Preview */
 /**
  * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State | null,
+ *   passage?: ReturnType<typeof passageDrag>,
  *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit, click?: (id: string) => void }} host
@@ -98,6 +101,7 @@ export function createPointer(canvas, host) {
   function cancel() {
     if (!press) return false;
     const { id, previews } = press;
+    press.passage?.remove();
     press = null;
     for (const { ghost } of previews) ghost?.remove();
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
@@ -149,6 +153,8 @@ export function createPointer(canvas, host) {
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, dragged: false };
+    if (state && !dir && !group && !ev.altKey && canvas.closest?.('[data-willow]'))
+      press.passage = passageDrag(canvas, block, context, ev);
     ev.preventDefault();
     return true;
   }
@@ -168,6 +174,7 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged || !active.state) return;
+    active.passage?.update(ev);
     const { state, previews } = active;
     const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
     previews.forEach((preview, i) => {
@@ -185,7 +192,12 @@ export function createPointer(canvas, host) {
     const active = track(ev);
     if (!active) return;
     const { state, dragged, blockId, context: { section, fields } } = active;
+    const choice = dragged && active.passage?.drop(ev);
     cancel();
+    if (choice) {
+      if (choice.ops?.length) host.commit(choice.ops, choice.label);
+      return;
+    }
     if (!dragged) {
       if (!state || 'members' in state) host.click?.(blockId);
       return;

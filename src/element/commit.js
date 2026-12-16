@@ -2,6 +2,7 @@
 // ops fenced with ifRev and emits { ops, rev } only after acceptance (never fabricating a server rev when bound
 // to a doc-id or dataset without an acceptor).
 
+import { isPassage } from '../model/passage.js';
 import { isDataRecord } from '../model/intent.js';
 import { checkRemoteOp } from './core-ops.js';
 import { OpRefused } from '../ops/place.js';
@@ -162,11 +163,14 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifField
 
 /** @typedef {{ after: string[], focus: boolean, report: (error?: ReturnType<typeof errorDetail>) => void }} Deletion */
 
-/** Only pointer arrangements that insert copies should transfer selection to the new blocks.
+/** Pointer arrangements can transfer selection to a copy or a passage that received a join.
  * @param {import('./proof.js').EditorOp[]} ops @param {boolean} arrange @param {Deletion | null} deletion */
 export function selectionAfter(ops, arrange, deletion) {
   if (deletion) return deletion.after;
   if (!arrange) return null;
+  // Joining drags the selected source away. Follow the receiver, including on Redo.
+  if (ops.length === 2 && ops[0].op === 'patch-block' && ops[1].op === 'remove-block'
+    && 'set' in ops[0] && isPassage(ops[0].set.text)) return [ops[0].id];
   const ids = ops.flatMap(op => op.op === 'insert-after' ? [op.block.id] : []);
   return ids.length ? ids : null;
 }

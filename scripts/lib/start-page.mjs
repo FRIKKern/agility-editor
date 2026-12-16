@@ -27,3 +27,5 @@ export function startImage() {
   if (!type) throw new TypeError('the starting figure is no longer an embedded PNG');
   return { type, body: Buffer.from(base64, 'base64') };
 }
+
+export { vikja } from './vikja.mjs';

@@ -99,6 +99,19 @@ test('a double-click on the selected heading starts the same edit', () => {
   assert.equal(doc.activeElement, box(el, 'h1'));
 });
 
+test('a trailing double-click on the host keeps the focused editor and its draft', async () => {
+  const { el, doc, area, details } = editing('h1');
+  area.value = 'Still writing';
+  const ev = dispatchFrom(node(el, 'h1').firstElementChild, 'dblclick');
+  await flush();
+  assert.equal(ev.defaultPrevented, true);
+  assert.ok(box(el, 'h1') === area, 'the original text box remains mounted');
+  assert.equal(doc.activeElement, area);
+  assert.equal(area.value, 'Still writing');
+  assert.equal(dispatchFrom(area, 'dblclick').defaultPrevented, false, 'native text selection still works');
+  assert.deepEqual(details('ops'), []);
+});
+
 test('a double-click the canvas caught, as a press capturing the pointer leaves it, edits the block under it', () => {
   const { el, doc } = mount();
   el.focusBlock('h1');
