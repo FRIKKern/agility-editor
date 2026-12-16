@@ -60,12 +60,13 @@ export function applyOp(section, op) {
     throw new OpRefused('section', `the op is for section ${op.section}, not ${section?.id}`);
   const next = structuredClone(section);
   if (!isObject(next?.layout)) throw new OpRefused('layout', 'the section has no layout to arrange');
-  const verb = Object.hasOwn(VERBS, op.op) ? VERBS[op.op] : undefined;
-  if (!verb) throw new OpRefused('op', `${op.op} is not an arrangement verb`);
-  const body = verb(next, op);
+  // The verb is read once and must be a string: a key that only turns into a verb's name is refused.
+  const name = op.op;
+  if (!isArrangeVerb(name)) throw new OpRefused('op', `${typeof name === 'string' ? name : 'that'} is not a verb`);
+  const body = VERBS[name](next, op);
   const before = new Set(validateSection(section).map(key));
   const faults = validateSection(next).filter((f) => !before.has(key(f)));
-  if (faults.length) throw new OpRefused('invalid', `${op.op} would break seam 1: ${faults[0].message}`, faults);
+  if (faults.length) throw new OpRefused('invalid', `${name} would break seam 1: ${faults[0].message}`, faults);
   const inverse = /** @type {ArrangeOp} */ (op.section === undefined ? body : { ...body, section: op.section });
   return { section: next, inverse };
 }

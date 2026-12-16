@@ -13,6 +13,7 @@ import { readDraftBody } from '../scripts/lib/draft.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { createSession } from '../src/core/session.js';
 import { checkRemoteOp, toCoreOp, fromCoreOp } from '../src/element/core-ops.js';
+import { createController } from '../src/element/controller.js';
 import { editorHistory } from '../src/element/editor-history.js';
 import { applyEditorOp, createProofState, requestPublish, SITE_STYLES_REFUSED } from '../src/element/proof.js';
 import { createStack } from '../src/history/stack.js';
@@ -340,4 +341,98 @@ test('end to end: a stored refused declaration shuts Publish, a repair or remova
   // Contract 0.2 cannot send the Undo to Core, so there the repair is refused before anything is sent.
   const core = editorHistory({ local: () => false, core: () => true });
   assert.throws(() => core.prepare(stored, [set(passing, stored)]), { code: 'unsupported-op' });
+});
+
+/** A controller on `section` for a 0.1 host; `accept` makes it a host that takes ops. */
+function editor(section, accept = null) {
+  const errors = [], batches = [];
+  const ctrl = createController({
+    getFrame: () => 'wide', isReadOnly: () => false, onRender: () => {}, onSyncChrome: () => {},
+    onSyncSelection: () => {}, onFocusSelected: () => {},
+    onEmit: (name, detail) => { if (name === 'error') errors.push(detail); if (name === 'ops') batches.push(detail); },
+  });
+  if (accept) ctrl.accept = accept;
+  ctrl.setSection(section);
+  return { ctrl, errors, batches };
+}
+
+test('a 0.1 host that takes ops is refused a repair up front, since it would be refused the repair’s Undo', () => {
+  const sent = [];
+  const accept = (ops) => { sent.push(ops.map(({ op }) => op)); return { rev: `r${sent.length}` }; };
+  const stored = { ...page(), siteStyles: failing };
+  const host = editor(stored, accept);
+  for (const value of [passing, null]) {
+    assert.equal(host.ctrl.apply(set(value, stored), 'Fix site styles'), false);
+    assert.equal(host.errors.at(-1).code, 'unsupported-op');
+    assert.deepEqual(host.ctrl.section, stored);
+  }
+  assert.deepEqual(sent, [], 'nothing reached the host');
+  // A change whose Undo the host can take goes through, and so does that Undo.
+  const plain = editor(page(), accept);
+  assert.equal(plain.ctrl.apply(set(passing), 'Set site styles'), true);
+  assert.deepEqual(plain.ctrl.section.siteStyles, passing);
+  assert.equal(plain.ctrl.undo(), true);
+  assert.deepEqual(plain.ctrl.section, page());
+  assert.deepEqual(sent, [['set-site-styles'], ['set-site-styles']]);
+  // An editor that keeps its own draft repairs, undoes and redoes.
+  const local = editor(stored);
+  assert.equal(local.ctrl.apply(set(passing, stored), 'Fix site styles'), true);
+  assert.deepEqual(local.ctrl.section.siteStyles, passing);
+  assert.equal(local.ctrl.undo(), true);
+  assert.deepEqual(local.ctrl.section, stored);
+  assert.equal(local.ctrl.redo(), true);
+  assert.deepEqual(local.ctrl.section.siteStyles, passing);
+});
+
+test('the session, the controller and the host seam refuse a site-style op before copying it: no accessor runs', () => {
+  let reads = 0;
+  const count = (value) => () => { reads += 1; return value; };
+  const getterOp = Object.defineProperty({ op: 'set-site-styles', section: page().id }, 'siteStyles',
+    { get: count(passing), enumerable: true });
+  const getterVerb = Object.defineProperty({ section: page().id, siteStyles: passing }, 'op',
+    { get: count('set-site-styles'), enumerable: true });
+  const pairs = new Array(10_001).fill(text);
+  Object.defineProperty(pairs, 0, { get: count(text), enumerable: true });
+  const oversized = set({ skins: [{ pairs }] });
+  const inner = set({ skins: [Object.defineProperty({}, 'pairs', { get: count([text]), enumerable: true })] });
+  for (const op of [getterOp, getterVerb, oversized, inner]) {
+    const session = createSession({ _rev: 'a', type: 'page', sections: [page()] }, { type: 'page', fields: [] });
+    const result = session.applyUserOp(op, { ifRev: 'a', rev: 'b' });
+    assert.equal(result.ok, false);
+    assert.ok(['site-styles', 'op'].includes(result.code), result.code);
+    assert.equal(session.applyUserOp([op], { ifRev: 'a', rev: 'b' }).ok, false);
+    const { ctrl, errors } = editor(page());
+    assert.equal(ctrl.apply(op, 'Set site styles'), false);
+    assert.equal(errors.length, 1);
+    assert.deepEqual(ctrl.section, page());
+    for (const send of [checkRemoteOp, toCoreOp, fromCoreOp]) assert.throws(() => send(op), { name: 'OpRefused' });
+  }
+  assert.equal(reads, 0);
+  const listed = editor(page());
+  const list = [set(passing)];
+  Object.defineProperty(list, 0, { get: count(set(passing)), enumerable: true });
+  assert.equal(listed.ctrl.apply(list, 'Set site styles'), false);
+  assert.equal(reads, 0);
+  const over = auditSiteStyles(oversized.siteStyles).findings.map(({ code, path }) => [code, path]);
+  assert.deepEqual(over, [['list-too-long', 'skins[0].pairs']]);
+});
+
+test('a verb that is not a string is refused everywhere, never turned into restore-site-styles', () => {
+  let calls = 0;
+  const verb = { toString: () => { calls += 1; return 'restore-site-styles'; } };
+  const sneaky = { op: verb, section: page().id, siteStyles: failing };
+  const repaired = { ...page(), siteStyles: passing };
+  assert.throws(() => applyOp(repaired, sneaky), { name: 'OpRefused', code: 'op' });
+  assert.throws(() => applySectionOp(repaired, sneaky), { name: 'OpRefused' });
+  assert.throws(() => applyEditorOp(repaired, sneaky, true), { name: 'OpRefused', code: 'op' });
+  assert.throws(() => checkRemoteOp(sneaky), { name: 'OpRefused', code: 'op' });
+  assert.throws(() => editorHistory({ local: () => true, core: () => false }).prepare(repaired, [sneaky]),
+    { name: 'OpRefused', code: 'op' });
+  const session = createSession({ _rev: 'a', type: 'page', sections: [repaired] }, { type: 'page', fields: [] });
+  assert.deepEqual(session.applyUserOp(sneaky, { ifRev: 'a', rev: 'b' }), { ok: false, reason: 'invalid-op',
+    code: 'op', findings: [] });
+  const { ctrl } = editor(repaired);
+  assert.equal(ctrl.apply(sneaky, 'Edit'), false);
+  assert.deepEqual(ctrl.section, repaired);
+  assert.equal(calls, 0, 'the verb was never turned into a string');
 });

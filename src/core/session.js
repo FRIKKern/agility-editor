@@ -6,6 +6,7 @@ import { PERSON } from '../history/stack.js';
 import { isRecord, validateBindings } from '../model/binding.js';
 import { validateSection } from '../model/place.js';
 import { applyBindingOp } from '../ops/binding.js';
+import { checkIncomingOps } from '../ops/incoming-op.js';
 import { applyOp, OpRefused } from '../ops/place.js';
 import { applyTurnInto } from '../ops/turn-into.js';
 
@@ -144,6 +145,7 @@ export function createSession(initial, docSchema) {
     applyUserOp(input, write) {
       try {
         const { ifRev, rev, label = 'Edit' } = structuredClone(write) ?? {};
+        checkIncomingOps(input);
         const ops = structuredClone(Array.isArray(input) ? input : [input]);
         if (!canWrite(ifRev, rev) || ops.some((op) => op?.ifRev !== undefined && op.ifRev !== ifRev)) return stale();
         if (!ops.length || typeof label !== 'string') return { ok: false, reason: 'invalid-op' };
