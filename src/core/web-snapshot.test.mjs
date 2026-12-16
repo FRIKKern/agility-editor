@@ -80,7 +80,7 @@ test('focal weights reflect frame geometry, authored priority and the lead relat
   assert.ok(frames.compact.blocks[1].focalWeight > frames.compact.blocks[0].focalWeight);
 });
 
-test('derived geometry uses the reference stack while indices follow authored order', () => {
+test('derived geometry uses the reference stack and focal points while indices follow authored order', () => {
   const input = section();
   delete input.layout.frames.compact.places;
   const { compact } = buildWebSnapshot(input).frames;
@@ -88,7 +88,7 @@ test('derived geometry uses the reference stack while indices follow authored or
   assert.equal(compact.pinned, false);
   assert.deepEqual(compact.blocks.map(({ id, area, focal }) => [id, area, focal]), [
     ['body', [1, 1, 3, 3], null], ['hero', [3, 1, 5, 3], null],
-    ['art', [5, 1, 6, 3], null], ['note', [6, 1, 7, 3], null],
+    ['art', [5, 1, 6, 3], [0.25, 0.75]], ['note', [6, 1, 7, 3], null],
   ]);
   assert.equal(compact.height, 232);
 });

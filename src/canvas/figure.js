@@ -10,6 +10,7 @@
 import { figureCaption } from '../model/block-words.js';
 import { figureSource, frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
+import { focalObjectPosition, isFocal } from '../geometry/focal.js';
 
 export const REFUSED = 'A web page can’t use this Image URL. Use one that starts with https:// or /, or choose a '
   + 'PNG, JPEG, GIF, WebP or AVIF file.';
@@ -22,16 +23,21 @@ export const UNSHOWN = 'This picture can’t be shown.';
 const FRAME_STYLE = 'box-sizing: border-box; padding: var(--agility-unit); text-align: center';
 const LINE_STYLE = 'display: block';
 const IMAGE_STYLE = 'width: 100%;';
+/** A focal figure's crop, width over height, in every frame. */
+export const FIGURE_CROP_RATIO = 2;
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
 
-/** The image crop declarations for a frame, or '' for its natural shape. @param {Place | undefined} place */
+/**
+ * The image crop declarations for a frame, or '' for its natural shape. The position is the focal point itself,
+ * clamped to the image: a rounded one could crop out a point near an edge of a very wide or tall picture.
+ * @param {Place | undefined} place
+ */
 export function figureCropStyle(place) {
   const focal = place?.focal;
-  if (!Array.isArray(focal) || focal.length !== 2 || !focal.every(Number.isFinite)) return '';
-  const position = focal.map((value) => `${Math.round(value * 100)}%`).join(' ');
-  return `aspect-ratio: 2 / 1; object-fit: cover; object-position: ${position};`;
+  if (!isFocal(focal)) return '';
+  return `aspect-ratio: ${FIGURE_CROP_RATIO} / 1; object-fit: cover; object-position: ${focalObjectPosition(focal)};`;
 }
 
 /** The frame in a canvas figure's image slot, named by its words. @param {Document} doc @param {string} words */

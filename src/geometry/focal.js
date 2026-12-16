@@ -10,6 +10,17 @@ function clampCoordinate(value) {
 }
 
 /**
+ * A focal point a frame can crop at: two finite numbers. Anything else (too short, a hole, NaN, Infinity, strings,
+ * null) crops nothing, so it must not be copied either: a derived frame would crop where its source frame does not.
+ * Each index is read, since every() skips the holes of a sparse array such as Array(2).
+ * @param {unknown} focal
+ * @returns {focal is Focal}
+ */
+export function isFocal(focal) {
+  return Array.isArray(focal) && focal.length === 2 && Number.isFinite(focal[0]) && Number.isFinite(focal[1]);
+}
+
+/**
  * Clamp normalized image coordinates. Each missing or unreadable coordinate defaults to the center.
  * @param {Readonly<Focal> | null} [focal]
  * @returns {Focal}
@@ -19,14 +30,21 @@ export function clampFocal(focal) {
 }
 
 /**
- * CSS object-position for a cover image. Each percentage aligns the same point on the image and the frame.
+ * CSS object-position for a cover image. Each percentage aligns the same point on the image and the frame, so the
+ * point is inside the crop at any image and box size (computeCoverCrop).
  * @param {Readonly<Focal> | null} [focal]
  * @returns {string}
  */
 export function focalObjectPosition(focal) {
-  const [x, y] = clampFocal(focal);
-  return `${x * 100}% ${y * 100}%`;
+  return clampFocal(focal).map((value) => `${percent(value)}%`).join(' ');
 }
+
+/**
+ * A coordinate as a percentage to 15 digits, without binary noise: 0.57 is 57%, not 56.99999999999999%, as the
+ * place inspector shows it. The digits dropped are a millionth of a millionth, far below a layout pixel.
+ * @param {number} value
+ */
+const percent = (value) => Number((value * 100).toPrecision(15));
 
 /** @param {number} size */
 const positiveSize = (size) => Number.isFinite(size) && size > 0;

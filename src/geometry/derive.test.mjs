@@ -66,3 +66,15 @@ test('ties in a band keep block order', () => {
   const got = suggestCompact(section('b', 'a'), wide({ a: { area: [1, 1, 2, 9] }, b: { area: [1, 1, 3, 9] } }));
   assert.deepEqual(Object.keys(got), ['b', 'a']);
 });
+
+test('a derived place keeps its wide focal point, as a clamped copy; a place without one gets none', () => {
+  const ref = wide({ img: { area: [1, 1, 5, 13], focal: [0.3, 0.7] }, h: { area: [1, 13, 3, 25] },
+    edge: { area: [5, 1, 6, 25], focal: [1.4, -0.1] } });
+  const out = suggestCompact(section('img', 'h', 'edge', 'loose'), ref);
+  assert.deepEqual(out.img, { area: [1, 1, 5, 9], focal: [0.3, 0.7] });
+  assert.deepEqual(out.h, { area: [5, 1, 7, 9] });
+  assert.deepEqual(out.edge, { area: [7, 1, 8, 9], focal: [1, 0] });
+  assert.deepEqual(out.loose, { area: [8, 1, 9, 9] });
+  out.img.focal[0] = 0;
+  assert.deepEqual(ref.places.img.focal, [0.3, 0.7]);
+});
