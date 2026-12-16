@@ -45,15 +45,36 @@ export class StoredSectionError extends TypeError {
   }
 }
 
-// The refusals this reader raised itself. A caught value is told apart by identity, never by instanceof or a property
-// read: a proxy trap can throw anything, a revoked proxy makes instanceof throw, and a forged prototype passes it.
-const RAISED = new WeakSet();
+// The refusals this reader raised and that have not left it yet, each with its message as raised. A caught value is
+// told apart by identity, never by instanceof or a property read: a proxy trap can throw anything, a revoked proxy
+// makes instanceof throw, and a forged prototype passes it. A refusal is taken out as it leaves the read that raised
+// it, so one a caller caught, changed and threw again from a trap in a later read is unreadable data like any other.
+/** @type {WeakMap<object, string>} */
+const RAISED = new WeakMap();
 
 /** @param {Finding[]} findings @returns {never} */
 function refuse(findings) {
   const error = new StoredSectionError(findings);
-  RAISED.add(error);
+  RAISED.set(error, error.message);
   throw error;
+}
+
+/** One read, never throwing: its result, or its refusal with that refusal's message as raised.
+ * @param {unknown} stored
+ * @returns {{ read: ReturnType<typeof migrate>, error?: undefined, message?: undefined }
+ *   | { read?: undefined, error: StoredSectionError, message: string }} */
+function attempt(stored) {
+  try {
+    return { read: migrate(stored) };
+  } catch (error) {
+    const message = RAISED.get(/** @type {object} */ (error));
+    if (message !== undefined && RAISED.delete(/** @type {object} */ (error))) {
+      return { error: /** @type {StoredSectionError} */ (error), message };
+    }
+    // Unreadable in a way no check above names: still a refusal, never an exception past the reader.
+    const fresh = new StoredSectionError([finding('section', '', 'cannot be read as a seam 1 section')]);
+    return { error: fresh, message: fresh.message };
+  }
 }
 
 /** @param {string} code @param {string} path @param {string} message @returns {Finding} */
@@ -146,13 +167,9 @@ function tokenFindings(layout, found) {
  * @throws {StoredSectionError}
  */
 export function migrateSection(stored) {
-  try {
-    return migrate(stored);
-  } catch (error) {
-    if (RAISED.has(error)) throw error;
-    // Unreadable in a way no check above names: still a refusal, never an exception past the reader.
-    refuse([finding('section', '', 'cannot be read as a seam 1 section')]);
-  }
+  const { read, error } = attempt(stored);
+  if (error) throw error;
+  return read;
 }
 
 /** @param {unknown} stored @returns {{ section: Section, from: StoredSpelling, steps: string[] }} */
@@ -162,7 +179,7 @@ function migrate(stored) {
     section = copyStored(stored, 'section');
   } catch (error) {
     // A proxy trap that throws, or nesting too deep to copy, is unreadable data too.
-    if (RAISED.has(error)) throw error;
+    if (RAISED.has(/** @type {object} */ (error))) throw error;
     refuse([finding('stored-data', '', 'cannot be read as JSON data')]);
   }
   if (!isDataRecord(section)) refuse([finding('section', '', 'a stored section is an object')]);
@@ -199,9 +216,6 @@ function migrate(stored) {
  */
 export function readStoredSection(stored) {
   if (stored == null) return { section: null };
-  try {
-    return { section: migrateSection(stored).section };
-  } catch (error) {
-    return { fault: /** @type {StoredSectionError} */ (error).message };
-  }
+  const { read, message } = attempt(stored);
+  return read ? { section: read.section } : { fault: /** @type {string} */ (message) };
 }

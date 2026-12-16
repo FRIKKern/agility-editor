@@ -86,3 +86,24 @@ test('auditSiteStyles turns each into one invalid-site-styles finding, never a t
   cyclic.skins[0].self = cyclic;
   assert.match(auditSiteStyles(cyclic).findings[0].message, /^site styles are plain JSON data \(site\.skins.*acyclic/);
 });
+
+test('a refusal from an earlier read, changed by its caller and thrown again from a trap, is not trusted', () => {
+  /** @returns {any} */
+  const earlier = () => {
+    /** @type {any} */ let caught;
+    assert.throws(() => migrateSection({ type: 'section', id: 's', blocks: {} }), (error) => (caught = error, true));
+    assert.equal(caught.message, 'section.blocks: blocks is a list');
+    return caught;
+  };
+  const unreadable = Object.defineProperty(earlier(), 'message', { get() { throw new Error('read a replayed one'); } });
+  const rewritten = Object.assign(earlier(), { message: 'rewritten', code: 'rewritten', findings: [] });
+  for (const replayed of [unreadable, rewritten]) {
+    const trap = () => new Proxy({}, { getPrototypeOf: () => Object.prototype, ownKeys() { throw replayed; } });
+    assert.deepEqual(readStoredSection(trap()), { fault: 'section: cannot be read as JSON data' });
+    assert.throws(() => migrateSection(trap()), (error) => {
+      assert.ok(error instanceof StoredSectionError && error !== replayed);
+      assert.deepEqual([error.code, error.message], ['stored-data', 'section: cannot be read as JSON data']);
+      return true;
+    });
+  }
+});
