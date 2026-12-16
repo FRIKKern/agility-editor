@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
-import { chromeUp, findChrome, profileDir } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, profileDir } from '../../scripts/lib/chrome.mjs';
 import { resolvePlaces } from '../../src/canvas/grid.js';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { judge } from '../judge.mjs';
@@ -12,7 +12,7 @@ const FOCAL_LAW = 'focal-outside-crop';
 const widths = { compact: [320, 480], wide: [768, 1280, 1440] };
 const passage = { id: FOCAL_LAW, status: 'pass', measured: 0, threshold: 0 };
 
-test('Chrome cover crops hold the M1 focal points at five widths', { skip: !findChrome() }, async (t) => {
+test('Chrome cover crops hold the M1 focal points at five widths', async (t) => {
   const port = 27500 + (process.pid % 1000);
   let pid;
   try {
@@ -135,7 +135,7 @@ async function ownedChrome(run) {
 }
 
 test('Chrome crops a derived compact frame at the wide focal point on the canvas and both live pages',
-  { skip: !findChrome() }, async (t) => {
+  async (t) => {
     await ownedChrome(async (port) => {
       for (const [picture, src] of Object.entries(PICTURES)) {
         for (const { focal, at, position } of POINTS) {
