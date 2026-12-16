@@ -100,12 +100,58 @@ test('expandable and tabs are details: open as stored, tabs one named group with
   const panels = [...tabs.querySelectorAll(':scope > details')];
   assert.deepEqual(panels.map((d) => d.querySelector('summary').textContent), ['Mac', 'Linux']);
   assert.deepEqual(panels.map((d) => d.open), [true, false]);
-  assert.deepEqual(new Set(panels.map((d) => d.getAttribute('name'))), new Set(['agility-tabs-tb']));
+  assert.deepEqual(new Set(panels.map((d) => d.getAttribute('name'))), new Set(['agility-tabs-/tb']));
   const heading = tabs.querySelector('h3[data-agility-child="tb-1"]');
   assert.equal(heading.textContent, 'Install');
   assert.equal(heading.hasAttribute('id'), false, 'a nested heading takes no page anchor');
   const unnamed = one({ id: 'tb2', type: 'tabs', tabs: [{ blocks: [{ id: 'p', type: 'paragraph', text: 'x' }] }] });
   assert.equal(unnamed.querySelector('summary').textContent, 'Tab 1');
+});
+
+/** Each tabs block's group name, in drawing order; a block whose tabs disagree on their name fails. */
+const groupNames = (root) => [...root.querySelectorAll('[data-slot="agility-tabs"]')].map((tabs) => {
+  const names = new Set([...tabs.querySelectorAll(':scope > details')].map((d) => d.getAttribute('name')));
+  assert.equal(names.size, 1, 'one tabs block is one group');
+  return [...names][0];
+});
+const tab = (label, blocks) => ({ label, blocks });
+const inner = (id, label) => ({ ...(id === undefined ? {} : { id }), type: 'tabs', tabs: [tab(`${label} one`, [
+  { type: 'paragraph', text: `${label} body` }]), tab(`${label} two`, [{ type: 'paragraph', text: 'more' }])] });
+
+test('every tabs block has its own group, nested with no id or a repeated id, or in another section', async () => {
+  const outer = { id: 'outer', type: 'tabs', tabs: [
+    tab('No ids', [inner(undefined, 'A'), inner(undefined, 'B')]),
+    tab('Same ids', [inner('dup', 'C'), { type: 'expandable', summary: 'Inside', blocks: [inner('dup', 'D')] }]),
+    tab('Both', [inner('dup', 'E'), inner(undefined, 'F')])] };
+  const names = groupNames(parse(draw(outer)));
+  assert.equal(names.length, 7, 'the outer tabs and six nested ones');
+  assert.equal(new Set(names).size, 7, `no two tabs blocks share a group: ${names.join(', ')}`);
+  const at = (block, place) => groupNames(parse(blockHtml(block, [], new Set(), undefined, place)))[0];
+  assert.notEqual(at(inner('c', 'G'), 'a/b'), at(inner('b/c', 'H'), 'a'), 'a / inside an id cannot join two places');
+  const section = (id) => ({ ...createM1Page(), id, blocks: [inner('tb', id)] });
+  const doc = { _id: 'home', _type: 'page', _rev: 'r1', _updatedAt: '2026-12-01T10:00:00.000Z', fields: [],
+    sections: [section('s1'), section('s2')] };
+  for (const { layout } of doc.sections) for (const frame of Object.values(layout.frames)) frame.places = {};
+  const result = renderPageShape(await runQuery([doc], PAGE_QUERY, { id: 'home' }));
+  assert.equal(result.status, 200, JSON.stringify(result.findings));
+  const pageNames = groupNames(JSDOM.fragment(result.html));
+  assert.deepEqual(pageNames, ['agility-tabs-s1/tb', 'agility-tabs-s2/tb'], 'same block id, two sections, two groups');
+});
+
+test('a toc anchor no address can carry (a lone surrogate) is drawn as words, never thrown', async () => {
+  const block = { id: 'tc', type: 'toc', items: [{ text: 'Broken', anchor: '\ud800' },
+    { text: 'Fine', anchor: 'fine' }, { text: 'Also broken', anchor: 'x\udfffy' }] };
+  let html = '';
+  assert.doesNotThrow(() => { html = draw(block); });
+  const items = [...parse(html).querySelectorAll('li')];
+  assert.deepEqual(items.map((li) => li.textContent), ['Broken', 'Fine', 'Also broken']);
+  assert.deepEqual(items.map((li) => li.querySelector('a')?.getAttribute('href') ?? null), [null, '#fine', null]);
+  const doc = { _id: 'home', _type: 'page', _rev: 'r1', _updatedAt: '2026-12-01T10:00:00.000Z', fields: [],
+    sections: [{ ...createM1Page(), blocks: [block] }] };
+  for (const frame of Object.values(doc.sections[0].layout.frames)) frame.places = {};
+  const result = renderPageShape(await runQuery([doc], PAGE_QUERY, { id: 'home' }));
+  assert.equal(result.status, 200, 'the page is drawn, not a 500');
+  assert.match(result.html, /<li dir="auto">Broken<\/li>/);
 });
 
 test('a gallery draws each picture as a figure in a list, with its caption and a known layout', () => {

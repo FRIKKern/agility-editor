@@ -42,16 +42,18 @@ export function headingLevel(block) {
 }
 
 /** One block's markup, the only copy: a site page, /live and /site (scripts/lib/) all draw blocks with it. '' for a
- * block readers miss, so its cell stays empty. A heading's link target is its id when `anchors` holds it. A block
- * nested `depth` levels inside a catalog block (page-render-catalog.js) is marked as a child, not a page block.
+ * block readers miss, so its cell stays empty. A heading's link target is its id when `anchors` holds it. `at` is a
+ * page block's section id, or a nested block's place (page-render-catalog.js), which is marked as a child.
  * @param {Block | undefined} block @param {FieldTitles | undefined} fields @param {ReadonlySet<string>} anchors
- * @param {unknown} [pageUrl] @param {number} [depth] */
-export function blockHtml(block, fields, anchors, pageUrl, depth = 0) {
+ * @param {unknown} [pageUrl] @param {string | string[]} [at] */
+export function blockHtml(block, fields, anchors, pageUrl, at = '') {
   if (!block) return '';
-  const mark = depth ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
+  const kid = Array.isArray(at);
+  const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
-  if (CATALOG_TYPES.includes(block.type)) return catalogHtml(block, { mark, escape: escapeHtml, depth,
-    child: (inner) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, depth + 1) });
+  if (CATALOG_TYPES.includes(block.type)) return catalogHtml(block, { mark, escape: escapeHtml,
+    at: kid ? at : [at, String(block.id)],
+    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place) });
   if (isAction(block)) {
     const label = actionWords(block), href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
@@ -100,7 +102,7 @@ function frameCss(section, scope, frameName) {
  * @param {Section} section @param {number} at @param {(Block | undefined)[]} shown the blocks readers see
  * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: string }} page */
 function sectionParts(section, at, shown, { anchors, fields, frame }) {
-  const content = shown.map((block) => blockHtml(block, fields, anchors, section.pageUrl));
+  const content = shown.map((block) => blockHtml(block, fields, anchors, section.pageUrl, section.id));
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {
     const title = readerSectionTitle(section);

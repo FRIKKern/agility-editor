@@ -60,7 +60,7 @@ M1 fields unchanged.
 | toc | a `nav` of lists nested by level, each entry a `#anchor` link; entries past `depth` are left out |
 | steps | an `ol`, a step's title in `strong` above its nested blocks |
 | expandable | a `details`, open when `open` is true |
-| tabs | one `details` per tab in a named group, so one opens at a time; the first is open |
+| tabs | one `details` per tab in a group named by the block's place on the page, so one opens at a time; the first is open |
 | gallery | a `figure` holding a list of figures, then its caption |
 
 A nested block is drawn by `blockHtml` too, marked `data-agility-child`, never `data-block`, and nesting stops at six

@@ -12,9 +12,11 @@ import { QUOTE } from './prose.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /**
- * `mark` is the block's data attribute, `escape` the page's escaper, `depth` how deep the block is nested and `child`
- * draws one nested block, '' for a block readers miss.
- * @typedef {{ mark: string, escape: (text: unknown) => string, depth: number, child: (block: Block) => string }} Opts
+ * `mark` is the block's data attribute, `escape` the page's escaper, `at` its place on the page (its section's id, its
+ * own id, then one part per level it is nested) and `child` draws one nested block at its place, '' for a block
+ * readers miss.
+ * @typedef {{ mark: string, escape: (text: unknown) => string, at: string[],
+ *   child: (block: Block, at: string[]) => string }} Opts
  */
 
 export const CATALOG_TYPES = Object.freeze(['eyebrow', 'expandable', 'gallery', 'pullquote', 'steps', 'tabs', 'toc']);
@@ -43,13 +45,36 @@ const ownWords = (part) => words(part.text) || words(part.content);
 /** @param {unknown} value @returns {Record<string, unknown>[]} */
 const records = (value) => Array.isArray(value) ? value.filter(isRecord) : [];
 
-/** A part's nested blocks, from `blocks`, else `children`, drawn one level down. @param {Record<string, unknown>} part
- * @param {Opts} opts */
-function nested(part, { depth, child }) {
-  if (depth + 1 >= MAX_DEPTH) return '';
-  const list = Array.isArray(part.blocks) ? part.blocks : part.children;
-  return records(list).filter((block) => hasText(block.type))
-    .map((block) => child(/** @type {Block} */ (block))).join('');
+/** The records in a stored list, each with its index there. @param {unknown} value
+ * @returns {[Record<string, unknown>, number][]} */
+const indexed = (value) => Array.isArray(value)
+  ? value.flatMap((item, n) => isRecord(item) ? [/** @type {[Record<string, unknown>, number]} */ ([item, n])] : [])
+  : [];
+
+/** How many levels a block is nested inside catalog blocks: 0 for a page block. @param {Opts} opts */
+const depthOf = ({ at }) => at.length - 2;
+
+/** A place as one name: its parts joined by '/', each backslash and '/' in a part escaped, so no two places share one.
+ * @param {string[]} at */
+const placeName = (at) => at.map((part) => part.replace(/[\\/]/g, '\\$&')).join('/');
+
+/** A part's nested blocks, from `blocks`, else `children`, drawn one level down. Each sits at its own place: `n`, the
+ * part's index in its block, and its own index in the list. @param {Record<string, unknown>} part @param {Opts} opts
+ * @param {number} [n] */
+function nested(part, opts, n = 0) {
+  if (depthOf(opts) + 1 >= MAX_DEPTH) return '';
+  return indexed(Array.isArray(part.blocks) ? part.blocks : part.children).filter(([block]) => hasText(block.type))
+    .map(([block, i]) => opts.child(/** @type {Block} */ (block), [...opts.at, `${n}.${i}`])).join('');
+}
+
+/** An anchor as a link to its place on this page; '' when no address can carry it (a lone surrogate).
+ * @param {string} anchor */
+function anchorHref(anchor) {
+  try {
+    return `#${encodeURIComponent(anchor)}`;
+  } catch {
+    return '';
+  }
 }
 
 /** @param {string} words @param {Opts} opts */
@@ -79,7 +104,7 @@ function toc(block, { mark, escape }) {
   const deepest = level(block.depth, 6);
   const items = records(block.items).map((item) => ({
     text: ownWords(item) || words(item.title) || words(item.label), level: level(item.level, 1),
-    anchor: hasText(item.anchor) ? item.anchor.trim() : '',
+    href: hasText(item.anchor) ? anchorHref(item.anchor.trim()) : '',
   })).filter((item) => item.text && item.level <= deepest);
   if (!items.length) return '';
   const tag = block.numbered === true ? 'ol' : 'ul';
@@ -90,8 +115,7 @@ function toc(block, { mark, escape }) {
     if (open.length && item.level === open[open.length - 1]) html += '</li>';
     else html += `<${tag} style="${LIST}">`, open.push(item.level);
     const text = escape(item.text);
-    html += `<li dir="auto">${item.anchor
-      ? `<a href="#${escape(encodeURIComponent(item.anchor))}">${text}</a>` : text}`;
+    html += `<li dir="auto">${item.href ? `<a href="${escape(item.href)}">${text}</a>` : text}`;
   }
   html += `</li></${tag}>`.repeat(open.length);
   const name = words(block.title) || 'Contents';
@@ -101,8 +125,8 @@ function toc(block, { mark, escape }) {
 
 /** @param {Block} block @param {Opts} opts */
 function steps(block, opts) {
-  const drawn = records(block.steps).map((step) => {
-    const title = words(step.title), text = ownWords(step), body = nested(step, opts);
+  const drawn = indexed(block.steps).map(([step, n]) => {
+    const title = words(step.title), text = ownWords(step), body = nested(step, opts, n);
     const head = title ? `<p dir="auto"><strong>${opts.escape(title)}</strong></p>` : '';
     return title || text || body ? `<li>${head}${text ? line(text, opts) : ''}${body}</li>` : '';
   }).filter(Boolean);
@@ -121,13 +145,13 @@ function expandable(block, opts) {
     ` ${opts.mark} data-slot="agility-expandable"${block.open === true ? ' open' : ''}`);
 }
 
-/** Tabs without script: each tab a details in one named group, so opening one closes the rest; the first is open.
- * @param {Block} block @param {Opts} opts */
+/** Tabs without script: each tab a details in one group named by the block's place, so opening one closes the rest
+ * of its own tabs only; the first is open. @param {Block} block @param {Opts} opts */
 function tabs(block, opts) {
-  const group = ` name="${opts.escape(`agility-tabs-${String(block.id ?? opts.depth)}`)}"`;
-  const drawn = records(block.tabs).map((tab, i) => {
-    const label = words(tab.label) || words(tab.title), body = nested(tab, opts);
-    return label || body ? { label: label || `Tab ${i + 1}`, body } : null;
+  const group = ` name="${opts.escape(`agility-tabs-${placeName(opts.at)}`)}"`;
+  const drawn = indexed(block.tabs).map(([tab, n]) => {
+    const label = words(tab.label) || words(tab.title), body = nested(tab, opts, n);
+    return label || body ? { label: label || `Tab ${n + 1}`, body } : null;
   }).filter((tab) => tab !== null);
   if (!drawn.length) return '';
   const panels = drawn.map(({ label, body }, i) => details(label, body, opts, `${group}${i ? '' : ' open'}`));
@@ -138,10 +162,12 @@ function tabs(block, opts) {
  * out. @param {Block} block @param {Opts} opts */
 function gallery(block, opts) {
   const items = Array.isArray(block.items) ? block.items : [];
-  const shown = opts.depth + 1 >= MAX_DEPTH ? [] : items
-    .map((item) => typeof item === 'string' ? { src: item } : item).filter(isRecord)
-    .map((item) => /** @type {Block} */ ({ ...item, type: 'figure' }))
-    .filter((item) => figureSource(item) || hasText(item.alt)).map(opts.child).filter(Boolean);
+  const shown = depthOf(opts) + 1 >= MAX_DEPTH ? [] : items.map((item, i) => {
+    const picture = typeof item === 'string' ? { src: item } : item;
+    if (!isRecord(picture)) return '';
+    const figure = /** @type {Block} */ ({ ...picture, type: 'figure' });
+    return figureSource(figure) || hasText(figure.alt) ? opts.child(figure, [...opts.at, `0.${i}`]) : '';
+  }).filter(Boolean);
   const caption = words(block.caption);
   if (!shown.length && !caption) return '';
   const layout = typeof block.layout === 'string' && /^[a-z][a-z-]{0,23}$/.test(block.layout) ? block.layout : 'grid';
