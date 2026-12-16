@@ -1,5 +1,5 @@
 import { types } from 'node:util';
-import { contrastRatio, hexColour } from '../judge.mjs';
+import { contrastRatio, hexColour } from './colour.mjs';
 
 const MINIMUMS = { normal: 7, large: 4.5, ui: 3, ring: 3 };
 const SCHEMES = /** @type {const} */ (['light', 'dark']);

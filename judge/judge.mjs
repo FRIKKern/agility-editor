@@ -2,7 +2,8 @@
 // publish. judge(snapshot) is pure: it reads a recorded measurement (boxes per
 // frame and width, content sizes, sections, headings, colour pairs; no browser)
 // and returns a proof bundle shaped by proof-bundle.schema.json. Live measurements
-// use frames. The matching canvas measurements use canvas_frames.
+// use frames. The matching canvas measurements use canvas_frames. A snapshot that
+// declares site_styles has every declared pair graded too (lib/site-styles.mjs).
 //
 // CLI: node judge.mjs [mutations-dir] checks the seeded faults: clean/ must
 // pass, every other folder must fail exactly the law it is named after, and a
@@ -10,7 +11,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { contrastRatio, hexColour } from './lib/colour.mjs';
 import { verifyParity } from './lib/parity.mjs';
+import { validateSiteStyles } from './lib/site-styles.mjs';
+
+export { contrastRatio, hexColour };
 
 export const JUDGE_VERSION = '0.1.0';
 export const LAWS = [
@@ -18,23 +23,6 @@ export const LAWS = [
   'focal-outside-crop', 'missing-alt', 'empty-heading', 'reading-order', 'box-outside-section', 'incomplete',
 ];
 const NARROW = 320;
-
-const channel = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-// Only #rgb and #rrggbb are read; anything else is not a colour the judge can grade (law incomplete).
-export function hexColour(value) {
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(value ?? ''));
-  if (!m) return null;
-  return m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
-}
-const luminance = (hex) => {
-  const n = parseInt(hexColour(hex), 16);
-  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
-};
-// WCAG 2 contrast ratio of two #rrggbb colours.
-export function contrastRatio(fg, bg) {
-  const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
-  return (hi + 0.05) / (lo + 0.05);
-}
 
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 const contains = (r, b) => b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h;
@@ -111,6 +99,16 @@ export function judge(snapshot, { now = snapshot.measured_at } = {}) {
     if (ratio < min) count.contrast += 1;
     return [{ fg, bg, ratio: Math.round(ratio * 100) / 100, min, where: String(where ?? '') }];
   });
+  // Site styles refuse failing pairs: a declared pair below its floor in either scheme fails contrast, and a
+  // declaration the judge cannot grade is incomplete. A snapshot that declares no site styles is judged as before.
+  // Each graded pair is listed, its ratio rounded down so a refused pair never reads as reaching its floor.
+  if (Object.hasOwn(snapshot, 'site_styles')) {
+    const site = validateSiteStyles(snapshot.site_styles);
+    for (const { code } of site.failures) count[code === 'contrast' ? 'contrast' : 'incomplete'] += 1;
+    for (const { path, fg, bg, ratio, min } of site.pairs) {
+      if (ratio !== null) contrast.push({ fg, bg, ratio: Math.floor(ratio * 100) / 100, min, where: `site ${path}` });
+    }
+  }
 
   const laws = LAWS.map((id) => ({ id, status: count[id] ? 'fail' : 'pass', measured: count[id], threshold: 0 }));
   return {
