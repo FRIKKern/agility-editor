@@ -211,6 +211,13 @@ export function mergeTraces(base, traces, step, domain = {}) {
         lose(placeKey, stamped, entry);
         winners.delete(placeKey);
       }
+    } else if (parts[0] === 'place') {
+      // While an unpin holds the frame it is derived, so a place there writes every box and replaces the unpin.
+      const pinKey = JSON.stringify(['pin', op.section, op.frame]), holder = winners.get(pinKey);
+      if (holder?.stamped.op.pin === null) {
+        lose(pinKey, stamped, holder);
+        winners.delete(pinKey);
+      }
     }
     winners.set(key, { parts, stamped, after: doc });
   }
