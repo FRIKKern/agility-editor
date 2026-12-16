@@ -1,6 +1,5 @@
 /// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
-import { hasText } from '../model/block-words.js';
 import { isContactUrl, safeContactUrl } from '../model/page-url.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, chip, QUOTE_CELL } from './mail-cells.js';
 import { CALLOUT_GAP } from './mail-callout-gap.js';
@@ -9,7 +8,7 @@ import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 import { anchorCount, linkFragment } from './mail-fragments.js';
 import { LEAD_ACTION, LEAD_INTRO, LEAD_STYLE, LEAD_TITLE } from './mail-lead.js';
 import { readList } from './mail-list-style.js';
-import { METRIC_CELL, TITLE } from './mail-metric.js';
+import { calloutFits, METRIC_CELL, TITLE } from './mail-metric.js';
 import { AUTO_DIR, ESCAPED, ESCAPED_CHAR, LEADING_PREHEADER } from './mail-preheader.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -175,8 +174,7 @@ export function validateMailHtml(input, expectedSpec) {
 
     if (callout) {
       const note = match(CALLOUT, html, at);
-      // A title is drawn only when it has visible words, on every surface (block-words.js).
-      if (!note || (note[1] !== undefined && !hasText(decode(note[1])))) return malformed();
+      if (!note || !calloutFits(note, row[2])) return malformed();
       at += note[0].length;
       columns.rows++;
       continue;
