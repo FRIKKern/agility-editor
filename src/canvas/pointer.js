@@ -1,4 +1,5 @@
 import { stepName } from '../model/block-said.js';
+import { frameAt } from '../model/place.js';
 import { snapshot } from '../geometry/snapshot.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { startDrag, updateDrag, dropDragOps, DRAG_COPY_LABEL } from '../core/gesture/drag.js';
@@ -21,7 +22,7 @@ const THRESHOLD = 4;
 const WIDTH_STEP = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -Infinity, End: Infinity };
 
 function derivedPlaces(/** @type {Section} */ section, /** @type {string} */ frame) {
-  return section.layout.frames[frame].places ? undefined : resolvePlaces(section, frame);
+  return frameAt(section, frame)?.places ? undefined : resolvePlaces(section, frame);
 }
 
 const pixels = (/** @type {string} */ s) => Number.parseFloat(s) || 0;
@@ -76,7 +77,7 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
   const id = block.dataset.blockId, derived = derivedPlaces(section, frame);
   const orig = areaOf(section, frame, id, derived);
   const [r0, c0, r1, c1] = orig;
-  const end = Math.max(c0 + 1, Math.min(section.layout.frames[frame].cols + 1, c1 + WIDTH_STEP[ev.key]));
+  const end = Math.max(c0 + 1, Math.min(frameAt(section, frame).cols + 1, c1 + WIDTH_STEP[ev.key]));
   const op = dropOp({ sid: section.id, frame, id, orig, target: [r0, c0, r1, end], derived });
   if (op) {
     const name = stepName(section.blocks.find((item) => item.id === id), undefined, fields);

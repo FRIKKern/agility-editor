@@ -2,7 +2,7 @@ import { selectFrame } from '../geometry/breakpoints.js';
 import { computeSurfaceGrid } from '../geometry/surface-grid.js';
 import { detectTextClipping } from '../geometry/text-fit.js';
 import { fieldPath, isRecord, projectBlock, resolveBlockValue } from '../model/binding.js';
-import { isPinned, validateSection } from '../model/place.js';
+import { frameAt, isPinned, validateSection } from '../model/place.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
 
 /**
@@ -142,7 +142,7 @@ function budgets(section, surface, width) {
   const { frames, grid } = section.layout;
   const preferred = selectFrame(width);
   const reference = Object.values(frames).find(({ ref }) => ref === true);
-  const frame = Object.hasOwn(frames, preferred) ? frames[preferred] : reference;
+  const frame = frameAt(section, preferred) ?? reference;
   const pinned = isPinned(frame);
   const places = pinned ? frame.places : reference.places;
   const row = ROW_HEIGHTS.get(grid.row) ?? 48;

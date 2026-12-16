@@ -1,6 +1,6 @@
 // Translate a selection as one rectangle on the grid, then drop it as one Seam 2 batch.
 import { snapColumn, snapRow } from '../../geometry/snap.js';
-import { isPinned, readingOrder, validateSection } from '../../model/place.js';
+import { frameAt, isPinned, readingOrder, validateSection } from '../../model/place.js';
 import { dragAxis } from './drag-axis.js';
 import { boxOf } from './drop.js';
 
@@ -45,7 +45,7 @@ function preview(grid, target, members) {
  * @returns {GroupMoveState | null}
  */
 export function startGroupMove(section, frameName, ids, point, grid, { derived } = {}) {
-  const frame = section?.layout?.frames?.[frameName];
+  const frame = frameAt(section, frameName);
   const pending = new Set(ids);
   if (!frame || !pending.size || pending.size !== ids.length || !Array.isArray(section.blocks)) return null;
   const { cols } = frame;

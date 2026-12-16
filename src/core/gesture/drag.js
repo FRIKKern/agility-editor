@@ -1,4 +1,5 @@
 // Shared by the canvas and gesture replay. Alt is sampled at press, Shift on each move.
+import { frameAt } from '../../model/place.js';
 import { dropCopies } from './drag-copy.js';
 import { startMove, updateMove, endMove } from './move.js';
 import { startGroupMove, updateGroupMove, dropGroupOps } from './group-move.js';
@@ -33,7 +34,7 @@ export function dropDragOps(section, state) {
   const moves = 'members' in state ? dropGroupOps(state) : [endMove(state)].filter(Boolean);
   if (!state.copy || !moves.length) return moves;
   const { frame, derived } = moves[0];
-  const places = section.layout.frames[frame].places ?? derived;
+  const places = frameAt(section, frame)?.places ?? derived;
   const front = Math.max(0, ...Object.values(places).map(place => place.z ?? 0));
   // Copy in reading order but keep the group's internal paint order in front of the originals.
   const stacked = [...moves].sort((a, b) => (places[a.id].z ?? 0) - (places[b.id].z ?? 0));

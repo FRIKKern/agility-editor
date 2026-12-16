@@ -2,7 +2,7 @@
 // and pin-frame, plus the section width edit. Each returns a new section and its exact inverse.
 // An op the seam 1 validator (src/model/place.js) would find a new fault in is refused with an OpRefused error.
 
-import { validateSection, isPinned, isSectionVariant } from '../model/place.js';
+import { COMPACT_COLS, frameAt, isImpliedFrame, isPinned, isSectionVariant, validateSection } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -16,12 +16,15 @@ import { validateSection, isPinned, isSectionVariant } from '../model/place.js';
  * - relate: `at` is where the relation goes in the list (default: the end).
  * - pin-frame: `pin: null` unpins and takes the places out (rule 2); `places`, when given, are written as the
  *   frame's places (`null`: none). Pinning a derived frame needs `places`, the derived boxes, so nothing jumps.
+ *   `implied: true` takes a stored compact frame out, back to the one the section implies (an inverse only).
+ * - A place or pin-frame on the compact frame a wide-only section implies (model/place.js) stores it first, as
+ *   `{ cols: 8 }`, and its inverse carries `implied: true`, so Undo leaves the section as it was.
  * @typedef {{ op: 'place', section?: string, frame: string, id: string, area: number[] | null, z?: number | null,
  *   focal?: [number, number] | null, derived?: Record<string, Place> }} PlaceOp
  * @typedef {{ op: 'relate', section?: string, relation: any, at?: number }} RelateOp
  * @typedef {{ op: 'unrelate', section?: string, index: number }} UnrelateOp
  * @typedef {{ op: 'pin-frame', section?: string, frame: string, pin: { by: string, reason: string } | null,
- *   places?: Record<string, Place> | null }} PinFrameOp
+ *   places?: Record<string, Place> | null, implied?: true }} PinFrameOp
  * @typedef {{ op: 'set-section-variant', section?: string, variant: Section['variant'] | null }} SectionVariantOp
  * @typedef {PlaceOp | RelateOp | UnrelateOp | PinFrameOp | SectionVariantOp} ArrangeOp
  */
@@ -66,11 +69,36 @@ export function applyOp(section, op) {
   return { section: next, inverse };
 }
 
-/** The frame an op names, or a refusal. */
-function frameOf(layout, name) {
-  const f = isObject(layout.frames) ? layout.frames[name] : undefined;
+/**
+ * The frame an op names, or a refusal. The compact frame a wide-only section implies is stored first; `implied` says
+ * so, and the op's inverse takes it out again.
+ * @param {Section} section @param {string} name
+ */
+function frameOf(section, name) {
+  const { layout } = section;
+  const implied = typeof name === 'string' && isImpliedFrame(section, name);
+  if (implied) layout.frames[name] = frameAt(section, name);
+  const f = isObject(layout.frames) && typeof name === 'string' && Object.hasOwn(layout.frames, name)
+    ? layout.frames[name] : undefined;
   if (!isObject(f)) throw new OpRefused('frame', `${name} is not a frame of this section`);
-  return f;
+  return { f, implied };
+}
+
+/**
+ * Takes a stored compact frame out, so the section implies it again. Refused unless storing it again (the inverse)
+ * gives back exactly this frame: compact, 8 columns, nothing but pin and places, and a wide reference frame.
+ * @param {Section} section @param {PinFrameOp} op
+ */
+function takeOut(section, op) {
+  const frames = section.layout.frames;
+  const f = isObject(frames) && typeof op.frame === 'string' && Object.hasOwn(frames, op.frame)
+    ? frames[op.frame] : undefined;
+  if (!isObject(f)) throw new OpRefused('frame', `${op.frame} is not a frame of this section`);
+  const own = Object.keys(f).every((k) => k === 'cols' || k === 'pin' || k === 'places');
+  delete frames[op.frame];
+  if (!own || f.cols !== COMPACT_COLS || !isImpliedFrame(section, op.frame))
+    throw new OpRefused('implied', `${op.frame} is not a frame the section implies without storing it`);
+  return { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: f.places ?? null };
 }
 
 /** @type {Record<string, (section: Section, op: any) => object>} */
@@ -86,14 +114,15 @@ const VERBS = {
   },
 
   /** @param {Section} section @param {PlaceOp} op */
-  place({ layout }, op) {
-    const f = frameOf(layout, op.frame);
+  place(section, op) {
+    const { f, implied } = frameOf(section, op.frame);
     const id = op.id;
     if (typeof id !== 'string') throw new OpRefused('id', 'place names one block id');
     if (!isPinned(f)) {
       if (!isObject(op.derived)) throw new OpRefused('derived', `${op.frame} is derived: place needs its boxes`);
       if (op.area === null) throw new OpRefused('area', `${op.frame} is derived: it has no place to take out`);
-      const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: null };
+      const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: null,
+        ...(implied && { implied: true }) };
       f.places = structuredClone(op.derived);
       write(f.places, id, op);
       return inverse;
@@ -132,10 +161,13 @@ const VERBS = {
   },
 
   /** @param {Section} section @param {PinFrameOp} op */
-  'pin-frame'({ layout }, op) {
-    const f = frameOf(layout, op.frame);
+  'pin-frame'(section, op) {
+    if (op.implied !== undefined && op.implied !== true) throw new OpRefused('implied', 'implied is true or left out');
+    if (op.implied) return takeOut(section, op);
+    const { f, implied } = frameOf(section, op.frame);
     if (op.pin !== null && !isObject(op.pin)) throw new OpRefused('pin', 'pin-frame takes { by, reason } or null');
-    const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: f.places ?? null };
+    const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: f.places ?? null,
+      ...(implied && { implied: true }) };
     let places = op.places;
     if (places === undefined) places = op.pin === null ? null : f.places;
     if (places === undefined) throw new OpRefused('derived', `${op.frame} is derived: pinning it needs its boxes`);

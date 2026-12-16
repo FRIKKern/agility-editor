@@ -1,5 +1,5 @@
 import { fieldPath, isRecord } from '../model/binding.js';
-import { isPinned, readingOrder } from '../model/place.js';
+import { frameAt, isPinned, readingOrder } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Area} Area */
@@ -44,9 +44,7 @@ export function filterSelection(section, ids, { role, fieldBound, field } = {}) 
 
 /** @param {Section} section @param {string} frame @param {FrameOptions['derived']} [derived] */
 function framePlaces(section, frame, derived) {
-  const frames = section?.layout?.frames;
-  if (!frames || !Object.hasOwn(frames, frame)) return null;
-  const stored = frames[frame];
+  const stored = frameAt(section, frame);
   if (!stored || !Number.isSafeInteger(stored.cols + 1) || stored.cols < 1) return null;
   const pinned = isPinned(stored);
   const places = pinned ? stored.places : derived;

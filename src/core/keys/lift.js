@@ -10,7 +10,7 @@
 
 import { blockName } from '../../model/block-name.js';
 import { stepName } from '../../model/block-said.js';
-import { isPinned } from '../../model/place.js';
+import { frameAt, isPinned } from '../../model/place.js';
 import { applyOp } from '../../ops/place.js';
 
 /** @typedef {[number, number, number, number]} Area [rowStart, colStart, rowEnd, colEnd], exclusive ends */
@@ -53,7 +53,7 @@ export function keyArea(area, key, shift, cols) {
  * @param {any} section @param {Target} target @param {Key} ev @param {Boxes} [boxes]
  */
 export function placeOpFor(section, target, ev, boxes) {
-  const f = section?.layout?.frames?.[target.frame];
+  const f = frameAt(section, target.frame);
   if (!f || !Number.isInteger(f.cols) || !isArrow(ev.key)) return null;
   const derived = isPinned(f) ? null : boxes?.(section, target.frame) ?? null;
   const places = isPinned(f) ? f.places : derived;

@@ -9,7 +9,7 @@
 // in block-templates.js starts it, so the two agree even where full-width fallback rows are planned.
 
 import { leftEdge, outlineLevel, templateGroupAt } from '../core/block-templates.js';
-import { isPinned } from '../model/place.js';
+import { frameAt, isPinned } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -79,7 +79,7 @@ export function insertionOps(base, { state, blockIds }, after) {
   /** @type {Map<string, Record<string, Place>>} */ const derived = new Map();
   for (const [frame, { places: planned, cols }] of Object.entries(state.section.layout.frames)) {
     if (!planned || !blockIds.some((id) => Object.hasOwn(planned, id))) continue;
-    const old = base.layout.frames[frame];
+    const old = frameAt(base, frame);
     const boxes = isPinned(old) ? old.places
       : Object.fromEntries(Object.entries(planned).filter(([id]) => !fresh.has(id)));
     if (!isPinned(old)) derived.set(frame, boxes);

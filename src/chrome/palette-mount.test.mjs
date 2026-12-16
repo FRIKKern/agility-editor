@@ -208,14 +208,15 @@ test('a template that fails to commit leaves the draft as it was', () => {
     assert.match(status.textContent, /Could not add the block/);
   }
 
-  // the palette cannot plan the template: the section has no compact frame
-  const wideOnly = createM1Page();
-  delete wideOnly.layout.frames.compact;
-  const { state, calls, click, press, status } = setup({ section: wideOnly, frame: 'compact' });
+  // the palette cannot plan the template: no wide frame
+  const narrow = createM1Page();
+  delete narrow.layout.frames.wide;
+  narrow.layout.frames.compact.ref = true;
+  const { state, calls, click, press, status } = setup({ section: narrow, frame: 'wide' });
   click();
   press('hero');
   assert.equal(calls.batches.length, 0);
-  assert.deepEqual(state.section, wideOnly);
+  assert.deepEqual(state.section, narrow);
   assert.match(status.textContent, /Could not add Hero/);
 });
 
