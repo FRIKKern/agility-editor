@@ -25,7 +25,7 @@
 
 ## Run it
 
-Use Node.js 22 or later. **Check page** also needs Chrome or Chromium.
+Use Node.js 22.12 or later. **Check page** also needs Chrome or Chromium.
 
 ```sh
 npm ci
