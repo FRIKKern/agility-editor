@@ -31,6 +31,40 @@ site ─┬─ baseUrl        https://site.example        (an HTTPS origin, no t
   follows one redirect, to a page.
 - **Drafts.** `draft: true` pages are never in the sitemap and are missing unless the host previews drafts.
 
+## From Barkpark
+
+A site is one stored document of `_type == "site"` that holds the keys above. `SITE_QUERY` in
+[`src/core/site-fetch.js`](../src/core/site-fetch.js) reads it by `$id` in the site type's own keys:
+
+```
+stored site document ──SITE_QUERY($id)──► site ──readSite──► the copy a host routes
+   (_type "site")       any GROQ engine
+```
+
+- **Absent, never null.** GROQ answers `null` for a missing attribute, so every optional key (`globalSections`,
+  `redirects`, the header and footer, and each page's `draft`, `noindex`, `lastmod`, `sections`, `globals`) is
+  projected only when `defined`. A key stored as `null` is left out the same way.
+- **Only the type's keys.** Pages keep `id`, `path`, `title` and those optional keys; redirects keep `from`, `to`,
+  `status`; global sections keep `header` and `footer`. A stored `_key`, `_type` or any other key never reaches a host.
+  Sections come back as stored.
+- **Drafts.** Under `published`, Barkpark's default, a site that was never published is `null`. `drafts` lays the
+  draft over it with `id` still the published id; `raw` reads `drafts.<id>` by that id.
+
+`fetchSite(siteId, { config, env, fetch })` sends it to Barkpark's query URL with the settings `fetchPage` reads
+([PAGE-SHAPE.md](PAGE-SHAPE.md)): `config`, or `siteConfig(env)`. It never throws and never runs a getter of its
+options, settings or answer:
+
+| Answer | Result |
+|---|---|
+| a site | `200` with `site`, the copy `readSite` made |
+| `null` | `404` (`site-missing`) |
+| breaks the site type | `422` with the findings of `validateSite` |
+| settings or id that cannot make a query | `500` (`config`); an id is a Barkpark document id, at most 128 characters |
+| Barkpark unreachable, not `ok`, not JSON, or no `result` | `502` (`fetch`) |
+
+Held by: `test/site-fetch.test.mjs` (the query over stored documents through groq-js in every perspective, and each
+answer). The starters still serve a site from a file; reading it with `fetchSite` is their next step.
+
 ## On the dev server
 
 | Request | Answer |

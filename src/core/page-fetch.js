@@ -57,41 +57,62 @@ export function configFindings(config, id) {
   return out;
 }
 
-/** Barkpark's query URL for one page: GET …/v<apiVersion>/data/query/<dataset> with `$id` as a JSON string.
- * @param {SiteConfig} config @param {string} id */
-export function pageQueryUrl(config, id) {
+/** Barkpark's query URL for `query`: GET …/v<apiVersion>/data/query/<dataset>, each param as `$<name>` holding JSON,
+ * then the perspective. @param {SiteConfig} config @param {string} query @param {Record<string, unknown>} params */
+export function queryUrl(config, query, params) {
   const base = config.apiUrl.replace(/\/+$/, '');
-  const params = new URLSearchParams({ query: PAGE_QUERY, $id: JSON.stringify(id), perspective: config.perspective });
-  return `${base}/v${config.apiVersion}/data/query/${config.dataset}?${params}`;
+  const search = new URLSearchParams({ query });
+  for (const [name, value] of Object.entries(params)) search.set(`$${name}`, JSON.stringify(value));
+  search.set('perspective', config.perspective);
+  return `${base}/v${config.apiVersion}/data/query/${config.dataset}?${search}`;
 }
 
+/** Barkpark's query URL for one page: PAGE_QUERY with `$id` as a JSON string.
+ * @param {SiteConfig} config @param {string} id */
+export const pageQueryUrl = (config, id) => queryUrl(config, PAGE_QUERY, { id });
+
+/** @typedef {(url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean, status: number,
+ *   json(): Promise<unknown> }>} Fetch */
+
 /**
- * One page answer from Barkpark: status 200 with `page` (null when no page has that id), 500 when the settings
- * cannot make a query, 502 when Barkpark cannot be reached or does not answer `{ result }`. Never throws.
- * @param {SiteConfig} config @param {string} id
- * @param {{ fetch?: (url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean,
- *   status: number, json(): Promise<unknown> }> }} [options]
- * @returns {Promise<Fetched>}
+ * The `result` Barkpark answers at `url`, a query URL made from `config`: status 200 with `result` (null included),
+ * or 502 when Barkpark cannot be reached or does not answer `{ result }` as data. Never throws.
+ * @param {SiteConfig} config @param {string} url @param {Fetch} fetch
+ * @returns {Promise<{ status: 200, result: unknown, findings: Finding[] } | { status: 502, findings: Finding[] }>}
  */
-export async function fetchPage(config, id, { fetch = globalThis.fetch } = {}) {
-  const wrong = configFindings(config, id);
-  if (wrong.length) return { status: 500, findings: wrong };
+export async function askBarkpark(config, url, fetch) {
   /** @type {Record<string, string>} */
   const headers = { accept: 'application/json' };
   if (config.token) headers.authorization = `Bearer ${config.token}`;
   let response;
-  try { response = await fetch(pageQueryUrl(config, id), { headers }); } catch {
+  try { response = await fetch(url, { headers }); } catch {
     return { status: 502, findings: [finding('fetch', '', 'Barkpark could not be reached')] };
   }
   if (!response?.ok) {
     const said = `Barkpark answered ${Number(response?.status) || 'nothing'}`;
     return { status: 502, findings: [finding('fetch', '', said)] };
   }
-  let body;
+  let body, entry;
   try { body = await response.json(); } catch {
     return { status: 502, findings: [finding('fetch', '', 'Barkpark did not answer JSON')] };
   }
-  if (body === null || typeof body !== 'object' || !Object.hasOwn(body, 'result'))
+  // `result` is read as data: a getter or a trap on the answer never runs.
+  try { entry = body !== null && typeof body === 'object' ? Object.getOwnPropertyDescriptor(body, 'result') : null; }
+  catch { entry = null; }
+  if (!entry || !Object.hasOwn(entry, 'value'))
     return { status: 502, findings: [finding('fetch', 'result', 'Barkpark answered without a result')] };
-  return { status: 200, page: /** @type {{ result: unknown }} */ (body).result, findings: [] };
+  return { status: 200, result: entry.value, findings: [] };
+}
+
+/**
+ * One page answer from Barkpark: status 200 with `page` (null when no page has that id), 500 when the settings
+ * cannot make a query, 502 when Barkpark cannot be reached or does not answer `{ result }`. Never throws.
+ * @param {SiteConfig} config @param {string} id @param {{ fetch?: Fetch }} [options]
+ * @returns {Promise<Fetched>}
+ */
+export async function fetchPage(config, id, { fetch = globalThis.fetch } = {}) {
+  const wrong = configFindings(config, id);
+  if (wrong.length) return { status: 500, findings: wrong };
+  const got = await askBarkpark(config, pageQueryUrl(config, id), fetch);
+  return got.status === 200 ? { status: 200, page: got.result, findings: [] } : got;
 }
