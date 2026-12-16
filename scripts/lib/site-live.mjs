@@ -22,7 +22,7 @@ const SITE_CSS = LIVE_CSS.replaceAll('main[data-live]', '[data-live]');
 function drawPart({ section }, index, fields, anchors) {
   const scope = `[data-part="${index}"].canvas`;
   const content = section.blocks.map((block) => blockHtml(liveReaderBlock(block, fields), fields, anchors,
-    section.pageUrl));
+    section.pageUrl, section.id));
   const padding = sectionPadding(section);
   const css = padding ? [`[data-part="${index}"] { padding-inline: ${padding}; }`] : [];
   if (!content.some(Boolean)) {
