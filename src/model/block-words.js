@@ -1,6 +1,6 @@
 // Shared readers for a callout's title and body and a quote's text and attribution.
 import { isRecord } from './binding.js';
-import { richText } from './field-format.js';
+import { richText } from './rich-text.js';
 
 /** @typedef {{ title: string, text: string, attribution: string }} BlockWords */
 
