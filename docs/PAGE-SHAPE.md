@@ -54,8 +54,12 @@ What each value must be, as `pageShapeFindings` checks it:
   digits, `_` and `-`, starting with a letter or `_`; never `__proto__`, `constructor` or `prototype`), `title`
   nonempty, `type` one of `string`, `text`, `portableDoc`, `image`, `url`, `boolean`, `number`. Names differ. A page
   has at most 500 fields.
+- **The whole value** is plain JSON data, as a GROQ answer is: objects and dense lists, strings, finite numbers,
+  booleans and null. A list with holes, a getter, a class instance, `undefined`, a cycle or a symbol key is one
+  `data` finding at its path, and nothing past it is read.
 
-`pageShapeFindings` never throws: any value gets a list of findings back, empty when the value is a page shape.
+`pageShapeFindings` never throws and never runs the caller's getters: it checks a copy of the data. Any value gets a
+list of findings back, empty only when the value is a page shape.
 
 ## Edge cases
 

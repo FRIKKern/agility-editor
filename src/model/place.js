@@ -11,6 +11,13 @@ const TOKEN = /^token:[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isWhole = (v) => Number.isInteger(v) && v >= 1;
 
+/** A value as words in a finding, for any value: a string as itself, anything else as its JSON, never a throw (an
+ * object with `toString: null` cannot be put in a template string). @param {unknown} value */
+function shown(value) {
+  if (typeof value === 'string') return value;
+  try { return JSON.stringify(value) ?? String(value); } catch { return 'this value'; }
+}
+
 /** @param {unknown} value @returns {value is NonNullable<import('./types.js').Section['variant']>} */
 export function isSectionVariant(value) {
   return value === 'wide' || value === 'inset';
@@ -114,7 +121,8 @@ function relations(list, ids, add) {
     const at = `layout.relations.${k}`;
     if (!isObject(r)) return add('relation', at, 'a relation is an object');
     const child = (id, path) => {
-      if (typeof id !== 'string' || !ids.has(id)) add('relation-block', path, `${id} is not a child of this section`);
+      if (typeof id !== 'string' || !ids.has(id))
+        add('relation-block', path, `${shown(id)} is not a child of this section`);
     };
     if (r.rel === 'lead') {
       if (typeof r.block !== 'string') add('lead', at, 'lead names one block');
@@ -123,6 +131,6 @@ function relations(list, ids, add) {
       if (!Array.isArray(r.blocks) || r.blocks.length < 2) add('align-blocks', `${at}.blocks`, 'align names 2+ blocks');
       else r.blocks.forEach((id, j) => child(id, `${at}.blocks.${j}`));
       if (!EDGES.has(r.edge)) add('align-edge', `${at}.edge`, 'align has an edge: top, bottom, left or right');
-    } else add('rel', `${at}.rel`, `${r.rel} is not in the v1 vocabulary (lead, align)`);
+    } else add('rel', `${at}.rel`, `${shown(r.rel)} is not in the v1 vocabulary (lead, align)`);
   });
 }

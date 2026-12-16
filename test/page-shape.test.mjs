@@ -156,9 +156,12 @@ test('a malformed block list or section is a finding, never a throw', async () =
     return { ...good, sections: [section] };
   };
   const codes = (value) => pageShapeFindings(value).map(({ code, path }) => `${code}@${path}`);
-  for (const blocks of [undefined, null, 0, '', 'x', true, {}, { length: 1 }, Object.create(null)])
+  for (const blocks of [null, 0, '', 'x', true, {}, { length: 1 }, Object.create(null)])
     assert.deepEqual(codes(withBlocks(blocks)), ['blocks@sections.0.blocks'], `blocks ${JSON.stringify(blocks)}`);
-  assert.deepEqual(codes(withBlocks([null, 1, 'x', undefined, []])), [0, 1, 2, 3, 4].map((i) => `block@sections.0.blocks.${i}`));
+  assert.deepEqual(codes(withBlocks([null, 1, 'x', []])), [0, 1, 2, 3].map((i) => `block@sections.0.blocks.${i}`));
+  // undefined is no JSON value: the data finding names it, and nothing past it is read.
+  assert.deepEqual(codes(withBlocks(undefined)), ['data@sections.0.blocks']);
+  assert.deepEqual(codes(withBlocks([null, undefined])), ['data@sections.0.blocks.1']);
   const [h1] = good.sections[0].blocks;
   assert.deepEqual(codes(withBlocks([{ id: 'a' }, { type: 'text' }, { ...h1 }, { ...h1 }, { type: ' ', id: 7 }])), [
     'block-type@sections.0.blocks.0.type', 'block-id@sections.0.blocks.1.id', 'block-id@sections.0.blocks.3.id',
@@ -195,9 +198,11 @@ test('a malformed block list or section is a finding, never a throw', async () =
 test('updatedAt is an ISO 8601 timestamp with a zone, or null', async () => {
   const good = await page([stored('home', [createM1Page()])], 'home');
   const said = (updatedAt) => pageShapeFindings({ ...good, updatedAt }).map(({ code }) => code);
-  for (const ok of [null, STAMP, '2026-12-01T10:00:00Z', '2026-12-01T11:00:00+01:00', '2024-02-29T23:59:59.123456789-05:30'])
+  for (const ok of [null, STAMP, '2026-12-01T10:00:00Z', '2026-12-01T11:00:00+01:00',
+    '2024-02-29T23:59:59.123456789-05:30'])
     assert.deepEqual(said(ok), [], ok);
-  for (const bad of ['not-a-date', '', '2026-12-01', '2026-12-01T10:00:00', '2026-12-01 10:00:00Z', ' 2026-12-01T10:00:00Z',
+  for (const bad of ['not-a-date', '', '2026-12-01', '2026-12-01T10:00:00', '2026-12-01 10:00:00Z',
+    ' 2026-12-01T10:00:00Z',
     '2026-02-30T10:00:00Z', '2026-13-01T10:00:00Z', '2025-02-29T10:00:00Z', '2026-12-01T24:00:00Z',
     '2026-12-01T10:60:00Z', '2026-12-01T10:00:60Z', '2026-12-01T10:00:00+24:00', '2026-12-01T10:00:00.Z',
     1764583200000, true, {}])
@@ -210,9 +215,72 @@ test('fields are distinct { name, title, type } fields, as the draft saves them'
   assert.deepEqual(said([]), []);
   assert.deepEqual(said([FIELD, { name: 'hero.image', title: 'Hero image', type: 'image' }]), []);
   const field = (over) => ({ ...FIELD, ...over });
-  for (const bad of [{}, null, 'heroTitle', [{}], [1], [null], [FIELD, FIELD], [field({ type: undefined })],
-    [field({ type: 'colour' })], [field({ title: ' ' })], [field({ title: undefined })], [field({ name: '' })],
+  const without = (key) => Object.fromEntries(Object.entries(FIELD).filter(([k]) => k !== key));
+  for (const bad of [{}, null, 'heroTitle', [{}], [1], [null], [FIELD, FIELD], [without('type')],
+    [field({ type: 'colour' })], [field({ title: ' ' })], [without('title')], [without('name')], [field({ name: '' })],
     [field({ name: '__proto__' })], [field({ name: 'hero title' })], [field({ name: 5 })],
     Array.from({ length: 501 }, (_, i) => field({ name: `f${i}` }))])
     assert.deepEqual(said(bad), ['fields@fields'], JSON.stringify(bad)?.slice(0, 80));
+});
+
+test('holes, getters, traps and values JSON cannot hold are findings, never passes or throws', async () => {
+  const good = await page([stored('home', [createM1Page()], { fields: [FIELD] })], 'home');
+  const codes = (value) => {
+    const found = pageShapeFindings(value);
+    assert.ok(found.length > 0, 'a finding, not a pass');
+    return found.map(({ code, path }) => `${code}@${path}`);
+  };
+  // A list with holes: an empty page with one hole in sections is not an empty page.
+  assert.deepEqual(codes({ ...good, sections: Array(1), readingOrder: [] }), ['data@sections']);
+  assert.deepEqual(codes({ ...good, sections: [, good.sections[0]] }), ['data@sections']);
+  const holed = structuredClone(good);
+  holed.sections[0].blocks.length += 1;
+  assert.deepEqual(codes(holed), ['data@sections.0.blocks']);
+  assert.deepEqual(codes({ ...good, fields: [FIELD, , FIELD] }), ['data@fields']);
+  assert.deepEqual(codes({ ...good, readingOrder: Array(4) }), ['data@readingOrder']);
+  const lastHole = structuredClone(good);
+  lastHole.sections[0].layout.relations = Array(2);
+  assert.deepEqual(codes(lastHole), ['data@sections.0.layout.relations']);
+
+  // Ordinary JSON whose values cannot become words: still findings with words.
+  const rel = JSON.parse(JSON.stringify(good));
+  rel.sections[0].layout.relations = JSON.parse('[{ "rel": { "toString": null } }, { "rel": "lead", '
+    + '"block": { "toString": null } }, { "rel": "align", "edge": "top", "blocks": ["h1", { "valueOf": null }] }]');
+  const relFound = pageShapeFindings(rel);
+  assert.deepEqual(relFound.map(({ code, path }) => `${code}@${path}`), ['rel@sections.0.layout.relations.0.rel',
+    'lead@sections.0.layout.relations.1', 'relation-block@sections.0.layout.relations.2.blocks.1']);
+  assert.match(relFound[0].message, /^\{"toString":null\} is not in the v1 vocabulary/);
+  assert.match(relFound[2].message, /^\{"valueOf":null\} is not a child/);
+
+  // A getter anywhere is never called, and is a finding where it sits.
+  let called = 0;
+  const getter = (target, key) => Object.defineProperty(target, key, { enumerable: true, get() {
+    called++;
+    throw new Error('hostile');
+  } });
+  assert.deepEqual(codes(getter({ ...good }, 'rev')), ['data@']);
+  const deep = structuredClone(good);
+  getter(deep.sections[0].blocks[0], 'id');
+  assert.deepEqual(codes(deep), ['data@sections.0.blocks.0']);
+  getter(deep, 'sections');
+  assert.equal(called, 0, 'no getter of the caller ran');
+
+  // Traps, class instances, cycles and numbers JSON cannot hold.
+  const trap = new Proxy({ ...good }, { ownKeys() { throw new Error('trap'); } });
+  assert.deepEqual(codes(trap), ['data@']);
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  assert.deepEqual(codes(proxy), ['data@']);
+  assert.deepEqual(codes({ ...good, sections: [new (class Section {})()] }), ['data@sections.0']);
+  assert.deepEqual(codes(new Date()), ['data@']);
+  const cycle = structuredClone(good);
+  cycle.sections[0].self = cycle.sections[0];
+  assert.deepEqual(codes(cycle), ['data@sections.0.self']);
+  assert.deepEqual(codes({ ...good, sections: [{ ...good.sections[0], extra: NaN }] }), ['data@sections.0.extra']);
+  assert.deepEqual(codes({ ...good, [Symbol('key')]: 1 }), ['data@']);
+  assert.deepEqual(codes(undefined), ['page@']);
+
+  // A page that breaks its shape this way is never rendered.
+  assert.throws(() => pageSection({ ...good, sections: Array(1), readingOrder: [] }), /breaks its shape at sections/);
+  assert.deepEqual(pageShapeFindings(good), []);
 });

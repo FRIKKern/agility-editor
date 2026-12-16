@@ -1,6 +1,7 @@
 // The page shape a site reads from Barkpark with GROQ (docs/PAGE-SHAPE.md). PAGE_QUERY makes it from a stored `page`
 // document; pageShapeFindings says how a value breaks it. Pure: no evaluator here, any GROQ engine answers the query.
 import { fieldsError } from '../model/doc-fields.js';
+import { copyData } from '../model/intent.js';
 import { readingOrder, validateSection } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -61,12 +62,38 @@ function blockFindings(blocks, at) {
   return out;
 }
 
+class NotData extends Error {
+  /** @param {string} path @param {string} message */
+  constructor(path, message) {
+    super(message);
+    this.finding = { code: 'data', path: path.replace(/^\./, ''), message: `${message}: a page is JSON data` };
+  }
+}
+const notData = (/** @type {string} */ path, /** @type {string} */ message) => {
+  throw new NotData(path, message);
+};
+
 /**
  * Every way `page` breaks the page shape, in a stable order; an empty list means it holds. Null is not a page: the
- * caller decides what a missing page means (a 404 on a site). Takes any value, as it is what tells a shape apart.
+ * caller decides what a missing page means (a 404 on a site). Takes any value and never throws: a value that is not
+ * plain JSON data (a list with holes, a getter, a class instance, undefined, a cycle) is one `data` finding at its
+ * path, read no further, and the shape is checked on a copy, so no getter or trap of the caller's ever runs.
  * @param {unknown} page @returns {Finding[]}
  */
 export function pageShapeFindings(page) {
+  if (page === null || typeof page !== 'object') return [{ code: 'page', path: '', message: 'a page is an object' }];
+  let data;
+  try { data = copyData(page, '', notData); } catch (error) {
+    return [error instanceof NotData ? error.finding : { code: 'data', path: '', message: 'a page is JSON data' }];
+  }
+  try { return shapeFindings(data); } catch {
+    // The checks read only plain data, so this is a bug of ours: still a finding, never a throw at the caller.
+    return [{ code: 'unreadable', path: '', message: 'the page could not be checked as a page shape' }];
+  }
+}
+
+/** @param {unknown} page plain JSON data, as copyData makes it @returns {Finding[]} */
+function shapeFindings(page) {
   /** @type {Finding[]} */
   const out = [];
   const add = (code, path, message) => out.push({ code, path, message });
