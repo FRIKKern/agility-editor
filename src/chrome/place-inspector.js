@@ -81,7 +81,8 @@ const toPercent = (value) => Number((value * 100).toPrecision(15));
 
 /**
  * Builds a controlled inspector. Pass the updated section to sync after applying a request.
- * With `area` it has Row, Column and their spans only, names the screen size they change and hides with no block.
+ * With `area` it has Row, Column and their spans, then Pin frame or Reset, names the screen size they change and hides
+ * with no block.
  * @param {Document} doc
  * @param {{ onOp: (op: LayoutOp) => void, area?: boolean }} options
  */
@@ -144,7 +145,10 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
   apply.host.setAttribute('focusable-when-disabled', '');
   pin.host.dataset.slot = 'agility-place-pin';
   reset.host.dataset.slot = 'agility-place-reset';
-  panel.append(status, pin.host, reset.host, empty, ...fields.map(({ field }) => field), apply.host);
+  // In Layout, Row stays one Tab from its button: the frame's own buttons come after Apply layout.
+  const frameButtons = [pin.host, reset.host];
+  panel.append(status, ...(area ? [] : frameButtons), empty, ...fields.map(({ field }) => field), apply.host,
+    ...(area ? frameButtons : []));
   for (const { input } of fields) {
     input.addEventListener('input', () => apply.setDisabled(!readDraft()));
     // Enter applies, as in the block's own fields.
@@ -186,8 +190,8 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     const size = next && `Changes the ${next.frame[0].toUpperCase()}${next.frame.slice(1)} layout`;
     const message = !next ? '' : area ? size : next.pinned ? 'Pinned frame' : 'Derived frame';
     if (status.textContent !== message) status.textContent = message;
-    pin.host.hidden = area || !next || next.pinned;
-    reset.host.hidden = area || !next?.pinned || next.active.ref === true;
+    pin.host.hidden = !next || next.pinned;
+    reset.host.hidden = !next?.pinned || next.active.ref === true;
     pin.setDisabled(pin.host.hidden || next.readOnly);
     reset.setDisabled(reset.host.hidden || next.readOnly);
     empty.hidden = Boolean(next?.block);
