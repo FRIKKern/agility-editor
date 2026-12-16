@@ -56,13 +56,40 @@ if (editor instanceof BpAgility) {
     });
     paperCuts(editor, canvas);
     directWriting(editor, canvas);
-    document.addEventListener('pointerdown', event => {
+    placeTools(editor, canvas, tools);
+    document.addEventListener('click', event => {
       if (event.target instanceof Element && !event.target.closest('bp-agility,[data-cut],ui-popover-content'))
         editor.select([]);
     });
     editor.addEventListener('bp-agility:select', () => { sizes.open = false; });
     return () => { if (!editor.hasAttribute('data-pinned')) fit(); };
   } }]);
+}
+
+// Prefer the header. If it would cover text, dock below instead, giving selected words priority.
+function placeTools(editor, canvas, tools) {
+  function position() {
+    const bar = tools.getBoundingClientRect();
+    if (!bar.height) return;
+    const edge = bar.height + 12;
+    const limit = Math.max(edge, Math.min(innerHeight, canvas.getBoundingClientRect().bottom));
+    let top = 0, bottom = 0;
+    for (const block of canvas.querySelectorAll('[data-block-id]')) {
+      const r = block.getBoundingClientRect();
+      if (r.right <= bar.left || r.left >= bar.right) continue;
+      const priority = block.hasAttribute('data-selected') ? 2 : 1;
+      if (r.top < edge && r.bottom > 0) top = Math.max(top, priority);
+      if (r.bottom > limit - edge && r.top < limit) bottom = Math.max(bottom, priority);
+    }
+    tools.toggleAttribute('data-low', top > bottom);
+    tools.style.bottom = top > bottom ? innerHeight - limit + 12 + 'px' : '';
+  }
+  const observer = new ResizeObserver(position);
+  observer.observe(tools);
+  observer.observe(canvas);
+  editor.addEventListener('bp-agility:select', () => requestAnimationFrame(position));
+  window.addEventListener('scroll', position, { passive: true });
+  window.addEventListener('resize', position);
 }
 
 function directWriting(editor, canvas) {
@@ -72,6 +99,10 @@ function directWriting(editor, canvas) {
   canvas.addEventListener('pointerdown', e => {
     const node = e.target.closest('[data-block-id]');
     press = null;
+    // Leave touch to native panning and tap focus. The canvas normally selects and starts
+    // a grid drag on pointerdown, before the browser can distinguish a swipe from a tap.
+    if (e.pointerType === 'touch' && !e.target.closest('textarea')) e.stopPropagation();
+    if (!e.isPrimary) return;
     if (canvas.querySelector('textarea') || !node || e.button || e.shiftKey || e.target.closest('[data-resize]'))
       return;
     const p = e.target.closest('p,h1,h2');
@@ -87,13 +118,16 @@ function directWriting(editor, canvas) {
   canvas.addEventListener('pointermove', e => {
     if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= 4) press = null;
   });
-  canvas.addEventListener('pointerup', () => {
+  canvas.addEventListener('pointercancel', () => { press = null; });
+  function placeCaret() {
     if (!press?.again || !press.p.isConnected || editor.selected.length !== 1) return;
     const { p, offset } = press;
     press = null;
     writeAt(canvas, p);
     p.querySelector('textarea')?.setSelectionRange(offset, offset);
-  });
+  }
+  canvas.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') placeCaret(); });
+  canvas.addEventListener('click', e => { if (e.pointerType === 'touch') placeCaret(); });
   canvas.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1
       || e.key === ' ' || editor.selected.length !== 1 || !e.target.matches('[data-selected]')) return;

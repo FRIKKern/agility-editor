@@ -32,6 +32,8 @@ export function passageDrag(canvas, source, { section, frame }, event) {
   function reset() {
     offer?.node.removeAttribute('data-receiving');
     for (const node of [preview, marker, chip]) node.remove();
+    preview.removeAttribute('style');
+    preview.removeAttribute('data-compact');
     offer = ready = side = null;
   }
   function remove() {
@@ -63,6 +65,17 @@ export function passageDrag(canvas, source, { section, frame }, event) {
     // Project in the receiver's actual grid track. Subsequent rows make room for all the incoming text.
     mount(preview, 'order', node);
     node.dataset.receiving = '';
+    // If the proposed order runs below the fold, borrow the vacated column. Keep the
+    // receiver and the drop target in place so moving into the preview never arms a new hit area.
+    const { rect } = offer;
+    if (origin.top === rect.top && preview.getBoundingClientRect().bottom > win.innerHeight) {
+      const left = Math.min(origin.left, rect.left), right = Math.max(origin.right, rect.right);
+      preview.style.marginLeft = left - rect.left + 'px';
+      preview.style.width = right - left + 'px';
+      preview.dataset.compact = '';
+      // Keep the next row below the fixed Join target even if the wider preview gets shorter.
+      preview.style.marginBottom = Math.max(0, rect.height - preview.getBoundingClientRect().height) + 'px';
+    }
     ghost.hidden = marker.hidden = true;
     chip.textContent = 'Release to join';
     chip.dataset.armed = '';

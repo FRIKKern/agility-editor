@@ -82,6 +82,10 @@
         z-index: 15;
         background: var(--ui-background); color: var(--ui-foreground); padding: 5px; border-radius: 9px;
         box-shadow: 0 2px 14px #15223724; border: 1px solid var(--ui-border); gap: 4px;
+        &[data-low] {
+          top: auto;
+          & [data-slot=agility-viewport-bar] { top: auto; bottom: calc(100% + 8px); }
+        }
         & summary { cursor: pointer; padding: 6px; font-size: 14px; }
         & [data-slot=agility-viewport-bar] {
           position: absolute; right: 0; top: calc(100% + 8px); width: min(364px, 92vw);
@@ -128,6 +132,10 @@
         background: linear-gradient(90deg,#e3edfbba 49%,#fff 49% 51%,#e3edfbba 51%); text-shadow: 0 0 4px #fff;
       }
       & [data-willow-drag=order] { position: static; }
+      & [data-willow-drag=order][data-compact] {
+        padding-top: 8px;
+        & p { font-size: 18px !important; line-height: 26px !important; padding-bottom: 12px; }
+      }
       & [data-incoming] { background: #e3edfb; box-shadow: -3px 0 #175dc7; }
       @media (max-width: 767px) {
         & header.vikja { height: 72px; }
@@ -140,7 +148,6 @@
           top: 9px; right: 6px;
           & > ui-toolbar [data-slot=button] { padding-inline: var(--ui-spacing); }
         }
-        & bp-agility [data-arrangeable]:has([data-passage])[data-selected] { touch-action: none; }
       }
       @media (max-width: 374px) {
         &:has([data-block-id][data-selected]) header .brand { font-size: 0; }

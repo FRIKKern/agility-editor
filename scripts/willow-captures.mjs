@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openEditor, EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { keyboard, MOD, PAINT } from './lib/keyboard-journey.mjs';
+import { checkTouch } from './lib/willow-touch.mjs';
 
 const photos = process.env.AGILITY_EVIDENCE_DIR;
 const canvas = '[data-slot=agility-canvas]';
@@ -166,7 +167,12 @@ test('1280 · Vikja writing, cut, columns, near misses, preview, join and saved 
   await press('Escape');
   await up(first.left + first.width / 2, first.top + first.height / 2);
   assert.deepEqual(await saved(rev), pair);
+  const y0 = await evaluate('scrollY');
   for (const mode of ['through', 'near', 'escape', 'join']) {
+    if (mode === 'escape') {
+      await evaluate('scrollTo(0,0)');
+      await evaluate(PAINT);
+    }
     const pill = await approach();
     const x = pill.left + pill.width / 2, y = pill.top + pill.height / 2;
     if (mode === 'join') await shot('willow-offer');
@@ -184,7 +190,17 @@ test('1280 · Vikja writing, cut, columns, near misses, preview, join and saved 
         await up(x, y);
         break;
       }
-      if (mode === 'escape') { await press('Escape'); await up(x, y); }
+      if (mode === 'escape') {
+        const projected = await box('[data-willow-drag=order]');
+        assert.equal(await evaluate('scrollY'), 0);
+        assert.ok(projected.top >= 0 && projected.bottom <= Math.min(900, pill.top));
+        assert.ok(pill.bottom < (await box('[data-block-id=directions]')).top);
+        t.diagnostic('Unscrolled Join preview bottom ' + projected.bottom);
+        await shot('willow-unscrolled');
+        await press('Escape');
+        await up(x, y);
+        await evaluate('scrollTo(0,' + y0 + ')');
+      }
       else { await move(pill.left - 15, y); await up(pill.left - 15, y); }
     }
     await evaluate(PAINT);
@@ -228,3 +244,5 @@ test('1280 · Vikja writing, cut, columns, near misses, preview, join and saved 
   await marks();
   await shot('phone-restored');
 });
+
+test('390 × 900 · touch scrolling leaves the draft intact', async t => checkTouch(t, await page(t, 390)));
