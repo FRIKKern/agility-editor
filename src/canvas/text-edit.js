@@ -87,6 +87,12 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
  * @param {string} [draft] untrimmed words from a refused save @returns {HTMLTextAreaElement | null}
  */
 export function editText(node, edit, draft) {
+  // A trailing dblclick can target the block after its second press already placed the caret.
+  // Replacing that editor would let its deferred blur restore the old words over the new box.
+  const active = deepActiveElement(node);
+  if (draft === undefined && active?.getAttribute('data-slot') === SLOT && node.contains(active)) {
+    return /** @type {HTMLTextAreaElement} */ (active);
+  }
   const { multiline, label, words, starter, say, commit, wait } = edit;
   const host = /** @type {HTMLElement | null} */ (edit.paragraph === undefined ? node.firstElementChild
     : node.querySelector('[data-passage]')?.children[edit.paragraph]);

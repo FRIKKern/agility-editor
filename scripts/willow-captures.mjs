@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openEditor, EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { keyboard, MOD, PAINT } from './lib/keyboard-journey.mjs';
+import { checkRepeat } from './lib/willow-repeat.mjs';
 import { checkTouch } from './lib/willow-touch.mjs';
 
 const photos = process.env.AGILITY_EVIDENCE_DIR;
@@ -246,3 +247,9 @@ test('1280 · Vikja writing, cut, columns, near misses, preview, join and saved 
 });
 
 test('390 × 900 · touch scrolling leaves the draft intact', async t => checkTouch(t, await page(t, 390)));
+
+test('390 × 900 · quick repeat taps keep the caret and accept typing', async t =>
+  checkRepeat(t, await page(t, 390), 390));
+
+test('1280 · double-click keeps the caret and accepts typing', async t =>
+  checkRepeat(t, await page(t, 1280), 1280));
