@@ -2,7 +2,7 @@
 // in reading order with the same markup /live draws, and a stylesheet that switches wide and compact by text width.
 // Pure strings: a framework wraps `css` in its own style element and puts `html` in its body (starters/).
 import { fetchPage } from '../core/page-fetch.js';
-import { pageShapeFindings } from '../core/page-shape.js';
+import { readPageShape } from '../core/page-shape.js';
 import { cleanWords } from '../model/block-words.js';
 import { anchorOf, uniqueAnchors } from '../model/heading-anchor.js';
 import {
@@ -144,11 +144,11 @@ export function pageTitle(shown, sections) {
  */
 export function renderPageShape(page, { frame, slots = [] } = {}) {
   if (page === null) return { status: 404, findings: [] };
-  const findings = pageShapeFindings(page);
-  if (findings.length) return { status: 422, findings };
+  const { page: read, findings } = readPageShape(page);
+  if (!read) return { status: 422, findings };
   try {
-    // Drawn from a copy, so a getter of the caller's never runs and nothing it holds changes.
-    const { id, rev, draft, sections, fields, readingOrder } = /** @type {PageShape} */ (structuredClone(page));
+    // Drawn from the read copy, sections as seam 1 v1: no getter of the caller's runs, nothing it holds changes.
+    const { id, rev, draft, sections, fields, readingOrder } = read;
     const seen = sections.map((section) => section.blocks.map((block) => liveReaderBlock(block, fields)));
     const shown = seen.flat();
     // A heading's link target names one heading on the whole page and no section, so no two elements share an id.
