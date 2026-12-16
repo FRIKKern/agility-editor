@@ -110,7 +110,7 @@ const styled = (style) => style ? ` style="${style}"` : '';
 /** A block readers miss leaves its grid cell empty, so its track can collapse. A heading's link target is its id
  * when it names no other heading and not the page. @param {import('../../src/model/types.js').Block | undefined} block
  * @param {ReadonlySet<string>} anchors @param {unknown} [pageUrl] */
-function liveBlock(block, fields, anchors, pageUrl) {
+export function liveBlock(block, fields, anchors, pageUrl) {
   if (!block) return '';
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
@@ -179,24 +179,25 @@ export function readerProofNotes({ section, fields }, measured, explainSkips) {
   return { omitted, videoOmitted, headingWarnings };
 }
 
-/** @param {import('../../src/model/types.js').Section} section */
-function frameCss(section, frameName) {
+/** One frame's grid rules for the canvas `scope` selects.
+ * @param {import('../../src/model/types.js').Section} section */
+export function frameCss(section, frameName, scope = '.canvas') {
   const frame = section.layout.frames[effectiveFrame(section, frameName)];
   const places = resolvePlaces(section, frameName);
   let next = Math.max(1, ...Object.values(places).map(({ area }) => area[2]));
   const rules = section.blocks.map(({ id }, i) => {
     const place = Object.hasOwn(places, id) ? places[id] : undefined;
     const [r0, c0, r1, c1] = place?.area ?? [next, 1, ++next, frame.cols + 1];
-    const item = `.canvas > :nth-child(${i + 1})`;
+    const item = `${scope} > :nth-child(${i + 1})`;
     const crop = figureCropStyle(place);
     return `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${place?.z ?? 'auto'}}` +
       (crop ? `${item} > figure > img{${crop}}` : '');
   });
-  return `.canvas{--agility-cols:${frame.cols}}\n${rules.join('\n')}`;
+  return `${scope}{--agility-cols:${frame.cols}}\n${rules.join('\n')}`;
 }
 
 /** @param {import('../../src/model/types.js').Section} section */
-function liveEmptySection(section) {
+export function liveEmptySection(section) {
   const id = escapeHtml(section.id);
   const title = readerSectionTitle(section);
   const heading = title ? `<h1 dir="auto">${escapeHtml(title)}</h1>` : '';
