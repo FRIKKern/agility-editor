@@ -90,12 +90,15 @@ test('relate at a place after another client\'s unrelate: never out of range, st
   assert.deepEqual(relations(trace('a', [[3, relate(align('top'), 2)]]), both).list, ['top']);
 });
 
-test('relate at a place counts equal relations in order and refuses a place its own view never had', () => {
+test('equal relations keep their own identity, and a place its own view never had is refused', () => {
   const lead = { rel: 'lead', block: 'h1' };
   const a = trace('a', [[1, relate(lead, 1)], [3, relate(align('top'), 2)]]);
-  // b takes out the first lead; a's top was after the second lead, which is now the only one.
-  const { list } = relations(a, trace('b', [[2, unrelate(0)]]));
-  assert.deepEqual(list, ['lead', 'top', 'left']);
+  // b takes out the first lead; a's top was after the second, now the only one.
+  assert.deepEqual(relations(a, trace('b', [[2, unrelate(0)]])).list, ['lead', 'top', 'left']);
+  // b adds an equal lead first; a's right still follows the lead a saw.
+  const order = trace('a', [[1, relate(align('top'), 0)], [3, relate(align('right'), 2)]]);
+  assert.deepEqual(relations(order, trace('b', [[2, relate(lead, 0)]])).list,
+    ['lead', 'top', 'lead', 'right', 'left']);
   const forged = { clientId: 'b', seq: 1, lamport: 1, op: relate(align('top'), 3) };
   const { report } = relations([forged]);
   assert.deepEqual(report.rejected.map(({ code }) => code), ['index']);
@@ -184,6 +187,13 @@ test('pin, unpin and re-pin races: every restore applies and puts back the frame
   const reverse = checkRestores(trace('a', [[2, unpin()], [4, pin('a')]]),
     trace('b', [[1, pin('b')], [3, placeCompact('txt', [6, 2, 8, 9])], [5, unpin()], [6, pin('b')]]));
   assert.deepEqual(reverse.restores.map(({ loser }) => loser.clientId + loser.seq), ['b1', 'a1', 'b2', 'a2']);
+});
+
+test('pin null with places keeps the frame pinned, so a place over it replaces nothing', () => {
+  const keep = trace('a', [[1, { ...unpin(), places: boxes() }]]);
+  assert.deepEqual(checkRestores(keep, trace('b', [[2, placeCompact('img', [3, 2, 6, 9])]])).restores, []);
+  const { restores } = checkRestores(keep, trace('b', [[2, pin('b', { places: boxes(1) })]]));
+  assert.deepEqual(restores.map(({ restoreOp }) => restoreOp?.places), [boxes()]);
 });
 
 test('random pin, unpin and place races: every restore applies and is exact', () => {

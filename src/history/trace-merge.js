@@ -19,10 +19,11 @@ import { OpRefused } from '../ops/place.js';
  * @template D @typedef {{
  *   intent?: (view: D, op: Op) => unknown,
  *   rewrite?: (doc: D, op: Op, intent: unknown) => Op | null,
- *   restore?: (op: Op, after: D, final: D) => Op | null,
+ *   restore?: (op: Op, after: D, final: D) => Op | null, derived?: (doc: D, op: Op) => boolean,
  * }} Domain
  * `intent` reads the client's own view before its op; `rewrite` turns the op into the one to apply now (null: it is
- * already done); `restore` writes the op that brings a replaced write back as it stood after it was applied.
+ * already done); `restore` writes the op that brings a replaced write back as it stood after it was applied;
+ * `derived` says whether the op's frame is derived in the document.
  */
 
 const BANNED = new Set(['__proto__', 'constructor', 'prototype']);
@@ -212,9 +213,9 @@ export function mergeTraces(base, traces, step, domain = {}) {
         winners.delete(placeKey);
       }
     } else if (parts[0] === 'place') {
-      // While an unpin holds the frame it is derived, so a place there writes every box and replaces the unpin.
+      // While a pin-frame that left the frame derived holds it, a place there writes every box and replaces it.
       const pinKey = JSON.stringify(['pin', op.section, op.frame]), holder = winners.get(pinKey);
-      if (holder?.stamped.op.pin === null) {
+      if (holder && domain.derived?.(holder.after, op)) {
         lose(pinKey, stamped, holder);
         winners.delete(pinKey);
       }
