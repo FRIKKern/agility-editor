@@ -1,0 +1,79 @@
+// A drawn page's stylesheet (page-render.js): the /live look scoped to one page element, BarkUI tokens only, and the
+// switch between a section's compact and wide frames by page text width. No stored value is ever part of it.
+import { EMPTY_BOX_STYLE } from './empty-page.js';
+import { UNSHOWN } from './figure.js';
+import { DIVIDER_STYLE } from './grid.js';
+import { FIT_WORDS } from './prose.js';
+
+/** Where the frames switch: 48em of page text, 768 px where container queries are missing (as /live). */
+export const SITE_BREAKPOINT = Object.freeze({ em: 48, px: 768 });
+
+/** The page element every site rule is scoped to. */
+export const PAGE = '[data-agility-page]';
+// The /live look (scripts/lib/dev-live-page.mjs), scoped to a site page: BarkUI tokens only, no colour values.
+export const SITE_CSS = `${PAGE} {
+  --agility-unit: var(--ui-spacing, 0.25rem);
+  --agility-gap-s: calc(var(--agility-unit) * 2);
+  --agility-gap-m: calc(var(--agility-unit) * 4);
+  --agility-gap-l: calc(var(--agility-unit) * 6);
+  padding: calc(var(--agility-unit) * 3);
+}
+${PAGE} [data-live-empty] { padding: var(--agility-gap-s); overflow-wrap: anywhere; }
+${PAGE} [data-live-empty] > div { ${EMPTY_BOX_STYLE} }
+${PAGE} [data-live-empty] :is(h1, p) { margin: 0; }
+${PAGE} [data-slot=agility-canvas] {
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(var(--agility-cols), minmax(0, 1fr));
+  grid-auto-rows: auto;
+  align-items: start;
+  column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
+  padding: var(--agility-gap-s);
+  ${FIT_WORDS}
+}
+${PAGE} [data-slot=agility-block] {
+  min-width: 0;
+  padding-inline: calc(var(--agility-unit) * 3);
+  overflow-wrap: anywhere;
+}
+${PAGE} [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
+  margin-block-end: var(--agility-gap, var(--agility-gap-m));
+}
+${PAGE} [data-slot=agility-block] > :first-child { margin-block: 0; }
+${PAGE} a:is([data-slot=agility-link], [data-slot=agility-action]) {
+  display: block; width: fit-content; max-width: 100%;
+}
+${PAGE} a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration: underline; }
+${PAGE} hr { ${DIVIDER_STYLE} }
+${PAGE} a[data-slot=agility-action] {
+  padding: var(--agility-unit) calc(var(--agility-unit) * 2);
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+}
+/* A picture that fails takes its alt line's height and says so in words, not the browser's broken icon. */
+${PAGE} [data-slot=agility-block] img {
+  display: block; max-width: 100%; height: auto; position: relative; line-height: 6rem;
+}
+${PAGE} [role=img] { display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed; }
+${PAGE} [data-slot=agility-block] img::after {
+  content: '${UNSHOWN}' '\\A' attr(alt) / '';
+  position: absolute; inset: 0; display: grid; place-content: center; overflow: hidden; white-space: pre-line;
+  line-height: 1.5;
+  box-sizing: border-box; padding: var(--agility-unit); border: 1px dashed; text-align: center;
+  background: var(--ui-background); color: var(--ui-foreground);
+}
+@media print {
+  ${PAGE} a[data-slot=agility-action] {
+    background: none !important; color: var(--ui-foreground) !important; outline: 1px solid; outline-offset: -1px;
+  }
+  ${PAGE} a[data-print]::after { content: ' (' attr(data-print) ')'; }
+}`;
+
+/** A section's compact rules below the breakpoint, its wide rules at and above it.
+ * @param {string} compact @param {string} wide */
+export const byText = (compact, wide) => [`${PAGE} { container-type: inline-size; container-name: agility-page; }`,
+  `@container agility-page (${SITE_BREAKPOINT.em}em > width) {\n${compact}\n}`,
+  `@container agility-page (width >= ${SITE_BREAKPOINT.em}em) {\n${wide}\n}`,
+  '@supports not (container-type: inline-size) {',
+  `@media not all and (min-width: ${SITE_BREAKPOINT.px}px) {\n${compact}\n}`,
+  `@media (min-width: ${SITE_BREAKPOINT.px}px) {\n${wide}\n}`, '}'].join('\n');
