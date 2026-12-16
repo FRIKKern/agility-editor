@@ -38,11 +38,28 @@ broken (422), settings that cannot make a query or a `drafts.` id outside a prev
 Next serves every path from one route handler, so each answer keeps its exact status and headers; Astro's page
 returns redirects and 404s as responses, and its sitemap is an endpoint.
 
+## Built with their frameworks
+
+[`scripts/m4-starters-build.mjs`](../scripts/m4-starters-build.mjs), the `M4.3 starter builds` CI job on every pull
+request and `main` push, installs each starter from its lockfile and runs `next build` and `astro build` against a
+stand-in Barkpark on `127.0.0.1` that answers `SITE_QUERY` and `PAGE_QUERY` over synthetic documents:
+
+| Build | Checked |
+|---|---|
+| `next build` | `/` and `/about` prerendered as header, page, footer in that order; `/home` `301` to `/` and `/about-us` `308` to `/about` kept in the prerendered answers; `/launch` not built |
+| `astro build` | the same pages; `/sitemap.xml` with exactly `/` and `/about`; each redirect as a page that refreshes to its target |
+| `astro build`, `AGILITY_PERSPECTIVE=drafts` | `/launch` drawn and marked a draft; every page `noindex`; a sitemap with no page |
+| both, Barkpark refuses | no such site (`404`) or Barkpark down (`502`): the build exits non-zero with the refusal and writes no page |
+
+```
+npm --prefix starters/next ci && npm --prefix starters/astro ci && node scripts/m4-starters-build.mjs
+```
+
 ## Not yet proven
 
-Neither starter has been built with its framework: the routes are tested in Node (`test/website-starters.test.mjs`,
-`test/site-render.test.mjs`); Next's route handler runs as is, and the Astro route's `.astro` file is read, not
-compiled. Both import the renderer from this repo's `src/` by relative path, so they run inside this repo until the
-renderer is published as a package. A fully static export cannot send a redirect's status; it needs a server or the
-host's own redirects. The live site path is tested against a stand-in Barkpark (`test/starter-site-fetch.test.mjs`),
-not a running one.
+No built starter is served: `next start` and a host are not run, so what Next answers at request time
+(`/sitemap.xml`, a 404, a page again after `revalidate`) is tested only in Node (`test/website-starters.test.mjs`,
+`test/site-render.test.mjs`, `test/starter-site-fetch.test.mjs`). Next's drafts preview is not built. Astro's
+static build keeps a redirect's target, not its status: the status needs a server or the host's own redirects. Both
+import the renderer from this repo's `src/` by relative path, so they build inside this repo until the renderer is
+published as a package. Barkpark is a stand-in in every build, not a running one.
