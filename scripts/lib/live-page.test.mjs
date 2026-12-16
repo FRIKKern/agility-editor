@@ -164,7 +164,7 @@ test('fixed frames emit only the chosen placements, focal points and stacking', 
   assert.match(compact, /object-position: 50% 50%/);
 });
 
-test('an unpinned compact frame derives from wide and unplaced blocks stack after pinned places', () => {
+test('an unpinned compact frame derives from wide, crops at its focal point, and unplaced blocks stack after', () => {
   const section = createM1Page();
   section.layout.frames.compact = { cols: 8 };
   delete section.layout.frames.wide.places.a1;
@@ -174,5 +174,6 @@ test('an unpinned compact frame derives from wide and unplaced blocks stack afte
   assert.match(compact, /:nth-child\(1\) \{ grid-area: 1 \/ 1 \/ 4 \/ 9;/);
   assert.match(compact, /:nth-child\(3\) \{ grid-area: 7 \/ 1 \/ 11 \/ 9;/);
   assert.match(compact, /:nth-child\(4\) \{ grid-area: 11 \/ 1 \/ 12 \/ 9;/);
-  assert.doesNotMatch(compact, /aspect-ratio|object-fit|object-position/);
+  const crop = 'aspect-ratio: 2 \\/ 1; object-fit: cover; object-position: 50% 40%;';
+  assert.match(compact, new RegExp(`:nth-child\\(3\\) > [^{]+\\{ ${crop} \\}`));
 });

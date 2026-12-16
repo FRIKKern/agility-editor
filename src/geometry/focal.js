@@ -19,14 +19,21 @@ export function clampFocal(focal) {
 }
 
 /**
- * CSS object-position for a cover image. Each percentage aligns the same point on the image and the frame.
+ * CSS object-position for a cover image. Each percentage aligns the same point on the image and the frame, so the
+ * point is inside the crop at any image and box size (computeCoverCrop).
  * @param {Readonly<Focal> | null} [focal]
  * @returns {string}
  */
 export function focalObjectPosition(focal) {
-  const [x, y] = clampFocal(focal);
-  return `${x * 100}% ${y * 100}%`;
+  return clampFocal(focal).map((value) => `${percent(value)}%`).join(' ');
 }
+
+/**
+ * A coordinate as a percentage to 15 digits, without binary noise: 0.57 is 57%, not 56.99999999999999%, as the
+ * place inspector shows it. The digits dropped are a millionth of a millionth, far below a layout pixel.
+ * @param {number} value
+ */
+const percent = (value) => Number((value * 100).toPrecision(15));
 
 /** @param {number} size */
 const positiveSize = (size) => Number.isFinite(size) && size > 0;

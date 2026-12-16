@@ -17,6 +17,13 @@ test('object-position keeps fractional percentages', () => {
   assert.equal(focalObjectPosition(), '50% 50%');
 });
 
+test('object-position writes percentages without binary noise', () => {
+  assert.equal(0.57 * 100, 56.99999999999999);
+  assert.equal(focalObjectPosition([0.57, 0.07]), '57% 7%');
+  assert.equal(focalObjectPosition([0.29, 0.333]), '29% 33.3%');
+  assert.equal(focalObjectPosition([0.015, 0.4]), '1.5% 40%');
+});
+
 /** @type {{ name: string, box: [number, number], focal: Focal, crop: Crop }[]} */
 const frames = [
   { name: 'wide', box: [1200, 300], focal: [0.875, 0.125], crop: [0, 0.0625, 1, 0.5625] },
