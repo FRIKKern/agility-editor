@@ -93,6 +93,26 @@ GROQ with groq-js, the reference evaluator; Barkpark runs its own engine against
 Held by: `test/page-shape.test.mjs` (the query over stored documents in every perspective, and the findings) and
 `test/page-query.test.mjs` (the dev server's query route and `/live`).
 
+## Where a site draws it
+
+`renderPageShape` in [`src/canvas/page-render.js`](../src/canvas/page-render.js) draws one answer: every section in
+page order, each block in reading order with the markup `/live` and `/site` draw, and one stylesheet that switches
+the wide and compact frames at 48em of page text (768 px where container queries are missing). It derives unpinned
+frames and keeps each frame's focal crop. It never throws and never draws a value that breaks the shape:
+
+| Answer | Result |
+|---|---|
+| a page shape | `200` with `html`, `css` (wrap it in a style element), `title`, `draft` |
+| `null` | `404` |
+| breaks the shape | `422` with the findings of `pageShapeFindings` |
+
+`fetchPage` in [`src/core/page-fetch.js`](../src/core/page-fetch.js) sends `PAGE_QUERY` to the query URL above,
+with settings from `AGILITY_API_URL`, `AGILITY_DATASET`, `AGILITY_API_VERSION`, `AGILITY_PERSPECTIVE` and an
+optional `AGILITY_READ_TOKEN`; a failed ask is a `500` or `502` with findings. The two starters in
+[`starters/`](../starters/README.md), Next and Astro, are thin routes over `loadPage`, which does both.
+
+Held by: `test/page-render.test.mjs`, `test/page-fetch.test.mjs` and `test/website-starters.test.mjs`.
+
 ## Not yet proven
 
 The roadmap's "GROQ returns a documented page shape" stays unmet until `PAGE_QUERY` is run against a Barkpark
