@@ -10,13 +10,14 @@ function clampCoordinate(value) {
 }
 
 /**
- * A focal point a frame can crop at: two finite numbers. Anything else (too short, NaN, Infinity, strings, null)
- * crops nothing, so it must not be copied either: a derived frame would crop where its source frame does not.
+ * A focal point a frame can crop at: two finite numbers. Anything else (too short, a hole, NaN, Infinity, strings,
+ * null) crops nothing, so it must not be copied either: a derived frame would crop where its source frame does not.
+ * Each index is read, since every() skips the holes of a sparse array such as Array(2).
  * @param {unknown} focal
  * @returns {focal is Focal}
  */
 export function isFocal(focal) {
-  return Array.isArray(focal) && focal.length === 2 && focal.every(Number.isFinite);
+  return Array.isArray(focal) && focal.length === 2 && Number.isFinite(focal[0]) && Number.isFinite(focal[1]);
 }
 
 /**

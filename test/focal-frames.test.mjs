@@ -187,7 +187,7 @@ test('edge and fractional focal points crop at the point itself, never at a roun
 
 test('a focal point outside the image is clamped to its edge in every frame, and an unreadable one crops nothing', () => {
   assert.match(figureCropStyle({ area: [1, 1, 2, 2], focal: [1.5, -0.2] }), /object-position: 100% 0%;/);
-  for (const focal of [[0.5], [0.5, Number.NaN], ['0.5', 0.5], [0.5, Infinity], null]) {
+  for (const focal of [[0.5], [0.5, Number.NaN], ['0.5', 0.5], [0.5, Infinity], null, Array(2), [, 0.5], [0.5, ,]]) {
     assert.equal(figureCropStyle(/** @type {any} */ ({ area: [1, 1, 2, 2], focal })), '');
   }
   const derived = suggestCompact({ blocks: [{ id: 'img' }] },
@@ -197,7 +197,9 @@ test('a focal point outside the image is clamped to its edge in every frame, and
 
 test('a malformed focal point crops nothing in wide and is not copied into a derived frame', () => {
   const malformed = [[], [0.5], [0.5, Number.NaN], [Number.NaN, Number.NaN], [0.5, Infinity], [-Infinity, 0.5],
-    ['0.5', '0.5'], ['0.5', 0.5], [0.5, null], [0.5, 0.5, 0.5], { 0: 0.5, 1: 0.5, length: 2 }, '0.5 0.5', 0.5, null];
+    ['0.5', '0.5'], ['0.5', 0.5], [0.5, null], [0.5, 0.5, 0.5], { 0: 0.5, 1: 0.5, length: 2 }, '0.5 0.5', 0.5, null,
+    // Sparse: every() skips holes, so each index must be read.
+    Array(2), [, 0.5], [0.5, ,], Object.assign(Array(2), { 0: 0.5 })];
   for (const focal of malformed) {
     const name = JSON.stringify(focal) ?? String(focal);
     const section = derivedCompact();
