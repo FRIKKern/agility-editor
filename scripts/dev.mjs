@@ -15,7 +15,7 @@ import {
 import {
   FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
 } from './lib/proof-canvas.mjs';
-import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
+import { devSite, START_IMAGE, startImage, startPage } from './lib/dev-site.mjs';
 
 export { stopOwnedChrome };
 
@@ -87,6 +87,7 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
   const page = devDocument(agent, startPage());
+  const site = devSite(page, liveLinks);
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
@@ -103,6 +104,7 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
       if (pathname === START_IMAGE && (req.method === 'GET' || req.method === 'HEAD')) {
         return send(200, image.body, image.type, { 'x-content-type-options': 'nosniff' });
       }
+      if (site.owns(req.method, pathname)) return await site.route(req, pathname, searchParams, send, json);
       if (req.method === 'GET') {
         const { draft } = page;
         if (pathname === '/' || pathname === '/index.html') return send(200, index, HTML);
