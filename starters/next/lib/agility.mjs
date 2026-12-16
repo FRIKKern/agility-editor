@@ -1,19 +1,48 @@
-// The Next starter's one seam to Agility: settings from the environment, one page per id, drawn by the editor's
-// renderer from the documented page shape (docs/PAGE-SHAPE.md). Never throws; the route decides what a refusal is.
-import { loadPage, refusalMessage } from '../../../src/canvas/page-render.js';
-import { pageIds, siteConfig } from '../../../src/core/page-fetch.js';
+// The Next starter's one seam to Agility: the site (../../site.mjs) says what each path is, and the editor's renderer
+// draws a page between the site's header and footer, reading its sections from Barkpark with the settings in the
+// environment (docs/SITE.md, docs/PAGE-SHAPE.md). Never throws but for a refusal, which fails the build or request.
+import { escapeHtml } from '../../../src/canvas/page-render.js';
+import { loadSitePath, previewsDrafts, sitePaths } from '../../../src/canvas/site-render.js';
+import { siteConfig } from '../../../src/core/page-fetch.js';
+import starterSite from '../../site.mjs';
 
-/** The ids `next build` draws ahead, as App Router params. */
-export const staticParams = (env = process.env) => pageIds(env).map((id) => ({ id }));
+/** A path's segments for the catch-all, decoded as Next hands them: `/` is none. @param {string} path */
+const segments = (path) => path.split('/').filter(Boolean).map((segment) => {
+  try { return decodeURIComponent(segment); } catch { return segment; }
+});
 
-/** One page for the `[id]` route. */
-export const nextPage = (id, { env = process.env, fetch } = {}) =>
-  loadPage(siteConfig(env), id, fetch ? { fetch } : {});
+/** The paths `next build` draws ahead, as `[[...path]]` params: pages (drafts only in a preview) and redirects. */
+export const staticParams = (env = process.env, site = starterSite) =>
+  sitePaths(site, { drafts: previewsDrafts(siteConfig(env)) }).map((path) => ({ path: segments(path) }));
 
-/** Metadata for a drawn page: its title, and no indexing for a draft. Nothing for a page that was not drawn. */
-export function nextMetadata(page) {
-  if (page.status !== 200) return {};
-  return page.draft ? { title: page.title, robots: { index: false } } : { title: page.title };
+/**
+ * The site path for the catch-all's decoded segments (none is `/`). A character the URL parser would not write back
+ * as it is (`%`, `?`, `#`, `/`, a backslash, space or control character) is encoded again, so the path names the
+ * same page it was asked as; everything else the site's own path reading encodes.
+ * @param {unknown} path
+ */
+export const nextPath = (path) => `/${(Array.isArray(path) ? path : []).map((segment) => String(segment)
+  .replace(/[%?#/\\\s\p{Cc}]/gu, (character) => encodeURIComponent(character))).join('/')}`;
+
+/** The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal. */
+export const nextAnswer = (path, { env = process.env, fetch, site = starterSite } = {}) =>
+  loadSitePath(site, path, { config: siteConfig(env), ...(fetch ? { fetch } : {}) });
+
+/**
+ * A drawn page's whole HTML document: its title as text, its stylesheet in one style element (the renderer escapes
+ * `<` in it, so nothing it holds can close the element), a robots meta when it is not indexed, then its body.
+ */
+export function siteDocument({ title, css, body, noindex }) {
+  return ['<!doctype html>', '<html lang="en">', '<head>', '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    ...(noindex ? ['<meta name="robots" content="noindex">'] : []), `<title>${escapeHtml(title)}</title>`,
+    `<style>${css}</style>`, '</head>', '<body>', body, '</body>', '</html>', ''].join('\n');
 }
 
-export { refusalMessage };
+/** The Response for one request path. A refusal throws its findings: never a half-drawn page. */
+export async function nextResponse(path, options) {
+  const answer = await nextAnswer(path, options);
+  if (answer.kind === 'refused') throw new Error(answer.body);
+  const body = answer.kind === 'page' ? siteDocument(answer) : answer.body || null;
+  return new Response(body, { status: answer.status, headers: answer.headers });
+}

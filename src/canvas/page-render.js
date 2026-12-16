@@ -115,6 +115,10 @@ function sectionParts(section, at, shown, { anchors, fields, frame }) {
     + `data-slot="agility-canvas" id="${id}">\n${blocks}\n</section>` };
 }
 
+/** A page's landmarks in drawing order; a section in no other is in the main. */
+const LANDMARKS = /** @type {const} */ (['header', 'main', 'footer']);
+const slotOf = (/** @type {unknown} */ slot) => slot === 'header' || slot === 'footer' ? slot : 'main';
+
 /** The page's name for a tab: its first level-1 heading, else its first heading, section title or words; /live
  * names its one section's page so too. @param {(Block | undefined)[]} shown @param {Section[]} sections */
 export function pageTitle(shown, sections) {
@@ -127,10 +131,12 @@ export function pageTitle(shown, sections) {
 /**
  * Draws one PAGE_QUERY answer, or says why not. Never throws and never draws a value that breaks the shape: null is
  * a 404, a broken shape a 422 with its findings. `frame` 'wide' or 'compact' draws one frame at every width;
- * anything else draws both, switched by text width.
- * @param {unknown} page @param {{ frame?: string }} [options] @returns {RenderedPage}
+ * anything else draws both, switched by text width. `slots` names each section's landmark by its place: 'header'
+ * and 'footer' sections are drawn in a header and a footer around the main (a site's global sections), any other
+ * in the main. Each landmark is a page element, so every rule reaches it.
+ * @param {unknown} page @param {{ frame?: string, slots?: readonly unknown[] }} [options] @returns {RenderedPage}
  */
-export function renderPageShape(page, { frame } = {}) {
+export function renderPageShape(page, { frame, slots = [] } = {}) {
   if (page === null) return { status: 404, findings: [] };
   const findings = pageShapeFindings(page);
   if (findings.length) return { status: 422, findings };
@@ -143,9 +149,15 @@ export function renderPageShape(page, { frame } = {}) {
     const anchors = new Set(uniqueAnchors(shown.filter(Boolean)));
     for (const section of sections) anchors.delete(section.id);
     const parts = sections.map((section, at) => sectionParts(section, at, seen[at], { anchors, fields, frame }));
-    const body = parts.length ? parts.map((part) => part.html).join('\n')
-      : `<section data-live-empty><div data-block="live-empty"><p>${EMPTY_READER_COPY}</p></div></section>`;
-    const html = `<main data-agility-page="${escapeHtml(id)}"${draft ? ' data-draft' : ''}>\n${body}\n</main>`;
+    const mark = `data-agility-page="${escapeHtml(id)}"`;
+    const html = LANDMARKS.map((slot) => {
+      const drawn = parts.filter((_, at) => slotOf(Array.isArray(slots) ? slots[at] : null) === slot)
+        .map((part) => part.html).join('\n');
+      if (slot !== 'main') return drawn && `<${slot} ${mark} data-agility-part="${slot}">\n${drawn}\n</${slot}>`;
+      const body = drawn
+        || `<section data-live-empty><div data-block="live-empty"><p>${EMPTY_READER_COPY}</p></div></section>`;
+      return `<main ${mark}${draft ? ' data-draft' : ''}>\n${body}\n</main>`;
+    }).filter(Boolean).join('\n');
     // A style element ends at the first `</`: escaped, no stylesheet can close it, whatever it holds.
     const css = [SITE_CSS, ...parts.map((part) => part.css).filter(Boolean)].join('\n').replace(/</g, '\\3c ');
     return { status: 200, findings: [], id, rev, draft, title: pageTitle(shown, sections), css, html, readingOrder };
@@ -154,12 +166,12 @@ export function renderPageShape(page, { frame } = {}) {
   }
 }
 
-/** One line naming why a page was not drawn, for the error a framework raises at build or request time.
- * @param {{ status: number, findings: Finding[] }} result */
-export function refusalMessage({ status, findings }) {
+/** One line naming why a page (or a site) was not drawn, for the error a framework raises at build or request time.
+ * @param {{ status: number, findings: Finding[] }} result @param {'page' | 'site'} [what] */
+export function refusalMessage({ status, findings }, what = 'page') {
   const said = findings.map(({ path, message }) => `${path || 'the top'}: ${message.replace(/\.$/, '')}`)
     .join('; ');
-  return `Agility page not drawn (${status})${said ? `: ${said}` : ''}.`;
+  return `Agility ${what} not drawn (${status})${said ? `: ${said}` : ''}.`;
 }
 
 /**
