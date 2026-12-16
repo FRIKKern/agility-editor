@@ -49,7 +49,7 @@ test('checks the site shape and reports findings in a stable order', () => {
 
 test('refuses base URLs that are missing, invalid or carry more than an HTTPS origin', () => {
   for (const baseUrl of [
-    undefined, 'https://', 'example.test', 'http://example.test', 'https:///example.test',
+    null, 'https://', 'example.test', 'http://example.test', 'https:///example.test',
     ' https://example.test', 'https://example.test/', 'https://example.test:bad', 'https://example.test/path',
     'https://example.test?', 'https://example.test#', 'https://name@example.test', 'https://example.test\n',
     'https://example.test:443',
@@ -113,10 +113,10 @@ test('accepts header, footer and page sections, and reports Seam 1 findings at t
   inline.layout.grid.gap = '12px';
   header.layout.frames.wide.ref = false;
   footer.layout.frames.wide.places.heading.area[3] = 6;
-  // Global sections are read first, in the order the site stores them.
+  // Global sections are read first: the header, then the footer, whatever order the site stores them in.
   assert.deepEqual(codesAndPaths(site), [
-    ['area-width', 'globalSections.footer.layout.frames.wide.places.heading.area'],
     ['ref', 'globalSections.header.layout.frames'],
+    ['area-width', 'globalSections.footer.layout.frames.wide.places.heading.area'],
     ['grid-token', 'pages.0.sections.0.layout.grid.gap'],
   ]);
 });
@@ -125,7 +125,7 @@ test('returns findings for malformed section containers, slots and sections', ()
   assert.deepEqual(codesAndPaths({ ...valid(), globalSections: [] }), [['global-sections', 'globalSections']]);
   const site = {
     ...valid(),
-    globalSections: { header: undefined, footer: { ...section('footer'), blocks: {} }, sidebar: section('side') },
+    globalSections: { header: null, footer: { ...section('footer'), blocks: {} }, sidebar: section('side') },
   };
   assert.deepEqual(codesAndPaths(site), [
     ['section', 'globalSections.header'], ['section', 'globalSections.footer'],
@@ -178,3 +178,19 @@ test('composes a page as header, its own sections in order, then footer', () => 
   assert.deepEqual(composePage(valid(), { id: 'e', path: '/e', title: 'E' }), []);
 });
 
+
+test('refuses a page path that resolves to another host', () => {
+  const site = valid();
+  site.pages.push({ id: 'away', path: '/a/..//other.test/page', title: 'Away' });
+  assert.deepEqual(codesAndPaths(site), [['page-path', 'pages.1.path']]);
+});
+
+test('a header and footer a page shows both cannot share a section id', () => {
+  const site = valid();
+  site.globalSections = { header: section('chrome'), footer: section('chrome') };
+  site.pages.push({ id: 'top', path: '/top', title: 'Top', globals: ['header'] },
+    { id: 'both', path: '/both', title: 'Both', globals: ['footer', 'header'] });
+  assert.deepEqual(codesAndPaths(site), [['section-id', 'pages.0.globals'], ['section-id', 'pages.2.globals']]);
+  site.globalSections.footer.id = 'bottom';
+  assert.deepEqual(validateSite(site), []);
+});

@@ -72,9 +72,10 @@ test('refuses cycles with two or more redirects', () => {
 });
 
 test('refuses unsafe, relative or missing redirect destinations', () => {
-  for (const to of [undefined, '', ' /ok', 'JaVaScRiPt:alert(1)', 'data:text/plain,x', 'vbscript:x', '/ok\u0000',
+  for (const to of [null, '', ' /ok', 'JaVaScRiPt:alert(1)', 'data:text/plain,x', 'vbscript:x', '/ok\u0000',
     '/ok\u007f', '/ok\r\nSet-Cookie: x=1', 'java\tscript:x', 'https://', '//other.test/x', 'three', '../up',
-    'ftp://other.test/', 'https://other.test/a b', 'https:\\\\other.test']) {
+    'ftp://other.test/', 'https://other.test/a b', 'https:\\\\other.test', '/a/..//other.test/page',
+    'https://example.test/a/..//other.test/page']) {
     assert.deepEqual(codesAndPaths({ ...valid(), redirects: [redirect('/old', to)] }), [
       ['redirect-to', 'redirects.0.to'],
     ], String(to));

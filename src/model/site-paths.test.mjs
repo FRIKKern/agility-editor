@@ -8,12 +8,13 @@ test('reads site paths: one leading slash, dot segments resolved, no query, frag
   assert.equal(sitePath('/a%2e%2e/b'), '/a%2e%2e/b');
   assert.equal(sitePath('/blåbær'), '/bl%C3%A5b%C3%A6r');
   for (const path of [undefined, 7, '', 'news', '/news?old', '/news#top', '//news', '/news now', '/news\n',
-    '/a\\b', '/a\u0000', '/a\u007f']) {
+    '/a\\b', '/a\u0000', '/a\u007f', '/a/..//other.test/page', '/x/../../..//other.test', '/.//x']) {
     assert.equal(sitePath(path), null, String(path));
   }
   assert.equal(requestPath('/news?old=1#top'), '/news');
   assert.equal(requestPath('?next=/news'), null);
   assert.equal(requestPath('//other.test/news'), null);
+  assert.equal(requestPath('/a/..//other.test/page?x=1'), null);
 });
 
 test('reads the site origin only from an exact HTTPS origin', () => {

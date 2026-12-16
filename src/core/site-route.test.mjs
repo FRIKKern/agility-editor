@@ -94,3 +94,36 @@ test('an invalid site answers nothing but its findings, and the site is left as 
   assert.deepEqual(value, before);
   assert.equal(routeSite(null, '/').kind, 'invalid');
 });
+
+test('a path or redirect that resolves to another host never leaves the site', () => {
+  assert.deepEqual(routeSite(site(), '/a/..//other.test/page'), { kind: 'missing', status: 404 });
+  assert.deepEqual(routeSite(site(), '/site/a/..//other.test/page', { mount: '/site' }),
+    { kind: 'missing', status: 404 });
+  for (const to of ['/a/..//other.test/page', 'https://example.test/a/..//other.test/page']) {
+    const value = site();
+    value.redirects.push({ from: '/away', to, status: 301 });
+    const answer = routeSite(value, '/away');
+    assert.equal(answer.kind, 'invalid', to);
+    assert.deepEqual(answer.kind === 'invalid' && answer.findings.map(({ code }) => code), ['redirect-to']);
+  }
+  const value = site();
+  value.pages.push({ id: 'away', path: '/a/..//other.test/page', title: 'Away' });
+  assert.equal(routeSite(value, '/sitemap.xml').kind, 'invalid');
+});
+
+test('a site with getters or a trapping proxy routes to findings, never a throw; pages come from a copy', () => {
+  const typed = Object.defineProperty(site(), 'type', { enumerable: true, get() { throw new Error('read type'); } });
+  const header = site();
+  const id = { enumerable: true, get() { throw new Error('read id'); } };
+  Object.defineProperty(header.globalSections.header, 'id', id);
+  const trap = new Proxy(site(), { ownKeys() { throw new Error('trap'); } });
+  for (const [value, path] of [[typed, ''], [header, 'globalSections.header'], [trap, '']]) {
+    const answer = routeSite(value, '/');
+    assert.equal(answer.kind, 'invalid', path);
+    assert.deepEqual(answer.kind === 'invalid' && answer.findings.map((f) => [f.code, f.path]), [['site-data', path]]);
+  }
+  const value = site();
+  const answer = routeSite(value, '/');
+  value.pages[0].title = 'Changed';
+  assert.equal(answer.kind === 'page' && answer.page.title, 'Home');
+});

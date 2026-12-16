@@ -2,7 +2,7 @@
 // header and footer, or nothing there. Pure and host-neutral: the dev server serves it under /site, and a site
 // builder can serve it at its root. Redirects answer before pages, as hosts run them; validateSite refuses a
 // redirect that would hide a page, so the order only matters for a site no one checked.
-import { composePage, validateSite } from '../model/site.js';
+import { composePage, readSite } from '../model/site.js';
 import { redirectTarget, requestPath, siteOrigin, SITEMAP_PATH } from '../model/site-paths.js';
 import { buildSitemap, SITEMAP_TYPE } from '../model/sitemap.js';
 
@@ -47,9 +47,9 @@ function location(site, to, mount) {
  * @param {unknown} site @param {string} path @param {RouteOptions} [options] @returns {SiteAnswer}
  */
 export function routeSite(site, path, { mount = '', drafts = false } = {}) {
-  const findings = validateSite(site);
-  if (findings.length) return { kind: 'invalid', status: 500, findings };
-  const valid = /** @type {Site} */ (site);
+  // Route a copy: a value with getters or a proxy is a finding here, never a throw or a second, different read.
+  const { site: valid, findings } = readSite(site);
+  if (!valid) return { kind: 'invalid', status: 500, findings };
   const inside = unmount(path, mount);
   const at = inside === null ? null : requestPath(inside);
   if (at === null) return { kind: 'missing', status: 404 };

@@ -50,3 +50,10 @@ test('throws with the first finding for a site it cannot read', () => {
   assert.throws(() => buildSitemap(value), { message: `baseUrl: ${finding.message}`, cause: finding });
   assert.throws(() => buildSitemap(null), { message: 'site: a site is a plain object' });
 });
+
+test('never lists a page whose path resolves to another host', () => {
+  const value = site([{ id: 'home', path: '/', title: 'Home' }, { id: 'away', path: '/a/..//other.test/page',
+    title: 'Away' }]);
+  assert.throws(() => buildSitemap(value), { cause: { code: 'page-path', path: 'pages.1.path',
+    message: 'a page path starts with one / and has no query, fragment or space' } });
+});

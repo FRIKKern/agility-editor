@@ -1,6 +1,7 @@
 // sitemap.xml for a site (src/model/site.js): every published page a search engine may index, at its URL on the
-// site's origin, in pathname order, so the same site always writes the same bytes.
-import { validateSite } from './site.js';
+// site's origin, in pathname order, so the same site always writes the same bytes. It reads its own copy of the site
+// (readSite), so nothing it is given runs while it writes.
+import { readSite } from './site.js';
 import { sitePath } from './site-paths.js';
 
 /** @typedef {import('./site.js').Site} Site */
@@ -25,10 +26,10 @@ export function sitemapPages(site) {
  * @param {unknown} site @returns {string}
  */
 export function buildSitemap(site) {
-  const [finding] = validateSite(site);
-  if (finding) throw new Error(`${finding.path || 'site'}: ${finding.message}`, { cause: finding });
-  const { baseUrl } = /** @type {Site} */ (site);
-  const entries = sitemapPages(/** @type {Site} */ (site))
+  const { site: valid, findings: [finding] } = readSite(site);
+  if (!valid) throw new Error(`${finding.path || 'site'}: ${finding.message}`, { cause: finding });
+  const { baseUrl } = valid;
+  const entries = sitemapPages(valid)
     .map(({ path, lastmod }) => ({ url: new URL(/** @type {string} */ (sitePath(path)), baseUrl), lastmod }))
     .sort(({ url: a }, { url: b }) => a.pathname < b.pathname ? -1 : a.pathname > b.pathname ? 1 : 0);
   const urls = entries.map(({ url, lastmod }) => {

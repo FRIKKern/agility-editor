@@ -1,8 +1,10 @@
 // The site type (M4): pages at paths, the header and footer sections pages share, and redirects. Pure: findings,
 // never throws. src/core/site-route.js answers requests over a valid site; src/model/sitemap.js lists its pages.
-// Paths and URLs are read by site-paths.js.
+// Paths and URLs are read by site-paths.js, redirects by site-redirects.js.
+import { copyData } from './intent.js';
 import { validateSection } from './place.js';
-import { ORIGIN, redirectTarget, sitePath, SITEMAP_PATH, siteOrigin } from './site-paths.js';
+import { checkRedirects } from './site-redirects.js';
+import { ORIGIN, sitePath, SITEMAP_PATH, siteOrigin } from './site-paths.js';
 
 /** @typedef {import('./types.js').Finding} Finding */
 /** @typedef {import('./types.js').Section} Section */
@@ -28,7 +30,6 @@ import { ORIGIN, redirectTarget, sitePath, SITEMAP_PATH, siteOrigin } from './si
 
 /** Global sections in the order a page draws them around its own: header first, footer last. */
 export const GLOBAL_SLOTS = /** @type {readonly GlobalSlot[]} */ (Object.freeze(['header', 'footer']));
-export const REDIRECT_STATUSES = Object.freeze([301, 302, 307, 308]);
 
 // W3C Datetime as sitemaps take it: a day, or a day and a time to the minute or second with a zone.
 const LASTMOD = /^(\d{4})-(\d{2})-(\d{2})(?:T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-][01]\d:[0-5]\d))?$/;
@@ -77,7 +78,9 @@ function checkGlobalSections(sections, add) {
   const ids = new Map();
   if (sections === undefined) return ids;
   if (!isPlainObject(sections)) return add('global-sections', 'globalSections', 'globalSections is an object'), ids;
-  for (const key of Object.keys(sections)) {
+  // Header, footer, then any other name in code-unit order: the same site always reports in the same order.
+  for (const key of [...GLOBAL_SLOTS, ...Object.keys(sections).sort()]) {
+    if (!Object.hasOwn(sections, key) || ids.has(key)) continue;
     if (!GLOBAL_SLOTS.includes(/** @type {GlobalSlot} */ (key))) {
       add('global-slot', `globalSections.${key}`, 'a global section is the header or the footer');
     } else ids.set(key, checkSection(sections[key], `globalSections.${key}`, add));
@@ -100,7 +103,14 @@ function checkPageSections(page, at, globals, add) {
       }
     }
   }
-  const ids = new Set(shown.map((slot) => globals.get(slot)).filter(Boolean));
+  const ids = new Set();
+  for (const slot of shown) {
+    const id = globals.get(slot);
+    if (!id) continue;
+    // The header and footer are drawn on one page, so they cannot share an id either.
+    if (ids.has(id)) add('section-id', `${at}.globals`, `the ${slot} this page shows has the header's section id`);
+    ids.add(id);
+  }
   if (page.sections === undefined) return;
   if (!Array.isArray(page.sections)) return add('sections', `${at}.sections`, 'sections is a list');
   for (const [i, section] of page.sections.entries()) {
@@ -155,50 +165,37 @@ function checkPages(pages, globals, add) {
   return paths;
 }
 
-/** @param {unknown} redirects @param {string} origin @param {Set<string>} pagePaths @param {AddFinding} add */
-function checkRedirects(redirects, origin, pagePaths, add) {
-  if (redirects === undefined) return;
-  if (!Array.isArray(redirects)) return add('redirects', 'redirects', 'redirects is a list');
-  /** @type {Map<string, { local: string | null, at: string }>} */
-  const edges = new Map();
-  for (const [index, redirect] of redirects.entries()) {
-    const at = `redirects.${index}`;
-    if (!isPlainObject(redirect)) {
-      add('redirect', at, 'a redirect is an object');
-      continue;
-    }
-    const from = sitePath(redirect.from);
-    const to = redirectTarget(redirect.to, origin);
-    if (!from) add('redirect-from', `${at}.from`, 'a redirect source starts with one / and has no query or fragment');
-    else if (from === SITEMAP_PATH) add('reserved-path', `${at}.from`, `${SITEMAP_PATH} is the sitemap`);
-    else if (edges.has(from)) add('duplicate-from', `${at}.from`, 'redirect sources must be unique');
-    else if (pagePaths.has(from)) add('redirect-shadows-page', `${at}.from`, 'a redirect source hides a page there');
-    if (!to) add('redirect-to', `${at}.to`, 'a redirect leads to a /path or an HTTP(S) URL with no space or control');
-    if (!REDIRECT_STATUSES.includes(/** @type {number} */ (redirect.status))) {
-      add('redirect-status', `${at}.status`, 'redirect status is 301, 302, 307 or 308');
-    }
-    if (from && !edges.has(from)) edges.set(from, { local: to?.local ?? null, at: `${at}.to` });
+/**
+ * `value` read once as JSON data, with every way it breaks the site type in a stable order. `site` is a copy, and
+ * null unless there are no findings: getters never run, and a host routes the copy, never the value it was given.
+ * @param {unknown} value @returns {{ site: Site | null, findings: Finding[] }}
+ */
+export function readSite(value) {
+  let site;
+  try {
+    if (!isPlainObject(value)) return { site: null, findings: [{ ...NOT_A_SITE }] };
+    site = copyData(value, '', (path, message) => { throw new SiteData(path.slice(1), message); });
+  } catch (error) {
+    const { path = '', message = 'a site is JSON data' } = error instanceof SiteData ? error : {};
+    return { site: null, findings: [{ code: 'site-data', path, message: `a site is JSON data: ${message}` }] };
   }
-  // A reader follows one redirect to a page: one that leads to another source is a chain, or a loop when it returns.
-  for (const [from, { local, at }] of edges) {
-    if (local === null || !edges.has(local)) continue;
-    const seen = new Set([from]);
-    let next = /** @type {string | null} */ (local);
-    while (next !== null && edges.has(next) && !seen.has(next)) {
-      seen.add(next);
-      next = /** @type {{ local: string | null }} */ (edges.get(next)).local;
-    }
-    if (next === from) add('redirect-loop', at, 'a redirect leads back to its own source');
-    else add('redirect-chain', at, 'a redirect leads to another redirect; point it at where that one ends');
-  }
+  const findings = siteFindings(site);
+  return { site: findings.length ? null : site, findings };
 }
 
-/**
- * Every way `site` breaks the site type, in a stable order. An empty list means it holds.
- * @param {unknown} site @returns {Finding[]}
- */
-export function validateSite(site) {
-  if (!isPlainObject(site)) return [{ code: 'site', path: '', message: 'a site is a plain object' }];
+/** Every way `site` breaks the site type, in a stable order. An empty list means it holds. Never throws.
+ * @param {unknown} site @returns {Finding[]} */
+export const validateSite = (site) => readSite(site).findings;
+
+const NOT_A_SITE = Object.freeze({ code: 'site', path: '', message: 'a site is a plain object' });
+
+class SiteData extends Error {
+  /** @param {string} path @param {string} message */
+  constructor(path, message) { super(message); this.path = path; }
+}
+
+/** @param {Record<string, unknown>} site plain JSON data @returns {Finding[]} */
+function siteFindings(site) {
   /** @type {Finding[]} */
   const findings = [];
   /** @type {AddFinding} */

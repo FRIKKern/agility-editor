@@ -11,7 +11,8 @@ site ─┬─ baseUrl        https://site.example        (an HTTPS origin, no t
 
 | Piece | Where | What it does |
 |---|---|---|
-| Type and findings | `src/model/site.js` | `validateSite` lists every way a value breaks the type; `composePage` draws header, page, footer |
+| Type and findings | `src/model/site.js` | `readSite` copies the value as JSON data and lists every way it breaks the type; `composePage` draws header, page, footer |
+| Redirects | `src/model/site-redirects.js` | sources, destinations, statuses, chains and loops |
 | Paths | `src/model/site-paths.js` | one leading `/`, dot segments resolved, no query, fragment, space or control character |
 | Sitemap | `src/model/sitemap.js` | published pages that are not `noindex`, at `baseUrl`, in pathname order |
 | Routing | `src/core/site-route.js` | one request path → sitemap, redirect, page or missing |
@@ -19,9 +20,12 @@ site ─┬─ baseUrl        https://site.example        (an HTTPS origin, no t
 
 ## Rules
 
-- **Pages.** Ids and paths are unique; `/sitemap.xml` is reserved. `lastmod` is a real W3C date.
+- **Data.** A site is JSON data: a getter, proxy, cycle, hole or `undefined` is a `site-data` finding, and hosts
+  route the copy `readSite` made, never the value they were given.
+- **Pages.** Ids and paths are unique; `/sitemap.xml` is reserved; no path resolves to `//host`. `lastmod` is a real
+  W3C date.
 - **Global sections.** A page shows every global section unless `globals` names the ones it wants (`[]` for none).
-  Every section a page shows, global ones too, has its own id.
+  Every section a page shows, the header and footer too, has its own id.
 - **Redirects.** A source is a page-free path, given once. A destination is a `/path` or an HTTP(S) URL. One that
   leads to another source is a `redirect-chain`; one that comes back is a `redirect-loop`. Both are refused: a reader
   follows one redirect, to a page.

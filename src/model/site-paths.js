@@ -15,7 +15,9 @@ export const ORIGIN = 'https://site.invalid';
 export function sitePath(value) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[?#]/.test(value)
     || UNSAFE.test(value)) return null;
-  return URL.parse(value, ORIGIN)?.pathname ?? null;
+  const path = URL.parse(value, ORIGIN)?.pathname;
+  // `/a/..//host` resolves to `//host`, which a browser and the URL parser read as another site.
+  return path && !path.startsWith('//') ? path : null;
 }
 
 /** A request's pathname, its query and fragment dropped, or null when it is not a site path. @param {unknown} value */
@@ -39,5 +41,7 @@ export function redirectTarget(value, origin) {
   if (!relative && !/^https?:\/\/[^/]/i.test(value)) return null;
   const url = URL.parse(value, origin);
   if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:')) return null;
-  return { url, local: relative || url.origin === origin ? url.pathname : null };
+  const local = relative || url.origin === origin ? url.pathname : null;
+  // A path on the site that resolves to `//host` would be written as a Location to another site.
+  return local?.startsWith('//') ? null : { url, local };
 }
