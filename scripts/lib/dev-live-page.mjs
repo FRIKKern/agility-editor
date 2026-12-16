@@ -185,11 +185,11 @@ export function frameCss(section, frameName, scope = '.canvas') {
   const frame = section.layout.frames[effectiveFrame(section, frameName)];
   const places = resolvePlaces(section, frameName);
   let next = Math.max(1, ...Object.values(places).map(({ area }) => area[2]));
-  const rules = section.blocks.map(({ id }, i) => {
-    const place = Object.hasOwn(places, id) ? places[id] : undefined;
+  const rules = section.blocks.map((block, i) => {
+    const place = Object.hasOwn(places, block.id) ? places[block.id] : undefined;
     const [r0, c0, r1, c1] = place?.area ?? [next, 1, ++next, frame.cols + 1];
     const item = `${scope} > :nth-child(${i + 1})`;
-    const crop = figureCropStyle(place);
+    const crop = figureCropStyle(place, block);
     return `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${place?.z ?? 'auto'}}` +
       (crop ? `${item} > figure > img{${crop}}` : '');
   });
