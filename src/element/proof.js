@@ -2,6 +2,7 @@ import { NOT_CHECKED, NOTHING_TO_CHECK } from '../chrome/bar.js';
 import { applyReplaceOp } from '../core/doc-search.js';
 import { proofIssues } from '../core/proof-issues.js';
 import { isDataRecord } from '../model/intent.js';
+import { siteStylesFindings } from '../model/site-styles.js';
 import { applyBlockBinding, isBlockBindingOp } from '../ops/block-binding.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
 import { applyOp, OpRefused } from '../ops/place.js';
@@ -52,6 +53,10 @@ export function applyEditorOp(section, op, local = false, replaying = false) {
     inverse: op.section === undefined ? patch : { ...patch, section: op.section },
   };
 }
+
+/** Why Publish request stays shut on a passing check while the section's site styles hold a pair under its floor, or
+ * one that cannot be checked: a host whose check did not grade them does not open Publish for them. */
+export const SITE_STYLES_REFUSED = 'Fix the site styles first';
 
 export const editorRev = (/** @type {unknown} */ value = null) => typeof value === 'string' && value ? value : '0';
 
@@ -107,7 +112,10 @@ export function createProofState(sync, emit) {
     blocker(rev, ready, section) {
       if (section && !section.blocks?.length) return NOTHING_TO_CHECK;
       if (!matches(rev)) return NOT_CHECKED;
-      if (bundle.status === 'pass') return ready && !!section ? '' : 'Finish the current edit first';
+      if (bundle.status === 'pass') {
+        if (!ready || !section) return 'Finish the current edit first';
+        return siteStylesFindings(section).length ? SITE_STYLES_REFUSED : '';
+      }
       const { failed, count } = proofIssues(bundle.laws);
       return failed.length === 1 && count === 1 ? 'Fix the issue in Proof first' : 'Fix the issues in Proof first';
     },

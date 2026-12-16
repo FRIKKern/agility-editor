@@ -16,7 +16,7 @@ import { applyTurnInto } from '../ops/turn-into.js';
 /** @typedef {{ ifRev: string, rev: string }} Write */
 /** @typedef {Write & { label?: string }} UserWrite */
 /** @typedef {(import('../ops/place.js').PlaceOp | import('../ops/turn-into.js').TurnIntoOp |
- *   import('../ops/place.js').SectionVariantOp |
+ *   import('../ops/place.js').SectionVariantOp | import('../ops/place.js').SiteStylesOp |
  *   import('../ops/binding.js').BindField | import('../ops/binding.js').UnbindField) &
  *   { section?: string, ifRev?: string }} UserOp */
 /** @typedef {{ actor: string, label: string, editLabel?: string, fields?: string[] }} Attribution */
@@ -55,13 +55,14 @@ function checkDraft(doc, schema) {
 function applyToDraft(doc, schema, op) {
   if (!op || typeof op !== 'object' || Array.isArray(op)) throw new OpRefused('op', 'a user op is an object');
   const matches = doc.sections.filter((section) => op.section === undefined
-    ? op.op !== 'set-section-variant' && section.blocks.some(({ id }) => id === op.id)
+    ? op.op !== 'set-section-variant' && op.op !== 'set-site-styles' && section.blocks.some(({ id }) => id === op.id)
     : section.id === op.section);
   if (matches.length !== 1) throw new OpRefused('section', 'the op must identify exactly one section');
   const [before] = matches;
   let section;
   switch (op.op) {
     case 'set-section-variant':
+    case 'set-site-styles':
     case 'place': section = applyOp(before, op).section; break;
     case 'bind-field':
     case 'unbind-field': section = applyBindingOp({ section: before, doc, schema }, op).state.section; break;

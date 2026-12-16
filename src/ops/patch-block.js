@@ -219,11 +219,8 @@ export function applySectionOp(section, op) {
   if (isPatchBlockOp(op)) return applyBlockPatch(section, op);
   const data = opData(op);
   switch (own(data, 'op')) {
-    case 'place':
-    case 'relate':
-    case 'unrelate':
-    case 'set-section-variant':
-    case 'pin-frame':
+    case 'place': case 'relate': case 'unrelate':
+    case 'set-section-variant': case 'set-site-styles': case 'pin-frame':
       return applyOp(section, /** @type {ArrangeOp} */ (data));
     default:
       throw new OpRefused('op', 'expected a section op');

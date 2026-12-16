@@ -3,6 +3,7 @@
 // An op the seam 1 validator (src/model/place.js) would find a new fault in is refused with an OpRefused error.
 
 import { validateSection, isPinned, isSectionVariant } from '../model/place.js';
+import { auditSiteStyles, declaresSiteStyles, siteStylesFindings } from '../model/site-styles.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -23,7 +24,8 @@ import { validateSection, isPinned, isSectionVariant } from '../model/place.js';
  * @typedef {{ op: 'pin-frame', section?: string, frame: string, pin: { by: string, reason: string } | null,
  *   places?: Record<string, Place> | null }} PinFrameOp
  * @typedef {{ op: 'set-section-variant', section?: string, variant: Section['variant'] | null }} SectionVariantOp
- * @typedef {PlaceOp | RelateOp | UnrelateOp | PinFrameOp | SectionVariantOp} ArrangeOp
+ * @typedef {{ op: 'set-site-styles', section?: string, siteStyles: Section['siteStyles'] | null }} SiteStylesOp
+ * @typedef {PlaceOp | RelateOp | UnrelateOp | PinFrameOp | SectionVariantOp | SiteStylesOp} ArrangeOp
  */
 
 /** An op that is refused: `code` says why, `findings` holds the seam 1 faults it would have made. */
@@ -82,6 +84,27 @@ const VERBS = {
     const inverse = { op: op.op, variant: section.variant ?? null };
     if (op.variant === null) delete section.variant;
     else section.variant = op.variant;
+    return inverse;
+  },
+
+  /** Site styles refuse failing pairs: a declaration with a pair under its floor, or one that cannot be checked, is
+   * refused whole with its findings. Null takes the declaration out. A stored declaration that would be refused cannot
+   * be replaced, since undo could not put it back. @param {SiteStylesOp} op */
+  'set-site-styles'(section, op) {
+    const stored = siteStylesFindings(section), code = 'site-styles';
+    if (stored.length) throw new OpRefused(code, 'cannot undo a change to site styles that are refused', stored);
+    if (!Object.hasOwn(op, 'siteStyles')) throw new OpRefused(code, 'set-site-styles takes siteStyles or null');
+    const inverse = { op: op.op, siteStyles: declaresSiteStyles(section) ? section.siteStyles : null };
+    if (op.siteStyles === null) {
+      delete section.siteStyles;
+      return inverse;
+    }
+    const { findings } = auditSiteStyles(op.siteStyles);
+    if (findings.length) {
+      const faults = findings.map((f) => ({ ...f, path: `siteStyles.${f.path}` }));
+      throw new OpRefused(code, faults[0].message, faults);
+    }
+    section.siteStyles = structuredClone(op.siteStyles);
     return inverse;
   },
 

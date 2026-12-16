@@ -54,10 +54,27 @@ export interface Section {
   variant?: 'wide' | 'inset';
   /** Absolute reader-facing page URL, when known. */
   pageUrl?: string;
+  /** The site's colour pairs, checked in light and dark (src/model/site-styles.js). Omission: none declared. */
+  siteStyles?: SiteStyles;
   /** Their order is the reading order on every surface. */
   blocks: Block[];
   layout: PlaceLayout;
   [key: string]: unknown;
+}
+
+/** normal: text 7:1, large: large text 4.5:1, ui: controls 3:1, ring: focus rings 3:1. */
+export type SiteStyleKind = 'normal' | 'large' | 'ui' | 'ring';
+
+export interface SiteStylePair {
+  kind: SiteStyleKind;
+  light: { fg: string; bg: string };
+  dark: { fg: string; bg: string };
+  /** Raises the kind's floor, never lowers it. */
+  min?: number;
+}
+
+export interface SiteStyles {
+  skins: { pairs: SiteStylePair[] }[];
 }
 
 export interface Finding {
