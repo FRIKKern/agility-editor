@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
-import { chromeUp, findChrome, profileDir } from '../../scripts/lib/chrome.mjs';
+import { chromeUp, profileDir } from '../../scripts/lib/chrome.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { judgeM1StressPages, renderM1StressPage, runM1StressProof } from './m1-stress.mjs';
 
@@ -10,7 +10,8 @@ const widths = [320, 480, 768, 1280, 1440];
 const layoutLaws = ['clipped-text', 'overlap', 'horizontal-scroll'];
 const failed = (proof) => proof.laws.filter(({ status }) => status === 'fail');
 
-describe('standalone M1 stress proof in headless Chrome', { skip: !findChrome() }, () => {
+// No Chrome is a failure, not a skip: a skipped proof would read as a held one.
+describe('standalone M1 stress proof in headless Chrome', () => {
   afterEach(async () => {
     assert.equal(await chromeUp(port), false, `Chrome still answers on ${port}`);
     assert.equal(existsSync(profileDir(port)), false, `Chrome profile remains for ${port}`);
