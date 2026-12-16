@@ -43,8 +43,10 @@
     { "id": "M6", "name": "Many hands", "criteria": [
       { "text": "Two-client traces converge", "met": true, "proof": "judge/m6-two-client-merge.test.mjs" },
       { "text": "No merge stores an invalid document", "met": true, "proof": "judge/m6-two-client-merge.test.mjs" },
-      { "text": "On a fixed set of briefs zero invariant-breaking proposals reach a human", "met": false },
-      { "text": "Declarative third-party compositions pass admission", "met": false }
+      { "text": "On a fixed set of briefs zero invariant-breaking proposals reach a human", "met": true,
+        "proof": "judge/m6-proposals-admission.test.mjs" },
+      { "text": "Declarative third-party compositions pass admission", "met": true,
+        "proof": "judge/m6-proposals-admission.test.mjs" }
     ] }
   ]
 }
