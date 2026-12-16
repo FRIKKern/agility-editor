@@ -6,7 +6,7 @@
 import { isRecord } from './binding.js';
 import { hasText } from './block-words.js';
 import { boundField } from './bound-display.js';
-import { richText } from './field-format.js';
+import { richText } from './rich-text.js';
 
 /** @typedef {{ text: string, checked: boolean, lists: List[] }} ListItem */
 /** @typedef {{ ordered: boolean, start: number, task: boolean, items: ListItem[] }} List */
