@@ -11,9 +11,11 @@ import { FRAMES, rgbHex } from './measure.mjs';
 
 /** @typedef {import('../../src/model/types.js').Section} Section */
 /** @typedef {import('../../src/model/types.js').Block} Block */
-/** @typedef {{ name: string, html: string }} StressPage */
+/** @typedef {{ name: string, html: string, zoom?: number }} StressPage */
 
-const VARIANTS = ['text+40%', 'heading-3x', 'rtl', 'missing-image'];
+// STRESS-1's five cases. zoom-200 is browser zoom: the same page, measured with the zoom below.
+const VARIANTS = ['text+40%', 'heading-3x', 'rtl', 'zoom-200', 'missing-image'];
+const ZOOM = /** @type {Record<string, number>} */ ({ 'zoom-200': 2 });
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"]/g, (char) => entities[char]);
 
@@ -98,14 +100,15 @@ export function renderM1StressPage(section, variant) {
 }
 
 /** Serialized for CDP. Scroll metrics report overflow separately from the fractional layout box.
- * @param {Window} view
+ * Under zoom every length is in window pixels (CSS pixels times zoom), so the frame's width stays the window's.
+ * @param {Window} view @param {number} zoom
  */
-async function readLayout(view) {
+async function readLayout(view, zoom) {
   const { document, scrollX, scrollY } = view;
   await document.fonts.ready;
   const rect = (el) => {
     const { x, y, width, height } = el.getBoundingClientRect();
-    return { x: x + scrollX, y: y + scrollY, w: width, h: height };
+    return { x: (x + scrollX) * zoom, y: (y + scrollY) * zoom, w: width * zoom, h: height * zoom };
   };
   const section = document.querySelector('[data-section]');
   const sectionId = section.getAttribute('data-section');
@@ -120,22 +123,25 @@ async function readLayout(view) {
     const bg = view.getComputedStyle(el.closest('[data-slot=agility-block]')).backgroundColor;
     return {
       block: { ...block, kind: level ? 'heading' : 'text', ...(level && { level }), text: el.textContent.trim() },
-      box: { ...box, content_w: box.w + Math.max(0, el.scrollWidth - el.clientWidth),
-        content_h: box.h + Math.max(0, el.scrollHeight - el.clientHeight) },
+      box: { ...box, content_w: box.w + Math.max(0, el.scrollWidth - el.clientWidth) * zoom,
+        content_h: box.h + Math.max(0, el.scrollHeight - el.clientHeight) * zoom },
       color: { fg: color, bg, where: id, large: pt >= 18 || (pt >= 14 && Number(fontWeight) >= 700) },
     };
   });
-  return { rows, sections: { [sectionId]: rect(section) }, scroll_w: document.documentElement.scrollWidth };
+  const scroll_w = document.documentElement.scrollWidth * zoom;
+  return { rows, sections: { [sectionId]: rect(section) }, scroll_w };
 }
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** @param {string} url @param {number} port @param {number} timeoutMs */
-async function measure(url, port, timeoutMs) {
+/** Browser zoom as Chrome draws it: the CSS viewport is the window over zoom, at zoom device pixels per CSS pixel.
+ * @param {string} url @param {number} port @param {number} timeoutMs @param {number} zoom
+ */
+async function measure(url, port, timeoutMs, zoom) {
   const page = await openPage(port, { timeoutMs });
   try {
     const resize = ({ w, h }) => page.send('Emulation.setDeviceMetricsOverride',
-      { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      { width: w / zoom, height: h / zoom, deviceScaleFactor: zoom, mobile: false });
     await resize(FRAMES[0]);
     const nav = await page.send('Page.navigate', { url });
     if (nav.errorText) throw new Error(`M1 page did not open: ${nav.errorText}`);
@@ -151,7 +157,7 @@ async function measure(url, port, timeoutMs) {
       const { name, w, h } = frame;
       await resize(frame);
       const { rows, sections, scroll_w } = /** @type {Awaited<ReturnType<typeof readLayout>>} */ (
-        await page.evaluate(`(${readLayout.toString()})(window)`));
+        await page.evaluate(`(${readLayout.toString()})(window, ${zoom})`));
       (frames[name] ??= {})[w] = { viewport: { w, h }, sections, scroll_w, boxes: rows.map(({ box }) => box) };
       if (!blocks.length) blocks = rows.map(({ block }) => block);
       for (const { color } of rows) {
@@ -169,6 +175,8 @@ async function measure(url, port, timeoutMs) {
 /** @param {StressPage[]} pages @param {{ port: number, timeoutMs?: number }} options */
 export async function judgeM1StressPages(pages, { port, timeoutMs = 60000 }) {
   if (!pages.length) throw new Error('no M1 pages to judge');
+  const odd = pages.find(({ zoom = 1 }) => !(zoom >= 1));
+  if (odd) throw new Error(`${odd.name}: zoom ${odd.zoom} is not a zoom`);
   const assets = new Map([
     ['/tokens.css', '../../node_modules/@barkpark/barkui/tokens.css'],
     ['/base.css', '../../node_modules/@barkpark/barkui/css/base.css'],
@@ -191,11 +199,11 @@ export async function judgeM1StressPages(pages, { port, timeoutMs = 60000 }) {
     pid = await startChrome(port, { waitMs: timeoutMs });
     if (!pid) throw new Error(`Chrome on port ${port} did not return a PID`);
     const results = [];
-    for (const [i, { name }] of pages.entries()) {
+    for (const [i, { name, zoom = 1 }] of pages.entries()) {
       const url = `http://127.0.0.1:${address.port}/${i}.html`;
-      const snapshot = await measure(url, port, timeoutMs);
+      const snapshot = await measure(url, port, timeoutMs, zoom);
       // The standalone fixture is captured again in a fresh tab for the judge's second surface.
-      const { frames: canvas_frames } = await measure(url, port, timeoutMs);
+      const { frames: canvas_frames } = await measure(url, port, timeoutMs, zoom);
       const proof = judge({ ...snapshot, canvas_frames, doc_id: `m1-${name}`, rev: 1,
         measured_at: new Date().toISOString() });
       results.push({ name, proof });
@@ -215,7 +223,7 @@ export async function judgeM1StressPages(pages, { port, timeoutMs = 60000 }) {
 
 /** @param {{ port: number, section?: Section, timeoutMs?: number }} options */
 export async function runM1StressProof({ port, section = createM1Page(), timeoutMs = 60000 }) {
-  const pages = VARIANTS.map((name) => ({ name, html: renderM1StressPage(section, name) }));
+  const pages = VARIANTS.map((name) => ({ name, html: renderM1StressPage(section, name), zoom: ZOOM[name] }));
   const results = await judgeM1StressPages(pages, { port, timeoutMs });
   return { results, passed: results.every(({ proof }) => proof.status === 'pass') };
 }
