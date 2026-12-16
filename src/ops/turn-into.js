@@ -1,6 +1,7 @@
 // Seam 2 rule 3: an acknowledged conversion and its exact, single-op inverse.
 
-import { BLOCK_CONTRACTS, planTurnInto, TurnIntoPlanError } from '../model/contracts.js';
+import { planTurnInto, TurnIntoPlanError } from '../model/contracts.js';
+import { getTypeContract } from '../model/type-contracts.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -30,7 +31,7 @@ function converted(block, op) {
 /** @param {ReplaceBlockOp} op @returns {Block} */
 function restored(op) {
   if (!op.block || op.block.id !== op.id) throw new OpRefused('id', 'the inverse must restore the same block id');
-  if (typeof op.block.type !== 'string' || !Object.hasOwn(BLOCK_CONTRACTS, op.block.type)) {
+  if (!getTypeContract(op.block.type)) {
     throw new OpRefused('type', 'the inverse block type has no conversion contract');
   }
   return structuredClone(op.block);
