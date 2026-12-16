@@ -24,6 +24,15 @@ export const JOBS = [
   { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5 },
   { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5 },
   { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15 },
+  // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
+  // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
+  {
+    name: 'M4.3 starter builds',
+    run: 'npm --prefix starters/next ci --ignore-scripts --no-audit --no-fund'
+      + ' && npm --prefix starters/astro ci --ignore-scripts --no-audit --no-fund'
+      + ' && node scripts/m4-starters-build.mjs',
+    minutes: 10,
+  },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
