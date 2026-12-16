@@ -101,6 +101,7 @@ test('the ledgers read as the contracts say for common conversions', () => {
     version: 1, from: 'heading', to: 'paragraph', kept: ['align', 'content', 'text'],
     dropped: ['heading', 'label', 'level'], bindingModes: { kept: ['text'], dropped: [] },
     roundTrip: { exact: false, restores: ['align', 'content', 'text'], loses: ['heading', 'label', 'level'] },
+    signoff: { status: 'unsigned', signer: 'owner' },
   });
   assert.equal(lossLedger('image', 'figure').roundTrip.exact, true);
   assert.equal(lossLedger('text', 'rich-text').roundTrip.exact, true);
@@ -113,7 +114,13 @@ test('the ledgers read as the contracts say for common conversions', () => {
 test('no ledger is signed in code: each waits for the owner', () => {
   assert.deepEqual(SIGNOFF, { status: 'unsigned', signer: 'owner' });
   assert.ok(Object.isFrozen(SIGNOFF));
-  for (const type of TYPES) assert.strictEqual(typeLedger(type).signoff, SIGNOFF, type);
+  for (const type of TYPES) {
+    const ledger = typeLedger(type);
+    assert.strictEqual(ledger.signoff, SIGNOFF, type);
+    for (const [target, entry] of Object.entries(ledger.conversions)) {
+      assert.strictEqual(entry.signoff, SIGNOFF, `${type} -> ${target}`);
+    }
+  }
   const state = ledgerSignoff();
   assert.deepEqual(state, { total: 30, signed: 0, unsigned: TYPES });
   assert.ok(Object.isFrozen(state) && Object.isFrozen(state.unsigned));

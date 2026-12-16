@@ -7,7 +7,7 @@ import { createChromeButton } from './button.js';
 import { createPlaceInspector } from './place-inspector.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
-/** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
+/** @typedef {import('../ops/place.js').PinFrameOp} PinFrameOp */
 
 let nextRegion = 0;
 
@@ -16,22 +16,26 @@ let nextRegion = 0;
  * height until an author opens it), so a block moves and resizes by typing and a press as well as by a drag
  * (WCAG 2.5.7). They change the frame being edited, Wide or Compact, as a drag does: the place and the rows it
  * leaves empty closed go through the editor's apply as one undo step. A value out of range keeps its field's own
- * words and applies nothing. Returns its sync, for a loaded or saved draft.
+ * words and applies nothing. Pin frame and Reset to derived layout, after Apply layout, pin and unpin that frame, one
+ * undo step each. Any other op is dropped. Returns its sync, for a loaded or saved draft.
  * @param {Document} doc @param {ShellEditor} editor @param {Element} panel the block inspector's panel
  * @param {() => boolean} readOnly
+ * @param {typeof createPlaceInspector} [create] builds the fields; a test hands one that keeps their onOp
  */
-export function mountPlaceFields(doc, editor, panel, readOnly) {
-  const place = createPlaceInspector(doc, {
+export function mountPlaceFields(doc, editor, panel, readOnly, create = createPlaceInspector) {
+  const place = create(doc, {
     area: true,
     onOp(op) {
       const section = editor.section;
-      if (op.op !== 'place' || !section || readOnly()) return;
+      if (!section || readOnly()) return;
+      if (op.op === 'pin-frame') return pinFrame(op);
+      if (op.op !== 'place') return;
       const block = section.blocks.find(({ id }) => id === op.id);
       const [r0, c0, r1, c1] = resolvePlaces(section, op.frame)[op.id]?.area ?? [];
       const [n0, m0, n1, m1] = op.area ?? [];
       const moved = n0 !== r0 || m0 !== c0, resized = n1 - n0 !== r1 - r0 || m1 - m0 !== c1 - c0;
       const verb = resized ? (moved ? 'Moved and resized' : 'Resized') : 'Moved';
-      const ops = closeGestureRows(section, [/** @type {PlaceOp} */ (op)]);
+      const ops = closeGestureRows(section, [op]);
       say('');
       if (!editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`)) return;
       // The rows the block left empty closed, so it may not be where the fields asked: the fields show where it is,
@@ -80,6 +84,17 @@ export function mountPlaceFields(doc, editor, panel, readOnly) {
   if (note) note.before(toggle.host);
   else (row ?? panel).append(toggle.host);
   panel.append(region);
+  /** The pressed button hides and the other takes its place, so focus goes there. @param {PinFrameOp} op */
+  function pinFrame(op) {
+    const size = `${op.frame[0].toUpperCase()}${op.frame.slice(1)}`;
+    say('');
+    if (!editor.apply(/** @type {any} */ ([op]), `${op.pin ? 'Pinned' : 'Reset'} the ${size} layout`)) return;
+    sync();
+    place.discard();
+    const other = [...region.querySelectorAll('[data-slot=agility-place-pin], [data-slot=agility-place-reset]')]
+      .find((host) => !(/** @type {HTMLElement} */ (host).hidden));
+    /** @type {HTMLElement | null | undefined} */ (other?.querySelector('[data-slot=button]'))?.focus();
+  }
   let shown = '';
   const sync = () => {
     const [id, other] = editor.selected;

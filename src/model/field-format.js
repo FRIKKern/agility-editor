@@ -1,5 +1,6 @@
 import { normalizeFieldValue } from './field-presets.js';
 import { isDataRecord } from './intent.js';
+import { richText } from './rich-text.js';
 
 /** @typedef {'web' | 'email' | 'tui'} Surface */
 /**
@@ -189,35 +190,6 @@ function listText(value, choices, surface) {
     parts.push(label);
   }
   return parts.join(surface === 'tui' ? '; ' : ', ');
-}
-
-/** Blocks are separated by spaces. Inline runs retain their original spacing. @param {unknown} value */
-export function richText(value) {
-  /** @type {{ node: unknown, leave?: boolean, blocks?: boolean }[]} */ const stack = [{ node: value }];
-  const ancestors = new Set();
-  const parts = [];
-  while (stack.length) {
-    const { node, leave, blocks } = stack.pop();
-    if (typeof node === 'string') parts.push(node);
-    else if (leave) ancestors.delete(node);
-    else if (node !== null && typeof node === 'object' && !ancestors.has(node)) {
-      ancestors.add(node);
-      stack.push({ node, leave: true });
-      if (Array.isArray(node)) {
-        for (const key of Object.keys(node).reverse()) {
-          if (!isIndex(node, key)) continue;
-          if (blocks) stack.push({ node: ' ' });
-          stack.push({ node: own(node, key) });
-        }
-      } else {
-        const children = own(node, 'blocks');
-        const text = own(node, 'heading') ?? own(node, 'text') ?? own(node, 'content') ?? own(node, 'inline')
-          ?? own(node, 'runs') ?? own(node, 'children');
-        stack.push(Array.isArray(children) ? { node: children, blocks: true } : { node: text });
-      }
-    }
-  }
-  return parts.join('');
 }
 
 /** @param {string} text @param {number | undefined} width @param {Surface} surface */

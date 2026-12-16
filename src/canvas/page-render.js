@@ -16,6 +16,7 @@ import { headingStyle, leadStyle } from './lead.js';
 import { byText, PAGE, SITE_CSS } from './page-css.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../core/page-shape.js').PageShape} PageShape */
@@ -33,16 +34,17 @@ export const escapeHtml = (value) => String(value).replace(/[&<>"']/g,
 const styled = (/** @type {string} */ style) => style ? ` style="${style}"` : '';
 
 /** A heading's level, 1 to 6, or undefined for a block that is no heading. @param {Block} block */
-function headingLevel(block) {
+export function headingLevel(block) {
   if (!isHeading(block)) return;
   const raw = typeof block.level === 'number' ? block.level : 2;
   return Math.min(6, Math.max(1, Math.round(raw)));
 }
 
-/** One block as /live draws it; '' for a block readers miss, so its cell stays empty.
- * @param {Block | undefined} block @param {PageShape['fields']} fields @param {ReadonlySet<string>} anchors
- * @param {unknown} pageUrl */
-function blockHtml(block, fields, anchors, pageUrl) {
+/** One block's markup, the only copy: a site page, /live and /site (scripts/lib/) all draw blocks with it. '' for a
+ * block readers miss, so its cell stays empty. A heading's link target is its id when `anchors` holds it.
+ * @param {Block | undefined} block @param {FieldTitles | undefined} fields @param {ReadonlySet<string>} anchors
+ * @param {unknown} [pageUrl] */
+export function blockHtml(block, fields, anchors, pageUrl) {
   if (!block) return '';
   const mark = `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
@@ -117,9 +119,9 @@ function sectionParts(section, at, shown, { anchors, fields, frame }) {
 const LANDMARKS = /** @type {const} */ (['header', 'main', 'footer']);
 const slotOf = (/** @type {unknown} */ slot) => slot === 'header' || slot === 'footer' ? slot : 'main';
 
-/** The page's name for a tab: its first level-1 heading, else its first heading, section title or words.
- * @param {(Block | undefined)[]} shown @param {Section[]} sections */
-function pageTitle(shown, sections) {
+/** The page's name for a tab: its first level-1 heading, else its first heading, section title or words; /live
+ * names its one section's page so too. @param {(Block | undefined)[]} shown @param {Section[]} sections */
+export function pageTitle(shown, sections) {
   const headings = shown.filter((block) => block && isHeading(block));
   const heading = headings.find((block) => headingLevel(block) === 1) ?? headings[0];
   return (heading && cleanWords(headingWords(heading))) || sections.map(readerSectionTitle).find(Boolean)

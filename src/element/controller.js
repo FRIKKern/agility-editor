@@ -1,4 +1,4 @@
-import { validateSection } from '../model/place.js';
+import { readStoredSection } from '../model/migrate-section.js';
 import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
@@ -236,11 +236,11 @@ export function createController(host) {
       epoch += 1; proof.clear(); request.clear(true);
       return run.clear() || cancelLift();
     },
-    setSection(/** @type {Section | null} */ value) {
-      const fault = value == null ? null : validateSection(value)[0];
-      if (fault) { host.onEmit('error', error({ message: fault.message }, 'invalid-section')); return; }
-      if (!request.seed(value?.field_revs)) return;
-      section = structuredClone(value ?? null); selected = []; rev = editorRev(value?._rev);
+    setSection(/** @type {unknown} */ value) {
+      const { section: loaded = null, fault } = readStoredSection(value);
+      if (fault) { host.onEmit('error', error({ message: fault }, 'invalid-section')); return; }
+      if (!request.seed(loaded?.field_revs)) return;
+      section = loaded; selected = []; rev = editorRev(loaded?._rev);
       reset(); host.onRender();
     },
     /** @param {EditorOp | EditorOp[]} ops @param {import('./commit.js').Deletion} deletion */

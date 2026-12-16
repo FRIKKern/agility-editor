@@ -1,7 +1,7 @@
 // Seam 2 turn-into contracts for page blocks. A contract declares destination paths and binding modes. Every type in
 // the M5 catalog (type-contracts.js) can be planned; BLOCK_CONTRACTS is the turn-into palette that the editor offers.
 
-import { lossLedger } from './loss-ledger.js';
+import { blockLedger } from './loss-ledger.js';
 import { getTypeContract, TYPE_CONTRACTS } from './type-contracts.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -132,11 +132,11 @@ export function planTurnInto(block, targetType, map = {}) {
 }
 
 /**
- * Plan one block's turn-into for the author to confirm: the exact drops for this block, and the declared ledger of
- * the two contracts (what a round trip restores). Refuses as planTurnInto does.
+ * Plan one block's turn-into for the author to confirm: the exact drops for this block, and its ledger (what the map
+ * carries and where, what is dropped, and the two contracts' declared ledger). Refuses as planTurnInto does.
  * @param {Block} block @param {string} targetType @param {Record<string, string>} [map]
  */
 export function previewTurnInto(block, targetType, map = {}) {
-  const { drops } = planTurnInto(block, targetType, map);
-  return { drops, ledger: lossLedger(block.type, targetType) };
+  const { fields, drops } = planTurnInto(block, targetType, map);
+  return { drops, ledger: blockLedger(block.type, targetType, map, Object.hasOwn(fields, 'binding'), drops) };
 }
