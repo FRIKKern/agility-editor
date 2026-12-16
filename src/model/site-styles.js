@@ -122,11 +122,17 @@ export function auditSiteStyles(value) {
     return add({ code: 'invalid-site-styles', path: 'site', message: 'site styles are { skins }' }), done();
   }
   if (overCap(value, add)) return done();
+  /** @type {WeakMap<object, string>} */ const raised = new WeakMap();
   try {
-    data = copyData(value, 'site', (path, message) => { throw new TypeError(`${path}: ${message}`); });
+    data = copyData(value, 'site', (path, message) => {
+      const error = new TypeError(`${path}: ${message}`);
+      throw (raised.set(error, error.message), error);
+    });
   } catch (error) {
-    if (!(error instanceof TypeError) && !(error instanceof RangeError)) throw error;
-    add({ code: 'invalid-site-styles', path: 'site', message: `site styles are plain JSON data (${error.message})` });
+    // Only this copy's own refusals are read. Anything else (a proxy trap's throw, nesting too deep to copy) is
+    // unreadable data, and is never touched: instanceof on a revoked proxy, or a read of its message, would throw.
+    const why = raised.get(/** @type {object} */ (error)) ?? 'cannot be read as JSON data';
+    add({ code: 'invalid-site-styles', path: 'site', message: `site styles are plain JSON data (${why})` });
     return done();
   }
   list(/** @type {Record<string, unknown>} */ (data).skins, 'skins', add).forEach((skin, index) => {

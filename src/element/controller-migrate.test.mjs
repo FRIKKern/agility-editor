@@ -106,3 +106,22 @@ test('setSection keeps the host\'s key order, so a loaded draft compares equal t
   assert.deepEqual(Object.keys(ctrl.section.layout.frames.compact.places), Object.keys(compact.places));
   assert.deepEqual(Object.keys(ctrl.section.layout.frames.compact.places), ['kiln-heading', 'kiln-copy']);
 });
+
+test('a proxy trap that throws a revoked proxy, which breaks instanceof, emits invalid-section, never throws', () => {
+  const { ctrl, events, renders } = harness();
+  ctrl.setSection(BARKPARK);
+  const kept = ctrl.section, drawn = renders();
+  const revoked = () => { const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); return proxy; };
+  assert.throws(() => revoked() instanceof Error, TypeError);
+  const raws = [
+    new Proxy({}, { getPrototypeOf: () => Object.prototype, ownKeys() { throw revoked(); } }),
+    new Proxy({}, { getPrototypeOf() { throw revoked(); } }),
+    { ...structuredClone(BARKPARK), blocks: [new Proxy({}, { getPrototypeOf() { throw revoked(); } })] },
+    revoked(),
+  ];
+  for (const raw of raws) assert.doesNotThrow(() => ctrl.setSection(raw));
+  assert.deepEqual(events.filter((e) => e.name === 'error').map((e) => e.detail),
+    raws.map(() => ({ code: 'invalid-section', message: 'section: cannot be read as JSON data' })));
+  assert.deepEqual(ctrl.section, kept);
+  assert.equal(renders(), drawn, 'a refused section draws nothing');
+});
