@@ -154,7 +154,7 @@ export function blockFindings(section, index, at) {
 }
 
 /** @template T @param {T} value @returns {T} */
-function deepFreeze(value) {
+export function deepFreeze(value) {
   if (value && typeof value === 'object') for (const child of Object.values(value)) deepFreeze(child);
   return Object.freeze(value);
 }

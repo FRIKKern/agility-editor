@@ -91,17 +91,31 @@ test('the whole batch is refused when a later op breaks the page, and nothing is
   assert.deepEqual(section, createM1Page());
 });
 
-test('a review is detached from the proposal and from the page it was made on', () => {
+test('a review is frozen, detached, and fenced on the revision it was made on', () => {
   const section = createM1Page();
   const proposal = propose({ op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 3, 14] });
-  const result = gateProposal(section, proposal);
+  const result = gateProposal(section, proposal, { rev: '7' });
   assert.equal(result.ok, true);
   if (!result.ok) return;
-  result.review.ops[0].area[0] = 5;
-  result.review.section.layout.frames.wide.places.h1.area[0] = 5;
-  assert.equal(proposal.ops[0].area[0], 1);
+  const { review } = result;
+  for (const value of [review, review.ops, review.ops[0], review.ops[0].area, review.section.blocks[0]])
+    assert.ok(Object.isFrozen(value));
+  assert.throws(() => { review.ops[0].area[0] = 5; }, TypeError);
+  assert.throws(() => { review.section.layout.frames.wide.places.h1.area[0] = 5; }, TypeError);
+  assert.deepEqual(review.ops, [{ op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 3, 14], ifRev: '7' }]);
+  assert.equal(review.ifRev, '7');
+  assert.notEqual(review.ops[0], proposal.ops[0]);
+  assert.equal(Object.hasOwn(proposal.ops[0], 'ifRev'), false);
   assert.deepEqual(section, createM1Page());
-  assert.deepEqual(result.review.ops, [{ op: 'place', frame: 'wide', id: 'h1', area: [5, 2, 3, 14] }]);
+});
+
+test('a proposal for another document is refused when the open document is known', () => {
+  const section = createM1Page();
+  const move = propose({ op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 3, 14] });
+  assert.equal(gateProposal(section, move, { docId: 'home' }).ok, true);
+  assert.equal(gateProposal(section, move, { docId: 'drafts.home' }).ok, true);
+  for (const docId of ['other', 'drafts.other', ''])
+    assertRefused(gateProposal(section, move, { docId }), 'doc-id', `open ${docId || 'nothing'}`);
 });
 
 test('a proposal on another revision is stale; one on the page revision is reviewed', () => {

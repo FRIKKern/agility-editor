@@ -10,7 +10,7 @@ import { applyInsertAfter } from '../ops/insert-after.js';
 import { applySectionOp } from '../ops/patch-block.js';
 import { OpRefused } from '../ops/place.js';
 import { applyRemoveBlock } from '../ops/remove-block.js';
-import { blockFindings } from './composition-admission.js';
+import { blockFindings, deepFreeze } from './composition-admission.js';
 
 /** @import { Finding, Section } from '../model/types.js' */
 /** @typedef {(section: Section, op: any) => { section: Section }} Step */
@@ -95,13 +95,15 @@ function checkOp(op, at, actor) {
 }
 
 /**
- * Hold a proposal to the page's invariants before a person reviews it. `section` is the section the person sees and
- * `rev` its revision; a proposal or op fenced on another revision is stale. `step` is the verb set that applies an
- * op on acceptance (the element passes its own); it defaults to the seam 2 verbs in ops/.
- * @param {unknown} section @param {unknown} proposal @param {{ rev?: string, step?: Step }} [options]
- * @returns {Gate}
+ * Hold a proposal to the page's invariants before a person reviews it. `section` is the section the person sees,
+ * `rev` its revision and `docId` its document; a proposal or op fenced on another revision is stale, and one for
+ * another document is refused. `step` is the verb set that applies an op on acceptance (the element passes its own);
+ * it defaults to the seam 2 verbs in ops/. The review is frozen, and each of its ops carries the reviewed revision
+ * as its ifRev, so an edit made after the review makes acceptance stale (commit.js refuses the batch).
+ * @param {unknown} section @param {unknown} proposal
+ * @param {{ rev?: string, docId?: string, step?: Step }} [options] @returns {Gate}
  */
-export function gateProposal(section, proposal, { rev, step = sectionStep } = {}) {
+export function gateProposal(section, proposal, { rev, docId: open, step = sectionStep } = {}) {
   let at = 'proposal';
   try {
     const draft = copyData(proposal, at, (path, message) => refuse('data', path, message));
@@ -112,6 +114,8 @@ export function gateProposal(section, proposal, { rev, step = sectionStep } = {}
     if (!named(actor) || actor === PERSON) refuse('actor', `${at}.actor`, 'an agent proposes under its own name');
     if (typeof docId !== 'string' || !DRAFT.test(docId))
       refuse('draft-only', `${at}.docId`, 'an agent proposes to drafts.<id> only');
+    if (open !== undefined && docId !== draftOf(open))
+      refuse('doc-id', `${at}.docId`, `the proposal is for ${docId}, and ${draftOf(open) || 'no document'} is open`);
     if (typeof label !== 'string') refuse('label', `${at}.label`, 'label is words');
     if (ifRev !== null && !named(ifRev)) refuse('ifRev', `${at}.ifRev`, 'ifRev is a revision');
     if (!Array.isArray(ops) || ops.length < 1 || ops.length > MAX_PROPOSAL_OPS)
@@ -133,12 +137,21 @@ export function gateProposal(section, proposal, { rev, step = sectionStep } = {}
       if (!faults.length && added >= 0) faults.push(...blockFindings(next, added, `${at}.block`));
       if (faults.length) throw new Refused(faults);
     }
-    const review = { actor, docId, label, ifRev, ops, section: next, opsApplied: ops.length };
-    return { ok: true, review: structuredClone(review) };
+    const fenced = ifRev === null ? ops : ops.map((op) => ({ ...op, ifRev }));
+    const review = { actor, docId, label, ifRev, ops: fenced, section: next, opsApplied: ops.length };
+    return { ok: true, review: frozenCopy(review) };
   } catch (error) {
     return { ok: false, reason: 'invalid-proposal', findings: findingsOf(error, at) };
   }
 }
+
+/** The draft id an agent writes for an open document: `drafts.<id>`; '' when no document is open.
+ * @param {string} id */
+const draftOf = (id) => !named(id) ? '' : id.startsWith('drafts.') ? id : `drafts.${id}`;
+
+/** A deep-frozen copy, so no reader of a review can change what the person accepts.
+ * @template T @param {T} value @returns {T} */
+export const frozenCopy = (value) => deepFreeze(structuredClone(value));
 
 /** @param {unknown} error @param {string} at @returns {Finding[]} */
 function findingsOf(error, at) {
