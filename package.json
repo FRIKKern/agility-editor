@@ -21,6 +21,7 @@
     "@types/node": "22.10.2",
     "@types/punycode": "2.1.4",
     "fflate": "0.8.4",
+    "groq-js": "2.0.4",
     "jsdom": "26.1.0",
     "marked": "18.4.1",
     "rollup": "3.30.0",

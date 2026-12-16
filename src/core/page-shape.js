@@ -1,0 +1,80 @@
+// The page shape a site reads from Barkpark with GROQ (docs/PAGE-SHAPE.md). PAGE_QUERY makes it from a stored `page`
+// document; pageShapeFindings says how a value breaks it. Pure: no evaluator here, any GROQ engine answers the query.
+import { readingOrder, validateSection } from '../model/place.js';
+
+/** @typedef {import('../model/types.js').Finding} Finding */
+/** @typedef {import('../model/types.js').Section} Section */
+/** @typedef {import('../model/doc-fields.js').DocField} DocField */
+/**
+ * One page, as PAGE_QUERY returns it. `sections` are seam 1 sections exactly as stored: a derived frame comes back
+ * without places (renderers derive them, nothing derived is stored) and focal points stay on their frame's places.
+ * @typedef {{ id: string, draft: boolean, rev: string, updatedAt: string | null, sections: Section[],
+ *   fields: DocField[], readingOrder: string[] }} PageShape
+ */
+
+/** One page by `$id`. Under Barkpark's `published` perspective (its default) a draft never matches, so the result is
+ * null until the page is published; `drafts` lays the draft over it, and `raw` matches `drafts.<id>` itself. */
+export const PAGE_QUERY = `*[_type == "page" && _id == $id][0]{
+  "id": _id,
+  "draft": coalesce(_originalId, _id) in path("drafts.**"),
+  "rev": _rev,
+  "updatedAt": _updatedAt,
+  "sections": coalesce(sections, []),
+  "fields": coalesce(fields, []),
+  "readingOrder": coalesce(sections[].blocks[].id, [])
+}`;
+
+/** The keys of a page shape, in the query's order. Version 1: a later version only adds keys. */
+export const PAGE_KEYS = Object.freeze(['id', 'draft', 'rev', 'updatedAt', 'sections', 'fields', 'readingOrder']);
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const hasText = (v) => typeof v === 'string' && v.trim().length > 0;
+
+/**
+ * Every way `page` breaks the page shape, in a stable order; an empty list means it holds. Null is not a page: the
+ * caller decides what a missing page means (a 404 on a site). Takes any value, as it is what tells a shape apart.
+ * @param {unknown} page @returns {Finding[]}
+ */
+export function pageShapeFindings(page) {
+  /** @type {Finding[]} */
+  const out = [];
+  const add = (code, path, message) => out.push({ code, path, message });
+  if (!isObject(page)) return add('page', '', 'a page is an object'), out;
+  const p = /** @type {Record<string, unknown>} */ (page);
+  for (const key of PAGE_KEYS) if (!Object.hasOwn(p, key)) add('page-key', key, `${key} is there`);
+  if (out.length) return out;
+  if (!hasText(p.id)) add('id', 'id', 'id is a nonempty string');
+  if (typeof p.draft !== 'boolean') add('draft', 'draft', 'draft is true or false');
+  if (!hasText(p.rev)) add('rev', 'rev', 'rev is a nonempty string');
+  if (p.updatedAt !== null && typeof p.updatedAt !== 'string')
+    add('updatedAt', 'updatedAt', 'updatedAt is a string or null');
+  if (!Array.isArray(p.fields) || !p.fields.every(isObject)) add('fields', 'fields', 'fields is a list of objects');
+  if (!Array.isArray(p.sections)) return add('sections', 'sections', 'sections is a list'), out;
+  const ids = new Set();
+  p.sections.forEach((section, i) => {
+    const at = `sections.${i}`;
+    for (const f of validateSection(section)) add(f.code, f.path ? `${at}.${f.path}` : at, f.message);
+    if (!isObject(section)) return;
+    if (!hasText(section.id) || ids.has(section.id)) add('section-id', `${at}.id`, 'each section has its own id');
+    else ids.add(section.id);
+  });
+  const order = p.sections.flatMap((s) => (isObject(s) && Array.isArray(s.blocks) ? readingOrder(s) : []));
+  const said = p.readingOrder;
+  if (!Array.isArray(said) || said.length !== order.length || order.some((id, i) => said[i] !== id))
+    add('readingOrder', 'readingOrder', 'readingOrder is every block id in section and block order');
+  return out;
+}
+
+/**
+ * The one section and its fields a single-section reader renders, from a PAGE_QUERY result. Throws with the first
+ * finding when the result is no page or breaks the shape, so nothing half-read is rendered.
+ * @param {unknown} page @returns {{ section: Section, fields: DocField[], rev: string }}
+ */
+export function pageSection(page) {
+  if (page === null) throw new RangeError('No page has that id in this perspective.');
+  const [finding] = pageShapeFindings(page);
+  if (finding) throw new TypeError(`The page breaks its shape at ${finding.path || 'the top'}: ${finding.message}.`);
+  const { sections, fields, rev } = /** @type {PageShape} */ (page);
+  if (sections.length !== 1) throw new RangeError(`A reader page renders one section, not ${sections.length}.`);
+  return { section: sections[0], fields, rev };
+}

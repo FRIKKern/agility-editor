@@ -1,0 +1,80 @@
+# The page shape
+
+Status: **version 1, additive only.** A later version adds keys; a key is never renamed or given a new meaning.
+
+A site reads an Agility page from Barkpark with one GROQ query and gets one documented shape back. The query is
+`PAGE_QUERY` in [`src/core/page-shape.js`](../src/core/page-shape.js); `pageShapeFindings` in the same file checks a
+value against this page and names each way it breaks it.
+
+```
+stored page document ──PAGE_QUERY($id)──► page shape ──► renderer (site, /live)
+   (_type "page")      any GROQ engine                    derives unpinned frames itself
+```
+
+## The query
+
+```groq
+*[_type == "page" && _id == $id][0]{
+  "id": _id,
+  "draft": coalesce(_originalId, _id) in path("drafts.**"),
+  "rev": _rev,
+  "updatedAt": _updatedAt,
+  "sections": coalesce(sections, []),
+  "fields": coalesce(fields, []),
+  "readingOrder": coalesce(sections[].blocks[].id, [])
+}
+```
+
+Send it to Barkpark's query URL, `GET|POST …/v{apiVersion}/data/query/<dataset>`, with `$id` set to the page's
+published id. `@sanity/client` and `next-sanity` send it unchanged.
+
+## The shape
+
+| Key | Type | Meaning |
+|---|---|---|
+| `id` | string | The page's id: its published id under `published` and `drafts`, the id read under `raw` |
+| `draft` | boolean | `true` when the answer is a draft (`drafts.<id>`), `false` when it is the published page |
+| `rev` | string | The revision answered; the same revision a proof bundle (seam 3) proves |
+| `updatedAt` | string or null | When the store last changed the page (ISO 8601); `null` when it set no time |
+| `sections` | section[] | The page's sections exactly as stored: seam 1 sections ([SEAMS.md](SEAMS.md)) |
+| `fields` | field[] | The page's own fields, which blocks bind to |
+| `readingOrder` | string[] | Every block id, section by section, in block order (seam 1 rule 8) |
+
+Keys come back in this order. A page that stores no sections or fields gets `[]`, never a missing key.
+
+## Edge cases
+
+- **No page.** No `page` document has that id in the perspective: the result is `null`. A site answers 404. Only
+  `_type == "page"` answers, so another type with the same id never does.
+- **Drafts.** Barkpark's default perspective, `published`, never returns a draft, so a page that was never published
+  is `null`. `drafts` lays the draft over its published twin: `id` stays published and `draft` is `true`. `raw`
+  matches `drafts.<id>` by that id. Agents write only drafts (seam 2 rule 5), so a site reads `published`.
+- **Derived frames.** A frame without `places` comes back without them. Nothing derived is stored or invented: the
+  renderer derives the boxes from the reference frame (seam 1 rule 3), as the editor and `/live` do with
+  `resolvePlaces` in `src/canvas/frames.js`.
+- **Focal points.** `focal` stays on the place of the frame it belongs to (seam 1 rule 5). A place with no focal
+  point has no `focal` key; it never comes back as `null`.
+- **Empty sections.** A section with no blocks adds nothing to `readingOrder`.
+- **Redirects, slugs, global sections and the sitemap** are not in this shape. They belong to the site type, the
+  first M4 criterion; adding them later is a new version that only adds keys.
+
+## Where it runs
+
+The dev server answers GROQ on Barkpark's URL over its own page, dataset `verification`, id `m1-page`:
+
+```
+GET /v2025-02-19/data/query/verification?query=<PAGE_QUERY>&$id="m1-page"&perspective=drafts
+```
+
+The answer is `{ query, result, ms }`; a query that does not parse is a 400 with `type: "queryParseError"`. The
+dev server never publishes, so its default perspective answers `null`. Its reader page, `/live`, is built from
+this answer: it runs `PAGE_QUERY` over the draft and renders the one section it returns. The dev server evaluates
+GROQ with groq-js, the reference evaluator; Barkpark runs its own engine against Sanity's GROQ test suite.
+
+Held by: `test/page-shape.test.mjs` (the query over stored documents in every perspective, and the findings) and
+`test/page-query.test.mjs` (the dev server's query route and `/live`).
+
+## Not yet proven
+
+The roadmap's "GROQ returns a documented page shape" stays unmet until `PAGE_QUERY` is run against a Barkpark
+dataset that holds an Agility page, through Barkpark's own query URL, and the answer passes `pageShapeFindings`.
