@@ -146,3 +146,26 @@ test('prototype-named targets are refused one op at a time, before the step sees
   assert.equal(safeName('wide'), true);
   assert.equal(safeName('constructor'), false);
 });
+
+test('a domain reads each client\'s own view, may mark an op done, and keeps a restore only if it applies', () => {
+  const write = (/** @type {string} */ id, /** @type {number} */ value) =>
+    ({ op: 'place', section: 's', frame: 'f', id, value });
+  const a1 = stamp('a', 1, 1, write('x', 1));
+  const b1 = stamp('b', 1, 2, write('y', 2));
+  const b2 = stamp('b', 2, 3, write('x', 3));
+  const done = stamp('b', 3, 4, { op: 'done', section: 's' });
+  /** @type {Record<string, unknown>} */ const seen = {};
+  const places = (/** @type {any} */ doc, /** @type {any} */ op) => step(doc, { ...op, op: 'put' });
+  const merged = mergeTraces({}, [[a1], [b1, b2, done]], places, {
+    intent: (view, op) => JSON.stringify(view) + op.op,
+    rewrite: (doc, op, intent) => {
+      seen[`${op.id}${op.value}`] = intent;
+      return op.op === 'done' ? null : op;
+    },
+    restore: (op) => ({ ...op, value: 40 }),
+  });
+  assert.deepEqual(seen.x3, '{"y":2}place', 'b sees its own write, not a\'s');
+  assert.deepEqual(merged.doc, { x: 3, y: 2 });
+  assert.deepEqual(merged.applied, [a1, b1, b2, done]);
+  assert.deepEqual(merged.restores.map(({ loser, restoreOp }) => [loser, restoreOp]), [[a1, null]]);
+});

@@ -2,17 +2,27 @@
 // The merge depends only on the set of stamped ops. Entries are screened, retries are deduplicated, and the rest are
 // sorted by (lamport, clientId, seq). They are then folded over the base one at a time through the caller's `step`,
 // which must throw OpRefused for any op that would leave an invalid document. A refused op is reported and never
-// stored. When a later op replaces another client's place, pin, variant or binding, the replaced op is kept as a
-// restore (docs/SEAMS.md seam 2 rule 4). Two clients with the same base and the same ops get the same document,
-// whatever order the ops arrived in.
+// stored. When a later op replaces another client's place, pin, variant or binding, the replaced write is kept as a
+// restore op that applies to the merged document (docs/SEAMS.md seam 2 rule 4). Two clients with the same base and
+// the same ops get the same document, whatever order the ops arrived in. A trace is made against the base and the
+// client's own earlier ops only: a domain's `intent` reads that view, so a positional op keeps its target.
 
 import { OpRefused } from '../ops/place.js';
 
 /** @typedef {Record<string, any>} Op */
 /** @typedef {{ clientId: string, seq: number, lamport: number, op: Op }} StampedOp */
 /** @typedef {{ stamped: StampedOp, code: string, message: string }} Rejection */
-/** @typedef {{ key: string, winner: StampedOp, loser: StampedOp, restoreOp: Op }} Restore */
+/** @typedef {{ key: string, winner: StampedOp, loser: StampedOp, restoreOp: Op | null }} Restore */
 /** @template D @typedef {{ doc: D, applied: StampedOp[], rejected: Rejection[], restores: Restore[] }} Merged */
+/**
+ * @template D @typedef {{
+ *   intent?: (view: D, op: Op) => unknown,
+ *   rewrite?: (doc: D, op: Op, intent: unknown) => Op | null,
+ *   restore?: (op: Op, after: D, final: D) => Op | null,
+ * }} Domain
+ * `intent` reads the client's own view before its op; `rewrite` turns the op into the one to apply now (null: it is
+ * already done); `restore` writes the op that brings a replaced write back as it stood after it was applied.
+ */
 
 const BANNED = new Set(['__proto__', 'constructor', 'prototype']);
 const STAMP_KEYS = new Set(['clientId', 'seq', 'lamport', 'op']);
@@ -59,7 +69,7 @@ function plainData(value, path, depth) {
 }
 
 /** A copy with keys in code-unit order, so equal ops are equal bytes. @param {any} value @returns {any} */
-function sortKeys(value) {
+export function sortKeys(value) {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (value === null || typeof value !== 'object') return value;
   return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortKeys(value[key])]));
@@ -136,31 +146,53 @@ function checkNames(op) {
   if (op.block !== undefined && !safeName(op.block?.id)) throw new OpRefused('id', 'block.id is not a usable name');
 }
 
+/** @param {unknown} error */
+const refusal = (error) => {
+  if (error instanceof OpRefused) return error;
+  if (error instanceof TypeError) return new OpRefused('op', error.message);
+  throw error;
+};
+
 /**
  * Folds the ordered ops over `base`. `step(doc, op)` returns the next document or throws OpRefused. It must not
- * change `doc`.
- * @template D @param {D} base @param {unknown} traces @param {(doc: D, op: Op) => D} step @returns {Merged<D>}
+ * change `doc`. Each restore op is checked against the merged document and left null when it would be refused.
+ * @template D @param {D} base @param {unknown} traces @param {(doc: D, op: Op) => D} step
+ * @param {Domain<D>} [domain] @returns {Merged<D>}
  */
-export function mergeTraces(base, traces, step) {
+export function mergeTraces(base, traces, step, domain = {}) {
   const { entries, reused } = orderTraces(traces);
+  /** @type {Map<StampedOp, unknown>} */ const intents = new Map();
+  if (domain.intent) {
+    /** @type {Map<string, StampedOp[]>} */ const byClient = new Map();
+    for (const stamped of entries) byClient.set(stamped.clientId, [...byClient.get(stamped.clientId) ?? [], stamped]);
+    for (const own of byClient.values()) {
+      let view = base;
+      for (const stamped of own) {
+        try {
+          checkNames(stamped.op);
+          intents.set(stamped, domain.intent(view, stamped.op));
+          view = step(view, structuredClone(stamped.op));
+        } catch (error) { refusal(error); }
+      }
+    }
+  }
   let doc = base;
-  /** @type {Map<string, { parts: unknown[], stamped: StampedOp }>} */ const winners = new Map();
+  /** @type {Map<string, { parts: unknown[], stamped: StampedOp, after: D }>} */ const winners = new Map();
   /** @type {StampedOp[]} */ const applied = [];
   /** @type {Rejection[]} */ const rejected = [...reused];
-  /** @type {Restore[]} */ const restores = [];
-  /** @param {string} key @param {StampedOp} winner @param {StampedOp} loser */
-  const lose = (key, winner, loser) => {
-    if (loser.clientId !== winner.clientId) restores.push({ key, winner, loser, restoreOp: structuredClone(loser.op) });
+  /** @type {{ key: string, winner: StampedOp, loser: StampedOp, after: D }[]} */ const losses = [];
+  const lose = (key, winner, { stamped: loser, after }) => {
+    if (loser.clientId !== winner.clientId) losses.push({ key, winner, loser, after });
   };
   for (const stamped of entries) {
     const { op } = stamped;
     try {
       checkNames(op);
-      doc = step(doc, structuredClone(op));
+      const now = domain.rewrite ? domain.rewrite(doc, structuredClone(op), intents.get(stamped)) : op;
+      if (now) doc = step(doc, structuredClone(now));
     } catch (error) {
-      if (!(error instanceof OpRefused) && !(error instanceof TypeError)) throw error;
-      const code = error instanceof OpRefused ? error.code : 'op';
-      rejected.push({ stamped, code, message: error.message });
+      const { code, message } = refusal(error);
+      rejected.push({ stamped, code, message });
       continue;
     }
     applied.push(stamped);
@@ -168,17 +200,27 @@ export function mergeTraces(base, traces, step) {
     if (!parts) continue;
     const key = JSON.stringify(parts);
     const old = winners.get(key);
-    if (old) lose(key, stamped, old.stamped);
+    if (old) lose(key, stamped, old);
     if (parts[0] === 'pin') {
       // A pin writes or clears every place in its frame, so it replaces the places written there before it.
       for (const [placeKey, entry] of winners) {
         const [kind, section, frame] = entry.parts;
         if (kind !== 'place' || section !== op.section || frame !== op.frame) continue;
-        lose(placeKey, stamped, entry.stamped);
+        lose(placeKey, stamped, entry);
         winners.delete(placeKey);
       }
     }
-    winners.set(key, { parts, stamped });
+    winners.set(key, { parts, stamped, after: doc });
   }
+  const restores = losses.map(({ key, winner, loser, after }) => {
+    let restoreOp = domain.restore ? domain.restore(loser.op, after, doc) : structuredClone(loser.op);
+    try {
+      if (restoreOp) step(doc, structuredClone(restoreOp));
+    } catch (error) {
+      refusal(error);
+      restoreOp = null;
+    }
+    return { key, winner, loser, restoreOp };
+  });
   return { doc, applied, rejected, restores };
 }

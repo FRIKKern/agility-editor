@@ -3,7 +3,7 @@
 import { createAgentSync } from './agent-sync.js';
 import { UNDO_LIMIT } from '../history/labels.js';
 import { PERSON } from '../history/stack.js';
-import { mergeTraces } from '../history/trace-merge.js';
+import { mergeDraftTraces } from '../history/draft-merge.js';
 import { isRecord, validateBindings } from '../model/binding.js';
 import { validateSection } from '../model/place.js';
 import { applyBindingOp } from '../ops/binding.js';
@@ -190,7 +190,8 @@ export function createSession(initial, docSchema) {
     /** Merges client traces made from the draft at `baseRev` (M6), each a list of stamped user ops. The base with
      * every op folded in stamp order replaces the current draft as one step, so clients that hold the same base and
      * ops reach the same draft in any order. An op that would leave an invalid draft is refused and reported; a
-     * write replaced by another client's comes back as a restore.
+     * write replaced by another client's comes back as a restore op that applies to the merged draft (or null when
+     * a later op took its block away).
      * @param {StampedOp[][]} traces @param {MergeWrite} write
      */
     mergeTraces(traces, write) {
@@ -201,7 +202,7 @@ export function createSession(initial, docSchema) {
         const base = draftAt(baseRev);
         if (!base) return { ok: false, reason: 'unknown-base' };
         const step = (/** @type {Draft} */ draft, /** @type {any} */ op) => applyToDraft(draft, schema, op);
-        const merged = mergeTraces(base, traces, step);
+        const merged = mergeDraftTraces(base, traces, step);
         const after = { ...merged.doc, _rev: rev };
         checkDraft(after, schema);
         const { applied, rejected, restores } = structuredClone(merged);
