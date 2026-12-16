@@ -3,10 +3,13 @@
 import { createAgentSync } from './agent-sync.js';
 import { UNDO_LIMIT } from '../history/labels.js';
 import { PERSON } from '../history/stack.js';
+import { mergeTraces } from '../history/trace-merge.js';
 import { isRecord, validateBindings } from '../model/binding.js';
 import { validateSection } from '../model/place.js';
 import { applyBindingOp } from '../ops/binding.js';
+import { applyInsertAfter } from '../ops/insert-after.js';
 import { applyOp, OpRefused } from '../ops/place.js';
+import { applyRemoveBlock } from '../ops/remove-block.js';
 import { applyTurnInto } from '../ops/turn-into.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -15,10 +18,12 @@ import { applyTurnInto } from '../ops/turn-into.js';
 /** @typedef {import('./agent-sync.js').Edit & { ifRev?: string }} AgentEdit */
 /** @typedef {{ ifRev: string, rev: string }} Write */
 /** @typedef {Write & { label?: string }} UserWrite */
-/** @typedef {(import('../ops/place.js').PlaceOp | import('../ops/turn-into.js').TurnIntoOp |
- *   import('../ops/place.js').SectionVariantOp |
+/** @typedef {(import('../ops/place.js').ArrangeOp | import('../ops/turn-into.js').TurnIntoOp |
+ *   import('../ops/insert-after.js').InsertAfterOp | import('../ops/insert-after.js').RemoveBlockOp |
  *   import('../ops/binding.js').BindField | import('../ops/binding.js').UnbindField) &
  *   { section?: string, ifRev?: string }} UserOp */
+/** @typedef {import('../history/trace-merge.js').StampedOp} StampedOp */
+/** @typedef {UserWrite & { baseRev: string }} MergeWrite */
 /** @typedef {{ actor: string, label: string, editLabel?: string, fields?: string[] }} Attribution */
 /** @typedef {{ before: Draft, after: Draft, attribution: Attribution }} Step */
 
@@ -55,14 +60,17 @@ function checkDraft(doc, schema) {
 function applyToDraft(doc, schema, op) {
   if (!op || typeof op !== 'object' || Array.isArray(op)) throw new OpRefused('op', 'a user op is an object');
   const matches = doc.sections.filter((section) => op.section === undefined
-    ? op.op !== 'set-section-variant' && section.blocks.some(({ id }) => id === op.id)
+    ? op.op !== 'set-section-variant' && section.blocks.some(({ id }) => id === /** @type {{ id?: unknown }} */ (op).id)
     : section.id === op.section);
   if (matches.length !== 1) throw new OpRefused('section', 'the op must identify exactly one section');
   const [before] = matches;
   let section;
   switch (op.op) {
-    case 'set-section-variant':
-    case 'place': section = applyOp(before, op).section; break;
+    case 'set-section-variant': case 'place': case 'pin-frame': case 'relate': case 'unrelate':
+      section = applyOp(before, op).section; break;
+    case 'insert-after': section = applyInsertAfter(before, op).section; break;
+    // The session keeps whole drafts for undo, so a remove may take a block's places and close its rows.
+    case 'remove-block': section = applyRemoveBlock(before, op, true).section; break;
     case 'bind-field':
     case 'unbind-field': section = applyBindingOp({ section: before, doc, schema }, op).state.section; break;
     case 'turn-into': section = applyTurnInto(before, op).section; break;
@@ -73,7 +81,7 @@ function applyToDraft(doc, schema, op) {
   return next;
 }
 
-/** @param {unknown} error @param {'invalid-op' | 'invalid-edit'} reason */
+/** @param {unknown} error @param {'invalid-op' | 'invalid-edit' | 'invalid-trace'} reason */
 function refusal(error, reason) {
   if (error instanceof OpRefused) {
     return { ok: false, reason, code: error.code, findings: error.findings };
@@ -122,6 +130,10 @@ export function createSession(initial, docSchema) {
     seen.add(doc._rev);
     return accepted();
   }
+
+  /** The draft at `rev`: the current one, or one still held by undo or redo. @param {unknown} rev */
+  const draftAt = (rev) => rev === doc._rev ? doc
+    : [...undos, ...redos].flatMap(({ before, after }) => [before, after]).find((draft) => draft._rev === rev);
 
   /** @param {'undo' | 'redo'} side @param {Write} write */
   function take(side, write) {
@@ -172,6 +184,31 @@ export function createSession(initial, docSchema) {
         return commit(after, { actor, label, editLabel, fields });
       } catch (error) {
         return refusal(error, 'invalid-edit');
+      }
+    },
+
+    /** Merges client traces made from the draft at `baseRev` (M6), each a list of stamped user ops. The base with
+     * every op folded in stamp order replaces the current draft as one step, so clients that hold the same base and
+     * ops reach the same draft in any order. An op that would leave an invalid draft is refused and reported; a
+     * write replaced by another client's comes back as a restore.
+     * @param {StampedOp[][]} traces @param {MergeWrite} write
+     */
+    mergeTraces(traces, write) {
+      try {
+        const { baseRev, ifRev, rev, label = 'Merge' } = structuredClone(write) ?? {};
+        if (!canWrite(ifRev, rev)) return stale();
+        if (typeof label !== 'string') return { ok: false, reason: 'invalid-trace' };
+        const base = draftAt(baseRev);
+        if (!base) return { ok: false, reason: 'unknown-base' };
+        const step = (/** @type {Draft} */ draft, /** @type {any} */ op) => applyToDraft(draft, schema, op);
+        const merged = mergeTraces(base, traces, step);
+        const after = { ...merged.doc, _rev: rev };
+        checkDraft(after, schema);
+        const { applied, rejected, restores } = structuredClone(merged);
+        commit(after, { actor: PERSON, label });
+        return { ok: true, applied, rejected, restores };
+      } catch (error) {
+        return refusal(error, 'invalid-trace');
       }
     },
 
