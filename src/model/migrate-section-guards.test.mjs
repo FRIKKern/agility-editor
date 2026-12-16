@@ -1,6 +1,7 @@
 // What the reader refuses beyond seam 1's own findings: corrupt blocks, tokens v1 does not draw, prototype keys.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createM1Page } from './m1-page.js';
 import { migrateSection, readStoredSection, StoredSectionError } from './migrate-section.js';
 
 /** A section as Barkpark stores it: bare grid tokens and no relation list. */
@@ -115,4 +116,21 @@ test('a block id that names prototype machinery keeps its place, as test/m3-deri
   refused(() => migrateSection(orphan), 'unsafe-key', /^section\.layout\.frames\.compact\.places\.prototype: /);
   const field = JSON.parse(text.replace('"alt":"A still pond"', '"alt":"A still pond","constructor":1'));
   refused(() => migrateSection(field), 'unsafe-key', /^section\.blocks\.1\.constructor: /);
+});
+
+test('a loaded section keeps the stored key order, so the standalone shell\'s JSON comparison sees no edit', () => {
+  const page = Object.assign(createM1Page(), { _rev: '3', field_revs: { title: '1' } });
+  const text = JSON.stringify(page);
+  assert.deepEqual(Object.keys(page.layout.frames.compact.places), ['h1', 'p1', 'img', 'a1']);
+  const { section } = /** @type {{ section: any }} */ (readStoredSection(JSON.parse(text)));
+  assert.equal(JSON.stringify(section), text, 'byte for byte, places h1, p1, img, a1 and section fields as stored');
+  assert.deepEqual(Object.keys(section), ['type', 'id', 'blocks', 'layout', '_rev', 'field_revs']);
+  assert.deepEqual(Object.keys(section.layout.frames.compact.places), ['h1', 'p1', 'img', 'a1']);
+  // Barkpark's spelling: only the two token values change, and the added relation list comes last.
+  const bare = JSON.parse(text.replace('"token:row.m"', '"md"').replace('"token:gap.m"', '"md"'));
+  delete bare.layout.relations;
+  const read = /** @type {{ section: any }} */ (readStoredSection(bare)).section;
+  assert.deepEqual(Object.keys(read.layout), ['mode', 'grid', 'frames', 'relations']);
+  assert.equal(JSON.stringify(read.layout.frames), JSON.stringify(page.layout.frames));
+  assert.equal(JSON.stringify(read.blocks), JSON.stringify(page.blocks));
 });

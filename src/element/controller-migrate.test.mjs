@@ -94,3 +94,15 @@ test('corrupt blocks, tokens v1 does not draw and prototype keys emit invalid-se
     'section.__proto__', 'section.constructor', 'section.prototype']);
   assert.deepEqual(ctrl.section, kept);
 });
+
+test('setSection keeps the host\'s key order, so a loaded draft compares equal to the saved one as JSON text', () => {
+  const { ctrl } = harness();
+  const saved = { ...BARKPARK, layout: { ...BARKPARK.layout, relations: [] } };
+  saved.layout.grid = { row: 'token:row.m', gap: 'token:gap.s' };
+  const compact = saved.layout.frames.compact = { cols: 4, places: {
+    'kiln-heading': { area: [1, 1, 2, 5] }, 'kiln-copy': { area: [2, 1, 4, 5], z: 1 } } };
+  ctrl.setSection(saved);
+  assert.equal(JSON.stringify(ctrl.section), JSON.stringify(saved));
+  assert.deepEqual(Object.keys(ctrl.section.layout.frames.compact.places), Object.keys(compact.places));
+  assert.deepEqual(Object.keys(ctrl.section.layout.frames.compact.places), ['kiln-heading', 'kiln-copy']);
+});

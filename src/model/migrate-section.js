@@ -7,7 +7,7 @@
 // A section has no version field of its own; the seam is additive-only, so anything newer than v1 (a frame or
 // relation outside the v1 vocabulary, a token v1 does not draw) is refused with a finding, never guessed at or dropped.
 
-import { copyData, isDataRecord } from './intent.js';
+import { isDataRecord } from './intent.js';
 import { validateSection } from './place.js';
 
 /** @typedef {import('./types.js').Section} Section */
@@ -51,6 +51,35 @@ const finding = (code, path, message) => ({ code, path, message });
 /** @param {string} path @param {string} message @returns {never} */
 function corrupt(path, message) {
   throw new StoredSectionError([finding('stored-data', path.replace(/^section\.?/, ''), message)]);
+}
+
+/**
+ * Copy stored JSON data as model/intent.js copyData does, with the same refusals, but in the input's own key order:
+ * the standalone shell compares saved and loaded sections as JSON text, so a reordered copy reads as an edit.
+ * Own enumerable data properties only, so no getter runs; entries are defined, never assigned, so a "__proto__"
+ * key stays a key.
+ * @param {unknown} value @param {string} path @param {Set<unknown>} [ancestors] @returns {any}
+ */
+function copyStored(value, path, ancestors = new Set()) {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value === 0 ? 0 : value;
+  const list = Array.isArray(value);
+  const plain = list ? Object.getPrototypeOf(value) === Array.prototype : isDataRecord(value);
+  if (!plain || ancestors.has(value)) corrupt(path, 'expected acyclic JSON data');
+  const object = /** @type {object} */ (value);
+  const keys = Reflect.ownKeys(object);
+  if (keys.some((key) => typeof key !== 'string')) corrupt(path, 'expected string keys');
+  if (list && keys.length !== /** @type {unknown[]} */ (value).length + 1) corrupt(path, 'expected a dense list');
+  const names = list ? Array.from({ length: /** @type {unknown[]} */ (value).length }, (_, index) => String(index))
+    : /** @type {string[]} */ (keys);
+  ancestors.add(value);
+  const entries = names.map((key) => {
+    const entry = Object.getOwnPropertyDescriptor(object, key);
+    if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) corrupt(path, 'expected enumerable data properties');
+    return [key, copyStored(entry.value, `${path}.${key}`, ancestors)];
+  });
+  ancestors.delete(value);
+  return list ? entries.map(([, item]) => item) : Object.fromEntries(entries);
 }
 
 // A place is keyed by its block's id, and a block id may be any string (test/m3-derived-default.test.mjs keeps a block
@@ -119,7 +148,7 @@ export function migrateSection(stored) {
 function migrate(stored) {
   let section;
   try {
-    section = copyData(stored, 'section', corrupt);
+    section = copyStored(stored, 'section');
   } catch (error) {
     // A proxy trap that throws, or nesting too deep to copy, is unreadable data too.
     if (error instanceof StoredSectionError) throw error;
