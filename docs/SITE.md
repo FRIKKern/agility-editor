@@ -93,7 +93,8 @@ Astro starters ([`starters/`](../starters/README.md)) serve one site with it, ch
 | a `drafts.` id | refused (`500`) before Barkpark is asked unless `AGILITY_PERSPECTIVE` reads a preview |
 
 A mistyped perspective (`Published`) is a `500` too, so a draft site is never read by a starter that did not ask
-for one.
+for one. In a preview every page of a Barkpark site is `noindex` (the robots meta and `X-Robots-Tag`) and left out of
+the sitemap: the query's answer does not say whether a draft was laid over the site, so none of it is indexed.
 
 | Path | Answer |
 |---|---|

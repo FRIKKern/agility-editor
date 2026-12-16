@@ -189,22 +189,36 @@ test('drafts fail closed: a draft site is read only when AGILITY_PERSPECTIVE ask
     assert.deepEqual(fetch.asked, []);
   }
 
-  // Asked for: the draft lays over the site, its new page and draft pages show, each marked noindex when a draft.
+  // Asked for: the draft lays over the site, its new page and draft pages show. Every page of a previewed site is
+  // noindex, the draft site's own new page too, and the preview's sitemap offers none of them.
   const DRAFTS = { ...LIVE, AGILITY_PERSPECTIVE: 'drafts' };
+  const unindexed = (page) => [page.kind, page.status, page.noindex, page.headers['x-robots-tag']];
   for (const [side, answer] of sides) {
     const fetch = barkpark();
     const secret = await answer('/secret', { env: DRAFTS, fetch });
-    assert.deepEqual([secret.kind, secret.status], ['page', 200], side);
+    assert.deepEqual(unindexed(secret), ['page', 200, true, 'noindex'], side);
     assert.match(secret.body, /Draft header[\s\S]*Unpublished plan/, side);
-    const soon = await answer('/soon', { env: DRAFTS, fetch });
-    assert.deepEqual([soon.status, soon.noindex, soon.headers['x-robots-tag']], [200, true, 'noindex'], side);
+    for (const path of ['/soon', '/pricing', '/'])
+      assert.deepEqual(unindexed(await answer(path, { env: DRAFTS, fetch })), ['page', 200, true, 'noindex'],
+        `${side} ${path}`);
+    assert.doesNotMatch((await answer('/sitemap.xml', { env: DRAFTS, fetch })).body, /<url>/, side);
     assert.equal(new URL(fetch.asked[0]).searchParams.get('perspective'), 'drafts');
+    const published = await answer('/pricing', { env: LIVE, fetch });
+    assert.deepEqual([published.noindex, published.headers['x-robots-tag']], [false, undefined], side);
   }
+  Object.assign(process.env, DRAFTS);
+  globalThis.fetch = barkpark();
+  const route = await import(starter('next/app/[[...path]]/route.js').href);
+  const page = await route.GET(new Request('https://live.example/secret'),
+    { params: Promise.resolve({ path: ['secret'] }) });
+  assert.deepEqual([page.status, page.headers.get('x-robots-tag')], [200, 'noindex']);
+  assert.match(await page.text(), /<meta name="robots" content="noindex">[\s\S]*Unpublished plan/);
+  for (const name of Object.keys(DRAFTS)) delete process.env[name];
   assert.deepEqual(await nextPaths(DRAFTS, { fetch: barkpark() }), ['', 'pricing', 'soon', 'secret', 'old-pricing']);
   assert.deepEqual(await astroPaths(DRAFTS, { fetch: barkpark() }), [undefined, 'pricing', 'soon', 'secret',
     'old-pricing']);
   const raw = await astro.astroAnswer('/secret', { env: { ...DRAFTS, AGILITY_SITE_ID: 'drafts.main',
     AGILITY_PERSPECTIVE: 'raw' }, fetch: barkpark() });
-  assert.deepEqual([raw.kind, raw.status], ['page', 200]);
+  assert.deepEqual(unindexed(raw), ['page', 200, true, 'noindex']);
   assert.deepEqual(rejections, []);
 });
