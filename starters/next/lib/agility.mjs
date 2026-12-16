@@ -1,19 +1,25 @@
-// The Next starter's one seam to Agility: the site (../../site.mjs) says what each path is, and the editor's renderer
-// draws a page between the site's header and footer, reading its sections from Barkpark with the settings in the
-// environment (docs/SITE.md, docs/PAGE-SHAPE.md). Never throws but for a refusal, which fails the build or request.
+// The Next starter's one seam to Agility: the site says what each path is (the `site` document AGILITY_SITE_ID names
+// in Barkpark, else the sample ../../site.mjs), and the editor's renderer draws a page between the site's header and
+// footer, reading its sections from Barkpark with the settings in the environment (docs/SITE.md,
+// docs/PAGE-SHAPE.md). Never throws but for a refusal, which fails the build or request.
 import { escapeHtml } from '../../../src/canvas/page-render.js';
 import { loadSitePath, previewsDrafts, sitePaths } from '../../../src/canvas/site-render.js';
 import { siteConfig } from '../../../src/core/page-fetch.js';
-import starterSite from '../../site.mjs';
+import { starterSite } from '../../site-source.mjs';
+import sampleSite from '../../site.mjs';
 
 /** A path's segments for the catch-all, decoded as Next hands them: `/` is none. @param {string} path */
 const segments = (path) => path.split('/').filter(Boolean).map((segment) => {
   try { return decodeURIComponent(segment); } catch { return segment; }
 });
 
-/** The paths `next build` draws ahead, as `[[...path]]` params: pages (drafts only in a preview) and redirects. */
-export const staticParams = (env = process.env, site = starterSite) =>
-  sitePaths(site, { drafts: previewsDrafts(siteConfig(env)) }).map((path) => ({ path: segments(path) }));
+/** The paths `next build` draws ahead, as `[[...path]]` params: pages (drafts only in a preview) and redirects. A
+ * site that cannot be read throws its findings, so the build fails. */
+export async function staticParams(env = process.env, { fetch, site } = {}) {
+  const read = await starterSite(env, { fetch, site, sample: sampleSite });
+  if ('refused' in read) throw new Error(read.refused.body);
+  return sitePaths(read.site, { drafts: previewsDrafts(siteConfig(env)) }).map((path) => ({ path: segments(path) }));
+}
 
 /**
  * The site path for the catch-all's decoded segments (none is `/`). A character the URL parser would not write back
@@ -24,9 +30,13 @@ export const staticParams = (env = process.env, site = starterSite) =>
 export const nextPath = (path) => `/${(Array.isArray(path) ? path : []).map((segment) => String(segment)
   .replace(/[%?#/\\\s\p{Cc}]/gu, (character) => encodeURIComponent(character))).join('/')}`;
 
-/** The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal. */
-export const nextAnswer = (path, { env = process.env, fetch, site = starterSite } = {}) =>
-  loadSitePath(site, path, { config: siteConfig(env), ...(fetch ? { fetch } : {}) });
+/** The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal (a site that cannot be read
+ * too, with its status). */
+export async function nextAnswer(path, { env = process.env, fetch, site } = {}) {
+  const read = await starterSite(env, { fetch, site, sample: sampleSite });
+  if ('refused' in read) return read.refused;
+  return loadSitePath(read.site, path, { config: siteConfig(env), ...(fetch ? { fetch } : {}) });
+}
 
 /**
  * A drawn page's whole HTML document: its title as text, its stylesheet in one style element (the renderer escapes

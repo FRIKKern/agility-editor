@@ -65,7 +65,7 @@ run, and one that throws is caught and refused like any other bad value:
 | Barkpark unreachable, not `ok`, not JSON, no `result`, or a response whose `ok`, `status` or `json` throws | `502` (`fetch`) |
 
 Held by: `test/site-fetch.test.mjs` (the query over stored documents through groq-js in every perspective, and each
-answer). The starters still serve a site from a file; reading it with `fetchSite` is their next step.
+answer). The starters read their site with it when `AGILITY_SITE_ID` is set (below).
 
 ## On the dev server
 
@@ -83,7 +83,17 @@ global section already has) makes its pages and sitemap answer 500 with the find
 ## In the website starters
 
 `loadSitePath(site, path, { config })` answers one request path as a host sends it, and never throws. The Next and
-Astro starters ([`starters/`](../starters/README.md)) serve [`starters/site.mjs`](../starters/site.mjs) with it.
+Astro starters ([`starters/`](../starters/README.md)) serve one site with it, chosen by
+[`starters/site-source.mjs`](../starters/site-source.mjs):
+
+| `AGILITY_SITE_ID` | Site served |
+|---|---|
+| unset or blank | the sample [`starters/site.mjs`](../starters/site.mjs); Barkpark is not asked for a site |
+| a site document id | `fetchSite(id)` with the settings pages are read with, in the same perspective; every answer but `200` refuses every path and fails the build with fetchSite's status and findings (`404`, `422`, `500`, `502`), never the sample |
+| a `drafts.` id | refused (`500`) before Barkpark is asked unless `AGILITY_PERSPECTIVE` reads a preview |
+
+A mistyped perspective (`Published`) is a `500` too, so a draft site is never read by a starter that did not ask
+for one.
 
 | Path | Answer |
 |---|---|
