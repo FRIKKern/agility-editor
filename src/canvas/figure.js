@@ -10,7 +10,7 @@
 import { figureCaption } from '../model/block-words.js';
 import { figureSource, frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
-import { focalObjectPosition } from '../geometry/focal.js';
+import { focalObjectPosition, isFocal } from '../geometry/focal.js';
 
 export const REFUSED = 'A web page can’t use this Image URL. Use one that starts with https:// or /, or choose a '
   + 'PNG, JPEG, GIF, WebP or AVIF file.';
@@ -36,7 +36,7 @@ export const FIGURE_CROP_RATIO = 2;
  */
 export function figureCropStyle(place) {
   const focal = place?.focal;
-  if (!Array.isArray(focal) || focal.length !== 2 || !focal.every(Number.isFinite)) return '';
+  if (!isFocal(focal)) return '';
   return `aspect-ratio: ${FIGURE_CROP_RATIO} / 1; object-fit: cover; object-position: ${focalObjectPosition(focal)};`;
 }
 

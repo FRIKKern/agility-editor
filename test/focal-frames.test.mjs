@@ -195,6 +195,22 @@ test('a focal point outside the image is clamped to its edge in every frame, and
   assert.deepEqual(derived.img, { area: [1, 1, 5, 9], focal: [1, 0] });
 });
 
+test('a malformed focal point crops nothing in wide and is not copied into a derived frame', () => {
+  const malformed = [[], [0.5], [0.5, Number.NaN], [Number.NaN, Number.NaN], [0.5, Infinity], [-Infinity, 0.5],
+    ['0.5', '0.5'], ['0.5', 0.5], [0.5, null], [0.5, 0.5, 0.5], { 0: 0.5, 1: 0.5, length: 2 }, '0.5 0.5', 0.5, null];
+  for (const focal of malformed) {
+    const name = JSON.stringify(focal) ?? String(focal);
+    const section = derivedCompact();
+    section.layout.frames.wide.places.img.focal = /** @type {any} */ (focal);
+    // Pin frame, a move in a derived frame and initCompactFrame all start from this suggestion.
+    assert.equal('focal' in suggestCompact(section, section.layout.frames.wide, 8).img, false, `${name} is not copied`);
+    assert.equal('focal' in resolvePlaces(section, 'compact').img, false, `${name}: derived compact has no focal`);
+    for (const frame of ['wide', 'compact']) {
+      assert.deepEqual(drawn(section, frame), { canvas: 'width: 100%;', live: '' }, `${name}: ${frame} is uncropped`);
+    }
+  }
+});
+
 test('a sweep of focal points holds in every frame of a derived and a pinned section', () => {
   let seed = 7;
   const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;

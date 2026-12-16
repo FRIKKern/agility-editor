@@ -1,7 +1,7 @@
 // The compact suggestion from the wide frame (seam 1 rule 3): a new compact frame starts pinned from it. This is the
 // M0 baseline, a full-width stack in wide reading order; a smarter deriver must beat it before it replaces it.
 // Areas are [rowStart, colStart, rowEnd, colEnd] on grid lines, 1-based, ends exclusive.
-import { clampFocal } from './focal.js';
+import { clampFocal, isFocal } from './focal.js';
 
 /** @typedef {[number, number, number, number]} Area */
 /** @typedef {{ area: Area, z?: number, focal?: [number, number] }} Place */
@@ -30,8 +30,9 @@ export function readingOrder(placed) {
 /**
  * Places for a new compact frame: every block full width (columns 1 to cols + 1), stacked downwards in wide reading
  * order, each keeping its wide height in rows (at least 1) and its wide focal point, so a derived frame crops a picture
- * around the same point (rule 5 keeps it per frame once pinned). A child with no wide place follows in block order,
- * one row high (rule 4). A wide place for an id that is not a child is kept, so Validate still finds it.
+ * around the same point (rule 5 keeps it per frame once pinned). A malformed point crops nothing in wide, so it is not
+ * copied (isFocal). A child with no wide place follows in block order, one row high (rule 4). A wide place for an id
+ * that is not a child is kept, so Validate still finds it.
  * @param {Section} section
  * @param {Frame} wideFrame
  * @param {number} [cols]
@@ -52,7 +53,7 @@ export function suggestCompact(section, wideFrame, cols = 8) {
   let row = 1;
   for (const { id, h, focal } of order) {
     const n = Math.max(1, h || 0);
-    out[id] = { area: [row, 1, row + n, cols + 1], ...(Array.isArray(focal) && { focal: clampFocal(focal) }) };
+    out[id] = { area: [row, 1, row + n, cols + 1], ...(isFocal(focal) && { focal: clampFocal(focal) }) };
     row += n;
   }
   return out;

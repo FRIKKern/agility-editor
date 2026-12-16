@@ -10,6 +10,16 @@ function clampCoordinate(value) {
 }
 
 /**
+ * A focal point a frame can crop at: two finite numbers. Anything else (too short, NaN, Infinity, strings, null)
+ * crops nothing, so it must not be copied either: a derived frame would crop where its source frame does not.
+ * @param {unknown} focal
+ * @returns {focal is Focal}
+ */
+export function isFocal(focal) {
+  return Array.isArray(focal) && focal.length === 2 && focal.every(Number.isFinite);
+}
+
+/**
  * Clamp normalized image coordinates. Each missing or unreadable coordinate defaults to the center.
  * @param {Readonly<Focal> | null} [focal]
  * @returns {Focal}
