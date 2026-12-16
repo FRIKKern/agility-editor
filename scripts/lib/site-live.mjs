@@ -1,11 +1,13 @@
 // A site page as a reader gets it on the dev server (/site/...): its header, its own sections and its footer, each
-// drawn as /live draws its one section (dev-live-page.mjs), with grid rules scoped to that part. The header and
-// footer are the page's banner and contentinfo landmarks, outside its main.
+// drawn as /live draws its one section (dev-live-page.mjs), with grid rules scoped to that part. Blocks are drawn by
+// the site renderer's blockHtml (src/canvas/page-render.js). The header and footer are the page's banner and
+// contentinfo landmarks, outside its main.
 import { sectionPadding, tokenVar } from '../../src/canvas/grid.js';
+import { blockHtml } from '../../src/canvas/page-render.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
 import { liveReaderBlock } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
-import { frameCss, LIVE_CSS, liveBlock, liveEmptySection } from './dev-live-page.mjs';
+import { frameCss, LIVE_CSS, liveEmptySection } from './dev-live-page.mjs';
 import { framesByText } from './live-page.mjs';
 
 /** @typedef {import('../../src/model/site.js').PagePart} PagePart */
@@ -19,7 +21,7 @@ const SITE_CSS = LIVE_CSS.replaceAll('main[data-live]', '[data-live]');
  * @param {ReadonlySet<string>} anchors */
 function drawPart({ section }, index, fields, anchors) {
   const scope = `[data-part="${index}"].canvas`;
-  const content = section.blocks.map((block) => liveBlock(liveReaderBlock(block, fields), fields, anchors,
+  const content = section.blocks.map((block) => blockHtml(liveReaderBlock(block, fields), fields, anchors,
     section.pageUrl));
   const padding = sectionPadding(section);
   const css = padding ? [`[data-part="${index}"] { padding-inline: ${padding}; }`] : [];
