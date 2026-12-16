@@ -1,9 +1,10 @@
 // M6 at the element: an agent's proposal reaches the person only as a `bp-agility:proposal` event, and on the fixed
 // briefs (test/agent-briefs.mjs) none that breaks the page is announced. Accepting a reviewed proposal is apply(),
-// fenced on the revision the person reviewed.
+// fenced on the section, revision and load the person reviewed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BRIEFS, getterBrief, propose } from '../../test/agent-briefs.mjs';
+import { createM1Page } from '../model/m1-page.js';
 import { validateSection } from '../model/place.js';
 import { mount } from './embed-harness.mjs';
 
@@ -114,4 +115,81 @@ test('a read-only canvas, a stale fence and a getter never reach the person', ()
   assert.equal(live.reviewProposal(getterBrief(() => { reads++; })).ok, false);
   assert.equal(reads, 0);
   assert.deepEqual([...shown, ...liveShown], []);
+});
+
+test('a section loaded again at the same revision refuses a review made before it, however its ops are passed', () => {
+  const { el, details, shown, accepted } = open();
+  assert.equal(el.reviewProposal(propose(move)).ok, true);
+  const [review] = shown;
+  assert.equal(el.rev, '0');
+  // The host loads the section again (no _rev): the revision restarts at '0', the reviewed ops' ifRev.
+  el.section = createM1Page();
+  assert.equal(el.rev, '0');
+  const loaded = el.section;
+  for (const ops of [review.ops, [...review.ops], review.ops[0]]) {
+    assert.equal(el.apply(ops, review.label), false);
+    assert.deepEqual(el.section, loaded);
+  }
+  assert.deepEqual(accepted, []);
+  assert.deepEqual(details('ops'), []);
+  assert.deepEqual(details('error').map(({ code }) => code), ['stale-rev', 'stale-rev', 'stale-rev']);
+  assert.match(details('error')[0].message, /no longer open/);
+  // Reviewed again on the section now open, the same proposal applies.
+  assert.equal(el.reviewProposal(propose(move)).ok, true);
+  assert.equal(el.apply(shown[1].ops, shown[1].label), true);
+  assert.deepEqual(accepted, [[{ ...move, section: 's1', ifRev: '0' }]]);
+});
+
+test('an edit, then a reload that restarts the revision, still leaves the earlier review stale', () => {
+  const { el, details, shown, accepted } = open();
+  assert.equal(el.reviewProposal(propose(move)).ok, true);
+  const [review] = shown;
+  assert.equal(el.apply({ op: 'patch-block', id: 'p1', set: { text: 'A person edited this first.' } }), true);
+  assert.equal(el.rev, 'r1');
+  el.section = createM1Page();
+  assert.equal(el.rev, '0');
+  assert.equal(el.apply(review.ops, review.label), false);
+  assert.equal(accepted.length, 1);
+  assert.equal(details('ops').length, 1);
+  assert.equal(details('error').at(-1).code, 'stale-rev');
+});
+
+test('a review made for one document never applies once another document, or another section, is open', () => {
+  // The canvas is pointed at another document: a review for drafts.home is refused, even at the same revision.
+  const moved = open();
+  assert.equal(moved.el.reviewProposal(propose(move)).ok, true);
+  moved.el.setAttribute('doc-id', 'other');
+  assert.equal(moved.el.rev, '0');
+  assert.equal(moved.el.apply(moved.shown[0].ops, moved.shown[0].label), false);
+  // Pointed back and loaded again, the earlier review is still from another load.
+  moved.el.setAttribute('doc-id', 'home');
+  moved.el.section = createM1Page();
+  assert.equal(moved.el.apply(moved.shown[0].ops, moved.shown[0].label), false);
+  assert.deepEqual(moved.accepted, []);
+  assert.deepEqual(moved.details('error').map(({ code }) => code), ['stale-rev', 'stale-rev']);
+  // Another section loaded at '0': the review's ops name s1, and the load fence refuses them first.
+  const swapped = open();
+  assert.equal(swapped.el.reviewProposal(propose(move)).ok, true);
+  swapped.el.section = { ...createM1Page(), id: 's2' };
+  assert.equal(swapped.el.apply(swapped.shown[0].ops, swapped.shown[0].label), false);
+  assert.deepEqual(swapped.accepted, []);
+  assert.equal(swapped.el.section.id, 's2');
+});
+
+test('a review made on one canvas is refused by another, even on the same document, section and load', () => {
+  const a = open(), b = open();
+  assert.equal(a.el.docId, b.el.docId);
+  assert.deepEqual(a.el.section, b.el.section);
+  assert.equal(a.el.rev, b.el.rev);
+  assert.equal(a.el.reviewProposal(propose(move)).ok, true);
+  const [review] = a.shown;
+  const before = b.el.section;
+  for (const ops of [review.ops, [...review.ops], review.ops[0]]) assert.equal(b.el.apply(ops, review.label), false);
+  assert.deepEqual(b.el.section, before);
+  assert.deepEqual(b.accepted, []);
+  assert.deepEqual(b.details('ops'), []);
+  assert.deepEqual(b.details('error').map(({ code }) => code), ['stale-rev', 'stale-rev', 'stale-rev']);
+  // The canvas it was reviewed on still accepts it.
+  assert.equal(a.el.apply(review.ops, review.label), true);
+  assert.deepEqual(a.accepted, [[{ ...move, section: 's1', ifRev: '0' }]]);
 });

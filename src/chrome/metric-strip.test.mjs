@@ -50,8 +50,6 @@ test('Email keeps three metric columns, each figure large over its label on a pl
     ok(html.includes(`<p${FIGURE} dir="auto"><strong>${figure}</strong></p><p dir="auto">${LABEL}</p>`), figure);
   }
   equal(validateMailHtml(html, ir.ledger).ok, true);
-  const plain = html.replace(`<p${FIGURE} dir="auto"><strong>00%`, '<p><strong>00%');
-  equal(validateMailHtml(plain, ir.ledger).ok, true, 'a plain callout title still reads back');
   const odd = html.replace(`<p${FIGURE} dir="auto"><strong>00%`, '<p style="font-size: 9px;"><strong>00%');
   deepEqual(validateMailHtml(odd, ir.ledger).findings.map(({ code }) => code), ['mail-markup']);
   const note = renderMailHtml([{ id: 'n', type: 'callout', content: { title: 'Note', text: 'Words.' } }]);
@@ -74,4 +72,26 @@ test('Terminal draws the metrics as three columns at 100 and 120 and one stack a
     equal(figures.length, cols === 80 ? 3 : 1, `${cols}: one row of figures, or a stack`);
     ok(lines.findIndex((line) => line.includes('Say what this figure')) > lines.indexOf(figures[0]), 'label below');
   }
+});
+
+test('Email reads a figure back only in a metric\'s cell, and a metric\'s title only as a figure', () => {
+  const ir = transformWebToMail(strip().state.section);
+  const nodes = ir.chunks.flatMap(({ nodes }) => nodes);
+  const html = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands });
+  const codes = (/** @type {string} */ mail, /** @type {any} */ ledger) =>
+    validateMailHtml(mail, ledger).findings.map(({ code }) => code);
+  const plain = html.replace(`<p${FIGURE} dir="auto"><strong>00%`, '<p dir="auto"><strong>00%');
+  equal(plain.length, html.length - FIGURE.length, 'one metric title lost its figure');
+  deepEqual(codes(plain, ir.ledger), ['mail-markup'], 'a metric never loses its figure');
+  // An ordinary callout: its plain title reads back, and the figure's size on it is refused.
+  const note = renderMailHtml([{ id: 'n', type: 'callout', content: { title: 'Note', text: 'Words.' } }]);
+  equal(validateMailHtml(note).ok, true);
+  const figured = note.replace('<p dir="auto"><strong>Note', `<p${FIGURE} dir="auto"><strong>Note`);
+  equal(figured.length, note.length + FIGURE.length, 'the callout title took the figure');
+  deepEqual(codes(figured), ['mail-markup'], 'a plain callout never takes the figure\'s size');
+  // Neither rule touches a callout or a metric drawn without a title.
+  const bare = renderMailHtml([{ id: 'b', type: 'callout', content: { text: 'Words.' } },
+    { id: 'm', type: 'callout', content: { tone: 'metric', text: 'Label.' } }]);
+  ok(!bare.includes('<strong>'));
+  equal(validateMailHtml(bare).ok, true);
 });

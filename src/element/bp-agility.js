@@ -12,7 +12,7 @@ import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import { afterStep, chromeState, publishBlock, titlesChanged } from './history-view.js';
 import { sayKey } from './key-note.js';
-import { ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
+import { fenceReviews, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
 
@@ -32,7 +32,7 @@ export class BpAgility extends ReflectedAttrs {
   /** @type {import('../model/bound-display.js').FieldTitles} */ #fields;
   constructor() {
     super();
-    this.#ctrl = createController({
+    this.#ctrl = fenceReviews(this, createController({
       getFrame: () => this.frame, getFields: () => this.fields,
       isReadOnly: () => this.readOnly,
       getContract: () => this.contract,
@@ -58,7 +58,7 @@ export class BpAgility extends ReflectedAttrs {
         const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
         if (side) afterStep(this.#canvas, this.#ctrl, side, () => this.#revealFocusedBlock());
       },
-    });
+    }));
   }
 
   get fields() { return this.#fields; }

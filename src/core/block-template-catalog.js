@@ -60,13 +60,13 @@ export const COMPOSITIONS = [
   ]),
 ];
 
-/** Built-ins are admitted like any composition (composition-admission.js); one that fails stops the editor loading.
- * Their field values are held to the full rules by test, so loading needs no URL parser (an embed may load bare).
+/** Built-ins are admitted like any composition, by the same door and every rule (composition-admission.js); one that
+ * fails stops the editor loading. Their links are plain, so they pass where URL is missing (page-url.js canParseHttp).
  * @param {string} id @param {string} title @param {'normal' | 'high'} priority
  * @param {Member[]} members @param {'basics' | 'layouts'} [group]
  */
 function composition(id, title, priority, members, group = 'layouts') {
-  const result = admitComposition({ id, title, priority, group, members }, { taken: IDS, fields: false });
+  const result = admitComposition({ id, title, priority, group, members }, { taken: IDS });
   if (result.ok === false) throw new TypeError(`The ${id} template is refused: ${result.findings[0].message}`);
   IDS.push(id);
   return result.composition;

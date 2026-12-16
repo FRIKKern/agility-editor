@@ -5,6 +5,10 @@ import { test } from 'node:test';
 import { AGENT, BRIEFS, getterBrief, propose } from '../../test/agent-briefs.mjs';
 import { createM1Page } from '../model/m1-page.js';
 import { validateSection } from '../model/place.js';
+import { applyInsertAfter } from '../ops/insert-after.js';
+import { applyBlockPatch } from '../ops/patch-block.js';
+import { applyOp } from '../ops/place.js';
+import { applyRemoveBlock } from '../ops/remove-block.js';
 import { gateProposal, MAX_PROPOSAL_OPS } from './agent-proposal.js';
 
 /** @template T @param {T} value @returns {T} */
@@ -102,11 +106,38 @@ test('a review is frozen, detached, and fenced on the revision it was made on', 
     assert.ok(Object.isFrozen(value));
   assert.throws(() => { review.ops[0].area[0] = 5; }, TypeError);
   assert.throws(() => { review.section.layout.frames.wide.places.h1.area[0] = 5; }, TypeError);
-  assert.deepEqual(review.ops, [{ op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 3, 14], ifRev: '7' }]);
+  assert.deepEqual(review.ops,
+    [{ op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 3, 14], section: 's1', ifRev: '7' }]);
   assert.equal(review.ifRev, '7');
   assert.notEqual(review.ops[0], proposal.ops[0]);
   assert.equal(Object.hasOwn(proposal.ops[0], 'ifRev'), false);
   assert.deepEqual(section, createM1Page());
+});
+
+/** The verbs an accepted op runs. @param {any} section @param {any} op */
+const verb = (section, op) => ({
+  place: applyOp, 'patch-block': applyBlockPatch, 'insert-after': applyInsertAfter, 'remove-block': applyRemoveBlock,
+})[/** @type {'place'} */ (op.op)](section, op);
+
+test('every reviewed op names the section it was reviewed on, and no verb lands it on another section', () => {
+  const section = createM1Page();
+  const ops = [
+    { op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 3, 14] },
+    { op: 'patch-block', id: 'p1', set: { text: 'Reviewed words.' } },
+    { op: 'insert-after', afterId: 'p1', block: { type: 'paragraph', id: 'p9', text: 'A new line.' } },
+    { op: 'remove-block', id: 'p9' },
+  ];
+  for (const rev of [undefined, '0']) {
+    const result = gateProposal(section, propose(...ops), rev === undefined ? {} : { rev });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    if (!result.ok) continue;
+    assert.deepEqual(result.review.ops.map((op) => [op.section, op.ifRev]), ops.map(() => ['s1', rev]));
+    // The same page loaded under another section id: the reviewed ops do not apply to it, one by one or as a batch.
+    const other = { ...createM1Page(), id: 's2' };
+    for (const op of result.review.ops) assert.throws(() => verb(other, op), { code: 'section' }, op.op);
+    const replay = (/** @type {any[]} */ list) => list.reduce((at, op) => verb(at, op).section, other);
+    assert.throws(() => replay(result.review.ops), { code: 'section' });
+  }
 });
 
 test('a proposal for another document is refused when the open document is known', () => {
