@@ -54,9 +54,13 @@ const indexed = (value) => Array.isArray(value)
 /** How many levels a block is nested inside catalog blocks: 0 for a page block. @param {Opts} opts */
 const depthOf = ({ at }) => at.length - 2;
 
-/** A place as one name: its parts joined by '/', each backslash and '/' in a part escaped, so no two places share one.
- * @param {string[]} at */
-const placeName = (at) => at.map((part) => part.replace(/[\\/]/g, '\\$&')).join('/');
+/**
+ * A place as one name: its parts joined by '/'. Inside a part, each backslash, '/', control character and lone
+ * surrogate is written as `\u{hex}`. HTML reads a carriage return as a line feed and a NUL or a lone surrogate as
+ * U+FFFD, so left as they are, two places could share one name. @param {string[]} at
+ */
+const placeName = (at) => at.map((part) => part.replace(/[\\/\p{Cc}\p{Cs}]/gu,
+  (c) => `\\u{${/** @type {number} */ (c.codePointAt(0)).toString(16)}}`)).join('/');
 
 /** A part's nested blocks, from `blocks`, else `children`, drawn one level down. Each sits at its own place: `n`, the
  * part's index in its block, and its own index in the list. @param {Record<string, unknown>} part @param {Opts} opts

@@ -138,6 +138,24 @@ test('every tabs block has its own group, nested with no id or a repeated id, or
   assert.deepEqual(pageNames, ['agility-tabs-s1/tb', 'agility-tabs-s2/tb'], 'same block id, two sections, two groups');
 });
 
+test('ids HTML would read alike (CR and LF, NUL, a lone surrogate and U+FFFD) still name different tabs groups',
+  async () => {
+    const ids = ['a\rb', 'a\nb', 'a\r\nb', 'a\0b', 'a\ufffdb', 'a\ud800b', 'a/b', 'a\\u{2f}b'];
+    const doc = { _id: 'home', _type: 'page', _rev: 'r1', _updatedAt: '2026-12-01T10:00:00.000Z', fields: [],
+      sections: [{ ...createM1Page(), blocks: ids.map((id) => inner(id, 'X')) }] };
+    for (const frame of Object.values(doc.sections[0].layout.frames)) frame.places = {};
+    const result = renderPageShape(await runQuery([doc], PAGE_QUERY, { id: 'home' }));
+    assert.equal(result.status, 200, JSON.stringify(result.findings));
+    const written = [...result.html.matchAll(/<details name="([^"]*)"/g)].map((m) => m[1]);
+    assert.equal(new Set(written).size, ids.length, 'one name per tabs block, as written');
+    assert.doesNotMatch(written.join(''), /[\r\n\0\ud800-\udfff]/, 'no character HTML would rewrite');
+    // As a browser gets the page: sent as UTF-8, then parsed.
+    const sent = new TextDecoder().decode(new TextEncoder().encode(result.html));
+    const parsed = groupNames(JSDOM.fragment(sent));
+    assert.equal(parsed.length, ids.length);
+    assert.equal(new Set(parsed).size, ids.length, `one group per tabs block, as parsed: ${parsed.join(' | ')}`);
+  });
+
 test('a toc anchor no address can carry (a lone surrogate) is drawn as words, never thrown', async () => {
   const block = { id: 'tc', type: 'toc', items: [{ text: 'Broken', anchor: '\ud800' },
     { text: 'Fine', anchor: 'fine' }, { text: 'Also broken', anchor: 'x\udfffy' }] };
