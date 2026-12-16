@@ -76,8 +76,8 @@ const PLANTS = [
     [CONTROLLER, 'section = loaded; selected = [];', 'section = /** @type {any} */ (value); selected = [];']] },
   { name: 'corrupt blocks reach the validator and throw', audit: 'hostile', edits: [
     [MIGRATE, ', ...blockFindings(section.blocks)', ''],
-    [MIGRATE, 'throw new StoredSectionError([finding(\'section\', \'\', \'cannot be read as a seam 1 section\')]);',
-      'throw error;']] },
+    // The reader's last resort: an error no check names leaves as itself instead of as a refusal.
+    [MIGRATE, 'return { error: fresh, message: fresh.message };', 'throw error;']] },
   { name: 'prototype keys are kept as data', audit: 'hostile', edits: [
     [MIGRATE, 'if (UNSAFE_KEYS.has(key) && !placeKey)', 'if (UNSAFE_KEYS.has(key) && !placeKey && !key)']] },
 ];
