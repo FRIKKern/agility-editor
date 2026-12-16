@@ -26,7 +26,7 @@
       { "text": "STRESS-1, TYPE-1 and A11Y-1 are green on the corpus", "met": false },
       { "text": "Derived frames ship at the default the M0 number chose", "met": false },
       { "text": "Focal points hold in every frame", "met": true, "proof": "judge/browser/m3-focal.test.mjs" },
-      { "text": "Site styles refuse failing pairs", "met": false }
+      { "text": "Site styles refuse failing pairs", "met": true, "proof": "judge/browser/m3-site-styles.test.mjs" }
     ] },
     { "id": "M4", "name": "The site", "criteria": [
       { "text": "The site type, global sections, redirects and sitemap ship", "met": false },
