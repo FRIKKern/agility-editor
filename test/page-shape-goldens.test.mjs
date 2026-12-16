@@ -190,3 +190,21 @@ test('a value that is no JSON data is one finding, and nothing throws at the cal
   assert.equal(renderPageShape(trap).status, 422);
   assert.equal(renderPageShape(null).status, 404);
 });
+
+test('a trap that throws a revoked proxy is a refusal too, never a throw', async () => {
+  const revoked = () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    return proxy;
+  };
+  const hostile = new Proxy({}, { ownKeys() { throw revoked(); }, getPrototypeOf() { throw revoked(); } });
+  const page = await queried('hostile', PAGES[0].sections);
+  page.sections[0].layout = new Proxy(page.sections[0].layout, { ownKeys() { throw revoked(); } });
+  for (const value of [hostile, page]) {
+    assert.deepEqual(readPageShape(value).page, null);
+    assert.equal(pageShapeFindings(value).length, 1);
+    assert.equal(pageShapeFindings(value)[0].code, 'data');
+    assert.equal(renderPageShape(value).status, 422);
+    assert.throws(() => pageSection(value), TypeError);
+  }
+});

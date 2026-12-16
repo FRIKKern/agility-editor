@@ -64,11 +64,14 @@ function blockFindings(blocks, at) {
   return out;
 }
 
+// Our own refusals, known by identity: `instanceof` would run a trap of whatever the caller's proxy throws.
+const NOT_DATA = new WeakSet();
 class NotData extends Error {
   /** @param {string} path @param {string} message */
   constructor(path, message) {
     super(message);
     this.finding = { code: 'data', path: path.replace(/^\./, ''), message: `${message}: a page is JSON data` };
+    NOT_DATA.add(this);
   }
 }
 const notData = (/** @type {string} */ path, /** @type {string} */ message) => {
@@ -97,7 +100,7 @@ export function readPageShape(page) {
   let data;
   try { data = copyData(page, '', notData); } catch (error) {
     const message = 'a page is JSON data';
-    return { page: null, findings: [error instanceof NotData ? error.finding : { code: 'data', path: '', message }] };
+    return { page: null, findings: [NOT_DATA.has(error) ? error.finding : { code: 'data', path: '', message }] };
   }
   try {
     const findings = shapeFindings(data);
