@@ -1,16 +1,21 @@
 // The loss ledger of each type contract (M5): what a turn-into keeps and drops of the fields and binding modes the
 // two contracts declare, and what a round trip back restores. A stored block's own drops (legacy keys, values that
-// are absent) are planned per block by planTurnInto. A ledger is signed only by the owner, so every ledger here says
-// unsigned until that sign-off is recorded: nothing in code signs on the owner's behalf.
+// are absent, fields a map carries elsewhere) are planned per block by planTurnInto; blockLedger reports them. A
+// ledger is signed only by the owner, so every ledger here, each conversion's included, says unsigned until that
+// sign-off is recorded: nothing in code signs on the owner's behalf.
 
 import { getTypeContract, TYPE_CONTRACTS } from './type-contracts.js';
 
 /** @typedef {import('./type-contracts.js').TypeContract} TypeContract */
 /** @typedef {Readonly<{ kept: readonly string[], dropped: readonly string[] }>} Split */
+/** @typedef {Readonly<{ status: 'unsigned', signer: 'owner' }>} Signoff */
 /** @typedef {Readonly<{ version: number, from: string, to: string, kept: readonly string[],
  *   dropped: readonly string[], bindingModes: Split,
- *   roundTrip: Readonly<{ exact: boolean, restores: readonly string[], loses: readonly string[] }> }>} LossLedger */
-/** @typedef {Readonly<{ status: 'unsigned', signer: 'owner' }>} Signoff */
+ *   roundTrip: Readonly<{ exact: boolean, restores: readonly string[], loses: readonly string[] }>,
+ *   signoff: Signoff }>} LossLedger */
+/** @typedef {Readonly<{ version: number, from: string, to: string,
+ *   mapped: readonly Readonly<{ from: string, to: string }>[], kept: readonly string[], dropped: readonly string[],
+ *   declared: LossLedger, signoff: Signoff }>} BlockLedger */
 /** @typedef {Readonly<{ version: number, type: string, role: string, fields: readonly string[],
  *   bindingModes: readonly string[], conversions: Readonly<Record<string, LossLedger>>,
  *   signoff: Signoff }>} TypeLedger */
@@ -51,6 +56,26 @@ export function lossLedger(from, to) {
       exact: fields.dropped.length === 0 && bindingModes.dropped.length === 0,
       restores: fields.kept, loses: fields.dropped,
     }),
+    signoff: SIGNOFF,
+  });
+}
+
+/**
+ * One block's ledger for the author to confirm. `mapped` says where the map carries each stored field, `kept` names
+ * every stored path that survives (a carried binding included) and `dropped` is the block's exact drops, the list
+ * its op must state. `declared` is the two contracts' ledger: the promise for any block of the source type.
+ * @param {string} from @param {string} to @param {Readonly<Record<string, string>>} map
+ * @param {boolean} bound whether the plan carries the block's binding @param {readonly string[]} drops
+ * @returns {BlockLedger}
+ */
+export function blockLedger(from, to, map, bound, drops) {
+  const declared = lossLedger(from, to);
+  const mapped = Object.entries(map).map(([source, target]) => Object.freeze({ from: source, to: target }))
+    .sort((a, b) => a.from < b.from ? -1 : 1);
+  const kept = [...mapped.map((entry) => entry.from), ...(bound ? ['binding'] : [])].sort();
+  return Object.freeze({
+    version: LEDGER_VERSION, from: declared.from, to: declared.to, mapped: Object.freeze(mapped),
+    kept: Object.freeze(kept), dropped: Object.freeze([...drops]), declared, signoff: SIGNOFF,
   });
 }
 
