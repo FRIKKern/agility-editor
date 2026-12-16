@@ -45,12 +45,23 @@ export class StoredSectionError extends TypeError {
   }
 }
 
+// The refusals this reader raised itself. A caught value is told apart by identity, never by instanceof or a property
+// read: a proxy trap can throw anything, a revoked proxy makes instanceof throw, and a forged prototype passes it.
+const RAISED = new WeakSet();
+
+/** @param {Finding[]} findings @returns {never} */
+function refuse(findings) {
+  const error = new StoredSectionError(findings);
+  RAISED.add(error);
+  throw error;
+}
+
 /** @param {string} code @param {string} path @param {string} message @returns {Finding} */
 const finding = (code, path, message) => ({ code, path, message });
 
 /** @param {string} path @param {string} message @returns {never} */
 function corrupt(path, message) {
-  throw new StoredSectionError([finding('stored-data', path.replace(/^section\.?/, ''), message)]);
+  refuse([finding('stored-data', path.replace(/^section\.?/, ''), message)]);
 }
 
 /**
@@ -138,9 +149,9 @@ export function migrateSection(stored) {
   try {
     return migrate(stored);
   } catch (error) {
-    if (error instanceof StoredSectionError) throw error;
+    if (RAISED.has(error)) throw error;
     // Unreadable in a way no check above names: still a refusal, never an exception past the reader.
-    throw new StoredSectionError([finding('section', '', 'cannot be read as a seam 1 section')]);
+    refuse([finding('section', '', 'cannot be read as a seam 1 section')]);
   }
 }
 
@@ -151,12 +162,12 @@ function migrate(stored) {
     section = copyStored(stored, 'section');
   } catch (error) {
     // A proxy trap that throws, or nesting too deep to copy, is unreadable data too.
-    if (error instanceof StoredSectionError) throw error;
-    throw new StoredSectionError([finding('stored-data', '', 'cannot be read as JSON data')]);
+    if (RAISED.has(error)) throw error;
+    refuse([finding('stored-data', '', 'cannot be read as JSON data')]);
   }
-  if (!isDataRecord(section)) throw new StoredSectionError([finding('section', '', 'a stored section is an object')]);
+  if (!isDataRecord(section)) refuse([finding('section', '', 'a stored section is an object')]);
   const unreadable = [...unsafeKeys(section), ...blockFindings(section.blocks)];
-  if (unreadable.length) throw new StoredSectionError(unreadable);
+  if (unreadable.length) refuse(unreadable);
   /** @type {string[]} */ const steps = [];
   const { layout } = section;
   if (isDataRecord(layout) && layout.mode === 'place') {
@@ -176,7 +187,7 @@ function migrate(stored) {
   }
   const seam = validateSection(section);
   const findings = [...seam, ...tokenFindings(layout, seam)];
-  if (findings.length) throw new StoredSectionError(findings);
+  if (findings.length) refuse(findings);
   return { section: /** @type {Section} */ (section), from: steps.length ? 'portabledoc-1' : CURRENT_SPELLING, steps };
 }
 

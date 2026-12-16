@@ -176,7 +176,7 @@ export function readSite(value) {
     if (!isPlainObject(value)) return { site: null, findings: [{ ...NOT_A_SITE }] };
     site = copyData(value, '', (path, message) => { throw new SiteData(path.slice(1), message); });
   } catch (error) {
-    const { path = '', message = 'a site is JSON data' } = error instanceof SiteData ? error : {};
+    const { path = '', message = 'a site is JSON data' } = RAISED.has(error) ? error : {};
     return { site: null, findings: [{ code: 'site-data', path, message: `a site is JSON data: ${message}` }] };
   }
   const findings = siteFindings(site);
@@ -189,9 +189,12 @@ export const validateSite = (site) => readSite(site).findings;
 
 const NOT_A_SITE = Object.freeze({ code: 'site', path: '', message: 'a site is a plain object' });
 
+// Told apart by identity, never by instanceof: a proxy trap can throw a revoked proxy, which makes instanceof throw.
+const RAISED = new WeakSet();
+
 class SiteData extends Error {
   /** @param {string} path @param {string} message */
-  constructor(path, message) { super(message); this.path = path; }
+  constructor(path, message) { super(message); this.path = path; RAISED.add(this); }
 }
 
 /** @param {Record<string, unknown>} site plain JSON data @returns {Finding[]} */
