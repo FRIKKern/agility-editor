@@ -1,7 +1,9 @@
-/** @import { Area, Block } from '../model/types.js' */
-/** @typedef {{ key: string, block: Omit<Block, 'id'> & { type: string }, wide: Area }} Member */
+import { admitComposition } from './composition-admission.js';
 
-const COMPACT_COLS = 8;
+/** @typedef {import('./composition-admission.js').Member} Member */
+
+/** The ids in use, built-ins first; a third-party composition may not take one. @type {string[]} */
+const IDS = [];
 
 /** A figure over its label, 7 tracks wide. @param {string} key @param {string} title @param {number} col
  * @returns {Member} */
@@ -58,27 +60,18 @@ export const COMPOSITIONS = [
   ]),
 ];
 
-function freezeMetadata(/** @type {object} */ value) {
-  for (const entry of Object.values(value)) if (entry && typeof entry === 'object') freezeMetadata(entry);
-  Object.freeze(value);
-}
-
-/** @param {string} id @param {string} title @param {'normal' | 'high'} priority
+/** Built-ins are admitted like any composition (composition-admission.js); one that fails stops the editor loading.
+ * Their field values are held to the full rules by test, so loading needs no URL parser (an embed may load bare).
+ * @param {string} id @param {string} title @param {'normal' | 'high'} priority
  * @param {Member[]} members @param {'basics' | 'layouts'} [group]
  */
 function composition(id, title, priority, members, group = 'layouts') {
-  let row = 1;
-  const compact = members.map(({ wide: [top, , bottom] }) =>
-    /** @type {Area} */ ([row, 1, row += bottom - top, COMPACT_COLS + 1]));
-  const defaultSize = {
-    wide: {
-      rows: Math.max(...members.map(({ wide }) => wide[2])) - 1,
-      cols: Math.max(...members.map(({ wide }) => wide[3])) - 1,
-    },
-    compact: { rows: row - 1, cols: COMPACT_COLS },
-  };
-  const metadata = { id, title, group, defaultSize, keepTogether: true, priority };
-  freezeMetadata(metadata);
-  const stems = members.map(({ key }) => `${id}-${key}`);
-  return { metadata, members, stems, areas: { wide: members.map(({ wide }) => wide), compact } };
+  const result = admitComposition({ id, title, priority, group, members }, { taken: IDS, fields: false });
+  if (result.ok === false) throw new TypeError(`The ${id} template is refused: ${result.findings[0].message}`);
+  IDS.push(id);
+  return result.composition;
 }
+
+/** The door for a third-party composition: admitted, it lands through instantiateTemplate like a built-in.
+ * @param {unknown} input */
+export const admitBlockTemplate = (input) => admitComposition(input, { taken: IDS });
