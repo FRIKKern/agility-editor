@@ -1,5 +1,5 @@
 // Which frame a section draws and where its blocks go (seam 1): grid.js re-exports these, so callers keep one import.
-import { suggestCompact } from '../geometry/derive.js';
+import { compactSuggestion } from '../geometry/compact-policy.js';
 import { isPinned } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -34,7 +34,8 @@ export function effectiveFrame(section, frameName) {
 
 /**
  * The places to draw for `frameName`: the effective frame's own pinned places, or derived boxes from the reference
- * frame (seam 1 rule 3).
+ * frame (seam 1 rule 3). The derived boxes are the M0 suggestion (compact-policy.js), which every edit in a derived
+ * frame writes as its places, so pinning it moves nothing.
  * @param {Section | null} section @param {string} frameName @returns {Record<string, Place>}
  */
 export function resolvePlaces(section, frameName) {
@@ -45,5 +46,5 @@ export function resolvePlaces(section, frameName) {
   if (!frame) return {};
   if (isPinned(frame)) return frame.places ?? {};
   const ref = Object.values(frames).find((f) => f?.ref === true);
-  return ref ? suggestCompact(section, ref, frame.cols) : {};
+  return ref && section ? compactSuggestion(section, ref, frame.cols) : {};
 }
