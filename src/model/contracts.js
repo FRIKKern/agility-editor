@@ -1,24 +1,23 @@
-// Seam 2 turn-into contracts for page blocks. A contract declares destination paths and binding modes.
+// Seam 2 turn-into contracts for page blocks. A contract declares destination paths and binding modes. Every type in
+// the M5 catalog (type-contracts.js) can be planned; BLOCK_CONTRACTS is the turn-into palette that the editor offers.
+
+import { lossLedger } from './loss-ledger.js';
+import { getTypeContract, TYPE_CONTRACTS } from './type-contracts.js';
 
 /** @typedef {import('./types.js').Block} Block */
 /** @typedef {Record<string, unknown>} Fields */
 
-function contract(/** @type {string[]} */ fields, /** @type {string[]} */ bindingModes = []) {
-  return Object.freeze({ fields: Object.freeze(fields), bindingModes: Object.freeze(bindingModes) });
-}
+const PALETTE = ['heading', 'paragraph', 'figure', 'image', 'action', 'quote', 'callout', 'cards'];
 
-export const BLOCK_CONTRACTS = Object.freeze({
-  heading: contract(['heading', 'text', 'content', 'level', 'align', 'label'], ['text']),
-  paragraph: contract(['text', 'content', 'align'], ['text', 'rich']),
-  figure: contract(['caption', 'child', 'src', 'alt', 'width', 'height', 'fit', 'crop'], ['media']),
-  image: contract(['src', 'alt', 'width', 'height'], ['media']),
-  action: contract(['href', 'label', 'priority', 'size', 'style'], ['link']),
-  quote: contract(['attribution', 'cite', 'text', 'content'], ['text', 'rich']),
-  callout: contract(
-    ['title', 'tone', 'text', 'content', 'slots.body', 'collapsed', 'collapsible'], ['text', 'rich'],
-  ),
-  cards: contract(['items', 'slots.title', 'slots.body', 'slots.media', 'slots.action']),
-});
+/** @type {Readonly<Record<string, Readonly<{ fields: readonly string[], bindingModes: readonly string[] }>>>} */
+export const BLOCK_CONTRACTS = Object.freeze(Object.fromEntries(PALETTE.map((type) => {
+  const { fields, bindingModes } = TYPE_CONTRACTS[type];
+  return [type, Object.freeze({ fields, bindingModes })];
+})));
+
+/** The palette contract for a block type, or undefined. @param {unknown} type */
+export const paletteContract = (type) => typeof type === 'string' && Object.hasOwn(BLOCK_CONTRACTS, type)
+  ? BLOCK_CONTRACTS[type] : undefined;
 
 const RESERVED = new Set(['id', 'type', 'binding']);
 const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
@@ -99,17 +98,16 @@ function losses(fields, kept, prefix = '') {
 }
 
 /**
- * Copy explicit source-to-destination mappings and carry a compatible binding. Values are copied as data.
+ * Copy explicit source-to-destination mappings and carry a compatible binding. Values are copied as data. Both
+ * types need a catalog contract.
  * Legacy source fields may be mapped explicitly. The sorted loss ledger names every other stored field.
  * @param {Block} block @param {string} targetType @param {Record<string, string>} [map]
  * @returns {{ fields: Fields, drops: string[] }}
  */
 export function planTurnInto(block, targetType, map = {}) {
-  const source = typeof block?.type === 'string' && Object.hasOwn(BLOCK_CONTRACTS, block.type)
-    ? BLOCK_CONTRACTS[block.type] : undefined;
+  const source = getTypeContract(block?.type);
   if (!source) throw new TurnIntoPlanError('type', 'the source block type has no conversion contract');
-  const target = typeof targetType === 'string' && Object.hasOwn(BLOCK_CONTRACTS, targetType)
-    ? BLOCK_CONTRACTS[targetType] : undefined;
+  const target = getTypeContract(targetType);
   if (!target) throw new TurnIntoPlanError('type', 'the target block type has no conversion contract');
   if (!isRecord(map)) throw new TurnIntoPlanError('map', 'map must be an object of source and destination paths');
 
@@ -131,4 +129,14 @@ export function planTurnInto(block, targetType, map = {}) {
     kept.add('binding');
   }
   return { fields: structuredClone(fields), drops: losses(block, kept).sort() };
+}
+
+/**
+ * Plan one block's turn-into for the author to confirm: the exact drops for this block, and the declared ledger of
+ * the two contracts (what a round trip restores). Refuses as planTurnInto does.
+ * @param {Block} block @param {string} targetType @param {Record<string, string>} [map]
+ */
+export function previewTurnInto(block, targetType, map = {}) {
+  const { drops } = planTurnInto(block, targetType, map);
+  return { drops, ledger: lossLedger(block.type, targetType) };
 }

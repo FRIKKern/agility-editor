@@ -1,5 +1,6 @@
 import { bindingFinding, isRecord } from '../model/binding.js';
-import { BLOCK_CONTRACTS, planTurnInto, TurnIntoPlanError } from '../model/contracts.js';
+import { BLOCK_CONTRACTS, paletteContract as contract, previewTurnInto, TurnIntoPlanError }
+  from '../model/contracts.js';
 import { planFieldCreation } from '../ops/field-create.js';
 import { OpRefused } from '../ops/place.js';
 import { getShellProfile } from './shell-profile.js';
@@ -22,7 +23,8 @@ import { getShellProfile } from './shell-profile.js';
  *   preview: Pick<ReturnType<typeof planFieldCreation>, 'field' | 'binding' | 'initialValue'> }
  *   | { kind: 'binding-op', op: Target & (import('../ops/binding.js').BindField |
  *       import('../ops/binding.js').UnbindField) }
- *   | { kind: 'preview-turn-into', op: import('../ops/turn-into.js').TurnIntoOp, requiresConfirmation: boolean }
+ *   | { kind: 'preview-turn-into', op: import('../ops/turn-into.js').TurnIntoOp, requiresConfirmation: boolean,
+ *       ledger: import('../model/loss-ledger.js').LossLedger }
  *   | { kind: 'inspect-taste', referenceSurface: 'web', surface: Surface, fromStage: 1 | 2, toStage: 1 | 2 }
  *   | { kind: 'switch-surface', from: Surface, to: Surface }} Intent */
 /** @typedef {{ ok: true, intent: Intent } | { ok: false, reason: string, message?: string }} Result */
@@ -32,7 +34,6 @@ const LABELS = { web: 'Web', email: 'Email', tui: 'TUI' };
 const MODIFIERS = ['ctrl', 'alt', 'shift', 'meta'];
 const ALIASES = new Map([['control', 'ctrl'], ['option', 'alt'], ['cmd', 'meta'], ['command', 'meta']]);
 const MODES = /** @type {Mode[]} */ (['text', 'rich', 'media', 'link', 'value']);
-const contract = (type) => Object.hasOwn(BLOCK_CONTRACTS, type) ? BLOCK_CONTRACTS[type] : undefined;
 const ready = (/** @type {Intent} */ intent) => /** @type {const} */ ({ ok: true, intent });
 const refused = (reason, message = undefined) =>
   /** @type {const} */ ({ ok: false, reason, ...(message !== undefined && { message }) });
@@ -184,9 +185,9 @@ function plan(ctx, command, input) {
       const { type, map = {} } = input;
       if (!command.choices.includes(type)) return refused('turn-into-type');
       try {
-        const { drops } = planTurnInto(block, type, map);
+        const { drops, ledger } = previewTurnInto(block, type, map);
         return ready({ kind: 'preview-turn-into', op: { op: 'turn-into', ...target, type, map: { ...map }, drops },
-          requiresConfirmation: drops.length > 0 });
+          requiresConfirmation: drops.length > 0, ledger });
       } catch (error) {
         if (error instanceof TurnIntoPlanError) return refused(error.code, error.message);
         if (error instanceof Error && error.name === 'DataCloneError') return refused('turn-into-data');
