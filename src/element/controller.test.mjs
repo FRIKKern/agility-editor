@@ -237,9 +237,9 @@ test('readonly cancels pending lift, Tab does not bypass dropLift, and wide-only
   assert.deepEqual(ctrl.section.layout.frames.wide.places.h1.area, [1, 2, 5, 16]);
   assert.equal(events.filter((e) => e.name === 'ops').length, 0);
 
-  assert.deepEqual(availableFrames(WIDE_ONLY), ['wide']);
-  assert.equal(effectiveFrame(WIDE_ONLY, 'compact'), 'wide');
-  assert.deepEqual(resolvePlaces(WIDE_ONLY, 'compact').h1.area, [1, 2, 5, 16]);
+  assert.deepEqual(availableFrames(WIDE_ONLY), ['wide', 'compact']);
+  assert.equal(effectiveFrame(WIDE_ONLY, 'compact'), 'compact');
+  assert.deepEqual(resolvePlaces(WIDE_ONLY, 'compact').h1.area, [1, 1, 5, 9]);
 });
 
 test('a rejected group drop leaves no step, and a retry records the selection at submission', async () => {

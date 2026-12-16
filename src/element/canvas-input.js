@@ -7,6 +7,7 @@ import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
+import { frameAt } from '../model/place.js';
 import { showEditHint } from './edit-hint.js';
 import { syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
@@ -199,7 +200,7 @@ export function previewPlaces(canvas, section, frame, ids) {
     paintArea(node, area);
     const width = node.querySelector('[data-resize="e"]');
     width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
-    width?.setAttribute('aria-valuemax', String(section.layout.frames[frame].cols + 1 - area[1]));
+    width?.setAttribute('aria-valuemax', String(frameAt(section, frame).cols + 1 - area[1]));
   }
 }
 

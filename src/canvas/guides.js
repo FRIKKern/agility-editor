@@ -1,3 +1,4 @@
+import { frameAt } from '../model/place.js';
 import { resolvePlaces } from './grid.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
@@ -27,9 +28,7 @@ function isArea(area, lastColumnLine = Infinity) {
  * @returns {Guide[]}
  */
 export function computeSnapGuides(section, frame, activeId, candidateArea) {
-  const frames = section?.layout?.frames;
-  if (!frames || !Object.hasOwn(frames, frame)) return [];
-  const cols = frames[frame]?.cols;
+  const cols = frameAt(section, frame)?.cols;
   if (!Number.isInteger(cols) || cols < 1 || !isArea(candidateArea, cols + 1)) return [];
   const peers = Object.entries(resolvePlaces(section, frame))
     .filter(([id, place]) => id !== activeId && isArea(place?.area, cols + 1));

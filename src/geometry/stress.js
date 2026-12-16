@@ -1,6 +1,6 @@
 // STRESS-1 preflight for seam 1. The projection uses equal content columns, synthetic text and media sizes,
 // and minimum row tracks. The judge's browser measurements are the page proof.
-import { isPinned, validateSection } from '../model/place.js';
+import { frameAt, frameNames, isPinned, validateSection } from '../model/place.js';
 import { compactSuggestion } from './compact-policy.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
@@ -181,7 +181,8 @@ export function runStressSuite(section) {
   }
   const findings = validateSection(section).filter(({ code }) => code !== 'area-width');
   if (findings.length) return { status: 'fail', cases: [], findings };
-  const frames = Object.entries(section.layout.frames);
+  // Every frame the section draws, a wide-only section's implied compact frame included (model/place.js).
+  const frames = frameNames(section).map((name) => /** @type {[string, Frame]} */ ([name, frameAt(section, name)]));
   const ref = frames.find(([, frame]) => frame.ref)[1];
   /** @type {StressCase[]} */
   const cases = CASES.map((name) => {

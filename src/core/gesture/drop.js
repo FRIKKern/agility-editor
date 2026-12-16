@@ -1,5 +1,6 @@
 // What a move and a resize share: the area a block has in a frame at the press, its drawn box on a snapshot, and the
 // one `place` op a drop makes. Pure. Areas are [rowStart, colStart, rowEnd, colEnd] on grid lines, ends exclusive.
+import { frameAt } from '../../model/place.js';
 
 /** @typedef {import('../../geometry/snapshot.js').Snapshot} Snapshot */
 /** @typedef {[number, number, number, number]} Area */
@@ -11,7 +12,7 @@
  * @returns {Area}
  */
 export function areaOf(section, frame, id, derived) {
-  const f = section?.layout?.frames?.[frame];
+  const f = frameAt(section, frame);
   if (!f) throw new Error(`${frame} is not a frame of this section`);
   const place = (f.places ?? derived)?.[id];
   if (!place) throw new Error(`${id} has no place in ${frame}${f.places ? '' : ': pass its derived boxes'}`);

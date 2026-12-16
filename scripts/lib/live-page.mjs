@@ -1,4 +1,4 @@
-import { figureCropStyle } from '../../src/canvas/figure.js';
+import { figureBoxStyle, figureCropStyle, figureSizeAttributes } from '../../src/canvas/figure.js';
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
@@ -51,8 +51,13 @@ function renderBlock(block) {
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
     const alt = escapeHtml(typeof block.alt === 'string' ? block.alt : '');
-    const image = `<img${marker}${src} alt="${alt}">`;
-    const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true">` : '';
+    // Both images keep the figure's box before the picture loads: its size, and its lock (figure.js). An image with
+    // no address has no box to keep.
+    const box = src ? figureBoxStyle(block) : '';
+    const shape = (src ? figureSizeAttributes(block) : []).map(([name, value]) => ` ${name}="${value}"`).join('')
+      + (box ? ` style="${box}"` : '');
+    const image = `<img${marker}${src} alt="${alt}"${shape}>`;
+    const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true"${shape}>` : '';
     const caption = block.caption ?? block.text;
     const words = canvasLabel(block, '');
     const foot = caption != null ? `<figcaption>${escapeHtml(caption)}</figcaption>`
@@ -155,7 +160,7 @@ function frameCss(section, name) {
     const selector = `[data-section] > :nth-child(${index + 1})`;
     const z = Number.isInteger(place?.z) ? place.z : 'auto';
     rules.push(`${selector} { grid-area: ${top} / ${left} / ${bottom} / ${right}; z-index: ${z}; }`);
-    const crop = figureCropStyle(place);
+    const crop = figureCropStyle(place, block);
     if (crop && (block.type === 'figure' || block.type === 'image'))
       rules.push(`${selector} > :is(img[data-block], img.live-image-size) { ${crop} }`);
   }

@@ -84,7 +84,7 @@ export function createController(host) {
       if (!deletion || request.core()) emit('error', detail);
     };
     try {
-      plan = structuredClone(rawOps);
+      plan = history.copy(rawOps);
       if (arrange && plan.every((op) => op.op === 'place')) plan = closeGestureRows(base, plan);
       ops = tagOps(history.prepare(base, plan), base.id, rev);
     } catch (err) {

@@ -7,9 +7,14 @@
 // the canvas, hidden, and the frame says so (`UNLOADED`) where the browser would draw its broken-image icon.
 // A figure with no caption words draws no caption: never its id, which is not words a reader wrote. The picture fills
 // its figure's width, cropped to 2:1 when the place supplies a focal point.
+// A figure keeps its box before its picture loads (media-aspect.js): a shape lock crops the picture to that shape in
+// every frame, around the frame's focal point when it has one, and the refused, empty and unloaded frames take the
+// same shape; a picture size goes out as width and height, so the browser reserves the picture's own shape. Every
+// stylesheet that draws a figure sets `height: auto` on its image, so the height follows the width.
 import { figureCaption } from '../model/block-words.js';
 import { figureSource, frameWords } from '../model/bound-display.js';
 import { safePageUrl } from '../model/page-url.js';
+import { figureShape } from '../model/media-aspect.js';
 import { focalObjectPosition, isFocal } from '../geometry/focal.js';
 
 export const REFUSED = 'A web page can’t use this Image URL. Use one that starts with https:// or /, or choose a '
@@ -29,23 +34,73 @@ export const FIGURE_CROP_RATIO = 2;
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
 
+/** @param {readonly [number, number]} ratio */
+const ratioStyle = ([width, height]) => `aspect-ratio: ${width} / ${height};`;
+
 /**
- * The image crop declarations for a frame, or '' for its natural shape. The position is the focal point itself,
- * clamped to the image: a rounded one could crop out a point near an edge of a very wide or tall picture.
- * @param {Place | undefined} place
+ * The image crop declarations for a frame, or '' when the frame has no focal point. The shape is the block's lock,
+ * else 2:1. The position is the focal point itself, clamped to the image: a rounded one could crop out a point near an
+ * edge of a very wide or tall picture.
+ * @param {Place | undefined} place @param {unknown} [block]
  */
-export function figureCropStyle(place) {
+export function figureCropStyle(place, block) {
   const focal = place?.focal;
   if (!isFocal(focal)) return '';
-  return `aspect-ratio: ${FIGURE_CROP_RATIO} / 1; object-fit: cover; object-position: ${focalObjectPosition(focal)};`;
+  const shape = figureShape(block).lock ?? [FIGURE_CROP_RATIO, 1];
+  return `${ratioStyle(shape)} object-fit: cover; object-position: ${focalObjectPosition(focal)};`;
+}
+
+/**
+ * The image's own declarations, the same in every frame, or '' for its natural shape: a lock crops it to that shape
+ * around its centre. A frame with a focal point moves the crop there (`figureCropStyle`, with the same shape).
+ * @param {unknown} block
+ */
+export function figureBoxStyle(block) {
+  const { lock } = figureShape(block);
+  return lock ? `${ratioStyle(lock)} object-fit: cover;` : '';
+}
+
+/**
+ * The picture's own size as `[width, height]` attributes, or none. Numbers only, so they need no escaping.
+ * @param {unknown} block @returns {[string, string][]}
+ */
+export function figureSizeAttributes(block) {
+  const { size } = figureShape(block);
+  return size ? [['width', String(size.width)], ['height', String(size.height)]] : [];
+}
+
+/** The same attributes as markup. @param {unknown} block */
+const sizeMarkup = (block) => figureSizeAttributes(block).map(([name, value]) => ` ${name}="${value}"`).join('');
+
+/**
+ * A frame's style in the image slot: the block's lock when it has one, so a refused or empty picture takes the box
+ * the picture would. Without a lock, the stylesheet's 2:1 frame. `box`, when given, is the image's own box instead.
+ * @param {unknown} block @param {string} [box]
+ */
+function frameStyle(block, box) {
+  const lock = figureShape(block).lock;
+  const shape = box ?? (lock ? ratioStyle(lock) : '');
+  return shape ? `${FRAME_STYLE}; ${shape}` : FRAME_STYLE;
+}
+
+/**
+ * The box an image draws in: its frame crop, its lock, or its picture's own size, so the canvas's unloaded frame
+ * keeps it. '' when the image has its natural shape and no size: the stylesheet's frame then.
+ * @param {Block} block @param {Place | undefined} place
+ */
+function drawnBox(block, place) {
+  const crop = isFocal(place?.focal), { lock, size } = figureShape(block);
+  if (crop) return ratioStyle(lock ?? [FIGURE_CROP_RATIO, 1]);
+  if (lock) return ratioStyle(lock);
+  return size ? ratioStyle([size.width, size.height]) : '';
 }
 
 /** The frame in a canvas figure's image slot, named by its words. @param {Document} doc @param {string} words */
-function canvasFrame(doc, words, slot = '') {
+function canvasFrame(doc, words, slot = '', style = FRAME_STYLE) {
   const frame = doc.createElement('div');
   frame.setAttribute('role', 'img');
   frame.setAttribute('aria-label', words);
-  frame.setAttribute('style', FRAME_STYLE);
+  frame.setAttribute('style', style);
   if (slot) frame.dataset.slot = slot;
   frame.textContent = words;
   return frame;
@@ -60,17 +115,19 @@ export function buildFigure(doc, block, p) {
     const img = doc.createElement('img');
     img.src = src;
     img.alt = typeof block.alt === 'string' ? block.alt : '';
-    const crop = figureCropStyle(p);
+    for (const [name, value] of figureSizeAttributes(block)) img.setAttribute(name, value);
+    const crop = figureCropStyle(p, block) || figureBoxStyle(block);
     img.setAttribute('style', crop ? `${IMAGE_STYLE} ${crop}` : IMAGE_STYLE);
-    // The image stays, hidden, so its address and alt text are still the block's; the frame says what to do.
+    // The image stays, hidden, so its address and alt text are still the block's; the frame says what to do, in the
+    // box the picture had, so nothing below it moves.
     img.addEventListener('error', () => {
       if (img.nextElementSibling?.getAttribute('data-slot') === UNLOADED_SLOT) return;
       img.style.display = 'none';
-      img.after(canvasFrame(doc, UNLOADED, UNLOADED_SLOT));
+      img.after(canvasFrame(doc, UNLOADED, UNLOADED_SLOT, frameStyle(block, drawnBox(block, p))));
     });
     fig.append(img);
   } else if (words) {
-    fig.append(canvasFrame(doc, words, refused ? REFUSED_SLOT : ''));
+    fig.append(canvasFrame(doc, words, refused ? REFUSED_SLOT : '', frameStyle(block)));
   }
   const caption = figureCaption(block);
   if (caption !== undefined) fig.append(Object.assign(doc.createElement('figcaption'), { textContent: caption }));
@@ -88,7 +145,7 @@ export function unshownFrame(block, escape) {
   // One child, so the frame's grid centres the two lines together instead of spreading them over its height.
   const words = alt ? `<span>${escape(UNSHOWN)} <span style="${LINE_STYLE}">${escape(alt)}</span></span>`
     : escape(UNSHOWN);
-  return `<div role="img" aria-label="${escape(label)}" style="${FRAME_STYLE}">${words}</div>`;
+  return `<div role="img" aria-label="${escape(label)}" style="${frameStyle(block)}">${words}</div>`;
 }
 
 /**
@@ -97,10 +154,11 @@ export function unshownFrame(block, escape) {
  */
 export function figureHtml(block, { src = safePageUrl(figureSource(block), true), mark, escape }) {
   const refused = !src && Boolean(figureSource(block)), words = refused ? '' : frameWords(block);
-  const marker = mark ? ` ${mark}` : '';
-  const img = src ? `<img${marker} src="${escape(src)}" alt="${escape(block.alt ?? '')}" style="${IMAGE_STYLE}">` : '';
+  const marker = mark ? ` ${mark}` : '', box = figureBoxStyle(block);
+  const img = src ? `<img${marker} src="${escape(src)}" alt="${escape(block.alt ?? '')}"${sizeMarkup(block)} `
+    + `style="${box ? `${IMAGE_STYLE} ${box}` : IMAGE_STYLE}">` : '';
   const frame = refused ? unshownFrame(block, escape) : words
-    ? `<div role="img" aria-label="${escape(words)}" style="${FRAME_STYLE}">${escape(words)}</div>` : '';
+    ? `<div role="img" aria-label="${escape(words)}" style="${frameStyle(block)}">${escape(words)}</div>` : '';
   const caption = figureCaption(block);
   const foot = caption === undefined ? '' : `<figcaption>${escape(caption)}</figcaption>`;
   return `<figure${img ? '' : marker}>${img}${frame}${foot}</figure>`;

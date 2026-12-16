@@ -91,7 +91,10 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
     const host = document.createElement('bp-agility');
     document.body.append(host);
     const section = structuredClone(document.querySelector('bp-agility').section);
-    delete section.layout.frames.compact;
+    // A width whose frame the section lacks is refused. A wide-only section implies its compact frame (M3), so this
+    // one stores compact alone, as its reference.
+    delete section.layout.frames.wide;
+    section.layout.frames.compact.ref = true;
     host.section = section;
     Object.assign(host.style, { inlineSize: '1024px', boxSizing: 'border-box' });
     const canvas = host.querySelector('[data-slot=agility-canvas]');
@@ -101,7 +104,7 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
     // Screen size stays visible alongside the preview widths.
     const frames = host.querySelector('[data-slot=agility-bar] > [data-slot=segmented-control]');
     const frameShown = [frames.checkVisibility()];
-    const refused = [mount.setWidth(375), host.frame, mount.state.width];
+    const refused = [mount.setWidth(1440), host.frame, mount.state.width];
     canvas.querySelector('[data-block-id]').focus();
     const startedOnCanvas = canvas.contains(document.activeElement);
     mount.setStress('heading-3x');
@@ -114,7 +117,7 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
       destroyed: [mount.setWidth(1440), mount.setGuides(true), mount.setStress('rtl')] };
   })()`);
   assert.deepEqual(state, {
-    frameShown: [true, ''], refused: [false, 'wide', 768], startedOnCanvas: true, focusMoved: true,
+    frameShown: [true, ''], refused: [false, 'compact', 375], startedOnCanvas: true, focusMoved: true,
     restored: ['scroll', 'important', '640px', false], destroyed: [false, false, false],
   });
 });

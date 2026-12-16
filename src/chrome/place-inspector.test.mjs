@@ -147,17 +147,17 @@ test('uses named BarkUI controls and shows numeric fields only for a selected bl
   }
 });
 
-test('applies changed grid lines and a signed integer layer in the effective frame', () => {
+test('applies changed grid lines and a signed integer layer in the compact frame a wide-only section has', () => {
   const i = mount(), section = fresh();
   delete section.layout.frames.compact;
   i.sync(section, 'compact');
   assert.ok(i.disabled(APPLY));
   i.edit('Row', '3');
-  i.edit('Column', '8');
-  i.edit('Row span', '2');
+  i.edit('Column span', '6');
   i.edit('Layer', '-3');
   i.press(APPLY);
-  assert.deepEqual(i.ops, [{ op: 'place', section: 'story', frame: 'wide', id: 'title', area: [3, 8, 5, 13], z: -3 }]);
+  assert.deepEqual(i.ops, [{ op: 'place', section: 'story', frame: 'compact', id: 'title', area: [3, 1, 6, 7], z: -3,
+    derived: resolvePlaces(section, 'compact') }]);
   i.sync(i.next, 'compact');
   assert.ok(i.disabled(APPLY));
 });

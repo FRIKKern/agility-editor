@@ -1,5 +1,5 @@
 import { effectiveFrame, resolvePlaces } from '../canvas/grid.js';
-import { isPinned } from '../model/place.js';
+import { frameAt, isPinned } from '../model/place.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -156,7 +156,7 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
   /** @param {{ section: Section | null, frame: string, block: Block | null, readOnly?: boolean }} view */
   function readState({ section, frame, block, readOnly = false }) {
     frame = effectiveFrame(section, frame);
-    const active = section?.layout.frames[frame];
+    const active = frameAt(section, frame);
     if (!active) return null;
     const pinned = isPinned(active);
     const places = resolvePlaces(section, frame);

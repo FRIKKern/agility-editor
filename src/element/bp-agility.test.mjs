@@ -1,6 +1,6 @@
 // Real headless Chrome tests for <bp-agility>: rendering, pointer & Tab focus selection (J02), BarkUI knit
 // outline, ArrowRight + Seam 4 { ops, rev } acceptance, ui-button Undo, Space lift/drop/readonly abort,
-// ui-segmented-control frame switch, wide-only fallback, and readonly/attribute handling.
+// ui-segmented-control frame switch, wide-only implied compact frame, and readonly/attribute handling.
 
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -111,6 +111,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
       compactDisabled: compact.hasAttribute('data-disabled'), undoDisabled: undo.hasAttribute('data-disabled'),
       undoRole: undo.getAttribute('role'), undoText: undo.textContent,
       modelWide: el.section.layout.frames.wide.places.h1.area,
+      modelCompact: el.section.layout.frames.compact?.places?.h1?.area ?? null,
       modelImg: el.section.layout.frames.wide.places.img.area,
     };
   })()`);
@@ -231,7 +232,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
         rev: 'srv-9' } }]);
   });
 
-  test('frame switch sets compact with data-checked; wide-only disables compact and stays consistent', async () => {
+  test('frame switch sets compact with data-checked; wide-only edits the compact frame wide implies', async () => {
     await mount();
     await tab.click('ui-segmented-control-item[value="compact"]');
     const c = await snap();
@@ -243,16 +244,15 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
     assert.equal(c.events.filter((e) => e.name === 'ops').length, 0);
 
     await mount({ frame: 'wide', skin: 'fjord', scheme: 'dark', contract: '0.1' }, WIDE_ONLY);
-    assert.equal((await snap()).compactDisabled, true);
+    assert.equal((await snap()).compactDisabled, false);
     await tab.click('ui-segmented-control-item[value="compact"]');
-    await tab.evaluate(`window.__agility.el.setAttribute('frame', 'compact')`);
     await tab.click('[data-block-id="h1"]');
-    await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
+    const d = await snap();
+    assert.deepEqual([d.canvasFrame, d.cols, d.compactChecked, d.modelCompact], ['compact', '8', true, null]);
+    await tab.key('ArrowDown', 'ArrowDown', ALT_BIT);
     const w = await snap();
-    assert.equal(w.canvasFrame, 'wide');
-    assert.equal(w.cols, '24');
-    assert.equal(w.wideChecked, true);
-    assert.equal(w.compactChecked, false);
-    assert.deepEqual(w.modelWide, [1, 3, 5, 17]);
+    assert.deepEqual([d, w].map(({ blocks }) => blocks.map(({ area }) => area).join(' ')),
+      ['1,1,5,9 5,1,16,9', '2,1,6,9 5,1,16,9']);
+    assert.deepEqual([w.modelCompact, w.modelWide], [[2, 1, 6, 9], [1, 2, 5, 16]]);
   });
 });

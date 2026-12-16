@@ -10,12 +10,12 @@ import {
 import { chromeUp, findChrome, freePort, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { liveProofInput, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
 import {
-  devDocument, DOC, readDraftBody, readDraftJson, serverErrorWords, staleRev, writeRefusal,
+  DATASET, devDocument, DOC, QUERY_PATH, readDraftBody, readDraftJson, serverErrorWords, staleRev, writeRefusal,
 } from './lib/draft.mjs';
 import {
   FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
 } from './lib/proof-canvas.mjs';
-import { START_IMAGE, startImage, startPage } from './lib/start-page.mjs';
+import { devSite, START_IMAGE, startImage, startPage } from './lib/dev-site.mjs';
 
 export { stopOwnedChrome };
 
@@ -87,6 +87,7 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
   const page = devDocument(agent, startPage());
+  const site = devSite(page, liveLinks);
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
@@ -100,15 +101,25 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
       if (refused) return json(403, { error: refused });
       if ((req.method === 'GET' && pathname === DOC) || (req.method === 'POST' && pathname === `${DOC}/ops`))
         return await page.route(req, json);
+      // GROQ on Barkpark's query URL: GET `?query=…&$id="m1-page"&perspective=drafts`, or POST `{ query, params }`.
+      if (QUERY_PATH.exec(pathname)?.[1] === DATASET && (req.method === 'GET' || req.method === 'POST')) {
+        const read = req.method === 'POST' ? await readDraftJson(req) : { body: undefined };
+        if (read.error) return json(read.status, { error: read.error });
+        return await page.query(searchParams, read.body, json);
+      }
       if (pathname === START_IMAGE && (req.method === 'GET' || req.method === 'HEAD')) {
         return send(200, image.body, image.type, { 'x-content-type-options': 'nosniff' });
       }
+      if (site.owns(req.method, pathname)) return await site.route(req, pathname, searchParams, send, json);
       if (req.method === 'GET') {
-        const { draft } = page;
         if (pathname === '/' || pathname === '/index.html') return send(200, index, HTML);
-        if (pathname === '/live') return send(200, renderLive(draft, searchParams.get('frame'), liveLinks),
-          HTML, { etag: `"${draft.rev}"`, 'content-security-policy': "script-src 'none'" });
-        if (pathname === '/api/draft') return json(200, draft);
+        // The reader page is built as a site builds it: from the page PAGE_QUERY returns (docs/PAGE-SHAPE.md).
+        if (pathname === '/live') {
+          const reader = await page.reader();
+          return send(200, renderLive(reader, searchParams.get('frame'), liveLinks),
+            HTML, { etag: `"${reader.rev}"`, 'content-security-policy': "script-src 'none'" });
+        }
+        if (pathname === '/api/draft') return json(200, page.draft);
         if (agent && pathname === '/api/draft/events')
           return page.listen(res, req.headers['last-event-id'] ?? searchParams.get('after'));
         const asset = readAsset(assets, pathname);
