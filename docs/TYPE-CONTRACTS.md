@@ -9,8 +9,8 @@ src/model/type-contracts.js   30 contracts: role, fields, binding modes, suggest
         ├─► src/model/contracts.js     planTurnInto plans any two catalog types; the editor's turn-into palette is 8 of them
         │      └─► src/ops/turn-into.js   the op is refused unless its drops match the plan; its undo restores any catalog type
         │
-        └─► src/model/loss-ledger.js   one ledger per declared conversion
-               └─► src/core/shell-commands.js   the turn-into preview carries the ledger before the author confirms
+        └─► src/model/loss-ledger.js   one ledger per declared conversion, and one per previewed block
+               └─► src/core/shell-commands.js   the turn-into preview carries the block's ledger before confirming
 ```
 
 ## What a ledger says
@@ -21,9 +21,21 @@ For a conversion from one type to another, copying each field to the same path:
 - `dropped`: declared fields the target does not have.
 - `bindingModes.kept` and `bindingModes.dropped`: the same for a field binding's mode.
 - `roundTrip.exact`: true only when nothing, binding modes included, is dropped.
+- `signoff`: `{ status: 'unsigned', signer: 'owner' }`, the same frozen value as the type's own ledger.
 
-A stored block can hold more than its contract declares. `planTurnInto` lists every such field in the op's `drops`, so
-the ledger is the contract's promise and `drops` is the exact list for one block.
+## What the preview shows
+
+A stored block can hold more than its contract declares, and a `map` can carry a field to a different path, so the
+declared ledger is the contracts' promise, not what one block loses. The turn-into preview carries the block's ledger:
+
+- `mapped`: each `{ from, to }` pair of the map, sorted by `from`.
+- `kept`: every stored path that survives: each mapped source and `binding` when its mode carries.
+- `dropped`: the exact sorted list `planTurnInto` gives, the same list the op must state as `drops`.
+- `declared`: the two contracts' ledger above.
+- `signoff`: unsigned, as above.
+
+Turning `{ heading: 'Welcome', level: 2 }` into a paragraph with `map: { heading: 'text' }` keeps `heading` (as `text`)
+and drops only `level`, though the declared ledger lists `heading`, `label` and `level` as dropped.
 
 ## How the 30 were chosen
 
@@ -39,8 +51,8 @@ M1 fields unchanged.
 
 ## Waiting for the owner
 
-Every ledger reports `signoff: { status: 'unsigned', signer: 'owner' }`, and `ledgerSignoff()` reports 0 of 30
-signed. No code signs for the owner. To meet the criterion, the owner:
+Every ledger, each conversion's and each preview's included, reports `signoff: { status: 'unsigned', signer: 'owner' }`,
+and `ledgerSignoff()` reports 0 of 30 signed. No code signs for the owner. To meet the criterion, the owner:
 
 1. confirms or swaps the 30 types;
 2. reads each type's ledger (`typeLedger(type)`) and accepts its drops;

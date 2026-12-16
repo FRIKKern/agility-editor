@@ -24,7 +24,7 @@ import { getShellProfile } from './shell-profile.js';
  *   | { kind: 'binding-op', op: Target & (import('../ops/binding.js').BindField |
  *       import('../ops/binding.js').UnbindField) }
  *   | { kind: 'preview-turn-into', op: import('../ops/turn-into.js').TurnIntoOp, requiresConfirmation: boolean,
- *       ledger: import('../model/loss-ledger.js').LossLedger }
+ *       ledger: import('../model/loss-ledger.js').BlockLedger }
  *   | { kind: 'inspect-taste', referenceSurface: 'web', surface: Surface, fromStage: 1 | 2, toStage: 1 | 2 }
  *   | { kind: 'switch-surface', from: Surface, to: Surface }} Intent */
 /** @typedef {{ ok: true, intent: Intent } | { ok: false, reason: string, message?: string }} Result */
