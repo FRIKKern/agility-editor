@@ -1,4 +1,5 @@
 import { NOT_CHECKED, NOTHING_TO_CHECK } from '../chrome/bar.js';
+import { gateProposal } from '../core/agent-proposal.js';
 import { applyReplaceOp } from '../core/doc-search.js';
 import { proofIssues } from '../core/proof-issues.js';
 import { isDataRecord } from '../model/intent.js';
@@ -123,4 +124,18 @@ export function createProofState(sync, emit) {
       return result;
     },
   };
+}
+
+/**
+ * The one way an agent's proposal reaches the person at this canvas: it is replayed with the verbs Accept will run
+ * (applyEditorOp) and held to seam 1 (core/agent-proposal.js). Only a proposal that passes is announced, as
+ * `bp-agility:proposal` with the reviewed ops and the section they make; the person accepts with apply(ops, label).
+ * @param {import('./bp-agility.js').BpAgility} el @param {unknown} proposal
+ * @returns {import('../core/agent-proposal.js').Gate | { ok: false, reason: 'readonly' }}
+ */
+export function reviewProposal(el, proposal) {
+  if (el.readOnly) return { ok: false, reason: 'readonly' };
+  const result = gateProposal(el.section, proposal, { rev: el.rev, step: (section, op) => applyEditorOp(section, op) });
+  if (result.ok) el.emit('proposal', structuredClone(result.review));
+  return result;
 }

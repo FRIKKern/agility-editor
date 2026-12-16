@@ -6,6 +6,7 @@ import { isHeading } from '../model/reader-words.js';
 import { OpRefused } from '../ops/place.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { mint, mintGroup, reservedNames } from './block-template-ids.js';
+import { isAdmittedComposition } from './composition-admission.js';
 
 /** @import { Area, Block, Frame, Place, Section } from '../model/types.js' */
 /** @typedef {import('../ops/binding.js').BindingState<Section>} TemplateState */
@@ -137,10 +138,13 @@ function planFrame(section, frame, reference, size, { row, col, maxRows }) {
  * Apply only to the snapshot planned against. A refusal throws OpRefused before returning a plan.
  * Explicit coordinates are 1-based in the addressed frame; other pinned frames get the first available slot.
  * Widths follow the supported breakpoint range. With neither frame nor width use the reference.
- * @param {string} templateId @param {TemplateState} doc @param {Options} [opts]
+ * A third-party composition comes as admitBlockTemplate's result (block-template-catalog.js), never as its id.
+ * @param {string | import('./composition-admission.js').Composition} templateId @param {TemplateState} doc
+ * @param {Options} [opts]
  */
 export function instantiateTemplate(templateId, doc, opts = {}) {
-  const template = COMPOSITIONS.find(({ metadata }) => metadata.id === templateId);
+  const template = isAdmittedComposition(templateId) ? templateId
+    : COMPOSITIONS.find(({ metadata }) => metadata.id === templateId);
   if (!template) throw new OpRefused('template', 'unknown block template');
   if (!isRecord(opts)) throw new OpRefused('template-bounds', 'template options must be an object');
   const { width, maxRows = MAX_TRACKS, row, col } = opts;
