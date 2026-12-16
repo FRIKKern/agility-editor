@@ -7,6 +7,7 @@ import { mergeDraftTraces } from '../history/draft-merge.js';
 import { isRecord, validateBindings } from '../model/binding.js';
 import { validateSection } from '../model/place.js';
 import { applyBindingOp } from '../ops/binding.js';
+import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
 import { applyInsertAfter } from '../ops/insert-after.js';
 import { applyOp, OpRefused } from '../ops/place.js';
 import { applyRemoveBlock } from '../ops/remove-block.js';
@@ -60,14 +61,15 @@ function checkDraft(doc, schema) {
 function applyToDraft(doc, schema, op) {
   if (!op || typeof op !== 'object' || Array.isArray(op)) throw new OpRefused('op', 'a user op is an object');
   const matches = doc.sections.filter((section) => op.section === undefined
-    ? op.op !== 'set-section-variant' && section.blocks.some(({ id }) => id === /** @type {{ id?: unknown }} */ (op).id)
+    ? op.op !== 'set-section-variant' && op.op !== 'set-site-styles'
+      && section.blocks.some(({ id }) => id === /** @type {{ id?: unknown }} */ (op).id)
     : section.id === op.section);
   if (matches.length !== 1) throw new OpRefused('section', 'the op must identify exactly one section');
   const [before] = matches;
   let section;
   switch (op.op) {
-    case 'set-section-variant': case 'place': case 'pin-frame': case 'relate': case 'unrelate':
-      section = applyOp(before, op).section; break;
+    case 'set-section-variant': case 'set-site-styles': case 'place': case 'pin-frame': case 'relate':
+    case 'unrelate': section = applyOp(before, op).section; break;
     case 'insert-after': section = applyInsertAfter(before, op).section; break;
     // The session keeps whole drafts for undo, so a remove may take a block's places and close its rows.
     case 'remove-block': section = applyRemoveBlock(before, op, true).section; break;
@@ -155,6 +157,7 @@ export function createSession(initial, docSchema) {
     applyUserOp(input, write) {
       try {
         const { ifRev, rev, label = 'Edit' } = structuredClone(write) ?? {};
+        checkIncomingOps(input);
         const ops = structuredClone(Array.isArray(input) ? input : [input]);
         if (!canWrite(ifRev, rev) || ops.some((op) => op?.ifRev !== undefined && op.ifRev !== ifRev)) return stale();
         if (!ops.length || typeof label !== 'string') return { ok: false, reason: 'invalid-op' };
@@ -201,7 +204,10 @@ export function createSession(initial, docSchema) {
         if (typeof label !== 'string') return { ok: false, reason: 'invalid-trace' };
         const base = draftAt(baseRev);
         if (!base) return { ok: false, reason: 'unknown-base' };
-        const step = (/** @type {Draft} */ draft, /** @type {any} */ op) => applyToDraft(draft, schema, op);
+        const step = (/** @type {Draft} */ draft, /** @type {any} */ op) => {
+          checkIncomingOp(op);
+          return applyToDraft(draft, schema, op);
+        };
         const merged = mergeDraftTraces(base, traces, step);
         const after = { ...merged.doc, _rev: rev };
         checkDraft(after, schema);

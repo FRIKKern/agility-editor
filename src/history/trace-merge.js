@@ -2,10 +2,11 @@
 // The merge depends only on the set of stamped ops. Entries are screened, retries are deduplicated, and the rest are
 // sorted by (lamport, clientId, seq). They are then folded over the base one at a time through the caller's `step`,
 // which must throw OpRefused for any op that would leave an invalid document. A refused op is reported and never
-// stored. When a later op replaces another client's place, pin, variant or binding, the replaced write is kept as a
-// restore op that applies to the merged document (docs/SEAMS.md seam 2 rule 4). Two clients with the same base and
-// the same ops get the same document, whatever order the ops arrived in. A trace is made against the base and the
-// client's own earlier ops only: a domain's `intent` reads that view, so a positional op keeps its target.
+// stored. When a later op replaces another client's place, pin, variant, site styles or binding, the replaced write
+// is kept as a restore op that applies to the merged document (docs/SEAMS.md seam 2 rule 4). Two clients with the
+// same base and the same ops get the same document, whatever order the ops arrived in. A trace is made against the
+// base and the client's own earlier ops only: a domain's `intent` reads that view, so a positional op keeps its
+// target.
 
 import { OpRefused } from '../ops/place.js';
 
@@ -131,6 +132,7 @@ function target(op) {
     case 'place': return ['place', op.section, op.frame, op.id];
     case 'pin-frame': return ['pin', op.section, op.frame];
     case 'set-section-variant': return ['variant', op.section];
+    case 'set-site-styles': return ['site-styles', op.section];
     case 'bind-field': case 'unbind-field': return ['binding', op.section, op.id];
     default: return null;
   }

@@ -1,8 +1,9 @@
 // The draft side of the two-client trace merge (M6): what trace-merge.js needs to know about page drafts.
 // - `unrelate` names a relation by its index in the client's own view. The merge removes that relation by value, so
 //   two clients that both remove the first relation remove it once and leave the next one alone.
-// - A replaced place, pin or variant comes back as an op that writes it as it stood right after it was applied. When
-//   the frame is derived by the end of the merge, the restore carries that moment's boxes, so it can pin the frame.
+// - A replaced place, pin, variant or site styles comes back as an op that writes it as it stood right after it was
+//   applied. When the frame is derived by the end of the merge, a place restore carries that moment's boxes, so it
+//   can pin the frame.
 
 import { isPinned } from '../model/place.js';
 import { OpRefused } from '../ops/place.js';
@@ -44,6 +45,9 @@ const DRAFT = {
     const then = sectionOf(after, op.section), now = sectionOf(final, op.section);
     if (!then || !now) return null;
     if (op.op === 'set-section-variant') return { op: op.op, section: op.section, variant: then.variant ?? null };
+    if (op.op === 'set-site-styles') {
+      return { op: op.op, section: op.section, siteStyles: structuredClone(own(then, 'siteStyles') ?? null) };
+    }
     if (op.op !== 'place' && op.op !== 'pin-frame') return structuredClone(op);
     const frame = own(then.layout.frames, op.frame);
     const present = new Set(now.blocks.map(({ id }) => id));
