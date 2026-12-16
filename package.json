@@ -6,7 +6,7 @@
   "description": "A page editor whose pages ship with their proof. Working name.",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",

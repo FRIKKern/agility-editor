@@ -7,7 +7,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { perspectiveDocs, QueryError, runQuery } from '../scripts/lib/dev-query.mjs';
 
 const STAMP = '2026-12-01T10:00:00.000Z';
-const FIELD = { name: 'heroTitle', type: 'string', value: 'Hello' };
+const FIELD = { name: 'heroTitle', title: 'Hero title', type: 'string' };
 
 /** A stored `page` document, as Barkpark keeps it (synthetic). */
 function stored(id, sections, extra = {}) {
@@ -147,4 +147,72 @@ test('a query that does not parse is a 400, one that fails as it runs a 422', as
   } });
   await assert.rejects(page([unreadable], 'home', 'raw'),
     (e) => e instanceof QueryError && e.status === 422 && e.type === 'queryEvaluationError');
+});
+
+test('a malformed block list or section is a finding, never a throw', async () => {
+  const good = await page([stored('home', [createM1Page()])], 'home');
+  const withBlocks = (blocks) => {
+    const section = { ...structuredClone(good.sections[0]), blocks };
+    return { ...good, sections: [section] };
+  };
+  const codes = (value) => pageShapeFindings(value).map(({ code, path }) => `${code}@${path}`);
+  for (const blocks of [undefined, null, 0, '', 'x', true, {}, { length: 1 }, Object.create(null)])
+    assert.deepEqual(codes(withBlocks(blocks)), ['blocks@sections.0.blocks'], `blocks ${JSON.stringify(blocks)}`);
+  assert.deepEqual(codes(withBlocks([null, 1, 'x', undefined, []])), [0, 1, 2, 3, 4].map((i) => `block@sections.0.blocks.${i}`));
+  const [h1] = good.sections[0].blocks;
+  assert.deepEqual(codes(withBlocks([{ id: 'a' }, { type: 'text' }, { ...h1 }, { ...h1 }, { type: ' ', id: 7 }])), [
+    'block-type@sections.0.blocks.0.type', 'block-id@sections.0.blocks.1.id', 'block-id@sections.0.blocks.3.id',
+    'block-type@sections.0.blocks.4.type', 'block-id@sections.0.blocks.4.id']);
+  assert.deepEqual(codes({ ...good, sections: [null, 1, 'x', []] }),
+    [0, 1, 2, 3].map((i) => `section@sections.${i}`));
+
+  // Readable blocks, broken layout: the layout's own findings, under the section's path.
+  const noFrames = structuredClone(good);
+  delete noFrames.sections[0].layout.frames;
+  assert.deepEqual(codes(noFrames), ['frames@sections.0.layout.frames']);
+  const noLayout = structuredClone(good);
+  delete noLayout.sections[0].layout;
+  assert.deepEqual(codes(noLayout), ['layout@sections.0.layout']);
+
+  // Any value at any depth of a section: a list of findings back, every time.
+  const odd = [undefined, null, 0, 1, '', 'x', true, [], {}, [null], [1], [{}], [{ id: 5 }], { length: 1 }];
+  const paths = [['blocks'], ['blocks', 0], ['blocks', 0, 'id'], ['blocks', 0, 'type'], ['id'], ['layout'],
+    ['layout', 'grid'], ['layout', 'frames'], ['layout', 'frames', 'wide'], ['layout', 'frames', 'wide', 'places'],
+    ['layout', 'frames', 'wide', 'places', 'img'], ['layout', 'frames', 'wide', 'places', 'img', 'focal'],
+    ['layout', 'frames', 'compact', 'pin'], ['layout', 'relations'], ['layout', 'relations', 0]];
+  for (const path of paths) for (const value of odd) {
+    const broken = structuredClone(good);
+    let at = broken.sections[0];
+    for (const key of path.slice(0, -1)) at = at[key];
+    at[path.at(-1)] = value;
+    for (const shape of [broken, { ...broken, sections: value }, { ...broken, readingOrder: value }]) {
+      const found = pageShapeFindings(shape);
+      assert.ok(Array.isArray(found), `${path.join('.')} = ${JSON.stringify(value)}`);
+    }
+  }
+});
+
+test('updatedAt is an ISO 8601 timestamp with a zone, or null', async () => {
+  const good = await page([stored('home', [createM1Page()])], 'home');
+  const said = (updatedAt) => pageShapeFindings({ ...good, updatedAt }).map(({ code }) => code);
+  for (const ok of [null, STAMP, '2026-12-01T10:00:00Z', '2026-12-01T11:00:00+01:00', '2024-02-29T23:59:59.123456789-05:30'])
+    assert.deepEqual(said(ok), [], ok);
+  for (const bad of ['not-a-date', '', '2026-12-01', '2026-12-01T10:00:00', '2026-12-01 10:00:00Z', ' 2026-12-01T10:00:00Z',
+    '2026-02-30T10:00:00Z', '2026-13-01T10:00:00Z', '2025-02-29T10:00:00Z', '2026-12-01T24:00:00Z',
+    '2026-12-01T10:60:00Z', '2026-12-01T10:00:60Z', '2026-12-01T10:00:00+24:00', '2026-12-01T10:00:00.Z',
+    1764583200000, true, {}])
+    assert.deepEqual(said(bad), ['updatedAt'], JSON.stringify(bad));
+});
+
+test('fields are distinct { name, title, type } fields, as the draft saves them', async () => {
+  const good = await page([stored('home', [createM1Page()])], 'home');
+  const said = (fields) => pageShapeFindings({ ...good, fields }).map(({ code, path }) => `${code}@${path}`);
+  assert.deepEqual(said([]), []);
+  assert.deepEqual(said([FIELD, { name: 'hero.image', title: 'Hero image', type: 'image' }]), []);
+  const field = (over) => ({ ...FIELD, ...over });
+  for (const bad of [{}, null, 'heroTitle', [{}], [1], [null], [FIELD, FIELD], [field({ type: undefined })],
+    [field({ type: 'colour' })], [field({ title: ' ' })], [field({ title: undefined })], [field({ name: '' })],
+    [field({ name: '__proto__' })], [field({ name: 'hero title' })], [field({ name: 5 })],
+    Array.from({ length: 501 }, (_, i) => field({ name: `f${i}` }))])
+    assert.deepEqual(said(bad), ['fields@fields'], JSON.stringify(bad)?.slice(0, 80));
 });

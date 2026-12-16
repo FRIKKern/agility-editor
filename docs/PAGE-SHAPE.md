@@ -35,12 +35,27 @@ published id. `@sanity/client` and `next-sanity` send it unchanged.
 | `id` | string | The page's id: its published id under `published` and `drafts`, the id read under `raw` |
 | `draft` | boolean | `true` when the answer is a draft (`drafts.<id>`), `false` when it is the published page |
 | `rev` | string | The revision answered; the same revision a proof bundle (seam 3) proves |
-| `updatedAt` | string or null | When the store last changed the page (ISO 8601); `null` when it set no time |
+| `updatedAt` | string or null | When the store last changed the page; `null` when it set no time |
 | `sections` | section[] | The page's sections exactly as stored: seam 1 sections ([SEAMS.md](SEAMS.md)) |
 | `fields` | field[] | The page's own fields, which blocks bind to |
 | `readingOrder` | string[] | Every block id, section by section, in block order (seam 1 rule 8) |
 
 Keys come back in this order. A page that stores no sections or fields gets `[]`, never a missing key.
+
+What each value must be, as `pageShapeFindings` checks it:
+
+- **`updatedAt`** is an ISO 8601 timestamp: `YYYY-MM-DDTHH:MM:SS`, an optional fraction of up to nine digits, then
+  `Z` or an offset `±HH:MM`, naming a real instant (no 30 February, no hour 24). A date alone, a time without a zone
+  or a number is not one.
+- **A section** is an object whose `blocks` is a list of objects, each with a nonempty `type` and an `id` no other
+  block in that section has. Section ids differ across the page. Its `layout` holds seam 1. A section whose blocks
+  cannot be read is named by those findings alone, and `readingOrder` is then not compared.
+- **A field** is `{ name, title, type }`, as the draft saves it: `name` a field path (dot-separated words of letters,
+  digits, `_` and `-`, starting with a letter or `_`; never `__proto__`, `constructor` or `prototype`), `title`
+  nonempty, `type` one of `string`, `text`, `portableDoc`, `image`, `url`, `boolean`, `number`. Names differ. A page
+  has at most 500 fields.
+
+`pageShapeFindings` never throws: any value gets a list of findings back, empty when the value is a page shape.
 
 ## Edge cases
 
