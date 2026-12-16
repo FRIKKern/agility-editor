@@ -175,3 +175,21 @@ test('a review made for one document never applies once another document, or ano
   assert.deepEqual(swapped.accepted, []);
   assert.equal(swapped.el.section.id, 's2');
 });
+
+test('a review made on one canvas is refused by another, even on the same document, section and load', () => {
+  const a = open(), b = open();
+  assert.equal(a.el.docId, b.el.docId);
+  assert.deepEqual(a.el.section, b.el.section);
+  assert.equal(a.el.rev, b.el.rev);
+  assert.equal(a.el.reviewProposal(propose(move)).ok, true);
+  const [review] = a.shown;
+  const before = b.el.section;
+  for (const ops of [review.ops, [...review.ops], review.ops[0]]) assert.equal(b.el.apply(ops, review.label), false);
+  assert.deepEqual(b.el.section, before);
+  assert.deepEqual(b.accepted, []);
+  assert.deepEqual(b.details('ops'), []);
+  assert.deepEqual(b.details('error').map(({ code }) => code), ['stale-rev', 'stale-rev', 'stale-rev']);
+  // The canvas it was reviewed on still accepts it.
+  assert.equal(a.el.apply(review.ops, review.label), true);
+  assert.deepEqual(a.accepted, [[{ ...move, section: 's1', ifRev: '0' }]]);
+});

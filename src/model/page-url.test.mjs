@@ -1,6 +1,6 @@
-import { deepEqual } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { actionUrlIssue, safeActionUrl, safeContactUrl, safePageUrl } from './page-url.js';
+import { actionUrlIssue, canParseHttp, safeActionUrl, safeContactUrl, safePageUrl } from './page-url.js';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
@@ -32,4 +32,36 @@ test('an action may mail an address or call a number, and nothing else outside t
   deepEqual(refused.map(safeContactUrl), refused.map(() => ''));
   deepEqual(refused.map(actionUrlIssue), refused.map(() => 'invalid').fill('missing', -2));
   deepEqual([safePageUrl('mailto:a@example.test'), safePageUrl('tel:+4712345678', true)], ['', '']);
+});
+
+/** Runs `body` with no global URL, as the embed packager's sandbox has none. @param {() => void} body */
+function withoutURL(body) {
+  const real = globalThis.URL;
+  // @ts-ignore: the sandbox has no URL
+  globalThis.URL = undefined;
+  try { body(); } finally { globalThis.URL = real; }
+}
+
+test('without URL, an HTTP(S) link passes only when URL.canParse would pass it too', () => {
+  const plain = ['https://example.com/', 'http://localhost', 'https://a.b-c.d/x?y=1#z', 'HTTP://EXAMPLE.TEST'];
+  const refused = ['http://1.2.3.999', 'http://1.2.3.4', 'http://xn--a.com', 'http://a.XN--b', 'http://a.123',
+    'http://example.com:99999', 'http://user@example.com', 'http://[::1]/', 'http://a..b', 'http://_a.com'];
+  // Hosts from an alphabet that holds every character that changes how URL reads a host.
+  const ALPHABET = 'ax0189-.:@[]%_X';
+  let seed = 7;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const random = Array.from({ length: 4000 }, () => {
+    const host = Array.from({ length: 1 + Math.floor(next() * 12) }, () => ALPHABET[Math.floor(next() * 15)]);
+    const tail = ['', '/', '/p?q#f', '?', '#'][Math.floor(next() * 5)];
+    return `${next() < 0.5 ? 'http' : 'https'}://${host.join('')}${tail}`;
+  });
+  /** @type {Record<string, boolean>} */ const fallback = {};
+  withoutURL(() => { for (const url of [...plain, ...refused, ...random]) fallback[url] = canParseHttp(url); });
+  for (const url of plain) equal(fallback[url], true, url);
+  for (const url of refused) equal(fallback[url], false, url);
+  const passed = Object.keys(fallback).filter((url) => fallback[url]);
+  ok(passed.length > plain.length, 'the random hosts include some plain ones');
+  deepEqual(passed.filter((url) => !URL.canParse(url)), [], 'the fallback is never looser than URL.canParse');
+  deepEqual(plain.map(canParseHttp), plain.map(() => true));
+  equal(canParseHttp('http://1.2.3.4'), true, 'with URL, URL decides');
 });

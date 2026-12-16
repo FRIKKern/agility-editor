@@ -110,7 +110,9 @@ function probe({ members, stems, areas }) {
     Object.fromEntries(stems.map((id, index) => [id, { area: /** @type {Area} */ ([...list[index]]) }]));
   return {
     type: 'section', id: 'composition',
-    blocks: members.map(({ block }, index) => ({ ...structuredClone(block), id: stems[index] })),
+    // A JSON copy (the members are JSON data by now) keeps the author's order and this realm's arrays, which the
+    // field rule asks of a list; a structuredClone from another realm (the embed packager's sandbox) would not.
+    blocks: members.map(({ block }, index) => ({ ...JSON.parse(JSON.stringify(block)), id: stems[index] })),
     layout: {
       mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [],
       frames: {
@@ -121,9 +123,8 @@ function probe({ members, stems, areas }) {
   };
 }
 
-/** @param {any} data @param {unknown} raw @param {Set<string>} taken @param {boolean} fields
- * @returns {Composition} */
-function build(data, raw, taken, fields) {
+/** @param {any} data @param {unknown} raw @param {Set<string>} taken @returns {Composition} */
+function build(data, raw, taken) {
   if (!isRecord(data)) refuse('composition', 'composition', 'a composition is an object');
   for (const field of Object.keys(data))
     if (!FIELDS.includes(field)) refuse('field', `composition.${field}`, `${field} is not a composition field`);
@@ -162,17 +163,21 @@ function build(data, raw, taken, fields) {
   const section = probe(plan);
   const faults = validateSection(section).map((f) => ({ ...f, path: `composition.section.${f.path}` }));
   if (faults.length) throw new Refused(faults);
-  const words = fields ? list.flatMap((_, index) => blockFindings(section, index, `composition.members.${index}.block`))
-    : [];
+  const words = list.flatMap((_, index) => blockFindings(section, index, `composition.members.${index}.block`));
   if (words.length) throw new Refused(words);
   return plan;
 }
 
-/** @param {unknown} input @param {Iterable<string>} taken @param {boolean} fields @returns {Admission} */
-function admit(input, taken, fields) {
+/**
+ * Admit a declarative composition, or say every reason it is refused. Nothing in the input runs: an accessor, a
+ * proxy that throws, a class instance, a cycle or a sparse list is refused as data. `taken` lists the ids in use.
+ * Every composition, a built-in too, is held to every rule; no option or other door skips one.
+ * @param {unknown} input @param {{ taken?: Iterable<string> }} [options] @returns {Admission}
+ */
+export function admitComposition(input, { taken = [] } = {}) {
   try {
     const data = copyData(input, 'composition', (path, message) => refuse('data', path, message));
-    const composition = deepFreeze(build(data, input, new Set(taken), fields));
+    const composition = deepFreeze(build(data, input, new Set(taken)));
     admitted.add(composition);
     return { ok: true, composition };
   } catch (error) {
@@ -180,23 +185,6 @@ function admit(input, taken, fields) {
       : [{ code: 'data', path: 'composition', message: 'expected plain JSON data' }];
     return { ok: false, reason: 'invalid-composition', findings };
   }
-}
-
-/**
- * Admit a declarative composition, or say every reason it is refused. Nothing in the input runs: an accessor, a
- * proxy that throws, a class instance, a cycle or a sparse list is refused as data. `taken` lists the ids in use.
- * Every caller is held to the field rule; no option turns it off.
- * @param {unknown} input @param {{ taken?: Iterable<string> }} [options] @returns {Admission}
- */
-export const admitComposition = (input, { taken = [] } = {}) => admit(input, taken, true);
-
-let claimed = false;
-/** The catalogue's door, claimed once as it loads: built-ins skip the field rule (it needs URL, and an embed may
- * load bare), and a test holds each to it. A later claim throws. @returns {typeof admitComposition} */
-export function claimBuiltInDoor() {
-  if (claimed) throw new TypeError('The built-in composition door is already claimed');
-  claimed = true;
-  return (input, { taken = [] } = {}) => admit(input, taken, false);
 }
 
 /** Only admission's own output passes: a look-alike object is not a composition. @param {unknown} value

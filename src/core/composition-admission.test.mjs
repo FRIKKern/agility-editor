@@ -1,12 +1,15 @@
 // M6: declarative third-party compositions pass admission when they keep the catalogue's rules and land as valid
 // sections through instantiateTemplate; invalid ones are refused with findings that say where and why.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { createM1Page } from '../model/m1-page.js';
 import { validateSection } from '../model/place.js';
 import { admitBlockTemplate, COMPOSITIONS } from './block-template-catalog.js';
 import { instantiateTemplate } from './block-templates.js';
-import { admitComposition, claimBuiltInDoor, isAdmittedComposition } from './composition-admission.js';
+import { admitComposition, isAdmittedComposition } from './composition-admission.js';
 
 const draft = () => ({ section: createM1Page(), doc: {}, schema: { type: 'page', fields: [] } });
 
@@ -75,7 +78,7 @@ function variant(change) {
   return input;
 }
 
-test('no caller can turn the field rule off: there is no option for it, and the built-in door is claimed', () => {
+test('no caller can turn the field rule off: admission takes no option for it', () => {
   const unsafe = { id: 'unsafe-link', title: 'Unsafe link', members: [
     { key: 'go', block: { type: 'action', label: 'Go', href: 'javascript:0' }, wide: [1, 1, 2, 9] },
   ] };
@@ -86,9 +89,47 @@ test('no caller can turn the field rule off: there is no option for it, and the 
   /** @type {any[]} */ const asks = [{ fields: false }, { fields: 0 }, { taken: [], fields: false },
     Object.create({ fields: false }), { get fields() { return false; } }];
   for (const options of asks) assert.deepEqual(codes(admitComposition(unsafe, options)), fieldFinding);
-  // The catalogue claimed the door as it loaded; a second claim is refused, so the skip stays the built-ins' own.
-  assert.throws(() => claimBuiltInDoor(), { name: 'TypeError', message: /already claimed/ });
   assert.equal(COMPOSITIONS.length > 0 && COMPOSITIONS.every(isAdmittedComposition), true);
+});
+
+test('admission exports no other door, even to a caller that loads it before the catalogue', () => {
+  // A fresh process loads admission first, calls it, then loads the catalogue: the only doors hold every rule.
+  const at = (/** @type {string} */ name) => JSON.stringify(fileURLToPath(new URL(name, import.meta.url)));
+  const script = `
+    const admission = require(${at('./composition-admission.js')});
+    const unsafe = { id: 'early', title: 'Early', members: [
+      { key: 'go', block: { type: 'action', label: 'Go', href: 'javascript:0' }, wide: [1, 1, 2, 9] }] };
+    const early = [{}, { fields: false }].map((options) => admission.admitComposition(unsafe, options).ok);
+    const catalogue = require(${at('./block-template-catalog.js')});
+    console.log(JSON.stringify({ exports: Object.keys(admission).sort(), early,
+      builtIns: catalogue.COMPOSITIONS.length, late: catalogue.admitBlockTemplate(unsafe).ok }));`;
+  const out = execFileSync(process.execPath, ['--no-warnings', '-e', script], { encoding: 'utf8' });
+  const builtIns = COMPOSITIONS.length;
+  assert.deepEqual(JSON.parse(out), { exports: ['admitComposition', 'isAdmittedComposition'], early: [false, false],
+    builtIns, late: false });
+});
+
+test('in a sandbox like the embed packager\'s, built-ins and plain links pass, and unsafe links do not', () => {
+  // No URL, and a structuredClone whose copies come from another realm, as runInNewContext gives the bundle.
+  const foreign = (/** @type {unknown} */ value) =>
+    runInNewContext('JSON.parse(text)', { text: JSON.stringify(value) });
+  const link = (/** @type {string} */ href) => ({ id: 'link-card', title: 'Link card', members: [
+    { key: 'go', block: { type: 'action', label: 'Go', href }, wide: [1, 1, 2, 9] }] });
+  const builtIns = COMPOSITIONS.map(({ metadata: { id, title, priority, group }, members }) =>
+    ({ id, title, priority, group, members }));
+  const { URL: realURL, structuredClone: realClone } = globalThis;
+  /** @type {boolean[]} */ let links, admitted;
+  // @ts-ignore: the sandbox has no URL
+  globalThis.URL = undefined;
+  globalThis.structuredClone = foreign;
+  try {
+    links = ['https://example.com/', 'javascript:0', 'http://1.2.3.999', 'http://xn--a.com', '/notes']
+      .map((href) => admitComposition(link(href)).ok);
+    admitted = builtIns.map((input) => admitComposition(input).ok);
+  } finally { Object.assign(globalThis, { URL: realURL, structuredClone: realClone }); }
+  assert.deepEqual(links, [true, false, false, false, true]);
+  assert.deepEqual(admitted, builtIns.map(() => true));
+  assert.ok(builtIns.some(({ members }) => members.some(({ block }) => Array.isArray(block.items))), 'a list');
 });
 
 test('invalid compositions are refused with structured findings', () => {
