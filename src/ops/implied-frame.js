@@ -16,12 +16,13 @@ export function storeImplied(section, name) {
 }
 
 /**
- * Takes the stored frame `name` out, so the section implies it again, and returns the pin-frame that stores it back.
- * Null, with the section left changed, unless storing it again gives back exactly this frame: compact, 8 columns,
- * nothing but pin and places, next to a wide reference frame.
- * @param {Section} section @param {string} name
+ * For pin-frame `implied: true`: takes the stored frame `frame` out, so the section implies it again, and returns the
+ * pin-frame that stores it back. Null, with the section left changed, unless `implied` is true and storing the frame
+ * again gives back exactly this frame: compact, 8 columns, nothing but pin and places, next to a wide reference frame.
+ * @param {Section} section @param {{ frame: string, implied?: unknown }} op
  */
-export function takeOutImplied(section, name) {
+export function takeOutImplied(section, { frame: name, implied }) {
+  if (implied !== true) return null;
   const frames = section.layout.frames;
   const f = frames[name];
   const own = Object.keys(f).every((k) => k === 'cols' || k === 'pin' || k === 'places');

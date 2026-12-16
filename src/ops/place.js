@@ -87,7 +87,7 @@ function siteStylesInverse(section) {
   return { op: siteStylesFindings(section).length ? 'restore-site-styles' : 'set-site-styles', siteStyles: stored };
 }
 
-/** The stored frame an op names, or a refusal. @param {Section} section @param {unknown} name */
+/** The own frame an op names (`__proto__` names none), or a refusal. @param {Section} section @param {unknown} name */
 function storedFrame({ layout: { frames } }, name) {
   const f = isObject(frames) && typeof name === 'string' && Object.hasOwn(frames, name) ? frames[name] : undefined;
   if (!isObject(f)) throw new OpRefused('frame', `${name} is not a frame of this section`);
@@ -149,7 +149,7 @@ const VERBS = {
   place(section, op) {
     const { f, implied } = frameOf(section, op.frame);
     const id = op.id;
-    if (typeof id !== 'string') throw new OpRefused('id', 'place names one block id');
+    if (typeof id !== 'string' || id === '__proto__') throw new OpRefused('id', 'place names one block id');
     if (!isPinned(f)) {
       if (!isObject(op.derived)) throw new OpRefused('derived', `${op.frame} is derived: place needs its boxes`);
       if (op.area === null) throw new OpRefused('area', `${op.frame} is derived: it has no place to take out`);
@@ -159,7 +159,7 @@ const VERBS = {
       write(f.places, id, op);
       return inverse;
     }
-    const old = f.places[id];
+    const old = Object.hasOwn(f.places, id) ? f.places[id] : undefined;
     if (op.area === null) {
       if (!isObject(old)) throw new OpRefused('area', `${id} has no place in ${op.frame} to take out`);
       const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: structuredClone(f.places) };
@@ -195,9 +195,8 @@ const VERBS = {
   /** @param {Section} section @param {PinFrameOp} op */
   'pin-frame'(section, op) {
     if (op.implied !== undefined) {
-      if (op.implied !== true) throw new OpRefused('implied', 'implied is true or left out');
-      const inverse = storedFrame(section, op.frame) && takeOutImplied(section, op.frame);
-      if (!inverse) throw new OpRefused('implied', `${op.frame} is not implied`);
+      const inverse = storedFrame(section, op.frame) && takeOutImplied(section, op);
+      if (!inverse) throw new OpRefused('implied', `${op.frame} is not an implied frame`);
       return inverse;
     }
     const { f, implied } = frameOf(section, op.frame);

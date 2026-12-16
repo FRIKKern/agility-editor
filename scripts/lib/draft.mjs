@@ -5,9 +5,13 @@ import { PERSON } from '../../src/history/stack.js';
 import { bindingFinding } from '../../src/model/binding.js';
 import { docFields, fieldsError, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../../src/model/doc-fields.js';
 import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES, draftPayload, draftTooLarge } from '../../src/model/draft-size.js';
+import { PAGE_QUERY, pageSection } from '../../src/core/page-shape.js';
 import { validateSection } from '../../src/model/place.js';
 import { applyBlockPatch, patchBlockOp } from '../../src/ops/patch-block.js';
 import { OpRefused } from '../../src/ops/place.js';
+import { queryRoute, runQuery } from './dev-query.mjs';
+
+export { QUERY_PATH } from './dev-query.mjs';
 
 const MAX_DRAIN_BYTES = 2 * MAX_DRAFT_BYTES;
 const BODY_TOO_LARGE = { status: 413, error: DRAFT_TOO_LARGE };
@@ -119,7 +123,9 @@ export function serverErrorWords(error) {
 // One local page, shared with /api/draft. Core reads the raw draft and posts { op, ifRev } to its /ops route.
 // The server names each revision from the configured bearer. Only accepted changes reach open editors.
 const ID = 'drafts.m1-page';
-export const DOC = `/v1/data/doc/verification/page/${ID}`;
+const PUBLISHED_ID = ID.slice('drafts.'.length);
+export const DATASET = 'verification';
+export const DOC = `/v1/data/doc/${DATASET}/page/${ID}`;
 
 /** @param {{ name: string, token: string } | undefined} agent */
 export function devDocument(agent, initial) {
@@ -145,12 +151,7 @@ export function devDocument(agent, initial) {
     const fail = (status, code, message, details = undefined) => json(status, { error: { code, message, details } });
     if (!agent || req.headers.authorization !== `Bearer ${agent.token}`)
       return fail(401, 'unauthorized', 'A named write token is required.');
-    if (req.method === 'GET') {
-      const { rev, section, fields } = draft;
-      return json(200, { result: { _id: ID, _type: 'page', _rev: rev, _draft: true,
-        _publishedId: ID.slice('drafts.'.length), _createdAt: created, _updatedAt: updated,
-        sections: [section], fields } });
-    }
+    if (req.method === 'GET') return json(200, { result: stored() });
     const { body, status, error } = await readDraftJson(req);
     if (error) return fail(status, 'invalid_request', error);
     const { op, ifRev } = body ?? {};
@@ -181,6 +182,13 @@ export function devDocument(agent, initial) {
     return json(200, { result: { ...receipt, rev } });
   }
 
+  // The draft as Barkpark stores it: the one document GROQ reads, on the query route and for /live.
+  function stored() {
+    const { rev, section, fields } = draft;
+    return { _id: ID, _type: 'page', _rev: rev, _draft: true, _publishedId: PUBLISHED_ID, _createdAt: created,
+      _updatedAt: updated, sections: [section], fields };
+  }
+
   function send(res, change) {
     res.write(`id: ${change.rev}\ndata: ${JSON.stringify(change)}\n\n`);
   }
@@ -189,6 +197,9 @@ export function devDocument(agent, initial) {
     get draft() { return draft; },
     update,
     route,
+    query: queryRoute(() => [stored()]),
+    // What a site reads: PAGE_QUERY over the draft (the dev server never publishes), as the reader renders it.
+    reader: async () => pageSection(await runQuery([stored()], PAGE_QUERY, { id: PUBLISHED_ID }, 'drafts')),
     // Replay the gap between loading the draft and subscribing, including EventSource reconnects.
     listen(res, after) {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
