@@ -2,7 +2,9 @@
 // skin, scheme and readonly as data- attributes its stylesheet reads. The element adds the attributes with behaviour.
 // The host's event channel lives here too: emit, the contract announcement, and the agent proposal door.
 
-import { reviewProposal } from './proof.js';
+import { reviewProposal } from './proposal-door.js';
+
+export { fenceReviews } from './proposal-door.js';
 
 export class ReflectedAttrs extends HTMLElement {
   get docId() { return this.getAttribute('doc-id') ?? ''; }
@@ -27,7 +29,8 @@ export class ReflectedAttrs extends HTMLElement {
     else this.emit('error', { code: 'unsupported-contract', message: `Unsupported contract "${this.contract}"` });
   }
 
-  /** An agent's proposal reaches the person as `bp-agility:proposal` only when it keeps the page valid (proof.js).
+  /** An agent's proposal reaches the person as `bp-agility:proposal` only when it keeps the page valid
+   * (proposal-door.js).
    * @param {unknown} proposal */
   reviewProposal(proposal) {
     return reviewProposal(/** @type {import('./bp-agility.js').BpAgility} */ (/** @type {unknown} */ (this)), proposal);

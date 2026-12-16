@@ -47,3 +47,12 @@ export function actionUrlIssue(href) {
   if (safeActionUrl(href)) return '';
   return typeof href === 'string' && href.trim() ? 'invalid' : 'missing';
 }
+
+// Without URL (the embed packager loads the bundle in a sandbox with none), an HTTP(S) link passes only when its host
+// is plain dotted names: each label starts with a letter (no IP address) and none is punycode (xn--), no user info,
+// port or brackets. URL.canParse accepts every such link (page-url.test.mjs), so the fallback is never looser.
+const PLAIN_HTTP = /^https?:\/\/(?!xn--)[a-z][a-z\d-]*(?:\.(?!xn--)[a-z][a-z\d-]*)*(?:[/?#]|$)/i;
+
+/** True when an HTTP(S) `value` parses as a URL; where URL is missing, the stricter PLAIN_HTTP decides.
+ * @param {string} value */
+export const canParseHttp = (value) => typeof URL === 'function' ? URL.canParse(value) : PLAIN_HTTP.test(value);

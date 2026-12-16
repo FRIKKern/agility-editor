@@ -10,7 +10,7 @@ import { applyInsertAfter } from '../ops/insert-after.js';
 import { applySectionOp } from '../ops/patch-block.js';
 import { OpRefused } from '../ops/place.js';
 import { applyRemoveBlock } from '../ops/remove-block.js';
-import { blockFindings, deepFreeze } from './composition-admission.js';
+import { blockFindings, deepFreeze } from './block-findings.js';
 
 /** @import { Finding, Section } from '../model/types.js' */
 /** @typedef {(section: Section, op: any) => { section: Section }} Step */
@@ -98,8 +98,9 @@ function checkOp(op, at, actor) {
  * Hold a proposal to the page's invariants before a person reviews it. `section` is the section the person sees,
  * `rev` its revision and `docId` its document; a proposal or op fenced on another revision is stale, and one for
  * another document is refused. `step` is the verb set that applies an op on acceptance (the element passes its own);
- * it defaults to the seam 2 verbs in ops/. The review is frozen, and each of its ops carries the reviewed revision
- * as its ifRev, so an edit made after the review makes acceptance stale (commit.js refuses the batch).
+ * it defaults to the seam 2 verbs in ops/. The review is frozen, and each of its ops carries the reviewed section
+ * and revision as its section and ifRev, so an edit made after the review makes acceptance stale (commit.js refuses
+ * the batch). A revision can repeat when a section is loaded again; the element fences that (element/proposal-door.js).
  * @param {unknown} section @param {unknown} proposal
  * @param {{ rev?: string, docId?: string, step?: Step }} [options] @returns {Gate}
  */
@@ -132,12 +133,13 @@ export function gateProposal(section, proposal, { rev, docId: open, step = secti
       checkOp(op, at, actor);
       next = step(next, structuredClone(op)).section;
       const faults = sectionFindings(next, at);
-      // A new block's words and links meet the rules an edit to them would (composition-admission.js).
+      // A new block's words and links meet the rules an edit to them would (block-findings.js).
       const added = op.op === 'insert-after' ? next.blocks.findIndex(({ id }) => id === op.block?.id) : -1;
       if (!faults.length && added >= 0) faults.push(...blockFindings(next, added, `${at}.block`));
       if (faults.length) throw new Refused(faults);
     }
-    const fenced = ifRev === null ? ops : ops.map((op) => ({ ...op, ifRev }));
+    // Each op names the section it was reviewed on, so it never lands on another one (each verb refuses it).
+    const fenced = ops.map((op) => ({ ...op, section: op.section ?? next.id, ...(ifRev !== null && { ifRev }) }));
     const review = { actor, docId, label, ifRev, ops: fenced, section: next, opsApplied: ops.length };
     return { ok: true, review: frozenCopy(review) };
   } catch (error) {

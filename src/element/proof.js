@@ -1,5 +1,4 @@
 import { NOT_CHECKED, NOTHING_TO_CHECK } from '../chrome/bar.js';
-import { frozenCopy, gateProposal } from '../core/agent-proposal.js';
 import { applyReplaceOp } from '../core/doc-search.js';
 import { proofIssues } from '../core/proof-issues.js';
 import { isDataRecord } from '../model/intent.js';
@@ -144,21 +143,4 @@ export function createProofState(sync, emit) {
       return result;
     },
   };
-}
-
-/**
- * The one way an agent's proposal reaches the person at this canvas: it must name this canvas's document, it is
- * replayed with the verbs Accept will run (applyEditorOp) and held to seam 1 (core/agent-proposal.js). Only a
- * proposal that passes is announced, as `bp-agility:proposal` with a frozen copy of the reviewed ops and the section
- * they make. The person accepts with apply(ops, label); the ops are fenced on the reviewed revision, so an edit
- * made in between is refused as stale rather than applied over.
- * @param {import('./bp-agility.js').BpAgility} el @param {unknown} proposal
- * @returns {import('../core/agent-proposal.js').Gate | { ok: false, reason: 'readonly' }}
- */
-export function reviewProposal(el, proposal) {
-  if (el.readOnly) return { ok: false, reason: 'readonly' };
-  const step = (/** @type {Section} */ section, /** @type {any} */ op) => applyEditorOp(section, op);
-  const result = gateProposal(el.section, proposal, { rev: el.rev, docId: el.docId, step });
-  if (result.ok) el.emit('proposal', frozenCopy(result.review));
-  return result;
 }

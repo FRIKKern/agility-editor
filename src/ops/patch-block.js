@@ -1,7 +1,7 @@
 import { boundSlots } from '../model/bound-display.js';
 import { anchorIssue, anchorShapeIssue } from '../model/heading-anchor.js';
 import { isDataRecord } from '../model/intent.js';
-import { safeContactUrl } from '../model/page-url.js';
+import { canParseHttp, safeContactUrl } from '../model/page-url.js';
 import { validateSection } from '../model/place.js';
 import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
 import { applyOp, isArrangeVerb, OpRefused } from './place.js';
@@ -75,7 +75,7 @@ const RASTER_DATA = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,([a-z\d+/]+)
 function safeUrl(value, image) {
   if (typeof value !== 'string' || UNSAFE_URL.test(value)) return false;
   if (/^\/(?!\/)/.test(value) || (!image && value.startsWith('#'))) return true;
-  if (HTTP_URL.test(value)) return URL.canParse(value);
+  if (HTTP_URL.test(value)) return canParseHttp(value);
   const raster = image && RASTER_DATA.exec(value);
   if (!raster) return false;
   const [, payload, padding] = raster;
