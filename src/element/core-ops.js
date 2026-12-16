@@ -6,6 +6,8 @@ import { OpRefused } from '../ops/place.js';
 export function checkRemoteOp(op) {
   if (isBlockBindingOp(op) || op.op === 'restore-removed-block')
     throw new OpRefused('unsupported-op', `${op.op} is host-local; a host that accepts ops cannot send it`);
+  if (op.op === 'pin-frame' && Object.hasOwn(op, 'implied'))
+    throw new OpRefused('unsupported-op', 'pin-frame implied is host-local; a host keeps a frame pin: null unpins');
 }
 
 // Core shallow-merges a JSON object. An omitted slot cannot remove a key, and null writes a value.
