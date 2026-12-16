@@ -1,7 +1,8 @@
 import { createStack } from '../history/stack.js';
 import { applyMoveBlock } from '../ops/move-block.js';
 import { OpRefused } from '../ops/place.js';
-import { toCoreOp } from './core-ops.js';
+import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
+import { checkRemoteOp, toCoreOp } from './core-ops.js';
 import { applyEditorOp } from './proof.js';
 
 /** @param {{ local: () => boolean, core: () => boolean }} request */
@@ -10,16 +11,24 @@ export function editorHistory(request) {
     ? applyMoveBlock(section, op) : applyEditorOp(section, op, request.local(), replay);
   const stack = createStack({ apply });
   return Object.assign(stack, {
-    // Validate the whole gesture, including whether Core can represent the inverse, before sending any part.
+    // A gesture's own copy of its plan, checked first so no accessor runs and no oversized list is copied.
+    copy(plan) {
+      checkIncomingOps(plan);
+      return structuredClone(plan);
+    },
+    // Validate the whole gesture before sending any part, including whether a host that takes ops can take its
+    // inverse: Undo sends that inverse through the same check (commit.js), so it is refused now rather than then.
     prepare(base, plan) {
       let section = base;
       return plan.map((op) => {
-        if (op?.op === 'restore-removed-block')
+        checkIncomingOp(op);
+        if (op.op === 'restore-removed-block')
           throw new OpRefused('unsupported-op', 'Restoring a removed block is only available through Undo.');
         const wire = request.core() ? toCoreOp(op, section) : op;
         const result = apply(section, op);
         section = result.section;
         if (request.core()) toCoreOp(result.inverse, section);
+        else if (!request.local()) checkRemoteOp(result.inverse);
         return wire;
       });
     },

@@ -1,9 +1,12 @@
 // Contract 0.2 shares the canvas history with 0.1. Only the copy sent across the seam uses Core's spelling.
 import { isDataRecord } from '../model/intent.js';
 import { isBlockBindingOp } from '../ops/block-binding.js';
+import { checkIncomingOp } from '../ops/incoming-op.js';
 import { OpRefused } from '../ops/place.js';
 
+/** A host cannot send a host-local op, a verb that is not a string, or a site-style op that would be refused. */
 export function checkRemoteOp(op) {
+  checkIncomingOp(op);
   if (isBlockBindingOp(op) || op.op === 'restore-removed-block')
     throw new OpRefused('unsupported-op', `${op.op} is host-local; a host that accepts ops cannot send it`);
   if (op.op === 'pin-frame' && Object.hasOwn(op, 'implied'))
