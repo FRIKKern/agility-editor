@@ -4,7 +4,7 @@ import { isDataRecord } from '../model/intent.js';
 import { safeContactUrl } from '../model/page-url.js';
 import { validateSection } from '../model/place.js';
 import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
-import { applyOp, OpRefused } from './place.js';
+import { applyOp, isArrangeVerb, OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Section} Section */
@@ -218,13 +218,8 @@ export function applyBlockPatch(section, op) {
 export function applySectionOp(section, op) {
   if (isPatchBlockOp(op)) return applyBlockPatch(section, op);
   const data = opData(op);
-  switch (own(data, 'op')) {
-    case 'place': case 'relate': case 'unrelate':
-    case 'set-section-variant': case 'set-site-styles': case 'pin-frame':
-      return applyOp(section, /** @type {ArrangeOp} */ (data));
-    default:
-      throw new OpRefused('op', 'expected a section op');
-  }
+  if (!isArrangeVerb(own(data, 'op'))) throw new OpRefused('op', 'expected a section op');
+  return applyOp(section, /** @type {ArrangeOp} */ (data));
 }
 
 /** Serialize unset slots and private restoration permissions. */

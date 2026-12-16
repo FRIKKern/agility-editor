@@ -8,7 +8,9 @@ import { copyData, isDataRecord } from './intent.js';
 /** @typedef {import('./types.js').SiteStyles} SiteStyles */
 /** @typedef {import('./types.js').SiteStyleKind} SiteStyleKind */
 /** @typedef {Finding & { min?: number, ratio?: number }} SiteStyleFinding */
-/** @typedef {{ ok: boolean, findings: SiteStyleFinding[], pairs: number, passed: number }} SiteStyleAudit */
+/** `data` is the plain copy that was checked, null when the value is not plain JSON data or a list is too long.
+ * @typedef {{ ok: boolean, findings: SiteStyleFinding[], pairs: number, passed: number, data: unknown }} SiteStyleAudit
+ */
 
 /** The lowest contrast each kind of pair may have, as the judge holds it. */
 export const SITE_STYLE_FLOORS = Object.freeze({ normal: 7, large: 4.5, ui: 3, ring: 3 });
@@ -47,6 +49,29 @@ function list(value, path, add) {
     return add({ code: 'list-too-long', path, message: `${path} holds at most ${MAX_LIST_LENGTH} entries` }), [];
   }
   return value;
+}
+
+/** The value of an own data property, never running an accessor. @param {object} value @param {PropertyKey} key */
+const dataOf = (value, key) => {
+  const slot = Object.getOwnPropertyDescriptor(value, key);
+  return slot && Object.hasOwn(slot, 'value') ? slot.value : undefined;
+};
+
+/** Refuses a skins or pairs list past the cap before anything is copied, so a huge declaration costs nothing to
+ * refuse. Only own data properties are read. @param {object} value @param {(f: SiteStyleFinding) => void} add */
+function overCap(value, add) {
+  const skins = dataOf(value, 'skins');
+  if (!Array.isArray(skins)) return false;
+  if (skins.length > MAX_LIST_LENGTH) return list(skins, 'skins', add), true;
+  let over = false;
+  for (let index = 0; index < skins.length; index++) {
+    const skin = dataOf(skins, index);
+    const pairs = isDataRecord(skin) ? dataOf(skin, 'pairs') : undefined;
+    if (!Array.isArray(pairs) || pairs.length <= MAX_LIST_LENGTH) continue;
+    list(pairs, `skins[${index}].pairs`, add);
+    over = true;
+  }
+  return over;
 }
 
 /** @param {unknown} pairs @param {string} path @param {(f: SiteStyleFinding) => void} add @param {number[]} counts */
@@ -91,16 +116,12 @@ export function auditSiteStyles(value) {
   /** @type {SiteStyleFinding[]} */ const findings = [];
   const add = (/** @type {SiteStyleFinding} */ f) => { findings.push(f); };
   const counts = [0, 0];
-  const done = () => ({ ok: findings.length === 0, findings, pairs: counts[0], passed: counts[1] });
+  /** @type {unknown} */ let data = null;
+  const done = () => ({ ok: findings.length === 0, findings, pairs: counts[0], passed: counts[1], data });
   if (!isDataRecord(value)) {
     return add({ code: 'invalid-site-styles', path: 'site', message: 'site styles are { skins }' }), done();
   }
-  const skins = Object.getOwnPropertyDescriptor(value, 'skins');
-  // A list past the cap is refused before it is copied, so a huge declaration costs nothing to refuse.
-  if (Array.isArray(skins?.value) && skins.value.length > MAX_LIST_LENGTH) {
-    return list(skins.value, 'skins', add), done();
-  }
-  let data;
+  if (overCap(value, add)) return done();
   try {
     data = copyData(value, 'site', (path, message) => { throw new TypeError(`${path}: ${message}`); });
   } catch (error) {
@@ -108,7 +129,7 @@ export function auditSiteStyles(value) {
     add({ code: 'invalid-site-styles', path: 'site', message: `site styles are plain JSON data (${error.message})` });
     return done();
   }
-  list(data.skins, 'skins', add).forEach((skin, index) => {
+  list(/** @type {Record<string, unknown>} */ (data).skins, 'skins', add).forEach((skin, index) => {
     const at = `skins[${index}]`;
     if (!isDataRecord(skin)) return add({ code: 'invalid-skin', path: at, message: `${at} is a skin: { pairs }` });
     auditPairs(/** @type {Record<string, unknown>} */ (skin).pairs, `${at}.pairs`, add, counts);

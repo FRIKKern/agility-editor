@@ -4,7 +4,7 @@ import { isBlockBindingOp } from '../ops/block-binding.js';
 import { OpRefused } from '../ops/place.js';
 
 export function checkRemoteOp(op) {
-  if (isBlockBindingOp(op) || op.op === 'restore-removed-block')
+  if (isBlockBindingOp(op) || op.op === 'restore-removed-block' || op.op === 'restore-site-styles')
     throw new OpRefused('unsupported-op', `${op.op} is host-local; a host that accepts ops cannot send it`);
 }
 

@@ -2,6 +2,8 @@
 // under its floor or one it cannot check, with each finding's code and path; a passing declaration lands, undoes and
 // redoes exactly through every apply path and survives a save; the snapshot forwards it as site_styles so the judge
 // grades the same pairs; and Publish request stays shut on a stored failing declaration even when a check passed.
+// A stored refused declaration can be repaired or taken out (never replaced by another refused one); Undo puts it
+// back exactly with restore-site-styles, which only history sends.
 // A section that declares no site styles (every default page) is unchanged on each of those paths.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -10,7 +12,8 @@ import { validateSiteStyles } from '../judge/lib/site-styles.mjs';
 import { readDraftBody } from '../scripts/lib/draft.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { createSession } from '../src/core/session.js';
-import { toCoreOp, fromCoreOp } from '../src/element/core-ops.js';
+import { checkRemoteOp, toCoreOp, fromCoreOp } from '../src/element/core-ops.js';
+import { editorHistory } from '../src/element/editor-history.js';
 import { applyEditorOp, createProofState, requestPublish, SITE_STYLES_REFUSED } from '../src/element/proof.js';
 import { createStack } from '../src/history/stack.js';
 import { createM1Page } from '../src/model/m1-page.js';
@@ -40,7 +43,9 @@ test('the floors are the judge’s: text 7:1, large text 4.5:1, controls and foc
 });
 
 test('passing pairs are accepted in light and dark, and a raised min is held too', () => {
-  assert.deepEqual(auditSiteStyles(passing), { ok: true, findings: [], pairs: 4, passed: 4 });
+  const audit = auditSiteStyles(passing);
+  assert.deepEqual(audit, { ok: true, findings: [], pairs: 4, passed: 4, data: passing });
+  assert.notEqual(audit.data, passing, 'data is the copy that was checked');
   const raised = auditSiteStyles(site({ ...control('#949494'), min: 4.5 }));
   assert.equal(raised.ok, false);
   assert.deepEqual(raised.findings.map(({ code, path, min }) => [code, path, min]),
@@ -131,13 +136,64 @@ test('set-site-styles refuses a failing or malformed declaration whole and names
   assert.deepEqual(before, page());
 });
 
-test('a stored failing declaration cannot be replaced or taken out, since undo could not put it back', () => {
-  const stored = { ...page(), siteStyles: failing };
+test('a stored refused declaration can be repaired or taken out, and Undo puts it back exactly', () => {
+  const stored = { ...page(), siteStyles: failing }, saved = structuredClone(stored);
   assert.deepEqual(siteStylesFindings(stored).map(({ path }) => path), ['siteStyles.skins[0].pairs[1].light']);
   for (const value of [passing, null]) {
-    assert.throws(() => applyOp(stored, set(value, stored)), { code: 'site-styles',
-      message: 'cannot undo a change to site styles that are refused' });
+    const { section, inverse } = applyOp(stored, set(value, stored));
+    assert.deepEqual(stored, saved);
+    assert.deepEqual(section, value === null ? page() : { ...page(), siteStyles: passing });
+    assert.deepEqual(inverse, { op: 'restore-site-styles', section: stored.id, siteStyles: failing });
+    const undone = applyOp(section, inverse);
+    assert.deepEqual(undone.section, saved);
+    assert.deepEqual(undone.inverse, set(value, stored), 'redo is the same repair');
+    assert.deepEqual(applyOp(undone.section, undone.inverse).section, section);
   }
+  // A new failing declaration is still refused, over a refused one too.
+  assert.throws(() => applyOp(stored, set(site(control('#999999')), stored)), { code: 'site-styles' });
+});
+
+test('restore-site-styles only puts a refused declaration back over a passing one, and only Undo sends it', () => {
+  const restore = { op: 'restore-site-styles', section: page().id, siteStyles: failing };
+  const repaired = { ...page(), siteStyles: passing };
+  assert.deepEqual(applyOp(page(), restore).section, { ...page(), siteStyles: failing });
+  assert.throws(() => applyOp({ ...page(), siteStyles: failing }, restore), { code: 'site-styles' });
+  assert.throws(() => applyOp(repaired, { ...restore, siteStyles: passing }), { code: 'site-styles' });
+  assert.throws(() => checkRemoteOp(restore), { code: 'unsupported-op' });
+  const history = editorHistory({ local: () => true, core: () => false });
+  assert.throws(() => history.prepare(repaired, [restore]), { code: 'unsupported-op' });
+  const session = createSession({ _rev: 'a', type: 'page', sections: [repaired] }, { type: 'page', fields: [] });
+  assert.equal(session.applyUserOp(restore, { ifRev: 'a', rev: 'b' }).ok, false);
+  assert.deepEqual(session.getSnapshot().doc.sections, [repaired]);
+});
+
+test('siteStyles is read once, as data: an accessor is refused unrun and the checked copy is what is stored', () => {
+  let reads = 0;
+  const flip = { op: 'set-site-styles', section: page().id,
+    get siteStyles() { reads += 1; return reads > 1 ? failing : passing; } };
+  assert.throws(() => applyOp(page(), flip),
+    { code: 'site-styles', message: 'set-site-styles takes siteStyles as data' });
+  const inner = { skins: [{ get pairs() { reads += 1; return reads > 1 ? failing.skins[0].pairs : [text]; } }] };
+  assert.throws(() => applyOp(page(), set(inner)), { code: 'site-styles' });
+  assert.equal(reads, 0);
+  const op = set(structuredClone(passing));
+  const { section } = applyOp(page(), op);
+  op.siteStyles.skins[0].pairs[1].light.fg = '#ffffff';
+  assert.deepEqual(section.siteStyles, passing, 'the stored copy is detached from the op');
+});
+
+test('an oversized pairs list is refused before anything is copied, as the judge refuses it', () => {
+  let reads = 0;
+  const pairs = new Array(10_001).fill(text);
+  Object.defineProperty(pairs, 0, { get() { reads += 1; return text; }, enumerable: true });
+  const big = { skins: [{ pairs: [text] }, { pairs }] };
+  const audit = auditSiteStyles(big);
+  assert.deepEqual(audit.findings.map(({ code, path }) => [code, path]), [['list-too-long', 'skins[1].pairs']]);
+  assert.equal(audit.data, null);
+  assert.equal(reads, 0, 'not copied: copying would have met the accessor first');
+  assert.deepEqual(validateSiteStyles(big).failures.map(({ code, path }) => [code, path]),
+    [['list-too-long', 'skins[1].pairs']]);
+  assert.throws(() => applyOp(page(), set(big)), { code: 'site-styles' });
 });
 
 test('undo and redo through the history stack, the editor’s apply and section dispatch restore exactly', () => {
@@ -252,4 +308,36 @@ test('Publish request stays shut on a passing check while the section holds a re
     'Finish the current edit first');
   assert.equal(proof.blocker('other', true, { ...page(), siteStyles: failing }),
     'Waiting for this version to be checked');
+});
+
+test('end to end: a stored refused declaration shuts Publish, a repair or removal opens it, Undo and Redo too', () => {
+  const bundle = judge(clean());
+  const stored = { ...page(), siteStyles: failing };
+  for (const value of [passing, null]) {
+    assert.equal(gate(bundle, stored).blocker, SITE_STYLES_REFUSED);
+    assert.deepEqual(gate(bundle, stored).sent, []);
+    const history = editorHistory({ local: () => true, core: () => false });
+    const plan = history.prepare(stored, [set(value, stored)]);
+    const { section } = history.gesture(stored, 'Fix site styles', plan);
+    assert.equal(gate(bundle, section).blocker, '');
+    assert.deepEqual(gate(bundle, section).sent.map(({ name }) => name), ['publish-request']);
+    assert.deepEqual(judge(withSiteStyles(clean(), section)).status, 'pass');
+    const undone = history.undo(section).section;
+    assert.deepEqual(undone, stored);
+    assert.equal(gate(bundle, undone).blocker, SITE_STYLES_REFUSED);
+    const redone = history.redo(undone).section;
+    assert.deepEqual(redone, section);
+    assert.equal(gate(bundle, redone).blocker, '');
+  }
+  // The session keeps each version whole: the repair lands, and undo and redo swap the versions back and forth.
+  const session = createSession({ _rev: 'a', type: 'page', sections: [stored] }, { type: 'page', fields: [] });
+  assert.ok(session.applyUserOp(set(passing, stored), { ifRev: 'a', rev: 'b' }).ok);
+  assert.deepEqual(session.getSnapshot().doc.sections[0].siteStyles, passing);
+  assert.ok(session.undo({ ifRev: 'b', rev: 'c' }).ok);
+  assert.deepEqual(session.getSnapshot().doc.sections, [stored]);
+  assert.ok(session.redo({ ifRev: 'c', rev: 'd' }).ok);
+  assert.deepEqual(session.getSnapshot().doc.sections[0].siteStyles, passing);
+  // Contract 0.2 cannot send the Undo to Core, so there the repair is refused before anything is sent.
+  const core = editorHistory({ local: () => false, core: () => true });
+  assert.throws(() => core.prepare(stored, [set(passing, stored)]), { code: 'unsupported-op' });
 });

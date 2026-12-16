@@ -14,8 +14,10 @@ export function editorHistory(request) {
     prepare(base, plan) {
       let section = base;
       return plan.map((op) => {
-        if (op?.op === 'restore-removed-block')
-          throw new OpRefused('unsupported-op', 'Restoring a removed block is only available through Undo.');
+        if (op?.op === 'restore-removed-block' || op?.op === 'restore-site-styles') {
+          const what = op.op === 'restore-removed-block' ? 'Restoring a removed block' : 'Putting back site styles';
+          throw new OpRefused('unsupported-op', `${what} is only available through Undo.`);
+        }
         const wire = request.core() ? toCoreOp(op, section) : op;
         const result = apply(section, op);
         section = result.section;

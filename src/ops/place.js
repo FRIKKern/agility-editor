@@ -25,7 +25,9 @@ import { auditSiteStyles, declaresSiteStyles, siteStylesFindings } from '../mode
  *   places?: Record<string, Place> | null }} PinFrameOp
  * @typedef {{ op: 'set-section-variant', section?: string, variant: Section['variant'] | null }} SectionVariantOp
  * @typedef {{ op: 'set-site-styles', section?: string, siteStyles: Section['siteStyles'] | null }} SiteStylesOp
- * @typedef {PlaceOp | RelateOp | UnrelateOp | PinFrameOp | SectionVariantOp | SiteStylesOp} ArrangeOp
+ * @typedef {{ op: 'restore-site-styles', section?: string, siteStyles: unknown }} RestoreSiteStylesOp
+ * @typedef {PlaceOp | RelateOp | UnrelateOp | PinFrameOp | SectionVariantOp | SiteStylesOp | RestoreSiteStylesOp
+ *   } ArrangeOp
  */
 
 /** An op that is refused: `code` says why, `findings` holds the seam 1 faults it would have made. */
@@ -68,12 +70,29 @@ export function applyOp(section, op) {
   return { section: next, inverse };
 }
 
+/** An op's `siteStyles`, read once from an own data property: an accessor is refused, never run. */
+function siteStylesOf(op) {
+  const slot = Object.getOwnPropertyDescriptor(op, 'siteStyles');
+  if (!slot || !Object.hasOwn(slot, 'value')) throw new OpRefused('site-styles', `${op.op} takes siteStyles as data`);
+  return slot.value;
+}
+
+/** What puts the section's site styles back: a refused declaration needs restore-site-styles, since set-site-styles
+ * would refuse it. @param {Section} section */
+function siteStylesInverse(section) {
+  const stored = declaresSiteStyles(section) ? section.siteStyles : null;
+  return { op: siteStylesFindings(section).length ? 'restore-site-styles' : 'set-site-styles', siteStyles: stored };
+}
+
 /** The frame an op names, or a refusal. */
 function frameOf(layout, name) {
   const f = isObject(layout.frames) ? layout.frames[name] : undefined;
   if (!isObject(f)) throw new OpRefused('frame', `${name} is not a frame of this section`);
   return f;
 }
+
+/** Whether `name` is an arrangement verb applyOp takes. @param {unknown} name */
+export const isArrangeVerb = (name) => typeof name === 'string' && Object.hasOwn(VERBS, name);
 
 /** @type {Record<string, (section: Section, op: any) => object>} */
 const VERBS = {
@@ -88,23 +107,33 @@ const VERBS = {
   },
 
   /** Site styles refuse failing pairs: a declaration with a pair under its floor, or one that cannot be checked, is
-   * refused whole with its findings. Null takes the declaration out. A stored declaration that would be refused cannot
-   * be replaced, since undo could not put it back. @param {SiteStylesOp} op */
+   * refused whole with its findings, and null takes the declaration out. `siteStyles` is read once, as an own data
+   * property, and the copy that was checked is the one stored. A stored declaration that is refused can be repaired
+   * or taken out; Undo puts it back exactly with restore-site-styles. @param {SiteStylesOp} op */
   'set-site-styles'(section, op) {
-    const stored = siteStylesFindings(section), code = 'site-styles';
-    if (stored.length) throw new OpRefused(code, 'cannot undo a change to site styles that are refused', stored);
-    if (!Object.hasOwn(op, 'siteStyles')) throw new OpRefused(code, 'set-site-styles takes siteStyles or null');
-    const inverse = { op: op.op, siteStyles: declaresSiteStyles(section) ? section.siteStyles : null };
-    if (op.siteStyles === null) {
+    const value = siteStylesOf(op), inverse = siteStylesInverse(section);
+    if (value === null) {
       delete section.siteStyles;
       return inverse;
     }
-    const { findings } = auditSiteStyles(op.siteStyles);
+    const { findings, data } = auditSiteStyles(value);
     if (findings.length) {
       const faults = findings.map((f) => ({ ...f, path: `siteStyles.${f.path}` }));
-      throw new OpRefused(code, faults[0].message, faults);
+      throw new OpRefused('site-styles', faults[0].message, faults);
     }
-    section.siteStyles = structuredClone(op.siteStyles);
+    section.siteStyles = /** @type {Section['siteStyles']} */ (data);
+    return inverse;
+  },
+
+  /** The Undo of repairing or taking out a refused declaration: puts that declaration back exactly, over a passing
+   * one or none. Only history makes it; a host (core-ops.js) or a session user op cannot send it, so the only refused
+   * declaration it can store is one the section already had. @param {RestoreSiteStylesOp} op */
+  'restore-site-styles'(section, op) {
+    const value = siteStylesOf(op);
+    if (siteStylesFindings(section).length || auditSiteStyles(value).ok)
+      throw new OpRefused('site-styles', 'restore-site-styles puts back a refused declaration over a passing one');
+    const inverse = { op: 'set-site-styles', siteStyles: declaresSiteStyles(section) ? section.siteStyles : null };
+    section.siteStyles = /** @type {Section['siteStyles']} */ (structuredClone(value));
     return inverse;
   },
 
