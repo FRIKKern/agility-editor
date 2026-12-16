@@ -1,0 +1,97 @@
+// Asks Barkpark for one page with PAGE_QUERY (docs/PAGE-SHAPE.md), as a site does at build or request time. Pure but
+// for the one fetch it is handed: it never throws, and every way the ask fails comes back as a finding.
+import { PAGE_QUERY } from './page-shape.js';
+
+/** @typedef {import('../model/types.js').Finding} Finding */
+/**
+ * Where a site reads its pages. `apiUrl` is Barkpark's base URL (https, or http on this machine only), `dataset`
+ * the dataset, `apiVersion` the dated API version, `perspective` Barkpark's perspective (a site reads `published`),
+ * `token` an optional read token sent as a bearer header.
+ * @typedef {{ apiUrl: string, dataset: string, apiVersion: string, perspective: string, token?: string }} SiteConfig
+ */
+/** @typedef {{ status: 200, page: unknown, findings: Finding[] }
+ *   | { status: 500 | 502, findings: Finding[] }} Fetched */
+
+/** The API version the page shape is documented against. */
+export const API_VERSION = '2025-02-19';
+export const PERSPECTIVES = Object.freeze(['published', 'drafts', 'previewDrafts', 'raw']);
+
+const DATASET = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const VERSION = /^\d{4}-\d{2}-\d{2}$/;
+const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
+const finding = (/** @type {string} */ code, /** @type {string} */ path, /** @type {string} */ message) =>
+  ({ code, path, message });
+
+/**
+ * The site's Barkpark settings from its environment (AGILITY_API_URL, AGILITY_DATASET, AGILITY_API_VERSION,
+ * AGILITY_PERSPECTIVE, AGILITY_READ_TOKEN), with the documented version and `published` when they are unset.
+ * @param {Record<string, string | undefined>} env @returns {SiteConfig}
+ */
+export function siteConfig(env) {
+  const token = env.AGILITY_READ_TOKEN?.trim();
+  return { apiUrl: env.AGILITY_API_URL?.trim() ?? '', dataset: env.AGILITY_DATASET?.trim() ?? '',
+    apiVersion: env.AGILITY_API_VERSION?.trim() || API_VERSION, perspective: env.AGILITY_PERSPECTIVE?.trim()
+      || 'published', ...(token ? { token } : {}) };
+}
+
+/** The page ids a static build draws, from AGILITY_PAGE_IDS: comma separated, blanks and repeats dropped.
+ * @param {Record<string, string | undefined>} env @returns {string[]} */
+export const pageIds = (env) => [...new Set((env.AGILITY_PAGE_IDS ?? '').split(',').map((id) => id.trim())
+  .filter(Boolean))];
+
+/** Why `config` and `id` cannot make a query URL, in a stable order; empty when they can.
+ * @param {SiteConfig} config @param {unknown} id @returns {Finding[]} */
+export function configFindings(config, id) {
+  /** @type {Finding[]} */
+  const out = [];
+  const url = URL.canParse(config.apiUrl) ? new URL(config.apiUrl) : null;
+  if (!url || !(url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL.has(url.hostname)))
+    || url.username || url.password || url.search || url.hash)
+    out.push(finding('config', 'apiUrl', 'AGILITY_API_URL is an https URL with no query, or http on this machine'));
+  if (!DATASET.test(config.dataset))
+    out.push(finding('config', 'dataset', 'AGILITY_DATASET is lowercase letters, digits, _ and -'));
+  if (!VERSION.test(config.apiVersion)) out.push(finding('config', 'apiVersion', 'AGILITY_API_VERSION is a date'));
+  if (!PERSPECTIVES.includes(config.perspective))
+    out.push(finding('config', 'perspective', `AGILITY_PERSPECTIVE is one of ${PERSPECTIVES.join(', ')}`));
+  if (typeof id !== 'string' || !id.trim()) out.push(finding('config', 'id', 'a page id is a nonempty string'));
+  return out;
+}
+
+/** Barkpark's query URL for one page: GET …/v<apiVersion>/data/query/<dataset> with `$id` as a JSON string.
+ * @param {SiteConfig} config @param {string} id */
+export function pageQueryUrl(config, id) {
+  const base = config.apiUrl.replace(/\/+$/, '');
+  const params = new URLSearchParams({ query: PAGE_QUERY, $id: JSON.stringify(id), perspective: config.perspective });
+  return `${base}/v${config.apiVersion}/data/query/${config.dataset}?${params}`;
+}
+
+/**
+ * One page answer from Barkpark: status 200 with `page` (null when no page has that id), 500 when the settings
+ * cannot make a query, 502 when Barkpark cannot be reached or does not answer `{ result }`. Never throws.
+ * @param {SiteConfig} config @param {string} id
+ * @param {{ fetch?: (url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean,
+ *   status: number, json(): Promise<unknown> }> }} [options]
+ * @returns {Promise<Fetched>}
+ */
+export async function fetchPage(config, id, { fetch = globalThis.fetch } = {}) {
+  const wrong = configFindings(config, id);
+  if (wrong.length) return { status: 500, findings: wrong };
+  /** @type {Record<string, string>} */
+  const headers = { accept: 'application/json' };
+  if (config.token) headers.authorization = `Bearer ${config.token}`;
+  let response;
+  try { response = await fetch(pageQueryUrl(config, id), { headers }); } catch {
+    return { status: 502, findings: [finding('fetch', '', 'Barkpark could not be reached')] };
+  }
+  if (!response?.ok) {
+    const said = `Barkpark answered ${Number(response?.status) || 'nothing'}`;
+    return { status: 502, findings: [finding('fetch', '', said)] };
+  }
+  let body;
+  try { body = await response.json(); } catch {
+    return { status: 502, findings: [finding('fetch', '', 'Barkpark did not answer JSON')] };
+  }
+  if (body === null || typeof body !== 'object' || !Object.hasOwn(body, 'result'))
+    return { status: 502, findings: [finding('fetch', 'result', 'Barkpark answered without a result')] };
+  return { status: 200, page: /** @type {{ result: unknown }} */ (body).result, findings: [] };
+}
