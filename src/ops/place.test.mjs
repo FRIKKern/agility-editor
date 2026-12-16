@@ -173,3 +173,13 @@ test('a malformed op is refused and changes nothing', () => {
   refused({ op: 'move-block', id: 'h1' }, 'op');
   refused({ op: 'toString' }, 'op');
 });
+
+test('a prototype-named frame or block is refused and Object.prototype stays clean', () => {
+  for (const frame of ['__proto__', 'constructor', 'toString']) {
+    refused({ op: 'place', frame, id: 'h1', area: [1, 1, 2, 2], derived: DERIVED }, 'frame');
+    refused({ op: 'pin-frame', frame, pin: PIN, places: DERIVED }, 'frame');
+  }
+  refused({ op: 'place', frame: 'wide', id: '__proto__', area: [1, 1, 2, 2] }, 'id');
+  assert.equal(Object.hasOwn(Object.prototype, 'places'), false);
+  assert.equal(Object.hasOwn(Object.prototype, 'pin'), false);
+});

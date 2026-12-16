@@ -87,7 +87,8 @@ function siteStylesInverse(section) {
 
 /** The frame an op names, or a refusal. */
 function frameOf(layout, name) {
-  const f = isObject(layout.frames) ? layout.frames[name] : undefined;
+  // Own frames only: `__proto__` would otherwise name Object.prototype and the op would write to it.
+  const f = isObject(layout.frames) && Object.hasOwn(layout.frames, name) ? layout.frames[name] : undefined;
   if (!isObject(f)) throw new OpRefused('frame', `${name} is not a frame of this section`);
   return f;
 }
@@ -142,7 +143,7 @@ const VERBS = {
   place({ layout }, op) {
     const f = frameOf(layout, op.frame);
     const id = op.id;
-    if (typeof id !== 'string') throw new OpRefused('id', 'place names one block id');
+    if (typeof id !== 'string' || id === '__proto__') throw new OpRefused('id', 'place names one block id');
     if (!isPinned(f)) {
       if (!isObject(op.derived)) throw new OpRefused('derived', `${op.frame} is derived: place needs its boxes`);
       if (op.area === null) throw new OpRefused('area', `${op.frame} is derived: it has no place to take out`);
@@ -151,7 +152,7 @@ const VERBS = {
       write(f.places, id, op);
       return inverse;
     }
-    const old = f.places[id];
+    const old = Object.hasOwn(f.places, id) ? f.places[id] : undefined;
     if (op.area === null) {
       if (!isObject(old)) throw new OpRefused('area', `${id} has no place in ${op.frame} to take out`);
       const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: structuredClone(f.places) };
