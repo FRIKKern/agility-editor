@@ -1,18 +1,14 @@
 import { figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
-  DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, figureHtml, formHtml, frameAt, proseHtml, resolvePlaces,
-  sectionPadding, tokenVar,
+  DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
-import { actionHref } from '../../src/canvas/action.js';
-import { headingStyle, leadStyle } from '../../src/canvas/lead.js';
+import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
-import { cleanWords } from '../../src/model/block-words.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
-import { anchorOf, uniqueAnchors } from '../../src/model/heading-anchor.js';
+import { uniqueAnchors } from '../../src/model/heading-anchor.js';
 import {
-  EMPTY_READER_COPY, actionWords, addressLinkName, firstWords, headingGapWarning, headingWords, isAction, isHeading,
-  liveReaderBlock, noHeadingWarnings, printedAddress, readerSectionTitle,
+  EMPTY_READER_COPY, headingGapWarning, liveReaderBlock, noHeadingWarnings, readerSectionTitle,
 } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 import { framesByText } from './live-page.mjs';
@@ -103,50 +99,6 @@ main[data-live] [data-slot=agility-block] img::after {
 
 export const liveSurface = (content) => `<main data-live>${content}</main>`;
 
-/** A style attribute, none for no style. A Hero's parts take theirs from lead.js, as the canvas does.
- * @param {string} style */
-const styled = (style) => style ? ` style="${style}"` : '';
-
-/** A block readers miss leaves its grid cell empty, so its track can collapse. A heading's link target is its id
- * when it names no other heading and not the page. @param {import('../../src/model/types.js').Block | undefined} block
- * @param {ReadonlySet<string>} anchors @param {unknown} [pageUrl] */
-export function liveBlock(block, fields, anchors, pageUrl) {
-  if (!block) return '';
-  const mark = `data-block="${escapeHtml(block.id)}"`;
-  if (block.type === 'divider') return `<hr ${mark}>`;
-  if (isAction(block)) {
-    const label = actionWords(block);
-    const href = actionHref(block);
-    const kind = block.type === 'link' ? 'link' : 'action';
-    const name = addressLinkName(block, label, href), paper = printedAddress(label, href, pageUrl);
-    const slot = `${mark} data-slot="agility-${kind}" dir="auto"${styled(leadStyle(block, !!href))}`
-      + (name ? ` aria-label="${escapeHtml(name)}"` : '') + (paper ? ` data-print="${escapeHtml(paper)}"` : '');
-    return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
-      : `<span ${slot}>${escapeHtml(label)}</span>`;
-  }
-  const level = headingLevel(block);
-  if (level) {
-    const anchor = anchorOf(block);
-    const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
-    const words = escapeHtml(headingWords(block));
-    return `<h${level} ${mark}${id} dir="auto"${styled(headingStyle(block, level))}>${words}</h${level}>`;
-  }
-  if (block.type === 'figure' || block.type === 'image') {
-    return figureHtml(block, { mark, escape: escapeHtml });
-  }
-  if (block.type === 'form') {
-    return formHtml(block, { mark, escape: escapeHtml, note: escapeHtml(`${block.id}-preview-note`) });
-  }
-  return proseHtml(block, { mark, escape: escapeHtml, fields });
-}
-
-/** @param {import('../../src/model/types.js').Block} block */
-function headingLevel(block) {
-  if (!isHeading(block)) return;
-  const raw = typeof block.level === 'number' ? block.level : 2;
-  return Math.min(6, Math.max(1, Math.round(raw)));
-}
-
 /**
  * Explain a measured heading skip when an omitted heading could have supplied the first missing level, and a page
  * whose headings readers all miss.
@@ -211,12 +163,10 @@ export function liveEmptySection(section) {
  */
 export function renderLive({ section, fields }, frame, links) {
   const shown = section.blocks.map((block) => liveReaderBlock(block, fields));
-  const headings = shown.filter((block) => block && isHeading(block));
-  const heading = headings.find((block) => headingLevel(block) === 1) ?? headings[0];
-  const title = (heading && cleanWords(headingWords(heading))) || readerSectionTitle(section) || firstWords(shown)
-    || undefined;
+  // Blocks and the tab's name as a site page draws them (src/canvas/page-render.js): one copy of the markup.
+  const title = pageTitle(shown, [section]) || undefined;
   const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
-  const content = shown.map((block) => liveBlock(block, fields, anchors, section.pageUrl));
+  const content = shown.map((block) => blockHtml(block, fields, anchors, section.pageUrl));
   const padding = sectionPadding(section);
   const css = LIVE_CSS + (padding ? `main[data-live] [data-section] { padding-inline: ${padding}; }` : '');
   if (!content.some(Boolean)) return assetDocument(liveSurface(liveEmptySection(section)), { css, links, title });

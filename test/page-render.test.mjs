@@ -1,8 +1,11 @@
 // A site page drawn from PAGE_QUERY's answer: every golden page drawn or refused by its findings, reading order and
-// focal crops kept per frame, the same block markup /live draws, and nothing a page stores escaping into markup.
+// focal crops kept per frame, the same block markup /live and /site draw (one copy of it, in page-render.js), and
+// nothing a page stores escaping into markup.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PAGE_QUERY, pageShapeFindings } from '../src/core/page-shape.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { liveReaderBlock } from '../src/model/reader-words.js';
@@ -78,6 +81,56 @@ test('the M1 page draws its blocks exactly as /live does, titled by its h1', asy
   assert.deepEqual(drawnOrder(site.html), ['h1', 'p1', 'img', 'a1']);
   assert.deepEqual(site.readingOrder, page.readingOrder);
   assert.equal(JSON.stringify(renderPageShape(structuredClone(page))), JSON.stringify(site), 'same page, same bytes');
+});
+
+test('every block kind is drawn the same on a site page, /live and /site, titled the same', async () => {
+  const section = createM1Page();
+  section.blocks.push(
+    { id: 'join', type: 'button', text: 'Sign up', href: '/join?plan=one&view=full' },
+    { id: 'mail', type: 'link', label: 'Write us', href: 'mailto:someone@example.com' },
+    { id: 'plain', type: 'button', text: 'No address' },
+    { id: 'deep', type: 'heading', level: 9, heading: 'Deep <b>"\'&', anchor: 'deep' },
+    { id: 'rule', type: 'divider' },
+    { id: 'note', type: 'callout', title: 'Note', text: 'Careful' },
+    { id: 'said', type: 'quote', text: 'Said', attribution: 'Someone' },
+    { id: 'steps', type: 'list', items: ['one', { text: 'two' }] },
+    { id: 'clip', type: 'video', title: 'A walk' },
+    { id: 'signup', type: 'form', title: 'Join', fields: [{ id: 'email', type: 'email', label: 'Email' }] },
+  );
+  const page = await answer([section]);
+  const site = renderPageShape(page);
+  assert.equal(site.status, 200, refusalMessage(site));
+  const liveDoc = renderLive({ section: page.sections[0], fields: page.fields }, undefined, []);
+  const devDoc = renderDevSite({ page: { title: site.title }, parts: [{ slot: 'main', section: page.sections[0] }] },
+    page.fields, null, '');
+  const mine = blockMarkup(site.html);
+  assert.equal(mine.length, section.blocks.length, 'one cell per block');
+  assert.deepEqual(blockMarkup(liveDoc), mine, '/live draws the site page\'s block markup byte for byte');
+  assert.deepEqual(blockMarkup(devDoc), mine, '/site draws the site page\'s block markup byte for byte');
+  assert.match(liveDoc, new RegExp(`<title>${site.title}</title>`), 'the tab is named the same');
+  // Every kind of markup the renderer has is in the comparison, so a kind drawn differently cannot slip past it.
+  const drawn = mine.join('\n');
+  for (const kind of [/^<h1 /m, /^<h6 [^>]* id="deep"/m, /^<p data-block="p1"/m, /^<hr /m, /^<figure><img /m,
+    /^<a [^>]*agility-action/m, /^<a [^>]*agility-link[^>]* data-print=/m, /^<div data-block="note"/m,
+    /^<blockquote data-block="said"/m, /^<ul data-block="steps"/m,
+    /^<div data-block="signup" data-slot="agility-form"/m,
+  ]) assert.match(drawn, kind);
+  assert.ok(mine.includes(''), 'a block readers miss (the video) leaves its cell empty everywhere');
+  assert.equal(drawn.includes('<b>'), false);
+});
+
+test('block markup has one copy: only page-render.js draws a block from its kinds', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const code = (dir) => readdirSync(join(root, dir), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && /\.m?js$/.test(f.name) && !/\.test\.mjs$/.test(f.name))
+    .filter((f) => !f.parentPath.includes('plant'))
+    .map((f) => relative(root, join(f.parentPath, f.name)));
+  const files = ['src', 'scripts', 'judge', 'feel'].flatMap(code);
+  assert.ok(files.length > 100, `read ${files.length} files`);
+  // A caller of the kinds' markup helpers (not their own definitions) is a block renderer.
+  const CALL = /(?<!function )\b(?:proseHtml|formHtml|figureHtml)\(/;
+  const renderers = files.filter((f) => CALL.test(readFileSync(join(root, f), 'utf8')));
+  assert.deepEqual(renderers, ['src/canvas/page-render.js']);
 });
 
 test('a page of several sections matches the dev server\'s /site: blocks, heading targets, grid areas', async () => {
