@@ -1,8 +1,6 @@
-// Declarative compositions (M6). A composition is plain data: an id, a title and its members, each a block without
-// an id and its box on the 24-column wide grid. Admission copies it without running any of its code (copyData),
-// holds it to the rules the built-in catalogue keeps, and lays it out as the section it would add, which seam 1 must
-// find valid. What passes has the catalogue's own shape, frozen, so instantiateTemplate takes it as it takes a
-// built-in. The built-ins come in through this same door (block-template-catalog.js).
+// Declarative compositions (M6): plain data, an id, a title and members (a block without an id, and its box on the
+// wide grid). Admission copies it without running its code, holds it to the catalogue's rules and seam 1, and
+// returns the catalogue's shape, frozen, which instantiateTemplate takes like a built-in.
 
 import { copyData, isDataRecord } from '../model/intent.js';
 import { validateSection } from '../model/place.js';
@@ -159,8 +157,9 @@ export function deepFreeze(value) {
   return Object.freeze(value);
 }
 
-/** @param {any} data @param {unknown} raw @param {Set<string>} taken @returns {Composition} */
-function build(data, raw, taken) {
+/** @param {any} data @param {unknown} raw @param {Set<string>} taken @param {boolean} fields
+ * @returns {Composition} */
+function build(data, raw, taken, fields) {
   if (!isRecord(data)) refuse('composition', 'composition', 'a composition is an object');
   for (const field of Object.keys(data))
     if (!FIELDS.includes(field)) refuse('field', `composition.${field}`, `${field} is not a composition field`);
@@ -199,20 +198,22 @@ function build(data, raw, taken) {
   const section = probe(plan);
   const faults = validateSection(section).map((f) => ({ ...f, path: `composition.section.${f.path}` }));
   if (faults.length) throw new Refused(faults);
-  const fields = list.flatMap((_, index) => blockFindings(section, index, `composition.members.${index}.block`));
-  if (fields.length) throw new Refused(fields);
+  const words = fields ? list.flatMap((_, index) => blockFindings(section, index, `composition.members.${index}.block`))
+    : [];
+  if (words.length) throw new Refused(words);
   return plan;
 }
 
 /**
  * Admit a declarative composition, or say every reason it is refused. Nothing in the input runs: an accessor, a
  * proxy that throws, a class instance, a cycle or a sparse list is refused as data. `taken` lists the ids in use.
- * @param {unknown} input @param {{ taken?: Iterable<string> }} [options] @returns {Admission}
+ * `fields: false` skips the field values' check (it needs URL): only built-ins, admitted at load, use it.
+ * @param {unknown} input @param {{ taken?: Iterable<string>, fields?: boolean }} [options] @returns {Admission}
  */
-export function admitComposition(input, { taken = [] } = {}) {
+export function admitComposition(input, { taken = [], fields = true } = {}) {
   try {
     const data = copyData(input, 'composition', (path, message) => refuse('data', path, message));
-    const composition = deepFreeze(build(data, input, new Set(taken)));
+    const composition = deepFreeze(build(data, input, new Set(taken), fields !== false));
     admitted.add(composition);
     return { ok: true, composition };
   } catch (error) {

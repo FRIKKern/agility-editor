@@ -51,6 +51,10 @@ test('four third-party compositions are admitted and land as valid sections', ()
 test('the built-in catalogue comes in through the same door', () => {
   assert.equal(COMPOSITIONS.length, 11);
   for (const composition of COMPOSITIONS) assert.ok(isAdmittedComposition(composition), composition.metadata.id);
+  for (const { metadata: { id, title, priority, group }, members } of COMPOSITIONS) {
+    const full = admitComposition(structuredClone({ id, title, priority, group, members }));
+    assert.equal(full.ok, true, `${id} under the full rules: ${JSON.stringify(full)}`);
+  }
   const hero = admitBlockTemplate({ ...THIRD_PARTY[0], id: 'hero' });
   assert.deepEqual(hero.ok === false && hero.findings.map((f) => f.code), ['id-taken']);
 });
@@ -70,6 +74,15 @@ function variant(change) {
   change(input);
   return input;
 }
+
+test('the field rule is left out only on request, never by the third-party door', () => {
+  const unsafe = { id: 'unsafe-link', title: 'Unsafe link', members: [
+    { key: 'go', block: { type: 'action', label: 'Go', href: 'javascript:0' }, wide: [1, 1, 2, 9] },
+  ] };
+  assert.equal(admitComposition(unsafe).ok, false);
+  assert.equal(admitBlockTemplate(unsafe).ok, false);
+  assert.equal(admitComposition(unsafe, { fields: false }).ok, true);
+});
 
 test('invalid compositions are refused with structured findings', () => {
   /** @type {[label: string, input: unknown, code: string][]} */
