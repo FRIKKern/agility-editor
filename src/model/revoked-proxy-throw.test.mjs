@@ -81,6 +81,31 @@ test('auditSiteStyles turns each into one invalid-site-styles finding, never a t
           message: 'site styles are plain JSON data (cannot be read as JSON data)' }] }, name);
     }
   }
+  // At the root, and as a skins list that is an array proxy, the root and cap checks read it before the copy does.
+  const unreadable = { ok: false, pairs: 0, passed: 0, data: null, findings: [{ code: 'invalid-site-styles',
+    path: 'site', message: 'site styles are plain JSON data (cannot be read as JSON data)' }] };
+  // A throw is caught here, never inspected: the runner itself would read a thrown revoked proxy and fault.
+  const audit = (/** @type {unknown} */ value) => { try { return auditSiteStyles(value); } catch { return 'threw'; } };
+  /** @param {() => unknown} thrown */
+  const arrays = (thrown) => [
+    new Proxy([], { get() { throw thrown(); } }),
+    new Proxy([{ pairs: [] }], { getOwnPropertyDescriptor() { throw thrown(); } }),
+    new Proxy([{ pairs: [] }], { getOwnPropertyDescriptor: (t, k) => k === '0' ? (() => { throw thrown(); })()
+      : Reflect.getOwnPropertyDescriptor(t, k) }),
+  ];
+  for (const [name, thrown] of Object.entries(THROWN)) {
+    for (const proxy of [...hostile(thrown), revoked()]) {
+      assert.deepEqual(audit(proxy), unreadable, `${name} at the root`);
+    }
+    for (const skins of [...arrays(thrown), revoked()]) {
+      assert.deepEqual(audit({ skins }), unreadable, `${name} as an array proxy of skins`);
+    }
+  }
+  // A list over the cap found before a later skin throws is refused whole too, with the one finding.
+  const long = Array.from({ length: 10_001 }, () => ({ kind: 'ui' }));
+  const later = new Proxy([{ pairs: long }, {}], { getOwnPropertyDescriptor: (t, k) => k === '1'
+    ? (() => { throw revoked(); })() : Reflect.getOwnPropertyDescriptor(t, k) });
+  assert.deepEqual(audit({ skins: later }), unreadable);
   // The copy's own refusals still say what they refused.
   const cyclic = { skins: [{ pairs: [] }] };
   cyclic.skins[0].self = cyclic;
