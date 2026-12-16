@@ -35,7 +35,7 @@ function goldenPages() {
 
 test('every golden page is drawn in reading order, or refused with exactly its findings', async () => {
   const pages = goldenPages();
-  let drawn = 0, refused = 0, missed = 0;
+  let drawn = 0, refused = 0, textNodes = 0;
   for (const { name, doc } of pages) {
     const page = await runQuery([doc], PAGE_QUERY, { id: 'home' });
     const findings = pageShapeFindings(page);
@@ -47,15 +47,16 @@ test('every golden page is drawn in reading order, or refused with exactly its f
     }
     drawn++;
     assert.equal(result.status, 200, name);
-    // A block readers miss (as /live misses it) leaves its cell empty and the rest keep their order.
+    // Readers miss no golden block (as /live misses none), so every block is drawn, in reading order.
     const blocks = page.sections.flatMap((section) => section.blocks);
     const seen = blocks.filter((block) => liveReaderBlock(block, page.fields)).map(({ id }) => id);
-    // Today the only misses are paragraphs of portable-doc text nodes ({ type: 'text', value }): the reader reads
-    // no `value` yet, and /live misses them the same way. Any other miss fails here.
-    for (const block of blocks.filter((b) => !seen.includes(b.id))) {
-      missed++;
-      assert.equal(block.type, 'paragraph', name);
-      assert.ok(block.content.every((node) => node.type === 'text' && typeof node.value === 'string'), name);
+    assert.deepEqual(seen, blocks.map(({ id }) => id), `${name}: no block is missed`);
+    // Paragraphs of portable-doc text nodes ({ type: 'text', value }) draw their words in their own cell.
+    for (const block of blocks.filter((b) => b.type === 'paragraph' && Array.isArray(b.content))) {
+      textNodes++;
+      const words = block.content.map((node) => node.value).join('');
+      const cell = new RegExp(`<p data-block="${block.id}" dir="auto"[^>]*>([^<]*)</p>`).exec(result.html);
+      assert.equal(cell?.[1], words, `${name}: ${block.id} draws its words`);
     }
     assert.deepEqual(drawnOrder(result.html), seen, `${name}: blocks in reading order`);
     assert.deepEqual(blocks.map(({ id }) => id), page.readingOrder);
@@ -64,7 +65,7 @@ test('every golden page is drawn in reading order, or refused with exactly its f
     assert.equal(result.css.includes('<'), false);
   }
   assert.ok(drawn >= 10 && refused >= 10, `drew ${drawn} and refused ${refused} of ${pages.length}: both are proven`);
-  assert.ok(missed > 0, 'the goldens hold the known miss, so this rule is exercised');
+  assert.ok(textNodes > 0, `drew ${textNodes} text-node paragraphs, so their words are proven`);
 });
 
 test('the M1 page draws its blocks exactly as /live does, titled by its h1', async () => {
