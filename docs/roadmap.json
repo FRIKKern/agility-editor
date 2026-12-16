@@ -29,7 +29,7 @@
       { "text": "Site styles refuse failing pairs", "met": true, "proof": "judge/browser/m3-site-styles.test.mjs" }
     ] },
     { "id": "M4", "name": "The site", "criteria": [
-      { "text": "The site type, global sections, redirects and sitemap ship", "met": false },
+      { "text": "The site type, global sections, redirects and sitemap ship", "met": true, "proof": "judge/m4-site-ships.test.mjs" },
       { "text": "PERF-1 is green on the live URL", "met": false },
       { "text": "website-starter builds from pages in Next and Astro", "met": false },
       { "text": "GROQ returns a documented page shape", "met": false }
