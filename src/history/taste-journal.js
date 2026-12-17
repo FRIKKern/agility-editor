@@ -18,6 +18,9 @@ export class TasteJournalError extends Error {
   }
 }
 
+/** No refusal yet: never equal to anything a trap throws, undefined included. */
+const NONE = Symbol('no refusal');
+
 /** @param {unknown} value @returns {value is string} */
 const named = (value) => typeof value === 'string' && value.length > 0 && value.trim() === value;
 
@@ -29,24 +32,44 @@ function freezeData(value) {
   }
 }
 
-/** @param {unknown} value @param {string} name @returns {DataRecord} */
-function snapshot(value, name) {
-  if (!isDataRecord(value) || !Object.keys(value).length) {
-    throw new TasteJournalError('data', `${name} needs a nonempty data record`);
+/** An own data property; none for a prototype's, an accessor, or a proxy whose trap throws.
+ * @param {unknown} record @param {string} key */
+function own(record, key) {
+  try {
+    const entry = record !== null && typeof record === 'object' ? Object.getOwnPropertyDescriptor(record, key) : null;
+    return entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
+  } catch {
+    return undefined;
   }
-  const data = copyData(value, name, (path, message) => {
-    throw new TasteJournalError('data', `${path} ${message}`);
-  });
-  freezeData(data);
-  return data;
+}
+
+/** A frozen copy of a nonempty data record. A value that cannot be read, such as a revoked proxy, is refused as data:
+ * what a trap threw is never passed on or asked what it is.
+ * @param {unknown} value @param {string} name @returns {DataRecord} */
+function snapshot(value, name) {
+  /** @type {unknown} */ let refusal = NONE;
+  const refuse = (/** @type {string} */ message) => { throw (refusal = new TasteJournalError('data', message)); };
+  try {
+    const empty = `${name} needs a nonempty data record`;
+    if (!isDataRecord(value)) refuse(empty);
+    // Counted on the copy: a proxy may report keys once and none the next time.
+    const data = copyData(value, name, (path, message) => refuse(`${path} ${message}`));
+    if (!Object.keys(data).length) refuse(empty);
+    freezeData(data);
+    return data;
+  } catch (error) {
+    if (error === refusal) throw error;
+    throw new TasteJournalError('data', `${name} cannot be read as data`);
+  }
 }
 
 /**
  * Start a journal for one target projection of one source revision. The caller supplies the verified Stage 1 IR.
- * Create a fresh journal when the source revision or projection changes.
+ * Create a fresh journal when the source revision or projection changes. Options are read from their own data.
  * @param {{ sourceRev: string, surface: string, checkpoint: unknown }} options @returns {Journal}
  */
-export function createTasteJournal({ sourceRev, surface, checkpoint }) {
+export function createTasteJournal(options) {
+  const [sourceRev, surface, checkpoint] = ['sourceRev', 'surface', 'checkpoint'].map((key) => own(options, key));
   if (!named(sourceRev) || !named(surface)) {
     throw new TasteJournalError('scope', 'a checkpoint needs a source revision and target surface');
   }
@@ -66,8 +89,11 @@ function findIteration(journal, id) {
   return journal.entries.findIndex((entry) => entry.kind === 'iteration' && entry.id === id);
 }
 
-/** @param {DataRecord} translation @param {DataRecord} comparison @returns {Decision} */
-function decide({ ok, violations }, { decision }) {
+/** The verdict and decision come from the records' own data, never from Object.prototype.
+ * @param {DataRecord} translation @param {DataRecord} comparison @returns {Decision} */
+function decide(translation, comparison) {
+  const ok = own(translation, 'ok'), violations = own(translation, 'violations');
+  const decision = own(comparison, 'decision');
   if (!Array.isArray(violations) || ok !== (violations.length === 0)) {
     throw new TasteJournalError('review', 'expected a translation verdict with its violations');
   }
@@ -82,11 +108,14 @@ function decide({ ok, violations }, { decision }) {
  * `basedOn` as `journal.head` before review begins. Submit the result against the latest journal value.
  * The head is a local identity token, so a pending review cannot follow a different branch or checkpoint.
  * A passing candidate becomes active. A refinement keeps the current projection. A regression selects Stage 1.
+ * The review is read from its own data: one that cannot be read is stale.
  * @param {Journal} journal
  * @param {{ basedOn: Head, id: string, candidate: unknown, translation: unknown, comparison: unknown }} review
  * @returns {Journal}
  */
-export function recordTasteIteration(journal, { basedOn, id, candidate, translation, comparison }) {
+export function recordTasteIteration(journal, review) {
+  const [basedOn, id, candidate, translation, comparison] = ['basedOn', 'id', 'candidate', 'translation', 'comparison']
+    .map((key) => own(review, key));
   if (basedOn !== journal.head) throw new TasteJournalError('stale', 'the review belongs to a different journal head');
   if (!named(id) || findIteration(journal, id) !== -1) {
     throw new TasteJournalError('iteration', 'a taste iteration needs a unique id');
