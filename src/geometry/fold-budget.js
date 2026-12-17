@@ -2,83 +2,81 @@ import { computeSurfaceGrid } from './surface-grid.js';
 
 /** @typedef {import('./surface-grid.js').Viewport & { height: number }} FoldViewport */
 /** @typedef {{ x: number, y: number, width: number, height: number }} Rect */
-/** @typedef {Rect & {
- *   id: string, type: string, level?: number, primary?: boolean, visible?: boolean,
- *   interactive?: boolean, reading?: boolean
- * }} FoldBlock */
+/** @typedef {Rect & { id: string, type: string, level?: number, primary?: boolean, visible?: boolean,
+ *   interactive?: boolean, reading?: boolean }} FoldBlock */
 /** @typedef {{ left: number, right: number, top: number, bottom: number }} Edges */
 /** @typedef {{ id: string, visibility: 'full' | 'clipped' | 'outside', visibleFraction: number }} Visibility */
 /** @typedef {Visibility & { primary: boolean }} HeadingVisibility */
 /** @typedef {HeadingVisibility & { reachable: boolean }} ActionVisibility */
 /** @typedef {import('../model/types.js').Finding & { blockId?: string }} FoldFinding */
 
-export const TIER1_FOLD_VIEWPORTS = Object.freeze([
-  Object.freeze({ surface: 'web', width: 1280, height: 720 }),
-  Object.freeze({ surface: 'web', width: 768, height: 1024 }),
-  Object.freeze({ surface: 'web', width: 375, height: 667 }),
-  Object.freeze({ surface: 'mail', width: 600, height: 480 }),
-  Object.freeze({ surface: 'mail', width: 375, height: 667 }),
-  Object.freeze({ surface: 'tui', width: 80, height: 24 }),
-  Object.freeze({ surface: 'tui', width: 100, height: 32 }),
-  Object.freeze({ surface: 'tui', width: 160, height: 48 }),
-]);
+/** @param {'web' | 'mail' | 'tui'} surface @param {number} width @param {number} height */
+const preset = (surface, width, height) => Object.freeze({ surface, width, height });
+export const TIER1_FOLD_VIEWPORTS = Object.freeze([preset('web', 1280, 720), preset('web', 768, 1024),
+  preset('web', 375, 667), preset('mail', 600, 480), preset('mail', 375, 667), preset('tui', 80, 24),
+  preset('tui', 100, 32), preset('tui', 160, 48)]);
 
 // Saved at load, so a page that later replaces one cannot steer a fold budget.
 const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, hasOwn = Object.hasOwn;
 const ownKeys = Reflect.ownKeys, apply = Reflect.apply, isArray = Array.isArray, max = Math.max, min = Math.min;
-const finite = Number.isFinite, safeInteger = Number.isSafeInteger;
-const trim = String.prototype.trim, sort = Array.prototype.sort;
-const SavedMap = Map, mapHas = Map.prototype.has, mapSet = Map.prototype.set;
-const TypeErr = TypeError, RangeErr = RangeError, EPSILON = Number.EPSILON;
-const BAD = Symbol('unreadable'); // An accessor, a hidden key or a trap that throws: no data.
+const finite = Number.isFinite, safeInteger = Number.isSafeInteger, trim = String.prototype.trim;
+const sort = Array.prototype.sort, TypeErr = TypeError, RangeErr = RangeError, EPSILON = Number.EPSILON;
+const SavedMap = Map, mapGet = Map.prototype.get, mapHas = Map.prototype.has, mapSet = Map.prototype.set;
+const BAD = Symbol('unreadable'); // An accessor, a hidden key or a throwing trap.
+/** @param {unknown} value @returns {value is object} */
+const isObject = (value) => value !== null && (typeof value === 'object' || typeof value === 'function');
 
-const ACTIONS = Object.freeze({ __proto__: null, action: true, link: true, button: true });
-const PROSE = Object.freeze({ __proto__: null, heading: true, paragraph: true, text: true, 'rich-text': true,
-  body: true, quote: true, callout: true, list: true, table: true });
-const FLAGS = Object.freeze(['primary', 'visible', 'interactive', 'reading']);
+const ACTION = 2, KIND = { __proto__: null, action: ACTION, link: ACTION, button: ACTION, heading: 1, paragraph: 1,
+  text: 1, 'rich-text': 1, body: 1, quote: 1, callout: 1, list: 1, table: 1 }; // Every kind reads by default.
+const FLAGS = ['primary', 'visible', 'interactive', 'reading'];
 const HERO_MINIMUM = 0.5;
 const DENSITY_LIMIT = 0.75;
 const PIXEL_EPSILON = 1e-7; // Fractional track boundaries can accumulate rounding error.
 
-/** The own data at `key`: undefined with no own key, BAD with no readable data.
- * @param {unknown} value @param {PropertyKey} key @param {boolean} [hidden] */
-function own(value, key, hidden = false) {
-  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return undefined;
-  try {
-    const entry = describe(value, key);
-    if (entry === undefined) return undefined;
-    return (hidden || entry.enumerable === true) && hasOwn(entry, 'value') ? entry.value : BAD;
-  } catch {
-    return BAD;
-  }
+/** Own data, read once per object and key: undefined if not own, BAD if not readable data. */
+function reader() {
+  const cache = new SavedMap();
+  return (/** @type {unknown} */ value, /** @type {PropertyKey} */ key) => {
+    if (!isObject(value)) return undefined;
+    let seen = apply(mapGet, cache, [value]);
+    if (!seen) apply(mapSet, cache, [value, seen = { __proto__: null }]);
+    if (hasOwn(seen, key)) return seen[key];
+    let data = BAD;
+    try {
+      const entry = describe(value, key);
+      data = !entry ? undefined : entry.enumerable === true && hasOwn(entry, 'value') ? entry.value : BAD;
+    } catch {}
+    put(seen, key, data);
+    return data;
+  };
 }
 
-/** Defines plain data: no prototype setter runs. @param {object} to @param {PropertyKey} key @param {unknown} value */
+/** Defines data that no prototype setter takes. @param {object} to */
 function put(to, key, value) {
   define(to, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, enumerable: true, writable: true,
     configurable: true }));
 }
 
-/** Each block read once as own data into a record with no prototype, then checked. A hole or an accessor in the
- * list holds no block (Array.prototype never fills one), so it has no id.
- * @param {unknown} list @param {boolean} cells */
-function readBlocks(list, cells) {
-  let keys = [];
+/** Blocks read once as own data into records with no prototype, then checked; a hole has no id.
+ * @param {ReturnType<typeof reader>} own @param {unknown} list @param {boolean} cells */
+function readBlocks(own, list, cells) {
+  let keys = [], length = 0;
   try {
-    if (isArray(list)) keys = ownKeys(list);
+    if (isArray(list)) keys = ownKeys(list), length = describe(list, 'length').value;
   } catch {}
-  const length = keys.length ? own(list, 'length', true) : 0;
   if (!safeInteger(length) || length < 1 || length > 0xffffffff) throw new TypeErr('expected at least one fold block');
-  // Fewer own keys than the length means a hole: a long sparse list is refused before it is walked.
+  // Fewer own keys than its length is a hole: a sparse list is never walked.
   if (keys.length <= length) throw new TypeErr('fold blocks need unique, nonempty ids');
   const known = new SavedMap();
   const repeat = (key) => apply(mapHas, known, [key]) || (apply(mapSet, known, [key, true]), false);
   /** @type {FoldBlock[]} */ const blocks = [];
   for (let i = 0; i < length; i++) {
-    const item = own(list, i), id = own(item, 'id');
-    // One object twice repeats its id, even when a proxy answers with another the second time.
-    if ((typeof item === 'object' && item !== null && repeat(item)) || typeof id !== 'string'
-      || !apply(trim, id, []) || repeat(id)) throw new TypeErr('fold blocks need unique, nonempty ids');
+    const item = own(list, i);
+    // One object twice is a repeated id.
+    const id = isObject(item) && repeat(item) ? '' : own(item, 'id');
+    if (typeof id !== 'string' || !apply(trim, id, []) || repeat(id)) {
+      throw new TypeErr('fold blocks need unique, nonempty ids');
+    }
     const type = own(item, 'type');
     if (typeof type !== 'string' || !apply(trim, type, [])) throw new TypeErr('fold blocks need a type');
     const x = own(item, 'x'), y = own(item, 'y'), width = own(item, 'width'), height = own(item, 'height');
@@ -98,8 +96,7 @@ function readBlocks(list, cells) {
   return blocks;
 }
 
-/** Primary ids, as a record with no prototype, among the blocks `pick` keeps.
- * @param {FoldBlock[]} blocks @param {(block: FoldBlock) => boolean} pick @param {boolean} [preferH1] */
+/** Primary ids among the blocks `pick` keeps. @param {FoldBlock[]} blocks @param {(b: FoldBlock) => boolean} pick */
 function primaryIds(blocks, pick, preferH1 = false) {
   const ids = { __proto__: null };
   let declared = false, first = null, firstH1 = null;
@@ -119,10 +116,8 @@ function primaryIds(blocks, pick, preferH1 = false) {
 /** @param {Readonly<FoldBlock>} block @param {Rect} screen @returns {Edges | null} */
 function clipToScreen(block, screen) {
   if (block.visible === false) return null;
-  const left = max(block.x, screen.x);
-  const right = min(block.x + block.width, screen.x + screen.width);
-  const top = max(block.y, screen.y);
-  const bottom = min(block.y + block.height, screen.y + screen.height);
+  const left = max(block.x, screen.x), right = min(block.x + block.width, screen.x + screen.width);
+  const top = max(block.y, screen.y), bottom = min(block.y + block.height, screen.y + screen.height);
   return right > left && bottom > top ? { left, right, top, bottom } : null;
 }
 
@@ -137,16 +132,15 @@ function blockVisibility(block, clip, epsilon) {
 }
 
 /** Sweep vertical strips and merge their occupied intervals, counting overlaps once.
- * @param {Edges[]} rects @param {Rect} screen
- */
+ * @param {Edges[]} rects @param {Rect} screen */
 function readingDensity(rects, screen) {
   /** @type {number[]} */ const cuts = [];
   for (let i = 0; i < rects.length; i++) put(cuts, 2 * i, rects[i].left), put(cuts, 2 * i + 1, rects[i].right);
   apply(sort, cuts, [(a, b) => a - b]);
   apply(sort, rects, [(a, b) => a.top - b.top]);
   let ratio = 0;
-  for (let i = 1, start = cuts[0]; i < cuts.length; i++) {
-    const end = cuts[i];
+  for (let i = 1; i < cuts.length; i++) {
+    const start = cuts[i - 1], end = cuts[i];
     if (end === start) continue;
     let occupied = 0, lastBottom = screen.y;
     for (let r = 0; r < rects.length; r++) {
@@ -156,48 +150,47 @@ function readingDensity(rects, screen) {
       lastBottom = max(lastBottom, bottom);
     }
     ratio += ((end - start) / screen.width) * (occupied / screen.height);
-    start = end;
   }
   return min(1, ratio);
 }
 
 /**
- * Evaluate positioned blocks in reading order using viewport-relative pixels or terminal cells. Pass the
- * content bounds for headings and prose, the hit bounds for actions, and the overall bounds for heroes.
- * Insets reserve space for UI outside the content. Mail uses its centered sheet inside the safe area.
- *
- * Explicit primary marks win. Otherwise the first eligible level-one heading (or first eligible heading)
- * and the first eligible action, link or button are primary. `primary: false` opts a block out of selection.
- * A primary heading needs its full bounds in view. Actions also need to be interactive (the default).
- * Hero visibility needs at least half of its area in view. Findings follow input order.
- *
- * Density is the fraction of the first screen occupied by visible reading bounds, with overlaps counted once.
- * Headings, prose and actions count by default. Set `reading` to include or exclude a block explicitly.
- * Density above 75% adds a final finding.
+ * Evaluate positioned blocks in reading order, in pixels or terminal cells: content bounds for headings and prose,
+ * hit bounds for actions, overall bounds for heroes. Insets reserve space; mail uses its sheet in the safe area.
+ * Explicit primary marks win, else the first eligible level-one heading (or heading) and action, link or button;
+ * `primary: false` opts out. A primary heading needs full bounds in view, a primary action also interactivity, a
+ * hero half its area. Findings follow input order. Reading bounds (headings, prose, actions, or as `reading` says)
+ * over 75% of the first screen, overlaps counted once, add a last one. All input is read once, as own data.
  * @param {Readonly<FoldViewport>} viewport @param {readonly Readonly<FoldBlock>[]} blocks
  */
 export function evaluateFoldBudget(viewport, blocks) {
-  const { surface, unit, safeArea, sheet } = computeSurfaceGrid(viewport);
+  const own = reader(), insets = own(viewport, 'insets');
+  const edge = (key) => (insets === BAD ? BAD : own(insets, key));
+  // Own data only, shared with a block that is the viewport.
+  const copy = { __proto__: null, surface: own(viewport, 'surface'), width: own(viewport, 'width'),
+    height: own(viewport, 'height'), insets: insets === BAD || isObject(insets)
+      ? { __proto__: null, top: edge('top'), right: edge('right'), bottom: edge('bottom'), left: edge('left') }
+      : insets };
+  const { surface, unit, safeArea, sheet } = computeSurfaceGrid(/** @type {any} */ (copy));
   const bounds = sheet ?? safeArea;
   if (bounds.height === null) throw new RangeErr('a fold budget needs a viewport height');
   const firstScreen = { ...bounds, height: bounds.height };
   const cells = unit === 'cell';
-  const list = readBlocks(blocks, cells);
+  const list = readBlocks(own, blocks, cells);
   const headingIds = primaryIds(list, (block) => block.type === 'heading', true);
-  const actionIds = primaryIds(list, (block) => hasOwn(ACTIONS, block.type));
+  const actionIds = primaryIds(list, (block) => KIND[block.type] === ACTION);
 
   /** @type {Visibility[]} */ const heroes = [];
   /** @type {HeadingVisibility[]} */ const headings = [];
   /** @type {ActionVisibility[]} */ const actions = [];
   /** @type {Edges[]} */ const reading = [];
   /** @type {FoldFinding[]} */ const findings = [];
-  /** @param {unknown[]} target @param {unknown} value */
   const push = (target, value) => put(target, target.length, value);
 
   for (let index = 0; index < list.length; index++) {
     const block = list[index];
     const clip = clipToScreen(block, firstScreen);
-    if (clip && (block.reading ?? (hasOwn(PROSE, block.type) || hasOwn(ACTIONS, block.type)))) push(reading, clip);
+    if (clip && (block.reading ?? hasOwn(KIND, block.type))) push(reading, clip);
     const view = blockVisibility(block, clip, cells ? 0 : PIXEL_EPSILON);
     const shown = view.visibility === 'full';
     const add = (code, message) => push(findings, { code, message, path: `blocks[${index}]`, blockId: block.id });
@@ -209,7 +202,7 @@ export function evaluateFoldBudget(viewport, blocks) {
       const primary = hasOwn(headingIds, block.id);
       push(headings, { ...view, primary });
       if (primary && !shown) add('buried-primary-heading', 'Show the full primary heading in the first screen.');
-    } else if (hasOwn(ACTIONS, block.type)) {
+    } else if (KIND[block.type] === ACTION) {
       const primary = hasOwn(actionIds, block.id);
       const reachable = shown && block.interactive !== false;
       push(actions, { ...view, primary, reachable });

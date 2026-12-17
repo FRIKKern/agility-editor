@@ -103,16 +103,46 @@ test('a throwing or revoked proxy is bad input, never its own error', () => {
     /at least one fold block/);
 });
 
-test('one object at two places is a repeated id, even when it answers with another id', () => {
-  let next = 0;
-  const shifty = new Proxy(block('a', 'heading', 0), {
-    get(t, key) { return key === 'id' ? `id-${next++}` : Reflect.get(t, key); },
-    getOwnPropertyDescriptor(t, key) {
-      const entry = Reflect.getOwnPropertyDescriptor(t, key);
-      return key === 'id' && entry ? { ...entry, value: `id-${next++}` } : entry;
-    },
+test('one object at two places is a repeated id, read once, even when it answers with another id', () => {
+  for (const target of [block('a', 'heading', 0), Object.assign(function () {}, block('a', 'heading', 0))]) {
+    let idReads = 0;
+    const shifty = new Proxy(target, {
+      get(t, key) { return key === 'id' ? `id-${idReads++}` : Reflect.get(t, key); },
+      getOwnPropertyDescriptor(t, key) {
+        const entry = Reflect.getOwnPropertyDescriptor(t, key);
+        return key === 'id' && entry ? { ...entry, value: `id-${idReads++}` } : entry;
+      },
+    });
+    assert.throws(() => evaluateFoldBudget(tui, /** @type {any} */ ([shifty, shifty])), /unique, nonempty ids/);
+    assert.equal(idReads, 1, typeof target);
+  }
+});
+
+test('a viewport that is also a block is read once, and only its own data counts', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  const count = (key) => { reads[String(key)] = (reads[String(key)] ?? 0) + 1; };
+  const both = new Proxy({ surface: 'tui', width: 80, height: 24, id: 'page', type: 'hero', x: 0, y: 0 }, {
+    get(t, key) { count(key); return Reflect.get(t, key); },
+    getOwnPropertyDescriptor(t, key) { count(key); return Reflect.getOwnPropertyDescriptor(t, key); },
   });
-  assert.throws(() => evaluateFoldBudget(tui, [shifty, shifty]), /unique, nonempty ids/);
+  const report = evaluateFoldBudget(/** @type {any} */ (both), /** @type {any} */ ([both]));
+  assert.deepEqual(report.heroes, [{ id: 'page', visibility: 'full', visibleFraction: 1 }]);
+  assert.equal(reads.width, 1);
+  assert.equal(reads.height, 1);
+  for (const key of Object.keys(reads)) assert.equal(reads[key], 1, key);
+  /** @type {unknown} */ let inherited;
+  borrow(Object.prototype, 'insets', { value: { top: 24 }, writable: true }, () => {
+    inherited = evaluateFoldBudget(tui, [block('title', 'heading', 0)]).firstScreen;
+  });
+  assert.deepEqual(inherited, { x: 0, y: 0, width: 80, height: 24 });
+});
+
+test('a screen with nothing to read never reads Array.prototype[0]', () => {
+  /** @type {unknown} */ let ratio;
+  borrowIndex(0, { get() { throw new Error('inherited read'); } }, () => {
+    ratio = evaluateFoldBudget(tui, [{ ...block('art', 'hero', 0), width: 80, height: 24 }]).density.ratio;
+  });
+  assert.equal(ratio, 0);
 });
 
 test('Array.prototype never fills a hole, and its setter never takes a finding', () => {
