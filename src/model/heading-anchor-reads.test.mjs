@@ -153,3 +153,27 @@ test('a symbol page name or a non-string name or words is refused, never thrown'
     attempt(() => suggestAnchor(7, [], 'p', 'x'))];
   deepEqual(got, [1, ANCHOR_SHAPE_ERROR, '']);
 });
+
+test('a replaced String.prototype.replace changes no heading words or link label', () => {
+  const long = 'Every heading keeps its own words, even when a page replaces how strings are rewritten today';
+  const got = planted(String.prototype, { replace: () => 'forged' }, () => [
+    headingTargets([{ id: 'h', type: 'heading', anchor: 'a', heading: 'Real' }, { ...specs, heading: long }])
+      .map((target) => target.words),
+    deadAnchorLinks([see('#gone')], 'prod').map((link) => link.label),
+  ]);
+  deepEqual(got, [['Real', 'Every heading keeps its own words, even when a…'], ['See the specs']]);
+});
+
+test('a replaced Set.prototype.has never makes an unbound link bound or a bound link dead', () => {
+  const links = [{ ...see('#gone', 'bound'), binding: { field: 'url' } }, { ...see('#gone', 'odd'),
+    binding: { field: '__proto__' } }];
+  const got = planted(Set.prototype, { has: () => true }, () => deadAnchorLinks(links, 'prod').map((l) => l.blockId));
+  deepEqual(got, ['odd']);
+});
+
+test('a binding shared by one action listed twice is read once', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  const action = { ...see('#gone'), binding: counted({ field: 'url' }, reads) };
+  deepEqual(deadAnchorLinks([action, action], 'prod'), []);
+  equal(reads.field, 1);
+});
