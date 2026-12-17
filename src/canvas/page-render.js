@@ -1,7 +1,7 @@
 // A whole page as a site draws it, from the page shape (docs/PAGE-SHAPE.md): every section in page order, its blocks
 // in reading order with the same markup /live draws, and a stylesheet that switches wide and compact by text width.
 // Pure strings: a framework wraps `css` in its own style element and puts `html` in its body (starters/).
-import { fetchPage } from '../core/page-fetch.js';
+import { fetchPage, ownValue } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { cleanWords } from '../model/block-words.js';
 import { anchorOf, uniqueAnchors } from '../model/heading-anchor.js';
@@ -100,7 +100,7 @@ function frameCss(section, scope, frameName) {
 
 /** One section's markup and rules; `at` is its place on the page, so no stored id reaches the stylesheet.
  * @param {Section} section @param {number} at @param {(Block | undefined)[]} shown the blocks readers see
- * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: string }} page */
+ * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: unknown }} page */
 function sectionParts(section, at, shown, { anchors, fields, frame }) {
   const content = shown.map((block) => blockHtml(block, fields, anchors, section.pageUrl, section.id));
   const id = escapeHtml(section.id);
@@ -140,10 +140,11 @@ export function pageTitle(shown, sections) {
  * anything else draws both, switched by text width. `slots` names each section's landmark by its place: 'header'
  * and 'footer' sections are drawn in a header and a footer around the main (a site's global sections), any other
  * in the main. Each landmark is a page element, so every rule reaches it.
- * @param {unknown} page @param {{ frame?: string, slots?: readonly unknown[] }} [options] @returns {RenderedPage}
+ * @param {unknown} page @param {unknown} [options] @returns {RenderedPage}
  */
-export function renderPageShape(page, { frame, slots = [] } = {}) {
+export function renderPageShape(page, options) {
   if (page === null) return { status: 404, findings: [] };
+  const frame = ownValue(options, 'frame'), slots = ownValue(options, 'slots');
   const { page: read, findings } = readPageShape(page);
   if (!read) return { status: 422, findings };
   try {
@@ -186,7 +187,7 @@ export function refusalMessage({ status, findings }, what = 'page') {
  * @param {import('../core/page-fetch.js').SiteConfig} config @param {string} id
  * @param {Parameters<typeof fetchPage>[2] & { frame?: string }} [options] @returns {Promise<RenderedPage>}
  */
-export async function loadPage(config, id, { frame, ...options } = {}) {
+export async function loadPage(config, id, options) {
   const fetched = await fetchPage(config, id, options);
-  return fetched.status === 200 ? renderPageShape(fetched.page, { frame }) : fetched;
+  return fetched.status === 200 ? renderPageShape(fetched.page, options) : fetched;
 }
