@@ -6,8 +6,8 @@ const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty
 const SavedMap = Map, mapGet = Map.prototype.get, mapSet = Map.prototype.set;
 const SavedTypeError = TypeError, SavedRangeError = RangeError, ITERATOR = Symbol.iterator;
 const setSize = /** @type {() => number} */ (describe(Set.prototype, 'size').get), setValues = Set.prototype.values;
-const setNext = Object.getPrototypeOf(new Set().values()).next;
-const MAX_LENGTH = 2 ** 32 - 1;
+const getPrototypeOf = Object.getPrototypeOf, setNext = getPrototypeOf(new Set().values()).next;
+const MAX_LENGTH = 2 ** 32 - 1, DEPTH = 256, PROTO = Symbol('prototype');
 const NOT_A_SET = 'Expected an iterable of Tier-1 surface IDs';
 
 /** @typedef {'web' | 'email' | 'tui'} Tier1SurfaceId */
@@ -102,27 +102,38 @@ const refused = () => new SavedTypeError(NOT_A_SET);
 /**
  * A reader of own data that describes each (object, key) at most once, a number keyed as the string that names it.
  * An absent key reads as undefined and never as a prototype's; an accessor or a trap's throw refuses the collection.
- * @returns {(object: object, key: string | number) => unknown}
+ * With a `depth`, an absent key is looked for on up to that many prototypes, each read as data the same way and each
+ * object's prototype asked for once: how an iterator's members are found without running a getter.
+ * @returns {(object: object, key: string | number | symbol, depth?: number) => unknown}
  */
 function ownReader() {
   const objects = new SavedMap();
-  return (object, key) => {
-    const k = typeof key === 'number' ? '' + key : key;
+  /** @param {object} object @param {string | symbol} k @param {() => any} ask */
+  const remember = (object, k, ask) => {
     let fields = apply(mapGet, objects, [object]);
     if (fields === undefined) apply(mapSet, objects, [object, fields = new SavedMap()]);
     let entry = apply(mapGet, fields, [k]);
     if (entry === undefined) {
       let field = null;
       try {
-        field = describe(object, k);
+        field = ask();
       } catch {}
       const ok = field === undefined || (field !== null && hasOwn(field, 'value'));
-      entry = { __proto__: null, ok, value: ok && field ? field.value : undefined };
+      entry = { __proto__: null, ok, has: !!field, value: ok && field ? field.value : undefined };
       apply(mapSet, fields, [k, entry]);
     }
     if (!entry.ok) throw refused();
-    return entry.value;
+    return entry;
   };
+  /** @type {(object: object, key: string | number | symbol, depth?: number) => unknown} */
+  const read = (object, key, depth = 0) => {
+    const k = typeof key === 'number' ? '' + key : key;
+    const entry = remember(object, k, () => describe(object, k));
+    if (entry.has || depth <= 0) return entry.value;
+    const proto = remember(object, PROTO, () => ({ __proto__: null, value: getPrototypeOf(object) })).value;
+    return proto === null ? undefined : read(/** @type {object} */ (proto), k, depth - 1);
+  };
+  return read;
 }
 
 /** @param {object} values @returns {boolean} */
@@ -135,18 +146,21 @@ function isSet(values) {
   }
 }
 
-/** Ends an iterator left early, as for-of does; its own error gives way to the one that ended it. @param {any} it */
-function close(it) {
+/** Ends an iterator left early, as for-of does, its `return` read as data; its own error gives way to the one that
+ * ended it. @param {object} it @param {ReturnType<typeof ownReader>} own */
+function close(it, own) {
   try {
-    const end = it.return;
+    const end = own(it, 'return', DEPTH);
     if (typeof end === 'function') apply(end, it, []);
   } catch {}
 }
 
 /**
  * Hands each item of `values` to `take`. An array is read as its own data: its length and each index once, a hole as
- * undefined. A Set gives its own entries through members taken at load. Any other iterable runs its own protocol,
- * each step's result read as own data afresh (an iterator may reuse one result object).
+ * undefined. A Set gives its own entries through members taken at load. Any other iterable runs its own protocol:
+ * its Symbol.iterator, next and return are read as data (own or a prototype's, never a getter), and each step's result
+ * as own data afresh (an iterator may reuse one result object). Every refusal once the iterator is in hand closes it,
+ * but for a throw from its own next, which for-of leaves unclosed too.
  * @param {object} values @param {(item: unknown) => void} take
  */
 function eachItem(values, take) {
@@ -169,14 +183,22 @@ function eachItem(values, take) {
     for (let step = apply(setNext, it, []); !step.done; step = apply(setNext, it, [])) take(step.value);
     return;
   }
+  const own = ownReader();
   let it, next;
   try {
-    const method = values[ITERATOR];
+    const method = own(values, ITERATOR, DEPTH);
     if (typeof method !== 'function') throw refused();
     it = apply(method, values, []);
-    next = it.next;
   } catch {
     throw refused();
+  }
+  if (it === null || (typeof it !== 'object' && typeof it !== 'function')) throw refused();
+  try {
+    next = own(it, 'next', DEPTH);
+    if (typeof next !== 'function') throw refused();
+  } catch (error) {
+    close(it, own);
+    throw error;
   }
   for (;;) {
     let step;
@@ -185,14 +207,13 @@ function eachItem(values, take) {
     } catch {
       throw refused();
     }
-    if (step === null || (typeof step !== 'object' && typeof step !== 'function')) throw refused();
-    const own = ownReader();
-    if (own(step, 'done')) return;
-    const item = own(step, 'value');
     try {
-      take(item);
+      if (step === null || (typeof step !== 'object' && typeof step !== 'function')) throw refused();
+      const fields = ownReader();
+      if (fields(step, 'done')) return;
+      take(fields(step, 'value'));
     } catch (error) {
-      close(it);
+      close(it, own);
       throw error;
     }
   }

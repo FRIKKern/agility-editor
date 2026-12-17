@@ -143,3 +143,26 @@ test('a proxied list is described once per field, and its trap errors are refuse
   assert.throws(() => normalizeSurfaceSet(iterable([new Proxy({}, { getOwnPropertyDescriptor: trap })])),
     NOT_A_SET);
 });
+
+test('an iterator\'s members are read as data, and one refused at a step is closed', () => {
+  let runs = 0, closed = 0;
+  const yields = function* () { yield 'web'; };
+  const getter = (value) => ({ __proto__: null, get: () => (runs++, value), configurable: true });
+  assert.throws(() => normalizeSurfaceSet(Object.defineProperty({}, Symbol.iterator, getter(yields))), NOT_A_SET);
+  const once = (n => () => (n++ ? { done: true } : { value: 'web', done: false }))(0);
+  const steps = { __proto__: Object.defineProperty({}, 'next', getter(once)) };
+  assert.throws(() => normalizeSurfaceSet({ [Symbol.iterator]: () => steps }), NOT_A_SET);
+  const pdf = Object.defineProperty({ next: () => ({ value: 'pdf', done: false }) }, 'return', getter(() => {}));
+  assert.throws(() => normalizeSurfaceSet({ [Symbol.iterator]: () => pdf }), { name: 'RangeError' });
+  assert.equal(runs, 0, 'no getter runs');
+  const refusedStep = (step) => (
+    { [Symbol.iterator]: () => ({ next: () => step, return: () => (closed++, {}) }) });
+  assert.throws(() => normalizeSurfaceSet(refusedStep(Object.defineProperty({}, 'value', getter('web')))), NOT_A_SET);
+  assert.throws(() => normalizeSurfaceSet(refusedStep(Object.defineProperty({}, 'done', getter(false)))), NOT_A_SET);
+  assert.equal(runs, 0, 'no step getter runs');
+  assert.equal(closed, 2, 'each iterator refused at a step is closed once');
+  // Members a class or a generator inherits as data still work.
+  class Ids { *[Symbol.iterator]() { yield 'tui'; yield 'mail'; } }
+  assert.deepEqual(normalizeSurfaceSet(new Ids()), ['email', 'tui']);
+  assert.deepEqual(normalizeSurfaceSet(new Map([['web', 1]]).keys()), ['web']);
+});
