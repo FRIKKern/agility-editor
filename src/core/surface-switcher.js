@@ -24,6 +24,16 @@ const SHELLS = Object.freeze({ web: 'page-builder', email: 'email-composer', tui
 /** No filter, as own keys: an inherited `role` or `field` never narrows a selection. */
 const ALL = Object.freeze(Object.create(null));
 
+/** The length a list holds as its own data; 0 for no list, or when a trap throws. @param {unknown} list */
+function ownLength(list) {
+  try {
+    const length = isList(list) ? Object.getOwnPropertyDescriptor(list, 'length')?.value : 0;
+    return Number.isSafeInteger(length) ? length : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** A list's own items in index order: holes, accessors and Array.prototype supply none. @param {unknown} list */
 const values = (list) => ownItems(list).map(([, item]) => item);
 
@@ -59,10 +69,13 @@ export function planPreviewStage(surface, stage, inputs) {
   const { sourceRev: rev, surface: view } = ownRecord(head);
   if (rev !== sourceRev) return safe('stale-revision');
   if (canonicalSurface(view) !== target) return safe('wrong-surface');
-  const list = isList(entries) ? ownData(entries) : null;
-  const entry = ownRecord(typeof active === 'number' ? list?.[active] : undefined);
+  // Only an own index below the list's own length is an entry: never '-1', '1.5' or one a proxy invents past it.
+  const length = ownLength(entries);
+  const items = ownItems(entries).filter(([at]) => at < length);
+  const valid = Number.isSafeInteger(active) && active >= 0 && active < length;
+  const entry = ownRecord(valid ? items.find(([at]) => at === active)?.[1] : undefined);
   if (entry.kind === 'iteration') return { stage: /** @type {const} */ (2), ir: entry.candidate, reason: null };
-  return safe(ownRecord(values(entries).at(-1)).kind === 'iteration' ? 'rejected-taste' : 'missing-taste');
+  return safe(ownRecord(items.at(-1)?.[1]).kind === 'iteration' ? 'rejected-taste' : 'missing-taste');
 }
 
 /** @param {Record<string, unknown>} tree Own data. @returns {Block[]} */
@@ -110,7 +123,8 @@ function resolveInspector(intent, source, blocks, selected) {
   const preferred = blocks.find((block) => block.id === id);
   const selectedBlock = blocks.find((block) => block.id === first);
   const original = source.find((block) => block.id === id);
-  const field = fieldPath(intent.field) ? intent.field : fieldsOf(original)[0] ?? fieldsOf(preferred)[0];
+  const fields = [...fieldsOf(original), ...fieldsOf(preferred)];
+  const field = fieldPath(intent.field) ? intent.field : fields.length ? fields[0] : undefined;
   /** @param {Block} block */
   const matches = (block) => fieldsOf(block).includes(field);
   const bound = field === undefined ? undefined :
