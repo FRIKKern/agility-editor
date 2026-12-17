@@ -2,7 +2,8 @@
 // snapColumn and snapRow, logic unchanged (FE:G4). Pure: they read only a snapshot's numbers.
 // A snapshot is read as own data: no getter or prototype member runs or supplies a field or an edge, each list and its
 // length is read once, and a hostile proxy is bad input whose own error never escapes. A line, distance or bound that
-// is not a number, or a snapshot that cannot be read or whose edges overflow, holds the pointer on its line.
+// is not a number, or a snapshot that cannot be read or whose edges overflow, holds the pointer on its line. Valid
+// finite input whose arithmetic overflows is answered as before, so a caller can still refuse an infinite step.
 
 /** @typedef {import('./snapshot.js').Snapshot} Snapshot */
 
@@ -129,12 +130,11 @@ function columns(m) {
  */
 export function snapColumn(m, line, d, lo, hi) {
   if (typeof line !== 'number') return NaN;
-  if (!safeInteger(line) || typeof d !== 'number' || !finite(d) || typeof lo !== 'number' || typeof hi !== 'number')
-    return line;
+  if (!safeInteger(line) || typeof d !== 'number' || typeof lo !== 'number' || typeof hi !== 'number') return line;
   const grid = columns(m);
   if (grid === undefined || line < 1 || line > grid.n + 1) return line;
+  // A pointer infinitely far off still steps to the bound it heads for, and a NaN one stays, as before.
   const p = grid.at[line] + d;
-  if (!finite(p)) return line;
   let l = line;
   while (l < hi && l <= grid.n && p >= grid.fwd[l]) l += 1;
   while (l > lo && l >= 2 && p <= grid.back[l]) l -= 1;
@@ -143,8 +143,9 @@ export function snapColumn(m, line, d, lo, hi) {
 
 /**
  * The same rule for rows, on a uniform pitch, past half a row gap, also past the last row (FE:T0013, FE:T0014).
- * A pitch that is not positive, or a step that overflows past every number, holds the line; a finite step past the
- * safe integers is answered as it is, for the caller to refuse.
+ * A distance that is not a number, a pitch or gap that is not an own finite number, or a pitch that is not positive,
+ * holds the line. Otherwise the step is answered as before, even NaN or past the safe integers or Infinity, for the
+ * caller to refuse.
  * @param {Snapshot} m
  * @param {number} line
  * @param {number} d
@@ -152,10 +153,9 @@ export function snapColumn(m, line, d, lo, hi) {
  */
 export function snapRow(m, line, d) {
   if (typeof line !== 'number') return NaN;
-  if (!safeInteger(line) || typeof d !== 'number' || !finite(d)) return line;
+  if (typeof d !== 'number') return line;
   const rg = num(m, 'rg');
   const pitch = num(m, 'pitch');
   if (!finite(rg) || !finite(pitch) || pitch <= 0) return line;
-  const next = line + sign(d) * max(0, round((abs(d) - rg / 2) / pitch));
-  return finite(next) ? next : line;
+  return line + sign(d) * max(0, round((abs(d) - rg / 2) / pitch));
 }

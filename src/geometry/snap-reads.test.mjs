@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as snap from './snap.js';
 import { snapshot } from './snapshot.js';
+import * as breakpoints from './breakpoints.js';
 
 /** Send runtime input through the boundary even when it fails the declared types. */
 const { snapColumn, snapRow } = /** @type {any} */ (snap);
+const { gridSnapshot, rectToArea } = /** @type {any} */ (breakpoints);
 
 /** Runs `run` with `key` set on `proto`, and takes it off again whatever happens. Array.prototype is a list, so an
  * index planted on it grows its length: that is put back too, last.
@@ -85,11 +87,14 @@ test('snapColumn reads one list given as both edges, and each edge, once', () =>
     get(target, key, receiver) { count(key); return Reflect.get(target, key, receiver); },
     getOwnPropertyDescriptor(target, key) { count(key); return Reflect.getOwnPropertyDescriptor(target, key); },
   });
-  // Both edges at the line start: every track has no width, and the proxy reads as the plain list does.
-  const plain = m.colStart.slice();
-  const want = snapColumn({ ...m, colStart: plain, colEnd: plain }, 5, 10, 1, 25);
-  assert.equal(snapColumn({ ...m, colStart: edges, colEnd: edges }, 5, 10, 1, 25), want);
-  for (const [key, times] of reads) assert.equal(times, 1, `${String(key)} read ${times} times`);
+  // Both edges at each line start, so every track has no width: line l sits at (l - 1) * 50, an inner half is 0 and
+  // an outer one (0 - 10 + 1) / 2. From line 5 (200), 100 px puts the pointer at 300: it passes line 6 + gap (260),
+  // stops short of line 7 + gap (310) and is not back past line 7 - gap (290), so it lands on line 7.
+  assert.equal(snapColumn({ ...m, colStart: edges, colEnd: edges }, 5, 100, 1, 25), 7);
+  const want = ['length'];
+  for (let i = 0; i < 24; i += 1) want.push(String(i));
+  for (const key of want) assert.equal(reads.get(key), 1, `${key} read ${reads.get(key) ?? 0} times, not once`);
+  assert.equal(reads.size, want.length, 'no other key is read');
 });
 
 test('snapColumn never throws on a hostile proxy', () => {
@@ -122,8 +127,28 @@ test('snapRow never throws on a hostile proxy', () => {
   assert.equal(snapRow(revoked(), 3, 40), 3);
 });
 
-test('snapRow holds the line for a pitch of zero or a step that overflows', () => {
+test('snapRow holds the line for a pitch that is not a positive finite number', () => {
   const m = grid();
   assert.equal(snapRow({ ...m, pitch: 0 }, 3, 40), 3, 'a zero pitch stepped to Infinity');
-  assert.equal(snapRow({ ...m, rg: -Number.MAX_VALUE }, 3, Number.MAX_VALUE), 3, 'an overflowing gap');
+  assert.equal(snapRow({ ...m, pitch: NaN }, 3, 40), 3, 'a NaN pitch');
+  assert.equal(snapRow({ ...m, pitch: -1 }, 3, 40), 3, 'a negative pitch');
+  assert.equal(snapRow({ ...m, pitch: Infinity }, 3, 40), 3, 'an infinite pitch');
+});
+
+test('a row step that overflows from valid input still reaches rectToArea, which refuses it', () => {
+  const g = gridSnapshot({ width: 40, cols: 1, rowHeight: 0.5 });
+  assert.equal(snapRow(g, 1, 1e308), Infinity, '1e308 / 0.5 rows is past every number');
+  assert.throws(() => rectToArea(g, { x: 0, y: 1e308, width: 40, height: 1 }, [1, 1, 2, 2]),
+    { name: 'RangeError', message: /^expected / });
+  // A grid far up puts a rect far down an infinite distance away: that too is a step rectToArea refuses.
+  const far = gridSnapshot({ width: 40, cols: 1, rowHeight: 20, top: -1e308 });
+  assert.equal(snapRow(far, 1, Infinity), Infinity);
+  assert.throws(() => rectToArea(far, { x: 0, y: Number.MAX_VALUE, width: 40, height: 1 }, [1, 1, 2, 2]),
+    { name: 'RangeError', message: /^expected / });
+});
+
+test('a column pointer an infinite distance off steps to the bound it heads for', () => {
+  assert.equal(snapColumn(grid(), 5, Infinity, 1, 25), 25);
+  assert.equal(snapColumn(grid(), 5, -Infinity, 3, 25), 3);
+  assert.equal(snapColumn(grid(), 5, NaN, 1, 25), 5, 'a NaN distance stays');
 });
