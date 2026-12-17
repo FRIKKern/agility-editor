@@ -2,6 +2,7 @@
 // site's origin, in pathname order, so the same site always writes the same bytes. It reads its own copy of the site
 // (readSite), so nothing it is given runs while it writes. Pages, origin, paths and dates are read as own data, once:
 // no prototype supplies a page, a field or the origin, and no getter or proxy trap runs.
+import { copyData } from './intent.js';
 import { readSite } from './site.js';
 import { sitePath, siteOrigin } from './site-paths.js';
 import { denseLength } from './site-redirects.js';
@@ -65,16 +66,53 @@ export function sitemapPages(site) {
 
 /** @param {string} code @param {string} path @param {string} message @returns {never} */
 function refuse(code, path, message) {
-  throw new Error(`${path}: ${message}`, { cause: { code, path, message } });
+  throw new Error(`${path || 'site'}: ${message}`, { cause: { code, path, message } });
+}
+
+// The keys site.js reads by name on a site, a page and a section. readSite's copy keeps Object.prototype, so a key
+// the site lacks is looked up there, where an accessor or an object could run code while it reads.
+const READ_KEYS = Object.freeze(['type', 'id', 'baseUrl', 'globalSections', 'pages', 'redirects', 'path', 'title',
+  'draft', 'noindex', 'lastmod', 'globals', 'sections']);
+
+/** Refuses when Object.prototype holds one of READ_KEYS as an accessor or an object. No getter runs. */
+function refuseUnsafePrototype() {
+  for (let at = 0; at < READ_KEYS.length; at++) {
+    const key = READ_KEYS[at], entry = Object.getOwnPropertyDescriptor(Object.prototype, key);
+    const value = entry && Object.hasOwn(entry, 'value') ? entry.value : refuse;
+    if (entry && ((typeof value === 'object' && value !== null) || typeof value === 'function')) {
+      refuse('site-data', '', `a site is JSON data: Object.prototype holds ${key}`);
+    }
+  }
+}
+
+/** A copy of `site` as JSON data, read once, with readSite's findings for one it cannot copy. Every proxy trap of
+ * `site` runs here and none later, so nothing it does can change Object.prototype after the check. A value that is
+ * not an object goes to readSite as it is. @param {unknown} site @returns {unknown} */
+function snapshot(site) {
+  if (site === null || typeof site !== 'object') return site;
+  /** @type {{ path: string, message: string } | null} */ let failed = null;
+  let plain = false;
+  try {
+    const proto = Object.getPrototypeOf(site);
+    plain = proto === Object.prototype || proto === null;
+    if (plain) return copyData(site, '', (path, message) => { throw (failed = { path: path.slice(1), message }); });
+  } catch {
+    const { path = '', message = 'a site is JSON data' } = failed ?? {};
+    refuse('site-data', path, `a site is JSON data: ${message}`);
+  }
+  return refuse('site', '', 'a site is a plain object');
 }
 
 /**
  * The sitemap of a valid site. A site with findings throws with the first as its cause: a host serves no sitemap
- * for a site it cannot read. Neither is a site whose own origin, pages or listed paths only a prototype supplies.
+ * for a site it cannot read. Neither is a site whose own origin, pages or listed paths only a prototype supplies,
+ * nor one read while Object.prototype holds an accessor or an object at a key site.js reads: no getter there runs.
  * @param {unknown} site @returns {string}
  */
 export function buildSitemap(site) {
-  const { site: valid, findings: [finding] } = readSite(site);
+  const copy = snapshot(site);
+  refuseUnsafePrototype();
+  const { site: valid, findings: [finding] } = readSite(copy);
   if (!valid) throw new Error(`${finding.path || 'site'}: ${finding.message}`, { cause: finding });
   const origin = siteOrigin(own(valid, 'baseUrl'));
   if (!origin) refuse('base-url', 'baseUrl', 'baseUrl is an HTTPS origin without a trailing slash');

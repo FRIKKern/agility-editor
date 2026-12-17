@@ -39,8 +39,10 @@ test('Object.prototype never supplies the origin, the pages or a page path', () 
     cause: { code: 'base-url', path: 'baseUrl', message: 'baseUrl is an HTTPS origin without a trailing slash' } }));
   const { pages, ...noPages } = site();
   polluted({ pages: [{ id: 'away', path: '/away', title: 'Away' }] }, () => {
-    assert.throws(() => buildSitemap(noPages), { message: 'pages: a site needs at least one page',
-      cause: { code: 'pages', path: 'pages', message: 'a site needs at least one page' } });
+    // An object on Object.prototype at a key site.js reads is refused before readSite looks there.
+    const message = 'a site is JSON data: Object.prototype holds pages';
+    assert.throws(() => buildSitemap(noPages), { message: `site: ${message}`,
+      cause: { code: 'site-data', path: '', message } });
     assert.deepEqual(sitemapPages(noPages), []);
   });
   polluted({ path: '/away' }, () => assert.throws(() => buildSitemap(site([{ id: 'home', title: 'Home' }])), {
@@ -86,4 +88,43 @@ test('sitemapPages never throws on a hostile proxy or a value that is not a site
   for (const value of [null, undefined, 1, 'site', revoked.proxy, { pages: revoked.proxy }, { pages: [null, 1] }]) {
     assert.deepEqual(sitemapPages(/** @type {any} */ (value)), []);
   }
+});
+
+test('a getter on Object.prototype never runs while the sitemap reads the site, and is a finding', () => {
+  const proto = /** @type {any} */ (Object.prototype);
+  let calls = 0;
+  const getter = () => { calls++; throw new Error('getter'); };
+  const { baseUrl, ...noOrigin } = site();
+  for (const key of ['baseUrl', 'lastmod', 'draft', 'noindex', 'redirects', 'globalSections', 'title']) {
+    const message = `a site is JSON data: Object.prototype holds ${key}`;
+    try {
+      Object.defineProperty(proto, key, { get: getter, configurable: true });
+      for (const value of [noOrigin, site()]) {
+        assert.throws(() => buildSitemap(value), { message: `site: ${message}`,
+          cause: { code: 'site-data', path: '', message } }, key);
+      }
+    } finally {
+      delete proto[key];
+    }
+  }
+  assert.equal(calls, 0);
+  assert.equal(buildSitemap(site()), xml(HOME));
+});
+
+test('a proxy trap that plants a getter on Object.prototype while the site is copied never sees it run', () => {
+  const proto = /** @type {any} */ (Object.prototype);
+  let calls = 0;
+  const planting = new Proxy(site(), {
+    ownKeys(target) {
+      Object.defineProperty(proto, 'lastmod', { get() { calls++; return '2026-01-01'; }, configurable: true });
+      return Reflect.ownKeys(target);
+    },
+  });
+  try {
+    assert.throws(() => buildSitemap(planting), { cause: { code: 'site-data', path: '',
+      message: 'a site is JSON data: Object.prototype holds lastmod' } });
+  } finally {
+    delete proto.lastmod;
+  }
+  assert.equal(calls, 0);
 });
