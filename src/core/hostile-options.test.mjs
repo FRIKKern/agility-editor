@@ -1,6 +1,6 @@
 // gateProposal, admitComposition and routeSite answer, never throw, whatever their options are: null reads as no
 // options, and a proxy whose traps throw or a revoked proxy is a refusal or reads as unset. A path that is not a
-// string is missing under a mount too.
+// string is missing under a mount too. A value thrown while reading options is never asked what it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { propose } from '../../test/agent-briefs.mjs';
@@ -52,6 +52,26 @@ test('admitComposition reads null options as none and refuses options it cannot 
     assert.equal(!admission.ok && admission.findings[0].code, 'data');
   }
   assert.equal(admitComposition(composition(), { taken: ['pair'] }).ok, false);
+});
+
+test('a revoked or hostile proxy thrown while reading options is a data refusal, never asked what it is', () => {
+  for (const make of [revoked, hostile]) {
+    const thrown = () => { throw make(); };
+    const gates = [{ get rev() { return thrown(); } }, { step: thrown }, { get step() { return thrown(); } }];
+    for (const options of gates) {
+      const gate = gateProposal(createM1Page(), patch(), /** @type {any} */ (options));
+      assert.equal(gate.ok, false);
+      assert.equal(!gate.ok && gate.reason === 'invalid-proposal' && gate.findings[0].code, 'data');
+    }
+    const iterator = { next: thrown };
+    const admissions = [{ get taken() { return thrown(); } }, { taken: { [Symbol.iterator]: thrown } },
+      { taken: { [Symbol.iterator]: () => iterator } }];
+    for (const options of admissions) {
+      const admission = admitComposition(composition(), /** @type {any} */ (options));
+      assert.equal(admission.ok, false);
+      assert.equal(!admission.ok && admission.findings[0].code, 'data');
+    }
+  }
 });
 
 test('routeSite reads options that are not plain data as none, and never throws on a path', () => {

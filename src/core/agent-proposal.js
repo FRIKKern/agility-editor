@@ -36,13 +36,21 @@ const VERBS = new Map([
   ['remove-block', ['id']],
 ]);
 
+/** Each Refused made here. A caught value is looked up, never asked what it is: instanceof on a revoked proxy
+ * throws. @type {WeakSet<object>} */
+const REFUSED = new WeakSet();
+
 class Refused extends Error {
   /** @param {Finding[]} findings */
   constructor(findings) {
     super(findings[0].message);
     this.findings = findings;
+    REFUSED.add(this);
   }
 }
+
+/** @param {unknown} error @returns {error is Refused} */
+const isRefused = (error) => REFUSED.has(/** @type {object} */ (error));
 
 /** @param {string} code @param {string} path @param {string} message @returns {never} */
 function refuse(code, path, message) {
@@ -160,11 +168,13 @@ export const frozenCopy = (value) => deepFreeze(structuredClone(value));
 
 /** @param {unknown} error @param {string} at @returns {Finding[]} */
 function findingsOf(error, at) {
-  if (error instanceof Refused) return error.findings;
-  if (error instanceof OpRefused) {
-    if (!error.findings.length) return [{ code: error.code, path: at, message: error.message }];
-    return error.findings.map((f) => ({ ...f, path: f.path ? `${at}.${f.path}` : at }));
-  }
+  if (isRefused(error)) return error.findings;
+  try {
+    if (error instanceof OpRefused) {
+      if (!error.findings.length) return [{ code: error.code, path: at, message: error.message }];
+      return error.findings.map((f) => ({ ...f, path: f.path ? `${at}.${f.path}` : at }));
+    }
+  } catch { /* a thrown value that throws when read is a plain refusal */ }
   // A revoked proxy, a throwing trap or an op a verb cannot read: nothing of it reaches a person.
   return [{ code: 'data', path: at, message: 'expected plain JSON data the editor can apply' }];
 }
