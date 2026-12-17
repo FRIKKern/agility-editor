@@ -58,8 +58,12 @@ test('a prototype never supplies a viewport field, an inset or an item field', (
   polluted(Object.prototype, 'id', 'ghost', () => {
     assert.throws(() => fitSurfaceGrid(web(), [{ height: 50 }]), /nonempty ids/);
   });
+  const short = () => [pane('a', 20)];
+  const touch = (/** @type {any} */ fit) => fit.findings.filter((/** @type {any} */ f) => f.code === 'touch-height');
+  assert.equal(touch(fitSurfaceGrid(web(), [{ ...pane('a', 20), interactive: true }])).length, 1,
+    'an own interactive item 20 pixels tall is too short to touch');
   polluted(Object.prototype, 'interactive', true, () => {
-    assert.deepEqual(fitSurfaceGrid(web(), [pane('a'), pane('b')]), plainFit, 'no inherited touch target');
+    assert.deepEqual(touch(fitSurfaceGrid(web(), short())), [], 'no inherited touch target');
   });
   polluted(Object.prototype, 'span', 1, () => {
     assert.deepEqual(fitSurfaceGrid(web(), [pane('a'), pane('b')]), plainFit, 'no inherited span');
@@ -109,6 +113,46 @@ test('each field and the list length are read once, so a proxy cannot change its
   assert.equal(fit.boxes[0].height, 1);
   assert.equal(fit.contentHeight, 1);
   for (const [key, count] of reads) assert.equal(count, 1, `${String(key)} is read once`);
+});
+
+test('an object passed in two places, or twice in a list, is read once and gives one answer', () => {
+  /** @type {Map<PropertyKey, number>} */ const reads = new Map();
+  /** A proxy whose `key` answers `first` on the first read and `later` after it.
+   * @param {object} target @param {PropertyKey} key @param {unknown} first @param {unknown} later */
+  const shifty = (target, key, first, later) => new Proxy(target, {
+    getOwnPropertyDescriptor(t, k) {
+      const count = (reads.get(k) ?? 0) + 1;
+      reads.set(k, count);
+      const entry = Reflect.getOwnPropertyDescriptor(t, k);
+      return k === key && entry ? { ...entry, value: count === 1 ? first : later } : entry;
+    },
+  });
+  const both = shifty({ surface: 'tui', width: 80, height: 24, id: 'pane' }, 'height', 24, 30);
+  const fit = fitSurfaceGrid(both, [both]);
+  assert.equal(fit.boxes[0].height, 24, 'the item height is the height the viewport read');
+  assert.deepEqual(fit.findings, [], 'no overflow from a second, different height');
+  for (const [key, count] of reads) assert.equal(count, 1, `${String(key)} is read once`);
+  reads.clear();
+  const twice = shifty({ id: 'a', height: 1 }, 'id', 'a', 'b');
+  assert.throws(() => fitSurfaceGrid(tui(), [twice, twice]), /unique/, 'the same item twice is a duplicate id');
+});
+
+test('text is measured with own options, so no inherited zoom, scale or heading changes it', () => {
+  const texts = () => [{ id: 'a', height: 20, text: 'Harbour notes' }, { id: 'b', height: 1, text: 'a b c d' }];
+  const expected = [fitSurfaceGrid(web(), texts()), fitSurfaceGrid(tui(), texts())];
+  for (const [key, value] of [['zoom', 0], ['copyScale', 0.5], ['zoom', 9], ['heading', 'x'.repeat(400)]]) {
+    /** @type {unknown[]} */ const got = [];
+    polluted(Object.prototype, key, value, () => {
+      for (const viewport of [web(), tui()]) {
+        try {
+          got.push(fitSurfaceGrid(viewport, texts()));
+        } catch (error) {
+          got.push(error);
+        }
+      }
+    });
+    assert.deepEqual(got, expected, `Object.prototype.${key} is not read`);
+  }
 });
 
 test('a hostile proxy reads as no data instead of throwing its own error', () => {

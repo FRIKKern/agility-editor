@@ -25,6 +25,8 @@ const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 const min = Math.min;
 const max = Math.max;
 const trim = String.prototype.trim;
+const mapGet = Map.prototype.get;
+const mapSet = Map.prototype.set;
 
 const MAIL_SHEET_WIDTH = 600;
 const WEB_TOUCH_SIZE = 44;
@@ -43,20 +45,40 @@ function own(value, key, enumerable = true) {
   }
 }
 
-/** A list's own length, read once, when it is a safe integer from 0 to 2^32 - 1; else -1. @param {unknown} list */
-function lengthOf(list) {
+/** @typedef {(value: unknown, key: PropertyKey, enumerable?: boolean) => any} Read */
+
+/** A reader for one call: it reads each key of each object once, so an object passed in two places, or twice in a
+ * list, gives the same answer every time. @returns {Read} */
+function reader() {
+  const seen = new Map();
+  return (value, key, enumerable = true) => {
+    let cache = apply(mapGet, seen, [value]);
+    if (cache === undefined) {
+      cache = create(null);
+      apply(mapSet, seen, [value, cache]);
+    }
+    if (hasOwn(cache, key)) return cache[key];
+    const result = own(value, key, enumerable);
+    put(cache, key, result);
+    return result;
+  };
+}
+
+/** A list's own length, read once, when it is a safe integer from 0 to 2^32 - 1; else -1.
+ * @param {unknown} list @param {Read} read */
+function lengthOf(list, read) {
   let isList = false;
   try {
     isList = isArray(list);
   } catch {
     return -1;
   }
-  const length = isList ? own(list, 'length', false) : -1;
+  const length = isList ? read(list, 'length', false) : -1;
   return isSafeInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
 }
 
 /** Puts `value` at `index` as data: no setter on a prototype runs, Object.prototype.get cannot make it an accessor.
- * @template T @param {T[]} list @param {number} index @param {T} value */
+ * @param {object} list @param {PropertyKey} index @param {unknown} value */
 function put(list, index, value) {
   const entry = create(null);
   entry.value = value;
@@ -64,6 +86,14 @@ function put(list, index, value) {
   entry.enumerable = true;
   entry.configurable = true;
   define(list, index, entry);
+}
+
+/** A record with no prototype from key, value pairs, so text-fit finds no inherited zoom, heading or other field.
+ * @param {unknown[]} pairs @returns {any} */
+function fields(pairs) {
+  const record = create(null);
+  for (let i = 0; i < pairs.length; i += 2) put(record, /** @type {PropertyKey} */ (pairs[i]), pairs[i + 1]);
+  return record;
 }
 
 /** @param {number} value @param {string} name @param {boolean} cells @param {boolean} [positive] */
@@ -88,11 +118,16 @@ function webCols(width) {
  * @param {Readonly<Viewport>} viewport
  */
 export function computeSurfaceGrid(viewport) {
-  const surface = own(viewport, 'surface');
+  return gridOf(viewport, reader());
+}
+
+/** @param {unknown} viewport @param {Read} read */
+function gridOf(viewport, read) {
+  const surface = read(viewport, 'surface');
   if (surface !== 'web' && surface !== 'mail' && surface !== 'tui') {
     throw new RangeError('surface must be web, mail or tui');
   }
-  const width = own(viewport, 'width'), height = own(viewport, 'height'), insets = own(viewport, 'insets');
+  const width = read(viewport, 'width'), height = read(viewport, 'height'), insets = read(viewport, 'insets');
   const cells = surface === 'tui';
   const bounded = surface !== 'mail' || height !== undefined;
   checkSize(width, 'viewport width', cells, true);
@@ -103,7 +138,7 @@ export function computeSurfaceGrid(viewport) {
 
   /** @type {number[]} */ const sizes = [];
   for (let i = 0; i < EDGES.length; i += 1) {
-    const value = own(insets, EDGES[i]);
+    const value = read(insets, EDGES[i]);
     const size = value === undefined ? 0 : value;
     checkSize(size, `${EDGES[i]} inset`, cells);
     put(sizes, i, size);
@@ -128,17 +163,18 @@ export function computeSurfaceGrid(viewport) {
     minTouchSize: surface === 'web' ? WEB_TOUCH_SIZE : null };
 }
 
-/** A checked copy of the item's own fields. @param {unknown} item @param {object} ids @param {boolean} cells
+/** A checked copy of the item's own fields.
+ * @param {unknown} item @param {object} ids @param {boolean} cells @param {Read} read
  * @returns {{ id: string, height: number, span: number | undefined, interactive: boolean | undefined,
  *   text: string | undefined }} */
-function readItem(item, ids, cells) {
-  const id = own(item, 'id');
+function readItem(item, ids, cells, read) {
+  const id = read(item, 'id');
   if (typeof id !== 'string' || apply(trim, id, []) === '' || hasOwn(ids, id)) {
     throw new TypeError('grid items need unique, nonempty ids');
   }
-  put(/** @type {any} */ (ids), /** @type {any} */ (id), true);
-  const height = own(item, 'height'), span = own(item, 'span');
-  const interactive = own(item, 'interactive'), text = own(item, 'text');
+  put(ids, id, true);
+  const height = read(item, 'height'), span = read(item, 'span');
+  const interactive = read(item, 'interactive'), text = read(item, 'text');
   checkSize(height, 'item height', cells, true);
   if (span !== undefined && (!isSafeInteger(span) || span < 1)) {
     throw new RangeError('item span must be a positive whole number of tracks');
@@ -158,8 +194,9 @@ function readItem(item, ids, cells) {
  * @param {Readonly<Viewport>} viewport @param {readonly Readonly<GridItem>[]} items
  */
 export function fitSurfaceGrid(viewport, items) {
-  const grid = computeSurfaceGrid(viewport);
-  const count = lengthOf(items);
+  const read = reader();
+  const grid = gridOf(viewport, read);
+  const count = lengthOf(items, read);
   if (count < 1) throw new TypeError('expected at least one grid item');
   const bounds = grid.sheet ?? grid.safeArea;
   const x = bounds.x, y = bounds.y, width = bounds.width, height = bounds.height;
@@ -171,7 +208,7 @@ export function fitSurfaceGrid(viewport, items) {
   let used = 0, top = 0, rowHeight = 0;
 
   for (let index = 0; index < count; index += 1) {
-    const item = readItem(own(items, index), ids, cells);
+    const item = readItem(read(items, index), ids, cells, read);
     const span = min(item.span ?? cols, cols);
     if (span > cols - used) {
       top += rowHeight;
@@ -198,9 +235,9 @@ export function fitSurfaceGrid(viewport, items) {
       if (box.height < minTouchSize) add('touch-height', 'target is too short', minTouchSize - box.height);
     }
     if (item.text !== undefined) {
-      /** @type {import('./text-fit.js').TextFitOptions} */
-      const options = { surface: cells ? 'tui' : 'web' };
-      const measured = detectTextClipping(item.text, box, options);
+      const block = fields(['text', item.text]);
+      const measured = detectTextClipping(block, fields(['width', box.width, 'height', box.height]),
+        fields(['surface', cells ? 'tui' : 'web', 'zoom', 1, 'copyScale', 1]));
       if (measured.horizontalOverflow) {
         add('text-horizontal-overflow', 'an unbreakable token exceeds the box width', measured.horizontalDelta);
       }
@@ -208,7 +245,8 @@ export function fitSurfaceGrid(viewport, items) {
         add('text-vertical-overflow', 'text exceeds the box height', measured.verticalDelta);
       }
       if (cells) {
-        const natural = measureTextBlock(item.text, { surface: 'tui', width: MAX_SAFE });
+        const natural = measureTextBlock(block,
+          fields(['surface', 'tui', 'zoom', 1, 'copyScale', 1, 'width', MAX_SAFE]));
         const extra = measured.lineCount - natural.lineCount;
         if (extra > 0) add('text-wrap', 'text needs additional cell rows to wrap', extra);
       }
