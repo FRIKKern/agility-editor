@@ -1,5 +1,5 @@
 import { copySel } from './select.js';
-import { HistoryError, PERSON, optionsOf } from './stack.js';
+import { HistoryError, PERSON, optionsOf, selectionOf } from './stack.js';
 
 /** @typedef {ReturnType<typeof import('./stack.js').createStack>} Stack */
 /** @typedef {Parameters<Stack['gesture']>[3]} GestureOptions */
@@ -95,7 +95,7 @@ export function coalesceTyping(stack, options) {
         throw new HistoryError('a step has a string label and names its actor');
       if (stack.isOpen() !== Boolean(run)) throw new HistoryError('typing needs control of the open gesture');
 
-      const nextSelection = selected === undefined ? selection : copySel(selected);
+      const nextSelection = selected === undefined ? selection : selectionOf(selected);
       const continues = run && run.blockId === blockId && run.field === field && run.actor === actor &&
         sameSelection(run.selection, nextSelection) && at >= run.at && at - run.at < windowMs;
       const result = apply(section, op);
@@ -111,7 +111,7 @@ export function coalesceTyping(stack, options) {
     },
     flush,
     select(/** @type {Selection | null} */ next) {
-      const snapshot = copySel(next);
+      const snapshot = selectionOf(next);
       if (run && !sameSelection(run.selection, snapshot)) flush();
       stack.select(snapshot);
       selection = snapshot;

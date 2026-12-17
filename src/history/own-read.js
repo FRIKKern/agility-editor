@@ -46,8 +46,8 @@ export function ownList(value) {
     const size = own(value, 'length');
     const length = size && Object.hasOwn(size, 'value') ? size.value : undefined;
     // Checked before any arithmetic: a proxy may claim a length that is an object or past every key it has.
-    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || keys.length !== length + 1)
-      return UNREADABLE;
+    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > 0xffffffff ||
+      keys.length !== length + 1) return UNREADABLE;
     /** @type {unknown[]} */ const items = [];
     for (const key of keys) {
       if (key === 'length') continue;
@@ -61,4 +61,39 @@ export function ownList(value) {
   } catch {
     return UNREADABLE;
   }
+}
+
+/**
+ * A selection copied from its own data: a falsy value is none (null). One whose section is no string, or whose ids
+ * are not a dense list of strings, is UNREADABLE.
+ * @param {unknown} value @returns {{ section: string, ids: string[] } | null | typeof UNREADABLE}
+ */
+export function ownSelection(value) {
+  if (!value) return null;
+  const data = ownRecord(value);
+  if (data === UNREADABLE || typeof data.section !== 'string') return UNREADABLE;
+  const ids = ownList(data.ids);
+  if (ids === UNREADABLE || ids.some((id) => typeof id !== 'string')) return UNREADABLE;
+  return { section: data.section, ids: /** @type {string[]} */ (ids) };
+}
+
+/**
+ * A list of history entries, each rebuilt from its own string label, nonempty actor, boolean text flag, selections
+ * and dense ops. One entry that cannot be read so makes the whole list UNREADABLE.
+ * @param {unknown} value @returns {import('./stack.js').Entry[] | typeof UNREADABLE}
+ */
+export function ownEntries(value) {
+  const list = ownList(value);
+  if (list === UNREADABLE) return UNREADABLE;
+  const entries = [];
+  for (const item of list) {
+    const data = ownRecord(item ?? null);
+    if (data === UNREADABLE) return UNREADABLE;
+    const { label, actor, text } = data;
+    const before = ownSelection(data.before), after = ownSelection(data.after), ops = ownList(data.ops);
+    if (typeof label !== 'string' || typeof actor !== 'string' || !actor || typeof text !== 'boolean' ||
+      before === UNREADABLE || after === UNREADABLE || ops === UNREADABLE) return UNREADABLE;
+    entries.push({ label, actor, text, before, after, ops });
+  }
+  return entries;
 }
