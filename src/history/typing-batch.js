@@ -8,16 +8,29 @@ import { HistoryError, PERSON } from './stack.js';
 /** @typedef {Required<TypingEdit> & { op: 'set-text' }} TypingOp */
 /** @typedef {{ stack: Stack, apply: Apply, windowMs?: number, maxChars?: number, splitOnNewline?: boolean }} Options */
 
-/** @param {unknown} value */
-function isPlainData(value) {
-  return isDataRecord(value) && !Array.isArray(value) &&
-    Object.values(Object.getOwnPropertyDescriptors(value)).every((entry) => Object.hasOwn(entry, 'value'));
+/** One read of each own property of a plain record, into a record with no prototype, or null. Every own property
+ * must be data: no getter or proxy get trap runs, a missing key never reaches Object.prototype, and a trap that
+ * throws refuses the value. @param {unknown} value @returns {Record<string | symbol, any> | null} */
+function plainData(value) {
+  try {
+    if (!isDataRecord(value) || Array.isArray(value)) return null;
+    /** @type {Record<string | symbol, any>} */ const data = Object.create(null);
+    for (const key of Reflect.ownKeys(/** @type {object} */ (value))) {
+      const entry = Object.getOwnPropertyDescriptor(value, key);
+      if (!entry || !Object.hasOwn(entry, 'value')) return null;
+      data[key] = entry.value;
+    }
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 /** @param {TypingEdit} edit @returns {TypingOp} */
 function typingOp(edit) {
-  if (!isPlainData(edit)) throw new TypeError('a typing edit must be a plain data object');
-  const { sectionId, blockId, field, actor = PERSON, before, after } = edit;
+  const data = plainData(edit);
+  if (!data) throw new TypeError('a typing edit must be a plain data object');
+  const { sectionId, blockId, field, actor = PERSON, before, after } = data;
   if (![sectionId, blockId, field, actor].every((name) => typeof name === 'string' && name.trim()))
     throw new TypeError('a typing edit names its section, block, field and actor');
   if (typeof before !== 'string' || typeof after !== 'string')
@@ -53,8 +66,9 @@ function changedText(before, after) {
  * @param {Options} options
  */
 export function createTypingBatcher(options) {
-  if (!isPlainData(options)) throw new TypeError('typing options must be a plain data object');
-  const { windowMs = 600, maxChars = 64, splitOnNewline = true, apply, stack } = options;
+  const data = plainData(options);
+  if (!data) throw new TypeError('typing options must be a plain data object');
+  const { windowMs = 600, maxChars = 64, splitOnNewline = true, apply, stack } = data;
   if (!Number.isFinite(windowMs) || windowMs < 0) throw new RangeError('invalid typing window');
   if (!Number.isSafeInteger(maxChars) || maxChars < 0) throw new RangeError('invalid typing character limit');
   if (typeof splitOnNewline !== 'boolean') throw new TypeError('splitOnNewline must be a boolean');
