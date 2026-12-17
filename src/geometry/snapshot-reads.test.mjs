@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { snapshot as snapshotOf } from './snapshot.js';
+import { snapRow } from './snap.js';
 
 /** Send runtime input through the boundary even when it fails the declared types. @param {unknown} grid */
 const snapshot = (grid) => snapshotOf(/** @type {any} */ (grid));
@@ -145,4 +146,41 @@ test('no grid, a throwing proxy or a revoked proxy reads as no grid instead of t
     const m = snapshot({ left: 0, cols: list, rows: list, columnGap: 10, rowGap: 8 });
     assert.deepEqual(m, { ...EMPTY, cg: 10, rg: 8 });
   }
+});
+
+test('one list given as both cols and rows is read once, and both see the same tracks', () => {
+  let lengths = 0, items = 0;
+  const list = new Proxy([40], {
+    getOwnPropertyDescriptor(t, k) {
+      const entry = Reflect.getOwnPropertyDescriptor(t, k);
+      if (k === 'length') lengths += 1;
+      if (k === '0' && entry) entry.value = ++items * 40;
+      return entry;
+    },
+  });
+  const m = snapshot({ left: 0, cols: list, rows: list, columnGap: 10, rowGap: 8 });
+  assert.equal(lengths, 1);
+  assert.equal(items, 1);
+  assert.deepEqual(m.cols, [40]);
+  assert.deepEqual(m.rows, [40]);
+  assert.notEqual(m.cols, m.rows);
+  assert.equal(m.pitch, 48);
+});
+
+test('a negative track or gap is not measured, and the row step is never 0 or below', () => {
+  const m = snapshot({ left: 0, cols: [-10, 0], rows: [0] });
+  assert.deepEqual(m.cols, []);
+  assert.deepEqual(m.colEnd, []);
+  assert.deepEqual(m.rows, [0]);
+  assert.equal(m.pitch, Infinity);
+  assert.equal(snapRow(m, 1, 1), 1);
+  assert.equal(snapRow(m, 1, 0), 1);
+  const gaps = snapshot({ left: 0, cols: [0, 40], rows: [10, 10], columnGap: -5, rowGap: -10 });
+  assert.equal(gaps.cg, 0);
+  assert.equal(gaps.rg, 0);
+  assert.deepEqual(gaps.colStart, [0, 0]);
+  assert.deepEqual(gaps.colEnd, [0, 40]);
+  assert.equal(gaps.pitch, 10);
+  assert.equal(snapRow(gaps, 1, 25), 4);
+  assert.equal(snapshot({ left: 0, cols: [40], rows: [5], rowGap: -0 }).pitch, 5);
 });

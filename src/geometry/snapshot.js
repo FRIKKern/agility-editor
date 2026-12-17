@@ -2,8 +2,9 @@
 // measure() as a pure function: the caller reads the grid (its left edge, track sizes and gaps) and passes the
 // numbers; no DOM here. Frames come from the section later; here a snapshot is just numbers.
 // The grid and its track lists are read as own data: no getter, trap or prototype supplies a field or a track, each
-// field and list length is read once, a list with a hole or an item that is no finite number has no tracks, and a
-// hostile proxy reads as no grid instead of throwing. Edges that overflow to Infinity give no columns.
+// field and list length is read once (one list given as both cols and rows is read once), a list with a hole or an
+// item that is no finite number of at least 0 has no tracks, and a hostile proxy reads as no grid instead of throwing.
+// Edges that overflow to Infinity give no columns, and a row step that is not above 0 and finite is Infinity.
 
 // Taken once at load, so a page that replaces one later cannot change what is read.
 const describe = Object.getOwnPropertyDescriptor;
@@ -53,8 +54,19 @@ function own(value, key, enumerable = true) {
 /** A finite number, or 0. @param {unknown} value */
 const finite = (value) => typeof value === 'number' && isFinite(value) ? value : 0;
 
+/** A finite number above 0, or 0: a gap is never negative. @param {unknown} value */
+const gap = (value) => typeof value === 'number' && isFinite(value) && value > 0 ? value : 0;
+
+/** A fresh copy of a list built here. @param {number[]} list @returns {number[]} */
+function copy(list) {
+  /** @type {number[]} */ const out = [];
+  for (let i = 0; i < list.length; i += 1) put(out, i, list[i]);
+  return out;
+}
+
 /** A copy of `list` when it is an array whose own length (read once, 0 to 2^32 - 1) is dense with own finite
- * numbers; else an empty list, so a hole never shifts the tracks after it. @param {unknown} list @returns {number[]} */
+ * numbers of at least 0; else an empty list, so a hole never shifts the tracks after it.
+ * @param {unknown} list @returns {number[]} */
 function tracksOf(list) {
   /** @type {number[]} */ const out = [];
   let ok = false;
@@ -67,8 +79,8 @@ function tracksOf(list) {
   if (typeof length !== 'number' || !isSafeInteger(length) || length < 0 || length > 0xffffffff) return out;
   for (let i = 0; i < length; i += 1) {
     const track = own(list, i);
-    if (typeof track !== 'number' || !isFinite(track)) return [];
-    put(out, i, track);
+    if (typeof track !== 'number' || !isFinite(track) || !(track >= 0)) return [];
+    put(out, i, track > 0 ? track : 0);
   }
   return out;
 }
@@ -79,10 +91,12 @@ function tracksOf(list) {
  */
 export function snapshot(grid) {
   const left = finite(own(grid, 'left'));
-  const cg = finite(own(grid, 'columnGap'));
-  const rg = finite(own(grid, 'rowGap'));
-  let cols = tracksOf(own(grid, 'cols'));
-  const rows = tracksOf(own(grid, 'rows'));
+  const cg = gap(own(grid, 'columnGap'));
+  const rg = gap(own(grid, 'rowGap'));
+  const colList = own(grid, 'cols'), rowList = own(grid, 'rows');
+  let cols = tracksOf(colList);
+  // The same list as both: read once, so a trap cannot give the columns and the rows different tracks.
+  const rows = rowList === colList ? copy(cols) : tracksOf(rowList);
   /** @type {number[]} */ let colStart = [];
   /** @type {number[]} */ let colEnd = [];
   let x = left;
@@ -101,5 +115,5 @@ export function snapshot(grid) {
   let rowMin = Infinity;
   for (let i = 0; i < rows.length; i += 1) if (rows[i] < rowMin) rowMin = rows[i];
   const step = rowMin + rg;
-  return { cols, rows, cg, rg, colStart, colEnd, rowMin, pitch: isFinite(step) ? step : Infinity };
+  return { cols, rows, cg, rg, colStart, colEnd, rowMin, pitch: step > 0 && isFinite(step) ? step : Infinity };
 }
