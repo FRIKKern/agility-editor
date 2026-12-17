@@ -138,7 +138,7 @@ const say = (/** @type {unknown} */ v) => (typeof v === 'string' ? v : 'that');
 function areaOf(reads, section, frame, id, derived) {
   const frames = own(reads, own(reads, section, 'layout'), 'frames');
   let f = typeof frame === 'string' ? own(reads, frames, frame) : undefined;
-  if (f === undefined && frame === 'compact' && entryOf(reads, frames, 'compact') === null
+  if (f === undefined && frame === 'compact' && !entryOf(reads, frames, 'compact')?.enumerable
     && own(reads, own(reads, frames, 'wide'), 'ref') === true) f = { __proto__: null };
   if (!f) throw new SavedError(`${say(frame)} is not a frame of this section`);
   const places = own(reads, f, 'places');

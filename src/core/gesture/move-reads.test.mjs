@@ -75,6 +75,13 @@ test('a prototype gives a move no Shift, no derived boxes, no places, no pitch a
   assert.equal(Object.hasOwn(Array.prototype, 2), false);
 });
 
+test('a hidden compact frame is no frame: the implied one takes the derived boxes, as frameAt does', () => {
+  const s = section();
+  delete s.layout.frames.compact;
+  define(s.layout.frames, 'compact', { value: {} });
+  assert.deepEqual(startMove(s, 'compact', 'b1', { x: 10, y: 10 }, m, { derived: derived() }).orig, [1, 1, 3, 9]);
+});
+
 test('a getter is never run and supplies nothing, in the drop\'s derived boxes too', () => {
   let runs = 0;
   const s = section();
