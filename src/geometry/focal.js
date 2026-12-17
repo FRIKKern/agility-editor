@@ -1,20 +1,41 @@
 // Focal coordinates belong to one place in one frame (seam 1 rule 5). A stored focal or crop is read as own data, once:
 // no accessor or valueOf runs, no prototype supplies a coordinate, and a proxy trap never throws.
-import { isList, ownData, ownLength } from '../model/own-data.js';
 
 /** @typedef {[number, number]} Focal */
 /** @typedef {[number, number, number, number]} Crop */
 
+/** An own data property's value, read once, or undefined: no accessor runs, and a key that must be enumerable and is
+ * not has none. @param {object} value @param {string} key @param {boolean} enumerable */
+function ownValue(value, key, enumerable) {
+  const entry = Reflect.getOwnPropertyDescriptor(value, key);
+  return entry && Object.hasOwn(entry, 'value') && (entry.enumerable || !enumerable) ? entry.value : undefined;
+}
+
 /**
- * The first n own data values of a list below its own length (length is -1 for a value that is no list), or of any
- * other object by index. A hole, an accessor, a prototype or a trap supplies none: undefined in its place.
+ * The first n own data values of a list below its own length, or of any other object by index; length is -1 for a
+ * value that is no list. Each key is read once. A hole, an accessor, a prototype or a trap supplies none: undefined in
+ * its place. A list whose length is not an integer from 0 to 2^32 - 1, or a trap that throws, supplies nothing.
  * @param {unknown} value
  * @param {number} n
  * @returns {{ length: number, items: unknown[] }}
  */
 function ownTuple(value, n) {
-  const length = isList(value) ? ownLength(value) : -1, data = ownData(value) ?? ownData(0);
-  return { length, items: Array.from({ length: n }, (_, i) => (length < 0 || i < length ? data[i] : undefined)) };
+  /** @type {unknown[]} */ const items = Array.from({ length: n }, () => undefined);
+  if (value === null || typeof value !== 'object') return { length: -1, items };
+  try {
+    const list = Array.isArray(value), length = list ? ownValue(value, 'length', false) : -1;
+    if (!list) {
+      for (let i = 0; i < n; i++) items[i] = ownValue(value, `${i}`, true);
+      return { length: -1, items };
+    }
+    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > 0xffffffff) {
+      return { length: -1, items };
+    }
+    for (let i = 0; i < Math.min(n, length); i++) items[i] = ownValue(value, `${i}`, true);
+    return { length, items };
+  } catch {
+    return { length: -1, items: Array.from({ length: n }, () => undefined) };
+  }
 }
 
 /** A list of n own numbers, else null. @param {unknown} value @param {number} n @returns {number[] | null} */

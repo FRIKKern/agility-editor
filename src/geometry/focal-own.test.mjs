@@ -90,6 +90,41 @@ test('a crop or focal that is not a list of numbers holds nothing, and no valueO
   assert.equal(runs, 0);
 });
 
+test('a list length is read once: a trap that throws on a second read still gives the focal', () => {
+  let reads = 0;
+  const focal = new Proxy([0.25, 0.75], {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'length' && ++reads > 1) throw new Error('second length read');
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  assert.equal(isFocal(focal), true);
+  assert.equal(reads, 1);
+});
+
+test('a list whose own length is not 0 to 2^32 - 1 supplies no coordinate', () => {
+  /** @param {unknown} length */
+  const spoofed = (length) => new Proxy([0.25, 0.75], {
+    getOwnPropertyDescriptor(target, key) {
+      const entry = Reflect.getOwnPropertyDescriptor(target, key);
+      return key === 'length' ? { ...entry, value: length } : entry;
+    },
+  });
+  for (const length of [2 ** 32, -1, 1.5, NaN, '2']) {
+    assert.deepEqual(clampFocal(spoofed(length)), [0.5, 0.5], String(length));
+    assert.equal(isFocal(spoofed(length)), false, String(length));
+    assert.equal(focalInsideCrop(spoofed(length), [0, 0, 1, 1]), false, String(length));
+    assert.equal(focalInsideCrop([0.5, 0.5], spoofed(length)), false, String(length));
+  }
+  const unreadable = new Proxy([0.25, 0.75], {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'length') throw new Error('length');
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  assert.deepEqual(clampFocal(unreadable), [0.5, 0.5]);
+});
+
 test('own data still reads: plain, frozen and proxied lists keep their coordinates', () => {
   assert.equal(isFocal([0.25, 0.75]), true);
   assert.equal(isFocal(Object.freeze([0.25, 0.75])), true);
