@@ -1,6 +1,18 @@
 // Ported from fluid-editor@7ad69c00e85dc80323fa14896e551b712e2c337e app/src/editor.js
 // measure() as a pure function: the caller reads the grid (its left edge, track sizes and gaps) and passes the
 // numbers; no DOM here. Frames come from the section later; here a snapshot is just numbers.
+// The grid and its track lists are read as own data: no getter, trap or prototype supplies a field or a track, each
+// field and list length is read once, a list with a hole or an item that is no finite number has no tracks, and a
+// hostile proxy reads as no grid instead of throwing. Edges that overflow to Infinity give no columns.
+
+// Taken once at load, so a page that replaces one later cannot change what is read.
+const describe = Object.getOwnPropertyDescriptor;
+const hasOwn = Object.hasOwn;
+const define = Object.defineProperty;
+const create = Object.create;
+const isArray = Array.isArray;
+const isFinite = Number.isFinite;
+const isSafeInteger = Number.isSafeInteger;
 
 /**
  * @typedef {object} Snapshot
@@ -14,20 +26,80 @@
  * @property {number} pitch one row step: the smallest row plus the row gap
  */
 
+/** Puts `value` at `index` as data, on a descriptor with no prototype: no setter runs and an inherited `get` or `set`
+ * cannot make it an accessor. @param {number[]} list @param {number} index @param {number} value */
+function put(list, index, value) {
+  const entry = create(null);
+  entry.value = value;
+  entry.writable = true;
+  entry.enumerable = true;
+  entry.configurable = true;
+  define(list, index, entry);
+}
+
+/** The own enumerable data value at `key`, read once, or undefined: a getter, a prototype or a throwing trap supplies
+ * none. @param {unknown} value @param {PropertyKey} key @param {boolean} [enumerable] */
+function own(value, key, enumerable = true) {
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return undefined;
+  try {
+    const entry = describe(value, key);
+    if (entry === undefined || !hasOwn(entry, 'value')) return undefined;
+    return !enumerable || entry.enumerable === true ? entry.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A finite number, or 0. @param {unknown} value */
+const finite = (value) => typeof value === 'number' && isFinite(value) ? value : 0;
+
+/** A copy of `list` when it is an array whose own length (read once, 0 to 2^32 - 1) is dense with own finite
+ * numbers; else an empty list, so a hole never shifts the tracks after it. @param {unknown} list @returns {number[]} */
+function tracksOf(list) {
+  /** @type {number[]} */ const out = [];
+  let ok = false;
+  try {
+    ok = isArray(list);
+  } catch {
+    return out;
+  }
+  const length = ok ? own(list, 'length', false) : -1;
+  if (typeof length !== 'number' || !isSafeInteger(length) || length < 0 || length > 0xffffffff) return out;
+  for (let i = 0; i < length; i += 1) {
+    const track = own(list, i);
+    if (typeof track !== 'number' || !isFinite(track)) return [];
+    put(out, i, track);
+  }
+  return out;
+}
+
 /**
  * @param {{ left: number, cols: number[], rows: number[], columnGap?: number, rowGap?: number }} grid
  * @returns {Snapshot}
  */
-export function snapshot({ left, cols, rows, columnGap, rowGap }) {
-  const cg = columnGap || 0;
-  const rg = rowGap || 0;
-  const colStart = [];
+export function snapshot(grid) {
+  const left = finite(own(grid, 'left'));
+  const cg = finite(own(grid, 'columnGap'));
+  const rg = finite(own(grid, 'rowGap'));
+  let cols = tracksOf(own(grid, 'cols'));
+  const rows = tracksOf(own(grid, 'rows'));
+  /** @type {number[]} */ let colStart = [];
+  /** @type {number[]} */ let colEnd = [];
   let x = left;
-  for (const w of cols) {
-    colStart.push(x);
-    x += w + cg;
+  for (let i = 0; i < cols.length; i += 1) {
+    const w = cols[i], end = x + w, next = x + (w + cg);
+    if (!isFinite(end) || !isFinite(next)) {
+      cols = [];
+      colStart = [];
+      colEnd = [];
+      break;
+    }
+    put(colStart, i, x);
+    put(colEnd, i, end);
+    x = next;
   }
-  const colEnd = cols.map((w, i) => colStart[i] + w);
-  const rowMin = Math.min(...rows);
-  return { cols, rows, cg, rg, colStart, colEnd, rowMin, pitch: rowMin + rg };
+  let rowMin = Infinity;
+  for (let i = 0; i < rows.length; i += 1) if (rows[i] < rowMin) rowMin = rows[i];
+  const step = rowMin + rg;
+  return { cols, rows, cg, rg, colStart, colEnd, rowMin, pitch: isFinite(step) ? step : Infinity };
 }
