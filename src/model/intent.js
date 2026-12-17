@@ -66,52 +66,83 @@ export function copyData(value, path, invalid, ancestors = new Set()) {
   return list ? entries.map(([, item]) => item) : Object.fromEntries(entries);
 }
 
-/** @param {unknown} refs @returns {Finding[]} */
-function validateRefs(refs) {
+/** One reflective read of a value that may be a proxy, or `fallback` if a trap throws. What it threw is never touched.
+ * @template T, F @param {() => T} get @param {F} fallback @returns {T | F} */
+function attempt(get, fallback) {
+  try {
+    return get();
+  } catch {
+    return fallback;
+  }
+}
+
+/** Read the references once, each by its descriptor, so what is checked is what is kept.
+ * @param {unknown} refs @returns {{ findings: Finding[], refs: string[] }} */
+function readRefs(refs) {
   const path = 'intent.boundFieldRefs';
-  if (!Array.isArray(refs) || Object.getPrototypeOf(refs) !== Array.prototype ||
-    Reflect.ownKeys(refs).length !== refs.length + 1)
-    return [{ code: 'intent-refs', path, message: 'boundFieldRefs is a dense list of field paths' }];
-  const seen = new Set();
+  const keys = attempt(() => Array.isArray(refs) && Object.getPrototypeOf(refs) === Array.prototype
+    ? Reflect.ownKeys(refs) : null, null);
+  const length = attempt(() => keys ? /** @type {unknown[]} */ (refs).length : NaN, NaN);
+  // The length is checked before any arithmetic: a proxy's length may be an object whose coercion throws.
+  if (!keys || !Number.isSafeInteger(length) || keys.length !== length + 1) {
+    return { findings: [{ code: 'intent-refs', path, message: 'boundFieldRefs is a dense list of field paths' }],
+      refs: [] };
+  }
+  /** @type {Set<string>} */ const seen = new Set();
   /** @type {Finding[]} */ const findings = [];
-  for (let index = 0; index < refs.length; index++) {
-    const entry = Object.getOwnPropertyDescriptor(refs, index);
+  for (let index = 0; index < length; index++) {
+    const entry = attempt(() => Object.getOwnPropertyDescriptor(refs, index), undefined);
     const at = `${path}[${index}]`;
     const field = entry?.value;
     if (!entry?.enumerable || !fieldPath(field))
       findings.push({ code: 'intent-ref', path: at, message: 'each reference is a safe field path' });
     else if (seen.has(field))
       findings.push({ code: 'intent-ref-duplicate', path: at, message: 'a field path may occur only once' });
-    seen.add(field);
+    else seen.add(field);
   }
-  return findings;
+  return { findings, refs: [...seen] };
 }
 
-/** Validate explicit metadata without coercion or defaults. An omitted intent is valid for existing blocks.
- * @param {unknown} [intent] @returns {Finding[]}
- */
-export function validateIntent(intent) {
-  if (intent === undefined) return [];
-  if (!isDataRecord(intent))
-    return [{ code: 'intent-shape', path: 'intent', message: 'intent is a plain data record' }];
+/** Read an intent once: its findings, and the values they were found on. A proxy trap that throws is a finding.
+ * @param {unknown} intent @returns {{ findings: Finding[], values: Record<string, any> }} */
+function inspect(intent) {
+  // No prototype: a key the intent does not hold reads as undefined, never as one Object.prototype was given.
+  /** @type {Record<string, any>} */ const values = Object.create(null);
+  if (intent === undefined) return { findings: [], values };
+  const keys = attempt(() => isDataRecord(intent) ? Reflect.ownKeys(intent) : null, null);
+  const shape = { code: 'intent-shape', path: 'intent', message: 'intent is a plain data record' };
+  if (!keys) return { findings: [shape], values };
   /** @type {Finding[]} */ const findings = [];
-  for (const key of Reflect.ownKeys(intent).map(String).sort()) {
+  for (const key of keys.map(String).sort()) {
     if (!fields.includes(key))
       findings.push({ code: 'intent-key', path: `intent.${key}`, message: 'unrecognized author-intent field' });
   }
   for (const key of fields) {
-    const entry = Object.getOwnPropertyDescriptor(intent, key);
-    if (!entry) continue;
-    if (!entry.enumerable || !Object.hasOwn(entry, 'value')) {
+    // Null, which a descriptor read never returns, stands for one a trap made unreadable.
+    const entry = attempt(() => Object.getOwnPropertyDescriptor(intent, key), null);
+    if (entry === undefined) continue;
+    if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) {
       findings.push({ code: 'intent-data', path: `intent.${key}`, message: 'intent fields are enumerable data' });
     } else if (key === 'boundFieldRefs') {
-      findings.push(...validateRefs(entry.value));
+      const read = readRefs(entry.value);
+      // One push at a time: spreading a huge list of findings into one call overflows the stack.
+      for (const finding of read.findings) findings.push(finding);
+      values[key] = read.refs;
     } else {
       const [fits, message] = /** @type {[(value: unknown) => boolean, string]} */ (rules[key]);
       if (!fits(entry.value)) findings.push({ code: 'intent-value', path: `intent.${key}`, message });
+      values[key] = entry.value;
     }
   }
-  return findings;
+  return { findings, values };
+}
+
+/** Validate explicit metadata without coercion or defaults. An omitted intent is valid for existing blocks. Never
+ * throws: a proxy whose trap throws is a finding.
+ * @param {unknown} [intent] @returns {Finding[]}
+ */
+export function validateIntent(intent) {
+  return inspect(intent).findings;
 }
 
 export class IntentError extends Error {
@@ -124,18 +155,24 @@ export class IntentError extends Error {
 }
 
 /** Make a detached copy with stable property and reference order. Check any required bindings against the copy.
+ * Throws only an IntentError, for either argument.
  * @param {unknown} [intent] @param {readonly string[]} [requiredFieldRefs] @returns {AuthorIntent}
  */
 export function normalizeIntent(intent, requiredFieldRefs = []) {
-  const findings = validateIntent(intent);
+  // The copy is built from the one read that was checked: a proxy may answer a second read differently.
+  const { findings, values } = inspect(intent);
   if (findings.length) throw new IntentError(findings);
   /** @type {AuthorIntent} */ const normalized = {};
   for (const key of fields) {
-    const value = Object.getOwnPropertyDescriptor(intent ?? {}, key)?.value;
+    const value = values[key];
     if (value === undefined) continue;
-    normalized[key] = key === 'boundFieldRefs' ? [...value].sort() : value === 0 ? 0 : value;
+    normalized[key] = key === 'boundFieldRefs' ? value.sort() : value === 0 ? 0 : value;
   }
-  const missing = [...new Set(requiredFieldRefs)].sort().filter((field) => !normalized.boundFieldRefs?.includes(field));
+  const required = attempt(() => [...requiredFieldRefs], null);
+  if (!required?.every((field) => fieldPath(field))) throw new IntentError([{ code: 'intent-ref-required',
+    path: 'requiredFieldRefs', message: 'required field references are a list of safe field paths' }]);
+  const bound = /** @type {string[]} */ (values.boundFieldRefs ?? []);
+  const missing = [...new Set(required)].sort().filter((field) => !bound.includes(field));
   if (missing.length) throw new IntentError(missing.map((field) => ({
     code: 'intent-ref-missing', path: 'intent.boundFieldRefs', message: `missing required field reference ${field}`,
   })));

@@ -117,7 +117,7 @@ function seamFindings(section) {
   if ('variant' in section && !isSectionVariant(section.variant))
     add('variant', 'variant', 'section variant is "wide" or "inset"');
   if (!Array.isArray(section.blocks)) add('blocks', 'blocks', 'blocks is a list');
-  // Any value: a block list that is not one, or a block that is not a record, is a finding, never a throw.
+  // Any value: a block list that is not one is a finding, a block that is not a record is passed over; never a throw.
   const ids = new Set(Array.isArray(section.blocks) ? section.blocks.map((b) => b?.id) : []);
   const layout = section.layout;
   if (!isObject(layout)) return add('layout', 'layout', 'layout is an object'), out;
