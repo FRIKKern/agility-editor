@@ -13,13 +13,14 @@ const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const PLACES = ['doc', 'sections', '#', 'layout', 'frames', '*', 'places'];
 const SECTION = 3;
 
-/** The trail of a member still on the path from the snapshot to a section's places, or undefined off it.
+/** The trail of a member still on the path from the snapshot to a section's places, or null off it: null, never
+ * undefined, so canonicalJSON's root default cannot restart the path inside a subtree that left it.
  * @typedef {{ trail: (string | number)[], ids?: Set<unknown> }} Scope
- * @param {Scope | undefined} scope @param {string | number} member @param {Set<unknown>} [ids]
- * @returns {Scope | undefined} */
+ * @param {Scope | null} scope @param {string | number} member @param {Set<unknown>} [ids] @returns {Scope | null} */
 function step(scope, member, ids) {
-  const want = scope && PLACES[scope.trail.length];
-  if (want === undefined || !(want === '#' ? typeof member === 'number' : want === '*' || want === member)) return;
+  const want = scope ? PLACES[scope.trail.length] : undefined;
+  const on = want === '#' ? typeof member === 'number' : want === '*' ? typeof member === 'string' : want === member;
+  if (!scope || want === undefined || !on) return null;
   return { trail: [...scope.trail, member], ids: scope.trail.length === SECTION ? ids : scope.ids };
 }
 
@@ -44,7 +45,7 @@ function readSlot(object, key, path) {
 
 /** Emit record members directly so integer-like keys also follow string order. `blocks` sorts before `layout`, so
  * a section's block ids are known before its places are read.
- * @param {unknown} value @param {string} [path] @param {Set<object>} [ancestors] @param {Scope} [scope]
+ * @param {unknown} value @param {string} [path] @param {Set<object>} [ancestors] @param {Scope | null} [scope]
  * @returns {string}
  */
 function canonicalJSON(value, path = 'snapshot', ancestors = new Set(), scope = { trail: [] }) {

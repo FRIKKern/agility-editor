@@ -48,11 +48,16 @@ test('still refuses a prototype name that is not a block id in a section\'s plac
     // a section with no blocks
     json.replace('"sections":[{', '"sections":[{"layout":{"frames":{"wide":{"places":{' + place + '}}}}},{'),
     // a section-shaped value anywhere but doc.sections[n]
-    json.replace('"type":"paragraph"', `"content":${fake},"type":"paragraph"`),
-    json.replace(',"version":2', `,"values":{"x":${fake}},"version":2`),
-    json.replace(place, `"__proto__":{"area":[4,2,7,12],"x":${fake}}`),
-    json.replace('"sections":[', `"sections":[{"x":${fake}},`),
+    ...[fake, `{"doc":{"sections":[${fake}]}}`].flatMap((value) => [ // bare, or as a nested snapshot's doc
+      json.replace('"type":"paragraph"', `"content":${value},"type":"paragraph"`),
+      json.replace(',"version":2', `,"values":{"x":${value}},"version":2`),
+      json.replace(',"version":2', `,"schema":${value},"version":2`),
+      json.replace(place, `"__proto__":{"area":[4,2,7,12],"x":${value}}`),
+      json.replace('"sections":[', `"sections":[{"x":${value}},`),
+    ]),
     json.replace('{"doc":{', `{"doc":${fake.slice(0, -1)},`),
+    // frames as a list: a frame is named by a key, never a list index
+    json.replace('"sections":[', `"sections":[${fake.replace('{"sm":', '[').replace('}}}}}}', '}}}]}}')},`),
   ];
   for (const text of hostile) {
     assert.notEqual(text, json);
