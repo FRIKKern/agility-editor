@@ -153,3 +153,61 @@ test('results are defined as own data, so an index setter on Array.prototype see
   assert.deepEqual(got, [[HEADLINE(), LEAD()], RECOVERED, ['string', 'text']]);
   assert.equal(sets, 0, 'no setter ran');
 });
+
+test('a list’s length is described once per call', () => {
+  let lengths = 0;
+  /** @param {unknown[]} list */
+  const counted = (list) => new Proxy(list, {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'length') lengths++;
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const runs = /** @type {[(list: any) => unknown, unknown][]} */ ([
+    [fieldsError, bad(2, 'field-exists')], [(list) => docFields(list, null), [HEADLINE()]],
+    [(list) => fieldIssue(list, LEAD()), OK], [(list) => docFields([], { blocks: list }), RECOVERED],
+  ]);
+  for (let i = 0; i < runs.length; i++) {
+    lengths = 0;
+    const list = i === 3 ? bound().blocks : [HEADLINE(), HEADLINE()];
+    assert.deepEqual(runs[i][0](counted(list)), runs[i][1]);
+    assert.equal(lengths, 1, `run ${i} describes length once`);
+  }
+});
+
+test('the same field met twice is read once, so a name that changes on each read is still a duplicate', () => {
+  let reads = 0;
+  const flipping = () => new Proxy(HEADLINE(), {
+    getOwnPropertyDescriptor(target, key) {
+      if (key !== 'name') return Reflect.getOwnPropertyDescriptor(target, key);
+      return { value: `name${reads++}`, writable: true, enumerable: true, configurable: true };
+    },
+  });
+  const field = flipping();
+  assert.equal(fieldsError([field, field]), bad(2, 'field-exists'));
+  assert.equal(reads, 1, 'fieldsError reads the name once');
+  reads = 0;
+  const again = flipping();
+  assert.deepEqual(docFields([again, again], null), [{ name: 'name0', title: 'Headline', type: 'string' }]);
+  assert.equal(reads, 1, 'docFields reads the name once');
+  reads = 0;
+  const asked = flipping();
+  assert.equal(fieldIssue([asked], asked), 'field-exists');
+  assert.equal(reads, 1, 'fieldIssue reads the name once');
+});
+
+test('a page that replaces Array.isArray or another builtin static decides no field', () => {
+  const lists = () => [fieldsError([HEADLINE(), LEAD()]), fieldsError([HEADLINE(), HEADLINE()]),
+    docFields([HEADLINE(), , LEAD()], null), fieldIssue([HEADLINE()], HEADLINE())];
+  const want = lists();
+  assert.deepEqual(want, [OK, bad(2, 'field-exists'), [HEADLINE(), LEAD()], 'field-exists']);
+  const broken = () => { throw new Error('replaced'); };
+  for (const [owner, key, value] of /** @type {[object, string, unknown][]} */ ([
+    [Array, 'isArray', () => false], [Object, 'getOwnPropertyDescriptor', () => undefined], [Object, 'hasOwn', broken],
+    [Reflect, 'ownKeys', () => []], [Number, 'isSafeInteger', () => false], [Map.prototype, 'get', broken],
+    [Map.prototype, 'set', broken], [Map.prototype, 'has', () => false],
+  ])) {
+    assert.deepEqual(polluted(owner, key, value, () => { try { return lists(); } catch (e) { return e; } }), want,
+      `replacing ${key} changes nothing`);
+  }
+});
