@@ -171,11 +171,13 @@ function build(data, raw, taken) {
 /**
  * Admit a declarative composition, or say every reason it is refused. Nothing in the input runs: an accessor, a
  * proxy that throws, a class instance, a cycle or a sparse list is refused as data. `taken` lists the ids in use.
- * Every composition, a built-in too, is held to every rule; no option or other door skips one.
- * @param {unknown} input @param {{ taken?: Iterable<string> }} [options] @returns {Admission}
+ * Every composition, a built-in too, is held to every rule; no option or other door skips one. Null options read as
+ * none; options or a `taken` that throw when read refuse the composition, never throw.
+ * @param {unknown} input @param {{ taken?: Iterable<string> } | null} [options] @returns {Admission}
  */
-export function admitComposition(input, { taken = [] } = {}) {
+export function admitComposition(input, options) {
   try {
+    const { taken = [] } = options ?? {};
     const data = copyData(input, 'composition', (path, message) => refuse('data', path, message));
     const composition = deepFreeze(build(data, input, new Set(taken)));
     admitted.add(composition);

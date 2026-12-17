@@ -101,12 +101,15 @@ function checkOp(op, at, actor) {
  * it defaults to the seam 2 verbs in ops/. The review is frozen, and each of its ops carries the reviewed section
  * and revision as its section and ifRev, so an edit made after the review makes acceptance stale (commit.js refuses
  * the batch). A revision can repeat when a section is loaded again; the element fences that (element/proposal-door.js).
+ * Null options read as none; options that throw when read (a hostile or revoked proxy) refuse it at `options`.
  * @param {unknown} section @param {unknown} proposal
- * @param {{ rev?: string, docId?: string, step?: Step }} [options] @returns {Gate}
+ * @param {{ rev?: string, docId?: string, step?: Step } | null} [options] @returns {Gate}
  */
-export function gateProposal(section, proposal, { rev, docId: open, step = sectionStep } = {}) {
-  let at = 'proposal';
+export function gateProposal(section, proposal, options) {
+  let at = 'options';
   try {
+    const { rev, docId: open, step = sectionStep } = options ?? {};
+    at = 'proposal';
     const draft = copyData(proposal, at, (path, message) => refuse('data', path, message));
     if (!isRecord(draft)) refuse('proposal', at, 'a proposal is { actor, docId, ops }');
     for (const key of Object.keys(draft))

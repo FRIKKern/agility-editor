@@ -5,6 +5,7 @@
 import { composePage, readSite } from '../model/site.js';
 import { redirectTarget, requestPath, siteOrigin, SITEMAP_PATH } from '../model/site-paths.js';
 import { buildSitemap, SITEMAP_TYPE } from '../model/sitemap.js';
+import { ownValue } from './page-fetch.js';
 
 /** @typedef {import('../model/site.js').Site} Site */
 /** @typedef {import('../model/site.js').SitePage} SitePage */
@@ -19,8 +20,9 @@ import { buildSitemap, SITEMAP_TYPE } from '../model/sitemap.js';
  */
 /** @typedef {{ mount?: string, drafts?: boolean }} RouteOptions */
 
-/** @param {string} path @param {string} mount @returns {string | null} the site path under `mount` */
+/** @param {unknown} path @param {string} mount @returns {string | null} the site path under `mount` */
 function unmount(path, mount) {
+  if (typeof path !== 'string') return null;
   if (!mount) return path;
   if (path === mount) return '/';
   return path.startsWith(`${mount}/`) || path.startsWith(`${mount}?`) || path.startsWith(`${mount}#`)
@@ -43,13 +45,17 @@ function location(site, to, mount) {
 
 /**
  * The answer for `path` (a request target, query and fragment ignored). A draft page is missing unless `drafts`.
- * `mount` is a prefix such as `/site` the host serves the site under; paths outside it are missing.
- * @param {unknown} site @param {string} path @param {RouteOptions} [options] @returns {SiteAnswer}
+ * `mount` is a prefix such as `/site` the host serves the site under; paths outside it are missing. Options are
+ * RouteOptions read as data (page-fetch.js's ownValue): a getter, a proxy that throws or a mount that is not a string
+ * reads as unset, and a path that is not a string is missing.
+ * @param {unknown} site @param {unknown} path @param {unknown} [options] @returns {SiteAnswer}
  */
-export function routeSite(site, path, { mount = '', drafts = false } = {}) {
+export function routeSite(site, path, options) {
   // Route a copy: a value with getters or a proxy is a finding here, never a throw or a second, different read.
   const { site: valid, findings } = readSite(site);
   if (!valid) return { kind: 'invalid', status: 500, findings };
+  const own = ownValue(options, 'mount'), drafts = ownValue(options, 'drafts');
+  const mount = typeof own === 'string' ? own : '';
   const inside = unmount(path, mount);
   const at = inside === null ? null : requestPath(inside);
   if (at === null) return { kind: 'missing', status: 404 };
