@@ -1,36 +1,156 @@
 // Synthetic text geometry for preflight on web and terminal surfaces.
+// A block, its options and a rect are read as own enumerable data, each field once: a getter, a prototype or a proxy
+// trap never supplies copy, a size or a surface, and a hostile proxy reads as no data instead of throwing. No
+// prototype member a page can replace runs, and a size that leaves the finite range is refused as a RangeError.
 
 /** @typedef {{ type?: string, heading?: unknown, text?: unknown, content?: unknown }} TextFields */
 /** @typedef {TextFields | string | null | undefined} TextBlock */
 /** @typedef {{ surface?: 'web' | 'tui', zoom?: number, copyScale?: number }} TextFitOptions */
 /** @typedef {TextFitOptions & { width?: number }} MeasureOptions */
 /** @typedef {{ width: number, height: number }} TextRect */
+/** @typedef {{ surface: unknown, zoom: unknown, copyScale: unknown, width: unknown }} ReadOptions */
 
 const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
-const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/u;
 // Collapse breakable spaces while keeping nonbreaking spaces inside a token.
-const SPACE = /[^\S\u00a0\u2007\u202f]+/u;
+const SPACE = /^[^\S   ]$/u;
 const INVISIBLE = /^[\p{Cc}\p{Cf}\p{M}]+$/u;
-const EMOJI = /\p{Emoji_Presentation}|\p{Regional_Indicator}|\uFE0F|\u20E3/u;
+const EMOJI = /\p{Emoji_Presentation}|\p{Regional_Indicator}|️|⃣/u;
 // Common full-width glyphs: Hangul, CJK ideographs and punctuation, kana, and full-width forms.
-const WIDE = /^[\u1100-\u115f\u2329\u232a\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe6f]/u;
-const WIDE_FORMS = /^[\uff01-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
+const WIDE = /^[ᄀ-ᅟ〈〉⺀-꓏가-힣豈-﫿︐-﹯]/u;
+const WIDE_FORMS = /^[！-｠￠-￦\u{20000}-\u{3fffd}]/u;
+
+// Taken once, so a page that replaces one cannot change how copy is split, counted or sized.
+const getOwn = Object.getOwnPropertyDescriptor;
+const hasOwn = Object.hasOwn;
+const apply = Reflect.apply;
+const exec = RegExp.prototype.exec;
+const slice = String.prototype.slice;
+const segment = Intl.Segmenter.prototype.segment;
+const containing = Object.getPrototypeOf(GRAPHEMES.segment('')).containing;
+const finite = Number.isFinite;
+const integer = Number.isInteger;
+const max = Math.max;
+const ceil = Math.ceil;
+const Range = RangeError;
+
+/** The own enumerable data value at `key`, read once, or undefined: a getter, a prototype or a trap that throws
+ * supplies none. @param {unknown} value @param {PropertyKey} key @returns {any} */
+function own(value, key) {
+  if (value === null || typeof value !== 'object') return undefined;
+  try {
+    const prop = getOwn(value, key);
+    return prop !== undefined && hasOwn(prop, 'value') && prop.enumerable === true ? prop.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** @param {RegExp} pattern @param {string} text */
+const matches = (pattern, text) => apply(exec, pattern, [text]) !== null;
+
+/** The options' fields, each read once. @param {unknown} opts @returns {ReadOptions} */
+function optionsOf(opts) {
+  return { surface: own(opts, 'surface'), zoom: own(opts, 'zoom'), copyScale: own(opts, 'copyScale'),
+    width: own(opts, 'width') };
+}
 
 /** @param {string} word */
 function glyphColumns(word) {
+  const segments = apply(segment, GRAPHEMES, [word]);
   let columns = 0;
-  for (const { segment } of GRAPHEMES.segment(word)) {
-    if (INVISIBLE.test(segment)) continue;
-    columns += EMOJI.test(segment) || WIDE.test(segment) || WIDE_FORMS.test(segment) ? 2 : 1;
+  for (let at = 0; at < word.length;) {
+    /** @type {string} */ const glyph = apply(containing, segments, [at]).segment;
+    at += glyph.length;
+    if (matches(INVISIBLE, glyph)) continue;
+    columns += matches(EMOJI, glyph) || matches(WIDE, glyph) || matches(WIDE_FORMS, glyph) ? 2 : 1;
   }
   return columns;
 }
 
-/** @param {number} size @param {string} name @param {boolean} tui */
+/** @param {unknown} size @param {string} name @param {boolean} tui @returns {asserts size is number} */
 function validateSize(size, name, tui) {
-  if (!Number.isFinite(size) || size < 0 || (tui && !Number.isInteger(size))) {
-    throw new RangeError(`${name} must be a nonnegative size in ${tui ? 'whole cells' : 'pixels'}`);
+  if (typeof size !== 'number' || !finite(size) || size < 0 || (tui && !integer(size))) {
+    throw new Range(`${name} must be a nonnegative size in ${tui ? 'whole cells' : 'pixels'}`);
   }
+}
+
+/** @param {string} ch */
+const isBreak = (ch) => ch === '\n' || ch === '\r' || ch === ' ' || ch === ' ';
+
+/** @param {TextBlock} block @param {ReadOptions} opts */
+function measure(block, opts) {
+  const surface = opts.surface === undefined ? 'web' : opts.surface;
+  const zoom = opts.zoom === undefined ? 1 : opts.zoom;
+  const copyScale = opts.copyScale === undefined ? 1 : opts.copyScale;
+  if (surface !== 'web' && surface !== 'tui') throw new Range('surface must be web or tui');
+  const tui = surface === 'tui';
+  const width = opts.width === undefined ? (tui ? 80 : 360) : opts.width;
+  validateSize(width, 'width', tui);
+  if (typeof zoom !== 'number' || !finite(zoom) || zoom <= 0) throw new Range('zoom must be positive and finite');
+  if (typeof copyScale !== 'number' || !finite(copyScale) || copyScale < 1) {
+    throw new Range('copyScale must be finite and at least 1');
+  }
+
+  let heading = false;
+  let value = '';
+  if (typeof block === 'string') value = block;
+  else {
+    const head = own(block, 'heading');
+    const text = own(block, 'text');
+    const content = own(block, 'content');
+    heading = own(block, 'type') === 'heading' || typeof head === 'string';
+    value = typeof head === 'string' ? head : typeof text === 'string' ? text : typeof content === 'string' ? content
+      : '';
+  }
+  const glyphWidth = tui ? 1 : heading ? 12 : 8;
+  const lineHeight = (tui ? 1 : heading ? 28 : 20) * zoom;
+  /** @param {number} columns */
+  const widthFor = (columns) => {
+    const size = columns * copyScale * glyphWidth * zoom;
+    return tui ? ceil(size) : size;
+  };
+  const length = value.length;
+  let breaks = 0;
+  for (let i = 0; i < length; i += 1) {
+    if (!isBreak(value[i])) continue;
+    if (value[i] === '\r' && value[i + 1] === '\n') i += 1;
+    breaks += 1;
+  }
+  let lineCount = 0;
+  let requiredWidth = 0;
+  let maxTokenWidth = 0;
+  let line = 0;
+  let start = 0;
+  // A paragraph ends at each line break and at the end of the copy; a word ends at a breakable space too.
+  for (let i = 0; i <= length; i += 1) {
+    const ch = i < length ? value[i] : '\n';
+    const end = isBreak(ch);
+    if (!end && !matches(SPACE, ch)) continue;
+    const columns = i > start ? glyphColumns(apply(slice, value, [start, i])) : 0;
+    if (columns !== 0) {
+      maxTokenWidth = max(maxTokenWidth, widthFor(columns));
+      const joined = line + 1 + columns;
+      if (line && widthFor(joined) > width) {
+        requiredWidth = max(requiredWidth, widthFor(line));
+        lineCount += 1;
+        line = 0;
+      }
+      line = line ? joined : columns;
+    }
+    if (end) {
+      requiredWidth = max(requiredWidth, widthFor(line));
+      if (line || breaks > 0) lineCount += 1;
+      line = 0;
+      if (ch === '\r' && value[i + 1] === '\n') i += 1;
+    }
+    start = i + 1;
+  }
+
+  const requiredHeight = lineCount * (tui ? ceil(lineHeight) : lineHeight);
+  if (!finite(requiredHeight) || !finite(requiredWidth) || !finite(maxTokenWidth)) {
+    throw new Range('zoom and copyScale must keep the measured size finite');
+  }
+  return { lineCount, requiredHeight, requiredWidth, maxTokenWidth, horizontalOverflow: requiredWidth > width };
 }
 
 /**
@@ -44,48 +164,7 @@ function validateSize(size, name, tui) {
  * @param {MeasureOptions} [opts]
  */
 export function measureTextBlock(block, opts = {}) {
-  const { surface = 'web', zoom = 1, copyScale = 1 } = opts;
-  if (surface !== 'web' && surface !== 'tui') throw new RangeError('surface must be web or tui');
-  const tui = surface === 'tui';
-  const { width = tui ? 80 : 360 } = opts;
-  validateSize(width, 'width', tui);
-  if (!Number.isFinite(zoom) || zoom <= 0) throw new RangeError('zoom must be positive and finite');
-  if (!Number.isFinite(copyScale) || copyScale < 1) throw new RangeError('copyScale must be finite and at least 1');
-
-  const fields = typeof block === 'string' ? { text: block } : block;
-  const heading = fields?.type === 'heading' || typeof fields?.heading === 'string';
-  const value = [fields?.heading, fields?.text, fields?.content].find((entry) => typeof entry === 'string') ?? '';
-  const paragraphs = value.split(LINE_BREAK);
-  const glyphWidth = tui ? 1 : heading ? 12 : 8;
-  const lineHeight = (tui ? 1 : heading ? 28 : 20) * zoom;
-  const widthFor = (columns) => {
-    const size = columns * copyScale * glyphWidth * zoom;
-    return tui ? Math.ceil(size) : size;
-  };
-  let lineCount = 0;
-  let requiredWidth = 0;
-  let maxTokenWidth = 0;
-
-  for (const paragraph of paragraphs) {
-    let line = 0;
-    for (const word of paragraph.split(SPACE)) {
-      const columns = glyphColumns(word);
-      if (columns === 0) continue;
-      maxTokenWidth = Math.max(maxTokenWidth, widthFor(columns));
-      const joined = line + 1 + columns;
-      if (line && widthFor(joined) > width) {
-        requiredWidth = Math.max(requiredWidth, widthFor(line));
-        lineCount += 1;
-        line = 0;
-      }
-      line = line ? joined : columns;
-    }
-    requiredWidth = Math.max(requiredWidth, widthFor(line));
-    if (line || paragraphs.length > 1) lineCount += 1;
-  }
-
-  const requiredHeight = lineCount * (tui ? Math.ceil(lineHeight) : lineHeight);
-  return { lineCount, requiredHeight, requiredWidth, maxTokenWidth, horizontalOverflow: requiredWidth > width };
+  return measure(block, optionsOf(opts));
 }
 
 /**
@@ -97,12 +176,15 @@ export function measureTextBlock(block, opts = {}) {
  * @param {TextFitOptions} [opts]
  */
 export function computeMinRowsForText(block, colsOrPxWidth, rowPitch, opts = {}) {
-  const tui = opts.surface === 'tui';
+  const read = optionsOf(opts);
+  const tui = read.surface === 'tui';
   validateSize(colsOrPxWidth, 'width', tui);
   validateSize(rowPitch, 'rowPitch', tui);
-  if (rowPitch === 0) throw new RangeError('rowPitch must be positive');
-  const { requiredHeight } = measureTextBlock(block, { ...opts, width: colsOrPxWidth });
-  return Math.ceil(requiredHeight / rowPitch);
+  if (rowPitch === 0) throw new Range('rowPitch must be positive');
+  read.width = colsOrPxWidth;
+  const rows = ceil(measure(block, read).requiredHeight / rowPitch);
+  if (!finite(rows)) throw new Range('rowPitch must leave a finite number of rows');
+  return rows;
 }
 
 /**
@@ -112,11 +194,17 @@ export function computeMinRowsForText(block, colsOrPxWidth, rowPitch, opts = {})
  * @param {TextFitOptions} [opts]
  */
 export function detectTextClipping(block, rect, opts = {}) {
-  const tui = opts.surface === 'tui';
-  validateSize(rect.width, 'width', tui);
-  validateSize(rect.height, 'height', tui);
-  const measurement = measureTextBlock(block, { ...opts, width: rect.width });
-  const verticalDelta = Math.max(0, measurement.requiredHeight - rect.height);
-  const horizontalDelta = Math.max(0, measurement.requiredWidth - rect.width);
-  return { ...measurement, verticalClipping: verticalDelta > 0, verticalDelta, horizontalDelta };
+  const read = optionsOf(opts);
+  const tui = read.surface === 'tui';
+  const width = own(rect, 'width');
+  const height = own(rect, 'height');
+  validateSize(width, 'width', tui);
+  validateSize(height, 'height', tui);
+  read.width = width;
+  const m = measure(block, read);
+  const verticalDelta = max(0, m.requiredHeight - height);
+  const horizontalDelta = max(0, m.requiredWidth - width);
+  return { lineCount: m.lineCount, requiredHeight: m.requiredHeight, requiredWidth: m.requiredWidth,
+    maxTokenWidth: m.maxTokenWidth, horizontalOverflow: m.horizontalOverflow, verticalClipping: verticalDelta > 0,
+    verticalDelta, horizontalDelta };
 }
