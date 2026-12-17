@@ -91,16 +91,19 @@ function judgePair(a, b, rnd, seen) {
     const { key, loser, restoreOp } = restore;
     const present = new Set(sectionOf(ab.doc, loser.op.section).blocks.map((/** @type {any} */ x) => x.id));
     seen.restores += 1;
+    const takeOut = loser.op.op === 'place' && loser.op.area === null;
     if (!restoreOp) {
-      // Only a write whose block a later op took away comes back empty, or a take-out (area null): src/ writes no
-      // restore for one today. Neither stores anything, so M6.2 holds; the take-out count is reported, not hidden.
+      // Only a write whose block a later op took away comes back empty, or a take-out whose block has no place left in
+      // the merged frame (it is unplaced, or the frame is derived again): the merged draft already holds what it left.
       const gone = blocksOf(loser.op).some((id) => !present.has(id));
-      const takeOut = loser.op.op === 'place' && loser.op.area === null;
-      assert.ok(gone || takeOut, `${key}: a restore for a block still there applies`);
+      const unplaced = takeOut && !frameIn(sectionOf(ab.doc, loser.op.section), loser.op.frame)?.places?.[loser.op.id];
+      assert.ok(gone || unplaced, `${key}: a restore for a block still placed is written`);
       if (gone) seen.gone += 1;
       else seen.takeOuts += 1;
       continue;
     }
+    // A take-out comes back as a take-out: it writes area null for its block and nothing else.
+    if (takeOut) assert.deepEqual(restoreOp, { ...loser.op, area: null }, `${key}: a take-out comes back as one`);
     const copy = createSession(ab.doc, schema());
     assert.deepEqual(copy.applyUserOp(restoreOp, { ifRev: 'm', rev: 'back' }), { ok: true }, `${key} applies`);
     const back = copy.getSnapshot().doc;
@@ -111,6 +114,7 @@ function judgePair(a, b, rnd, seen) {
     seen.restored += 1;
     if (loser.op.op === 'pin-frame' && loser.op.pin === null) seen.unpinRestores += 1;
     if (loser.op.op === 'place' && restoreOp.derived) seen.derivedRestores += 1;
+    if (takeOut) seen.takeOutRestores += 1;
   }
 }
 
@@ -118,7 +122,7 @@ test('M6.1 and M6.2: fixed-seed two-client races converge both ways and store on
   const rnd = random(SEED);
   /** @type {Record<string, number>} */ const tally = {};
   const seen = { pairs: 0, applied: 0, rejected: 0, ties: 0, restores: 0, restored: 0, gone: 0, takeOuts: 0,
-    unpinRestores: 0, derivedRestores: 0 };
+    unpinRestores: 0, derivedRestores: 0, takeOutRestores: 0 };
   for (let run = 0; run < PAIRS; run += 1) {
     const a = clientTrace(rnd, 'a', tally), b = clientTrace(rnd, 'b', tally);
     judgePair(a, b, rnd, seen);
@@ -134,6 +138,7 @@ test('M6.1 and M6.2: fixed-seed two-client races converge both ways and store on
   assert.ok(seen.restored >= 150, `restores applied ${seen.restored}`);
   assert.ok(seen.unpinRestores >= 10, `unpin restores ${seen.unpinRestores}`);
   assert.ok(seen.derivedRestores >= 10, `place restores that pin a derived frame ${seen.derivedRestores}`);
+  assert.ok(seen.takeOutRestores >= 3, `take-out restores applied ${seen.takeOutRestores}`);
 });
 
 test('M6.2: a trace holding an own __proto__ key is refused whole in either order, and nothing is stored', () => {
