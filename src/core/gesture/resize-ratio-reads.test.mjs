@@ -5,20 +5,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keepsShape, ratioOf, shapeRows } from './resize-ratio.js';
 
-const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty;
+const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, isArray = Array.isArray;
 const colStart = Array.from({ length: 12 }, (_, i) => i * 50);
 const colEnd = Array.from({ length: 12 }, (_, i) => i * 50 + 40);
 const grid = () => ({ cols: [], rows: [], cg: 10, rg: 10, colStart, colEnd, rowMin: 20, pitch: 30 });
 
-/** Runs `fn` with `obj[key]` set to `value`, then puts back what was there. */
+/** Runs `fn` with `obj[key]` set to `value`, then puts back what was there, an array's length too. */
 function patched(obj, key, value, fn) {
-  const was = describe(obj, key);
+  const was = describe(obj, key), length = isArray(obj) ? describe(obj, 'length') : undefined;
   define(obj, key, { value, writable: true, configurable: true });
   try {
     return fn();
   } finally {
     if (was) define(obj, key, was);
     else delete obj[key];
+    if (length) define(obj, 'length', length);
   }
 }
 
@@ -58,6 +59,8 @@ test('a prototype gives shapeRows no pitch and no track past the list', () => {
   assert.deepEqual(noPitch, [2, 1, 3, 3]);
   assert.deepEqual(past, [2, 1, 3, 14]);
   assert.deepEqual(short, [NaN, NaN, NaN, NaN]);
+  assert.equal(Array.prototype.length, 0);
+  assert.equal(Object.hasOwn(Array.prototype, 12) || Object.hasOwn(Array.prototype, 3), false);
 });
 
 test('a getter is never run and supplies nothing', () => {
