@@ -127,8 +127,10 @@ test('returns findings for malformed section containers, slots and sections', ()
     ...valid(),
     globalSections: { header: null, footer: { ...section('footer'), blocks: {} }, sidebar: section('side') },
   };
+  // A block list that is not one is its own finding (validateSection never throws), with the place it orphans.
   assert.deepEqual(codesAndPaths(site), [
-    ['section', 'globalSections.header'], ['section', 'globalSections.footer'],
+    ['section', 'globalSections.header'], ['blocks', 'globalSections.footer.blocks'],
+    ['place-orphan', 'globalSections.footer.layout.frames.wide.places.heading'],
     ['global-slot', 'globalSections.sidebar'],
   ]);
   const { id: _, ...noId } = section('x');
