@@ -2,6 +2,11 @@
 // and minimum row tracks. The judge's browser measurements are the page proof.
 import { frameAt, frameNames, isPinned, validateSection } from '../model/place.js';
 import { compactSuggestion } from './compact-policy.js';
+import { WIDTH, checkStressFrame, mirrorArea, put } from './stress-frame.js';
+
+export { checkStressFrame, mirrorArea };
+// Taken at load, so a page that replaces Map or its methods later changes no row track.
+const SavedMap = Map, { get: mapGet, set: mapSet } = Map.prototype, apply = Reflect.apply, most = Math.max;
 
 /** @typedef {import('../model/types.js').Area} Area */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -15,113 +20,9 @@ import { compactSuggestion } from './compact-policy.js';
 /** @typedef {{ name: string, status: 'pass' | 'fail', frames: (StressFrame & {
  *             frame: string, findings: Finding[] })[] }} StressCase */
 
-const WIDTH = 320;
 const ROW_MIN = 48;
 const ROW_GAP = 16;
-const EPSILON = 1e-7; // Arithmetic rounding at fractional track boundaries.
 const CASES = ['text+40%', 'heading-3x', 'rtl', 'zoom-200', 'missing-image'];
-
-// Frame input is own data, read once: no getter, iterator or prototype supplies it, a throwing proxy reads as none,
-// and built-ins are taken at load.
-const { getOwnPropertyDescriptor: describe, defineProperty: define, hasOwn } = Object;
-const { isFinite, isInteger } = Number, { min: least, max: most } = Math, isArray = Array.isArray;
-const FIELDS = ['id', 'x', 'y', 'w', 'h', 'content_w', 'content_h', 'pinned'];
-
-/** Puts data at `key`; no setter runs. @param {object} target @param {PropertyKey} key @param {unknown} value */
-const put = (target, key, value) => define(target, key,
-  /** @type {PropertyDescriptor} */ ({ __proto__: null, value, writable: true, enumerable: true, configurable: true }));
-
-/** Own data at `key`, else undefined. @param {unknown} value @param {PropertyKey} key @returns {any} */
-function own(value, key, enumerable = true) {
-  try {
-    const entry = describe(value, key);
-    return entry !== undefined && hasOwn(entry, 'value') && (!enumerable || entry.enumerable === true)
-      ? entry.value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** A list's own length from 0 to 2^32 - 1, else -1. @param {unknown} list */
-function lengthOf(list) {
-  try {
-    const length = isArray(list) ? own(list, 'length', false) : -1;
-    return isInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
-  } catch {
-    return -1;
-  }
-}
-
-/** Mirrors the two column lines around the centre of the frame, keeping rows and spans. */
-export function mirrorArea(/** @type {Area} */ area, /** @type {number} */ cols) {
-  return /** @type {Area} */ ([own(area, 0), cols + 2 - own(area, 3), own(area, 2), cols + 2 - own(area, 1)]);
-}
-
-/** A box's own fields, or null. @param {unknown} box */
-function readBox(box) {
-  if (box === null || (typeof box !== 'object' && typeof box !== 'function')) return null;
-  /** @type {Record<string, any>} */ const b = { __proto__: null };
-  for (let i = 0; i < FIELDS.length; i++) b[FIELDS[i]] = own(box, FIELDS[i]);
-  const area = own(box, 'area'), four = lengthOf(area) === 4;
-  const lines = [];
-  for (let i = 0; four && i < 4; i++) put(lines, i, own(area, i));
-  b.area = four ? lines : null;
-  return b;
-}
-
-/** @param {Record<string, any>} a @param {Record<string, any>} b */
-const overlaps = (a, b) => least(a.x + a.w, b.x + b.w) - most(a.x, b.x) > EPSILON
-  && least(a.y + a.h, b.y + b.h) - most(a.y, b.y) > EPSILON;
-
-/** @param {Record<string, any> | null} b */
-function complete(b) {
-  if (b === null || typeof b.id !== 'string' || b.area === null) return false;
-  const area = b.area, sizes = [b.x, b.y, b.w, b.h, b.content_w, b.content_h];
-  for (let i = 0; i < 4; i++) if (!isInteger(area[i])) return false;
-  for (let i = 0; i < 6; i++) if (!isFinite(sizes[i])) return false;
-  return area[0] >= 1 && area[0] < area[2] && area[1] < area[3] && least(b.w, b.h, b.content_w, b.content_h) >= 0;
-}
-
-/** Checks a projected or supplied frame. A pair may overlap when both places were explicitly pinned.
- * @param {StressFrame} frame @returns {Finding[]} */
-export function checkStressFrame(frame) {
-  const cols = own(frame, 'cols'), viewport_w = own(frame, 'viewport_w'), scroll_w = own(frame, 'scroll_w');
-  const list = own(frame, 'boxes'), length = lengthOf(list);
-  if (!isInteger(cols) || cols < 1 || viewport_w !== WIDTH || !isFinite(scroll_w) || scroll_w < 0 || length < 1) {
-    return [{ code: 'incomplete-frame' }];
-  }
-  /** @type {Finding[]} */ const findings = [];
-  const add = (/** @type {Finding} */ finding) => put(findings, findings.length, finding);
-  if (scroll_w - viewport_w > EPSILON) add({ code: 'horizontal-scroll' });
-  // A box at two indexes is read once.
-  /** @type {unknown[]} */ const raw = [];
-  /** @type {any[]} */ const boxes = [];
-  for (let i = 0; i < length; i++) {
-    put(raw, i, own(list, i));
-    let k = 0;
-    while (k < i && raw[k] !== raw[i]) k++;
-    put(boxes, i, k < i ? boxes[k] : readBox(raw[i]));
-  }
-  for (let i = 0; i < length; i++) {
-    const b = boxes[i];
-    if (!complete(b)) {
-      add({ code: 'incomplete-box', blocks: [b === null ? undefined : b.id] });
-      continue;
-    }
-    const area = b.area;
-    if (b.content_w - b.w > EPSILON || b.content_h - b.h > EPSILON) add({ code: 'clipped-box', blocks: [b.id] });
-    if (area[1] < 1 || area[3] > cols + 1 || b.x < -EPSILON || b.x + b.w - viewport_w > EPSILON) {
-      add({ code: 'horizontal-overflow', blocks: [b.id] });
-    }
-    for (let j = i + 1; j < length; j++) {
-      const other = boxes[j];
-      if (other !== null && !(b.pinned === true && other.pinned === true) && overlaps(b, other)) {
-        add({ code: 'unpinned-overlap', blocks: [b.id, other.id] });
-      }
-    }
-  }
-  return findings;
-}
 
 /** Appends repeated text up to the requested addition, with a space at the join. */
 function extendText(/** @type {string} */ text, /** @type {number} */ factor) {
@@ -169,26 +70,34 @@ function contentSize(block, name, width, zoom) {
  * @param {BlockWidth[]} blocks @param {number} min @param {number} gap
  */
 function rowPositions(blocks, min, gap) {
-  /** @type {Map<number, BlockWidth[]>} */
-  const tracks = new Map();
-  for (const block of blocks) {
-    const [start, , end] = block.area;
-    if (!tracks.has(start)) tracks.set(start, []);
-    if (!tracks.has(end)) tracks.set(end, []);
-    tracks.get(end).push(block);
+  const tracks = new SavedMap(), positions = new SavedMap();
+  /** @type {number[]} */ const lines = [];
+  /** The blocks ending at `line`; a new line is kept in ascending order. @param {number} line @returns {any[]} */
+  const ending = (line) => {
+    let list = apply(mapGet, tracks, [line]);
+    if (list !== undefined) return list;
+    apply(mapSet, tracks, [line, (list = [])]);
+    let at = lines.length;
+    for (; at > 0 && lines[at - 1] > line; at--) put(lines, at, lines[at - 1]);
+    put(lines, at, line);
+    return list;
+  };
+  for (let i = 0; i < blocks.length; i++) {
+    ending(blocks[i].area[0]);
+    const list = ending(blocks[i].area[2]);
+    put(list, list.length, blocks[i]);
   }
-  /** @type {Map<number, number>} */
-  const positions = new Map();
   let previous = 1, y = 0;
-  for (const line of [...tracks.keys()].sort((a, b) => a - b)) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i], ends = ending(line);
     y += (line - previous) * (min + gap);
-    for (const block of tracks.get(line)) {
-      y = Math.max(y, positions.get(block.area[0]) + block.content_h + gap);
+    for (let j = 0; j < ends.length; j++) {
+      y = most(y, apply(mapGet, positions, [ends[j].area[0]]) + ends[j].content_h + gap);
     }
-    positions.set(line, y);
+    apply(mapSet, positions, [line, y]);
     previous = line;
   }
-  return positions;
+  return (/** @type {number} */ line) => apply(mapGet, positions, [line]);
 }
 
 /** @param {Section} section @param {Frame} frame @param {Frame} ref @param {string} name */
@@ -213,8 +122,8 @@ function projectFrame(section, frame, ref, name) {
   const rows = rowPositions(blocks, ROW_MIN * zoom, gap);
   /** @type {Box[]} */
   const boxes = blocks.map((b) => {
-    const y = rows.get(b.area[0]);
-    return { ...b, y, h: rows.get(b.area[2]) - y - gap };
+    const y = rows(b.area[0]);
+    return { ...b, y, h: rows(b.area[2]) - y - gap };
   });
   let left = 0, right = WIDTH;
   for (const { x, w, content_w } of boxes) {

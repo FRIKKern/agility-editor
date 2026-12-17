@@ -2,7 +2,7 @@
 // or trap decides a finding.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkStressFrame, mirrorArea as mirror } from './stress.js';
+import { checkStressFrame, mirrorArea as mirror, runStressSuite } from './stress.js';
 
 /** Send runtime input through the boundary even when it fails the declared types. @param {unknown} frame */
 const check = (frame) => checkStressFrame(/** @type {any} */ (frame));
@@ -150,4 +150,80 @@ test('each field is described once and never got, even for a box listed twice', 
   const keys = Object.keys(described);
   assert.ok(keys.includes('box.w') && keys.includes('list.length') && keys.includes('frame.boxes'));
   for (let i = 0; i < keys.length; i++) assert.equal(described[keys[i]], 1, `${keys[i]} is described once`);
+});
+
+test('an area shared by two boxes, or a list that is also an area, is described once', () => {
+  /** @type {Record<string, number>} */ const described = {};
+  /** @param {string} name @param {object} target */
+  const counted = (name, target) => new Proxy(target, {
+    getOwnPropertyDescriptor(t, key) {
+      const at = `${name}.${String(key)}`;
+      described[at] = (described[at] ?? 0) + 1;
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+  });
+  const area = counted('area', [1, 1, 2, 3]);
+  assert.deepEqual(check(frame([box('a', area, 0), box('c', area, 0)])), OVERLAP);
+  /** @type {unknown[]} */ const self = [];
+  const list = counted('list', self);
+  self.push(box('a', list, 0));
+  assert.deepEqual(check(frame(list)), [{ code: 'incomplete-box', blocks: ['a'] }]);
+  const keys = Object.keys(described);
+  assert.ok(keys.includes('area.length') && keys.includes('area.3') && keys.includes('list.length'));
+  for (let i = 0; i < keys.length; i++) assert.equal(described[keys[i]], 1, `${keys[i]} is described once`);
+});
+
+test('a symbol is no number: it is refused before any arithmetic, never thrown', () => {
+  const mirrored = mirrorArea([1, 1, 2, Symbol('line')], 8);
+  assert.deepEqual([mirrored[0], mirrored[2], mirrored[3]], [1, 2, 9]);
+  assert.ok(Number.isNaN(mirrored[1]));
+  assert.ok(Number.isNaN(mirrorArea([1, 1, 2, 3], /** @type {any} */ (Symbol('cols')))[1]));
+  const odd = box('b', [2, 1, 3, 3], 64, { x: Symbol('x') });
+  assert.deepEqual(check(frame([top(), odd])), [{ code: 'incomplete-box', blocks: ['b'] }]);
+  assert.deepEqual(check(frame([top(), box('b', [2, 1, 3, Symbol('line')], 64)])),
+    [{ code: 'incomplete-box', blocks: ['b'] }]);
+  assert.deepEqual(check({ ...frame([top()]), scroll_w: Symbol('w') }), [{ code: 'incomplete-frame' }]);
+});
+
+test('column counts must be safe and at least one, so no column is lost to rounding', () => {
+  const big = mirrorArea([1, 1, 2, 2], Number.MAX_SAFE_INTEGER);
+  assert.ok(Number.isNaN(big[1]) && Number.isNaN(big[3]), 'cols + 2 past MAX_SAFE_INTEGER mirrors nothing');
+  for (const cols of [0, -1, 1.5, NaN]) {
+    const none = mirrorArea([1, 1, 2, 2], cols);
+    assert.ok(Number.isNaN(none[1]) && Number.isNaN(none[3]), `cols ${cols} mirrors nothing`);
+  }
+  assert.deepEqual(mirrorArea([1, 2, 2, 3], 4), [1, 3, 2, 4]);
+  assert.deepEqual(check({ ...frame([top()]), cols: 2 ** 53 }), [{ code: 'incomplete-frame' }]);
+  assert.deepEqual(check({ ...frame([top()]), cols: Number.MAX_SAFE_INTEGER }), [{ code: 'incomplete-frame' }]);
+});
+
+test('a replaced Map changes no row track in the suite', () => {
+  const section = () => ({
+    id: 'hero', type: 'section',
+    blocks: [
+      { id: 'heading', type: 'heading', text: 'Bold type with more room to grow' },
+      { id: 'body', type: 'text', text: 'A small note' },
+      { id: 'image', type: 'image', src: 'cover.png', caption: 'A cover' },
+    ],
+    layout: {
+      mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [],
+      frames: {
+        wide: { cols: 24, ref: true, places: { heading: { area: [1, 2, 2, 19] }, image: { area: [2, 5, 3, 23] } } },
+        compact: { cols: 8 },
+      },
+    },
+  });
+  const want = runStressSuite(/** @type {any} */ (section()));
+  const saved = globalThis.Map;
+  /** @type {unknown} */ let got;
+  globalThis.Map = /** @type {any} */ (class extends saved { get() { return undefined; } });
+  try {
+    got = runStressSuite(/** @type {any} */ (section()));
+  } catch (error) {
+    got = error;
+  } finally {
+    globalThis.Map = saved;
+  }
+  assert.equal(globalThis.Map, saved);
+  assert.deepEqual(got, want);
 });
