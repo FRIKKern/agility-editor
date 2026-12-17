@@ -4,7 +4,9 @@
 // descriptor or index assignment that a prototype could intercept. Loops are indexed, over fresh arrays.
 
 // Set's own methods, taken once, so a page that replaces Set.prototype.has cannot make every value look seen.
-const { has, add, delete: drop } = Set.prototype;
+const setHas = Set.prototype.has;
+const setAdd = Set.prototype.add;
+const setDelete = Set.prototype.delete;
 
 /** Defines `value` at `key` as plain data. The descriptor has no prototype, so an inherited `get` or `set` cannot
  * make it mixed, and defining runs no setter and keeps a key named __proto__ as data.
@@ -88,16 +90,16 @@ export function ownList(list) {
 export function copyOwn(value, seen = new Set()) {
   if (typeof value === 'function' || typeof value === 'symbol') return;
   if (value === null || typeof value !== 'object') return value;
-  const data = Reflect.apply(has, seen, [value]) ? null : ownData(value);
+  const data = Reflect.apply(setHas, seen, [value]) ? null : ownData(value);
   if (!data) return;
-  Reflect.apply(add, seen, [value]);
+  Reflect.apply(setAdd, seen, [value]);
   const copy = isList(value) ? [] : {};
   const keys = Object.keys(data);
   for (let i = 0; i < keys.length; i++) {
     const kept = copyOwn(data[keys[i]], seen);
     if (kept !== undefined) put(copy, keys[i], kept);
   }
-  Reflect.apply(drop, seen, [value]);
+  Reflect.apply(setDelete, seen, [value]);
   return /** @type {any} */ (copy);
 }
 

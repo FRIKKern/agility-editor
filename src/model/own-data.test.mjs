@@ -8,10 +8,12 @@ import { isList, ownData, ownItems, ownLength, ownList, copyOwn, ownRecord } fro
 
 /** Defines each [target, key, descriptor] (undefined deletes it) and returns what puts every one back, last first.
  * Everything is saved before anything is planted, and only indexed reads run after, so no plant trips the helper.
- * @param {[object, PropertyKey, PropertyDescriptor | undefined][]} plants */
+ * Array.prototype is itself an array: an index planted on it grows its length, which deleting the index leaves
+ * behind, so its length is put back last. @param {[object, PropertyKey, PropertyDescriptor | undefined][]} plants */
 function plant(plants) {
   const data = (/** @type {object} */ desc) => /** @type {PropertyDescriptor} */ ({ __proto__: null, ...desc });
   const saved = plants.map(([target, key]) => Reflect.getOwnPropertyDescriptor(target, key));
+  const length = Array.prototype.length;
   for (let i = 0; i < plants.length; i++) {
     const target = plants[i][0], key = plants[i][1], desc = plants[i][2];
     if (desc) Reflect.defineProperty(target, key, data({ configurable: true, ...desc }));
@@ -23,6 +25,7 @@ function plant(plants) {
       Reflect.deleteProperty(target, key);
       if (desc) Reflect.defineProperty(target, key, data(desc));
     }
+    Array.prototype.length = length;
   };
 }
 
@@ -97,6 +100,7 @@ for (const [name, plants] of Object.entries(POLLUTIONS)) {
     const readers = /** @type {(keyof typeof clean)[]} */ (Object.keys(clean));
     const wrong = readers.filter((r) => !isDeepStrictEqual(got[r], clean[r]));
     assert.deepEqual(wrong.map((r) => [r, got[r]]), []);
+    assert.equal(Array.prototype.length, 0);
   });
 }
 
