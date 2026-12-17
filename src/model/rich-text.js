@@ -92,13 +92,16 @@ function textNodeValue(node) {
  * @param {unknown} value
  */
 export function richText(value) {
-  // Two stacks of the same height, written with put and read by own index only.
+  // Three stacks of the same height, written with put and read by own index only. A blocks list carries the length
+  // read when it was found, so that length is never read twice.
   /** @type {unknown[]} */ const nodes = [];
   /** @type {number[]} */ const kinds = [];
+  /** @type {number[]} */ const lengths = [];
   let top = 0;
-  const push = (/** @type {unknown} */ node, /** @type {number} */ kind) => {
+  const push = (/** @type {unknown} */ node, /** @type {number} */ kind, length = -2) => {
     put(nodes, top, node);
     put(kinds, top, kind);
+    put(lengths, top, length);
     top += 1;
   };
   const ancestors = new Set();
@@ -106,13 +109,13 @@ export function richText(value) {
   push(value, NODE);
   while (top > 0) {
     top -= 1;
-    const node = nodes[top], kind = kinds[top];
+    const node = nodes[top], kind = kinds[top], carried = lengths[top];
     if (typeof node === 'string') words += node;
     else if (kind === LEAVE) Reflect.apply(setDelete, ancestors, [node]);
     else if (node !== null && typeof node === 'object' && !Reflect.apply(setHas, ancestors, [node])) {
       Reflect.apply(setAdd, ancestors, [node]);
+      const length = kind === BLOCKS ? carried : lengthOf(node);
       push(node, LEAVE);
-      const length = lengthOf(node);
       if (length >= 0) {
         const keys = indexesOf(node, length);
         for (let i = keys.length - 1; i >= 0; i -= 1) {
@@ -123,7 +126,8 @@ export function richText(value) {
         }
       } else if (length === -2) {
         const children = own(node, 'blocks');
-        if (lengthOf(children) !== -2) push(children, BLOCKS);
+        const blocks = lengthOf(children);
+        if (blocks !== -2) push(children, BLOCKS, blocks);
         else {
           push(own(node, 'heading') ?? own(node, 'text') ?? own(node, 'content') ?? own(node, 'inline')
             ?? own(node, 'runs') ?? own(node, 'children') ?? textNodeValue(node), NODE);

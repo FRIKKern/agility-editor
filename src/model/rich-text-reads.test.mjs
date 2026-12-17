@@ -82,6 +82,19 @@ test('a list length is read once, as own data, and must be 0 to 2^32 - 1', () =>
   assert.equal(richText({ blocks: huge, text: 'Text' }), '', 'and it is still a list, never the text path');
 });
 
+test('a blocks list length is read once, so an invalid first length never turns valid', () => {
+  let reads = 0;
+  const blocks = new Proxy(['Leaked'], {
+    getOwnPropertyDescriptor(target, key) {
+      const prop = Reflect.getOwnPropertyDescriptor(target, key);
+      if (key === 'length' && prop && (reads += 1) === 1) prop.value = 2 ** 32;
+      return prop;
+    },
+  });
+  assert.equal(richText({ blocks }), '');
+  assert.equal(reads, 1);
+});
+
 test('each item of a list is read once, and a non-enumerable index is no item', () => {
   /** @type {Record<string, number>} */ const reads = {};
   const list = new Proxy(['a', 'b', 'c'], {
