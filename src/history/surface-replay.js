@@ -1,5 +1,7 @@
 import { fieldPath } from '../model/binding.js';
 import { copyData, isDataRecord } from '../model/intent.js';
+import { isList, ownRecord } from '../model/own-data.js';
+import { sameOwnData as sameData } from './own-equal.js';
 import { HistoryError, PERSON } from './stack.js';
 
 /** @typedef {'web' | 'email' | 'tui'} Surface */
@@ -21,9 +23,23 @@ import { HistoryError, PERSON } from './stack.js';
 const SURFACES = ['web', 'email', 'tui'];
 const named = (value) => typeof value === 'string' && Boolean(value.trim());
 
-/** @param {unknown} value @param {string} path */
+/** Records get no prototype, so a key a copy lacks never reads Object.prototype. @param {any} value @returns {any} */
+function bare(value) {
+  if (Array.isArray(value)) return value.map(bare);
+  if (!isDataRecord(value)) return value;
+  const copy = Object.create(null);
+  for (const key of Object.keys(value)) copy[key] = bare(value[key]);
+  return copy;
+}
+
+/** A detached copy; a proxy trap's throw is refused as data. @param {unknown} value @param {string} path */
 function snapshot(value, path) {
-  return copyData(value, path, (at, message) => { throw new HistoryError(`${at}: ${message}`); });
+  try {
+    return bare(copyData(value, path, (at, message) => { throw new HistoryError(`${at}: ${message}`); }));
+  } catch (error) {
+    if (error instanceof HistoryError) throw error;
+    throw new HistoryError(`${path}: expected readable JSON data`);
+  }
 }
 
 /** @param {Canonical} value @returns {Canonical} */
@@ -35,17 +51,6 @@ function checkedCanonical(value) {
     throw new HistoryError('canonical data needs sections, field values and a field schema');
   }
   return value;
-}
-
-/** @param {unknown} a @param {unknown} b @returns {boolean} */
-function sameData(a, b) {
-  if (a === b) return true;
-  if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((value, index) => sameData(value, b[index]));
-  if (!isDataRecord(a) || !isDataRecord(b)) return false;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && sameData(a[key], b[key]));
 }
 
 /** @param {Section[]} sections */
@@ -105,20 +110,22 @@ function invalidation(before, after) {
   return { surfaces, bindings: [] };
 }
 
-/** Check that a rollback preserved canonical data and both sibling overlays. Compare detached points by value.
- * @param {State} before @param {State} after @param {Surface} surface
+/** Check that a rollback preserved canonical data and both sibling overlays, by own data: an inherited key, an
+ * accessor or a hostile proxy never passes as kept, and never throws. It fails closed: a part missing or unreadable
+ * on either side, even on both, is changed. @param {State} before @param {State} after @param {Surface} surface
  * @returns {{ ok: boolean, findings: import('../model/types.js').Finding[] }}
  */
 export function verifyTasteRollback(before, after, surface) {
   if (!SURFACES.includes(surface)) throw new HistoryError('unknown Tier-1 surface');
   const findings = [];
   const add = (path) => findings.push({ code: 'taste-rollback', path, message: 'rollback changed protected data' });
-  for (const key of ['sections', 'doc', 'schema']) {
-    if (!sameData(before.canonical[key], after.canonical[key])) add(`canonical.${key}`);
-  }
-  for (const sibling of SURFACES) {
-    if (sibling !== surface && !sameData(before.taste[sibling], after.taste[sibling])) add(`taste.${sibling}`);
-  }
+  const [was, now] = [ownRecord(before), ownRecord(after)];
+  const same = (/** @type {string} */ part, /** @type {string} */ key) => {
+    const [x, y] = [ownRecord(was[part])[key], ownRecord(now[part])[key]];
+    try { return x !== undefined && y !== undefined && sameData(x, y); } catch { return false; }
+  };
+  for (const key of ['sections', 'doc', 'schema']) if (!same('canonical', key)) add(`canonical.${key}`);
+  for (const sibling of SURFACES) if (sibling !== surface && !same('taste', sibling)) add(`taste.${sibling}`);
   return { ok: findings.length === 0, findings };
 }
 
@@ -152,13 +159,14 @@ export function createSurfaceReplay(rev, initial) {
   /** @type {Step[]} */ const undos = [];
   /** @type {Step[]} */ const redos = [];
 
-  /** @param {Write} write */
+  /** One read of the write's own data: no inherited fence, actor or label, no getter, no trap's throw.
+   * @param {EditWrite} write */
   function checkWrite(write) {
-    const { ifRev, rev } = write ?? {};
+    const { ifRev, rev, actor = PERSON, label = 'Edit' } = ownRecord(write);
     if (ifRev !== current.rev || !named(rev) || points.has(rev)) {
       throw new HistoryError('stale revision or revision already in use');
     }
-    return rev;
+    return { rev, actor, label };
   }
 
   /** @param {string} rev @param {State} state @param {Entry} entry */
@@ -172,10 +180,9 @@ export function createSurfaceReplay(rev, initial) {
   /** Record one canonical edit, one taste edit, or a transaction of both. @param {Edit | Edit[]} input
    * @param {EditWrite} write */
   function record(input, write) {
-    const rev = checkWrite(write);
-    const { actor = PERSON, label = 'Edit' } = write;
+    const { rev, actor, label } = checkWrite(write);
     if (!named(actor) || typeof label !== 'string') throw new HistoryError('an edit needs an actor and a string label');
-    /** @type {Edit[]} */ const edits = snapshot(Array.isArray(input) ? input : [input], 'edits');
+    /** @type {Edit[]} */ const edits = snapshot(isList(input) ? input : [input], 'edits');
     if (!edits.length) throw new HistoryError('a transaction needs an edit');
     const before = current;
     const after = publish(rev, edits.reduce(applyEdit, before), { kind: 'edit', actor, label, edits });
@@ -186,7 +193,7 @@ export function createSurfaceReplay(rev, initial) {
 
   /** @param {'undo' | 'redo'} side @param {Write} write */
   function take(side, write) {
-    const rev = checkWrite(write);
+    const { rev } = checkWrite(write);
     const [from, to] = side === 'undo' ? [undos, redos] : [redos, undos];
     const step = from.at(-1);
     if (!step) return null;
