@@ -116,3 +116,49 @@ test('a marker is always a string: an index past the items, or a level that is n
   equal(listMarker(ordered, 1.5, 0), '1.');
   planted(Object.prototype, { '-1': 'Planted' }, () => equal(listMarker(bullets, 0, -1), '•'));
 });
+
+test('a list length is read once: a trap that throws on a second read loses no item', () => {
+  let reads = 0;
+  const items = new Proxy(['A'], {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'length' && (reads += 1) > 1) throw new Error('trap');
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  deepEqual(lines({ id: 'l', type: 'list', items }), ['0|•|A']);
+  equal(reads, 1);
+});
+
+test('a task marker comes from the one read of its item, and a hidden index is no item', () => {
+  let reads = 0;
+  const item = new Proxy({ text: 'A', checked: true }, {
+    getOwnPropertyDescriptor(target, key) {
+      const entry = Reflect.getOwnPropertyDescriptor(target, key);
+      if (key === 'checked' && entry && (reads += 1) > 1) entry.value = false;
+      return entry;
+    },
+  });
+  const all = listLines(/** @type {any} */ ({ task: true, items: [item] }));
+  deepEqual([all[0].marker, all[0].text], ['☑', 'A']);
+  equal(reads, 1);
+  const hidden = /** @type {any[]} */ ([]);
+  Object.defineProperty(hidden, 0, { value: { text: 'A', checked: true }, enumerable: false });
+  equal(listMarker(/** @type {any} */ ({ task: true, items: hidden }), 0, 0), '☐');
+});
+
+test('inline runs are read once as own data, with no Array.prototype or Set.prototype member', () => {
+  planted(Array.prototype, { [Symbol.iterator]: function* () { /* empty */ } }, () => {
+    equal(listItem([{ text: 'A' }]).text, 'A');
+    deepEqual(lines({ id: 'l', type: 'list', items: [{ content: [{ text: 'B' }, { type: 'text', value: 'C' }] }] }),
+      ['0|•|BC']);
+  });
+  planted(Set.prototype, { has: () => true }, () => equal(listItem([{ text: 'A' }]).text, 'A'));
+  let keys = 0;
+  const runs = new Proxy([{ text: 'A' }], { ownKeys(target) { keys += 1; return Reflect.ownKeys(target); } });
+  equal(listItem(runs).text, 'A');
+  equal(keys, 1);
+  let ran = 0;
+  const run = Object.defineProperty({}, 'text', { get() { ran += 1; return 'Getter'; }, enumerable: true });
+  equal(listItem([run, { text: 'A' }]).text, 'A');
+  equal(ran, 0);
+});
