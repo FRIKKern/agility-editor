@@ -185,3 +185,43 @@ test('a hardened read keeps a plain section, its other blocks and a __proto__ ke
   assert.ok(Array.isArray(after.blocks));
   assert.deepEqual(inverse, { op: 'clear-block-binding', id: 'h1' });
 });
+
+test('the block list is copied by definition, so Array.prototype setters, frozen slots and species never act', () => {
+  const op = { op: 'set-block-binding', id: 'h1', field: 'title' };
+  const expected = { type: 'heading', id: 'h1', heading: 'Welcome', binding: { field: 'title' } };
+  let calls = 0;
+  /** @type {[PropertyDescriptor, string][]} */
+  const slots = [
+    [{ get: () => (calls++, { type: 'heading', id: 'ghost' }), set: () => void calls++ }, 'an accessor at index 0'],
+    [{ value: 'x', writable: false }, 'a non-writable index 0'],
+  ];
+  for (const [slot, name] of slots) {
+    const before = section();
+    /** @type {any} */ let result;
+    Object.defineProperty(Array.prototype, 0, { ...slot, configurable: true, enumerable: false });
+    try {
+      result = applyBlockBinding(before, op);
+    } catch (error) {
+      result = error;
+    } finally {
+      delete Array.prototype[0];
+    }
+    assert.ok(!(result instanceof Error), `${name}: ${String(result)}`);
+    assert.equal(calls, 0, `${name}: no inherited accessor runs`);
+    assert.ok(Object.hasOwn(result.section.blocks, 0), name);
+    assert.deepEqual(result.section.blocks[0], expected, name);
+    assert.equal(result.section.blocks[1], before.blocks[1], name);
+    assert.deepEqual(result.inverse, { op: 'clear-block-binding', id: 'h1' }, name);
+  }
+  const constructor = Object.getOwnPropertyDescriptor(Array.prototype, 'constructor');
+  let species = 0;
+  /** @type {any} */ let result;
+  Object.defineProperty(Array.prototype, 'constructor', { get: () => (species++, Array), configurable: true });
+  try {
+    result = applyBlockBinding(section(), op);
+  } finally {
+    Object.defineProperty(Array.prototype, 'constructor', /** @type {PropertyDescriptor} */ (constructor));
+  }
+  assert.equal(species, 0, 'the result list is built without Array.prototype.constructor');
+  assert.deepEqual(result.section.blocks[0], expected);
+});

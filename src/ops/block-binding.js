@@ -13,8 +13,9 @@ const SLOTS = new Set(['field', 'mode', 'fallback']);
 const VERBS = new Set(['set-block-binding', 'clear-block-binding']);
 
 // Ops, sections and stored bindings arrive as runtime data that may be a proxy, carry accessors, or meet a polluted
-// Object.prototype or Array.prototype. Each is read once, by its own data properties, into a record the result is
-// built from, so no getter runs, no trap is asked twice and only an OpRefused leaves applyBlockBinding.
+// Object.prototype or Array.prototype. Each is read through its own data properties into a record the result is
+// built from, so no getter runs and only an OpRefused leaves applyBlockBinding. Lists are filled by definition, never
+// by assignment or Array methods, so an index or `constructor` on Array.prototype never takes part.
 
 /** `value`'s own enumerable string-keyed data, read once into a record with no prototype. Null when it is no object,
  * holds an accessor, or a trap throws. @param {unknown} value @returns {Record<string, any> | null} */
@@ -55,6 +56,11 @@ function ownId(value) {
   }
 }
 
+/** `values[at]`, defined as an own element: an index on Array.prototype is never assigned through.
+ * @param {unknown[]} values @param {number} at @param {unknown} value */
+const put = (values, at, value) =>
+  Object.defineProperty(values, at, { value, writable: true, enumerable: true, configurable: true });
+
 /** A block list's items, each its own data property below its own length. A list with a hole, an accessor, a length
  * no array has, or a trap that throws is refused; a value that is no list holds no blocks. @param {unknown} blocks */
 function blockList(blocks) {
@@ -65,7 +71,7 @@ function blockList(blocks) {
   /** @type {unknown[]} */ const items = [];
   for (let index = 0; data && index < length; index++) {
     if (!Object.hasOwn(data, index)) break;
-    items.push(data[index]);
+    put(items, index, data[index]);
   }
   if (!data || items.length !== length)
     throw new OpRefused('section', 'the block list must hold its blocks as plain data, with no holes');
@@ -117,7 +123,10 @@ export function applyBlockBinding(section, op) {
   if (data.section !== undefined && (typeof data.section !== 'string' || data.section !== shell.id))
     throw new OpRefused('section', `the op is for section ${named(data.section)}, not ${named(shell.id)}`);
   const blocks = blockList(shell.blocks);
-  const index = typeof data.id === 'string' ? blocks.findIndex((block) => ownId(block) === data.id) : -1;
+  let index = -1;
+  for (let at = 0; typeof data.id === 'string' && index < 0 && at < blocks.length; at++) {
+    if (ownId(blocks[at]) === data.id) index = at;
+  }
   if (index === -1) throw new OpRefused('block', 'the binding op needs an existing block');
   // The id is read again with the rest of the block, so a trap that answers twice must answer the same.
   const block = plain(blocks[index]);
@@ -132,6 +141,8 @@ export function applyBlockBinding(section, op) {
   /** @type {BlockBindingOp} */
   const inverse = prior === undefined ? { op: 'clear-block-binding', ...at }
     : { op: 'set-block-binding', ...at, ...prior };
-  const after = /** @type {Section} */ ({ ...shell, blocks: blocks.map((item, i) => i === index ? next : item) });
+  /** @type {unknown[]} */ const list = [];
+  for (let at = 0; at < blocks.length; at++) put(list, at, at === index ? next : blocks[at]);
+  const after = /** @type {Section} */ ({ ...shell, blocks: list });
   return { section: after, inverse };
 }
