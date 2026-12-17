@@ -1,4 +1,5 @@
 import { copyData, isDataRecord } from '../model/intent.js';
+import { ownLength, ownList } from '../model/own-data.js';
 
 /** @typedef {Readonly<Record<string, unknown>>} DataRecord */
 /** @typedef {'use-stage-2' | 'refine-stage-2' | 'rollback-to-stage-1'} Decision */
@@ -77,16 +78,29 @@ export function createTasteJournal(options) {
     checkpoint: snapshot(checkpoint, 'checkpoint'), entries: Object.freeze([]), active: null });
 }
 
-/** @param {Journal} journal @param {Iteration | Navigation} entry @param {number | null} active @returns {Journal} */
-function append(journal, entry, active) {
-  const entries = Object.freeze([...journal.entries, Object.freeze(entry)]);
-  const head = Object.freeze({ ...journal.head, version: entries.length });
-  return Object.freeze({ head, checkpoint: journal.checkpoint, entries, active });
+/** A journal read from its own data: its entries a list with no hole, `active` null or one of their indexes. Any
+ * other value is refused, never read from a prototype, an accessor or a trap. @param {Journal} journal */
+function stateOf(journal) {
+  const [head, checkpoint, list, active] = ['head', 'checkpoint', 'entries', 'active'].map((key) => own(journal, key));
+  const { length, items } = ownList(list);
+  const indexed = Number.isSafeInteger(active) && active >= 0 && active < length;
+  if (items.length !== length || (active !== null && !indexed)) {
+    throw new TasteJournalError('journal', 'expected a taste journal');
+  }
+  return { head, checkpoint, active, entries: /** @type {Journal['entries']} */ (items) };
 }
 
-/** @param {Journal} journal @param {string} id */
-function findIteration(journal, id) {
-  return journal.entries.findIndex((entry) => entry.kind === 'iteration' && entry.id === id);
+/** @param {ReturnType<typeof stateOf>} state @param {Iteration | Navigation} entry @param {number | null} active
+ * @returns {Journal} */
+function append({ head, checkpoint, entries }, entry, active) {
+  const next = Object.freeze([...entries, Object.freeze(entry)]);
+  const scope = { sourceRev: own(head, 'sourceRev'), surface: own(head, 'surface') };
+  return Object.freeze({ head: Object.freeze({ ...scope, version: next.length }), checkpoint, entries: next, active });
+}
+
+/** @param {ReturnType<typeof stateOf>} state @param {string} id */
+function findIteration({ entries }, id) {
+  return entries.findIndex((entry) => own(entry, 'kind') === 'iteration' && own(entry, 'id') === id);
 }
 
 /** The verdict and decision come from the records' own data, never from Object.prototype.
@@ -116,17 +130,18 @@ function decide(translation, comparison) {
 export function recordTasteIteration(journal, review) {
   const [basedOn, id, candidate, translation, comparison] = ['basedOn', 'id', 'candidate', 'translation', 'comparison']
     .map((key) => own(review, key));
-  if (basedOn !== journal.head) throw new TasteJournalError('stale', 'the review belongs to a different journal head');
-  if (!named(id) || findIteration(journal, id) !== -1) {
+  const state = stateOf(journal);
+  if (basedOn !== state.head) throw new TasteJournalError('stale', 'the review belongs to a different journal head');
+  if (!named(id) || findIteration(state, id) !== -1) {
     throw new TasteJournalError('iteration', 'a taste iteration needs a unique id');
   }
   const checked = snapshot(translation, 'translation');
   const compared = snapshot(comparison, 'comparison');
   const decision = decide(checked, compared);
-  let active = journal.active;
-  if (decision === 'use-stage-2') active = journal.entries.length;
+  let active = state.active;
+  if (decision === 'use-stage-2') active = state.entries.length;
   if (decision === 'rollback-to-stage-1') active = null;
-  return append(journal, { kind: 'iteration', id, candidate: snapshot(candidate, 'candidate'),
+  return append(state, { kind: 'iteration', id, candidate: snapshot(candidate, 'candidate'),
     translation: checked, comparison: compared, decision }, active);
 }
 
@@ -134,26 +149,29 @@ export function recordTasteIteration(journal, review) {
  * @param {Journal} journal @returns {Journal}
  */
 export function rollbackTaste(journal) {
-  return journal.active === null ? journal : append(journal, { kind: 'rollback' }, null);
+  const state = stateOf(journal);
+  return state.active === null ? journal : append(state, { kind: 'rollback' }, null);
 }
 
 /** Activate a previously approved iteration from this checkpoint.
  * @param {Journal} journal @param {string} id @returns {Journal}
  */
 export function restoreTasteIteration(journal, id) {
-  const index = findIteration(journal, id);
-  const entry = journal.entries[index];
-  if (entry?.kind !== 'iteration' || entry.decision !== 'use-stage-2') {
+  const state = stateOf(journal), index = findIteration(state, id);
+  if (index < 0 || own(state.entries[index], 'decision') !== 'use-stage-2') {
     throw new TasteJournalError('iteration', 'restore needs an approved iteration from this checkpoint');
   }
-  return journal.active === index ? journal : append(journal, { kind: 'restore', id }, index);
+  return state.active === index ? journal : append(state, { kind: 'restore', id }, index);
 }
 
-/** The active, immutable IR and the stage it came from. @param {Journal} journal */
-export function currentTaste({ checkpoint, entries, active }) {
-  const entry = active === null ? undefined : entries[active];
-  if (entry?.kind === 'iteration') {
-    return { stage: 2, id: entry.id, ir: entry.candidate };
+/** The active, immutable IR and the stage it came from. The journal is read from its own data: `active` counts only
+ * as a safe integer below the entries list's own `length`, and names an own entry. @param {Journal} journal */
+export function currentTaste(journal) {
+  const entries = own(journal, 'entries'), active = own(journal, 'active');
+  const length = ownLength(entries);
+  const entry = Number.isSafeInteger(active) && active >= 0 && active < length ? own(entries, String(active)) : null;
+  if (own(entry, 'kind') === 'iteration') {
+    return { stage: 2, id: own(entry, 'id'), ir: own(entry, 'candidate') };
   }
-  return { stage: 1, id: null, ir: checkpoint };
+  return { stage: 1, id: null, ir: own(journal, 'checkpoint') };
 }
