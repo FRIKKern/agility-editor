@@ -5,12 +5,12 @@
 // Blocks, their child and content slots, problems and the lists that hold them are read as own enumerable data only:
 // a getter never runs, a hidden or inherited key, a hole or Array.prototype gives nothing, and each object is read
 // once per call, so a proxy cannot answer two ways. The image rules get records with no prototype. No member a page
-// could replace on a prototype or a global is leaned on: each is taken once, at load.
-import { figureSource } from './bound-display.js';
-import { imageName, isImageBlock } from './image-name.js';
-import { isList, ownData, ownItems, ownLength } from './own-data.js';
+// could replace on a prototype or a global is leaned on: each is taken once, at load, and the image's type, name and
+// source are read here as isImageBlock, imageName and figureSource read them, with no Array member.
+import { hasText } from './block-words.js';
+import { isList, ownData } from './own-data.js';
 import { safePageUrl } from './page-url.js';
-import { withoutStop } from './short-label.js';
+import { shortLabel, withoutStop } from './short-label.js';
 
 const SavedMap = Map;
 const mapGet = Map.prototype.get;
@@ -20,6 +20,10 @@ const apply = Reflect.apply;
 const hasOwn = Object.hasOwn;
 const defineProperty = Object.defineProperty;
 const trim = String.prototype.trim;
+const isArray = Array.isArray;
+const ownKeys = Reflect.ownKeys;
+const describe = Object.getOwnPropertyDescriptor;
+const isSafeInteger = Number.isSafeInteger;
 
 /** @typedef {{ blockId: string, message: string, fix: 'src' }} ImageProblem */
 /** @typedef {Map<unknown, Record<string, unknown> | null>} Reads */
@@ -47,31 +51,55 @@ function recordOf(reads, value) {
   return data;
 }
 
-/** The block as the image rules read it, its child and content slots records with no prototype, and the block as
- * `figureSource` reads it, a string content kept as the bare source it is.
- * @param {Reads} reads @param {unknown} value */
-function viewsOf(reads, value) {
+/** @typedef {{ type: unknown, id: unknown, label: unknown, alt: unknown, caption: unknown, text: unknown, src: unknown,
+ *   child: Record<string, unknown>, content: Record<string, unknown>, bare: unknown }} View */
+
+/** The block with its child and content slots as records with no prototype; `bare` is a content that is no record,
+ * which figureSource takes as the source itself. @param {Reads} reads @param {unknown} value @returns {View} */
+function viewOf(reads, value) {
   const block = recordOf(reads, value) ?? ownData(0);
   const child = recordOf(reads, block.child) ?? ownData(0), content = recordOf(reads, block.content) ?? ownData(0);
   const raw = block.content, slot = raw !== null && typeof raw === 'object' && !isList(raw);
-  const named = { __proto__: null, type: block.type, id: block.id, label: block.label, alt: block.alt,
-    caption: block.caption, text: block.text, decorative: block.decorative, child, content };
-  const drawn = { __proto__: null, src: block.src, child, content: slot ? content : raw };
-  return { named, drawn };
+  return { type: block.type, id: block.id, label: block.label, alt: block.alt, caption: block.caption,
+    text: block.text, src: block.src, child, content, bare: slot ? undefined : raw };
 }
 
-/** The problem for a block's image view.
- * @param {Record<string, any>} image @param {unknown} why @returns {ImageProblem[]} */
+/** isImageBlock: a figure or an image. @param {View} view */
+const isImage = (view) => view.type === 'figure' || view.type === 'image';
+
+/** A string with more than spaces. @param {unknown} value @returns {value is string} */
+const filled = (value) => typeof value === 'string' && apply(trim, value, []) !== '';
+
+/** figureSource: the block's own `src`, else its child's, else its content record's or bare content.
+ * @param {View} view */
+function sourceOf(view) {
+  const found = [view.src, view.child.src, view.bare === undefined ? view.content.src : view.bare];
+  for (let i = 0; i < found.length; i++) if (filled(found[i])) return found[i];
+}
+
+/** imageName with no fallback: the label, else an alt (the block's, its content's, its child's), else a caption.
+ * @param {View} view */
+function nameOf(view) {
+  const { child, content } = view;
+  const found = [view.label, view.alt ?? content.alt ?? child.alt,
+    view.caption ?? view.text ?? child.caption ?? content.caption];
+  for (let i = 0; i < found.length; i++) {
+    if (hasText(found[i])) return shortLabel(apply(trim, /** @type {string} */ (found[i]), []));
+  }
+  return '';
+}
+
+/** The problem for a block's view. @param {View} image @param {unknown} why @returns {ImageProblem[]} */
 function problemOf(image, why) {
-  if (typeof why !== 'string' || !hasOwn(WHY, why) || !isImageBlock(image) || typeof image.id !== 'string'
+  if (typeof why !== 'string' || !hasOwn(WHY, why) || !isImage(image) || typeof image.id !== 'string'
     || !apply(trim, image.id, [])) return [];
-  const name = withoutStop(imageName(image, ''));
+  const name = withoutStop(nameOf(image));
   // What a browser draws for an <img> that fails: its alt text beside a broken-image icon, or nothing for alt="".
   const alt = typeof image.alt === 'string' && apply(trim, image.alt, []);
   const seen = alt ? 'a broken image with its description' : 'an empty space';
   /** @type {ImageProblem[]} */ const out = [];
-  put(out, 0, { blockId: image.id, message: `${name ? `Image “${name}”` : 'An image'} ${WHY[why](seen)}`,
-    fix: 'src' });
+  const message = `${name ? `Image “${name}”` : 'An image'} ${WHY[why](seen)}`;
+  put(out, 0, { blockId: /** @type {string} */ (image.id), message, fix: 'src' });
   return out;
 }
 
@@ -82,19 +110,41 @@ function problemOf(image, why) {
  */
 export function imageProblem(block, why) {
   try {
-    return problemOf(viewsOf(new SavedMap(), block).named, why);
+    return problemOf(viewOf(new SavedMap(), block), why);
   } catch { return []; }
 }
 
-/** A list's own length and its own items below it, as [index, item] pairs, or null when it is no readable list.
+/** A list's own length and its own enumerable data items below it, as [index, item] pairs in index order, or null
+ * when it is no readable list. One pass: each key, `length` too, is described once.
  * @param {unknown} list @returns {{ length: number, items: [number, unknown][] } | null} */
 function itemsOf(list) {
-  const length = ownLength(list);
-  if (length < 0) return null;
-  const all = ownItems(list);
-  /** @type {[number, unknown][]} */ const items = [];
-  for (let i = 0; i < all.length && all[i][0] < length; i++) put(items, i, all[i]);
-  return { length, items };
+  try {
+    if (!isArray(list)) return null;
+    const keys = ownKeys(list);
+    /** @type {[number, unknown][]} */ const all = [];
+    let length = -1;
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      if (typeof key !== 'string') continue;
+      const entry = describe(list, key);
+      if (entry === undefined || !hasOwn(entry, 'value')) continue;
+      if (key === 'length') length = entry.value;
+      const n = +key;
+      if (entry.enumerable === true && isSafeInteger(n) && n >= 0 && n < 0xffffffff && '' + n === key) {
+        put(all, all.length, [n, entry.value]);
+      }
+    }
+    if (!isSafeInteger(length) || length < 0 || length > 0xffffffff) return null;
+    // A proxy may list its keys in any order: insert each item below `length` at its index's place.
+    /** @type {[number, unknown][]} */ const items = [];
+    for (let i = 0; i < all.length; i++) {
+      if (all[i][0] >= length) continue;
+      let j = items.length;
+      for (; j > 0 && items[j - 1][0] > all[i][0]; j--) put(items, j, items[j - 1]);
+      put(items, j, all[i]);
+    }
+    return { length, items };
+  } catch { return null; }
 }
 
 /**
@@ -106,9 +156,9 @@ export function refusedImagesIn(blocks) {
   try {
     const items = itemsOf(blocks)?.items ?? [], reads = /** @type {Reads} */ (new SavedMap());
     for (let i = 0; i < items.length; i++) {
-      const { named, drawn } = viewsOf(reads, items[i][1]);
-      const source = isImageBlock(named) ? figureSource(/** @type {any} */ (drawn)) : undefined;
-      const found = source && !safePageUrl(source, true) ? problemOf(named, 'refused') : [];
+      const view = viewOf(reads, items[i][1]);
+      const source = isImage(view) ? sourceOf(view) : undefined;
+      const found = source && !safePageUrl(source, true) ? problemOf(view, 'refused') : [];
       if (found.length) put(out, out.length, found[0]);
     }
     return out;
@@ -122,8 +172,9 @@ export function refusedImagesIn(blocks) {
  */
 export function inPageOrder(problems, blocks) {
   /** @type {P[]} */ const list = [];
+  /** @type {ReturnType<typeof itemsOf>} */ let all;
   try {
-    const all = itemsOf(problems);
+    all = itemsOf(problems);
     if (all === null || all.items.length !== all.length) return [];
     for (let i = 0; i < all.length; i++) {
       if (all.items[i][0] !== i) return [];
@@ -131,7 +182,8 @@ export function inPageOrder(problems, blocks) {
     }
   } catch { return []; }
   try {
-    const pages = itemsOf(blocks), reads = /** @type {Reads} */ (new SavedMap()), at = new SavedMap();
+    const pages = blocks === problems ? all : itemsOf(blocks);
+    const reads = /** @type {Reads} */ (new SavedMap()), at = new SavedMap();
     if (pages === null) return list;
     for (let i = 0; i < pages.items.length; i++) {
       const data = recordOf(reads, pages.items[i][1]);
