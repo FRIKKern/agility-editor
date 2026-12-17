@@ -115,3 +115,30 @@ test('renderPageShape reads each slot once from the list itself, never from Arra
   const header = renderPageShape(page(), { slots: ['header'] });
   assert.deepEqual(landmarks('html' in header ? header.html : ''), ['header', 'main']);
 });
+
+test('loadSitePath reads the config once, so routing and fetching see one perspective', async () => {
+  const one = createM1Page();
+  const stored = { id: 'later', draft: true, rev: 'r1', updatedAt: null, sections: [one], fields: [],
+    readingOrder: readingOrder(one) };
+  const remote = { ...site(), pages: [{ id: 'later', path: '/later', title: 'Later', draft: true }] };
+  let reads = 0;
+  /** @type {(string | null)[]} */
+  const asked = [];
+  // The first read of perspective says drafts, every later one published: a split would route as a preview and
+  // fetch the published page.
+  const config = new Proxy({ apiUrl: 'https://barkpark.example', dataset: 'site', apiVersion: '2025-02-19',
+    perspective: 'drafts' }, { getOwnPropertyDescriptor: (target, key) => {
+    const slot = Reflect.getOwnPropertyDescriptor(target, key);
+    if (key !== 'perspective' || !slot) return slot;
+    reads++;
+    return { ...slot, value: reads === 1 ? 'drafts' : 'published' };
+  } });
+  const fetch = async (/** @type {string} */ href) => {
+    asked.push(new URL(href).searchParams.get('perspective'));
+    return { ok: true, status: 200, json: async () => ({ result: stored }) };
+  };
+  const drawn = await loadSitePath(remote, '/later', { config, fetch });
+  assert.equal(drawn.status, 200);
+  assert.equal(reads, 1, 'perspective read once');
+  assert.deepEqual(asked, ['drafts'], 'fetched with the perspective that routed the draft page');
+});

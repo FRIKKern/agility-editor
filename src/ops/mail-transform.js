@@ -25,7 +25,7 @@ const MAIL_TYPES = new Map([
 
 /** @param {BindingBlock} block @param {DocSchema} schema @param {Set<string>} refs */
 function collectIntent(block, schema, refs, path) {
-  const binding = block.binding;
+  const binding = /** @type {BindingBlock['binding']} */ (field(block, 'binding')), own = field(block, 'intent');
   if (Object.hasOwn(block, 'binding')) {
     if (!isDataRecord(binding)) refuse('binding-path', `${path}.binding`, 'expected a field binding record');
     const source = block.type === 'action' ? { ...block, type: 'button' } : block;
@@ -35,14 +35,14 @@ function collectIntent(block, schema, refs, path) {
   }
   let intent;
   try {
-    const declared = isDataRecord(block.intent) && Object.hasOwn(block.intent, 'boundFieldRefs');
-    intent = normalizeIntent(block.intent, binding && declared ? [binding.field] : []);
+    const declared = isDataRecord(own) && Object.hasOwn(own, 'boundFieldRefs');
+    intent = normalizeIntent(own, binding && declared ? [binding.field] : []);
   } catch (error) {
     if (!(error instanceof IntentError)) throw error;
     const finding = error.findings[0];
     throw new MailTransformError({ ...finding, path: `${path}.${finding.path}` });
   }
-  for (const field of intent.boundFieldRefs ?? []) refs.add(field);
+  for (const ref of field(intent, 'boundFieldRefs') ?? []) refs.add(ref);
   return intent;
 }
 

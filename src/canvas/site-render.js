@@ -3,7 +3,7 @@
 // site's header and footer. A page that lists its own sections is drawn from them; one that lists none is read from
 // Barkpark by its id with PAGE_QUERY when the host has settings. Never throws: every answer is a status, headers and
 // a body, and a refusal names its findings.
-import { fetchPage, ownValue, PERSPECTIVES } from '../core/page-fetch.js';
+import { fetchPage, ownValue, PERSPECTIVES, readConfig } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { routeSite } from '../core/site-route.js';
 import { readingOrder } from '../model/place.js';
@@ -97,12 +97,13 @@ async function pageBody(page, parts, { config, fetch }) {
  * root-relative or absolute Location, a page drawn between the header and footer it shows, or 404. A site or page
  * that breaks its type is refused with 422 and its findings, nothing drawn; a Barkpark that fails is its 500 or 502.
  * Each option is read once, as an own data property: null options, a getter, a key only Object.prototype holds, or a
- * proxy that throws or is revoked reads as unset, as renderPageShape reads its options.
+ * proxy that throws or is revoked reads as unset, as renderPageShape reads its options. The config is copied once,
+ * as readConfig reads it, so routing and fetching see the same perspective.
  * @param {unknown} site @param {unknown} path @param {SitePathOptions} [options] @returns {Promise<SiteResponse>}
  */
 export async function loadSitePath(site, path, options) {
   try {
-    const config = /** @type {SitePathOptions['config']} */ (ownValue(options, 'config'));
+    const given = ownValue(options, 'config'), config = given ? readConfig(given) : undefined;
     const fetch = /** @type {SitePathOptions['fetch']} */ (ownValue(options, 'fetch'));
     const frame = ownValue(options, 'frame'), mount = ownValue(options, 'mount') ?? '';
     const drafts = ownValue(options, 'drafts') ?? previewsDrafts(config);

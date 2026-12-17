@@ -101,3 +101,29 @@ test('Object.prototype never stands in for the context, an intent or a block fie
   const omitted = transformWebToMail(blank).ledger.losses;
   polluted('heading', 'Not written', () => assert.deepEqual(transformWebToMail(blank).ledger.losses, omitted));
 });
+
+test('an inherited intent or boundFieldRefs is never read as a block\'s', () => {
+  const unbound = { ...section(), blocks: section().blocks.slice(1) };
+  const plain = JSON.stringify(transformWebToMail(unbound));
+  polluted('boundFieldRefs', 7, () => assert.equal(JSON.stringify(transformWebToMail(unbound)), plain));
+  polluted('intent', { readingGroup: 'all', keepTogether: true },
+    () => assert.equal(JSON.stringify(transformWebToMail(unbound)), plain));
+  const withContext = JSON.stringify(transformWebToMail(unbound, context()));
+  polluted('binding', { field: 'story.title' },
+    () => assert.equal(JSON.stringify(transformWebToMail(unbound, context())), withContext));
+});
+
+test('a schema and its fields must hold their own fields, name, type and title', () => {
+  /** @param {unknown} schema @param {string} path */
+  const refused = (schema, path) => assert.throws(() => transformWebToMail(section(), { ...context(), schema }),
+    (error) => error instanceof MailTransformError && error.finding.code === 'mail-schema'
+      && error.finding.path === path);
+  polluted('fields', [], () => refused({ type: 'page' }, 'schema'));
+  const untitled = { type: 'page', fields: [{ name: 'story.title', type: 'string' }] };
+  polluted('title', 'Story heading', () => refused(untitled, 'schema.fields'));
+  polluted('type', 'string', () => refused({ type: 'page', fields: [{ name: 'story.title', title: 'T' }] },
+    'schema.fields'));
+  polluted('name', 'story.title', () => refused({ type: 'page', fields: [{ type: 'string', title: 'T' }] },
+    'schema.fields'));
+  polluted('required', 'yes', () => assert.equal(transformWebToMail(section(), context()).id, 'main'));
+});

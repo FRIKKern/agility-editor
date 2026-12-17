@@ -61,14 +61,18 @@ export function bindingContext(context) {
   const read = contextData(context);
   const doc = /** @type {DocValues} */ (snapshot(read.doc, 'doc'));
   const schema = /** @type {DocSchema} */ (snapshot(read.schema, 'schema'));
-  if (!isDataRecord(doc) || !isDataRecord(schema) || !Array.isArray(schema.fields))
+  const list = isDataRecord(schema) ? field(schema, 'fields') : undefined;
+  if (!isDataRecord(doc) || !Array.isArray(list))
     refuse('mail-schema', 'schema', 'expected document values and a field schema');
   /** @type {Map<string, FieldSchema>} */ const fields = new Map();
-  for (const field of schema.fields) {
-    if (!fieldPath(field?.name) || !isFieldType(field.type) || typeof field.title !== 'string' ||
-      (field.required !== undefined && typeof field.required !== 'boolean') || fields.has(field.name))
+  for (const entry of list) {
+    // Each entry's own name, type, title and required, never one Object.prototype holds.
+    const [name, type, title, required] = ['name', 'type', 'title', 'required']
+      .map((key) => isDataRecord(entry) ? field(entry, key) : undefined);
+    if (!fieldPath(name) || !isFieldType(type) || typeof title !== 'string' ||
+      (required !== undefined && typeof required !== 'boolean') || fields.has(name))
       refuse('mail-schema', 'schema.fields', 'expected unique safe field names, types, titles and required flags');
-    fields.set(field.name, field);
+    fields.set(name, entry);
   }
   return { doc, schema, fields };
 }
