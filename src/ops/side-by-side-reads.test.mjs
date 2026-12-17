@@ -131,7 +131,7 @@ test('a page replacing Array.prototype members changes no band', () => {
   });
 });
 
-test('widths take own, positive spans and finite sizes, and never come out negative', () => {
+test('widths take own, positive spans and finite sizes, and never come out negative or infinite', () => {
   polluted(Array.prototype, 1, 8, () => {
     assert.equal(columnWidths([10, , 8], 552, 24, 120), undefined, 'a hole is no span');
   });
@@ -148,4 +148,7 @@ test('widths take own, positive spans and finite sizes, and never come out negat
   assert.equal(columnWidths([1, 1], 10, 20, -100), undefined, 'gutters wider than the room leave no column');
   assert.deepEqual(columnWidths([1, 1], 100, 0, -100), [50, 50]);
   assert.deepEqual(columnWidths([3], 552, 24, 120), [552], 'one column takes the room');
+  assert.equal(columnWidths([Number.MAX_VALUE], 552, 0, 1), undefined, 'room times a huge span overflows');
+  assert.equal(columnWidths([Number.MAX_VALUE, Number.MAX_VALUE], 552, 0, 1), undefined, 'the spans sum past finite');
+  assert.equal(columnWidths([1, Number.MAX_VALUE], 552, 0, 0), undefined, 'no column is Infinity wide');
 });

@@ -158,8 +158,8 @@ export function sideBySide(items) {
 }
 
 /** Split `total` cells or pixels between columns in proportion to their spans, with `gutter` between each pair.
- * Undefined when a column would be narrower than `least` or than nothing, when `spans` is not a list of own positive
- * numbers, or when a size is not a finite number or the gutter is negative.
+ * Undefined when a column would be narrower than `least` or than nothing or would not be finite, when `spans` is
+ * not a list of own positive numbers, or when a size is not a finite number or the gutter is negative.
  * @param {readonly number[]} spans @param {number} total @param {number} gutter @param {number} least */
 export function columnWidths(spans, total, gutter, least) {
   const count = lengthOf(spans);
@@ -183,7 +183,8 @@ export function columnWidths(spans, total, gutter, least) {
     const start = Math.round(room * used / sum);
     used += shares[i];
     const width = Math.round(room * used / sum) - start;
-    if (!(width >= least) || width < 0) return undefined;
+    // A span so wide that room times it overflows gives no finite width: refused, never Infinity.
+    if (!Number.isFinite(width) || !(width >= least) || width < 0) return undefined;
     put(widths, i, width);
   }
   return widths;
