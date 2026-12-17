@@ -1,4 +1,5 @@
 import { copyData, isDataRecord } from '../model/intent.js';
+import { isList } from '../model/own-data.js';
 
 /** @typedef {Readonly<Record<string, unknown>>} DataRecord */
 /** @typedef {'use-stage-2' | 'refine-stage-2' | 'rollback-to-stage-1'} Decision */
@@ -142,18 +143,21 @@ export function rollbackTaste(journal) {
  */
 export function restoreTasteIteration(journal, id) {
   const index = findIteration(journal, id);
-  const entry = journal.entries[index];
-  if (entry?.kind !== 'iteration' || entry.decision !== 'use-stage-2') {
+  const entry = own(journal.entries, String(index));
+  if (own(entry, 'kind') !== 'iteration' || own(entry, 'decision') !== 'use-stage-2') {
     throw new TasteJournalError('iteration', 'restore needs an approved iteration from this checkpoint');
   }
   return journal.active === index ? journal : append(journal, { kind: 'restore', id }, index);
 }
 
-/** The active, immutable IR and the stage it came from. @param {Journal} journal */
-export function currentTaste({ checkpoint, entries, active }) {
-  const entry = active === null ? undefined : entries[active];
-  if (entry?.kind === 'iteration') {
-    return { stage: 2, id: entry.id, ir: entry.candidate };
+/** The active, immutable IR and the stage it came from. The journal is read from its own data: `active` counts only
+ * as a safe integer below the entries list's own `length`, and names an own entry. @param {Journal} journal */
+export function currentTaste(journal) {
+  const entries = own(journal, 'entries'), active = own(journal, 'active');
+  const length = isList(entries) ? own(entries, 'length') : 0;
+  const entry = Number.isSafeInteger(active) && active >= 0 && active < length ? own(entries, String(active)) : null;
+  if (own(entry, 'kind') === 'iteration') {
+    return { stage: 2, id: own(entry, 'id'), ir: own(entry, 'candidate') };
   }
-  return { stage: 1, id: null, ir: checkpoint };
+  return { stage: 1, id: null, ir: own(journal, 'checkpoint') };
 }

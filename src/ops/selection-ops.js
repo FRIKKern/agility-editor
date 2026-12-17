@@ -1,4 +1,5 @@
 import { fieldPath, isRecord } from '../model/binding.js';
+import { copyOwn, ownItems, ownRecord } from '../model/own-data.js';
 import { frameAt, isPinned, readingOrder } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -11,6 +12,18 @@ import { frameAt, isPinned, readingOrder } from '../model/place.js';
 /** @typedef {readonly [number, number]} Delta Row and column steps. */
 
 const EDGE_INDEX = { top: 0, left: 1, bottom: 2, right: 3 };
+
+/** Exactly `size` own items and an own `length` of `size`, or none. @param {unknown} list @param {number} size */
+function tuple(list, size) {
+  const items = ownItems(list);
+  if (items.length !== size || items.some(([index], at) => index !== at)) return;
+  try {
+    if (Object.getOwnPropertyDescriptor(list, 'length')?.value === size) return items.map(([, item]) => item);
+  } catch {}
+}
+
+/** @param {unknown} ids */
+const idsOf = (ids) => ownItems(ids).map(([, id]) => id);
 
 /**
  * The inclusive range between two children, in authored order in either direction.
@@ -31,12 +44,13 @@ export function selectRange(section, anchor, focus) {
  * @param {Section} section @param {readonly string[]} ids @param {Filters} [filters]
  * @returns {string[]}
  */
-export function filterSelection(section, ids, { role, fieldBound, field } = {}) {
-  const selected = new Set(ids);
-  return (section?.blocks ?? []).filter((block) => {
+export function filterSelection(section, ids, filters) {
+  const { role, fieldBound, field } = ownRecord(filters);
+  const selected = new Set(idsOf(ids));
+  return ownItems(ownRecord(section).blocks).map(([, block]) => ownRecord(block)).filter((block) => {
     if (!selected.delete(block.id) || (role !== undefined && block.role !== role)) return false;
     if (fieldBound === undefined && field === undefined) return true;
-    const path = isRecord(block.binding) ? block.binding.field : undefined;
+    const path = ownRecord(block.binding).field;
     const bound = fieldPath(path) !== undefined;
     return (fieldBound === undefined || fieldBound === bound) && (field === undefined || (bound && path === field));
   }).map(({ id }) => id);
@@ -44,20 +58,20 @@ export function filterSelection(section, ids, { role, fieldBound, field } = {}) 
 
 /** @param {Section} section @param {string} frame @param {FrameOptions['derived']} [derived] */
 function framePlaces(section, frame, derived) {
-  const stored = frameAt(section, frame);
-  if (!stored || !Number.isSafeInteger(stored.cols + 1) || stored.cols < 1) return null;
-  const pinned = isPinned(stored);
-  const places = pinned ? stored.places : derived;
-  return places ? { places, lastColumn: stored.cols + 1, pinWith: pinned ? undefined : derived } : null;
+  const stored = ownRecord(frameAt(section, frame)), cols = stored.cols, pinned = isPinned(stored);
+  if (!Number.isSafeInteger(cols) || !Number.isSafeInteger(cols + 1) || cols < 1) return null;
+  if (!pinned && !isRecord(derived)) return null;
+  const places = ownRecord(pinned ? stored.places : derived);
+  return { places, lastColumn: cols + 1, pinWith: pinned ? undefined : places };
 }
 
 /** @param {Record<string, Place>} places @param {string} id @param {number} lastColumn */
 function areaOf(places, id, lastColumn) {
-  const area = Object.hasOwn(places, id) ? places[id]?.area : undefined;
-  if (!Array.isArray(area) || area.length !== 4) return;
-  const [top, left, bottom, right] = area;
-  if ([top, left, bottom, right].every(Number.isSafeInteger) && top >= 1 && left >= 1 &&
-      top < bottom && left < right && right <= lastColumn) return area;
+  const area = tuple(ownRecord(places[id]).area, 4);
+  if (!area) return;
+  const [top, left, bottom, right] = /** @type {number[]} */ (area);
+  if (area.every(Number.isSafeInteger) && top >= 1 && left >= 1 &&
+      top < bottom && left < right && right <= lastColumn) return /** @type {Area} */ (area);
 }
 
 /**
@@ -66,8 +80,9 @@ function areaOf(places, id, lastColumn) {
  * @param {Section} section @param {string} frame @param {readonly [number, number, number, number]} rect
  * @param {FrameOptions} [options] @returns {string[]}
  */
-export function selectInRect(section, frame, [r0, c0, r1, c1], { derived } = {}) {
-  const source = framePlaces(section, frame, derived);
+export function selectInRect(section, frame, rect, options) {
+  const source = framePlaces(section, frame, ownRecord(options).derived);
+  const [r0, c0, r1, c1] = /** @type {number[]} */ (tuple(rect, 4) ?? []);
   if (!source || ![r0, c0, r1, c1].every(Number.isFinite)) return [];
   const top = Math.min(r0, r1), bottom = Math.max(r0, r1);
   const left = Math.min(c0, c1), right = Math.max(c0, c1);
@@ -82,11 +97,12 @@ export function selectInRect(section, frame, [r0, c0, r1, c1], { derived } = {})
  * Resolve every selected child before editing. Unknown or unplaced members make the whole batch empty.
  * @param {Section} section @param {string} frame @param {readonly string[]} ids @param {BulkOptions} options
  */
-function groupOf(section, frame, ids, { derived, readOnly }) {
-  if (readOnly || !ids.length) return null;
+function groupOf(section, frame, ids, options) {
+  const { derived, readOnly } = ownRecord(options), selected = idsOf(ids);
+  if (readOnly || !selected.length) return null;
   const source = framePlaces(section, frame, derived);
   if (!source) return null;
-  const pending = new Set(ids);
+  const pending = new Set(selected);
   const bounds = [Infinity, Infinity, -Infinity, -Infinity];
   /** @type {{ id: string, area: Area }[]} */
   const members = [];
@@ -100,7 +116,7 @@ function groupOf(section, frame, ids, { derived, readOnly }) {
     bounds[2] = Math.max(bounds[2], area[2]);
     bounds[3] = Math.max(bounds[3], area[3]);
   }
-  return pending.size ? null : { ...source, section: section.id, frame, members, bounds };
+  return pending.size ? null : { ...source, section: ownRecord(section).id, frame, members, bounds };
 }
 
 /**
@@ -117,7 +133,7 @@ function placeBatch({ section, frame, members, pinWith }, deltaFor) {
     const [top, left, bottom, right] = area;
     ops.push({ op: 'place', section, frame, id, area: [top + rows, left + cols, bottom + rows, right + cols] });
   }
-  if (ops.length && pinWith) ops[0].derived = structuredClone(pinWith);
+  if (ops.length && pinWith) ops[0].derived = copyOwn(pinWith);
   return ops;
 }
 
@@ -126,7 +142,8 @@ function placeBatch({ section, frame, members, pinWith }, deltaFor) {
  * @param {Section} section @param {string} frame @param {readonly string[]} ids
  * @param {Delta} delta @param {BulkOptions} [options] @returns {PlaceOp[]}
  */
-export function planBulkMove(section, frame, ids, [rows, cols], options = {}) {
+export function planBulkMove(section, frame, ids, delta, options) {
+  const [rows, cols] = /** @type {number[]} */ (tuple(delta, 2) ?? []);
   if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols)) return [];
   const group = groupOf(section, frame, ids, options);
   if (!group) return [];
@@ -141,8 +158,8 @@ export function planBulkMove(section, frame, ids, [rows, cols], options = {}) {
  * @param {Section} section @param {string} frame @param {readonly string[]} ids
  * @param {keyof typeof EDGE_INDEX} edge @param {BulkOptions} [options] @returns {PlaceOp[]}
  */
-export function planBulkAlign(section, frame, ids, edge, options = {}) {
-  if (!Object.hasOwn(EDGE_INDEX, edge)) return [];
+export function planBulkAlign(section, frame, ids, edge, options) {
+  if (typeof edge !== 'string' || !Object.hasOwn(EDGE_INDEX, edge)) return [];
   const group = groupOf(section, frame, ids, options);
   if (!group) return [];
   const index = EDGE_INDEX[edge];
@@ -153,7 +170,7 @@ export function planBulkAlign(section, frame, ids, edge, options = {}) {
   });
 }
 
-export function planAlignMiddle(section, frame, ids, options = {}) {
+export function planAlignMiddle(section, frame, ids, options) {
   const group = groupOf(section, frame, ids, options);
   if (!group) return [];
   const [top, , bottom] = group.bounds;
@@ -170,7 +187,8 @@ export function planLayerStep(section, frame, id, direction) {
   if (!source || !['forward', 'backward'].includes(direction)) return [];
   const group = groupOf(section, frame, Object.keys(source.places), {});
   if (!group) return [];
-  const layers = group.members.map(({ id, area }, index) => ({ id, area, index, z: source.places[id].z ?? 0 }));
+  const { places } = group;
+  const layers = group.members.map(({ id, area }, index) => ({ id, area, index, z: ownRecord(places[id]).z ?? 0 }));
   if (layers.some(({ z }) => !Number.isInteger(z))) return [];
   layers.sort((a, b) => (a.z < b.z ? -1 : a.z > b.z ? 1 : a.index - b.index));
   const from = layers.findIndex((layer) => layer.id === id);
@@ -188,7 +206,7 @@ export function planLayerStep(section, frame, id, direction) {
   const ops = [];
   layers.forEach((layer, i) => {
     const z = overflow ? i : slots[i];
-    if (z !== layer.z) ops.push({ op: 'place', section: section.id, frame, id: layer.id, area: [...layer.area], z });
+    if (z !== layer.z) ops.push({ op: 'place', section: group.section, frame, id: layer.id, area: [...layer.area], z });
   });
   return ops;
 }

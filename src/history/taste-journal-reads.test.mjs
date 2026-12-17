@@ -2,7 +2,9 @@
 // and a hostile or revoked proxy anywhere in them is a TasteJournalError, never another throw.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTasteJournal, currentTaste, recordTasteIteration, TasteJournalError } from './taste-journal.js';
+import {
+  createTasteJournal, currentTaste, recordTasteIteration, restoreTasteIteration, TasteJournalError,
+} from './taste-journal.js';
 
 const start = () => createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: { stage: 1 } });
 /** @param {any} [overrides] */
@@ -22,16 +24,16 @@ const trap = () => { throw new Error('trap'); };
 const throwing = () => new Proxy({}, { getPrototypeOf: () => Object.prototype, ownKeys: trap,
   getOwnPropertyDescriptor: trap, get: trap });
 
-/** Runs `check` with `Object.prototype[key]` set to `value`, and always removes it again.
- * @param {Record<string, unknown>} values @param {() => void} check */
-function polluted(values, check) {
+/** Runs `check` with `target[key]` set to `value` (Object.prototype unless named), and always removes it again.
+ * @param {Record<string, unknown>} values @param {() => void} check @param {object} [target] */
+function polluted(values, check, target = Object.prototype) {
   for (const [key, value] of Object.entries(values)) {
-    Object.defineProperty(Object.prototype, key, { value, configurable: true, writable: true });
+    Object.defineProperty(target, key, { value, configurable: true, writable: true });
   }
   try { check(); } finally {
-    for (const key of Object.keys(values)) delete (/** @type {any} */ (Object.prototype))[key];
+    for (const key of Object.keys(values)) delete (/** @type {any} */ (target))[key];
   }
-  for (const key of Object.keys(values)) assert.equal(Object.hasOwn(Object.prototype, key), false);
+  for (const key of Object.keys(values)) assert.equal(Object.hasOwn(target, key), false);
 }
 
 const approved = { decision: 'use-stage-2' };
@@ -99,4 +101,48 @@ test('a trap that throws undefined is a data refusal, never a raw throw', () => 
     refuses(() => recordTasteIteration(journal, review(journal, { candidate: bad })), 'data');
     refuses(() => createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: bad }), 'data');
   }
+});
+
+const iteration = Object.freeze({ kind: 'iteration', id: 'lure', candidate: { stage: 'lure' } });
+/** @param {any} journal */
+const stage = (journal) => currentTaste(journal).stage;
+
+test('the current taste reads its journal and entry as own data, never from a prototype', () => {
+  const entries = [iteration];
+  polluted({ active: 0 }, () => assert.equal(stage({ checkpoint: { stage: 1 }, entries }), 1));
+  polluted({ entries }, () => assert.equal(stage({ checkpoint: { stage: 1 }, active: 0 }), 1));
+  polluted({ kind: 'iteration' }, () => assert.equal(stage({ entries: [{ id: 'x' }], active: 0 }), 1));
+  polluted({ 0: iteration }, () => assert.equal(stage({ entries: [], active: 0 }), 1), Array.prototype);
+  const getter = { entries, get active() { throw new Error('getter ran'); } };
+  assert.equal(stage(getter), 1);
+});
+
+test('the active index is a safe integer inside the entries list\'s own length', () => {
+  assert.equal(stage({ entries: Object.assign([], { '-1': iteration }), active: -1 }), 1);
+  assert.equal(stage({ entries: Object.assign([iteration], { '1.5': iteration }), active: 1.5 }), 1);
+  const short = new Proxy([0, 0, 0, iteration], {
+    get: (t, k) => (k === 'length' ? 1 : Reflect.get(t, k)),
+    getOwnPropertyDescriptor: (t, k) => (k === 'length' ? { value: 1, writable: true, enumerable: false,
+      configurable: false } : Reflect.getOwnPropertyDescriptor(t, k)),
+  });
+  assert.equal(stage({ entries: short, active: 3 }), 1);
+  assert.equal(stage({ entries: [iteration], active: 0 }), 2);
+  assert.equal(stage({ entries: [iteration], active: 1 }), 1);
+  assert.equal(stage({ entries: [iteration], active: '0' }), 1);
+});
+
+test('a hostile journal or index is Stage 1, never a throw', () => {
+  const poison = { [Symbol.toPrimitive]: trap, valueOf: trap, toString: trap };
+  assert.equal(stage({ entries: [iteration], active: poison }), 1);
+  for (const bad of [revoked(), throwing()]) {
+    assert.deepEqual(currentTaste(bad), { stage: 1, id: null, ir: undefined });
+    assert.equal(stage({ entries: bad, active: 0 }), 1);
+  }
+});
+
+test('restore never takes an inherited entry for an iteration it cannot find', () => {
+  const journal = start();
+  polluted({ '-1': { kind: 'iteration', decision: 'use-stage-2' } }, () => {
+    refuses(() => restoreTasteIteration(journal, 'missing'), 'iteration');
+  });
 });
