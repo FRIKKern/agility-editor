@@ -123,3 +123,25 @@ test('a trap that throws or a revoked proxy is no data and throws nothing', () =
   assert.deepEqual([paneLabel(pane), paneDetail(pane), rows(pane)], ['Kept', [], []]);
   assert.equal(paneLabel({ block: { type: 'quote', text: 'Kept', extra: revoked } }), 'Kept');
 });
+
+test('card words never come from Object.prototype or a replaced array iterator', () => {
+  const empty = { title: 'Pane', block: { type: 'cards', items: [{}] } };
+  assert.deepEqual(patched(Object.prototype, 'title', { value: 'Polluted' }, () => paneDetail(empty)), []);
+  const node = { title: 'Pane', block: { type: 'cards', items: [{ title: 'One' }] } };
+  const iterator = { value: function* hijacked() { yield { title: 'Injected' }; } };
+  assert.deepEqual(patched(Array.prototype, Symbol.iterator, iterator, () => paneDetail(node)), ['One']);
+});
+
+test('a form whose submit is plain words never takes its destination from Object.prototype', () => {
+  const node = { block: { type: 'form', title: 'Join', questions: [{ label: 'Name' }], submit: 'Send' } };
+  const got = patched(Object.prototype, 'href', { value: 'https://elsewhere.test' }, () => paneDetail(node));
+  assert.deepEqual(got, ['Name: [ — ]', '[ Send ]']);
+});
+
+test('a deep key no reading needs never overflows the stack', () => {
+  let extra = {};
+  for (let i = 0; i < 50000; i++) extra = { extra };
+  assert.equal(paneLabel({ title: 'Kept', block: { extra } }), 'Kept');
+  const node = { block: { type: 'callout', title: 'Look', text: 'Body', extra } };
+  assert.deepEqual([paneLabel(node), paneDetail(node), rows(node)], ['Body', ['Look'], ['▌', '▌ Look']]);
+});
