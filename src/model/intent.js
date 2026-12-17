@@ -53,7 +53,8 @@ export function copyData(value, path, invalid, ancestors = new Set()) {
   const keys = read(() => Reflect.ownKeys(/** @type {object} */ (value)));
   if (keys.some((key) => typeof key !== 'string')) invalid(path, 'expected string keys');
   const length = list ? read(() => /** @type {unknown[]} */ (value).length) : 0;
-  if (list && keys.length !== length + 1) invalid(path, 'expected a dense list');
+  // The length is checked before any arithmetic: a proxy's length may be an object whose coercion throws.
+  if (list && (!Number.isSafeInteger(length) || keys.length !== length + 1)) invalid(path, 'expected a dense list');
   const names = list ? Array.from({ length }, (_, index) => String(index)) : keys.sort();
   ancestors.add(value);
   const entries = names.map((key) => {

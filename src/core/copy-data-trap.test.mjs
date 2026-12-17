@@ -81,3 +81,19 @@ test('buildSurfaceExport refuses each, as the section or the options, with a Web
       assert.ok(bundle.web.findings.length, name);
     }
 });
+
+test('a list whose length coerces by throwing is refused before any arithmetic', () => {
+  const length = { [Symbol.toPrimitive]() { throw revoked(); } };
+  const list = () => new Proxy([], { get: (target, key) => key === 'length' ? length : Reflect.get(target, key) });
+  // A throw is caught here, never inspected: the runner itself would read a thrown revoked proxy and fault.
+  const caught = (/** @type {() => unknown} */ run) => { try { return run(); } catch (error) { return error; } };
+  const refusal = new RangeError('not data');
+  for (const value of [list(), { list: [list()] }]) {
+    assert.equal(caught(() => copyData(value, 'v', () => { throw refusal; })), refusal);
+    for (const gate of [gateProposal(section, value), gateProposal(value, proposal)])
+      assert.equal(gate.ok === false && gate.reason, 'invalid-proposal');
+    assert.equal(admitComposition(value).ok, false);
+    assert.equal(auditFluidImport(value).ok, false);
+    assert.equal(buildSurfaceExport(value).ok, false);
+  }
+});

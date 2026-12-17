@@ -98,6 +98,17 @@ export function readingOrder(section) {
  * @returns {Finding[]}
  */
 export function validateSection(section) {
+  try {
+    return seamFindings(section);
+  } catch {
+    // A proxy trap that throws, at any depth. What it threw is never touched: instanceof on a revoked proxy, or a read
+    // of a forged error, would throw past this reader.
+    return [{ code: 'section', path: '', message: 'a section is data the validator can read' }];
+  }
+}
+
+/** @param {any} section @returns {Finding[]} */
+function seamFindings(section) {
   /** @type {Finding[]} */
   const out = [];
   const add = (code, path, message) => out.push({ code, path, message });
