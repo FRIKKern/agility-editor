@@ -155,3 +155,13 @@ test('no page-replaceable Array or Set member runs', () => {
   assert.deepEqual(nest(0), [{ left: stacked(1, 2), right: stacked(3, 3), extra: stacked(6) },
     [['high', [1, 9, 3, 17]], ['low', [3, 1, 4, 9]]]]);
 });
+
+test('readingOrder never reads a line or an area from a hole or from Array.prototype', () => {
+  const got = [
+    polluted(Array.prototype, 2, 9, () => readingOrder(/** @type {any} */ ([['a', [1, 1]]]))),
+    polluted(Array.prototype, 1, [1, 1, 2, 9], () => readingOrder(/** @type {any} */ ([['a']]))),
+    readingOrder(/** @type {any} */ ([['a', [1, , 3, 9]], ['b', [2, 2, 4, 3]]])),
+    readingOrder(/** @type {any} */ ([[, [1, 1, 2, 9]], ['b', [2, 2, 4, 3]]])),
+  ];
+  assert.deepEqual(got, [[], [], [['b', [2, 2, 4, 3]]], [['b', [2, 2, 4, 3]]]]);
+});

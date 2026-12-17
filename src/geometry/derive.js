@@ -42,10 +42,18 @@ function sortBy(list, key) {
   }
 }
 
+/** A list's own items when it has no hole, accessor or trap below its length and at least `n` of them, else
+ * null: no item is shifted into another's place, and no index past the end reaches Array.prototype.
+ * @param {unknown} value @param {number} n */
+function dense(value, n) {
+  const read = ownList(value);
+  return read.length >= n && read.items.length === read.length ? read.items : null;
+}
+
 /**
  * The wide places in reading order: bands of places whose rows overlap (a chain of overlaps is one band), bands top
- * to bottom, each band left to right. Ties keep block order. An item whose area has no finite top, left and bottom
- * line is left out; each one kept is returned as given.
+ * to bottom, each band left to right. Ties keep block order. An item that is no whole [id, area] list, or whose area
+ * has no own finite top, left and bottom line, is left out; each one kept is returned as given.
  * @template {[string, Area]} T
  * @param {T[]} placed in block order
  * @returns {T[]}
@@ -54,7 +62,9 @@ export function readingOrder(placed) {
   const items = ownList(placed).items;
   /** @type {Entry[]} */ const byRow = [];
   for (let k = 0; k < items.length; k += 1) {
-    const area = ownList(ownList(items[k]).items[1]).items;
+    const pair = dense(items[k], 2);
+    const area = pair ? dense(pair[1], 3) : null;
+    if (!area) continue;
     const top = area[0], left = area[1], bottom = area[2];
     if (!Number.isFinite(top) || !Number.isFinite(left) || !Number.isFinite(bottom)) continue;
     put(byRow, byRow.length, { p: items[k], k, top, left, bottom });
