@@ -2,6 +2,11 @@
 // and minimum row tracks. The judge's browser measurements are the page proof.
 import { frameAt, frameNames, isPinned, validateSection } from '../model/place.js';
 import { compactSuggestion } from './compact-policy.js';
+import { WIDTH, checkStressFrame, mirrorArea, put } from './stress-frame.js';
+
+export { checkStressFrame, mirrorArea };
+// Taken at load, so a page that replaces Map or its methods later changes no row track.
+const SavedMap = Map, { get: mapGet, set: mapSet } = Map.prototype, apply = Reflect.apply, most = Math.max;
 
 /** @typedef {import('../model/types.js').Area} Area */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -15,57 +20,9 @@ import { compactSuggestion } from './compact-policy.js';
 /** @typedef {{ name: string, status: 'pass' | 'fail', frames: (StressFrame & {
  *             frame: string, findings: Finding[] })[] }} StressCase */
 
-const WIDTH = 320;
 const ROW_MIN = 48;
 const ROW_GAP = 16;
-const EPSILON = 1e-7; // Arithmetic rounding at fractional track boundaries.
 const CASES = ['text+40%', 'heading-3x', 'rtl', 'zoom-200', 'missing-image'];
-
-/** Mirrors the two column lines around the centre of the frame, keeping rows and spans. */
-export function mirrorArea(/** @type {Area} */ [r0, c0, r1, c1], /** @type {number} */ cols) {
-  return /** @type {Area} */ ([r0, cols + 2 - c1, r1, cols + 2 - c0]);
-}
-
-/** @param {Box} a @param {Box} b */
-function overlaps(a, b) {
-  return Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPSILON
-    && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > EPSILON;
-}
-
-/**
- * Checks a projected or supplied frame. A pair may overlap when both places were explicitly pinned.
- * @param {StressFrame} frame
- * @returns {Finding[]}
- */
-export function checkStressFrame({ cols, viewport_w, scroll_w, boxes }) {
-  if (!Number.isInteger(cols) || cols < 1 || viewport_w !== WIDTH || !Number.isFinite(scroll_w)
-    || scroll_w < 0 || !Array.isArray(boxes) || !boxes.length) return [{ code: 'incomplete-frame' }];
-  /** @type {Finding[]} */
-  const findings = [];
-  if (scroll_w - viewport_w > EPSILON) findings.push({ code: 'horizontal-scroll' });
-  for (const [i, b] of boxes.entries()) {
-    const { id, area, x, y, w, h, content_w, content_h } = b ?? {};
-    if (typeof id !== 'string' || !Array.isArray(area) || area.length !== 4 || ![...area].every(Number.isInteger)
-      || area[0] < 1 || area[0] >= area[2] || area[1] >= area[3]
-      || ![x, y, w, h, content_w, content_h].every(Number.isFinite) || Math.min(w, h, content_w, content_h) < 0) {
-      findings.push({ code: 'incomplete-box', blocks: [id] });
-      continue;
-    }
-    if (content_w - w > EPSILON || content_h - h > EPSILON) {
-      findings.push({ code: 'clipped-box', blocks: [id] });
-    }
-    if (area[1] < 1 || area[3] > cols + 1 || x < -EPSILON || x + w - viewport_w > EPSILON) {
-      findings.push({ code: 'horizontal-overflow', blocks: [id] });
-    }
-    for (let j = i + 1; j < boxes.length; j++) {
-      const other = boxes[j];
-      if (other && !(b.pinned === true && other.pinned === true) && overlaps(b, other)) {
-        findings.push({ code: 'unpinned-overlap', blocks: [id, other.id] });
-      }
-    }
-  }
-  return findings;
-}
 
 /** Appends repeated text up to the requested addition, with a space at the join. */
 function extendText(/** @type {string} */ text, /** @type {number} */ factor) {
@@ -113,26 +70,34 @@ function contentSize(block, name, width, zoom) {
  * @param {BlockWidth[]} blocks @param {number} min @param {number} gap
  */
 function rowPositions(blocks, min, gap) {
-  /** @type {Map<number, BlockWidth[]>} */
-  const tracks = new Map();
-  for (const block of blocks) {
-    const [start, , end] = block.area;
-    if (!tracks.has(start)) tracks.set(start, []);
-    if (!tracks.has(end)) tracks.set(end, []);
-    tracks.get(end).push(block);
+  const tracks = new SavedMap(), positions = new SavedMap();
+  /** @type {number[]} */ const lines = [];
+  /** The blocks ending at `line`; a new line is kept in ascending order. @param {number} line @returns {any[]} */
+  const ending = (line) => {
+    let list = apply(mapGet, tracks, [line]);
+    if (list !== undefined) return list;
+    apply(mapSet, tracks, [line, (list = [])]);
+    let at = lines.length;
+    for (; at > 0 && lines[at - 1] > line; at--) put(lines, at, lines[at - 1]);
+    put(lines, at, line);
+    return list;
+  };
+  for (let i = 0; i < blocks.length; i++) {
+    ending(blocks[i].area[0]);
+    const list = ending(blocks[i].area[2]);
+    put(list, list.length, blocks[i]);
   }
-  /** @type {Map<number, number>} */
-  const positions = new Map();
   let previous = 1, y = 0;
-  for (const line of [...tracks.keys()].sort((a, b) => a - b)) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i], ends = ending(line);
     y += (line - previous) * (min + gap);
-    for (const block of tracks.get(line)) {
-      y = Math.max(y, positions.get(block.area[0]) + block.content_h + gap);
+    for (let j = 0; j < ends.length; j++) {
+      y = most(y, apply(mapGet, positions, [ends[j].area[0]]) + ends[j].content_h + gap);
     }
-    positions.set(line, y);
+    apply(mapSet, positions, [line, y]);
     previous = line;
   }
-  return positions;
+  return (/** @type {number} */ line) => apply(mapGet, positions, [line]);
 }
 
 /** @param {Section} section @param {Frame} frame @param {Frame} ref @param {string} name */
@@ -157,8 +122,8 @@ function projectFrame(section, frame, ref, name) {
   const rows = rowPositions(blocks, ROW_MIN * zoom, gap);
   /** @type {Box[]} */
   const boxes = blocks.map((b) => {
-    const y = rows.get(b.area[0]);
-    return { ...b, y, h: rows.get(b.area[2]) - y - gap };
+    const y = rows(b.area[0]);
+    return { ...b, y, h: rows(b.area[2]) - y - gap };
   });
   let left = 0, right = WIDTH;
   for (const { x, w, content_w } of boxes) {
