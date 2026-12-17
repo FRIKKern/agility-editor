@@ -180,3 +180,25 @@ test('the section is copied from its own data: no getter runs and no get trap an
   });
   assert.deepEqual(applyTurnInto(forged, op()).section.layout, layout);
 });
+
+/** A list whose length is an object: it coerces to `first` once, then to `later`, and counts each coercion.
+ * @param {unknown[]} items @param {number} first @param {number} later */
+function lying(items, first, later) {
+  const coerced = { count: 0 };
+  const length = { [Symbol.toPrimitive]: () => coerced.count++ ? later : first };
+  const list = new Proxy(items, {
+    getOwnPropertyDescriptor: (target, key) => key === 'length'
+      ? { value: length, writable: true, enumerable: false, configurable: false }
+      : Reflect.getOwnPropertyDescriptor(target, key),
+  });
+  return { list, coerced };
+}
+
+test('a list length that is not a safe integer is refused before any arithmetic', () => {
+  const ledger = lying(['subtitle', 'title'], 2, 3);
+  refuses(() => applyTurnInto(section(), { ...op(), map: {}, drops: ledger.list }), 'drops');
+  assert.equal(ledger.coerced.count, 0);
+  const blocks = lying(section().blocks, 2, 2 ** 32 - 1);
+  refuses(() => applyTurnInto({ ...section(), blocks: blocks.list }, op()), 'section');
+  assert.equal(blocks.coerced.count, 0);
+});

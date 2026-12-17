@@ -46,8 +46,9 @@ function data(value, code, seen = new Set()) {
     const list = Array.isArray(value), proto = Object.getPrototypeOf(value);
     if (seen.has(value) || proto !== (list ? Array.prototype : Object.prototype) && (list || proto !== null)) invalid();
     const keys = Reflect.ownKeys(value), length = list && Object.getOwnPropertyDescriptor(value, 'length')?.value;
-    // Every index is read, so a hole cannot hide behind an extra key; the count bounds the length first.
-    if (list && keys.length !== length + 1) invalid();
+    // Every index is read, so a hole cannot hide behind an extra key. The length is a safe integer before any
+    // arithmetic (a proxy's may be an object that coerces differently each time), and the count bounds it.
+    if (list && (!Number.isSafeInteger(length) || keys.length !== length + 1)) invalid();
     seen.add(value);
     const copy = list ? [] : Object.create(null);
     for (const key of list ? Array.from({ length }, (_, index) => String(index)) : keys) {
@@ -87,9 +88,11 @@ function record(section) {
 function children(blocks) {
   try {
     if (!Array.isArray(blocks)) return refuse('block', 'the section has no block list');
-    /** @type {any[]} */ const list = new Array(Object.getOwnPropertyDescriptor(blocks, 'length')?.value);
+    const length = Object.getOwnPropertyDescriptor(blocks, 'length')?.value;
+    if (!Number.isSafeInteger(length) || length < 0 || length > 2 ** 32 - 1) throw 0;
+    /** @type {any[]} */ const list = new Array(length);
     for (const key of Reflect.ownKeys(blocks)) {
-      const index = typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key);
+      const index = typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < length;
       const slot = index && Object.getOwnPropertyDescriptor(blocks, key);
       if (slot && Object.hasOwn(slot, 'value')) {
         Object.defineProperty(list, key, { value: slot.value, enumerable: true, writable: true, configurable: true });
