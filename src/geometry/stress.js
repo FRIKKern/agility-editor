@@ -21,46 +21,102 @@ const ROW_GAP = 16;
 const EPSILON = 1e-7; // Arithmetic rounding at fractional track boundaries.
 const CASES = ['text+40%', 'heading-3x', 'rtl', 'zoom-200', 'missing-image'];
 
+// Frame input is own data, read once: no getter, iterator or prototype supplies it, a throwing proxy reads as none,
+// and built-ins are taken at load.
+const { getOwnPropertyDescriptor: describe, defineProperty: define, hasOwn } = Object;
+const { isFinite, isInteger } = Number, { min: least, max: most } = Math, isArray = Array.isArray;
+const FIELDS = ['id', 'x', 'y', 'w', 'h', 'content_w', 'content_h', 'pinned'];
+
+/** Puts data at `key`; no setter runs. @param {object} target @param {PropertyKey} key @param {unknown} value */
+const put = (target, key, value) => define(target, key,
+  /** @type {PropertyDescriptor} */ ({ __proto__: null, value, writable: true, enumerable: true, configurable: true }));
+
+/** Own data at `key`, else undefined. @param {unknown} value @param {PropertyKey} key @returns {any} */
+function own(value, key, enumerable = true) {
+  try {
+    const entry = describe(value, key);
+    return entry !== undefined && hasOwn(entry, 'value') && (!enumerable || entry.enumerable === true)
+      ? entry.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A list's own length from 0 to 2^32 - 1, else -1. @param {unknown} list */
+function lengthOf(list) {
+  try {
+    const length = isArray(list) ? own(list, 'length', false) : -1;
+    return isInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
+  } catch {
+    return -1;
+  }
+}
+
 /** Mirrors the two column lines around the centre of the frame, keeping rows and spans. */
-export function mirrorArea(/** @type {Area} */ [r0, c0, r1, c1], /** @type {number} */ cols) {
-  return /** @type {Area} */ ([r0, cols + 2 - c1, r1, cols + 2 - c0]);
+export function mirrorArea(/** @type {Area} */ area, /** @type {number} */ cols) {
+  return /** @type {Area} */ ([own(area, 0), cols + 2 - own(area, 3), own(area, 2), cols + 2 - own(area, 1)]);
 }
 
-/** @param {Box} a @param {Box} b */
-function overlaps(a, b) {
-  return Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > EPSILON
-    && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > EPSILON;
+/** A box's own fields, or null. @param {unknown} box */
+function readBox(box) {
+  if (box === null || (typeof box !== 'object' && typeof box !== 'function')) return null;
+  /** @type {Record<string, any>} */ const b = { __proto__: null };
+  for (let i = 0; i < FIELDS.length; i++) b[FIELDS[i]] = own(box, FIELDS[i]);
+  const area = own(box, 'area'), four = lengthOf(area) === 4;
+  const lines = [];
+  for (let i = 0; four && i < 4; i++) put(lines, i, own(area, i));
+  b.area = four ? lines : null;
+  return b;
 }
 
-/**
- * Checks a projected or supplied frame. A pair may overlap when both places were explicitly pinned.
- * @param {StressFrame} frame
- * @returns {Finding[]}
- */
-export function checkStressFrame({ cols, viewport_w, scroll_w, boxes }) {
-  if (!Number.isInteger(cols) || cols < 1 || viewport_w !== WIDTH || !Number.isFinite(scroll_w)
-    || scroll_w < 0 || !Array.isArray(boxes) || !boxes.length) return [{ code: 'incomplete-frame' }];
-  /** @type {Finding[]} */
-  const findings = [];
-  if (scroll_w - viewport_w > EPSILON) findings.push({ code: 'horizontal-scroll' });
-  for (const [i, b] of boxes.entries()) {
-    const { id, area, x, y, w, h, content_w, content_h } = b ?? {};
-    if (typeof id !== 'string' || !Array.isArray(area) || area.length !== 4 || ![...area].every(Number.isInteger)
-      || area[0] < 1 || area[0] >= area[2] || area[1] >= area[3]
-      || ![x, y, w, h, content_w, content_h].every(Number.isFinite) || Math.min(w, h, content_w, content_h) < 0) {
-      findings.push({ code: 'incomplete-box', blocks: [id] });
+/** @param {Record<string, any>} a @param {Record<string, any>} b */
+const overlaps = (a, b) => least(a.x + a.w, b.x + b.w) - most(a.x, b.x) > EPSILON
+  && least(a.y + a.h, b.y + b.h) - most(a.y, b.y) > EPSILON;
+
+/** @param {Record<string, any> | null} b */
+function complete(b) {
+  if (b === null || typeof b.id !== 'string' || b.area === null) return false;
+  const area = b.area, sizes = [b.x, b.y, b.w, b.h, b.content_w, b.content_h];
+  for (let i = 0; i < 4; i++) if (!isInteger(area[i])) return false;
+  for (let i = 0; i < 6; i++) if (!isFinite(sizes[i])) return false;
+  return area[0] >= 1 && area[0] < area[2] && area[1] < area[3] && least(b.w, b.h, b.content_w, b.content_h) >= 0;
+}
+
+/** Checks a projected or supplied frame. A pair may overlap when both places were explicitly pinned.
+ * @param {StressFrame} frame @returns {Finding[]} */
+export function checkStressFrame(frame) {
+  const cols = own(frame, 'cols'), viewport_w = own(frame, 'viewport_w'), scroll_w = own(frame, 'scroll_w');
+  const list = own(frame, 'boxes'), length = lengthOf(list);
+  if (!isInteger(cols) || cols < 1 || viewport_w !== WIDTH || !isFinite(scroll_w) || scroll_w < 0 || length < 1) {
+    return [{ code: 'incomplete-frame' }];
+  }
+  /** @type {Finding[]} */ const findings = [];
+  const add = (/** @type {Finding} */ finding) => put(findings, findings.length, finding);
+  if (scroll_w - viewport_w > EPSILON) add({ code: 'horizontal-scroll' });
+  // A box at two indexes is read once.
+  /** @type {unknown[]} */ const raw = [];
+  /** @type {any[]} */ const boxes = [];
+  for (let i = 0; i < length; i++) {
+    put(raw, i, own(list, i));
+    let k = 0;
+    while (k < i && raw[k] !== raw[i]) k++;
+    put(boxes, i, k < i ? boxes[k] : readBox(raw[i]));
+  }
+  for (let i = 0; i < length; i++) {
+    const b = boxes[i];
+    if (!complete(b)) {
+      add({ code: 'incomplete-box', blocks: [b === null ? undefined : b.id] });
       continue;
     }
-    if (content_w - w > EPSILON || content_h - h > EPSILON) {
-      findings.push({ code: 'clipped-box', blocks: [id] });
+    const area = b.area;
+    if (b.content_w - b.w > EPSILON || b.content_h - b.h > EPSILON) add({ code: 'clipped-box', blocks: [b.id] });
+    if (area[1] < 1 || area[3] > cols + 1 || b.x < -EPSILON || b.x + b.w - viewport_w > EPSILON) {
+      add({ code: 'horizontal-overflow', blocks: [b.id] });
     }
-    if (area[1] < 1 || area[3] > cols + 1 || x < -EPSILON || x + w - viewport_w > EPSILON) {
-      findings.push({ code: 'horizontal-overflow', blocks: [id] });
-    }
-    for (let j = i + 1; j < boxes.length; j++) {
+    for (let j = i + 1; j < length; j++) {
       const other = boxes[j];
-      if (other && !(b.pinned === true && other.pinned === true) && overlaps(b, other)) {
-        findings.push({ code: 'unpinned-overlap', blocks: [id, other.id] });
+      if (other !== null && !(b.pinned === true && other.pinned === true) && overlaps(b, other)) {
+        add({ code: 'unpinned-overlap', blocks: [b.id, other.id] });
       }
     }
   }
