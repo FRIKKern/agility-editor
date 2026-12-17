@@ -146,3 +146,38 @@ test('a list proxy is compared by its own length and the own items below it, nev
   Object.assign(bare.taste, state().taste);
   assert.deepEqual(verifyTasteRollback(bare, state(), 'web'), { ok: true, findings: [] });
 });
+
+test('verifyTasteRollback fails closed when a part is missing or unreadable on both sides', () => {
+  const all = ['canonical.sections', 'canonical.doc', 'canonical.schema', 'taste.email', 'taste.tui'];
+  assert.deepEqual(paths(verifyTasteRollback(revoked(), revoked(), 'web')), all);
+  assert.deepEqual(paths(verifyTasteRollback(throwing(), throwing(), 'web')), all);
+  assert.deepEqual(paths(verifyTasteRollback(undefined, undefined, 'web')), all);
+  assert.deepEqual(paths(verifyTasteRollback({}, Object.create(null), 'web')), all);
+  let reads = 0;
+  const hidden = (canonical) => {
+    const { taste } = state();
+    return canonical ? { canonical: revoked(), taste }
+      : Object.defineProperty({ taste }, 'canonical', { enumerable: true, get() { reads++; return source(); } });
+  };
+  for (const canonical of [true, false]) {
+    const result = verifyTasteRollback(hidden(canonical), hidden(canonical), 'web');
+    assert.deepEqual(paths(result), all.slice(0, 3));
+    assert.equal(result.ok, false);
+  }
+  assert.equal(reads, 0);
+  assert.deepEqual(verifyTasteRollback(state(), state(), 'web'), { ok: true, findings: [] });
+});
+
+test('a nested own accessor is never data: it differs from a missing key or a hole, and never runs', () => {
+  let reads = 0;
+  const before = state(), after = state();
+  before.taste.email = { tone: 'warm', get x() { reads++; return 'cool'; } };
+  after.taste.email = { tone: 'warm' };
+  const holed = [, source().sections[0]];
+  before.canonical.sections = Object.defineProperty([, source().sections[0]], 0,
+    { enumerable: true, get() { reads++; return holed[1]; } });
+  after.canonical.sections = holed;
+  assert.deepEqual(paths(verifyTasteRollback(before, after, 'web')), ['canonical.sections', 'taste.email']);
+  assert.deepEqual(paths(verifyTasteRollback(after, before, 'web')), ['canonical.sections', 'taste.email']);
+  assert.equal(reads, 0);
+});

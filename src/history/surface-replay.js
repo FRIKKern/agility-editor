@@ -111,8 +111,8 @@ function invalidation(before, after) {
 }
 
 /** Check that a rollback preserved canonical data and both sibling overlays, by own data: an inherited key, an
- * accessor or a hostile proxy never passes as kept, and never throws.
- * @param {State} before @param {State} after @param {Surface} surface
+ * accessor or a hostile proxy never passes as kept, and never throws. It fails closed: a part missing or unreadable
+ * on either side, even on both, is changed. @param {State} before @param {State} after @param {Surface} surface
  * @returns {{ ok: boolean, findings: import('../model/types.js').Finding[] }}
  */
 export function verifyTasteRollback(before, after, surface) {
@@ -121,7 +121,8 @@ export function verifyTasteRollback(before, after, surface) {
   const add = (path) => findings.push({ code: 'taste-rollback', path, message: 'rollback changed protected data' });
   const [was, now] = [ownRecord(before), ownRecord(after)];
   const same = (/** @type {string} */ part, /** @type {string} */ key) => {
-    try { return sameData(ownRecord(was[part])[key], ownRecord(now[part])[key]); } catch { return false; }
+    const [x, y] = [ownRecord(was[part])[key], ownRecord(now[part])[key]];
+    try { return x !== undefined && y !== undefined && sameData(x, y); } catch { return false; }
   };
   for (const key of ['sections', 'doc', 'schema']) if (!same('canonical', key)) add(`canonical.${key}`);
   for (const sibling of SURFACES) if (sibling !== surface && !same('taste', sibling)) add(`taste.${sibling}`);

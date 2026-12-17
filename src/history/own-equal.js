@@ -1,6 +1,6 @@
 // Value equality over own data, for points a caller may hand back as proxies.
 import { isDataRecord } from '../model/intent.js';
-import { isList, ownData } from '../model/own-data.js';
+import { isList } from '../model/own-data.js';
 
 /** A list's own length, checked before any use; -1 for no list or one a trap hides. @param {unknown} list */
 function ownLength(list) {
@@ -12,23 +12,42 @@ function ownLength(list) {
   }
 }
 
+/** Own enumerable data by the keys `keep` takes, with no prototype; null when a trap throws or a kept key is an
+ * accessor, which never runs. @param {any} value @param {(key: string) => boolean} keep */
+function readOwn(value, keep) {
+  /** @type {Record<string, unknown>} */ const data = Object.create(null);
+  try {
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== 'string' || !keep(key)) continue;
+      const entry = Reflect.getOwnPropertyDescriptor(value, key);
+      if (entry && !Object.hasOwn(entry, 'value')) return null;
+      if (entry?.enumerable) data[key] = entry.value;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 /** Whether `a` is `b` or plain JSON-shaped data equal to it, read by own enumerable data only, so no accessor runs
  * and Object.prototype or Array.prototype never supplies a value. A list is its own length and the own items below
- * it: a hole differs from any item, and a spoofed length costs nothing. What a trap makes unreadable equals nothing
- * but itself. Only nesting deeper than the stack throws (a RangeError). @param {unknown} a @param {unknown} b
- * @returns {boolean} */
+ * it: a hole differs from any item, and a spoofed length costs nothing. An own accessor, or what a trap makes
+ * unreadable, equals nothing but itself. Only nesting deeper than the stack throws (a RangeError).
+ * @param {unknown} a @param {unknown} b @returns {boolean} */
 export function sameOwnData(a, b) {
   if (a === b) return true;
-  const length = ownLength(a), x = ownData(a), y = ownData(b);
+  const length = ownLength(a);
   let record = false;
   try {
     record = length < 0 && isDataRecord(a) && isDataRecord(b);
   } catch {
     // a getPrototypeOf trap threw: no record
   }
-  if (!x || !y || !(record || (length >= 0 && length === ownLength(b)))) return false;
+  if (!(record || (length >= 0 && length === ownLength(b)))) return false;
   const keep = (/** @type {string} */ key) => record || (/^(0|[1-9]\d*)$/.test(key) && Number(key) < length);
-  const keys = Object.keys(x).filter(keep);
-  return keys.length === Object.keys(y).filter(keep).length &&
+  const x = readOwn(a, keep), y = readOwn(b, keep);
+  if (!x || !y) return false;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length &&
     keys.every((key) => Object.hasOwn(y, key) && sameOwnData(x[key], y[key]));
 }
