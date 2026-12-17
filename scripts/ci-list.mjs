@@ -48,7 +48,8 @@ export function plan(changed) {
 
 if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2] === 'plan') {
   const file = process.argv[3];
-  const changed = file ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : null;
+  const data = file ? readFileSync(file, 'utf8') : null;
+  const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const { matrix, judge } = plan(changed);
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
