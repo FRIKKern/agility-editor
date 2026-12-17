@@ -30,7 +30,9 @@ export function isRecord(value) {
 
 /** Read data properties only. A prototype or an accessor never supplies field data. */
 function ownValue(/** @type {unknown} */ record, /** @type {string} */ key) {
-  return isRecord(record) ? Object.getOwnPropertyDescriptor(record, key)?.value : undefined;
+  const entry = isRecord(record) ? Object.getOwnPropertyDescriptor(record, key) : undefined;
+  // An accessor's descriptor holds no own `value`: reading one would reach Object.prototype.
+  return entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
 }
 
 function readField(/** @type {DocValues} */ doc, /** @type {string[] | undefined} */ path) {

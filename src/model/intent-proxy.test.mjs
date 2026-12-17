@@ -113,3 +113,15 @@ test('required references that are unreadable or not field paths are an IntentEr
   assert.deepEqual(normalizeIntent({ boundFieldRefs: ['story.title'] }, ['story.title', 'story.title']),
     { boundFieldRefs: ['story.title'] });
 });
+
+test('an accessor reference is refused even when Object.prototype gives `value` a field path', () => {
+  const refs = [];
+  Object.defineProperty(refs, '0', { enumerable: true, get: () => 'story.title' });
+  /** @type {any} */ (Object.prototype).value = 'story.title';
+  let findings;
+  try { findings = validateIntent({ boundFieldRefs: refs }); } finally {
+    delete (/** @type {any} */ (Object.prototype).value);
+  }
+  assert.deepEqual(findings.map((finding) => [finding.code, finding.path]),
+    [['intent-ref', 'intent.boundFieldRefs[0]']]);
+});

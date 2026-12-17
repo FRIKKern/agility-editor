@@ -93,7 +93,8 @@ function readRefs(refs) {
   for (let index = 0; index < length; index++) {
     const entry = attempt(() => Object.getOwnPropertyDescriptor(refs, index), undefined);
     const at = `${path}[${index}]`;
-    const field = entry?.value;
+    // An accessor's descriptor holds no own `value`: reading one would reach Object.prototype.
+    const field = entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
     if (!entry?.enumerable || !fieldPath(field))
       findings.push({ code: 'intent-ref', path: at, message: 'each reference is a safe field path' });
     else if (seen.has(field))

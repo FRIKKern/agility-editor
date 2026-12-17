@@ -95,3 +95,13 @@ test('field lookup uses owned data and never evaluates accessors or walks arrays
   const owned = { hero: Object.assign(Object.create(null), { title: 'Owned' }) };
   assert.equal(resolveBlockValue(block, owned), 'Owned');
 });
+
+test('an accessor field never reads `value` from Object.prototype', () => {
+  const block = { type: 'heading', id: 'h', heading: 'Local', binding: { field: 'hero.title' } };
+  const hero = {};
+  Object.defineProperty(hero, 'title', { enumerable: true, get: () => 'Getter' });
+  /** @type {any} */ (Object.prototype).value = 'Polluted';
+  let value;
+  try { value = resolveBlockValue(block, { hero }); } finally { delete (/** @type {any} */ (Object.prototype).value); }
+  assert.equal(value, 'Local');
+});

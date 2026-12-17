@@ -44,12 +44,15 @@ export function refusedImagesIn(blocks) {
 }
 
 /**
- * `problems` in the order of the blocks they name. Never throws.
+ * `problems` in the order of the blocks they name, or as they came when a read fails. None when `problems` is not a
+ * readable list. Never throws.
  * @template {{ blockId: string }} P @param {readonly P[]} problems @param {readonly unknown[]} blocks @returns {P[]}
  */
 export function inPageOrder(problems, blocks) {
+  /** @type {P[]} */ let list;
+  try { list = Array.isArray(problems) ? [...problems] : []; } catch { return []; }
   try {
     const at = new Map(blocks.map((block, index) => [/** @type {any} */ (block)?.id, index]));
-    return [...problems].sort((a, b) => (at.get(a.blockId) ?? blocks.length) - (at.get(b.blockId) ?? blocks.length));
-  } catch { return [...problems]; }
+    return [...list].sort((a, b) => (at.get(a.blockId) ?? blocks.length) - (at.get(b.blockId) ?? blocks.length));
+  } catch { return list; }
 }
