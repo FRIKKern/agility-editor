@@ -163,3 +163,69 @@ test('a throwing or revoked proxy is refused with the module error, never the tr
   assert.deepEqual(planTuiTable({ columns: columns(), rows: rows() }, throwing({})),
     planTuiTable({ columns: columns(), rows: rows() }));
 });
+
+/** A proxy over `target` that counts each own-descriptor read by key, and each own-keys listing as 'keys'.
+ * @param {object} target @param {Record<string, number>} counts @returns {any} */
+function counted(target, counts) {
+  const tally = (/** @type {string} */ key) => { counts[key] = (counts[key] ?? 0) + 1; };
+  return new Proxy(target, {
+    getOwnPropertyDescriptor(object, key) {
+      tally(String(key));
+      return Reflect.getOwnPropertyDescriptor(object, key);
+    },
+    ownKeys(object) {
+      tally('keys');
+      return Reflect.ownKeys(object);
+    },
+  });
+}
+
+test("a cell's text is described once, though its fields are copied too", () => {
+  /** @type {Record<string, number>} */ const counts = {};
+  const cell = counted({ text: 'Write', field: 'task.title' }, counts);
+  const plan = /** @type {any} */ (planTuiTable({ columns: [{ header: 'Task' }], rows: [[cell]] }, { cols: 100 }));
+  assert.equal(plan.rows[0].cells[0].text, 'Write');
+  assert.deepEqual(counts, { keys: 1, text: 1, field: 1 });
+});
+
+test('a row given twice is described once: its length and each cell are read a single time', () => {
+  /** @type {Record<string, number>} */ const counts = {};
+  const row = counted(['Write', 'Soon'], counts);
+  const plan = /** @type {any} */ (planTuiTable({ columns: columns(), rows: [row, row] }, { cols: 100 }));
+  assert.deepEqual(plan.rows[1].cells[1].lines, ['Soon']);
+  assert.deepEqual(counts, { length: 1, 0: 1, 1: 1 });
+});
+
+test('a list that is both the columns and the rows, and a table that is its own options, are each read once', () => {
+  /** @type {Record<string, number>} */ const item = {};
+  /** @type {Record<string, number>} */ const list = {};
+  /** @type {Record<string, number>} */ const table = {};
+  const both = counted([counted(Object.assign(['Write'], { header: 'Task' }), item)], list);
+  const plan = /** @type {any} */ (planTuiTable({ columns: both, rows: both }, { cols: 100 }));
+  assert.deepEqual(plan.rows[0].cells[0].lines, ['Write']);
+  assert.deepEqual(list, { length: 1, 0: 1 });
+  assert.deepEqual(item, { header: 1, minWidth: 1, maxWidth: 1, weight: 1, priority: 1, length: 1, 0: 1 });
+  const same = counted({ columns: columns(), rows: rows(), cols: 100 }, table);
+  assert.deepEqual(planTuiTable(same, same), clean());
+  assert.deepEqual(table, { cols: 1, padding: 1, columns: 1, rows: 1 });
+});
+
+test('a page that replaces TypeError or RangeError after load changes no refusal', () => {
+  const realType = TypeError, realRange = RangeError;
+  class Fake extends Error {}
+  /** @type {unknown[]} */ const thrown = [];
+  try {
+    globalThis.TypeError = /** @type {any} */ (Fake);
+    globalThis.RangeError = /** @type {any} */ (Fake);
+    thrown.push(outcome(() => planTuiTable({ columns: [], rows: [] })));
+    thrown.push(outcome(() => planTuiTable({ columns: columns(), rows: [['a']] })));
+    thrown.push(outcome(() => planTuiTable({ columns: columns(), rows: rows() }, { cols: 2 })));
+    thrown.push(outcome(() => planTuiTable({ columns: [{ header: 'a', weight: 0 }], rows: [] })));
+  } finally {
+    globalThis.TypeError = realType;
+    globalThis.RangeError = realRange;
+  }
+  assert.equal(TypeError, realType);
+  assert.ok(thrown[0] instanceof realType && thrown[1] instanceof realType);
+  assert.ok(thrown[2] instanceof realRange && thrown[3] instanceof realRange);
+});

@@ -12,7 +12,7 @@ import { measureTextBlock } from './text-fit.js';
 /** @typedef {{ glyphs: Glyph[], width: number }} Line */
 /** @typedef {{ source: Record<PropertyKey, unknown>, lines: Line[], textWidth: number }} PreparedCell */
 
-// Taken once at load, so a page that replaces one later cannot change what a table reads or how it lays out.
+// Taken once at load, so a page that replaces one later cannot change what a table reads, lays out or throws.
 const describe = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn;
 const define = Object.defineProperty;
@@ -22,11 +22,18 @@ const apply = Reflect.apply;
 const isArray = Array.isArray;
 const isSafeInteger = Number.isSafeInteger;
 const mathMax = Math.max;
+const SavedMap = Map;
+const mapGet = Map.prototype.get;
+const mapSet = Map.prototype.set;
+const mapHas = Map.prototype.has;
+const SavedTypeError = TypeError;
 const exec = RegExp.prototype.exec;
 const charCode = String.prototype.charCodeAt;
 const segmentText = Intl.Segmenter.prototype.segment;
 const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const containing = Object.getPrototypeOf(apply(segmentText, GRAPHEMES, [''])).containing;
+// Where a reader keeps an object's own keys, beside its descriptors.
+const KEYS = Symbol('own keys');
 
 const ASCII = /^[\x20-\x7e]$/u;
 const SPACE = /^\p{Zs}/u;
@@ -45,29 +52,58 @@ export function put(target, key, value) {
   define(target, key, entry);
 }
 
-/** The own data value at `key`, or undefined: a getter, a prototype or a trap that throws supplies none.
- * @param {unknown} value @param {PropertyKey} key @param {boolean} [enumerable] */
-export function own(value, key, enumerable = true) {
-  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return undefined;
-  try {
-    const entry = describe(value, key);
-    if (entry === undefined || !hasOwn(entry, 'value')) return undefined;
-    return !enumerable || entry.enumerable === true ? entry.value : undefined;
-  } catch {
-    return undefined;
-  }
-}
+/** @typedef {ReturnType<typeof reader>} Reader */
 
-/** A list's own length, read once, when it is a safe integer from 0 to 2^32 - 1; else -1. @param {unknown} list */
-export function lengthOf(list) {
-  let isList = false;
-  try {
-    isList = isArray(list);
-  } catch {
-    return -1;
+/**
+ * One reader per plan: it describes each (object, key) at most once, and lists an object's own keys at most once,
+ * so a proxy or a list that appears twice (a repeated row, columns that are also the rows) answers once.
+ * A trap that throws is remembered as unreadable (null).
+ */
+export function reader() {
+  const cache = new SavedMap();
+  /** @param {object} value @param {PropertyKey} key @param {() => unknown} read */
+  function once(value, key, read) {
+    let byKey = apply(mapGet, cache, [value]);
+    if (byKey === undefined) {
+      byKey = new SavedMap();
+      apply(mapSet, cache, [value, byKey]);
+    }
+    if (!apply(mapHas, byKey, [key])) {
+      let found = null;
+      try {
+        found = read();
+      } catch {
+        found = null;
+      }
+      apply(mapSet, byKey, [key, found]);
+    }
+    return apply(mapGet, byKey, [key]);
   }
-  const length = isList ? own(list, 'length', false) : -1;
-  return isSafeInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
+  /** The own descriptor at `key`: undefined when there is none, null when a trap throws.
+   * @param {object} value @param {PropertyKey} key @returns {PropertyDescriptor | null | undefined} */
+  const entry = (value, key) => once(value, key, () => describe(value, key));
+  /** The own keys, or null when a trap throws. @param {object} value @returns {(string | symbol)[] | null} */
+  const keys = (value) => once(value, KEYS, () => ownKeys(value));
+  /** The own data value at `key`, or undefined: a getter, a prototype or a trap that throws supplies none.
+   * @param {unknown} value @param {PropertyKey} key @param {boolean} [enumerable] */
+  function own(value, key, enumerable = true) {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return undefined;
+    const found = entry(value, key);
+    if (found === null || found === undefined || !hasOwn(found, 'value')) return undefined;
+    return !enumerable || found.enumerable === true ? found.value : undefined;
+  }
+  /** A list's own length when it is a safe integer from 0 to 2^32 - 1; else -1. @param {unknown} list */
+  function lengthOf(list) {
+    let isList = false;
+    try {
+      isList = isArray(list);
+    } catch {
+      return -1;
+    }
+    const length = isList ? own(list, 'length', false) : -1;
+    return isSafeInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
+  }
+  return { entry, keys, own, lengthOf };
 }
 
 /** @param {RegExp} pattern @param {string} text */
@@ -121,31 +157,29 @@ function linesOf(text) {
 }
 
 /** A cell's own enumerable data fields, `text` as read once; a trap that throws makes the cell unreadable.
- * @param {unknown} cell @param {string} text */
-function sourceOf(cell, text) {
+ * @param {Reader} read @param {unknown} cell @param {string} text */
+function sourceOf(read, cell, text) {
   /** @type {Record<PropertyKey, unknown>} */ const source = create(null);
   if (typeof cell !== 'string') {
-    try {
-      const keys = ownKeys(/** @type {object} */ (cell));
-      for (let i = 0; i < keys.length; i++) {
-        const entry = describe(cell, keys[i]);
-        if (entry !== undefined && entry.enumerable === true && hasOwn(entry, 'value')) {
-          put(source, keys[i], entry.value);
-        }
+    const keys = read.keys(/** @type {object} */ (cell));
+    if (keys === null) throw new SavedTypeError('table cells need text');
+    for (let i = 0; i < keys.length; i++) {
+      const entry = read.entry(/** @type {object} */ (cell), keys[i]);
+      if (entry === null) throw new SavedTypeError('table cells need text');
+      if (entry !== undefined && entry.enumerable === true && hasOwn(entry, 'value')) {
+        put(source, keys[i], entry.value);
       }
-    } catch {
-      throw new TypeError('table cells need text');
     }
   }
   put(source, 'text', text);
   return source;
 }
 
-/** @param {unknown} cell @returns {PreparedCell} */
-export function prepareCell(cell) {
-  const text = typeof cell === 'string' ? cell : own(cell, 'text');
-  if (typeof text !== 'string') throw new TypeError('table cells need text');
-  const source = sourceOf(cell, text);
+/** @param {Reader} read @param {unknown} cell @returns {PreparedCell} */
+export function prepareCell(read, cell) {
+  const text = typeof cell === 'string' ? cell : read.own(cell, 'text');
+  if (typeof text !== 'string') throw new SavedTypeError('table cells need text');
+  const source = sourceOf(read, cell, text);
   const lines = linesOf(text);
   let textWidth = 0;
   for (let i = 0; i < lines.length; i++) textWidth = mathMax(textWidth, lines[i].width);

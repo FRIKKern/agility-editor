@@ -1,4 +1,4 @@
-import { fitCell, lengthOf, own, prepareCell, put } from './tui-table-cells.js';
+import { fitCell, prepareCell, put, reader } from './tui-table-cells.js';
 
 // The table, its options, columns and rows are read as own data (tui-table-cells.js reads cells): a getter, an
 // inherited field, an Array.prototype member or a hostile proxy never decides a plan. Bad input is refused with the
@@ -7,6 +7,7 @@ import { fitCell, lengthOf, own, prepareCell, put } from './tui-table-cells.js';
 /** @typedef {import('./tui-table-cells.js').Cell} Cell */
 /** @typedef {import('./tui-table-cells.js').FittedCell} FittedCell */
 /** @typedef {import('./tui-table-cells.js').PreparedCell} PreparedCell */
+/** @typedef {import('./tui-table-cells.js').Reader} Reader */
 /** @typedef {{ header: Cell, minWidth?: number, maxWidth?: number, weight?: number, priority?: number }} Column */
 /** @typedef {{ columns: readonly Readonly<Column>[], rows: readonly (readonly Cell[])[] }} Table */
 
@@ -17,6 +18,8 @@ const mathMax = Math.max;
 const mathMin = Math.min;
 const floor = Math.floor;
 const MAX_WIDTH = Number.MAX_SAFE_INTEGER;
+const SavedTypeError = TypeError;
+const SavedRangeError = RangeError;
 
 /** @param {readonly number[]} values */
 function sum(values) {
@@ -29,24 +32,24 @@ function sum(values) {
 const whole = (value, min) => isSafeInteger(value) && /** @type {number} */ (value) >= min;
 
 /** The own field at `key`, or `fallback` when there is none, as a destructuring default would give.
- * @param {unknown} value @param {string} key @param {unknown} fallback */
-function ownOr(value, key, fallback) {
-  const found = own(value, key);
+ * @param {Reader} read @param {unknown} value @param {string} key @param {unknown} fallback */
+function ownOr(read, value, key, fallback) {
+  const found = read.own(value, key);
   return found === undefined ? fallback : found;
 }
 
-/** @param {unknown} column */
-function prepareColumn(column) {
-  if (!column) throw new TypeError('table columns need headers');
-  const header = own(column, 'header');
-  const minWidth = ownOr(column, 'minWidth', 1), maxWidth = ownOr(column, 'maxWidth', MAX_WIDTH);
-  const weight = ownOr(column, 'weight', 1), priority = ownOr(column, 'priority', 0);
-  if (!whole(minWidth, 1) || !whole(maxWidth, minWidth)) throw new RangeError('invalid column width limits');
+/** @param {Reader} read @param {unknown} column */
+function prepareColumn(read, column) {
+  if (!column) throw new SavedTypeError('table columns need headers');
+  const header = read.own(column, 'header');
+  const minWidth = ownOr(read, column, 'minWidth', 1), maxWidth = ownOr(read, column, 'maxWidth', MAX_WIDTH);
+  const weight = ownOr(read, column, 'weight', 1), priority = ownOr(read, column, 'priority', 0);
+  if (!whole(minWidth, 1) || !whole(maxWidth, minWidth)) throw new SavedRangeError('invalid column width limits');
   if (typeof weight !== 'number' || !isFinite(weight) || weight <= 0 || typeof priority !== 'number'
     || !isFinite(priority)) {
-    throw new RangeError('columns need a positive weight and finite priority');
+    throw new SavedRangeError('columns need a positive weight and finite priority');
   }
-  return { header: prepareCell(header), minWidth, maxWidth, weight, priority };
+  return { header: prepareCell(read, header), minWidth, maxWidth, weight, priority };
 }
 
 /** @typedef {ReturnType<typeof prepareColumn>} PreparedColumn */
@@ -133,23 +136,25 @@ function planCards(rows, columns, cols, padding) {
  * @param {Readonly<Table>} table @param {{ cols?: number, padding?: number }} [options]
  */
 export function planTuiTable(table, options = {}) {
-  if (options === null) throw new TypeError('terminal options must be an object');
-  const cols = ownOr(options, 'cols', 80), padding = ownOr(options, 'padding', 1);
-  if (table === null || table === undefined) throw new TypeError('a table needs columns and an array of rows');
-  const columns = own(table, 'columns'), rows = own(table, 'rows');
-  if (!whole(cols, 3) || !whole(padding, 0)) throw new RangeError('invalid terminal width or padding');
-  const columnCount = lengthOf(columns), rowCount = lengthOf(rows);
-  if (columnCount < 1 || rowCount < 0) throw new TypeError('a table needs columns and an array of rows');
+  if (options === null) throw new SavedTypeError('terminal options must be an object');
+  // One reader for the whole plan, so an object or list given twice is described once.
+  const read = reader();
+  const cols = ownOr(read, options, 'cols', 80), padding = ownOr(read, options, 'padding', 1);
+  if (table === null || table === undefined) throw new SavedTypeError('a table needs columns and an array of rows');
+  const columns = read.own(table, 'columns'), rows = read.own(table, 'rows');
+  if (!whole(cols, 3) || !whole(padding, 0)) throw new SavedRangeError('invalid terminal width or padding');
+  const columnCount = read.lengthOf(columns), rowCount = read.lengthOf(rows);
+  if (columnCount < 1 || rowCount < 0) throw new SavedTypeError('a table needs columns and an array of rows');
   /** @type {PreparedColumn[]} */ const specs = [];
-  for (let i = 0; i < columnCount; i++) put(specs, i, prepareColumn(own(columns, i)));
+  for (let i = 0; i < columnCount; i++) put(specs, i, prepareColumn(read, read.own(columns, i)));
   const natural = each(specs, (spec) => spec.header.textWidth);
   /** @type {PreparedCell[][]} */ const body = [];
   for (let r = 0; r < rowCount; r++) {
-    const row = own(rows, r);
-    if (lengthOf(row) !== columnCount) throw new TypeError('table rows must match the columns');
+    const row = read.own(rows, r);
+    if (read.lengthOf(row) !== columnCount) throw new SavedTypeError('table rows must match the columns');
     /** @type {PreparedCell[]} */ const cells = [];
     for (let i = 0; i < columnCount; i++) {
-      const prepared = prepareCell(own(row, i));
+      const prepared = prepareCell(read, read.own(row, i));
       natural[i] = mathMax(natural[i], prepared.textWidth);
       put(cells, i, prepared);
     }
