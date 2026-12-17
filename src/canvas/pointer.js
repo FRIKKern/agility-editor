@@ -36,7 +36,8 @@ export function measureGrid(/** @type {HTMLElement} */ canvas) {
   const borderX = pixels(css.borderLeftWidth), borderY = pixels(css.borderTopWidth);
   const insetX = pixels(css.paddingLeft), insetY = pixels(css.paddingTop);
   const grid = snapshot({ left: 0, cols, rows, columnGap: pixels(css.columnGap), rowGap: pixels(css.rowGap) });
-  if (!cols.length || grid.pitch <= 0) return null;
+  // The snapshot's own tracks and step: tracks it refuses leave no columns, and a step it cannot use is Infinity.
+  if (!grid.cols.length || !Number.isFinite(grid.pitch) || grid.pitch <= 0) return null;
   return {
     grid,
     point(/** @type {Point} */ ev) {

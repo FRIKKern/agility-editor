@@ -57,6 +57,17 @@ test('grid measurement reads CSS tracks, gaps, border, padding and current scrol
   assert.equal(measureGrid(f.canvas), null);
 });
 
+test('grid measurement refuses a grid with no usable row step or no columns the snapshot keeps', () => {
+  const f = setup();
+  f.style.gridTemplateRows = '0px 30px';
+  f.style.rowGap = '0px';
+  assert.equal(measureGrid(f.canvas), null);
+  f.style.rowGap = '10px';
+  assert.equal(measureGrid(f.canvas).grid.pitch, 10);
+  f.style.gridTemplateColumns = '1e308px '.repeat(10);
+  assert.equal(measureGrid(f.canvas), null);
+});
+
 test('a press waits for the threshold and tracks only its captured pointer', () => {
   const f = setup();
   f.start('', { isPrimary: false });
