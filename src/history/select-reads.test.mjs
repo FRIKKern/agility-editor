@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { copySel, selFor } from './select.js';
-import { createStack } from './stack.js';
+import { createStack, HistoryError } from './stack.js';
 
 /** Runs `read` with `values` planted on `proto`, then removes them, restoring Array.prototype.length too.
  * @template T @param {object} proto @param {Record<PropertyKey, unknown>} values @param {() => T} read @returns {T} */
@@ -35,10 +35,25 @@ test('Object.prototype never supplies a section, ids or a text flag', () => {
   assert.deepEqual(polluted(Object.prototype, { text: true }, () => selFor('undo', { before: sel, after: null })), sel);
   assert.equal(polluted(Object.prototype, { before: sel }, () => selFor('undo', { ...none, after: null })), null);
   const stack = createStack();
-  polluted(Object.prototype, { section: 'evil', ids: ['x'] }, () => stack.select(/** @type {any} */ ({})));
+  assert.throws(
+    () => polluted(Object.prototype, { section: 'evil', ids: ['x'] }, () => stack.select(/** @type {any} */ ({}))),
+    HistoryError,
+  );
   stack.begin('Moved');
   stack.record({ op: 'noop' });
   assert.equal(stack.commit()?.after, null);
+});
+
+test('select(null) clears the held selection', () => {
+  const stack = createStack();
+  const sel = { section: 's1', ids: ['a'] };
+  stack.select(sel);
+  stack.begin('Moved');
+  stack.record({ op: 'noop' });
+  stack.select(null);
+  const step = stack.commit();
+  assert.deepEqual(step?.before, sel);
+  assert.equal(step?.after, null);
 });
 
 test('Array.prototype never fills a hole, and its iterator never runs', () => {
