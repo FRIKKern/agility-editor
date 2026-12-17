@@ -1,9 +1,8 @@
 import { fieldPath } from '../model/binding.js';
 import { copyData, isDataRecord } from '../model/intent.js';
-import { ownList, ownRecord } from '../model/own-data.js';
+import { ownItems, ownLength, ownList, ownRecord } from '../model/own-data.js';
 import { sameOwnData } from './own-equal.js';
 import { HistoryError } from './stack.js';
-import { currentTaste } from './taste-journal.js';
 
 /** @typedef {import('./surface-replay.js').Surface} Surface */
 /** @typedef {ReturnType<typeof import('./taste-journal.js').createTasteJournal>} Journal */
@@ -100,7 +99,8 @@ function requireAvailable(registry, slug) {
 }
 
 /** A pin is read from its copy's own data and its journal from own data only: a key the caller left out never comes
- * from Object.prototype, and a getter or a proxy trap in the journal never runs or throws past here.
+ * from Object.prototype, and a getter or a proxy trap in the journal never runs or throws past here. The journal is
+ * read once: its entries must be dense, and the active candidate comes from that same snapshot.
  * @param {unknown} pin @param {Revision} revision @param {unknown} checkpoints @returns {Pin} */
 function capturePin(pin, revision, checkpoints) {
   if (!isDataRecord(pin)) throw new HistoryError('expected a surface pin');
@@ -108,13 +108,16 @@ function capturePin(pin, revision, checkpoints) {
   const surface = surfaceOf(kind);
   if (!surface) throw new HistoryError('unknown Tier-1 surface');
   const journal = named(checkpointId) ? attempt(() => mapGet(checkpoints, checkpointId), undefined) : undefined;
-  const { head, checkpoint, entries } = ownRecord(journal);
-  const scope = ownRecord(head);
-  if (scope.sourceRev !== revision.id || surfaceOf(scope.surface) !== surface ||
+  const { head, checkpoint, entries, active } = ownRecord(journal);
+  const scope = ownRecord(head), length = ownLength(entries), items = ownItems(entries);
+  // A hole, a key at or past the length, or a later answer from a proxy is never read as an entry.
+  const list = length >= 0 && items.length === length && items.every(([index], at) => index === at)
+    ? items.map(([, entry]) => ownRecord(entry)) : null;
+  if (!list || scope.sourceRev !== revision.id || surfaceOf(scope.surface) !== surface ||
     !attempt(() => isDataRecord(checkpoint), false) || !Object.keys(ownRecord(checkpoint)).length) {
     throw new HistoryError(`missing Stage 1 checkpoint for ${surface} at revision ${revision.id}`);
   }
-  const iterations = ownList(entries).items.map(ownRecord).filter((entry) => entry.kind === 'iteration');
+  const iterations = list.filter((entry) => entry.kind === 'iteration');
   if (stage2Id !== undefined && stage2Id !== null && (!named(stage2Id) ||
     !iterations.some((entry) => entry.id === stage2Id))) {
     throw new HistoryError(`unknown Stage 2 candidate for ${surface} at checkpoint ${checkpointId}`);
@@ -122,7 +125,8 @@ function capturePin(pin, revision, checkpoints) {
   if (!isDataRecord(bindings) || Object.keys(bindings).some((field) => !fieldPath(field))) {
     throw new HistoryError('bindings need a record keyed by safe field paths');
   }
-  const candidateId = stage2Id === undefined ? currentTaste(/** @type {any} */ (journal)).id : stage2Id;
+  const current = Number.isSafeInteger(active) && active >= 0 && active < length ? list[active] : null;
+  const candidateId = stage2Id !== undefined ? stage2Id : current?.kind === 'iteration' ? current.id : null;
   if (candidateId !== null && !named(candidateId)) {
     throw new HistoryError(`unknown Stage 2 candidate for ${surface} at checkpoint ${checkpointId}`);
   }

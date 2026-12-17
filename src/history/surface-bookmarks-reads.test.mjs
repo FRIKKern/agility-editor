@@ -1,6 +1,6 @@
 // A bookmark reads its input, its checkpoint journals and its registry as own data: a key the caller left out never
 // comes from Object.prototype or Array.prototype, and a getter, a proxy trap or a forged registry is a HistoryError,
-// never another throw and never a pin.
+// never another throw and never a pin. A getter counts each run in `calls`, so a caught throw cannot hide that it ran.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HistoryError } from './stack.js';
@@ -87,13 +87,14 @@ test('a journal is read as own data: no inherited head, checkpoint or iteration 
     add(bookmark({ ...pin, stage2Id: 'lure' }), checkpoints(journal)), refused(/unknown Stage 2 candidate/)));
   const holed = { ...journal, entries: [,] };
   polluted({ 0: { kind: 'iteration', id: 'lure' } }, () => assert.throws(() =>
-    add(bookmark({ ...pin, stage2Id: 'lure' }), checkpoints(holed)), refused(/unknown Stage 2 candidate/)),
+    add(bookmark({ ...pin, stage2Id: 'lure' }), checkpoints(holed)), refused(/missing Stage 1 checkpoint/)),
   Array.prototype);
 });
 
 test('a hostile journal, checkpoint map or input is a HistoryError, and no getter or trap runs', () => {
   const pin = { surface: 'web', checkpointId: 'web' };
-  const getter = { get head() { return fail(); }, checkpoint: { blocks: [] }, entries: [] };
+  let calls = 0;
+  const getter = { get head() { calls++; return fail(); }, checkpoint: { blocks: [] }, entries: [] };
   const spoofed = new Proxy([], { get: (target, key) => key === 'length' ? { [Symbol.toPrimitive]: fail } : target });
   const lengthy = { head: { sourceRev: at.id, surface: 'web' }, checkpoint: { blocks: [] }, entries: spoofed };
   for (const journal of [revoked(), throwing(), getter]) {
@@ -106,6 +107,38 @@ test('a hostile journal, checkpoint map or input is a HistoryError, and no gette
   }
   for (const input of [revoked(), throwing()]) {
     assert.throws(() => add(input), refused(/cannot be read as JSON data/));
+  }
+  assert.equal(calls, 0, 'the journal getter ran');
+});
+
+test('a journal is read once: a proxy that answers again later never picks the Stage 2 candidate', () => {
+  let reads = 0;
+  const later = [{ kind: 'iteration', id: 'lure' }];
+  const target = { head: { sourceRev: at.id, surface: 'web' }, checkpoint: { blocks: [] }, entries: [], active: null };
+  const journal = new Proxy(target, { getOwnPropertyDescriptor(object, key) {
+    const entry = Reflect.getOwnPropertyDescriptor(object, key);
+    if (key === 'entries' && reads++) return { ...entry, value: later };
+    return key === 'active' && reads > 1 ? { ...entry, value: 0 } : entry;
+  } });
+  const [pin] = listBookmarks(add(bookmark({ surface: 'web', checkpointId: 'web' }), new Map([['web', journal]])))[0]
+    .pins;
+  assert.deepEqual(pin.candidates, { stage1Id: 'web', stage2Id: null });
+  assert.equal(reads, 1);
+});
+
+test('a sparse journal, or one with a key past its length, is no checkpoint, even for a named candidate', () => {
+  const iteration = { kind: 'iteration', id: 'stage-two' };
+  const head = { sourceRev: at.id, surface: 'web' };
+  const past = new Proxy([iteration], { ownKeys: () => ['0', '5', 'length'],
+    getOwnPropertyDescriptor: (object, key) => key === '5'
+      ? { value: iteration, enumerable: true, writable: true, configurable: true }
+      : Reflect.getOwnPropertyDescriptor(object, key) });
+  for (const entries of [[iteration, ,], [, iteration], past]) {
+    const journal = { head, checkpoint: { blocks: [] }, entries, active: 0 };
+    for (const pin of [{ stage2Id: 'stage-two' }, {}]) {
+      assert.throws(() => add(bookmark({ ...pin, surface: 'web', checkpointId: 'web' }),
+        new Map([['web', journal]])), refused(/missing Stage 1 checkpoint/));
+    }
   }
 });
 

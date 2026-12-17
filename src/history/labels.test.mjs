@@ -1,5 +1,6 @@
 // Step labels are read from each stack's own data: Object.prototype, Array.prototype, a hole, a getter or a proxy trap
-// never names a step, a spoofed length is never walked, and a label or a count is never coerced.
+// never names a step, a spoofed length is never walked, and a label or a count is never coerced. Caller code counts
+// each run in `calls`, so a throw the module catches can never hide that a getter ran.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HISTORY_ROWS, labelOf as label, stepNames as names, titleOf } from './labels.js';
@@ -24,7 +25,18 @@ function polluted(values, check, target = Object.prototype) {
   if (length !== undefined) assert.equal((/** @type {any[]} */ (target)).length, length);
 }
 
-const fail = () => assert.fail('caller code ran');
+// Every getter, coercion or trap the caller wrote counts its run before throwing.
+let calls = 0;
+const fail = () => {
+  calls++;
+  throw new Error('caller code ran');
+};
+/** A test whose caller code must never run. @param {string} name @param {() => void} body */
+const quiet = (name, body) => test(name, () => {
+  calls = 0;
+  body();
+  assert.equal(calls, 0, 'caller code ran');
+});
 /** @returns {any} */
 const revoked = () => {
   const { proxy, revoke } = Proxy.revocable([], {});
@@ -35,17 +47,27 @@ const revoked = () => {
 const spoofed = (length = { [Symbol.toPrimitive]: fail }) =>
   new Proxy([], { get: (target, key) => key === 'length' ? length : key === 'at' ? target.at : { label: 'ghost' } });
 
-test('an inherited label never names a step that has none', () => polluted({ label: 'Lure' }, () => {
+quiet('an inherited label never names a step that has none', () => polluted({ label: 'Lure' }, () => {
   assert.equal(labelOf([{}]), '');
   assert.deepEqual(stepNames([{}, { label: 'Kept' }]), ['Kept', 'Edit']);
 }));
 
-test('Array.prototype never fills a hole in the stack', () => polluted({ 0: { label: 'Lure' } }, () => {
-  assert.equal(labelOf([,]), '');
-  assert.deepEqual(stepNames([, { label: 'Kept' }]), ['Kept']);
-}, Array.prototype));
+quiet('Array.prototype never fills a hole, and a sparse stack names no step', () =>
+  polluted({ 0: { label: 'Lure' } }, () => {
+    assert.equal(labelOf([,]), '');
+    assert.deepEqual(stepNames([, { label: 'Kept' }]), []);
+  }, Array.prototype));
 
-test('a getter on a step or a label that is no string never runs and names nothing', () => {
+quiet('an accessor on top is no step, even with Object.prototype.value set', () => {
+  const stack = [{ label: 'Kept' }];
+  Object.defineProperty(stack, 1, { get: fail, enumerable: true, configurable: true });
+  polluted({ value: { label: 'Lure' } }, () => {
+    assert.equal(labelOf(stack), '');
+    assert.deepEqual(stepNames(stack), ['Kept']);
+  });
+});
+
+quiet('a getter on a step or a label that is no string never runs and names nothing', () => {
   const getter = { get label() { return fail(); } };
   const coerced = { label: { toString: fail } };
   for (const step of [getter, coerced, { label: 7 }]) {
@@ -57,14 +79,27 @@ test('a getter on a step or a label that is no string never runs and names nothi
   assert.equal(titleOf('undo', /** @type {any} */ (Symbol('label'))), 'Undo');
 });
 
-test('a hostile, revoked or length-spoofing stack names no step and never throws', () => {
+quiet('a hostile, revoked or length-spoofing stack names no step and never throws', () => {
   for (const stack of [revoked(), spoofed(), spoofed(3), spoofed(2 ** 32 - 1)]) {
     assert.equal(labelOf(stack), '');
     assert.deepEqual(stepNames(stack, 3), []);
   }
 });
 
-test('a count is a nonnegative safe integer or Infinity, never coerced, and own labels name steps as before', () => {
+quiet('names read only the steps they name, by index from the top, never every step', () => {
+  let reads = 0;
+  const steps = Array.from({ length: 1000 }, (_, index) => ({ label: `step ${index}` }));
+  const stack = new Proxy(steps, {
+    getOwnPropertyDescriptor: (target, key) => (reads++, Reflect.getOwnPropertyDescriptor(target, key)),
+  });
+  assert.deepEqual(stepNames(stack, 3), ['step 999', 'step 998', 'step 997']);
+  assert.ok(reads <= 4, `${reads} own reads for 3 names`);
+  reads = 0;
+  assert.equal(labelOf(stack), 'step 999');
+  assert.ok(reads <= 2, `${reads} own reads for the top label`);
+});
+
+quiet('a count is a nonnegative safe integer or Infinity, never coerced, and own labels name steps as before', () => {
   const steps = [{ label: 'Moved a block' }, { label: '' }, Object.assign(Object.create(null), { label: 'Typed' })];
   assert.equal(labelOf(steps), 'Typed');
   assert.equal(labelOf([]), '');
