@@ -15,16 +15,27 @@ const section = () => ({
   ],
 });
 
-/** Runs `run` with `key` set on `proto`, and takes it off again whatever happens.
- * @param {object} proto @param {PropertyKey} key @param {unknown} value @param {() => void} run */
-function polluted(proto, key, value, run) {
-  Object.defineProperty(proto, key, { value, configurable: true, writable: true, enumerable: false });
+/** A set-block-binding op on `id` for the `title` field. */
+const setOp = (id = 'h1') => ({ op: 'set-block-binding', id, field: 'title' });
+
+/** Runs `run` with `key` defined on `proto` by `entry`, then puts back what was there whatever happens, `length`
+ * too: an index defined on Array.prototype grows it, and deleting the index does not shrink it.
+ * @param {any} proto @param {PropertyKey} key @param {PropertyDescriptor} entry @param {() => void} run */
+function planted(proto, key, entry, run) {
+  const prior = Object.getOwnPropertyDescriptor(proto, key);
+  const length = Object.getOwnPropertyDescriptor(proto, 'length');
+  Object.defineProperty(proto, key, { configurable: true, enumerable: false, ...entry });
   try {
     run();
   } finally {
     delete proto[key];
+    if (prior) Object.defineProperty(proto, key, prior);
+    if (length) Object.defineProperty(proto, 'length', length);
   }
 }
+
+/** @param {object} proto @param {PropertyKey} key @param {unknown} value @param {() => void} run */
+const polluted = (proto, key, value, run) => planted(proto, key, { value, writable: true }, run);
 
 /** @param {() => unknown} fn @param {string} code */
 function refuses(fn, code) {
@@ -55,13 +66,13 @@ test('an op takes its verb, section and binding slots as its own data, never Obj
     refuses(() => applyBlockBinding(section(), { id: 'h1', field: 'title' }), 'op');
   });
   polluted(Object.prototype, 'section', 's2', () => {
-    const set = { op: 'set-block-binding', id: 'h1', field: 'title' };
+    const set = setOp();
     const { section: after, inverse } = applyBlockBinding(section(), set);
     assert.deepEqual(after.blocks[0].binding, { field: 'title' });
     assert.equal(Object.hasOwn(inverse, 'section'), false);
   });
   polluted(Object.prototype, 'mode', 'rich', () => {
-    const set = applyBlockBinding(section(), { op: 'set-block-binding', id: 'h1', field: 'title' });
+    const set = applyBlockBinding(section(), setOp());
     assert.deepEqual(set.section.blocks[0].binding, { field: 'title' });
     const cleared = applyBlockBinding(section(), { op: 'clear-block-binding', id: 'p1' });
     assert.deepEqual(cleared.inverse, { op: 'set-block-binding', id: 'p1', field: 'summary' });
@@ -70,7 +81,7 @@ test('an op takes its verb, section and binding slots as its own data, never Obj
     refuses(() => applyBlockBinding(section(), { op: 'set-block-binding', id: 'h1' }), 'binding-path');
   });
   polluted(Object.prototype, 'fallback', 7, () => {
-    const set = applyBlockBinding(section(), { op: 'set-block-binding', id: 'h1', field: 'title' });
+    const set = applyBlockBinding(section(), setOp());
     assert.deepEqual(set.section.blocks[0].binding, { field: 'title' });
   });
 });
@@ -79,13 +90,13 @@ test('a block is found by its own id, and Array.prototype never supplies one', (
   polluted(Object.prototype, 'id', 'h9', () => {
     const s = section();
     s.blocks[0] = /** @type {any} */ ({ type: 'divider' });
-    refuses(() => applyBlockBinding(s, { op: 'set-block-binding', id: 'h9', field: 'title' }), 'block');
+    refuses(() => applyBlockBinding(s, setOp('h9')), 'block');
   });
   polluted(Array.prototype, 0, { type: 'heading', id: 'ghost' }, () => {
     const s = section();
     delete s.blocks[0];
-    refuses(() => applyBlockBinding(s, { op: 'set-block-binding', id: 'ghost', field: 'title' }), 'section');
-    refuses(() => applyBlockBinding(s, { op: 'set-block-binding', id: 'p1', field: 'title' }), 'section');
+    refuses(() => applyBlockBinding(s, setOp('ghost')), 'section');
+    refuses(() => applyBlockBinding(s, setOp('p1')), 'section');
   });
 });
 
@@ -108,13 +119,13 @@ test('accessors in the section, its blocks or a stored binding are refused, neve
   const tick = () => (ran++, 'x');
   const s1 = section();
   Object.defineProperty(s1, 'id', { enumerable: true, get: tick });
-  refuses(() => applyBlockBinding(s1, { op: 'set-block-binding', id: 'h1', field: 'title' }), 'section');
+  refuses(() => applyBlockBinding(s1, setOp()), 'section');
   const s2 = section();
   Object.defineProperty(s2.blocks, 1, { enumerable: true, configurable: true, get: () => (ran++, s2.blocks[0]) });
-  refuses(() => applyBlockBinding(s2, { op: 'set-block-binding', id: 'h1', field: 'title' }), 'section');
+  refuses(() => applyBlockBinding(s2, setOp()), 'section');
   const s3 = section();
   Object.defineProperty(s3.blocks[0], 'heading', { enumerable: true, get: tick });
-  refuses(() => applyBlockBinding(s3, { op: 'set-block-binding', id: 'h1', field: 'title' }), 'block');
+  refuses(() => applyBlockBinding(s3, setOp()), 'block');
   const s4 = section();
   Object.defineProperty(s4.blocks[1].binding, 'mode', { enumerable: true, get: tick });
   refuses(() => applyBlockBinding(s4, { op: 'clear-block-binding', id: 'p1' }), 'binding');
@@ -122,7 +133,7 @@ test('accessors in the section, its blocks or a stored binding are refused, neve
 });
 
 test('a revoked or throwing proxy is refused as data, and only an OpRefused leaves', () => {
-  const set = { op: 'set-block-binding', id: 'h1', field: 'title' };
+  const set = setOp();
   assert.equal(isBlockBindingOp(revoked()), false);
   assert.equal(isBlockBindingOp(throwing({ op: 'set-block-binding' })), false);
   refuses(() => applyBlockBinding(section(), throwing({ ...set })), 'op');
@@ -135,7 +146,7 @@ test('a revoked or throwing proxy is refused as data, and only an OpRefused leav
   refuses(() => applyBlockBinding(s, set), 'block');
   const t = section();
   t.blocks[1] = /** @type {any} */ (revoked());
-  refuses(() => applyBlockBinding(t, { op: 'set-block-binding', id: 'p9', field: 'title' }), 'block');
+  refuses(() => applyBlockBinding(t, setOp('p9')), 'block');
   const hostile = { toString() { throw new Error('format'); } };
   refuses(() => applyBlockBinding(section(), { ...set, section: Symbol('s') }), 'section');
   refuses(() => applyBlockBinding({ ...section(), id: hostile }, { ...set, section: 's1' }), 'section');
@@ -168,8 +179,7 @@ test('a block list whose own length is no array length is refused, never walked'
       return key === 'length' && entry ? { ...entry, value: 2 ** 32 } : entry;
     },
   });
-  refuses(() => applyBlockBinding({ ...section(), blocks }, { op: 'set-block-binding', id: 'zz', field: 'title' }),
-    'section');
+  refuses(() => applyBlockBinding({ ...section(), blocks }, setOp('zz')), 'section');
   assert.equal(walked, 0);
 });
 
@@ -177,7 +187,7 @@ test('a hardened read keeps a plain section, its other blocks and a __proto__ ke
   const before = section();
   Object.defineProperty(before.blocks[0], '__proto__', { value: 'kept', enumerable: true, writable: true,
     configurable: true });
-  const { section: after, inverse } = applyBlockBinding(before, { op: 'set-block-binding', id: 'h1', field: 'title' });
+  const { section: after, inverse } = applyBlockBinding(before, setOp());
   assert.equal(Object.getPrototypeOf(after), Object.prototype);
   assert.equal(Object.getPrototypeOf(after.blocks[0]), Object.prototype);
   assert.equal(Object.getOwnPropertyDescriptor(after.blocks[0], '__proto__')?.value, 'kept');
@@ -187,7 +197,7 @@ test('a hardened read keeps a plain section, its other blocks and a __proto__ ke
 });
 
 test('the block list is copied by definition, so Array.prototype setters, frozen slots and species never act', () => {
-  const op = { op: 'set-block-binding', id: 'h1', field: 'title' };
+  const op = setOp();
   const expected = { type: 'heading', id: 'h1', heading: 'Welcome', binding: { field: 'title' } };
   let calls = 0;
   /** @type {[PropertyDescriptor, string][]} */
@@ -198,14 +208,13 @@ test('the block list is copied by definition, so Array.prototype setters, frozen
   for (const [slot, name] of slots) {
     const before = section();
     /** @type {any} */ let result;
-    Object.defineProperty(Array.prototype, 0, { ...slot, configurable: true, enumerable: false });
-    try {
-      result = applyBlockBinding(before, op);
-    } catch (error) {
-      result = error;
-    } finally {
-      delete Array.prototype[0];
-    }
+    planted(Array.prototype, 0, slot, () => {
+      try {
+        result = applyBlockBinding(before, op);
+      } catch (error) {
+        result = error;
+      }
+    });
     assert.ok(!(result instanceof Error), `${name}: ${String(result)}`);
     assert.equal(calls, 0, `${name}: no inherited accessor runs`);
     assert.ok(Object.hasOwn(result.section.blocks, 0), name);
@@ -213,15 +222,26 @@ test('the block list is copied by definition, so Array.prototype setters, frozen
     assert.equal(result.section.blocks[1], before.blocks[1], name);
     assert.deepEqual(result.inverse, { op: 'clear-block-binding', id: 'h1' }, name);
   }
-  const constructor = Object.getOwnPropertyDescriptor(Array.prototype, 'constructor');
   let species = 0;
   /** @type {any} */ let result;
-  Object.defineProperty(Array.prototype, 'constructor', { get: () => (species++, Array), configurable: true });
-  try {
+  planted(Array.prototype, 'constructor', { get: () => (species++, Array) }, () => {
     result = applyBlockBinding(section(), op);
-  } finally {
-    Object.defineProperty(Array.prototype, 'constructor', /** @type {PropertyDescriptor} */ (constructor));
-  }
+  });
   assert.equal(species, 0, 'the result list is built without Array.prototype.constructor');
   assert.deepEqual(result.section.blocks[0], expected);
+});
+
+test('own keys are walked by index, so a throwing Array.prototype[Symbol.iterator] never runs', () => {
+  let asked = 0;
+  /** @type {any} */ let result;
+  planted(Array.prototype, Symbol.iterator, { get() { asked++; throw new Error('iterator'); } }, () => {
+    result = applyBlockBinding(section(), setOp());
+  });
+  assert.equal(asked, 0);
+  assert.deepEqual(result.section.blocks[0].binding, { field: 'title' });
+});
+
+test('every test puts Array.prototype back as it found it, length included', () => {
+  assert.equal(Array.prototype.length, 0);
+  assert.equal(Object.getOwnPropertyNames(Array.prototype).filter((key) => /^\d+$/.test(key)).length, 0);
 });

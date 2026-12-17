@@ -23,7 +23,10 @@ function plain(value) {
   if (value === null || typeof value !== 'object') return null;
   try {
     /** @type {Record<string, any>} */ const data = Object.create(null);
-    for (const key of Reflect.ownKeys(value)) {
+    // By index, not for...of, so Array.prototype[Symbol.iterator] never runs.
+    const keys = Reflect.ownKeys(value);
+    for (let at = 0; at < keys.length; at++) {
+      const key = keys[at];
       if (typeof key !== 'string') continue;
       const entry = Object.getOwnPropertyDescriptor(value, key);
       if (!entry?.enumerable) continue;
