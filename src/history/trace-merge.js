@@ -38,8 +38,10 @@ export const safeName = (value) => typeof value === 'string' && value.length > 0
   && !BANNED.has(value);
 const isCount = (/** @type {unknown} */ value) => Number.isSafeInteger(value) && /** @type {number} */ (value) >= 0;
 
+/** The last refusal, told from a trap's throw by identity. */
+let refused;
 /** @param {string} path @param {string} message @returns {never} */
-const refuse = (path, message) => { throw new OpRefused('trace', `${path} ${message}`); };
+const refuse = (path, message) => { throw (refused = new OpRefused('trace', `${path} ${message}`)); };
 
 /**
  * Refuses anything but plain data: getters, sparse arrays, symbols, class instances, non-finite numbers, -0,
@@ -80,13 +82,12 @@ export function sortKeys(value) {
 /** @param {unknown} entry @param {string} path @returns {StampedOp} */
 function screen(entry, path) {
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) refuse(path, 'is not a stamped op');
-  const { clientId, seq, lamport, op } = /** @type {Record<string, unknown>} */ (entry);
+  const { clientId, seq, lamport, op } = /** @type {any} */ ({ __proto__: null, ...entry });
   if (Object.keys(entry).some((key) => !STAMP_KEYS.has(key))) refuse(path, 'has a key that is not a stamp');
   if (!safeName(clientId)) refuse(`${path}.clientId`, 'is not a client id');
   if (!isCount(seq) || !isCount(lamport)) refuse(path, 'needs whole seq and lamport numbers');
   if (op === null || typeof op !== 'object' || Array.isArray(op)) refuse(`${path}.op`, 'is not an op');
-  return { clientId: /** @type {string} */ (clientId), seq: /** @type {number} */ (seq),
-    lamport: /** @type {number} */ (lamport), op: sortKeys(op) };
+  return { clientId, seq, lamport, op: sortKeys(op) };
 }
 
 /** @param {StampedOp} a @param {StampedOp} b */
@@ -98,7 +99,7 @@ export function compareStamps(a, b) {
 /** Screens, deduplicates and orders every entry. A (clientId, seq) used for two different entries is refused.
  * @param {unknown} traces @returns {{ entries: StampedOp[], reused: Rejection[] }} */
 export function orderTraces(traces) {
-  plainData(traces, 'traces', 0);
+  try { plainData(traces, 'traces', 0); } catch (e) { throw e === refused ? e : refuse('traces', 'is not plain data'); }
   /** @type {unknown} */ let copy;
   // A proxy can report data descriptors and still hand out other values; structuredClone refuses proxies.
   try { copy = structuredClone(traces); } catch { refuse('traces', 'is not plain data'); }
@@ -141,12 +142,13 @@ function target(op) {
 
 /** @param {Op} op */
 function checkNames(op) {
-  if (typeof op.op !== 'string') throw new OpRefused('op', 'an op names its verb');
-  if (!safeName(op.section)) throw new OpRefused('section', 'a merged op names its section');
+  const { op: verb, section, block } = /** @type {Op} */ ({ __proto__: null, ...op });
+  if (typeof verb !== 'string') throw new OpRefused('op', 'an op names its verb');
+  if (!safeName(section)) throw new OpRefused('section', 'a merged op names its section');
   for (const field of NAME_FIELDS) {
     if (Object.hasOwn(op, field) && !safeName(op[field])) throw new OpRefused('id', `${field} is not a usable name`);
   }
-  if (op.block !== undefined && !safeName(op.block?.id)) throw new OpRefused('id', 'block.id is not a usable name');
+  if (block !== undefined && !safeName(block?.id)) throw new OpRefused('id', 'block.id is not a usable name');
 }
 
 /** @param {unknown} error */
