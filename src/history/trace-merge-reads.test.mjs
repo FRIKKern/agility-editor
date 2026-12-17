@@ -75,3 +75,14 @@ test('an inherited frame or id never makes two places write the same box', () =>
     assert.deepEqual([merged.applied.length, merged.restores.length], [2, 0]);
   }));
 });
+
+test('a trap that throws undefined is a trace refusal, in a fresh module and after other refusals', async () => {
+  // A fresh copy of the module has made no refusal yet, so nothing left over from an earlier call can match.
+  // @ts-expect-error: the query gives a second instance of the module, which tsc does not resolve.
+  /** @type {any} */ const fresh = await import('./trace-merge.js?throw-undefined');
+  const quiet = () => new Proxy({}, { getPrototypeOf() { throw undefined; } });
+  for (const order of [fresh.orderTraces, orderTraces, fresh.orderTraces]) {
+    for (const traces of [quiet(), [[quiet()]]]) refusesTrace(() => order(traces));
+    refusesTrace(() => order([[{ clientId: '' }]]));
+  }
+});

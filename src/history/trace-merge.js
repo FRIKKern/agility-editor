@@ -39,10 +39,10 @@ const isCount = (/** @type {unknown} */ value) => Number.isSafeInteger(value) &&
 
 /** Own enumerable data only, no prototype. @param {any} value */
 const own = (value) => ({ __proto__: null, ...value });
-// The last refusal, told from a trap's throw by identity.
-let refused;
+// Refusals made here; what a trap throws, even undefined, is never one.
+const MINE = new WeakSet();
 /** @param {string} path @param {string} message @returns {never} */
-const refuse = (path, message) => { throw (refused = new OpRefused('trace', `${path} ${message}`)); };
+const refuse = (path, message) => { const r = new OpRefused('trace', `${path} ${message}`); MINE.add(r); throw r; };
 
 /**
  * Refuses anything but plain data: getters, sparse arrays, symbols, class instances, non-finite numbers, -0,
@@ -100,10 +100,12 @@ export function compareStamps(a, b) {
 /** Screens, deduplicates and orders every entry. A (clientId, seq) used for two different entries is refused.
  * @param {unknown} traces @returns {{ entries: StampedOp[], reused: Rejection[] }} */
 export function orderTraces(traces) {
-  try { plainData(traces, 'traces', 0); } catch (e) { throw e === refused ? e : refuse('traces', 'is not plain data'); }
   /** @type {unknown} */ let copy;
   // A proxy can report data descriptors and still hand out other values; structuredClone refuses proxies.
-  try { copy = structuredClone(traces); } catch { refuse('traces', 'is not plain data'); }
+  try {
+    plainData(traces, 'traces', 0);
+    copy = structuredClone(traces);
+  } catch (e) { throw MINE.has(Object(e)) ? e : refuse('traces', 'is not plain data'); }
   if (!Array.isArray(copy) || !copy.every(Array.isArray)) refuse('traces', 'is not a list of traces');
   const all = /** @type {unknown[][]} */ (copy).flatMap((trace, t) => trace.map((e, k) => screen(e, `${t}.${k}`)));
   if (all.length > MAX_ENTRIES) refuse('traces', `hold more than ${MAX_ENTRIES} ops`);

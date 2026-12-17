@@ -90,3 +90,13 @@ test('a record is counted as it is copied, so one that empties itself is never s
   const fresh = createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: fading() });
   assert.deepEqual(fresh.checkpoint, { stage: 2 });
 });
+
+test('a trap that throws undefined is a data refusal, never a raw throw', () => {
+  const quiet = () => new Proxy({}, { getPrototypeOf() { throw undefined; } });
+  const silent = () => new Proxy({}, { ownKeys() { throw undefined; } });
+  const journal = start();
+  for (const bad of [quiet(), silent()]) {
+    refuses(() => recordTasteIteration(journal, review(journal, { candidate: bad })), 'data');
+    refuses(() => createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: bad }), 'data');
+  }
+});

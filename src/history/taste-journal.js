@@ -18,6 +18,9 @@ export class TasteJournalError extends Error {
   }
 }
 
+/** No refusal yet: never equal to anything a trap throws, undefined included. */
+const NONE = Symbol('no refusal');
+
 /** @param {unknown} value @returns {value is string} */
 const named = (value) => typeof value === 'string' && value.length > 0 && value.trim() === value;
 
@@ -44,7 +47,7 @@ function own(record, key) {
  * what a trap threw is never passed on or asked what it is.
  * @param {unknown} value @param {string} name @returns {DataRecord} */
 function snapshot(value, name) {
-  /** @type {unknown} */ let refusal;
+  /** @type {unknown} */ let refusal = NONE;
   const refuse = (/** @type {string} */ message) => { throw (refusal = new TasteJournalError('data', message)); };
   try {
     const empty = `${name} needs a nonempty data record`;
