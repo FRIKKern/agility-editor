@@ -98,6 +98,17 @@ export function readingOrder(section) {
  * @returns {Finding[]}
  */
 export function validateSection(section) {
+  try {
+    return seamFindings(section);
+  } catch {
+    // A proxy trap that throws, at any depth. What it threw is never touched: instanceof on a revoked proxy, or a read
+    // of a forged error, would throw past this reader.
+    return [{ code: 'section', path: '', message: 'a section is data the validator can read' }];
+  }
+}
+
+/** @param {any} section @returns {Finding[]} */
+function seamFindings(section) {
   /** @type {Finding[]} */
   const out = [];
   const add = (code, path, message) => out.push({ code, path, message });
@@ -106,7 +117,8 @@ export function validateSection(section) {
   if ('variant' in section && !isSectionVariant(section.variant))
     add('variant', 'variant', 'section variant is "wide" or "inset"');
   if (!Array.isArray(section.blocks)) add('blocks', 'blocks', 'blocks is a list');
-  const ids = new Set(readingOrder(section));
+  // Any value: a block list that is not one, or a block that is not a record, is a finding, never a throw.
+  const ids = new Set(Array.isArray(section.blocks) ? section.blocks.map((b) => b?.id) : []);
   const layout = section.layout;
   if (!isObject(layout)) return add('layout', 'layout', 'layout is an object'), out;
   if (layout.mode !== 'place') add('mode', 'layout.mode', 'mode is "place"');

@@ -27,23 +27,38 @@ export function isDataRecord(value) {
   return proto === Object.prototype || proto === null;
 }
 
-/** Copy the JSON data contract without invoking accessors or dropping hidden properties.
+/** One reflective read of a value that may be a proxy. A trap may throw anything: a revoked proxy, on which
+ * `instanceof` throws, or a forged error whose reads throw. That value is never passed on or touched; a fresh
+ * TypeError takes its place, so a caller's catch can tell its own refusals apart. @template T @param {() => T} get
+ * @returns {T} */
+function read(get) {
+  try {
+    return get();
+  } catch {
+    throw new TypeError('cannot be read as JSON data');
+  }
+}
+
+/** Copy the JSON data contract without invoking accessors or dropping hidden properties. It throws what `invalid`
+ * throws, or a fresh TypeError for a value a proxy trap makes unreadable, never what the trap threw.
  * @param {unknown} value @param {string} path @param {(path: string, message: string) => never} invalid
  * @param {Set<unknown>} [ancestors] @returns {any}
  */
 export function copyData(value, path, invalid, ancestors = new Set()) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value === 0 ? 0 : value;
-  const list = Array.isArray(value);
-  const plain = list ? Object.getPrototypeOf(value) === Array.prototype : isDataRecord(value);
+  const list = read(() => Array.isArray(value));
+  const plain = read(() => list ? Object.getPrototypeOf(value) === Array.prototype : isDataRecord(value));
   if (!plain || ancestors.has(value)) invalid(path, 'expected acyclic JSON data');
-  const keys = Reflect.ownKeys(/** @type {object} */ (value));
+  const keys = read(() => Reflect.ownKeys(/** @type {object} */ (value)));
   if (keys.some((key) => typeof key !== 'string')) invalid(path, 'expected string keys');
-  if (list && keys.length !== value.length + 1) invalid(path, 'expected a dense list');
-  const names = list ? Array.from({ length: value.length }, (_, index) => String(index)) : keys.sort();
+  const length = list ? read(() => /** @type {unknown[]} */ (value).length) : 0;
+  // The length is checked before any arithmetic: a proxy's length may be an object whose coercion throws.
+  if (list && (!Number.isSafeInteger(length) || keys.length !== length + 1)) invalid(path, 'expected a dense list');
+  const names = list ? Array.from({ length }, (_, index) => String(index)) : keys.sort();
   ancestors.add(value);
   const entries = names.map((key) => {
-    const entry = Object.getOwnPropertyDescriptor(value, key);
+    const entry = read(() => Object.getOwnPropertyDescriptor(value, key));
     if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) invalid(path, 'expected enumerable data properties');
     return [key, copyData(entry.value, `${path}.${String(key)}`, invalid, ancestors)];
   });
