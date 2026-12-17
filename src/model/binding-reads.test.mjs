@@ -2,7 +2,9 @@
 // the binding, the doc or the schema reads as absent data: a finding or the block's own value, never a throw.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindingFinding, projectBlock, resolveBlockValue, validateBindings } from './binding.js';
+import {
+  bindingFinding, isRecord, projectBlock, projectSectionWithDoc, resolveBlockValue, validateBindings,
+} from './binding.js';
 
 /** @type {import('./binding.js').DocSchema} */
 const schema = { type: 'page', fields: [{ name: 'hero.title', type: 'string', title: 'Heading' }] };
@@ -21,12 +23,12 @@ const revoked = () => {
 const throwing = () => new Proxy({}, { getOwnPropertyDescriptor() { throw new Error('trap'); },
   get() { throw new Error('trap'); }, has() { throw new Error('trap'); } });
 
-/** Runs `check` with `Object.prototype[key]` set to `value`, and always removes it again.
- * @param {string} key @param {unknown} value @param {() => void} check */
-function polluted(key, value, check) {
-  Object.defineProperty(Object.prototype, key, { value, configurable: true, writable: true });
-  try { check(); } finally { delete (/** @type {any} */ (Object.prototype))[key]; }
-  assert.equal(Object.hasOwn(Object.prototype, key), false);
+/** Runs `check` with `target[key]` set to `value`, and always removes it again.
+ * @param {string} key @param {unknown} value @param {() => void} check @param {object} [target] */
+function polluted(key, value, check, target = Object.prototype) {
+  Object.defineProperty(target, key, { value, configurable: true, writable: true });
+  try { check(); } finally { delete (/** @type {any} */ (target))[key]; }
+  assert.equal(Object.hasOwn(target, key), false);
 }
 
 test('an inherited field never binds an empty binding', () => polluted('field', 'hero.title', () => {
@@ -69,6 +71,7 @@ test('a field that changes between reads is read once, and an accessor field is 
   const binding = { get field() { return reads++ < 2 ? 'hero.title' : 'missing'; } };
   assert.deepEqual(codes(heading(binding)), ['binding-path']);
   assert.equal(resolveBlockValue(heading(binding), doc), 'Local');
+  assert.equal(reads, 0);
   const getter = { get mode() { throw new Error('getter was called'); }, field: 'hero.title' };
   assert.deepEqual(codes(heading(getter)), []);
 });
@@ -97,5 +100,62 @@ test('an unreadable schema has no fields', () => {
     const unreadable = { type: 'page', fields: /** @type {any} */ (fields) };
     const finding = bindingFinding(heading({ field: 'hero.title' }), unreadable, 'b');
     assert.equal(finding?.code, 'binding-field');
+  }
+});
+
+test('a hole in the schema fields is no field, even when Array.prototype fills it', () => {
+  const entry = { name: 'hero.title', type: 'string', title: 'Heading' };
+  polluted('0', entry, () => {
+    const sparse = { type: 'page', fields: new Array(1) };
+    assert.equal(bindingFinding(heading({ field: 'hero.title' }), sparse, 'b')?.code, 'binding-field');
+  }, Array.prototype);
+});
+
+test('a portable doc whose blocks cannot be read has the wrong type, and never throws', () => {
+  const rich = { type: 'page', fields: [{ name: 'body', type: /** @type {const} */ ('portableDoc'), title: 'Body' }] };
+  const block = { type: 'text', id: 't', binding: { field: 'body' } };
+  for (const blocks of [revoked(), throwing()]) {
+    const findings = validateBindings({ blocks: [block] }, { body: { blocks } }, rich);
+    assert.deepEqual(findings.map(({ code }) => code), ['binding-value']);
+  }
+});
+
+test('an inherited finding, path or type never reaches a block without a binding', () => {
+  const block = { type: 'heading', id: 'h', heading: 'Local' };
+  polluted('finding', { code: 'polluted', path: '', message: 'polluted' }, () => {
+    assert.equal(bindingFinding(block, schema, 'b'), undefined);
+    assert.deepEqual(codes(block), []);
+  });
+  polluted('parts', ['hero', 'title'], () => polluted('type', 'number', () => assert.deepEqual(codes(block), [])));
+});
+
+test('projection reads binding and type once, runs no getter, and leaves out what it cannot copy', () => {
+  /** @type {Map<string | symbol, number>} */ const reads = new Map();
+  let getters = 0;
+  const plain = { type: 'image', id: 'i', src: '/old.png', binding: { field: 'cover' },
+    get extra() { getters += 1; return 1; } };
+  const block = new Proxy(plain, {
+    getOwnPropertyDescriptor(target, key) {
+      reads.set(key, (reads.get(key) ?? 0) + 1);
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+    get() { throw new Error('read through get'); },
+  });
+  const cover = { src: '/new.png', alt: 'Leaf', caption: revoked(), credit: new Proxy({ who: 'Ann' }, {}) };
+  const projected = projectBlock(/** @type {any} */ (block), { cover });
+  assert.deepEqual([projected.src, projected.alt, projected.id], ['/new.png', 'Leaf', 'i']);
+  assert.deepEqual(projected.content, { src: '/new.png', alt: 'Leaf', credit: { who: 'Ann' } });
+  assert.deepEqual([getters, reads.get('binding'), reads.get('type')], [0, 1, 1]);
+  assert.equal(Object.hasOwn(projected, 'extra'), false);
+});
+
+test('isRecord and the section readers never throw on a revoked or throwing section', () => {
+  assert.equal(isRecord(revoked()), false);
+  for (const bad of [revoked(), throwing()]) {
+    assert.deepEqual(validateBindings(bad, doc, schema), []);
+    assert.deepEqual(validateBindings({ blocks: bad }, doc, schema), []);
+    assert.equal(projectSectionWithDoc(bad, doc), bad);
+    const section = { blocks: bad };
+    assert.equal(projectSectionWithDoc(section, doc), section);
   }
 });
