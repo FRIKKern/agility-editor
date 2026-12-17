@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import * as typed from './form-words.js';
 
 // Hostile input is the point, so the declared types do not apply here.
-const { EMPTY_VALUE, formIntroKey, formLabelKey, formName, formQuestions, formWords } = /** @type {any} */ (typed);
+const {
+  EMPTY_VALUE, formIntroBound, formIntroKey, formLabelKey, formName, formQuestions, formWords,
+} = /** @type {any} */ (typed);
 
 const bare = { title: '', intro: '', fields: [], submit: 'Submit', href: '' };
 const hostile = () => new Proxy({}, {
@@ -119,4 +121,28 @@ test('a page that replaces array methods changes no form words', () => {
   const got = planted(Array.prototype, { map: boom, filter: boom, join: boom, flatMap: boom, find: boom,
     push: boom }, () => [formWords(form), formQuestions(form).length]);
   deepEqual(got, [{ ...bare, title: 'RSVP', fields: [{ label: 'Meal', value: 'Fish / Soup' }] }, 1]);
+});
+
+test('a question or option list met twice in one call is described once', () => {
+  /** @type {Record<string, number>[]} */ const counts = [{}, {}, {}];
+  const options = counted(['Fish'], counts[0]);
+  const question = counted({ prompt: 'Meal', options }, counts[1]);
+  const questions = counted([question, question, { prompt: 'Side', options }], counts[2]);
+  deepEqual(formWords({ type: 'form', questions })?.fields, [
+    { label: 'Meal', value: 'Fish' }, { label: 'Meal', value: 'Fish' }, { label: 'Side', value: 'Fish' },
+  ]);
+  const twice = counts.flatMap((each) => Object.keys(each).filter((key) => each[key] > 1));
+  deepEqual(twice, []);
+});
+
+test('a page that replaces string or set methods changes no form words', () => {
+  const boom = function () { throw new Error('replaced'); };
+  const form = { type: 'form', title: ' RSVP\u202e ', intro: 'Tell\tus\u0007 soon',
+    questions: [{ prompt: ' Meal ', options: [' Fish ', { label: 'Soup\n' }] }] };
+  const strings = planted(String.prototype, { trim: boom, replace: boom, replaceAll: boom, split: boom,
+    [Symbol.iterator]: boom }, () => formWords(form));
+  const sets = planted(Set.prototype, { has: boom }, () => formIntroBound({ type: 'form', intro: 'Hello' }));
+  deepEqual([strings, sets], [
+    { ...bare, title: 'RSVP', intro: 'Tell us soon', fields: [{ label: 'Meal', value: 'Fish / Soup' }] }, false,
+  ]);
 });
