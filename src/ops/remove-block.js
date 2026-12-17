@@ -13,7 +13,7 @@
 
 import { typeName } from '../model/block-type-name.js';
 import { isPinned, putPlace } from '../model/place.js';
-import { checkTarget, refuseNewFaults } from './insert-after.js';
+import { checkTarget, opField, refuseNewFaults } from './insert-after.js';
 import { applyOp, OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -31,8 +31,9 @@ export const BOUND_BLOCK = 'Stop filling this block before deleting it.';
  * @returns {{ section: Section, inverse: InsertAfterOp | RestoreOp }} */
 export function applyRemoveBlock(section, op, local = false, replaying = false) {
   checkTarget(section, op, 'remove-block');
-  const index = section.blocks.findIndex((b) => b?.id === op.id);
-  if (typeof op.id !== 'string' || index < 0) throw new OpRefused('block', `${op.id} is not a block of this section`);
+  const id = opField(op, 'id'), target = opField(op, 'section');
+  const index = section.blocks.findIndex((b) => b?.id === id);
+  if (typeof id !== 'string' || index < 0) throw new OpRefused('block', `${id} is not a block of this section`);
   const removed = section.blocks[index];
   if (!local && index === 0)
     throw new OpRefused('first', `${typeName(removed.type)} starts the page. Deleting it here would prevent Undo.`);
@@ -40,7 +41,7 @@ export function applyRemoveBlock(section, op, local = false, replaying = false) 
   // Undo of an insertion can take back a block that arrived with its binding already set.
   if (!replaying && removed.binding != null) throw new OpRefused('binding', BOUND_BLOCK);
   const placed = Object.entries(section.layout?.frames ?? {})
-    .filter(([, frame]) => isPinned(frame) && Object.hasOwn(frame.places, op.id));
+    .filter(([, frame]) => isPinned(frame) && Object.hasOwn(frame.places, id));
   if (!local && placed.length) {
     throw new OpRefused('places', `${typeName(removed.type)} has a custom placement. Clear it before deleting.`);
   }
@@ -49,8 +50,8 @@ export function applyRemoveBlock(section, op, local = false, replaying = false) 
   if (local && (index === 0 || placed.length)) {
     const places = Object.fromEntries(placed.map(([name]) => {
       const frame = next.layout.frames[name];
-      const place = frame.places[op.id];
-      delete frame.places[op.id];
+      const place = frame.places[id];
+      delete frame.places[id];
       return [name, place];
     }));
     const rows = Object.fromEntries(placed.map(([name]) => [name, closeEmptyRows(next.layout.frames[name].places)])
@@ -63,7 +64,7 @@ export function applyRemoveBlock(section, op, local = false, replaying = false) 
   }
   return {
     section: refuseNewFaults(section, next, 'remove-block'),
-    inverse: { op: 'insert-after', ...(op.section !== undefined && { section: op.section }),
+    inverse: { op: 'insert-after', ...(target !== undefined && { section: target }),
       afterId: section.blocks[index - 1].id, block },
   };
 }
@@ -131,7 +132,7 @@ export function closeGestureRows(base, ops) {
 /** @param {Section} section @param {RestoreOp} op */
 export function restoreRemovedBlock(section, op) {
   checkTarget(section, op, 'restore-removed-block');
-  const { index, block, places, rows = {} } = op;
+  const [index, block, places, rows = {}] = ['index', 'block', 'places', 'rows'].map((name) => opField(op, name));
   if (index > section.blocks.length || section.blocks.some(({ id }) => id === block.id))
     throw new OpRefused('block', 'The removed block no longer fits at its original position.');
   const next = structuredClone(section);

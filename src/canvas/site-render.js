@@ -3,7 +3,7 @@
 // site's header and footer. A page that lists its own sections is drawn from them; one that lists none is read from
 // Barkpark by its id with PAGE_QUERY when the host has settings. Never throws: every answer is a status, headers and
 // a body, and a refusal names its findings.
-import { fetchPage, PERSPECTIVES } from '../core/page-fetch.js';
+import { fetchPage, ownValue, PERSPECTIVES } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { routeSite } from '../core/site-route.js';
 import { readingOrder } from '../model/place.js';
@@ -48,12 +48,14 @@ const missing = () => ({ kind: 'missing', status: 404, headers: { 'content-type'
   findings: [] });
 
 /**
- * Whether `config` reads a preview: a perspective Barkpark has that is not `published`. Anything else, a mistyped
- * `Published` too, shows no draft page.
- * @param {{ perspective?: unknown } | undefined} config
+ * Whether `config` reads a preview: a perspective Barkpark has that is not `published`, read as an own data property
+ * only. Anything else, a mistyped `Published`, a getter or one only Object.prototype holds too, shows no draft page.
+ * @param {unknown} config
  */
-export const previewsDrafts = (config) => config?.perspective !== 'published'
-  && PERSPECTIVES.includes(/** @type {string} */ (config?.perspective));
+export const previewsDrafts = (config) => {
+  const perspective = ownValue(config, 'perspective');
+  return perspective !== 'published' && PERSPECTIVES.includes(/** @type {string} */ (perspective));
+};
 
 /**
  * The paths a static build draws ahead: every page's path (draft pages only with `drafts`), then every redirect's
@@ -71,7 +73,8 @@ export function sitePaths(site, { drafts = false } = {}) {
 /**
  * The page's own sections, fields and revision: its stored sections, else Barkpark's answer for its id (404 when
  * Barkpark has no such page). Sections that share an id with the header or footer the page shows are refused.
- * @param {SitePage} page @param {PagePart[]} parts @param {SitePathOptions} options @returns {Promise<PageBody>}
+ * @param {SitePage} page @param {PagePart[]} parts @param {Pick<SitePathOptions, 'config' | 'fetch'>} read the
+ * options as loadSitePath read them @returns {Promise<PageBody>}
  */
 async function pageBody(page, parts, { config, fetch }) {
   if (Object.hasOwn(page, 'sections') || !config) {
@@ -93,12 +96,16 @@ async function pageBody(page, parts, { config, fetch }) {
  * The answer for one request path on `site`: the sitemap at /sitemap.xml, a redirect with its status and a
  * root-relative or absolute Location, a page drawn between the header and footer it shows, or 404. A site or page
  * that breaks its type is refused with 422 and its findings, nothing drawn; a Barkpark that fails is its 500 or 502.
+ * Each option is read once, as an own data property: null options, a getter, a key only Object.prototype holds, or a
+ * proxy that throws or is revoked reads as unset, as renderPageShape reads its options.
  * @param {unknown} site @param {unknown} path @param {SitePathOptions} [options] @returns {Promise<SiteResponse>}
  */
-export async function loadSitePath(site, path, options = {}) {
+export async function loadSitePath(site, path, options) {
   try {
-    const { config, frame, mount = '' } = options;
-    const drafts = options.drafts ?? previewsDrafts(config);
+    const config = /** @type {SitePathOptions['config']} */ (ownValue(options, 'config'));
+    const fetch = /** @type {SitePathOptions['fetch']} */ (ownValue(options, 'fetch'));
+    const frame = ownValue(options, 'frame'), mount = ownValue(options, 'mount') ?? '';
+    const drafts = ownValue(options, 'drafts') ?? previewsDrafts(config);
     const answer = routeSite(site, typeof path === 'string' ? path : '', { mount, drafts });
     if (answer.kind === 'invalid') return refused(answer.findings, 422, 'site');
     if (answer.kind === 'missing') return missing();
@@ -107,7 +114,7 @@ export async function loadSitePath(site, path, options = {}) {
     if (answer.kind === 'redirect') return { kind: 'redirect', status: answer.status,
       headers: { location: answer.location }, body: '', findings: [] };
     const { page, parts } = answer;
-    const own = await pageBody(page, parts, options);
+    const own = await pageBody(page, parts, { config, fetch });
     if (own.status === 404) return missing();
     if (!('body' in own)) return refused(own.findings, own.status, 'page');
     const { body } = own;
