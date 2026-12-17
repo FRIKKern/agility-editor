@@ -1,5 +1,5 @@
 import { copySel } from './select.js';
-import { HistoryError, PERSON } from './stack.js';
+import { HistoryError, PERSON, optionsOf } from './stack.js';
 
 /** @typedef {ReturnType<typeof import('./stack.js').createStack>} Stack */
 /** @typedef {Parameters<Stack['gesture']>[3]} GestureOptions */
@@ -53,10 +53,13 @@ export function createBatch(stack, section, label, options) {
  * Supply the stack's pure apply function and an explicit timestamp in milliseconds per update.
  * The window measures idle time between edits. Use select(), undo() and redo() here during typing,
  * or call flush() before taking another gesture or reading the completed history directly.
+ * Options and edits are read as own data: Object.prototype never supplies one of their keys, and no getter runs.
  * @param {Stack} stack
  * @param {{ apply: Apply, windowMs?: number }} options
  */
-export function coalesceTyping(stack, { apply, windowMs = 500 }) {
+export function coalesceTyping(stack, options) {
+  const { apply, windowMs = 500 } = optionsOf(options, 'typing');
+  if (typeof apply !== 'function') throw new HistoryError('typing applies ops with a function');
   if (!Number.isFinite(windowMs) || windowMs < 0) throw new RangeError('invalid typing window');
 
   /** @type {Run | null} */ let run = null;
@@ -84,7 +87,9 @@ export function coalesceTyping(stack, { apply, windowMs = 500 }) {
      * @param {any} op
      * @param {TypingEdit} edit
      */
-    update(section, op, { blockId, field, at, actor = PERSON, label = 'Typed', selection: selected }) {
+    update(section, op, edit) {
+      const { blockId, field, at, actor = PERSON, label = 'Typed', selection: selected } =
+        optionsOf(edit, 'a typing edit');
       if (!Number.isFinite(at)) throw new RangeError('typing needs a finite timestamp');
       if (typeof label !== 'string' || typeof actor !== 'string' || !actor)
         throw new HistoryError('a step has a string label and names its actor');
