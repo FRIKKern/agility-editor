@@ -1,5 +1,5 @@
-import { currentTaste } from '../history/taste-journal.js';
 import { fieldPath, isRecord } from '../model/binding.js';
+import { isList, ownData, ownItems, ownRecord } from '../model/own-data.js';
 import { readingOrder } from '../model/place.js';
 import { filterSelection } from '../ops/selection-ops.js';
 import { planShellSwitch } from './shell-profile.js';
@@ -21,6 +21,18 @@ import { planShellSwitch } from './shell-profile.js';
 /** @type {Readonly<Record<Surface, ShellId>>} */
 const SHELLS = Object.freeze({ web: 'page-builder', email: 'email-composer', tui: 'tui-workspace' });
 
+/** No filter, as own keys: an inherited `role` or `field` never narrows a selection. */
+const ALL = Object.freeze(Object.create(null));
+
+/** A list's own items in index order: holes, accessors and Array.prototype supply none. @param {unknown} list */
+const values = (list) => ownItems(list).map(([, item]) => item);
+
+/** A list's own items that are readable records, each as its own data. @param {unknown} list @returns {any[]} */
+const records = (list) => values(list).flatMap((item) => {
+  const data = isRecord(item) && ownData(item);
+  return data ? [data] : [];
+});
+
 /** @param {unknown} surface @returns {Surface | undefined} */
 function canonicalSurface(surface) {
   if (surface === 'mail') return 'email';
@@ -30,66 +42,73 @@ function canonicalSurface(surface) {
 /**
  * Resolve a preview for the current source revision. Supply the verified checkpoint for that revision and view.
  * The taste journal supplies the reviewed candidate. Switching to Stage 1 reads only the supplied checkpoint.
+ * Inputs and the journal are read as own data: a prototype, an accessor or a proxy trap supplies nothing.
  * @template T @param {SurfaceInput} surface @param {Stage} stage @param {PreviewInputs<T>} inputs
  */
 export function planPreviewStage(surface, stage, inputs) {
   const target = canonicalSurface(surface);
   if (!target) throw new RangeError('Unknown Tier-1 surface');
+  const { sourceRev, checkpoint, taste } = ownRecord(inputs);
   /** @param {FallbackReason | null} reason */
-  const safe = (reason) => ({ stage: /** @type {const} */ (1), ir: inputs.checkpoint, reason });
+  const safe = (reason) => ({ stage: /** @type {const} */ (1), ir: checkpoint, reason });
   if (stage === 1) return safe(null);
   if (stage !== 2) throw new RangeError('Unknown preview stage');
 
-  const { sourceRev, taste } = inputs;
   if (!taste) return safe('missing-taste');
-  if (taste.head.sourceRev !== sourceRev) return safe('stale-revision');
-  if (canonicalSurface(taste.head.surface) !== target) return safe('wrong-surface');
-  const preview = currentTaste(taste);
-  if (preview.stage === 2) return { stage: /** @type {const} */ (2), ir: preview.ir, reason: null };
-  const last = taste.entries.at(-1);
-  return safe(last?.kind === 'iteration' ? 'rejected-taste' : 'missing-taste');
+  const { head, entries, active } = ownRecord(taste);
+  const { sourceRev: rev, surface: view } = ownRecord(head);
+  if (rev !== sourceRev) return safe('stale-revision');
+  if (canonicalSurface(view) !== target) return safe('wrong-surface');
+  const list = isList(entries) ? ownData(entries) : null;
+  const entry = ownRecord(typeof active === 'number' ? list?.[active] : undefined);
+  if (entry.kind === 'iteration') return { stage: /** @type {const} */ (2), ir: entry.candidate, reason: null };
+  return safe(ownRecord(values(entries).at(-1)).kind === 'iteration' ? 'rejected-taste' : 'missing-taste');
 }
 
-/** @param {Record<string, unknown>} tree @returns {Block[]} */
+/** @param {Record<string, unknown>} tree Own data. @returns {Block[]} */
 function treeBlocks(tree) {
-  if (Array.isArray(tree.sections)) return tree.sections.flatMap(treeBlocks);
-  if (!Array.isArray(tree.blocks)) throw new TypeError('Expected an ordered block list');
-  return tree.blocks.flatMap((block) => {
-    const children = Array.isArray(block.blocks) ? treeBlocks(block) : [];
+  if (isList(tree.sections)) return records(tree.sections).flatMap(treeBlocks);
+  if (!isList(tree.blocks)) throw new TypeError('Expected an ordered block list');
+  return records(tree.blocks).flatMap((block) => {
+    const children = isList(block.blocks) ? treeBlocks(block) : [];
     return (block.type ?? block.kind) === 'section' ? children : [block, ...children];
   });
 }
 
 /**
  * Read a native Mail or TUI projection, or the ordered Universal Block tree used for Web and taste translation.
+ * Every block comes back as its own data, so no later read reaches a prototype or runs an accessor.
  * @param {unknown} ir @returns {Block[]}
  */
 function viewBlocks(ir) {
-  if (isRecord(ir)) {
-    if (Array.isArray(ir.blocks) || Array.isArray(ir.sections)) return treeBlocks(ir);
-    if (Array.isArray(ir.chunks)) {
-      return ir.chunks.flatMap(({ nodes }) => nodes.map(({ id, type, content, boundFields }) => ({
-        id, type, binding: content.binding, boundFieldRefs: boundFields.map(({ field }) => field.name),
+  const view = isRecord(ir) ? ownData(ir) : null;
+  if (view) {
+    if (isList(view.blocks) || isList(view.sections)) return treeBlocks(view);
+    if (isList(view.chunks)) {
+      return records(view.chunks).flatMap(({ nodes }) => records(nodes).map(({ id, type, content, boundFields }) => ({
+        id, type, binding: ownRecord(content).binding,
+        boundFieldRefs: records(boundFields).map(({ field }) => ownRecord(field).name),
       })));
     }
-    if (Array.isArray(ir.nodes)) return ir.nodes.map(({ block }) => block);
+    if (isList(view.nodes)) return records(view.nodes).flatMap(({ block }) => records([block]));
   }
   throw new TypeError('Expected a Tier-1 preview with blocks in reading order');
 }
 
 /** @param {Block | undefined} block @returns {string[]} */
 function fieldsOf(block) {
-  const intent = isRecord(block?.intent) ? block.intent.boundFieldRefs : undefined;
-  const refs = Array.isArray(block?.boundFieldRefs) ? block.boundFieldRefs : [];
-  return [block?.binding?.field, ...(Array.isArray(intent) ? intent : []),
-    ...refs.map((ref) => isRecord(ref) ? ref.field : ref)].filter((field) => fieldPath(field));
+  const { binding, intent, boundFieldRefs } = ownRecord(block);
+  return [ownRecord(binding).field, ...values(ownRecord(intent).boundFieldRefs),
+    ...values(boundFieldRefs).map((ref) => isRecord(ref) ? ownRecord(ref).field : ref)].filter((f) => fieldPath(f));
 }
 
-/** @param {InspectorIntent} intent @param {Block[]} source @param {Block[]} blocks @param {string[]} selected */
+/** @param {InspectorIntent} intent Own data. @param {Block[]} source @param {Block[]} blocks
+ * @param {string[]} selected */
 function resolveInspector(intent, source, blocks, selected) {
-  const id = intent.blockId ?? selected[0];
+  const [first] = selected;
+  const id = intent.blockId ?? first;
   const preferred = blocks.find((block) => block.id === id);
-  const selectedBlock = blocks.find((block) => block.id === selected[0]);
+  const selectedBlock = blocks.find((block) => block.id === first);
   const original = source.find((block) => block.id === id);
   const field = fieldPath(intent.field) ? intent.field : fieldsOf(original)[0] ?? fieldsOf(preferred)[0];
   /** @param {Block} block */
@@ -114,30 +133,34 @@ function anchorIn(order, progress) {
  * Pass the returned state to the next switch. It carries the requested selection and focus through projections
  * where those blocks or bindings are absent. The result resolves them against the actual destination view.
  * Scroll progress is the fraction of the reading order already traversed, with equal weight per block.
+ * Every input is read as own data: a key the caller left out never comes from a prototype, a proxy trap or getter.
  * @template Doc, Checkpoint
  * @param {Doc} doc @param {SurfaceState} current @param {Destination} request
  * @param {PreviewInputs<Checkpoint>} inputs
  */
 export function planSurfaceSwitch(doc, current, request, inputs) {
-  const from = canonicalSurface(current.surface);
-  const to = canonicalSurface(request.surface ?? current.surface);
+  const now = ownRecord(current);
+  const asked = ownRecord(request);
+  const from = canonicalSurface(now.surface);
+  const to = canonicalSurface(asked.surface ?? now.surface);
   if (!from || !to) throw new RangeError('Unknown Tier-1 surface');
 
   const shell = planShellSwitch(doc, SHELLS[from], SHELLS[to]);
-  const stage = current.stage ?? 1;
-  const preview = planPreviewStage(to, request.stage ?? (from === to ? stage : 1), inputs);
+  const stage = now.stage ?? 1;
+  const preview = planPreviewStage(to, asked.stage ?? (from === to ? stage : 1), inputs);
   const blocks = viewBlocks(preview.ir);
   const source = viewBlocks(doc);
   const sourceView = /** @type {Section} */ ({ blocks: source });
   const targetView = /** @type {Section} */ ({ blocks });
-  const selected = filterSelection(sourceView, current.selected ?? []);
-  const selection = filterSelection(targetView, selected);
-  const inspector = current.inspector ? { ...current.inspector } : null;
-  if (inspector && inspector.blockId === undefined && selected.length) inspector.blockId = selected[0];
-  const progress = current.scrollProgress;
+  const selected = filterSelection(sourceView, /** @type {string[]} */ (values(now.selected)), ALL);
+  const selection = filterSelection(targetView, selected, ALL);
+  const intent = ownRecord(now.inspector);
+  if (intent.blockId === undefined && selected.length) intent.blockId = selected[0];
+  const inspector = now.inspector ? { ...intent } : null;
+  const progress = now.scrollProgress;
   const scrollProgress = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0;
   const { capabilities } = shell.to;
-  const focus = inspector && capabilities.inspector ? resolveInspector(inspector, source, blocks, selection) : null;
+  const focus = inspector && capabilities.inspector ? resolveInspector(intent, source, blocks, selection) : null;
   const unavailable = Object.entries(capabilities).flatMap(([capability, enabled]) => enabled ? [] : [{
     code: 'capability-unavailable', capability, message: 'This action is unavailable in the active shell.',
   }]);

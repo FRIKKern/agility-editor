@@ -1,5 +1,6 @@
 import { isRecord } from '../model/binding.js';
 import { BLOCK_CONTRACTS } from '../model/contracts.js';
+import { isList, ownData, ownItems } from '../model/own-data.js';
 
 /** @typedef {'page-builder' | 'email-composer' | 'tui-workspace' | 'word-doc'} ShellId */
 /** @typedef {'freeform-grid' | 'linear-flow' | 'cell-grid'} LayoutMode */
@@ -71,10 +72,21 @@ const PROJECTIONS = /** @type {const} */ ({
 /** @typedef {{ code: 'block-kind-unavailable' | 'binding-read-only', path: string, blockId: string,
  *   blockKind: string, message: string }} Warning */
 
-/** @param {unknown} doc @param {ShellProfile} target @returns {Warning[]} */
+/** The length a list holds as its own data; none when a trap throws. @param {unknown[]} list */
+function ownLength(list) {
+  try {
+    return Object.getOwnPropertyDescriptor(list, 'length')?.value;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads the document and its blocks as own data: a prototype, an accessor or a proxy trap supplies no key, and a
+ * hole in a list is no block. @param {unknown} doc @param {ShellProfile} target @returns {Warning[]} */
 function switchWarnings(doc, target) {
-  if (!isRecord(doc)) throw new TypeError('Expected a Universal Block document');
-  if (Object.hasOwn(doc, 'blocks') && Object.hasOwn(doc, 'sections')) {
+  const root = isRecord(doc) && ownData(doc);
+  if (!root) throw new TypeError('Expected a Universal Block document');
+  if ('blocks' in root && 'sections' in root) {
     throw new TypeError('Expected one root block or section list');
   }
   /** @type {Warning[]} */
@@ -83,14 +95,20 @@ function switchWarnings(doc, target) {
 
   /** @param {unknown} blocks @param {string} path @param {boolean} editable @param {boolean} [sections] */
   function visitList(blocks, path, editable, sections = false) {
-    if (!Array.isArray(blocks)) throw new TypeError(`Expected an ordered list at ${path}`);
-    for (const [index, block] of blocks.entries()) visit(block, `${path}[${index}]`, editable, sections);
+    const length = isList(blocks) ? ownLength(blocks) : undefined;
+    if (typeof length !== 'number') throw new TypeError(`Expected an ordered list at ${path}`);
+    const items = ownItems(blocks);
+    for (const [at, [index, block]] of items.entries()) {
+      visit(index === at ? block : undefined, `${path}[${at}]`, editable, sections);
+    }
+    if (items.length < length) visit(undefined, `${path}[${items.length}]`, editable, sections);
   }
 
   /** @param {unknown} block @param {string} path @param {boolean} parentEditable @param {boolean} [section] */
   function visit(block, path, parentEditable, section = false) {
-    if (!isRecord(block)) throw new TypeError(`Expected an identified block at ${path}`);
-    const { id, type = section ? 'section' : undefined, binding } = block;
+    const data = isRecord(block) && ownData(block);
+    if (!data) throw new TypeError(`Expected an identified block at ${path}`);
+    const { id, type = section ? 'section' : undefined, binding } = data;
     if (typeof id !== 'string' || !id || typeof type !== 'string' || !type) {
       throw new TypeError(`Expected a block id and type at ${path}`);
     }
@@ -105,12 +123,12 @@ function switchWarnings(doc, target) {
       code: 'binding-read-only', path: `${path}.binding`, ...blockRef,
       message: 'Keep the existing Document Field binding in read-only mode.',
     });
-    if (type === 'section' || Object.hasOwn(block, 'blocks')) visitList(block.blocks, `${path}.blocks`, editable);
+    if (type === 'section' || 'blocks' in data) visitList(data.blocks, `${path}.blocks`, editable);
   }
 
-  if (doc.type === 'section') visit(doc, 'doc', true);
-  else if (Object.hasOwn(doc, 'sections')) visitList(doc.sections, 'doc.sections', true, true);
-  else visitList(doc.blocks, 'doc.blocks', true);
+  if (root.type === 'section') visit(root, 'doc', true);
+  else if ('sections' in root) visitList(root.sections, 'doc.sections', true, true);
+  else visitList(root.blocks, 'doc.blocks', true);
   return warnings;
 }
 
