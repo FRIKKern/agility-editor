@@ -133,10 +133,11 @@ export function gridSnapshot(box) {
   return { cols: tracks, rows, cg, rg, colStart, colEnd, rowMin: rowHeight, pitch, top };
 }
 
-/** A copy of the grid's own edges, gaps, pitch and top (0 when it has none), or a RangeError.
- * @param {unknown} grid */
+/** A copy of the grid's own edges, gaps, pitch and top (0 when it has none), or a RangeError. One list given as both
+ * edges is read once, so a proxy cannot answer differently for each. @param {unknown} grid */
 function gridOf(grid) {
-  const colStart = numbers(own(grid, 'colStart')), colEnd = numbers(own(grid, 'colEnd'));
+  const starts = own(grid, 'colStart'), ends = own(grid, 'colEnd');
+  const colStart = numbers(starts), colEnd = ends === starts ? colStart : numbers(ends);
   const cg = num(grid, 'cg', NaN), rg = num(grid, 'rg', NaN), pitch = num(grid, 'pitch', NaN);
   const top = num(grid, 'top', 0);
   if (colStart === undefined || colEnd === undefined || colStart.length < 1 || colEnd.length !== colStart.length ||
@@ -175,7 +176,8 @@ export function areaToRect(grid, area) {
   const x = m.colStart[a[1] - 1];
   const y = m.top + (a[0] - 1) * m.pitch;
   const width = m.colEnd[a[3] - 2] - x, height = (a[2] - a[0]) * m.pitch - m.rg;
-  if (!Number.isFinite(y) || !Number.isFinite(width) || !Number.isFinite(height)) {
+  if (!Number.isFinite(y) || !Number.isFinite(width) || !Number.isFinite(height) || !Number.isFinite(x + width) ||
+    !Number.isFinite(y + height)) {
     refuse('a rect inside the coordinate range');
   }
   return { x, y, width, height };

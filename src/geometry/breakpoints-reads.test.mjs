@@ -143,6 +143,30 @@ test('a rect is four own finite numbers, and an area past the safe line range is
   assert.throws(() => rectToArea(grid, { ...home, y: home.y + 2 ** 60 }, [1, 1, 2, 2]), refused);
 });
 
+test('one list given as both column edges is read once, so a changing proxy cannot make a width', () => {
+  let reads = 0;
+  const shifty = new Proxy([0], {
+    getOwnPropertyDescriptor(target, key) {
+      if (key !== '0') return Reflect.getOwnPropertyDescriptor(target, key);
+      reads += 1;
+      return { value: reads === 1 ? 0 : 100, writable: true, enumerable: true, configurable: true };
+    },
+  });
+  const grid = { colStart: shifty, colEnd: shifty, cg: 0, rg: 0, pitch: 20, top: 0 };
+  assert.deepEqual(areaToRect(grid, [1, 1, 2, 2]), { x: 0, y: 0, width: 0, height: 20 });
+  assert.equal(reads, 1);
+});
+
+test('a rect whose bottom or right edge overflows is refused', () => {
+  const M = Number.MAX_VALUE;
+  assert.throws(() => areaToRect(gridSnapshot({ width: 1, cols: 1, rowHeight: M, top: M }), [1, 1, 2, 2]), refused);
+  const wide = { colStart: [M], colEnd: [M], cg: 0, rg: 0, pitch: 1, top: 0 };
+  assert.equal(areaToRect(wide, [1, 1, 2, 2]).width, 0, 'an edge at the range end is still a rect');
+  assert.deepEqual(areaToRect({ ...wide, colStart: [M / 2] }, [1, 1, 2, 2]),
+    { x: M / 2, y: 0, width: M / 2, height: 1 });
+  assert.throws(() => areaToRect({ ...wide, colStart: [-M] }, [1, 1, 2, 2]), refused, 'a right edge too far right');
+});
+
 test('own valid input still reads as before', () => {
   const grid = gridSnapshot({ ...box(), left: 3, top: 5 });
   assert.deepEqual(grid.colStart, [3, 29, 55, 81]);
