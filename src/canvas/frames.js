@@ -10,14 +10,14 @@ export { frameAt };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
-/** @typedef {{ value: unknown } | null} Entry */
+/** @typedef {{ value: unknown, enumerable: boolean } | null} Entry */
 /** @typedef {{ d: Map<object, Map<string, Entry>>, k: Map<object, string[]> }} Reads */
 
 const SavedMap = Map;
 const mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has;
 const apply = Reflect.apply, ownKeys = Reflect.ownKeys, describe = Object.getOwnPropertyDescriptor;
 const defineProperty = Object.defineProperty, hasOwn = Object.hasOwn, isArray = Array.isArray;
-const exec = RegExp.prototype.exec;
+const exec = RegExp.prototype.exec, isFiniteNumber = Number.isFinite, isSafeInteger = Number.isSafeInteger;
 
 const TOKEN_RE = /^token:([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)$/;
 
@@ -33,10 +33,20 @@ function isRecord(value) {
   }
 }
 
-/** A record's own enumerable data property, described once per call; else null. @param {Reads} reads
- * @param {unknown} value @param {unknown} key @returns {Entry} */
-function slot(reads, value, key) {
-  if (!isRecord(value) || (typeof key !== 'string' && typeof key !== 'number')) return null;
+/** Array.isArray, but a revoked proxy is no list. @param {unknown} value @returns {value is unknown[]} */
+function isList(value) {
+  try {
+    return isArray(value);
+  } catch {
+    return false;
+  }
+}
+
+/** A record's own data property (any object's when `any`), described once per call; else null. @param {Reads} reads
+ * @param {unknown} value @param {unknown} key @param {boolean} [any] @returns {Entry} */
+function slot(reads, value, key, any = false) {
+  if (!(any ? value !== null && typeof value === 'object' : isRecord(value))) return null;
+  if (typeof key !== 'string' && typeof key !== 'number') return null;
   const k = '' + key;
   let seen = apply(mapGet, reads.d, [value]);
   if (seen === undefined) apply(mapSet, reads.d, [value, seen = new SavedMap()]);
@@ -44,8 +54,8 @@ function slot(reads, value, key) {
   /** @type {Entry} */ let found = null;
   try {
     const entry = describe(value, k);
-    if (entry !== undefined && entry.enumerable === true && hasOwn(entry, 'value')) {
-      found = /** @type {Entry} */ ({ __proto__: null, value: entry.value });
+    if (entry !== undefined && hasOwn(entry, 'value')) {
+      found = /** @type {Entry} */ ({ __proto__: null, value: entry.value, enumerable: entry.enumerable === true });
     }
   } catch {
     found = null;
@@ -54,21 +64,22 @@ function slot(reads, value, key) {
   return found;
 }
 
-/** An own enumerable data value. @param {Reads} reads @param {unknown} value @param {unknown} key */
-function own(reads, value, key) {
-  const entry = slot(reads, value, key);
-  return entry === null ? undefined : entry.value;
+/** An own enumerable data value. @param {Reads} reads @param {unknown} value @param {unknown} key
+ * @param {boolean} [any] */
+function own(reads, value, key, any = false) {
+  const entry = slot(reads, value, key, any);
+  return entry !== null && entry.enumerable ? entry.value : undefined;
 }
 
-/** A record's own string keys, listed once per call; none for a trap that throws. @param {Reads} reads
- * @param {unknown} value @returns {string[]} */
-function keysOf(reads, value) {
-  if (!isRecord(value)) return [];
+/** A record's (or a list's, when `any`) own string keys, listed once per call; none for a trap that throws.
+ * @param {Reads} reads @param {unknown} value @param {boolean} [any] @returns {string[]} */
+function keysOf(reads, value, any = false) {
+  if (!(any ? isList(value) : isRecord(value))) return [];
   let keys = apply(mapGet, reads.k, [value]);
   if (keys !== undefined) return keys;
   keys = [];
   try {
-    const all = ownKeys(value);
+    const all = ownKeys(/** @type {object} */ (value));
     for (let i = 0; i < all.length; i++) if (typeof all[i] === 'string') put(keys, keys.length, all[i]);
   } catch {
     keys = [];
@@ -87,7 +98,7 @@ function put(on, key, value) {
 const framesOf = (reads, section) => own(reads, own(reads, section, 'layout'), 'frames');
 
 /** Whether `frames` stores frame `name`. @param {Reads} reads @param {unknown} frames @param {unknown} name */
-const stored = (reads, frames, name) => slot(reads, frames, name) !== null;
+const stored = (reads, frames, name) => slot(reads, frames, name)?.enumerable === true;
 
 /** Whether `frame` is the reference frame. @param {Reads} reads @param {unknown} frame */
 const isRef = (reads, frame) => own(reads, frame, 'ref') === true;
@@ -102,8 +113,71 @@ function refOf(reads, frames) {
   const keys = keysOf(reads, frames);
   for (let i = 0; i < keys.length; i++) {
     const frame = slot(reads, frames, keys[i]);
-    if (frame !== null && isRef(reads, frame.value)) return [keys[i], frame.value];
+    if (frame !== null && frame.enumerable && isRef(reads, frame.value)) return [keys[i], frame.value];
   }
+}
+
+/** A list's own length when a safe integer from 0 to 2^32 - 1, else -1. @param {Reads} reads @param {unknown} list */
+function lengthOf(reads, list) {
+  const length = isList(list) ? slot(reads, list, 'length', true)?.value : -1;
+  return typeof length === 'number' && isSafeInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
+}
+
+/** compact-policy.js itemsOf through the cache: own data items below the own length, in index order.
+ * @param {Reads} reads @param {unknown} list @returns {unknown[]} */
+function itemsOf(reads, list) {
+  const length = lengthOf(reads, list), keys = length > 0 ? keysOf(reads, list, true) : [];
+  /** @type {number[]} */ const at = [];
+  /** @type {unknown[]} */ const items = [];
+  for (let i = 0; i < keys.length; i++) {
+    const index = +keys[i];
+    if (!isSafeInteger(index) || index < 0 || index >= length || '' + index !== keys[i]) continue;
+    let k = at.length;
+    for (; k > 0 && at[k - 1] > index; k--) put(at, k, at[k - 1]);
+    put(at, k, index);
+  }
+  for (let i = 0; i < at.length; i++) {
+    const item = own(reads, list, at[i], true);
+    if (item !== undefined) put(items, items.length, item);
+  }
+  return items;
+}
+
+/** compact-policy.js numbersOf through the cache: a copy of `size` own numbers (finite when `finite`), else
+ * undefined. @param {Reads} reads @param {unknown} list @param {number} size @param {boolean} finite */
+function numbersOf(reads, list, size, finite) {
+  if (lengthOf(reads, list) !== size) return undefined;
+  /** @type {number[]} */ const out = [];
+  for (let i = 0; i < size; i++) {
+    const n = own(reads, list, i, true);
+    if (typeof n !== 'number' || (finite && !isFiniteNumber(n))) return undefined;
+    put(out, i, n);
+  }
+  return out;
+}
+
+/** The M0 suggestion from a copy of what compactSuggestion reads, made through the cache: block ids, and each
+ * reference place's area and focal point. Two levels deep, so no cycle is walked; anything shared is read once.
+ * @param {Reads} reads @param {unknown} section @param {unknown} ref @param {unknown} cols
+ * @returns {Record<string, Place>} */
+function suggestion(reads, section, ref, cols) {
+  const blocks = itemsOf(reads, own(reads, section, 'blocks'));
+  /** @type {{ id: string }[]} */ const ids = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const id = own(reads, blocks[i], 'id', true);
+    if (typeof id === 'string') put(ids, ids.length, { id });
+  }
+  const places = own(reads, ref, 'places'), keys = keysOf(reads, places);
+  /** @type {Record<string, Place>} */ const kept = {};
+  for (let i = 0; i < keys.length; i++) {
+    const place = own(reads, places, keys[i]);
+    const area = numbersOf(reads, own(reads, place, 'area', true), 4, true);
+    if (area === undefined) continue;
+    const focal = numbersOf(reads, own(reads, place, 'focal', true), 2, false);
+    put(kept, keys[i], /** @type {Place} */ (focal === undefined ? { area } : { area, focal }));
+  }
+  return compactSuggestion(/** @type {Section} */ (/** @type {unknown} */ ({ blocks: ids })),
+    /** @type {any} */ ({ places: kept }), /** @type {number} */ (cols));
 }
 
 /** Converts a seam 1 grid token name such as "token:row.m" to a CSS custom-property reference. */
@@ -153,8 +227,8 @@ export const placeOf = (places, id) => /** @type {Place | undefined} */ (own(fre
 /**
  * The places to draw for `frameName`: the effective frame's own pinned places, or derived boxes from the reference
  * frame (seam 1 rule 3). The derived boxes are the M0 suggestion (compact-policy.js), which every edit in a derived
- * frame writes as its places, so pinning it moves nothing. The suggestion gets the section's own blocks and the
- * reference frame's own places, so nothing read here is read again there.
+ * frame writes as its places, so pinning it moves nothing. The suggestion gets a copy of what it reads, made here,
+ * so nothing is read twice.
  * @param {Section | null} section @param {string} frameName @returns {Record<string, Place>}
  */
 export function resolvePlaces(section, frameName) {
@@ -168,6 +242,5 @@ export function resolvePlaces(section, frameName) {
   if (isRecord(places)) return /** @type {Record<string, Place>} */ (places);
   const ref = refOf(reads, frames);
   if (!ref) return {};
-  return compactSuggestion(/** @type {Section} */ (/** @type {unknown} */ ({ blocks: own(reads, section, 'blocks') })),
-    /** @type {any} */ ({ places: own(reads, ref[1], 'places') }), /** @type {number} */ (own(reads, frame, 'cols')));
+  return suggestion(reads, section, ref[1], own(reads, frame, 'cols'));
 }

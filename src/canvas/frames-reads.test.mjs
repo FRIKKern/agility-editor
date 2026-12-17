@@ -108,6 +108,22 @@ test('each (object, key) and each key list is read once per call, a shared frame
   assert.equal(pinned, places.proxy);
 });
 
+test('the M0 suggestion reads a shared block, place, area or focal point once per call', () => {
+  const plain = section(), s = section(), focal = counted([0.5, 0.5]), area = counted([1, 1, 3, 7]);
+  const block = counted({ type: 'text', id: 'b1' }), place = counted({ area: [1, 7, 3, 13] });
+  plain.layout.frames.wide.places = { b1: { area: [1, 1, 3, 7], focal: [0.5, 0.5] },
+    b2: { area: [1, 1, 3, 7], focal: [0.5, 0.5] }, b3: { area: [1, 7, 3, 13] }, b4: { area: [1, 7, 3, 13] } };
+  plain.blocks = [{ type: 'text', id: 'b1' }, { type: 'text', id: 'b1' }];
+  s.layout.frames.wide.places = { b1: { area: area.proxy, focal: focal.proxy },
+    b2: { area: area.proxy, focal: focal.proxy }, b3: place.proxy, b4: place.proxy };
+  const blocks = counted([block.proxy, block.proxy]);
+  s.blocks = blocks.proxy;
+  const got = resolvePlaces(s, 'compact');
+  assert.deepEqual([twice(focal.n), twice(area.n), twice(block.n), twice(place.n), twice(blocks.n)],
+    [[], [], [], [], []]);
+  assert.deepEqual(got, resolvePlaces(plain, 'compact'));
+});
+
 test('a throwing or revoked proxy holds nothing and throws nothing', () => {
   const s = thrower(), frames = section(thrower()), frame = section({ wide: thrower() });
   const pinnedRevoked = section({ wide: { cols: 12, ref: true, places: revoked() } });
