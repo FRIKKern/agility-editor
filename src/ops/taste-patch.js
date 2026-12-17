@@ -178,14 +178,15 @@ function reviewRows(candidate, surface, index) {
  */
 export function planTastePatch(checkpoint, surface, candidate) {
   if (!SURFACES.has(surface)) refuse('surface', 'surface', 'expected web, email or tui');
-  const data = snapshot(checkpoint, 'checkpoint', 'checkpoint');
-  const rows = reviewRows(candidate, surface, blockIndex(data));
+  // The checkpoint is screened, cloned before the refinements are read, and the clone is what is validated and kept.
+  snapshot(checkpoint, 'checkpoint', 'checkpoint');
   let baseline;
   try {
     baseline = structuredClone(checkpoint);
   } catch {
     refuse('checkpoint', 'checkpoint', 'expected a checkpoint that can be cloned');
   }
+  const rows = reviewRows(candidate, surface, blockIndex(snapshot(baseline, 'checkpoint', 'checkpoint')));
   /** @type {Preview<T>} */
   const preview = { stage: 2, surface, checkpoint: baseline, refinements: rows.map(({ refinement }) => refinement) };
 

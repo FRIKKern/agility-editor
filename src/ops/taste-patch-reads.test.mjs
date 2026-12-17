@@ -100,3 +100,16 @@ test('apply and inverse refuse a hostile current value as stale, never thrown th
   const preview = planned.apply(page());
   assert.deepEqual(planned.inverse(preview), page());
 });
+
+test('the plan keeps the checkpoint it validated, even if reading the refinements changes it', () => {
+  const checkpoint = page();
+  const framed = [{ blockId: 'f1', mediaFraming: { fit: 'cover' } }];
+  const candidate = new Proxy(framed, {
+    ownKeys(target) {
+      checkpoint.blocks[1].type = 'paragraph';
+      return Reflect.ownKeys(target);
+    },
+  });
+  const planned = plan(checkpoint, candidate);
+  assert.equal(planned.apply(page()).checkpoint.blocks[1].type, 'figure');
+});

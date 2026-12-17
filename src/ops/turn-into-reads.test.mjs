@@ -141,3 +141,42 @@ test('a conversion with own data still converts and inverts', () => {
   assert.deepEqual(done.inverse, { op: 'replace-block', id: 'b9', block: callout, section: 's1', ifRev: '3' });
   assert.deepEqual(applyTurnInto(done.section, done.inverse).section, input);
 });
+
+test('a sparse ledger with an extra key is refused, never filled from Array.prototype', () => {
+  const stated = [];
+  stated[1] = 'title';
+  Object.defineProperty(stated, 'extra', { value: 'x', enumerable: true });
+  polluted(Array.prototype, 0, 'subtitle', () => {
+    refuses(() => applyTurnInto(section(), { ...op(), map: {}, drops: stated }), 'drops');
+  });
+});
+
+/** A block whose id reads `first` once, then `later`. @param {string} first @param {string} later */
+function shifting(first, later) {
+  let reads = 0;
+  return new Proxy({ id: first, type: 'callout', title: 'Updates', subtitle: 'Details' }, {
+    getOwnPropertyDescriptor(target, key) {
+      const slot = Reflect.getOwnPropertyDescriptor(target, key);
+      return key === 'id' && slot && reads++ ? { ...slot, value: later } : slot;
+    },
+  });
+}
+
+test('a block is read once: an id that changes between reads cannot swap the block', () => {
+  const inverse = { op: 'replace-block', id: 'b9', block: shifting('b9', 'zz') };
+  const restored = applyTurnInto(section(), inverse).section.blocks[1];
+  assert.equal(restored.id, 'b9');
+  refuses(() => applyTurnInto({ ...section(), blocks: [section().blocks[0], shifting('b9', 'zz')] }, op()), 'block');
+});
+
+test('the section is copied from its own data: no getter runs and no get trap answers', () => {
+  let runs = 0;
+  const getter = Object.defineProperty(section(), 'note', { enumerable: true, get() { runs++; return 'x'; } });
+  refuses(() => applyTurnInto(getter, op()), 'section');
+  assert.equal(runs, 0);
+  const layout = { mode: 'stack' };
+  const forged = new Proxy({ ...section(), layout }, {
+    get: (target, key) => key === 'layout' ? 'forged' : Reflect.get(target, key),
+  });
+  assert.deepEqual(applyTurnInto(forged, op()).section.layout, layout);
+});

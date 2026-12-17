@@ -45,12 +45,12 @@ function data(value, code, seen = new Set()) {
   try {
     const list = Array.isArray(value), proto = Object.getPrototypeOf(value);
     if (seen.has(value) || proto !== (list ? Array.prototype : Object.prototype) && (list || proto !== null)) invalid();
-    const keys = Reflect.ownKeys(value);
-    if (list && keys.length !== Object.getOwnPropertyDescriptor(value, 'length')?.value + 1) invalid();
+    const keys = Reflect.ownKeys(value), length = list && Object.getOwnPropertyDescriptor(value, 'length')?.value;
+    // Every index is read, so a hole cannot hide behind an extra key; the count bounds the length first.
+    if (list && keys.length !== length + 1) invalid();
     seen.add(value);
     const copy = list ? [] : Object.create(null);
-    for (const key of keys) {
-      if (list && key === 'length') continue;
+    for (const key of list ? Array.from({ length }, (_, index) => String(index)) : keys) {
       const slot = Object.getOwnPropertyDescriptor(value, key);
       if (typeof key !== 'string' || !slot?.enumerable || !Object.hasOwn(slot, 'value')) invalid();
       const item = data(slot.value, code, seen);
@@ -64,10 +64,27 @@ function data(value, code, seen = new Set()) {
   }
 }
 
+/** The section's own enumerable data properties, read once, in a copy the result is built from; an accessor is
+ * refused, never run. @param {unknown} section @returns {Record<string, any>} */
+function record(section) {
+  const copy = {};
+  try {
+    if (section === null || typeof section !== 'object') return copy;
+    for (const key of Reflect.ownKeys(section)) {
+      const slot = Object.getOwnPropertyDescriptor(section, key);
+      if (!slot?.enumerable) continue;
+      if (!Object.hasOwn(slot, 'value')) throw 0;
+      Object.defineProperty(copy, key, { value: slot.value, enumerable: true, writable: true, configurable: true });
+    }
+    return copy;
+  } catch {
+    return refuse('section', 'the section must be data');
+  }
+}
+
 /** The section's block list as own items by index: a hole or an accessor is no block, and Array.prototype never
- * supplies one. @param {unknown} section */
-function children(section) {
-  const blocks = own(section, 'blocks', 'section');
+ * supplies one. @param {unknown} blocks */
+function children(blocks) {
   try {
     if (!Array.isArray(blocks)) return refuse('block', 'the section has no block list');
     /** @type {any[]} */ const list = new Array(Object.getOwnPropertyDescriptor(blocks, 'length')?.value);
@@ -105,9 +122,9 @@ function converted(block, op) {
 
 /** @param {Record<string, any>} op @returns {Block} */
 function restored(op) {
-  const block = op.block;
-  if (!block || own(block, 'id', 'op') !== op.id) refuse('id', 'the inverse must restore the same block id');
-  const copy = data(block, 'op');
+  // Copied once first, so the id checked is the id restored.
+  const copy = op.block === undefined ? undefined : data(op.block, 'op');
+  if (!copy || own(copy, 'id', 'op') !== op.id) refuse('id', 'the inverse must restore the same block id');
   if (!getTypeContract(copy.type)) refuse('type', 'the inverse block type has no conversion contract');
   return structuredClone(copy);
 }
@@ -125,26 +142,24 @@ export function applyTurnInto(section, op) {
     refuse('op', 'expected turn-into or its replace-block inverse');
   }
   const { id, section: target, ifRev } = fields;
-  if (target !== undefined && target !== own(section, 'id', 'section')) {
+  const shell = record(section);
+  if (target !== undefined && target !== own(shell, 'id', 'section')) {
     refuse('section', 'the op names a different section');
   }
   if (typeof id !== 'string' || !id) refuse('id', 'turn-into names one block id');
-  const next = children(section);
+  const next = children(own(shell, 'blocks', 'section'));
   const matches = Object.keys(next).filter((index) => own(next[index], 'id', 'block') === id);
-  if (matches.length !== 1) refuse('block', 'the block id must name exactly one child of this section');
+  // The match is copied, then checked again on the copy, so a block whose id changes between reads is refused.
+  const block = matches.length === 1 ? data(next[matches[0]], 'block') : undefined;
+  if (own(block, 'id', 'block') !== id) refuse('block', 'the block id must name exactly one child of this section');
   const [index] = matches;
-  const block = data(next[index], 'block');
   next[index] = fields.op === 'turn-into' ? converted(block, fields) : restored(fields);
-  try {
-    return {
-      section: { ...section, blocks: next },
-      inverse: {
-        op: 'replace-block', id, block: structuredClone(block),
-        ...(target !== undefined && { section: target }),
-        ...(ifRev !== undefined && { ifRev }),
-      },
-    };
-  } catch {
-    return refuse('section', 'the section cannot be read');
-  }
+  return {
+    section: /** @type {Section} */ (Object.assign(shell, { blocks: next })),
+    inverse: {
+      op: 'replace-block', id, block: structuredClone(block),
+      ...(target !== undefined && { section: target }),
+      ...(ifRev !== undefined && { ifRev }),
+    },
+  };
 }
