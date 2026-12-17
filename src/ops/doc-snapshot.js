@@ -1,4 +1,5 @@
 import { isDataRecord } from '../model/intent.js';
+import { isPlaceId } from '../model/place.js';
 import { normalizeSurfaceId } from '../model/surface-id.js';
 
 /** @typedef {Record<string, unknown>} Data */
@@ -7,6 +8,18 @@ import { normalizeSurfaceId } from '../model/surface-id.js';
 
 const CURRENT_VERSION = 2;
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+// A place is keyed by its block's id, and a block id may be any string (src/model/migrate-section.js), so a key of
+// <section>.layout.frames.<frame>.places that is one of that section's block ids is data, __proto__ included.
+const PLACES = ['layout', 'frames', '*', 'places'];
+
+/** Where a member sits on a section's path to its places, or undefined off it.
+ * @typedef {{ section: object, depth: number }} Scope
+ * @param {object} object @param {string} key @param {Scope} [scope] @returns {Scope | undefined} */
+function step(object, key, scope) {
+  if (scope && (PLACES[scope.depth] === '*' || PLACES[scope.depth] === key))
+    return { section: scope.section, depth: scope.depth + 1 };
+  return key === PLACES[0] ? { section: object, depth: 1 } : undefined;
+}
 
 /** @param {string} message @returns {never} */
 function invalid(message) {
@@ -20,10 +33,12 @@ function readSlot(object, key, path) {
   return slot.value;
 }
 
-/** Emit record members directly so integer-like keys also follow string order.
- * @param {unknown} value @param {string} [path] @param {Set<object>} [ancestors] @returns {string}
+/** Emit record members directly so integer-like keys also follow string order. `blocks` sorts before `layout`, so
+ * a section's blocks are checked data before isPlaceId reads them for one of its places keys.
+ * @param {unknown} value @param {string} [path] @param {Set<object>} [ancestors] @param {Scope} [scope]
+ * @returns {string}
  */
-function canonicalJSON(value, path = 'snapshot', ancestors = new Set()) {
+function canonicalJSON(value, path = 'snapshot', ancestors = new Set(), scope = undefined) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
     return JSON.stringify(value);
   const list = Array.isArray(value);
@@ -47,11 +62,12 @@ function canonicalJSON(value, path = 'snapshot', ancestors = new Set()) {
   } else {
     const members = keys.map((key) => {
       if (typeof key !== 'string') invalid(`${path} needs string keys`);
-      if (UNSAFE_KEYS.has(key)) invalid(`${path} contains an unsafe key`);
       return key;
     }).sort().map((key) => {
-      const at = `${path}.${key}`;
-      return `${JSON.stringify(key)}:${canonicalJSON(readSlot(object, key, at), at, ancestors)}`;
+      const placeKey = scope?.depth === PLACES.length && isPlaceId(scope.section, key);
+      if (UNSAFE_KEYS.has(key) && !placeKey) invalid(`${path} contains an unsafe key`);
+      const at = `${path}.${key}`, inner = placeKey ? undefined : step(object, key, scope);
+      return `${JSON.stringify(key)}:${canonicalJSON(readSlot(object, key, at), at, ancestors, inner)}`;
     });
     json = `{${members.join(',')}}`;
   }
