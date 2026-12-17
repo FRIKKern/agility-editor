@@ -1,6 +1,6 @@
 import { equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { DRAFT_IMAGE_TOO_LARGE as IMAGE, DRAFT_SIZE_HELP as PAGE, draftTooLarge, tooLargeWords as words }
+import { DRAFT_IMAGE_TOO_LARGE as IMAGE, DRAFT_SIZE_HELP as PAGE, draftPayload, draftTooLarge, tooLargeWords as words }
   from './draft-size.js';
 
 /** Send runtime input through the boundary even when it fails the declared types. @param {unknown} a
@@ -105,4 +105,16 @@ test('a big page stays too big when TextEncoder or a typed array’s length is r
   const typed = Object.getPrototypeOf(Uint8Array.prototype);
   planted(typed, 'length', { get: () => 0 }, () => equal(draftTooLarge(big), true));
   equal(draftTooLarge('x'), false);
+});
+
+test('a replaced JSON.stringify cannot make a big page’s body look small', () => {
+  const text = 'x'.repeat(1024 * 1024);
+  const section = { type: 'section', id: 's1', blocks: [{ id: 'p1', type: 'paragraph', text }] };
+  let payload = '';
+  planted(JSON, 'stringify', { value: () => '{}', writable: true }, () => {
+    payload = draftPayload(section, [], 'r1', undefined);
+  });
+  equal(payload.length > 1024 * 1024, true);
+  equal(draftTooLarge(payload), true);
+  equal(JSON.parse(payload).rev, 'r1');
 });

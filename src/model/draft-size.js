@@ -15,6 +15,7 @@ const defineProperty = Object.defineProperty;
 const isSafeInteger = Number.isSafeInteger;
 const isArray = Array.isArray;
 const charCodeAt = String.prototype.charCodeAt;
+const stringify = JSON.stringify;
 const encode = TextEncoder.prototype.encode;
 const encoder = new TextEncoder();
 const byteCount = /** @type {() => number} */ (describe(Object.getPrototypeOf(Uint8Array.prototype), 'length')?.get);
@@ -28,8 +29,9 @@ export const DRAFT_IMAGE_TOO_LARGE = 'This image is too big: with it, the page w
   + 'and can’t be saved. Choose a smaller image or paste a web address.';
 
 /** The exact PUT body, so the inspector and the save count the same bytes. `missing` names bound fields the list
- * leaves out on purpose (field-ledger.js). */
-export const draftPayload = (section, fields, rev, missing) => JSON.stringify({ section, fields, rev, missing });
+ * leaves out on purpose (field-ledger.js). JSON.stringify is taken at load, so a page that replaces it cannot make
+ * a big page's body look small. */
+export const draftPayload = (section, fields, rev, missing) => stringify({ section, fields, rev, missing });
 
 /** Whether the payload's UTF-8 bytes are over the limit. A payload that is not a string has none. A page that has
  * replaced TextEncoder's encode or a typed array's length cannot make a big page look small.
