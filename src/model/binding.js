@@ -8,6 +8,11 @@
 
 import { copyOwn, isList, ownData, ownItems } from './own-data.js';
 
+// A field path is checked with builtins taken at load, so a page that replaces a String, Array, RegExp, Set or Map
+// member cannot make an unsafe path pass or a safe one fail.
+const apply = Reflect.apply, define = Object.defineProperty;
+const exec = RegExp.prototype.exec, indexOf = String.prototype.indexOf, slice = String.prototype.slice;
+const setHas = Set.prototype.has, mapHas = Map.prototype.has;
 const SEGMENT = /^[a-zA-Z_][a-zA-Z0-9_-]*$/;
 const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
 const FIELD_MODES = new Map([
@@ -22,8 +27,17 @@ const BLOCK_MODES = new Map([
 /** @param {unknown} field @returns {string[] | undefined} */
 export function fieldPath(field) {
   if (typeof field !== 'string') return;
-  const parts = field.split('.');
-  if (parts.every((part) => SEGMENT.test(part) && !UNSAFE.has(part))) return parts;
+  /** @type {string[]} */ const parts = [];
+  for (let from = 0; ;) {
+    const dot = apply(indexOf, field, ['.', from]);
+    const part = apply(slice, field, [from, dot < 0 ? field.length : dot]);
+    if (apply(exec, SEGMENT, [part]) === null || apply(setHas, UNSAFE, [part])) return;
+    // Defined, not assigned, so an index setter on Array.prototype never sees a part.
+    define(parts, parts.length, /** @type {PropertyDescriptor} */ ({ __proto__: null, value: part, enumerable: true,
+      writable: true, configurable: true }));
+    if (dot < 0) return parts;
+    from = dot + 1;
+  }
 }
 
 /** A revoked proxy, on which Array.isArray throws, is no record.
@@ -85,7 +99,7 @@ function blockType(block) {
 
 /** @param {unknown} type @returns {type is FieldSchema['type']} */
 export function isFieldType(type) {
-  return typeof type === 'string' && FIELD_MODES.has(type);
+  return typeof type === 'string' && apply(mapHas, FIELD_MODES, [type]);
 }
 
 /** @param {unknown} value */
