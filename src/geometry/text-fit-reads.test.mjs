@@ -142,3 +142,61 @@ test('a size that leaves the finite range is refused instead of read as NaN or I
   assert.throws(() => measure('note', { width: '360' }), RangeError);
   assert.throws(() => measure('note', { zoom: '2' }), RangeError);
 });
+
+test('a block, options and rect that are one object read each field once', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  const one = new Proxy({ text: 'note', width: 360, height: 20 }, {
+    getOwnPropertyDescriptor(target, key) {
+      reads[String(key)] = (reads[String(key)] ?? 0) + 1;
+      if (reads[String(key)] > 1) throw new Error(`second read of ${String(key)}`);
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const counted = () => {
+    for (const key of Object.keys(reads)) delete reads[key];
+  };
+  /** @type {unknown[]} */ const results = [];
+  for (const run of [() => clip('note', one, one), () => clip(one, one, one), () => measure(one, one),
+    () => rows(one, 360, 20, one)]) {
+    counted();
+    try {
+      results.push(run());
+    } catch (error) {
+      results.push(error);
+    }
+    for (const key of Object.keys(reads)) assert.equal(reads[key], 1, key);
+  }
+  assert.deepEqual(results[0], { ...NOTE, verticalClipping: false, verticalDelta: 0, horizontalDelta: 0 });
+  assert.deepEqual(results[1], results[0]);
+  assert.deepEqual(results[2], NOTE);
+  assert.equal(results[3], 1);
+});
+
+test('a line break at the end of the copy reads no index on String.prototype', () => {
+  let calls = 0;
+  /** @type {unknown[]} */ const results = [];
+  Object.defineProperty(String.prototype, '1',
+    { configurable: true, get() { calls += 1; throw new Error('inherited'); } });
+  Object.defineProperty(String.prototype, '2', { configurable: true, get() { calls += 1; return '\n'; } });
+  try {
+    for (const run of [() => measure('\r'), () => measure('a\r'), () => clip({ text: '\r' }, { width: 360, height: 0 }),
+      () => rows('a\r', 360, 20)]) {
+      try {
+        results.push(run());
+      } catch (error) {
+        results.push(error);
+      }
+    }
+  } finally {
+    Reflect.deleteProperty(String.prototype, '1');
+    Reflect.deleteProperty(String.prototype, '2');
+  }
+  assert.equal(Object.hasOwn(String.prototype, '1') || Object.hasOwn(String.prototype, '2'), false);
+  assert.equal(calls, 0);
+  assert.deepEqual(results[0], { lineCount: 2, requiredHeight: 40, requiredWidth: 0, maxTokenWidth: 0,
+    horizontalOverflow: false });
+  assert.deepEqual(results[1], { lineCount: 2, requiredHeight: 40, requiredWidth: 8, maxTokenWidth: 8,
+    horizontalOverflow: false });
+  assert.equal(/** @type {any} */ (results[2]).verticalDelta, 40);
+  assert.equal(results[3], 2);
+});

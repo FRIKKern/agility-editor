@@ -48,10 +48,11 @@ function own(value, key) {
 /** @param {RegExp} pattern @param {string} text */
 const matches = (pattern, text) => apply(exec, pattern, [text]) !== null;
 
-/** The options' fields, each read once. @param {unknown} opts @returns {ReadOptions} */
-function optionsOf(opts) {
+/** The options' fields, each read once. Width is read only where the options give it, so options that are also the
+ * rect are not read twice. @param {unknown} opts @param {boolean} sized @returns {ReadOptions} */
+function optionsOf(opts, sized) {
   return { surface: own(opts, 'surface'), zoom: own(opts, 'zoom'), copyScale: own(opts, 'copyScale'),
-    width: own(opts, 'width') };
+    width: sized ? own(opts, 'width') : undefined };
 }
 
 /** @param {string} word */
@@ -113,7 +114,7 @@ function measure(block, opts) {
   let breaks = 0;
   for (let i = 0; i < length; i += 1) {
     if (!isBreak(value[i])) continue;
-    if (value[i] === '\r' && value[i + 1] === '\n') i += 1;
+    if (value[i] === '\r' && i + 1 < length && value[i + 1] === '\n') i += 1;
     breaks += 1;
   }
   let lineCount = 0;
@@ -121,7 +122,8 @@ function measure(block, opts) {
   let maxTokenWidth = 0;
   let line = 0;
   let start = 0;
-  // A paragraph ends at each line break and at the end of the copy; a word ends at a breakable space too.
+  // A paragraph ends at each line break and at the end of the copy; a word ends at a breakable space too. Every
+  // index read stays inside the copy, so no index on String.prototype is read.
   for (let i = 0; i <= length; i += 1) {
     const ch = i < length ? value[i] : '\n';
     const end = isBreak(ch);
@@ -141,7 +143,7 @@ function measure(block, opts) {
       requiredWidth = max(requiredWidth, widthFor(line));
       if (line || breaks > 0) lineCount += 1;
       line = 0;
-      if (ch === '\r' && value[i + 1] === '\n') i += 1;
+      if (ch === '\r' && i + 1 < length && value[i + 1] === '\n') i += 1;
     }
     start = i + 1;
   }
@@ -164,7 +166,7 @@ function measure(block, opts) {
  * @param {MeasureOptions} [opts]
  */
 export function measureTextBlock(block, opts = {}) {
-  return measure(block, optionsOf(opts));
+  return measure(block, optionsOf(opts, true));
 }
 
 /**
@@ -176,7 +178,7 @@ export function measureTextBlock(block, opts = {}) {
  * @param {TextFitOptions} [opts]
  */
 export function computeMinRowsForText(block, colsOrPxWidth, rowPitch, opts = {}) {
-  const read = optionsOf(opts);
+  const read = optionsOf(opts, false);
   const tui = read.surface === 'tui';
   validateSize(colsOrPxWidth, 'width', tui);
   validateSize(rowPitch, 'rowPitch', tui);
@@ -194,7 +196,7 @@ export function computeMinRowsForText(block, colsOrPxWidth, rowPitch, opts = {})
  * @param {TextFitOptions} [opts]
  */
 export function detectTextClipping(block, rect, opts = {}) {
-  const read = optionsOf(opts);
+  const read = optionsOf(opts, false);
   const tui = read.surface === 'tui';
   const width = own(rect, 'width');
   const height = own(rect, 'height');
