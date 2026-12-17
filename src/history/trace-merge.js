@@ -1,12 +1,11 @@
 // Two-client trace merge (M6). Each client stamps its ops as { clientId, seq, lamport, op } and sends them as a trace.
-// The merge depends only on the set of stamped ops. Entries are screened, retries are deduplicated, and the rest are
-// sorted by (lamport, clientId, seq). They are then folded over the base one at a time through the caller's `step`,
-// which must throw OpRefused for any op that would leave an invalid document. A refused op is reported and never
-// stored. When a later op replaces another client's place, pin, variant, site styles or binding, the replaced write
-// is kept as a restore op that applies to the merged document (docs/SEAMS.md seam 2 rule 4). Two clients with the
-// same base and the same ops get the same document, whatever order the ops arrived in. A trace is made against the
-// base and the client's own earlier ops only: a domain's `intent` reads that view, so a positional op keeps its
-// target.
+// Entries are screened, retries are deduplicated, and the rest are sorted by (lamport, clientId, seq). They are then
+// folded over the base one at a time through the caller's `step`, which must throw OpRefused for any op that would
+// leave an invalid document. A refused op is reported and never stored. When a later op replaces another client's
+// place, pin, variant, site styles or binding, the replaced write is kept as a restore op that applies to the merged
+// document (docs/SEAMS.md seam 2 rule 4). Two clients with the same base and the same ops get the same document,
+// whatever order the ops arrived in. A trace is made against the base and the client's own earlier ops only: a
+// domain's `intent` reads that view, so a positional op keeps its target.
 
 import { OpRefused } from '../ops/place.js';
 
@@ -38,7 +37,9 @@ export const safeName = (value) => typeof value === 'string' && value.length > 0
   && !BANNED.has(value);
 const isCount = (/** @type {unknown} */ value) => Number.isSafeInteger(value) && /** @type {number} */ (value) >= 0;
 
-/** The last refusal, told from a trap's throw by identity. */
+/** Own enumerable data only, no prototype. @param {any} value */
+const own = (value) => ({ __proto__: null, ...value });
+// The last refusal, told from a trap's throw by identity.
 let refused;
 /** @param {string} path @param {string} message @returns {never} */
 const refuse = (path, message) => { throw (refused = new OpRefused('trace', `${path} ${message}`)); };
@@ -82,7 +83,7 @@ export function sortKeys(value) {
 /** @param {unknown} entry @param {string} path @returns {StampedOp} */
 function screen(entry, path) {
   if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) refuse(path, 'is not a stamped op');
-  const { clientId, seq, lamport, op } = /** @type {any} */ ({ __proto__: null, ...entry });
+  const { clientId, seq, lamport, op } = own(entry);
   if (Object.keys(entry).some((key) => !STAMP_KEYS.has(key))) refuse(path, 'has a key that is not a stamp');
   if (!safeName(clientId)) refuse(`${path}.clientId`, 'is not a client id');
   if (!isCount(seq) || !isCount(lamport)) refuse(path, 'needs whole seq and lamport numbers');
@@ -130,25 +131,26 @@ export function orderTraces(traces) {
 
 /** The value an op writes as a whole, if any: later writes to it replace earlier ones. @param {Op} op */
 function target(op) {
-  switch (op.op) {
-    case 'place': return ['place', op.section, op.frame, op.id];
-    case 'pin-frame': return ['pin', op.section, op.frame];
-    case 'set-section-variant': return ['variant', op.section];
-    case 'set-site-styles': return ['site-styles', op.section];
-    case 'bind-field': case 'unbind-field': return ['binding', op.section, op.id];
+  const { op: verb, section, frame, id } = own(op);
+  switch (verb) {
+    case 'place': return ['place', section, frame, id];
+    case 'pin-frame': return ['pin', section, frame];
+    case 'set-section-variant': return ['variant', section];
+    case 'set-site-styles': return ['site-styles', section];
+    case 'bind-field': case 'unbind-field': return ['binding', section, id];
     default: return null;
   }
 }
 
 /** @param {Op} op */
 function checkNames(op) {
-  const { op: verb, section, block } = /** @type {Op} */ ({ __proto__: null, ...op });
+  const { op: verb, section, block } = own(op);
   if (typeof verb !== 'string') throw new OpRefused('op', 'an op names its verb');
   if (!safeName(section)) throw new OpRefused('section', 'a merged op names its section');
   for (const field of NAME_FIELDS) {
     if (Object.hasOwn(op, field) && !safeName(op[field])) throw new OpRefused('id', `${field} is not a usable name`);
   }
-  if (block !== undefined && !safeName(block?.id)) throw new OpRefused('id', 'block.id is not a usable name');
+  if (block !== undefined && !safeName(own(block).id)) throw new OpRefused('id', 'block.id is not a usable name');
 }
 
 /** @param {unknown} error */
@@ -207,16 +209,16 @@ export function mergeTraces(base, traces, step, domain = {}) {
     const old = winners.get(key);
     if (old) lose(key, stamped, old);
     if (parts[0] === 'pin') {
-      // A pin writes or clears every place in its frame, so it replaces the places written there before it.
+      // A pin writes or clears every place in its frame, replacing the earlier places there.
       for (const [placeKey, entry] of winners) {
         const [kind, section, frame] = entry.parts;
-        if (kind !== 'place' || section !== op.section || frame !== op.frame) continue;
+        if (kind !== 'place' || section !== parts[1] || frame !== parts[2]) continue;
         lose(placeKey, stamped, entry);
         winners.delete(placeKey);
       }
     } else if (parts[0] === 'place') {
       // While a pin-frame that left the frame derived holds it, a place there writes every box and replaces it.
-      const pinKey = JSON.stringify(['pin', op.section, op.frame]), holder = winners.get(pinKey);
+      const pinKey = JSON.stringify(['pin', parts[1], parts[2]]), holder = winners.get(pinKey);
       if (holder && domain.derived?.(holder.after, op)) {
         lose(pinKey, stamped, holder);
         winners.delete(pinKey);

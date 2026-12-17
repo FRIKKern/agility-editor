@@ -76,3 +76,17 @@ test('options or a review that cannot be read are refused, never thrown past the
     refuses(() => recordTasteIteration(journal, bad), 'stale');
   }
 });
+
+test('a record is counted as it is copied, so one that empties itself is never stored empty', () => {
+  let calls = 0;
+  const fading = () => new Proxy({}, {
+    ownKeys: () => (calls++ ? [] : ['stage']),
+    getOwnPropertyDescriptor: () => ({ value: 2, enumerable: true, writable: true, configurable: true }),
+  });
+  const journal = start();
+  const next = recordTasteIteration(journal, review(journal, { candidate: fading() }));
+  assert.deepEqual(currentTaste(next).ir, { stage: 2 });
+  calls = 0;
+  const fresh = createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: fading() });
+  assert.deepEqual(fresh.checkpoint, { stage: 2 });
+});

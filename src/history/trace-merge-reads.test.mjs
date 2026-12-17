@@ -56,3 +56,22 @@ test('a revoked or throwing proxy in the traces is a trace refusal, never anothe
     }
   }
 });
+
+test('an inherited block id never names a block that lacks one', () => polluted('id', 'x', () => {
+  const insert = { op: 'insert-after', section: 's', afterId: 'x', block: {} };
+  const merged = mergeTraces({}, [[{ clientId: 'a', seq: 1, lamport: 1, op: insert }]], noStep);
+  assert.deepEqual(merged.rejected.map(({ code }) => code), ['id']);
+}));
+
+test('an inherited frame or id never makes two places write the same box', () => {
+  const placed = { op: 'place', section: 's', frame: 'f', id: 'x' };
+  const bare = { op: 'place', section: 's' };
+  const traces = [[{ clientId: 'a', seq: 1, lamport: 1, op: placed }],
+    [{ clientId: 'b', seq: 1, lamport: 2, op: bare }]];
+  const keep = (/** @type {unknown} */ doc) => doc;
+  assert.equal(mergeTraces({}, traces, keep).restores.length, 0);
+  polluted('frame', 'f', () => polluted('id', 'x', () => {
+    const merged = mergeTraces({}, traces, keep);
+    assert.deepEqual([merged.applied.length, merged.restores.length], [2, 0]);
+  }));
+});

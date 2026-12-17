@@ -47,8 +47,11 @@ function snapshot(value, name) {
   /** @type {unknown} */ let refusal;
   const refuse = (/** @type {string} */ message) => { throw (refusal = new TasteJournalError('data', message)); };
   try {
-    if (!isDataRecord(value) || !Object.keys(value).length) refuse(`${name} needs a nonempty data record`);
+    const empty = `${name} needs a nonempty data record`;
+    if (!isDataRecord(value)) refuse(empty);
+    // Counted on the copy: a proxy may report keys once and none the next time.
     const data = copyData(value, name, (path, message) => refuse(`${path} ${message}`));
+    if (!Object.keys(data).length) refuse(empty);
     freezeData(data);
     return data;
   } catch (error) {
