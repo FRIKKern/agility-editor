@@ -1,7 +1,8 @@
 import { fieldPath } from '../model/binding.js';
 import { copyData, isDataRecord } from '../model/intent.js';
+import { ownItems, ownLength, ownList, ownRecord } from '../model/own-data.js';
+import { sameOwnData } from './own-equal.js';
 import { HistoryError } from './stack.js';
-import { currentTaste } from './taste-journal.js';
 
 /** @typedef {import('./surface-replay.js').Surface} Surface */
 /** @typedef {ReturnType<typeof import('./taste-journal.js').createTasteJournal>} Journal */
@@ -16,6 +17,20 @@ import { currentTaste } from './taste-journal.js';
 /** @typedef {Readonly<{ bookmarks: readonly Bookmark[] }>} Registry */
 
 const SURFACES = /** @type {const} */ (['web', 'email', 'tui']);
+// Registries made here: a forged or proxied one is refused, so no trap or getter of it runs.
+const REGISTRIES = new WeakSet();
+// Bound now: a later patch of Map.prototype.get, a proxy or a duck-typed `get` never picks the journal.
+const mapGet = Function.prototype.call.bind(Map.prototype.get);
+
+/** `get()`, or `fallback` if it throws: what a trap throws never passes. @template T @param {() => T} get
+ * @param {T} fallback */
+function attempt(get, fallback) {
+  try {
+    return get();
+  } catch {
+    return fallback;
+  }
+}
 
 /** @param {unknown} value @returns {value is string} */
 const named = (value) => typeof value === 'string' && value.length > 0 && value.trim() === value;
@@ -41,7 +56,15 @@ function freezeData(value) {
 /** @param {readonly Bookmark[]} bookmarks @returns {Registry} */
 function registryOf(bookmarks) {
   const ordered = bookmarks.toSorted((a, b) => a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
-  return Object.freeze({ bookmarks: Object.freeze(ordered) });
+  const registry = Object.freeze({ bookmarks: Object.freeze(ordered) });
+  REGISTRIES.add(registry);
+  return registry;
+}
+
+/** The bookmarks of a registry this module made. @param {unknown} registry @returns {readonly Bookmark[]} */
+function bookmarksOf(registry) {
+  if (!REGISTRIES.has(/** @type {object} */ (registry))) throw new HistoryError('expected a bookmark registry');
+  return /** @type {Registry} */ (registry).bookmarks;
 }
 
 /** Start an empty registry. Checkpoint journals are supplied when adding a bookmark. @returns {Registry} */
@@ -49,41 +72,64 @@ export function createBookmarkRegistry() {
   return registryOf([]);
 }
 
+/** Copy the caller's bookmark as JSON data. A value no trap lets be read is refused like any other bad data, never
+ * thrown past here as what the copy threw. @param {unknown} input */
+function copyBookmark(input) {
+  /** @type {unknown} */ let refusal;
+  try {
+    return copyData(input, 'bookmark', (at, message) => { throw (refusal = new HistoryError(`${at}: ${message}`)); });
+  } catch (error) {
+    throw refusal && error === refusal ? refusal : new HistoryError('bookmark: cannot be read as JSON data');
+  }
+}
+
 /** @param {Registry} registry @param {unknown} name */
 function findBookmark(registry, name) {
   const slug = slugOf(name);
-  const bookmark = registry.bookmarks.find((entry) => entry.slug === slug);
+  const bookmark = bookmarksOf(registry).find((entry) => entry.slug === slug);
   if (!bookmark) throw new HistoryError(`unknown bookmark slug ${slug}`);
   return bookmark;
 }
 
 /** @param {Registry} registry @param {string} slug */
 function requireAvailable(registry, slug) {
-  if (registry.bookmarks.some((entry) => entry.slug === slug)) {
+  if (bookmarksOf(registry).some((entry) => entry.slug === slug)) {
     throw new HistoryError(`duplicate bookmark slug ${slug}`);
   }
 }
 
-/** @param {PinInput} pin @param {Revision} revision @param {ReadonlyMap<string, Journal>} checkpoints
- * @returns {Pin} */
+/** A pin is read from its copy's own data and its journal from own data only: a key the caller left out never comes
+ * from Object.prototype, and a getter or a proxy trap in the journal never runs or throws past here. The journal is
+ * read once: its entries must be dense, and the active candidate comes from that same snapshot.
+ * @param {unknown} pin @param {Revision} revision @param {unknown} checkpoints @returns {Pin} */
 function capturePin(pin, revision, checkpoints) {
   if (!isDataRecord(pin)) throw new HistoryError('expected a surface pin');
-  const { checkpointId, stage2Id, bindings = {} } = pin;
-  const surface = surfaceOf(pin.surface);
+  const { checkpointId, stage2Id, bindings = {}, surface: kind } = ownRecord(pin);
+  const surface = surfaceOf(kind);
   if (!surface) throw new HistoryError('unknown Tier-1 surface');
-  const journal = named(checkpointId) ? checkpoints?.get(checkpointId) : undefined;
-  if (journal?.head?.sourceRev !== revision.id || surfaceOf(journal.head.surface) !== surface ||
-    !isDataRecord(journal.checkpoint) || !Object.keys(journal.checkpoint).length) {
+  const journal = named(checkpointId) ? attempt(() => mapGet(checkpoints, checkpointId), undefined) : undefined;
+  const { head, checkpoint, entries, active } = ownRecord(journal);
+  const scope = ownRecord(head), length = ownLength(entries), items = ownItems(entries);
+  // A hole, a key at or past the length, or a later answer from a proxy is never read as an entry.
+  const list = length >= 0 && items.length === length && items.every(([index], at) => index === at)
+    ? items.map(([, entry]) => ownRecord(entry)) : null;
+  if (!list || scope.sourceRev !== revision.id || surfaceOf(scope.surface) !== surface ||
+    !attempt(() => isDataRecord(checkpoint), false) || !Object.keys(ownRecord(checkpoint)).length) {
     throw new HistoryError(`missing Stage 1 checkpoint for ${surface} at revision ${revision.id}`);
   }
+  const iterations = list.filter((entry) => entry.kind === 'iteration');
   if (stage2Id !== undefined && stage2Id !== null && (!named(stage2Id) ||
-    !journal.entries.some((entry) => entry.kind === 'iteration' && entry.id === stage2Id))) {
+    !iterations.some((entry) => entry.id === stage2Id))) {
     throw new HistoryError(`unknown Stage 2 candidate for ${surface} at checkpoint ${checkpointId}`);
   }
   if (!isDataRecord(bindings) || Object.keys(bindings).some((field) => !fieldPath(field))) {
     throw new HistoryError('bindings need a record keyed by safe field paths');
   }
-  const candidateId = stage2Id === undefined ? currentTaste(journal).id : stage2Id;
+  const current = Number.isSafeInteger(active) && active >= 0 && active < length ? list[active] : null;
+  const candidateId = stage2Id !== undefined ? stage2Id : current?.kind === 'iteration' ? current.id : null;
+  if (candidateId !== null && !named(candidateId)) {
+    throw new HistoryError(`unknown Stage 2 candidate for ${surface} at checkpoint ${checkpointId}`);
+  }
   return { surface, candidates: { stage1Id: checkpointId, stage2Id: candidateId }, bindings };
 }
 
@@ -94,30 +140,35 @@ function capturePin(pin, revision, checkpoints) {
  * @param {Registry} registry @param {BookmarkInput} input @param {ReadonlyMap<string, Journal>} checkpoints
  */
 export function addBookmark(registry, input, checkpoints) {
-  /** @type {BookmarkInput} */
-  const data = copyData(input, 'bookmark', (at, message) => { throw new HistoryError(`${at}: ${message}`); });
+  const stored = bookmarksOf(registry);
+  const data = copyBookmark(input);
   if (!isDataRecord(data)) throw new HistoryError('expected a bookmark');
-  const slug = slugOf(data.slug);
+  const { slug: name, revision: at, pins } = ownRecord(data);
+  const slug = slugOf(name);
   requireAvailable(registry, slug);
-  const { revision, pins } = data;
-  if (!isDataRecord(revision) || !named(revision.id) || !Number.isSafeInteger(revision.sequence) ||
-    revision.sequence < 0) throw new HistoryError('a bookmark needs a revision ID and a nonnegative sequence');
-  if (registry.bookmarks.some((entry) => entry.revision.id === revision.id &&
-    entry.revision.sequence !== revision.sequence)) {
+  const { id, sequence } = ownRecord(at);
+  if (!isDataRecord(at) || !named(id) || !Number.isSafeInteger(sequence) || sequence < 0) {
+    throw new HistoryError('a bookmark needs a revision ID and a nonnegative sequence');
+  }
+  const revision = { id, sequence };
+  if (stored.some((entry) => entry.revision.id === id && entry.revision.sequence !== sequence)) {
     throw new HistoryError('conflicting sequence for bookmark revision');
   }
-  if (!Array.isArray(pins) || !pins.length) throw new HistoryError('a bookmark needs at least one surface pin');
+  const { length, items } = ownList(pins);
+  if (length < 1 || items.length !== length) {
+    throw new HistoryError('a bookmark needs at least one surface pin');
+  }
 
   const bySurface = new Map();
-  for (const input of pins) {
-    const pin = capturePin(input, revision, checkpoints);
+  for (const item of items) {
+    const pin = capturePin(item, revision, checkpoints);
     if (bySurface.has(pin.surface)) throw new HistoryError(`duplicate pin for ${pin.surface}`);
     bySurface.set(pin.surface, pin);
   }
-  const bookmark = { slug, revision: { id: revision.id, sequence: revision.sequence },
+  const bookmark = { slug, revision,
     pins: SURFACES.filter((surface) => bySurface.has(surface)).map((surface) => bySurface.get(surface)) };
   freezeData(bookmark);
-  return registryOf([...registry.bookmarks, bookmark]);
+  return registryOf([...stored, bookmark]);
 }
 
 /** @param {Registry} registry @param {string} name @param {string} nextName */
@@ -127,18 +178,18 @@ export function renameBookmark(registry, name, nextName) {
   if (current.slug === slug) return registry;
   requireAvailable(registry, slug);
   const renamed = Object.freeze({ ...current, slug });
-  return registryOf(registry.bookmarks.map((entry) => entry === current ? renamed : entry));
+  return registryOf(bookmarksOf(registry).map((entry) => entry === current ? renamed : entry));
 }
 
 /** @param {Registry} registry @param {string} name */
 export function removeBookmark(registry, name) {
   const current = findBookmark(registry, name);
-  return registryOf(registry.bookmarks.filter((entry) => entry !== current));
+  return registryOf(bookmarksOf(registry).filter((entry) => entry !== current));
 }
 
 /** Read the immutable bookmarks in slug order. @param {Registry} registry */
 export function listBookmarks(registry) {
-  return registry.bookmarks;
+  return bookmarksOf(registry);
 }
 
 /** @param {Bindings} before @param {Bindings} after */
@@ -149,7 +200,7 @@ function bindingChanges(before, after) {
     added: to.filter((field) => !Object.hasOwn(before, field)),
     removed: from.filter((field) => !Object.hasOwn(after, field)),
     changed: from.filter((field) => Object.hasOwn(after, field) &&
-      JSON.stringify(before[field]) !== JSON.stringify(after[field])),
+      !sameOwnData(before[field], after[field])),
   };
 }
 
@@ -178,6 +229,6 @@ export function compareBookmarks(registry, fromName, toName) {
 
 /** Checkpoint IDs to retain during pruning, including the anchors of Stage 2 pins. @param {Registry} registry */
 export function protectedCheckpointIds(registry) {
-  const ids = registry.bookmarks.flatMap((entry) => entry.pins.map((pin) => pin.candidates.stage1Id));
+  const ids = bookmarksOf(registry).flatMap((entry) => entry.pins.map((pin) => pin.candidates.stage1Id));
   return Object.freeze([...new Set(ids)].sort());
 }
