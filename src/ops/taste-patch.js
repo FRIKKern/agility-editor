@@ -46,15 +46,35 @@ function refuse(code, path, message) {
   throw new OpRefused(code, message, [{ code, path, message }]);
 }
 
-/** @param {unknown} value @param {string} code @param {string} path */
+/** @param {unknown} value @returns {any} */
+const bare = (value) => value === null || typeof value !== 'object' ? value : Array.isArray(value) ? value.map(bare)
+  : Object.assign(Object.create(null), Object.fromEntries(Object.entries(value).map(([key, at]) => [key, bare(at)])));
+
+/** A JSON copy whose records have no prototype, so no read of it reaches Object.prototype. What a trap makes
+ * unreadable is refused: copyData throws only the refusal or a fresh TypeError, never what the trap threw.
+ * @param {unknown} value @param {string} code @param {string} path */
 function snapshot(value, code, path) {
-  return copyData(value, path, (at, message) => refuse(code, at, message));
+  try {
+    return bare(copyData(value, path, (at, message) => refuse(code, at, message)));
+  } catch (error) {
+    if (error instanceof OpRefused) throw error;
+    return refuse(code, path, 'expected readable JSON data');
+  }
 }
 
-/** Compare with a validated snapshot by value, without evaluating candidate properties.
- * @param {unknown} value @param {unknown} expected @returns {boolean}
+/** Compare with a validated snapshot by value, without evaluating candidate properties. A value a proxy trap makes
+ * unreadable does not match. @param {unknown} value @param {unknown} expected @returns {boolean}
  */
 function matchesSnapshot(value, expected) {
+  try {
+    return matches(value, expected);
+  } catch {
+    return false;
+  }
+}
+
+/** @param {unknown} value @param {unknown} expected @returns {boolean} */
+function matches(value, expected) {
   if (Object.is(value, expected)) return true;
   if (expected === null || typeof expected !== 'object') return false;
   if (Array.isArray(expected)) {
@@ -65,7 +85,7 @@ function matchesSnapshot(value, expected) {
     const slot = Object.getOwnPropertyDescriptor(value, key);
     const original = Object.getOwnPropertyDescriptor(expected, key);
     return slot && original && slot.enumerable === original.enumerable && Object.hasOwn(slot, 'value') &&
-      matchesSnapshot(slot.value, original.value);
+      matches(slot.value, original.value);
   });
 }
 
@@ -160,7 +180,12 @@ export function planTastePatch(checkpoint, surface, candidate) {
   if (!SURFACES.has(surface)) refuse('surface', 'surface', 'expected web, email or tui');
   const data = snapshot(checkpoint, 'checkpoint', 'checkpoint');
   const rows = reviewRows(candidate, surface, blockIndex(data));
-  const baseline = structuredClone(checkpoint);
+  let baseline;
+  try {
+    baseline = structuredClone(checkpoint);
+  } catch {
+    refuse('checkpoint', 'checkpoint', 'expected a checkpoint that can be cloned');
+  }
   /** @type {Preview<T>} */
   const preview = { stage: 2, surface, checkpoint: baseline, refinements: rows.map(({ refinement }) => refinement) };
 

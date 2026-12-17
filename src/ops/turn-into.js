@@ -10,31 +10,106 @@ import { OpRefused } from './place.js';
 /** @typedef {OpTarget & { op: 'turn-into', type: string, map: Record<string, string>, drops: string[] }} TurnIntoOp */
 /** @typedef {OpTarget & { op: 'replace-block', block: Block }} ReplaceBlockOp */
 
-/** @param {Block} block @param {TurnIntoOp} op @returns {Block} */
+// The op, the section and the block may be proxies or carry accessors, and Object.prototype or Array.prototype may be
+// polluted. Each is read once, by its own data properties, and only an OpRefused ever leaves applyTurnInto.
+
+/** Refusals this module made, told apart from what a trap threw by identity. */
+const ours = new WeakSet();
+
+/** @param {string} code @param {string} message @returns {never} */
+function refuse(code, message) {
+  const error = new OpRefused(code, message);
+  ours.add(error);
+  throw error;
+}
+
+/** `value`'s own enumerable data property `key`; no accessor runs and no prototype is reached. A trap's throw is
+ * refused as `code`. @param {unknown} value @param {PropertyKey} key @param {string} code */
+function own(value, key, code) {
+  try {
+    if (value === null || typeof value !== 'object') return undefined;
+    const slot = Object.getOwnPropertyDescriptor(value, key);
+    return slot?.enumerable && Object.hasOwn(slot, 'value') ? slot.value : undefined;
+  } catch {
+    return refuse(code, `the ${code} cannot be read`);
+  }
+}
+
+/** A copy of JSON data in its own key order, whose records have no prototype, so no later read reaches
+ * Object.prototype. An accessor, a hole, a cycle or what a trap makes unreadable is refused as `code`.
+ * @param {unknown} value @param {string} code @param {Set<unknown>} [seen] @returns {any} */
+function data(value, code, seen = new Set()) {
+  const invalid = () => refuse(code, `the ${code} must be JSON data`);
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value !== 'object') return Number.isFinite(value) ? value : invalid();
+  try {
+    const list = Array.isArray(value), proto = Object.getPrototypeOf(value);
+    if (seen.has(value) || proto !== (list ? Array.prototype : Object.prototype) && (list || proto !== null)) invalid();
+    const keys = Reflect.ownKeys(value);
+    if (list && keys.length !== Object.getOwnPropertyDescriptor(value, 'length')?.value + 1) invalid();
+    seen.add(value);
+    const copy = list ? [] : Object.create(null);
+    for (const key of keys) {
+      if (list && key === 'length') continue;
+      const slot = Object.getOwnPropertyDescriptor(value, key);
+      if (typeof key !== 'string' || !slot?.enumerable || !Object.hasOwn(slot, 'value')) invalid();
+      const item = data(slot.value, code, seen);
+      Object.defineProperty(copy, key, { value: item, enumerable: true, writable: true, configurable: true });
+    }
+    seen.delete(value);
+    return copy;
+  } catch (error) {
+    if (ours.has(error)) throw error;
+    return invalid();
+  }
+}
+
+/** The section's block list as own items by index: a hole or an accessor is no block, and Array.prototype never
+ * supplies one. @param {unknown} section */
+function children(section) {
+  const blocks = own(section, 'blocks', 'section');
+  try {
+    if (!Array.isArray(blocks)) return refuse('block', 'the section has no block list');
+    /** @type {any[]} */ const list = new Array(Object.getOwnPropertyDescriptor(blocks, 'length')?.value);
+    for (const key of Reflect.ownKeys(blocks)) {
+      const index = typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key);
+      const slot = index && Object.getOwnPropertyDescriptor(blocks, key);
+      if (slot && Object.hasOwn(slot, 'value')) {
+        Object.defineProperty(list, key, { value: slot.value, enumerable: true, writable: true, configurable: true });
+      }
+    }
+    return list;
+  } catch (error) {
+    if (ours.has(error)) throw error;
+    return refuse('section', 'the section cannot be read');
+  }
+}
+
+/** @param {any} block @param {Record<string, any>} op @returns {Block} */
 function converted(block, op) {
+  const type = op.type, map = op.map;
   let plan;
   try {
-    plan = planTurnInto(block, op.type, op.map);
+    plan = planTurnInto(block, type, map === undefined ? undefined : data(map, 'map'));
   } catch (error) {
-    if (error instanceof TurnIntoPlanError) throw new OpRefused(error.code, error.message);
+    if (error instanceof TurnIntoPlanError) refuse(error.code, error.message);
     throw error;
   }
   const { fields, drops } = plan;
-  const stated = op.drops;
-  if (!Object.hasOwn(op, 'drops') || !Array.isArray(stated) || stated.length !== drops.length
-      || drops.some((path, index) => !Object.hasOwn(stated, index) || path !== stated[index])) {
+  const stated = data(op.drops, 'drops');
+  if (!Array.isArray(stated) || stated.length !== drops.length || drops.some((path, index) => path !== stated[index])) {
     throw new OpRefused('drops', 'turn-into needs the exact sorted loss ledger');
   }
-  return { id: block.id, type: op.type, ...fields };
+  return { id: block.id, type, ...fields };
 }
 
-/** @param {ReplaceBlockOp} op @returns {Block} */
+/** @param {Record<string, any>} op @returns {Block} */
 function restored(op) {
-  if (!op.block || op.block.id !== op.id) throw new OpRefused('id', 'the inverse must restore the same block id');
-  if (!getTypeContract(op.block.type)) {
-    throw new OpRefused('type', 'the inverse block type has no conversion contract');
-  }
-  return structuredClone(op.block);
+  const block = op.block;
+  if (!block || own(block, 'id', 'op') !== op.id) refuse('id', 'the inverse must restore the same block id');
+  const copy = data(block, 'op');
+  if (!getTypeContract(copy.type)) refuse('type', 'the inverse block type has no conversion contract');
+  return structuredClone(copy);
 }
 
 /**
@@ -44,27 +119,32 @@ function restored(op) {
  * @returns {{ section: Section, inverse: ReplaceBlockOp }}
  */
 export function applyTurnInto(section, op) {
-  if (op?.op !== 'turn-into' && op?.op !== 'replace-block') {
-    throw new OpRefused('op', 'expected turn-into or its replace-block inverse');
+  /** @type {Record<string, any>} */ const fields = Object.create(null);
+  for (const key of ['op', 'id', 'section', 'ifRev', 'type', 'map', 'drops', 'block']) fields[key] = own(op, key, 'op');
+  if (fields.op !== 'turn-into' && fields.op !== 'replace-block') {
+    refuse('op', 'expected turn-into or its replace-block inverse');
   }
-  if (op.section !== undefined && op.section !== section?.id) {
-    throw new OpRefused('section', 'the op names a different section');
+  const { id, section: target, ifRev } = fields;
+  if (target !== undefined && target !== own(section, 'id', 'section')) {
+    refuse('section', 'the op names a different section');
   }
-  if (typeof op.id !== 'string' || !op.id) throw new OpRefused('id', 'turn-into names one block id');
-  const blocks = section?.blocks;
-  const index = Array.isArray(blocks) ? blocks.findIndex((block) => block?.id === op.id) : -1;
-  if (index === -1 || blocks.findLastIndex((block) => block?.id === op.id) !== index) {
-    throw new OpRefused('block', 'the block id must name exactly one child of this section');
+  if (typeof id !== 'string' || !id) refuse('id', 'turn-into names one block id');
+  const next = children(section);
+  const matches = Object.keys(next).filter((index) => own(next[index], 'id', 'block') === id);
+  if (matches.length !== 1) refuse('block', 'the block id must name exactly one child of this section');
+  const [index] = matches;
+  const block = data(next[index], 'block');
+  next[index] = fields.op === 'turn-into' ? converted(block, fields) : restored(fields);
+  try {
+    return {
+      section: { ...section, blocks: next },
+      inverse: {
+        op: 'replace-block', id, block: structuredClone(block),
+        ...(target !== undefined && { section: target }),
+        ...(ifRev !== undefined && { ifRev }),
+      },
+    };
+  } catch {
+    return refuse('section', 'the section cannot be read');
   }
-  const block = blocks[index];
-  const next = blocks.slice();
-  next[index] = op.op === 'turn-into' ? converted(block, op) : restored(op);
-  return {
-    section: { ...section, blocks: next },
-    inverse: {
-      op: 'replace-block', id: block.id, block: structuredClone(block),
-      ...(op.section !== undefined && { section: op.section }),
-      ...(op.ifRev !== undefined && { ifRev: op.ifRev }),
-    },
-  };
 }
