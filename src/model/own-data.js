@@ -37,8 +37,8 @@ export function ownItems(list) {
 }
 
 /** A copy of the value's own data: what cannot be read, a function or a cycle is left out. Only nesting deeper
- * than the stack throws (a RangeError). */
-export function copyOwn(/** @type {unknown} */ value, /** @type {Set<unknown>} */ seen = new Set()) {
+ * than the stack throws (a RangeError). @template T @param {T} value @param {Set<unknown>} [seen] @returns {T} */
+export function copyOwn(value, seen = new Set()) {
   if (typeof value === 'function' || typeof value === 'symbol') return;
   if (value === null || typeof value !== 'object') return value;
   const data = seen.has(value) ? null : ownData(value);
@@ -53,5 +53,12 @@ export function copyOwn(/** @type {unknown} */ value, /** @type {Set<unknown>} *
     }
   }
   seen.delete(value);
-  return copy;
+  return /** @type {any} */ (copy);
+}
+
+/** `ownData` of a record, an object that is no list; a list, any other value, or one a trap makes unreadable has
+ * none. Reading a key the record lacks never reaches Object.prototype. @param {unknown} value
+ * @returns {any} */
+export function ownRecord(value) {
+  return (value !== null && typeof value === 'object' && !isList(value) && ownData(value)) || ownData(0);
 }
