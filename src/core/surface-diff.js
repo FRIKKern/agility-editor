@@ -25,6 +25,9 @@ const MODES = ['text', 'rich', 'media', 'link', 'value'];
 const named = (value) => typeof value === 'string' && value.trim().length > 0;
 // copyData sorts record keys. Array order and exact prose, including authored spacing, remain significant.
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// A copy is plain data, so only its own keys count: one it lacks is absent, even if Object.prototype holds it.
+/** @param {object} record @param {string} key @returns {any} */
+const own = (record, key) => Object.hasOwn(record, key) ? record[key] : undefined;
 
 /** @param {unknown} rows @param {string} path @param {Invalid} invalid @returns {Binding[]} */
 function readBindings(rows, path, invalid) {
@@ -33,13 +36,14 @@ function readBindings(rows, path, invalid) {
   const fields = new Map();
   for (const [index, row] of rows.entries()) {
     const at = `${path}[${index}]`;
-    if (!isDataRecord(row) || !fieldPath(row.field) ||
-        (row.mode !== undefined && (typeof row.mode !== 'string' || !MODES.includes(row.mode))) ||
-        (row.fallback !== undefined && typeof row.fallback !== 'string')) {
+    const [field, mode, fallback] = isDataRecord(row) ? ['field', 'mode', 'fallback'].map((key) => own(row, key)) : [];
+    if (!isDataRecord(row) || !fieldPath(field) ||
+        (mode !== undefined && (typeof mode !== 'string' || !MODES.includes(mode))) ||
+        (fallback !== undefined && typeof fallback !== 'string')) {
       invalid(at, 'Expected a safe field path and valid binding metadata.');
     }
-    if (fields.has(row.field)) invalid(at, 'A field may appear only once per owner.');
-    fields.set(row.field, row);
+    if (fields.has(field)) invalid(at, 'A field may appear only once per owner.');
+    fields.set(field, row);
   }
   return [...fields.keys()].sort().map((field) => fields.get(field));
 }
@@ -63,33 +67,36 @@ function readSnapshot(input, side, violations) {
   };
   try {
     const data = copyData(input, 'snapshot', invalid);
-    if (!isDataRecord(data) || !Array.isArray(data.blocks) || !data.blocks.length) {
-      invalid('snapshot.blocks', 'Expected a nonempty block list.');
-    }
+    const rows = isDataRecord(data) ? own(data, 'blocks') : undefined;
+    if (!Array.isArray(rows) || !rows.length) invalid('snapshot.blocks', 'Expected a nonempty block list.');
 
     /** @type {Map<string, Block>} */
     const blocks = new Map();
-    for (const [index, row] of data.blocks.entries()) {
+    for (const [index, row] of rows.entries()) {
       const at = `snapshot.blocks[${index}]`;
-      if (!isDataRecord(row) || !named(row.id) || blocks.has(row.id)) {
-        invalid(at, 'Each block needs a unique canonical ID.');
-      }
+      const id = isDataRecord(row) ? own(row, 'id') : undefined;
+      if (!named(id) || blocks.has(id)) invalid(at, 'Each block needs a unique canonical ID.');
       if (!Object.hasOwn(row, 'prose')) invalid(`${at}.prose`, 'Supply canonical prose or null.');
-      blocks.set(row.id, { id: row.id, prose: /** @type {Data} */ (row.prose),
-        bindings: readBindings(row.bindings, `${at}.bindings`, invalid),
-        visual: readVisual(row.visual, `${at}.visual`, invalid) });
+      blocks.set(id, { id, prose: /** @type {Data} */ (row.prose),
+        bindings: readBindings(own(row, 'bindings'), `${at}.bindings`, invalid),
+        visual: readVisual(own(row, 'visual'), `${at}.visual`, invalid) });
     }
 
-    const order = data.readingOrder === undefined ? [...blocks.keys()] : data.readingOrder;
+    const listed = own(data, 'readingOrder');
+    const order = listed === undefined ? [...blocks.keys()] : listed;
     if (!Array.isArray(order) || order.length !== blocks.size || new Set(order).size !== blocks.size ||
         !order.every((id) => blocks.has(id))) {
       invalid('snapshot.readingOrder', 'Reading order must list every canonical ID once.');
     }
-    const evidence = { readingOrder: order, bindings: readBindings(data.bindings, 'snapshot.bindings', invalid),
-      visual: readVisual(data.visual, 'snapshot.visual', invalid) };
+    const evidence = { readingOrder: order, bindings: readBindings(own(data, 'bindings'), 'snapshot.bindings', invalid),
+      visual: readVisual(own(data, 'visual'), 'snapshot.visual', invalid) };
     return { blocks, evidence };
   } catch (error) {
-    if (error !== malformed) throw error;
+    // copyData throws a fresh TypeError for a proxy whose trap throws: that input is refused as data, never thrown.
+    if (error !== malformed) {
+      violations.push({ check: 'snapshot', code: 'invalid-snapshot', side, path: 'snapshot',
+        message: 'Expected JSON data that can be read.' });
+    }
     return null;
   }
 }
@@ -111,8 +118,8 @@ function compareBindings(checkpoint, candidate, violations, blockId) {
 /** @param {Visual} checkpoint @param {Visual} candidate @param {Delta[]} deltas @param {string} [blockId] */
 function compareVisual(checkpoint, candidate, deltas, blockId) {
   for (const kind of VISUAL_KEYS) {
-    const before = checkpoint[kind];
-    const after = candidate[kind];
+    const before = own(checkpoint, kind);
+    const after = own(candidate, kind);
     if (same(before, after)) continue;
     deltas.push({ kind, ...(blockId !== undefined && { blockId }),
       ...(before !== undefined && { checkpoint: before }), ...(after !== undefined && { candidate: after }) });
@@ -188,7 +195,15 @@ function compareSurface(surface, stage1, stage2) {
  * @param {Stage} checkpoint @param {Stage} candidate
  */
 export function buildSurfaceDiff(checkpoint, candidate) {
-  const snapshot = (stage, surface) => Object.getOwnPropertyDescriptor(stage ?? {}, surface)?.value;
+  // One own data read per surface. An accessor holds no own value; a stage whose trap throws holds no snapshot.
+  const snapshot = (stage, surface) => {
+    try {
+      const entry = Object.getOwnPropertyDescriptor(stage ?? {}, surface);
+      return entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const comparisons = SURFACES.map((surface) =>
     compareSurface(surface, snapshot(checkpoint, surface), snapshot(candidate, surface)));
   const decisions = comparisons.map(({ decision }) => decision);
