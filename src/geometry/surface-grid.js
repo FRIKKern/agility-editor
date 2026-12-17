@@ -25,6 +25,7 @@ const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 const min = Math.min;
 const max = Math.max;
 const trim = String.prototype.trim;
+const SavedMap = Map;
 const mapGet = Map.prototype.get;
 const mapSet = Map.prototype.set;
 
@@ -50,7 +51,7 @@ function own(value, key, enumerable = true) {
 /** A reader for one call: it reads each key of each object once, so an object passed in two places, or twice in a
  * list, gives the same answer every time. @returns {Read} */
 function reader() {
-  const seen = new Map();
+  const seen = new SavedMap();
   return (value, key, enumerable = true) => {
     let cache = apply(mapGet, seen, [value]);
     if (cache === undefined) {

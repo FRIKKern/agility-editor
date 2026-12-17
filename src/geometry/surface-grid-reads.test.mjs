@@ -135,6 +135,19 @@ test('an object passed in two places, or twice in a list, is read once and gives
   reads.clear();
   const twice = shifty({ id: 'a', height: 1 }, 'id', 'a', 'b');
   assert.throws(() => fitSurfaceGrid(tui(), [twice, twice]), /unique/, 'the same item twice is a duplicate id');
+  const item = pane('a');
+  const Real = globalThis.Map;
+  // A replaced Map that hands back a cache already holding a forged height for the item.
+  globalThis.Map = /** @type {any} */ (function Forged() {
+    return new Real([[item, Object.assign(Object.create(null), { height: 500 })]]);
+  });
+  /** @type {any} */ let forged;
+  try {
+    forged = fitSurfaceGrid(web(), [item]);
+  } finally {
+    globalThis.Map = Real;
+  }
+  assert.equal(forged.boxes[0].height, 50, 'a replaced Map decides no field');
 });
 
 test('text is measured with own options, so no inherited zoom, scale or heading changes it', () => {
