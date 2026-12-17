@@ -97,7 +97,8 @@ function snapshot(site) {
     plain = proto === Object.prototype || proto === null;
     if (plain) return copyData(site, '', (path, message) => { throw (failed = { path: path.slice(1), message }); });
   } catch {
-    const { path = '', message = 'a site is JSON data' } = failed ?? {};
+    // Read from `failed` alone: destructuring a fallback {} would look path and message up on Object.prototype.
+    const path = failed ? failed.path : '', message = failed ? failed.message : 'a site is JSON data';
     refuse('site-data', path, `a site is JSON data: ${message}`);
   }
   return refuse('site', '', 'a site is a plain object');

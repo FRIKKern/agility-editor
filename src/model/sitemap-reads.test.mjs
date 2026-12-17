@@ -128,3 +128,53 @@ test('a proxy trap that plants a getter on Object.prototype while the site is co
   }
   assert.equal(calls, 0);
 });
+
+/** What `body` throws while counting getters sit on Object.prototype at `keys`, each taken off again before any
+ * assertion reads the error. @param {string[]} keys @param {() => unknown} body */
+function thrownUnder(keys, body) {
+  const proto = /** @type {any} */ (Object.prototype);
+  const counted = { calls: 0, error: /** @type {any} */ (null) };
+  try {
+    for (const key of keys) {
+      Object.defineProperty(proto, key, { get() { counted.calls++; throw new Error(key); }, configurable: true });
+    }
+    body();
+  } catch (error) {
+    counted.error = error;
+  } finally {
+    for (const key of keys) delete proto[key];
+  }
+  return counted;
+}
+const UNCOPIED = { code: 'site-data', path: '', message: 'a site is JSON data: a site is JSON data' };
+
+test('a site it cannot copy is a finding, and no getter on Object.prototype runs while it is made', () => {
+  const revoked = Proxy.revocable({}, {});
+  revoked.revoke();
+  const { calls, error } = thrownUnder(['path', 'message'], () => buildSitemap(revoked.proxy));
+  assert.equal(calls, 0);
+  assert.ok(error instanceof Error);
+  assert.deepEqual(error.cause, UNCOPIED);
+  assert.equal(error.message, `site: ${UNCOPIED.message}`);
+});
+
+test('a trap that plants a getter on Object.prototype and then throws never sees it run', () => {
+  const proto = /** @type {any} */ (Object.prototype);
+  const counted = { calls: 0, error: /** @type {any} */ (null) };
+  const planting = new Proxy(site(), {
+    ownKeys() {
+      Object.defineProperty(proto, 'path', { get() { counted.calls++; throw new Error('path'); }, configurable: true });
+      throw new Error('trap');
+    },
+  });
+  try {
+    buildSitemap(planting);
+  } catch (error) {
+    counted.error = error;
+  } finally {
+    delete proto.path;
+  }
+  assert.equal(counted.calls, 0);
+  assert.ok(counted.error instanceof Error);
+  assert.deepEqual(counted.error.cause, UNCOPIED);
+});
