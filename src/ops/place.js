@@ -2,7 +2,7 @@
 // and pin-frame, plus the section width edit. Each returns a new section and its exact inverse.
 // An op the seam 1 validator (src/model/place.js) would find a new fault in is refused with an OpRefused error.
 
-import { isPinned, isSectionVariant, validateSection } from '../model/place.js';
+import { isPinned, isPlaceId, isSectionVariant, putPlace, validateSection } from '../model/place.js';
 import { auditSiteStyles, declaresSiteStyles, siteStylesFindings } from '../model/site-styles.js';
 import { storeImplied, takeOutImplied } from './implied-frame.js';
 
@@ -149,7 +149,7 @@ const VERBS = {
   place(section, op) {
     const { f, implied } = frameOf(section, op.frame);
     const id = op.id;
-    if (typeof id !== 'string' || id === '__proto__') throw new OpRefused('id', 'place names one block id');
+    if (!isPlaceId(section, id)) throw new OpRefused('id', 'place names one block id');
     if (!isPinned(f)) {
       if (!isObject(op.derived)) throw new OpRefused('derived', `${op.frame} is derived: place needs its boxes`);
       if (op.area === null) throw new OpRefused('area', `${op.frame} is derived: it has no place to take out`);
@@ -221,7 +221,7 @@ function write(places, id, op) {
   const z = op.z === undefined ? oldZ : op.z;
   if (op.focal === null) delete rest.focal;
   else if (op.focal !== undefined) rest.focal = structuredClone(op.focal);
-  places[id] = { area: structuredClone(op.area), ...(z !== undefined && z !== null && { z }), ...rest };
+  putPlace(places, id, { area: structuredClone(op.area), ...(z !== undefined && z !== null && { z }), ...rest });
 }
 
 function relationsOf(layout) {

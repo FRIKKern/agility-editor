@@ -31,6 +31,20 @@ export function isPinned(frame) {
   return isObject(frame?.places);
 }
 
+const PROTOTYPE_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Whether `id` may key a place in `section`: a prototype name only as one of its blocks' ids, the one position where
+ * such a key is data (src/model/migrate-section.js); any other string, so seam 1 names a stranger an orphan.
+ * @param {any} section @param {unknown} id @returns {id is string} */
+export const isPlaceId = (section, id) => typeof id === 'string'
+  && (!PROTOTYPE_NAMES.has(id) || (Array.isArray(section?.blocks) && section.blocks.some((b) => b?.id === id)));
+
+/** Puts `place` as block `id`'s own place. Defined, never assigned, since a block id may be any string, `__proto__`
+ * included. @param {Record<string, unknown>} places @param {string} id @param {unknown} place */
+export function putPlace(places, id, place) {
+  Object.defineProperty(places, id, { value: place, enumerable: true, configurable: true, writable: true });
+}
+
 /** The columns of a new compact frame: the M0 default (seam 1 rule 3, src/geometry/compact-policy.js). */
 export const COMPACT_COLS = 8;
 

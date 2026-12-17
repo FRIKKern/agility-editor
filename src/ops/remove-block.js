@@ -12,7 +12,7 @@
 // A move or resize closes the rows it leaves the same way (closeGestureRows), unless that would undo the move.
 
 import { typeName } from '../model/block-type-name.js';
-import { isPinned } from '../model/place.js';
+import { isPinned, putPlace } from '../model/place.js';
 import { checkTarget, refuseNewFaults } from './insert-after.js';
 import { applyOp, OpRefused } from './place.js';
 
@@ -147,9 +147,7 @@ export function restoreRemovedBlock(section, op) {
   for (const [name, place] of Object.entries(places)) {
     const frame = next.layout.frames[name];
     if (!isPinned(frame)) throw new OpRefused('places', 'The original frame no longer has editable places.');
-    Object.defineProperty(frame.places, block.id, {
-      value: structuredClone(place), enumerable: true, configurable: true, writable: true,
-    });
+    putPlace(frame.places, block.id, structuredClone(place));
   }
   return {
     section: refuseNewFaults(section, next, op.op),

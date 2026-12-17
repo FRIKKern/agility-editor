@@ -178,3 +178,19 @@ test('the op count is bounded at both ends', () => {
   const most = propose(...Array.from({ length: MAX_PROPOSAL_OPS }, () => move));
   assert.equal(gateProposal(createM1Page(), most).ok, true);
 });
+
+test('a block a proposal adds as __proto__ can also be placed by it, as an own key that changes no prototype', () => {
+  const block = { id: '__proto__', type: 'paragraph', text: 'Stored as data.' };
+  const move = { op: 'place', frame: 'wide', id: '__proto__', area: [10, 2, 12, 14] };
+  const insert = { op: 'insert-after', afterId: 'p1', block };
+  const result = gateProposal(createM1Page(), propose(insert, move), { rev: '7' });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (!result.ok) return;
+  assertValidReview(result.review, '__proto__ placed');
+  const places = result.review.section.layout.frames.wide.places;
+  assert.deepEqual(Object.getOwnPropertyDescriptor(places, '__proto__')?.value, { area: [10, 2, 12, 14] });
+  assert.equal(Object.getPrototypeOf(places), Object.prototype);
+  assert.equal(Object.hasOwn(Object.prototype, 'area'), false);
+  // Without the block, the same place still names no block of the page.
+  assertRefused(gateProposal(createM1Page(), propose(move), { rev: '7' }), 'id', 'no __proto__ block');
+});
