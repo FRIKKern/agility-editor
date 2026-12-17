@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  createTasteJournal, currentTaste, recordTasteIteration, restoreTasteIteration, TasteJournalError,
+  createTasteJournal, currentTaste, recordTasteIteration, restoreTasteIteration, rollbackTaste, TasteJournalError,
 } from './taste-journal.js';
 
 const start = () => createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: { stage: 1 } });
@@ -24,16 +24,20 @@ const trap = () => { throw new Error('trap'); };
 const throwing = () => new Proxy({}, { getPrototypeOf: () => Object.prototype, ownKeys: trap,
   getOwnPropertyDescriptor: trap, get: trap });
 
-/** Runs `check` with `target[key]` set to `value` (Object.prototype unless named), and always removes it again.
- * @param {Record<string, unknown>} values @param {() => void} check @param {object} [target] */
+/** Runs `check` with `target[key]` set to `value` (Object.prototype unless named), and always removes it again,
+ * with Array.prototype's length. @param {Record<string, unknown>} values @param {() => void} check
+ * @param {object} [target] */
 function polluted(values, check, target = Object.prototype) {
+  const length = Array.isArray(target) ? target.length : undefined;
   for (const [key, value] of Object.entries(values)) {
     Object.defineProperty(target, key, { value, configurable: true, writable: true });
   }
   try { check(); } finally {
     for (const key of Object.keys(values)) delete (/** @type {any} */ (target))[key];
+    if (length !== undefined) (/** @type {any[]} */ (target)).length = length;
   }
   for (const key of Object.keys(values)) assert.equal(Object.hasOwn(target, key), false);
+  if (length !== undefined) assert.equal((/** @type {any[]} */ (target)).length, length);
 }
 
 const approved = { decision: 'use-stage-2' };
@@ -145,4 +149,42 @@ test('restore never takes an inherited entry for an iteration it cannot find', (
   polluted({ '-1': { kind: 'iteration', decision: 'use-stage-2' } }, () => {
     refuses(() => restoreTasteIteration(journal, 'missing'), 'iteration');
   });
+});
+
+test('an entries length that is no safe integer gives no entry, and never throws', () => {
+  /** @param {unknown} value */
+  const lying = (value) => new Proxy([0, iteration], { getOwnPropertyDescriptor: (t, k) => (k === 'length'
+    ? { value, writable: true, enumerable: false, configurable: false } : Reflect.getOwnPropertyDescriptor(t, k)) });
+  const poison = { [Symbol.toPrimitive]: trap, valueOf: trap, toString: trap };
+  for (const length of [poison, '2', 1.5, -1, 2 ** 53]) assert.equal(stage({ entries: lying(length), active: 1 }), 1);
+});
+
+test('restore refuses a failed lookup before it reads an entry', () => {
+  const approved = { kind: 'iteration', id: 'x', decision: 'use-stage-2' };
+  const journal = { ...start(), entries: Object.assign([], { '-1': approved }) };
+  refuses(() => restoreTasteIteration(/** @type {any} */ (journal), 'missing'), 'iteration');
+});
+
+test('record, rollback and restore read a journal as own data, and refuse one that is not', () => {
+  const { head, checkpoint } = start();
+  polluted({ head }, () => {
+    const bare = /** @type {any} */ ({ checkpoint, entries: [], active: null });
+    refuses(() => recordTasteIteration(bare, review(/** @type {any} */ ({ head }))), 'stale');
+  });
+  polluted({ active: 0 }, () => {
+    refuses(() => rollbackTaste(/** @type {any} */ ({ head, checkpoint, entries: [] })), 'journal');
+  });
+  polluted({ 0: iteration }, () => {
+    refuses(() => rollbackTaste(/** @type {any} */ ({ head, checkpoint, entries: [,], active: 0 })), 'journal');
+  }, Array.prototype);
+  let reads = 0;
+  const entries = new Proxy([], { get: (t, k) => (reads++, k === 'length' ? 1e6 : Reflect.get(t, k)) });
+  const spoofed = /** @type {any} */ ({ head, checkpoint, entries, active: null });
+  assert.equal(recordTasteIteration(spoofed, review(spoofed)).entries.length, 1);
+  assert.ok(reads < 10, `a spoofed length was walked: ${reads} reads`);
+  for (const bad of [revoked(), throwing()]) {
+    refuses(() => rollbackTaste(bad), 'journal');
+    refuses(() => restoreTasteIteration(bad, 'x'), 'journal');
+    refuses(() => recordTasteIteration(bad, review()), 'journal');
+  }
 });

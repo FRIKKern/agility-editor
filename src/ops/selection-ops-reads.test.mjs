@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  filterSelection, planBulkAlign, planBulkMove, planLayerStep, selectInRect,
+  filterSelection, planBulkAlign, planBulkMove, planLayerStep, selectInRect, selectRange,
 } from './selection-ops.js';
 
 /** @returns {any} */
@@ -27,16 +27,19 @@ const hostile = () => new Proxy({}, { ownKeys: trap, getOwnPropertyDescriptor: t
 const revoked = () => { const { proxy, revoke } = Proxy.revocable([], {}); revoke(); return proxy; };
 const poison = { [Symbol.toPrimitive]: trap, valueOf: trap, toString: trap };
 
-/** Runs `check` with the lures on `target`, and always removes them again.
+/** Runs `check` with the lures on `target`, and always removes them again, with Array.prototype's length.
  * @param {object} target @param {Record<string, unknown>} lures @param {() => void} check */
 function polluted(target, lures, check) {
+  const length = Array.isArray(target) ? target.length : undefined;
   for (const [key, value] of Object.entries(lures)) {
     Object.defineProperty(target, key, { value, configurable: true, writable: true });
   }
   try { check(); } finally {
     for (const key of Object.keys(lures)) delete (/** @type {any} */ (target))[key];
+    if (length !== undefined) (/** @type {any[]} */ (target)).length = length;
   }
   for (const key of Object.keys(lures)) assert.equal(Object.hasOwn(target, key), false);
+  if (length !== undefined) assert.equal((/** @type {any[]} */ (target)).length, length);
 }
 
 test('inherited filters, blocks, ids and bindings never change a selection', () => {
@@ -136,4 +139,35 @@ test('a large selection is read once per block', () => {
   assert.equal(filterSelection(big, ids, { role: 'copy' }).length, 100_000);
   assert.ok(performance.now() - started < 5000);
   polluted(Object.prototype, { role: 'headline' }, () => assert.equal(filterSelection(big, ids).length, 100_000));
+});
+
+test('an item at or past the list\'s own length is none, 2^32 - 1 included', () => {
+  assert.deepEqual(filterSelection(doc(), Object.assign([], { 4294967295: 'lead' })), []);
+  const far = doc();
+  far.blocks = Object.assign([], { 4294967295: { id: 'lead' } });
+  assert.deepEqual(filterSelection(far, ['lead']), []);
+  assert.deepEqual(selectRange(far, 'lead', 'lead'), []);
+  const short = new Proxy(['media', 'lead'], { getOwnPropertyDescriptor: (t, k) => (k === 'length'
+    ? { value: 1, writable: true, enumerable: false, configurable: false } : Reflect.getOwnPropertyDescriptor(t, k)) });
+  assert.deepEqual(filterSelection(doc(), short), ['media']);
+});
+
+test('a frame or block id that is no string is never made a key, and never throws', () => {
+  assert.deepEqual(selectInRect(doc(), /** @type {any} */ (poison), [1, 1, 10, 25]), []);
+  assert.deepEqual(planBulkMove(doc(), /** @type {any} */ (poison), both, [1, 0]), []);
+  assert.deepEqual(planLayerStep(doc(), /** @type {any} */ (poison), 'lead', 'forward'), []);
+  const odd = doc();
+  odd.blocks[0].id = poison;
+  assert.deepEqual(selectInRect(odd, 'wide', [1, 1, 10, 25]), ['media']);
+  assert.deepEqual(selectRange(odd, 'media', 'note'), ['media', 'note']);
+});
+
+test('a layer step never swaps past either end of the paint order', () => {
+  const ghost = { id: 'ghost', area: [1, 1, 2, 2], index: 9, z: 5 };
+  polluted(Object.prototype, { '-1': ghost }, () => {
+    assert.deepEqual(planLayerStep(doc(), 'wide', 'lead', 'backward'), []);
+  });
+  polluted(Array.prototype, { 2: ghost }, () => {
+    assert.deepEqual(planLayerStep(doc(), 'wide', 'media', 'forward'), []);
+  });
 });

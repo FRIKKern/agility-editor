@@ -1,6 +1,6 @@
 import { fieldPath, isRecord } from '../model/binding.js';
-import { copyOwn, ownItems, ownRecord } from '../model/own-data.js';
-import { frameAt, isPinned, readingOrder } from '../model/place.js';
+import { copyOwn, ownList, ownRecord } from '../model/own-data.js';
+import { frameAt, isPinned } from '../model/place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Area} Area */
@@ -13,17 +13,17 @@ import { frameAt, isPinned, readingOrder } from '../model/place.js';
 
 const EDGE_INDEX = { top: 0, left: 1, bottom: 2, right: 3 };
 
-/** Exactly `size` own items and an own `length` of `size`, or none. @param {unknown} list @param {number} size */
+/** Exactly `size` own items, at length `size`, or none. @param {unknown} list @param {number} size */
 function tuple(list, size) {
-  const items = ownItems(list);
-  if (items.length !== size || items.some(([index], at) => index !== at)) return;
-  try {
-    if (Object.getOwnPropertyDescriptor(list, 'length')?.value === size) return items.map(([, item]) => item);
-  } catch {}
+  const { length, items } = ownList(list);
+  if (length === size && items.length === size) return items;
 }
 
-/** @param {unknown} ids */
-const idsOf = (ids) => ownItems(ids).map(([, id]) => id);
+/** A list's own string ids; any other id is none. @param {unknown} ids @returns {string[]} */
+const idsOf = (ids) => ownList(ids).items.filter((id) => typeof id === 'string');
+
+/** The reading order (src/model/place.js) under the same reads. @param {unknown} section */
+const orderOf = (section) => idsOf(ownList(ownRecord(section).blocks).items.map((block) => ownRecord(block).id));
 
 /**
  * The inclusive range between two children, in authored order in either direction.
@@ -32,7 +32,7 @@ const idsOf = (ids) => ownItems(ids).map(([, id]) => id);
  * @returns {string[]}
  */
 export function selectRange(section, anchor, focus) {
-  const order = readingOrder(section);
+  const order = orderOf(section);
   const start = order.indexOf(anchor);
   const end = order.indexOf(focus);
   return start < 0 || end < 0 ? [] : order.slice(Math.min(start, end), Math.max(start, end) + 1);
@@ -47,7 +47,7 @@ export function selectRange(section, anchor, focus) {
 export function filterSelection(section, ids, filters) {
   const { role, fieldBound, field } = ownRecord(filters);
   const selected = new Set(idsOf(ids));
-  return ownItems(ownRecord(section).blocks).map(([, block]) => ownRecord(block)).filter((block) => {
+  return ownList(ownRecord(section).blocks).items.map((block) => ownRecord(block)).filter((block) => {
     if (!selected.delete(block.id) || (role !== undefined && block.role !== role)) return false;
     if (fieldBound === undefined && field === undefined) return true;
     const path = ownRecord(block.binding).field;
@@ -58,6 +58,7 @@ export function filterSelection(section, ids, filters) {
 
 /** @param {Section} section @param {string} frame @param {FrameOptions['derived']} [derived] */
 function framePlaces(section, frame, derived) {
+  if (typeof frame !== 'string') return null;
   const stored = ownRecord(frameAt(section, frame)), cols = stored.cols, pinned = isPinned(stored);
   if (!Number.isSafeInteger(cols) || !Number.isSafeInteger(cols + 1) || cols < 1) return null;
   if (!pinned && !isRecord(derived)) return null;
@@ -86,7 +87,7 @@ export function selectInRect(section, frame, rect, options) {
   if (!source || ![r0, c0, r1, c1].every(Number.isFinite)) return [];
   const top = Math.min(r0, r1), bottom = Math.max(r0, r1);
   const left = Math.min(c0, c1), right = Math.max(c0, c1);
-  return readingOrder(section).filter((id) => {
+  return orderOf(section).filter((id) => {
     const area = areaOf(source.places, id, source.lastColumn);
     return area && Math.max(top, area[0]) < Math.min(bottom, area[2]) &&
       Math.max(left, area[1]) < Math.min(right, area[3]);
@@ -106,7 +107,7 @@ function groupOf(section, frame, ids, options) {
   const bounds = [Infinity, Infinity, -Infinity, -Infinity];
   /** @type {{ id: string, area: Area }[]} */
   const members = [];
-  for (const id of readingOrder(section)) {
+  for (const id of orderOf(section)) {
     if (!pending.delete(id)) continue;
     const area = areaOf(source.places, id, source.lastColumn);
     if (!area) return null;
@@ -193,7 +194,7 @@ export function planLayerStep(section, frame, id, direction) {
   layers.sort((a, b) => (a.z < b.z ? -1 : a.z > b.z ? 1 : a.index - b.index));
   const from = layers.findIndex((layer) => layer.id === id);
   const to = from + (direction === 'forward' ? 1 : -1);
-  if (from < 0 || !layers[to]) return [];
+  if (from < 0 || to < 0 || to >= layers.length) return [];
   const slots = layers.map(({ z }) => z);
   [layers[from], layers[to]] = [layers[to], layers[from]];
   // Keep each slot's z unless a tie would paint the new occupants in the wrong order.

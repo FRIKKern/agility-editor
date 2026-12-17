@@ -36,6 +36,24 @@ export function ownItems(list) {
   return items.map((key) => /** @type {[number, unknown]} */ ([Number(key), data[key]])).sort(([a], [b]) => a - b);
 }
 
+/** A list's own `length` when it is a safe integer from 0 to 2^32 - 1, else -1: an accessor or a trap gives -1.
+ * @param {unknown} list */
+export function ownLength(list) {
+  try {
+    const length = isList(list) ? Object.getOwnPropertyDescriptor(list, 'length')?.value : -1;
+    return Number.isSafeInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
+  } catch {
+    return -1;
+  }
+}
+
+/** A list's own items below its `ownLength`: a hole, an accessor, Array.prototype or a key at or past the length
+ * supplies none. @param {unknown} list @returns {{ length: number, items: unknown[] }} */
+export function ownList(list) {
+  const length = ownLength(list);
+  return { length, items: ownItems(list).filter(([index]) => index < length).map(([, item]) => item) };
+}
+
 /** A copy of the value's own data: what cannot be read, a function or a cycle is left out. Only nesting deeper
  * than the stack throws (a RangeError). @template T @param {T} value @param {Set<unknown>} [seen] @returns {T} */
 export function copyOwn(value, seen = new Set()) {
