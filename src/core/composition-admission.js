@@ -28,13 +28,21 @@ const PIN = { by: 'composition', reason: 'Admission lays the members out as they
 /** @type {WeakSet<object>} */
 const admitted = new WeakSet();
 
+/** Each Refused made here. A caught value is looked up, never asked what it is: instanceof on a revoked proxy
+ * throws. @type {WeakSet<object>} */
+const REFUSED = new WeakSet();
+
 class Refused extends Error {
   /** @param {Finding[]} findings */
   constructor(findings) {
     super(findings[0].message);
     this.findings = findings;
+    REFUSED.add(this);
   }
 }
+
+/** @param {unknown} error @returns {error is Refused} */
+const isRefused = (error) => REFUSED.has(/** @type {object} */ (error));
 
 /** @param {string} code @param {string} path @param {string} message @returns {never} */
 function refuse(code, path, message) {
@@ -171,17 +179,19 @@ function build(data, raw, taken) {
 /**
  * Admit a declarative composition, or say every reason it is refused. Nothing in the input runs: an accessor, a
  * proxy that throws, a class instance, a cycle or a sparse list is refused as data. `taken` lists the ids in use.
- * Every composition, a built-in too, is held to every rule; no option or other door skips one.
- * @param {unknown} input @param {{ taken?: Iterable<string> }} [options] @returns {Admission}
+ * Every composition, a built-in too, is held to every rule; no option or other door skips one. Null options read as
+ * none; options or a `taken` that throw when read refuse the composition, never throw.
+ * @param {unknown} input @param {{ taken?: Iterable<string> } | null} [options] @returns {Admission}
  */
-export function admitComposition(input, { taken = [] } = {}) {
+export function admitComposition(input, options) {
   try {
+    const { taken = [] } = options ?? {};
     const data = copyData(input, 'composition', (path, message) => refuse('data', path, message));
     const composition = deepFreeze(build(data, input, new Set(taken)));
     admitted.add(composition);
     return { ok: true, composition };
   } catch (error) {
-    const findings = error instanceof Refused ? error.findings
+    const findings = isRefused(error) ? error.findings
       : [{ code: 'data', path: 'composition', message: 'expected plain JSON data' }];
     return { ok: false, reason: 'invalid-composition', findings };
   }

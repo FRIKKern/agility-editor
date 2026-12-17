@@ -36,13 +36,21 @@ const VERBS = new Map([
   ['remove-block', ['id']],
 ]);
 
+/** Each Refused made here. A caught value is looked up, never asked what it is: instanceof on a revoked proxy
+ * throws. @type {WeakSet<object>} */
+const REFUSED = new WeakSet();
+
 class Refused extends Error {
   /** @param {Finding[]} findings */
   constructor(findings) {
     super(findings[0].message);
     this.findings = findings;
+    REFUSED.add(this);
   }
 }
+
+/** @param {unknown} error @returns {error is Refused} */
+const isRefused = (error) => REFUSED.has(/** @type {object} */ (error));
 
 /** @param {string} code @param {string} path @param {string} message @returns {never} */
 function refuse(code, path, message) {
@@ -101,12 +109,15 @@ function checkOp(op, at, actor) {
  * it defaults to the seam 2 verbs in ops/. The review is frozen, and each of its ops carries the reviewed section
  * and revision as its section and ifRev, so an edit made after the review makes acceptance stale (commit.js refuses
  * the batch). A revision can repeat when a section is loaded again; the element fences that (element/proposal-door.js).
+ * Null options read as none; options that throw when read (a hostile or revoked proxy) refuse it at `options`.
  * @param {unknown} section @param {unknown} proposal
- * @param {{ rev?: string, docId?: string, step?: Step }} [options] @returns {Gate}
+ * @param {{ rev?: string, docId?: string, step?: Step } | null} [options] @returns {Gate}
  */
-export function gateProposal(section, proposal, { rev, docId: open, step = sectionStep } = {}) {
-  let at = 'proposal';
+export function gateProposal(section, proposal, options) {
+  let at = 'options';
   try {
+    const { rev, docId: open, step = sectionStep } = options ?? {};
+    at = 'proposal';
     const draft = copyData(proposal, at, (path, message) => refuse('data', path, message));
     if (!isRecord(draft)) refuse('proposal', at, 'a proposal is { actor, docId, ops }');
     for (const key of Object.keys(draft))
@@ -157,11 +168,13 @@ export const frozenCopy = (value) => deepFreeze(structuredClone(value));
 
 /** @param {unknown} error @param {string} at @returns {Finding[]} */
 function findingsOf(error, at) {
-  if (error instanceof Refused) return error.findings;
-  if (error instanceof OpRefused) {
-    if (!error.findings.length) return [{ code: error.code, path: at, message: error.message }];
-    return error.findings.map((f) => ({ ...f, path: f.path ? `${at}.${f.path}` : at }));
-  }
+  if (isRefused(error)) return error.findings;
+  try {
+    if (error instanceof OpRefused) {
+      if (!error.findings.length) return [{ code: error.code, path: at, message: error.message }];
+      return error.findings.map((f) => ({ ...f, path: f.path ? `${at}.${f.path}` : at }));
+    }
+  } catch { /* a thrown value that throws when read is a plain refusal */ }
   // A revoked proxy, a throwing trap or an op a verb cannot read: nothing of it reaches a person.
   return [{ code: 'data', path: at, message: 'expected plain JSON data the editor can apply' }];
 }
