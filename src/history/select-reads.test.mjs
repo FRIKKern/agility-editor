@@ -87,3 +87,37 @@ test('no getter runs and no trap throws past the reader', () => {
   assert.equal(selFor('redo', /** @type {any} */ (proxy)), null);
   assert.deepEqual(copySel(new Proxy({ section: 's', ids: ['a'] }, { get: boom })), { section: 's', ids: ['a'] });
 });
+
+test('the own keys of ids must be length and each index below it, not just as many keys', () => {
+  const spoofed = new Proxy(['a'], { ownKeys: () => ['length', '4294967295'] });
+  assert.equal(copySel({ section: 's', ids: spoofed }), null);
+  for (const keys of [['length', '1'], ['length', '00'], ['length', '-0'], ['0', '0']]) {
+    assert.equal(copySel({ section: 's', ids: new Proxy(['a'], { ownKeys: () => keys }) }), null, String(keys));
+  }
+  assert.deepEqual(copySel({ section: 's', ids: new Proxy(['a', 'b'], {}) }), { section: 's', ids: ['a', 'b'] });
+});
+
+test('a throwing trap or an accessor on text, before or after is no selection, never a missing key', () => {
+  const sel = { section: 's', ids: ['a'] };
+  const throwsOn = (/** @type {string} */ name) => new Proxy({ text: false, before: sel, after: sel }, {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === name) throw new Error('trap');
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  assert.equal(selFor('undo', /** @type {any} */ (throwsOn('text'))), null);
+  assert.equal(selFor('redo', /** @type {any} */ (throwsOn('after'))), null);
+  assert.deepEqual(selFor('undo', /** @type {any} */ (throwsOn('after'))), sel);
+  let calls = 0;
+  const getter = { before: sel, after: null, get text() { calls++; return false; } };
+  assert.equal(selFor('undo', getter), null);
+  assert.equal(calls, 0);
+  assert.equal(selFor('undo', { before: sel, after: null }) !== null, true);
+  for (const name of ['section', 'ids']) {
+    const proxy = new Proxy(sel, { getOwnPropertyDescriptor(target, key) {
+      if (key === name) throw new Error('trap');
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    } });
+    assert.equal(copySel(proxy), null, name);
+  }
+});

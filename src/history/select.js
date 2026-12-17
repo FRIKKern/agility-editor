@@ -8,27 +8,41 @@
 
 /** @typedef {{ section: string, ids: string[] }} Selection */
 
-/** The own data value at `key`, or undefined: a missing key, an accessor or a trap that throws has none.
- * @param {unknown} value @param {string} key */
+/** Read when a key is an accessor or a trap throws: unreadable, never the same as a missing key. */
+const UNREADABLE = Symbol('unreadable');
+
+/** The own data value at `key`; undefined for a missing key or a value that is not an object; UNREADABLE for an
+ * accessor or a trap that throws. @param {unknown} value @param {string} key @returns {unknown} */
 function own(value, key) {
   if (value === null || typeof value !== 'object') return undefined;
   try {
     const entry = Object.getOwnPropertyDescriptor(value, key);
-    return entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
+    if (!entry) return undefined;
+    return Object.hasOwn(entry, 'value') ? entry.value : UNREADABLE;
   } catch {
-    return undefined;
+    return UNREADABLE;
   }
 }
 
+const INDEX = /^(?:0|[1-9]\d*)$/;
+
 /** A dense list's own string items, or null. The length is checked before any arithmetic, and the own keys must be
- * exactly the indices and `length`, so a hole, a stray key or a spoofed length is refused in O(n).
+ * exactly `length` and each index below it, once, so a hole, a stray key or a spoofed key list is refused in O(n).
  * @param {unknown} list @returns {string[] | null} */
 function ownIds(list) {
   try {
     if (!Array.isArray(list)) return null;
     const length = own(list, 'length');
-    if (!Number.isSafeInteger(length) || length < 0 || length > 0xffffffff) return null;
-    if (Reflect.ownKeys(list).length !== length + 1) return null;
+    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > 0xffffffff) return null;
+    const keys = Reflect.ownKeys(list);
+    if (keys.length !== length + 1) return null;
+    const seen = new Set();
+    for (let at = 0; at < keys.length; at++) {
+      const key = keys[at];
+      if (typeof key !== 'string' || seen.has(key)) return null;
+      if (key !== 'length' && (!INDEX.test(key) || Number(key) >= length)) return null;
+      seen.add(key);
+    }
     /** @type {string[]} */ const ids = [];
     for (let index = 0; index < length; index++) {
       const id = own(list, String(index));
@@ -53,7 +67,7 @@ export function copySel(/** @type {Selection | null | undefined} */ sel) {
   }
   const section = own(sel, 'section');
   const ids = typeof section === 'string' ? ownIds(own(sel, 'ids')) : null;
-  return ids ? { section, ids } : null;
+  return ids ? { section: /** @type {string} */ (section), ids } : null;
 }
 
 /**
@@ -61,6 +75,9 @@ export function copySel(/** @type {Selection | null | undefined} */ sel) {
  * @param {'undo' | 'redo'} side @param {{ before: Selection | null, after: Selection | null, text?: boolean }} entry
  */
 export function selFor(side, entry) {
-  if (own(entry, 'text')) return undefined;
-  return copySel(own(entry, side === 'undo' ? 'before' : 'after'));
+  const text = own(entry, 'text');
+  if (text === UNREADABLE) return null;
+  if (text) return undefined;
+  const sel = own(entry, side === 'undo' ? 'before' : 'after');
+  return sel === UNREADABLE ? null : copySel(/** @type {Selection | null | undefined} */ (sel));
 }
