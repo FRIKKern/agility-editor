@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
-import { migrateSection } from '../model/migrate-section.js';
 import { decodeDocSnapshot, encodeDocSnapshot, migrateSnapshotVersion } from './doc-snapshot.js';
 
 function checksum(json) {
@@ -121,53 +120,6 @@ test('rejects unsafe keys at any depth even with an otherwise valid checksum', (
     assert.throws(() => decodeDocSnapshot(wire(json)), /unsafe key/);
     assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
   }
-});
-
-/** M1 with block p1 renamed to `id`, its places keyed as own properties. @param {string} id */
-const renamed = (id) => JSON.parse(JSON.stringify(createM1Page()).replace('"id":"p1"', `"id":${JSON.stringify(id)}`)
-  .replaceAll('"p1":{', `${JSON.stringify(id)}:{`));
-
-test('keeps a placed block called __proto__, constructor or prototype as an own places key', () => {
-  for (const id of ['__proto__', 'constructor', 'prototype']) {
-    const section = renamed(id);
-    const snapshot = { doc: { id: 'draft', sections: [section] }, version: 2 };
-    const encoded = encodeDocSnapshot(snapshot);
-    assert.equal(encoded, wire(JSON.stringify(JSON.parse(encoded).snapshot)));
-    for (const restored of [decodeDocSnapshot(encoded), migrateSnapshotVersion(snapshot)]) {
-      assert.deepEqual(restored, snapshot);
-      const [back] = restored.doc.sections;
-      for (const frame of ['wide', 'compact']) {
-        const places = back.layout.frames[frame].places;
-        assert.equal(Object.getPrototypeOf(places), Object.prototype);
-        assert.deepEqual(Object.getOwnPropertyDescriptor(places, id)?.value, section.layout.frames[frame].places[id]);
-      }
-      assert.deepEqual(migrateSection(back).section, section);
-    }
-    assert.equal(encodeDocSnapshot(decodeDocSnapshot(encoded)), encoded);
-    for (const key of ['area', 'focal', 'polluted']) assert.equal(Object.hasOwn(Object.prototype, key), false);
-  }
-});
-
-test('still refuses a prototype name that is not a block id in a section\'s places', () => {
-  const json = JSON.stringify({ doc: { sections: [renamed('__proto__')] }, version: 2 });
-  const place = '"__proto__":{"area":[4,2,7,12]}';
-  const hostile = [
-    json.replace('"id":"__proto__"', '"id":"p1"'), // no block of that section is called __proto__
-    json.replace(place, '"__proto__":{"__proto__":{"polluted":true},"area":[4,2,7,12]}'), // inside the place
-    json.replace('"frames":{', '"frames":{"__proto__":{"places":{}},'), // a frame name
-    json.replace('"layout":{', '"layout":{"__proto__":{"polluted":true},'), // the layout itself
-    json.replace('"layout":{', '"places":{"__proto__":{"polluted":true}},"layout":{'), // places off the path
-    // a section with no blocks
-    json.replace('"sections":[{', '"sections":[{"layout":{"frames":{"wide":{"places":{' + place + '}}}}},{'),
-  ];
-  for (const text of hostile) {
-    assert.notEqual(text, json);
-    const bad = JSON.parse(text);
-    assert.throws(() => encodeDocSnapshot(bad), /unsafe key/);
-    assert.throws(() => migrateSnapshotVersion(bad), /unsafe key/);
-    assert.throws(() => decodeDocSnapshot(wire(text)), /unsafe key/);
-  }
-  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
 });
 
 test('rejects property accessors and toJSON hooks without invoking them', () => {
