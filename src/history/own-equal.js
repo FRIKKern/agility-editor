@@ -29,13 +29,14 @@ function readOwn(value, keep) {
   }
 }
 
-/** Whether `a` is `b` or plain JSON-shaped data equal to it, read by own enumerable data only, so no accessor runs
- * and Object.prototype or Array.prototype never supplies a value. A list is its own length and the own items below
- * it: a hole differs from any item, and a spoofed length costs nothing. An own accessor, or what a trap makes
- * unreadable, equals nothing but itself. Only nesting deeper than the stack throws (a RangeError).
+/** Whether `a` is the same primitive as `b`, or plain JSON-shaped data equal to it, read by own enumerable data only,
+ * so no accessor runs and Object.prototype or Array.prototype never supplies a value. A list is its own length and
+ * the own items below it: a hole differs from any item, and a spoofed length costs nothing. An object is read even
+ * when it is `b` itself, so one holding an own accessor, or one a trap makes unreadable, equals nothing, not even
+ * itself. Only nesting deeper than the stack throws (a RangeError).
  * @param {unknown} a @param {unknown} b @returns {boolean} */
 export function sameOwnData(a, b) {
-  if (a === b) return true;
+  if (a === b && (a === null || (typeof a !== 'object' && typeof a !== 'function'))) return true;
   const length = ownLength(a);
   let record = false;
   try {

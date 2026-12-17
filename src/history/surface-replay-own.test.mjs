@@ -181,3 +181,20 @@ test('a nested own accessor is never data: it differs from a missing key or a ho
   assert.deepEqual(paths(verifyTasteRollback(after, before, 'web')), ['canonical.sections', 'taste.email']);
   assert.equal(reads, 0);
 });
+
+test('one unreadable or accessor-bearing value passed on both sides is still not kept data', () => {
+  const all = ['canonical.sections', 'canonical.doc', 'canonical.schema', 'taste.email', 'taste.tui'];
+  const gone = revoked();
+  assert.deepEqual(paths(verifyTasteRollback(gone, gone, 'web')), all);
+  let reads = 0;
+  const shared = state();
+  shared.taste.email = { tone: 'warm', get x() { reads++; return 'cool'; } };
+  shared.taste.tui = revoked();
+  shared.canonical.sections = Object.defineProperty([source().sections[0]], 0,
+    { enumerable: true, get() { reads++; return source().sections[0]; } });
+  assert.deepEqual(paths(verifyTasteRollback(shared, shared, 'web')),
+    ['canonical.sections', 'taste.email', 'taste.tui']);
+  assert.equal(reads, 0);
+  const kept = state();
+  assert.deepEqual(verifyTasteRollback(kept, kept, 'web'), { ok: true, findings: [] });
+});
