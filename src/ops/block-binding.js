@@ -1,4 +1,5 @@
 import { fieldPath, isRecord } from '../model/binding.js';
+import { isList, ownLength } from '../model/own-data.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -9,6 +10,67 @@ import { OpRefused } from './place.js';
 
 const MODES = new Set(['text', 'rich', 'media', 'link', 'value']);
 const SLOTS = new Set(['field', 'mode', 'fallback']);
+const VERBS = new Set(['set-block-binding', 'clear-block-binding']);
+
+// Ops, sections and stored bindings arrive as runtime data that may be a proxy, carry accessors, or meet a polluted
+// Object.prototype or Array.prototype. Each is read once, by its own data properties, into a record the result is
+// built from, so no getter runs, no trap is asked twice and only an OpRefused leaves applyBlockBinding.
+
+/** `value`'s own enumerable string-keyed data, read once into a record with no prototype. Null when it is no object,
+ * holds an accessor, or a trap throws. @param {unknown} value @returns {Record<string, any> | null} */
+function plain(value) {
+  if (value === null || typeof value !== 'object') return null;
+  try {
+    /** @type {Record<string, any>} */ const data = Object.create(null);
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== 'string') continue;
+      const entry = Object.getOwnPropertyDescriptor(value, key);
+      if (!entry?.enumerable) continue;
+      if (!Object.hasOwn(entry, 'value')) return null;
+      data[key] = entry.value;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+/** The op's own data when it is a record naming one of the two verbs. @param {unknown} op */
+const opData = (op) => {
+  const data = isRecord(op) ? plain(op) : null;
+  return data && VERBS.has(data.op) ? data : null;
+};
+
+/** A section id for a message; a symbol or an object whose toString throws is never formatted. @param {unknown} id */
+const named = (id) => (typeof id === 'string' ? id : `a ${typeof id}`);
+
+/** `value`'s own `id` data property; an accessor, a prototype or a trap supplies none. @param {unknown} value */
+function ownId(value) {
+  try {
+    const object = value !== null && typeof value === 'object';
+    const entry = object ? Object.getOwnPropertyDescriptor(value, 'id') : undefined;
+    return entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A block list's items, each its own data property below its own length. A list with a hole, an accessor, a length
+ * no array has, or a trap that throws is refused; a value that is no list holds no blocks. @param {unknown} blocks */
+function blockList(blocks) {
+  const list = isList(blocks);
+  // Array.isArray throws on a revoked proxy, which isList reads as no list; plain still tells it from a record.
+  if (!list && (blocks === null || typeof blocks !== 'object' || plain(blocks))) return [];
+  const length = list ? ownLength(blocks) : -1, data = length < 0 ? null : plain(blocks);
+  /** @type {unknown[]} */ const items = [];
+  for (let index = 0; data && index < length; index++) {
+    if (!Object.hasOwn(data, index)) break;
+    items.push(data[index]);
+  }
+  if (!data || items.length !== length)
+    throw new OpRefused('section', 'the block list must hold its blocks as plain data, with no holes');
+  return items;
+}
 
 /**
  * The host-local binding verbs. They are not seam 2 verbs and not core/session.js's `bind-field`/`unbind-field`:
@@ -17,7 +79,7 @@ const SLOTS = new Set(['field', 'mode', 'fallback']);
  * @param {unknown} op @returns {op is BlockBindingOp}
  */
 export function isBlockBindingOp(op) {
-  return isRecord(op) && (op.op === 'set-block-binding' || op.op === 'clear-block-binding');
+  return opData(op) !== null;
 }
 
 /** The binding slots a block keeps, checked for shape.
@@ -35,9 +97,10 @@ function bindingOf({ field, mode, fallback }) {
 
 /** A block's stored binding, refused unless it is exactly `{ field, mode?, fallback? }`. @param {unknown} prior */
 function storedBinding(prior) {
-  if (!isRecord(prior) || Object.keys(prior).some((key) => !SLOTS.has(key)))
+  const data = isRecord(prior) ? plain(prior) : null;
+  if (!data || Object.keys(data).some((key) => !SLOTS.has(key)))
     throw new OpRefused('binding', 'the block binding holds only field, mode and fallback');
-  return bindingOf(prior);
+  return bindingOf(data);
 }
 
 /**
@@ -47,22 +110,28 @@ function storedBinding(prior) {
  * @param {Section} section @param {BlockBindingOp} op @returns {{ section: Section, inverse: BlockBindingOp }}
  */
 export function applyBlockBinding(section, op) {
-  if (!isBlockBindingOp(op)) throw new OpRefused('op', 'expected a set-block-binding or clear-block-binding op');
-  if (op.section !== undefined && op.section !== section?.id)
-    throw new OpRefused('section', `the op is for section ${op.section}, not ${section?.id}`);
-  const blocks = Array.isArray(section?.blocks) ? section.blocks : [];
-  const index = blocks.findIndex((block) => block?.id === op.id);
-  if (typeof op.id !== 'string' || index === -1)
-    throw new OpRefused('block', 'the binding op needs an existing block');
-  const { binding: stored, ...rest } = blocks[index];
+  const data = opData(op);
+  if (!data) throw new OpRefused('op', 'expected a set-block-binding or clear-block-binding op');
+  const shell = section !== null && typeof section === 'object' ? plain(section) : Object.create(null);
+  if (!shell) throw new OpRefused('section', 'the section must hold its fields as plain data');
+  if (data.section !== undefined && (typeof data.section !== 'string' || data.section !== shell.id))
+    throw new OpRefused('section', `the op is for section ${named(data.section)}, not ${named(shell.id)}`);
+  const blocks = blockList(shell.blocks);
+  const index = typeof data.id === 'string' ? blocks.findIndex((block) => ownId(block) === data.id) : -1;
+  if (index === -1) throw new OpRefused('block', 'the binding op needs an existing block');
+  // The id is read again with the rest of the block, so a trap that answers twice must answer the same.
+  const block = plain(blocks[index]);
+  if (!block || block.id !== data.id) throw new OpRefused('block', 'the block must hold its fields as plain data');
+  const { binding: stored, ...rest } = block;
   const prior = stored === undefined ? undefined : storedBinding(stored);
-  /** @type {Section['blocks'][number]} */ let next = rest;
-  if (op.op === 'set-block-binding') next = { ...rest, binding: bindingOf(op) };
+  /** @type {Section['blocks'][number]} */ let next = /** @type {any} */ ({ ...rest });
+  if (data.op === 'set-block-binding') next = { ...next, binding: bindingOf(data) };
   else if (prior === undefined) throw new OpRefused('binding', 'the block has no binding');
 
-  const at = { ...(op.section !== undefined && { section: op.section }), id: op.id };
+  const at = { ...(data.section !== undefined && { section: data.section }), id: data.id };
   /** @type {BlockBindingOp} */
   const inverse = prior === undefined ? { op: 'clear-block-binding', ...at }
     : { op: 'set-block-binding', ...at, ...prior };
-  return { section: { ...section, blocks: blocks.map((block, i) => i === index ? next : block) }, inverse };
+  const after = /** @type {Section} */ ({ ...shell, blocks: blocks.map((item, i) => i === index ? next : item) });
+  return { section: after, inverse };
 }
