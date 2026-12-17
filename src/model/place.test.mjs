@@ -122,7 +122,7 @@ test('a section that is not one, or has no layout, is a finding and never a thro
   assert.deepEqual(codes((s) => { delete s.layout; }), ['layout']);
 });
 
-test('blocks that are not a list, or a block that is not a record, is a finding and never a throw', () => {
+test('blocks that are not a list are a finding, and a block that is not a record is passed over; never a throw', () => {
   for (const blocks of [{}, 'h1', 5]) assert.deepEqual(codes((s) => { s.blocks = blocks; }), ['blocks', 'place-orphan',
     'place-orphan', 'place-orphan', 'place-orphan', 'relation-block', 'relation-block', 'relation-block'], `${blocks}`);
   assert.deepEqual(codes((s) => { s.blocks.push(null, 7); }), []);
