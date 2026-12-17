@@ -1,6 +1,8 @@
 // A section's `place` layout, validated as docs/SEAMS.md seam 1 (v1, signed) states it. Pure: findings, never throws.
 // Areas are [rowStart, colStart, rowEnd, colEnd] on grid lines, 1-based, ends exclusive; cols + 1 is the last line.
 
+import { isList, ownData, ownItems, ownRecord } from './own-data.js';
+
 /** @typedef {import('./types.js').Finding} Finding */
 
 const FRAMES = new Set(['wide', 'compact']);
@@ -8,7 +10,7 @@ const RESERVED = new Set(['page', 'mail', 'cell']);
 const EDGES = new Set(['top', 'bottom', 'left', 'right']);
 const TOKEN = /^token:[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/;
 
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isObject = (v) => v !== null && typeof v === 'object' && !isList(v);
 const isWhole = (v) => Number.isInteger(v) && v >= 1;
 
 /** A value as words in a finding, for any value: a string as itself, anything else as its JSON, never a throw (an
@@ -28,7 +30,7 @@ export function isSectionVariant(value) {
  * @param {{ places?: unknown }} frame
  */
 export function isPinned(frame) {
-  return isObject(frame?.places);
+  return isObject(ownRecord(frame).places);
 }
 
 const PROTOTYPE_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
@@ -37,7 +39,7 @@ const PROTOTYPE_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
  * such a key is data (src/model/migrate-section.js); any other string, so seam 1 names a stranger an orphan.
  * @param {any} section @param {unknown} id @returns {id is string} */
 export const isPlaceId = (section, id) => typeof id === 'string'
-  && (!PROTOTYPE_NAMES.has(id) || (Array.isArray(section?.blocks) && section.blocks.some((b) => b?.id === id)));
+  && (!PROTOTYPE_NAMES.has(id) || ownItems(ownRecord(section).blocks).some(([, b]) => ownRecord(b).id === id));
 
 /** Puts `place` as block `id`'s own place. Defined, never assigned, since a block id may be any string, `__proto__`
  * included. @param {Record<string, unknown>} places @param {string} id @param {unknown} place */
@@ -48,6 +50,10 @@ export function putPlace(places, id, place) {
 /** The columns of a new compact frame: the M0 default (seam 1 rule 3, src/geometry/compact-policy.js). */
 export const COMPACT_COLS = 8;
 
+/** A section's own frames, read as own data (src/model/own-data.js): nothing inherited, no accessor, no throw.
+ * @param {unknown} section */
+const framesOf = (section) => ownRecord(ownRecord(ownRecord(section).layout).frames);
+
 /**
  * Whether `name` is the compact frame a section has without storing it. A section whose wide frame is the reference
  * and that stores no compact frame still has one: derived, `{ cols: 8 }`, so a phone draws the M0 suggestion, never
@@ -55,9 +61,9 @@ export const COMPACT_COLS = 8;
  * @param {any} section @param {string} name
  */
 export function isImpliedFrame(section, name) {
-  const frames = section?.layout?.frames;
-  return name === 'compact' && isObject(frames) && !Object.hasOwn(frames, name) && Object.hasOwn(frames, 'wide')
-    && frames.wide?.ref === true;
+  const frames = framesOf(section);
+  return name === 'compact' && !Object.hasOwn(frames, name) && Object.hasOwn(frames, 'wide')
+    && ownRecord(frames.wide).ref === true;
 }
 
 /**
@@ -66,8 +72,8 @@ export function isImpliedFrame(section, name) {
  * @param {any} section @param {string} name @returns {import('./types.js').Frame | undefined}
  */
 export function frameAt(section, name) {
-  const frames = section?.layout?.frames;
-  if (isObject(frames) && Object.hasOwn(frames, name)) return frames[name];
+  const frames = framesOf(section);
+  if (Object.hasOwn(frames, name)) return frames[name];
   return isImpliedFrame(section, name) ? { cols: COMPACT_COLS } : undefined;
 }
 
@@ -76,19 +82,18 @@ export function frameAt(section, name) {
  * @param {any} section @returns {string[]}
  */
 export function frameNames(section) {
-  const frames = section?.layout?.frames;
-  if (!isObject(frames)) return [];
-  const names = Object.keys(frames);
+  const names = Object.keys(framesOf(section));
   return isImpliedFrame(section, 'compact') ? [...names, 'compact'] : names;
 }
 
 /**
- * The reading order: block order, on every surface (seam 1 rule 8).
- * @param {{ blocks?: { id: string }[] }} section
+ * The reading order: block order, on every surface (seam 1 rule 8). Own data alone: an inherited block list, a hole
+ * or an inherited id is none, and a proxy's trap never throws past it (src/model/own-data.js).
+ * @param {unknown} section
  * @returns {string[]}
  */
 export function readingOrder(section) {
-  return (section?.blocks ?? []).map((b) => b.id);
+  return ownItems(ownRecord(section).blocks).map(([, b]) => ownRecord(b).id);
 }
 
 /**
@@ -107,19 +112,48 @@ export function validateSection(section) {
   }
 }
 
-/** @param {any} section @returns {Finding[]} */
-function seamFindings(section) {
+const INDEX = /^(0|[1-9]\d*)$/;
+
+/** `ownData`, or a throw for validateSection to name when a trap makes `value` unreadable. @param {unknown} value */
+function readable(value) {
+  const data = ownData(value);
+  if (!data) throw new TypeError('unreadable');
+  return data;
+}
+
+/** `value` as the validator reads it, as `binding.js` reads blocks: own data alone, in records with no prototype, so
+ * nothing is inherited and no accessor runs. A list is one only with every index its own: one with a hole, which
+ * every() and forEach() pass over, is none. A cycle is left out.
+ * @param {unknown} value @param {Set<unknown>} seen @returns {any} */
+function plain(value, seen = new Set()) {
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value)) return undefined;
+  const data = readable(value);
+  seen.add(value);
+  for (const key of Object.keys(data)) data[key] = plain(data[key], seen);
+  seen.delete(value);
+  if (!isList(value)) return data;
+  const n = Object.getOwnPropertyDescriptor(value, 'length').value;
+  const items = Object.keys(data).filter((key) => INDEX.test(key) && Number(key) < n);
+  return items.length === n ? Array.from({ length: n }, (_, i) => data[i]) : undefined;
+}
+
+/** @param {any} value @returns {Finding[]} */
+function seamFindings(value) {
   /** @type {Finding[]} */
   const out = [];
   const add = (code, path, message) => out.push({ code, path, message });
-  if (!isObject(section)) return add('section', '', 'a section is an object'), out;
+  if (!isObject(value)) return add('section', '', 'a section is an object'), out;
+  const section = readable(value);
   if (section.type !== 'section') add('section-type', 'type', 'type is "section"');
   if ('variant' in section && !isSectionVariant(section.variant))
     add('variant', 'variant', 'section variant is "wide" or "inset"');
   if (!Array.isArray(section.blocks)) add('blocks', 'blocks', 'blocks is a list');
   // Any value: a block list that is not one is a finding, a block that is not a record is passed over; never a throw.
-  const ids = new Set(Array.isArray(section.blocks) ? section.blocks.map((b) => b?.id) : []);
-  const layout = section.layout;
+  // Ids are own data, as validateBindings reads them: a hole or an inherited id names no block.
+  const list = Array.isArray(section.blocks) ? readable(section.blocks) : {};
+  const ids = new Set(Object.keys(list).filter((key) => INDEX.test(key)).map((key) => readable(list[key]).id));
+  const layout = plain(section.layout);
   if (!isObject(layout)) return add('layout', 'layout', 'layout is an object'), out;
   if (layout.mode !== 'place') add('mode', 'layout.mode', 'mode is "place"');
   grid(layout.grid, add);

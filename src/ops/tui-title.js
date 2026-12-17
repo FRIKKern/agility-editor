@@ -8,6 +8,31 @@ import { listOf } from '../model/list-items.js';
 
 export { hasText };
 
+const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
+
+/** Keep grapheme clusters intact. Reserve two cells for non-ASCII clusters to allow for wide glyphs. */
+export function wrapTitle(/** @type {string} */ title, /** @type {number} */ cols) {
+  const lines = [''];
+  let used = 0;
+  for (const { segment } of GRAPHEMES.segment(title)) {
+    if (/^[\r\n]+$/.test(segment)) {
+      lines.push('');
+      used = 0;
+      continue;
+    }
+    const glyph = segment.replace(/[\x00-\x1f\x7f-\x9f]/g, (control) =>
+      control === '\t' ? '    ' : '\\x' + control.charCodeAt(0).toString(16).padStart(2, '0'));
+    const cells = /^[ -~]+$/.test(glyph) ? glyph.length : 2;
+    if (used + cells > cols) {
+      lines.push('');
+      used = 0;
+    }
+    lines[lines.length - 1] += glyph;
+    used += cells;
+  }
+  return lines;
+}
+
 /** A divider's pane draws a rule, never the word "Divider": a reader sees a break between parts, as on Web. */
 export const DIVIDER_RULE = '─'.repeat(20);
 

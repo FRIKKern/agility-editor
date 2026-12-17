@@ -134,8 +134,10 @@ test('a section whose block list or a block is a proxy that throws is a finding 
     revoke();
     return proxy;
   };
-  const throwing = new Proxy([], { get() { throw revoked(); } });
-  const block = new Proxy({}, { get() { throw revoked(); } });
+  // Every trap throws: the validator reads own data alone (ownKeys and descriptors), never through `get`.
+  const hostile = { get: () => () => { throw revoked(); } };
+  const throwing = new Proxy([], new Proxy({}, hostile));
+  const block = new Proxy({}, new Proxy({}, hostile));
   // A throw is caught here, never inspected: the runner itself would read a thrown revoked proxy and fault.
   const check = (/** @type {unknown} */ section) => {
     try { return validateSection(section); } catch { return 'threw'; }

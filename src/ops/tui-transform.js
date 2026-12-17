@@ -1,8 +1,8 @@
 // Project a Web section into terminal cells while retaining the source.
-import { isRecord } from '../model/binding.js';
 import { frameWords } from '../model/bound-display.js';
+import { copyOwn, ownItems, ownRecord } from '../model/own-data.js';
 import { isPinned, readingOrder } from '../model/place.js';
-import { blockTitle } from './tui-title.js';
+import { blockTitle, wrapTitle } from './tui-title.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -16,50 +16,28 @@ import { blockTitle } from './tui-title.js';
 const MIN_COLS = 40;
 const MIN_PANE_COLS = 24;
 const MEDIA = new Set(['figure', 'image', 'media', 'video', 'audio', 'embed']);
-const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
 
 const text = (/** @type {unknown} */ value) => typeof value === 'string' ? value : null;
-const record = (/** @type {unknown} */ value) => isRecord(value) ? value : {};
+// Every read is of own data (src/model/own-data.js): nothing inherited from Object.prototype, no accessor run, and no
+// throw from a proxy's trap.
+const record = ownRecord;
 const positive = (/** @type {unknown} */ value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
 const validCols = (/** @type {number} */ n) => Number.isInteger(n) && Number.isSafeInteger(n + 1) && n >= MIN_COLS;
 
 /** @param {SectionData} section @param {string} [requested] */
 function sourceFrame(section, requested) {
-  const frames = section.layout?.mode === 'place' ? section.layout.frames ?? {} : {};
-  const ref = Object.keys(frames).find((name) => frames[name]?.ref === true);
+  const frames = record(record(section).layout).mode === 'place' ? framesOf(section) : record(null);
+  const ref = Object.keys(frames).find((name) => record(frames[name]).ref === true);
   if (requested && Object.hasOwn(frames, requested) && isPinned(frames[requested])) return requested;
   // A derived Web frame has no places of its own. Project the reference tracks directly into cells.
   return ref ?? null;
 }
 
-/** @param {Frame | undefined} frame @param {string} id */
-function placeFor(frame, id) {
-  const places = frame?.places;
-  return places && Object.hasOwn(places, id) ? places[id] : undefined;
-}
+/** @param {unknown} section */
+const framesOf = (section) => record(record(record(section).layout).frames);
 
-/** Keep grapheme clusters intact. Reserve two cells for non-ASCII clusters to allow for wide glyphs. */
-function wrapTitle(/** @type {string} */ title, /** @type {number} */ cols) {
-  const lines = [''];
-  let used = 0;
-  for (const { segment } of GRAPHEMES.segment(title)) {
-    if (/^[\r\n]+$/.test(segment)) {
-      lines.push('');
-      used = 0;
-      continue;
-    }
-    const glyph = segment.replace(/[\x00-\x1f\x7f-\x9f]/g, (control) =>
-      control === '\t' ? '    ' : '\\x' + control.charCodeAt(0).toString(16).padStart(2, '0'));
-    const cells = /^[ -~]+$/.test(glyph) ? glyph.length : 2;
-    if (used + cells > cols) {
-      lines.push('');
-      used = 0;
-    }
-    lines[lines.length - 1] += glyph;
-    used += cells;
-  }
-  return lines;
-}
+/** @param {Frame | undefined} frame @param {string} id */
+const placeFor = (frame, id) => record(record(record(frame).places)[id]);
 
 /** @param {unknown} value @returns {[number, number] | null} */
 function focalPoint(value) {
@@ -71,7 +49,7 @@ function focalPoint(value) {
 
 /** @param {Block} block @param {unknown} frameFocal */
 function mediaFallback(block, frameFocal) {
-  if (!MEDIA.has(block.type) && block.binding?.mode !== 'media') return null;
+  if (!MEDIA.has(block.type) && record(block.binding).mode !== 'media') return null;
   const content = record(block.content);
   const child = record(block.child);
   const media = [block, content, child];
@@ -91,22 +69,22 @@ function mediaFallback(block, frameFocal) {
   };
 }
 
-/** @param {Block} block @param {unknown} focal @param {boolean} readOnly */
-function describe(block, focal, readOnly) {
+/** @param {unknown} source @param {unknown} focal @param {boolean} readOnly */
+function describe(source, focal, readOnly) {
+  const block = /** @type {Block} */ (record(source));
   const binding = block.binding ?? null;
-  const fieldKey = binding?.field ?? null;
-  const token = text(record(binding).token);
+  const { field: fieldKey = null, token, mode = null } = record(binding);
   const writable = !readOnly && block.readOnly !== true;
   const editable = writable && block.editable !== false;
   return {
     title: blockTitle(block, MEDIA.has(block.type)),
-    binding: structuredClone(binding),
+    binding: copyOwn(binding),
     fieldKey,
-    fieldToken: token ?? (fieldKey && !fieldKey.startsWith('doc.') ? `doc.${fieldKey}` : fieldKey),
-    bindingMode: binding?.mode ?? null,
+    fieldToken: text(token) ?? (fieldKey && !fieldKey.startsWith('doc.') ? `doc.${fieldKey}` : fieldKey),
+    bindingMode: mode,
     editable,
     capabilities: { move: writable, resize: writable, edit: editable, bind: editable && block.bindable !== false },
-    fallback: structuredClone(mediaFallback(block, focal)),
+    fallback: copyOwn(mediaFallback(block, focal)),
   };
 }
 
@@ -141,22 +119,26 @@ export function computeTuiFocusOrder(nodes) {
  * Pass the Web blocks with their current values, including any resolved Document Field content.
  * @param {WebSection} section @param {Options} [options]
  */
-export function transformWebToTui(section, { cols = 80, frame: requested, readOnly = false } = {}) {
+export function transformWebToTui(section, options) {
+  const { cols = 80, frame: requested, readOnly = false } = record(options);
   if (!validCols(cols)) throw new RangeError('terminal cols must be an integer >= 40');
-  const order = readingOrder(section);
+  // One copy of the section's own data: a getter runs never, and a proxy is read once.
+  const source = /** @type {SectionData} */ (copyOwn(section));
+  const order = readingOrder(source);
   if (order.some((id) => typeof id !== 'string' || !id.trim()) || new Set(order).size !== order.length)
     throw new TypeError('terminal blocks need unique, non-empty ids');
-  const { blocks, ...source } = structuredClone(section);
+  const blocks = /** @type {Block[]} */ (ownItems(record(source).blocks).map(([, block]) => block));
+  delete source.blocks;
   const frame = sourceFrame(source, requested);
-  const web = source.layout?.frames?.[frame];
-  const locked = readOnly || source.readOnly === true;
+  const web = framesOf(source)[frame];
+  const locked = readOnly || record(source).readOnly === true;
   /** @type {TuiNode[]} */ const nodes = [];
   let bottom = 1;
   let floor = 1;
   for (const block of blocks) {
     const place = placeFor(web, block.id);
-    const meta = describe(block, place?.focal, locked);
-    const area = cellArea(place?.area, web?.cols, cols);
+    const meta = describe(block, place.focal, locked);
+    const area = cellArea(place.area, record(web).cols, cols);
     if (area) {
       const prev = nodes.at(-1)?.area;
       area[0] = Math.max(area[0], floor);
@@ -202,26 +184,28 @@ function sameData(/** @type {unknown} */ a, /** @type {unknown} */ b) {
  * @param {ReturnType<typeof transformWebToTui>} surface @returns {Finding[]}
  */
 export function verifyTuiSurfaceIntegrity(surface) {
-  if (surface?.surface !== 'tui' || !validCols(surface.cols)
-    || !Array.isArray(surface.nodes) || !surface.source || typeof surface.readOnly !== 'boolean') {
+  // Read as transformWebToTui reads a section: a copy of its own data, through records.
+  const ir = record(copyOwn(surface));
+  if (ir.surface !== 'tui' || !validCols(ir.cols)
+    || !Array.isArray(ir.nodes) || !ir.source || typeof ir.readOnly !== 'boolean') {
     return [{ code: 'surface', path: '', message: 'expected a terminal surface with a source and integer columns' }];
   }
   /** @type {Finding[]} */ const findings = [];
   const add = (code, path, message) => findings.push({ code, path, message });
-  const { cols, rows, nodes, source, frame, readOnly } = surface;
+  const { cols, rows, nodes, source, frame, readOnly } = ir;
   if (frame !== sourceFrame(source, frame)) add('frame', 'frame', 'expected a source frame');
-  const web = source.layout?.frames?.[frame];
+  const web = framesOf(source)[frame];
   const seen = new Set();
   const placed = [];
-  for (const [index, node] of nodes.entries()) {
-    const path = `nodes[${index}]`;
-    if (!node?.block || typeof node.id !== 'string' || !node.id.trim() || seen.has(node.id)
-      || node.id !== node.block.id || node.type !== node.block.type) {
+  for (const [index, item] of nodes.entries()) {
+    const path = `nodes[${index}]`, node = record(item), block = record(node.block);
+    if (!node.block || typeof node.id !== 'string' || !node.id.trim() || seen.has(node.id)
+      || node.id !== block.id || node.type !== block.type) {
       add('block', path, 'each pane needs a unique id and its source block');
       continue;
     }
     seen.add(node.id);
-    const expected = describe(node.block, placeFor(web, node.id)?.focal, readOnly);
+    const expected = describe(block, placeFor(web, node.id).focal, readOnly);
     for (const [key, value] of Object.entries(expected)) {
       if (!sameData(node[key], value)) add('metadata', `${path}.${key}`, 'does not match the source block');
     }
@@ -241,8 +225,8 @@ export function verifyTuiSurfaceIntegrity(surface) {
   const extent = placed.reduce((last, { area }) => Math.max(last, area[2] - 1), 0);
   if (rows !== extent) add('rows', 'rows', 'expected the last occupied cell row');
   const visual = computeTuiFocusOrder(placed);
-  if (!sameData(surface.readingOrder, [...seen]) || !sameData(surface.readingOrder, visual))
+  if (!sameData(ir.readingOrder, [...seen]) || !sameData(ir.readingOrder, visual))
     add('reading-order', 'readingOrder', 'source and visual reading order must agree');
-  if (!sameData(surface.focusOrder, visual)) add('focus-order', 'focusOrder', 'Tab order must follow the panes');
+  if (!sameData(ir.focusOrder, visual)) add('focus-order', 'focusOrder', 'Tab order must follow the panes');
   return findings;
 }

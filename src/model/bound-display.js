@@ -5,6 +5,7 @@ import { actionWords } from './block-words.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
 import { imageName, isImageBlock } from './image-name.js';
 import { fieldGone, GONE, goneText, goneWords } from './missing-field.js';
+import { ownRecord } from './own-data.js';
 import { actionUrlIssue } from './page-url.js';
 import { shortLabel } from './short-label.js';
 
@@ -37,7 +38,7 @@ export function noValueText(field, fields) {
 
 /** The field a block is bound to, or '' when it is not bound to a safe field path. @param {unknown} block */
 export function boundField(block) {
-  const field = isRecord(block) && isRecord(block.binding) ? block.binding.field : undefined;
+  const field = ownRecord(ownRecord(block).binding).field;
   return typeof field === 'string' && fieldPath(field) ? field : '';
 }
 
@@ -78,9 +79,9 @@ export function displayBlock(block, doc = {}, fields) {
  * @param {BindingBlock} block
  */
 export function frameWords(block) {
-  const { type, alt, content, child } = block;
+  const { type, alt, content, child } = ownRecord(block);
   if ((type !== 'figure' && type !== 'image') || figureSource(block)) return '';
-  const words = alt ?? (isRecord(content) ? content.alt : undefined) ?? (isRecord(child) ? child.alt : undefined);
+  const words = alt ?? ownRecord(content).alt ?? ownRecord(child).alt;
   return typeof words === 'string' && words.trim() ? words : 'No image yet';
 }
 
@@ -159,8 +160,9 @@ const UNSEEN = 'Readers won’t see it.';
 const filled = (value) => typeof value === 'string' && value.trim() !== '';
 
 /** @param {BindingBlock} block */
-export function figureSource({ src, child, content }) {
-  return [src, isRecord(child) && child.src, isRecord(content) ? content.src : content].find(filled);
+export function figureSource(block) {
+  const { src, child, content } = ownRecord(block);
+  return [src, ownRecord(child).src, isRecord(content) ? ownRecord(content).src : content].find(filled);
 }
 
 /**
