@@ -8,52 +8,95 @@
  *   'block-too-large' | 'insufficient-anchor-space' | 'invalid-gap' | 'insufficient-pack-space'} Conflict */
 /** @typedef {{ ok: true, places: Record<string, { area: Area }>, gap: number }
  *   | { ok: false, reason: Conflict }} Plan */
+/** @typedef {{ id: string, area: Area }} Box */
+
+// Input is read as own data, once (src/model/own-data.js): no getter, inherited key, hole or trap decides a plan or
+// a guide, and none throws. Builtins are taken at load and results defined, so no prototype member is leaned on.
+
+import { ownList, ownRecord } from '../model/own-data.js';
+
+const define = Object.defineProperty, isSafe = Number.isSafeInteger, isFiniteLine = Number.isFinite;
+const max = Math.max, min = Math.min, abs = Math.abs, floor = Math.floor;
+const hasOwn = Object.hasOwn;
 
 const AXES = /** @type {const} */ ({
   cols: { start: 1, end: 3, crossStart: 0, crossEnd: 2, edges: ['left', 'right', 'cx'] },
   rows: { start: 0, end: 2, crossStart: 1, crossEnd: 3, edges: ['top', 'bottom', 'cy'] },
 });
+// Edges can meet either edge. Centres align with centres.
+const TARGETS = [[0, 1], [0, 1], [2]];
 
-const compareText = (a, b) => (a < b ? -1 : Number(a > b));
+/** Defines own data: no setter runs. @param {object} target @param {PropertyKey} key @param {unknown} value */
+const put = (target, key, value) => define(target, key,
+  /** @type {any} */ ({ __proto__: null, value, enumerable: true, writable: true, configurable: true }));
+const append = (list, value) => put(list, list.length, value);
+
+/** Own items, or null on a hole or accessor. @param {unknown} value @returns {any[] | null} */
+function dense(value) {
+  const list = ownList(value);
+  return list.length >= 0 && list.items.length === list.length ? list.items : null;
+}
+
+/** @param {unknown} value @param {(n: unknown) => boolean} isLine @returns {Area | null} */
+function readArea(value, isLine) {
+  const lines = dense(value);
+  if (!lines || lines.length !== 4) return null;
+  const top = lines[0], left = lines[1], bottom = lines[2], right = lines[3];
+  return isLine(top) && isLine(left) && isLine(bottom) && isLine(right) && top < bottom && left < right
+    ? [top, left, bottom, right] : null;
+}
+
+/** @param {unknown} value @param {(n: unknown) => boolean} isLine @returns {Box | null} */
+function readRect(value, isLine) {
+  const data = ownRecord(value), id = data.id, area = readArea(data.area, isLine);
+  return typeof id === 'string' && id.length > 0 && area ? { id, area } : null;
+}
+
+const compareText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const byPosition = (primary, secondary) => (a, b) =>
   a.area[primary] - b.area[primary] || a.area[secondary] - b.area[secondary] || compareText(a.id, b.id);
 
-/** @param {unknown} area @param {(n: unknown) => boolean} isLine */
-function validArea(area, isLine) {
-  if (!Array.isArray(area) || area.length !== 4) return false;
-  const [top, left, bottom, right] = area;
-  return [top, left, bottom, right].every(isLine) && top < bottom && left < right;
-}
-
-const validRect = (rect, isLine) =>
-  typeof rect?.id === 'string' && rect.id.length > 0 && validArea(rect.area, isLine);
-
-/** @param {readonly Rect[]} rects @param {Readonly<Area>} bounds @returns {Conflict | null} */
-function placementConflict(rects, bounds) {
-  if (!validArea(bounds, Number.isSafeInteger) || bounds[0] < 1 || bounds[1] < 1) return 'invalid-bounds';
-  if (!Array.isArray(rects)) return 'invalid-rects';
-  const ids = new Set();
-  for (const rect of rects) {
-    if (!validRect(rect, Number.isSafeInteger)) return 'invalid-rects';
-    if (ids.has(rect.id)) return 'duplicate-id';
-    ids.add(rect.id);
-    const [top, left, bottom, right] = rect.area;
-    if (bottom - top > bounds[2] - bounds[0] || right - left > bounds[3] - bounds[1]) return 'block-too-large';
+/** A stable sort into a fresh list. @template T @param {readonly T[]} list @param {(a: T, b: T) => number} compare
+ * @returns {T[]} */
+function sorted(list, compare) {
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    let at = out.length;
+    for (; at > 0 && compare(out[at - 1], list[i]) > 0; at--) put(out, at, out[at - 1]);
+    put(out, at, list[i]);
   }
-  return null;
+  return out;
 }
 
-/** @param {Rect} rect @param {Readonly<Area>} bounds @returns {{ id: string, area: Area }} */
-function clampRect({ id, area }, bounds) {
-  const height = area[2] - area[0], width = area[3] - area[1];
-  const top = Math.max(bounds[0], Math.min(area[0], bounds[2] - height));
-  const left = Math.max(bounds[1], Math.min(area[1], bounds[3] - width));
-  return { id, area: [top, left, top + height, left + width] };
+/** @param {unknown} rects @param {unknown} bounds @returns {Conflict | { rects: Box[], bounds: Area }} */
+function readPlacement(rects, bounds) {
+  const limits = readArea(bounds, isSafe), list = dense(rects), ids = {};
+  if (!limits || limits[0] < 1 || limits[1] < 1) return 'invalid-bounds';
+  if (!list) return 'invalid-rects';
+  for (let i = 0; i < list.length; i++) {
+    const rect = readRect(list[i], isSafe), area = rect && rect.area;
+    if (!rect) return 'invalid-rects';
+    if (hasOwn(ids, rect.id)) return 'duplicate-id';
+    put(ids, rect.id, i);
+    if (area[2] - area[0] > limits[2] - limits[0] || area[3] - area[1] > limits[3] - limits[1]) {
+      return 'block-too-large';
+    }
+    put(list, i, rect);
+  }
+  return { rects: list, bounds: limits };
 }
 
-/** @param {{ id: string, area: Area }[]} rects @param {number} gap @returns {Plan} */
+function clampRect(rect, bounds) {
+  const area = rect.area, height = area[2] - area[0], width = area[3] - area[1];
+  const top = max(bounds[0], min(area[0], bounds[2] - height));
+  const left = max(bounds[1], min(area[1], bounds[3] - width));
+  return { id: rect.id, area: [top, left, top + height, left + width] };
+}
+
+/** @returns {Plan} */
 function placed(rects, gap) {
-  const places = Object.fromEntries(rects.map(({ id, area }) => [id, { area }]));
+  /** @type {Record<string, { area: Area }>} */ const places = {};
+  for (let i = 0; i < rects.length; i++) put(places, rects[i].id, { area: rects[i].area });
   return { ok: true, places, gap };
 }
 
@@ -68,31 +111,33 @@ function placed(rects, gap) {
  */
 export function planEqualGapDistribution(rects, axis, bounds) {
   if (axis !== 'cols' && axis !== 'rows') return { ok: false, reason: 'invalid-axis' };
-  const reason = placementConflict(rects, bounds);
-  if (reason) return { ok: false, reason };
+  const read = readPlacement(rects, bounds);
+  if (typeof read === 'string') return { ok: false, reason: read };
 
-  const { start, end } = AXES[axis];
-  const ordered = [...rects].sort(byPosition(start, end));
-  if (ordered.length < 2) return placed(ordered.map((rect) => clampRect(rect, bounds)), 0);
-
+  const start = AXES[axis].start, end = AXES[axis].end;
+  const boxes = sorted(read.rects, byPosition(start, end));
   // On ties, take the last trailing edge in grid order, so tied anchors remain distinct when possible.
   let trailing = 0;
-  for (let i = 1; i < ordered.length; i++) {
-    if (ordered[i].area[end] >= ordered[trailing].area[end]) trailing = i;
+  for (let i = 1; i < boxes.length; i++) {
+    if (boxes[i].area[end] >= boxes[trailing].area[end]) trailing = i;
   }
+  for (let i = 0; i < boxes.length; i++) put(boxes, i, clampRect(boxes[i], read.bounds));
+  if (boxes.length < 2) return placed(boxes, 0);
   if (trailing === 0) return { ok: false, reason: 'insufficient-anchor-space' };
-  const boxes = ordered.map((rect) => clampRect(rect, bounds));
-  const [last] = boxes.splice(trailing, 1);
-  const first = boxes.shift();
+  const first = boxes[0], last = boxes[trailing], all = [first];
   let free = last.area[start] - first.area[end];
-  for (const { area } of boxes) free -= area[end] - area[start];
+  for (let i = 1; i < boxes.length; i++) {
+    if (i === trailing) continue;
+    append(all, boxes[i]);
+    free -= boxes[i].area[end] - boxes[i].area[start];
+  }
   if (free < 0) return { ok: false, reason: 'insufficient-anchor-space' };
 
-  const count = boxes.length + 1;
-  const whole = Math.floor(free / count), extra = free % count;
-  let cursor = first.area[end], remainder = Math.floor(count / 2);
-  for (const { area } of boxes) {
-    const size = area[end] - area[start];
+  const count = all.length;
+  const whole = floor(free / count), extra = free % count;
+  let cursor = first.area[end], remainder = floor(count / 2);
+  for (let i = 1; i < count; i++) {
+    const area = all[i].area, size = area[end] - area[start];
     remainder += extra;
     cursor += whole;
     if (remainder >= count) {
@@ -103,51 +148,46 @@ export function planEqualGapDistribution(rects, axis, bounds) {
     area[end] = cursor + size;
     cursor = area[end];
   }
-  return placed([first, ...boxes, last], free / count);
+  append(all, last);
+  return placed(all, free / count);
 }
 
-/** @param {Readonly<Area>} area @param {number} start @param {number} end */
 function edgeLines(area, start, end) {
   return [area[start], area[end], area[start] / 2 + area[end] / 2];
 }
 
-/** @param {Rect} moving @param {Rect[]} siblings @param {Axis} axis @param {number} tolerance */
 function axisGuides(moving, siblings, axis, tolerance) {
-  const { start, end, crossStart, crossEnd, edges } = AXES[axis];
-  const movingLines = edgeLines(moving.area, start, end);
+  const spec = AXES[axis], edges = spec.edges, movingLines = edgeLines(moving.area, spec.start, spec.end);
   /** @type {Guide[]} */
   const guides = [];
-  for (const { id, area } of siblings) {
-    const siblingLines = edgeLines(area, start, end);
-    const from = Math.min(moving.area[crossStart], area[crossStart]);
-    const to = Math.max(moving.area[crossEnd], area[crossEnd]);
-    for (let own = 0; own < edges.length; own++) {
-      // Edges can meet either edge. Centres align with centres.
-      const targets = own === 2 ? [2] : [0, 1];
-      for (const target of targets) {
-        const at = siblingLines[target];
-        const delta = at - movingLines[own] || 0;
-        if (Math.abs(delta) <= tolerance) {
-          guides.push({ axis, at, from, to, delta, movingEdge: edges[own], siblingEdge: edges[target], siblingId: id });
+  for (let s = 0; s < siblings.length; s++) {
+    const id = siblings[s].id, area = siblings[s].area, siblingLines = edgeLines(area, spec.start, spec.end);
+    const from = min(moving.area[spec.crossStart], area[spec.crossStart]);
+    const to = max(moving.area[spec.crossEnd], area[spec.crossEnd]);
+    for (let edge = 0; edge < edges.length; edge++) {
+      for (let t = 0; t < TARGETS[edge].length; t++) {
+        const target = TARGETS[edge][t], at = siblingLines[target];
+        const delta = at - movingLines[edge] || 0;
+        if (abs(delta) <= tolerance) {
+          append(guides, { axis, at, from, to, delta, movingEdge: edges[edge], siblingEdge: edges[target],
+            siblingId: id });
         }
       }
     }
   }
-  return guides.sort((a, b) => a.at - b.at || compareText(a.movingEdge, b.movingEdge)
+  return sorted(guides, (a, b) => a.at - b.at || compareText(a.movingEdge, b.movingEdge)
     || compareText(a.siblingEdge, b.siblingEdge) || compareText(a.siblingId, b.siblingId)
     || a.from - b.from || a.to - b.to);
 }
 
-/** @param {Guide[]} guides */
 function closestDelta(guides) {
   let best = null;
-  for (const guide of guides) {
-    const distance = Math.abs(guide.delta);
-    const closest = best ? Math.abs(best.delta) : Infinity;
-    if (distance < closest || (distance === closest
+  for (let i = 0; i < guides.length; i++) {
+    const guide = guides[i], distance = abs(guide.delta), closest = best ? abs(best.delta) : Infinity;
+    if (distance < closest || (best && distance === closest
       && guide.movingEdge === guide.siblingEdge && best.movingEdge !== best.siblingEdge)) best = guide;
   }
-  return best?.delta ?? 0;
+  return best ? best.delta : 0;
 }
 
 /**
@@ -160,33 +200,40 @@ function closestDelta(guides) {
  * @returns {{ guides: Guide[], delta: { x: number, y: number } }}
  */
 export function findSnapGuides(movingRect, siblingRects, opts) {
-  const tolerance = opts?.tolerance ?? 0.5;
-  if (!Number.isFinite(tolerance) || tolerance < 0 || !validRect(movingRect, Number.isFinite)
-    || !Array.isArray(siblingRects)) return { guides: [], delta: { x: 0, y: 0 } };
-
-  const siblings = siblingRects.filter((rect) => validRect(rect, Number.isFinite) && rect.id !== movingRect.id);
-  const cols = axisGuides(movingRect, siblings, 'cols', tolerance);
-  const rows = axisGuides(movingRect, siblings, 'rows', tolerance);
-  return { guides: [...cols, ...rows], delta: { x: closestDelta(cols), y: closestDelta(rows) } };
+  const tolerance = ownRecord(opts).tolerance ?? 0.5, list = ownList(siblingRects);
+  const moving = readRect(movingRect, isFiniteLine), siblings = [];
+  if (!isFiniteLine(tolerance) || tolerance < 0 || !moving || list.length < 0) {
+    return { guides: [], delta: { x: 0, y: 0 } };
+  }
+  for (let i = 0; i < list.items.length; i++) {
+    const rect = readRect(list.items[i], isFiniteLine);
+    if (rect && rect.id !== moving.id) append(siblings, rect);
+  }
+  const cols = axisGuides(moving, siblings, 'cols', tolerance);
+  const rows = axisGuides(moving, siblings, 'rows', tolerance);
+  const guides = sorted(cols, () => 0);
+  for (let i = 0; i < rows.length; i++) append(guides, rows[i]);
+  return { guides, delta: { x: closestDelta(cols), y: closestDelta(rows) } };
 }
 
-/** @param {Rect} box @param {Rect[]} packed @param {Readonly<Area>} bounds @param {number} gap
- * @returns {Area | null} */
+/** @returns {Area | null} */
 function firstSlot(box, packed, bounds, gap) {
   const height = box.area[2] - box.area[0], width = box.area[3] - box.area[1];
-  const lastRow = bounds[2] - height, lastCol = bounds[3] - width;
-  const rows = new Set([bounds[0]]);
-  for (const { area } of packed) {
-    if (lastRow - area[2] >= gap) rows.add(area[2] + gap);
+  const lastRow = bounds[2] - height, lastCol = bounds[3] - width, rows = [bounds[0]];
+  for (let i = 0; i < packed.length; i++) {
+    if (lastRow - packed[i].area[2] >= gap) append(rows, packed[i].area[2] + gap);
   }
-  const byColumn = [...packed].sort(byPosition(1, 3));
+  const byRow = sorted(rows, (a, b) => a - b), byColumn = sorted(packed, byPosition(1, 3));
   // A lower row can open space only once we clear a packed box's bottom edge and gap.
-  for (const row of [...rows].sort((a, b) => a - b)) {
+  for (let r = 0; r < byRow.length; r++) {
+    const row = byRow[r];
+    if (r > 0 && row === byRow[r - 1]) continue;
     let col = bounds[1];
-    for (const { area: [top, left, bottom, right] } of byColumn) {
-      if (row - bottom >= gap || top - row - height >= gap) continue;
-      if (left - col - width >= gap) break;
-      col = Math.max(col, right + gap);
+    for (let i = 0; i < byColumn.length; i++) {
+      const area = byColumn[i].area;
+      if (row - area[2] >= gap || area[0] - row - height >= gap) continue;
+      if (area[1] - col - width >= gap) break;
+      col = max(col, area[3] + gap);
       if (col > lastCol) break;
     }
     if (col <= lastCol) return [row, col, row + height, col + width];
@@ -204,16 +251,15 @@ function firstSlot(box, packed, bounds, gap) {
  * @returns {Plan}
  */
 export function planTidyPack(rects, bounds, gap = 0) {
-  if (!Number.isSafeInteger(gap) || gap < 0) return { ok: false, reason: 'invalid-gap' };
-  const reason = placementConflict(rects, bounds);
-  if (reason) return { ok: false, reason };
+  if (!isSafe(gap) || gap < 0) return { ok: false, reason: 'invalid-gap' };
+  const read = readPlacement(rects, bounds);
+  if (typeof read === 'string') return { ok: false, reason: read };
 
-  const ordered = [...rects].sort(byPosition(0, 1));
-  const packed = [];
-  for (const rect of ordered) {
-    const area = firstSlot(rect, packed, bounds, gap);
+  const ordered = sorted(read.rects, byPosition(0, 1)), packed = [];
+  for (let i = 0; i < ordered.length; i++) {
+    const area = firstSlot(ordered[i], packed, read.bounds, gap);
     if (!area) return { ok: false, reason: 'insufficient-pack-space' };
-    packed.push({ id: rect.id, area });
+    put(packed, i, { id: ordered[i].id, area });
   }
   return placed(packed, gap);
 }
