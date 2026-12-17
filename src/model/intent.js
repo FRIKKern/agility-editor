@@ -106,7 +106,8 @@ function readRefs(refs) {
 /** Read an intent once: its findings, and the values they were found on. A proxy trap that throws is a finding.
  * @param {unknown} intent @returns {{ findings: Finding[], values: Record<string, any> }} */
 function inspect(intent) {
-  /** @type {Record<string, any>} */ const values = {};
+  // No prototype: a key the intent does not hold reads as undefined, never as one Object.prototype was given.
+  /** @type {Record<string, any>} */ const values = Object.create(null);
   if (intent === undefined) return { findings: [], values };
   const keys = attempt(() => isDataRecord(intent) ? Reflect.ownKeys(intent) : null, null);
   const shape = { code: 'intent-shape', path: 'intent', message: 'intent is a plain data record' };
@@ -124,7 +125,8 @@ function inspect(intent) {
       findings.push({ code: 'intent-data', path: `intent.${key}`, message: 'intent fields are enumerable data' });
     } else if (key === 'boundFieldRefs') {
       const read = readRefs(entry.value);
-      findings.push(...read.findings);
+      // One push at a time: spreading a huge list of findings into one call overflows the stack.
+      for (const finding of read.findings) findings.push(finding);
       values[key] = read.refs;
     } else {
       const [fits, message] = /** @type {[(value: unknown) => boolean, string]} */ (rules[key]);
@@ -153,6 +155,7 @@ export class IntentError extends Error {
 }
 
 /** Make a detached copy with stable property and reference order. Check any required bindings against the copy.
+ * Throws only an IntentError, for either argument.
  * @param {unknown} [intent] @param {readonly string[]} [requiredFieldRefs] @returns {AuthorIntent}
  */
 export function normalizeIntent(intent, requiredFieldRefs = []) {
@@ -165,7 +168,11 @@ export function normalizeIntent(intent, requiredFieldRefs = []) {
     if (value === undefined) continue;
     normalized[key] = key === 'boundFieldRefs' ? value.sort() : value === 0 ? 0 : value;
   }
-  const missing = [...new Set(requiredFieldRefs)].sort().filter((field) => !normalized.boundFieldRefs?.includes(field));
+  const required = attempt(() => [...requiredFieldRefs], null);
+  if (!required?.every((field) => fieldPath(field))) throw new IntentError([{ code: 'intent-ref-required',
+    path: 'requiredFieldRefs', message: 'required field references are a list of safe field paths' }]);
+  const bound = /** @type {string[]} */ (values.boundFieldRefs ?? []);
+  const missing = [...new Set(required)].sort().filter((field) => !bound.includes(field));
   if (missing.length) throw new IntentError(missing.map((field) => ({
     code: 'intent-ref-missing', path: 'intent.boundFieldRefs', message: `missing required field reference ${field}`,
   })));

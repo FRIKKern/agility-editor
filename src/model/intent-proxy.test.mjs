@@ -80,3 +80,36 @@ test('normalizeIntent keeps the values it checked, never a second read a proxy a
   assert.deepEqual(normalizeIntent(flips), { priority: 1 });
   assert.equal(reads, 1);
 });
+
+test('a huge list of bad references is one finding each, never a stack overflow', () => {
+  const findings = validateIntent({ boundFieldRefs: Array(200_000).fill(1) });
+  assert.equal(findings.length, 200_000);
+  assert.throws(() => normalizeIntent({ boundFieldRefs: Array(200_000).fill(1) }), IntentError);
+});
+
+test('a hint the intent does not hold is never read from Object.prototype', () => {
+  /** @type {any} */ (Object.prototype).priority = 'inherited';
+  /** @type {any} */ (Object.prototype).boundFieldRefs = ['story.title'];
+  try {
+    assert.deepEqual(normalizeIntent({}), {});
+    assert.throws(() => normalizeIntent({}, ['story.title']), /missing required field reference story\.title/);
+  } finally {
+    delete (/** @type {any} */ (Object.prototype).priority);
+    delete (/** @type {any} */ (Object.prototype).boundFieldRefs);
+  }
+});
+
+test('required references that are unreadable or not field paths are an IntentError, never another throw', () => {
+  const finding = { code: 'intent-ref-required', path: 'requiredFieldRefs',
+    message: 'required field references are a list of safe field paths' };
+  const unprintable = { toString() { throw revoked(); } };
+  for (const required of [revoked(), throwsOn(Symbol.iterator), 5, [Symbol('x')], [unprintable], ['../secret']]) {
+    /** @type {any} */ let caught;
+    assert.throws(() => normalizeIntent({ boundFieldRefs: ['story.title'] }, /** @type {any} */ (required)),
+      (error) => (caught = error, true));
+    assert.ok(caught instanceof IntentError);
+    assert.deepEqual(caught.findings, [finding]);
+  }
+  assert.deepEqual(normalizeIntent({ boundFieldRefs: ['story.title'] }, ['story.title', 'story.title']),
+    { boundFieldRefs: ['story.title'] });
+});
