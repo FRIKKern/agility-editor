@@ -3,12 +3,71 @@
 // replaces Fluid Editor's commit(). Undo selects the blocks held just before the step, Redo those just after it.
 // A step made with nothing selected leaves nothing selected. A text edit's step brings no selection back: the caller
 // keeps its own rule then (undefined), as Fluid Editor lets the block go on a text step's Undo and Redo.
+// Selections are read as own data: no getter or proxy get trap runs, no prototype supplies a field or an id, and a
+// trap that throws reads as nothing selected.
 
 /** @typedef {{ section: string, ids: string[] }} Selection */
 
-/** A copy of a selection, null for none. */
+/** Read when a key is an accessor or a trap throws: unreadable, never the same as a missing key. */
+const UNREADABLE = Symbol('unreadable');
+
+/** The own data value at `key`; undefined for a missing key or a value that is not an object; UNREADABLE for an
+ * accessor or a trap that throws. @param {unknown} value @param {string} key @returns {unknown} */
+function own(value, key) {
+  if (value === null || typeof value !== 'object') return undefined;
+  try {
+    const entry = Object.getOwnPropertyDescriptor(value, key);
+    if (!entry) return undefined;
+    return Object.hasOwn(entry, 'value') ? entry.value : UNREADABLE;
+  } catch {
+    return UNREADABLE;
+  }
+}
+
+const INDEX = /^(?:0|[1-9]\d*)$/;
+
+/** A dense list's own string items, or null. The length is checked before any arithmetic, and the own keys must be
+ * exactly `length` and each index below it, once, so a hole, a stray key or a spoofed key list is refused in O(n).
+ * @param {unknown} list @returns {string[] | null} */
+function ownIds(list) {
+  try {
+    if (!Array.isArray(list)) return null;
+    const length = own(list, 'length');
+    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > 0xffffffff) return null;
+    const keys = Reflect.ownKeys(list);
+    if (keys.length !== length + 1) return null;
+    const seen = new Set();
+    for (let at = 0; at < keys.length; at++) {
+      const key = keys[at];
+      if (typeof key !== 'string' || seen.has(key)) return null;
+      if (key !== 'length' && (!INDEX.test(key) || Number(key) >= length)) return null;
+      seen.add(key);
+    }
+    /** @type {string[]} */ const ids = [];
+    for (let index = 0; index < length; index++) {
+      const id = own(list, String(index));
+      if (typeof id !== 'string') return null;
+      // Defined, not assigned, so a setter on Array.prototype never sees the id.
+      Object.defineProperty(ids, index, { value: id, writable: true, enumerable: true, configurable: true });
+    }
+    return ids;
+  } catch {
+    return null;
+  }
+}
+
+/** A copy of a selection, null for none. A value that is not a record of a string section and a dense list of
+ * string ids is none. */
 export function copySel(/** @type {Selection | null | undefined} */ sel) {
-  return sel ? { section: sel.section, ids: [...sel.ids] } : null;
+  if (sel === null || typeof sel !== 'object') return null;
+  try {
+    if (Array.isArray(sel)) return null;
+  } catch {
+    return null;
+  }
+  const section = own(sel, 'section');
+  const ids = typeof section === 'string' ? ownIds(own(sel, 'ids')) : null;
+  return ids ? { section: /** @type {string} */ (section), ids } : null;
 }
 
 /**
@@ -16,6 +75,9 @@ export function copySel(/** @type {Selection | null | undefined} */ sel) {
  * @param {'undo' | 'redo'} side @param {{ before: Selection | null, after: Selection | null, text?: boolean }} entry
  */
 export function selFor(side, entry) {
-  if (entry.text) return undefined;
-  return copySel(side === 'undo' ? entry.before : entry.after);
+  const text = own(entry, 'text');
+  if (text === UNREADABLE) return null;
+  if (text) return undefined;
+  const sel = own(entry, side === 'undo' ? 'before' : 'after');
+  return sel === UNREADABLE ? null : copySel(/** @type {Selection | null | undefined} */ (sel));
 }
