@@ -24,12 +24,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - name: changed files
+      - name: check PR scope
         env:
-          BASE: ${{ github.base_ref }}
-        run: git diff --name-only "origin/$BASE...HEAD" > changed.txt
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --no-renames --name-only -z "$BASE...$PR_HEAD" > "$RUNNER_TEMP/changed.z"
+          AGILITY_PR_PATHS="$RUNNER_TEMP/changed.z" node scripts/check.mjs pr-scope
       - id: plan
-        run: node scripts/ci-list.mjs plan changed.txt
+        run: node scripts/ci-list.mjs plan "$RUNNER_TEMP/changed.z"
   run:
     needs: plan
     strategy:
