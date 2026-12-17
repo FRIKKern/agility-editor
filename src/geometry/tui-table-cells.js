@@ -68,16 +68,18 @@ export function reader() {
       byKey = new SavedMap();
       apply(mapSet, cache, [value, byKey]);
     }
-    if (!apply(mapHas, byKey, [key])) {
+    // An index and the key that names it are one field, as a property key is a string.
+    const name = typeof key === 'number' ? `${key}` : key;
+    if (!apply(mapHas, byKey, [name])) {
       let found = null;
       try {
         found = read();
       } catch {
         found = null;
       }
-      apply(mapSet, byKey, [key, found]);
+      apply(mapSet, byKey, [name, found]);
     }
-    return apply(mapGet, byKey, [key]);
+    return apply(mapGet, byKey, [name]);
   }
   /** The own descriptor at `key`: undefined when there is none, null when a trap throws.
    * @param {object} value @param {PropertyKey} key @returns {PropertyDescriptor | null | undefined} */

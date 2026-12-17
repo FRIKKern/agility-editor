@@ -11,8 +11,8 @@ const columns = () => [{ header: 'Task', minWidth: 4 }, { header: 'Notes' }];
 const rows = () => [['Write', 'Soon'], ['Ship', 'Later']];
 const clean = () => planTuiTable({ columns: columns(), rows: rows() }, { cols: 100 });
 
-/** Runs `run` with `key` set on `proto`, and takes it off again whatever happens. Array.prototype is a list, so an
- * index planted on it grows its length: that is put back too.
+/** Runs `run` with `key` set on `proto`, then takes it off. An index planted on Array.prototype grows its length:
+ * that is put back too.
  * @param {object} proto @param {PropertyKey} key @param {PropertyDescriptor} entry @param {() => void} run */
 function planted(proto, key, entry, run) {
   const length = Array.prototype.length;
@@ -136,7 +136,7 @@ test('replaced Array, String, RegExp and segment members change no plan', () => 
   }
 });
 
-test('a list length is read once, so a proxy cannot pass the row check with one length and fill another', () => {
+test('a list length is read once: a proxy cannot pass the row check with one length and fill another', () => {
   let reads = 0;
   const row = new Proxy(['Write', 'Soon'], {
     get(target, key, receiver) {
@@ -164,7 +164,7 @@ test('a throwing or revoked proxy is refused with the module error, never the tr
     planTuiTable({ columns: columns(), rows: rows() }));
 });
 
-/** A proxy over `target` that counts each own-descriptor read by key, and each own-keys listing as 'keys'.
+/** A proxy over `target` counting each descriptor read by key, and each own-keys listing as 'keys'.
  * @param {object} target @param {Record<string, number>} counts @returns {any} */
 function counted(target, counts) {
   const tally = (/** @type {string} */ key) => { counts[key] = (counts[key] ?? 0) + 1; };
@@ -194,6 +194,16 @@ test('a row given twice is described once: its length and each cell are read a s
   const plan = /** @type {any} */ (planTuiTable({ columns: columns(), rows: [row, row] }, { cols: 100 }));
   assert.deepEqual(plan.rows[1].cells[1].lines, ['Soon']);
   assert.deepEqual(counts, { length: 1, 0: 1, 1: 1 });
+});
+
+test('a row that is its own cell is described once: index 0 and key "0" are one field', () => {
+  /** @type {Record<string, number>} */ const counts = {};
+  /** @type {any} */ const target = [];
+  const row = (target[0] = counted(target, counts));
+  target.text = 'hi';
+  const plan = /** @type {any} */ (planTuiTable({ columns: [{ header: 'Task' }], rows: [row] }, { cols: 100 }));
+  assert.deepEqual(plan.rows[0].cells[0].lines, ['hi']);
+  assert.deepEqual(counts, { length: 1, 0: 1, text: 1, keys: 1 });
 });
 
 test('a list that is both the columns and the rows, and a table that is its own options, are each read once', () => {
