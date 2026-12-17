@@ -7,6 +7,29 @@ import { normalizeSurfaceId } from '../model/surface-id.js';
 
 const CURRENT_VERSION = 2;
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+// A place is keyed by its block's id, and a block id may be any string (src/model/migrate-section.js), so in a
+// section the snapshot keeps at doc.sections[n] (docs/PAGE-SHAPE.md), a key of layout.frames.<frame>.places that is
+// one of that section's block ids is data, __proto__ included. `#` is a list index, `*` any record key.
+const PLACES = ['doc', 'sections', '#', 'layout', 'frames', '*', 'places'];
+const SECTION = 3;
+
+/** The trail of a member still on the path from the snapshot to a section's places, or null off it: null, never
+ * undefined, so canonicalJSON's root default cannot restart the path inside a subtree that left it.
+ * @typedef {{ trail: (string | number)[], ids?: Set<unknown> }} Scope
+ * @param {Scope | null} scope @param {string | number} member @param {Set<unknown>} [ids] @returns {Scope | null} */
+function step(scope, member, ids) {
+  const want = scope ? PLACES[scope.trail.length] : undefined;
+  const on = want === '#' ? typeof member === 'number' : want === '*' ? typeof member === 'string' : want === member;
+  if (!scope || want === undefined || !on) return null;
+  return { trail: [...scope.trail, member], ids: scope.trail.length === SECTION ? ids : scope.ids };
+}
+
+/** A section's block ids, read from the JSON its checked blocks became, never from the input again.
+ * @param {string} json */
+function blockIds(json) {
+  const blocks = JSON.parse(json);
+  return new Set(Array.isArray(blocks) ? blocks.map((block) => isDataRecord(block) ? block.id : undefined) : []);
+}
 
 /** @param {string} message @returns {never} */
 function invalid(message) {
@@ -20,10 +43,12 @@ function readSlot(object, key, path) {
   return slot.value;
 }
 
-/** Emit record members directly so integer-like keys also follow string order.
- * @param {unknown} value @param {string} [path] @param {Set<object>} [ancestors] @returns {string}
+/** Emit record members directly so integer-like keys also follow string order. `blocks` sorts before `layout`, so
+ * a section's block ids are known before its places are read.
+ * @param {unknown} value @param {string} [path] @param {Set<object>} [ancestors] @param {Scope | null} [scope]
+ * @returns {string}
  */
-function canonicalJSON(value, path = 'snapshot', ancestors = new Set()) {
+function canonicalJSON(value, path = 'snapshot', ancestors = new Set(), scope = { trail: [] }) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
     return JSON.stringify(value);
   const list = Array.isArray(value);
@@ -41,17 +66,22 @@ function canonicalJSON(value, path = 'snapshot', ancestors = new Set()) {
     if (keys.length !== length + 1) invalid(`${path} must be a dense JSON array`);
     const items = Array.from({ length }, (_, index) => {
       const at = `${path}[${index}]`;
-      return canonicalJSON(readSlot(object, String(index), at), at, ancestors);
+      return canonicalJSON(readSlot(object, String(index), at), at, ancestors, step(scope, index));
     });
     json = `[${items.join(',')}]`;
   } else {
+    const places = scope?.trail.length === PLACES.length;
+    /** @type {Set<unknown> | undefined} */
+    let ids;
     const members = keys.map((key) => {
       if (typeof key !== 'string') invalid(`${path} needs string keys`);
-      if (UNSAFE_KEYS.has(key)) invalid(`${path} contains an unsafe key`);
       return key;
     }).sort().map((key) => {
+      if (UNSAFE_KEYS.has(key) && !(places && scope.ids?.has(key))) invalid(`${path} contains an unsafe key`);
       const at = `${path}.${key}`;
-      return `${JSON.stringify(key)}:${canonicalJSON(readSlot(object, key, at), at, ancestors)}`;
+      const member = canonicalJSON(readSlot(object, key, at), at, ancestors, step(scope, key, ids));
+      if (key === 'blocks' && scope?.trail.length === SECTION) ids = blockIds(member);
+      return `${JSON.stringify(key)}:${member}`;
     });
     json = `{${members.join(',')}}`;
   }
