@@ -12,8 +12,8 @@ const hostile = () => new Proxy([], {
 });
 const revoked = () => { const r = Proxy.revocable([], {}); r.revoke(); return r.proxy; };
 const heading = () => ({ type: 'heading', heading: 'Hello there' });
-/** A one-entry list that also reports `key` as its own. @param {string} key */
-const odd = (key) => new Proxy([heading()], {
+/** A two-entry list that reports `key` in place of '1', so the key count stays whole. @param {string} key */
+const odd = (key) => new Proxy([heading(), heading()], {
   ownKeys: () => ['0', key, 'length'],
   getOwnPropertyDescriptor: (t, k) => k === key ? { value: heading(), enumerable: true, configurable: true,
     writable: true } : Reflect.getOwnPropertyDescriptor(t, k),
@@ -100,7 +100,7 @@ test('replaced String and URL members change no address and no warning', () => {
 });
 
 test('a hostile, revoked or broken list reads as no blocks and throws nothing', () => {
-  for (const list of [hostile(), revoked(), odd('01'), odd('-0'), odd('0.5'), odd('extra'),
+  for (const list of [hostile(), revoked(), odd('01'), odd('-0'), odd('0.5'), odd('-1'), odd('extra'),
     [, heading()], Object.defineProperty([heading()], 0, { enumerable: false }),
     Object.defineProperty([], 0, { get: heading, enumerable: true, configurable: true })]) {
     equal(firstWords(list), '');
@@ -110,4 +110,51 @@ test('a hostile, revoked or broken list reads as no blocks and throws nothing', 
   equal(isAction(hostile()), false);
   equal(readerSectionTitle(revoked()), '');
   equal(firstWords(new Proxy([heading()], {})), 'Hello there');
+  equal(firstWords(odd('1')), 'Hello there');
+});
+
+test('a negative key beside a hole does not make the list whole', () => {
+  const list = /** @type {any} */ ([, heading()]);
+  list[-1] = {};
+  equal(firstWords(list), '');
+  deepEqual(noHeadingWarnings(list, undefined), []);
+});
+
+test('helpers get an own-data copy: no getter runs and a revoked block throws nothing', () => {
+  let ran = 0;
+  const count = () => { ran += 1; return 'Hello'; };
+  const getter = Object.defineProperty({ type: 'heading' }, 'heading', { get: count, enumerable: true });
+  equal(isHeading(getter), true);
+  equal(emptyReaderBlock(getter), true);
+  const cards = { type: 'cards', items: Object.defineProperty([], 0, { get: count, enumerable: true }) };
+  equal(emptyReaderBlock(cards), true);
+  equal(ran, 0);
+  equal(firstWords([revoked(), heading()]), 'Hello there');
+  equal(liveReaderBlock(revoked()), undefined);
+  equal(emptyReaderBlock(revoked()), false);
+  equal(emptyReaderBlock({ type: 'list', items: [, 'Hello'] }), true);
+  equal(emptyReaderBlock({ type: 'list', items: ['Hello'] }), false);
+});
+
+test('a shared block is read once per use and a cycle reads as nothing', () => {
+  const shared = heading(), loop = /** @type {any} */ ({ type: 'paragraph', text: 'Loop' });
+  loop.self = loop;
+  equal(firstWords([shared, shared]), 'Hello there');
+  equal(liveReaderBlock(loop)?.text, 'Loop');
+  equal(liveReaderBlock(loop)?.self, undefined);
+});
+
+test('an empty address never reads an index from String.prototype', () => {
+  let ran = 0;
+  const before = Object.getOwnPropertyDescriptor(String.prototype, '-1');
+  try {
+    Object.defineProperty(String.prototype, '-1', { get() { ran += 1; return '/'; }, configurable: true });
+    equal(wordsAreAddress('', 'tel:'), true);
+    equal(printedAddress('Call', 'tel:', undefined), '');
+  } finally {
+    Reflect.deleteProperty(String.prototype, '-1');
+    if (before) Object.defineProperty(String.prototype, '-1', before);
+  }
+  equal(ran, 0);
+  equal(Object.getOwnPropertyDescriptor(String.prototype, '-1'), undefined);
 });
