@@ -78,12 +78,13 @@ function readRaster(pixels, read) {
   /** @type {Pixel[][]} */ const rows = [];
   let steps = 0;
   for (let y = 0; y < height; y++) {
+    if (++steps > STEPS) return null;
     const row = read(pixels, y);
-    if (++steps > STEPS || lengthOf(row, read) !== width) return null;
+    if (lengthOf(row, read) !== width) return null;
     /** @type {Pixel[]} */ const copy = [];
     for (let x = 0; x < width; x++) {
-      const pixel = read(row, x);
       if ((steps += 4) > STEPS) return null;
+      const pixel = read(row, x);
       let kept = apply(mapGet, copies, [pixel]);
       if (kept === undefined) {
         kept = null;

@@ -180,3 +180,18 @@ test('a list past 65535 entries or a raster past the read budget is refused befo
   assert.equal(art.kind, 'art');
   assert.equal(art.kind === 'art' && art.lines.length, 24);
 });
+
+test('the read budget stops before the read that would pass it, so no trap runs past the last step', () => {
+  // 255 rows of 1 + 1024 × 4 steps, then row 255's own step and 960 pixels: 1,048,576 steps, the whole budget.
+  const stripe = Array.from({ length: 1024 }, (_, x) => x % 2 ? HIGH : LOW);
+  let touched = false;
+  const last = new Proxy(stripe, {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === '960') touched = true;
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const pixels = Array.from({ length: 257 }, (_, y) => y === 255 ? last : stripe);
+  assert.deepEqual(renderTuiArt({ pixels, fallback }, { cols: 8, rows: 4 }), card('raster'));
+  assert.equal(touched, false);
+});
