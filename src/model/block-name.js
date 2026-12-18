@@ -2,12 +2,13 @@
 // replaces a String, Array, Object or Reflect member, or TypeError itself, names no block differently. A block is
 // read once, through its own enumerable data properties, into a record with no prototype: no getter runs, nothing
 // planted on Object.prototype or Array.prototype is read, and a proxy whose trap throws is refused with a fresh error.
-import { blockWords, cardWords, hasText, isMetric, paragraphWords } from './block-words.js';
+import { blockWords, hasText, isMetric, paragraphWords } from './block-words.js';
 import { typeName } from './block-type-name.js';
 import { displayBlock } from './bound-display.js';
 import { formName } from './form-words.js';
 import { imageName, isImageBlock } from './image-name.js';
 import { listName, listOf } from './list-items.js';
+import { richText } from './rich-text.js';
 import { shortLabel } from './short-label.js';
 
 export { shortLabel };
@@ -17,10 +18,22 @@ const describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProper
 const hasOwn = Object.hasOwn, isArray = Array.isArray, isSafe = Number.isSafeInteger;
 const trim = String.prototype.trim, Refusal = TypeError;
 
-const NAME_KEYS = freeze(['label', 'title', 'name', 'heading', 'text']);
+const NAME_KEYS = /** @type {readonly string[]} */ (
+  apply(freeze, undefined, [['label', 'title', 'name', 'heading', 'text']]));
 
 /** A fresh TypeError from the constructor taken at load; never what a trap threw. @param {string} message */
-const refuse = (message) => construct(Refusal, [message]);
+const refuse = (message) => apply(construct, undefined, [Refusal, [message]]);
+
+/** Whether `count` is a list length: a safe integer from 0 to 2^32 - 1. @param {unknown} count */
+const isLength = (count) => apply(isSafe, undefined, [count]) && /** @type {number} */ (count) >= 0
+  && /** @type {number} */ (count) <= 2 ** 32 - 1;
+
+/** Defines `value` at `key` as plain data; no setter on a prototype runs. @param {object} target
+ * @param {PropertyKey} key @param {unknown} value */
+function put(target, key, value) {
+  const own = { __proto__: null, value, writable: true, enumerable: true, configurable: true };
+  apply(define, undefined, [target, key, own]);
+}
 
 /** `text` without its outer white space, by the String member taken at load. @param {string} text */
 const trimmed = (text) => apply(trim, text, []);
@@ -28,7 +41,7 @@ const trimmed = (text) => apply(trim, text, []);
 /** The own data value at `key` of a descriptor-readable object, else undefined; no getter runs.
  * @param {object} value @param {PropertyKey} key @param {boolean} [hidden] */
 function ownAt(value, key, hidden = false) {
-  const entry = describe(value, key);
+  const entry = apply(describe, undefined, [value, key]);
   return entry !== undefined && (hidden || entry.enumerable === true) && apply(hasOwn, undefined, [entry, 'value'])
     ? entry.value : undefined;
 }
@@ -40,17 +53,16 @@ function ownBlock(block) {
   /** @type {Record<string, unknown>} */ const data = { __proto__: null };
   if (block === null || typeof block !== 'object') return data;
   try {
-    if (isArray(block)) return data;
-    const keys = ownKeys(block);
+    if (apply(isArray, undefined, [block])) return data;
+    const keys = apply(ownKeys, undefined, [block]);
     const count = ownAt(keys, 'length', true);
-    if (!isSafe(count) || count < 0 || count > 2 ** 32 - 1) throw refuse('A block lists no usable keys');
+    if (!isLength(count)) throw refuse('A block lists no usable keys');
     for (let i = 0; i < count; i += 1) {
       const key = ownAt(keys, i);
       if (typeof key !== 'string') continue;
-      const entry = describe(/** @type {object} */ (block), key);
+      const entry = apply(describe, undefined, [block, key]);
       if (entry === undefined || entry.enumerable !== true || !apply(hasOwn, undefined, [entry, 'value'])) continue;
-      const own = { __proto__: null, value: entry.value, writable: true, enumerable: true, configurable: true };
-      define(data, key, /** @type {PropertyDescriptor} */ (own));
+      put(data, key, entry.value);
     }
   } catch {
     throw refuse('A block is read as plain data, and this one cannot be read');
@@ -58,17 +70,45 @@ function ownBlock(block) {
   return data;
 }
 
-/** The first own item of a list, or undefined when it has none: an empty list never reaches Array.prototype[0].
- * @param {unknown} list */
-function firstItem(list) {
+/** A dense copy of a list's own items below its own length; a value that is no list has none. A hole, an
+ * accessor, a length that is no list length, a revoked proxy or a trap that throws refuses the list with a fresh
+ * TypeError, so Array.prototype never supplies an item. @param {unknown} list @returns {unknown[]} */
+function ownList(list) {
+  /** @type {unknown[]} */ const items = [];
   try {
-    if (!isArray(list)) return undefined;
-    const length = ownAt(/** @type {object} */ (list), 'length', true);
-    if (!isSafe(length) || length <= 0 || length > 2 ** 32 - 1) return undefined;
-    return ownAt(/** @type {object} */ (list), '0');
+    if (list === null || typeof list !== 'object' || !apply(isArray, undefined, [list])) return items;
+    const length = ownAt(list, 'length', true);
+    if (!isLength(length)) throw refuse('A list has no usable length');
+    for (let i = 0; i < /** @type {number} */ (length); i += 1) {
+      const entry = apply(describe, undefined, [list, i]);
+      if (entry === undefined || !apply(hasOwn, undefined, [entry, 'value'])) throw refuse('A list has a hole');
+      put(items, i, entry.value);
+    }
   } catch {
-    return undefined;
+    throw refuse('A card list is read as plain data, and this one cannot be read');
   }
+  return items;
+}
+
+/** A card's first words: its title, else its body, from the card or its slots; '' when it has none.
+ * @param {Record<string, unknown>} card own data, as `ownBlock` reads it */
+function cardWords(card) {
+  const slots = ownBlock(card.slots);
+  const body = card.text ?? card.body ?? card.content ?? slots.body;
+  return firstWords([trimmed(richText(card.title ?? slots.title)), trimmed(richText(body))]);
+}
+
+/** The first words of a card collection, the block's own slots first, then its items in order; '' for none.
+ * @param {Record<string, unknown>} data the block's own data */
+function firstCard(data) {
+  const lead = cardWords({ __proto__: null, slots: data.slots });
+  if (lead) return lead;
+  const items = ownList(data.items);
+  for (let i = 0; i < items.length; i += 1) {
+    const words = cardWords(ownBlock(items[i]));
+    if (words) return words;
+  }
+  return '';
 }
 
 /** The first of `values` with visible words, trimmed, else ''. @param {unknown[]} values */
@@ -116,7 +156,7 @@ export function canvasLabel(block, fallback) {
   const name = firstWords([data.label, data.title, data.name, data.heading, data.text, paragraph])
     || firstWords([blockWords(data)?.text]);
   if (name) return name;
-  if (data.type === 'cards') return firstItem(cardWords(data)) ?? named;
+  if (data.type === 'cards') return firstCard(data) || named;
   const list = listOf(data);
   if (list) return listName(list, named);
   return named;
