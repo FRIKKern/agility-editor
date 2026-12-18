@@ -7,8 +7,8 @@ import { anchorCount, linkFragment } from './mail-fragments.js';
 // Taken before any test plants anything, so putting things back never goes through what a test planted.
 const { defineProperty: define, getOwnPropertyDescriptor: describe, getPrototypeOf: protoOf } = Object;
 const TYPED = protoOf(Uint8Array.prototype);
-const TARGETS = new Map([['caf%C3%A9', 2], ['é', 1], ['plain', 3]]);
-const counts = () => [anchorCount(TARGETS, linkFragment('#caf%C3%A9')), anchorCount(TARGETS, linkFragment('#é')),
+const TARGETS = new Map([['kaf%C3%A9', 2], ['é', 1], ['plain', 3]]);
+const counts = () => [anchorCount(TARGETS, linkFragment('#kaf%C3%A9')), anchorCount(TARGETS, linkFragment('#é')),
   anchorCount(TARGETS, '%C3%A9'), anchorCount(TARGETS, 'plain'), anchorCount(TARGETS, '%zz'), linkFragment('#a b')];
 const COUNTS = [2, 1, 1, 3, 0, 'a%20b'];
 
