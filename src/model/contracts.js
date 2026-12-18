@@ -3,7 +3,7 @@
 // A plan reads the block, its binding and the map as own data once per call (contract-reads.js), with every built-in
 // taken at load, and writes its results with prototype-free descriptors.
 
-import { LEDGER_VERSION, SIGNOFF } from './loss-ledger.js';
+import { blockLedger, LEDGER_VERSION, SIGNOFF } from './loss-ledger.js';
 import { TYPE_CONTRACTS } from './type-contracts.js';
 import {
   copy, DEPTH, isObject, pathParts, put, read, reader, TurnIntoPlanError, unreadable,
@@ -15,9 +15,9 @@ export { TurnIntoPlanError };
 /** @typedef {Record<string, unknown>} Fields */
 /** @typedef {import('./contract-reads.js').Reader} Reader */
 
-const apply = Reflect.apply, hasOwn = Object.hasOwn, freeze = Object.freeze;
+const apply = Reflect.apply, hasOwn = Object.hasOwn, freeze = Object.freeze, define = Object.defineProperty;
 const SavedMap = Map, mapGet = Map.prototype.get, mapSet = Map.prototype.set;
-const sort = Array.prototype.sort, includes = Array.prototype.includes;
+const sort = Array.prototype.sort, includes = Array.prototype.includes, values = Array.prototype[Symbol.iterator];
 const NO_TYPE = 'the source block type has no conversion contract';
 const BAD_MAP = 'map must be an object of source and destination paths';
 
@@ -86,7 +86,7 @@ function keep(root, parts) {
  * @param {object} fields @param {Kept} kept @param {string} prefix @param {string[]} drops @param {Reader} reads
  * @param {number} depth
  */
-function losses(fields, kept, prefix, drops, reads, depth) {
+function walk(fields, kept, prefix, drops, reads, depth) {
   if (depth > DEPTH) throw unreadable();
   const keys = reads.keysOf(fields);
   for (let at = 0; at < keys.length; at += 1) {
@@ -102,7 +102,7 @@ function losses(fields, kept, prefix, drops, reads, depth) {
     const child = plain && kept.next !== null ? apply(mapGet, kept.next, [key]) : undefined;
     if (child?.end) continue;
     if (child?.next && slot.data && isObject(slot.value)) {
-      losses(slot.value, child, path + '.', drops, reads, depth + 1);
+      walk(slot.value, child, path + '.', drops, reads, depth + 1);
     } else put(drops, drops.length, path);
   }
 }
@@ -142,10 +142,15 @@ function plan(block, targetType, map, reads) {
     put(fields, 'binding', copy(binding.value, reads, copies, 0));
     keep(kept, ['binding']);
   }
-  /** @type {string[]} */ const drops = [];
-  losses(/** @type {object} */ (block), kept, '', drops, reads, 0);
-  apply(sort, drops, []);
-  return { fields, drops, source, target, mapped, bound };
+  /** The block's unmapped paths, unsorted. Their own `sort` is the one taken at load.
+   * @param {unknown} from @param {Kept} keep */
+  const losses = (from, keep) => {
+    /** @type {string[]} */ const found = [];
+    walk(/** @type {object} */ (from), keep, '', found, reads, 0);
+    return freeze({ __proto__: null, sort: () => /** @type {string[]} */ (apply(sort, found, [])) });
+  };
+  const planned = { fields, source, target, mapped, bound, drops: losses(block, kept).sort() };
+  return planned;
 }
 
 /**
@@ -200,8 +205,15 @@ export function previewTurnInto(block, targetType, map = {}) {
   if (bound) put(kept, kept.length, 'binding');
   apply(sort, entries, [(/** @type {{ from: string }} */ a, /** @type {{ from: string }} */ b) => a.from < b.from
     ? -1 : 1]);
+  // The drops are laid out by loss-ledger.js's blockLedger, so the preview and the ledger cannot disagree on them.
+  // It gets no map and its own iterator on the list, so no built-in it looks up at call time changes the result.
+  /** @type {string[]} */ const listed = [];
+  for (let at = 0; at < drops.length; at += 1) put(listed, at, drops[at]);
+  define(listed, Symbol.iterator, /** @type {PropertyDescriptor} */ (
+    /** @type {unknown} */ ({ __proto__: null, value: values })));
+  const laid = blockLedger(source.type, target.type, {}, false, listed).dropped;
   const declared = declaredLedger(source, target), dropped = [];
-  for (let at = 0; at < drops.length; at += 1) put(dropped, at, drops[at]);
+  for (let at = 0; at < laid.length; at += 1) put(dropped, at, laid[at]);
   const ledger = freeze({
     version: LEDGER_VERSION, from: declared.from, to: declared.to, mapped: freeze(entries),
     kept: freeze(apply(sort, kept, [])), dropped: freeze(dropped), declared, signoff: SIGNOFF,
