@@ -76,6 +76,10 @@ test('a prototype never supplies a fold, an emphasis, a block or a surface', () 
       (/** @type {unknown} */ error) => error instanceof TypeError && /unique, nonempty ids/.test(String(error)),
       'a hole is not a block from Array.prototype');
   });
+  const before = stage(), after = stage();
+  polluted(Object.prototype, 'rows', 1, () => {
+    assert.deepEqual(compare(before, after), TIER1, 'a web or email preset has no rows from Object.prototype');
+  });
   const bare = stage();
   delete bare[0].surface;
   polluted(Object.prototype, 'surface', 'web', () => {

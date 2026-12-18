@@ -132,7 +132,8 @@ const NO_BLOCK = { __proto__: null, id: undefined, box: undefined, emphasis: und
 /** Validates a copied capture and clips its boxes, sorted by id.
  * @param {import('./visual-rhythm.js').Snapshot} snapshot @param {number} fold
  * @returns {import('./visual-rhythm.js').VisibleBox[]} */
-export function visibleBoxes({ width, height, blocks }, fold) {
+export function visibleBoxes(snapshot, fold) {
+  const width = snapshot.width, height = snapshot.height, blocks = snapshot.blocks;
   if (!positive(width) || !positive(height) || !positive(fold) || fold > height)
     throw new SavedRangeError('snapshot dimensions and fold must bound a positive finite extent');
   if (!blocks || !blocks.length) throw new SavedTypeError('snapshot needs a nonempty block list');
@@ -141,7 +142,7 @@ export function visibleBoxes({ width, height, blocks }, fold) {
   /** @type {import('./visual-rhythm.js').VisibleBox[]} */
   const visible = [];
   for (let i = 0; i < blocks.length; i++) {
-    const { id, box, emphasis } = blocks[i] ?? NO_BLOCK;
+    const block = blocks[i] ?? NO_BLOCK, id = block.id, box = block.box, emphasis = block.emphasis;
     if (typeof id !== 'string' || !trim(id) || setHasValue(ids, id))
       throw new SavedTypeError('snapshot blocks need unique, nonempty ids');
     setAddValue(ids, id);
@@ -150,7 +151,7 @@ export function visibleBoxes({ width, height, blocks }, fold) {
     if (emphasis !== undefined && (!finite(emphasis) || emphasis < 0 || emphasis > 1))
       throw new SavedRangeError(`emphasis for block ${id} must be in [0, 1]`);
 
-    const { x, y, w, h } = box;
+    const x = box.x, y = box.y, w = box.w, h = box.h;
     const x0 = max(0, x), x1 = min(width, x + w);
     const y0 = max(0, y), y1 = min(height, y + h);
     const left = x0 / width, right = x1 / width, top = y0 / height, bottom = y1 / height;

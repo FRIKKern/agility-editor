@@ -12,13 +12,14 @@ import { SavedRangeError, SavedTypeError, abs, mapGetValue, mapHasValue, mapSetV
 /** @typedef {{ id: string, surface: Surface, width: number, rows?: number,
  *   kin: 'wide' | 'sheet' | 'compact' }} Preset */
 
+// Each preset owns every field, rows too, so a prototype never supplies one.
 /** @type {readonly Preset[]} */
 const PRESETS = [
-  { id: 'web:1280', surface: 'web', width: 1280, kin: 'wide' },
-  { id: 'web:768', surface: 'web', width: 768, kin: 'sheet' },
-  { id: 'web:375', surface: 'web', width: 375, kin: 'compact' },
-  { id: 'email:600', surface: 'email', width: 600, kin: 'sheet' },
-  { id: 'email:375', surface: 'email', width: 375, kin: 'compact' },
+  { id: 'web:1280', surface: 'web', width: 1280, rows: undefined, kin: 'wide' },
+  { id: 'web:768', surface: 'web', width: 768, rows: undefined, kin: 'sheet' },
+  { id: 'web:375', surface: 'web', width: 375, rows: undefined, kin: 'compact' },
+  { id: 'email:600', surface: 'email', width: 600, rows: undefined, kin: 'sheet' },
+  { id: 'email:375', surface: 'email', width: 375, rows: undefined, kin: 'compact' },
   { id: 'tui:80x24', surface: 'tui', width: 80, rows: 24, kin: 'compact' },
   { id: 'tui:100x32', surface: 'tui', width: 100, rows: 32, kin: 'sheet' },
   { id: 'tui:160x48', surface: 'tui', width: 160, rows: 48, kin: 'wide' },
@@ -65,7 +66,7 @@ function verticalCadence(boxes) {
   const gaps = [];
   let end = byTop[0].bottom;
   for (let i = 1; i < byTop.length; i++) {
-    const { top, bottom } = byTop[i];
+    const top = byTop[i].top, bottom = byTop[i].bottom;
     if (top >= end) push(gaps, top - end);
     end = max(end, bottom);
   }
@@ -150,7 +151,7 @@ function focalScore(a, b) {
   /** @param {Map<unknown, unknown>} map @param {Metrics['focal']['shares']} shares */
   const note = (map, shares) => {
     for (let i = 0; i < shares.length; i++) {
-      const { id, share } = shares[i];
+      const id = shares[i].id, share = shares[i].share;
       mapSetValue(map, id, share);
       if (!setHasValue(seen, id)) setAddValue(seen, id), push(ids, id);
     }
@@ -201,9 +202,9 @@ function measureTier1(read, list, stage) {
     const snapshot = readSnapshot(read, snapshots[i], `${stage}[${i}]`, true);
     let preset = null;
     for (let j = 0; j < PRESETS.length && !preset; j++) {
-      const { surface, width, rows } = PRESETS[j];
-      if (snapshot?.surface === surface && snapshot.width === width
-        && (rows === undefined || rows === (snapshot.fold ?? snapshot.height))) preset = PRESETS[j];
+      const at = PRESETS[j], rows = at.rows;
+      if (snapshot?.surface === at.surface && snapshot.width === at.width
+        && (rows === undefined || rows === (snapshot.fold ?? snapshot.height))) preset = at;
     }
     if (!preset) throw new SavedRangeError(`${stage} contains an unsupported Tier-1 preset`);
     if (mapHasValue(metrics, preset.id)) throw new SavedRangeError(`${stage} contains duplicate preset ${preset.id}`);
@@ -242,8 +243,8 @@ export function compareVisualRhythm(stage1, stage2) {
   const after = measureTier1(read, stage2, 'Stage 2');
   const comparisons = [];
   for (let i = 0; i < PRESETS.length; i++) {
-    const { id, surface, width, rows } = PRESETS[i];
-    push(comparisons, { id, surface, width, ...(rows !== undefined && { rows }),
+    const at = PRESETS[i], id = at.id, rows = at.rows;
+    push(comparisons, { id, surface: at.surface, width: at.width, ...(rows !== undefined && { rows }),
       stage1: metricOf(before, id), stage2: metricOf(after, id) });
   }
   const baseline = stageKinship(before), candidate = stageKinship(after);
