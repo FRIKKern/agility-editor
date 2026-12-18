@@ -77,6 +77,13 @@ test('a replaced Object or Array member changes no ledger', () => {
   assert.deepEqual(got, expected);
 });
 
+test('a replaced Symbol with a planted array iterator changes no drops', () => {
+  const iterator = Symbol.iterator, planted = function* () { yield 'planted'; };
+  const got = replaced(globalThis, 'Symbol', { iterator: 'not the iterator' },
+    () => replaced(Array.prototype, iterator, planted, () => ledger({}, ['level']).dropped));
+  assert.deepEqual(got, ['level']);
+});
+
 test('a replaced Object.hasOwn, RangeError or TypeError changes no lookup and no refusal', () => {
   const lookup = replaced(Object, 'hasOwn', () => true, () => thrown(() => lossLedger('toString', 'paragraph')));
   class Planted extends Error {}

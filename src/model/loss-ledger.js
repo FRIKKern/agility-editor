@@ -17,6 +17,8 @@ const SavedMap = Map, SavedTypeError = TypeError, SavedRangeError = RangeError;
 const { get: mapGet, has: mapHas, set: mapSet } = Map.prototype;
 // What the reader records when a trap throws: a value no descriptor can be.
 const FAILED = Symbol('failed');
+// The iterator key taken at load, so a page that replaces Symbol cannot move the drops' own iterator aside.
+const ITERATOR = Symbol.iterator;
 const NOT_A_MAP = 'the map must be own data: each source path to a destination path';
 const NOT_DROPS = 'the drops must be a list of own path strings';
 
@@ -69,7 +71,7 @@ function listed(list) {
       ? { __proto__: null, value: list[at++], done: false } : { __proto__: null, value: undefined, done: true };
     return { __proto__: null, next: step };
   };
-  defineProperty(list, Symbol.iterator, /** @type {PropertyDescriptor} */ ({ __proto__: null, value: iterate }));
+  defineProperty(list, ITERATOR, /** @type {PropertyDescriptor} */ ({ __proto__: null, value: iterate }));
   return list;
 }
 
