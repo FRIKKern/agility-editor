@@ -4,6 +4,8 @@ import * as typed from './block-type-name.js';
 
 // Hostile input is the point, so the declared types do not apply here.
 const { fieldTypeName, typeName } = /** @type {any} */ (typed);
+// Taken here, so a test that replaces the global Object can still write its answers and put the global back.
+const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor;
 
 /** Block types and field types: named ones, types of words, refused ones and prototype names. */
 const TYPES = [
@@ -16,7 +18,7 @@ const TYPES = [
 function run() {
   const out = [];
   for (let i = 0; i < TYPES.length; i += 1) {
-    Object.defineProperty(out, i, /** @type {PropertyDescriptor} */ ({ __proto__: null,
+    define(out, i, /** @type {PropertyDescriptor} */ ({ __proto__: null,
       value: [typeName(TYPES[i]), fieldTypeName(TYPES[i])], writable: true, enumerable: true, configurable: true }));
   }
   return out;
@@ -42,28 +44,28 @@ function data(values) {
  * descriptors are saved before the `try`, every plant happens inside it, and `finally` restores them all.
  * @param {[any, Record<PropertyKey, PropertyDescriptor>][]} plants @param {() => any} body */
 function planted(plants, body) {
-  const length = { __proto__: null, ...Object.getOwnPropertyDescriptor(Array.prototype, 'length') };
+  const length = { __proto__: null, ...describe(Array.prototype, 'length') };
   /** @type {any[]} */ const targets = [], keys = [], adds = [], before = [];
   for (const [target, descriptors] of plants) {
     for (const key of Reflect.ownKeys(descriptors)) {
       targets.push(target);
       keys.push(key);
       adds.push({ __proto__: null, ...descriptors[/** @type {any} */ (key)] });
-      const was = Object.getOwnPropertyDescriptor(target, key);
+      const was = describe(target, key);
       before.push(was && { __proto__: null, ...was });
     }
   }
   const count = targets.length;
   let result;
   try {
-    for (let i = 0; i < count; i += 1) Object.defineProperty(targets[i], keys[i], adds[i]);
+    for (let i = 0; i < count; i += 1) define(targets[i], keys[i], adds[i]);
     result = attempt(body);
   } finally {
     for (let i = count - 1; i >= 0; i -= 1) {
       delete targets[i][keys[i]];
-      if (before[i]) Object.defineProperty(targets[i], keys[i], before[i]);
+      if (before[i]) define(targets[i], keys[i], before[i]);
     }
-    Object.defineProperty(Array.prototype, 'length', /** @type {PropertyDescriptor} */ (length));
+    define(Array.prototype, 'length', /** @type {PropertyDescriptor} */ (length));
   }
   equal(Array.prototype.length, 0);
   return result;
@@ -88,6 +90,13 @@ test('the clean answers are the module\'s own', () => {
 test('a replaced Object.hasOwn names no type and finds no field type', () => {
   deepEqual(planted([[Object, data({ hasOwn: () => false })]], run), CLEAN);
   deepEqual(planted([[Object, data({ hasOwn: () => true })]], run), CLEAN);
+});
+
+test('a global Object that throws when read, or is replaced, names every type as before', () => {
+  const thrower = () => { throw new Error('planted'); };
+  deepEqual(planted([[globalThis, { Object: { get: thrower, set: thrower, enumerable: false, configurable: true } }]],
+    run), CLEAN);
+  deepEqual(planted([[globalThis, data({ Object: { hasOwn: () => true } })]], run), CLEAN);
 });
 
 test('replaced RegExp members match and replace nothing', () => {

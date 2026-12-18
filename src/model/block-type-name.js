@@ -1,7 +1,7 @@
 // The human name of a block's type, used as a fallback in editor labels and Terminal.
-// Every built-in is taken at module load, so a page that later replaces Object.hasOwn, a RegExp member or a String
-// member names no type differently, and a type that is not a string is never turned into one: no toString or
-// Symbol.toPrimitive runs, and a revoked proxy throws nothing.
+// Every built-in is taken at module load, so a page that later replaces the global Object, Object.hasOwn, a RegExp
+// member or a String member names no type differently, and a type that is not a string is never turned into one:
+// no toString or Symbol.toPrimitive runs, and a revoked proxy throws nothing.
 
 const apply = Reflect.apply, hasOwn = Object.hasOwn, exec = RegExp.prototype.exec;
 const lowerText = String.prototype.toLowerCase, upperText = String.prototype.toUpperCase;
@@ -27,7 +27,7 @@ const WORDS = /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/i;
  * 'Block' for anything else. @param {unknown} type @returns {string} */
 export function typeName(type) {
   if (typeof type !== 'string') return 'Block';
-  if (apply(hasOwn, Object, [NAMES, type])) return NAMES[type];
+  if (apply(hasOwn, undefined, [NAMES, type])) return NAMES[type];
   if (apply(exec, WORDS, [type]) === null) return 'Block';
   let spaced = '';
   for (let at = 0; at < type.length; at += 1) {
@@ -47,5 +47,5 @@ const FIELD_TYPES = table({
 /** The plain name of a field type: 'string' as 'Text', 'url' as 'Link'; any other type as it is.
  * @param {string} type @returns {string} */
 export function fieldTypeName(type) {
-  return typeof type === 'string' && apply(hasOwn, Object, [FIELD_TYPES, type]) ? FIELD_TYPES[type] : type;
+  return typeof type === 'string' && apply(hasOwn, undefined, [FIELD_TYPES, type]) ? FIELD_TYPES[type] : type;
 }
