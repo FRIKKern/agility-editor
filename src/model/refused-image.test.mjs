@@ -17,14 +17,18 @@ test('problems come back in the order of the blocks they name', () => {
 });
 
 test('problems that are not a readable list give none', () => {
-  const iterator = new Proxy([a], { get(target, key) {
-    if (key === Symbol.iterator) throw revoked();
-    return Reflect.get(target, key);
-  } });
-  for (const problems of [null, undefined, 3, 'ab', { blockId: 'a' }, revoked(), iterator]) {
+  for (const problems of [null, undefined, 3, 'ab', { blockId: 'a' }, revoked()]) {
     assert.deepEqual(inPageOrder(/** @type {any} */ (problems), blocks), []);
     assert.deepEqual(inPageOrder(/** @type {any} */ (problems), /** @type {any} */ (revoked())), []);
   }
+});
+
+test('problems are read as own items, so an iterator that throws is never asked', () => {
+  const iterator = new Proxy([b, a], { get(target, key) {
+    if (key === Symbol.iterator) throw revoked();
+    return Reflect.get(target, key);
+  } });
+  assert.deepEqual(inPageOrder(/** @type {any} */ (iterator), blocks), [a, b]);
 });
 
 test('an unreadable problem or block keeps the problems as they came', () => {

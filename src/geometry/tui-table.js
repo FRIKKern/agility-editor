@@ -1,110 +1,90 @@
-import { measureTextBlock } from './text-fit.js';
+import { fitCell, prepareCell, put, reader } from './tui-table-cells.js';
 
-/** @typedef {{ text: string, binding?: unknown, field?: unknown }} CellText */
-/** @typedef {string | Readonly<CellText>} Cell */
+// The table, its options, columns and rows are read as own data (tui-table-cells.js reads cells): a getter, an
+// inherited field, an Array.prototype member or a hostile proxy never decides a plan. Bad input is refused with the
+// same RangeError or TypeError as before, and the plan is built with indexed loops over fresh arrays.
+
+/** @typedef {import('./tui-table-cells.js').Cell} Cell */
+/** @typedef {import('./tui-table-cells.js').FittedCell} FittedCell */
+/** @typedef {import('./tui-table-cells.js').PreparedCell} PreparedCell */
+/** @typedef {import('./tui-table-cells.js').Reader} Reader */
 /** @typedef {{ header: Cell, minWidth?: number, maxWidth?: number, weight?: number, priority?: number }} Column */
 /** @typedef {{ columns: readonly Readonly<Column>[], rows: readonly (readonly Cell[])[] }} Table */
-/** @typedef {CellText & { lines: string[], textWidth: number, truncated: boolean }} FittedCell */
 
-const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
-const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/u;
-// Supplement the shared measurement with historic East Asian scripts and enclosed ideographs.
-const EXTRA_WIDE = /^[\u{16fe0}-\u{18dff}\u{1aff0}-\u{1b2ff}\u{1f200}-\u{1f251}]/u;
-const ELLIPSIS = '…';
+// Taken once at load, so a page that replaces one later cannot change a plan.
+const isSafeInteger = Number.isSafeInteger;
+const isFinite = Number.isFinite;
+const mathMax = Math.max;
+const mathMin = Math.min;
+const floor = Math.floor;
+const MAX_WIDTH = Number.MAX_SAFE_INTEGER;
+const SavedTypeError = TypeError;
+const SavedRangeError = RangeError;
 
-/** @param {number[]} values */
-const sum = (values) => values.reduce((total, value) => total + value, 0);
-
-/** @param {number} value @param {number} min */
-const whole = (value, min) => Number.isSafeInteger(value) && value >= min;
-
-/** @param {string} segment */
-function glyphWidth(segment) {
-  if (/^[\x20-\x7e]$/u.test(segment)) return 1;
-  // Text fit folds spacing for prose. Tables keep every space, including the fullwidth form.
-  if (segment.startsWith('\u3000') || EXTRA_WIDE.test(segment)) return 2;
-  if (/^\p{Zs}/u.test(segment)) return 1;
-  return measureTextBlock(segment, { surface: 'tui' }).requiredWidth;
+/** @param {readonly number[]} values */
+function sum(values) {
+  let total = 0;
+  for (let i = 0; i < values.length; i++) total += values[i];
+  return total;
 }
 
-/** @param {Cell} cell */
-function prepareCell(cell) {
-  const source = typeof cell === 'string' ? { text: cell } : cell;
-  if (typeof source?.text !== 'string') throw new TypeError('table cells need text');
-  const lines = source.text.split(LINE_BREAK).map((line) => {
-    const display = line.replace(/\t/g, '    ').replace(/[\p{Cc}\p{Bidi_Control}]/gu, '\ufffd');
-    const glyphs = Array.from(GRAPHEMES.segment(display), ({ segment }) => ({ segment, width: glyphWidth(segment) }));
-    const width = glyphs.reduce((total, glyph) => total + glyph.width, 0);
-    return { glyphs, width };
-  });
-  const textWidth = lines.reduce((max, line) => Math.max(max, line.width), 0);
-  return { source, lines, textWidth };
+/** @param {unknown} value @param {number} min @returns {value is number} */
+const whole = (value, min) => isSafeInteger(value) && /** @type {number} */ (value) >= min;
+
+/** The own field at `key`, or `fallback` when there is none, as a destructuring default would give.
+ * @param {Reader} read @param {unknown} value @param {string} key @param {unknown} fallback */
+function ownOr(read, value, key, fallback) {
+  const found = read.own(value, key);
+  return found === undefined ? fallback : found;
 }
 
-/** @typedef {ReturnType<typeof prepareCell>} PreparedCell */
-
-/** @param {PreparedCell} cell @param {number} width @param {boolean} wrap @returns {FittedCell} */
-function fitCell(cell, width, wrap) {
-  const lines = [];
-  let truncated = false;
-  for (const line of cell.lines) {
-    const limit = !wrap && line.width > width ? width - 1 : width;
-    let text = '';
-    let used = 0;
-    for (const glyph of line.glyphs) {
-      if (used + glyph.width > limit) {
-        if (!wrap) {
-          text += ELLIPSIS;
-          truncated = true;
-          break;
-        }
-        if (used) {
-          lines.push(text);
-          text = '';
-          used = 0;
-        }
-      }
-      if (glyph.width > width) {
-        text += ELLIPSIS;
-        used += 1;
-        truncated = true;
-      } else {
-        text += glyph.segment;
-        used += glyph.width;
-      }
-    }
-    lines.push(text);
+/** @param {Reader} read @param {unknown} column */
+function prepareColumn(read, column) {
+  if (!column) throw new SavedTypeError('table columns need headers');
+  const header = read.own(column, 'header');
+  const minWidth = ownOr(read, column, 'minWidth', 1), maxWidth = ownOr(read, column, 'maxWidth', MAX_WIDTH);
+  const weight = ownOr(read, column, 'weight', 1), priority = ownOr(read, column, 'priority', 0);
+  if (!whole(minWidth, 1) || !whole(maxWidth, minWidth)) throw new SavedRangeError('invalid column width limits');
+  if (typeof weight !== 'number' || !isFinite(weight) || weight <= 0 || typeof priority !== 'number'
+    || !isFinite(priority)) {
+    throw new SavedRangeError('columns need a positive weight and finite priority');
   }
-  return { ...cell.source, lines, textWidth: cell.textWidth, truncated };
-}
-
-/** @param {Readonly<Column>} column */
-function prepareColumn(column) {
-  if (!column) throw new TypeError('table columns need headers');
-  const { header, minWidth = 1, maxWidth = Number.MAX_SAFE_INTEGER, weight = 1, priority = 0 } = column;
-  if (!whole(minWidth, 1) || !whole(maxWidth, minWidth)) throw new RangeError('invalid column width limits');
-  if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(priority)) {
-    throw new RangeError('columns need a positive weight and finite priority');
-  }
-  return { header: prepareCell(header), minWidth, maxWidth, weight, priority };
+  return { header: prepareCell(read, header), minWidth, maxWidth, weight, priority };
 }
 
 /** @typedef {ReturnType<typeof prepareColumn>} PreparedColumn */
 
+/** @template T, U @param {readonly T[]} list @param {(item: T, index: number) => U} fn @returns {U[]} */
+function each(list, fn) {
+  /** @type {U[]} */ const out = [];
+  for (let i = 0; i < list.length; i++) put(out, i, fn(list[i], i));
+  return out;
+}
+
 /** @param {PreparedColumn[]} columns @param {number[]} preferred @param {number} budget */
 function allocate(columns, preferred, budget) {
   if (sum(preferred) <= budget) return preferred;
-  const widths = columns.map(({ minWidth }) => minWidth);
-  const order = widths.map((_, i) => i).sort((a, b) => columns[b].priority - columns[a].priority || a - b);
-  const next = (i) => widths[i] - columns[i].minWidth + 1;
+  const widths = each(columns, (column) => column.minWidth);
+  // Higher priority first, input order within a priority.
+  const order = each(columns, (_, i) => i);
+  for (let i = 1; i < order.length; i++) {
+    for (let j = i; j > 0 && columns[order[j]].priority > columns[order[j - 1]].priority; j--) {
+      const moved = order[j];
+      order[j] = order[j - 1];
+      order[j - 1] = moved;
+    }
+  }
+  const next = (/** @type {number} */ i) => widths[i] - columns[i].minWidth + 1;
   for (let left = budget - sum(widths); left > 0; left--) {
     let best = -1;
-    for (const i of order) {
+    for (let k = 0; k < order.length; k++) {
+      const i = order[k];
       if (widths[i] >= preferred[i]) continue;
       if (best >= 0 && columns[i].priority < columns[best].priority) break;
       // Assign the next cell by weighted share, retaining input order on ties.
       if (best < 0 || next(i) / next(best) < columns[i].weight / columns[best].weight) best = i;
     }
+    if (best < 0) break;
     widths[best]++;
   }
   return widths;
@@ -112,23 +92,31 @@ function allocate(columns, preferred, budget) {
 
 /** @param {FittedCell[]} cells */
 function countTruncated(cells) {
-  return cells.reduce((count, { truncated }) => count + Number(truncated), 0);
+  let count = 0;
+  for (let i = 0; i < cells.length; i++) if (cells[i].truncated) count++;
+  return count;
+}
+
+/** @param {FittedCell[]} cells */
+function lineCount(cells) {
+  let count = 0;
+  for (let i = 0; i < cells.length; i++) count += cells[i].lines.length;
+  return count;
 }
 
 /** @param {PreparedCell[][]} rows @param {PreparedColumn[]} columns @param {number} cols @param {number} padding */
 function planCards(rows, columns, cols, padding) {
-  const cardPadding = Math.min(padding, Math.floor((cols - 3) / 2));
+  const cardPadding = mathMin(padding, floor((cols - 3) / 2));
   const width = cols - 2 - 2 * cardPadding;
-  const keys = columns.map(({ header }) => fitCell(header, width, true));
-  const keyHeight = sum(keys.map(({ lines }) => lines.length));
+  const keys = each(columns, (column) => fitCell(column.header, width, true));
+  const keyHeight = lineCount(keys);
   let truncatedCells = countTruncated(keys) * rows.length;
-  const cards = rows.map((row) => {
-    const values = row.map((cell) => fitCell(cell, width, true));
+  const cards = each(rows, (row) => {
+    const values = each(row, (cell) => fitCell(cell, width, true));
     truncatedCells += countTruncated(values);
-    return { entries: values.map((value, i) => ({ key: keys[i], value })),
-      height: keyHeight + sum(values.map(({ lines }) => lines.length)) };
+    return { entries: each(values, (value, i) => ({ key: keys[i], value })), height: keyHeight + lineCount(values) };
   });
-  const rowHeights = cards.map(({ height }) => height);
+  const rowHeights = each(cards, (card) => card.height);
   return { mode: /** @type {const} */ ('cards'), boxWidth: cards.length ? cols : 0, padding: cardPadding,
     columnWidths: [], rowHeights, totalHeight: sum(rowHeights) + 2 * cards.length, truncatedCells, cards };
 }
@@ -147,39 +135,50 @@ function planCards(rows, columns, cols, padding) {
  * truncatedCells counts displayed cells or card entries' key/value parts once each, including headers.
  * @param {Readonly<Table>} table @param {{ cols?: number, padding?: number }} [options]
  */
-export function planTuiTable({ columns, rows }, { cols = 80, padding = 1 } = {}) {
-  if (!whole(cols, 3) || !whole(padding, 0)) throw new RangeError('invalid terminal width or padding');
-  if (!Array.isArray(columns) || !columns.length || !Array.isArray(rows)) {
-    throw new TypeError('a table needs columns and an array of rows');
+export function planTuiTable(table, options = {}) {
+  if (options === null) throw new SavedTypeError('terminal options must be an object');
+  // One reader for the whole plan, so an object or list given twice is described once.
+  const read = reader();
+  const cols = ownOr(read, options, 'cols', 80), padding = ownOr(read, options, 'padding', 1);
+  if (table === null || table === undefined) throw new SavedTypeError('a table needs columns and an array of rows');
+  const columns = read.own(table, 'columns'), rows = read.own(table, 'rows');
+  if (!whole(cols, 3) || !whole(padding, 0)) throw new SavedRangeError('invalid terminal width or padding');
+  const columnCount = read.lengthOf(columns), rowCount = read.lengthOf(rows);
+  if (columnCount < 1 || rowCount < 0) throw new SavedTypeError('a table needs columns and an array of rows');
+  /** @type {PreparedColumn[]} */ const specs = [];
+  for (let i = 0; i < columnCount; i++) put(specs, i, prepareColumn(read, read.own(columns, i)));
+  const natural = each(specs, (spec) => spec.header.textWidth);
+  /** @type {PreparedCell[][]} */ const body = [];
+  for (let r = 0; r < rowCount; r++) {
+    const row = read.own(rows, r);
+    if (read.lengthOf(row) !== columnCount) throw new SavedTypeError('table rows must match the columns');
+    /** @type {PreparedCell[]} */ const cells = [];
+    for (let i = 0; i < columnCount; i++) {
+      const prepared = prepareCell(read, read.own(row, i));
+      natural[i] = mathMax(natural[i], prepared.textWidth);
+      put(cells, i, prepared);
+    }
+    put(body, r, cells);
   }
-  const specs = Array.from(columns, prepareColumn);
-  const natural = specs.map(({ header }) => header.textWidth);
-  const body = Array.from(rows, (row) => {
-    if (!Array.isArray(row) || row.length !== specs.length) throw new TypeError('table rows must match the columns');
-    return Array.from(row, (cell, i) => {
-      const prepared = prepareCell(cell);
-      natural[i] = Math.max(natural[i], prepared.textWidth);
-      return prepared;
-    });
-  });
-  const overhead = specs.length * (1 + 2 * padding) + 1;
+  const overhead = columnCount * (1 + 2 * padding) + 1;
   const budget = cols - overhead;
-  const preferred = specs.map(({ minWidth, maxWidth }, i) => Math.min(maxWidth, Math.max(minWidth, natural[i])));
-  if (sum(specs.map(({ minWidth }) => minWidth)) > budget || (cols <= 80 && sum(preferred) > budget)) {
+  const preferred = each(specs, (spec, i) => mathMin(spec.maxWidth, mathMax(spec.minWidth, natural[i])));
+  if (sum(each(specs, (spec) => spec.minWidth)) > budget || (cols <= 80 && sum(preferred) > budget)) {
     return planCards(body, specs, cols, padding);
   }
 
   const columnWidths = allocate(specs, preferred, budget);
   let truncatedCells = 0;
   const fitRow = (/** @type {PreparedCell[]} */ row) => {
-    const cells = row.map((cell, i) => fitCell(cell, columnWidths[i], false));
+    const cells = each(row, (cell, i) => fitCell(cell, columnWidths[i], false));
     truncatedCells += countTruncated(cells);
-    const height = cells.reduce((max, { lines }) => Math.max(max, lines.length), 1);
+    let height = 1;
+    for (let i = 0; i < cells.length; i++) height = mathMax(height, cells[i].lines.length);
     return { cells, height };
   };
-  const header = fitRow(specs.map((spec) => spec.header));
-  const fittedRows = body.map(fitRow);
-  const rowHeights = fittedRows.map(({ height }) => height);
+  const header = fitRow(each(specs, (spec) => spec.header));
+  const fittedRows = each(body, fitRow);
+  const rowHeights = each(fittedRows, (row) => row.height);
   return { mode: /** @type {const} */ ('table'), boxWidth: overhead + sum(columnWidths), padding,
     columnWidths, rowHeights, totalHeight: header.height + sum(rowHeights) + fittedRows.length + 2,
     truncatedCells, header, rows: fittedRows };

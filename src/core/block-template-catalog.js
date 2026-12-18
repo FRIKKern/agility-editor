@@ -1,9 +1,20 @@
+// A third party's composition is read as own data before admission: no getter, inherited key, hole or proxy trap
+// gets past, and built-ins replaced after load change nothing here.
 import { admitComposition } from './composition-admission.js';
 
 /** @typedef {import('./composition-admission.js').Member} Member */
+/** @typedef {import('./composition-admission.js').Admission} Admission */
+
+const { apply, construct, defineProperty, getOwnPropertyDescriptor: describe, getPrototypeOf, ownKeys } = Reflect;
+const { isArray } = Array, { isFinite, isSafeInteger } = Number, SavedSet = Set, SavedTypeError = TypeError;
+const ARRAY = Array.prototype, OBJECT = Object.prototype, { push } = ARRAY;
+const { add: setAdd, delete: setDelete, has: setHas } = Set.prototype;
+const PLAIN = 'expected acyclic JSON data', DENSE = 'expected a dense list';
 
 /** The ids in use, built-ins first; a third-party composition may not take one. @type {string[]} */
 const IDS = [];
+/** The same ids, asked through Set methods taken at load. */
+const TAKEN = /** @type {Set<string>} */ (construct(SavedSet, []));
 
 /** A figure over its label, 7 tracks wide. @param {string} key @param {string} title @param {number} col
  * @returns {Member} */
@@ -67,11 +78,105 @@ export const COMPOSITIONS = [
  */
 function composition(id, title, priority, members, group = 'layouts') {
   const result = admitComposition({ id, title, priority, group, members }, { taken: IDS });
-  if (result.ok === false) throw new TypeError(`The ${id} template is refused: ${result.findings[0].message}`);
-  IDS.push(id);
+  if (result.ok === false)
+    throw construct(SavedTypeError, [`The ${id} template is refused: ${result.findings[0].message}`]);
+  apply(push, IDS, [id]);
+  apply(setAdd, TAKEN, [id]);
   return result.composition;
 }
 
-/** The door for a third-party composition: admitted, it lands through instantiateTemplate like a built-in.
- * @param {unknown} input */
-export const admitBlockTemplate = (input) => admitComposition(input, { taken: IDS });
+/** @param {string} code @param {string} path @param {string} message @returns {Admission} */
+const refused = (code, path, message) =>
+  ({ ok: false, reason: 'invalid-composition', findings: [{ code, path, message }] });
+
+/** @typedef {{ seen: Set<object>, path?: string, message?: string }} Reading */
+
+/** @param {Reading} at @param {string} path @param {string} message @returns {never} */
+function refuse(at, path, message) {
+  at.path = path;
+  at.message = message;
+  throw construct(SavedTypeError, [message]);
+}
+
+/** Defines a key past any setter. @param {object} on @param {string} key @param {unknown} value */
+const put = (on, key, value) =>
+  defineProperty(on, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, writable: true,
+    enumerable: true, configurable: true }));
+/** An own value of a list made here or by ownKeys. @param {any} list @param {number | string} index */
+const item = (list, index) => describe(list, `${index}`).value;
+
+/** An own enumerable data value, else the read is refused. @param {Reading} at @param {object} value
+ * @param {string} key @param {string} path */
+function field(at, value, key, path) {
+  const entry = describe(value, key);
+  if (entry === undefined || entry.enumerable !== true || describe(entry, 'value') === undefined)
+    refuse(at, path, 'expected enumerable data properties');
+  return copy(at, entry.value, `${path}.${key}`);
+}
+
+/** JSON data in its own keys and order; a proxy's traps run only here, and what one throws is never touched.
+ * @param {Reading} at @param {unknown} value @param {string} path @returns {any} */
+function copy(at, value, path) {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && isFinite(value)) return value === 0 ? 0 : value;
+  if (typeof value !== 'object') refuse(at, path, PLAIN);
+  const list = isArray(value), proto = getPrototypeOf(value);
+  if ((list ? proto !== ARRAY : proto !== OBJECT && proto !== null) || apply(setHas, at.seen, [value]))
+    refuse(at, path, PLAIN);
+  const keys = ownKeys(value), count = describe(keys, 'length').value;
+  for (let index = 0; index < count; index++)
+    if (typeof item(keys, index) !== 'string') refuse(at, path, 'expected string keys');
+  const length = list ? describe(value, 'length')?.value : 0;
+  if (list && (!isSafeInteger(length) || length < 0 || length > 2 ** 32 - 1 || count !== length + 1))
+    refuse(at, path, DENSE);
+  for (let index = 0; list && index < count; index++) {
+    const key = item(keys, index), n = +key;
+    if (key !== 'length' && !(isSafeInteger(n) && n >= 0 && n < length && key === `${n}`)) refuse(at, path, DENSE);
+  }
+  apply(setAdd, at.seen, [value]);
+  const out = list ? [] : { __proto__: null };
+  for (let index = 0; index < (list ? length : count); index++) {
+    const key = list ? `${index}` : item(keys, index);
+    put(out, key, field(at, value, key, path));
+  }
+  apply(setDelete, at.seen, [value]);
+  return out;
+}
+
+/** @param {unknown} value @returns {value is Record<string, any>} */
+const isRecord = (value) => value !== null && typeof value === 'object' && !isArray(value);
+
+/** Sets each key a record lacks, so no inherited value stands in. @param {unknown} record
+ * @param {Record<string, unknown>} defaults */
+function fill(record, defaults) {
+  const keys = ownKeys(defaults), count = describe(keys, 'length').value;
+  for (let index = 0; isRecord(record) && index < count; index++)
+    if (describe(record, item(keys, index)) === undefined) put(record, item(keys, index), defaults[item(keys, index)]);
+}
+
+/** The door for a third-party composition: admitted, it lands through instantiateTemplate like a built-in. Copied as
+ * own data first, a missing field set to its default or null; a built-in's id is refused. Never throws.
+ * @param {unknown} input @returns {Admission} */
+export function admitBlockTemplate(input) {
+  const at = /** @type {Reading} */ ({ __proto__: null, seen: construct(SavedSet, []) });
+  let data;
+  try {
+    data = copy(at, input, 'composition');
+  } catch {
+    return refused('data', at.path ?? 'composition', at.message ?? 'expected plain JSON data');
+  }
+  fill(data, { __proto__: null, id: null, title: null, priority: 'normal', group: 'layouts', members: null });
+  const members = isRecord(data) ? data.members : undefined;
+  for (let index = 0; isArray(members) && index < item(members, 'length'); index++) {
+    const member = item(members, index);
+    fill(member, { __proto__: null, key: null, block: null, wide: null });
+    if (isRecord(member)) fill(member.block, { __proto__: null, type: null });
+  }
+  if (isRecord(data) && typeof data.id === 'string' && apply(setHas, TAKEN, [data.id]))
+    return refused('id-taken', 'composition.id', `${data.id} is already a composition`);
+  try {
+    return admitComposition(data, { taken: IDS });
+  } catch {
+    return refused('data', 'composition', 'expected plain JSON data');
+  }
+}
