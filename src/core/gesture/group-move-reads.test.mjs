@@ -67,13 +67,14 @@ test('a prototype gives a group move no Shift, no derived boxes and no member', 
 });
 
 test('an inherited setter never takes the derived boxes a drop carries', () => {
-  let hits = 0;
+  let hits = 0, ops;
+  const was = describe(Object.prototype, 'derived');
   define(Object.prototype, 'derived', { set() { hits += 1; }, configurable: true });
-  let ops;
   try {
     ops = dropGroupOps(updateGroupMove(compact(), { x: 150, y: 170 }));
   } finally {
-    delete (/** @type {any} */ (Object.prototype)).derived;
+    if (was) define(Object.prototype, 'derived', was);
+    else delete (/** @type {any} */ (Object.prototype)).derived;
   }
   assert.equal(hits, 0);
   assert.deepEqual(ops[0].derived, derived());
@@ -115,11 +116,32 @@ test('a key past the length, a length the keys do not fill, or a cycle refuses t
     getOwnPropertyDescriptor: (t, k) => k === 'length' ? { value: 3, writable: true, enumerable: false,
       configurable: false } : describe(t, k),
   });
-  const cyclic = grid();
+  const cyclic = grid(), decimal = /** @type {any} */ (['b1']);
   cyclic.self = cyclic;
+  decimal.length = 2;
+  decimal['0.5'] = 'b2';
   assert.equal(startGroupMove(section(), 'wide', extra, point, grid()), null);
   assert.equal(startGroupMove(section(), 'wide', long, point, grid()), null);
   assert.equal(startGroupMove(section(), 'wide', ids, point, cyclic), null);
+  assert.equal(startGroupMove(section(), 'wide', decimal, point, grid()), null);
+});
+
+test('a finding an Array.prototype setter swallows still refuses a broken place', () => {
+  const s = section(), g = grid(), was = describe(Array.prototype, 0), length = describe(Array.prototype, 'length');
+  s.layout.frames.wide.places.b1.z = 'invalid';
+  let hits = 0, got;
+  define(Array.prototype, 0, { set() { hits += 1; }, configurable: true });
+  try {
+    got = startGroupMove(s, 'wide', ids, point, g);
+  } finally {
+    if (was) define(Array.prototype, 0, was);
+    else delete (/** @type {any} */ (Array.prototype))[0];
+    if (length) define(Array.prototype, 'length', length);
+  }
+  assert.ok(hits > 0, 'the setter swallowed no finding, so this case checks nothing');
+  assert.equal(got, null);
+  assert.equal(Array.prototype.length, 0);
+  assert.notEqual(startGroupMove(section(), 'wide', ids, point, g), null);
 });
 
 test('built-ins replaced after load change no box, freeze or drop', () => {
@@ -140,9 +162,16 @@ test('built-ins replaced after load change no box, freeze or drop', () => {
   ]);
 });
 
-test('only a state startGroupMove or updateGroupMove made moves or drops', () => {
-  const start = press(), wrong = { name: 'TypeError', message: 'not a group move state' };
-  assert.throws(() => updateGroupMove({ ...start }, point), wrong);
-  assert.throws(() => dropGroupOps(structuredClone(start)), wrong);
-  assert.deepEqual(dropGroupOps(updateGroupMove(start, point)), []);
+test('a spread copy of a state moves and drops; a getter, a proxy or a broken shape is a fresh TypeError', () => {
+  const start = press(), next = /** @type {any} */ (updateGroupMove({ ...start, copy: true }, { x: 150, y: 170 }));
+  assert.deepEqual([next.target, next.copy], [[4, 2, 8, 6], true]);
+  assert.deepEqual(dropGroupOps({ ...next, copy: false }), dropGroupOps(next));
+  assert.deepEqual(dropGroupOps(structuredClone(next)), dropGroupOps(next));
+  const wrong = { name: 'TypeError', message: 'not a group move state' };
+  const getter = define({ ...start }, 'orig', { get: () => [2, 2, 6, 6], enumerable: true });
+  const broken = [{ ...start, orig: [2, 2] }, { ...start, members: 1 }];
+  for (const state of [getter, thrower({ ...start }), revoked(), ...broken]) {
+    assert.throws(() => updateGroupMove(state, point), wrong);
+    assert.throws(() => dropGroupOps(state), wrong);
+  }
 });

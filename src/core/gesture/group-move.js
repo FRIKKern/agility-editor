@@ -17,16 +17,13 @@ import { boxOf } from './drop.js';
  *   GroupMoveState
  */
 
-const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.defineProperty;
+const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.defineProperty, TypeErr = TypeError;
 const describe = Reflect.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys, isArray = Array.isArray;
-const hasOwn = Object.hasOwn, freezeOne = Object.freeze, isFrozen = Object.isFrozen, isFinite = Number.isFinite;
+const hasOwn = Object.hasOwn, freezeOne = Object.freeze, isFinite = Number.isFinite;
 const isSafe = Number.isSafeInteger, min = Math.min, max = Math.max, startsWith = String.prototype.startsWith;
 const SetC = Set, setAdd = Set.prototype.add, setHas = Set.prototype.has, setDelete = Set.prototype.delete;
-const TypeErr = TypeError, weakAdd = WeakSet.prototype.add, weakHas = WeakSet.prototype.has;
-const made = construct(WeakSet, []);
 
 const call = (/** @type {Function} */ fn, /** @type {unknown[]} */ ...args) => apply(fn, undefined, args);
-/** A fresh error, never a trap's own. */
 const fail = () => { throw construct(TypeErr, ['not a group move state']); };
 const isList = (/** @type {unknown} */ value) => call(isArray, value);
 /** Defines data; no setter runs. @param {any} on @param {PropertyKey} key @param {unknown} value */
@@ -54,8 +51,9 @@ function copy(value, path = construct(SetC, [])) {
   let count = 0;
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i], index = typeof key === 'string' ? +key : -1;
-    if (list && key === 'length') continue;
-    if (list && !(`${index}` === key && index >= 0 && index < length)) fail();
+    if (list && key !== 'length' && !(`${index}` === key && call(isSafe, index) && index >= 0 && index < length)) {
+      fail();
+    }
     const entry = call(describe, value, key);
     if (entry === undefined) continue;
     if (!call(hasOwn, entry, 'value')) fail();
@@ -66,20 +64,36 @@ function copy(value, path = construct(SetC, [])) {
   return out;
 }
 
-/** Deep-freezes; frozen parts are shared. */
-function freeze(/** @type {object} */ value) {
+/** @template {object} T @param {T} value @returns {T} */
+function freeze(value) {
   call(freezeOne, value);
   const keys = call(ownKeys, value);
   for (let i = 0; i < keys.length; i += 1) {
     const part = own(value, keys[i]);
-    if (part && typeof part === 'object' && !call(isFrozen, part)) freeze(part);
+    if (part && typeof part === 'object') freeze(part);
   }
+  return value;
+}
+/** @param {any} a @returns {a is Area} */
+function isArea(a) {
+  let ok = isList(a) && a.length === 4;
+  for (let k = 0; ok && k < 4; k += 1) ok = typeof a[k] === 'number';
+  return ok;
 }
 
-/** @template {object} T @param {T} state @returns {T} */
-const mint = (state) => (freeze(state), apply(weakAdd, made, [state]), state);
-/** @param {unknown} state @returns {GroupMoveState} */
-const mine = (state) => (apply(weakHas, made, [state]) ? /** @type {any} */ (state) : fail());
+/** A state's own data, copied and checked (a spread copy is one), else a fresh TypeError.
+ * @param {unknown} state @returns {GroupMoveState} */
+function mine(state) {
+  try {
+    const s = copy(state), members = own(s, 'members');
+    let ok = isArea(own(s, 'orig')) && isArea(own(s, 'target')) && isList(members);
+    for (let i = 0; ok && i < members.length; i += 1) {
+      ok = isArea(own(members[i], 'offset')) && isArea(own(members[i], 'target'));
+    }
+    if (ok) return s;
+  } catch {}
+  return fail();
+}
 
 /** @param {Area} a @param {number} rows @param {number} cols @returns {Area} */
 const translate = (a, rows, cols) => [a[0] + rows, a[1] + cols, a[2] + rows, a[3] + cols];
@@ -95,8 +109,8 @@ function preview(grid, target, members) {
 }
 
 /**
- * Captures the selection in reading order. The union starts on grid lines, so pointer travel is measured from
- * the press and applied to those snapped edges. For an unpinned frame pass the places resolved by the view.
+ * Captures the selection in reading order; pointer travel from the press moves the union's snapped edges. An
+ * unpinned frame takes the places the view resolved as `derived`.
  * @param {Section} section @param {string} frameName @param {readonly string[]} ids
  * @param {Pointer} point @param {Snapshot} grid @param {{ derived?: Record<string, Place> }} [options]
  * @returns {GroupMoveState | null}
@@ -113,18 +127,18 @@ export function startGroupMove(section, frameName, ids, point, grid, options) {
 /** @param {any} section @param {string} name @param {any} ids @param {any} point @param {any} grid
  * @param {any} derived */
 function start(section, name, ids, point, grid, derived) {
-  const frame = frameAt(section, name), blocks = own(section, 'blocks'), pending = construct(SetC, []);
+  /** @type {Record<string, number>} */ const seen = { __proto__: null };
+  const frame = frameAt(section, name), blocks = own(section, 'blocks');
   if (!frame || !isList(ids) || !ids.length || !isList(blocks)) return null;
   for (let i = 0; i < ids.length; i += 1) {
-    if (typeof ids[i] !== 'string' || apply(setHas, pending, [ids[i]])) return null;
-    apply(setAdd, pending, [ids[i]]);
+    if (typeof ids[i] !== 'string' || seen[ids[i]]) return null;
+    seen[ids[i]] = 1;
   }
   const cols = own(frame, 'cols'), x0 = own(point, 'x'), y0 = own(point, 'y'), pitch = own(grid, 'pitch');
   const colStart = own(grid, 'colStart'), colEnd = own(grid, 'colEnd');
   if (!call(isSafe, cols) || cols < 1 || !isList(colStart) || !isList(colEnd) || cols > colStart.length
-    || cols > colEnd.length || !call(isFinite, pitch) || pitch <= 0 || !call(isFinite, x0) || !call(isFinite, y0)) {
-    return null;
-  }
+    || cols > colEnd.length || !call(isFinite, pitch) || pitch <= 0 || !call(isFinite, x0) || !call(isFinite, y0)
+  ) return null;
   const pinned = isPinned(frame), places = pinned ? own(frame, 'places') : derived;
   if (!places || typeof places !== 'object' || isList(places)) return null;
   /** @type {Member[]} */ const members = [];
@@ -132,56 +146,53 @@ function start(section, name, ids, point, grid, derived) {
   /** @type {Record<string, Place>} */ const chosen = {};
   for (let i = 0; i < blocks.length; i += 1) {
     const id = own(blocks[i], 'id');
-    if (!apply(setDelete, pending, [id])) continue;
+    if (typeof id !== 'string' || seen[id] !== 1) continue;
+    seen[id] = 2;
     const place = own(places, id), area = own(place, 'area');
-    if (!isList(area) || area.length !== 4) return null;
-    for (let k = 0; k < 4; k += 1) {
-      if (typeof area[k] !== 'number') return null;
-      orig[k] = call(k < 2 ? min : max, orig[k], area[k]);
-    }
+    if (!isArea(area)) return null;
+    for (let k = 0; k < 4; k += 1) orig[k] = call(k < 2 ? min : max, orig[k], area[k]);
     put(members, { id, offset: area });
     set(chosen, id, place);
   }
   if (members.length !== ids.length) return null;
-  // Pinning writes the whole derived map, so validate it too.
   const layout = { ...own(section, 'layout'), frames: { [name]: { ...frame, places: pinned ? chosen : places } } };
-  const findings = validateSection({ ...section, layout });
+  // Copied, so a finding a setter swallowed is a hole that refuses.
+  const findings = copy(validateSection({ ...section, layout }));
   for (let i = 0; i < findings.length; i += 1) {
     const path = own(findings[i], 'path');
     if (typeof path === 'string' && apply(startsWith, path, [`layout.frames.${name}.places`])) return null;
   }
   for (let i = 0; i < members.length; i += 1) members[i].offset = translate(members[i].offset, -orig[0], -orig[1]);
-  return mint({ section: own(section, 'id'), frame: name, cols, grid, orig, x0, y0, axis: null,
+  return freeze({ section: own(section, 'id'), frame: name, cols, grid, orig, x0, y0, axis: null,
     ...preview(grid, orig, members), ...(!pinned && { derived: places }) });
 }
 
-/** A pointer whose x or y is no own number leaves the state as it was.
- * @param {GroupMoveState} state @param {Pointer} point @returns {GroupMoveState} */
+/** @param {GroupMoveState} state @param {Pointer} point @returns {GroupMoveState} */
 export function updateGroupMove(state, point) {
-  const { cols, grid, orig, members, x0, y0 } = mine(state);
+  const s = mine(state), { cols, grid, orig, members, x0, y0 } = s;
   let x, y, shift;
   try { x = own(point, 'x'), y = own(point, 'y'), shift = own(point, 'shift'); } catch { return state; }
   const dx = typeof x === 'number' ? x - x0 : NaN, dy = typeof y === 'number' ? y - y0 : NaN;
   if (!call(isFinite, dx) || !call(isFinite, dy)) return state;
   const axis = dragAxis(dx, dy, !!shift);
   const top = orig[0], left = orig[1], right = orig[3], width = right - left;
-  // The leading edge snaps, with both edges bounded by the span of the original selection.
+  // The leading edge snaps; both edges stay within the selection's span.
   let col = left;
   if (axis !== 'cols' && dx > 0) col = snapColumn(grid, right, dx, 1 + width, cols + 1) - width;
   if (axis !== 'cols' && dx < 0) col = snapColumn(grid, left, dx, 1, cols + 1 - width);
   const row = axis === 'rows' ? top : call(max, 1, snapRow(grid, top, dy));
-  return mint({ ...state, ...preview(grid, translate(orig, row - top, col - left), members), axis });
+  return freeze({ ...s, ...preview(grid, translate(orig, row - top, col - left), members), axis });
 }
 
 /** @param {GroupMoveState} state @returns {PlaceOp[]} */
 export function dropGroupOps(state) {
-  const { section, frame, orig, target, members } = mine(state), derived = own(state, 'derived');
+  const s = mine(state), { section, frame, orig, target, members } = s, derived = own(s, 'derived');
   if (orig[0] === target[0] && orig[1] === target[1]) return [];
   /** @type {PlaceOp[]} */ const ops = [];
   for (let i = 0; i < members.length; i += 1) {
     const { id, target: at } = members[i];
     const op = { op: 'place', section, frame, id, area: translate(at, 0, 0) };
-    put(ops, i === 0 && derived ? { ...op, derived: copy(derived) } : op);
+    put(ops, i === 0 && derived ? { ...op, derived } : op);
   }
   return ops;
 }
