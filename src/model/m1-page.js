@@ -1,4 +1,13 @@
+// The M1 starting section and its check. The check reads a section once, as own data (own-data.js), so a getter, a
+// proxy that answers twice or throws, or a key planted on a prototype decides nothing; it runs beside page code that
+// may replace a built-in's member, so each Reflect, Object, Array, Set and Number member it uses is taken here, once.
+import { copyOwn, isList, ownData, ownLength, ownRecord } from './own-data.js';
 import { isPinned, validateSection } from './place.js';
+import { apply, holds, push } from './locale-tag.js';
+import { trimSpace } from './short-label.js';
+
+const construct = Reflect.construct, hasOwn = Object.hasOwn, keysOf = Object.keys, SavedSet = Set;
+const setAdd = Set.prototype.add;
 
 /** @typedef {import('./types.js').Area} Area */
 /** @typedef {import('./types.js').Block} Block */
@@ -74,124 +83,161 @@ export function createM1Page() {
   return structuredClone(M1_SECTION);
 }
 
-const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** @param {unknown} value */
+const hasText = (value) => typeof value === 'string' && trimSpace(value) !== '';
+/** @param {unknown} value @returns {value is object} */
+const isObject = (value) => value !== null && typeof value === 'object' && !isList(value);
+
+/** A list's own items from 0 to its length, a hole as undefined; none for anything but a list. @param {unknown} value
+ * @returns {unknown[]} */
+function itemsOf(value) {
+  const length = ownLength(value), data = ownData(value);
+  /** @type {unknown[]} */ const items = [];
+  for (let i = 0; data && i < length; i++) push(items, data[i]);
+  return items;
+}
+
+/** @typedef {{ id: unknown, record: Record<string, unknown> }} Read */
+/** @typedef {Record<string, unknown>} Places */
 
 /**
- * Findings for the starting section of J01–J04 and A01, in stable order.
- * @param {any} section
+ * Findings for the starting section of J01–J04 and A01, in stable order. The section is copied as own data once,
+ * and that copy is what is checked.
+ * @param {unknown} section
  * @returns {Finding[]}
  */
 export function validateM1Page(section) {
-  if (!isObject(section)) return validateSection(section);
-  if (!Array.isArray(section.blocks)) return [{ code: 'blocks', path: 'blocks', message: 'blocks is a list' }];
+  const data = copyOwn(section);
+  if (!isObject(data)) return validateSection(data);
+  const root = ownRecord(data);
+  if (!isList(root.blocks)) return [{ code: 'blocks', path: 'blocks', message: 'blocks is a list' }];
 
   /** @type {Finding[]} */
   const findings = [];
   /** @type {AddFinding} */
-  const add = (code, path, message) => { findings.push({ code, path, message }); };
-  const ids = new Set();
-  for (const [index, block] of section.blocks.entries()) {
-    if (!isObject(block) || !hasText(block.id) || ids.has(block.id)) {
+  const add = (code, path, message) => push(findings, { code, path, message });
+  const ids = construct(SavedSet, []), blocks = itemsOf(root.blocks);
+  /** @type {Read[]} */ const reads = [];
+  for (let index = 0; index < blocks.length; index++) {
+    const block = blocks[index], record = ownRecord(block), id = record.id;
+    if (!isObject(block) || !hasText(id) || holds(ids, id)) {
       add('block-id', `blocks.${index}.id`, 'each block needs a unique, nonempty id');
-    } else ids.add(block.id);
+    } else apply(setAdd, ids, [id]);
+    push(reads, { id, record });
   }
   if (findings.length) return findings;
 
-  if (section.id !== 's1') add('m1-section-id', 'id', 'the M1 section has id "s1"');
-  const { hero, figure } = checkBlocks(section.blocks, add);
-  const seamFindings = validateSection(section);
-  if (seamFindings.length) return [...findings, ...seamFindings];
-
-  for (const [name, cols] of Object.entries({ wide: 24, compact: 8 })) {
-    const start = findings.length;
-    const frame = section.layout.frames[name];
-    checkFrame(name, cols, frame, section.blocks, figure, add);
-    if (name === 'wide' && findings.length === start) checkJourneyEdits(frame, hero, figure, add);
+  if (root.id !== 's1') add('m1-section-id', 'id', 'the M1 section has id "s1"');
+  const named = checkBlocks(reads, add);
+  const seamFindings = validateSection(data);
+  if (seamFindings.length) {
+    for (let i = 0; i < seamFindings.length; i++) push(findings, seamFindings[i]);
+    return findings;
+  }
+  const frames = ownRecord(ownRecord(root.layout).frames);
+  for (let i = 0; i < FRAME_COLS.length; i++) {
+    const name = FRAME_COLS[i].name, start = findings.length;
+    checkFrame(name, FRAME_COLS[i].cols, frames[name], reads, named[2], add);
+    if (name === 'wide' && findings.length === start) checkJourneyEdits(frames[name], named[0], named[2], add);
   }
   return findings;
 }
 
-/** @param {Block[]} blocks @param {AddFinding} add */
-function checkBlocks(blocks, add) {
+const FRAME_COLS = [{ __proto__: null, name: 'wide', cols: 24 }, { __proto__: null, name: 'compact', cols: 8 }];
+const KINDS = ['heading', 'paragraph', 'figure', 'action'];
+
+/** @param {Read[]} reads @param {AddFinding} add */
+function checkBlocks(reads, add) {
   let previous = -1;
-  const [hero, paragraph, figure, action] = ['heading', 'paragraph', 'figure', 'action'].map((kind) => {
-    const index = blocks.findIndex((block) => block.type === kind);
-    const path = `blocks.${index}`;
+  /** @type {(Read | undefined)[]} */ const found = [];
+  /** @type {string[]} */ const paths = [];
+  /** @type {(Record<string, unknown> | undefined)[]} */ const records = [];
+  for (let k = 0; k < KINDS.length; k++) {
+    const kind = KINDS[k];
+    let index = -1;
+    for (let i = 0; index < 0 && i < reads.length; i++) if (reads[i].record.type === kind) index = i;
+    push(paths, `blocks.${index}`);
+    push(found, index < 0 ? undefined : reads[index]);
+    push(records, found[k]?.record);
     if (index === -1) {
       add('m1-missing-block', 'blocks', `the M1 section needs a ${kind} block`);
     } else {
-      if (index < previous) add('m1-reading-order', path, `${kind} is out of M1 reading order`);
-      previous = Math.max(previous, index);
+      if (index < previous) add('m1-reading-order', paths[k], `${kind} is out of M1 reading order`);
+      if (index > previous) previous = index;
     }
-    return { block: blocks[index], path };
-  });
-
-  if (hero.block && (hero.block.label !== 'Hero' || hero.block.heading !== 'Welcome' || hero.block.level !== 1)) {
-    add('m1-hero', hero.path, 'the Hero is a level-one heading that reads "Welcome"');
   }
-  if (paragraph.block && !hasText(paragraph.block.text)) {
-    add('m1-paragraph', paragraph.path, 'the paragraph needs text');
+  const hero = records[0], paragraph = records[1], figure = records[2], action = records[3];
+  if (hero && (hero.label !== 'Hero' || hero.heading !== 'Welcome' || hero.level !== 1)) {
+    add('m1-hero', paths[0], 'the Hero is a level-one heading that reads "Welcome"');
   }
-  if (figure.block && (figure.block.label !== 'Figure' || !hasText(figure.block.src) || !hasText(figure.block.alt))) {
-    add('m1-figure', figure.path, 'the Figure needs its accessible label, image source and alt text');
+  if (paragraph && !hasText(paragraph.text)) add('m1-paragraph', paths[1], 'the paragraph needs text');
+  if (figure && (figure.label !== 'Figure' || !hasText(figure.src) || !hasText(figure.alt))) {
+    add('m1-figure', paths[2], 'the Figure needs its accessible label, image source and alt text');
   }
-  if (action.block && (!hasText(action.block.label) || !hasText(action.block.href))) {
-    add('m1-action', action.path, 'the action needs a label and destination');
+  if (action && (!hasText(action.label) || !hasText(action.href))) {
+    add('m1-action', paths[3], 'the action needs a label and destination');
   }
-  return { hero: hero.block, figure: figure.block };
+  return found;
 }
 
-/** @param {Area} a @param {Area} b */
-function overlaps(a, b) {
-  return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-}
+/** A place's own area, empty where it has none. @param {unknown} place */
+const areaOf = (place) => itemsOf(ownRecord(place).area);
+
+/** @param {any[]} a @param {any[]} b */
+const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 /**
- * @param {string} name @param {number} cols @param {Frame | undefined} frame
- * @param {Block[]} blocks @param {Block | undefined} figure @param {AddFinding} add
+ * @param {string} name @param {number} cols @param {unknown} value
+ * @param {Read[]} reads @param {Read | undefined} figure @param {AddFinding} add
  */
-function checkFrame(name, cols, frame, blocks, figure, add) {
-  const path = `layout.frames.${name}`;
-  if (!frame) return add('m1-missing-frame', path, `the M1 section needs the ${name} frame`);
+function checkFrame(name, cols, value, reads, figure, add) {
+  const path = `layout.frames.${name}`, frame = ownRecord(value);
+  if (!value) return add('m1-missing-frame', path, `the M1 section needs the ${name} frame`);
   if (frame.cols !== cols) add('m1-frame-cols', `${path}.cols`, `${name} has ${cols} columns`);
   if (name === 'wide' && frame.ref !== true) add('m1-wide-ref', `${path}.ref`, 'wide is the reference frame');
-  if (!isPinned(frame)) return add('m1-unpinned-frame', path, `${name} needs pinned places`);
+  if (!isPinned(value)) return add('m1-unpinned-frame', path, `${name} needs pinned places`);
   if (name === 'compact' && !frame.pin) add('m1-unpinned-frame', `${path}.pin`, 'compact needs pin metadata');
 
-  const placed = blocks.filter(({ id }) => {
-    if (Object.hasOwn(frame.places, id)) return true;
-    add('m1-missing-place', `${path}.places.${id}`, `${name} needs a place for ${id}`);
-    return false;
-  });
-  for (const [index, { id }] of placed.entries()) {
-    const place = frame.places[id];
-    if (id === figure?.id && !place.focal) {
+  /** @type {Places} */ const places = ownRecord(frame.places);
+  /** @type {string[]} */ const placed = [];
+  for (let i = 0; i < reads.length; i++) {
+    const id = /** @type {string} */ (reads[i].id);
+    if (apply(hasOwn, undefined, [places, id])) push(placed, id);
+    else add('m1-missing-place', `${path}.places.${id}`, `${name} needs a place for ${id}`);
+  }
+  for (let index = 0; index < placed.length; index++) {
+    const id = placed[index], area = areaOf(places[id]);
+    if (id === figure?.id && !ownRecord(places[id]).focal) {
       add('m1-focal', `${path}.places.${id}.focal`, 'the figure needs a focal point in each frame');
     }
-    for (const { id: other } of placed.slice(index + 1)) {
-      if (overlaps(place.area, frame.places[other].area)) {
+    for (let j = index + 1; j < placed.length; j++) {
+      const other = placed[j];
+      if (overlaps(area, areaOf(places[other]))) {
         add('m1-overlap', `${path}.places.${other}.area`, `${id} and ${other} overlap in ${name}`);
       }
     }
   }
 }
 
-/** @param {Frame} frame @param {Block} hero @param {Block} figure @param {AddFinding} add */
-function checkJourneyEdits(frame, hero, figure, add) {
+/** Wide's edits, after checkFrame found it has 24 columns. @param {unknown} value @param {Read | undefined} hero
+ * @param {Read | undefined} figure @param {AddFinding} add */
+function checkJourneyEdits(value, hero, figure, add) {
+  /** @type {Places} */ const places = ownRecord(ownRecord(value).places);
+  const names = apply(keysOf, undefined, [places]);
   const edits = [
     { block: hero, startBy: 1, endBy: 1, journey: 'J01 and J02' },
     { block: figure, startBy: 0, endBy: 2, journey: 'J03' },
   ];
-  for (const { block, startBy, endBy, journey } of edits) {
-    if (!block) continue;
-    const { id } = block;
-    const [top, left, bottom, right] = frame.places[id].area;
-    /** @type {Area} */
-    const target = [top, left + startBy, bottom, right + endBy];
-    if (target[3] > frame.cols + 1
-      || Object.entries(frame.places).some(([other, place]) => other !== id && overlaps(target, place.area))) {
-      add('m1-edit-room', `layout.frames.wide.places.${id}.area`, `${journey} needs room for the edit in wide`);
+  for (let e = 0; e < edits.length; e++) {
+    const edit = edits[e];
+    if (!edit.block) continue;
+    const id = /** @type {string} */ (edit.block.id), area = /** @type {any[]} */ (areaOf(places[id]));
+    const target = [area[0], area[1] + edit.startBy, area[2], area[3] + edit.endBy];
+    let blocked = target[3] > 25;
+    for (let i = 0; !blocked && i < names.length; i++) {
+      blocked = names[i] !== id && overlaps(target, areaOf(places[names[i]]));
     }
+    const path = `layout.frames.wide.places.${id}.area`;
+    if (blocked) add('m1-edit-room', path, `${edit.journey} needs room for the edit in wide`);
   }
 }
