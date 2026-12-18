@@ -2,8 +2,7 @@
 // set either on the section (`subject`, `preheader`; a `{{ doc.fields.path }}` template works in both). Otherwise the
 // subject is the page's main heading and the preview text is the first prose after it (mail-preview.js), cut at a
 // sentence or a word: never a heading, a link label, a caption or a template's starter words.
-// Inputs are read as own data with built-ins taken at load: no getter or prototype gives a field, a list with a hole
-// or a stray key is refused, and a trap that throws leaves a fresh TypeError.
+// Inputs are own data read with built-ins taken at load; a getter, hole, stray key or throwing trap is a TypeError.
 import { planMailEnvelope } from '../ops/mail-envelope.js';
 import { isPageTopLink, mailPageTopSectionId } from '../ops/mail-render.js';
 import { starterNotes } from './starter-words.js';
@@ -23,13 +22,14 @@ const { exec: EXEC } = RegExp.prototype;
 
 /** The envelope's hard preheader cap; a longer lead is cut below it. */
 export const PREVIEW_LIMIT = 140;
-const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
-const SENTENCES = new Intl.Segmenter('und', { granularity: 'sentence' });
-const WORDS = new Intl.Segmenter('und', { granularity: 'word' });
+/** @param {'grapheme' | 'sentence' | 'word'} granularity */
+const by = (granularity) => new Intl.Segmenter('und', { granularity });
+const GRAPHEMES = by('grapheme'), SENTENCES = by('sentence'), WORDS = by('word');
 const { segment: SEGMENT } = Intl.Segmenter.prototype;
 const ITERATE = PROTO_OF(APPLY(SEGMENT, GRAPHEMES, ['']))[Symbol.iterator];
 const { next: NEXT } = /** @type {Iterator<any>} */ (PROTO_OF(APPLY(ITERATE, APPLY(SEGMENT, GRAPHEMES, ['']), [])));
 const TAIL = /[\s\p{P}]+$/u;
+const INDEX = /^(?:0|[1-9]\d*)$/;
 /** @type {Record<string, true>} */ const LINKS = CREATE(null);
 LINKS.action = LINKS.button = LINKS.link = true;
 
@@ -43,11 +43,7 @@ const isObject = (value) => (typeof value === 'object' && value !== null) || typ
 
 /** @template T @param {() => T} read @param {string} path */
 function attempt(read, path) {
-  try {
-    return read();
-  } catch {
-    return fail(`${path} cannot be read`);
-  }
+  try { return read(); } catch { return fail(`${path} cannot be read`); }
 }
 
 /** @param {PropertyDescriptor} entry @param {string} path */
@@ -62,7 +58,7 @@ function field(value, key, path) {
   return entry === undefined ? undefined : data(entry, `${path}.${key}`);
 }
 
-/** Defined, not assigned: no setter runs. @param {object} target @param {PropertyKey} key @param {unknown} value */
+/** No setter runs. @param {object} target @param {PropertyKey} key @param {unknown} value */
 function put(target, key, value) {
   DEFINE(target, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, writable: true, enumerable: true,
     configurable: true }));
@@ -75,6 +71,10 @@ function list(value, path) {
   if (!SAFE_INTEGER(length) || length < 0) return fail(`${path} must be a list`);
   const keys = attempt(() => OWN_KEYS(/** @type {object} */ (value)), path);
   if (keys.length !== length + 1) return fail(`${path} must be dense`);
+  for (let at = 0; at < keys.length; at++) {
+    const key = keys[at], index = typeof key === 'string' && APPLY(EXEC, INDEX, [key]) ? +key : length;
+    if (key !== 'length' && index >= length) return fail(`${path} has a stray key`);
+  }
   /** @type {any[]} */ const items = [];
   for (let index = 0; index < length; index++) {
     const entry = attempt(() => DESCRIBE(/** @type {object} */ (value), `${index}`), `${path}[${index}]`);
@@ -128,7 +128,7 @@ export function cutPreview(text, limit = PREVIEW_LIMIT) {
 /** @param {unknown} node @param {string} path */
 function asBlock(node, path) {
   const content = field(node, 'content', path);
-  /** @type {object} */ const block = {};
+  /** @type {object} */ const block = CREATE(null);
   if (isObject(content)) {
     const keys = attempt(() => OWN_KEYS(content), `${path}.content`);
     for (let at = 0; at < keys.length; at++) {
@@ -159,7 +159,7 @@ export function startsAsTemplate(node, context) {
   return false;
 }
 
-/** Page copy is words; authored copy is a template. @param {unknown} copy @param {string} path */
+/** @param {unknown} copy @param {string} path */
 function copyOf(copy, path) {
   const text = field(copy, 'text', path);
   if (typeof text !== 'string') return fail(`${path}.text must be a string`);
@@ -185,7 +185,9 @@ export function planInbox(inbox, context) {
     const own = list(field(chunks[at], 'nodes', `mail.chunks[${at}]`), `mail.chunks[${at}].nodes`);
     for (let index = 0; index < own.length; index++) put(nodes, nodes.length, own[index]);
   }
-  const top = mailPageTopSectionId(/** @type {MailNode[]} */ (nodes), field(mail, 'id', 'mail'));
+  const id = field(mail, 'id', 'mail');
+  if (id !== undefined && typeof id !== 'string') return fail('mail.id must be a string');
+  const top = mailPageTopSectionId(/** @type {MailNode[]} */ (nodes), id);
   /** @type {unknown[]} */ const blocks = [];
   for (let at = 0; at < nodes.length; at++) {
     const path = `mail.nodes[${at}]`, type = field(nodes[at], 'sourceType', path);

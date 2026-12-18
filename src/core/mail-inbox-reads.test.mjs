@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cutPreview, planInbox, startsAsTemplate } from './mail-inbox.js';
 
-/** Runs `read` with `values` planted on `proto`, then puts back what was there.
+/** Runs `read` with `values` planted on `proto`, then puts back what was there, Array.prototype.length too.
  * @template T @param {object} proto @param {Record<PropertyKey, unknown>} values @param {() => T} read @returns {T} */
 function planted(proto, values, read) {
   const keys = Reflect.ownKeys(values);
   const saved = keys.map((key) => Reflect.getOwnPropertyDescriptor(proto, key));
+  const length = Array.prototype.length;
   try {
     for (let i = 0; i < keys.length; i++) {
       Reflect.defineProperty(proto, keys[i], { value: values[keys[i]], writable: true, configurable: true });
@@ -20,6 +21,7 @@ function planted(proto, values, read) {
       if (saved[i]) Reflect.defineProperty(proto, keys[i], saved[i]);
       else Reflect.deleteProperty(proto, keys[i]);
     }
+    Array.prototype.length = length;
   }
 }
 
@@ -94,6 +96,7 @@ test('Array.prototype never fills a hole, and a list with a stray key is refused
   const holey = [title(), , lead()];
   refused(() => planted(Array.prototype, { 1: node('evil', 'paragraph', { text: 'Evil words' }) },
     () => planInbox(inboxOf(mailOf(/** @type {any} */ (holey))))));
+  assert.equal(Array.prototype.length, 0);
   const stray = Object.assign([title(), lead()], { extra: lead() });
   refused(() => planInbox(inboxOf(mailOf(stray))));
   refused(() => planInbox(inboxOf(/** @type {any} */ ({ id: 'news', chunks: { 0: { nodes: [] }, length: 1 } }))));
@@ -129,4 +132,31 @@ test('Set.prototype.has and Array.prototype.flatMap, filter or some changed afte
   const all = function () { return this; };
   assert.equal(body(planted(Array.prototype, { filter: all }, () => planInbox(inboxOf()))), want);
   assert.equal(planted(Array.prototype, { some: () => true }, () => startsAsTemplate(lead())), false);
+});
+
+test('a proxy list whose own keys hide an item behind a stray key is refused', () => {
+  const nodes = new Proxy([lead()], { ownKeys: () => ['length', 'extra'] });
+  refused(() => planInbox(inboxOf(mailOf(nodes))));
+  refused(() => planInbox(inboxOf(mailOf(new Proxy([lead()], { ownKeys: () => ['length', '00'] })))));
+});
+
+test('a mail id not a string is refused, and its traps never run', () => {
+  const thrown = new Error('trap');
+  const id = new Proxy({}, { get() { throw thrown; } });
+  refused(() => planInbox(inboxOf({ ...mailOf(), id })));
+  refused(() => planInbox(inboxOf({ ...mailOf(), id: 7 })));
+});
+
+test('no Object.prototype getter runs on a block read for starter words', () => {
+  let calls = 0;
+  const saved = Reflect.getOwnPropertyDescriptor(Object.prototype, 'href');
+  Reflect.defineProperty(Object.prototype, 'href', { configurable: true, get: () => { calls++; return undefined; } });
+  try {
+    assert.equal(startsAsTemplate(lead()), false);
+    assert.equal(startsAsTemplate(top()), false);
+  } finally {
+    if (saved) Reflect.defineProperty(Object.prototype, 'href', saved);
+    else Reflect.deleteProperty(Object.prototype, 'href');
+  }
+  assert.equal(calls, 0);
 });
