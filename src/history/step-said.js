@@ -13,19 +13,20 @@ import { titleOf } from './labels.js';
 const apply = Reflect.apply, freeze = Object.freeze, hasOwn = Object.hasOwn;
 const exec = RegExp.prototype.exec, trim = String.prototype.trim, includes = String.prototype.includes;
 
-const VERBS = /** @type {Readonly<Record<string, string>>} */ (freeze({
+const VERBS = /** @type {Readonly<Record<string, string>>} */ (apply(freeze, undefined, [{
   Edit: 'edit', Edited: 'edit', Typed: 'typing', Deleted: 'delete', Moved: 'move', Resized: 'resize',
   Inserted: 'insert', Duplicated: 'duplicate', Added: 'add', Removed: 'remove', Changed: 'change', Renamed: 'rename',
   Bound: 'bind', Unbound: 'unbind', Filled: 'fill', Stopped: 'stop', Restored: 'restore', Replaced: 'replace',
   Cleared: 'clear', Turned: 'turn',
-}));
+}]));
 
 // A label's first word and what follows it; a title's side and its label.
 const OPENING = /^(\S+)([\s\S]*)$/;
 const TITLE = /^(Undo|Redo)(?: ([\s\S]*))?$/;
 
 /** The present-tense verb for `word`, or undefined unless it is the catalog's own key. @param {unknown} word */
-const verbOf = (word) => typeof word === 'string' && hasOwn(VERBS, word) ? VERBS[word] : undefined;
+const verbOf = (word) => typeof word === 'string' && apply(hasOwn, undefined, [VERBS, word])
+  ? VERBS[word] : undefined;
 
 /** Whether `word` opens a step's label as a verb the editor knows ('Moved', 'Deleted'). @param {unknown} word */
 export const isStepVerb = (word) => verbOf(word) !== undefined;
