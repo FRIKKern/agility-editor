@@ -50,6 +50,18 @@ test('config, options and a stored list are each described once per call, and no
   onceEach(reads, 'a config that is its own options');
 });
 
+test('a config passed as its own rich value is still described once', () => {
+  /** @type {Map<string, number>} */ const reads = new Map();
+  const both = counted({ type: 'rich-text', fallback: 'none' }, reads, 'both');
+  assert.equal(format(both, both), 'none');
+  onceEach(reads, 'a config that is its own value');
+});
+
+test('an empty unknown config key is refused', () => {
+  assert.throws(() => format(1, { type: 'number', '': 1 }), { name: 'FieldFormatError', path: 'config' });
+  assert.throws(() => format(1, { type: 'rich-text', '': 1 }), { name: 'FieldFormatError', path: 'config' });
+});
+
 test('a lying length or a key past it never hides or adds an item', () => {
   const lyingLength = new Proxy(['a', 'b'], { get: (t, key, r) => key === 'length' ? 1 : Reflect.get(t, key, r) });
   assert.equal(format(lyingLength, { type: 'list' }), 'a, b');

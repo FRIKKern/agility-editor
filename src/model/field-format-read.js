@@ -14,7 +14,6 @@ const SavedTypeError = TypeError, SavedMap = Map, SavedSet = Set;
 const mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has, setHas = Set.prototype.has;
 const weakGet = WeakMap.prototype.get, weakSet = WeakMap.prototype.set, SavedWeakMap = WeakMap;
 const exec = RegExp.prototype.exec, slice = String.prototype.slice, trim = String.prototype.trim;
-const indexOf = String.prototype.indexOf;
 
 /** @typedef {{ enumerable: boolean, data: boolean, value: unknown }} Slot */
 /** @typedef {{ list: boolean, plain: boolean, names: (string | null)[], at: Record<string, Slot>,
@@ -61,19 +60,6 @@ export function swap(text, pattern, by) {
     found = run(pattern, text);
   }
   return out + cut(text, at);
-}
-
-/** The text cut at each `sep`, as a fresh list. @param {string} text @param {string} sep */
-export function split(text, sep) {
-  /** @type {string[]} */ const parts = [];
-  let at = 0, next = apply(indexOf, text, [sep, 0]), count = 0;
-  while (next >= 0) {
-    put(parts, count++, cut(text, at, next));
-    at = next + sep.length;
-    next = apply(indexOf, text, [sep, at]);
-  }
-  put(parts, count, cut(text, at));
-  return parts;
 }
 
 const SURROGATES = /\p{Cs}/gu, SPACES = /\s+/gu, CONTROLS = /[\p{Cc}\p{Bidi_Control}]/gu, RUNS = / +/g;
@@ -187,7 +173,7 @@ export function readConfig(config, memo) {
   if (typeof type !== 'string' || !apply(setHas, TYPES, [type])) {
     throw new FieldFormatError('config.type', 'expected a supported field type');
   }
-  const extra = type === 'currency' ? 'currency' : type === 'enum' || type === 'list' ? 'options' : '';
+  const extra = type === 'currency' ? 'currency' : type === 'enum' || type === 'list' ? 'options' : undefined;
   for (let i = 0; i < read.names.length; i++) {
     const key = read.names[i];
     if (key === null || (key !== 'type' && key !== 'maxWidth' && key !== 'fallback' && key !== extra)) {
@@ -231,6 +217,24 @@ export function listItems(value, memo) {
     put(items, i, slot.value);
   }
   return items;
+}
+
+/** The value as this call already read it: an object read before (the config passed as its own value, say) comes
+ * back as a fresh copy of its own data keys, so no reader after this touches it again; null when it was unreadable.
+ * @param {unknown} value @param {Memo} memo */
+export function asRead(value, memo) {
+  if (value === null || typeof value !== 'object') return value;
+  const read = apply(weakGet, memo, [value]);
+  if (read === undefined || read === null) return read === null ? null : value;
+  const copy = read.list ? [] : create(null);
+  if (read.list) apply(define, undefined, [copy, 'length', { __proto__: null, value: read.length, writable: true }]);
+  for (let i = 0; i < read.names.length; i++) {
+    const key = read.names[i], slot = key === null ? undefined : read.at[key];
+    if (slot === undefined || !slot.data || (read.list && key === 'length')) continue;
+    apply(define, undefined, [copy, key, { __proto__: null, value: slot.value, writable: true,
+      enumerable: slot.enumerable, configurable: true }]);
+  }
+  return copy;
 }
 
 /** The choice's label, by the saved get. @param {Map<string, string>} choices @param {string} id */

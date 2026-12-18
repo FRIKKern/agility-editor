@@ -2,7 +2,7 @@
 // data (field-format-read.js), and every built-in the text passes through is taken at module load: no regular
 // expression's replace or split, no iterator, no destructuring and no prototype index decides an answer.
 import {
-  FieldFormatError, clean, cut, freshMemo, labelOf, listItems, normalized, readConfig, split, test, visible,
+  FieldFormatError, asRead, clean, cut, freshMemo, labelOf, listItems, normalized, put, readConfig, test, visible,
 } from './field-format-read.js';
 import { richText } from './rich-text.js';
 
@@ -39,6 +39,19 @@ const NONZERO = /[1-9]/, UNSAFE_URL = /[\s\\\p{Cc}\p{Cf}]|%(?![0-9a-fA-F]{2})/u;
 const RELATIVE = /^(?:\/(?!\/)|[#?]|\.\.?\/)/;
 
 /** @typedef {import('./field-format-read.js').FormatRead} FormatRead */
+
+/** The text cut at each `sep`, as a fresh list. @param {string} text @param {string} sep */
+function split(text, sep) {
+  /** @type {string[]} */ const parts = [];
+  let at = 0, next = apply(indexOf, text, [sep, 0]), count = 0;
+  while (next >= 0) {
+    put(parts, count++, cut(text, at, next));
+    at = next + sep.length;
+    next = apply(indexOf, text, [sep, at]);
+  }
+  put(parts, count, cut(text, at));
+  return parts;
+}
 
 /** @param {unknown} value @param {Surface} surface */
 function dateText(value, surface) {
@@ -147,8 +160,9 @@ function fit(text, width, surface) {
   return text;
 }
 
-/** @param {unknown} value @param {FormatRead} format @param {Surface} surface @param {() => unknown[] | null} list */
-function display(value, format, surface, list) {
+/** @param {unknown} value @param {FormatRead} format @param {Surface} surface @param {() => unknown[] | null} list
+ * @param {() => unknown} read */
+function display(value, format, surface, list, read) {
   switch (format.type) {
     case 'date': return dateText(value, surface);
     case 'number':
@@ -165,7 +179,7 @@ function display(value, format, surface, list) {
     case 'enum': return choiceText(value, format.choices);
     case 'list': return listText(list(), format.choices, surface);
     case 'rich-text':
-    case 'portableDoc': return richText(value);
+    case 'portableDoc': return richText(read());
   }
 }
 
@@ -179,7 +193,7 @@ function display(value, format, surface, list) {
 export function formatFieldValue(value, config, surface = 'web') {
   if (!apply(setHas, SURFACES, [surface])) throw new FieldFormatError('surface', 'expected web, email or tui');
   const memo = freshMemo(), format = readConfig(config, memo);
-  const text = clean(display(value, format, surface, () => listItems(value, memo)) ?? '');
+  const text = clean(display(value, format, surface, () => listItems(value, memo), () => asRead(value, memo)) ?? '');
   const fallback = typeof format.fallback === 'string' ? format.fallback : surface === 'tui' ? '-' : '—';
   const displayText = visible(text) ? text : clean(fallback);
   return fit(visible(displayText) ? displayText : '', /** @type {number | undefined} */ (format.maxWidth), surface);
