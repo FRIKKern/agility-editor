@@ -163,3 +163,43 @@ test('null-prototype values where text or a slot belongs are findings, never a c
     ['lastmod', 'pages.0.lastmod'], ['global-ref', 'pages.0.globals.0']]);
   assert.deepEqual(pageGlobals(site(), asPage({ globals: [blank(), 'footer'] })), ['footer']);
 });
+
+test('each global section is read by one descriptor, so a trap cannot answer it twice', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  const all = new Proxy({ header: section('top'), footer: section('bottom') }, {
+    getOwnPropertyDescriptor(target, key) {
+      const name = String(key);
+      reads[name] = (reads[name] ?? 0) + 1;
+      if (reads[name] > 1) throw new Error('second read');
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const parts = composePage(asSite({ globalSections: all }), asPage({}));
+  assert.deepEqual(parts.map(({ slot, section: { id } }) => [slot, id]), [['header', 'top'], ['footer', 'bottom']]);
+  assert.deepEqual(reads, { header: 1, footer: 1 });
+});
+
+test('globals is read once per call, so one entry cannot name both slots', () => {
+  let reads = 0;
+  const globals = new Proxy(['header'], {
+    getOwnPropertyDescriptor(target, key) {
+      const found = Reflect.getOwnPropertyDescriptor(target, key);
+      if (key !== '0' || !found) return found;
+      reads++;
+      return { ...found, value: reads === 1 ? 'header' : 'footer' };
+    },
+  });
+  assert.deepEqual(pageGlobals(site(), asPage({ globals })), ['header']);
+  assert.equal(reads, 1);
+  reads = 0;
+  assert.deepEqual(slotsOf(composePage(site(), asPage({ globals }))), ['header']);
+  assert.equal(reads, 1);
+});
+
+test('a list whose get trap hides trailing holes behind a short length is no dense list', () => {
+  const pages = [{ id: 'home', path: '/', title: 'Home' }];
+  pages.length = 3;
+  const hidden = new Proxy(pages, { get: (target, key) => (key === 'length' ? 1 : Reflect.get(target, key)) });
+  assert.deepEqual(readSite({ ...site(), pages: hidden }), { site: null, findings: [
+    { code: 'site-data', path: 'pages', message: 'a site is JSON data: expected a dense list' }] });
+});

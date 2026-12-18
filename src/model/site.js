@@ -1,15 +1,15 @@
 // The site type (M4): pages at paths, the header and footer sections pages share, and redirects. Pure: findings,
 // never throws. src/core/site-route.js answers requests over a valid site; src/model/sitemap.js lists its pages.
 // Paths and URLs are read by site-paths.js, redirects by site-redirects.js.
-// Values are read once, as own data, through built-ins taken at load (site-read.js): a getter, a proxy trap, a key
-// planted on a prototype or a replaced built-in changes no finding and no page part, and never makes either throw.
-import { copyData } from './intent.js';
+// Values are read once, as own data, through built-ins taken at load (site-read.js, site-copy.js): a getter, a proxy
+// trap, a key planted on a prototype or a replaced built-in changes no finding and no page part, and throws nothing.
+import { copySite } from './site-copy.js';
 import { validateSection } from './place.js';
 import { checkRedirects } from './site-redirects.js';
 import { ORIGIN, sitePath, SITEMAP_PATH, siteOrigin } from './site-paths.js';
 import {
   checkFlags, cutFrom, denseLength, freeze, hasText, holds, isPlainObject, makeSet, makeWeakSet, own, owns, push, put,
-  sortedKeys,
+  readList, slot, sortedKeys,
 } from './site-read.js';
 
 /** @typedef {import('./types.js').Finding} Finding */
@@ -45,18 +45,20 @@ function readGlobals(site) {
   const all = own(site, 'globalSections');
   const found = /** @type {Partial<Record<GlobalSlot, Section>>} */ (/** @type {unknown} */ ({ __proto__: null }));
   for (let i = 0; i < GLOBAL_SLOTS.length; i++) {
-    if (owns(all, GLOBAL_SLOTS[i])) put(found, GLOBAL_SLOTS[i], own(all, GLOBAL_SLOTS[i]));
+    const read = slot(all, GLOBAL_SLOTS[i]);
+    if (read !== undefined) put(found, GLOBAL_SLOTS[i], read.value);
   }
   return found;
 }
 
 /** The slots `page` shows of those `found`, in drawing order. @param {object} found @param {unknown} page */
 function shownSlots(found, page) {
-  const asked = own(page, 'globals'), length = denseLength(asked);
+  // Each slot is checked against one snapshot of the list, so a trap cannot answer one slot and then the other.
+  const asked = readList(own(page, 'globals'));
   /** @type {GlobalSlot[]} */ const slots = [];
   for (let i = 0; i < GLOBAL_SLOTS.length; i++) {
-    const slot = GLOBAL_SLOTS[i];
-    if (owns(found, slot) && (length < 0 || holds(asked, length, slot))) push(slots, slot);
+    const name = GLOBAL_SLOTS[i];
+    if (owns(found, name) && (asked === null || holds(asked, asked.length, name))) push(slots, name);
   }
   return slots;
 }
@@ -106,8 +108,8 @@ function checkGlobalSections(sections, add) {
   // Header, footer, then any other name in code-unit order: the same site always reports in the same order.
   const keys = sortedKeys(sections);
   for (let i = 0; i < GLOBAL_SLOTS.length; i++) {
-    const slot = GLOBAL_SLOTS[i];
-    if (owns(sections, slot)) put(ids, slot, checkSection(own(sections, slot), `globalSections.${slot}`, add));
+    const name = GLOBAL_SLOTS[i], read = slot(sections, name);
+    if (read !== undefined) put(ids, name, checkSection(read.value, `globalSections.${name}`, add));
   }
   for (let i = 0; i < keys.length; i++) {
     if (isSlot(keys[i])) continue;
@@ -193,7 +195,7 @@ export function readSite(value) {
   let site;
   try {
     if (!isPlainObject(value, true)) return { site: null, findings: [{ code: 'site', path: '', message: NOT_A_SITE }] };
-    site = copyData(value, '', (path, message) => { throw siteData(cutFrom(path, 1), message); });
+    site = /** @type {Site} */ (copySite(value, '', (path, message) => { throw siteData(cutFrom(path, 1), message); }));
   } catch (error) {
     const ours = RAISED.delete(error), path = ours ? own(error, 'path') : '';
     const message = ours ? own(error, 'message') : 'a site is JSON data';
@@ -223,7 +225,7 @@ function siteData(path, message) {
   return error;
 }
 
-/** @param {Record<string, unknown>} site plain JSON data @returns {Finding[]} */
+/** @param {unknown} site plain JSON data @returns {Finding[]} */
 function siteFindings(site) {
   /** @type {Finding[]} */
   const findings = [];

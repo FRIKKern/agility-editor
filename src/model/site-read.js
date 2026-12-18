@@ -30,7 +30,7 @@ const entry = (value) => /** @type {PropertyDescriptor} */ (
 
 /** The own data descriptor of `value` at `key`, or undefined: no object, no such key, an accessor and a trap that
  * throws all read as nothing. @param {unknown} value @param {string | number} key */
-function slot(value, key) {
+export function slot(value, key) {
   if (value === null || typeof value !== 'object') return undefined;
   try {
     const found = describe(value, key);
@@ -49,6 +49,20 @@ export function own(value, key) {
 
 /** Whether `value` has an own data property `key`. @param {unknown} value @param {string} key */
 export const owns = (value, key) => slot(value, key) !== undefined;
+
+/** A dense list's own values, each index read once by its descriptor, or null for anything else. A list that a
+ * trap makes unreadable part-way is null too. @param {unknown} value @returns {unknown[] | null} */
+export function readList(value) {
+  const length = denseLength(value);
+  if (length < 0) return null;
+  /** @type {unknown[]} */ const values = [];
+  for (let i = 0; i < length; i++) {
+    const found = slot(value, i);
+    if (found === undefined) return null;
+    push(values, found.value);
+  }
+  return values;
+}
 
 /** Array.isArray, but a revoked proxy is no list. @param {unknown} value */
 export function isList(value) {
