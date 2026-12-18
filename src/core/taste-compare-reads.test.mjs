@@ -43,12 +43,13 @@ test('getters on captures, blocks and bindings never run', () => {
 test('keys planted on Object.prototype and Array.prototype supply nothing', () => {
   const keys = ['legible', 'unitAspect', 'flourishes', 'native', 'sheet', 'bindings', '5'];
   /** @type {unknown[]} */ const runs = [];
+  // Saved before index 5 is planted: planting it grows Array.prototype.length, and deleting it does not shrink it.
+  const length = Object.getOwnPropertyDescriptor(Array.prototype, 'length');
   for (const proto of [Object.prototype, Array.prototype]) {
     for (const key of keys) {
       Object.defineProperty(proto, key, { configurable: true, get() { runs.push(key); return false; } });
     }
   }
-  const length = Object.getOwnPropertyDescriptor(Array.prototype, 'length');
   /** @type {unknown} */ let got;
   try {
     const web = all(), target = all();
@@ -59,6 +60,7 @@ test('keys planted on Object.prototype and Array.prototype supply nothing', () =
     if (length) Object.defineProperty(Array.prototype, 'length', length);
   }
   assert.deepEqual(runs, []);
+  assert.equal(Array.prototype.length, 0);
   const wide = compare(all(), { ...all(), wide: { ...capture(), blocks: [capture().blocks[0]] } });
   assert.deepEqual(got, [WANT, wide.comparisons[1].whitespaceRhythm]);
 });

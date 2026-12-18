@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateTasteComparison } from './taste-compare.js';
-import { MAX_DEPTH, MAX_STEPS, TasteReadError } from './taste-compare-read.js';
+import { MAX_DEPTH, MAX_STEPS, TasteReadError, copyOf, readCall } from './taste-compare-read.js';
 
 /** @typedef {Parameters<typeof evaluateTasteComparison>[0]} Captures */
 /** @param {unknown} web @param {unknown} projections */
@@ -50,4 +50,39 @@ test('within both caps the copies stay apart and the verdict holds', () => {
   const one = capture(), result = compare({ sheet: one, wide: one, compact: one }, all());
   assert.equal(result.decision, 'use-stage-2');
   assert.notEqual(result.comparisons[0].readingOrder.web, result.comparisons[1].readingOrder.web);
+});
+
+test('a stop kept from another call and thrown by a trap is that trap\'s throw, never this call\'s stop', () => {
+  /** @type {unknown} */ let kept;
+  /** @type {unknown} */ let node = 'leaf';
+  for (let i = 0; i < MAX_DEPTH + 2; i++) node = { next: node };
+  readCall((reads) => {
+    try { copyOf(reads, node); } catch (error) { kept = error; }
+  });
+  assert.equal(kept instanceof TasteReadError, false);
+  const web = all();
+  /** @type {unknown[]} */ (web.sheet.blocks)[0] = new Proxy({}, { ownKeys() { throw kept; } });
+  const result = compare(web, all());
+  assert.deepEqual(result.comparisons[0].issues.map(({ code }) => code), ['invalid-block-id', 'added-block']);
+});
+
+test('a list whose length leaves out an index has no item described', () => {
+  /** @type {PropertyKey[]} */ const described = [];
+  const list = new Proxy([], {
+    ownKeys: () => ['0', 'length'],
+    getOwnPropertyDescriptor(t, k) { described.push(k); return Reflect.getOwnPropertyDescriptor(t, k); },
+  });
+  const web = all();
+  /** @type {Record<string, unknown>} */ (web.sheet).bindings = list;
+  assert.equal(compare(web, all()).comparisons[0].issues[0].code, 'invalid-bindings');
+  assert.deepEqual(described.filter((key) => key !== 'length'), []);
+});
+
+test('a list that lists a Symbol first still counts every key it lists', () => {
+  /** @type {(string | symbol)[]} */ const keys = [Symbol('first')];
+  for (let i = 0; i <= MAX_STEPS; i++) keys.push(`${i}`);
+  keys.push('length');
+  const web = all();
+  /** @type {Record<string, unknown>} */ (web.compact).bindings = new Proxy([], { ownKeys: () => keys });
+  assert.throws(() => compare(web, all()), stopped('read-steps', 'web.compact'));
 });

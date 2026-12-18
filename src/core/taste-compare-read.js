@@ -21,7 +21,7 @@ const MAX_LENGTH = 0xffffffff;
 /** @typedef {{ __proto__?: null, list: boolean, names: string[], values: unknown[] }} Own */
 /** @typedef {'read-steps' | 'read-depth'} StopCode */
 /** @typedef {{ __proto__?: null, raw: WeakMap<object, Own | null>, active: WeakSet<object>, steps: number,
- *   stop: StopCode | null, at: string }} Reads */
+ *   stop: StopCode | null, at: string, token: object }} Reads */
 /** @typedef {{ code: StopCode, path: string, message: string }} ReadFinding */
 
 /** Defines `value` at `key` as plain data: the descriptor has no prototype, and no setter runs.
@@ -43,30 +43,28 @@ export class TasteReadError extends SavedRangeError {
   }
 }
 
-// Thrown by our own reads alone and caught by identity in `readCall`; a caller's trap never throws past `ownOf`.
-const STOP = { __proto__: null };
-
-/** Runs `body` with a fresh memo; a stopped read becomes a TasteReadError naming the capture it was reading
- * (`reads.at`, set by the body). @template T @param {(reads: Reads) => T} body @returns {T} */
+/** Runs `body` with a fresh memo and a stop of its own: what a caller's trap throws, even a stop kept from another
+ * call, is never this call's. A stopped read becomes a TasteReadError naming the capture it was reading (`reads.at`,
+ * set by the body). @template T @param {(reads: Reads) => T} body @returns {T} */
 export function readCall(body) {
-  const reads = /** @type {Reads} */ (/** @type {unknown} */ ({ __proto__: null,
-    raw: construct(SavedWeakMap, []), active: construct(SavedWeakSet, []), steps: 0, stop: null, at: 'web' }));
+  const reads = /** @type {Reads} */ (/** @type {unknown} */ ({ __proto__: null, raw: construct(SavedWeakMap, []),
+    active: construct(SavedWeakSet, []), steps: 0, stop: null, at: 'web', token: { __proto__: null } }));
   try {
     return body(reads);
   } catch (error) {
-    if (error !== STOP || reads.stop === null) throw error;
+    if (error !== reads.token || reads.stop === null) throw error;
     const code = reads.stop, path = reads.at, message = code === 'read-depth'
       ? `${path} nests deeper than ${MAX_DEPTH} levels` : `${path} takes more than ${MAX_STEPS} reads`;
     throw new TasteReadError({ code, path, message });
   }
 }
 
-/** Counts one visited value or listed key of the caller's. @param {Reads} reads */
-function step(reads) {
-  reads.steps += 1;
+/** Counts `n` visited values or listed keys of the caller's at once. @param {Reads} reads @param {number} [n] */
+function step(reads, n = 1) {
+  reads.steps += n;
   if (reads.steps <= MAX_STEPS) return;
   reads.stop = 'read-steps';
-  throw STOP;
+  throw reads.token;
 }
 
 /** An own key's index when it is one written the way String writes it, else -1. @param {string} key */
@@ -75,52 +73,64 @@ function indexOf(key) {
   return apply(isInteger, undefined, [index]) && index >= 0 && index < MAX_LENGTH && '' + index === key ? index : -1;
 }
 
-/** One pass over an object's own keys, each counted and then described once. A list is null unless every key is an
- * index below its data `length` or `length` itself and the indexes number exactly `length`; a trap's throw or a
- * revoked proxy is null. @param {Reads} reads @param {object} value @returns {Own | null} */
+/** A list's items by index, or null. Its keys are checked first: every one an index or `length`, `length` once and a
+ * data whole number equal to the count of indexes, each index below it. Only then is an item described, once, and
+ * placed at its own index, never where its key was listed, so a trap's key order moves nothing.
+ * @param {object} value @param {(string | symbol)[]} keys @returns {Own | null} */
+function listOf(value, keys) {
+  let lengths = 0, indexes = 0;
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i];
+    if (typeof key !== 'string') return null;
+    if (key === 'length') lengths += 1;
+    else if (indexOf(key) < 0) return null;
+    else indexes += 1;
+  }
+  if (lengths !== 1) return null;
+  const entry = apply(describe, undefined, [value, 'length']);
+  if (entry === undefined || !apply(hasOwn, undefined, [entry, 'value'])) return null;
+  const length = entry.value;
+  if (typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0 || length !== indexes) {
+    return null;
+  }
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = /** @type {string} */ (keys[i]);
+    if (key !== 'length' && indexOf(key) >= length) return null;
+  }
+  /** @type {unknown[]} */ const values = [];
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = /** @type {string} */ (keys[i]);
+    if (key === 'length') continue;
+    const item = apply(describe, undefined, [value, key]);
+    if (item === undefined || !apply(hasOwn, undefined, [item, 'value'])) return null;
+    put(values, indexOf(key), item.value);
+  }
+  for (let i = 0; i < length; i += 1) if (!apply(hasOwn, undefined, [values, i])) return null;
+  return { __proto__: null, list: true, names: [], values };
+}
+
+/** One pass over an object's own keys, all counted before any is described. A trap's throw or a revoked proxy is
+ * null. @param {Reads} reads @param {object} value @returns {Own | null} */
 function ownOf(reads, value) {
   try {
     const list = apply(isArray, undefined, [value]), keys = apply(ownKeys, undefined, [value]);
+    step(reads, keys.length);
+    if (list) return listOf(value, keys);
     /** @type {string[]} */ const names = [];
     /** @type {unknown[]} */ const values = [];
-    /** @type {unknown} */ let length;
-    let sawLength = false, indexes = 0;
     for (let i = 0; i < keys.length; i += 1) {
-      step(reads);
       const key = keys[i];
-      if (typeof key !== 'string') {
-        if (list) return null;
-        continue;
-      }
+      if (typeof key !== 'string') continue;
       const entry = apply(describe, undefined, [value, key]);
-      const data = entry !== undefined && apply(hasOwn, undefined, [entry, 'value']);
-      if (!list) {
-        if (data && entry.enumerable === true) {
-          put(names, names.length, key);
-          put(values, values.length, entry.value);
-        }
-        continue;
+      if (entry !== undefined && entry.enumerable === true && apply(hasOwn, undefined, [entry, 'value'])) {
+        put(names, names.length, key);
+        put(values, values.length, entry.value);
       }
-      if (!data) return null;
-      if (key === 'length') {
-        length = entry.value;
-        sawLength = true;
-        continue;
-      }
-      // Each item goes at its own index, never at the place its key was listed, so a trap's key order moves nothing.
-      const index = indexOf(key);
-      if (index < 0) return null;
-      put(values, index, entry.value);
-      indexes += 1;
     }
-    if (!list) return { __proto__: null, list: false, names, values };
-    if (!sawLength || typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0
-      || length > MAX_LENGTH || keys.length !== length + 1 || indexes !== length) return null;
-    for (let i = 0; i < length; i += 1) if (!apply(hasOwn, undefined, [values, i])) return null;
-    return { __proto__: null, list: true, names, values };
+    return { __proto__: null, list: false, names, values };
   } catch (error) {
-    // Our own stop passes through; anything a caller's trap throws reads as no object.
-    if (error === STOP) throw error;
+    // This call's own stop passes through; anything a caller's trap throws reads as no object.
+    if (error === reads.token) throw error;
     return null;
   }
 }
@@ -153,7 +163,7 @@ export function copyOf(reads, value, depth = 0) {
   if (value === null || typeof value !== 'object') return typeof value === 'function' ? null : value;
   if (depth >= MAX_DEPTH) {
     reads.stop = 'read-depth';
-    throw STOP;
+    throw reads.token;
   }
   if (apply(setHas, reads.active, [value])) return null;
   const own = rawOf(reads, value);
