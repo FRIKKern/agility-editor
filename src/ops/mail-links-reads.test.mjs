@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { anchorFallback as fallback, anchorTargets as targetsOf, mailPageTopSectionId as topOf, pageAddress,
   rowAnchor as anchorOf } from './mail-links.js';
@@ -157,4 +158,59 @@ test('built-ins replaced after load are not used, and a note runs with the row a
   assert.equal(out.address, 'https://site.test/x');
   assert.equal(self, r);
   assert.deepEqual(notes, [{ kind: 'ambiguous-anchor', href: '#a', label: 'A' }]);
+});
+
+/** A list proxy that says its own length is `length`. @param {unknown[]} target @param {unknown} length */
+const claims = (target, length) => new Proxy(target, { getOwnPropertyDescriptor: (t, key) => key === 'length'
+  ? { value: length, writable: true, enumerable: false, configurable: false }
+  : Reflect.getOwnPropertyDescriptor(t, key) });
+
+test('a list proxy whose length is no whole number of at least 0 is no list', () => {
+  for (const length of [1.5, -1]) {
+    assert.equal(anchorTargets(claims([node('a'), node('a')], length)).size, 0, `length ${length}`);
+    assert.equal(mailPageTopSectionId(claims([node('s'), node('s')], length), 's'), 's');
+  }
+});
+
+test('a list proxy whose length is Infinity or past 2 ** 32 - 1 is no list, and the call ends', () => {
+  // Infinity and 2 ** 53 would loop for ever in this process, so a child runs them with a time limit.
+  const url = JSON.stringify(import.meta.resolve('./mail-links.js'));
+  const script = `import { anchorTargets, mailPageTopSectionId } from ${url};
+const claims = ${claims.toString()};
+console.log(JSON.stringify([Infinity, 2 ** 53].flatMap((n) =>
+  [anchorTargets(claims([], n)).size, mailPageTopSectionId(claims([], n), 's')])));`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(run.status, 0, run.stderr || `no end: ${run.signal}`);
+  assert.deepEqual(JSON.parse(run.stdout), [0, 's', 0, 's']);
+});
+
+test('an inherited get on Object.prototype does not break the targets a row holds', () => {
+  /** @type {unknown[]} */ const notes = [];
+  /** @type {unknown[]} */ let out = [];
+  polluted(Object.prototype, 'get', () => 1, () => {
+    try {
+      out = [rowAnchor({ anchor: 'a' }, row(notes)), anchorFallback('#a', 'A', row(notes))];
+    } catch (error) {
+      out = [error];
+    }
+  });
+  assert.deepEqual(out, ['', true]);
+  assert.deepEqual(notes,
+    [{ kind: 'duplicate-anchor', slug: 'a' }, { kind: 'ambiguous-anchor', href: '#a', label: 'A' }]);
+});
+
+test('a revoked note is no note, and never throws', () => {
+  const note = revoked(() => {});
+  assert.equal(rowAnchor({ anchor: 'a' }, { targets: new Map([['a', 2]]), note }), '');
+  assert.equal(anchorFallback('#a', 'A', { targets: new Map([['a', 2]]), note }), true);
+});
+
+test('a count that is no number is no count, and never throws', () => {
+  /** @type {unknown[]} */ const notes = [];
+  for (const count of [revoked({}), '2', { valueOf: () => 2 }]) {
+    const targets = new Map([['a', count]]);
+    assert.equal(rowAnchor({ anchor: 'a' }, row(notes, targets)), ' id="a"');
+    assert.equal(anchorFallback('#a', 'A', row(notes, targets)), true);
+  }
+  assert.deepEqual(notes, Array(3).fill({ kind: 'broken-anchor', href: '#a', label: 'A' }));
 });

@@ -17,7 +17,7 @@ import { escape, isAnchorSlug, safeUrl } from './mail-markup.js';
 
 const { apply, getOwnPropertyDescriptor: describe } = Reflect;
 const { hasOwn, freeze, create } = Object;
-const { isArray } = Array;
+const { isArray } = Array, { isInteger } = Number;
 const SafeMap = Map, { get: mapGet, set: mapSet, has: mapHas } = Map.prototype;
 const SafeURL = URL, { canParse } = URL;
 const hrefOf = /** @type {() => string} */ (describe(URL.prototype, 'href')?.get);
@@ -64,7 +64,8 @@ function isRecord(value) {
   }
 }
 
-/** How many entries the list `value` has as its own length; no list (or a trap that throws) has none.
+/** How many entries the list `value` has as its own length, an array length (a whole number up to 2 ** 32 - 1); no
+ * list, a trap that throws or a proxy's other length (Infinity, -1, 1.5) has none.
  * @param {unknown} value @param {ReturnType<typeof reader>} own */
 function lengthOf(value, own) {
   try {
@@ -73,7 +74,7 @@ function lengthOf(value, own) {
     return 0;
   }
   const length = own(value, 'length');
-  return typeof length === 'number' ? length : 0;
+  return isInteger(length) && length >= 0 && length <= 0xffffffff ? /** @type {number} */ (length) : 0;
 }
 
 /** Entry `index` of a list as own data, a hole as undefined. Each index is read once in a call's one pass over the
@@ -126,7 +127,8 @@ export function anchorTargets(nodes) {
   return targets;
 }
 
-/** The row's own targets when they are a Map, read through the get taken at load; else undefined.
+/** The row's own targets when they are a Map, read through the get taken at load, a count that is no number as
+ * none; else undefined. The wrapper is set on a record with no prototype, so no inherited descriptor field is read.
  * @param {unknown} row @param {ReturnType<typeof reader>} own */
 function targetsOf(row, own) {
   const targets = own(row, 'targets');
@@ -135,21 +137,33 @@ function targetsOf(row, own) {
   } catch {
     return undefined;
   }
-  return freeze(create(null, { get: { value: (/** @type {string} */ key) => get(targets, key) } }));
+  const out = create(null);
+  out.get = (/** @type {string} */ key) => {
+    const count = get(targets, key);
+    return typeof count === 'number' ? count : undefined;
+  };
+  return freeze(out);
 }
 
-/** Notes `reason` through the row's own note, when it is a function. @param {unknown} row
+/** Notes `reason` through the row's own note, when it is a function; one that throws (a revoked proxy) notes
+ * nothing. @param {unknown} row
  * @param {ReturnType<typeof reader>} own @param {SimpleFallback | AnchorFallback | RelativeFallback} reason */
 function note(row, own, reason) {
   const said = own(row, 'note');
-  if (typeof said === 'function') apply(said, row, [reason]);
+  if (typeof said !== 'function') return;
+  try {
+    apply(said, row, [reason]);
+  } catch {
+    // A note that cannot run is no note; the row still renders.
+  }
 }
 
 /** @param {DocValues} content @param {Row} row */
 export function rowAnchor(content, row) {
   const own = reader(), slug = anchorOf(content, own);
   if (!isAnchorSlug(slug)) return '';
-  if (targetsOf(row, own)?.get(wellFormed(slug)) > 1) {
+  const count = targetsOf(row, own)?.get(wellFormed(slug));
+  if (typeof count === 'number' && count > 1) {
     note(row, own, { kind: 'duplicate-anchor', slug: wellFormed(slug) });
     return '';
   }
