@@ -34,7 +34,7 @@ fix('has', has);
 fix('add', refuse('add'));
 fix('delete', refuse('delete'));
 fix('clear', refuse('clear'));
-freeze(RULED);
+apply(freeze, undefined, [RULED]);
 
 /** The cell a block's row opens with: a callout's, a metric's or a quote's; other blocks have none.
  * @param {unknown} type the block's source type @param {boolean} metric */

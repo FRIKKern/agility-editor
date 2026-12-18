@@ -11,7 +11,8 @@ const setAdd = Set.prototype.add, setDelete = Set.prototype.delete;
 /** A descriptor with no prototype, so a planted `get` or `set` cannot join it. @param {PropertyDescriptor} fields
  * @returns {PropertyDescriptor} */
 const entry = (fields) => Object.assign(Object.create(null), fields);
-const REFUSED = { name: 'TypeError', message: /^the ruled cell types are fixed: \w+ is refused$/ };
+/** The exact refusal of one change to RULED. @param {'add' | 'delete' | 'clear'} change */
+const REFUSED = (change) => ({ name: 'TypeError', message: `the ruled cell types are fixed: ${change} is refused` });
 const NO_CHIP = { name: 'TypeError', message: 'a chip is made from a string address, words and direction' };
 const CHIP = `${CHIP_OPEN}<a href="#news"${CHIP_LINK} dir="auto">Read more</a></td></tr></table>`;
 const PARAGRAPHS = [{ id: 'p1', type: 'paragraph', content: { text: 'One' } },
@@ -41,9 +42,9 @@ const gapped = (html) => html.includes(CALLOUT_GAP);
 
 test('RULED refuses add, delete and clear, and a ruled type stays ruled and no other joins', () => {
   try {
-    throws(() => /** @type {any} */ (RULED).add('paragraph'), REFUSED);
-    throws(() => /** @type {any} */ (RULED).delete('quote'), REFUSED);
-    throws(() => /** @type {any} */ (RULED).clear(), REFUSED);
+    throws(() => /** @type {any} */ (RULED).add('paragraph'), REFUSED('add'));
+    throws(() => /** @type {any} */ (RULED).delete('quote'), REFUSED('delete'));
+    throws(() => /** @type {any} */ (RULED).clear(), REFUSED('clear'));
     ok(RULED.has('callout') && RULED.has('quote'), 'callout and quote stay ruled');
     equal(RULED.has('paragraph'), false, 'no new type joins');
     equal(gapped(renderMailHtml(PARAGRAPHS)), false, 'two paragraphs get no callout gap');
@@ -86,7 +87,7 @@ test('replaced Set and Reflect members change no ruled type and no chip', () => 
       equal(RULED.has('callout'), true);
       equal(chip('#news', 'Read more'), CHIP);
       throws(() => chip('#news', /** @type {any} */ (7)), NO_CHIP);
-      throws(() => /** @type {any} */ (RULED).add('heading'), REFUSED);
+      throws(() => /** @type {any} */ (RULED).add('heading'), REFUSED('add'));
     });
   });
   equal(RULED.has('paragraph'), false, 'everything put back');
