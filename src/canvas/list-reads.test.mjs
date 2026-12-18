@@ -129,3 +129,21 @@ test('a replaced Array.prototype member changes no list', () => {
   }
   equal(got, `<ol start="2">${li('one')}${li('two', `<ul>${li('three')}</ul>`)}</ol>`);
 });
+
+test('a replaced Number.isSafeInteger changes no task box, on the canvas or the live page', () => {
+  const saved = Number.isSafeInteger;
+  const value = list([item('open'), { text: 'done', checked: true, lists: [] }], { task: true });
+  /** @type {unknown[]} */ const got = [];
+  Number.isSafeInteger = () => { throw new Error('replaced'); };
+  try {
+    got.push(listHtml(/** @type {any} */ (value), { escape: (text) => /** @type {string} */ (text) }));
+    got.push(buildList(document, /** @type {any} */ (value)));
+  } catch (error) {
+    got.push(String(error));
+  } finally {
+    Number.isSafeInteger = saved;
+  }
+  const want = `<ul style="list-style: none;" role="list">${li('☐ open')}${li('☑ done')}</ul>`;
+  equal(got[0], want);
+  equal(got[1] instanceof document.defaultView.Element ? markup(/** @type {Element} */ (got[1])) : got[1], want);
+});

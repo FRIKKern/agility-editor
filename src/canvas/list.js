@@ -6,8 +6,6 @@
 // with every built-in taken at module load: no getter, setter or prototype member runs or supplies a value, a hostile
 // or revoked proxy is no data, and a throwing escaper writes no words. A list draws at most MAX_DEPTH levels below
 // the one it is handed (list-items.js reads no deeper), and never again inside itself.
-import { listMarker } from '../model/list-items.js';
-
 /** @typedef {import('../model/list-items.js').List} List */
 /** @typedef {{ list: boolean, length: number, data: Record<string, unknown>, items: [number, unknown][] }} Own */
 /** @typedef {(value: unknown) => Own} Reader */
@@ -21,6 +19,8 @@ const mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.proto
 const mapDelete = Map.prototype.delete;
 
 const TASK_STYLE = 'list-style: none;';
+// A task item's box, as list-items.js draws it on every surface.
+const DONE = '☑', OPEN = '☐';
 const MAX_DEPTH = 6, MAX_LENGTH = 65535;
 /** @type {Own} */
 const NO_DATA = freeze({ __proto__: null, list: false, length: 0, data: freeze({ __proto__: null }),
@@ -90,8 +90,8 @@ function recordOf(read, value) {
 }
 
 /** A list as drawn: its tag, attributes and items, each item its index, words and nested lists. No list is an empty
- * `<ul>`. @param {Reader} read @param {unknown} value @param {number} level */
-function shape(read, value, level) {
+ * `<ul>`. A task item's box leads its words. @param {Reader} read @param {unknown} value */
+function shape(read, value) {
   const data = recordOf(read, value) ?? NO_DATA.data;
   const task = data.task === true, tag = data.ordered === true && !task ? 'ol' : 'ul';
   const start = isSafeInteger(data.start) ? /** @type {number} */ (data.start) : 1;
@@ -101,26 +101,17 @@ function shape(read, value, level) {
     put(attrs, attrs.length, ['style', TASK_STYLE]);
     put(attrs, attrs.length, ['role', 'list']);
   }
-  const stored = read(data.items), checks = [];
+  const stored = read(data.items);
   /** @type {[number, string, [number, unknown][]][]} */ const items = [];
   for (let i = 0; i < stored.items.length; i += 1) {
     const index = stored.items[i][0], item = recordOf(read, stored.items[i][1]);
     if (!item) continue;
-    put(items, items.length, [index, typeof item.text === 'string' ? item.text : '', read(item.lists).items]);
-    put(checks, index, { __proto__: null, checked: item.checked });
-  }
-  define(checks, 'length', assign(create(null), { value: stored.length }));
-  const shown = { __proto__: null, ordered: data.ordered, start: data.start, task, items: checks };
-  for (let i = 0; task && i < items.length; i += 1) {
-    const marker = listMarker(/** @type {List} */ (/** @type {unknown} */ (shown)), items[i][0], level);
-    put(items[i], 1, marker + ' ' + items[i][1]);
+    const text = typeof item.text === 'string' ? item.text : '';
+    const words = task ? (item.checked === true ? DONE : OPEN) + ' ' + text : text;
+    put(items, items.length, [index, words, read(item.lists).items]);
   }
   return { tag, attrs, items };
 }
-
-/** A whole level from 0, else 0. @param {unknown} level */
-const levelOf = (level) => isSafeInteger(level) && /** @type {number} */ (level) >= 0 ? /** @type {number} */ (level)
-  : 0;
 
 /** Each nested list an item may draw: a record, not past MAX_DEPTH, and not one already drawn above it.
  * @param {Reader} read @param {Map<unknown, true>} path @param {[number, unknown][]} nested @param {number} depth */
@@ -134,9 +125,9 @@ function nestedOf(read, path, nested, depth) {
 }
 
 /** @param {Document} doc @param {Reader} read @param {Map<unknown, true>} path @param {unknown} list
- * @param {number} level @param {number} depth */
-function build(doc, read, path, list, level, depth) {
-  const { tag, attrs, items } = shape(read, list, level);
+ * @param {number} depth */
+function build(doc, read, path, list, depth) {
+  const { tag, attrs, items } = shape(read, list);
   const root = doc.createElement(tag);
   for (let i = 0; i < attrs.length; i += 1) root.setAttribute(attrs[i][0], attrs[i][1]);
   apply(mapSet, path, [list, true]);
@@ -148,7 +139,7 @@ function build(doc, read, path, list, level, depth) {
     words.textContent = items[i][1];
     li.append(words);
     const nested = nestedOf(read, path, items[i][2], depth);
-    for (let j = 0; j < nested.length; j += 1) li.append(build(doc, read, path, nested[j], level + 1, depth + 1));
+    for (let j = 0; j < nested.length; j += 1) li.append(build(doc, read, path, nested[j], depth + 1));
     root.append(li);
   }
   apply(mapDelete, path, [list]);
@@ -156,14 +147,14 @@ function build(doc, read, path, list, level, depth) {
 }
 
 /** The canvas list. @param {Document} doc @param {List} list */
-export function buildList(doc, list, level = 0) {
-  return build(doc, reader(), new SavedMap(), list, levelOf(level), 0);
+export function buildList(doc, list) {
+  return build(doc, reader(), new SavedMap(), list, 0);
 }
 
 /** @param {Say} say @param {Reader} read @param {Map<unknown, true>} path @param {unknown} list @param {string} mark
- * @param {number} level @param {number} depth @returns {string} */
-function html(say, read, path, list, mark, level, depth) {
-  const { tag, attrs, items } = shape(read, list, level);
+ * @param {number} depth @returns {string} */
+function html(say, read, path, list, mark, depth) {
+  const { tag, attrs, items } = shape(read, list);
   let out = '<' + tag + mark;
   for (let i = 0; i < attrs.length; i += 1) out += ' ' + attrs[i][0] + '="' + say(attrs[i][1]) + '"';
   out += '>';
@@ -171,7 +162,7 @@ function html(say, read, path, list, mark, level, depth) {
   for (let i = 0; i < items.length; i += 1) {
     out += '<li><div dir="auto">' + say(items[i][1]) + '</div>';
     const nested = nestedOf(read, path, items[i][2], depth);
-    for (let j = 0; j < nested.length; j += 1) out += html(say, read, path, nested[j], '', level + 1, depth + 1);
+    for (let j = 0; j < nested.length; j += 1) out += html(say, read, path, nested[j], '', depth + 1);
     out += '</li>';
   }
   apply(mapDelete, path, [list]);
@@ -183,7 +174,7 @@ function html(say, read, path, list, mark, level, depth) {
  * the page's escaper: words it throws on or answers with no string are left out.
  * @param {List} list @param {{ mark?: string, escape: (text: unknown) => string }} opts
  */
-export function listHtml(list, opts, level = 0) {
+export function listHtml(list, opts) {
   const read = reader(), options = recordOf(read, opts) ?? NO_DATA.data;
   const mark = typeof options.mark === 'string' && options.mark ? ' ' + options.mark : '';
   const escape = options.escape;
@@ -196,5 +187,5 @@ export function listHtml(list, opts, level = 0) {
       return '';
     }
   };
-  return html(say, read, new SavedMap(), list, mark, levelOf(level), 0);
+  return html(say, read, new SavedMap(), list, mark, 0);
 }
