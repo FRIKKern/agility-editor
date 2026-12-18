@@ -7,7 +7,7 @@
 // keys with no descriptor and accessor keys, so a list with an extra Symbol key or ghost key is refused.
 // A trap that throws makes that value unreadable, and what it threw is never touched.
 const Reflect_ = Reflect, Object_ = Object, Array_ = Array, Number_ = Number, String_ = String;
-const RegExp_ = RegExp, Set_ = Set, Math_ = Math;
+const RegExp_ = RegExp, Set_ = Set, Math_ = Math, Intl_ = Intl, Symbol_ = Symbol;
 export const apply = Reflect_.apply, construct = Reflect_.construct;
 const defineProperty = Reflect_.defineProperty, ownKeys = Reflect_.ownKeys;
 const describe = Reflect_.getOwnPropertyDescriptor, protoOf = Reflect_.getPrototypeOf;
@@ -22,7 +22,14 @@ const setHas = Set_.prototype.has, setAdd = Set_.prototype.add;
 export const strReplace = String_.prototype.replace, strSlice = String_.prototype.slice;
 export const strSplit = String_.prototype.split, strTrim = String_.prototype.trim;
 export const strStartsWith = String_.prototype.startsWith, strLower = String_.prototype.toLowerCase;
-export const regexTest = RegExp_.prototype.test;
+const strCharCodeAt = String_.prototype.charCodeAt, strFromCodePoint = String_.fromCodePoint;
+export const regexExec = RegExp_.prototype.exec;
+const SegmenterCtor = Intl_.Segmenter, segmentFn = Intl_.Segmenter.prototype.segment;
+const _seg = construct(SegmenterCtor, ['und', { granularity: 'grapheme' }]);
+const _parts = apply(segmentFn, _seg, ['a']);
+const segmentsIter = apply(protoOf, undefined, [_parts])[Symbol_.iterator];
+const segIterNext = /** @type {Record<string, (...a: unknown[]) => { done: boolean }>} */
+  (apply(protoOf, undefined, [apply(segmentsIter, _parts, [])])).next;
 const OBJECT = Object_.prototype;
 const MAX_LENGTH = 0xffffffff;
 
@@ -167,3 +174,35 @@ export function readList(value) {
 /** The list's item at `index`; a hole is undefined. @param {{ items: Record<string, unknown> }} list
  * @param {number} index */
 export const itemAt = (list, index) => list.items[`${index}`];
+
+/** Count graphemes of `s`, stopping at `limit`. Uses the saved Intl.Segmenter and its saved iterator next,
+ * so replacing `Intl.Segmenter.prototype.segment` or `String.prototype[Symbol.iterator]` does nothing.
+ * @param {string} s @param {number} limit */
+export function countGraphemes(s, limit) {
+  const seg = construct(SegmenterCtor, ['und', { granularity: 'grapheme' }]);
+  const iter = apply(segmentsIter, apply(segmentFn, seg, [s]), []);
+  let count = 0;
+  while (count < limit) {
+    if (apply(segIterNext, iter, []).done) return count;
+    count++;
+  }
+  return count;
+}
+
+/** Call `cb` on each code point of `s` with saved charCodeAt and fromCodePoint; returns the first truthy cb
+ * result, or undefined. Replaces `for..of` over a string so a patched `String.prototype[Symbol.iterator]` does
+ * nothing. @param {string} s @param {(c: string) => unknown} cb */
+export function someCodePoint(s, cb) {
+  const n = s.length;
+  for (let i = 0; i < n; i++) {
+    const hi = apply(strCharCodeAt, s, [i]);
+    let cp = hi;
+    if (hi >= 0xD800 && hi <= 0xDBFF && i + 1 < n) {
+      const lo = apply(strCharCodeAt, s, [i + 1]);
+      if (lo >= 0xDC00 && lo <= 0xDFFF) { cp = ((hi - 0xD800) * 0x400) + (lo - 0xDC00) + 0x10000; i++; }
+    }
+    const r = cb(apply(strFromCodePoint, undefined, [cp]));
+    if (r) return r;
+  }
+  return undefined;
+}

@@ -1,8 +1,8 @@
-import { acceptsFieldValue, fieldPath, isFieldType } from './binding.js';
+import { fieldPath, isFieldType } from './binding.js';
 import { addSet, apply, has, inSet, isRecord, itemAt, newSet, oneCall, ownValue as own, put, readList,
   readRecord as rec, strReplace } from './field-rules-read.js';
-import { bool, checkValue, lower, nonblank, safeLink, SURFACES, text, validConstraints, validSeverity }
-  from './field-rules-check.js';
+import { acceptsValue, bool, checkValue, lower, nonblank, safeLink, SURFACES, text, validConstraints,
+  validSeverity } from './field-rules-check.js';
 
 /** @typedef {'web' | 'email' | 'tui'} FieldSurface */
 /** @typedef {'blocking' | 'warning'} Severity */
@@ -70,7 +70,7 @@ function run(schema, values) {
     at + suffix, message, policy, rule);
     if (value == null) {
       if (required) report('required', 'Supply a value for this field.');
-    } else if (!(type === 'url' ? text(value) : acceptsFieldValue(type, value))) {
+    } else if (!(type === 'url' ? text(value) : acceptsValue(type, value))) {
       add('field-value', at, 'Use the declared field type.');
     } else if (type === 'url' && !safeLink(value)) {
       add('field-url', at, 'Supply a safe link target.');

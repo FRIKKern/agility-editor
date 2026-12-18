@@ -178,27 +178,41 @@ test('the same Proxy passed as schema and as values reads its prototype once tot
   assert.equal(protoCalls, 1);
 });
 
-test('replaced hasOwn, keys, isSafeInteger and isFinite change no finding', () => {
-  const bad = { type: 'post', fields: [{ name: 'title', type: 'string', title: 'T', constraints: { enum: 5 },
-    severity: { web: { minLength: 'warning' } } }] };
-  const expected = validateFieldRules(bad, {});
-  const O = Object, N = Number;
-  const saved = { hasOwn: O.hasOwn, keys: O.keys, isSafeInteger: N.isSafeInteger, isFinite: N.isFinite };
-  let actual;
+test('a replaced Number.isFinite cannot let a non-finite number past the type check', () => {
+  const schema = { type: 'post', fields: [{ name: 'n', type: 'number', title: 'N' }] };
+  const saved = Number.isFinite;
+  let result;
   try {
-    O.hasOwn = () => false;
-    O.keys = () => [];
-    N.isSafeInteger = () => false;
-    N.isFinite = () => false;
-    actual = validateFieldRules(bad, {});
-  } finally {
-    O.hasOwn = saved.hasOwn;
-    O.keys = saved.keys;
-    N.isSafeInteger = saved.isSafeInteger;
-    N.isFinite = saved.isFinite;
-  }
-  assert.equal(Object.hasOwn, saved.hasOwn);
-  assert.deepEqual(actual, expected);
+    Number.isFinite = () => true;
+    result = validateFieldRules(schema, { n: Infinity });
+  } finally { Number.isFinite = saved; }
+  assert.equal(Number.isFinite, saved);
+  assert.equal(codes(result).includes('web:field-value@values.n'), true);
+});
+
+test('a replaced Number.isSafeInteger cannot bypass whole-number validation on maxLength', () => {
+  const schema = { type: 'post', fields: [{ name: 't', type: 'string', title: 'T',
+    constraints: { maxLength: 5.5 } }] };
+  const saved = Number.isSafeInteger;
+  let result;
+  try {
+    Number.isSafeInteger = () => true;
+    result = validateFieldRules(schema, { t: 'ok' });
+  } finally { Number.isSafeInteger = saved; }
+  assert.equal(Number.isSafeInteger, saved);
+  assert.equal(codes(result).includes('web:field-constraints@schema.fields[0].constraints'), true);
+});
+
+test('a replaced RegExp.prototype.exec cannot reject a safe local link', () => {
+  const schema = { type: 'post', fields: [{ name: 'u', type: 'url', title: 'U' }] };
+  const saved = RegExp.prototype.exec;
+  let result;
+  try {
+    RegExp.prototype.exec = /** @type {never} */ (() => null);
+    result = validateFieldRules(schema, { u: '/path' });
+  } finally { RegExp.prototype.exec = saved; }
+  assert.equal(RegExp.prototype.exec, saved);
+  assert.equal(codes(result).includes('web:field-url@values.u'), false);
 });
 
 test('a list with an extra Symbol key is refused instead of read as the length', () => {

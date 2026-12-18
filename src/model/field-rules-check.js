@@ -1,20 +1,19 @@
-import { acceptsFieldValue } from './binding.js';
 import { normalizeFieldValue } from './field-presets.js';
-import { addSet, apply, BigIntSaved, has, inSet, isFiniteSaved, isPureRecord as pure, isSafeIntegerSaved,
-  itemAt, mathMinSaved, newSet, objectKeysSaved, ownValue as own, readList, readRecord as rec, regexTest,
-  strLower, strSlice, strSplit, strStartsWith, strTrim } from './field-rules-read.js';
+import { addSet, apply, BigIntSaved, countGraphemes, has, inSet, isFiniteSaved, isPureRecord as pure,
+  isSafeIntegerSaved, itemAt, mathMinSaved, newSet, objectKeysSaved, ownValue as own, readList,
+  readRecord as rec, regexExec, someCodePoint, strLower, strSlice, strSplit, strStartsWith, strTrim }
+  from './field-rules-read.js';
 
 /** @typedef {import('./field-rules.js').ReportRule} ReportRule */
 /** @typedef {import('./field-rules.js').FieldConstraints} FieldConstraints */
 
 export const SURFACES = /** @type {const} */ (['web', 'email', 'tui']);
-const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const UNSAFE_URL_TEXT = /[\s\\\p{Cc}\p{Cf}\p{Cs}]|%(?![\da-fA-F]{2})|%(?:[01][\da-fA-F]|7[fF])/u;
 const UNSAFE_EMAIL_TEXT = /[\s\p{Cc}\p{Cf}]/u;
 const LOCAL_LINK = /^(?:\/(?!\/)|[?#]|\.\.?\/)/, MAILTO = /^mailto:/i, TEL_LINK = /^tel:/i;
 const QS_PERCENT = /[?#%]/, TEL_SHAPE = /^tel:\+?[0-9]+(?:[.-][0-9]+)*$/i;
 
-const matches = (re, s) => apply(regexTest, re, [s]);
+const matches = (re, s) => apply(regexExec, re, [s]) !== null;
 export const strTest = matches;
 export const lower = (s) => apply(strLower, s, []);
 const slice = (s, a, b) => apply(strSlice, s, b === undefined ? [a] : [a, b]);
@@ -45,6 +44,22 @@ export function safeLink(value) {
   return matches(TEL_LINK, value) ? matches(TEL_SHAPE, value) : fitsFormat('url', value);
 }
 
+/** A field value of the right shape, with all built-ins taken at load and media src/alt read through
+ * the shared snapshot. Returns false for anything else. @param {unknown} value */
+export function acceptsValue(type, value) {
+  if (type === 'string' || type === 'text') return typeof value === 'string';
+  if (type === 'boolean') return typeof value === 'boolean';
+  if (type === 'number') return typeof value === 'number' && apply(isFiniteSaved, undefined, [value]);
+  if (type === 'image') {
+    const src = typeof value === 'string' ? value : own(value, 'src');
+    const alt = own(value, 'alt');
+    return typeof src === 'string' && trim(src).length > 0
+      && (alt === undefined || typeof alt === 'string');
+  }
+  if (type === 'portableDoc') return readList(own(value, 'blocks')) !== null;
+  return false;
+}
+
 /** @param {unknown} choices */
 function validEnum(type, choices) {
   const list = readList(choices);
@@ -53,7 +68,7 @@ function validEnum(type, choices) {
   for (let i = 0; i < list.length; i++) {
     const value = itemAt(list, i);
     if (inSet(seen, value)) return false;
-    if (!(type === 'url' ? safeLink(value) : acceptsFieldValue(type, value))) return false;
+    if (!(type === 'url' ? safeLink(value) : acceptsValue(type, value))) return false;
     addSet(seen, value);
   }
   return true;
@@ -123,16 +138,15 @@ export function validSeverity(policy) {
 function checkText(value, { minLength, maxLength, prefix, charset, format }, report) {
   if (minLength !== undefined || maxLength !== undefined) {
     const limit = maxLength === undefined ? minLength : maxLength + 1;
-    let count = 0;
-    if (limit > 0) for (const _ of GRAPHEMES.segment(value)) if (++count >= limit) break;
+    const count = limit > 0 ? countGraphemes(value, limit) : 0;
     if (minLength !== undefined && count < minLength) report('minLength', `Use at least ${minLength} graphemes.`);
     if (maxLength !== undefined && count > maxLength) report('maxLength', `Use at most ${maxLength} graphemes.`);
   }
   if (prefix !== undefined && !starts(value, prefix)) report('prefix', 'Use the declared prefix.');
   if (charset !== undefined) {
     const allowed = newSet();
-    for (const c of charset) addSet(allowed, c);
-    for (const c of value) if (!inSet(allowed, c)) { report('charset', 'Use only the allowed characters.'); break; }
+    someCodePoint(charset, (c) => { addSet(allowed, c); });
+    if (someCodePoint(value, (c) => !inSet(allowed, c))) report('charset', 'Use only the allowed characters.');
   }
   if (format !== undefined && !fitsFormat(format, value))
     report('format', format === 'email' ? 'Use an email address with a qualified domain.' : 'Use an HTTP(S) URL.');
