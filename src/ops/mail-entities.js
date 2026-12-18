@@ -50,7 +50,7 @@ function decoded(reference) {
  * @param {string} value
  */
 export function decode(value) {
-  if (typeof value !== 'string') throw new SavedTypeError('decode reads only a string');
+  if (typeof value !== 'string') throw apply(SavedTypeError, undefined, ['decode reads only a string']);
   let text = '', from = 0;
   REFERENCES.lastIndex = 0;
   for (let match = apply(exec, REFERENCES, [value]); match !== null; match = apply(exec, REFERENCES, [value])) {
