@@ -122,21 +122,68 @@ const SURFACES = Object.freeze({
   }, { nativeProse: true }),
 });
 
-/** @param {unknown} record @param {string} key @returns {unknown} */
-function ownData(record, key) {
-  if (record === null || typeof record !== 'object') return undefined;
-  const descriptor = Object.getOwnPropertyDescriptor(record, key);
-  if (descriptor && !Object.hasOwn(descriptor, 'value')) throw new TypeError(`${key} must be an own data property`);
-  return descriptor?.value;
+// Taken once, so a page that replaces one later cannot pick a surface, a feature or a comparison row.
+const getOwn = Object.getOwnPropertyDescriptor, hasOwn = Object.hasOwn, define = Object.defineProperty;
+const freeze = Object.freeze, apply = Reflect.apply, sliceText = String.prototype.slice;
+const SavedMap = Map, mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has;
+
+const GROUPS = /** @type {const} */ (['layout', 'breakpoints', 'media', 'actions', 'darkMode', 'stage1', 'stage2']);
+
+/** A frozen own value of a profile part, or undefined: a profile is frozen data, so this reads no prototype.
+ * @param {unknown} part @param {string} key @returns {unknown} */
+function partValue(part, key) {
+  if (part === null || typeof part !== 'object') return undefined;
+  const entry = getOwn(part, key);
+  return entry !== undefined && hasOwn(entry, 'value') ? entry.value : undefined;
 }
 
-/** Look up an exact surface token or a record with an own data property `id`. `mail` resolves to `email`.
+/** @typedef {{ feature: string, group: string, name: string, value: unknown }} Flag */
+
+/** Each profile's flags and models in matrix order, listed now while every built-in is the engine's own.
+ * @type {Readonly<Record<string, readonly Readonly<Flag>[]>>} */
+const FLAGS = freeze(Object.fromEntries(Object.keys(SURFACES).map((id) => [id, freeze(GROUPS.flatMap((group) =>
+  Object.entries(SURFACES[/** @type {SurfaceId} */ (id)][group]).map(([name, value]) =>
+    freeze({ feature: `${group}.${name}`, group, name, value }))))])));
+
+const UNREADABLE = Symbol('unreadable'), ACCESSOR = Symbol('accessor');
+
+/** One call's reader of a caller's `id`: each object's own descriptor is read once, even when the same object is
+ * passed twice. An own enumerable data `id` is the value; an own accessor is ACCESSOR (its getter never runs); a
+ * trap that throws, as a revoked proxy's does, is UNREADABLE; anything else, inherited or hidden, is undefined. */
+function idReader() {
+  /** @type {Map<object, unknown>} */ const seen = new SavedMap();
+  /** @param {object} record */
+  return (record) => {
+    if (apply(mapHas, seen, [record])) return apply(mapGet, seen, [record]);
+    /** @type {unknown} */ let id;
+    try {
+      const entry = getOwn(record, 'id');
+      if (entry === undefined) id = undefined;
+      else if (!hasOwn(entry, 'value')) id = ACCESSOR;
+      else id = entry.enumerable === true ? entry.value : undefined;
+    } catch {
+      id = UNREADABLE;
+    }
+    apply(mapSet, seen, [record, id]);
+    return id;
+  };
+}
+
+/** @param {unknown} surface @param {(record: object) => unknown} readId @returns {SurfaceCapabilities} */
+function profileOf(surface, readId) {
+  const token = typeof surface === 'string' ? surface
+    : surface !== null && typeof surface === 'object' ? readId(surface) : undefined;
+  if (token === ACCESSOR) throw new TypeError('id must be an own data property');
+  const id = token === 'mail' ? 'email' : token;
+  if (typeof id !== 'string' || !hasOwn(SURFACES, id)) throw new RangeError('Unsupported surface');
+  return SURFACES[/** @type {SurfaceId} */ (id)];
+}
+
+/** Look up an exact surface token or a record with an own enumerable data property `id`. `mail` resolves to
+ * `email`. An own accessor `id` is a TypeError and never runs; a record a proxy trap makes unreadable has no id.
  * @param {unknown} surface @returns {SurfaceCapabilities} */
 export function getSurfaceCapabilities(surface) {
-  const token = typeof surface === 'string' ? surface : ownData(surface, 'id');
-  const id = token === 'mail' ? 'email' : token;
-  if (typeof id !== 'string' || !Object.hasOwn(SURFACES, id)) throw new RangeError('Unsupported surface');
-  return SURFACES[id];
+  return profileOf(surface, idReader());
 }
 
 /** Test a boolean feature by its exact `group.feature` path. Unknown features return false.
@@ -144,24 +191,34 @@ export function getSurfaceCapabilities(surface) {
 export function supportsSurfaceFeature(surface, feature) {
   const capabilities = getSurfaceCapabilities(surface);
   if (typeof feature !== 'string') return false;
-  const [group, name, extra] = feature.split('.', 3);
-  return Boolean(name) && extra === undefined && ownData(ownData(capabilities, group), name) === true;
+  let dot = -1;
+  for (let at = 0; at < feature.length; at++) {
+    if (feature[at] !== '.') continue;
+    if (dot !== -1) return false;
+    dot = at;
+  }
+  if (dot === -1 || dot === feature.length - 1) return false;
+  const group = apply(sliceText, feature, [0, dot]), name = apply(sliceText, feature, [dot + 1]);
+  return partValue(partValue(capabilities, group), name) === true;
 }
 
-const GROUPS = /** @type {const} */ (['layout', 'breakpoints', 'media', 'actions', 'darkMode', 'stage1', 'stage2']);
 /** @typedef {Readonly<{ feature: string, from: boolean | string, to: boolean | string }>} CapabilityChange */
 
-/** Compare feature flags and models in matrix order, with canonical source and target IDs.
- * @param {unknown} from @param {unknown} to */
+/** Compare feature flags and models in matrix order, with canonical source and target IDs. A record passed as both
+ * is read once. @param {unknown} from @param {unknown} to */
 export function compareSurfaceSupport(from, to) {
-  const source = getSurfaceCapabilities(from);
-  const target = getSurfaceCapabilities(to);
+  const readId = idReader();
+  const source = profileOf(from, readId);
+  const target = profileOf(to, readId);
+  const flags = FLAGS[source.id];
   /** @type {CapabilityChange[]} */ const changes = [];
-  for (const group of GROUPS) {
-    for (const [name, before] of Object.entries(source[group])) {
-      const after = target[group][name];
-      if (before !== after) changes.push(Object.freeze({ feature: `${group}.${name}`, from: before, to: after }));
-    }
+  for (let at = 0; at < flags.length; at++) {
+    const { feature, group, name, value: before } = flags[at];
+    const after = partValue(partValue(target, group), name);
+    if (before === after) continue;
+    const row = { __proto__: null, value: freeze({ feature, from: before, to: after }), writable: true,
+      enumerable: true, configurable: true };
+    define(changes, changes.length, /** @type {PropertyDescriptor} */ (row));
   }
-  return Object.freeze({ from: source.id, to: target.id, changes: Object.freeze(changes) });
+  return freeze({ from: source.id, to: target.id, changes: freeze(changes) });
 }
