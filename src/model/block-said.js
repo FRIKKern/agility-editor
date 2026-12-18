@@ -6,7 +6,8 @@
 // An undo step names its block the same way, with the words in quotes: 'Edited Heading “Harbour notes”'.
 // The block, doc and fields are read once, as own enumerable data, into null-prototype copies the naming rules get:
 // no getter runs, a prototype supplies nothing, a hole, a cycle or a list that is not one refuses the block, and a
-// proxy trap that throws or a revoked proxy is refused with a fresh TypeError, never its own. Every built-in used
+// proxy trap that throws or a revoked proxy is refused with a fresh TypeError, never its own. Neither name throws:
+// a refused block is named by its own type alone. Every built-in used
 // here is taken at load, so a page that replaces one later changes nothing.
 import { canvasLabel } from './block-name.js';
 import { typeName } from './block-type-name.js';
@@ -133,10 +134,15 @@ function typed(block, words, gap) {
 
 /** A canvas block's accessible name: its type, then its words cut short. "Heading: Welcome",
  * "Paragraph: Shapes snap to the grid so every edge…", "Image: A triangle centered on a plain background.".
- * Throws a fresh TypeError for a block that is not plain data.
+ * Never throws: the canvas names every cell it draws, so a block that is not plain data is named by its own
+ * type alone ("Paragraph"), as stepName does.
  * @param {import('./types.js').Block} block a block as the canvas shows it */
 export function blockSaid(block) {
-  return typed(blockOf(block), (cut) => cut, ': ');
+  try {
+    return typed(blockOf(block), (cut) => cut, ': ');
+  } catch {
+    return typeName(typeOf(block));
+  }
 }
 
 /** @typedef {import('./binding.js').DocValues} DocValues */
