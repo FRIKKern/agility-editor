@@ -123,9 +123,12 @@ test('each object is read once per call, an alias across inputs and state includ
   });
   const router = routerFor(guide());
   const jump = counted({ chord: 'Ctrl+G', targetId: 'intro' });
-  const run = router.simulate(counted([jump, 'Tab', jump]));
+  const state = counted({ blockId: null, bindingPath: null, scrollTop: 0, stage: 1, note: jump });
+  const run = router.simulate(counted([jump, 'Tab', jump]), state);
   assert.deepEqual(run.steps.map((s) => s.state.blockId), ['intro', null, 'intro']);
-  assert.deepEqual(traps, { ownKeys: 2, describe: 6, get: 0, prototype: 0 });
+  assert.equal(run.state.note.chord, 'Ctrl+G');
+  // The list (4 keys), the jump (2 keys, met three times) and the state (5 keys): each listed once, each key once.
+  assert.deepEqual(traps, { ownKeys: 3, describe: 11, get: 0, prototype: 0 });
 });
 
 test('a cycle is cut, and a copy cut short on one path is never reused on another', () => {

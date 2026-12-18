@@ -1,8 +1,8 @@
 // What tui-keys.js reads from a section, its options, key inputs and focus state, as own data, with every built-in
 // it calls taken at load. Each object is read once per call: its own keys listed once and each key described once,
-// into a raw read memoised in a WeakMap that every argument of the call shares. A copy is memoised apart from that
-// read, and only when nothing inside it was cut, so a copy cut short by a cycle or by DEPTH is never reused on another
-// path: that path copies again from the memoised read, and STEPS bounds the work a shared chain can cause.
+// into a raw read memoised in a WeakMap that every argument of the call shares. The copy is a tree: an object met on
+// two paths is copied again from that one read, never shared, so no consumer of the copy walks a shared chain. A
+// cycle, nesting past DEPTH, or copying past STEPS objects in one call copies as no value there.
 // Records copy onto a null prototype, so a planted Object.prototype member never supplies a value. A list copies only
 // when its own `length` is a whole number from 0 to 2^32 - 1 and its own keys, symbols included, are exactly that
 // many index keys below it plus `length`, each a data property: anything else is no value. A getter never runs, and
@@ -110,47 +110,35 @@ function readOnce(value) {
   }
 }
 
-/** A per-call copier: own data only, each object read once, a whole copy kept as one copy. An object met again inside
- * its own copy (a cycle), nesting past DEPTH, or work past STEPS copies as no value there. */
+/** A per-call copier: own data only, each object read once, every copy a fresh tree of at most STEPS objects. */
 export function copier() {
   /** @type {WeakMap<object, Read | null>} */ const reads = construct(SavedWeakMap, []);
-  /** @type {WeakMap<object, unknown>} */ const copies = construct(SavedWeakMap, []);
-  /** @type {WeakMap<object, number>} */ const heights = construct(SavedWeakMap, []);
   /** @type {WeakMap<object, boolean>} */ const open = construct(SavedWeakMap, []);
-  let height = 0, cut = false, steps = 0;
+  let steps = 0;
   /** @param {unknown} value @param {number} depth @returns {unknown} */
   function copy(value, depth) {
-    height = 0;
     if (typeof value === 'function') return undefined;
     if (value === null || typeof value !== 'object') return value;
-    if (apply(weakHas, copies, [value])) {
-      const tall = apply(weakGet, heights, [value]);
-      if (depth + tall - 1 > DEPTH) return (cut = true, undefined);
-      height = tall;
-      return apply(weakGet, copies, [value]);
-    }
-    if (depth > DEPTH || apply(weakHas, open, [value]) || ++steps > STEPS) return (cut = true, undefined);
+    if (depth > DEPTH || apply(weakHas, open, [value]) || steps >= STEPS) return undefined;
     if (!apply(weakHas, reads, [value])) apply(weakSet, reads, [value, readOnce(value)]);
     const read = /** @type {Read | null} */ (apply(weakGet, reads, [value]));
     if (read === null) return undefined;
-    const to = read.list ? [] : newRecord(), outer = cut;
-    let tallest = 0;
-    cut = false;
+    steps++;
+    const to = read.list ? [] : newRecord();
     apply(weakSet, open, [value, true]);
-    for (let i = 0; i < read.values.length; i++) {
-      put(to, read.list ? i : read.keys[i], copy(read.values[i], depth + 1));
-      if (height > tallest) tallest = height;
-    }
+    for (let i = 0; i < read.values.length; i++) put(to, read.list ? i : read.keys[i], copy(read.values[i], depth + 1));
     apply(weakDelete, open, [value]);
-    if (!cut) {
-      apply(weakSet, copies, [value, to]);
-      apply(weakSet, heights, [value, tallest + 1]);
-    }
-    cut = cut || outer;
-    height = tallest + 1;
     return to;
   }
   return (/** @type {unknown} */ value) => copy(value, 0);
+}
+
+/** A record with no prototype holding the own data keys of `value`, a plain object this module built.
+ * @param {object} value @returns {Record<string, unknown>} */
+export function ownRecord(value) {
+  const out = newRecord(), keys = keysOf(value);
+  for (let i = 0; i < keys.length; i++) put(out, keys[i], /** @type {Record<string, unknown>} */ (value)[keys[i]]);
+  return out;
 }
 
 /** Whether `list` holds `value`. @param {readonly unknown[]} list @param {unknown} value */

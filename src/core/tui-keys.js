@@ -3,8 +3,8 @@
 import { SHELL_PROFILES } from './shell-profile.js';
 import { moveTuiFocus, planTuiFlow } from './tui-flow.js';
 import {
-  copier, freeze, hasOwn, holds, horizontalTarget, isList, newRecord, normalizeChord, overlay, push, put, rangeError,
-  record, targetOf,
+  copier, EMPTY, freeze, hasOwn, holds, horizontalTarget, isList, newRecord, normalizeChord, overlay, ownRecord, push,
+  put, rangeError, record, targetOf,
 } from './tui-keys-read.js';
 
 const DEFAULT_KEYS = /** @type {const} */ ([
@@ -123,7 +123,9 @@ function focusAt(flow, blockId, state) {
  * @param {FlowOptions & { profile?: ShellProfile['id'], bindings?: readonly Binding[] }} [options]
  */
 export function createTuiKeyRouter(section, options) {
-  const read = copier(), copied = read(section), set = record(read(options));
+  const read = copier(), set = record(read(options));
+  // A section that cannot be read as a record projects as an empty one, so the transform never meets no object.
+  const whole = record(read(section)), copied = whole === EMPTY ? newRecord() : whole;
   const id = set.profile === undefined ? 'tui-workspace' : set.profile;
   if (typeof id !== 'string' || !hasOwn(SHELL_PROFILES, id)) throw rangeError('Unknown shell profile');
   const profile = record(read(SHELL_PROFILES[id]));
@@ -205,7 +207,8 @@ export function createTuiKeyRouter(section, options) {
     /** @type {Step[]} */ const steps = [];
     for (let i = 0; isList(list) && i < list.length; i++) {
       const result = route(list[i], current);
-      current = copy(result.state);
+      // The router's own state is plain data it built: carried over as it is, never copied against the budget.
+      current = ownRecord(result.state);
       push(steps, result);
     }
     return { state: stateOf(record(current)), steps };
