@@ -1,7 +1,7 @@
 // A whole page as a site draws it, from the page shape (docs/PAGE-SHAPE.md): every section in page order, its blocks
 // in reading order with the same markup /live draws, and a stylesheet that switches wide and compact by text width.
 // Pure strings: a framework wraps `css` in its own style element and puts `html` in its body (starters/).
-import { fetchPage, ownValue } from '../core/page-fetch.js';
+import { fetchPage, ownItems, ownValue } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { cleanWords } from '../model/block-words.js';
 import { anchorOf, uniqueAnchors } from '../model/heading-anchor.js';
@@ -144,7 +144,7 @@ export function pageTitle(shown, sections) {
  */
 export function renderPageShape(page, options) {
   if (page === null) return { status: 404, findings: [] };
-  const frame = ownValue(options, 'frame'), slots = ownValue(options, 'slots');
+  const frame = ownValue(options, 'frame');
   const { page: read, findings } = readPageShape(page);
   if (!read) return { status: 422, findings };
   try {
@@ -156,10 +156,10 @@ export function renderPageShape(page, options) {
     const anchors = new Set(uniqueAnchors(shown.filter(Boolean)));
     for (const section of sections) anchors.delete(section.id);
     const parts = sections.map((section, at) => sectionParts(section, at, seen[at], { anchors, fields, frame }));
+    const placed = ownItems(options, 'slots', parts.length).map(slotOf);
     const mark = `data-agility-page="${escapeHtml(id)}"`;
     const html = LANDMARKS.map((slot) => {
-      const drawn = parts.filter((_, at) => slotOf(Array.isArray(slots) ? slots[at] : null) === slot)
-        .map((part) => part.html).join('\n');
+      const drawn = parts.filter((_, at) => placed[at] === slot).map((part) => part.html).join('\n');
       if (slot !== 'main') return drawn && `<${slot} ${mark} data-agility-part="${slot}">\n${drawn}\n</${slot}>`;
       const body = drawn
         || `<section data-live-empty><div data-block="live-empty"><p>${EMPTY_READER_COPY}</p></div></section>`;
@@ -184,8 +184,8 @@ export function refusalMessage({ status, findings }, what = 'page') {
 /**
  * Asks Barkpark for one page and draws it: what a site's page route calls. A fetch that fails is its 500 or 502,
  * else as renderPageShape. Never throws.
- * @param {import('../core/page-fetch.js').SiteConfig} config @param {string} id
- * @param {Parameters<typeof fetchPage>[2] & { frame?: string }} [options] @returns {Promise<RenderedPage>}
+ * @param {import('../core/page-fetch.js').SiteConfig} config @param {string} id @returns {Promise<RenderedPage>}
+ * @param {Parameters<typeof fetchPage>[2] & { frame?: string, slots?: unknown[] }} [options]
  */
 export async function loadPage(config, id, options) {
   const fetched = await fetchPage(config, id, options);

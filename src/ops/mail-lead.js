@@ -6,4 +6,20 @@
 export const LEAD_TITLE = ' style="font-size: 32px; line-height: 1.2; margin: 16px 0 12px;"';
 export const LEAD_INTRO = ' style="font-size: 18px; line-height: 1.5;"';
 export const LEAD_ACTION = ' style="font-size: 20px; line-height: 1.5; font-weight: bold;"';
-export const LEAD_STYLE = [LEAD_TITLE, LEAD_INTRO, LEAD_ACTION].map((style) => style.replaceAll('.', '\\.')).join('|');
+
+// The pattern is built from literals and string indexing alone: no Array, String or RegExp member runs while this
+// module loads, so a page that replaced one before it cannot widen the styles mail-markup.js admits.
+const SYNTAX = '\\^$.*+?()[]{}|/';
+
+/** `style` as a pattern that matches only itself. @param {string} style */
+function literal(style) {
+  let out = '';
+  for (let i = 0; i < style.length; i++) {
+    let special = false;
+    for (let j = 0; j < SYNTAX.length; j++) if (style[i] === SYNTAX[j]) special = true;
+    out += special ? `\\${style[i]}` : style[i];
+  }
+  return out;
+}
+
+export const LEAD_STYLE = `${literal(LEAD_TITLE)}|${literal(LEAD_INTRO)}|${literal(LEAD_ACTION)}`;

@@ -6,10 +6,14 @@ import { richText } from './rich-text.js';
 
 /** @typedef {import('./types.js').Block} Block */
 
+// RegExp's exec and Reflect.apply, taken once, so a page's RegExp.prototype.exec cannot decide what is visible.
+const apply = Reflect.apply;
+const execRegExp = RegExp.prototype.exec;
+const VISIBLE = /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}\u2800]/u;
+
 /** Whether a string contains visible text. @param {unknown} value @returns {value is string} */
 export function hasText(value) {
-  return typeof value === 'string' &&
-    /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}\u2800]/u.test(value);
+  return typeof value === 'string' && apply(execRegExp, VISIBLE, [value]) !== null;
 }
 
 /** Clean plain editable words, keeping paragraph breaks when requested. @param {unknown} value */
