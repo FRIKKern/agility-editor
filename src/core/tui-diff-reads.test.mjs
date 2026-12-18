@@ -164,3 +164,22 @@ test('copies a shared object once per frame, keeps shared rows apart, and refuse
   refused(patched([], () => diffTuiFrames(BEFORE, { ...BEFORE, loop })),
     TypeError, 'nextFrame.loop.self: expected acyclic JSON data');
 });
+
+test('compares two separate copies of a deep shared DAG once per pair', () => {
+  /** @type {any} */ let left = { tone: 'quiet' };
+  /** @type {any} */ let right = { tone: 'quiet' };
+  for (let depth = 0; depth < 26; depth++) left = { a: left, b: left }, right = { a: right, b: right };
+  const start = performance.now();
+  const patch = diffTuiFrames({ ...blank(2, 1), shared: left }, { ...blank(2, 1), shared: right });
+  const elapsed = performance.now() - start;
+  assert.deepEqual(patch, { viewport: { cols: 2, rows: 1 }, runs: [] });
+  assert.ok(elapsed < 1000, `took ${elapsed} ms`);
+});
+
+test('refuses a list key that is no canonical index below the length', () => {
+  for (const key of ['01', '-0', '0.5', '1e0', '+1', '3', '4294967295']) {
+    const row = new Proxy([' ', ' ', ' '], { ownKeys: () => ['0', '1', key, 'length'] });
+    refused(patched([], () => diffTuiFrames(BEFORE, { ...BEFORE, cells: [row, BEFORE.cells[1]] })),
+      TypeError, 'nextFrame.cells.0: expected a dense list');
+  }
+});
