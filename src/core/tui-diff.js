@@ -1,182 +1,185 @@
-import { copyData, isDataRecord } from '../model/intent.js';
 import { isTier1Surface } from '../model/surface-id.js';
+// Inputs are copied as own JSON data with built-ins saved at load: no getter, trap `get` or prototype runs.
 
 /** @typedef {Readonly<{ cols: number, rows: number }>} Viewport */
 /** @typedef {Readonly<{ row: number, col: number }>} CellPoint */
 /** @typedef {Readonly<{ anchor: CellPoint, focus: CellPoint }>} Selection */
 /** @typedef {import('../model/surface-id.js').SurfaceIdInput} Surface */
 /** @typedef {string | Readonly<{ glyph: string } & Record<string, unknown>>} Cell */
-/** @typedef {Readonly<Record<string, unknown> & {
- *   focus?: CellPoint | null, selection?: Selection | null, surface?: Surface
- * }>} Metadata */
+/** @typedef {Readonly<Record<string, unknown> & { focus?: CellPoint | null, selection?: Selection | null,
+ *   surface?: Surface }>} Metadata */
 /** @typedef {Metadata & Readonly<{ viewport: Viewport, cells: readonly (readonly Cell[])[] }>} TuiFrame */
 /** @typedef {Readonly<CellPoint & { cells: readonly Cell[] }>} CellRun */
 /** @typedef {Readonly<{ viewport: Viewport, runs: readonly CellRun[], metadata?: Metadata }>} TuiPatch */
 
-/** @param {string} path @param {string} message @returns {never} */
-function invalid(path, message) {
-  throw new TypeError(`${path}: ${message}`);
+const GLOBAL = globalThis, R = GLOBAL.Reflect, apply = R.apply, construct = R.construct, define = R.defineProperty;
+const describe = R.getOwnPropertyDescriptor, protoOf = R.getPrototypeOf, ownKeys = R.ownKeys, O = GLOBAL.Object;
+const hasOwn = O.hasOwn, OBJECT = O.prototype, ARRAY = GLOBAL.Array.prototype, isArray = GLOBAL.Array.isArray;
+const isSafe = GLOBAL.Number.isSafeInteger, Maps = GLOBAL.Map;
+const mapGet = Maps.prototype.get, mapSet = Maps.prototype.set, TypeErr = GLOBAL.TypeError;
+const RangeErr = GLOBAL.RangeError, call = (f, self, ...args) => apply(f, self, args);
+const list = (v) => call(isArray, 0, v), safe = (v) => call(isSafe, 0, v), keysOf = (v) => call(ownKeys, 0, v);
+const has = (v, key) => call(hasOwn, 0, v, key), isRec = (v) => v !== null && typeof v === 'object' && !list(v);
+const own = (v, key) => has(v, key) ? v[key] : undefined;
+const put = (to, key, value) => call(define, 0, to, key,
+  { __proto__: null, value, enumerable: true, writable: true, configurable: true });
+const inside = (v, limit) => typeof v === 'number' && safe(v) && v >= 0 && v < limit;
+const fail = (E, m) => { throw construct(E, [m]); };
+const bad = (path, m) => fail(TypeErr, `${path}: ${m}`), far = (m) => fail(RangeErr, m);
+const DENSE = 'expected a dense list';
+const isCell = (v) => typeof v === 'string' || (isRec(v) && typeof own(v, 'glyph') === 'string');
+const match = (a, b) => a.cols === b.cols && a.rows === b.rows || far('TUI viewport dimensions differ');
+
+function look(value, key, path) {
+  try {
+    return key === null ? [list(value), call(protoOf, 0, value), keysOf(value)] : call(describe, 0, value, key);
+  } catch { return bad(path, 'cannot be read as JSON data'); }
 }
 
-/** @param {unknown} value @returns {value is number} */
-function positiveInteger(value) {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-}
-
-/** @param {unknown} value @param {string} path @returns {Viewport} */
-function readViewport(value, path) {
-  if (!isDataRecord(value) || Object.keys(value).length !== 2
-    || !positiveInteger(value.cols) || !positiveInteger(value.rows) || !Number.isSafeInteger(value.cols * value.rows)) {
-    throw new RangeError(`${path}: expected positive integer viewport dimensions with a safe cell count`);
+// One copy per shared object; null marks one being copied, so a cycle is refused.
+function copy(value, path, memo) {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && value - value === 0) return value === 0 ? 0 : value;
+  const done = typeof value === 'object' ? call(mapGet, memo, value) : null;
+  if (done) return done;
+  const fact = done === null ? [] : look(value, null, path), items = fact[0], keys = fact[2];
+  if (done === null || (items ? fact[1] !== ARRAY : fact[1] !== OBJECT && fact[1] !== null))
+    bad(path, 'expected acyclic JSON data');
+  const length = items ? own(look(value, 'length', path) ?? {}, 'value') : 0;
+  if (items && (!safe(length) || length < 0 || keys.length !== length + 1)) bad(path, DENSE);
+  call(mapSet, memo, value, null);
+  const out = items ? [] : {};
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (typeof key !== 'string') bad(path, 'expected string keys');
+    if (items && key === 'length') continue;
+    if (items && !(inside(+key, length) && `${+key}` === key)) bad(path, DENSE);
+    const entry = look(value, key, path);
+    if (entry?.enumerable !== true || !has(entry, 'value')) bad(path, 'expected enumerable data properties');
+    put(out, key, copy(entry.value, `${path}.${key}`, memo));
   }
-  return { cols: value.cols, rows: value.rows };
+  call(mapSet, memo, value, out);
+  return out;
 }
 
-/** @param {Viewport} before @param {Viewport} after */
-function matchViewports(before, after) {
-  if (before.cols !== after.cols || before.rows !== after.rows) throw new RangeError('TUI viewport dimensions differ');
+// A pair met before counts as same: one that differs makes the whole compare false.
+function same(a, b, seen) {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object' || list(a) !== list(b)) return false;
+  const met = call(mapGet, seen ??= construct(Maps, []), a) ?? construct(Maps, []), keys = keysOf(a);
+  if (call(mapGet, met, b)) return true;
+  call(mapSet, seen, a, met), call(mapSet, met, b, 1);
+  if (keys.length !== keysOf(b).length) return false;
+  for (let i = 0; i < keys.length; i++) if (!has(b, keys[i]) || !same(a[keys[i]], b[keys[i]], seen)) return false;
+  return true;
 }
 
-/** @param {unknown} value @param {number} limit @returns {value is number} */
-function inBounds(value, limit) {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value < limit;
+function slice(items, start, end, out = [], at = 0) {
+  for (let i = start; i < end; i++) put(out, at + i - start, items[i]);
+  return out;
 }
 
-/** @param {unknown} value @param {Viewport} viewport @param {string} path */
-function checkPoint(value, { cols, rows }, path) {
-  if (!isDataRecord(value)) invalid(path, 'expected a cell coordinate');
-  if (!inBounds(value.row, rows) || !inBounds(value.col, cols)) {
-    throw new RangeError(`${path}: coordinate is outside the viewport`);
-  }
+function checkAt(record, key, { cols, rows }, path) {
+  const at = own(record, key);
+  if (!isRec(at)) bad(`${path}.${key}`, 'expected a cell coordinate');
+  if (!inside(own(at, 'row'), rows) || !inside(own(at, 'col'), cols))
+    far(`${path}.${key}: coordinate is outside the viewport`);
 }
 
-/** @param {Record<string, unknown>} metadata @param {Viewport} viewport @param {string} path */
-function checkMetadata(metadata, viewport, path) {
-  const { focus, selection, surface } = metadata;
-  if (focus != null) checkPoint(focus, viewport, `${path}.focus`);
+function checkMeta(meta, viewport, path) {
+  const selection = own(meta, 'selection'), surface = own(meta, 'surface');
+  if (own(meta, 'focus') != null) checkAt(meta, 'focus', viewport, path);
   if (selection != null) {
-    if (!isDataRecord(selection)) invalid(`${path}.selection`, 'expected anchor and focus coordinates');
-    checkPoint(selection.anchor, viewport, `${path}.selection.anchor`);
-    checkPoint(selection.focus, viewport, `${path}.selection.focus`);
+    if (!isRec(selection)) bad(`${path}.selection`, 'expected anchor and focus coordinates');
+    checkAt(selection, 'anchor', viewport, `${path}.selection`);
+    checkAt(selection, 'focus', viewport, `${path}.selection`);
   }
-  if (surface !== undefined && !isTier1Surface(surface)) invalid(`${path}.surface`, 'expected a Tier-1 surface ID');
+  if (surface !== undefined && !isTier1Surface(surface)) bad(`${path}.surface`, 'expected a Tier-1 surface ID');
 }
 
-/** @param {unknown} value @returns {value is Cell} */
-function isCell(value) {
-  return typeof value === 'string' || (isDataRecord(value) && typeof value.glyph === 'string');
+function isLine(line, cols) {
+  if (!list(line) || line.length !== cols) return false;
+  for (let i = 0; i < cols; i++) if (!isCell(line[i])) return false;
+  return true;
 }
 
-/** @param {unknown} input @param {string} path */
+function read(input, path) {
+  const data = copy(input, path, construct(Maps, []));
+  if (!isRec(data)) bad(path, `expected a TUI ${path === 'patch' ? path : 'frame'}`);
+  const size = isRec(own(data, 'viewport')) ? data.viewport : {}, cols = own(size, 'cols'), rows = own(size, 'rows');
+  if (keysOf(size).length !== 2 || !inside(cols, 1 / 0) || !inside(rows, 1 / 0) || !cols || !rows || !safe(cols * rows))
+    far(`${path}.viewport: expected positive integer viewport dimensions with a safe cell count`);
+  return { data, viewport: { cols, rows } };
+}
+
 function readFrame(input, path) {
-  const frame = copyData(input, path, invalid);
-  if (!isDataRecord(frame)) invalid(path, 'expected a TUI frame');
-  const { viewport: size, cells, ...metadata } = frame;
-  const viewport = readViewport(size, `${path}.viewport`);
-  if (!Array.isArray(cells) || cells.length !== viewport.rows) {
-    invalid(`${path}.cells`, 'expected the grid height to match the viewport');
-  }
-  for (const [row, line] of cells.entries()) {
-    if (!Array.isArray(line) || line.length !== viewport.cols || !line.every(isCell)) {
-      invalid(`${path}.cells[${row}]`, 'expected one cell per column, each a string or a record with a glyph');
-    }
-  }
-  checkMetadata(metadata, viewport, path);
-  return { viewport, cells: /** @type {Cell[][]} */ (cells), metadata: /** @type {Metadata} */ (metadata) };
+  const { data: frame, viewport } = read(input, path), cells = own(frame, 'cells');
+  if (!list(cells) || cells.length !== viewport.rows)
+    bad(`${path}.cells`, 'expected the grid height to match the viewport');
+  for (let row = 0; row < cells.length; row++) if (!isLine(cells[row], viewport.cols))
+    bad(`${path}.cells[${row}]`, 'expected one cell per column, each a string or a record with a glyph');
+  const { viewport: _v, cells: _c, ...metadata } = frame;
+  checkMeta(metadata, viewport, path);
+  return { viewport, cells, metadata };
 }
 
-/** @param {unknown} input */
 function readPatch(input) {
-  const patch = copyData(input, 'patch', invalid);
-  if (!isDataRecord(patch)) invalid('patch', 'expected a TUI patch');
-  const { runs, metadata } = patch;
-  const viewport = readViewport(patch.viewport, 'patch.viewport');
-  if (!Array.isArray(runs)) invalid('patch.runs', 'expected a list of cell runs');
-  let lastRow = -1, lastEnd = 0;
-  for (const [index, run] of runs.entries()) {
-    const path = `patch.runs[${index}]`;
-    if (!isDataRecord(run) || !Array.isArray(run.cells) || !run.cells.length || !run.cells.every(isCell)) {
-      invalid(path, 'expected a nonempty cell run');
-    }
-    const { row, col, cells } = run;
-    if (!inBounds(row, viewport.rows) || !inBounds(col, viewport.cols) || cells.length > viewport.cols - col) {
-      throw new RangeError(`${path}: run is outside the viewport`);
-    }
-    if (row < lastRow || (row === lastRow && col <= lastEnd)) {
-      invalid(path, 'runs must be in row order with at least one untouched cell between runs on a row');
-    }
-    lastRow = row;
-    lastEnd = col + cells.length;
+  const { data, viewport } = read(input, 'patch'), runs = own(data, 'runs'), metadata = own(data, 'metadata');
+  if (!list(runs)) bad('patch.runs', 'expected a list of cell runs');
+  for (let i = 0, last = -1, end = 0; i < runs.length; i++) {
+    const path = `patch.runs[${i}]`, run = runs[i], cells = run && own(run, 'cells');
+    if (!list(cells) || !cells.length || !isLine(cells, cells.length)) bad(path, 'expected a nonempty cell run');
+    const row = own(run, 'row'), col = own(run, 'col');
+    if (!inside(row, viewport.rows) || !inside(col, viewport.cols) || cells.length > viewport.cols - col)
+      far(`${path}: run is outside the viewport`);
+    if (row < last || (row === last && col <= end))
+      bad(path, 'runs must be in row order with at least one untouched cell between runs on a row');
+    last = row;
+    end = col + cells.length;
   }
   if (metadata !== undefined) {
-    if (!isDataRecord(metadata) || Object.hasOwn(metadata, 'viewport') || Object.hasOwn(metadata, 'cells')) {
-      invalid('patch.metadata', 'expected frame metadata');
-    }
-    checkMetadata(metadata, viewport, 'patch.metadata');
+    if (!isRec(metadata) || has(metadata, 'viewport') || has(metadata, 'cells'))
+      bad('patch.metadata', 'expected frame metadata');
+    checkMeta(metadata, viewport, 'patch.metadata');
   }
-  return /** @type {TuiPatch} */ ({ viewport, runs, metadata });
+  return { viewport, runs, metadata };
 }
 
-// copyData sorts record keys. Cell styling and metadata compare by value even across independent snapshots.
-const equalData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-/** @param {Cell} a @param {Cell} b */
-const equalCell = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && equalData(a, b));
-
-/**
- * Diff resolved rectangular cell grids using zero-based row and column coordinates. Each entry owns one cell.
- * Frames use plain JSON data. Additional frame properties travel as metadata, including the original surface ID.
- * Runs contain exactly the changed cells, grouped into maximal horizontal spans in row-major order.
- * When present, patch.metadata replaces all frame metadata. Omission leaves the existing metadata in place.
- * @param {TuiFrame} prevFrame @param {TuiFrame} nextFrame @returns {TuiPatch}
- */
+/** Changed cells as maximal row-major runs. @param {TuiFrame} prevFrame @param {TuiFrame} nextFrame
+ * @returns {TuiPatch} */
 export function diffTuiFrames(prevFrame, nextFrame) {
-  const prev = readFrame(prevFrame, 'prevFrame');
-  const next = readFrame(nextFrame, 'nextFrame');
-  const { viewport } = next;
-  matchViewports(prev.viewport, viewport);
-
-  /** @type {CellRun[]} */ const runs = [];
+  const prev = readFrame(prevFrame, 'prevFrame'), next = readFrame(nextFrame, 'nextFrame'), { viewport } = next;
+  const runs = [];
+  match(prev.viewport, viewport);
   for (let row = 0; row < viewport.rows; row++) {
     const before = prev.cells[row], after = next.cells[row];
-    let col = 0;
-    while (col < viewport.cols) {
-      if (equalCell(before[col], after[col])) {
-        col++;
-        continue;
-      }
+    for (let col = 0; col < viewport.cols;) {
+      if (same(before[col], after[col]) && ++col) continue;
       const start = col++;
-      while (col < viewport.cols && !equalCell(before[col], after[col])) col++;
-      runs.push({ row, col: start, cells: after.slice(start, col) });
+      while (col < viewport.cols && !same(before[col], after[col])) col++;
+      put(runs, runs.length, { row, col: start, cells: slice(after, start, col) });
     }
   }
-  return equalData(prev.metadata, next.metadata) ? { viewport, runs } : { viewport, runs, metadata: next.metadata };
+  return same(prev.metadata, next.metadata) ? { viewport, runs } : { viewport, runs, metadata: next.metadata };
 }
 
-/** Apply a patch to a matching viewport and return a detached frame.
- * @param {TuiFrame} prevFrame @param {TuiPatch} patch
- */
+/** A patch's metadata replaces all. @param {TuiFrame} prevFrame @param {TuiPatch} patch */
 export function applyTuiPatch(prevFrame, patch) {
-  const prev = readFrame(prevFrame, 'prevFrame');
-  const { viewport, runs, metadata } = readPatch(patch);
-  matchViewports(prev.viewport, viewport);
-  for (const { row, col, cells } of runs) {
-    for (let i = 0; i < cells.length; i++) prev.cells[row][col + i] = cells[i];
-  }
-  return { ...(metadata ?? prev.metadata), viewport, cells: prev.cells };
+  const prev = readFrame(prevFrame, 'prevFrame'), { viewport, runs, metadata } = readPatch(patch), rows = [];
+  match(prev.viewport, viewport);
+  for (let row = 0; row < viewport.rows; row++) put(rows, row, slice(prev.cells[row], 0, viewport.cols));
+  for (let i = 0; i < runs.length; i++) slice(runs[i].cells, 0, runs[i].cells.length, rows[runs[i].row], runs[i].col);
+  return { ...(metadata ?? prev.metadata), viewport, cells: rows };
 }
 
-/** Count cell writes, rows, and runs directly from a patch. Metadata can change with zero cell writes.
- * @param {TuiPatch} patch
- */
+/** @param {TuiPatch} patch */
 export function summarizeTuiDiff(patch) {
-  const { viewport, runs, metadata } = readPatch(patch);
-  let changedCells = 0, changedRows = 0, lastRow = -1;
-  for (const { row, cells } of runs) {
-    changedCells += cells.length;
-    if (row !== lastRow) changedRows++;
-    lastRow = row;
+  const { viewport, runs, metadata } = readPatch(patch), metadataChanged = metadata !== undefined;
+  let changedCells = 0, changedRows = 0;
+  for (let i = 0; i < runs.length; i++) {
+    changedCells += runs[i].cells.length;
+    if (!i || runs[i].row !== runs[i - 1].row) changedRows++;
   }
-  const metadataChanged = metadata !== undefined;
   return { totalCells: viewport.cols * viewport.rows, changedCells, changedRows, runCount: runs.length,
     metadataChanged, empty: runs.length === 0 && !metadataChanged };
 }

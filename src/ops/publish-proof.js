@@ -1,192 +1,202 @@
-import { copyData, isDataRecord } from '../model/intent.js';
+// Own JSON data copied with built-ins taken at load; validateFieldSchema reads a deep-frozen schema copy.
 import { validateFieldSchema } from './field-schema.js';
 
-/** @typedef {import('../model/types.js').Finding} Finding */
-/** @typedef {(code: string, path: string, message: string) => void} Report */
-/** @typedef {Record<string, unknown>} Data */
-/** @typedef {{ docId: unknown, rev: unknown }} Scope */
+const GLOBAL = globalThis;
+const { Reflect: Refl, Object: Obj, Array: Arr, Number: Num, Map: SafeMap } = GLOBAL;
+const apply = Refl.apply, ownKeys = Refl.ownKeys, stringify = GLOBAL.JSON.stringify;
+const { getOwnPropertyDescriptor: describe, defineProperty: define, getPrototypeOf: protoOf, hasOwn, freeze } = Obj;
+const ObjProto = Obj.prototype, ArrProto = Arr.prototype, isArray = Arr.isArray;
+const isSafeInteger = Num.isSafeInteger, trim = GLOBAL.String.prototype.trim, sort = ArrProto.sort;
+const { get: mapGet, set: mapSet } = SafeMap.prototype;
+const call = (fn, ...args) => apply(fn, undefined, args);
 
-const SURFACES = /** @type {const} */ (['web', 'email', 'tui']);
-const SURFACE_KEYS = new Set([...SURFACES, 'mail']);
-const INVALID_SLOT = Symbol('invalid data slot');
-/** @param {unknown} value @returns {value is string} */
-const named = (value) => typeof value === 'string' && value.length > 0 && value.trim() === value;
-/** @param {unknown} value @returns {value is string | number} */
-const revision = (value) => named(value) || typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const surfaceName = (value) => value === 'mail' ? 'email' : value;
+const SURFACES = ['web', 'email', 'tui'], SCOPE_KEYS = ['docId', 'rev'];
+const MAP_KEYS = { __proto__: null, web: 1, email: 1, mail: 1, tui: 1 };
+const ID = 'Expected the current document ID', REV = 'Expected the current revision';
+const NONE = call(GLOBAL.Symbol, 'no data');
 
-/** @param {Data} record @param {string} key @returns {unknown} */
-function slot(record, key) {
-  const entry = Object.getOwnPropertyDescriptor(record, key);
-  if (!entry) return;
-  return entry.enumerable && Object.hasOwn(entry, 'value') ? entry.value : INVALID_SLOT;
+const report = (list) => (code, path, message) => put(list, list.length, { code, path, message }) && null;
+const put = (target, key, value) => call(define, target, key,
+  { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+const named = (value) => typeof value === 'string' && value.length > 0 && apply(trim, value, []) === value;
+const index = (value) => call(isSafeInteger, value) && value >= 0;
+const revision = (value) => named(value) || typeof value === 'number' && index(value);
+
+function attempt(fn, args, fallback) {
+  try { return apply(fn, undefined, args); } catch { return fallback; }
+}
+const isRecord = (value) => value !== null && typeof value === 'object'
+  && ((proto) => proto === ObjProto || proto === null)(attempt(protoOf, [value], NONE));
+const entryOf = (record, key) => attempt(describe, [record, key], NONE);
+const has = (record, key) => entryOf(record, key) !== undefined;
+function slot(record, key, any = false) {
+  const entry = entryOf(record, key);
+  if (entry === undefined || entry === NONE) return entry;
+  return (any || entry.enumerable === true) && call(hasOwn, entry, 'value') ? entry.value : NONE;
 }
 
-/** @param {unknown} value @param {string} path @param {Report} block @returns {Data | null} */
+function copy(value, path, seen, fail) {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && value - value === 0) return value === 0 ? 0 : value;
+  if (typeof value !== 'object') fail(path, 'expected acyclic JSON data');
+  const list = call(isArray, value), proto = call(protoOf, value), done = apply(mapGet, seen, [value]);
+  if ((list ? proto !== ArrProto : proto !== ObjProto && proto !== null) || done === seen)
+    fail(path, 'expected acyclic JSON data');
+  if (done !== undefined) return done;
+  const keys = call(ownKeys, value), out = list ? [] : {};
+  const length = list ? slot(value, 'length', true) : keys.length;
+  let dense = !list || index(length) && length <= 0xffffffff && keys.length === length + 1;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i], at = typeof key === 'string' ? call(Num, key) : fail(path, 'expected string keys');
+    dense &&= !list || key === 'length' || index(at) && `${at}` === key;
+  }
+  if (!dense) fail(path, 'expected a dense list');
+  if (!list) apply(sort, keys, []);
+  apply(mapSet, seen, [value, seen]);
+  for (let i = 0; i < length; i++) {
+    const key = list ? `${i}` : keys[i], item = slot(value, key);
+    if (item === NONE || item === undefined) fail(path, 'expected enumerable data properties');
+    put(out, key, copy(item, `${path}.${key}`, seen, fail));
+  }
+  apply(mapSet, seen, [value, out]);
+  return out;
+}
+
 function snapshot(value, path, block) {
-  let issuePath = path;
-  let reason = 'Expected a JSON data record';
+  let issuePath = path, reason = 'Expected a JSON data record';
   try {
-    if (!isDataRecord(value)) throw new TypeError(reason);
-    return copyData(value, path, (at, message) => {
-      issuePath = at;
-      reason = message;
-      throw new TypeError(message);
-    });
+    if (!isRecord(value)) throw NONE;
+    return copy(value, path, new SafeMap(), (at, message) => { issuePath = at; reason = message; throw NONE; });
   } catch {
-    block('proof-data', issuePath, reason);
-    return null;
+    return block('proof-data', issuePath, reason);
   }
 }
 
-/** @template T @param {T} value @returns {Readonly<T>} */
-function freezeData(value) {
-  if (value !== null && typeof value === 'object') {
-    for (const child of Object.values(value)) freezeData(child);
-    Object.freeze(value);
+function seal(value) {
+  if (value === null || typeof value !== 'object') return call(stringify, value);
+  const list = call(isArray, value), keys = call(ownKeys, value);
+  let out = '';
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i], item = slot(value, key, true), text = seal(item);
+    if (key === 'length' && list || item === undefined || typeof key !== 'string') continue;
+    out += (out ? ',' : '') + (list ? '' : `${call(stringify, key)}:`) + text;
   }
-  return value;
+  call(freeze, value);
+  return list ? `[${out}]` : `{${out}}`;
 }
 
-/** @param {unknown} value @param {'stage1' | 'stage2'} path @param {Report} block @returns {Data} */
 function stageMap(value, path, block) {
-  if (path === 'stage2' && value == null) return {};
-  if (!isDataRecord(value)) {
+  const none = { __proto__: null };
+  if (path === 'stage2' && value == null) return none;
+  const keys = isRecord(value) ? attempt(ownKeys, [value], null) : null;
+  if (!keys) {
     block('proof-surfaces', path, 'Expected a Tier-1 surface map');
-    return {};
+    return none;
   }
-  if (Reflect.ownKeys(value).some((key) => typeof key !== 'string' || !SURFACE_KEYS.has(key))) {
-    block('proof-surface', path, 'Expected only Web, Email and TUI');
-  }
-  const emailKey = Object.hasOwn(value, 'email') ? 'email' : 'mail';
-  if (emailKey === 'email' && Object.hasOwn(value, 'mail')) {
-    block('proof-surface', `${path}.email`, 'Supply one Email entry per stage');
-    return { web: slot(value, 'web'), email: INVALID_SLOT, tui: slot(value, 'tui') };
-  }
-  return { web: slot(value, 'web'), email: slot(value, emailKey), tui: slot(value, 'tui') };
+  const email = has(value, 'email'), mail = has(value, 'mail');
+  let other = false;
+  for (let i = 0; i < keys.length; i++) other ||= typeof keys[i] !== 'string' || !(keys[i] in MAP_KEYS);
+  if (other) block('proof-surface', path, 'Expected only Web, Email and TUI');
+  if (email && mail) block('proof-surface', `${path}.email`, 'Supply one Email entry per stage');
+  const alias = email && mail ? NONE : slot(value, email ? 'email' : 'mail');
+  return { web: slot(value, 'web'), email: alias, tui: slot(value, 'tui') };
 }
 
-/** @param {Data} evidence @param {Scope} scope @param {string} surface
- * @param {string} path @param {Report} block @param {boolean} [required]
- */
 function fence(evidence, scope, surface, path, block, required = true) {
   let current = true;
-  for (const key of /** @type {const} */ (['docId', 'rev'])) {
-    if (!required && !Object.hasOwn(evidence, key)) continue;
+  for (let i = 0; i < SCOPE_KEYS.length; i++) {
+    const key = SCOPE_KEYS[i];
+    if (!required && !has(evidence, key)) continue;
     const value = slot(evidence, key);
     if (!(key === 'rev' ? revision(value) : named(value)) || value !== scope[key]) {
       block('proof-scope', `${path}.${key}`, `Expected the current ${key}`);
       current = false;
     }
   }
-  if (Object.hasOwn(evidence, 'surface')) {
-    if (surfaceName(slot(evidence, 'surface')) !== surface) {
+  if (has(evidence, 'surface')) {
+    const tag = slot(evidence, 'surface');
+    if ((tag === 'mail' ? 'email' : tag) !== surface) {
       block('proof-surface', `${path}.surface`, 'Evidence must cover this surface');
       current = false;
-    } else evidence.surface = surface;
+    } else put(evidence, 'surface', surface);
   }
   return current;
 }
 
-/** @param {unknown} value @param {Scope} scope @param {string} surface @param {Report} block */
 function checkpoint(value, scope, surface, block) {
-  const path = `stage1.${surface}`;
-  const verdict = snapshot(value, path, block);
+  const path = `stage1.${surface}`, verdict = snapshot(value, path, block);
   if (!verdict) return null;
-  const current = fence(verdict, scope, surface, path, block);
-  if (slot(verdict, 'status') !== 'pass') {
-    block('checkpoint-failed', `${path}.status`, 'The Safe Checkpoint needs a passing verdict');
-    return null;
-  }
-  return current ? verdict : null;
+  const current = fence(verdict, scope, surface, path, block), pass = slot(verdict, 'status') === 'pass';
+  if (!pass) block('checkpoint-failed', `${path}.status`, 'The Safe Checkpoint needs a passing verdict');
+  return current && pass ? verdict : null;
 }
 
-/** @param {unknown} value @param {Scope} scope @param {string} surface @param {Report} block @param {Report} warn */
 function overlay(value, scope, surface, block, warn) {
   if (value == null) return null;
   const path = `stage2.${surface}`;
-  const status = isDataRecord(value) && slot(value, 'status');
+  const status = isRecord(value) && slot(value, 'status');
   if (status === 'pending' || status === 'rejected') {
-    warn(`taste-${status}`, path, 'Use the Safe Checkpoint for this surface');
-    return null;
+    return warn(`taste-${status}`, path, 'Use the Safe Checkpoint for this surface');
   }
-  if (status !== 'approved') {
-    block('taste-status', `${path}.status`, 'Expected a pending, rejected or approved Taste review');
-    return null;
+  const review = status === 'approved' ? snapshot(value, path, block) : undefined;
+  if (review === undefined || review && slot(review, 'status') !== 'approved') {
+    return block('taste-status', `${path}.status`, 'Expected a pending, rejected or approved Taste review');
   }
-  const review = snapshot(value, path, block);
   if (!review || !fence(review, scope, surface, path, block)) return null;
-
   const capture = slot(review, 'capture');
-  if (!isDataRecord(capture) || !named(slot(capture, 'id'))) {
-    block('taste-capture', `${path}.capture`, 'An approval requires an identified capture');
-    return null;
+  if (!isRecord(capture) || !named(slot(capture, 'id'))) {
+    return block('taste-capture', `${path}.capture`, 'An approval requires an identified capture');
   }
   const audit = slot(review, 'audit');
-  const issues = isDataRecord(audit) && slot(audit, 'issues');
-  if (!isDataRecord(audit) || slot(audit, 'ok') !== true || slot(audit, 'captureId') !== slot(capture, 'id')
-    || (issues !== undefined && (!Array.isArray(issues) || issues.length !== 0))) {
-    block('taste-audit', `${path}.audit`, 'An approval requires a passing audit for its capture');
-    return null;
+  const issues = isRecord(audit) && slot(audit, 'issues');
+  if (issues === false || slot(audit, 'ok') !== true || slot(audit, 'captureId') !== slot(capture, 'id')
+    || (issues !== undefined && (!call(isArray, issues) || issues.length !== 0))) {
+    return block('taste-audit', `${path}.audit`, 'An approval requires a passing audit for its capture');
   }
-  const currentCapture = fence(capture, scope, surface, `${path}.capture`, block, false);
-  const currentAudit = fence(audit, scope, surface, `${path}.audit`, block, false);
-  return currentCapture && currentAudit ? review : null;
+  const current = fence(capture, scope, surface, `${path}.capture`, block, false);
+  return fence(audit, scope, surface, `${path}.audit`, block, false) && current ? review : null;
 }
 
-/** @param {unknown} doc @param {Scope} scope @param {Report} block */
 function fieldValues(doc, scope, block) {
-  if (!isDataRecord(doc)) {
-    block('proof-data', 'doc', 'Expected a document record');
-    return null;
-  }
-  if (Object.hasOwn(doc, 'id') && slot(doc, 'id') !== scope.docId) {
-    block('proof-scope', 'doc.id', 'Expected the current document ID');
-  }
-  if (Object.hasOwn(doc, '_rev') && slot(doc, '_rev') !== scope.rev) {
-    block('proof-scope', 'doc._rev', 'Expected the current revision');
-  }
+  if (!isRecord(doc)) return block('proof-data', 'doc', 'Expected a document record');
+  if (has(doc, 'id') && slot(doc, 'id') !== scope.docId) block('proof-scope', 'doc.id', ID);
+  if (has(doc, '_rev') && slot(doc, '_rev') !== scope.rev) block('proof-scope', 'doc._rev', REV);
   return snapshot(slot(doc, 'fields'), 'doc.fields', block);
 }
 
-/**
- * Assemble a proof for the current docId and rev from { docId, rev, doc, schema, stage1, stage2 }.
- * Supply doc.fields and its Document Field schema, even for a document with no fields. Each Stage 1
- * entry carries { docId, rev, status }. The optional Stage 2 map carries entries with status pending,
- * rejected or approved. Approved entries need the same docId and rev, capture { id }, and audit
- * { captureId, ok }. The audit must pass for that capture. Either map accepts mail as an alias for email.
- * An eligible bundle has a deterministic JSON payload. A blocked bundle has null stage and payload.
- * @param {unknown} input
- */
+/** A proof for { docId, rev, doc, schema, stage1, stage2 }; mail is an alias for email. @param {unknown} input */
 export function assemblePublishProof(input) {
-  /** @type {Finding[]} */ const blockers = [];
-  /** @type {Finding[]} */ const warnings = [];
-  /** @type {Report} */ const block = (code, path, message) => { blockers.push({ code, path, message }); };
-  /** @type {Report} */ const warn = (code, path, message) => { warnings.push({ code, path, message }); };
-  const data = isDataRecord(input) ? input : {};
-  const docId = slot(data, 'docId');
-  const rawRev = slot(data, 'rev');
-  const rev = rawRev === 0 ? 0 : revision(rawRev) ? rawRev : null;
+  const blockers = [], warnings = [], block = report(blockers), warn = report(warnings);
+  const data = isRecord(input) ? input : {};
+  const docId = slot(data, 'docId'), rawRev = slot(data, 'rev');
+  const rev = revision(rawRev) ? rawRev : null;
   const scope = { docId, rev };
-  if (!named(docId)) block('proof-scope', 'docId', 'Expected the current document ID');
-  if (rev === null) block('proof-scope', 'rev', 'Expected the current revision');
+  if (!named(docId)) block('proof-scope', 'docId', ID);
+  if (rev === null) block('proof-scope', 'rev', REV);
   const fields = fieldValues(slot(data, 'doc'), scope, block);
   const schema = snapshot(slot(data, 'schema'), 'schema', block);
-  if (schema) {
-    for (const { code, path, message } of validateFieldSchema(schema)) {
-      block(code, path ? `schema.${path}` : 'schema', message);
-    }
+  seal(schema);
+  const found = schema ? validateFieldSchema(schema) : [];
+  for (let i = 0; i < found.length; i++) {
+    const { code, path, message } = found[i];
+    block(code, path ? `schema.${path}` : 'schema', message);
   }
-
   const stage1 = stageMap(slot(data, 'stage1'), 'stage1', block);
   const stage2 = stageMap(slot(data, 'stage2'), 'stage2', block);
-  const surfaces = Object.fromEntries(SURFACES.map((surface) => [surface, {
-    checkpoint: checkpoint(stage1[surface], scope, surface, block),
-    overlay: overlay(stage2[surface], scope, surface, block, warn),
-  }]));
-  const eligible = blockers.length === 0;
-  const stage = eligible ? (Object.values(surfaces).some((entry) => entry.overlay) ? 2 : 1) : null;
-  const canonicalPayload = eligible ? JSON.stringify({ version: 1, docId, rev, stage, doc: { fields }, schema,
-    surfaces }) : null;
-  return freezeData({ eligible, stage, rev, surfaces, blockers, warnings, canonicalPayload });
+  const surfaces = {};
+  let overlaid = false;
+  for (let i = 0; i < SURFACES.length; i++) {
+    const surface = SURFACES[i], entry = {
+      checkpoint: checkpoint(stage1[surface], scope, surface, block),
+      overlay: overlay(stage2[surface], scope, surface, block, warn),
+    };
+    overlaid ||= entry.overlay !== null;
+    put(surfaces, surface, entry);
+  }
+  const eligible = blockers.length === 0, stage = eligible ? (overlaid ? 2 : 1) : null;
+  const payload = { version: 1, docId, rev, stage, doc: { fields }, schema, surfaces };
+  const canonicalPayload = eligible ? seal(payload) : null;
+  const result = { eligible, stage, rev, surfaces, blockers, warnings, canonicalPayload };
+  seal(result);
+  return result;
 }
