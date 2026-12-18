@@ -85,6 +85,18 @@ test('a pattern that is not a plain RegExp matches nothing and runs none of its 
   assert.deepEqual([matches(/a/, 'a'), matches(/b/, 'a'), matches(new Named('a'), 'cat')], [true, false, true]);
 });
 
+test('RegExp.prototype with a numeric lastIndex of its own matches nothing and throws nothing', () => {
+  const got = planted([[RegExp.prototype, 'lastIndex', field(0)]], () => {
+    try {
+      return [matches(RegExp.prototype, 'a'), matches(RegExp.prototype, '')];
+    } catch (error) {
+      return error;
+    }
+  });
+  assert.deepEqual(got, [false, false]);
+  assert.equal(Object.hasOwn(RegExp.prototype, 'lastIndex'), false);
+});
+
 test('replaced built-ins and a polluted Object.prototype change no answer', () => {
   const expected = answers();
   const boom = () => { throw new Error('planted'); };

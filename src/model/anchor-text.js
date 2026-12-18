@@ -5,9 +5,9 @@
 // string, an index or length that is not a number, and a pattern that is not a plain RegExp get the empty answer, so
 // no toString, valueOf, getter or proxy trap a caller hands in ever runs.
 
-const apply = Reflect.apply, exec = RegExp.prototype.exec;
+const apply = Reflect.apply, REGEXP_PROTO = RegExp.prototype, exec = REGEXP_PROTO.exec;
 const getOwn = Object.getOwnPropertyDescriptor, isSafeInteger = Number.isSafeInteger;
-const sourceOf = /** @type {() => string} */ (getOwn(RegExp.prototype, 'source')?.get);
+const sourceOf = /** @type {() => string} */ (getOwn(REGEXP_PROTO, 'source')?.get);
 const charCodeAt = String.prototype.charCodeAt, sliceText = String.prototype.slice;
 const normalizeText = String.prototype.normalize, lowerText = String.prototype.toLowerCase;
 const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
@@ -25,10 +25,10 @@ const LABEL_MAX = 48;
 const hit = (pattern, text) => apply(exec, pattern, [text]) !== null;
 
 /** True for a real RegExp whose lastIndex is a number, which exec reads with no planted valueOf; a proxy or any other
- * object is refused by the source getter's slot check before one of its traps or members can run.
- * @param {unknown} pattern */
+ * object is refused by the source getter's slot check before one of its traps or members can run. RegExp.prototype
+ * passes that check with no matcher of its own, so it is refused by name. @param {unknown} pattern */
 function plainPattern(pattern) {
-  if (typeof pattern !== 'object' || pattern === null) return false;
+  if (typeof pattern !== 'object' || pattern === null || pattern === REGEXP_PROTO) return false;
   try {
     apply(sourceOf, pattern, []);
   } catch {
