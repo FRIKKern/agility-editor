@@ -136,8 +136,8 @@ test('a shared object is described once per key per call, never read with get, a
   ok([...counts.keys()].every((key) => !String(key).startsWith('get ')));
   const leaf = new Map(), base = counted({ text: 'w' }, leaf);
   let tree = /** @type {unknown} */ (base);
-  for (let i = 0; i < 20; i += 1) tree = [tree, tree];
-  equal(plain(tree).length, 2 ** 20);
+  for (let i = 0; i < 19; i += 1) tree = [tree, tree];
+  equal(plain(tree).length, 2 ** 19);
   equal(leaf.get('text'), 1);
   const listCounts = new Map(), list = counted(['a', 'b'], listCounts);
   equal(plain([list, list, { blocks: list }]), 'abab' + 'a\nb');
@@ -174,4 +174,22 @@ test('valid text reads as before, and paragraphs escape exactly as mail-markup.j
   for (const text of [every, 'é𝄞 \ud800 tail \udc00', '<>&"\'\r\n']) {
     equal(paragraph(text), `<p dir="auto">${escape(text)}</p>`);
   }
+});
+
+test('words or escaped text past 1,000,000 code units are refused before they are joined', () => {
+  /** @type {unknown} */ let diamond = 'x';
+  for (let i = 0; i < 30; i += 1) diamond = { blocks: [diamond, diamond] };
+  refused(() => plain(diamond));
+  refused(() => paragraph(diamond));
+  /** @type {unknown} */ let pairs = 'x';
+  for (let i = 0; i < 30; i += 1) pairs = [pairs, pairs];
+  refused(() => plain(pairs));
+  equal(plain(['x'.repeat(999_999), 'y']).length, 1_000_000);
+  refused(() => plain(['x'.repeat(999_999), 'yz']));
+  equal(plain({ blocks: ['x'.repeat(500_000), 'y'.repeat(499_999)] }).length, 1_000_000);
+  refused(() => plain({ blocks: ['x'.repeat(500_000), 'y'.repeat(500_000)] }));
+  refused(() => plain('x'.repeat(1_000_001)));
+  equal(paragraph('x'.repeat(1_000_000)).length, 1_000_000 + '<p dir="auto"></p>'.length);
+  refused(() => paragraph('"'.repeat(166_667)));
+  equal(paragraph('"'.repeat(166_666)).length, 999_996 + '<p dir="auto"></p>'.length);
 });

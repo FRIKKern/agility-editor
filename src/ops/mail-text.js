@@ -1,7 +1,8 @@
 // The words mail shows of a value, or a refusal for content mail cannot carry.
 // The value is read as own enumerable data, each (object, key) described once per call however often the object is
 // met, with every built-in taken at module load: no getter, setter or prototype member runs or supplies words. A
-// hostile or revoked proxy, a list whose own length is not 0 to 65,535 and content nested past 64 levels are refused.
+// hostile or revoked proxy, a list whose own length is not 0 to 65,535, content nested past 64 levels and words or
+// escaped text past 1,000,000 UTF-16 code units are refused.
 
 const apply = Reflect.apply, describe = Object.getOwnPropertyDescriptor, hasOwn = Object.hasOwn;
 const freeze = Object.freeze, isArray = Array.isArray, isFinite = Number.isFinite, isInteger = Number.isInteger;
@@ -11,6 +12,8 @@ const mapHas = Map.prototype.has, toWellFormed = String.prototype.toWellFormed;
 const MAX_DEPTH = 64;
 // A longer list is refused, so a list's own length cannot make a loop run for ever.
 const MAX_LENGTH = 65535;
+// Longer words or escaped text are refused before they are joined, so shared content cannot double them past memory.
+const MAX_TEXT = 1_000_000;
 // Map keys beside an object's property keys: whether it is a list, and that a trap threw.
 const LIST = freeze({ __proto__: null }), HOSTILE = freeze({ __proto__: null });
 // The same references as mail-markup.js `escape`, looked up in a record with no prototype.
@@ -35,6 +38,8 @@ export function refuse(code, message) {
 
 /** @returns {never} */
 const notText = () => refuse('mail-text', 'expected plain text or text-bearing content');
+/** @returns {never} */
+const tooLong = () => refuse('mail-text', 'text longer than 1000000 characters');
 
 /** A reader for one call. It gives an object's own enumerable data value at a key (a list's `length` too), or
  * undefined; a getter, setter or prototype member is no value. Each (object, key) is described once, and a trap
@@ -76,7 +81,11 @@ export function plain(value) {
       return refuse('mail-text', 'expected a list of at most 65535 places');
     }
     let out = '';
-    for (let i = 0; i < length; i += 1) out += (i ? gap : '') + text(read(list, i), depth + 1);
+    for (let i = 0; i < length; i += 1) {
+      const piece = (i ? gap : '') + text(read(list, i), depth + 1);
+      if (out.length + piece.length > MAX_TEXT) tooLong();
+      out += piece;
+    }
     return out;
   };
   /** An object's words: a list's places, a record's blocks, else its text or content. @param {object} from
@@ -96,7 +105,7 @@ export function plain(value) {
    * @param {unknown} from @param {number} depth @returns {string} */
   const text = (from, depth) => {
     if (from == null) return '';
-    if (typeof from === 'string') return from;
+    if (typeof from === 'string') return from.length > MAX_TEXT ? tooLong() : from;
     if (typeof from === 'boolean' || isFinite(from)) return SavedString(from);
     if (typeof from !== 'object') return notText();
     if (depth >= MAX_DEPTH) return refuse('mail-text', 'content nested past 64 levels');
@@ -113,7 +122,11 @@ export function plain(value) {
 function escapeText(text) {
   const whole = apply(toWellFormed, text, []);
   let out = '';
-  for (let i = 0; i < whole.length; i += 1) out += ENTITY[whole[i]] ?? whole[i];
+  for (let i = 0; i < whole.length; i += 1) {
+    const piece = ENTITY[whole[i]] ?? whole[i];
+    if (out.length + piece.length > MAX_TEXT) tooLong();
+    out += piece;
+  }
   return out;
 }
 
