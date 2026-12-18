@@ -114,6 +114,15 @@ test('each (object, key) is read once per call, shared objects and lists too', (
   assert.deepEqual(viaGrid.ghost, plain.ghost);
 });
 
+test('a list the place\'s area and the snapshot share is described once on a press', () => {
+  const a = counted([2, 3, 4, 6]);
+  const s = section();
+  s.layout.frames.wide.places.b1.area = a.proxy;
+  const start = startResize(s, 'wide', 'b1', 'e', { x: 580, y: 140 }, { ...m, colStart: a.proxy });
+  assert.deepEqual(twice(a.n), []);
+  assert.deepEqual([start.orig, start.ghost.x], [[2, 3, 4, 6], 4]);
+});
+
 test('a hostile proxy holds nothing and throws nothing; a press on one names no frame', () => {
   for (const bad of [thrower(), revoked()]) {
     const pulled = updateResize(bad, bad);

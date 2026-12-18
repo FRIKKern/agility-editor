@@ -11,9 +11,10 @@
 import { snapColumn, snapRow } from '../../geometry/snap.js';
 import { keepsShape, ratioOf, shapeRows } from './resize-ratio.js';
 import { mirrorsPull, mirrorSpan, mirrorArea } from './resize-mirror.js';
-import { areaOf, boxOf, dropOp } from './drop.js';
+import { boxOf, dropOp } from './drop.js';
 
-const SavedMap = Map, { get: mapGet, set: mapSet, has: mapHas } = Map.prototype;
+const SavedMap = Map, SavedError = Error, { get: mapGet, set: mapSet, has: mapHas } = Map.prototype;
+const LIST = Symbol('list');
 const apply = Reflect.apply, ownKeys = Reflect.ownKeys;
 const { getOwnPropertyDescriptor: describe, defineProperty, hasOwn } = Object;
 const isArray = Array.isArray, isSafeInteger = Number.isSafeInteger, { max, min } = Math;
@@ -70,11 +71,23 @@ function put(on, key, value) {
     writable: true, configurable: true }));
 }
 
-/** A copy of an array of own enumerable data items, no holes, or null. @param {Reads} reads @param {unknown} list
- * @returns {unknown[] | null} */
+/** A copy of an array of own enumerable data items, no holes, or null; made once per call, so a list shared by two
+ * inputs is described once. @param {Reads} reads @param {unknown} list @returns {unknown[] | null} */
 function listOf(reads, list) {
   try {
     if (!isArray(list)) return null;
+  } catch {
+    return null;
+  }
+  let seen = apply(mapGet, reads, [list]);
+  if (seen === undefined) apply(mapSet, reads, [list, seen = new SavedMap()]);
+  if (!apply(mapHas, seen, [LIST])) apply(mapSet, seen, [LIST, copyList(reads, list)]);
+  return apply(mapGet, seen, [LIST]);
+}
+
+/** @param {Reads} reads @param {unknown} list @returns {unknown[] | null} */
+function copyList(reads, list) {
+  try {
     const length = entryOf(reads, list, 'length')?.value;
     if (typeof length !== 'number' || !isSafeInteger(length) || length < 0) return null;
     const keys = ownKeys(/** @type {object} */ (list));
@@ -120,6 +133,25 @@ function keysOf(v) {
   }
 }
 
+const say = (/** @type {unknown} */ v) => (typeof v === 'string' ? v : 'that');
+
+/** drop.js areaOf on this call's reads, with frameAt's implied compact frame, so a list the place and the snapshot
+ * share is read once. @param {Reads} reads @param {unknown} section @param {unknown} frame @param {unknown} id
+ * @param {unknown} derived @returns {Area} */
+function areaOf(reads, section, frame, id, derived) {
+  const frames = own(reads, own(reads, section, 'layout'), 'frames');
+  let f = typeof frame === 'string' ? own(reads, frames, frame) : undefined;
+  if (f === undefined && frame === 'compact' && !entryOf(reads, frames, 'compact')?.enumerable
+    && own(reads, own(reads, frames, 'wide'), 'ref') === true) f = { __proto__: null };
+  if (!f) throw new SavedError(`${say(frame)} is not a frame of this section`);
+  const places = own(reads, f, 'places');
+  const place = typeof id === 'string' ? own(reads, places ?? derived, id) : undefined;
+  const area = place ? listOf(reads, own(reads, place, 'area')) : null;
+  const hint = places ? '' : ': pass its derived boxes';
+  if (area === null) throw new SavedError(`${say(id)} has no place in ${say(frame)}${hint}`);
+  return /** @type {Area} */ (area);
+}
+
 const clamp = (/** @type {number} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => max(lo, min(v, hi));
 
 /**
@@ -133,7 +165,7 @@ export function startResize(section, frame, id, dir, pointer, snapshot, opts) {
   /** @type {Reads} */ const reads = new SavedMap();
   const derived = own(reads, opts, 'derived'), floor = own(reads, opts, 'leastCols');
   const leastCols = typeof floor === 'number' ? floor : 1;
-  const orig = areaOf(section, frame, id, derived);
+  const orig = areaOf(reads, section, frame, id, derived);
   const ghost = boxOf(gridOf(reads, snapshot), orig);
   return { sid: /** @type {string} */ (own(reads, section, 'id')), frame, id, dir, m: snapshot, orig, target: orig,
     ghost, x0: num(reads, pointer, 'x'), y0: num(reads, pointer, 'y'), leastCols, ratio0: ratioOf(ghost),
