@@ -131,6 +131,15 @@ test('a swapped list iterator leaves a refusal whole: no destructuring or spread
     ['unsafe-key layout.constructor', 'block blocks.0']);
 });
 
+test('an empty key keeps its own path segment, so a prototype key under it is named where it is', () => {
+  const section = { ...stored(), '': { constructor: 1 } };
+  const error = thrown(() => migrateSection(section));
+  assert.ok(error instanceof StoredSectionError);
+  assert.equal(error.path, 'section..constructor');
+  const message = 'constructor is not allowed as a key';
+  assert.deepEqual(error.findings, [{ code: 'unsafe-key', path: '.constructor', message }]);
+});
+
 test('a value given twice is read once and copied twice, sharing nothing', () => {
   const counts = { ownKeys: 0, describe: 0, get: 0 };
   const grid = new Proxy({ row: 'md', gap: 'sm' }, {

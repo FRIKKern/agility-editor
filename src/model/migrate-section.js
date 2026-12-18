@@ -130,14 +130,15 @@ function unsafeKeys(section) {
     }
   }
   /** @type {Finding[]} */ const out = [];
-  /** @type {[unknown, string, number][]} */ const pending = [[section, '', 0]];
+  // The root's path is undefined, not '', so an empty key keeps its segment.
+  /** @type {[unknown, string | undefined, number][]} */ const pending = [[section, undefined, 0]];
   let top = 1;
   while (top > 0) {
     const next = own(pending, --top), value = next[0], path = next[1], depth = next[2];
     if (value === null || typeof value !== 'object') continue;
     const keys = keysOf(value);
     for (let i = 0; i < keys.length; i++) {
-      const key = keys[i], at = path ? `${path}.${key}` : key;
+      const key = keys[i], at = path === undefined ? key : `${path}.${key}`;
       const onPath = depth >= 0 && depth < PATH.length && (PATH[depth] === '*' || PATH[depth] === key);
       const placeKey = depth === PATH.length && owns(ids, key);
       if (owns(UNSAFE_KEYS, key) && !placeKey) append(out, finding('unsafe-key', at, `${key} is not allowed as a key`));
