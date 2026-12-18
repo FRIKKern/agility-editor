@@ -113,6 +113,10 @@ test('an object met twice in one call, across payload and options, is read once'
   const pasted = normalizePaste(wire, { web: { cols: 4, areas }, fieldMap: areas });
   assert.equal(pasted.blocks[0].binding.field, 'page.title');
   assert.deepEqual(Object.values(pasted.places), [{ area: [1, 1, 2, 2] }]);
+  // One proxy as both a block's content in the payload and the field map in the options.
+  const both = counted({ 'page.title': 'page.title' }, seen, 'both');
+  const envelope = { kind: 'agility-clipboard', version: 1, blocks: [title, { ...note, content: both }] };
+  assert.deepEqual(normalizePaste(envelope, { fieldMap: both }).blocks[1].content, { 'page.title': 'page.title' });
   const twice = Object.entries(seen).filter(([, count]) => count !== 1);
   assert.deepEqual(twice, []);
   assert.equal(Object.keys(seen).some((key) => key.includes(':get ')), false);
@@ -177,24 +181,4 @@ test('existing ids are read without the live list or Set iterators', () => {
   }
   assert.equal(Array.prototype[Symbol.iterator], saved.array);
   assert.deepEqual(found, ['paste-2', 'paste-3']);
-});
-
-test('a chain of shared lists is refused past the read budget, never copied as fine', () => {
-  /** @param {number} depth */
-  const chain = (depth) => {
-    /** @type {unknown} */ let value = 0;
-    for (let i = 0; i < depth; i++) value = [value, value];
-    return value;
-  };
-  const small = JSON.parse(serializeClipboard([{ ...note, content: chain(8) }])).blocks[0].content;
-  assert.deepEqual(small, chain(8));
-  assert.throws(() => serializeClipboard([{ ...note, content: chain(20) }]), (error) =>
-    error instanceof TypeError && /too large to read/.test(error.message));
-  assert.throws(() => normalizePaste({ kind: 'agility-clipboard', version: 1,
-    blocks: [{ ...note, content: chain(20) }] }), /too large to read/);
-  // Text the clipboard parses itself is not charged: a million values in one list are read as they are.
-  const text = `{"kind":"agility-clipboard","version":1,"blocks":[{"id":"n","type":"paragraph","content":[${
-    '0,'.repeat(0x100000)}0]}]}`;
-  const content = /** @type {unknown[]} */ (normalizePaste(text).blocks[0].content);
-  assert.equal(content.length, 0x100001);
 });

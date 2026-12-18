@@ -56,19 +56,23 @@ function step(call) {
   if (++call.steps > MAX_STEPS) invalid('the input is too large to read');
 }
 
-/** `value` read once per call. @param {Call} call @param {object} value @param {string} reason */
-function read(call, value, reason) {
+/** `value` read once per call. When `charged`, each own key, a symbol too, counts as a visit before it is read;
+ * past the budget the call is refused outside the trap guard, so no trap error can hide it.
+ * @param {Call} call @param {object} value @param {string} reason @param {boolean} [charged] */
+function read(call, value, reason, charged = true) {
   /** @type {Raw | null | undefined} */ let raw = apply(memoGet, call.memo, [value]);
   if (raw === undefined) {
     raw = null;
+    let over = false;
     try {
       const proto = apply(protoOf, undefined, [value]), list = apply(isArray, undefined, [value]);
       /** @type {PropertyKey[]} */ const keys = apply(ownKeys, undefined, [value]);
       /** @type {Raw} */
       const next = { proto, list, count: keys.length, symbols: 0, names: [], slots: { __proto__: null } };
-      for (let i = 0; i < keys.length; i++) {
+      for (let i = 0; i < keys.length && !over; i++) {
         const key = keys[i];
-        if (typeof key !== 'string') next.symbols++;
+        if (charged && ++call.steps > MAX_STEPS) over = true;
+        else if (typeof key !== 'string') next.symbols++;
         else {
           put(next.names, next.names.length, key);
           put(next.slots, key, apply(describe, undefined, [value, key]));
@@ -76,6 +80,7 @@ function read(call, value, reason) {
       }
       raw = next;
     } catch { /* unreadable: refused below */ }
+    if (over) invalid('the input is too large to read');
     apply(memoSet, call.memo, [value, raw]);
   }
   if (raw === null) invalid(reason);
@@ -195,7 +200,7 @@ export function copyJson(call, value, depth, charged) {
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return value;
   if (typeof value === 'number' && apply(finite, undefined, [value])) return value;
   if (typeof value !== 'object') invalid('expected a JSON value');
-  const raw = read(call, value, 'unreadable JSON data');
+  const raw = read(call, value, 'unreadable JSON data', charged);
   if (raw.list ? raw.proto !== ARRAY : raw.proto !== OBJECT && raw.proto !== null)
     invalid('expected a plain JSON object or array');
   if (apply(isActive, call.active, [value])) invalid('JSON data must be acyclic');
