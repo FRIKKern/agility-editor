@@ -1,6 +1,6 @@
 # Shipping the Agility embed
 
-Use Node 22 and Git in a clean Agility checkout at the reviewed commit. Install the pinned build tools
+Use Node 22.12 or later and Git in a clean Agility checkout at the reviewed commit. Install the pinned build tools
 and choose an empty or new directory whose path contains no symlinks.
 
 ```sh
