@@ -126,3 +126,67 @@ test('replaced built-ins change no note, word or text', () => {
   equal(ready, '4 blocks still have their starter words: “Ready?”, “Ready?”, “Ready?”, “Ready?” '
     + 'Write your own before you publish.');
 });
+
+test('a nested binding is copied once: its mode getter never runs and an inherited mode changes nothing', () => {
+  const plain = { id: 'b', type: 'action', label: 'Book', href: 'https://example.com/', binding: { field: 'cta' } };
+  const before = starterNotes([plain], {});
+  let ran = 0;
+  const binding = { field: 'cta', get mode() { ran += 1; return 'link'; } };
+  const proto = loose(Object.prototype);
+  /** @type {unknown[]} */ let after = [];
+  try {
+    proto.mode = 'value';
+    after = [starterNotes([{ ...plain, binding }], {}), starterNotes([plain], {}), [...starterWords(plain, {})]];
+  } finally {
+    delete proto.mode;
+  }
+  equal(ran, 0);
+  deepEqual(after, [before, before, [...starterWords(plain, {})]]);
+});
+
+test('the same proxy twice in a list, or as a block and its doc, is described once per call', () => {
+  /** @type {Map<string, number>} */ const reads = new Map();
+  const block = counted({ ...HEADING }, reads, 'block');
+  deepEqual(alone([block, block]), [HEADING_NOTE, HEADING_NOTE]);
+  /** @type {Map<string, number>} */ const both = new Map();
+  const shared = counted({ ...HEADING }, both, 'block');
+  deepEqual(starterNotes([shared], shared, [shared]).map((note) => note.alone), [HEADING_NOTE]);
+  for (const map of [reads, both]) {
+    for (const [key, count] of map) {
+      equal(key.includes(' get:'), false, `${key} is got`);
+      equal(count, 1, `${key} once`);
+    }
+  }
+  equal(reads.get('block describe:heading'), 1);
+});
+
+test('a list block\'s items are described once and named with no live built-in', () => {
+  const LIST_NOTE = 'List “First point” still says its starter words.';
+  /** @type {Map<string, number>} */ const reads = new Map();
+  const items = counted(['First point', 'Second point', 'Third point'], reads, 'items');
+  deepEqual(alone([{ id: 'l', type: 'list', items }]), [LIST_NOTE]);
+  for (const [key, count] of reads) {
+    equal(key.includes(' get:'), false, `${key} is got`);
+    equal(count, 1, `${key} once`);
+  }
+  equal(reads.get('items describe:length'), 1);
+  const list = { id: 'l', type: 'list', items: ['First point', 'Second point', 'Third point'] };
+  /** @type {[object, PropertyKey, unknown][]} */ const members = [
+    [Number, 'isSafeInteger', Number.isSafeInteger], [Number, 'isFinite', Number.isFinite],
+    [Reflect, 'ownKeys', Reflect.ownKeys], [Reflect, 'apply', Reflect.apply],
+    [Object, 'getOwnPropertyDescriptor', Object.getOwnPropertyDescriptor], [Object, 'hasOwn', Object.hasOwn],
+    [Object, 'defineProperty', Object.defineProperty], [Object, 'create', Object.create],
+    [Object, 'assign', Object.assign], [String.prototype, 'replace', String.prototype.replace],
+    [String.prototype, 'trim', String.prototype.trim], [RegExp.prototype, 'exec', RegExp.prototype.exec],
+    [RegExp.prototype, Symbol.replace, RegExp.prototype[Symbol.replace]], [globalThis, 'Number', Number],
+    [globalThis, 'Object', Object], [globalThis, 'Reflect', Reflect], [globalThis, 'Set', Set]];
+  /** @type {unknown} */ let after;
+  try {
+    for (const [owner, key] of members) loose(owner)[/** @type {string} */ (key)] = () => { throw new Error('live'); };
+    after = starterNotes([list]);
+  } finally {
+    for (const [owner, key, value] of members) loose(owner)[/** @type {string} */ (key)] = value;
+  }
+  deepEqual(after, starterNotes([list]));
+  equal(starterNotes([list])[0].alone, LIST_NOTE);
+});

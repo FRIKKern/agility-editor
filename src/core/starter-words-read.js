@@ -8,7 +8,8 @@ import { isList } from '../model/own-data.js';
 const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.defineProperty;
 const describe = Reflect.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys, hasOwn = Object.hasOwn;
 const create = Object.create, toText = String, isSafe = Number.isSafeInteger;
-const SavedURL = URL, SavedSet = Set;
+const SavedURL = URL, SavedSet = Set, SavedWeakMap = WeakMap;
+const memoGet = WeakMap.prototype.get, memoSet = WeakMap.prototype.set, memoHas = WeakMap.prototype.has;
 const trimText = String.prototype.trim, charCodeAt = String.prototype.charCodeAt;
 const mapGet = Map.prototype.get, setHas = Set.prototype.has, setAdd = Set.prototype.add;
 const hrefOf = /** @type {() => string} */ (/** @type {PropertyDescriptor} */ (describe(URL.prototype, 'href')).get);
@@ -49,15 +50,46 @@ function ownEntries(value, list) {
   }
 }
 
-/** A record's own data, read once, or null when the value is no record (a list, a primitive) or a trap makes it
- * unreadable. @param {unknown} value @returns {Record<string, unknown> | null} */
-export function readRecord(value) {
-  if (value === null || typeof value !== 'object' || isList(value)) return null;
-  return ownEntries(value, false);
+/** @typedef {WeakMap<object, unknown>} Memo the copies made in one call, by the object they copy */
+
+/** A fresh memo for one call. @returns {Memo} */
+export const memo = () => construct(SavedWeakMap, []);
+
+/** A deep copy of a value's own data, each object described once per memo however often it appears: a record as a
+ * record with no prototype, a list as an array with the same length and holes. A function, a symbol and what a trap
+ * makes unreadable are undefined. @param {unknown} value @param {Memo} seen @returns {unknown} */
+export function snapshot(value, seen) {
+  if (typeof value === 'function' || typeof value === 'symbol') return undefined;
+  if (value === null || typeof value !== 'object') return value;
+  if (apply(memoHas, seen, [value])) return apply(memoGet, seen, [value]);
+  const list = isList(value), copy = list ? [] : blank();
+  apply(memoSet, seen, [value, copy]);
+  apply(memoSet, seen, [copy, copy]);
+  const data = ownEntries(value, list);
+  const length = /** @type {number} */ (list && data ? data.length : 0);
+  if (!data || (list && (typeof length !== 'number' || !apply(isSafe, undefined, [length]) || length < 0))) {
+    apply(memoSet, seen, [value, undefined]);
+    return undefined;
+  }
+  const keys = apply(ownKeys, undefined, [data]);
+  for (let i = 0; i < keys.length; i++) {
+    const key = /** @type {string} */ (keys[i]), index = +key;
+    if (list && !(index >= 0 && index < length && apply(isSafe, undefined, [index]) && `${index}` === key)) continue;
+    put(copy, key, snapshot(data[key], seen));
+  }
+  if (list) apply(define, undefined, [copy, 'length', { __proto__: null, value: length }]);
+  return copy;
 }
 
-/** A list's own items below its own `length`, in index order, holes skipped, each key described once; an unreadable
- * list, or one whose length is an accessor, has none. @param {unknown} value @returns {unknown[]} */
+/** A record's copy, made once per memo, or null when the value is no record (a list, a primitive) or a trap makes
+ * it unreadable. @param {unknown} value @param {Memo} [seen] @returns {Record<string, unknown> | null} */
+export function readRecord(value, seen = memo()) {
+  if (value === null || typeof value !== 'object' || isList(value)) return null;
+  return /** @type {Record<string, unknown> | null} */ (snapshot(value, seen) ?? null);
+}
+
+/** A list's own items below its own `length`, in index order, holes skipped. @param {unknown} value
+ * @returns {unknown[]} */
 function readList(value) {
   /** @type {unknown[]} */ const items = [];
   const data = isList(value) ? ownEntries(/** @type {object} */ (value), true) : null;
@@ -92,13 +124,13 @@ export function flatOne(value) {
 }
 
 /** A list's own records below its own length, each read once; a value that is no record is left out, and a value
- * that is no list has none. @param {unknown} value @returns {Record<string, unknown>[]} */
-export function readRecords(value) {
+ * that is no list has none. @param {unknown} value @param {Memo} [seen] @returns {Record<string, unknown>[]} */
+export function readRecords(value, seen = memo()) {
   /** @type {Record<string, unknown>[]} */ const out = [];
   if (!isList(value)) return out;
-  const items = readList(value);
+  const items = readList(snapshot(value, seen));
   for (let i = 0; i < items.length; i++) {
-    const data = readRecord(items[i]);
+    const data = readRecord(items[i], seen);
     if (data) append(out, data);
   }
   return out;

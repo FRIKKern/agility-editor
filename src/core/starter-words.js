@@ -8,8 +8,8 @@ import { displayBlock } from '../model/bound-display.js';
 import { withoutStop } from '../model/short-label.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import {
-  append, blank, endsQuotedStop, flatOne, holds, host, joined, lookup, normal, primitiveText, put, readRecord,
-  readRecords, recordOrBlank, setOf, textOr, trim,
+  append, blank, endsQuotedStop, flatOne, holds, host, joined, lookup, memo, normal, primitiveText, put, readRecord,
+  readRecords, recordOrBlank, setOf, snapshot, textOr, trim,
 } from './starter-words-read.js';
 
 /** The slots a template fills with words for the author to replace: never its type, tone, kind or level. */
@@ -119,9 +119,9 @@ function wordHits(visible) {
  */
 export function starterWords(block, doc, fields) {
   try {
-    const data = readRecord(block);
+    const seen = memo(), data = readRecord(block, seen);
     if (!data) return setOf([]);
-    const hits = wordHits(visibleSlots(shownOf(data, doc, fields)));
+    const hits = wordHits(visibleSlots(shownOf(data, snapshot(doc, seen), snapshot(fields, seen))));
     /** @type {string[]} */ const words = [];
     for (let i = 0; i < hits.length; i++) append(words, trim(hits[i].value));
     return setOf(words);
@@ -139,9 +139,10 @@ export function starterWords(block, doc, fields) {
 export function starterNotes(blocks, doc, fields) {
   /** @type {ReturnType<typeof starterNotes>} */ const notes = [];
   try {
-    const records = readRecords(blocks);
+    const seen = memo(), records = readRecords(blocks, seen), docData = snapshot(doc, seen);
+    const titles = snapshot(fields, seen);
     for (let b = 0; b < records.length; b++) {
-      const data = records[b], shown = shownOf(data, doc, fields);
+      const data = records[b], shown = shownOf(data, docData, titles);
       const hits = wordHits(visibleSlots(shown));
       const words = hits.length > 0;
       const links = starterIndices(shown, 'href', normal);

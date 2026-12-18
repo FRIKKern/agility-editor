@@ -22,7 +22,7 @@ function isSpace(code) {
 const spaceAt = (text, at) => isSpace(apply(charCodeAt, text, [at]));
 
 /** The text with each run of white space as one space, as `replace(/\s+/g, ' ')` gives. @param {string} text */
-function fold(text) {
+export function fold(text) {
   const length = text.length;
   let words = '', start = 0;
   for (let i = 0; i < length; i++) {
