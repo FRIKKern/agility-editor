@@ -126,3 +126,39 @@ test('content nested past 64 levels supplies no words; a list inside itself draw
   const html = mailList({ items: [item] }) ?? '';
   equal(html.split('Again').length - 1, 7, 'one item per level the reader nests');
 });
+
+test('replaced String, RegExp, Map and Set members change no words, spacing, escaping or binding', () => {
+  const RICH = { task: true, items: [{ text: [' Pack  ', { text: 'the  <bag>' }], checked: true },
+    { content: [{ blocks: ['Leave', 'early'] }] }, 7] };
+  const before = [mailList(RICH), mailList({ binding: { field: 'title' }, items: ['x'] })];
+  const boom = () => { throw new Error('replaced'); };
+  /** @type {unknown[]} */ let after = [];
+  planted(String.prototype, { replace: boom, replaceAll: boom, trim: boom, toWellFormed: boom, charCodeAt: boom,
+    slice: boom, indexOf: boom, [Symbol.iterator]: boom }, () => planted(RegExp.prototype, { test: boom, exec: boom,
+    [Symbol.replace]: boom, [Symbol.match]: boom }, () => planted(Map.prototype, { get: boom, set: boom, has: boom,
+    delete: boom }, () => planted(Set.prototype, { has: boom, add: boom, delete: boom }, () => {
+    after = [mailList(RICH), mailList({ binding: { field: 'title' }, items: ['x'] })];
+  }))));
+  equal(after[0], before[0]);
+  equal(after[1], undefined, 'a bound list is still left to the caller');
+  ok(before[0]?.includes('☑ Pack the &lt;bag&gt;') && before[0].includes('☐ Leave early') && before[0].includes('☐ 7'));
+});
+
+test('a list inside itself ten times over draws the empty list, at once, before 1,111,111 items expand', () => {
+  /** @type {any} */ const item = { text: 'Loop' };
+  item.children = Array(10).fill({ type: 'list', items: [item] });
+  const started = performance.now();
+  ok(mailList({ items: [item] }) === EMPTY, 'no markup');
+  ok(performance.now() - started < 2000, 'refused while reading');
+});
+
+test('a list is read by index, so a proxy that lists its 65,535 keys backwards is neither sorted nor slow', () => {
+  let listed = 0;
+  /** @param {unknown[]} target */
+  const backwards = (target) => new Proxy(target, { ownKeys(t) { listed += 1; return Reflect.ownKeys(t).reverse(); } });
+  equal(mailList({ ordered: true, start: 9, items: backwards([...LIST.items]) }), DRAWN, 'index order');
+  const started = performance.now();
+  ok(mailList({ items: backwards(Array(65535).fill('x')) }) === EMPTY, 'markup past 1,000,000 characters');
+  ok(performance.now() - started < 2000, 'one pass over the indexes');
+  equal(listed, 0, 'no key list is asked for');
+});
