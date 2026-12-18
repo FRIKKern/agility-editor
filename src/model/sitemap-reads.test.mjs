@@ -178,3 +178,22 @@ test('a trap that plants a getter on Object.prototype and then throws never sees
   assert.ok(counted.error instanceof Error);
   assert.deepEqual(counted.error.cause, UNCOPIED);
 });
+
+test('a get or set on Object.prototype never runs while pages are listed: descriptors have no prototype', () => {
+  const proto = /** @type {any} */ (Object.prototype);
+  const counted = { calls: 0, pages: /** @type {unknown} */ (null), xml: '' };
+  const count = () => { counted.calls++; return undefined; };
+  const pages = [{ id: 'home', path: '/', title: 'Home' }, { id: 'about', path: '/about', title: 'About' }];
+  try {
+    Object.defineProperty(proto, 'get', { get: count, configurable: true });
+    Object.defineProperty(proto, 'set', { get: count, configurable: true });
+    counted.pages = sitemapPages(site(pages));
+    counted.xml = buildSitemap(site(pages));
+  } finally {
+    delete proto.get;
+    delete proto.set;
+  }
+  assert.equal(counted.calls, 0);
+  assert.deepEqual(counted.pages, pages);
+  assert.equal(counted.xml, xml(HOME, '  <url><loc>https://example.test/about</loc></url>'));
+});

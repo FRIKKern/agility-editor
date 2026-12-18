@@ -5,7 +5,14 @@
 import { copyData } from './intent.js';
 import { readSite } from './site.js';
 import { sitePath, siteOrigin } from './site-paths.js';
-import { denseLength } from './site-redirects.js';
+import { dataEntry, denseLength } from './site-redirects.js';
+
+// Built-ins are taken when the module loads, so a later change to a global or a prototype cannot swap one.
+const { defineProperty, getOwnPropertyDescriptor, getPrototypeOf, hasOwn, prototype: OBJECT_PROTOTYPE } = Object;
+const { apply } = Reflect;
+const { sort } = Array.prototype;
+const { slice } = String.prototype;
+const SafeURL = URL, toText = String;
 
 /** @typedef {import('./site.js').SitePage} SitePage */
 
@@ -26,9 +33,9 @@ const UNREADABLE = Symbol('unreadable');
 function own(value, key) {
   if (value === null || typeof value !== 'object') return undefined;
   try {
-    const entry = Object.getOwnPropertyDescriptor(value, key);
+    const entry = getOwnPropertyDescriptor(value, key);
     if (!entry) return undefined;
-    return Object.hasOwn(entry, 'value') ? entry.value : UNREADABLE;
+    return hasOwn(entry, 'value') ? entry.value : UNREADABLE;
   } catch {
     return UNREADABLE;
   }
@@ -36,13 +43,9 @@ function own(value, key) {
 
 /** @typedef {{ index: number, page: SitePage, path: unknown, lastmod: unknown }} Listed */
 
-// Taken when the module loads, so a later change to Object cannot swap it.
-const { defineProperty } = Object;
-
-/** Defined, not pushed, so a setter on Array.prototype never sees an item.
- * @param {unknown[]} list @param {unknown} item */
-const append = (list, item) =>
-  defineProperty(list, list.length, { value: item, writable: true, enumerable: true, configurable: true });
+/** Defined, not pushed, so a setter on Array.prototype never sees an item. The descriptor has no prototype, so no
+ * `get` or `set` on Object.prototype is read. @param {unknown[]} list @param {unknown} item */
+const append = (list, item) => defineProperty(list, list.length, dataEntry(item));
 
 /** The pages a sitemap lists, each with its index and its own path and lastmod, or null when the site's own `pages`
  * is not a dense list. A page is listed only when it is an object whose own draft and noindex are each missing or
@@ -55,7 +58,7 @@ function listed(site) {
   // Each page's own fields, read once into a record with no prototype, so the filter below reads only them.
   /** @type {(Listed & { draft: unknown, noindex: unknown })[]} */ const records = [];
   for (let index = 0; index < length; index++) {
-    const page = own(pages, String(index));
+    const page = own(pages, toText(index));
     if (page === null || typeof page !== 'object') continue;
     const draft = own(page, 'draft'), noindex = own(page, 'noindex');
     append(records, {
@@ -81,7 +84,10 @@ function listed(site) {
 /** The pages a sitemap lists: not drafts and not noindex. A site whose own `pages` is not a dense list lists none.
  * Never throws. @param {unknown} site @returns {SitePage[]} */
 export function sitemapPages(site) {
-  return (listed(site) ?? []).map(({ page }) => page);
+  const list = listed(site) ?? [];
+  /** @type {SitePage[]} */ const pages = [];
+  for (let at = 0; at < list.length; at++) append(pages, list[at].page);
+  return pages;
 }
 
 /** @param {string} code @param {string} path @param {string} message @returns {never} */
@@ -97,8 +103,8 @@ const READ_KEYS = Object.freeze(['type', 'id', 'baseUrl', 'globalSections', 'pag
 /** Refuses when Object.prototype holds one of READ_KEYS as an accessor or an object. No getter runs. */
 function refuseUnsafePrototype() {
   for (let at = 0; at < READ_KEYS.length; at++) {
-    const key = READ_KEYS[at], entry = Object.getOwnPropertyDescriptor(Object.prototype, key);
-    const value = entry && Object.hasOwn(entry, 'value') ? entry.value : refuse;
+    const key = READ_KEYS[at], entry = getOwnPropertyDescriptor(OBJECT_PROTOTYPE, key);
+    const value = entry && hasOwn(entry, 'value') ? entry.value : refuse;
     if (entry && ((typeof value === 'object' && value !== null) || typeof value === 'function')) {
       refuse('site-data', '', `a site is JSON data: Object.prototype holds ${key}`);
     }
@@ -113,9 +119,11 @@ function snapshot(site) {
   /** @type {{ path: string, message: string } | null} */ let failed = null;
   let plain = false;
   try {
-    const proto = Object.getPrototypeOf(site);
-    plain = proto === Object.prototype || proto === null;
-    if (plain) return copyData(site, '', (path, message) => { throw (failed = { path: path.slice(1), message }); });
+    const proto = getPrototypeOf(site);
+    plain = proto === OBJECT_PROTOTYPE || proto === null;
+    if (plain) {
+      return copyData(site, '', (path, message) => { throw (failed = { path: apply(slice, path, [1]), message }); });
+    }
   } catch {
     // Read from `failed` alone: destructuring a fallback {} would look path and message up on Object.prototype.
     const path = failed ? failed.path : '', message = failed ? failed.message : 'a site is JSON data';
@@ -139,16 +147,20 @@ export function buildSitemap(site) {
   if (!origin) refuse('base-url', 'baseUrl', 'baseUrl is an HTTPS origin without a trailing slash');
   const pages = listed(valid);
   if (!pages) refuse('pages', 'pages', 'a site needs at least one page');
-  const entries = pages.map(({ index, path, lastmod }) => {
-    const at = sitePath(path);
+  /** @type {{ url: URL, lastmod: string | undefined }[]} */ const entries = [];
+  for (let at = 0; at < pages.length; at++) {
+    const { index, path, lastmod } = pages[at], to = sitePath(path);
     const message = 'a page path starts with one / and has no query, fragment or space';
-    if (!at) refuse('page-path', `pages.${index}.path`, message);
-    return { url: new URL(at, origin), lastmod: typeof lastmod === 'string' ? lastmod : undefined };
-  }).sort(({ url: a }, { url: b }) => a.pathname < b.pathname ? -1 : a.pathname > b.pathname ? 1 : 0);
-  const urls = entries.map(({ url, lastmod }) => {
+    if (!to) refuse('page-path', `pages.${index}.path`, message);
+    const date = typeof lastmod === 'string' ? lastmod : undefined;
+    append(entries, { __proto__: null, url: new SafeURL(to, origin), lastmod: date });
+  }
+  apply(sort, entries, [({ url: a }, { url: b }) => a.pathname < b.pathname ? -1 : a.pathname > b.pathname ? 1 : 0]);
+  let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
+  for (let at = 0; at < entries.length; at++) {
+    const { url, lastmod } = entries[at];
     const modified = lastmod === undefined ? '' : `<lastmod>${escapeXml(lastmod)}</lastmod>`;
-    return `  <url><loc>${escapeXml(url.href)}</loc>${modified}</url>`;
-  });
-  return ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...urls, '</urlset>', ''].join('\n');
+    xml += `  <url><loc>${escapeXml(url.href)}</loc>${modified}</url>\n`;
+  }
+  return `${xml}</urlset>\n`;
 }

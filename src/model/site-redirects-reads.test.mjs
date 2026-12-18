@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { validateSite } from './site.js';
 import { checkRedirects } from './site-redirects.js';
+import { sitemapPages } from './sitemap.js';
 
 /** @returns {any} */
 const site = (redirects) => ({
@@ -93,4 +94,29 @@ test('a sparse list, a stray key or a spoofed key list is no list, refused in O(
   const spoof = new Proxy([good], { ownKeys: () => ['length', '4294967295'] });
   assert.deepEqual(check(spoof), [['redirects', 'redirects']]);
   assert.deepEqual(check([good]), []);
+});
+
+test('built-ins changed after the module loads are never called while redirects and pages are read', () => {
+  const boom = () => { throw new Error('a built-in changed after load ran'); };
+  /** @type {[object, string][]} */
+  const swaps = [[Object, 'getOwnPropertyDescriptor'], [Object, 'hasOwn'], [Object, 'getPrototypeOf'],
+    [Reflect, 'ownKeys'], [Reflect, 'apply'], [Array, 'isArray'], [Array.prototype, 'map'],
+    [Array.prototype, 'sort'], [Array.prototype, 'includes'], [Set.prototype, 'has'], [Set.prototype, 'add'],
+    [Map.prototype, 'has'], [Map.prototype, 'get'], [Map.prototype, 'set'], [globalThis, 'Number'],
+    [globalThis, 'String']];
+  const saved = swaps.map(([owner, key]) => Object.getOwnPropertyDescriptor(owner, key));
+  const paths = new Set(['/']), found = [];
+  const redirects = [{ from: '/a', to: '/b', status: 301 }, { from: '/b', to: '/', status: 308 }, { from: '/c' }];
+  const pages = [{ id: 'home', path: '/' }, { id: 'hidden', path: '/x', noindex: true }];
+  let listed;
+  try {
+    for (const [owner, key] of swaps) Object.defineProperty(owner, key, { value: boom, configurable: true });
+    checkRedirects(redirects, 'https://example.test', paths, (code, path) => { found[found.length] = [code, path]; });
+    listed = sitemapPages({ pages });
+  } finally {
+    for (let at = 0; at < swaps.length; at++) Reflect.defineProperty(swaps[at][0], swaps[at][1], saved[at]);
+  }
+  assert.deepEqual(found, [['redirect-to', 'redirects.2.to'], ['redirect-status', 'redirects.2.status'],
+    ['redirect-chain', 'redirects.0.to']]);
+  assert.deepEqual(listed, [pages[0]]);
 });
