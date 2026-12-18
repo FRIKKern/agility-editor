@@ -66,10 +66,10 @@ function isIndex(key) {
   return apply(isInteger, undefined, [index]) && index >= 0 && index < MAX_LENGTH && `${index}` === key;
 }
 
-/** One read of a record or a list; a list whose length is no whole number in [0, 2^32 - 1], has a hole or an accessor
- * item, or has more or fewer index keys than its length is null, as is a value a trap makes unreadable. The index
- * keys are counted before one item is read, so a huge empty length is refused at once. @param {object} value
- * @returns {Read | null} */
+/** One read of a record or a list. A list is null when its length is no whole number in [0, 2^32 - 1], when it has
+ * a hole, an accessor item or an index at or past its length, or when it has more or fewer index keys than its
+ * length; so is a value a trap makes unreadable. The index keys are counted before one item is read, so a huge empty
+ * length is refused at once. @param {object} value @returns {Read | null} */
 function readOwn(value) {
   try {
     const list = apply(isArray, undefined, [value]);
@@ -81,7 +81,12 @@ function readOwn(value) {
       length = entry.value;
       if (!apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH) return null;
       let count = 0;
-      for (let i = 0; i < keys.length; i++) if (typeof keys[i] === 'string' && isIndex(keys[i])) count++;
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        if (typeof key !== 'string' || !isIndex(key)) continue;
+        if (+key >= length) return null;
+        count++;
+      }
       if (count !== length) return null;
     }
     const data = blank();
@@ -103,9 +108,10 @@ function readOwn(value) {
 }
 
 /** A reader for one call: a value met twice, through an alias, is read once.
- * @returns {{ record: (value: unknown) => Data | null, list: (value: unknown) => unknown[] | null }} */
+ * @returns {{ record: (value: unknown) => Data | null, list: (value: unknown) => unknown[] | null,
+ *   deep: (value: unknown) => unknown }} */
 export function reader() {
-  const seen = construct(SavedWeakMap, []);
+  const seen = construct(SavedWeakMap, []), copies = construct(SavedWeakMap, []);
   /** @param {unknown} value @returns {Read | null} */
   const read = (value) => {
     if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
@@ -129,7 +135,27 @@ export function reader() {
       for (let i = 0; i < got.length; i++) append(items, got.data[`${i}`]);
       return items;
     },
+    /** A copy of the value and all it holds, records with no prototype and lists as fresh arrays, each read once
+     * (an alias or a cycle gives the same copy). An unreadable value, or one nested past 64 levels, is undefined. */
+    deep(value) {
+      return copy(value, 0);
+    },
   };
+  /** @param {unknown} value @param {number} depth @returns {unknown} */
+  function copy(value, depth) {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
+    if (apply(weakHas, copies, [value])) return apply(weakGet, copies, [value]);
+    const got = depth < 64 ? read(value) : null;
+    if (got === null) return undefined;
+    /** @type {Data | unknown[]} */ const out = got.list ? newList() : blank();
+    apply(weakSet, copies, [value, out]);
+    const keys = apply(ownKeys, undefined, [got.data]);
+    for (let i = 0; i < keys.length; i++) {
+      const key = /** @type {string} */ (keys[i]);
+      put(out, key, copy(got.data[key], depth + 1));
+    }
+    return out;
+  }
 }
 
 /** The value's own data, read once, as a record with no prototype (empty for anything unreadable).
@@ -166,14 +192,13 @@ export function failedLaws(read, laws) {
   return { failed, count, facts };
 }
 
-/** Each readable record of a list, as its own data; none for anything else.
+/** A deep copy of each readable record of a list (see `deep`); none for anything else.
  * @param {Reader} read @param {unknown} value */
 export function records(read, value) {
   /** @type {Record<string, unknown>[]} */ const out = newList();
   const list = read.list(value) ?? newList();
   for (let i = 0; i < list.length; i++) {
-    const data = read.record(list[i]);
-    if (data !== null) append(out, data);
+    if (read.record(list[i]) !== null) append(out, /** @type {Data} */ (read.deep(list[i])));
   }
   return out;
 }

@@ -164,3 +164,40 @@ test('valid input reads as before', () => {
   equal(proofIssueList([fail('horizontal-scroll')], wide, [])[0].text,
     'The page scrolls sideways at 320, 390 and 768 px wide. Readers have to pan to read it.');
 });
+
+test('a list with an index at or past its length is refused, not read with a hole', () => {
+  const law = fail('overlap', 2);
+  const gapped = new Proxy([law, law], {
+    ownKeys: () => ['0', '2', 'length'],
+    getOwnPropertyDescriptor(target, key) {
+      if (key === '2') return { value: law, writable: true, enumerable: true, configurable: true };
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  deepEqual(proofIssues(gapped), { failed: [], count: 0 });
+  deepEqual(proofIssueList(gapped, [], []), []);
+});
+
+test('a nested binding is read once, and the helpers see only a copy', () => {
+  let reads = 0;
+  const binding = new Proxy({ field: 'title', mode: 'text' }, {
+    ownKeys(target) { reads++; return Reflect.ownKeys(target); },
+  });
+  const block = { id: 'b', type: 'heading', heading: 'Harbour notes', level: 3, binding };
+  const rows = proofIssueList([fail('skipped-heading-level')], skipped(), [block, block],
+    [{ name: 'title', title: 'Title' }]);
+  equal(rows.length, 1);
+  equal(reads, 1);
+});
+
+test('a revoked proxy among a block’s cards reads as no card, not a raw TypeError', () => {
+  const { proxy, revoke } = Proxy.revocable({ title: 'Gone' }, {});
+  revoke();
+  const cards = { id: 'c', type: 'cards', items: [proxy, { title: 'Ferry times' }] };
+  const findings = [{ law: 'overlap', blockId: 'c', widths: [] }];
+  /** @type {unknown} */ let rows;
+  doesNotThrow(() => { rows = proofIssueList([fail('overlap')], findings, [cards]); });
+  equal(/** @type {{ text: string }[]} */ (rows).length, 1);
+  const items = new Proxy([], { ownKeys() { throw new TypeError('trap'); } });
+  doesNotThrow(() => proofIssueList([fail('overlap')], findings, [{ ...cards, items }]));
+});
