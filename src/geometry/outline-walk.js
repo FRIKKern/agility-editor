@@ -1,7 +1,8 @@
 // The section walk for outline.js: content blocks in authored or a frame's visual order, read through the caller's
 // one reader (outline-read.js). Sections are walked with a stack of their own, so no nesting depth overflows, and a
 // section met inside itself is skipped rather than walked again.
-import { bandOrder, call, gridArea, isObject, newMap, push, saved } from './outline-read.js';
+import { fieldPath } from '../model/binding.js';
+import { bandOrder, call, gridArea, isObject, isRecord, newMap, push, saved } from './outline-read.js';
 
 /** @typedef {import('./outline-read.js').Read} Read */
 /** @typedef {{ block: any, sectionId: any }} Location */
@@ -44,20 +45,26 @@ function visualBlocks(read, container, name) {
   return out;
 }
 
-/** Content blocks in order, sections walked with a stack of their own, so no depth overflows and a section met
- * inside itself is skipped. @param {Read} read @param {unknown} doc @param {unknown} opts @param {boolean} visual
+/** Content blocks in order, sections walked with a stack of their own, so no depth overflows, a section met inside
+ * itself is skipped, and a finished section met again repeats its locations unwalked, so shared sections cost no
+ * more than their output. @param {Read} read @param {unknown} doc @param {unknown} opts @param {boolean} visual
  * @returns {Location[]} */
 export function blockLocations(read, doc, opts, visual) {
   /** @type {Location[]} */ const locations = [];
-  /** @type {{ container: unknown, sectionId: any, blocks: any[], at: number }[]} */ const stack = [];
-  const open = newMap(), frame = read.field(opts, 'frame');
+  /** @type {{ container: unknown, sectionId: any, blocks: any[], at: number, from: number }[]} */ const stack = [];
+  const open = newMap(), done = newMap(), frame = read.field(opts, 'frame');
   /** @param {unknown} container @param {unknown} sectionId */
   const walk = (container, sectionId) => {
     const enter = (/** @type {unknown} */ c, /** @type {unknown} */ id) => {
       if (call(mapHas, open, [c])) return;
+      const seen = call(mapGet, done, [c]);
+      if (seen !== undefined && seen.id === id) {
+        for (let i = seen.from; i < seen.to; i++) push(locations, locations[i]);
+        return;
+      }
       if (isObject(c)) call(mapSet, open, [c, true]);
       const blocks = visual ? visualBlocks(read, c, frame) : read.list(read.field(c, 'blocks')) ?? [];
-      push(stack, { container: c, sectionId: id, blocks, at: 0 });
+      push(stack, { container: c, sectionId: id, blocks, at: 0, from: locations.length });
     };
     enter(container, sectionId);
     while (stack.length > 0) {
@@ -65,6 +72,8 @@ export function blockLocations(read, doc, opts, visual) {
       if (top.at >= top.blocks.length) {
         stack.length -= 1;
         call(mapDelete, open, [top.container]);
+        const span = { __proto__: null, id: top.sectionId, from: top.from, to: locations.length };
+        if (isObject(top.container)) call(mapSet, done, [top.container, span]);
         continue;
       }
       const block = top.blocks[top.at++];
@@ -85,3 +94,18 @@ export function blockLocations(read, doc, opts, visual) {
 
 /** @param {Read} read @param {unknown} doc @param {unknown} opts */
 export const ordered = (read, doc, opts) => blockLocations(read, doc, opts, read.field(opts, 'order') === 'visual');
+
+/** A heading's words as model/binding.js resolveBlockValue gives them, read through `read`: the bound field's own
+ * data, path part by part, in records that are no lists, then a string fallback, then the block's heading, text or
+ * content. @param {Read} read @param {unknown} block @param {unknown} values @returns {unknown} */
+export function headingValue(read, block, values) {
+  const binding = read.field(block, 'binding'), fallback = read.field(binding, 'fallback');
+  const parts = fieldPath(read.field(binding, 'field'));
+  let live = parts === undefined ? undefined : values;
+  for (let i = 0; parts !== undefined && i < parts.length; i++) {
+    live = isRecord(live) ? read.field(live, parts[i], true) : undefined;
+  }
+  if (live === undefined || live === null) live = typeof fallback === 'string' ? fallback : undefined;
+  if (live !== undefined) return live;
+  return read.field(block, 'heading') ?? read.field(block, 'text') ?? read.field(block, 'content');
+}

@@ -15,8 +15,9 @@ const KEYS = { __proto__: null }, MARK = /^\p{M}$/u, WORD = /[\p{L}\p{N}]/u;
 const ASCII = { __proto__: null, æ: 'ae', œ: 'oe', ß: 'ss', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i' };
 
 /** @typedef {[string, import('../model/types.js').Area]} Placed */
-/** @typedef {{ field: (value: unknown, key: string | number) => any, list: (value: unknown) => any[] | null,
- *   values: (value: unknown) => any[], copy: (target: object, value: unknown) => any }} Read */
+/** @typedef {{ field: (value: unknown, key: string | number, any?: boolean) => any,
+ *   list: (value: unknown) => any[] | null, values: (value: unknown) => any[],
+ *   copy: (target: object, value: unknown) => any }} Read */
 
 /** Saved built-ins outline.js calls, each only through `call`. */
 export const saved = { __proto__: null, mapGet, mapSet, mapHas, mapDelete, setHas, setAdd, trim, slice, min, max };
@@ -37,6 +38,14 @@ export const hasWord = (text) => apply(exec, WORD, [text]) !== null;
 export function isObject(v) {
   if (typeof v === 'undefined' && v !== undefined) return false;
   return typeof v === 'object' && v !== null;
+}
+/** An object that is no list; a revoked proxy is neither. @param {unknown} v @returns {v is object} */
+export function isRecord(v) {
+  try {
+    return isObject(v) && !apply(isArray, undefined, [v]);
+  } catch {
+    return false;
+  }
 }
 
 /** Puts data at `key`; no setter runs. @param {object} target @param {PropertyKey} key @param {unknown} value */
@@ -86,14 +95,14 @@ export function reader() {
     }
     return apply(mapGet, m, [KEYS]);
   };
-  /** @param {unknown} value @param {string | number} key */
-  const field = (value, key) => {
+  /** Own data at `key`; enumerable unless `any`. @param {unknown} value @param {string | number} key */
+  const field = (value, key, any = false) => {
     if (!isObject(value)) return undefined;
     const e = entry(value, typeof key === 'number' ? `${key}` : key);
-    return e.data && e.enumerable ? e.value : undefined;
+    return e.data && (any || e.enumerable) ? e.value : undefined;
   };
-  /** A dense array's items, else null: own data `length` up to 2^32 - 1, no key but the indices and `length`.
-   * @param {unknown} value */
+  /** A dense array's items, else null: own data `length` up to 2^32 - 1, and its own keys exactly `length` and each
+   * index below it, written the one way String writes it ('01', '-0' and '0.5' are none). @param {unknown} value */
   const list = (value) => {
     if (!isObject(value)) return null;
     try {
@@ -104,6 +113,10 @@ export function reader() {
     const e = entry(value, 'length'), length = e.data ? e.value : -1, all = keys(value);
     if (!apply(integer, undefined, [length]) || length < 0 || length > 0xffffffff) return null;
     if (all === null || all.length !== length + 1) return null;
+    for (let i = 0; i < all.length; i++) {
+      const key = all[i], n = typeof key === 'string' ? +key : NaN;
+      if (key !== 'length' && (!apply(integer, undefined, [n]) || n < 0 || n >= length || `${n}` !== key)) return null;
+    }
     const items = [];
     for (let i = 0; i < length; i++) {
       const item = entry(value, `${i}`);

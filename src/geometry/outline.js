@@ -1,12 +1,11 @@
 // Document outline and jump targets. The caller supplies the document and any measured frame bounds. Each call reads
 // its inputs as own enumerable data through one reader (outline-read.js): no getter, iterator, prototype or replaced
-// built-in decides an order, heading, finding or jump, and a hostile or revoked proxy reads as absent data. The one
-// live helper, resolveBlockValue, gets copies with no prototype.
+// built-in decides an order, heading, finding or jump, and a hostile or revoked proxy reads as absent data. A bound
+// heading's field is read through the same reader (outline-walk.js headingValue), so one call answers once.
 
-import { resolveBlockValue } from '../model/binding.js';
-import { blockLocations, ordered } from './outline-walk.js';
+import { blockLocations, headingValue, ordered } from './outline-walk.js';
 import {
-  call, hasWord, isFiniteNumber, isObject, levelOf, newMap, newSet, push, put, reader, saved, slugBase,
+  call, hasWord, isFiniteNumber, levelOf, newMap, newSet, push, put, reader, saved, slugBase,
 } from './outline-read.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
@@ -50,14 +49,6 @@ export function computeOutlineReadingOrder(doc, opts) {
   return ids;
 }
 
-/** For resolveBlockValue: no prototype, binding copied. @param {Read} read @param {unknown} block */
-function blockCopy(read, block) {
-  const copy = read.copy({ __proto__: null }, block), binding = read.field(block, 'binding');
-  if (isObject(binding)) put(copy, 'binding', read.copy({ __proto__: null }, binding));
-  if (read.field(block, 'type') !== 'heading') put(copy, 'type', 'heading');
-  return copy;
-}
-
 /**
  * Scan headings in authored order so switching frames preserves each anchor. Parentage in the returned tree follows
  * the requested order: the closest previous heading with a lower level is the parent.
@@ -67,13 +58,13 @@ function blockCopy(read, block) {
  */
 export function extractOutline(doc, opts) {
   const read = reader(), authored = blockLocations(read, doc, opts, false), given = read.field(opts, 'values');
-  const values = read.copy({ __proto__: null }, given === undefined || given === null ? doc : given);
+  const values = given === undefined || given === null ? doc : given;
   /** @type {Map<unknown, Heading>} */ const headings = newMap();
   const used = newSet(), nextSuffix = newMap();
   for (let i = 0; i < authored.length; i++) {
     const { block, sectionId } = authored[i];
     if (read.field(block, 'type') !== 'heading' && typeof read.field(block, 'heading') !== 'string') continue;
-    const value = resolveBlockValue(blockCopy(read, block), values);
+    const value = headingValue(read, block, values);
     const text = typeof value === 'string' ? call(trim, value, []) : '', base = slugBase(text);
     let slug = base, n = call(mapGet, nextSuffix, [base]) ?? 2;
     while (call(setHas, used, [slug])) slug = `${base}-${n++}`;
