@@ -7,6 +7,10 @@ const OBJECT_PROTO = Object.prototype, isArray = Array.isArray, { isSafeInteger 
 const SavedMap = Map, { get: mapGet, set: mapSet, has: mapHas } = Map.prototype;
 const SavedTypeError = TypeError, SavedRangeError = RangeError, exec = RegExp.prototype.exec;
 const { codePointAt, slice, repeat, trim } = String.prototype;
+/** A fresh error from the constructors taken at load, called through apply. @param {string} message @returns {Error} */
+const typeError = (message) => apply(SavedTypeError, undefined, [message]);
+/** @param {string} message @returns {Error} */
+const rangeError = (message) => apply(SavedRangeError, undefined, [message]);
 // The most lines a frame draws, and the reads one call may make: its four options, the lines' length and each line.
 const MAX_LINES = 65535, READ_BUDGET = MAX_LINES + 5;
 
@@ -55,10 +59,10 @@ function ownValue(record, key) {
   try {
     slot = apply(describe, undefined, [record, key]);
   } catch {
-    throw new SavedTypeError(`${key} must be a data property`);
+    throw typeError(`${key} must be a data property`);
   }
   if (slot === undefined) return undefined;
-  if (!apply(hasOwn, undefined, [slot, 'value'])) throw new SavedTypeError(`${key} must be a data property`);
+  if (!apply(hasOwn, undefined, [slot, 'value'])) throw typeError(`${key} must be a data property`);
   return slot.value;
 }
 
@@ -68,7 +72,7 @@ function reader() {
   const seen = new SavedMap();
   let budget = READ_BUDGET;
   return (record, key) => {
-    if (budget-- <= 0) throw new SavedRangeError('frame options and lines are read past their budget');
+    if (budget-- <= 0) throw rangeError('frame options and lines are read past their budget');
     let keys = apply(mapGet, seen, [record]);
     if (keys === undefined) apply(mapSet, seen, [record, (keys = new SavedMap())]);
     if (!apply(mapHas, keys, [key])) apply(mapSet, keys, [key, ownValue(record, key)]);
@@ -89,12 +93,12 @@ function isDataRecord(value) {
 
 /** @param {unknown} opts @param {ReturnType<typeof reader>} read */
 function borderOf(opts, read) {
-  if (!isDataRecord(opts)) throw new SavedTypeError('border options must be a data record');
+  if (!isDataRecord(opts)) throw typeError('border options must be a data record');
   const record = /** @type {object} */ (opts);
   const unicode = read(record, 'unicode');
   const focused = read(record, 'focused');
-  if (unicode !== undefined && typeof unicode !== 'boolean') throw new SavedTypeError('unicode must be a boolean');
-  if (focused !== undefined && typeof focused !== 'boolean') throw new SavedTypeError('focused must be a boolean');
+  if (unicode !== undefined && typeof unicode !== 'boolean') throw typeError('unicode must be a boolean');
+  if (focused !== undefined && typeof focused !== 'boolean') throw typeError('focused must be a boolean');
   if (unicode === false) return focused ? ASCII_FOCUS : ASCII;
   return focused ? UNICODE_FOCUS : UNICODE;
 }
@@ -135,7 +139,7 @@ function glyphWidth(glyph) {
 
 /** Count display cells using fixed widths for printable graphemes and zero width for controls. @param {string} text */
 export function measureCellWidth(text) {
-  if (typeof text !== 'string') throw new SavedTypeError('cell text must be a string');
+  if (typeof text !== 'string') throw typeError('cell text must be a string');
   let cells = 0;
   eachGrapheme(text, (glyph) => { cells += glyphWidth(glyph); return true; });
   return cells;
@@ -185,18 +189,18 @@ export function renderTuiFrameChrome(lines, opts = {}) {
   const cols = width === undefined ? 80 : width;
   const status = read(opts, 'status');
   if (!apply(isSafeInteger, undefined, [cols]) || /** @type {number} */ (cols) < 4) {
-    throw new SavedRangeError('terminal cols must be an integer >= 4');
+    throw rangeError('terminal cols must be an integer >= 4');
   }
-  if (status !== undefined && typeof status !== 'string') throw new SavedTypeError('status must be a string');
+  if (status !== undefined && typeof status !== 'string') throw typeError('status must be a string');
   let list = false;
   try {
     list = apply(isArray, undefined, [lines]);
   } catch {}
-  if (!list) throw new SavedTypeError('frame lines must be an array');
+  if (!list) throw typeError('frame lines must be an array');
   const length = read(lines, 'length');
   if (!apply(isSafeInteger, undefined, [length]) || /** @type {number} */ (length) < 0
     || /** @type {number} */ (length) > MAX_LINES) {
-    throw new SavedTypeError('frame lines must have a valid array length');
+    throw typeError('frame lines must have a valid array length');
   }
 
   const { topLeft, topRight, bottomLeft, bottomRight, horizontal, vertical, leftTee, rightTee } = border;
@@ -205,7 +209,7 @@ export function renderTuiFrameChrome(lines, opts = {}) {
   let frame = topLeft + rule + topRight;
   for (let index = 0; index < /** @type {number} */ (length); index++) {
     const line = read(lines, index);
-    if (typeof line !== 'string') throw new SavedTypeError(`frame line ${index} must be a string`);
+    if (typeof line !== 'string') throw typeError(`frame line ${index} must be a string`);
     frame += row(cleanRow(line));
   }
   if (status !== undefined) {
