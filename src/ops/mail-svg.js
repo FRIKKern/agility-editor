@@ -18,19 +18,19 @@ const SVG_PATH = /^[^?#]*\.svg(?:[?#]|$)/i, SVG_DATA = /^data:image\/svg/i;
 const REFERENCES = new RegExp(ATTRIBUTE_REFERENCE, 'g');
 
 /** Each named reference's text and each code point from 0x80 to 0x9f's, as decode gives them at load. */
-const NAMED = create(null), LEGACY = create(null);
+const NAMED = apply(create, undefined, [null]), LEGACY = apply(create, undefined, [null]);
 for (const [, name] of ATTRIBUTE_REFERENCE.matchAll(/\|([A-Za-z\d]+)(?=[|)])/g)) NAMED[name] = decode(`&${name};`);
 for (let point = 0x80; point <= 0x9f; point++) LEGACY[point] = decode(`&#${point};`);
-freeze(NAMED);
-freeze(LEGACY);
+apply(freeze, undefined, [NAMED]);
+apply(freeze, undefined, [LEGACY]);
 
 /** Whether `re` matches `text`, by the taken exec. @param {RegExp} re @param {string} text */
 const matches = (re, text) => apply(exec, re, [text]) !== null;
 
 /** Puts `value` last in `list` as data: no Array.prototype setter runs. @param {string[]} list @param {string} value */
 function put(list, value) {
-  define(list, list.length, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, writable: true,
-    enumerable: true, configurable: true }));
+  apply(define, undefined, [list, list.length, /** @type {PropertyDescriptor} */ ({ __proto__: null, value,
+    writable: true, enumerable: true, configurable: true })]);
 }
 
 /** The text of one reference REFERENCES matched. @param {string} reference */
