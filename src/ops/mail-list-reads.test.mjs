@@ -1,0 +1,128 @@
+import { equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { listBox } from './mail-list-style.js';
+import { mailList } from './mail-list.js';
+
+const LIST = { ordered: true, start: 9, items: ['Arrive & <sign>', { text: 'Leave' }] };
+const DRAWN = mailList(LIST);
+const EMPTY = '<p></p>';
+const hostile = () => new Proxy({}, {
+  get() { throw new Error('trap'); }, getOwnPropertyDescriptor() { throw new Error('trap'); },
+  ownKeys() { throw new Error('trap'); }, has() { throw new Error('trap'); },
+});
+const revoked = (/** @type {object} */ target) => {
+  const r = Proxy.revocable(target, {});
+  r.revoke();
+  return r.proxy;
+};
+
+/** A descriptor with no prototype, so a planted `get` or `set` cannot join it. @param {PropertyDescriptor} fields
+ * @returns {PropertyDescriptor} */
+const entry = (fields) => Object.assign(Object.create(null), fields);
+
+/** Runs `body` with `keys` planted on `proto`, then puts back what they replaced (an array's length too).
+ * @param {any} proto @param {any} keys @param {() => void} body */
+function planted(proto, keys, body) {
+  const names = Reflect.ownKeys(keys), before = names.map((name) => Object.getOwnPropertyDescriptor(proto, name));
+  const length = Array.isArray(proto) ? proto.length : undefined;
+  try {
+    for (let i = 0; i < names.length; i += 1) Object.defineProperty(proto, names[i],
+      entry({ value: keys[names[i]], writable: true, enumerable: false, configurable: true }));
+    body();
+  } finally {
+    for (let i = 0; i < names.length; i += 1) {
+      delete proto[names[i]];
+      if (before[i]) Object.defineProperty(proto, names[i], entry(before[i]));
+    }
+    if (length !== undefined) proto.length = length;
+  }
+}
+
+/** A proxy over `target` that counts every get and descriptor read per key. @param {any} target
+ * @param {Map<PropertyKey, number>} counts */
+function counted(target, counts) {
+  const bump = (/** @type {PropertyKey} */ key) => counts.set(key, (counts.get(key) ?? 0) + 1);
+  return new Proxy(target, {
+    get(t, key, r) { bump(`get ${String(key)}`); return Reflect.get(t, key, r); },
+    getOwnPropertyDescriptor(t, key) { bump(key); return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+}
+
+test('the list draws as before: numbered from its start, its words escaped', () => {
+  equal(DRAWN, `<ol start="9"${listBox(0, 'decimal')}><li style="margin: 0 0 4px;"><div dir="auto">`
+    + 'Arrive &amp; &lt;sign&gt;</div></li><li style="margin: 0 0 4px;"><div dir="auto">Leave</div></li></ol>');
+});
+
+test('a getter, a hidden key or a prototype supplies no items, and no getter runs', () => {
+  let ran = 0;
+  const getter = { get items() { ran += 1; return ['leak']; } };
+  equal(mailList(getter), EMPTY);
+  equal(ran, 0, 'the getter never runs');
+  const hidden = Object.defineProperty({}, 'items', { value: ['leak'], enumerable: false });
+  equal(mailList(hidden), EMPTY);
+  equal(mailList(Object.create({ items: ['leak'] })), EMPTY);
+  const item = { get text() { ran += 1; return 'leak'; } };
+  equal(mailList({ items: [item, 'own'] }), mailList({ items: ['own'] }));
+  equal(ran, 0);
+  planted(Object.prototype, { items: ['leak'], text: 'leak' }, () => equal(mailList({}), EMPTY));
+});
+
+test('a hostile or revoked proxy is no data, as content or anywhere inside it', () => {
+  equal(mailList(/** @type {any} */ (hostile())), EMPTY);
+  equal(mailList(/** @type {any} */ (revoked({ items: ['x'] }))), EMPTY);
+  equal(mailList({ ordered: true, start: 9, items: [hostile(), ...LIST.items] }), DRAWN);
+  equal(mailList({ ...LIST, items: [revoked({}), ...LIST.items, revoked([])] }), DRAWN);
+  equal(mailList({ items: hostile() }), EMPTY);
+  equal(mailList({ items: revoked([]) }), EMPTY);
+});
+
+test('each (object, key) is described once per call, however often the object is met, and nothing is got', () => {
+  const counts = new Map();
+  const item = counted({ text: 'Shared', checked: true }, counts);
+  const content = counted({ task: true, items: [item, item, { text: 'Own', children: [
+    { type: 'list', items: [item] }] }] }, counts);
+  const html = mailList(/** @type {any} */ (content)) ?? '';
+  equal(html.split('Shared').length - 1, 3, 'the shared item draws each time it is met');
+  ok(![...counts.keys()].some((key) => String(key).startsWith('get ')), 'no get trap runs');
+  for (const [key, count] of counts) equal(count, 1, `${String(key)} read ${count} times`);
+});
+
+test('replaced Array.prototype members and planted Object.prototype get or set change nothing', () => {
+  const boom = () => { throw new Error('replaced'); };
+  planted(Array.prototype, { map: boom, join: boom, forEach: boom, push: boom, [Symbol.iterator]: boom },
+    () => equal(mailList(LIST), DRAWN));
+  planted(Object.prototype, { get: boom, set: boom }, () => equal(mailList(LIST), DRAWN));
+  planted(Array.prototype, { 0: 'leak', 1: 'leak' }, () => equal(mailList({ ...LIST, items: [, ...LIST.items] }),
+    DRAWN));
+  equal(Array.prototype.length, 0, 'Array.prototype keeps its length');
+});
+
+test('a list whose own length is past 65,535 has no items, however few it holds', () => {
+  const items = ['Arrive'];
+  items.length = 65536;
+  equal(mailList({ items }), EMPTY);
+  const fits = ['Arrive'];
+  fits.length = 65535;
+  ok(mailList({ items: fits })?.includes('Arrive'));
+});
+
+test('shared content past 1,000,000 values draws as an empty list, at once', () => {
+  const leaf = { type: 'list', items: Array(100).fill('w') };
+  const middle = { type: 'list', items: Array(100).fill({ text: 'm', children: [leaf] }) };
+  const content = { items: Array(100).fill({ text: 't', children: [middle] }) };
+  const started = performance.now();
+  ok(mailList(content) === EMPTY, 'no markup');
+  ok(performance.now() - started < 2000, 'refused before the shared content is drawn out');
+  ok(mailList({ items: Array(20000).fill('x'.repeat(40)) }) === EMPTY, 'markup past 1,000,000 characters');
+});
+
+test('content nested past 64 levels supplies no words; a list inside itself draws as the reader reads it', () => {
+  let deep = /** @type {any} */ ('deep');
+  for (let i = 0; i < 80; i += 1) deep = [deep];
+  equal(mailList({ items: [{ text: deep }] }), EMPTY);
+  ok(mailList({ items: [{ text: [[['near']]] }] })?.includes('near'), 'runs nested a few levels keep their words');
+  /** @type {any} */ const item = { text: 'Again' }, nested = { type: 'list', items: [item] };
+  item.children = [nested];
+  const html = mailList({ items: [item] }) ?? '';
+  equal(html.split('Again').length - 1, 7, 'one item per level the reader nests');
+});
