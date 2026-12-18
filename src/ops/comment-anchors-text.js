@@ -82,3 +82,11 @@ export function splitRange(range, targets, spans) {
     offset += block.text.length;
   }
 }
+
+/** A validated span's read data as a span, its context kept only as strings ('' for anything else), so no value of
+ * the caller's is measured or sliced. @param {Record<string, unknown>} span @returns {Span} */
+export function spanFrom({ blockId, start, end, quote, prefix, suffix }) {
+  return { blockId: /** @type {string} */ (blockId), start: /** @type {number} */ (start),
+    end: /** @type {number} */ (end), quote: /** @type {string} */ (quote),
+    prefix: typeof prefix === 'string' ? prefix : '', suffix: typeof suffix === 'string' ? suffix : '' };
+}

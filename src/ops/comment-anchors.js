@@ -4,7 +4,7 @@
 // member decides nothing, and an unreadable input is refused by name. Lookups are records with no prototype.
 import { fieldPath } from '../model/binding.js';
 import { append, cut, isSafe, newRecord, put, rangeError, reader, typeError } from './comment-anchors-read.js';
-import { inferEdit, locateQuote, spanOf, splitRange, survivingRange } from './comment-anchors-text.js';
+import { inferEdit, locateQuote, spanFrom, spanOf, splitRange, survivingRange } from './comment-anchors-text.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {{ blocks: readonly Block[] }} Snapshot */
@@ -74,14 +74,14 @@ export function createCommentAnchor(block, range) {
   return field === undefined ? { kind: 'range', spans } : { kind: 'range', spans, field };
 }
 
-/** @param {Reader} r @param {string} before @param {string} after @param {readonly unknown[]} edits
- * @returns {KeptText[]} */
-function unchangedText(r, before, after, edits) {
+/** The kept runs; caller `edits` are read and charged, an inferred one is this module's own and is not.
+ * @param {Reader} r @param {string} before @param {string} after @param {readonly unknown[]} edits
+ * @param {boolean} exact @returns {KeptText[]} */
+function unchangedText(r, before, after, edits, exact) {
   /** @type {KeptText[]} */ const kept = [];
   let cursor = 0, shift = 0, output = '';
   for (let i = 0; i < edits.length; i++) {
-    r.spend(1);
-    const { start, end, text } = r.record(edits[i]);
+    const { start, end, text } = exact ? r.record(edits[i]) : /** @type {TextEdit} */ (edits[i]);
     if (!isSafe(start) || !isSafe(end) || start < cursor || end < start
       || end > before.length || typeof text !== 'string') throw rangeError('Invalid comment text edit');
     append(kept, { start: cursor, end: start, shift });
@@ -98,13 +98,13 @@ function unchangedText(r, before, after, edits) {
 /** @param {Reader} r @param {Record<string, Entry>} index @param {unknown} id @param {unknown} lineage
  * @param {unknown} field @returns {Entry[]} */
 function destinationBlocks(r, index, id, lineage, field) {
-  const listed = r.mapValue(lineage, id);
-  const ids = listed === undefined || listed === null ? [id] : r.list(listed);
+  const listed = r.mapValue(lineage, id), own = listed === undefined || listed === null;
+  const ids = own ? [id] : r.list(listed);
   if (ids === null) throw typeError('Comment lineage needs a list of block IDs');
   /** @type {Record<string, true>} */ const seen = newRecord();
   /** @type {Entry[]} */ const targets = [];
   for (let i = 0; i < ids.length; i++) {
-    r.spend(1);
+    if (!own) r.spend(1);
     const key = ids[i], block = typeof key === 'string' ? index[key] : undefined;
     if (block === undefined || seen[/** @type {string} */ (key)] || (field && block.field && block.field !== field))
       return [];
@@ -117,14 +117,14 @@ function destinationBlocks(r, index, id, lineage, field) {
 /** @typedef {{ lineage?: Lineage, edits?: ReadonlyMap<string, readonly TextEdit[]> }} Changes */
 
 /** Where one anchor lands in the target, or undefined when it is lost. @param {Reader} r @param {unknown} value
+ * @param {Data} copied the comment's copy of the anchor
  * @param {{ source: Record<string, Entry>, target: Record<string, Entry>, lineage: unknown, edits: unknown,
  *   projection: boolean }} on @returns {Anchor | undefined} */
-function move(r, value, { source, target, lineage, edits, projection }) {
+function move(r, value, copied, { source, target, lineage, edits, projection }) {
   const anchor = r.record(value), field = anchor.field, blockId = anchor.blockId;
-  const copied = /** @type {Data} */ (r.copy(value));
   if (anchor.kind === 'block') {
     const targets = destinationBlocks(r, target, blockId, lineage, field);
-    let block = targets[0];
+    let block = targets.length > 0 ? targets[0] : undefined;
     for (let i = 0; i < targets.length; i++) if (targets[i].id === blockId) block = targets[i];
     if (block && typeof blockId === 'string' && source[blockId] !== undefined)
       return /** @type {Anchor} */ ({ ...copied, blockId: block.id });
@@ -146,7 +146,7 @@ function move(r, value, { source, target, lineage, edits, projection }) {
     }
     let text = '';
     for (let i = 0; i < targets.length; i++) text += targets[i].text;
-    const at = /** @type {Span} */ (/** @type {unknown} */ (span));
+    const at = spanFrom(span);
     let range;
     if (projection) {
       range = original === text ? at : locateQuote(at, text);
@@ -155,7 +155,7 @@ function move(r, value, { source, target, lineage, edits, projection }) {
       const exact = r.mapValue(edits, from), exactEdits = exact == null ? null : r.list(exact);
       if (exact != null && exactEdits === null) throw rangeError('Invalid comment text edit');
       const splices = exactEdits ?? inferEdit(original, text);
-      range = survivingRange(at, unchangedText(r, original, text, splices));
+      range = survivingRange(at, unchangedText(r, original, text, splices, exactEdits !== null));
       // An inferred splice can span several edits. Recover an intact quote within the changed run.
       if (!exactEdits && splices.length) {
         const edit = /** @type {TextEdit} */ (splices[0]);
@@ -187,7 +187,9 @@ function transform(r, comments, before, after, lineage, edits, projection) {
       append(out, copy);
       continue;
     }
-    const anchor = move(r, comment.anchor, on);
+    // The comment's own copy of its anchor, read only where the comment has one, so no inherited `anchor` is met.
+    const copied = /** @type {Data} */ ('anchor' in comment ? copy.anchor : undefined);
+    const anchor = move(r, comment.anchor, copied, on);
     append(out, anchor ? { ...copy, anchor }
       : { ...copy, orphaned: r.record(comment.anchor).kind === 'block' ? 'block-missing' : 'range-missing' });
   }

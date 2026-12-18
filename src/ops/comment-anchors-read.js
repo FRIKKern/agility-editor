@@ -100,7 +100,6 @@ const shot = (items, data) => /** @type {Snapshot} */ ({ __proto__: null, items,
  * budget for every key listed and every value walked. */
 export function reader() {
   /** @type {WeakMap<object, Snapshot>} */ const memo = construct(SavedWeakMap, []);
-  /** @type {WeakMap<object, unknown>} */ const copies = construct(SavedWeakMap, []);
   /** @type {WeakSet<object>} */ const open = construct(SavedWeakSet, []);
   let steps = 0, spent = false;
 
@@ -117,7 +116,7 @@ export function reader() {
   function snapshot(value) {
     try {
       const list = apply(isArray, undefined, [value]), keys = apply(ownKeys, undefined, [value]);
-      spend(1 + keys.length);
+      spend(keys.length);
       /** @type {(PropertyDescriptor | undefined)[]} */ const entries = [];
       for (let i = 0; i < keys.length; i++) put(entries, i, apply(describe, undefined, [value, keys[i]]));
       if (list) return shot(listItems(keys, entries), null);
@@ -134,8 +133,10 @@ export function reader() {
     }
   }
 
-  /** @param {unknown} value @returns {Snapshot | null} */
+  /** Visits a caller value: every visit spends a step, a primitive's or a memo hit's included.
+   * @param {unknown} value @returns {Snapshot | null} */
   function read(value) {
+    spend(1);
     if (value === null || typeof value !== 'object') return null;
     if (apply(weakHas, memo, [value])) return apply(weakGet, memo, [value]);
     const found = snapshot(value);
@@ -180,13 +181,12 @@ export function reader() {
     return text;
   }
 
-  /** A deep copy of comment data as ordinary objects and arrays, from own data only; an alias stays one copy.
+  /** A fresh tree copy of comment data as ordinary objects and arrays, from own data only: an alias is copied again
+   * where it is met, so no two copies share a mutable part and every place is held to DEPTH.
    * @param {unknown} value @param {number} [depth] @returns {unknown} */
   function copy(value, depth = 0) {
-    spend(1);
     if (typeof value === 'function' || typeof value === 'symbol') throw typeError('Comment data must be plain data');
-    if (value === null || typeof value !== 'object') return value;
-    if (apply(weakHas, copies, [value])) return apply(weakGet, copies, [value]);
+    if (value === null || typeof value !== 'object') return spend(1), value;
     const items = list(value), fields = items === null ? data(value) : null;
     if (items === null && fields === null) throw typeError('Comment data must be readable own data');
     enter(value, depth);
@@ -197,7 +197,6 @@ export function reader() {
       for (let i = 0; i < keys.length; i++) put(to, keys[i], copy(fields[/** @type {string} */ (keys[i])], depth + 1));
     }
     leave(value);
-    apply(weakSet, copies, [value, to]);
     return to;
   }
 
