@@ -62,8 +62,6 @@ function oracle(content, pageUrl) {
     + (href ? `<a href="${escape(href)}" dir="auto">${FORM_NOTE}</a>` : el('p', FORM_NOTE));
 }
 
-// Content whose own link formWords checks by page-url.js (its built-ins are its own) is said as before unplanted;
-// the rest is also said under replaced built-ins: the module's own link check takes the page's URL.
 const CASES = [
   [{ title: 'RSVP <now> & "soon"', intro: 'Tell us\r', questions: [{ prompt: 'Name?' }, { label: 'Meal', value: 2 },
     { question: 'Diet:', options: ['Fish', { label: 'Veg & co' }] }, { prompt: 'Come', type: 'yesno' }],
@@ -75,13 +73,12 @@ const CASES = [
   [{ title: 'Où <b>', questions: [{ prompt: 'Why?', value: true }] }, 'HTTP://Example.com/"q"'],
 ];
 
-const PLANTED = [1, 2, 4, 5, 6, 7];
 /** @param {any} content @param {unknown} page */
 const said = (content, page) => [mailForm(content, page), mailFormWords(content, page), formSummaryNote(content, page)];
 /** @param {any} got */
 const plain = (got) => [got[0], { ...got[1], fields: [...got[1].fields] }, got[2]];
 
-test('built-ins replaced after load change nothing a valid form says', () => {
+test('built-ins replaced after load, RegExp test and URL.canParse among them, change nothing a form says', () => {
   /** @type {any[]} */ const want = [];
   for (const [content, page] of CASES) {
     const words = oracleWords(content, page);
@@ -94,18 +91,18 @@ test('built-ins replaced after load change nothing a valid form says', () => {
   /** @type {any} */ let got;
   try {
     URL.canParse = thrower;
-    got = planted(String.prototype, { replace: thrower, toWellFormed: thrower, slice: thrower }, () =>
-      planted(RegExp.prototype, { [Symbol.replace]: thrower }, () =>
+    got = planted(String.prototype, { replace: thrower, toWellFormed: thrower, slice: thrower, charCodeAt: thrower },
+      () => planted(RegExp.prototype, { test: thrower, exec: thrower, [Symbol.replace]: thrower }, () =>
         planted(Array.prototype, { map: thrower, join: thrower, [Symbol.iterator]: thrower }, () => {
           /** @type {any[]} */ const out = [];
-          for (let i = 0; i < PLANTED.length; i += 1) out.push(said(CASES[PLANTED[i]][0], CASES[PLANTED[i]][1]));
+          for (let i = 0; i < CASES.length; i += 1) out.push(said(CASES[i][0], CASES[i][1]));
           return out;
         })));
   } finally {
     URL.canParse = canParse;
   }
   ok(Array.isArray(got), JSON.stringify(got));
-  deepEqual(got.map(plain), PLANTED.map((i) => want[i]));
+  deepEqual(got.map(plain), want);
 });
 
 test('a getter, a hidden field or Object.prototype on the content supplies nothing and never runs', () => {
@@ -174,4 +171,48 @@ test('a list shared by many questions is refused past 1,000,000 characters with 
     globalThis.RangeError = SavedRangeError;
   }
   equal(mailForm(form(300)), oracle(form(300), undefined));
+});
+
+test('an object met twice, as its own submit or as two questions, is described once per key', () => {
+  /** @type {Record<string, number>} */ const counts = {};
+  /** @param {any} target @param {string} name */
+  const counted = (target, name) => new Proxy(target, {
+    get(t, key, r) { counts[`get ${name}`] = 1; return Reflect.get(t, key, r); },
+    getOwnPropertyDescriptor(t, key) {
+      counts[`${name}.${String(key)}`] = (counts[`${name}.${String(key)}`] ?? 0) + 1;
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+  });
+  const question = counted({ prompt: 'Q' }, 'q');
+  const target = /** @type {any} */ ({ questions: [question, question], href: 'https://example.com/f' });
+  const form = counted(target, 'form');
+  target.submit = form;
+  equal(mailForm(form), `<p dir="auto">Q: —</p><p dir="auto">Q: —</p><a href="https://example.com/f" dir="auto">${
+    FORM_NOTE}</a>`);
+  deepEqual(Object.keys(counts).filter((key) => counts[key] !== 1 || key.startsWith('get ')), []);
+});
+
+test('the 1,000,000 characters are counted exactly, and a shared list is refused as it is read', () => {
+  equal(mailForm({ title: 'x'.repeat(999931) }).length, 1_000_000);
+  ok(attempt(() => mailForm({ title: 'x'.repeat(999932) })).threw?.startsWith('RangeError'));
+  for (const option of ['Option', '']) {
+    const options = Array.from({ length: 1000 }, () => option);
+    let read = 0;
+    const questions = Array.from({ length: 2000 }, () => new Proxy({ prompt: 'Pick', options }, {
+      getOwnPropertyDescriptor(t, key) {
+        if (key === 'prompt') read += 1;
+        return Reflect.getOwnPropertyDescriptor(t, key);
+      },
+    }));
+    ok(attempt(() => mailFormWords({ questions })).threw?.startsWith('RangeError'));
+    ok(read < 1001, `${read} questions read`);
+  }
+});
+
+test('a list longer than 65535 is no list; one of 65535 is read', () => {
+  const long = Array(65536), most = Array(65535);
+  long[0] = { prompt: 'Q' };
+  most[65534] = { prompt: 'Q' };
+  deepEqual([mailFormWords({ questions: long }).fields, mailFormWords({ questions: most }).fields], [[], ['Q: —']]);
+  deepEqual(mailFormWords({ questions: [{ prompt: 'Q', options: long }] }).fields, ['Q: —']);
 });
