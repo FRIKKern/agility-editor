@@ -39,10 +39,12 @@ function readOnce(value, list) {
   let indexes = 0, count = 0;
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i];
+    // On a list every listed key counts, a symbol or a key with no descriptor too, so none passes as an extra.
+    if (list) count += 1;
     if (typeof key !== 'string') continue;
     const field = apply(describe, undefined, [value, key]);
     if (field === undefined) continue;
-    count += 1;
+    if (!list) count += 1;
     if (list && indexOf(key) >= 0) indexes += 1;
     put(data, key, apply(hasOwn, undefined, [field, 'value']) ? field.value : ACCESSOR);
   }

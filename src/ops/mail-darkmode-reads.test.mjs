@@ -138,8 +138,10 @@ test('a lying length, a hole or an extra key on the block list is refused withou
     getOwnPropertyDescriptor: (t, key) => key === 'length'
       ? { value: 0xffffffff, writable: true, enumerable: false, configurable: false } : undefined,
   });
-  const extra = Object.assign([block()], { note: 'x' });
-  for (const blocks of [lying, Array(0xffffffff), [block(), , block('b')], extra]) {
+  const extra = Object.assign([block()], { note: 'x' }), symbol = [block()];
+  Object.defineProperty(symbol, Symbol('extra'), { value: 1, enumerable: true });
+  const unlisted = new Proxy([block()], { ownKeys: (t) => [...Reflect.ownKeys(t), 'ghost'] });
+  for (const blocks of [lying, Array(0xffffffff), [block(), , block('b')], extra, symbol, unlisted]) {
     const started = performance.now();
     deepEqual(codes(planMailDarkMode({ blocks })), [['mail-darkmode-spec', 'blocks']]);
     ok(performance.now() - started < 1000);

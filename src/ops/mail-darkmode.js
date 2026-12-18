@@ -14,7 +14,7 @@ const exec = RegExp.prototype.exec, trim = String.prototype.trim, find = String.
 const codePointAt = String.prototype.codePointAt, slice = String.prototype.slice, hex = Number.prototype.toString;
 const TOKEN = /^--(?:bark|ui)-[a-z][a-z0-9-]*(?![\s\S])/;
 const MINIMUM = { __proto__: null, text: 4.5, 'large-text': 3, cta: 4.5, badge: 4.5, image: 3 };
-const INVERSIONS = freeze({
+const INVERSIONS = freeze({ __proto__: null,
   'outlook-web': 'partial', 'outlook-mso': 'full', 'gmail-ios': 'full', 'gmail-android': 'partial',
 });
 const CLIENTS = freeze(['outlook-web', 'outlook-mso', 'gmail-ios', 'gmail-android']);
