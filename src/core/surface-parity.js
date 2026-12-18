@@ -6,7 +6,7 @@
 import { fieldPath } from '../model/binding.js';
 import { bindingModes, holds } from './surface-parity-modes.js';
 import {
-  ancestors, append, apply, EMPTY, isInteger, max, newRecord, nonEmpty, put, reader,
+  ancestors, answers, append, apply, EMPTY, isInteger, max, newRecord, nonEmpty, put, reader,
 } from './surface-parity-read.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
@@ -17,7 +17,7 @@ import {
 /** @typedef {{ block: Data, path: string }} Entry */
 /** @typedef {{ order: Entry[], ids: Record<string, Entry> }} Index */
 /** @typedef {(code: string, path: string, message: string) => void} Report */
-/** @typedef {{ read: Reader, steps: number }} Walk */
+/** @typedef {{ read: Reader, steps: number, over: boolean, texts: ReturnType<typeof answers> }} Walk */
 
 /** @type {Record<string, true>} */
 const MEDIA = { __proto__: null, figure: true, image: true, media: true, video: true, audio: true, embed: true };
@@ -109,20 +109,34 @@ function blockText(walk, block) {
   return block.text ?? block.content;
 }
 
-/** PortableDoc text can be stored as nested blocks or inline content. A value met inside itself, deeper than DEPTH or
- * past the call's steps has none. @param {Walk} walk @param {unknown} value @returns {boolean} */
+/** PortableDoc text can be stored as nested blocks or inline content. A value met inside itself has none there.
+ * Every visit, a string's too, spends one of the call's steps; past them, or deeper than DEPTH, the walk stops and
+ * marks the call `over`, which the audit reports. A node's answer is kept once known without a cycle cut below it,
+ * so a shared chain is walked once and answers the same on every path.
+ * @param {Walk} walk @param {unknown} value @returns {boolean} */
 function hasText(walk, value) {
   const open = ancestors();
+  let cuts = 0;
   /** @param {unknown} at @param {number} depth @returns {boolean} */
   function visit(at, depth) {
+    if (walk.over || ++walk.steps > STEPS || depth > DEPTH) {
+      walk.over = true;
+      return false;
+    }
     if (at === null || typeof at !== 'object') return nonEmpty(at);
-    if (open.has(at) || depth > DEPTH || ++walk.steps > STEPS) return false;
-    const items = walk.read.list(at), data = walk.read.data(at);
+    const known = walk.texts.get(at);
+    if (known !== undefined) return known;
+    if (open.has(at)) {
+      cuts += 1;
+      return false;
+    }
+    const items = walk.read.list(at), data = walk.read.data(at), before = cuts;
     open.add(at);
     let found = false;
-    for (let i = 0; items && !found && i < items.length; i++) found = visit(items[i], depth + 1);
+    for (let i = 0; items && !found && !walk.over && i < items.length; i++) found = visit(items[i], depth + 1);
     if (data) found = visit(data.text ?? data.content ?? data.blocks, depth + 1);
     open.drop(at);
+    if (found || (cuts === before && !walk.over)) walk.texts.set(at, found);
     return found;
   }
   return visit(value, 0);
@@ -158,7 +172,7 @@ function checkContent(walk, source, target, report) {
  * @param {{ schema?: DocSchema }} [opts]
  */
 export function auditSurfaceParity(webDoc, targetSurface, targetProjection, opts) {
-  /** @type {Walk} */ const walk = { read: reader(), steps: 0 };
+  /** @type {Walk} */ const walk = { read: reader(), steps: 0, over: false, texts: answers() };
   const schema = (walk.read.data(opts) ?? EMPTY).schema;
   /** @type {Finding[]} */ const issues = [];
   /** @type {Report} */
@@ -218,6 +232,8 @@ export function auditSurfaceParity(webDoc, targetSurface, targetProjection, opts
       lostFields += 1;
     }
   }
+
+  if (walk.over) report('block-nesting', 'web.blocks', 'The block text nests too deep or too often to check');
 
   const metrics = {
     webBlocks: web.order.length, targetBlocks: target.order.length, matchedBlocks, boundFields,

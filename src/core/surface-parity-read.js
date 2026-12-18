@@ -51,6 +51,17 @@ export function ancestors() {
   };
 }
 
+/** A fresh WeakMap of answers already known for an object, with its saved members. */
+export function answers() {
+  /** @type {WeakMap<object, boolean>} */ const known = construct(SavedWeakMap, []);
+  return {
+    /** @param {object} value @returns {boolean | undefined} */ get: (value) => apply(weakGet, known, [value]),
+    /** @param {object} value @param {boolean} answer */ set: (value, answer) => {
+      apply(weakSet, known, [value, answer]);
+    },
+  };
+}
+
 /** An array index written the one way String writes it, else -1. @param {PropertyKey} key */
 function indexOf(key) {
   if (typeof key !== 'string') return -1;

@@ -179,3 +179,31 @@ test('replaced built-ins and a planted index setter change nothing', () => {
   assert.equal(Object.hasOwn(Array.prototype, '0'), false);
   for (const key of ['blocks', 'type', 'schema', 'alt']) assert.equal(Object.hasOwn(Object.prototype, key), false);
 });
+
+test('a shared chain spends its steps once, so text after it still counts', () => {
+  /** @type {unknown[]} */ let x = [];
+  for (let i = 0; i < 16; i++) x = [x, x];
+  const erased = fixture();
+  erased.web.blocks[0].blocks[1].text = /** @type {never} */ ([x, ['Visible']]);
+  erased.target.blocks[1].text = '';
+  const result = auditSurfaceParity(erased.web, 'mail', erased.target);
+  assert.equal(result.ok, false);
+  assert.deepEqual(codes(result), ['text-erased']);
+});
+
+test('every string spends a step, and a walk past the steps is a finding, never ok', () => {
+  const blank = Array(10000).fill('');
+  const shared = fixture();
+  shared.web.blocks[0].blocks[1].text = /** @type {never} */ (Array(10000).fill(blank));
+  shared.target.blocks[1].text = '';
+  const started = performance.now();
+  assert.deepEqual(codes(auditSurfaceParity(shared.web, 'mail', shared.target)), []);
+  assert.ok(performance.now() - started < 5000);
+
+  const long = fixture();
+  long.web.blocks[0].blocks[1].text = /** @type {never} */ ([Array(200000).fill(''), 'Visible']);
+  long.target.blocks[1].text = '';
+  const over = auditSurfaceParity(long.web, 'mail', long.target);
+  assert.equal(over.ok, false);
+  assert.deepEqual(codes(over), ['block-nesting']);
+});
