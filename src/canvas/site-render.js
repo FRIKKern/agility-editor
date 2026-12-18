@@ -99,14 +99,18 @@ async function pageBody(page, parts, { config, fetch }) {
  * Each option is read once, as an own data property: null options, a getter, a key only Object.prototype holds, or a
  * proxy that throws or is revoked reads as unset, as renderPageShape reads its options. The config is copied once,
  * as readConfig reads it, so routing and fetching see the same perspective.
- * @param {unknown} site @param {unknown} path @param {SitePathOptions} [options] @returns {Promise<SiteResponse>}
+ * @param {unknown} site @param {unknown} path @param {SitePathOptions} [given] @returns {Promise<SiteResponse>}
  */
-export async function loadSitePath(site, path, options) {
+export async function loadSitePath(site, path, given) {
   try {
-    const given = ownValue(options, 'config'), config = given ? readConfig(given) : undefined;
-    const fetch = /** @type {SitePathOptions['fetch']} */ (ownValue(options, 'fetch'));
-    const frame = ownValue(options, 'frame'), mount = ownValue(options, 'mount') ?? '';
-    const drafts = ownValue(options, 'drafts') ?? previewsDrafts(config);
+    /** @type {{ __proto__: null, config?: unknown, fetch?: unknown, drafts?: unknown, frame?: unknown,
+     *   mount?: unknown }} */
+    const options = { __proto__: null, config: ownValue(given, 'config'), fetch: ownValue(given, 'fetch'),
+      drafts: ownValue(given, 'drafts'), frame: ownValue(given, 'frame'), mount: ownValue(given, 'mount') };
+    const config = options.config ? readConfig(options.config) : undefined;
+    const fetch = /** @type {SitePathOptions['fetch']} */ (options.fetch);
+    const frame = options.frame, mount = options.mount ?? '';
+    const drafts = options.drafts ?? previewsDrafts(config);
     const answer = routeSite(site, typeof path === 'string' ? path : '', { mount, drafts });
     if (answer.kind === 'invalid') return refused(answer.findings, 422, 'site');
     if (answer.kind === 'missing') return missing();
