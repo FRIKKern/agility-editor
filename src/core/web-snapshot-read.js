@@ -149,12 +149,18 @@ function copyOf(reads, value, depth) {
   return copy;
 }
 
-/** Own-data copies of the section and the metrics, read through one fresh memo; a stopped read becomes a
- * WebSnapshotReadError naming the argument it was reading. @param {unknown} section @param {unknown} metrics
- * @returns {{ __proto__?: null, section: unknown, metrics: unknown }} */
-export function readArguments(section, metrics) {
-  const reads = /** @type {Reads} */ (/** @type {unknown} */ ({ __proto__: null, raw: construct(SavedWeakMap, []),
+/** A fresh per-call memo and budget, with a stop token of its own. @returns {Reads} */
+export function newReads() {
+  return /** @type {Reads} */ (/** @type {unknown} */ ({ __proto__: null, raw: construct(SavedWeakMap, []),
     active: construct(SavedWeakSet, []), steps: 0, stop: null, token: { __proto__: null }, at: 'section' }));
+}
+
+/** Own-data copies of the section and the metrics, read through one fresh memo; a stopped read becomes a
+ * WebSnapshotReadError naming the argument it was reading. Only this call's own token stops it: any other value a
+ * trap throws, another call's token included, reads as no object. @param {unknown} section
+ * @param {unknown} metrics @param {Reads} [reads]
+ * @returns {{ __proto__?: null, section: unknown, metrics: unknown }} */
+export function readArguments(section, metrics, reads = newReads()) {
   try {
     step(reads);
     const ownSection = copyOf(reads, section, 0);

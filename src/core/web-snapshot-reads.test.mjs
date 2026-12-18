@@ -2,7 +2,7 @@
 // planted prototype keys, lying lists, proxies, cycles, shared chains and deep nests change no box or stop the call.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_DEPTH, MAX_STEPS, WebSnapshotReadError } from './web-snapshot-read.js';
+import { MAX_DEPTH, MAX_STEPS, newReads, readArguments, WebSnapshotReadError } from './web-snapshot-read.js';
 import { buildWebSnapshot } from './web-snapshot.js';
 
 /** @typedef {Parameters<typeof buildWebSnapshot>[0]} Section */
@@ -210,4 +210,16 @@ test('a list counts all its keys before a Symbol key refuses it', () => {
   assert.throws(() => snap(section({ extra: wide })), (e) => e instanceof WebSnapshotReadError
     && e.finding.code === 'read-steps' && e.finding.path === 'section');
   assert.equal(described, 0);
+});
+
+test("a trap that throws another call's stop token reads as no object and stops nothing", () => {
+  const other = newReads(), reads = newReads();
+  assert.notEqual(other.token, reads.token);
+  const trap = new Proxy({}, { ownKeys() { throw other.token; } });
+  const own = readArguments({ id: 'story', blocks: [], extra: trap }, { wide: trap }, reads);
+  const ownSection = /** @type {Record<string, unknown>} */ (own.section);
+  assert.equal(ownSection.extra, null);
+  assert.deepEqual(own.metrics, { __proto__: null, wide: null });
+  assert.equal(reads.stop, null);
+  assert.equal(other.stop, null);
 });
