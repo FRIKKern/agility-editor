@@ -48,14 +48,15 @@ function indexOf(key) {
 }
 
 /** @typedef {{ data: Record<string, unknown>, hidden: Record<string, unknown>, getters: Record<string, unknown>,
- *   names: string[], list: boolean, whole: boolean, length: number, keys: number }} Raw */
+ *   names: string[], list: boolean, whole: boolean, length: number }} Raw */
 
 /** One pass over an object's own keys, each described once. `data` holds the enumerable data, `hidden` the rest of
  * the data and `getters` each accessor's getter. On a list every own key counts, a symbol or a key with no
  * descriptor too: it is whole when its own data `length` is a safe integer to 2^32 - 1, its keys are exactly the
  * length and `length`, and each index below the length is own enumerable data. On a record `length` is a key like
- * the rest. @param {object} value @returns {Raw} */
-function readOnce(value) {
+ * the rest. Each key is charged before it is described. @param {object} value @param {() => void} charge
+ * @returns {Raw} */
+function readOnce(value, charge) {
   /** @type {Record<string, unknown>} */ const data = { __proto__: null }, hidden = { __proto__: null };
   /** @type {Record<string, unknown>} */ const getters = { __proto__: null };
   /** @type {string[]} */ const names = [];
@@ -63,6 +64,7 @@ function readOnce(value) {
   let length = -1, indexes = 0, top = -1;
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
+    charge();
     if (typeof key !== 'string') continue;
     const entry = apply(describe, undefined, [value, key]);
     if (entry === undefined) continue;
@@ -79,28 +81,30 @@ function readOnce(value) {
   }
   const whole = list && apply(isSafe, undefined, [length]) && length >= 0 && length <= 0xffffffff &&
     keys.length === length + 1 && indexes === length && top < length;
-  return /** @type {Raw} */ ({ __proto__: null, data, hidden, getters, names, list, whole, length, keys: keys.length });
+  return /** @type {Raw} */ ({ __proto__: null, data, hidden, getters, names, list, whole, length });
 }
 
 /** A reader for one call, shared by every argument of that call. */
 export function liftReader() {
   const raws = construct(SavedWeakMap, []), protos = construct(SavedWeakMap, []), got = construct(SavedWeakMap, []);
   const copies = construct(SavedWeakMap, []), active = construct(SavedWeakMap, []);
-  let visits = 0;
+  let visits = 0, over = false;
 
   /** Counts `n` more reads against the cap, outside a trap's catch. @param {number} n */
   const count = (n) => {
     visits += n;
-    if (visits > MAX_VISITS) throw construct(SavedRangeError, [TOO_MANY]);
+    if (visits > MAX_VISITS) { over = true; throw construct(SavedRangeError, [TOO_MANY]); }
   };
+  const charge = () => count(1);
 
   /** @param {object} value @returns {Raw} */
   const raw = (value) => {
     if (!apply(weakHas, raws, [value])) {
       /** @type {Raw | null} */ let read = null;
-      try { read = readOnce(value); } catch { read = null; }
+      try { read = readOnce(value, charge); } catch { read = null; }
+      // The cap is its own error: a trap's catch never turns it into the unreadable one.
+      if (over) throw construct(SavedRangeError, [TOO_MANY]);
       apply(weakSet, raws, [value, read]);
-      if (read !== null) count(read.keys);
     }
     const read = apply(weakGet, raws, [value]);
     if (read === null) throw unreadable();
@@ -135,7 +139,7 @@ export function liftReader() {
     const own = isObject(value) ? raw(value) : null;
     if (own === null || !own.whole) throw unreadable();
     /** @type {unknown[]} */ const items = [];
-    for (let i = 0; i < own.length; i++) put(items, i, own.data[`${i}`]);
+    for (let i = 0; i < own.length; i++) { count(1); put(items, i, own.data[`${i}`]); }
     return items;
   };
 
@@ -175,27 +179,37 @@ export function liftReader() {
     return values[key];
   };
 
-  /** A plain copy of own enumerable data; a shared object is copied once. A function, a symbol, a cycle or a list
-   * that is not whole is unreadable. @param {unknown} value @param {number} depth @returns {unknown} */
+  /** @typedef {{ out: unknown, height: number }} Copied */
+  /** A plain copy of own enumerable data and its height in levels; a shared object is copied once and reused only
+   * where its height still fits under MAX_DEPTH. A function, a symbol, a cycle or a list that is not whole is
+   * unreadable. A list's item keeps its own index, whatever order its keys were listed in.
+   * @param {unknown} value @param {number} depth @returns {Copied} */
   const copy = (value, depth) => {
     count(1);
     if (typeof value === 'function' || typeof value === 'symbol') throw unreadable();
-    if (value === null || typeof value !== 'object') return value;
+    if (value === null || typeof value !== 'object') {
+      return /** @type {Copied} */ ({ __proto__: null, out: value, height: 0 });
+    }
     if (apply(weakHas, active, [value])) throw unreadable();
-    if (apply(weakHas, copies, [value])) return apply(weakGet, copies, [value]);
-    if (depth >= MAX_DEPTH) throw construct(SavedRangeError, [TOO_DEEP]);
+    /** @type {Copied | undefined} */ const done = apply(weakGet, copies, [value]);
+    const height = done === undefined ? 1 : done.height;
+    if (depth + height > MAX_DEPTH) throw construct(SavedRangeError, [TOO_DEEP]);
+    if (done !== undefined) return done;
     const own = raw(value);
     if (own.list && !own.whole) throw unreadable();
     apply(weakSet, active, [value, true]);
     /** @type {Record<string, unknown> | unknown[]} */ const out = own.list ? [] : {};
+    let below = 0;
     for (let i = 0; i < own.names.length; i++) {
-      const name = own.names[i];
-      put(out, own.list ? i : name, copy(own.data[name], depth + 1));
+      const name = own.names[i], kid = copy(own.data[name], depth + 1);
+      put(out, own.list ? indexOf(name) : name, kid.out);
+      if (kid.height > below) below = kid.height;
     }
     apply(weakDelete, active, [value]);
-    apply(weakSet, copies, [value, out]);
-    return out;
+    const made = /** @type {Copied} */ ({ __proto__: null, out, height: below + 1 });
+    apply(weakSet, copies, [value, made]);
+    return made;
   };
 
-  return { record, isList, list, field, copy: (/** @type {unknown} */ value) => copy(value, 0) };
+  return { record, isList, list, field, copy: (/** @type {unknown} */ value) => copy(value, 0).out };
 }

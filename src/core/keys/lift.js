@@ -42,8 +42,9 @@ export const isArrow = (/** @type {unknown} */ key) => stepOf(key) !== null;
 
 /** @param {unknown[]} a @param {number[]} step @param {boolean} shift @param {unknown} cols @returns {Area | null} */
 function areaFor(a, step, shift, cols) {
+  if (a.length !== 4) return null;
   const r0 = a[0], c0 = a[1], r1 = a[2], c1 = a[3], dr = step[0], dc = step[1];
-  if (a.length !== 4 || !isInteger(r0) || !isInteger(c0) || !isInteger(r1) || !isInteger(c1) || !isInteger(cols)) {
+  if (!isInteger(r0) || !isInteger(c0) || !isInteger(r1) || !isInteger(c1) || !isInteger(cols)) {
     return null;
   }
   const n = /** @type {number} */ (cols), y0 = /** @type {number} */ (r0), x0 = /** @type {number} */ (c0);
