@@ -105,19 +105,28 @@ function listItems(keys, entries, loose) {
   return loose || indexes === length ? items : null;
 }
 
-/** A per-call copier: own data only, each object read once, an alias kept as one copy. A cycle is cut: an object met
- * again inside its own copy copies as no value there, and so does anything nested past DEPTH, so no walk over the
- * copy recurses without end. @param {boolean} [loose] whether a list may have holes (only for values doc-stats.js
- * itself built) */
+/** A per-call copier: own data only, each object read once, an alias kept as one copy. An object met again inside its
+ * own copy (a cycle), or an alias whose kept height would reach past DEPTH where it is met, copies as no value there,
+ * so no copy, shared chains included, nests past DEPTH and no walk over it recurses without end.
+ * @param {boolean} [loose] whether a list may have holes (only for values doc-stats.js itself built) */
 export function copier(loose = false) {
   /** @type {WeakMap<object, unknown>} */ const copies = construct(SavedWeakMap, []);
   /** @type {WeakMap<object, boolean>} */ const open = construct(SavedWeakMap, []);
+  /** @type {WeakMap<object, number>} */ const heights = construct(SavedWeakMap, []);
+  let height = 0; // The last copy's height: 0 for no object.
   /** @param {unknown} value @param {number} depth @returns {unknown} */
   function copy(value, depth) {
-    if (typeof value === 'function') return undefined;
-    if (value === null || typeof value !== 'object') return value;
+    height = 0;
+    if (typeof value === 'function' || value === null || typeof value !== 'object') {
+      return typeof value === 'function' ? undefined : value;
+    }
     if (apply(weakGet, open, [value]) === true || depth > DEPTH) return undefined;
-    if (apply(weakHas, copies, [value])) return apply(weakGet, copies, [value]);
+    if (apply(weakHas, copies, [value])) {
+      const tall = apply(weakGet, heights, [value]) ?? 0;
+      if (depth + tall - 1 > DEPTH) return undefined;
+      height = tall;
+      return apply(weakGet, copies, [value]);
+    }
     const list = isList(value), read = entriesOf(value);
     const items = list && read !== null ? listItems(read.keys, read.entries, loose) : null;
     if (read === null || (list && items === null)) {
@@ -127,16 +136,24 @@ export function copier(loose = false) {
     /** @type {unknown[] | Record<string, unknown>} */ const to = list ? [] : newRecord();
     apply(weakSet, copies, [value, to]);
     apply(weakSet, open, [value, true]);
+    let tallest = 0;
     if (items !== null) {
-      for (let i = 0; i < items.length; i++) put(to, i, copy(items[i], depth + 1));
+      for (let i = 0; i < items.length; i++) {
+        put(to, i, copy(items[i], depth + 1));
+        if (height > tallest) tallest = height;
+      }
     } else {
       for (let i = 0; i < read.keys.length; i++) {
         const key = read.keys[i], entry = read.entries[i];
-        if (typeof key === 'string' && isData(entry) && /** @type {PropertyDescriptor} */ (entry).enumerable === true)
-          put(to, key, copy(/** @type {PropertyDescriptor} */ (entry).value, depth + 1));
+        if (typeof key !== 'string' || !isData(entry) || /** @type {PropertyDescriptor} */ (entry).enumerable !== true)
+          continue;
+        put(to, key, copy(/** @type {PropertyDescriptor} */ (entry).value, depth + 1));
+        if (height > tallest) tallest = height;
       }
     }
     apply(weakSet, open, [value, false]);
+    apply(weakSet, heights, [value, tallest + 1]);
+    height = tallest + 1;
     return to;
   }
   return (/** @type {unknown} */ value) => copy(value, 0);

@@ -174,6 +174,17 @@ test('a cyclic or very deep source is cut, never a RangeError', () => {
   /** @type {Record<string, unknown>} */ let deep = { id: 'z', type: 'paragraph', text: 'Five' };
   for (let i = 0; i < 20000; i++) deep = { id: `d${i}`, type: 'section', blocks: [deep] };
   assert.equal(stats({ blocks: [deep] }).web.words, 0);
+  // A shared chain: each of 100 entries is 250 sections deep and ends in the one before, so no single copy step is
+  // deep, but the whole is 25,000 levels.
+  /** @type {Record<string, unknown>[]} */ const chain = [];
+  /** @type {Record<string, unknown>} */ let tail = { id: 'leaf', type: 'paragraph', text: 'Six' };
+  for (let k = 0; k < 100; k++) {
+    let link = tail;
+    for (let i = 0; i < 250; i++) link = { id: `s${k}-${i}`, type: 'section', blocks: [link] };
+    chain[k] = link;
+    tail = link;
+  }
+  assert.ok(stats({ blocks: chain }).web.words >= 1);
 });
 
 test('valid input reports as before', () => {
