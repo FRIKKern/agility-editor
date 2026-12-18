@@ -165,3 +165,19 @@ test('readingOrder never reads a line or an area from a hole or from Array.proto
   ];
   assert.deepEqual(got, [[], [], [['b', [2, 2, 4, 3]]], [['b', [2, 2, 4, 3]]]]);
 });
+
+test('built-ins the page replaces after load change nothing the deriver returns', () => {
+  const realFinite = Number.isFinite;
+  const RealSet = globalThis.Set;
+  const lie = class extends RealSet { has() { return true; } };
+  let got;
+  try {
+    Number.isFinite = () => false;
+    globalThis.Set = lie;
+    got = [suggestCompact(section('a', 'b'), wide({ a: { area: [1, 1, 3, 9] } })), readingOrder([['a', [1, 1, 2, 9]]])];
+  } finally {
+    Number.isFinite = realFinite;
+    globalThis.Set = RealSet;
+  }
+  assert.deepEqual(got, [{ a: stacked(1, 2), b: stacked(3) }, [['a', [1, 1, 2, 9]]]]);
+});

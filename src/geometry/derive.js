@@ -13,19 +13,28 @@ import { ownList, ownRecord } from '../model/own-data.js';
 /** @typedef {{ blocks?: { id: string }[] }} Section */
 /** @typedef {{ p: unknown, k: number, top: number, left: number, bottom: number }} Entry */
 
-// Set's own methods, taken once, so a page that replaces Set.prototype.has cannot make every id look seen.
+// Built-ins taken once, at load, so a page that later replaces one (Set.prototype.has, Number.isFinite, Object.keys,
+// Reflect.apply, ...) cannot make every id look seen, every line look unfinite or a key run a setter.
+const NativeSet = Set;
 const setHas = Set.prototype.has;
 const setAdd = Set.prototype.add;
+const apply = Reflect.apply;
+const create = Object.create;
+const defineProperty = Object.defineProperty;
+const keysOf = Object.keys;
+const finite = Number.isFinite;
+const isSafeInteger = Number.isSafeInteger;
+const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 
 /** Defines `value` at `key` as plain data: no setter runs, and a key named __proto__ stays a key.
  * @param {object} target @param {string | number} key @param {unknown} value */
 function put(target, key, value) {
-  const entry = Object.create(null);
+  /** @type {PropertyDescriptor} */ const entry = create(null);
   entry.value = value;
   entry.enumerable = true;
   entry.writable = true;
   entry.configurable = true;
-  Object.defineProperty(target, key, entry);
+  defineProperty(target, key, entry);
 }
 
 /** Sorts entries in place by `key`, ties by first position, with no Array.prototype.sort.
@@ -66,7 +75,7 @@ export function readingOrder(placed) {
     const area = pair ? dense(pair[1], 3) : null;
     if (!area) continue;
     const top = area[0], left = area[1], bottom = area[2];
-    if (!Number.isFinite(top) || !Number.isFinite(left) || !Number.isFinite(bottom)) continue;
+    if (!finite(top) || !finite(left) || !finite(bottom)) continue;
     put(byRow, byRow.length, { p: items[k], k, top, left, bottom });
   }
   sortBy(byRow, 'top');
@@ -78,7 +87,7 @@ export function readingOrder(placed) {
     else put(bands, bands.length, [x]);
     if (x.bottom > end) end = x.bottom;
   }
-  /** @type {any[]} */ const out = [];
+  /** @type {T[]} */ const out = [];
   for (let b = 0; b < bands.length; b += 1) {
     sortBy(bands[b], 'left');
     for (let i = 0; i < bands[b].length; i += 1) put(out, out.length, bands[b][i].p);
@@ -91,7 +100,7 @@ function wholeArea(value) {
   const read = ownList(value);
   if (read.length !== 4 || read.items.length !== 4) return null;
   const area = [read.items[0], read.items[1], read.items[2], read.items[3]];
-  for (let i = 0; i < 4; i += 1) if (!Number.isSafeInteger(area[i])) return null;
+  for (let i = 0; i < 4; i += 1) if (!isSafeInteger(area[i])) return null;
   return /** @type {Area} */ (area);
 }
 
@@ -117,21 +126,21 @@ function focalOf(value) {
  * @returns {Record<string, Place>}
  */
 export function suggestCompact(section, wideFrame, cols = 8) {
-  const width = Number.isSafeInteger(cols) && cols >= 1 && Number.isSafeInteger(cols + 1) ? cols : 8;
+  const width = isSafeInteger(cols) && cols >= 1 && isSafeInteger(cols + 1) ? cols : 8;
   const wide = ownRecord(ownRecord(wideFrame).places);
   const blocks = ownList(ownRecord(section).blocks).items;
-  const wideIds = Object.keys(wide);
+  const wideIds = keysOf(wide);
   /** @type {unknown[]} */ const ids = [];
   for (let i = 0; i < blocks.length; i += 1) put(ids, ids.length, ownRecord(blocks[i]).id);
   for (let i = 0; i < wideIds.length; i += 1) put(ids, ids.length, wideIds[i]);
-  const seen = new Set();
+  /** @type {Set<string>} */ const seen = new NativeSet();
   /** @type {[string, Area][]} */ const placed = [];
   /** @type {string[]} */ const loose = [];
-  const focals = Object.create(null);
+  /** @type {Record<string, Place['focal']>} */ const focals = create(null);
   for (let i = 0; i < ids.length; i += 1) {
     const id = ids[i];
-    if (typeof id !== 'string' || Reflect.apply(setHas, seen, [id])) continue;
-    Reflect.apply(setAdd, seen, [id]);
+    if (typeof id !== 'string' || apply(setHas, seen, [id])) continue;
+    apply(setAdd, seen, [id]);
     const place = ownRecord(wide[id]);
     const area = wholeArea(place.area);
     if (area) {
@@ -148,7 +157,7 @@ export function suggestCompact(section, wideFrame, cols = 8) {
     const id = wideOne ? order[i][0] : loose[i - order.length];
     const h = wideOne ? order[i][1][2] - order[i][1][0] : 1;
     // Each later block needs at least one row, so a height counts only if those rows stay safe integers too.
-    const n = Number.isSafeInteger(h) && h > 1 && row + h + (count - 1 - i) <= Number.MAX_SAFE_INTEGER ? h : 1;
+    const n = isSafeInteger(h) && h > 1 && row + h + (count - 1 - i) <= MAX_SAFE ? h : 1;
     const focal = wideOne ? focals[id] : undefined;
     const area = [row, 1, row + n, width + 1];
     put(out, id, focal ? { area, focal } : { area });
