@@ -7,17 +7,21 @@ import { applyTastePreset, resolveTastePreset } from './taste-presets.js';
 
 const ownKeys = Reflect.ownKeys, isFrozen = Object.isFrozen;
 
-/** Runs `check` with `target[key]` replaced by `value`, and always puts the original back.
+/** Runs `check` with `target[key]` replaced by `value`, and always puts the original back, with a list's length:
+ * planting an index on Array.prototype raises its length, and deleting the index does not lower it again.
  * @param {any} target @param {PropertyKey} key @param {unknown} value @param {() => void} check */
 function replaced(target, key, value, check) {
   const saved = Object.getOwnPropertyDescriptor(target, key);
+  const length = Array.isArray(target) ? target.length : undefined;
   Object.defineProperty(target, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, configurable: true,
     writable: true }));
   try { check(); } finally {
     if (saved) Object.defineProperty(target, key, saved);
     else delete target[key];
+    if (length !== undefined) target.length = length;
   }
   assert.deepEqual(Object.getOwnPropertyDescriptor(target, key), saved);
+  if (length !== undefined) assert.equal(target.length, length);
 }
 
 const artifact = () => ({ surface: 'web', stage: 1, blocks: [{ id: 'a', type: 'text', text: 'Hi' }, { id: 'b' }],
