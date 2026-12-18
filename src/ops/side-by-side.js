@@ -2,64 +2,190 @@
 // grid lines, as Web places them and Terminal projects them). Email and Terminal both lay a band out as columns, so
 // they agree on what holds: a band is a run of blocks, in reading order, whose rows overlap; it is side by side when
 // its blocks fall into two or more column ranges that never overlap and it reads column by column, top to bottom.
+// Items, areas and spans are read as own data: no getter or Array.prototype member runs, a prototype never supplies
+// a key, a list length is read once and must be one, and a hostile proxy reads as no data instead of throwing.
 
 /** @typedef {[number, number, number, number]} Area */
 /** @typedef {{ id: string, area?: unknown }} Placed */
 /** @typedef {{ columns: string[][], spans: number[] }} Band */
+/** @typedef {{ id: string, area: Area }} Item */
 
-/** @param {unknown} area @returns {area is Area} */
-const isArea = (area) => Array.isArray(area) && area.length === 4 &&
-  area.every((line) => Number.isSafeInteger(line) && line >= 1) && area[0] < area[2] && area[1] < area[3];
-
-/** @param {{ id: string, area: Area }[]} run @returns {Band | undefined} */
-function columnsOf(run) {
-  /** @type {{ left: number, right: number, items: typeof run }[]} */ const columns = [];
-  for (const item of run.toSorted((a, b) => a.area[1] - b.area[1])) {
-    const last = columns.at(-1);
-    if (last && item.area[1] < last.right) {
-      last.right = Math.max(last.right, item.area[3]);
-      last.items.push(item);
-    } else columns.push({ left: item.area[1], right: item.area[3], items: [item] });
-  }
-  const ids = columns.map(({ items }) => items.toSorted((a, b) => a.area[0] - b.area[0]).map(({ id }) => id));
-  if (columns.length < 2 || ids.flat().some((id, index) => id !== run[index].id)) return undefined;
-  return { columns: ids, spans: columns.map(({ left, right }) => right - left) };
+/** Puts `value` at `index` as data: no setter on a prototype runs, Object.prototype.get cannot make it an accessor.
+ * @template T @param {T[]} list @param {number} index @param {T} value */
+function put(list, index, value) {
+  Object.defineProperty(list, index,
+    Object.assign(Object.create(null), { value, writable: true, enumerable: true, configurable: true }));
 }
 
-/** The side-by-side bands among `items`, in their order. An item without an area ends a band.
+/** The own data value at `key`, or undefined: a getter, a prototype or a trap that throws supplies none.
+ * @param {unknown} value @param {PropertyKey} key @param {boolean} [enumerable] */
+function own(value, key, enumerable = true) {
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return undefined;
+  try {
+    const entry = Object.getOwnPropertyDescriptor(value, key);
+    if (entry === undefined || !Object.hasOwn(entry, 'value')) return undefined;
+    return !enumerable || entry.enumerable === true ? entry.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A list's own length, read once, when it is a safe integer from 0 to 2^32 - 1; else -1. @param {unknown} list */
+function lengthOf(list) {
+  let isList = false;
+  try {
+    isList = Array.isArray(list);
+  } catch {
+    return -1;
+  }
+  const length = isList ? own(list, 'length', false) : -1;
+  return Number.isSafeInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
+}
+
+/** The list's own index keys below `length`, ascending, so a sparse list is not walked hole by hole; null when a trap
+ * throws. @param {unknown} list @param {number} length @returns {number[] | null} */
+function indexes(list, length) {
+  /** @type {PropertyKey[]} */ let keys;
+  try {
+    keys = Reflect.ownKeys(/** @type {object} */ (list));
+  } catch {
+    return null;
+  }
+  /** @type {number[]} */ const out = [];
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i];
+    const index = typeof key === 'string' ? Number(key) : -1;
+    if (!Number.isSafeInteger(index) || index < 0 || index >= length || String(index) !== key) continue;
+    let at = out.length;
+    for (; at > 0 && out[at - 1] > index; at -= 1) put(out, at, out[at - 1]);
+    put(out, at, index);
+  }
+  return out;
+}
+
+/** A copy of `value` when it is an area: four own whole lines from 1, top before bottom, left before right.
+ * @param {unknown} value @returns {Area | undefined} */
+function areaOf(value) {
+  if (lengthOf(value) !== 4) return undefined;
+  /** @type {number[]} */ const area = [];
+  for (let i = 0; i < 4; i += 1) {
+    const line = own(value, i);
+    if (!Number.isSafeInteger(line) || line < 1) return undefined;
+    put(area, i, line);
+  }
+  return area[0] < area[2] && area[1] < area[3] ? /** @type {Area} */ (area) : undefined;
+}
+
+/** A stable copy of `items` ordered by area line `line`. @param {Item[]} items @param {number} line */
+function sortedBy(items, line) {
+  /** @type {Item[]} */ const out = [];
+  for (let i = 0; i < items.length; i += 1) {
+    let at = i;
+    for (; at > 0 && out[at - 1].area[line] > items[i].area[line]; at -= 1) put(out, at, out[at - 1]);
+    put(out, at, items[i]);
+  }
+  return out;
+}
+
+/** @param {Item[]} run @returns {Band | undefined} */
+function columnsOf(run) {
+  /** @type {{ left: number, right: number, items: Item[] }[]} */ const columns = [];
+  const byLeft = sortedBy(run, 1);
+  for (let i = 0; i < byLeft.length; i += 1) {
+    const item = byLeft[i];
+    const last = columns.length > 0 ? columns[columns.length - 1] : undefined;
+    if (last !== undefined && item.area[1] < last.right) {
+      last.right = Math.max(last.right, item.area[3]);
+      put(last.items, last.items.length, item);
+    } else {
+      /** @type {Item[]} */ const items = [];
+      put(items, 0, item);
+      put(columns, columns.length, { left: item.area[1], right: item.area[3], items });
+    }
+  }
+  if (columns.length < 2) return undefined;
+  /** @type {string[][]} */ const ids = [];
+  /** @type {number[]} */ const spans = [];
+  let read = 0; // the run's next item in reading order: the band must read column by column
+  for (let c = 0; c < columns.length; c += 1) {
+    const stack = sortedBy(columns[c].items, 0);
+    /** @type {string[]} */ const column = [];
+    for (let k = 0; k < stack.length; k += 1, read += 1) {
+      if (stack[k].id !== run[read].id) return undefined;
+      put(column, k, stack[k].id);
+    }
+    put(ids, c, column);
+    put(spans, c, columns[c].right - columns[c].left);
+  }
+  return { columns: ids, spans };
+}
+
+/** The side-by-side bands among `items`, in their order. An item without an own string id and area ends a band, and
+ * so does a hole; what is no list has no bands.
  * @param {readonly Placed[]} items @returns {Band[]} */
 export function sideBySide(items) {
-  /** @type {{ items: { id: string, area: Area }[], top: number, bottom: number }[]} */ const runs = [];
+  /** @type {Band[]} */ const bands = [];
+  const length = lengthOf(items);
+  const present = length < 0 ? null : indexes(items, length);
+  if (present === null) return bands;
+  /** @type {{ items: Item[], top: number, bottom: number }[]} */ const runs = [];
   let open = 0; // the first run a later item may still join
-  for (const { id, area } of items) {
-    if (!isArea(area)) {
-      open = runs.length;
-      continue;
-    }
+  for (let i = 0, next = 0; i < present.length; i += 1) {
+    const item = own(items, present[i]);
+    const id = own(item, 'id');
+    const area = typeof id === 'string' ? areaOf(own(item, 'area')) : undefined;
+    if (present[i] !== next || area === undefined) open = runs.length;
+    next = present[i] + 1;
+    if (area === undefined) continue;
     // A block whose rows overlap an earlier run joins it, with every run after it (a tall block beside a stack).
-    const at = runs.findIndex((run, index) => index >= open && area[0] < run.bottom && run.top < area[2]);
-    const merged = at < 0 ? [] : runs.splice(at);
-    runs.push({
-      items: [...merged.flatMap((run) => run.items), { id, area }],
-      top: Math.min(area[0], ...merged.map((run) => run.top)),
-      bottom: Math.max(area[2], ...merged.map((run) => run.bottom)),
-    });
+    let at = open;
+    for (; at < runs.length && !(area[0] < runs[at].bottom && runs[at].top < area[2]); at += 1);
+    const run = { items: /** @type {Item[]} */ ([]), top: area[0], bottom: area[2] };
+    for (let r = at; r < runs.length; r += 1) {
+      for (let k = 0; k < runs[r].items.length; k += 1) put(run.items, run.items.length, runs[r].items[k]);
+      run.top = Math.min(run.top, runs[r].top);
+      run.bottom = Math.max(run.bottom, runs[r].bottom);
+    }
+    put(run.items, run.items.length, { id, area });
+    runs.length = at;
+    put(runs, at, run);
   }
-  return runs.flatMap(({ items }) => columnsOf(items) ?? []);
+  for (let r = 0; r < runs.length; r += 1) {
+    const band = columnsOf(runs[r].items);
+    if (band !== undefined) put(bands, bands.length, band);
+  }
+  return bands;
 }
 
 /** Split `total` cells or pixels between columns in proportion to their spans, with `gutter` between each pair.
- * Undefined when a column would be narrower than `least`.
+ * Undefined when a column would be narrower than `least` or than nothing or would not be finite, when `spans` is
+ * not a list of own positive numbers, or when a size is not a finite number or the gutter is negative.
  * @param {readonly number[]} spans @param {number} total @param {number} gutter @param {number} least */
 export function columnWidths(spans, total, gutter, least) {
-  const room = total - gutter * (spans.length - 1);
-  const sum = spans.reduce((a, b) => a + b, 0);
+  const count = lengthOf(spans);
+  if (count < 1 || !Number.isFinite(total) || !Number.isFinite(gutter) || gutter < 0 || !Number.isFinite(least)) {
+    return undefined;
+  }
+  /** @type {number[]} */ const shares = [];
+  let sum = 0;
+  for (let i = 0; i < count; i += 1) {
+    const span = own(spans, i);
+    if (typeof span !== 'number' || !Number.isFinite(span) || span <= 0) return undefined;
+    put(shares, i, span);
+    sum += span;
+  }
+  if (!Number.isFinite(sum)) return undefined;
+  const room = total - gutter * (count - 1);
+  /** @type {number[]} */ const widths = [];
   let used = 0;
   // Round each column's edges, not its width, so the rounding never piles up in one column.
-  const widths = spans.map((span) => {
+  for (let i = 0; i < count; i += 1) {
     const start = Math.round(room * used / sum);
-    used += span;
-    return Math.round(room * used / sum) - start;
-  });
-  return widths.every((width) => width >= least) ? widths : undefined;
+    used += shares[i];
+    const width = Math.round(room * used / sum) - start;
+    // A span so wide that room times it overflows gives no finite width: refused, never Infinity.
+    if (!Number.isFinite(width) || !(width >= least) || width < 0) return undefined;
+    put(widths, i, width);
+  }
+  return widths;
 }

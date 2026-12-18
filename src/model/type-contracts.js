@@ -1,6 +1,17 @@
 // The type contracts for the 30 block types Agility reads (M5). A contract declares a type's semantic role, the field
 // paths it keeps, the binding modes it carries and the types it suggests turning into. Turn-into ops, their inverse and
 // the loss ledgers (loss-ledger.js) all read this catalog. The eight turn-into palette types keep their M1 fields.
+//
+// Every built-in is taken at module load and called through Reflect.apply, so a page that replaces Object.hasOwn,
+// Object.getOwnPropertyDescriptor or Reflect.apply, or plants getters on Object.prototype or Array.prototype, changes
+// no contract and runs none of its code. A lookup reads one own data field of the frozen catalog and nothing else.
+
+const apply = Reflect.apply;
+const freeze = Object.freeze, hasOwn = Object.hasOwn, describe = Object.getOwnPropertyDescriptor;
+const define = Object.defineProperty;
+
+/** `value`, frozen by the Object.freeze taken at load. @template T @param {T} value @returns {Readonly<T>} */
+const frozen = (value) => /** @type {Readonly<T>} */ (apply(freeze, undefined, [value]));
 
 /** @typedef {import('./block-roles.js').BlockRole} BlockRole */
 /** @typedef {'text' | 'rich' | 'media' | 'link' | 'value'} BindingMode */
@@ -13,16 +24,28 @@
  * @returns {[string, TypeContract]}
  */
 function contract(type, role, fields, bindingModes, targets) {
-  return [type, Object.freeze({
-    type, role, fields: Object.freeze(fields), bindingModes: Object.freeze(bindingModes),
-    targets: Object.freeze(targets),
+  return [type, frozen({
+    type, role, fields: frozen(fields), bindingModes: frozen(bindingModes), targets: frozen(targets),
   })];
 }
 
 const SLOTS = ['slots.title', 'slots.body', 'slots.media', 'slots.action'];
 
+/** A frozen table of `entries`, in their order. Each field is defined from a descriptor with no prototype, so a
+ * getter planted on Object.prototype or Array.prototype neither turns it into an accessor nor runs.
+ * @param {[string, TypeContract][]} entries @returns {Readonly<Record<string, TypeContract>>} */
+function catalog(entries) {
+  /** @type {Record<string, TypeContract>} */ const table = {};
+  for (let at = 0; at < entries.length; at += 1) {
+    const entry = entries[at];
+    apply(define, undefined, [table, entry[0],
+      { __proto__: null, value: entry[1], writable: true, enumerable: true, configurable: true }]);
+  }
+  return frozen(table);
+}
+
 /** Sorted by type. Slot fields use dotted paths. A divider carries no content, so it declares no field or target. */
-export const TYPE_CONTRACTS = Object.freeze(Object.fromEntries([
+export const TYPE_CONTRACTS = catalog([
   contract('action', 'action', ['href', 'label', 'priority', 'size', 'style'], ['link'], ['button', 'link']),
   contract('button', 'action', ['href', 'label', 'priority', 'size', 'style', 'disabled'], ['link'],
     ['action', 'link']),
@@ -59,10 +82,12 @@ export const TYPE_CONTRACTS = Object.freeze(Object.fromEntries([
   contract('text', 'body', ['text', 'content', 'align'], ['text', 'rich'], ['paragraph', 'rich-text', 'heading']),
   contract('toc', 'nav', ['items', 'depth', 'numbered', 'sticky'], [], ['list']),
   contract('video', 'media', ['src', 'poster', 'captions', 'loop'], ['media'], ['embed', 'figure']),
-]));
+]);
 
 /** The contract for a block type, or null for anything else (a prototype name, a non-string, an unknown type).
  * @param {unknown} type @returns {TypeContract | null} */
 export function getTypeContract(type) {
-  return typeof type === 'string' && Object.hasOwn(TYPE_CONTRACTS, type) ? TYPE_CONTRACTS[type] : null;
+  if (typeof type !== 'string') return null;
+  const slot = apply(describe, undefined, [TYPE_CONTRACTS, type]);
+  return slot !== undefined && apply(hasOwn, undefined, [slot, 'value']) ? slot.value : null;
 }
