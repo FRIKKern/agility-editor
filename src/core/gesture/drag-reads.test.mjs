@@ -182,3 +182,25 @@ test('a drop past an Array.prototype index setter and a replaced TypeError keeps
   refusedOnly(error);
   assert.equal(startDrag(sec, 'wide', [], { x: 0, y: 0 }, grid()), null);
 });
+
+test('a group drag hands group-move.js own-data copies and builds its drop past a replaced map', () => {
+  let runs = 0;
+  const getter = (value) => ({ get: () => (runs++, value), enumerable: true, configurable: true });
+  const sec = section(), ids = ['a', 'b'], point = { x: 0, y: 0, alt: true };
+  const errors = [
+    thrown(() => startDrag(Object.defineProperty(section(), 'blocks', getter([])), 'wide', ids, point, grid())),
+    thrown(() => startDrag(sec, 'wide', ids, Object.defineProperty({ y: 0 }, 'x', getter(0)), grid())),
+  ];
+  const start = startDrag(sec, 'wide', ids, point, grid());
+  errors.push(thrown(() => updateDrag(Object.defineProperty({ ...start }, 'copy', getter(true)), { x: 30, y: 0 })));
+  for (const error of errors) refusedOnly(error);
+  assert.equal(runs, 0);
+  const plain = { ...updateDrag(start, { x: 30, y: 0 }), copy: false }, want = dropDragOps(sec, plain);
+  assert.deepEqual(want.map(({ id, area }) => [id, area]), [['a', [1, 2, 3, 4]], ['b', [4, 2, 5, 4]]]);
+  for (const [key, value] of [['map', () => []], [Symbol.iterator, function* none() {}]]) {
+    let got;
+    const error = replaced(Array.prototype, key, value, () => thrown(() => { got = dropDragOps(sec, plain); }));
+    assert.equal(error, undefined, String(key));
+    assert.deepEqual(got, want, String(key));
+  }
+});
