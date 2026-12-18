@@ -113,12 +113,12 @@ test('cycles and deep or shared chains stop at the depth cap without throwing', 
   /** @type {Node} */ let deep = { id: 'leaf', type: 'section' };
   for (let i = 0; i < 5000; i += 1) deep = { id: `n${i}`, type: 'section', blocks: [deep] };
   assert.ok(codes({ blocks: [deep] }).length > 0);
-  // A shared chain copied near the top is not reused where its height would pass the cap.
+  // A shared chain copied whole near the top is copied again, cut at the cap, where its height would pass it.
   /** @type {Node} */ let shared = { id: 's0', type: 'section' };
   for (let i = 1; i < 20; i += 1) shared = { id: `s${i}`, type: 'section', blocks: [shared] };
   /** @type {Node} */ let chain = { id: 'd0', type: 'section', blocks: [shared] };
   for (let i = 1; i < 20; i += 1) chain = { id: `d${i}`, type: 'section', blocks: [chain] };
-  assert.deepEqual(codes({ blocks: [shared, chain] }), ['d0:invalid-block']);
+  assert.deepEqual(codes({ blocks: [shared, chain] }), ['s9:invalid-block']);
   /** @type {Node} */ let dag = { id: 'base', type: 'section' };
   for (let i = 0; i < 8; i += 1) dag = { id: `g${i}`, type: 'section', blocks: [dag, dag] };
   assert.deepEqual(codes({ blocks: [dag] }), []);

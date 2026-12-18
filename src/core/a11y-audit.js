@@ -1,12 +1,11 @@
 // The view and the options are copied once per call as own data (a11y-audit-read.js), so no getter, prototype key or
 // proxy trap reaches a finding, and the checks run on built-ins taken at load: no iterator, no live String, RegExp,
 // Set, Array, Math or Number member, and a regular expression runs only through the taken exec.
-import { fieldPath, projectBlock } from '../model/binding.js';
+import { fieldPath } from '../model/binding.js';
+import { projectCopy } from './a11y-audit-project.js';
 import { copyOf, field, isList, isRecord, newReads, put } from './a11y-audit-read.js';
 import { hasMediaDescription, meaningfulText, text } from './a11y-audit-text.js';
 
-/** @typedef {import('../model/binding.js').BindingBlock} Block */
-/** @typedef {import('../model/binding.js').DocValues} DocValues */
 /** @typedef {import('../model/binding.js').FieldSchema & { readonly?: boolean, readOnly?: boolean }} Field */
 /** @typedef {'web' | 'mail' | 'tui'} Surface */
 /** @typedef {{ surface?: Surface, requireH1?: boolean, schema?: { fields: readonly Field[] } }} Options */
@@ -160,12 +159,6 @@ export function auditUniversalA11y(doc, opts) {
   /** @type {Outline} */ const outline = { level: 0, sawH1: false };
   /** @type {TabOrder} */ const order = { highest: 0, sawNatural: false };
   const copied = copyOf(reads, doc), root = isRecord(copied) ? copied : { __proto__: null };
-  /** @param {Rec} block */
-  const project = (block) => {
-    const shown = copyOf(newReads(), projectBlock(/** @type {Block} */ (block), /** @type {DocValues} */ (root)));
-    return isRecord(shown) ? shown : block;
-  };
-
   if (root.focusTrap === true) report('focus-trap', 'KEY-1 requires a keyboard way to leave this view.');
   walk(root.blocks, report, null, (block) => {
     const id = /** @type {string} */ (block.id), type = block.type, role = block.role, binding = block.binding;
@@ -188,9 +181,9 @@ export function auditUniversalA11y(doc, opts) {
       report('unlabelled-control', 'Give this control an accessible label.', id);
     }
     if (type === 'heading' || role === 'heading' || typeof block.heading === 'string')
-      checkHeading(project(block), outline, report);
+      checkHeading(projectCopy(block, root), outline, report);
     if ((holds(MEDIA, type) || (typeof role === 'string' && holds(MEDIA, role)) || field(binding, 'mode') === 'media')
-      && !hasMediaDescription(project(block))) {
+      && !hasMediaDescription(projectCopy(block, root))) {
       report('missing-alt', 'Describe this media using alt text or a description.', id);
     }
     checkKeyboard(block, control, order, report);
