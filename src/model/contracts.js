@@ -206,14 +206,23 @@ export function previewTurnInto(block, targetType, map = {}) {
   apply(sort, entries, [(/** @type {{ from: string }} */ a, /** @type {{ from: string }} */ b) => a.from < b.from
     ? -1 : 1]);
   // The drops are laid out by loss-ledger.js's blockLedger, so the preview and the ledger cannot disagree on them.
-  // It gets no map and its own iterator on the list, so no built-in it looks up at call time changes the result.
+  // It gets no map and its own iterator on the list. It still looks up built-ins at call time, so what it lays out
+  // must be exactly the plan's drops, and anything it throws, or any other list, is refused as a plan error.
   /** @type {string[]} */ const listed = [];
   for (let at = 0; at < drops.length; at += 1) put(listed, at, drops[at]);
   define(listed, Symbol.iterator, /** @type {PropertyDescriptor} */ (
     /** @type {unknown} */ ({ __proto__: null, value: values })));
-  const laid = blockLedger(source.type, target.type, {}, false, listed).dropped;
+  let same = false;
+  try {
+    const laid = blockLedger(source.type, target.type, {}, false, listed).dropped;
+    same = laid.length === drops.length;
+    for (let at = 0; same && at < drops.length; at += 1) same = laid[at] === drops[at];
+  } catch {
+    same = false;
+  }
+  if (!same) throw new TurnIntoPlanError('map', 'the ledger must lay out exactly the plan\'s drops');
   const declared = declaredLedger(source, target), dropped = [];
-  for (let at = 0; at < laid.length; at += 1) put(dropped, at, laid[at]);
+  for (let at = 0; at < drops.length; at += 1) put(dropped, at, drops[at]);
   const ledger = freeze({
     version: LEDGER_VERSION, from: declared.from, to: declared.to, mapped: freeze(entries),
     kept: freeze(apply(sort, kept, [])), dropped: freeze(dropped), declared, signoff: SIGNOFF,

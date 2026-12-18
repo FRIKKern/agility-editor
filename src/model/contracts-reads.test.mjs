@@ -187,3 +187,21 @@ test('an endless, too deep or too long value is refused; holes, cycles and share
   assert.deepEqual([content.length, 1 in content, 3 in content, content[0] === content[2]], [4, false, false, true]);
   assert.ok(text.self === text && text.word === text.again && text.word === content[0] && content[0] !== word);
 });
+
+test('a ledger that built-ins replaced after load would forge or break is refused as a plan error', () => {
+  const block = { ...heading(), zeta: 1 };
+  const expected = plan(block, 'paragraph', toText);
+  const next = Object.getPrototypeOf([][Symbol.iterator]());
+  const cases = [
+    [Object, 'freeze', (value) => (Array.isArray(value) ? ['forged'] : value)],
+    [Object, 'freeze', () => { throw new Error('freeze'); }],
+    [next, 'next', () => ({ done: true, value: undefined })],
+  ];
+  for (const [owner, key, value] of cases) {
+    const got = planted(owner, key, data(value), () => [thrown(() => preview(block, 'paragraph', toText)),
+      plan(block, 'paragraph', toText)]);
+    refused(got[0], 'map');
+    assert.deepEqual(got[1], expected, String(key));
+  }
+  assert.deepEqual(preview(block, 'paragraph', toText).ledger.dropped, ['level', 'zeta']);
+});
