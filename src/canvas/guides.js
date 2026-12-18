@@ -2,14 +2,13 @@
 // an area, a guide list and the render state are read as own data (src/model/own-data.js), with built-ins taken at
 // load: no getter, setter or prototype member runs or supplies a value, a hostile or revoked proxy is no data, and
 // output is written as defined data in indexed loops.
-import { frameAt } from '../model/place.js';
-import { copyOwn, ownItems, ownList, ownRecord } from '../model/own-data.js';
-import { resolvePlaces } from './grid.js';
+import { copyOwn, ownItems, ownRecord } from '../model/own-data.js';
+import { areaOf, framePlaces, put } from './guides-read.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
 /** @typedef {import('../model/types.js').Section} Section */
 
-const apply = Reflect.apply, define = Reflect.defineProperty, keysOf = Object.keys, assign = Object.assign;
+const apply = Reflect.apply, keysOf = Object.keys, assign = Object.assign;
 const create = Object.create, isInteger = Number.isInteger;
 
 // Axis order and increasing area lines also give the output sort order.
@@ -17,25 +16,6 @@ const EDGES = /** @type {const} */ ([['col', 'left', 1], ['col', 'right', 3], ['
 
 /** @typedef {(typeof EDGES)[number][1]} Edge */
 /** @typedef {{ axis: 'col' | 'row', line: number, edge: Edge, matches: string[], relation?: boolean }} Guide */
-
-/** Defines `value` at `key` as plain data, so no prototype setter runs. @param {object} target
- * @param {string | number} key @param {unknown} value */
-function put(target, key, value) {
-  apply(define, undefined, [target, key, { __proto__: null, value, writable: true, enumerable: true,
-    configurable: true }]);
-}
-
-/** A fresh copy of a Seam 1 area, four own whole lines from 1 with each start before its end and the last column
- * line at most `last`, else null. @param {unknown} value @param {number} [last] @returns {Area | null} */
-function areaOf(value, last = Infinity) {
-  const list = ownList(value), items = /** @type {number[]} */ (list.items);
-  if (list.length !== 4 || items.length !== 4) return null;
-  for (let i = 0; i < 4; i++) if (!apply(isInteger, undefined, [items[i]]) || items[i] < 1) return null;
-  if (!(items[0] < items[2] && items[1] < items[3] && items[3] <= last)) return null;
-  const area = /** @type {Area} */ (/** @type {unknown} */ ([]));
-  for (let i = 0; i < 4; i++) put(area, i, items[i]);
-  return area;
-}
 
 /** The own items of a list, as a fresh array. @param {unknown} list @returns {unknown[]} */
 function valuesOf(list) {
@@ -61,16 +41,15 @@ function holds(list, value) {
  */
 export function computeSnapGuides(section, frame, activeId, candidateArea) {
   if (typeof frame !== 'string') return [];
-  /** @type {unknown} */ let own, cols;
+  /** @type {unknown} */ let own;
+  /** @type {number} */ let cols;
   /** @type {Record<string, unknown>} */ let placed;
   try {
-    // One read of the section, as own data; the frame and place readers see only that copy, and only when it has
-    // its own layout and frames, so Object.prototype never supplies either.
+    // One read of the section, as own data; the frame and its places are read from that copy alone.
     own = copyOwn(section);
-    const frames = ownRecord(ownRecord(own).layout).frames;
-    if (frames === null || typeof frames !== 'object') return [];
-    cols = ownRecord(frameAt(/** @type {Section} */ (own), frame)).cols;
-    placed = ownRecord(resolvePlaces(/** @type {Section} */ (own), frame));
+    const read = framePlaces(own, frame);
+    cols = /** @type {number} */ (read.cols);
+    placed = read.placed;
   } catch {
     return [];
   }

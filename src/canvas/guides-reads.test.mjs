@@ -110,7 +110,7 @@ test('a getter is never run: a line, a section part or a guide behind one is not
   assert.equal(runs, 0);
 });
 
-test('each own key of an area is described once, and nothing is read through get', () => {
+test('an area\'s length and each line are described once, and nothing is read through get', () => {
   /** @type {string[]} */ const reads = [];
   const area = new Proxy([1, 2, 3, 6], {
     get(target, key, receiver) { reads.push(`get:${String(key)}`); return Reflect.get(target, key, receiver); },
@@ -121,7 +121,9 @@ test('each own key of an area is described once, and nothing is read through get
   });
   assert.deepEqual(snap(plain(), 'wide', 'active', area), TOP);
   assert.deepEqual(reads.filter((read) => read.startsWith('get:')), []);
-  for (const key of ['0', '1', '2', '3']) assert.equal(reads.filter((read) => read === `describe:${key}`).length, 1);
+  for (const key of ['length', '0', '1', '2', '3']) {
+    assert.equal(reads.filter((read) => read === `describe:${key}`).length, 1, key);
+  }
 });
 
 test('a hostile proxy reads as no data instead of throwing', () => {
@@ -143,26 +145,33 @@ test('a hostile proxy reads as no data instead of throwing', () => {
   }
 });
 
-test('replaced Array and Object built-ins decide nothing', () => {
+test('replaced Array and Object built-ins, hasOwn, values and find among them, decide nothing', () => {
   const array = /** @type {Record<PropertyKey, unknown>} */ (/** @type {unknown} */ (Array.prototype));
-  const names = ['filter', 'map', 'some', 'every', 'includes', 'sort', Symbol.iterator];
+  const names = ['filter', 'map', 'some', 'every', 'includes', 'sort', 'find', Symbol.iterator];
   const saved = names.map((name) => array[name]);
-  const entries = Object.entries;
+  const objects = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Object));
+  const statics = ['entries', 'values', 'hasOwn'];
+  const kept = statics.map((name) => objects[name]);
   /** @type {unknown[]} */ const out = [];
   const { host, slots } = canvas();
+  // The compact frame a wide reference implies, with its places derived: the path through frames and places.
+  const derived = snap(plain(), 'compact', 'active', [1, 1, 3, 9]);
+  assert.notDeepEqual(derived, []);
   try {
+    for (const name of statics) objects[name] = () => { throw new Error('replaced'); };
     for (const name of names) array[name] = () => { throw new Error('replaced'); };
-    Object.entries = () => { throw new Error('replaced'); };
     out[0] = snap(plain(), 'wide', 'active', AREA);
+    out[4] = snap(plain(), 'compact', 'active', [1, 1, 3, 9]);
     out[1] = badge(AREA);
     renderOf(host, /** @type {never} */ ({ cols: 12, guides: TOP, activeArea: AREA }));
   } catch (error) {
     out[3] = error;
   } finally {
     names.forEach((name, i) => { array[name] = saved[i]; });
-    Object.entries = entries;
+    statics.forEach((name, i) => { objects[name] = kept[i]; });
   }
   out[2] = slots();
   assert.equal(out[3], undefined);
   assert.deepEqual(out.slice(0, 3), [TOP, 'Col 2–5 · Row 1–2', 'agility-snap-guide agility-area-badge']);
+  assert.deepEqual(out[4], derived);
 });
