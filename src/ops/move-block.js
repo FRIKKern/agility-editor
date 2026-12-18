@@ -1,18 +1,20 @@
-// move-block: moves one block in reading order. It reads only own data properties, through built-ins saved at load,
-// so a getter, a hostile or revoked proxy, a polluted prototype or a replaced built-in cannot change which block
-// moves or which refusal comes back, or make it something other than an OpRefused.
-import { validateSection } from '../model/place.js';
+// move-block: moves one block in reading order. It reads each value it is given once, as own data, through built-ins
+// saved at load, so a getter, a hostile, stateful or revoked proxy, a polluted prototype or a replaced built-in cannot
+// change which block moves or which refusal comes back, or make it something other than an OpRefused. The moved
+// section is checked against seam 1 on that one copy (move-block-seam.js), as model/place.js's validateSection does.
+import { isList } from '../model/own-data.js';
+import { seamFindings } from './move-block-seam.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {{ op: 'move-block', section?: string, id: string, to: number }} MoveBlockOp */
+/** @typedef {Record<PropertyKey, unknown>} Data */
 
 const GLOBAL = globalThis;
 const REFLECT = GLOBAL.Reflect;
 const apply = REFLECT.apply, construct = REFLECT.construct, ownKeys = REFLECT.ownKeys;
 const ownDescriptor = REFLECT.getOwnPropertyDescriptor, defineOwn = REFLECT.defineProperty;
-const protoOf = REFLECT.getPrototypeOf;
-const hasOwn = GLOBAL.Object.hasOwn, isArray = GLOBAL.Array.isArray, isInteger = GLOBAL.Number.isInteger;
+const protoOf = REFLECT.getPrototypeOf, hasOwn = GLOBAL.Object.hasOwn, isInteger = GLOBAL.Number.isInteger;
 const OBJECT_PROTO = GLOBAL.Object.prototype, ErrorCtor = GLOBAL.Error, trim = GLOBAL.String.prototype.trim;
 const NONE = { __proto__: null };
 
@@ -24,6 +26,9 @@ function put(target, key, value) {
   apply(defineOwn, REFLECT, [target, key, entry]);
 }
 
+/** A record with no prototype. @returns {Data} */
+const bare = () => /** @type {Data} */ (/** @type {unknown} */ ({ __proto__: null }));
+
 /** An OpRefused built with the saved Error and own data fields. @param {string} code @param {string} message
  * @param {unknown[]} [findings] @returns {Error} */
 function refusal(code, message, findings = []) {
@@ -34,8 +39,8 @@ function refusal(code, message, findings = []) {
   return error;
 }
 
-/** Whether `value` is a plain record: its prototype is Object.prototype or null. A trap that throws makes it none.
- * @param {unknown} value @returns {value is object} */
+/** Whether `value` is a plain record, read once: its prototype is Object.prototype or null; a throwing trap makes
+ * it none. @param {unknown} value @returns {value is object} */
 function isDataRecord(value) {
   if (value === null || typeof value !== 'object') return false;
   try {
@@ -44,53 +49,51 @@ function isDataRecord(value) {
   } catch { return false; }
 }
 
-/** Array.isArray, but a revoked proxy is no list. @param {unknown} value @returns {value is unknown[]} */
-function isList(value) {
-  try { return apply(isArray, undefined, [value]); } catch { return false; }
-}
-
-/** `record`'s own data at `key`: undefined when it has none, NONE for an accessor or a read that throws.
- * @param {unknown} record @param {PropertyKey} key */
-function ownValue(record, key) {
+/** `record`'s own data at `key`: undefined when it has none (or, with `enumerable`, none that is enumerable), NONE
+ * for an accessor or a read that throws.
+ * @param {unknown} record @param {PropertyKey} key @param {boolean} [enumerable] */
+function ownValue(record, key, enumerable = false) {
   try {
     const entry = apply(ownDescriptor, REFLECT, [record, key]);
-    if (entry === undefined) return undefined;
+    if (entry === undefined || (enumerable && entry.enumerable !== true)) return undefined;
     return apply(hasOwn, undefined, [entry, 'value']) ? entry.value : NONE;
   } catch { return NONE; }
 }
 
 /** @param {unknown} value @returns {value is string} */
 const isId = (value) => typeof value === 'string' && apply(trim, value, []).length > 0;
-
 /** @param {unknown} value @returns {value is number} */
 const isIndex = (value) => typeof value === 'number' && apply(isInteger, undefined, [value]) && value >= 0;
 
-/** A list's first `length` items, each its own data, in a fresh array; null for a hole, an accessor, or a trap
- * that throws. @param {unknown[]} list @param {number} length @returns {unknown[] | null} */
-function ownItems(list, length) {
-  /** @type {unknown[]} */ const items = [];
-  for (let i = 0; i < length; i++) {
-    const entry = ownValue(list, `${i}`);
-    if (entry === undefined || entry === NONE) return null;
-    put(items, i, entry);
-  }
-  return items;
-}
-
-/** The section's own enumerable data with `blocks` in its place; null when a field is an accessor or a trap
- * throws. @param {object} section @param {unknown[]} blocks */
-function withBlocks(section, blocks) {
-  /** @type {Record<PropertyKey, unknown>} */ const next = {};
+/** One read of the section's own keys and of each key's descriptor: its enumerable data, in order, with whether an
+ * accessor was passed over; null when a trap throws. @param {object} section */
+function copySection(section) {
+  const data = bare();
+  /** @type {PropertyKey[]} */ const keys = [];
+  let mixed = false;
   try {
-    const keys = apply(ownKeys, REFLECT, [section]);
-    for (let i = 0; i < keys.length; i++) {
-      const entry = apply(ownDescriptor, REFLECT, [section, keys[i]]);
+    const all = apply(ownKeys, REFLECT, [section]);
+    for (let i = 0; i < all.length; i++) {
+      const entry = apply(ownDescriptor, REFLECT, [section, all[i]]);
       if (entry === undefined || entry.enumerable !== true) continue;
-      if (!apply(hasOwn, undefined, [entry, 'value'])) return null;
-      put(next, keys[i], keys[i] === 'blocks' ? blocks : entry.value);
+      if (!apply(hasOwn, undefined, [entry, 'value'])) { mixed = true; continue; }
+      put(data, all[i], entry.value);
+      put(keys, keys.length, all[i]);
     }
   } catch { return null; }
-  return next;
+  return { data, keys, mixed };
+}
+
+/** A list's first `length` items, each read once as its own data, in a fresh array; null for a hole, an accessor or
+ * a trap that throws. @param {unknown[]} list @param {number} length @returns {unknown[] | null} */
+function readItems(list, length) {
+  /** @type {unknown[]} */ const items = [];
+  for (let i = 0; i < length; i++) {
+    const item = ownValue(list, `${i}`);
+    if (item === undefined || item === NONE) return null;
+    put(items, i, item);
+  }
+  return items;
 }
 
 /**
@@ -100,9 +103,9 @@ function withBlocks(section, blocks) {
  */
 export function applyMoveBlock(section, op) {
   if (!isDataRecord(op) || ownValue(op, 'op') !== 'move-block') throw refusal('op', 'expected a move-block op');
-  const sectionId = isDataRecord(section) ? ownValue(section, 'id') : NONE;
-  const list = isDataRecord(section) ? ownValue(section, 'blocks') : NONE;
-  if (!isDataRecord(section) || !isId(sectionId) || !isList(list)) {
+  const copy = isDataRecord(section) ? copySection(section) : null;
+  const sectionId = copy === null ? undefined : copy.data.id, list = copy === null ? undefined : copy.data.blocks;
+  if (copy === null || !isId(sectionId) || !isList(list)) {
     throw refusal('section', 'expected a section id and a list of blocks');
   }
   const target = ownValue(op, 'section'), id = ownValue(op, 'id'), to = ownValue(op, 'to');
@@ -113,18 +116,21 @@ export function applyMoveBlock(section, op) {
   const count = ownValue(list, 'length');
   if (!isIndex(count)) throw refusal('section', 'expected a section id and a list of blocks');
   if (!isIndex(to) || to >= count) throw refusal('to', 'move-block needs an index within the block list');
-  const blocks = ownItems(list, count);
+  const blocks = readItems(list, count);
   if (blocks === null) throw refusal('blocks', 'expected a list of blocks with ids');
 
+  const ids = bare();
   let from = -1, twice = false;
   for (let i = 0; i < count; i++) {
     const block = blocks[i];
-    const own = isDataRecord(block) ? ownValue(block, 'id') : NONE;
+    const own = isDataRecord(block) ? ownValue(block, 'id', true) : NONE;
     if (!isId(own)) throw refusal('blocks', 'expected a list of blocks with ids');
+    put(ids, own, true);
     if (own !== id) continue;
     if (from === -1) from = i; else twice = true;
   }
   if (from === -1 || twice) throw refusal('block', 'the block id must name exactly one child of this section');
+  if (copy.mixed) throw refusal('section', 'expected a section of own data');
   /** @type {unknown[]} */ const moved = [];
   for (let i = 0, j = 0; i < count; i++) {
     if (i === to) put(moved, i, blocks[from]);
@@ -133,13 +139,13 @@ export function applyMoveBlock(section, op) {
       put(moved, i, blocks[j++]);
     }
   }
-  const built = withBlocks(section, moved);
-  if (built === null) throw refusal('section', 'expected a section of own data');
-  const next = /** @type {Section} */ (/** @type {unknown} */ (built));
-  const findings = validateSection(next);
+  put(copy.data, 'blocks', moved);
+  const findings = seamFindings(copy.data, ids);
   if (findings.length) throw refusal('invalid', `invalid section: ${findings[0].message}`, findings);
+  const next = {};
+  for (let i = 0; i < copy.keys.length; i++) put(next, copy.keys[i], copy.data[copy.keys[i]]);
   /** @type {MoveBlockOp} */
   const inverse = target === undefined ? { op: 'move-block', id, to: from }
     : { op: 'move-block', section: sectionId, id, to: from };
-  return { section: next, inverse };
+  return { section: /** @type {Section} */ (next), inverse };
 }
