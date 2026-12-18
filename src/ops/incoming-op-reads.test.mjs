@@ -136,6 +136,19 @@ test('a polluted prototype or a hole lends no op, verb or siteStyles, and no get
   assert.equal(Object.hasOwn(Object.prototype, 'op'), false);
 });
 
+test('an Object.prototype get or set does not break the refusal of a failing siteStyles', () => {
+  for (const key of ['get', 'set']) {
+    try {
+      define(Object.prototype, key, { value: () => {}, writable: true, configurable: true });
+      assert.equal(outcome(() => checkIncomingOp({ op: 'set-site-styles', siteStyles: 'plain words' })),
+        'site-styles: site styles are { skins }', `with Object.prototype.${key}`);
+    } finally {
+      delete (/** @type {any} */ (Object.prototype))[key];
+    }
+    assert.equal(Object.hasOwn(Object.prototype, key), false);
+  }
+});
+
 /** Runs `run` with `owner[key]` replaced by `value`, restored after. @param {any} owner @param {PropertyKey} key
  * @param {unknown} value @param {() => string} run */
 function swapped(owner, key, value, run) {

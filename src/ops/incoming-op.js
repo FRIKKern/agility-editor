@@ -70,7 +70,8 @@ function check(own, op) {
   for (let index = 0; index < count; index++) {
     const finding = findings[index];
     const fault = { ...finding, path: `siteStyles.${finding.path}` };
-    define(faults, index, { value: fault, writable: true, enumerable: true, configurable: true });
+    const slot = { __proto__: null, value: fault, writable: true, enumerable: true, configurable: true };
+    define(faults, index, slot);
   }
   throw new OpRefused('site-styles', faults[0].message, faults);
 }
