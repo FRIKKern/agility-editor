@@ -14,7 +14,8 @@ const CONFIG = { apiUrl: 'https://barkpark.example/api', dataset: 'production', 
 const URL_START = 'https://barkpark.example/api/v2025-02-19/data/query/production?query=';
 const ID_FINDING = { code: 'config', path: 'id',
   message: 'a site id is a Barkpark document id: letters, digits, ., _ and -, at most 128' };
-const UNCHECKED = { code: 'config', path: '', message: 'the settings could not be checked' };
+const DATASET_FINDING = { code: 'config', path: 'dataset',
+  message: 'AGILITY_DATASET is lowercase letters, digits, _ and -' };
 const URL_ERROR = { name: 'TypeError', message: 'siteQueryUrl takes settings of own strings and a string site id' };
 
 /** A descriptor with no prototype, so a planted Object.prototype.get or set cannot spoil it. @param {object} fields */
@@ -74,7 +75,7 @@ test('a replaced or spoiled Array.prototype.concat never drops a finding or make
   }
 });
 
-test('a settings check that throws on a planted member is refused as unchecked, never a rejection', async () => {
+test('a planted URL.canParse or Array index setter never changes the settings check', async () => {
   const plants = [
     [swap(URL, 'canParse', () => { throw new Error('planted canParse'); })],
     [[Array.prototype, '0', { set() { throw new Error('planted index'); } }]],
@@ -82,7 +83,7 @@ test('a settings check that throws on a planted member is refused as unchecked, 
   for (const plant of plants) {
     const { seen, fetch } = recorder();
     const got = await fetchPlanted(plant, 'main', { config: { ...CONFIG, dataset: 'NOT VALID' }, fetch });
-    assert.deepEqual([got.status, got.findings, seen.length], [500, [UNCHECKED], 0]);
+    assert.deepEqual([got.status, got.findings, seen.length], [500, [DATASET_FINDING], 0]);
   }
   assert.equal(Object.hasOwn(Array.prototype, '0'), false, 'the index plant is gone');
 });
@@ -97,13 +98,14 @@ test('a token planted on Object.prototype is never sent as a bearer header', asy
   assert.deepEqual(seen[0][1], { headers: { accept: 'application/json' } });
 });
 
-test('a setter planted for the bearer header is caught as a 502, never a rejection', async () => {
+test('a setter planted for the bearer header never runs, and the header is sent as the token says', async () => {
   const { seen, fetch } = recorder();
-  const plant = [Object.prototype, 'authorization', { set() { throw new Error('planted setter'); } }];
+  let ran = 0;
+  const plant = [Object.prototype, 'authorization', { set() { ran++; throw new Error('planted setter'); } }];
   const got = await fetchPlanted([plant], 'main', { config: { ...CONFIG, token: 'synthetic' }, fetch });
-  assert.deepEqual([got.status, got.findings], [502, [{ code: 'fetch', path: '',
-    message: 'Barkpark could not be asked' }]]);
-  assert.equal(seen.length, 0);
+  assert.deepEqual([got.status, got.findings.map((f) => f.message), seen.length, ran],
+    [502, ['Barkpark could not be reached'], 1, 0]);
+  assert.deepEqual(seen[0][1], { headers: { accept: 'application/json', authorization: 'Bearer synthetic' } });
 });
 
 test('replaced Object descriptor reads and String trim never change the settings fetchSite reads', async () => {
