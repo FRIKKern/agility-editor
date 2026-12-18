@@ -138,6 +138,9 @@ function relation(r, at, add, ids) {
   } else add('rel', `${at}.rel`, `${shown(r.rel)} is not in the v1 vocabulary (lead, align)`);
 }
 
+/** validateSection's one finding for a section a trap makes unreadable, at any depth. @returns {Finding[]} */
+export const unreadable = () => [{ code: 'section', path: '', message: 'a section is data the validator can read' }];
+
 /** Seam 1 findings for a section copy whose blocks are a list with ids `ids`, in validateSection's order and words.
  * @param {Data} section @param {Data} ids @returns {Finding[]} */
 export function seamFindings(section, ids) {
@@ -178,7 +181,7 @@ export function seamFindings(section, ids) {
     if (!isList(relations)) add('relations', 'layout.relations', 'relations is a list');
     else for (let k = 0; k < relations.length; k++) relation(relations[k], `layout.relations.${k}`, add, ids);
   } catch {
-    return [{ code: 'section', path: '', message: 'a section is data the validator can read' }];
+    return unreadable();
   }
   return out;
 }

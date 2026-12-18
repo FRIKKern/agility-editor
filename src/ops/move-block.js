@@ -2,8 +2,8 @@
 // saved at load, so a getter, a hostile, stateful or revoked proxy, a polluted prototype or a replaced built-in cannot
 // change which block moves or which refusal comes back, or make it something other than an OpRefused. The moved
 // section is checked against seam 1 on that one copy (move-block-seam.js), as model/place.js's validateSection does.
-import { isList } from '../model/own-data.js';
-import { seamFindings } from './move-block-seam.js';
+import { isList, ownData } from '../model/own-data.js';
+import { seamFindings, unreadable } from './move-block-seam.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -49,13 +49,12 @@ function isDataRecord(value) {
   } catch { return false; }
 }
 
-/** `record`'s own data at `key`: undefined when it has none (or, with `enumerable`, none that is enumerable), NONE
- * for an accessor or a read that throws.
- * @param {unknown} record @param {PropertyKey} key @param {boolean} [enumerable] */
-function ownValue(record, key, enumerable = false) {
+/** `record`'s own data at `key`: undefined when it has none, NONE for an accessor or a read that throws.
+ * @param {unknown} record @param {PropertyKey} key */
+function ownValue(record, key) {
   try {
     const entry = apply(ownDescriptor, REFLECT, [record, key]);
-    if (entry === undefined || (enumerable && entry.enumerable !== true)) return undefined;
+    if (entry === undefined) return undefined;
     return apply(hasOwn, undefined, [entry, 'value']) ? entry.value : NONE;
   } catch { return NONE; }
 }
@@ -122,8 +121,12 @@ export function applyMoveBlock(section, op) {
   const ids = bare();
   let from = -1, twice = false;
   for (let i = 0; i < count; i++) {
-    const block = blocks[i];
-    const own = isDataRecord(block) ? ownValue(block, 'id', true) : NONE;
+    const record = isDataRecord(blocks[i]), data = record ? ownData(blocks[i]) : null;
+    if (record && data === null) {
+      const findings = unreadable();
+      throw refusal('invalid', `invalid section: ${findings[0].message}`, findings);
+    }
+    const own = data === null ? NONE : data.id;
     if (!isId(own)) throw refusal('blocks', 'expected a list of blocks with ids');
     put(ids, own, true);
     if (own !== id) continue;

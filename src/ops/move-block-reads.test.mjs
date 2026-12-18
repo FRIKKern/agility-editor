@@ -112,6 +112,11 @@ test('hostile and revoked proxies come back as refusals, never as their own erro
   equal(refusal(() => applyMoveBlock(loud, op())), 'section');
   const keyless = new ProxyCtor(section(), { ownKeys: trap });
   equal(refusal(() => applyMoveBlock(keyless, op())), 'section');
+  const sealed = { ...section(), blocks: [section().blocks[0], new ProxyCtor({ id: 'b' }, { ownKeys: trap })] };
+  const findings = validateSection(sealed), unread = thrown(() => applyMoveBlock(sealed, op({ to: 1 })));
+  deepEqual(findings, [{ code: 'section', path: '', message: 'a section is data the validator can read' }]);
+  equal(refusal(unread), 'invalid');
+  deepEqual(/** @type {{ findings: unknown }} */ (unread).findings, findings);
   const block = new ProxyCtor({ id: 'b', type: 'divider' }, { get: trap });
   const quiet = applyMoveBlock({ ...section(), blocks: [section().blocks[0], block] }, op({ to: 1 }));
   equal(quiet.section.blocks[0], block);
