@@ -107,3 +107,30 @@ test('built-ins replaced after load change no answer', () => {
   assert.deepEqual(got, before);
   assert.deepEqual(before.slice(5, 8), [['Lead', 'One', 'First', 'Two'], 'a  b\n c', 'a b c']);
 });
+
+test('rich card words read with Object, Reflect, Array, Number, Set and String members replaced after load', () => {
+  const first = { title: { blocks: [{ runs: ['One ', { text: 'card' }] }] },
+    content: [{ type: 'text', value: 'Body' }] };
+  const block = { type: 'cards', slots: { title: [{ text: 'Lead' }] }, items: [first] };
+  const before = cardWords(block);
+  const broken = () => { throw new Error('replaced'); };
+  const members = /** @type {[object, string][]} */ ([[Object, 'create'], [Object, 'defineProperty'],
+    [Object, 'getOwnPropertyDescriptor'], [Object, 'hasOwn'], [Object, 'keys'], [Reflect, 'ownKeys'],
+    [Reflect, 'getOwnPropertyDescriptor'], [Reflect, 'defineProperty'], [Reflect, 'construct'], [Array, 'isArray'],
+    [Number, 'isSafeInteger'], [Number, 'isInteger'], [Set.prototype, 'add'], [Set.prototype, 'has'],
+    [Set.prototype, 'delete'], [globalThis, 'Number'], [globalThis, 'Set'], [globalThis, 'String']]);
+  const got = planted(members.map((m) => [m[0], m[1], field(broken)]), () => cardWords(block));
+  assert.deepEqual(before, ['Lead', 'One card', 'Body']);
+  assert.deepEqual(got, before);
+});
+
+test('a card list proxy has its length, its keys and each item read once', () => {
+  /** @type {Record<string, number>} */ const reads = { __proto__: null };
+  const count = (/** @type {PropertyKey} */ key) => { reads[String(key)] = (reads[String(key)] ?? 0) + 1; };
+  const items = new Proxy([{ title: 'One' }, { text: 'Two' }], {
+    getOwnPropertyDescriptor(target, key) { count(key); return Reflect.getOwnPropertyDescriptor(target, key); },
+    ownKeys(target) { count('keys'); return Reflect.ownKeys(target); },
+    get(target, key) { count(`get ${String(key)}`); return Reflect.get(target, key); } });
+  assert.deepEqual(cardWords({ type: 'cards', items }), ['One', 'Two']);
+  assert.deepEqual({ ...reads }, { length: 1, keys: 1, 0: 1, 1: 1 });
+});

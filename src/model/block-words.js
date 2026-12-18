@@ -1,14 +1,16 @@
-// Shared readers for a callout's title and body and a quote's text and attribution. A block, its slots and its cards
-// are read once each, as own enumerable data, into null-prototype copies the rules get: no getter runs, a prototype
-// supplies nothing, a hole is no card, and a hostile proxy reads as no block instead of throwing. Every built-in used
-// here is taken at load and called through the saved Reflect.apply, so a page that replaces one later changes nothing.
-import { isList, ownData, ownList } from './own-data.js';
-import { richText } from './rich-text.js';
+// Shared readers for a callout's title and body and a quote's text and attribution. A block, its slots, its cards and
+// rich words are read once each as own enumerable data (a list: one length, one key list, one read per item): no
+// getter runs, no prototype supplies words, a hole is no card, and a hostile proxy reads as no block, never throwing.
+// Every built-in is taken at load and called through the saved Reflect.apply, so replacing one later changes nothing.
+import { isList, ownData } from './own-data.js';
 
 /** @typedef {{ title: string, text: string, attribution: string }} BlockWords */
 
 const apply = Reflect.apply, define = Reflect.defineProperty, execRegExp = RegExp.prototype.exec;
-const slice = String.prototype.slice, trim = String.prototype.trim;
+const slice = String.prototype.slice, trim = String.prototype.trim, construct = Reflect.construct;
+const ownKeys = Reflect.ownKeys, describe = Reflect.getOwnPropertyDescriptor, hasOwn = Object.hasOwn;
+const isSafe = Number.isSafeInteger, SavedSet = Set;
+const setHas = Set.prototype.has, setAdd = Set.prototype.add, setDelete = Set.prototype.delete;
 const VISIBLE = /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}\u2800]/u;
 // One UTF-16 unit each: every Bidi_Control, \s and Cc unit is in the BMP, so a unit test is a code point test.
 const BIDI = /^\p{Bidi_Control}$/u, CONTROL = /^\p{Cc}$/u, GAP = /^[\s\p{Cc}]$/u;
@@ -23,6 +25,81 @@ const entry = (value) => /** @type {PropertyDescriptor} */ (
 
 /** @param {string} text */
 const trimmed = (text) => apply(trim, text, []);
+
+/** @param {unknown[]} list @param {unknown} value */
+const append = (list, value) => apply(define, undefined, [list, list.length, entry(value)]);
+
+/** A list's own items in index order, null for no list: its `length` (a safe integer to 2^32 - 1, else no items)
+ * and keys read once, each index below the length once; a hole, accessor or prototype gives none.
+ * @param {unknown} value @returns {unknown[] | null} */
+function listItems(value) {
+  if (!isList(value)) return null;
+  /** @type {unknown[]} */ const out = [];
+  /** @type {number[]} */ const at = [];
+  try {
+    const size = apply(describe, undefined, [value, 'length']);
+    const length = size !== undefined && apply(hasOwn, undefined, [size, 'value']) ? size.value : -1;
+    if (!apply(isSafe, undefined, [length]) || length < 0 || length > 0xffffffff) return out;
+    const keys = apply(ownKeys, undefined, [value]);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i], index = typeof key === 'string' ? +key : -1;
+      if (!apply(isSafe, undefined, [index]) || index < 0 || index >= length || `${index}` !== key) continue;
+      let to = at.length;
+      for (; to > 0 && at[to - 1] > index; to--) apply(define, undefined, [at, to, entry(at[to - 1])]);
+      apply(define, undefined, [at, to, entry(index)]);
+    }
+  } catch {
+    return out;
+  }
+  for (let i = 0; i < at.length; i++) {
+    try {
+      const e = apply(describe, undefined, [value, `${at[i]}`]);
+      if (e !== undefined && e.enumerable === true && apply(hasOwn, undefined, [e, 'value'])) append(out, e.value);
+    } catch { /* a trap that throws gives no item */ }
+  }
+  return out;
+}
+
+// Walk entry kinds: a value, a list whose items are blocks (a space follows each), and the end of a node's subtree.
+const NODE = 0, BLOCKS = 1, LEAVE = 2;
+
+/** Rich words as rich-text.js reads them: a string, runs, blocks of runs or text nodes. @param {unknown} value */
+function plainWords(value) {
+  /** @type {[unknown, number][]} */ const stack = [];
+  let top = 0, words = '';
+  const push = (/** @type {unknown} */ node, /** @type {number} */ kind) => {
+    apply(define, undefined, [stack, top, entry([node, kind])]);
+    top++;
+  };
+  const seen = construct(SavedSet, []);
+  push(value, NODE);
+  while (top > 0) {
+    top--;
+    const node = stack[top][0], kind = stack[top][1];
+    if (typeof node === 'string') words += node;
+    else if (kind === LEAVE) apply(setDelete, seen, [node]);
+    else if (node !== null && typeof node === 'object' && !apply(setHas, seen, [node])) {
+      apply(setAdd, seen, [node]);
+      push(node, LEAVE);
+      const items = listItems(node);
+      if (items) {
+        for (let i = items.length - 1; i >= 0; i--) {
+          if (kind === BLOCKS) push(' ', NODE);
+          push(items[i], NODE);
+        }
+        continue;
+      }
+      const d = ownData(node);
+      if (!d) continue;
+      if (isList(d.blocks)) push(d.blocks, BLOCKS);
+      else {
+        push(d.heading ?? d.text ?? d.content ?? d.inline ?? d.runs ?? d.children
+          ?? (d.type === 'text' && typeof d.value === 'string' ? d.value : undefined), NODE);
+      }
+    }
+  }
+  return words;
+}
 
 /** The value's own data when it is a record, an object that is no list; else, or when a trap makes it unreadable,
  * null. @param {unknown} value @returns {Record<string, unknown> | null} */
@@ -123,7 +200,7 @@ const structuredText = (value) => value !== null && typeof value === 'object';
 export function isRichBody(block) {
   const b = recordOf(block);
   if (!b || (b.type !== 'callout' && b.type !== 'quote')) return false;
-  const { key } = readBody(b);
+  const key = readBody(b).key;
   return key !== 'slots.body' && structuredText(b[key]);
 }
 
@@ -133,7 +210,7 @@ export const hasWordSource = (value) => typeof value === 'string' || structuredT
 /** @param {unknown} value */
 function readWords(value) {
   if (typeof value === 'string') return value;
-  if (structuredText(value)) return richText(value);
+  if (structuredText(value)) return plainWords(value);
 }
 
 /** @param {unknown} block */
@@ -171,15 +248,15 @@ export function cardWords(block) {
   const b = recordOf(block);
   /** @type {string[]} */ const out = [];
   if (!b || b.type !== 'cards') return out;
-  const lead = recordOf(b.slots), { items } = ownList(b.items);
+  const lead = recordOf(b.slots), items = listItems(b.items) ?? [];
   for (let i = lead ? -1 : 0; i < items.length; i++) {
     const item = i < 0 ? ownData(0) : recordOf(items[i]);
     if (!item) continue;
     const card = (i < 0 ? lead : recordOf(item.slots)) ?? ownData(0);
     const pair = [item.title ?? card.title, item.text ?? item.body ?? item.content ?? card.body];
     for (let j = 0; j < 2; j++) {
-      const text = trimmed(richText(pair[j]));
-      if (hasText(text)) apply(define, undefined, [out, out.length, entry(text)]);
+      const text = trimmed(plainWords(pair[j]));
+      if (hasText(text)) append(out, text);
     }
   }
   return out;
