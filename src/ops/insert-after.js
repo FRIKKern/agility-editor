@@ -23,7 +23,7 @@ const apply = REFLECT.apply, construct = REFLECT.construct, ownKeys = REFLECT.ow
 const ownDescriptor = REFLECT.getOwnPropertyDescriptor, defineOwn = REFLECT.defineProperty;
 const protoOf = REFLECT.getPrototypeOf, hasOwn = ObjectCtor.hasOwn, isArray = ArrayCtor.isArray;
 const isSafeInteger = GLOBAL.Number.isSafeInteger;
-const OBJECT_PROTO = ObjectCtor.prototype, ARRAY_PROTO = ArrayCtor.prototype, splice = ARRAY_PROTO.splice;
+const OBJECT_PROTO = ObjectCtor.prototype, ARRAY_PROTO = ArrayCtor.prototype;
 /** @type {object} */
 const NONE = { __proto__: null };
 const BLOCK = 'insert-after adds one block that has an id and a type';
@@ -150,6 +150,18 @@ function indexOf(blocks, id) {
   return -1;
 }
 
+/** A new list of `blocks` with `block` at `at`, each item defined, never set, so no setter planted on
+ * Array.prototype for an index runs; a hole stays a hole. @param {unknown[]} blocks @param {number} at
+ * @param {unknown} block */
+function inserted(blocks, at, block) {
+  const length = blocks.length, list = construct(ArrayCtor, [length + 1]);
+  for (let i = 0; i < length; i += 1) {
+    if (apply(hasOwn, ObjectCtor, [blocks, i])) put(list, i < at ? i : i + 1, blocks[i]);
+  }
+  put(list, at, block);
+  return list;
+}
+
 /** @param {Section} section @param {unknown} op @returns {{ section: Section, inverse: RemoveBlockOp }} */
 export function applyInsertAfter(section, op) {
   const record = isRecord(op);
@@ -172,8 +184,8 @@ export function applyInsertAfter(section, op) {
   const named = afterId === NONE ? 'an accessor' : shown(afterId);
   if (index < 0) throw refusal('block', `${named} is not a block of this section`);
   if (indexOf(blocks, blockId) >= 0) throw refusal('id', `${blockId} is already a block of this section`);
-  const next = copied(before);
-  apply(splice, ownValue(next, 'blocks'), [index + 1, 0, block]);
+  const next = /** @type {object} */ (copied(before));
+  put(next, 'blocks', inserted(/** @type {unknown[]} */ (ownValue(next, 'blocks')), index + 1, block));
   /** @type {RemoveBlockOp} */
   const inverse = target === undefined ? { op: 'remove-block', id: blockId }
     : { op: 'remove-block', section: /** @type {string} */ (target), id: blockId };

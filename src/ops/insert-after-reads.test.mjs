@@ -151,12 +151,16 @@ test('setters planted on prototypes never run, for the refusal\'s fields or the 
       got.push(thrown(() => applyInsertAfter(page(), { ...op(), afterId: 'nope' })));
     });
   });
-  let inserted = '';
-  planted(Array.prototype, { 1: trap, 2: trap, 3: trap }, () => {
+  // Four blocks become five, so index 4 is the new end: a setter there runs if an item is set, not defined.
+  const last = stringify(applyInsertAfter(page(), { ...op(), afterId: 'a1' }));
+  let inserted = '', atEnd = '';
+  planted(Array.prototype, { 1: trap, 2: trap, 3: trap, 4: trap }, () => {
     inserted = stringify(applyInsertAfter(page(), op()));
+    atEnd = stringify(applyInsertAfter(page(), { ...op(), afterId: 'a1' }));
   });
   deepEqual(refusal(got[0]), { code: 'block', message: 'nope is not a block of this section' });
   equal(inserted, EXPECTED);
+  equal(atEnd, last);
 });
 
 test('the section and block it returns are its own copies, so later edits to the input change nothing', () => {
