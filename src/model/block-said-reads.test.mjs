@@ -51,6 +51,45 @@ test('a prototype supplies no words, to the block, its lists or the doc', () => 
   assert.equal(Object.hasOwn(Array.prototype, 1), false);
 });
 
+test('an image with no child or content gets no alt or caption from Object.prototype, and no getter there runs', () => {
+  let runs = 0;
+  const image = () => [{ type: 'figure', id: 'f' }, { type: 'image', id: 'i', child: 'x', content: ['y'] }];
+  const planted = patched([[Object.prototype, 'alt', 'Planted'], [Object.prototype, 'caption', 'Planted']],
+    () => image().flatMap((block) => [blockSaid(block), stepName(block)]));
+  assert.deepEqual(planted, ['Image', 'Image', 'Image', 'Image']);
+  define(Object.prototype, 'alt', { configurable: true, get() { runs++; return 'Got'; } });
+  try {
+    const got = image().flatMap((block) => [blockSaid(block), stepName(block)]);
+    assert.deepEqual(got, ['Image', 'Image', 'Image', 'Image']);
+  } finally {
+    delete (/** @type {any} */ (Object.prototype)).alt;
+  }
+  assert.equal(runs, 0);
+  assert.equal(Object.hasOwn(Object.prototype, 'alt'), false);
+  assert.equal(stepName({ type: 'figure', id: 'f', child: { alt: 'A triangle' } }), 'Image “A triangle”');
+});
+
+test('a refused block is named by the type read for its copy, never by a second read', () => {
+  /** A proxy over a paragraph with a hole whose `type` reads 'paragraph' first and 'heading' after. */
+  const flipping = () => {
+    let reads = 0;
+    const target = { type: 'paragraph', id: 'p', content: ['a', , 'c'] };
+    return new Proxy(target, { getOwnPropertyDescriptor(t, key) {
+      const d = Reflect.getOwnPropertyDescriptor(t, key);
+      return key === 'type' && d && reads++ > 0 ? { ...d, value: 'heading' } : d;
+    } });
+  };
+  assert.deepEqual([blockSaid(flipping()), stepName(flipping())], ['Paragraph', 'Paragraph']);
+  const whole = () => {
+    let reads = 0;
+    return new Proxy({ type: 'paragraph', id: 'p', text: 'Hi' }, { getOwnPropertyDescriptor(t, key) {
+      const d = Reflect.getOwnPropertyDescriptor(t, key);
+      return key === 'type' && d && reads++ > 0 ? { ...d, value: 'heading' } : d;
+    } });
+  };
+  assert.deepEqual([blockSaid(whole()), stepName(whole())], ['Paragraph: Hi', 'Paragraph “Hi”']);
+});
+
 test('a getter never runs and supplies nothing, in the block, its lists and the fields', () => {
   let runs = 0;
   const block = { type: 'heading', id: 'h', get heading() { runs++; return 'Got'; } };

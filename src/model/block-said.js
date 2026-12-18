@@ -7,8 +7,8 @@
 // The block, doc and fields are read once, as own enumerable data, into null-prototype copies the naming rules get:
 // no getter runs, a prototype supplies nothing, a hole, a cycle or a list that is not one refuses the block, and a
 // proxy trap that throws or a revoked proxy is refused with a fresh TypeError, never its own. Neither name throws:
-// a refused block is named by its own type alone. Every built-in used
-// here is taken at load, so a page that replaces one later changes nothing.
+// a refused block is named by its own type alone, the one read for its copy. Every built-in used here is taken at
+// load, so a page that replaces one later changes nothing.
 import { canvasLabel } from './block-name.js';
 import { typeName } from './block-type-name.js';
 import { displayBlock } from './bound-display.js';
@@ -31,7 +31,8 @@ const safe = (/** @type {unknown} */ n) => apply(isSafeInteger, undefined, [n]);
 /** Said in place of "group" for every canvas block; the type is in the name. */
 export const BLOCK_ROLE = 'block';
 
-/** @typedef {{ open: Map<unknown, unknown>, nodes: number }} Walk */
+/** `type` is the block's own type, read once before the walk: the walk takes it from here, never reads it again.
+ * @typedef {{ open: Map<unknown, unknown>, nodes: number, type?: unknown }} Walk */
 
 /** The refusals this module made, told apart from any error a proxy trap throws. */
 const OURS = construct(SavedWeakSet, []);
@@ -94,8 +95,8 @@ function copy(value, walk, depth) {
   } else {
     out = { __proto__: null };
     for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      const item = typeof key === 'string' ? copy(own(value, key), walk, depth + 1) : undefined;
+      const key = keys[i], given = depth === 0 && key === 'type' && apply(hasOwn, undefined, [walk, 'type']);
+      const item = typeof key !== 'string' ? undefined : copy(given ? walk.type : own(value, key), walk, depth + 1);
       if (item !== undefined) put(out, key, item);
     }
   }
@@ -103,11 +104,13 @@ function copy(value, walk, depth) {
   return out;
 }
 
-/** The copy of a block, doc or fields, or a fresh TypeError for one that is not data.
- * @param {unknown} value @returns {any} */
-function read(value) {
+/** The copy of a block, doc or fields, or a fresh TypeError for one that is not data. With `type` given, a top-level
+ * `type` key takes that value and is not read again. @param {unknown} value @param {[unknown]} [type]
+ * @returns {any} */
+function read(value, type) {
   try {
     const walk = /** @type {Walk} */ ({ __proto__: null, open: construct(SavedMap, []), nodes: 0 });
+    if (type) put(walk, 'type', type[0]);
     return copy(value, walk, 0);
   } catch (error) {
     throw refused(`a block is read as plain data: ${apply(weakHas, OURS, [error])
@@ -115,11 +118,25 @@ function read(value) {
   }
 }
 
-/** A copy of block that is an object, else a fresh TypeError. @param {unknown} block @returns {any} */
-function blockOf(block) {
-  const out = read(block);
+/** A copy of block that is an object, else a fresh TypeError. @param {unknown} block
+ * @param {[unknown]} [type] its own type, read once already @returns {any} */
+function blockOf(block, type) {
+  const out = read(block, type);
   if (out === null || typeof out !== 'object' || listy(out)) throw refused('a block is an object');
   return out;
+}
+
+/** Whether value is an object and not a list. @param {unknown} value */
+const isObject = (value) => value !== null && typeof value === 'object' && !listy(value);
+
+/** block, with an image's `child` and `content` made empty null-prototype objects when they are not objects: the
+ * image naming rule reads `alt` and `caption` off `{}` in their place, and so off Object.prototype.
+ * @param {any} block @returns {any} */
+function imageSlots(block) {
+  if (block.type !== 'figure' && block.type !== 'image') return block;
+  if (!isObject(block.child)) put(block, 'child', { __proto__: null });
+  if (!isObject(block.content)) put(block, 'content', { __proto__: null });
+  return block;
 }
 
 /** The type, then the words cut short, as `words` lays them out. @param {any} block
@@ -138,17 +155,19 @@ function typed(block, words, gap) {
  * type alone ("Paragraph"), as stepName does.
  * @param {import('./types.js').Block} block a block as the canvas shows it */
 export function blockSaid(block) {
+  const type = typeOf(block);
   try {
-    return typed(blockOf(block), (cut) => cut, ': ');
+    return typed(imageSlots(blockOf(block, [type])), (cut) => cut, ': ');
   } catch {
-    return typeName(typeOf(block));
+    return typeName(type);
   }
 }
 
 /** @typedef {import('./binding.js').DocValues} DocValues */
 /** @typedef {import('./bound-display.js').FieldTitles} FieldTitles */
 
-/** The block's own type, or undefined; never throws. @param {unknown} block */
+/** The block's own type, or undefined; never throws. Read once per name: the copy and the fallback both use it.
+ * @param {unknown} block */
 function typeOf(block) {
   try {
     return block !== null && typeof block === 'object' ? own(block, 'type') : undefined;
@@ -161,11 +180,12 @@ function typeOf(block) {
  * ends a sentence drops its full stop, as Proof's names do: 'Image “A triangle on a plain background”'.
  * @param {unknown} block @param {DocValues} [doc] @param {FieldTitles} [fields] */
 export function stepName(block, doc, fields) {
+  const type = typeOf(block);
   try {
     // A bound block comes back as a fresh object over Object.prototype, so it is copied again before it is named.
-    const shown = blockOf(displayBlock(blockOf(block), read(doc) ?? { __proto__: null }, read(fields)));
-    return typed(shown, (cut) => `“${withoutStop(cut)}”`, ' ');
+    const shown = blockOf(displayBlock(blockOf(block, [type]), read(doc) ?? { __proto__: null }, read(fields)));
+    return typed(imageSlots(shown), (cut) => `“${withoutStop(cut)}”`, ' ');
   } catch {
-    return typeName(typeOf(block));
+    return typeName(type);
   }
 }
