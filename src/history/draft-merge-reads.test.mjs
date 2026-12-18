@@ -35,13 +35,12 @@ function s1(doc) {
   throw new OpRefused('section', 'no s1');
 }
 
-/** Applies relate, unrelate and set-site-styles to 's1' by plain loops, never by an array method. The site styles
- * gain a getter that counts its runs. @param {any} doc @param {any} op */
+/** Applies relate, unrelate and the set ops to 's1' by plain loops, never by an array method. A set op's `shape`
+ * gives its section a hostile value. @param {any} doc @param {any} op */
 function step(doc, op) {
   const at = s1(doc), section = doc.sections[at], old = section.layout.relations, relations = [];
   const sections = [];
   for (let i = 0; i < doc.sections.length; i++) sections[i] = doc.sections[i];
-  let next = { ...section };
   if (op.op === 'relate') {
     const place = hasOwn(op, 'at') ? op.at : old.length;
     if (!Number.isSafeInteger(place) || place < 0 || place > old.length) throw new OpRefused('index', 'no place');
@@ -51,16 +50,32 @@ function step(doc, op) {
   } else if (op.op === 'unrelate') {
     if (!Number.isSafeInteger(op.index) || op.index < 0 || op.index >= old.length) throw new OpRefused('index', 'none');
     for (let k = 0; k < old.length; k++) if (k !== op.index) relations[relations.length] = old[k];
-  } else if (op.op === 'set-site-styles') {
+  } else if (op.op === 'set-site-styles' || op.op === 'set-section-variant') {
     for (let k = 0; k < old.length; k++) relations[k] = old[k];
-    const siteStyles = { ...op.siteStyles };
-    define(siteStyles, 'tone', { enumerable: true, get: () => { runs.tone += 1; return 'loud'; } });
-    next = { ...section, siteStyles };
   } else throw new OpRefused('op', 'not here');
-  sections[at] = { ...next, layout: { ...section.layout, relations } };
+  sections[at] = { ...section, layout: { ...section.layout, relations } };
+  if (op.shape) shapes[op.shape](sections[at], op);
   return { ...doc, sections };
 }
 const runs = { tone: 0 };
+const tone = { enumerable: true, configurable: true, get: () => { runs.tone += 1; return 'loud'; } };
+/** @type {Record<string, (section: any, op: any) => void>} */
+const shapes = {
+  getter(section, op) { section.siteStyles = define({ ...op.siteStyles }, 'tone', tone); },
+  // An accessor on the first look at `tone`, data on every later one.
+  flip(section, op) {
+    let looks = 0;
+    section.siteStyles = new Proxy({ ...op.siteStyles, tone: 'calm' }, {
+      getOwnPropertyDescriptor: (target, key) => key === 'tone' && (looks += 1) === 1 ? tone : describe(target, key),
+    });
+  },
+  ownGetter(section, op) { define(section, 'siteStyles', { enumerable: true, get: () => ({ ...op.siteStyles }) }); },
+  revoked(section) {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    section.variant = proxy;
+  },
+};
 
 /** @returns {any} */
 const base = (/** @type {unknown[]} */ relations, /** @type {unknown[]} */ before = []) =>
@@ -120,10 +135,49 @@ test('an at that is no place is refused by words, and Object.prototype toPrimiti
 
 test('a restore whose site styles hold an accessor is null, and the accessor never runs', () => {
   runs.tone = 0;
-  const styles = (/** @type {string} */ by) => ({ op: 'set-site-styles', section: 's1', siteStyles: { by } });
+  const styles = (/** @type {string} */ by) =>
+    ({ op: 'set-site-styles', section: 's1', siteStyles: { by }, shape: 'getter' });
   const merged = mergeDraftTraces(base(['r0']), [stamp('a', styles('a')), stamp('b', styles('b'))], step);
   assert.equal(merged.applied.length, 2);
   assert.deepEqual(merged.restores.map((/** @type {any} */ r) => [r.key, r.loser.clientId, r.restoreOp]),
     [['["site-styles","s1"]', 'a', null]]);
   assert.equal(runs.tone, 0);
+});
+
+/** Merges two clients' set ops on 's1' and returns the one restore. @param {any} a @param {any} b */
+function restoreOf(a, b) {
+  const merged = mergeDraftTraces(base(['r0']), [stamp('a', a), stamp('b', b)], step);
+  assert.deepEqual(merged.rejected, []);
+  assert.equal(merged.restores.length, 1);
+  return merged.restores[0].restoreOp;
+}
+
+test('an inherited id never turns an unrelate into an insert: two removals of one relation remove it once', () => {
+  const unrelate = { op: 'unrelate', section: 's1', index: 0 };
+  /** @type {any} */ let merged;
+  patched([[Object.prototype, 'id', { value: 1, writable: true }]], () => {
+    merged = mergeDraftTraces(base(['r0', 'r1', 'r2']), [stamp('a', unrelate), stamp('b', unrelate)], step);
+  });
+  assert.deepEqual(relationsOf(merged), ['r1', 'r2']);
+  assert.deepEqual(merged.rejected, []);
+  assert.equal(merged.applied.length, 2);
+});
+
+test('site styles whose proxy shows an accessor, then data, are described once: the restore is null', () => {
+  const styles = (/** @type {string} */ by) =>
+    ({ op: 'set-site-styles', section: 's1', siteStyles: { by }, shape: 'flip' });
+  assert.equal(restoreOf(styles('a'), styles('b')), null);
+  assert.equal(runs.tone, 0);
+});
+
+test('site styles held by an accessor of the section make the restore null, not a restore to none', () => {
+  const styles = (/** @type {string} */ by) =>
+    ({ op: 'set-site-styles', section: 's1', siteStyles: { by }, shape: 'ownGetter' });
+  assert.equal(restoreOf(styles('a'), styles('b')), null);
+});
+
+test('a revoked proxy as the variant makes the restore null and never reaches the clone', () => {
+  const variant = (/** @type {string} */ v) =>
+    ({ op: 'set-section-variant', section: 's1', variant: v, shape: 'revoked' });
+  assert.equal(restoreOf(variant('a'), variant('b')), null);
 });

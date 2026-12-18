@@ -2,7 +2,7 @@
 // its own view, `relate` with `at` goes after the nearest relation before it there that still stands. A replaced
 // place, pin, variant or site styles comes back as it stood after it was applied.
 // Drafts and ops are read by own enumerable data: no getter, inherited field or array method gives a value, a trap
-// reads as none, a restore meeting an accessor, cycle or trap is null. Built-ins are taken at load.
+// reads as none, a restore meeting one, a cycle or an accessor is null. Built-ins are taken at load.
 
 import { isPinned } from '../model/place.js';
 import { OpRefused } from '../ops/place.js';
@@ -14,7 +14,7 @@ const GLOBAL = globalThis, apply = GLOBAL.Reflect.apply, construct = GLOBAL.Refl
 const { getOwnPropertyDescriptor: describe, ownKeys, defineProperty: define } = GLOBAL.Reflect;
 const hasOwn = GLOBAL.Object.hasOwn, isArray = GLOBAL.Array.isArray, isSafe = GLOBAL.Number.isSafeInteger;
 const SavedMap = GLOBAL.Map, SavedString = GLOBAL.String, { get, set, has, forEach } = SavedMap.prototype;
-const FAIL = GLOBAL.Symbol('fail'), LIST = GLOBAL.Symbol('list');
+const FAIL = {}, LIST = {};
 
 const fresh = () => construct(SavedMap, []), fn = (f, ...args) => apply(f, undefined, args);
 const on = (f, self, ...args) => apply(f, self, args);
@@ -27,7 +27,6 @@ const own = (o, key) => fn(describe, o, key);
 const holds = (d) => fn(hasOwn, d, 'value');
 const put = (o, key, value) =>
   fn(define, o, key, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
-/** Own enumerable data; FAIL for an accessor. */
 function data(o, key) {
   const d = own(o, key);
   if (d === undefined || d.enumerable !== true) return undefined;
@@ -35,7 +34,7 @@ function data(o, key) {
   return d.value;
 }
 
-/** A dense list's items: canonical indexes below an own safe length, enumerable data; else FAIL. */
+/** A dense list's items (canonical indexes below a safe own length, enumerable data); else FAIL. */
 function items(v) {
   if (!list(v)) throw FAIL;
   const size = own(v, 'length'), keys = fn(ownKeys, v), out = [];
@@ -52,10 +51,11 @@ function items(v) {
   return out;
 }
 
-/** Own data at `key`, or LIST items; a trap or accessor reads as none. */
+/** Own enumerable data at `key`, or LIST items; FAIL for a trap or accessor, which `read` reads as none. */
+const need = (v, key) => key === LIST ? items(v) : is(v) ? data(v, key) : undefined;
 function read(v, key) {
   try {
-    return key === LIST ? items(v) : is(v) ? data(v, key) : undefined;
+    return need(v, key);
   } catch {
     return key === LIST ? [] : undefined;
   }
@@ -83,12 +83,13 @@ function fields(o, keep, memo) {
   const keys = fn(ownKeys, o), out = {};
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i], d = typeof key === 'string' && keep(key) ? own(o, key) : undefined;
-    if (d !== undefined && d.enumerable === true) put(out, key, copy(data(o, key), memo));
+    if (d === undefined || d.enumerable !== true) continue;
+    if (!holds(d)) throw FAIL;
+    put(out, key, copy(d.value, memo));
   }
   return out;
 }
 
-/** No toPrimitive runs. */
 const text = (v) => (typeof v === 'undefined' && v !== undefined) || typeof v === 'symbol' ? typeof v
   : typeof v === 'function' || is(v) ? 'an object' : fn(SavedString, v);
 const indexOf = (all, x) => {
@@ -104,7 +105,7 @@ const frameOf = (s, key) => read(read(read(s, 'layout'), 'frames'), key);
 const pinned = (frame) => isPinned(copy(frame));
 const opWith = (op, key, n) => { const now = copy(op); put(now, key, n); return now; };
 
-/** Relation identities through one merge: a new document holds the last relate's or unrelate's change. */
+/** Relation identities: a new document holds the last relate's or unrelate's change. */
 function relationIds(base) {
   const start = fresh(), all = read(read(base, 'sections'), LIST);
   for (let i = 0; i < all.length; i++) {
@@ -118,10 +119,10 @@ function relationIds(base) {
       let ids = doc === base ? start : last.ids;
       const { change } = last;
       if (doc !== base && doc !== last.doc && change) {
-        const old = on(get, ids, change.section) ?? [], now = [], next = fresh();
+        const old = on(get, ids, change.section) ?? [], now = [], next = fresh(), id = read(change, 'id');
         for (let k = 0; k <= old.length; k++) {
-          if (k === change.at && change.id) put(now, now.length, change.id);
-          if (k < old.length && !(k === change.at && !change.id)) put(now, now.length, old[k]);
+          if (k === change.at && id) put(now, now.length, id);
+          if (k < old.length && !(k === change.at && !id)) put(now, now.length, old[k]);
         }
         on(forEach, ids, (v, k) => on(set, next, k, v));
         on(set, (ids = next), change.section, now);
@@ -183,27 +184,27 @@ const draftDomain = (base) => {
 
     restore(op, after, final) {
       try {
-        const verb = read(op, 'op'), section = read(op, 'section'), frame = read(op, 'frame'), id = read(op, 'id');
-        const then = sectionOf(after, section), now = sectionOf(final, section);
-        if (!then || !now) return null;
-        if (verb === 'set-section-variant') return { op: verb, section, variant: read(then, 'variant') ?? null };
-        const styles = read(then, 'siteStyles') ?? null;
-        if (verb === 'set-site-styles') return { op: verb, section, siteStyles: copy(styles) };
+        const verb = need(op, 'op'), section = need(op, 'section'), frame = need(op, 'frame'), id = need(op, 'id');
+        const was = sectionOf(after, section), now = sectionOf(final, section);
+        const frameIn = (s) => need(need(need(s, 'layout'), 'frames'), frame);
+        if (!was || !now) return null;
+        if (verb === 'set-section-variant') return { op: verb, section, variant: copy(need(was, 'variant') ?? null) };
+        if (verb === 'set-site-styles') return { op: verb, section, siteStyles: copy(need(was, 'siteStyles') ?? null) };
         if (verb !== 'place' && verb !== 'pin-frame') return copy(op);
-        const old = frameOf(then, frame), source = read(old, 'places'), blocks = read(read(now, 'blocks'), LIST);
+        const old = frameIn(was), source = need(old, 'places'), blocks = need(need(now, 'blocks'), LIST);
         const present = fresh();
-        for (let k = 0; k < blocks.length; k++) on(set, present, read(blocks[k], 'id'), true);
+        for (let k = 0; k < blocks.length; k++) on(set, present, need(blocks[k], 'id'), true);
         const places = isObject(source) ? fields(source, (key) => on(has, present, key), fresh()) : null;
-        if (verb === 'pin-frame') return { op: verb, section, frame, pin: copy(read(old, 'pin') ?? null), places };
-        if (read(op, 'area') === null) {
-          const placed = on(has, present, id) && read(read(frameOf(now, frame), 'places'), id);
+        if (verb === 'pin-frame') return { op: verb, section, frame, pin: copy(need(old, 'pin') ?? null), places };
+        if (need(op, 'area') === null) {
+          const placed = on(has, present, id) && need(need(frameIn(now), 'places'), id);
           return placed ? { op: verb, section, frame, id, area: null } : null;
         }
-        const place = read(places, id);
+        const place = need(places, id);
         if (!place) return null;
-        const out = { op: verb, section, frame, id, area: read(place, 'area'), z: read(place, 'z') ?? null,
-          focal: read(place, 'focal') ?? null };
-        if (!pinned(frameOf(now, frame))) put(out, 'derived', places);
+        const out = { op: verb, section, frame, id, area: need(place, 'area'), z: need(place, 'z') ?? null,
+          focal: need(place, 'focal') ?? null };
+        if (!pinned(frameIn(now))) put(out, 'derived', places);
         return out;
       } catch {
         return null;
@@ -212,7 +213,7 @@ const draftDomain = (base) => {
   };
 };
 
-/** mergeTraces over page drafts. `step(draft, op)` applies one user op and refuses one that leaves an invalid draft.
+/** mergeTraces over drafts; `step(draft, op)` applies one op or refuses an invalid draft.
  * @param {Draft} base @param {unknown} traces @param {(draft: Draft, op: Record<string, any>) => Draft} step */
 export function mergeDraftTraces(base, traces, step) {
   return mergeTraces(base, traces, step, draftDomain(base));
