@@ -7,14 +7,15 @@
 import { safePageUrl } from '../model/page-url.js';
 import { renderTuiArt } from './tui-art.js';
 
-const apply = Reflect.apply, defineProperty = Reflect.defineProperty, describe = Reflect.getOwnPropertyDescriptor;
+const apply = Reflect.apply, construct = Reflect.construct;
+const defineProperty = Reflect.defineProperty, describe = Reflect.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn, isArray = Array.isArray, isSafeInteger = Number.isSafeInteger;
 const SavedNumber = Number, SavedTypeError = TypeError;
 const exec = RegExp.prototype.exec, indexOf = String.prototype.indexOf, slice = String.prototype.slice;
 const repeat = String.prototype.repeat;
 const MAX_LENGTH = 2 ** 32 - 1;
 /** Stands for a key that holds no own data value. */
-const NONE = Object.freeze(Object.create(null));
+const NONE = { __proto__: null };
 
 /** @typedef {import('./tui-art.js').Raster} Raster */
 /** @typedef {import('./tui-art.js').Pixel} Pixel */
@@ -28,17 +29,22 @@ export const ART_CELL = '▀';
 const ESC = '\x1b';
 const ART_SOURCE = /^(?:data:|\/(?!\/))/i;
 
+/** A fresh TypeError from the saved constructor. @param {string} message @returns {never} */
+function refuse(message) {
+  throw construct(SavedTypeError, [message]);
+}
+
 /** Sets `list[at]` as an own data element, so no setter on Array.prototype runs.
  * @param {unknown[]} list @param {number} at @param {unknown} value */
 function place(list, at, value) {
   const entry = { __proto__: null, value, writable: true, enumerable: true, configurable: true };
-  defineProperty(list, at, entry);
+  apply(defineProperty, undefined, [list, at, entry]);
 }
 
 /** The own data value at `key`, or NONE for an accessor or a missing key; a getter never runs.
  * @param {object} target @param {PropertyKey} key */
 function ownData(target, key) {
-  const found = describe(target, key);
+  const found = apply(describe, undefined, [target, key]);
   return found !== undefined && apply(hasOwn, undefined, [found, 'value']) ? found.value : NONE;
 }
 
@@ -54,11 +60,12 @@ function lengthOf(value) {
  * @param {unknown} pixels @returns {Raster | null} */
 function readRaster(pixels) {
   const height = lengthOf(pixels);
-  if (height < 0) return null;
+  // No rows, or a row of no pixels, is no raster: renderTuiArt is never handed an empty one to index.
+  if (height <= 0) return null;
   /** @type {Pixel[][]} */ const raster = [];
   for (let y = 0; y < height; y++) {
     const row = ownData(/** @type {object} */ (pixels), y), width = lengthOf(row);
-    if (width < 0) return null;
+    if (width <= 0) return null;
     /** @type {Pixel[]} */ const copy = [];
     for (let x = 0; x < width; x++) {
       const pixel = ownData(/** @type {object} */ (row), x);
@@ -111,20 +118,22 @@ function setPen(params, pen) {
   }
 }
 
-/** Each cell of a truecolor row as its [upper, lower] colours. @param {string} line @returns {[Pixel, Pixel][]} */
-function readRow(line) {
-  /** @type {{ fg?: Pixel, bg?: Pixel }} */ const pen = Object.create(null);
+/** Each cell of one of renderTuiArt's truecolor rows as its [upper, lower] colours; anything else is refused with a
+ * TypeError. @param {unknown} line @returns {[Pixel, Pixel][]} */
+export function readArtRow(line) {
+  if (typeof line !== 'string') refuse('an art row is a string');
+  const pen = /** @type {{ fg?: Pixel, bg?: Pixel }} */ ({ __proto__: null });
   /** @type {[Pixel, Pixel][]} */ const cells = [];
   for (let at = 0; at < line.length;) {
     if (line[at] === ESC) {
       const end = apply(indexOf, line, ['m', at]);
-      if (end < 0) throw new SavedTypeError('a colour code has no end');
+      if (end < 0) refuse('a colour code has no end');
       setPen(apply(slice, line, [at + 2, end]), pen);
       at = end + 1;
       continue;
     }
     const glyph = line[at++];
-    if (!pen.fg || !pen.bg) throw new SavedTypeError('a half-block cell needs both colours');
+    if (!pen.fg || !pen.bg) refuse('a half-block cell needs both colours');
     place(cells, cells.length, glyph === ART_CELL ? [pen.fg, pen.bg] : [pen.bg, pen.fg]);
   }
   return cells;
@@ -133,7 +142,7 @@ function readRow(line) {
 /**
  * A figure's art within `cols` cells and ART_ROWS rows, never scaled past one pixel per half cell, or null when
  * renderTuiArt draws none (too small, too flat, no pixels): the stand-in then stays. Pixels that are not own data
- * (a getter, a hole, a non-array) draw none; a proxy whose trap throws is refused with a TypeError.
+ * (a getter, a hole, a non-array, no rows) draw none; a proxy whose trap throws is refused with a TypeError.
  * @param {Raster | null | undefined} pixels @param {number} cols @returns {FigureArt | null}
  */
 export function figureArt(pixels, cols) {
@@ -141,7 +150,7 @@ export function figureArt(pixels, cols) {
   try {
     raster = readRaster(pixels);
   } catch {
-    throw new SavedTypeError('figure pixels cannot be read as data');
+    refuse('figure pixels cannot be read as data');
   }
   if (raster === null) return null;
   // Null-prototype bags: a key planted on Object.prototype (a `focalBand`) never crops the figure.
@@ -152,7 +161,7 @@ export function figureArt(pixels, cols) {
   /** @type {string[]} */ const rows = [];
   /** @type {[Pixel, Pixel][][]} */ const cells = [];
   for (let i = 0; i < result.lines.length; i++) {
-    const row = readRow(result.lines[i]);
+    const row = readArtRow(result.lines[i]);
     place(cells, i, row);
     place(rows, i, apply(repeat, ART_CELL, [row.length]));
   }
