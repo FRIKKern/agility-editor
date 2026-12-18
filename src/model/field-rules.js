@@ -1,7 +1,7 @@
 import { fieldPath, isFieldType } from './binding.js';
 import { addSet, apply, has, inSet, isRecord, itemAt, newSet, oneCall, ownValue as own, put, readList,
-  readRecord as rec, strReplace } from './field-rules-read.js';
-import { acceptsValue, bool, checkValue, lower, nonblank, safeLink, SURFACES, text, validConstraints,
+  readRecord as rec } from './field-rules-read.js';
+import { acceptsValue, bool, checkValue, FIELD_CODE, nonblank, safeLink, SURFACES, text, validConstraints,
   validSeverity } from './field-rules-check.js';
 
 /** @typedef {'web' | 'email' | 'tui'} FieldSurface */
@@ -14,8 +14,6 @@ import { acceptsValue, bool, checkValue, lower, nonblank, safeLink, SURFACES, te
  *   enum: readonly (string|number|boolean)[], minAspectRatio: number, maxAspectRatio: number }>}
  *   FieldConstraints */
 /** @typedef {(rule: Rule, message: string, suffix?: string) => void} ReportRule */
-
-const UPPER = /[A-Z]/g;
 
 /** Findings follow field, rule, then web/email/tui order. URL fields also accept local, mailto and tel
  * links. Every object is read once, as own data, with built-ins taken at load: a hostile or revoked proxy
@@ -65,9 +63,8 @@ function run(schema, values) {
     for (let i = 0; i < parts.length && record !== undefined; i++) record = own(record, parts[i]);
     const value = record, at = `values.${name}`;
     /** @type {ReportRule} */
-    const report = (rule, message, suffix = '') => add('field-'
-      + apply(strReplace, rule, [UPPER, (/** @type {string} */ l) => '-' + lower(l)]),
-    at + suffix, message, policy, rule);
+    const report = (rule, message, suffix = '') => add(has(FIELD_CODE, rule) ? FIELD_CODE[rule] : `field-${rule}`,
+      at + suffix, message, policy, rule);
     if (value == null) {
       if (required) report('required', 'Supply a value for this field.');
     } else if (!(type === 'url' ? text(value) : acceptsValue(type, value))) {

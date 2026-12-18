@@ -92,6 +92,15 @@ const _ruleList = ['required', 'enum', 'minLength', 'maxLength', 'prefix', 'char
   'min', 'max', 'step', 'altRequired', 'minAspectRatio', 'maxAspectRatio'];
 for (let i = 0; i < _ruleList.length; i++) addSet(RULE_NAMES, _ruleList[i]);
 
+/** Precomputed kebab-case finding code per rule, so the report path uses no runtime regex replace. */
+export const FIELD_CODE = /** @type {Record<string, string>} */ ({ __proto__: null,
+  required: 'field-required', enum: 'field-enum',
+  minLength: 'field-min-length', maxLength: 'field-max-length',
+  prefix: 'field-prefix', charset: 'field-charset', format: 'field-format',
+  min: 'field-min', max: 'field-max', step: 'field-step',
+  altRequired: 'field-alt-required',
+  minAspectRatio: 'field-min-aspect-ratio', maxAspectRatio: 'field-max-aspect-ratio' });
+
 /** @param {Record<string, unknown>} data @param {string} key @param {number} fallback */
 const num = (data, key, fallback) => has(data, key) ? /** @type {number} */ (data[key]) : fallback;
 

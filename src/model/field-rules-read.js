@@ -25,7 +25,8 @@ export const strStartsWith = String_.prototype.startsWith, strLower = String_.pr
 const strCharCodeAt = String_.prototype.charCodeAt, strFromCodePoint = String_.fromCodePoint;
 export const regexExec = RegExp_.prototype.exec;
 const SegmenterCtor = Intl_.Segmenter, segmentFn = Intl_.Segmenter.prototype.segment;
-const _seg = construct(SegmenterCtor, ['und', { granularity: 'grapheme' }]);
+const _segOpts = /** @type {Intl.SegmenterOptions} */ ({ __proto__: null, granularity: 'grapheme' });
+const _seg = construct(SegmenterCtor, ['und', _segOpts]);
 const _parts = apply(segmentFn, _seg, ['a']);
 const segmentsIter = apply(protoOf, undefined, [_parts])[Symbol_.iterator];
 const segIterNext = /** @type {Record<string, (...a: unknown[]) => { done: boolean }>} */
@@ -175,12 +176,12 @@ export function readList(value) {
  * @param {number} index */
 export const itemAt = (list, index) => list.items[`${index}`];
 
-/** Count graphemes of `s`, stopping at `limit`. Uses the saved Intl.Segmenter and its saved iterator next,
- * so replacing `Intl.Segmenter.prototype.segment` or `String.prototype[Symbol.iterator]` does nothing.
- * @param {string} s @param {number} limit */
+/** Count graphemes of `s`, stopping at `limit`. Reuses the Segmenter built once at load with null-proto
+ * options, so a planted `Object.prototype.localeMatcher` does not make the constructor throw. Uses the
+ * saved `segment` and its saved iterator next, so replacing `Intl.Segmenter.prototype.segment` or
+ * `String.prototype[Symbol.iterator]` does nothing. @param {string} s @param {number} limit */
 export function countGraphemes(s, limit) {
-  const seg = construct(SegmenterCtor, ['und', { granularity: 'grapheme' }]);
-  const iter = apply(segmentsIter, apply(segmentFn, seg, [s]), []);
+  const iter = apply(segmentsIter, apply(segmentFn, _seg, [s]), []);
   let count = 0;
   while (count < limit) {
     if (apply(segIterNext, iter, []).done) return count;
