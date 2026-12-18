@@ -106,10 +106,11 @@ test('Array.prototype methods and setters, replaced or planted, never shape a la
   const trap = { set(value) { seen.push(value); }, configurable: true };
   const array0 = Object.getOwnPropertyDescriptor(Array.prototype, '0');
   const length = Object.getOwnPropertyDescriptor(Array.prototype, 'length');
+  const title = Object.getOwnPropertyDescriptor(Object.prototype, 'title');
   const at = Array.prototype.at;
-  Object.defineProperty(Array.prototype, '0', trap);
-  Object.defineProperty(Object.prototype, 'title', trap);
   try {
+    Object.defineProperty(Array.prototype, '0', trap);
+    Object.defineProperty(Object.prototype, 'title', trap);
     Array.prototype.at = () => 'planted';
     assert.deepEqual(patchSet(callout, 'body', 'v'), { slots: { title: 'T', body: 'v' } });
     assert.equal(blockEditLabel(heading, { href: '#a', level: 3 }),
@@ -119,11 +120,13 @@ test('Array.prototype methods and setters, replaced or planted, never shape a la
     else delete Array.prototype[0];
     Array.prototype.at = at;
     Object.defineProperty(Array.prototype, 'length', length);
-    delete (/** @type {any} */ (Object.prototype)).title;
+    if (title) Object.defineProperty(Object.prototype, 'title', title);
+    else delete (/** @type {any} */ (Object.prototype)).title;
   }
   assert.deepEqual(Object.getOwnPropertyDescriptor(Array.prototype, 'length'), length);
   assert.equal(Object.hasOwn(Array.prototype, '0'), false);
   assert.equal(Array.prototype.at, at);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(Object.prototype, 'title'), title);
   assert.deepEqual(seen, []);
 });
 
@@ -153,4 +156,32 @@ test('words that are not a string are refused before any built-in runs', () => {
   assert.throws(() => fieldIssue('level', /** @type {any} */ (words)), refused);
   assert.throws(() => fieldIssue('heading', /** @type {any} */ (undefined)), refused);
   assert.equal(runs.count, 0);
+});
+
+test('helpers that pick a body key get own data only: no inherited or getter text, no slot getter', () => {
+  const runs = { count: 0 };
+  const slotsBody = { slots: { title: 'T', body: 'v' } };
+  assert.deepEqual(planted(Object.prototype, 'text', 'x', () => patchSet(callout, 'body', 'v')), slotsBody);
+  assert.equal(planted(Object.prototype, 'text', 'x', () => blockKey(callout, 'body')), 'slots.body');
+  assert.deepEqual(patchSet(getter({ ...callout }, 'text', 'G', runs), 'body', 'v'), slotsBody);
+  assert.equal(blockKey(getter({ ...callout }, 'text', 'G', runs), 'body'), 'slots.body');
+  const slots = getter({ title: 'T' }, 'body', 'B', runs);
+  assert.equal(blockKey({ type: 'callout', id: 'c', slots }, 'body'), 'text');
+  assert.equal(runs.count, 0);
+});
+
+test('fieldSource hands its helpers own data: a get trap or getter never runs, a hidden read is refused', () => {
+  const runs = { count: 0 };
+  const getTrap = { get() { runs.count++; throw new Error('trap'); } };
+  assert.equal(fieldSource(new Proxy({ type: 'heading', id: 'h', level: 3 }, getTrap), 'level'), '3');
+  assert.equal(fieldSource(new Proxy({ type: 'heading', id: 'h', heading: 'Harbour' }, getTrap), 'heading'),
+    'Harbour');
+  assert.equal(fieldSource(getter({ type: 'heading', id: 'h' }, 'heading', 'G', runs), 'heading'), '');
+  assert.equal(runs.count, 0);
+  const hidden = new Proxy({ type: 'heading', id: 'h' }, { getOwnPropertyDescriptor() { throw new Error('trap'); } });
+  const refused = { name: 'TypeError', message: READ };
+  for (const read of [() => fieldSource(hidden, 'level'), () => blockKey(hidden, 'body'),
+    () => slotKey(hidden, 'href'), () => patchSet(hidden, 'body', 'v')]) {
+    assert.throws(read, refused);
+  }
 });

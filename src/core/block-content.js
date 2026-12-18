@@ -1,6 +1,5 @@
-// Where Block content's fields keep their words: which block key each field reads and writes, what it refuses, and
-// the patch-block set that writes it back. A callout's and a quote's words go through block-words.js, the reader Web,
-// the live page and Terminal draw with, so an edit lands in the very key every surface (Email too) reads.
+// Where Block content's fields keep their words: which key each field reads and writes, what it refuses, and the
+// patch-block set that writes it back, through block-words.js, so an edit lands in the key every surface reads.
 import { stepName } from '../model/block-said.js';
 import { blockWords, bodyKey, hasWordSource, headingWords, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
@@ -58,12 +57,19 @@ function entries(record) {
   return out;
 }
 
-/** Own data, set without setters. @param {[string, unknown][][]} lists @returns {Record<string, any>} */
-function record(...lists) {
-  const made = {};
+/** `made` with own data put in, never through a setter. @param {any} made @param {[string, unknown][][]} lists
+ * @returns {Record<string, any>} */
+function record(made, ...lists) {
   for (let list = 0; list < lists.length; list++) {
     for (let at = 0; at < lists[list].length; at++) put(made, lists[list][at][0], lists[list][at][1]);
   }
+  return made;
+}
+
+/** A null-prototype copy of own data, slots too, for helpers. @param {unknown} block @returns {any} */
+function copy(block) {
+  const made = record({ __proto__: null }, entries(block));
+  if (isObject(made.slots)) made.slots = record({ __proto__: null }, entries(made.slots));
   return made;
 }
 
@@ -103,14 +109,13 @@ const CHANGED = /** @type {Record<string, string>} */ ({
 });
 
 /**
- * The undo step of an edit, naming the block by the words the edit leaves it: 'Edited Heading “Harbour notes”'. An
- * edit that only changes fields like these says which, so two link changes read apart from a change to its words:
- * 'Changed the link of Action “Return to the top”'.
+ * The undo step of an edit, naming the block by the words the edit leaves it: 'Edited Heading “Harbour notes”', or
+ * for an edit of only fields like these, which: 'Changed the link of Action “Return to the top”'.
  * @param {Block} block @param {Record<string, unknown>} [set] the patch-block set
  */
 export function blockEditLabel(block, set = {}) {
   const edits = entries(set);
-  const name = stepName(record(entries(block), edits));
+  const name = stepName(record(copy(block), edits));
   let what = '';
   for (let at = 0; at < edits.length; at++) {
     const field = own(CHANGED, edits[at][0]);
@@ -120,30 +125,28 @@ export function blockEditLabel(block, set = {}) {
   return what ? `Changed the ${what} of ${name}` : `Edited ${name}`;
 }
 
-// A callout's body (`body`), a metric's label under its figure (`metricLabel`) and a quote's text (`quote`): the one
-// part block-words.js reads from text, content or slots.body.
+// A callout's body, a metric's label and a quote's text: the part block-words.js reads from text, content or slots.
 export const BODY = new Set(['body', 'metricLabel', 'quote']);
 
 /**
- * The block key a field writes. A link keeps its text under whichever key it already stores, the one the canvas
- * shows; a body under the key block-words.js reads it from ('slots.body' names the callout's body slot).
+ * The block key a field writes: a link's text under the key it already uses, a body where block-words.js reads it.
  * @param {Block} block @param {string} key
  */
 export function blockKey(block, key) {
+  block = copy(block);
   if (key === 'label') return actionTextKey(block);
   if (key === 'metricFigure') return 'title';
   return apply(has, BODY, [key]) ? bodyKey(block) : key;
 }
 
-/**
- * The slot `boundSlots` asks about for a field: a bound body shows the binding's words as its `text`, wherever its
- * own words are stored, so the body locks whichever key holds them.
+/** The slot `boundSlots` asks about for a field: a bound body shows the binding's words as its `text`.
  * @param {Block} block @param {string} key
  */
 export const slotKey = (block, key) => apply(has, BODY, [key]) ? 'text' : blockKey(block, key);
 
 /** The words a field shows for a block. @param {Block} block @param {string} key */
 export function fieldSource(block, key) {
+  block = copy(block);
   const parts = blockWords(block);
   if (parts) {
     if (key === 'title' || key === 'metricFigure') return parts.title;
@@ -194,18 +197,18 @@ export function patchValue(key, value) {
 }
 
 /**
- * The patch-block set that writes a field's words. An edit can fill supplied text or content even if it was blank.
- * A body stored in slots.body rewrites that slot while keeping its other parts.
+ * The patch-block set that writes a field's words; a body in slots.body keeps the slot's other parts.
  * @param {Block} block @param {string} key @param {string} value @returns {Record<string, unknown>}
  */
 export function patchSet(block, key, value) {
+  block = copy(block);
   if (apply(has, BODY, [key])) {
     if (hasWordSource(own(block, 'text'))) return { text: value };
     if (typeof own(block, 'content') === 'string') return { content: value };
   }
   const at = blockKey(block, key);
-  if (at !== 'slots.body') return record([[at, patchValue(key, value)]]);
-  return { slots: record(entries(own(block, 'slots')), [['body', value]]) };
+  if (at !== 'slots.body') return record({}, [[at, patchValue(key, value)]]);
+  return { slots: record({}, entries(block.slots), [['body', value]]) };
 }
 
 /** @param {Block} block */
