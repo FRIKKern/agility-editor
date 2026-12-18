@@ -1,10 +1,11 @@
 // What doc-stats.js reads from a source and its options, as own data, with every built-in it calls taken at load.
 // Each object is read once per call: its own keys listed once and each key described once, into a copy that is
-// memoised (before its values are copied) in a WeakMap, so an aliased or cyclic object is read once and copied once.
+// memoised (before its values are copied) in a WeakMap, so an aliased or cyclic object is read once.
 // Records copy onto a null prototype, so a planted Object.prototype member never supplies a value. A list copies only
 // when its own `length` is a whole number from 0 to 2^32 - 1 and its own keys are exactly that many index keys below
-// it plus `length`: a hole, an extra or a symbol key, an accessor item or a lying length makes it no value. A getter
-// never runs, and an object a trap makes unreadable (a revoked or throwing proxy) copies as no value.
+// it plus `length`: a hole, an extra or a symbol key, an accessor item or a lying length makes it no value. A cycle or
+// nesting past DEPTH is cut, so walking the copy always ends. A getter never runs, and an object a trap makes
+// unreadable (a revoked or throwing proxy) copies as no value.
 const SavedReflect = Reflect, SavedObject = Object, SavedArray = Array, SavedNumber = Number, SavedString = String;
 const SavedBoolean = Boolean, SavedRangeError = RangeError, SavedMath = Math, SavedWeakMap = WeakMap;
 const SavedIntl = Intl, SavedSymbol = Symbol;
@@ -21,6 +22,9 @@ const GRAPHEMES = construct(SavedIntl.Segmenter, ['en', { __proto__: null, granu
 const PROBE = apply(segment, WORDS, ['']);
 const segmentsIterator = prototypeOf(PROBE)[SavedSymbol.iterator];
 const nextSegment = prototypeOf(apply(segmentsIterator, PROBE, [])).next;
+
+/** How deep a copy goes; deeper values copy as no value, so no walk over a copy overflows the stack. */
+const DEPTH = 512;
 
 /** Saved built-ins doc-stats.js calls, so a page that replaces one later changes no estimate. */
 export const saved = freeze({ __proto__: null, apply, isSafeInteger, max, truthy: SavedBoolean });
@@ -101,14 +105,18 @@ function listItems(keys, entries, loose) {
   return loose || indexes === length ? items : null;
 }
 
-/** A per-call copier: own data only, each object read once, aliases and cycles kept as one copy.
- * @param {boolean} [loose] whether a list may have holes (only for values doc-stats.js itself built) */
+/** A per-call copier: own data only, each object read once, an alias kept as one copy. A cycle is cut: an object met
+ * again inside its own copy copies as no value there, and so does anything nested past DEPTH, so no walk over the
+ * copy recurses without end. @param {boolean} [loose] whether a list may have holes (only for values doc-stats.js
+ * itself built) */
 export function copier(loose = false) {
   /** @type {WeakMap<object, unknown>} */ const copies = construct(SavedWeakMap, []);
-  /** @param {unknown} value @returns {unknown} */
-  function copy(value) {
+  /** @type {WeakMap<object, boolean>} */ const open = construct(SavedWeakMap, []);
+  /** @param {unknown} value @param {number} depth @returns {unknown} */
+  function copy(value, depth) {
     if (typeof value === 'function') return undefined;
     if (value === null || typeof value !== 'object') return value;
+    if (apply(weakGet, open, [value]) === true || depth > DEPTH) return undefined;
     if (apply(weakHas, copies, [value])) return apply(weakGet, copies, [value]);
     const list = isList(value), read = entriesOf(value);
     const items = list && read !== null ? listItems(read.keys, read.entries, loose) : null;
@@ -118,18 +126,20 @@ export function copier(loose = false) {
     }
     /** @type {unknown[] | Record<string, unknown>} */ const to = list ? [] : newRecord();
     apply(weakSet, copies, [value, to]);
+    apply(weakSet, open, [value, true]);
     if (items !== null) {
-      for (let i = 0; i < items.length; i++) put(to, i, copy(items[i]));
-      return to;
+      for (let i = 0; i < items.length; i++) put(to, i, copy(items[i], depth + 1));
+    } else {
+      for (let i = 0; i < read.keys.length; i++) {
+        const key = read.keys[i], entry = read.entries[i];
+        if (typeof key === 'string' && isData(entry) && /** @type {PropertyDescriptor} */ (entry).enumerable === true)
+          put(to, key, copy(/** @type {PropertyDescriptor} */ (entry).value, depth + 1));
+      }
     }
-    for (let i = 0; i < read.keys.length; i++) {
-      const key = read.keys[i], entry = read.entries[i];
-      if (typeof key === 'string' && isData(entry) && /** @type {PropertyDescriptor} */ (entry).enumerable === true)
-        put(to, key, copy(/** @type {PropertyDescriptor} */ (entry).value));
-    }
+    apply(weakSet, open, [value, false]);
     return to;
   }
-  return copy;
+  return (/** @type {unknown} */ value) => copy(value, 0);
 }
 
 /** @param {unknown} value @returns {string} */

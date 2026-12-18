@@ -35,6 +35,17 @@ const listed = (table, key) => typeof key === 'string' && table[key] === true;
 /** A copied block, typed as binding.js reads one. @param {unknown} value */
 const asBlock = (value) => /** @type {Block} */ (value);
 
+/** The block binding.js projects from `doc`, or the block itself when projecting throws: binding.js assigns onto a
+ * plain object, which an inherited setter-less accessor refuses. @param {Record<string, unknown>} block
+ * @param {unknown} doc @returns {unknown} */
+function project(block, doc) {
+  try {
+    return projectBlock(asBlock(block), /** @type {Values} */ (doc));
+  } catch {
+    return block;
+  }
+}
+
 /** @param {unknown[]} list @param {unknown} value */
 const append = (list, value) => put(list, list.length, value);
 
@@ -159,7 +170,7 @@ export function reportDocStats(source, options) {
         put(bound, field, true);
         web.fields.boundBlocks++;
       }
-      const projected = valid ? projectBlock(asBlock(block), doc) : block;
+      const projected = valid ? project(block, doc) : block;
       const view = projected === block ? block : record(copier(true)(projected));
       const { copy: texts, media, links } = contentOf(block, view);
 

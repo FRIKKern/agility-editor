@@ -35,13 +35,13 @@ test('planted Object.prototype members never run or supply a value', () => {
       Object.defineProperty(Object.prototype, key, { configurable: true, get() { ran++; return 'planted'; } });
     }
     const report = stats({ blocks: blocks() }, { schema: undefined });
-    // binding.js writes text and heading onto the block it projects, so those two go before a field is bound.
-    delete objectProto.text;
-    delete objectProto.heading;
+    // binding.js assigns text onto the block it projects; a getter-only text on Object.prototype refuses that, and the
+    // block then counts as it stands, with no raw TypeError.
     const fields = stats(bound(), { schema: schema(), doc: { hero: 'Live title' } });
     assert.equal(ran, 0);
     assert.deepEqual(JSON.parse(JSON.stringify(report)), JSON.parse(JSON.stringify(EXPECTED)));
     assert.equal(fields.web.fields.bound, 1);
+    assert.equal(fields.web.words, 1);
   } finally {
     for (const key of planted) delete objectProto[key];
   }
@@ -158,6 +158,22 @@ test('replaced built-ins change no estimate', () => {
   assert.equal(Array.prototype.length, 0);
   assert.deepEqual(report, EXPECTED);
   assert.ok(thrown instanceof RangeError);
+});
+
+test('a cyclic or very deep source is cut, never a RangeError', () => {
+  const block = { id: 'a', type: 'paragraph', text: 'One two' };
+  block.blocks = [block];
+  const text = { text: 'Three' };
+  text.content = text;
+  /** @type {unknown[]} */ const list = ['Four'];
+  list.push(list);
+  const report = stats({ blocks: [block, { id: 'b', type: 'paragraph', content: text },
+    { id: 'c', type: 'paragraph', content: list }] });
+  assert.equal(report.web.words, 4);
+  assert.equal(report.web.blocks, 4);
+  /** @type {Record<string, unknown>} */ let deep = { id: 'z', type: 'paragraph', text: 'Five' };
+  for (let i = 0; i < 20000; i++) deep = { id: `d${i}`, type: 'section', blocks: [deep] };
+  assert.equal(stats({ blocks: [deep] }).web.words, 0);
 });
 
 test('valid input reports as before', () => {
