@@ -1,5 +1,17 @@
-import { fieldPath, isRecord } from '../model/binding.js';
+// A Web section's Terminal reading and focus flow: plan it, step focus through it, and audit a host's Tab routes.
+// Options, plans, focus and routes are read once per key as own enumerable data (./tui-flow-data.js): a getter, a
+// trap or a revoked proxy is a fresh TypeError, and no prototype supplies a value. Built-ins are taken at load and
+// called through the saved Reflect.apply, and output keys are defined, so a replaced built-in or a planted setter
+// changes nothing. The section reaches the transform as an own-data copy, and its options as a record with no
+// prototype.
+import { fieldPath } from '../model/binding.js';
+import { copyOwn } from '../model/own-data.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
+import { call, list, num, push, put, record, recordOrNone, refuse } from './tui-flow-data.js';
+
+const GLOBAL = globalThis, { isSafeInteger: isSafe, isInteger: isInt } = GLOBAL.Number, { max, min } = GLOBAL.Math;
+const construct = GLOBAL.Reflect.construct, stringify = GLOBAL.JSON.stringify, RangeErr = GLOBAL.RangeError;
+const { startsWith, slice } = GLOBAL.String.prototype;
 
 /** @typedef {import('../ops/tui-transform.js').WebSection} WebSection */
 /** @typedef {import('../ops/tui-transform.js').Options & { rows?: number }} Options */
@@ -8,11 +20,14 @@ import { transformWebToTui } from '../ops/tui-transform.js';
 /** @typedef {{ next: string | null, previous: string | null }} FocusLinks */
 /** @typedef {{ blockId: string | null, scrollTop: number }} Focus */
 
-const ACTIONS = new Set(['action', 'link', 'button']);
+/** @type {Record<string, true>} */ const ACTIONS = { __proto__: null, action: true, link: true, button: true };
+/** @param {unknown[]} items @param {number} at */
+const item = (items, at) => (at >= 0 && at < items.length ? items[at] ?? null : null);
 
-/** @param {string | null} field */
+/** @param {unknown} field */
 function bindingPath(field) {
-  const key = field?.startsWith('doc.') ? field.slice(4) : field;
+  if (typeof field !== 'string') return null;
+  const key = call(startsWith, ['doc.'], field) ? call(slice, [4], field) : field;
   return fieldPath(key) ? `doc.${key}` : null;
 }
 
@@ -21,40 +36,41 @@ function bindingPath(field) {
  * Every pane is a focus stop, including read-only panes and panes below the viewport.
  * @param {WebSection} section @param {Options} [options]
  */
-export function planTuiFlow(section, { cols = 80, rows = 24, frame, readOnly } = {}) {
-  if (!Number.isSafeInteger(rows) || rows < 1) throw new RangeError('terminal rows must be a positive integer');
-  const surface = transformWebToTui(section, { cols, frame, readOnly });
-  const { nodes, readingOrder, focusOrder } = surface;
+export function planTuiFlow(section, options) {
+  const set = record(options, 'options', true);
+  const cols = set.cols === undefined ? 80 : set.cols, rows = set.rows === undefined ? 24 : set.rows;
+  if (!call(isSafe, [rows]) || rows < 1) throw construct(RangeErr, ['terminal rows must be a positive integer']);
+  const surface = record(transformWebToTui(copyOwn(section),
+    /** @type {any} */ ({ __proto__: null, cols, frame: set.frame, readOnly: set.readOnly })), 'surface');
+  const nodes = list(surface.nodes, 'surface'), focusOrder = list(surface.focusOrder, 'surface');
   /** @type {FlowFinding[]} */ const findings = [];
   /** @type {Heading[]} */ const headings = [];
-  for (const [index, { block, id, title }] of nodes.entries()) {
-    if (block.type !== 'heading') continue;
-    const path = `blocks[${index}].level`;
-    const level = block.level ?? 2;
-    if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 6) {
-      findings.push({ code: 'heading-level', blockId: id, path, message: 'Use a heading level from 1 to 6.' });
+  const targets = {}, focusLinks = {};
+  for (let index = 0; index < nodes.length; index++) {
+    const node = record(nodes[index], 'surface'), block = record(node.block, 'surface'), id = node.id;
+    const type = block.type, level = block.level ?? 2, path = `blocks[${index}].level`;
+    put(targets, id, { blockId: id, type, area: list(node.area, 'surface'), editable: node.editable,
+      interactive: typeof type === 'string' && ACTIONS[type] === true && block.disabled !== true,
+      bindingPath: bindingPath(node.fieldKey) });
+    if (type !== 'heading') continue;
+    if (typeof level !== 'number' || !call(isInt, [level]) || level < 1 || level > 6) {
+      push(findings, { code: 'heading-level', blockId: id, path, message: 'Use a heading level from 1 to 6.' });
       continue;
     }
-    const previous = headings.at(-1)?.level;
-    if (previous !== undefined && level > previous + 1) findings.push({
+    const previous = headings.length > 0 ? headings[headings.length - 1].level : undefined;
+    if (previous !== undefined && level > previous + 1) push(findings, {
       code: 'heading-skip', blockId: id, path, message: `The heading jumps from level ${previous} to ${level}.`,
     });
-    headings.push({ blockId: id, level, title });
+    push(headings, { blockId: id, level, title: node.title });
   }
-
-  const targets = Object.fromEntries(nodes.map(({ id, block, area, fieldKey, editable }) => [id, {
-    blockId: id, type: block.type, area, editable,
-    interactive: ACTIONS.has(block.type) && block.disabled !== true,
-    bindingPath: bindingPath(fieldKey),
-  }]));
-  /** @type {Record<string, FocusLinks>} */
-  const focusLinks = Object.fromEntries(focusOrder.map((id, index) => [id, {
-    next: focusOrder[index + 1] ?? null,
-    previous: focusOrder[index - 1] ?? null,
-  }]));
+  for (let i = 0; i < focusOrder.length; i++) {
+    put(focusLinks, focusOrder[i], { next: item(focusOrder, i + 1), previous: item(focusOrder, i - 1) });
+  }
   return {
     viewport: { cols, rows }, contentRows: surface.rows, frame: surface.frame, readOnly: surface.readOnly,
-    readingOrder, headings, focusOrder, targets, focusLinks, findings,
+    readingOrder: list(surface.readingOrder, 'surface'), headings, focusOrder, findings,
+    targets: /** @type {Record<string, any>} */ (targets),
+    focusLinks: /** @type {Record<string, FocusLinks>} */ (focusLinks),
   };
 }
 
@@ -66,12 +82,12 @@ export function planTuiFlow(section, { cols = 80, rows = 24, frame, readOnly } =
  * Up and Down follow reading order and stop at its ends. Home and End jump to the first and last pane.
  * @param {FlowPlan} plan @param {string} key @param {Partial<Focus>} [focus]
  */
-export function moveTuiFocus(plan, key, { blockId = null, scrollTop = 0 } = {}) {
-  const { focusOrder, focusLinks, targets, viewport, contentRows } = plan;
-  const current = blockId !== null && Object.hasOwn(focusLinks, blockId) ? focusLinks[blockId] : null;
-  const first = focusOrder[0] ?? null;
-  const last = focusOrder.at(-1) ?? null;
-  /** @type {string | null} */ let destination;
+export function moveTuiFocus(plan, key, focus) {
+  const p = record(plan, 'plan'), { blockId = null, scrollTop = 0 } = record(focus, 'focus', true);
+  const order = list(p.focusOrder, 'plan'), links = record(p.focusLinks, 'plan');
+  const current = typeof blockId === 'string' && links[blockId] !== undefined ? record(links[blockId], 'plan') : null;
+  const first = item(order, 0), last = item(order, order.length - 1);
+  /** @type {unknown} */ let destination;
   switch (key) {
     case 'Tab': destination = current ? current.next : first; break;
     case 'Shift+Tab': destination = current ? current.previous : last; break;
@@ -83,73 +99,76 @@ export function moveTuiFocus(plan, key, { blockId = null, scrollTop = 0 } = {}) 
     default: return undefined;
   }
 
-  const { rows } = viewport;
-  const offset = Number.isSafeInteger(scrollTop) ? Math.max(0, Math.min(scrollTop, contentRows - rows)) : 0;
+  const rows = num(record(p.viewport, 'plan').rows, 'plan'), lowest = num(p.contentRows, 'plan') - rows;
+  const offset = call(isSafe, [scrollTop]) ? call(max, [0, call(min, [scrollTop, lowest])]) : 0;
   if (destination === null) return { blockId: null, bindingPath: null, scrollTop: offset };
-  const { area, bindingPath: field } = targets[destination];
-  const top = area[0] - 1;
-  const bottom = area[2] - 1;
+  if (typeof destination !== 'string') refuse('plan');
+  const target = record(record(p.targets, 'plan')[destination], 'plan'), area = list(target.area, 'plan');
+  if (area.length !== 4) refuse('plan');
+  const top = num(area[0], 'plan') - 1, bottom = num(area[2], 'plan') - 1;
   // Reveal the full pane with the smallest scroll change. A taller pane starts at its first row.
-  return { blockId: destination, bindingPath: field, scrollTop: Math.min(top, Math.max(offset, bottom - rows)) };
+  return { blockId: destination, bindingPath: target.bindingPath,
+    scrollTop: call(min, [top, call(max, [offset, bottom - rows])]) };
 }
 
 /** @param {string} id @param {keyof FocusLinks} direction */
-const linkPath = (id, direction) => `focusLinks[${JSON.stringify(id)}].${direction}`;
-
+const linkPath = (id, direction) => `focusLinks[${call(stringify, [id])}].${direction}`;
 /**
  * Audit the host's Tab and Shift+Tab routes. Each stop needs both destinations, with null representing exit.
  * A cycle in either direction traps that key, including cycles in routes disconnected from the entry stop.
  * @param {FlowPlan} plan @param {unknown} [links] @returns {FlowFinding[]}
  */
-export function auditTuiFocus(plan, links = plan.focusLinks) {
+export function auditTuiFocus(plan, links) {
   /** @type {FlowFinding[]} */ const findings = [];
-  const stops = new Set(plan.focusOrder);
-  const routes = isRecord(links) ? links : {};
-  for (const direction of /** @type {const} */ (['next', 'previous'])) {
-    const key = direction === 'next' ? 'Tab' : 'Shift+Tab';
-    const order = direction === 'next' ? plan.focusOrder : plan.focusOrder.toReversed();
-    /** @type {Map<string, string | null | undefined>} */ const edges = new Map();
-    for (const blockId of order) {
-      const route = Object.hasOwn(routes, blockId) ? routes[blockId] : undefined;
-      const value = isRecord(route) && Object.hasOwn(route, direction) ? route[direction] : undefined;
-      const valid = value === null || (typeof value === 'string' && stops.has(value));
-      edges.set(blockId, valid ? /** @type {string | null} */ (value) : undefined);
-      if (!valid) findings.push({ code: 'focus-target', blockId, path: linkPath(blockId, direction),
-        message: `${key} needs a known focus stop or an explicit exit.` });
+  const p = record(plan, 'plan'), forward = list(p.focusOrder, 'plan');
+  const routes = recordOrNone(links === undefined ? p.focusLinks : links, 'links');
+  /** @type {Record<string, true>} */ const stops = { __proto__: null };
+  for (let i = 0; i < forward.length; i++) stops[typeof forward[i] === 'string' ? forward[i] : refuse('plan')] = true;
+  for (let d = 0; d < 2; d++) {
+    const direction = d === 0 ? 'next' : 'previous', key = d === 0 ? 'Tab' : 'Shift+Tab', n = forward.length;
+    /** @param {string} blockId @param {string} code @param {string} message */
+    const add = (blockId, code, message) =>
+      push(findings, { code, blockId, path: linkPath(blockId, direction), message: `${key} ${message}` });
+    /** @type {string[]} */ const order = [];
+    for (let i = 0; i < n; i++) push(order, forward[d === 0 ? i : n - 1 - i]);
+    /** @type {Record<string, string | null | undefined>} */ const edges = { __proto__: null };
+    for (let i = 0; i < n; i++) {
+      const value = recordOrNone(routes[order[i]], 'links')[direction];
+      const valid = value === null || (typeof value === 'string' && stops[value] === true);
+      edges[order[i]] = valid ? value : undefined;
+      if (!valid) add(order[i], 'focus-target', 'needs a known focus stop or an explicit exit.');
     }
 
-    const checked = new Set();
-    /** @type {Set<string>} */ let reachable = new Set();
-    for (const [index, blockId] of order.entries()) {
-      if (index > 0 && !reachable.has(blockId)) findings.push({
-        code: 'focus-unreachable', blockId, path: linkPath(blockId, direction),
-        message: `${key} cannot reach this stop from its entry.`,
-      });
-      if (checked.has(blockId)) continue;
-      /** @type {Set<string>} */ const walk = new Set();
-      let stop = blockId;
-      while (stop != null && !checked.has(stop)) {
-        walk.add(stop);
-        const next = edges.get(stop);
-        if (walk.has(next)) {
-          findings.push({ code: 'focus-trap', blockId: stop, path: linkPath(stop, direction),
-            message: `${key} returns to an earlier stop without an exit.` });
+    /** @type {Record<string, true>} */ const checked = { __proto__: null };
+    /** @type {Record<string, true>} */ let reachable = { __proto__: null };
+    for (let index = 0; index < n; index++) {
+      const blockId = order[index];
+      if (index > 0 && reachable[blockId] !== true) {
+        add(blockId, 'focus-unreachable', 'cannot reach this stop from its entry.');
+      }
+      if (checked[blockId] === true) continue;
+      /** @type {string[]} */ const walk = [];
+      /** @type {Record<string, true>} */ const seen = { __proto__: null };
+      /** @type {string | null | undefined} */ let stop = blockId;
+      while (stop != null && checked[stop] !== true) {
+        push(walk, stop);
+        seen[stop] = true;
+        const next = edges[stop];
+        if (typeof next === 'string' && seen[next] === true) {
+          add(stop, 'focus-trap', 'returns to an earlier stop without an exit.');
           break;
         }
         stop = next;
       }
-
       if (index === 0) {
-        reachable = walk;
-        if (stop === null && walk.size === order.length) {
-          const mismatch = [...walk].find((id, at) => id !== order[at]);
-          if (mismatch !== undefined) findings.push({
-            code: 'focus-order', blockId: mismatch, path: linkPath(mismatch, direction),
-            message: `${key} visits the stops out of reading order.`,
-          });
+        reachable = seen;
+        let at = 0;
+        while (stop === null && walk.length === n && at < n && walk[at] === order[at]) at++;
+        if (stop === null && walk.length === n && at < n) {
+          add(walk[at], 'focus-order', 'visits the stops out of reading order.');
         }
       }
-      for (const id of walk) checked.add(id);
+      for (let i = 0; i < walk.length; i++) checked[walk[i]] = true;
     }
   }
   return findings;
