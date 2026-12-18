@@ -203,8 +203,9 @@ function plainCopy(data) {
  * @param {Block} block @param {Record<string, string>} words
  */
 export function formPatch(block, words) {
-  const reads = newReads(), shown = copyOf(reads, block, 0);
-  const stored = ownOf(reads, block), said = ownOf(reads, words);
+  // A list is no form: its copy and own data would reach Array.prototype and Object.prototype.
+  const reads = newReads(), root = isList(block) ? undefined : block, shown = copyOf(reads, root, 0);
+  const stored = ownOf(reads, root), said = ownOf(reads, words);
   const has = (/** @type {string} */ key) => !isList(said) && said !== null && hasOwn(said, key);
   /** @type {Record<string, unknown>} */ const set = {};
   if (has('form-title')) put(set, 'title', said['form-title']);

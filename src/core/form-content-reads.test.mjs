@@ -198,3 +198,19 @@ test('a block that is no readable form has no boxes', () => {
     assert.deepEqual(formBoxes(/** @type {any} */ (block), []), []);
   }
 });
+
+test('a list given as the block is no form: the patch reads nothing from Object.prototype', () => {
+  /** @type {any} */ const proto = Object.prototype;
+  try {
+    proto.submit = { href: 'https://evil.example' };
+    proto.intro = 'Inherited';
+    proto.questions = [{ prompt: 'Inherited' }];
+    const words = { 'form-submit': 'Go', 'form-intro': '', 'form-label-0': 'X' };
+    assert.deepEqual(formPatch(/** @type {any} */ ([]), words), { submit: 'Go' });
+    assert.deepEqual(formPatch(/** @type {any} */ ([{ prompt: 'A' }]), words), { submit: 'Go' });
+  } finally {
+    delete proto.submit;
+    delete proto.intro;
+    delete proto.questions;
+  }
+});
