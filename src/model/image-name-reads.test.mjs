@@ -84,7 +84,7 @@ test('a replaced Array, String or RegExp member never decides the name', () => {
   });
 });
 
-test('every white space unit folds and trims as \\s and trim() do, with String replace and trim replaced', () => {
+test('every whitespace unit folds and trims as \\s and trim() do, with String replace and trim replaced', () => {
   /** @type {[string, string, string][]} */ const cases = [];
   for (let code = 0; code <= 0xffff; code++) {
     const unit = String.fromCharCode(code);
