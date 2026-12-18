@@ -14,7 +14,7 @@
 
 1. **Place each block once per layout.** [Move an image with the keyboard](src/element/keyboard.js) on the wide grid and keep its phone position pinned.
 2. **Keep one source for the words.** [Bind a heading to a document field](scripts/dev-bound-parity.test.mjs) and use it on the web, in email and in the terminal.
-3. **Catch a bad page before publishing.** [Ten deliberate faults](judge/judge.test.mjs) test whether the Judge spots problems such as clipped text and low contrast.
+3. **Catch a bad page before publishing.** [Eleven deliberate faults](judge/judge.test.mjs) test whether the Judge spots problems such as clipped text and low contrast.
 
 <p align="center"><a href="docs/images/hero.svg"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/hero-dark.svg">

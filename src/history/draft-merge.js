@@ -1,150 +1,220 @@
-// The draft side of the two-client trace merge (M6): what trace-merge.js needs to know about page drafts.
-// - Every relation in a merge has an identity: one for each relation of the base and one for each relate. `unrelate`
-//   names a relation by its index in the client's own view, and the merge removes that relation, so two clients that
-//   both remove the first relation remove it once and leave the next one alone.
-// - `relate` with `at` names a place in the client's own view. The merge puts the relation after the nearest relation
-//   that stood before it there and still stands (at the start when none does), so another client's relate or
-//   unrelate neither moves it past its neighbour nor leaves `at` out of range. Equal relations stay apart, since
-//   each has its own identity. A relate without `at` still appends.
-// - A replaced place, pin, variant or site styles comes back as an op that writes it as it stood right after it was
-//   applied. When the frame is derived by the end of the merge, a place restore carries that moment's boxes, so it
-//   can pin the frame. A replaced take-out (place, area null) comes back as one while its block still has a place.
+// The draft side of the two-client trace merge (M6). Relations have identities: `unrelate` removes the one named in
+// its own view, `relate` with `at` goes after the nearest relation before it there that still stands. A replaced
+// place, pin, variant or site styles comes back as it stood after it was applied.
+// Drafts and ops are read by own enumerable data: no getter, inherited field or array method gives a value, a trap
+// reads as none, a restore meeting one, a cycle or an accessor is null. Built-ins are taken at load.
 
 import { isPinned } from '../model/place.js';
 import { OpRefused } from '../ops/place.js';
 import { mergeTraces } from './trace-merge.js';
 
 /** @typedef {{ _rev: string, sections: import('../model/types.js').Section[] }} Draft */
-/** @typedef {import('./trace-merge.js').Op} Op */
-/** @typedef {Map<unknown, object[]>} Ids the identities of each section's relations, in list order */
-/** @typedef {{ section: unknown, at: number, id?: object }} Change an insert of `id` at `at`, or a removal */
 
-const isObject = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-/** @param {Record<string, any> | undefined} record @param {string} key */
-const own = (record, key) => isObject(record) && Object.hasOwn(record, key) ? record[key] : undefined;
+const GLOBAL = globalThis, apply = GLOBAL.Reflect.apply, construct = GLOBAL.Reflect.construct;
+const { getOwnPropertyDescriptor: describe, ownKeys, defineProperty: define } = GLOBAL.Reflect;
+const hasOwn = GLOBAL.Object.hasOwn, isArray = GLOBAL.Array.isArray, isSafe = GLOBAL.Number.isSafeInteger;
+const SavedMap = GLOBAL.Map, SavedString = GLOBAL.String, { get, set, has, forEach } = SavedMap.prototype;
+const FAIL = {}, LIST = {};
 
-/** @param {Draft} draft @param {unknown} id */
-const sectionOf = (draft, id) => draft.sections.find((section) => section.id === id);
-const listOf = (/** @type {Draft} */ draft, /** @type {unknown} */ id) => {
-  const list = sectionOf(draft, id)?.layout?.relations;
-  return Array.isArray(list) ? list : undefined;
+const fresh = () => construct(SavedMap, []), fn = (f, ...args) => apply(f, undefined, args);
+const on = (f, self, ...args) => apply(f, self, args);
+const is = (v) => v !== null && typeof v === 'object';
+const list = (v) => { try { return fn(isArray, v); } catch { return false; } };
+const isObject = (v) => is(v) && !list(v);
+const safe = (n) => fn(isSafe, n);
+const inRange = (n, size) => safe(n) && n >= 0 && n < size;
+const own = (o, key) => fn(describe, o, key);
+const holds = (d) => fn(hasOwn, d, 'value');
+const put = (o, key, value) =>
+  fn(define, o, key, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+function data(o, key) {
+  const d = own(o, key);
+  if (d === undefined || d.enumerable !== true) return undefined;
+  if (!holds(d)) throw FAIL;
+  return d.value;
+}
+
+/** A dense list's items (canonical indexes below a safe own length, enumerable data); else FAIL. */
+function items(v) {
+  if (!list(v)) throw FAIL;
+  const size = own(v, 'length'), keys = fn(ownKeys, v), out = [];
+  const length = size !== undefined && holds(size) ? size.value : -1;
+  if (!safe(length) || length < 0 || length > 0xffffffff || keys.length !== length + 1) throw FAIL;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i], at = typeof key === 'string' ? +key : -1;
+    if (key === 'length') continue;
+    if (!safe(at) || at < 0 || at >= length || fn(SavedString, at) !== key) throw FAIL;
+    const d = own(v, key);
+    if (d.enumerable !== true || !holds(d)) throw FAIL;
+    put(out, at, d.value);
+  }
+  return out;
+}
+
+/** Own enumerable data at `key`, or LIST items; FAIL for a trap or accessor, which `read` reads as none. */
+const need = (v, key) => key === LIST ? items(v) : is(v) ? data(v, key) : undefined;
+function read(v, key) {
+  try {
+    return need(v, key);
+  } catch {
+    return key === LIST ? [] : undefined;
+  }
+}
+
+/** Own-data copy, shared objects once per call; FAIL on an accessor, cycle, sparse list, function, symbol.
+ * @param {unknown} v @param {Map<unknown, unknown>} [memo] @returns {any} */
+function copy(v, memo = fresh()) {
+  if (typeof v === 'function' || typeof v === 'symbol' || (typeof v === 'undefined' && v !== undefined)) throw FAIL;
+  if (!is(v)) return v;
+  const done = on(get, memo, v);
+  if (done === FAIL) throw FAIL;
+  if (done !== undefined) return done;
+  on(set, memo, v, FAIL);
+  let out;
+  if (list(v)) {
+    const all = items(v);
+    out = [];
+    for (let i = 0; i < all.length; i++) put(out, i, copy(all[i], memo));
+  } else out = fields(v, () => true, memo);
+  on(set, memo, v, out);
+  return out;
+}
+function fields(o, keep, memo) {
+  const keys = fn(ownKeys, o), out = {};
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i], d = typeof key === 'string' && keep(key) ? own(o, key) : undefined;
+    if (d === undefined || d.enumerable !== true) continue;
+    if (!holds(d)) throw FAIL;
+    put(out, key, copy(d.value, memo));
+  }
+  return out;
+}
+
+const text = (v) => (typeof v === 'undefined' && v !== undefined) || typeof v === 'symbol' ? typeof v
+  : typeof v === 'function' || is(v) ? 'an object' : fn(SavedString, v);
+const indexOf = (all, x) => {
+  for (let k = 0; k < all.length; k++) if (all[k] === x) return k;
+  return -1;
 };
-const inRange = (/** @type {unknown} */ n, /** @type {number} */ size) => Number.isInteger(n)
-  && /** @type {number} */ (n) >= 0 && /** @type {number} */ (n) < size;
+const sectionOf = (doc, id) => {
+  const all = read(read(doc, 'sections'), LIST);
+  for (let i = 0; i < all.length; i++) if (isObject(all[i]) && read(all[i], 'id') === id) return all[i];
+  return undefined;
+};
+const frameOf = (s, key) => read(read(read(s, 'layout'), 'frames'), key);
+const pinned = (frame) => isPinned(copy(frame));
+const opWith = (op, key, n) => { const now = copy(op); put(now, key, n); return now; };
 
-/**
- * Follows relation identities through the folds of one merge. trace-merge hands `intent` and `rewrite` each document
- * as the last step returned it: the base again at the start of a fold, the same object when an op did not run and a
- * new one when it did. Only relate and unrelate change a relation list (a remove whose block a relation names is
- * refused), so a new document is the last one with the last relate's or unrelate's change.
- * @param {Draft} base
- */
+/** Relation identities: a new document holds the last relate's or unrelate's change. */
 function relationIds(base) {
-  /** @type {Ids} */
-  const start = new Map(base.sections.map(({ id }) => [id, (listOf(base, id) ?? []).map(() => ({}))]));
-  /** @type {{ doc: Draft, ids: Ids, change?: Change }} */ let last = { doc: base, ids: start };
+  const start = fresh(), all = read(read(base, 'sections'), LIST);
+  for (let i = 0; i < all.length; i++) {
+    const id = read(all[i], 'id'), ids = [], size = read(read(read(all[i], 'layout'), 'relations'), LIST).length;
+    for (let k = 0; k < size; k++) put(ids, k, {});
+    if (isObject(all[i]) && !on(has, start, id)) on(set, start, id, ids);
+  }
+  let last = { doc: base, ids: start, change: undefined };
   return {
-    /** The identities of `doc`'s relations. @param {Draft} doc */
-    see(doc) {
+    see(doc, section) {
       let ids = doc === base ? start : last.ids;
       const { change } = last;
       if (doc !== base && doc !== last.doc && change) {
-        const list = [...ids.get(change.section) ?? []];
-        if (change.id) list.splice(change.at, 0, change.id);
-        else list.splice(change.at, 1);
-        ids = new Map(ids).set(change.section, list);
+        const old = on(get, ids, change.section) ?? [], now = [], next = fresh(), id = read(change, 'id');
+        for (let k = 0; k <= old.length; k++) {
+          if (k === change.at && id) put(now, now.length, id);
+          if (k < old.length && !(k === change.at && !id)) put(now, now.length, old[k]);
+        }
+        on(forEach, ids, (v, k) => on(set, next, k, v));
+        on(set, (ids = next), change.section, now);
       }
-      last = { doc, ids };
-      return ids;
+      last = { doc, ids, change: undefined };
+      return on(get, ids, section) ?? [];
     },
-    /** What the op about to run does to the relations of the document `see` was given. @param {Change} change */
     will(change) { last.change = change; },
   };
 }
 
-/** A relate at the place right after the nearest relation of `left` the merged draft still holds.
- * @param {object[]} ids @param {Op} op @param {object[]} left */
-function relateAfter(ids, op, left) {
-  for (let k = left.length - 1; k >= 0; k -= 1) {
-    const at = ids.indexOf(left[k]);
-    if (at >= 0) return { ...op, at: at + 1 };
-  }
-  return { ...op, at: 0 };
-}
-
-/** The draft domain for one merge from `base`. @param {Draft} base
- * @returns {import('./trace-merge.js').Domain<Draft>} */
+/** @param {Draft} base @returns {import('./trace-merge.js').Domain<Draft>} */
 const draftDomain = (base) => {
   const tracker = relationIds(base);
   return {
     intent(view, op) {
-      const ids = tracker.see(view).get(op.section) ?? [];
-      if (op.op === 'relate') {
-        const id = {}, at = op.at ?? ids.length;
+      const section = read(op, 'section'), verb = read(op, 'op'), ids = tracker.see(view, section);
+      if (verb === 'relate') {
+        const id = {}, at = read(op, 'at') ?? ids.length, left = [];
         if (!inRange(at, ids.length + 1)) return undefined;
-        tracker.will({ section: op.section, at, id });
-        return { id, left: ids.slice(0, at) };
+        tracker.will({ section, at, id });
+        for (let k = 0; k < at; k++) put(left, k, ids[k]);
+        return { id, left };
       }
-      if (op.op !== 'unrelate' || !inRange(op.index, ids.length)) return undefined;
-      tracker.will({ section: op.section, at: op.index });
-      return ids[op.index];
+      const index = read(op, 'index');
+      if (verb !== 'unrelate' || !inRange(index, ids.length)) return undefined;
+      tracker.will({ section, at: index });
+      return ids[index];
     },
 
     rewrite(doc, op, intent) {
-      const ids = tracker.see(doc).get(op.section) ?? [];
-      if (op.op === 'relate') {
-        if (!isObject(intent)) throw new OpRefused('index', `${op.at} was not a place in its own relation list`);
-        const { id, left } = /** @type {{ id: object, left: object[] }} */ (intent);
-        const now = op.at === undefined ? op : relateAfter(ids, op, left);
-        tracker.will({ section: op.section, at: now.at ?? ids.length, id });
-        return now;
+      const section = read(op, 'section'), verb = read(op, 'op'), ids = tracker.see(doc, section);
+      if (verb === 'relate') {
+        const given = read(op, 'at'), why = `${text(given)} was not a place in its own relation list`;
+        if (!isObject(intent)) throw new OpRefused('index', why);
+        const left = read(read(intent, 'left'), LIST);
+        let at = 0;
+        for (let k = left.length - 1; k >= 0 && !at; k -= 1) at = indexOf(ids, left[k]) + 1;
+        tracker.will({ section, at: given === undefined ? ids.length : at, id: read(intent, 'id') });
+        return given === undefined ? op : opWith(op, 'at', at);
       }
-      if (op.op !== 'unrelate') return op;
-      if (!isObject(intent)) throw new OpRefused('index', `${op.index} named no relation in its own view`);
-      const index = ids.indexOf(/** @type {object} */ (intent));
-      if (index >= 0) tracker.will({ section: op.section, at: index });
-      return index < 0 ? null : { ...op, index };
+      if (verb !== 'unrelate') return op;
+      const why = `${text(read(op, 'index'))} named no relation in its own view`;
+      if (!isObject(intent)) throw new OpRefused('index', why);
+      const index = indexOf(ids, intent);
+      if (index < 0) return null;
+      tracker.will({ section, at: index });
+      return opWith(op, 'index', index);
     },
 
-    /** Whether `op`'s frame is derived in `doc`. @param {Draft} doc @param {Op} op */
     derived(doc, op) {
-      const frame = own(sectionOf(doc, op.section)?.layout?.frames, op.frame);
-      return isObject(frame) && !isPinned(frame);
+      try {
+        const frame = frameOf(sectionOf(doc, read(op, 'section')), read(op, 'frame'));
+        return isObject(frame) && !pinned(frame);
+      } catch {
+        return false;
+      }
     },
 
     restore(op, after, final) {
-      const then = sectionOf(after, op.section), now = sectionOf(final, op.section);
-      if (!then || !now) return null;
-      if (op.op === 'set-section-variant') return { op: op.op, section: op.section, variant: then.variant ?? null };
-      if (op.op === 'set-site-styles') {
-        return { op: op.op, section: op.section, siteStyles: structuredClone(own(then, 'siteStyles') ?? null) };
+      try {
+        const verb = need(op, 'op'), section = need(op, 'section'), frame = need(op, 'frame'), id = need(op, 'id');
+        const was = sectionOf(after, section), now = sectionOf(final, section);
+        const frameIn = (s) => need(need(need(s, 'layout'), 'frames'), frame);
+        if (!was || !now) return null;
+        if (verb === 'set-section-variant') return { op: verb, section, variant: copy(need(was, 'variant') ?? null) };
+        if (verb === 'set-site-styles') return { op: verb, section, siteStyles: copy(need(was, 'siteStyles') ?? null) };
+        if (verb !== 'place' && verb !== 'pin-frame') return copy(op);
+        const old = frameIn(was), source = need(old, 'places'), blocks = need(need(now, 'blocks'), LIST);
+        const present = fresh();
+        for (let k = 0; k < blocks.length; k++) on(set, present, need(blocks[k], 'id'), true);
+        const places = isObject(source) ? fields(source, (key) => on(has, present, key), fresh()) : null;
+        if (verb === 'pin-frame') return { op: verb, section, frame, pin: copy(need(old, 'pin') ?? null), places };
+        if (need(op, 'area') === null) {
+          const placed = on(has, present, id) && need(need(frameIn(now), 'places'), id);
+          return placed ? { op: verb, section, frame, id, area: null } : null;
+        }
+        const place = need(places, id);
+        if (!place) return null;
+        const out = { op: verb, section, frame, id, area: need(place, 'area'), z: need(place, 'z') ?? null,
+          focal: need(place, 'focal') ?? null };
+        if (!pinned(frameIn(now))) put(out, 'derived', places);
+        return out;
+      } catch {
+        return null;
       }
-      if (op.op !== 'place' && op.op !== 'pin-frame') return structuredClone(op);
-      const frame = own(then.layout.frames, op.frame);
-      const present = new Set(now.blocks.map(({ id }) => id));
-      const places = isObject(frame?.places)
-        ? structuredClone(Object.fromEntries(Object.entries(frame.places).filter(([id]) => present.has(id)))) : null;
-      if (op.op === 'pin-frame') {
-        return { op: op.op, section: op.section, frame: op.frame, pin: structuredClone(frame?.pin ?? null), places };
-      }
-      // A take-out comes back as one while its block still has a place to take out. When it has none (it is gone, or
-      // the frame is derived again), the merged draft already holds what the take-out left, so there is none to write.
-      if (op.area === null) {
-        const placed = present.has(op.id) && own(own(own(now.layout.frames, op.frame), 'places'), op.id);
-        return placed ? { op: op.op, section: op.section, frame: op.frame, id: op.id, area: null } : null;
-      }
-      const place = own(places, op.id);
-      if (!place) return null;
-      return { op: op.op, section: op.section, frame: op.frame, id: op.id, area: place.area, z: place.z ?? null,
-        focal: place.focal ?? null, ...(!isPinned(own(now.layout.frames, op.frame)) && { derived: places }) };
     },
   };
 };
 
-/**
- * mergeTraces over page drafts. `step(draft, op)` applies one user op and refuses one that leaves an invalid draft.
- * @param {Draft} base @param {unknown} traces @param {(draft: Draft, op: Op) => Draft} step
- */
+/** mergeTraces over drafts; `step(draft, op)` applies one op or refuses an invalid draft.
+ * @param {Draft} base @param {unknown} traces @param {(draft: Draft, op: Record<string, any>) => Draft} step */
 export function mergeDraftTraces(base, traces, step) {
   return mergeTraces(base, traces, step, draftDomain(base));
 }
