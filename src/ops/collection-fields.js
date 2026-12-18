@@ -1,112 +1,261 @@
+// A list's and a form's patchable fields (patch-block.js). Values may be proxies beside page code that replaced
+// built-ins or polluted a prototype, so checks read own data only, with built-ins taken at load: no accessor,
+// prototype, iterator or array method runs. An accessor, hole, cycle or throwing trap fails the check, and what the
+// trap threw is never passed on.
 import { cleanWords } from '../model/block-words.js';
 import { boundField } from '../model/bound-display.js';
 import { FORM_INTRO_KEYS, FORM_LABEL_KEYS, formIntroBound } from '../model/form-words.js';
 import { listItem } from '../model/list-items.js';
-import { isDataRecord } from '../model/intent.js';
+
+const { construct, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys } = Reflect;
+const { create, freeze, hasOwn, is } = Object;
+const { isFinite, isSafeInteger } = Number;
+const OBJECT = Object.prototype, isArray = Array.isArray, Unreadable = TypeError;
+
+/** A fresh TypeError, never what a trap threw. @returns {never} */
+function fault() {
+  throw construct(Unreadable, ['expected own data properties']);
+}
+
+/** Defines data, so no prototype setter runs. @param {object} on @param {PropertyKey} key */
+const put = (on, key, value) =>
+  defineProperty(on, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, enumerable: true,
+    writable: true, configurable: true }));
+
+/** @param {any} value @param {PropertyKey} key */
+function slot(value, key) {
+  try {
+    return getOwnPropertyDescriptor(value, key);
+  } catch {
+    return fault();
+  }
+}
+
+/** An own data property; an accessor faults. @param {unknown} value @param {string} key */
+function own(value, key) {
+  const entry = slot(value, key);
+  return entry === undefined ? undefined : hasOwn(entry, 'value') ? entry.value : fault();
+}
+
+/** Own enumerable data, read once into a record with no prototype. @param {object} value */
+function data(value) {
+  const bag = create(null);
+  let keys, size = 0;
+  try {
+    keys = ownKeys(value);
+  } catch {
+    return fault();
+  }
+  for (let i = 0; i < keys.length; i++) {
+    const entry = typeof keys[i] === 'string' ? slot(value, keys[i]) : undefined;
+    if (!entry?.enumerable) continue;
+    bag[keys[i]] = hasOwn(entry, 'value') ? entry.value : fault();
+    size++;
+  }
+  return { bag, size };
+}
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
-const record = (value) => !Array.isArray(value) && isDataRecord(value);
+function record(value) {
+  if (value === null || typeof value !== 'object') return false;
+  try {
+    const proto = isArray(value) ? undefined : getPrototypeOf(value);
+    return proto === OBJECT || proto === null;
+  } catch {
+    return fault();
+  }
+}
+
+/** A dense array's items, fresh; else null. @param {unknown} value @returns {any[] | null} */
+function list(value) {
+  try {
+    if (!isArray(value)) return null;
+  } catch {
+    return fault();
+  }
+  const length = own(value, 'length'), items = [];
+  for (let i = 0; i < length; i++) {
+    const entry = slot(value, i);
+    put(items, i, entry !== undefined && hasOwn(entry, 'value') ? entry.value : fault());
+  }
+  return items;
+}
+
+/** @param {readonly string[]} keys */
+function keysOf(keys) {
+  const copy = [];
+  for (let i = 0; i < keys.length; i++) put(copy, i, keys[i]);
+  return freeze(copy);
+}
+const LABEL_KEYS = keysOf(FORM_LABEL_KEYS), INTRO_KEYS = keysOf(FORM_INTRO_KEYS);
+const WORD_KEYS = keysOf(['text', 'content']);
+
 const visible = (value) => Boolean(cleanWords(value));
 const optional = (value) => typeof value === 'string';
 
-/** @param {import('../model/types.js').Block} block @param {string[]} fields */
+/** @param {any} block @param {unknown} fields */
 export function boundCollectionEdit(block, fields) {
-  if (block.type === 'list') return Boolean(boundField(block));
-  return block.type === 'form' && fields.some((key) => FORM_INTRO_KEYS.some((alias) => alias === key))
-    && formIntroBound(block);
+  try {
+    const type = own(block, 'type');
+    if (type === 'list') return Boolean(boundField(block));
+    const keys = type === 'form' ? list(fields) : null;
+    for (let i = 0; keys && i < keys.length; i++) {
+      for (let j = 0; j < INTRO_KEYS.length; j++) if (keys[i] === INTRO_KEYS[j]) return formIntroBound(block);
+    }
+  } catch {}
+  return false;
 }
 
-/** Both arguments have passed the patch's data checks. */
+/** @param {any} a @param {any} b @param {unknown[]} path @param {number} depth @returns {boolean} */
+function same(a, b, path = [], depth = 0) {
+  if (is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  for (let i = 0; i < depth; i++) if (path[i] === a) return fault();
+  let proto;
+  try {
+    proto = getPrototypeOf(a) === getPrototypeOf(b);
+  } catch {
+    return fault();
+  }
+  const x = data(a), y = data(b), keys = ownKeys(x.bag);
+  if (!proto || x.size !== y.size) return false;
+  put(path, depth, a);
+  for (let i = 0; i < keys.length; i++) {
+    if (!hasOwn(y.bag, keys[i]) || !same(x.bag[keys[i]], y.bag[keys[i]], path, depth + 1)) return false;
+  }
+  return true;
+}
+
+/** Both arguments have passed the patch's data checks. @param {unknown} stored @param {unknown} proposed */
 export function sameData(stored, proposed) {
-  if (Object.is(stored, proposed)) return true;
-  if (!stored || !proposed || typeof stored !== 'object' || typeof proposed !== 'object') return false;
-  if (Object.getPrototypeOf(stored) !== Object.getPrototypeOf(proposed)) return false;
-  const keys = Object.keys(stored);
-  return keys.length === Object.keys(proposed).length &&
-    keys.every((key) => Object.hasOwn(proposed, key) && sameData(stored[key], proposed[key]));
+  try {
+    return same(stored, proposed);
+  } catch {
+    return false;
+  }
 }
 
-/** @param {Record<string, unknown>} old @param {Record<string, unknown>} next
- * @param {Record<string, (value: unknown) => boolean>} editable */
 function onlyTextChanges(old, next, editable) {
-  const keys = new Set([...Object.keys(old), ...Object.keys(next)]);
-  return [...keys].every((key) => {
-    const kept = Object.hasOwn(old, key) === Object.hasOwn(next, key) && sameData(old[key], next[key]);
-    return kept || (Object.hasOwn(editable, key) && (!Object.hasOwn(next, key) || editable[key](next[key])));
-  });
+  const fine = (key) => (hasOwn(old, key) === hasOwn(next, key) && same(old[key], next[key])) ||
+    (hasOwn(editable, key) && (!hasOwn(next, key) || editable[key](next[key])));
+  const before = ownKeys(old), after = ownKeys(next);
+  for (let i = 0; i < before.length; i++) if (!fine(before[i])) return false;
+  for (let i = 0; i < after.length; i++) if (!hasOwn(old, after[i]) && !fine(after[i])) return false;
+  return true;
 }
 
-const questionWords = Object.fromEntries(FORM_LABEL_KEYS.map((key) => [key, visible]));
-questionWords.placeholder = optional;
+const QUESTION_WORDS = create(null), SUBMIT_WORDS = freeze({ __proto__: null, label: visible });
+for (let i = 0; i < LABEL_KEYS.length; i++) QUESTION_WORDS[LABEL_KEYS[i]] = visible;
+QUESTION_WORDS.placeholder = optional;
+freeze(QUESTION_WORDS);
+const ITEM_KEYS = freeze({ __proto__: null, text: true, content: true, checked: true });
 
-/** @param {unknown} value @param {import('../model/types.js').Block} block */
 function questions(value, block) {
-  const previous = block.questions;
-  return Array.isArray(previous) && Array.isArray(value) && previous.length === value.length &&
-    value.every((next, index) => {
-      const old = previous[index];
-      if (!record(old) || !record(next)) return sameData(old, next);
-      const dropped = FORM_LABEL_KEYS.some((key) => Object.hasOwn(old, key) && !Object.hasOwn(next, key));
-      return (!dropped || FORM_LABEL_KEYS.some((key) => visible(next[key]))) &&
-        onlyTextChanges(old, next, questionWords);
-    });
+  const previous = list(own(block, 'questions')), next = list(value);
+  if (!previous || !next || previous.length !== next.length) return false;
+  for (let i = 0; i < next.length; i++) {
+    if (!record(previous[i]) || !record(next[i])) {
+      if (!same(previous[i], next[i])) return false;
+      continue;
+    }
+    const a = data(previous[i]).bag, b = data(next[i]).bag;
+    let dropped = false, named = false;
+    for (let j = 0; j < LABEL_KEYS.length; j++) {
+      dropped ||= hasOwn(a, LABEL_KEYS[j]) && !hasOwn(b, LABEL_KEYS[j]);
+      named ||= visible(b[LABEL_KEYS[j]]);
+    }
+    if ((dropped && !named) || !onlyTextChanges(a, b, QUESTION_WORDS)) return false;
+  }
+  return true;
 }
 
-/** @param {unknown} value @param {import('../model/types.js').Block} block */
 function submit(value, block) {
-  const old = block.submit;
+  const old = own(block, 'submit');
   if (!record(old)) return visible(value);
-  return record(value) && (!Object.hasOwn(old, 'label') || Object.hasOwn(value, 'label')) &&
-    onlyTextChanges(old, value, { label: visible });
+  if (!record(value)) return false;
+  const a = data(old).bag, b = data(value).bag;
+  return (!hasOwn(a, 'label') || hasOwn(b, 'label')) && onlyTextChanges(a, b, SUBMIT_WORDS);
 }
 
-const itemKeys = new Set(['text', 'content', 'checked']);
-const itemWords = (value) => Number.isFinite(value) || (typeof value === 'string' && value === cleanWords(value));
+const itemWords = (value) => isFinite(value) || (typeof value === 'string' && value === cleanWords(value));
 
-/** @param {unknown} value @param {unknown} [old] */
+/** Keys of `from` outside ITEM_KEYS; -1 when `match` and one differs in `to`. */
+function extras(from, to, match) {
+  const keys = ownKeys(from);
+  let count = 0;
+  for (let i = 0; i < keys.length; i++) {
+    if (hasOwn(ITEM_KEYS, keys[i])) continue;
+    if (match && (!hasOwn(to, keys[i]) || !same(from[keys[i]], to[keys[i]]))) return -1;
+    count++;
+  }
+  return count;
+}
+
 function validItem(value, old) {
   if (!record(value)) return itemWords(value) && Boolean(listItem(value).text);
-  if (Object.hasOwn(value, 'checked') && typeof value.checked !== 'boolean') return false;
-  const previous = record(old) ? old : old === undefined ? {} : { text: old };
-  const keys = Object.keys(value).filter((key) => !itemKeys.has(key));
-  if (keys.length !== Object.keys(previous).filter((key) => !itemKeys.has(key)).length ||
-    keys.some((key) => !Object.hasOwn(previous, key) || !sameData(value[key], previous[key]))) return false;
-  for (const key of ['text', 'content']) {
-    if (Object.hasOwn(value, key) && !itemWords(value[key]) &&
-      !(Object.hasOwn(previous, key) && sameData(previous[key], value[key]))) return false;
+  const next = data(value).bag;
+  if (hasOwn(next, 'checked') && typeof next.checked !== 'boolean') return false;
+  const previous = record(old) ? data(old).bag : create(null);
+  if (!record(old) && old !== undefined) previous.text = old;
+  const count = extras(next, previous, true);
+  if (count < 0 || count !== extras(previous, next, false)) return false;
+  for (let i = 0; i < WORD_KEYS.length; i++) {
+    const key = WORD_KEYS[i];
+    if (hasOwn(next, key) && !itemWords(next[key]) && !(hasOwn(previous, key) && same(previous[key], next[key])))
+      return false;
   }
-  const { text, lists } = listItem(value);
+  const { text, lists } = listItem(next);
   return Boolean(text || lists.length);
 }
 
-/** @param {unknown} value @param {import('../model/types.js').Block} block */
 function items(value, block) {
-  if (!Array.isArray(value)) return false;
-  const previous = Array.isArray(block.items) ? block.items : [];
+  const next = list(value), previous = list(own(block, 'items')) ?? [];
+  if (!next) return false;
   // Each carried-over structure or legacy row needs its own source. Reassign a source if two rows could use it.
-  const candidates = value.filter((item) => !validItem(item))
-    .map((item) => previous.flatMap((old, index) => sameData(old, item) || validItem(item, old) ? [index] : []));
-  const claimed = new Map();
-  function assign(index, seen = new Set()) {
-    const free = candidates[index].find((source) => !claimed.has(source));
-    if (free !== undefined) {
-      claimed.set(free, index);
-      return true;
+  const candidates = [];
+  for (let i = 0; i < next.length; i++) {
+    if (validItem(next[i])) continue;
+    const sources = [];
+    for (let j = 0; j < previous.length; j++) {
+      if (same(previous[j], next[i]) || validItem(next[i], previous[j])) put(sources, sources.length, j);
     }
-    for (const source of candidates[index]) {
-      if (seen.has(source)) continue;
-      seen.add(source);
-      if (assign(claimed.get(source), seen)) {
-        claimed.set(source, index);
-        return true;
-      }
+    put(candidates, candidates.length, sources);
+  }
+  const claimed = create(null);
+  function assign(index, seen) {
+    const sources = candidates[index];
+    for (let i = 0; i < sources.length; i++) {
+      if (!hasOwn(claimed, sources[i])) return (claimed[sources[i]] = index, true);
+    }
+    for (let i = 0; i < sources.length; i++) {
+      if (hasOwn(seen, sources[i])) continue;
+      seen[sources[i]] = true;
+      if (assign(claimed[sources[i]], seen)) return (claimed[sources[i]] = index, true);
     }
     return false;
   }
-  return candidates.every((_, index) => assign(index));
+  for (let i = 0; i < candidates.length; i++) if (!assign(i, create(null))) return false;
+  return true;
 }
 
-export const COLLECTION_FIELDS = {
-  list: { items, ordered: (value) => typeof value === 'boolean', start: Number.isSafeInteger },
-  form: { title: optional, intro: optional, text: optional, description: optional, questions, submit },
-};
+/** Frozen checks with no prototype; a fault answers false. @param {Record<string, Function>} checks */
+function guarded(checks) {
+  const out = create(null), keys = /** @type {string[]} */ (ownKeys(checks));
+  for (let i = 0; i < keys.length; i++) {
+    const check = checks[keys[i]];
+    out[keys[i]] = (value, block) => {
+      try {
+        return check(value, block) === true;
+      } catch {
+        return false;
+      }
+    };
+  }
+  return freeze(out);
+}
+
+export const COLLECTION_FIELDS = freeze({
+  __proto__: null,
+  list: guarded({ items, ordered: (value) => typeof value === 'boolean', start: isSafeInteger }),
+  form: guarded({ title: optional, intro: optional, text: optional, description: optional, questions, submit }),
+});
