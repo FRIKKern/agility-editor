@@ -32,23 +32,28 @@ test('a replaced Number.isSafeInteger leaves a valid maxLength constraint intact
   assert.equal(Array.prototype.length, 0);
 });
 
-test('a replaced RegExp.prototype.exec reports the exact field-max-length code and accepts a safe local URL',
+test('a replaced RegExp.prototype.exec gives exact kebab-case codes, accepts a safe link and refuses an unsafe one',
   () => {
     const schema = { type: 'post', fields: [
       { name: 'title', type: 'string', title: 'T', constraints: { maxLength: 3 } },
-      { name: 'u', type: 'url', title: 'U' },
+      { name: 'safe', type: 'url', title: 'S' },
+      { name: 'bad', type: 'url', title: 'B' },
     ] };
     const saved = RegExp.prototype.exec;
     let result;
     try {
       RegExp.prototype.exec = /** @type {never} */ (() => null);
-      result = validateFieldRules(schema, { title: 'hello', u: '/path' });
+      result = validateFieldRules(schema,
+        { title: 'hello', safe: '/path', bad: 'javascript:alert(1)' });
     } finally { RegExp.prototype.exec = saved; }
     assert.equal(RegExp.prototype.exec, saved);
     assert.deepEqual(codes(result).sort(), [
       'email:field-max-length@values.title',
+      'email:field-url@values.bad',
       'tui:field-max-length@values.title',
+      'tui:field-url@values.bad',
       'web:field-max-length@values.title',
+      'web:field-url@values.bad',
     ]);
     assert.equal(Array.prototype.length, 0);
   });
