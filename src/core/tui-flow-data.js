@@ -7,6 +7,17 @@ const { apply, construct, ownKeys, defineProperty: define } = GLOBAL.Reflect;
 const { getOwnPropertyDescriptor: describe, hasOwn } = GLOBAL.Object, isArray = GLOBAL.Array.isArray;
 const isSafe = GLOBAL.Number.isSafeInteger, TypeErr = GLOBAL.TypeError;
 
+/** @typedef {import('../model/types.js').Area} Area */
+/** @typedef {import('../model/types.js').Finding & { blockId: string }} FlowFinding */
+/** @typedef {{ blockId: string, level: number, title: string }} Heading */
+/** @typedef {{ next: string | null, previous: string | null }} FocusLinks */
+/** @typedef {{ blockId: string, type: string, area: Area, editable: boolean, interactive: boolean,
+ *   bindingPath: string | null }} FlowTarget */
+/** @typedef {{ viewport: { cols: number, rows: number }, contentRows: number, frame: string, readOnly: boolean,
+ *   readingOrder: string[], headings: Heading[], focusOrder: string[], findings: FlowFinding[],
+ *   targets: Record<string, FlowTarget>, focusLinks: Record<string, FocusLinks> }} FlowPlan */
+/** @typedef {{ blockId: string | null, bindingPath: string | null, scrollTop: number }} FocusMove */
+
 /** Calls a built-in taken at load. @param {Function} fn @param {unknown[]} args @param {unknown} [self] */
 export const call = (fn, args, self) => apply(fn, self, args);
 

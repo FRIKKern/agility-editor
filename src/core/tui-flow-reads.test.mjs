@@ -142,3 +142,17 @@ test('an index setter planted on Array.prototype sees no finding', () => {
   assert.deepEqual(findings[0], want[0]);
   assert.equal(findings[0].code, 'focus-target');
 });
+
+test('a list key that only looks like an index is refused, even when the key count matches', () => {
+  const plan = planTuiFlow(section());
+  for (const key of ['01', '-0', '0.5', '-1']) {
+    /** @type {any[]} */ const order = [];
+    order.length = 1;
+    Object.defineProperty(order, key, { value: 'top', enumerable: true, writable: true, configurable: true });
+    assert.deepEqual(Reflect.ownKeys(order).length, 2);
+    assert.throws(() => moveTuiFocus({ ...plan, focusOrder: order }, 'Tab'), { name: 'TypeError', message: OURS });
+    assert.throws(() => auditTuiFocus({ ...plan, focusOrder: order }), { name: 'TypeError', message: OURS });
+    const extra = Object.assign([...plan.focusOrder], { [key]: 'top' });
+    assert.throws(() => moveTuiFocus({ ...plan, focusOrder: extra }, 'Tab'), { name: 'TypeError', message: OURS });
+  }
+});

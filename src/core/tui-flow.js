@@ -15,9 +15,9 @@ const { startsWith, slice } = GLOBAL.String.prototype;
 
 /** @typedef {import('../ops/tui-transform.js').WebSection} WebSection */
 /** @typedef {import('../ops/tui-transform.js').Options & { rows?: number }} Options */
-/** @typedef {import('../model/types.js').Finding & { blockId: string }} FlowFinding */
-/** @typedef {{ blockId: string, level: number, title: string }} Heading */
-/** @typedef {{ next: string | null, previous: string | null }} FocusLinks */
+/** @typedef {import('./tui-flow-data.js').FlowFinding} FlowFinding */
+/** @typedef {import('./tui-flow-data.js').Heading} Heading */
+/** @typedef {import('./tui-flow-data.js').FocusLinks} FocusLinks */
 /** @typedef {{ blockId: string | null, scrollTop: number }} Focus */
 
 /** @type {Record<string, true>} */ const ACTIONS = { __proto__: null, action: true, link: true, button: true };
@@ -34,7 +34,7 @@ function bindingPath(field) {
 /**
  * Plan one Web section in its authored reading order. The transform supplies cell areas and focus order.
  * Every pane is a focus stop, including read-only panes and panes below the viewport.
- * @param {WebSection} section @param {Options} [options]
+ * @param {WebSection} section @param {Options} [options] @returns {FlowPlan}
  */
 export function planTuiFlow(section, options) {
   const set = record(options, 'options', true);
@@ -45,7 +45,8 @@ export function planTuiFlow(section, options) {
   const nodes = list(surface.nodes, 'surface'), focusOrder = list(surface.focusOrder, 'surface');
   /** @type {FlowFinding[]} */ const findings = [];
   /** @type {Heading[]} */ const headings = [];
-  const targets = {}, focusLinks = {};
+  /** @type {FlowPlan["targets"]} */ const targets = {};
+  /** @type {FlowPlan["focusLinks"]} */ const focusLinks = {};
   for (let index = 0; index < nodes.length; index++) {
     const node = record(nodes[index], 'surface'), block = record(node.block, 'surface'), id = node.id;
     const type = block.type, level = block.level ?? 2, path = `blocks[${index}].level`;
@@ -68,19 +69,18 @@ export function planTuiFlow(section, options) {
   }
   return {
     viewport: { cols, rows }, contentRows: surface.rows, frame: surface.frame, readOnly: surface.readOnly,
-    readingOrder: list(surface.readingOrder, 'surface'), headings, focusOrder, findings,
-    targets: /** @type {Record<string, any>} */ (targets),
-    focusLinks: /** @type {Record<string, FocusLinks>} */ (focusLinks),
+    readingOrder: list(surface.readingOrder, 'surface'), headings, focusOrder, findings, targets, focusLinks,
   };
 }
 
-/** @typedef {ReturnType<typeof planTuiFlow>} FlowPlan */
+/** @typedef {import('./tui-flow-data.js').FlowPlan} FlowPlan */
 
 /**
  * Step from a block ID with the given scroll offset (rows above the viewport). Unknown keys are unhandled.
  * Tab and Shift+Tab enter from the respective end and leave at the opposite boundary. Escape exits directly.
  * Up and Down follow reading order and stop at its ends. Home and End jump to the first and last pane.
  * @param {FlowPlan} plan @param {string} key @param {Partial<Focus>} [focus]
+ * @returns {import('./tui-flow-data.js').FocusMove | undefined}
  */
 export function moveTuiFocus(plan, key, focus) {
   const p = record(plan, 'plan'), { blockId = null, scrollTop = 0 } = record(focus, 'focus', true);
