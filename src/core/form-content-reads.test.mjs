@@ -119,7 +119,7 @@ test('a list length that is no whole number up to 65535, or is a getter, gives n
   assert.deepEqual(formPatch(form({ questions: list }), { 'form-label-0': 'X' }), {});
 });
 
-test('a cycle, deep nesting and a shared subtree are copied once, with no overflow or blow-up', () => {
+test('a cycle, deep nesting and a shared subtree are read once, with no overflow or blow-up', () => {
   /** @type {any} */ let chain = {};
   for (let i = 0; i < 100000; i += 1) chain = { next: chain };
   const reads = new Map();
@@ -153,4 +153,48 @@ test('valid forms give the same boxes and patch as before', () => {
     questions: [block.questions[0], 'skip', { question: 'Q', placeholder: 'q' }] });
   assert.equal(set.questions[0], block.questions[0]);
   assert.deepEqual(formPatch(block, { 'form-intro': 'New' }), { text: 'New' });
+});
+
+test('an object first met near the depth limit is copied whole where it sits higher up', () => {
+  const questions = [{ prompt: 'Deep' }];
+  /** @type {any} */ let chain = questions;
+  for (let i = 0; i < 62; i += 1) chain = { next: chain };
+  assert.deepEqual(formBoxes(form({ chain, questions }), []).map((box) => box.value),
+    ['Join', '', 'Deep', '', 'Submit']);
+  const shared = { prompt: 'Shared' };
+  /** @type {any} */ let deep = shared;
+  for (let i = 0; i < 63; i += 1) deep = { next: deep };
+  assert.deepEqual(formBoxes(form({ questions: [shared], deep }), []).map((box) => box.value),
+    ['Join', '', 'Shared', '', 'Submit']);
+});
+
+test('a swapped String.prototype.replace cleans no words here; one throwing in bound-display.js keeps the intro',
+  () => {
+  const replace = String.prototype.replace;
+  let ran = 0;
+  try {
+    String.prototype.replace = /** @type {any} */ (() => { ran += 1; throw new Error('replaced'); });
+    assert.deepEqual(formBoxes(form({ questions: [{ prompt: 'A', placeholder: ' p ‎ q ' }] }), [])
+      .map((box) => box.value), ['Join', '', 'A', 'p q', 'Submit']);
+    assert.deepEqual(formPatch(form({ text: ' Old ', description: '‎' }), { 'form-intro': '' }), { text: '' });
+    const locked = form({ intro: 'Stored', binding: { field: 'intro' } });
+    assert.equal(formBoxes(locked, [{ name: 'intro', title: 'Intro' }])[1].value, 'Stored');
+  } finally {
+    String.prototype.replace = replace;
+  }
+  assert.equal(ran, 1);
+});
+
+test('a hole or a non-record among the field titles is left out', () => {
+  const titles = [, null, 'x', 5, [], { name: 'intro', title: 'Intro' }]; // eslint-disable-line no-sparse-arrays
+  assert.equal(formBoxes(form({ binding: { field: 'intro' } }), /** @type {any} */ (titles))[1].value,
+    '[Intro: no value yet]');
+});
+
+test('a block that is no readable form has no boxes', () => {
+  const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+  revoke();
+  for (const block of [revoked, null, 'form', { type: 'paragraph' }]) {
+    assert.deepEqual(formBoxes(/** @type {any} */ (block), []), []);
+  }
 });
