@@ -39,6 +39,7 @@ const SavedDate = Date, SavedNumber = Number, SavedSet = Set, parseDate = Date.p
 const exec = RegExp.prototype.exec, trim = String.prototype.trim, setHas = Set.prototype.has;
 const setAdd = Set.prototype.add, setYear = Date.prototype.setUTCFullYear, getYear = Date.prototype.getUTCFullYear;
 const getMonth = Date.prototype.getUTCMonth, getDate = Date.prototype.getUTCDate;
+const SavedRangeError = RangeError, SavedTypeError = TypeError;
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isObject = (v) => v !== null && typeof v === 'object' && !apply(isArray, undefined, [v]);
@@ -186,10 +187,14 @@ function shapeFindings(page) {
  * @param {unknown} page @returns {{ section: Section, fields: DocField[], rev: string }}
  */
 export function pageSection(page) {
-  if (page === null) throw new RangeError('No page has that id in this perspective.');
-  const { page: read, findings: [finding] } = readPageShape(page);
-  if (!read) throw new TypeError(`The page breaks its shape at ${finding.path || 'the top'}: ${finding.message}.`);
-  const { sections, fields, rev } = read;
-  if (sections.length !== 1) throw new RangeError(`A reader page renders one section, not ${sections.length}.`);
+  if (page === null) throw construct(SavedRangeError, ['No page has that id in this perspective.']);
+  const result = readPageShape(page), read = result.page, finding = result.findings[0];
+  if (!read) {
+    throw construct(SavedTypeError,
+      [`The page breaks its shape at ${finding.path || 'the top'}: ${finding.message}.`]);
+  }
+  const sections = read.sections, fields = read.fields, rev = read.rev;
+  if (sections.length !== 1)
+    throw construct(SavedRangeError, [`A reader page renders one section, not ${sections.length}.`]);
   return { section: sections[0], fields, rev };
 }

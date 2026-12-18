@@ -3,12 +3,14 @@
 // built-ins taken at load. Synthetic pages only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageShapeFindings, readPageShape } from './page-shape.js';
+import { pageSection, pageShapeFindings, readPageShape } from './page-shape.js';
 import { DEPTH } from './page-shape-read.js';
 import { createM1Page } from '../model/m1-page.js';
 
 const STAMP = '2026-12-01T10:00:00.000Z';
-const forEach = Array.prototype.forEach, trim = String.prototype.trim;
+const forEach = Array.prototype.forEach, trim = String.prototype.trim, iterator = Array.prototype[Symbol.iterator];
+const { RangeError: SavedRangeError, TypeError: SavedTypeError } = globalThis;
+const JSON_DATA = ': a page is JSON data';
 
 /** A valid synthetic page in the documented shape, with `extra` keys beside it. @param {object} [extra] */
 const page = (extra = {}) => ({ id: 'home', draft: false, rev: 'rev-home', updatedAt: STAMP,
@@ -103,4 +105,65 @@ test('a throwing trap, a revoked proxy and an own getter are one data finding; n
   assert.deepEqual(pageShapeFindings(page({ extra: getter })),
     [{ code: 'data', path: 'extra', message: 'expected enumerable data properties: a page is JSON data' }]);
   assert.equal(ran, 0);
+});
+
+test('a primitive past the depth cap is refused like an object there', () => {
+  /** @type {unknown} */ let deep = 'leaf';
+  for (let i = 0; i < DEPTH; i++) deep = [deep];
+  const findings = pageShapeFindings(page({ extra: deep }));
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].path, /^extra(\.0){512}$/);
+  assert.match(findings[0].message, new RegExp(`nests over ${DEPTH} deep`));
+});
+
+test('paths and messages are the ones copyData gives: an empty key, a hole beside a named key, a later trap', () => {
+  assert.deepEqual(pageShapeFindings({ '': { x: undefined } }),
+    [{ code: 'data', path: '.x', message: `expected acyclic JSON data${JSON_DATA}` }]);
+  const holey = [1, , 3];
+  Object.defineProperty(holey, 'note', { value: 1, enumerable: true });
+  assert.deepEqual(pageShapeFindings(page({ extra: holey })),
+    [{ code: 'data', path: 'extra', message: `expected enumerable data properties${JSON_DATA}` }]);
+  // The earlier key is judged before the later key's descriptor is asked for.
+  const later = new Proxy({ a: undefined, b: 1 }, {
+    getOwnPropertyDescriptor(t, key) {
+      if (key === 'b') throw new Error('caller');
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+  });
+  assert.deepEqual(pageShapeFindings(page({ extra: later })),
+    [{ code: 'data', path: 'extra.a', message: `expected acyclic JSON data${JSON_DATA}` }]);
+});
+
+test('pageSection throws its own RangeError and TypeError with no iterator, whatever the globals are now', () => {
+  class Planted extends Error {}
+  const ids = ['h1', 'p1', 'img', 'a1'];
+  const two = page({ sections: [createM1Page(), { ...createM1Page(), id: 's2' }], readingOrder: [...ids, ...ids] });
+  /** @type {unknown[]} */ const thrown = [];
+  const attempt = (/** @type {unknown} */ value) => {
+    try {
+      pageSection(value);
+    } catch (error) {
+      thrown.push(error);
+    }
+  };
+  try {
+    globalThis.RangeError = /** @type {RangeErrorConstructor} */ (/** @type {unknown} */ (Planted));
+    globalThis.TypeError = /** @type {TypeErrorConstructor} */ (/** @type {unknown} */ (Planted));
+    Array.prototype[Symbol.iterator] = function () { throw new Planted('iterator'); };
+    attempt(null);
+    attempt({ id: 'home' });
+    Array.prototype[Symbol.iterator] = iterator;
+    attempt(two);
+  } finally {
+    globalThis.RangeError = SavedRangeError;
+    globalThis.TypeError = SavedTypeError;
+    Array.prototype[Symbol.iterator] = iterator;
+  }
+  assert.equal(thrown.length, 3);
+  assert.ok(thrown[0] instanceof SavedRangeError && !(thrown[0] instanceof Planted));
+  assert.match(String(/** @type {Error} */ (thrown[0]).message), /No page has that id/);
+  assert.ok(thrown[1] instanceof SavedTypeError && !(thrown[1] instanceof Planted));
+  assert.match(String(/** @type {Error} */ (thrown[1]).message), /breaks its shape at draft: draft is there/);
+  assert.ok(thrown[2] instanceof SavedRangeError && !(thrown[2] instanceof Planted));
+  assert.match(String(/** @type {Error} */ (thrown[2]).message), /one section, not 2/);
 });
