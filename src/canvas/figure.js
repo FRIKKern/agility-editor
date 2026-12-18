@@ -115,7 +115,7 @@ function canvasFrame(doc, words, slot = '', style = FRAME_STYLE) {
 /** The canvas figure. @param {Document} doc @param {Block} block @param {Place | undefined} p */
 export function buildFigure(doc, block, p) {
   const fig = readFigure(block), focal = readFocal(p), figure = doc.createElement('figure');
-  const src = safePageUrl(fig.source, true), refused = !src && Boolean(fig.source);
+  const src = safePageUrl(fig.source, true), refused = !src && fig.source !== undefined;
   const words = refused ? REFUSED : fig.words;
   if (src) {
     const img = doc.createElement('img'), size = sizeOf(fig), alt = fig.data.alt;
@@ -168,7 +168,7 @@ export function figureHtml(block, opts) {
   const fig = readFigure(block), o = record(opts), say = safeEscape(o.escape);
   const own = o.src, alt = fig.data.alt;
   const src = own === undefined ? safePageUrl(fig.source, true) : typeof own === 'string' ? own : '';
-  const refused = !src && Boolean(fig.source), words = refused ? '' : fig.words;
+  const refused = !src && fig.source !== undefined, words = refused ? '' : fig.words;
   const marker = typeof o.mark === 'string' && o.mark ? ` ${o.mark}` : '', box = boxOf(fig);
   const text = typeof alt === 'string' ? alt : '';
   const img = src ? `<img${marker} src="${say(src)}" alt="${say(text)}"${sizeMarkup(fig)} `

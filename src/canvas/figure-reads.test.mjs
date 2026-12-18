@@ -72,9 +72,9 @@ test('a key on Object.prototype or Array.prototype, or a setter there, supplies 
     child: { src: '/planted.png' }, content: '/planted.png' };
   const setter = { set() { set += 1; }, configurable: true };
   /** @type {string[]} */ const out = [];
-  for (const [key, value] of Object.entries(planted)) proto[key] = value;
-  for (const key of SETTERS) Object.defineProperty(arrays, key, setter);
   try {
+    for (const [key, value] of Object.entries(planted)) proto[key] = value;
+    for (const key of SETTERS) Object.defineProperty(arrays, key, setter);
     out[0] = dom({ id: 'x' });
     out[1] = dom({ type: 'figure', src: '/a.png' });
     Object.defineProperty(arrays, '0', setter);
@@ -163,6 +163,7 @@ test('built-ins replaced after load change nothing the figure draws', () => {
     swap(Number.prototype, 'toPrecision', boom);
     swap(Reflect, 'getOwnPropertyDescriptor', boom);
     swap(Reflect, 'ownKeys', boom);
+    swap(globalThis, 'Boolean', boom);
     swap(Array.prototype, Symbol.iterator, boom);
     after[0] = html(plain);
     after[1] = crop(PLACE, plain);
