@@ -1,9 +1,9 @@
 // The page shape a site reads from Barkpark with GROQ (docs/PAGE-SHAPE.md). PAGE_QUERY makes it from a stored `page`
 // document; pageShapeFindings says how a value breaks it. Pure: no evaluator here, any GROQ engine answers the query.
 import { fieldsError } from '../model/doc-fields.js';
-import { copyData } from '../model/intent.js';
 import { migrateSection, StoredSectionError } from '../model/migrate-section.js';
 import { readingOrder } from '../model/place.js';
+import { put, readPage } from './page-shape-read.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/types.js').Section} Section */
@@ -30,59 +30,66 @@ export const PAGE_QUERY = `*[_type == "page" && _id == $id][0]{
 
 /** The keys of a page shape, in the query's order. Version 1: a later version only adds keys. */
 export const PAGE_KEYS = Object.freeze(['id', 'draft', 'rev', 'updatedAt', 'sections', 'fields', 'readingOrder']);
+const KEYS = ['id', 'draft', 'rev', 'updatedAt', 'sections', 'fields', 'readingOrder'];
 
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const hasText = (v) => typeof v === 'string' && v.trim().length > 0;
+// Built-ins are taken at load, as page code may replace them or a prototype's member later. Loops are indexed and
+// lists are defined into, never pushed or spread, so no planted iterator or setter decides a finding.
+const apply = Reflect.apply, construct = Reflect.construct, hasOwn = Object.hasOwn, isArray = Array.isArray;
+const SavedDate = Date, SavedNumber = Number, SavedSet = Set, parseDate = Date.parse, isFinite = Number.isFinite;
+const exec = RegExp.prototype.exec, trim = String.prototype.trim, setHas = Set.prototype.has;
+const setAdd = Set.prototype.add, setYear = Date.prototype.setUTCFullYear, getYear = Date.prototype.getUTCFullYear;
+const getMonth = Date.prototype.getUTCMonth, getDate = Date.prototype.getUTCDate;
+
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+const isObject = (v) => v !== null && typeof v === 'object' && !apply(isArray, undefined, [v]);
+const hasText = (v) => typeof v === 'string' && apply(trim, v, []).length > 0;
+/** @param {unknown} v @returns {v is unknown[]} */
+const isList = (v) => apply(isArray, undefined, [v]);
+/** @param {unknown[]} list @param {unknown} value */
+const append = (list, value) => put(list, list.length, value);
+const owns = (/** @type {object} */ v, /** @type {string} */ key) => apply(hasOwn, undefined, [v, key]);
 // ISO 8601 with a date, a time to the second, an optional fraction and a zone: Z or an offset.
 const TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](\d{2}):(\d{2}))$/;
 
 /** A real instant in TIMESTAMP's form: no 30 February, no hour 24, no offset past 23:59. @param {unknown} value */
 function isTimestamp(value) {
-  const m = typeof value === 'string' ? TIMESTAMP.exec(value) : null;
+  const m = typeof value === 'string' ? apply(exec, TIMESTAMP, [value]) : null;
   if (!m) return false;
-  const [y, mo, d, h, mi, s, oh = 0, om = 0] = m.slice(1).map((n) => (n === undefined ? undefined : Number(n)));
-  const day = new Date(0);
-  day.setUTCFullYear(y, mo - 1, d);
-  return day.getUTCFullYear() === y && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d && h < 24 && mi < 60
-    && s < 60 && oh < 24 && om < 60 && Number.isFinite(Date.parse(m[0]));
+  const n = (/** @type {number} */ i) => m[i] === undefined ? 0 : apply(SavedNumber, undefined, [m[i]]);
+  const y = n(1), mo = n(2), d = n(3), h = n(4), mi = n(5), s = n(6), oh = n(7), om = n(8);
+  const day = construct(SavedDate, [0]);
+  apply(setYear, day, [y, mo - 1, d]);
+  return apply(getYear, day, []) === y && apply(getMonth, day, []) === mo - 1 && apply(getDate, day, []) === d
+    && h < 24 && mi < 60 && s < 60 && oh < 24 && om < 60
+    && apply(isFinite, undefined, [apply(parseDate, SavedDate, [m[0]])]);
 }
 
 /** Why a section's block list cannot be read in order, before the layout is read through it. @returns {Finding[]} */
 function blockFindings(blocks, at) {
-  if (!Array.isArray(blocks)) return [{ code: 'blocks', path: `${at}.blocks`, message: 'blocks is a list' }];
+  if (!isList(blocks)) return [{ code: 'blocks', path: `${at}.blocks`, message: 'blocks is a list' }];
   /** @type {Finding[]} */
   const out = [];
-  const ids = new Set();
-  blocks.forEach((block, i) => {
-    const path = `${at}.blocks.${i}`;
-    if (!isObject(block)) return out.push({ code: 'block', path, message: 'a block is an object' });
-    if (!hasText(block.type)) out.push({ code: 'block-type', path: `${path}.type`, message: 'a block has a type' });
-    if (!hasText(block.id) || ids.has(block.id))
-      out.push({ code: 'block-id', path: `${path}.id`, message: 'each block in a section has its own id' });
-    else ids.add(block.id);
-  });
+  const ids = construct(SavedSet, []);
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i], path = `${at}.blocks.${i}`;
+    if (!isObject(block)) {
+      append(out, { code: 'block', path, message: 'a block is an object' });
+      continue;
+    }
+    if (!hasText(block.type)) append(out, { code: 'block-type', path: `${path}.type`, message: 'a block has a type' });
+    if (!hasText(block.id) || apply(setHas, ids, [block.id]))
+      append(out, { code: 'block-id', path: `${path}.id`, message: 'each block in a section has its own id' });
+    else apply(setAdd, ids, [block.id]);
+  }
   return out;
 }
-
-// Our own refusals, known by identity: `instanceof` would run a trap of whatever the caller's proxy throws.
-const NOT_DATA = new WeakSet();
-class NotData extends Error {
-  /** @param {string} path @param {string} message */
-  constructor(path, message) {
-    super(message);
-    this.finding = { code: 'data', path: path.replace(/^\./, ''), message: `${message}: a page is JSON data` };
-    NOT_DATA.add(this);
-  }
-}
-const notData = (/** @type {string} */ path, /** @type {string} */ message) => {
-  throw new NotData(path, message);
-};
 
 /**
  * Every way `page` breaks the page shape, in a stable order; an empty list means it holds. Null is not a page: the
  * caller decides what a missing page means (a 404 on a site). Takes any value and never throws: a value that is not
  * plain JSON data (a list with holes, a getter, a class instance, undefined, a cycle) is one `data` finding at its
- * path, read no further, and the shape is checked on a copy, so no getter or trap of the caller's ever runs.
+ * path, read no further. Each of the caller's objects is read once (page-shape-read.js), a page over its step budget
+ * or depth cap is one `data` finding too, and the shape is checked on that copy, so no getter of the caller's runs.
  * @param {unknown} page @returns {Finding[]}
  */
 export const pageShapeFindings = (page) => readPageShape(page).findings;
@@ -97,11 +104,13 @@ export const pageShapeFindings = (page) => readPageShape(page).findings;
 export function readPageShape(page) {
   if (page === null || typeof page !== 'object')
     return { page: null, findings: [{ code: 'page', path: '', message: 'a page is an object' }] };
-  let data;
-  try { data = copyData(page, '', notData); } catch (error) {
-    const message = 'a page is JSON data';
-    return { page: null, findings: [NOT_DATA.has(error) ? error.finding : { code: 'data', path: '', message }] };
+  // One read of each of the caller's objects, into a copy that shares nothing with the caller or itself.
+  let read;
+  try { read = readPage(page); } catch {
+    return { page: null, findings: [{ code: 'data', path: '', message: 'a page is JSON data' }] };
   }
+  if (read.finding) return { page: null, findings: [read.finding] };
+  const data = read.value;
   try {
     const findings = shapeFindings(data);
     return findings.length ? { page: null, findings } : { page: /** @type {PageShape} */ (data), findings: [] };
@@ -113,14 +122,14 @@ export function readPageShape(page) {
 }
 
 /** The findings; each readable section of `page` is replaced by its seam 1 v1 reading.
- * @param {unknown} page plain JSON data, as copyData makes it @returns {Finding[]} */
+ * @param {unknown} page plain JSON data, as readPage makes it @returns {Finding[]} */
 function shapeFindings(page) {
   /** @type {Finding[]} */
   const out = [];
-  const add = (code, path, message) => out.push({ code, path, message });
+  const add = (code, path, message) => append(out, { code, path, message });
   if (!isObject(page)) return add('page', '', 'a page is an object'), out;
   const p = /** @type {Record<string, unknown>} */ (page);
-  for (const key of PAGE_KEYS) if (!Object.hasOwn(p, key)) add('page-key', key, `${key} is there`);
+  for (let i = 0; i < KEYS.length; i++) if (!owns(p, KEYS[i])) add('page-key', KEYS[i], `${KEYS[i]} is there`);
   if (out.length) return out;
   if (!hasText(p.id)) add('id', 'id', 'id is a nonempty string');
   if (typeof p.draft !== 'boolean') add('draft', 'draft', 'draft is true or false');
@@ -129,30 +138,45 @@ function shapeFindings(page) {
     add('updatedAt', 'updatedAt', 'updatedAt is an ISO 8601 timestamp with a zone, or null');
   const fieldsWrong = fieldsError(p.fields);
   if (fieldsWrong) add('fields', 'fields', fieldsWrong);
-  if (!Array.isArray(p.sections)) return add('sections', 'sections', 'sections is a list'), out;
-  const ids = new Set();
+  const sections = p.sections;
+  if (!isList(sections)) return add('sections', 'sections', 'sections is a list'), out;
+  const ids = construct(SavedSet, []);
   let readable = true;
-  p.sections.forEach((section, i) => {
-    const at = `sections.${i}`;
-    if (!isObject(section)) return readable = false, add('section', at, 'a section is an object');
+  for (let i = 0; i < sections.length; i++) {
+    const section = sections[i], at = `sections.${i}`;
+    if (!isObject(section)) {
+      readable = false;
+      add('section', at, 'a section is an object');
+      continue;
+    }
     // The section is read by its block ids first, so a block list that cannot be read is named here instead.
     const blocks = blockFindings(section.blocks, at);
     if (blocks.length) readable = false;
-    out.push(...blocks);
+    for (let j = 0; j < blocks.length; j++) append(out, blocks[j]);
     if (!blocks.length) {
-      try { p.sections[i] = migrateSection(section).section; } catch (error) {
+      try { put(sections, i, migrateSection(section).section); } catch (error) {
         if (!(error instanceof StoredSectionError)) throw error;
-        for (const f of error.findings) add(f.code, f.path ? `${at}.${f.path}` : at, f.message);
+        const found = error.findings;
+        for (let j = 0; j < found.length; j++) {
+          const f = found[j];
+          add(f.code, f.path ? `${at}.${f.path}` : at, f.message);
+        }
       }
     }
-    if (!hasText(section.id) || ids.has(section.id)) add('section-id', `${at}.id`, 'each section has its own id');
-    else ids.add(section.id);
-  });
+    if (!hasText(section.id) || apply(setHas, ids, [section.id]))
+      add('section-id', `${at}.id`, 'each section has its own id');
+    else apply(setAdd, ids, [section.id]);
+  }
   if (!readable) return out;
-  const order = p.sections.flatMap((section) => readingOrder(section));
+  /** @type {unknown[]} */ const order = [];
+  for (let i = 0; i < sections.length; i++) {
+    const inner = readingOrder(sections[i]);
+    for (let j = 0; j < inner.length; j++) append(order, inner[j]);
+  }
   const said = p.readingOrder;
-  if (!Array.isArray(said) || said.length !== order.length || order.some((id, i) => said[i] !== id))
-    add('readingOrder', 'readingOrder', 'readingOrder is every block id in section and block order');
+  let same = isList(said) && said.length === order.length;
+  for (let i = 0; same && i < order.length; i++) same = said[i] === order[i];
+  if (!same) add('readingOrder', 'readingOrder', 'readingOrder is every block id in section and block order');
   return out;
 }
 
