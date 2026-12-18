@@ -100,6 +100,27 @@ function itemsOf(keys, entries) {
   return indexes === length ? items : null;
 }
 
+/** Where a list's own `length` key sits and its descriptor, when that length is a whole number from 0 to 2^32 - 1
+ * and every other own key is an index below it, exactly that many; else null. Only `length` is described.
+ * @param {object} value @param {PropertyKey[]} keys
+ * @returns {{ at: number, entry: PropertyDescriptor } | null} */
+function shapeOf(value, keys) {
+  let at = -1;
+  for (let i = 0; i < keys.length; i++) if (keys[i] === 'length') at = i;
+  if (at < 0) return null;
+  const read = entryOf(value, 'length');
+  if (read === null || !isData(read.entry)) return null;
+  const entry = /** @type {PropertyDescriptor} */ (read.entry), length = entry.value;
+  if (!apply(isInteger, undefined, [length]) || length < 0 || length > 0xffffffff) return null;
+  if (keys.length !== length + 1) return null;
+  for (let i = 0; i < keys.length; i++) {
+    if (i === at) continue;
+    const index = indexOf(keys[i]);
+    if (index < 0 || index >= length) return null;
+  }
+  return { at, entry };
+}
+
 /** A per-call reader. `copy` copies a caller's value as own data, charging this call's STEPS; `keys` lists the own
  * string keys a copied record's source had, data or not (an accessor is named yet not copied). */
 export function reader() {
@@ -125,23 +146,31 @@ export function reader() {
   /** @param {unknown} value @param {number} depth @returns {unknown} */
   function copy(value, depth) {
     charge(1);
+    // Every value counts toward the depth, a primitive leaf as much as a record.
+    tooDeep(depth);
     height = 0;
     if (typeof value === 'undefined' || typeof value === 'function') return undefined;
     if (value === null || typeof value !== 'object') return value;
     if (apply(weakGet, open, [value]) === true) return undefined;
     if (apply(weakHas, copies, [value])) {
-      // A copy met again is reused only when it still fits under DEPTH from here.
+      // A copy met again is reused only when its deepest value still fits under DEPTH from here.
       const tall = apply(weakGet, heights, [value]) ?? 0;
-      tooDeep(depth + tall - 1);
+      tooDeep(depth + tall);
       height = tall;
       return apply(weakGet, copies, [value]);
     }
-    tooDeep(depth);
     const listed = isList(value), keys = keysOf(value);
     if (keys === null) return keep(value, undefined);
     charge(keys.length);
+    // A list's shape is settled from its keys and own `length` alone, before any item is described.
+    const shape = listed ? shapeOf(value, keys) : null;
+    if (listed && shape === null) return keep(value, undefined);
     /** @type {(PropertyDescriptor | undefined)[]} */ const entries = [];
     for (let i = 0; i < keys.length; i++) {
+      if (shape !== null && i === shape.at) {
+        put(entries, i, shape.entry);
+        continue;
+      }
       const read = entryOf(value, keys[i]);
       if (read === null) return keep(value, undefined);
       put(entries, i, read.entry);
@@ -152,7 +181,7 @@ export function reader() {
     /** @type {string[]} */ const own = [];
     keep(value, to);
     apply(weakSet, open, [value, true]);
-    let tallest = 0;
+    let tallest = -1;
     if (items !== null) {
       for (let i = 0; i < items.length; i++) {
         put(to, i, copy(items[i], depth + 1));
