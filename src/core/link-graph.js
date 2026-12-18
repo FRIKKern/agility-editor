@@ -26,42 +26,41 @@ const CONTENT = [
 const HREFS = ['href', 'url', 'content', 'text'];
 const BAD_URL = /[\s\\\x00-\x1f\x7f-\x9f]/u, NOT_SLUG = /[\s\x00-\x1f\x7f-\x9f]/u;
 const NAME = /^[a-zA-Z_][a-zA-Z0-9_-]*$/, WEB = /^(?:https?:\/\/|mailto:[^:]|tel:[^:])/i, SCHEME = /^[^/?#]*:/;
-// Reads and visits per call, items per list, levels walked.
-const BUDGET = 1 << 20, MAX_LIST = 65535, DEPTH = 512, KEYS = Symbol();
+const BUDGET = 1 << 20, MAX_LIST = 65535, DEPTH = 512, KEYS = Symbol(), NONE = { __proto__: null };
 
 const matches = (pattern, text) => apply(exec, pattern, [text]) !== null;
-
-// Array.isArray, but a revoked proxy is no list.
 const isList = (value) => { try { return call(isArray, value); } catch { return false; } };
 const decoded = (text) => { try { return call(decode, text); } catch { return text; } };
 
-// Appends `value` as data, past any Array.prototype setter, up to MAX_LIST items.
+// Appends as data, past any Array.prototype setter, to MAX_LIST items.
 const put = (list, value, at = list.length) => at < MAX_LIST
   && call(define, list, at, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
 
-// Reads, sorted keys, list lengths and visits, each spending the budget before any trap runs.
+// Each read, cached or not, key, item and visit spends budget before a trap can run.
 function reader() {
   const seen = new MapOf();
   let left = BUDGET;
   const spend = () => left > 0 && (left -= 1, true);
-  const fieldsOf = (object) => get(seen, object) ?? (set(seen, object, { __proto__: null }), get(seen, object));
-  function read(object, key) {
-    if (object === null || typeof object !== 'object') return;
-    const fields = fieldsOf(object);
+  const fieldsOf = (object, made = { __proto__: null }) => get(seen, object) ?? (set(seen, object, made), made);
+  function entry(object, key, fields = fieldsOf(object)) {
     if (key in fields) return fields[key];
-    if (!spend()) return;
     let found;
     try { found = call(describe, object, key); } catch {}
-    return (fields[key] = found && call(hasOwn, found, 'value') ? found.value : undefined);
+    return (fields[key] = found && call(hasOwn, found, 'value') ? found : NONE);
   }
+  const read = (object, key) => spend() && object !== null && typeof object === 'object'
+    ? entry(object, key).value : undefined;
   function names(object) {
     const fields = fieldsOf(object);
+    if (!spend()) return [];
     if (KEYS in fields) return fields[KEYS];
     const list = fields[KEYS] = [];
     let keys = [];
-    try { if (spend()) keys = call(ownKeys, object); } catch {}
+    try { keys = call(ownKeys, object); } catch {}
     const length = keys.length <= MAX_LIST ? keys.length : 0;
-    for (let at = 0; at < length; at++) if (typeof keys[at] === 'string') put(list, keys[at]);
+    for (let at = 0; at < length && spend(); at++) {
+      if (typeof keys[at] === 'string' && entry(object, keys[at], fields).enumerable) put(list, keys[at]);
+    }
     apply(sort, list, []);
     return list;
   }
@@ -101,13 +100,14 @@ export function extractLinkGraph(tree, context) {
   const anchor = (slug, path, owner) => isSlug(slug) && put(graph.anchors, { slug, path, owner });
   const link = (href, path, owner) => typeof href === 'string' && put(graph.links, { href, path, owner });
   function walk(node, path, owner, kind) {
-    if (node === null || typeof node !== 'object' || depth >= DEPTH || inSet(ancestors, node) || !spend()) return;
+    if (!spend() || node === null || typeof node !== 'object' || depth >= DEPTH || inSet(ancestors, node)) return;
     add(ancestors, node), depth += 1;
     if (isList(node)) {
-      for (let i = 0, length = count(node); i < length; i++) walk(read(node, i), `${path}[${i}]`, owner, kind);
+      for (let i = 0, length = count(node); i < length && spend(); i++)
+        walk(read(node, i), `${path}[${i}]`, owner, kind);
     } else if (kind === 'slots') {
-      const keys = names(node);
-      for (let i = 0; i < keys.length; i++) walk(read(node, keys[i]), member(path, keys[i]), owner, 'block');
+      for (let i = 0, keys = names(node); i < keys.length && spend(); i++)
+        walk(read(node, keys[i]), member(path, keys[i]), owner, 'block');
     } else {
       const type = read(node, 'type'), id = read(node, 'id'), binding = read(node, 'binding');
       const name = read(binding, 'field'), mode = read(binding, 'mode');
@@ -161,7 +161,7 @@ function safeUrl(href) {
   return matches(WEB, href) ? apply(canParse, URLOf, [href]) : !matches(SCHEME, href);
 }
 
-// An anchor needs a string slug, path and owner, a link a string path; an href that is no string is unsafe.
+// Anchors need a string slug, path and owner, links a string path; a non-string href is unsafe.
 function inspect(graph) {
   const { read, count } = reader();
   const anchors = read(graph, 'anchors'), links = read(graph, 'links');
@@ -193,8 +193,9 @@ function inspect(graph) {
       continue;
     }
     const target = group?.[0];
-    const message = 'This link points to its own block';
-    if (target && target.owner === owner) put(findings, { code: 'self-reference', path, severity: 'warning', message });
+    if (target && target.owner === owner)
+      put(findings, { code: 'self-reference', path, severity: 'warning',
+        message: 'This link points to its own block' });
     const key = target ? `#${target.slug}` : href;
     let note = get(notes, key);
     if (!note) {

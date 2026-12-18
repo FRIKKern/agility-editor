@@ -178,3 +178,16 @@ test('a call stops reading once its budget is spent, before one more trap runs',
   assert.deepEqual(graph, { anchors: [], links: [] });
   assert.ok(traps > 0 && traps <= 2 ** 20, `${traps} traps`);
 });
+
+test('cache hits, holes and primitives spend the budget too, so a list repeated in a list cannot read on', () => {
+  const shared = Array(65535);
+  const graph = extractLinkGraph([...Array(17).fill(shared), { type: 'link', href: '/after' }]);
+  assert.deepEqual(graph, { anchors: [], links: [] });
+});
+
+test('a slot that is not enumerable holds nothing, as Object.keys leaves it out', () => {
+  const slots = define({ shown: { type: 'link', href: '/shown' } }, 'hidden',
+    { value: { type: 'link', href: '/hidden' } });
+  assert.deepEqual(extractLinkGraph({ slots }).links.map(({ href, path }) => [href, path]),
+    [['/shown', 'slots.shown.href']]);
+});
