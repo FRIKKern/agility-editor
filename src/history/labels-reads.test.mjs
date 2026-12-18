@@ -121,3 +121,12 @@ test('a stack longer than 65535 is never walked, and one of 65535 still is', () 
   assert.equal(labelOf(long), 'x');
   assert.deepEqual(stepNames(long, 2), ['x', 'x']);
 });
+
+test('a key that is a decimal, not an index, never fills a hole in a sparse stack', () => {
+  const stack = /** @type {any[]} */ ([, { label: 'Kept' }]);
+  /** @type {any} */ (stack)['0.5'] = true;
+  assert.deepEqual(stepNames(stack), []);
+  assert.deepEqual(stepNames(stack, 1), []);
+  /** @type {any} */ (stack)['1.0'] = true;
+  assert.deepEqual(stepNames(stack), []);
+});

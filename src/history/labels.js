@@ -107,7 +107,7 @@ function dense(stack, length) {
       const key = keys[i];
       if (typeof key !== 'string') continue;
       const index = +key;
-      if (index >= 0 && index < length && '' + index === key) count++;
+      if (isSafeInteger(index) && index >= 0 && index < length && '' + index === key) count++;
     }
     return count === length;
   } catch {
