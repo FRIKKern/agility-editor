@@ -92,3 +92,15 @@ test('art rows are read as a dense own list', () => {
   assert.throws(() => renderTuiFrame([figure], { art: { f: sparse } }), UNREADABLE);
   assert.match(renderTuiFrame([figure], { art: { f: ['▀▀'] } }), /▀▀/u);
 });
+
+test('a non-enumerable pane index is refused', () => {
+  const hidden = Object.defineProperty(nodes(), 0, { value: pane('a'), enumerable: false });
+  assert.throws(() => renderTuiFrame(hidden), UNREADABLE);
+});
+
+test('an empty pane list takes no focus from a polluted Array.prototype', () => {
+  const empty = renderTuiFrame([]);
+  patched(Array.prototype, 0, { value: pane('ghost'), writable: true }, () => {
+    assert.equal(renderTuiFrame([]), empty);
+  });
+});

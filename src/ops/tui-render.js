@@ -12,19 +12,18 @@ export { paneDetail } from './tui-detail.js';
 export { paneList } from './tui-list.js';
 export { paneExpectation, validateTuiFrame } from './tui-frame-check.js';
 
-const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys, hasOwn = Object.hasOwn;
-const describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty, isArray = Array.isArray;
-const protoOf = Reflect.getPrototypeOf;
-const isSafe = Number.isSafeInteger, SavedTypeError = TypeError, SavedRangeError = RangeError;
-const UNREADABLE = 'terminal input must be own data', setHas = Set.prototype.has, test = RegExp.prototype.test;
-const { join, every } = Array.prototype, next = /** @type {any} */ (protoOf(protoOf((function* () {})()))).next;
+const apply = Reflect.apply, construct = Reflect.construct, SavedTypeError = TypeError, SavedRangeError = RangeError;
+/** A built-in called through the saved apply. @param {Function} f */
+const saved = (f) => (/** @type {any[]} */ ...args) => apply(f, undefined, args);
+const ownKeys = saved(Reflect.ownKeys), describe = saved(Reflect.getOwnPropertyDescriptor), has = saved(Object.hasOwn);
+const define = saved(Reflect.defineProperty), isArray = saved(Array.isArray), safe = saved(Number.isSafeInteger);
+const protoOf = saved(Reflect.getPrototypeOf), setHas = Set.prototype.has, test = RegExp.prototype.test;
+const { join, every } = Array.prototype, next = protoOf(protoOf((function* () {})())).next;
+const UNREADABLE = 'terminal input must be own data';
 
 /** @param {ErrorConstructor} Kind @param {string} message @returns {never} */
 const fail = (Kind, message) => { throw construct(Kind, [message]); };
 const refuse = (/** @type {string} */ message) => fail(SavedTypeError, message);
-/** @param {object} value @param {PropertyKey} key */
-const has = (value, key) => apply(hasOwn, undefined, [value, key]);
-const safe = (/** @type {unknown} */ n) => apply(isSafe, undefined, [n]);
 /** No setter runs. @param {object} to @param {PropertyKey} key @param {unknown} value */
 const put = (to, key, value) => define(to, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value,
   enumerable: true, writable: true, configurable: true }));
@@ -45,14 +44,14 @@ const own = (value, key) => { const entry = data(value, key); return entry?.enum
 /** A list's items: own data at each canonical index below its own length, and no other key.
  * @param {any} value @param {string} message thrown for no list @returns {any[]} */
 function listCopy(value, message) {
-  if (!attempt(() => apply(isArray, undefined, [value]))) refuse(message);
+  if (!attempt(() => isArray(value))) refuse(message);
   const keys = attempt(() => ownKeys(value)), length = data(value, 'length')?.value, items = [];
   if (!safe(length) || length < 0 || length > 0xffffffff || keys.length !== length + 1) refuse(UNREADABLE);
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i], at = typeof key === 'string' ? +key : -1;
     if (key === 'length') continue;
     const entry = safe(at) && at >= 0 && at < length && '' + at === key && data(value, key);
-    if (!entry) refuse(UNREADABLE);
+    if (!entry?.enumerable) refuse(UNREADABLE);
     put(items, at, entry.value);
   }
   return items;
@@ -154,7 +153,7 @@ export function renderTuiFrame(tuiNodes, opts) {
     put(arts, pane.id, rows == null ? undefined : listCopy(rows, 'terminal art rows must be a list'));
     push(panes, pane);
   }
-  const focusId = named === undefined ? panes[0]?.id : named;
+  const focusId = named !== undefined ? named : panes.length ? panes[0].id : undefined;
   if ((panes.length || focusId !== undefined) && !(typeof focusId === 'string' && has(arts, focusId)))
     refuse('focus needs an existing block');
 
