@@ -1,8 +1,9 @@
 // Apple Mail's dark mode, as mail-compat.js checks it: both schemes declared, and every dark paint a root token
 // (--bark-*, --ui-*) with a concrete value in each scheme. The head and the rules are read as own data: each
 // (object, key) is described once per call, a number keyed as its string, so a rule listed twice or a list walked
-// again reads nothing new. A missing field or an inherited one is absent; a hole, an accessor, a proxy trap's throw
-// or a value of the wrong kind answers false and runs nothing. Every built-in is taken at module load, so a page that
+// again reads nothing new. A missing field or an inherited one is absent, except a rule's mode, which must be its own
+// base, dark or other; a hole, an accessor, a proxy trap's throw or a value of the wrong kind answers false and runs
+// nothing. Every built-in is taken at module load, so a page that
 // replaces a Map, Array, String or RegExp member changes no answer.
 
 /** @typedef {import('./mail-compat.js').Part} Part */
@@ -31,11 +32,12 @@ function tokenRef(value) {
   return found === null ? undefined : found[1];
 }
 
-/** A reader of own data that describes each (object, key) at most once per call. @returns {(object: unknown,
- * key: string | number) => unknown} */
+/** A reader of own data that describes each (object, key) at most once per call; with `present`, a missing field
+ * (a hole in an array) is refused instead of read as absent. @returns {(object: unknown, key: string | number,
+ * present?: boolean) => unknown} */
 function ownReader() {
   const objects = new SavedMap();
-  return (object, key) => {
+  return (object, key, present = false) => {
     if (object === null || (typeof object !== 'object' && typeof object !== 'function')) throw REFUSED;
     const k = typeof key === 'number' ? '' + key : key;
     let fields = apply(mapGet, objects, [object]);
@@ -47,10 +49,10 @@ function ownReader() {
         field = describe(object, k);
       } catch {}
       const ok = field === undefined || (field !== null && hasOwn(field, 'value'));
-      entry = { __proto__: null, ok, value: ok && field ? field.value : undefined };
+      entry = { __proto__: null, ok, has: field !== undefined, value: ok && field ? field.value : undefined };
       apply(mapSet, fields, [k, entry]);
     }
-    if (!entry.ok) throw REFUSED;
+    if (!entry.ok || (present && !entry.has)) throw REFUSED;
     return entry.value;
   };
 }
@@ -79,16 +81,25 @@ function attribute(attrs, name) {
   }
 }
 
-/** Hands each [name, value] of a rule's styles to `take` until it answers false. @param {ReturnType<typeof
- * ownReader>} own @param {unknown} styles @param {(name: unknown, value: unknown) => boolean} take */
+/** Hands each [name, value] of a rule's styles to `take` until it answers false; a hole in the list or in a pair
+ * is refused. @param {ReturnType<typeof ownReader>} own @param {unknown} styles @param {(name: unknown,
+ * value: unknown) => boolean} take */
 function eachStyle(own, styles, take) {
   const length = lengthOf(own, styles);
   for (let at = 0; at < length; at += 1) {
-    const entry = own(styles, at);
-    lengthOf(own, entry);
-    if (!take(own(entry, 0), own(entry, 1))) return false;
+    const entry = own(styles, at, true);
+    const size = lengthOf(own, entry);
+    if (!take(size > 0 ? own(entry, 0, true) : undefined, size > 1 ? own(entry, 1, true) : undefined)) return false;
   }
   return true;
+}
+
+/** A rule's own mode; a missing, hidden or unknown one is refused, never read as base. @param {ReturnType<typeof
+ * ownReader>} own @param {unknown} rule */
+function modeOf(own, rule) {
+  const mode = own(rule, 'mode');
+  if (mode !== 'base' && mode !== 'dark' && mode !== 'other') throw REFUSED;
+  return mode;
 }
 
 /** @param {Part[]} head @param {Rule[] | undefined} rules */
@@ -105,7 +116,7 @@ function darkMode(head, rules) {
   const own = ownReader();
   let schemes = 0, scheme = '';
   for (let at = 0, length = lengthOf(own, head); at < length; at += 1) {
-    const part = own(head, at);
+    const part = own(head, at, true);
     if (own(part, 'tag') !== 'meta') continue;
     const name = attribute(own(part, 'attrs'), 'name');
     if (typeof name !== 'string' || apply(lower, name, []) !== 'color-scheme') continue;
@@ -119,10 +130,9 @@ function darkMode(head, rules) {
   const count = lengthOf(own, rules);
   const base = new SavedMap(), overrides = new SavedMap();
   for (let at = 0; at < count; at += 1) {
-    const rule = own(rules, at);
-    if (own(rule, 'selector') !== ':root') continue;
-    const mode = own(rule, 'mode');
-    if (mode === 'other') continue;
+    const rule = own(rules, at, true);
+    const mode = modeOf(own, rule);
+    if (own(rule, 'selector') !== ':root' || mode === 'other') continue;
     const target = mode === 'dark' ? overrides : base;
     eachStyle(own, own(rule, 'styles'), (name, value) => {
       if (matches(THEME_TOKEN, name)) apply(mapSet, target, [name, value]);
@@ -133,8 +143,8 @@ function darkMode(head, rules) {
   const token = (name) => apply(mapGet, apply(mapHas, overrides, [name]) ? overrides : base, [name]);
   let paired = false;
   for (let at = 0; at < count; at += 1) {
-    const rule = own(rules, at);
-    if (own(rule, 'mode') !== 'dark') continue;
+    const rule = own(rules, at, true);
+    if (modeOf(own, rule) !== 'dark') continue;
     let color = false, background = false;
     const ok = eachStyle(own, own(rule, 'styles'), (name, value) => {
       if (!matches(PAINT, name)) return true;
@@ -147,8 +157,8 @@ function darkMode(head, rules) {
   }
   if (paired) return true;
   for (let at = 0; at < count; at += 1) {
-    const rule = own(rules, at);
-    if (own(rule, 'mode') !== 'base') continue;
+    const rule = own(rules, at, true);
+    if (modeOf(own, rule) !== 'base') continue;
     let color = false, background = false;
     const every = eachStyle(own, own(rule, 'styles'), (name, value) => {
       if (!matches(PAINT, name)) return true;

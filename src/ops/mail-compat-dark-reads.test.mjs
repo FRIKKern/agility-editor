@@ -50,6 +50,31 @@ test('a field planted on a prototype never stands in for an own one', () => {
   assert.equal(Array.prototype.length, 0);
 });
 
+test('a mode that is hidden, missing or unknown is refused, never read as base', () => {
+  const token = { selector: ':root', styles: [['--bark-ink', hex('222')], ['--bark-paper', hex('ddd')]] };
+  const tokens = () => [{ ...rootRules()[0], styles: [] }, rootRules()[1], { selector: '.letter', mode: 'base',
+    styles: paints() }];
+  assert.equal(check([meta()], [{ ...token, mode: 'base' }, ...tokens().slice(1)]), true, 'an own base mode');
+  const hidden = new Proxy({ ...token, mode: 'other' }, {
+    getOwnPropertyDescriptor: (t, key) => (key === 'mode' ? undefined : Reflect.getOwnPropertyDescriptor(t, key)),
+  });
+  assert.equal(check([meta()], [hidden, ...tokens().slice(1)]), false, 'a proxy hiding mode');
+  assert.equal(check([meta()], [token, ...tokens().slice(1)]), false, 'a missing mode');
+  assert.equal(check([meta()], [{ ...token, mode: 'BASE' }, ...tokens().slice(1)]), false, 'an unknown mode');
+  assert.equal(check([meta()], [...rules(), { selector: '.note', styles: paints() }]), false, 'any rule without one');
+});
+
+test('a hole in a style pair is refused, never read as no paint', () => {
+  const pair = (entry) => [...rules(), { selector: '.note', mode: 'dark', styles: [entry] }];
+  assert.equal(check([meta()], pair(['margin', '0'])), true, 'a full pair');
+  assert.equal(check([meta()], pair([, plain])), false, 'a hole for the name');
+  assert.equal(check([meta()], pair(['color', ,])), false, 'a hole for the value');
+  const tokens = rules();
+  tokens[1].styles.push([, plain]);
+  assert.equal(check([meta()], tokens), false, 'a hole in a root token pair');
+  assert.equal(planted(Array.prototype, 0, 'margin', () => check([meta()], pair([, plain]))), false, 'a planted name');
+});
+
 test('an accessor answers false and never runs', () => {
   const runs = { count: 0 };
   const mode = rules();
