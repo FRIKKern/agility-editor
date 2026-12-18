@@ -12,16 +12,17 @@ function overlapping() {
   return section;
 }
 
-/** Sets `owner[key]` to `value` for `run` alone, puts it back in `finally`, and returns what `run` returned, so no
- * assertion runs while the member is replaced. */
+/** Sets `owner[key]` to `value` for `run` alone, puts it back in `finally` (with Array.prototype's length, which an
+ * index planted on it grows), and returns what `run` returned, so no assertion runs while the member is replaced. */
 function patched(owner, key, value, run) {
-  const saved = Object.getOwnPropertyDescriptor(owner, key);
+  const saved = Object.getOwnPropertyDescriptor(owner, key), length = Array.prototype.length;
   Object.defineProperty(owner, key, { value, writable: true, configurable: true, enumerable: false });
   try {
     return run();
   } finally {
     if (saved) Object.defineProperty(owner, key, saved);
     else delete owner[key];
+    Array.prototype.length = length;
   }
 }
 
@@ -42,6 +43,7 @@ test('a pin, a focal point or a block planted on a prototype never stands in for
   const hole = patched(Array.prototype, 1, paragraph, () => codes(holed));
   assert.deepEqual(hole, [['block-id', 'blocks.1.id']]);
   assert.equal(Object.hasOwn(Array.prototype, 1), false);
+  assert.equal(Array.prototype.length, 0);
 });
 
 test('a getter on a block is never run, and its words never pass the check', () => {
@@ -61,11 +63,27 @@ test('a revoked proxy or one whose traps throw is a finding, never a throw', () 
     assert.ok(found.length > 0);
   }
   const block = createM1Page();
-  block.blocks[2] = /** @type {any} */ (thrower);
+  block.blocks[2] = /** @type {import('./types.js').Block} */ (thrower);
   assert.deepEqual(codes(block), [['block-id', 'blocks.2.id']]);
   const frames = createM1Page();
-  frames.layout.frames = /** @type {any} */ (proxy);
+  frames.layout.frames = /** @type {Record<string, import('./types.js').Frame>} */ (/** @type {unknown} */ (proxy));
   assert.ok(validateM1Page(frames).length > 0);
+});
+
+test('a list is read to its exact own length: a hole or an unreadable item is a finding, never left out', () => {
+  const trailing = createM1Page();
+  trailing.blocks.length = 5;
+  assert.deepEqual(codes(trailing), [['block-id', 'blocks.4.id']]);
+
+  const { proxy, revoke } = Proxy.revocable({ type: 'paragraph', id: 'p2', text: 'More' }, {});
+  revoke();
+  const unreadable = createM1Page();
+  unreadable.blocks.push(/** @type {import('./types.js').Block} */ (proxy));
+  assert.deepEqual(codes(unreadable), [['block-id', 'blocks.4.id']]);
+
+  const area = createM1Page();
+  /** @type {number[]} */ (area.layout.frames.wide.places.a1.area).length = 5;
+  assert.deepEqual(codes(area), [['section', 'layout.frames.wide.places.a1.area.4']]);
 });
 
 test('a proxied section is read once per key, by descriptor, so it cannot answer two ways', () => {

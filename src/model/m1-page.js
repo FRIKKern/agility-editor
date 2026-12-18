@@ -1,10 +1,10 @@
-// The M1 starting section and its check. The check reads a section once, as own data (own-data.js), so a getter, a
-// proxy that answers twice or throws, or a key planted on a prototype decides nothing; it runs beside page code that
-// may replace a built-in's member, so each Reflect, Object, Array, Set and Number member it uses is taken here, once.
-import { copyOwn, isList, ownData, ownLength, ownRecord } from './own-data.js';
+// The M1 starting section and its check. The check reads a section once, as own data (m1-page-read.js), so a getter,
+// a proxy that answers twice or throws, a hole or a key planted on a prototype decides nothing; it runs beside page
+// code that may replace a built-in's member, so each Reflect, Object, Array and Set member it uses is taken once.
+import { isList, ownRecord } from './own-data.js';
+import { hasText, isObject, itemsOf, readOwn, unread } from './m1-page-read.js';
 import { isPinned, validateSection } from './place.js';
 import { apply, holds, push } from './locale-tag.js';
-import { trimSpace } from './short-label.js';
 
 const construct = Reflect.construct, hasOwn = Object.hasOwn, keysOf = Object.keys, SavedSet = Set;
 const setAdd = Set.prototype.add;
@@ -83,20 +83,6 @@ export function createM1Page() {
   return structuredClone(M1_SECTION);
 }
 
-/** @param {unknown} value */
-const hasText = (value) => typeof value === 'string' && trimSpace(value) !== '';
-/** @param {unknown} value @returns {value is object} */
-const isObject = (value) => value !== null && typeof value === 'object' && !isList(value);
-
-/** A list's own items from 0 to its length, a hole as undefined; none for anything but a list. @param {unknown} value
- * @returns {unknown[]} */
-function itemsOf(value) {
-  const length = ownLength(value), data = ownData(value);
-  /** @type {unknown[]} */ const items = [];
-  for (let i = 0; data && i < length; i++) push(items, data[i]);
-  return items;
-}
-
 /** @typedef {{ id: unknown, record: Record<string, unknown> }} Read */
 /** @typedef {Record<string, unknown>} Places */
 
@@ -107,7 +93,9 @@ function itemsOf(value) {
  * @returns {Finding[]}
  */
 export function validateM1Page(section) {
-  const data = copyOwn(section);
+  /** @type {string[]} */ const faults = [];
+  const data = readOwn(section, faults);
+  if (faults.length) return unread(faults);
   if (!isObject(data)) return validateSection(data);
   const root = ownRecord(data);
   if (!isList(root.blocks)) return [{ code: 'blocks', path: 'blocks', message: 'blocks is a list' }];
@@ -181,9 +169,9 @@ function checkBlocks(reads, add) {
 }
 
 /** A place's own area, empty where it has none. @param {unknown} place */
-const areaOf = (place) => itemsOf(ownRecord(place).area);
+const areaOf = (place) => /** @type {number[]} */ (itemsOf(ownRecord(place).area));
 
-/** @param {any[]} a @param {any[]} b */
+/** @param {number[]} a @param {number[]} b */
 const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 /**
@@ -231,7 +219,7 @@ function checkJourneyEdits(value, hero, figure, add) {
   for (let e = 0; e < edits.length; e++) {
     const edit = edits[e];
     if (!edit.block) continue;
-    const id = /** @type {string} */ (edit.block.id), area = /** @type {any[]} */ (areaOf(places[id]));
+    const id = /** @type {string} */ (edit.block.id), area = areaOf(places[id]);
     const target = [area[0], area[1] + edit.startBy, area[2], area[3] + edit.endBy];
     let blocked = target[3] > 25;
     for (let i = 0; !blocked && i < names.length; i++) {
