@@ -16,6 +16,15 @@ import { OpRefused } from './place.js';
 export const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isId = (/** @type {unknown} */ v) => typeof v === 'string' && v !== '';
 const key = (/** @type {{ code: string, path: string }} */ f) => `${f.code} ${f.path}`;
+/** `op`'s own `key`, never one only Object.prototype holds.
+ * @template {object} R
+ * @template {string} K
+ * @param {R} op @param {K} key
+ * @returns {(K extends keyof R ? R[K] : unknown) | undefined} */
+export function opField(op, key) {
+  if (!Object.hasOwn(/** @type {object} */ (op), key)) return undefined;
+  return /** @type {K extends keyof R ? R[K] : unknown} */ (/** @type {Record<string, unknown>} */ (op)[key]);
+}
 
 /**
  * Checks an op names `verb` and this section, and that the section has a block list.
@@ -23,11 +32,12 @@ const key = (/** @type {{ code: string, path: string }} */ f) => `${f.code} ${f.
  * @returns {asserts op is Record<string, any>}
  */
 export function checkTarget(section, op, verb) {
-  if (!isRecord(op) || op.op !== verb) throw new OpRefused('op', `expected a ${verb} op`);
+  if (!isRecord(op) || opField(op, 'op') !== verb) throw new OpRefused('op', `expected a ${verb} op`);
   if (!isRecord(section) || !Array.isArray(section.blocks))
     throw new OpRefused('section', 'expected a section with a list of blocks');
-  if (op.section !== undefined && op.section !== section.id)
-    throw new OpRefused('section', `the op is for section ${op.section}, not ${section.id}`);
+  const target = opField(op, 'section');
+  if (target !== undefined && target !== section.id)
+    throw new OpRefused('section', `the op is for section ${target}, not ${section.id}`);
 }
 
 /** The section after `next`, or a refusal when it holds a seam 1 fault that `section` did not. */
@@ -41,18 +51,18 @@ export function refuseNewFaults(/** @type {any} */ section, /** @type {any} */ n
 /** @param {Section} section @param {unknown} op @returns {{ section: Section, inverse: RemoveBlockOp }} */
 export function applyInsertAfter(section, op) {
   checkTarget(section, op, 'insert-after');
-  const { block } = op;
+  const [block, afterId, target] = ['block', 'afterId', 'section'].map((name) => opField(op, name));
   if (!isRecord(block) || !isId(block.id) || !isId(block.type))
     throw new OpRefused('block', 'insert-after adds one block that has an id and a type');
-  if (op.places !== undefined) throw new OpRefused('places', 'Barkpark\'s insert-after takes no places');
-  const index = section.blocks.findIndex((b) => b?.id === op.afterId);
-  if (!isId(op.afterId) || index < 0) throw new OpRefused('block', `${op.afterId} is not a block of this section`);
+  if (opField(op, 'places') !== undefined) throw new OpRefused('places', 'Barkpark\'s insert-after takes no places');
+  const index = section.blocks.findIndex((b) => b?.id === afterId);
+  if (!isId(afterId) || index < 0) throw new OpRefused('block', `${afterId} is not a block of this section`);
   if (section.blocks.some((b) => b?.id === block.id))
     throw new OpRefused('id', `${block.id} is already a block of this section`);
   const next = structuredClone(section);
   next.blocks.splice(index + 1, 0, /** @type {Block} */ (structuredClone(block)));
   return {
     section: refuseNewFaults(section, next, 'insert-after'),
-    inverse: { op: 'remove-block', ...(op.section !== undefined && { section: op.section }), id: block.id },
+    inverse: { op: 'remove-block', ...(target !== undefined && { section: target }), id: block.id },
   };
 }

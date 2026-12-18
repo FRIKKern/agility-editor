@@ -1,5 +1,6 @@
 import { isDataRecord } from '../model/intent.js';
 import { validateSection } from '../model/place.js';
+import { opField } from './insert-after.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -14,11 +15,11 @@ const isId = (value) => typeof value === 'string' && value.trim().length > 0;
  * @returns {{ section: Section, inverse: MoveBlockOp }}
  */
 export function applyMoveBlock(section, op) {
-  if (!isDataRecord(op) || op.op !== 'move-block') throw new OpRefused('op', 'expected a move-block op');
+  if (!isDataRecord(op) || opField(op, 'op') !== 'move-block') throw new OpRefused('op', 'expected a move-block op');
   if (!isDataRecord(section) || !isId(section.id) || !Array.isArray(section.blocks)) {
     throw new OpRefused('section', 'expected a section id and a list of blocks');
   }
-  const { section: sectionId, id, to } = op;
+  const [sectionId, id, to] = ['section', 'id', 'to'].map((name) => opField(op, name));
   if (sectionId !== undefined && sectionId !== section.id) {
     throw new OpRefused('section', 'move-block names a different section');
   }

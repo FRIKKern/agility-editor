@@ -42,6 +42,16 @@ function ownEntry(value, key) {
  * @param {unknown} value @param {string} key */
 export const ownValue = (value, key) => ownEntry(value, key)?.value;
 
+/** The first `count` items of `value`'s own data property `key` when that is an array, each its own data item read
+ * once, else undefined: a hole, a getter, an index only Array.prototype holds or a revoked proxy reads as none.
+ * @param {unknown} value @param {string} key @param {number} count @returns {unknown[]} */
+export function ownItems(value, key, count) {
+  const list = ownValue(value, key);
+  let array = false;
+  try { array = Array.isArray(list); } catch { /* a revoked proxy is no list */ }
+  return Array.from({ length: count }, (_, at) => array ? ownValue(list, String(at)) : undefined);
+}
+
 /** `value`'s own data property `key` when it is a string, else ''. @param {unknown} value @param {string} key */
 const ownText = (value, key) => {
   const text = ownValue(value, key);
