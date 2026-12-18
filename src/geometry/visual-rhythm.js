@@ -1,3 +1,8 @@
+// A capture is read once per call as own data (visual-rhythm-read.js) and measured with built-ins taken at load, so
+// no getter, prototype, trap or later replaced built-in changes a measure.
+import { SavedRangeError, SavedTypeError, abs, mapGetValue, mapHasValue, mapSetValue, max, min, newMap, newSet, push,
+  readList, readSnapshot, reader, setAddValue, setHasValue, sorted, unit, visibleBoxes } from './visual-rhythm-read.js';
+
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
 /** @typedef {{ id: string, box: Readonly<Rect>, emphasis?: number }} Block */
 /** @typedef {{ width: number, height: number, fold?: number, blocks: readonly Readonly<Block>[] }} Snapshot */
@@ -19,59 +24,32 @@ const PRESETS = [
   { id: 'tui:160x48', surface: 'tui', width: 160, rows: 48, kin: 'wide' },
 ];
 
-/** @param {number} value */
-const unit = (value) => Math.max(0, Math.min(1, value));
-/** @param {number} value */
-const positive = (value) => Number.isFinite(value) && value > 0;
 /** @param {readonly number[]} values */
-const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
-
-/** @param {Snapshot} snapshot @param {number} fold @returns {VisibleBox[]} */
-function visibleBoxes({ width, height, blocks }, fold) {
-  if (!positive(width) || !positive(height) || !positive(fold) || fold > height)
-    throw new RangeError('snapshot dimensions and fold must bound a positive finite extent');
-  if (!Array.isArray(blocks) || !blocks.length) throw new TypeError('snapshot needs a nonempty block list');
-  /** @type {Set<string>} */
-  const ids = new Set();
-  /** @type {VisibleBox[]} */
-  const visible = [];
-  for (const block of blocks) {
-    const { id, box, emphasis } = block ?? {};
-    if (typeof id !== 'string' || !id.trim() || ids.has(id))
-      throw new TypeError('snapshot blocks need unique, nonempty ids');
-    ids.add(id);
-    if (!box || !Number.isFinite(box.x) || !Number.isFinite(box.y) || !positive(box.w) || !positive(box.h))
-      throw new RangeError(`invalid box for block ${id}`);
-    if (emphasis !== undefined && (!Number.isFinite(emphasis) || emphasis < 0 || emphasis > 1))
-      throw new RangeError(`emphasis for block ${id} must be in [0, 1]`);
-
-    const { x, y, w, h } = box;
-    const x0 = Math.max(0, x), x1 = Math.min(width, x + w);
-    const y0 = Math.max(0, y), y1 = Math.min(height, y + h);
-    const left = x0 / width, right = x1 / width, top = y0 / height, bottom = y1 / height;
-    if (left >= right || top >= bottom) continue;
-    const mass = emphasis === undefined
-      ? ((x1 - x0) / width) * ((y1 - y0) / height)
-      : emphasis * unit((x1 - x0) / w) * unit((y1 - y0) / h);
-    visible.push({ id, left, right, top, bottom, mass });
-  }
-  return visible.sort((a, b) => a.id < b.id ? -1 : Number(a.id > b.id));
+function mean(values) {
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) sum += values[i];
+  return sum / values.length;
 }
 
 /** Integrate the union of the horizontal spans in each strip between successive box edges.
  * @param {VisibleBox[]} boxes
  */
 function occupiedDensity(boxes) {
-  const edges = [...new Set(boxes.flatMap(({ top, bottom }) => [top, bottom]))].sort((a, b) => a - b);
-  const byLeft = boxes.toSorted((a, b) => a.left - b.left);
+  const seen = newSet();
+  /** @type {number[]} */
+  const ends = [];
+  const add = (/** @type {number} */ edge) => setHasValue(seen, edge) || (setAddValue(seen, edge), push(ends, edge));
+  for (let i = 0; i < boxes.length; i++) add(boxes[i].top), add(boxes[i].bottom);
+  const edges = sorted(ends, (a, b) => a - b), byLeft = sorted(boxes, (a, b) => a.left - b.left);
   let area = 0;
   for (let i = 1; i < edges.length; i++) {
     const top = edges[i - 1], bottom = edges[i];
     let end = 0, span = 0;
-    for (const box of byLeft) {
+    for (let j = 0; j < byLeft.length; j++) {
+      const box = byLeft[j];
       if (box.top >= bottom || box.bottom <= top) continue;
-      span += Math.max(0, box.right - Math.max(end, box.left));
-      end = Math.max(end, box.right);
+      span += max(0, box.right - max(end, box.left));
+      end = max(end, box.right);
     }
     area += span * (bottom - top);
   }
@@ -82,15 +60,19 @@ function occupiedDensity(boxes) {
  * @param {VisibleBox[]} boxes
  */
 function verticalCadence(boxes) {
-  const byTop = boxes.toSorted((a, b) => a.top - b.top);
+  const byTop = sorted(boxes, (a, b) => a.top - b.top);
+  /** @type {number[]} */
   const gaps = [];
   let end = byTop[0].bottom;
-  for (const { top, bottom } of byTop.slice(1)) {
-    if (top >= end) gaps.push(top - end);
-    end = Math.max(end, bottom);
+  for (let i = 1; i < byTop.length; i++) {
+    const { top, bottom } = byTop[i];
+    if (top >= end) push(gaps, top - end);
+    end = max(end, bottom);
   }
-  const largest = gaps.reduce((max, gap) => Math.max(max, gap), 0);
-  const smallest = gaps.reduce((min, gap) => Math.min(min, gap), largest);
+  let largest = 0;
+  for (let i = 0; i < gaps.length; i++) largest = max(largest, gaps[i]);
+  let smallest = largest;
+  for (let i = 0; i < gaps.length; i++) smallest = min(smallest, gaps[i]);
   const consistency = gaps.length < 2 ? null : largest === 0 ? 1 : smallest / largest;
   return { gaps, meanGap: gaps.length ? mean(gaps) : null, consistency };
 }
@@ -106,24 +88,34 @@ function verticalCadence(boxes) {
  * @param {Snapshot} snapshot
  */
 export function measureVisualRhythm(snapshot) {
-  if (!snapshot) throw new TypeError('expected a layout snapshot');
+  return measure(readSnapshot(reader(), snapshot, 'snapshot'));
+}
+
+/** @param {Snapshot | null} snapshot */
+function measure(snapshot) {
+  if (!snapshot) throw new SavedTypeError('expected a layout snapshot');
   const fold = snapshot.fold === undefined ? snapshot.height : snapshot.fold;
   const boxes = visibleBoxes(snapshot, fold);
-  const total = boxes.reduce((sum, box) => sum + box.mass, 0);
-  if (total === 0) throw new RangeError('snapshot needs positive visible mass');
+  let total = 0;
+  for (let i = 0; i < boxes.length; i++) total += boxes[i].mass;
+  if (total === 0) throw new SavedRangeError('snapshot needs positive visible mass');
 
   const centerOfMass = { x: 0, y: 0 };
   let left = 0, aboveFold = 0;
   const foldAt = fold / snapshot.height;
-  const shares = boxes.map((box) => {
-    const share = box.mass / total;
+  /** @type {{ id: string, share: number }[]} */
+  const shares = [];
+  let lead = null;
+  for (let i = 0; i < boxes.length; i++) {
+    const box = boxes[i], share = box.mass / total;
     centerOfMass.x += ((box.left + box.right) / 2) * share;
     centerOfMass.y += ((box.top + box.bottom) / 2) * share;
     left += unit((0.5 - box.left) / (box.right - box.left)) * share;
     aboveFold += unit((foldAt - box.top) / (box.bottom - box.top)) * share;
-    return { id: box.id, share };
-  });
-  const lead = shares.reduce((best, block) => block.share > best.share ? block : best);
+    const entry = { id: box.id, share };
+    push(shares, entry);
+    if (lead === null || share > lead.share) lead = entry;
+  }
   const density = occupiedDensity(boxes);
   return {
     occupiedDensity: density,
@@ -137,39 +129,50 @@ export function measureVisualRhythm(snapshot) {
   };
 }
 
-/** @typedef {ReturnType<typeof measureVisualRhythm>} Metrics */
+/** @typedef {ReturnType<typeof measure>} Metrics */
 
 /** @param {Metrics['verticalCadence']} a @param {Metrics['verticalCadence']} b */
 function cadenceScore(a, b) {
-  const count = Math.max(a.gaps.length, b.gaps.length);
-  const paired = Math.min(a.gaps.length, b.gaps.length);
+  const count = max(a.gaps.length, b.gaps.length);
+  const paired = min(a.gaps.length, b.gaps.length);
   let similarity = 0;
-  for (let i = 0; i < paired; i++) similarity += 1 - Math.abs(a.gaps[i] - b.gaps[i]);
+  for (let i = 0; i < paired; i++) similarity += 1 - abs(a.gaps[i] - b.gaps[i]);
   const profile = count ? similarity / count : 1;
   return a.consistency === null || b.consistency === null ? profile
-    : mean([profile, 1 - Math.abs(a.consistency - b.consistency)]);
+    : mean([profile, 1 - abs(a.consistency - b.consistency)]);
 }
 
 /** @param {Metrics['focal']} a @param {Metrics['focal']} b */
 function focalScore(a, b) {
-  const left = new Map(a.shares.map(({ id, share }) => [id, share]));
-  const right = new Map(b.shares.map(({ id, share }) => [id, share]));
+  const left = newMap(), right = newMap(), seen = newSet();
+  /** @type {string[]} */
+  const ids = [];
+  /** @param {Map<unknown, unknown>} map @param {Metrics['focal']['shares']} shares */
+  const note = (map, shares) => {
+    for (let i = 0; i < shares.length; i++) {
+      const { id, share } = shares[i];
+      mapSetValue(map, id, share);
+      if (!setHasValue(seen, id)) setAddValue(seen, id), push(ids, id);
+    }
+  };
+  note(left, a.shares), note(right, b.shares);
+  const order = sorted(ids, (x, y) => x < y ? -1 : x > y ? 1 : 0);
+  const at = (/** @type {Map<unknown, unknown>} */ map, /** @type {string} */ id) => /** @type {number} */ (
+    mapGetValue(map, id) ?? 0);
   let distance = 0;
-  for (const id of [...new Set([...left.keys(), ...right.keys()])].sort()) {
-    distance += Math.abs((left.get(id) ?? 0) - (right.get(id) ?? 0));
-  }
-  return 1 - mean([unit(distance / 2), Math.abs(a.dominanceRatio - b.dominanceRatio)]);
+  for (let i = 0; i < order.length; i++) distance += abs(at(left, order[i]) - at(right, order[i]));
+  return 1 - mean([unit(distance / 2), abs(a.dominanceRatio - b.dominanceRatio)]);
 }
 
 /** @param {Metrics} a @param {Metrics} b */
 function kinship(a, b) {
-  const whitespace = 1 - Math.abs(a.breathingRoomRatio - b.breathingRoomRatio);
+  const whitespace = 1 - abs(a.breathingRoomRatio - b.breathingRoomRatio);
   const cadence = cadenceScore(a.verticalCadence, b.verticalCadence);
   const balance = 1 - mean([
-    Math.abs(a.balance.centerOfMass.x - b.balance.centerOfMass.x),
-    Math.abs(a.balance.centerOfMass.y - b.balance.centerOfMass.y),
-    Math.abs(a.balance.left - b.balance.left),
-    Math.abs(a.balance.aboveFold - b.balance.aboveFold),
+    abs(a.balance.centerOfMass.x - b.balance.centerOfMass.x),
+    abs(a.balance.centerOfMass.y - b.balance.centerOfMass.y),
+    abs(a.balance.left - b.balance.left),
+    abs(a.balance.aboveFold - b.balance.aboveFold),
   ]);
   const focal = focalScore(a.focal, b.focal);
   return { score: mean([whitespace, cadence, balance, focal]), whitespace, cadence, balance, focal };
@@ -183,31 +186,47 @@ function kinship(a, b) {
  * @param {Snapshot} a @param {Snapshot} b
  */
 export function compareVisualKinship(a, b) {
-  return kinship(measureVisualRhythm(a), measureVisualRhythm(b));
+  const read = reader();
+  const first = measure(readSnapshot(read, a, 'snapshot'));
+  return kinship(first, measure(readSnapshot(read, b, 'snapshot')));
 }
 
-/** @param {readonly Tier1Snapshot[]} snapshots @param {string} stage */
-function measureTier1(snapshots, stage) {
-  if (!Array.isArray(snapshots) || snapshots.length !== PRESETS.length)
-    throw new TypeError(`${stage} needs one capture for each of the eight Tier-1 presets`);
-  /** @type {Map<string, Metrics>} */
-  const metrics = new Map();
-  for (const snapshot of snapshots) {
-    const preset = PRESETS.find(({ surface, width, rows }) => snapshot?.surface === surface
-      && snapshot.width === width && (rows === undefined || rows === (snapshot.fold ?? snapshot.height)));
-    if (!preset) throw new RangeError(`${stage} contains an unsupported Tier-1 preset`);
-    if (metrics.has(preset.id)) throw new RangeError(`${stage} contains duplicate preset ${preset.id}`);
-    metrics.set(preset.id, measureVisualRhythm(snapshot));
+/** @param {import('./visual-rhythm-read.js').Read} read @param {unknown} list @param {string} stage */
+function measureTier1(read, list, stage) {
+  const snapshots = readList(read, list, stage, PRESETS.length);
+  if (snapshots === null || snapshots.length !== PRESETS.length)
+    throw new SavedTypeError(`${stage} needs one capture for each of the eight Tier-1 presets`);
+  const metrics = newMap();
+  for (let i = 0; i < snapshots.length; i++) {
+    const snapshot = readSnapshot(read, snapshots[i], `${stage}[${i}]`, true);
+    let preset = null;
+    for (let j = 0; j < PRESETS.length && !preset; j++) {
+      const { surface, width, rows } = PRESETS[j];
+      if (snapshot?.surface === surface && snapshot.width === width
+        && (rows === undefined || rows === (snapshot.fold ?? snapshot.height))) preset = PRESETS[j];
+    }
+    if (!preset) throw new SavedRangeError(`${stage} contains an unsupported Tier-1 preset`);
+    if (mapHasValue(metrics, preset.id)) throw new SavedRangeError(`${stage} contains duplicate preset ${preset.id}`);
+    mapSetValue(metrics, preset.id, measure(snapshot));
   }
   return metrics;
 }
 
-/** @param {Map<string, Metrics>} metrics */
+/** @param {Map<unknown, unknown>} metrics @param {string} id @returns {Metrics} */
+const metricOf = (metrics, id) => /** @type {Metrics} */ (mapGetValue(metrics, id));
+
+/** @param {Map<unknown, unknown>} metrics */
 function stageKinship(metrics) {
-  const pairs = PRESETS.flatMap((a, index) => PRESETS.slice(index + 1)
-    .filter((b) => a.kin === b.kin && a.surface !== b.surface)
-    .map((b) => ({ kin: a.kin, from: a.id, to: b.id, ...kinship(metrics.get(a.id), metrics.get(b.id)) })));
-  return { score: mean(pairs.map(({ score }) => score)), pairs };
+  const pairs = [], scores = [];
+  for (let i = 0; i < PRESETS.length; i++) {
+    for (let j = i + 1; j < PRESETS.length; j++) {
+      const a = PRESETS[i], b = PRESETS[j];
+      if (a.kin !== b.kin || a.surface === b.surface) continue;
+      const pair = { kin: a.kin, from: a.id, to: b.id, ...kinship(metricOf(metrics, a.id), metricOf(metrics, b.id)) };
+      push(pairs, pair), push(scores, pair.score);
+    }
+  }
+  return { score: mean(scores), pairs };
 }
 
 /**
@@ -218,11 +237,15 @@ function stageKinship(metrics) {
  * @param {readonly Tier1Snapshot[]} stage1 @param {readonly Tier1Snapshot[]} stage2
  */
 export function compareVisualRhythm(stage1, stage2) {
-  const before = measureTier1(stage1, 'Stage 1');
-  const after = measureTier1(stage2, 'Stage 2');
-  const comparisons = PRESETS.map(({ id, surface, width, rows }) => ({
-    id, surface, width, ...(rows !== undefined && { rows }), stage1: before.get(id), stage2: after.get(id),
-  }));
+  const read = reader();
+  const before = measureTier1(read, stage1, 'Stage 1');
+  const after = measureTier1(read, stage2, 'Stage 2');
+  const comparisons = [];
+  for (let i = 0; i < PRESETS.length; i++) {
+    const { id, surface, width, rows } = PRESETS[i];
+    push(comparisons, { id, surface, width, ...(rows !== undefined && { rows }),
+      stage1: metricOf(before, id), stage2: metricOf(after, id) });
+  }
   const baseline = stageKinship(before), candidate = stageKinship(after);
   return { comparisons, kinship: { stage1: baseline, stage2: candidate, delta: candidate.score - baseline.score } };
 }
