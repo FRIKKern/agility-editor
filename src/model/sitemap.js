@@ -36,26 +36,46 @@ function own(value, key) {
 
 /** @typedef {{ index: number, page: SitePage, path: unknown, lastmod: unknown }} Listed */
 
+// Taken when the module loads, so a later change to Object cannot swap it.
+const { defineProperty } = Object;
+
+/** Defined, not pushed, so a setter on Array.prototype never sees an item.
+ * @param {unknown[]} list @param {unknown} item */
+const append = (list, item) =>
+  defineProperty(list, list.length, { value: item, writable: true, enumerable: true, configurable: true });
+
 /** The pages a sitemap lists, each with its index and its own path and lastmod, or null when the site's own `pages`
  * is not a dense list. A page is listed only when it is an object whose own draft and noindex are each missing or
- * not true: an accessor or a trap that throws on either is never listed.
+ * not true: an accessor or a trap that throws on either counts as true, so it is never listed.
  * @param {unknown} site @returns {Listed[] | null} */
 function listed(site) {
   const pages = own(site, 'pages');
   const length = denseLength(pages);
   if (length < 0) return null;
-  /** @type {Listed[]} */ const list = [];
+  // Each page's own fields, read once into a record with no prototype, so the filter below reads only them.
+  /** @type {(Listed & { draft: unknown, noindex: unknown })[]} */ const records = [];
   for (let index = 0; index < length; index++) {
     const page = own(pages, String(index));
     if (page === null || typeof page !== 'object') continue;
     const draft = own(page, 'draft'), noindex = own(page, 'noindex');
-    if (draft === true || noindex === true || draft === UNREADABLE || noindex === UNREADABLE) continue;
-    const path = own(page, 'path'), lastmod = own(page, 'lastmod');
-    const item = { index, page: /** @type {SitePage} */ (page), path, lastmod };
-    // Defined, not pushed, so a setter on Array.prototype never sees a page.
-    Object.defineProperty(list, list.length, { value: item, writable: true, enumerable: true, configurable: true });
+    append(records, {
+      __proto__: null, index, page: /** @type {SitePage} */ (page),
+      path: own(page, 'path'), lastmod: own(page, 'lastmod'),
+      draft: draft === UNREADABLE || draft, noindex: noindex === UNREADABLE || noindex,
+    });
   }
-  return list;
+  /** A filter over the records that calls nothing on Array.prototype.
+   * @param {(record: typeof records[number]) => boolean} keep */
+  const filter = (keep) => {
+    /** @type {Listed[]} */ const list = [];
+    for (let at = 0; at < records.length; at++) {
+      const record = records[at];
+      if (!keep(record)) continue;
+      append(list, { index: record.index, page: record.page, path: record.path, lastmod: record.lastmod });
+    }
+    return list;
+  };
+  return filter(({ draft, noindex }) => draft !== true && noindex !== true);
 }
 
 /** The pages a sitemap lists: not drafts and not noindex. A site whose own `pages` is not a dense list lists none.
