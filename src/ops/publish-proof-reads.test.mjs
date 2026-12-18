@@ -96,3 +96,51 @@ test('a hostile or revoked proxy is refused as data, its throw never passed on',
   ]);
   assert.equal(result.canonicalPayload, null);
 });
+
+test('a list is copied by its own canonical indices, never by its get trap', () => {
+  for (const key of ['-1', '01', '0.5', '-0']) {
+    let gets = 0;
+    const list = new Proxy([1], { ownKeys: () => [key, 'length'], get: () => (gets += 1) });
+    const input = fixture();
+    input.doc.fields.list = list;
+    const result = assemblePublishProof(input);
+    assert.deepEqual(result.blockers, [issue('proof-data', 'doc.fields.list', 'expected a dense list')], key);
+    assert.equal(gets, 0, key);
+  }
+});
+
+test('an approval is kept only when its copy still says approved', () => {
+  let reads = 0;
+  const review = new Proxy(approval('web'), {
+    getOwnPropertyDescriptor(target, key) {
+      const entry = Reflect.getOwnPropertyDescriptor(target, key);
+      if (key === 'status' && entry) entry.value = (reads += 1) === 1 ? 'approved' : 'rejected';
+      return entry;
+    },
+  });
+  const result = assemblePublishProof({ ...fixture(), stage2: { web: review } });
+  assert.deepEqual(result.blockers, [
+    issue('taste-status', 'stage2.web.status', 'Expected a pending, rejected or approved Taste review'),
+  ]);
+  assert.equal(result.stage, null);
+});
+
+test('an Email entry under both names is refused even when the key list hides one', () => {
+  const stage2 = new Proxy({ email: approval('email'), mail: { status: 'rejected' } }, { ownKeys: () => ['email'] });
+  const result = assemblePublishProof({ ...fixture(), stage2 });
+  assert.deepEqual(result.blockers, [
+    issue('proof-surface', 'stage2.email', 'Supply one Email entry per stage'),
+    issue('taste-status', 'stage2.email.status', 'Expected a pending, rejected or approved Taste review'),
+  ]);
+});
+
+test('a planted toJSON cannot add to the schema copy the payload is written from', () => {
+  const input = fixture(), payload = assemblePublishProof(input).canonicalPayload;
+  const result = patched([[Object.prototype, 'toJSON', data(function plant() {
+    Reflect.set(this, 'extra', hostile({}));
+    return this;
+  })]], () => assemblePublishProof(input));
+  assert.deepEqual(result.blockers, []);
+  assert.equal(result.canonicalPayload, payload);
+  assert.equal(Object.hasOwn(result.surfaces.web.checkpoint, 'extra'), false);
+});
