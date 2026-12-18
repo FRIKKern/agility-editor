@@ -10,6 +10,7 @@ import { webColumns, webPlacementLoss } from './web-placement-loss.js';
 import { bandOf, budget, listed, listOf, put } from './mail-columns-read.js';
 
 /** @typedef {import('./mail-columns-read.js').Budget} Budget */
+const SavedTypeError = TypeError;
 /** @typedef {{ columns: string[][], widths: number[] }} MailBand */
 
 export const MAIL_BAND_PX = 552;
@@ -102,8 +103,10 @@ export function columnStacks(ids, bands) {
  * @param {unknown} ids @param {unknown} rows @param {unknown} [bands] the transform's MailBand list */
 export function joinColumnRows(ids, rows, bands) {
   const b = budget(), list = listed(b, ids, 'the block ids'), out = listed(b, rows, 'the rows');
+  // A row per id, so a band placed by the ids never reaches past the rows to an inherited index.
+  if (out.length !== list.length) throw new SavedTypeError('expected a row for each block id');
   for (let i = 0; i < out.length; i += 1) {
-    if (typeof out[i] !== 'string') throw new TypeError('expected each row as a string');
+    if (typeof out[i] !== 'string') throw new SavedTypeError('expected each row as a string');
   }
   const found = placed(b, list, bands);
   for (let f = 0; f < found.length; f += 1) {
@@ -112,13 +115,13 @@ export function joinColumnRows(ids, rows, bands) {
     for (let index = 0; index < columns.length; index += 1) {
       const last = index === columns.length - 1, width = widths[index];
       put(out, at, (index ? '' : bandOpen(columns.length)) + columnOpen(width, width + (last ? 0 : GUTTER_PX), last) +
-        (out[at] ?? ''));
+        out[at]);
       at += columns[index].length;
-      put(out, at - 1, (out[at - 1] ?? '') + columnClose(last) + (last ? BAND_CLOSE : ''));
+      put(out, at - 1, out[at - 1] + columnClose(last) + (last ? BAND_CLOSE : ''));
     }
   }
   let html = '';
-  for (let i = 0; i < out.length; i += 1) html += out[i] ?? '';
+  for (let i = 0; i < out.length; i += 1) html += out[i];
   return html;
 }
 

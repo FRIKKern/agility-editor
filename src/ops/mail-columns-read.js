@@ -10,19 +10,17 @@ const prototypeOf = Reflect.getPrototypeOf, define = Reflect.defineProperty, has
 const isArray = Array.isArray, isSafeInteger = Number.isSafeInteger;
 const OBJECT_PROTOTYPE = Object.prototype, ARRAY_PROTOTYPE = Array.prototype;
 const SavedWeakMap = WeakMap, weakGet = WeakMap.prototype.get, weakSet = WeakMap.prototype.set;
-const weakHas = WeakMap.prototype.has, SavedWeakSet = WeakSet, setAdd = WeakSet.prototype.add;
-const setHas = WeakSet.prototype.has, SavedRangeError = RangeError;
+const weakHas = WeakMap.prototype.has, SavedRangeError = RangeError;
 const SavedTypeError = TypeError;
 
 /** The most visits and own keys one call reads. */
 export const MAX_STEPS = 100000;
 
-// Our own budget refusals, known by identity, so a proxy trap's catch never swallows one.
-const OVER = new SavedWeakSet();
-
 /** @typedef {{ list: boolean, data: Record<string, unknown>, indexes: number, keys: number }} Read */
 /** @typedef {import('./mail-columns.js').MailBand} MailBand */
-/** @typedef {{ steps: number, memo: WeakMap<object, Read | null> }} Budget */
+/** The call's steps, its memo, and its own refusal once past the budget, so a trap's catch never swallows it and
+ * no error from another call passes for it. @typedef {{ steps: number, memo: WeakMap<object, Read | null>,
+ *   over: RangeError | null }} Budget */
 
 /** Defines `value` at `key` as plain data: the descriptor has no prototype, and no setter runs.
  * @param {object} target @param {string | number} key @param {unknown} value */
@@ -35,9 +33,8 @@ export function put(target, key, value) {
 function charge(budget) {
   budget.steps += 1;
   if (budget.steps <= MAX_STEPS) return;
-  const error = new SavedRangeError('The mail columns are too large to read.');
-  apply(setAdd, OVER, [error]);
-  throw error;
+  budget.over ??= new SavedRangeError('The mail columns are too large to read.');
+  throw budget.over;
 }
 
 /** An array index, written the one way String writes it, else -1. @param {string} key */
@@ -70,7 +67,7 @@ function readOnce(budget, value, list) {
 
 /** A fresh budget and memo for one call. @returns {Budget} */
 export const budget = () => /** @type {Budget} */ (/** @type {unknown} */ (
-  { __proto__: null, steps: 0, memo: new SavedWeakMap() }));
+  { __proto__: null, steps: 0, memo: new SavedWeakMap(), over: null }));
 
 /** `value` read once in this call, charged as a visit; null when it is not a plain record or list.
  * @param {Budget} b @param {unknown} value @returns {Read | null} */
@@ -85,7 +82,7 @@ function read(b, value) {
     const plain = list ? prototype === ARRAY_PROTOTYPE : prototype === OBJECT_PROTOTYPE || prototype === null;
     if (plain) own = readOnce(b, value, list);
   } catch (error) {
-    if (apply(setHas, OVER, [error])) throw error;
+    if (b.over !== null) throw b.over;
     own = null;
   }
   apply(weakSet, b.memo, [value, own]);

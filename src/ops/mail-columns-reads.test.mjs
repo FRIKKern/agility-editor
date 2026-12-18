@@ -154,3 +154,33 @@ test('a band that names itself as a column, or a cycle through a band, is no ban
   looped.columns = [[looped]];
   equal(joinColumnRows([...IDS], [...ROWS], [looped]), PLAIN);
 });
+
+test('ids past the rows are refused before an inherited index or getter is read', () => {
+  let ran = 0;
+  const thrown = planted(Array.prototype, { get 2() { ran += 1; return 'planted'; } }, () => {
+    try { return joinColumnRows(['intro', 'left', 'right'], ['<tr>intro</tr>', '<tr>left</tr>'], [band()]); }
+    catch (error) { return error; }
+  });
+  ok(thrown instanceof TypeError && /a row for each block id/.test(thrown.message), String(thrown));
+  equal(ran, 0);
+});
+
+test('a page that replaces the global TypeError gets the one taken at load', () => {
+  const Saved = TypeError;
+  let made = 0;
+  const thrown = planted(globalThis, { TypeError: class extends Saved { constructor() { super(); made += 1; } } },
+    () => {
+      try { return joinColumnRows([...IDS], [...ROWS.slice(0, 3), 1], []); } catch (error) { return error; }
+    });
+  ok(thrown instanceof Saved && /each row/.test(thrown.message), String(thrown));
+  equal(made, 0);
+});
+
+test("a budget refusal from another call, thrown again by a trap, is that trap's throw and not this call's", () => {
+  let captured;
+  try { columnStacks(Array.from({ length: MAX_STEPS }, (_, i) => `b${i}`), []); } catch (error) { captured = error; }
+  ok(captured instanceof RangeError);
+  const replay = new Proxy({}, { getPrototypeOf() { throw captured; } });
+  deepEqual(columnStacks([...IDS], [replay, band()]), STACKS);
+  equal(joinColumnRows([...IDS], [...ROWS], [replay]), PLAIN);
+});
