@@ -11,14 +11,13 @@
 // Every node is read through roving-read.js, with built-ins taken at load: one read of each member a call needs, no
 // planted prototype member, setter or replaced built-in decides a block, its place or a note, and a node a trap makes
 // unreadable gives no block, no target and no change, never a thrown TypeError.
-import { areaOf, assign, invoke, isObject, items, member, numberOf, put, sized } from './roving-read.js';
+import { planNotes } from './roving-notes.js';
+import { areaOf, invoke, isObject, items, later, member, numberOf, plan, put, runPlan, sized } from './roving-read.js';
 
-const apply = Reflect.apply, SavedWeakMap = WeakMap;
-const mapGet = WeakMap.prototype.get, mapSet = WeakMap.prototype.set;
+const apply = Reflect.apply;
 
 
 const BLOCK = '[data-slot="agility-block"]';
-const SLOT = 'agility-block-positions';
 const KEYS = Object.freeze({ __proto__: null, ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true,
   Home: true, End: true });
 const MOVE = 'Space Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown';
@@ -140,51 +139,10 @@ export function rovingTarget(canvas, block, key) {
   return next && next.node !== block ? next.node : null;
 }
 
-const notes = new SavedWeakMap();
-let lastId = 0;
-
-/** A new element of `doc`, or null. @param {unknown} doc @param {string} tag @returns {object | null} */
-function made(doc, tag) {
-  const node = invoke(doc, 'createElement', [tag]);
-  return isObject(node) ? node : null;
-}
-
-/** The hidden notes beside the canvas that describe its blocks, one per block; outside the blocks so a block's own
- * words stay its own. @param {HTMLElement} canvas @param {unknown} doc @param {number} count
- * @returns {object[] | null} */
-function positionNotes(canvas, doc, count) {
-  let box = apply(mapGet, notes, [canvas]);
-  if (!box) {
-    box = made(doc, 'div');
-    if (!box) return null;
-    invoke(box, 'setAttribute', ['data-slot', SLOT]);
-    invoke(box, 'setAttribute', ['hidden', '']);
-    apply(mapSet, notes, [canvas, box]);
-  }
-  if (member(box, 'parentNode') !== member(canvas, 'parentNode')) {
-    const parent = member(canvas, 'parentElement');
-    if (isObject(parent)) invoke(parent, 'append', [box]);
-  }
-  const kids = items(member(box, 'childNodes'));
-  if (!kids) return null;
-  for (let i = kids.length - 1; i >= count; i--) invoke(kids[i], 'remove', []);
-  const out = sized(count);
-  for (let i = 0; i < count; i++) {
-    let note = i < kids.length ? kids[i] : null;
-    if (!note) {
-      note = made(doc, 'span');
-      if (!note) return null;
-      invoke(note, 'setAttribute', ['id', `${SLOT}-${++lastId}`]);
-      invoke(box, 'append', [note]);
-    }
-    put(out, i, note);
-  }
-  return /** @type {object[]} */ (out);
-}
-
 /**
  * Gives one block tabindex 0 and the rest -1, lists each block's keys, and describes each block by its place, its
- * selection and its own note. A canvas or node that cannot be read changes no more.
+ * selection and its own note. Everything is read first and each member looked up once per node; only then is the
+ * page changed, so a canvas or node that cannot be read changes nothing.
  * @param {HTMLElement} canvas
  */
 export function syncRoving(canvas) {
@@ -204,22 +162,24 @@ export function syncRoving(canvas) {
     }
     if (stop < 0) stop = first < 0 ? 0 : first;
     const cols = numberOf(invoke(canvas, 'getAttribute', ['data-cols']));
-    const list = positionNotes(canvas, doc, n);
+    const writes = plan(), list = planNotes(canvas, doc, n, writes);
     if (!list) return;
     for (let i = 0; i < n; i++) {
       const node = blocks[i].node, attr = blocks[i].attr, set = member(node, 'setAttribute');
-      const write = (/** @type {string} */ name, /** @type {string} */ value) => {
-        if (typeof set === 'function') apply(set, node, [name, value]);
-      };
-      write('tabindex', i === stop ? '0' : '-1');
       const keys = blockShortcuts(invoke(node, 'hasAttribute', ['data-arrangeable']) === true, cols);
-      if (attr('aria-keyshortcuts') !== keys) write('aria-keyshortcuts', keys);
-      const note = list[i], own = attr('aria-description'), id = invoke(note, 'getAttribute', ['id']);
+      const own = attr('aria-description'), note = list[i];
       const selected = picked[i] !== true ? '' : `, ${selectedWith(count - 1)}`;
       const text = `${i + 1} of ${n}${selected}${typeof own === 'string' && own ? `. ${own}` : ''}`;
-      if (member(note, 'textContent') !== text) assign(note, 'textContent', text);
-      if (typeof id === 'string' && attr('aria-describedby') !== id) write('aria-describedby', id);
+      later(writes, set, node, ['tabindex', i === stop ? '0' : '-1']);
+      if (attr('aria-keyshortcuts') !== keys) later(writes, set, node, ['aria-keyshortcuts', keys]);
+      if (note.text !== text) {
+        if (note.write.data) later(writes, put, undefined, [note.node, 'textContent', text]);
+        else later(writes, note.write.fn, note.node, [text]);
+      }
+      const id = note.id;
+      if (typeof id === 'string' && attr('aria-describedby') !== id) later(writes, set, node, ['aria-describedby', id]);
     }
+    runPlan(writes);
   } catch {
     // An unreadable canvas or node: nothing more is changed, and what was thrown is left alone.
   }

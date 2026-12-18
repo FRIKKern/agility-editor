@@ -48,14 +48,36 @@ export function member(target, key) {
   return typeof get === 'function' ? apply(get, target, []) : undefined;
 }
 
-/** Sets `key` on `target`: a found accessor's setter runs once, else it is defined as own data.
- * @param {unknown} target @param {string} key @param {unknown} value */
-export function assign(target, key, value) {
-  if (!isObject(target)) return;
-  const entry = found(target, key);
-  const set = entry !== undefined && apply(hasOwn, undefined, [entry, 'set']) ? entry.set : undefined;
-  if (typeof set === 'function') apply(set, target, [value]);
-  else put(target, key, value);
+/** `target`'s `key` and how to set it, from one lookup: its value as member reads it, and the found accessor's
+ * setter, else defining own data. @param {unknown} target @param {string} key
+ * @returns {{ value: unknown, fn: unknown, data: boolean }} */
+export function field(target, key) {
+  const entry = isObject(target) ? found(target, key) : undefined;
+  const has = (/** @type {string} */ name) => entry !== undefined && apply(hasOwn, undefined, [entry, name]);
+  const get = has('get') ? entry?.get : undefined, set = has('set') ? entry?.set : undefined;
+  const value = has('value') ? entry?.value : typeof get === 'function' ? apply(get, target, []) : undefined;
+  const how = { __proto__: null, value, fn: set, data: typeof set !== 'function' };
+  return /** @type {{ value: unknown, fn: unknown, data: boolean }} */ (/** @type {unknown} */ (how));
+}
+
+/** @typedef {{ ops: { fn: unknown, target: unknown, args: unknown[] }[], n: number }} Plan */
+
+/** A plan of writes, to run only once every read is done. @returns {Plan} */
+export const plan = () => /** @type {Plan} */ (/** @type {unknown} */ ({ __proto__: null, ops: sized(0), n: 0 }));
+
+/** Adds a call of `fn` on `target` with `args` to `writes`; one that is no function is skipped when run.
+ * @param {Plan} writes @param {unknown} fn @param {unknown} target @param {unknown[]} args */
+export function later(writes, fn, target, args) {
+  put(writes.ops, writes.n++, { __proto__: null, fn, target, args });
+}
+
+/** Runs the planned writes in order. A write that throws stops the rest; the ones before it stay.
+ * @param {Plan} writes */
+export function runPlan(writes) {
+  for (let i = 0; i < writes.n; i++) {
+    const op = writes.ops[i];
+    if (typeof op.fn === 'function') apply(op.fn, op.target, op.args);
+  }
 }
 
 /** Calls `target`'s method `key` once with `args`; undefined when it has none.
