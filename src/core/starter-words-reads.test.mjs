@@ -190,3 +190,17 @@ test('a list block\'s items are described once and named with no live built-in',
   deepEqual(after, starterNotes([list]));
   equal(starterNotes([list])[0].alone, LIST_NOTE);
 });
+
+test('a list whose own length is past 2^32 - 1 is unreadable and throws nothing', () => {
+  /** @param {unknown[]} target */
+  const huge = (target) => new Proxy(target, {
+    getOwnPropertyDescriptor(t, key) {
+      const entry = Reflect.getOwnPropertyDescriptor(t, key);
+      return key === 'length' ? { ...entry, value: 2 ** 40 } : entry;
+    },
+  });
+  deepEqual(alone([{ id: 'l', type: 'list', items: huge(['First point']) }, HEADING]), [HEADING_NOTE]);
+  equal(starterText(/** @type {never} */ (huge([{ alone: 'One.', item: 'One', words: true }]))), '');
+  deepEqual(alone([{ id: 'l', type: 'list', items: ['First point'] }]),
+    ['List “First point” still says its starter words.']);
+});

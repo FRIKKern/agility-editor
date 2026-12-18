@@ -50,6 +50,11 @@ function ownEntries(value, list) {
   }
 }
 
+/** An array length: a safe integer from 0 to 2^32 - 1; any other value makes a list unreadable.
+ * @param {unknown} value @returns {value is number} */
+const isLength = (value) => typeof value === 'number' && apply(isSafe, undefined, [value]) && value >= 0
+  && value <= 0xffffffff;
+
 /** @typedef {WeakMap<object, unknown>} Memo the copies made in one call, by the object they copy */
 
 /** A fresh memo for one call. @returns {Memo} */
@@ -67,7 +72,7 @@ export function snapshot(value, seen) {
   apply(memoSet, seen, [copy, copy]);
   const data = ownEntries(value, list);
   const length = /** @type {number} */ (list && data ? data.length : 0);
-  if (!data || (list && (typeof length !== 'number' || !apply(isSafe, undefined, [length]) || length < 0))) {
+  if (!data || (list && !isLength(length))) {
     apply(memoSet, seen, [value, undefined]);
     return undefined;
   }
@@ -94,7 +99,7 @@ function readList(value) {
   /** @type {unknown[]} */ const items = [];
   const data = isList(value) ? ownEntries(/** @type {object} */ (value), true) : null;
   const length = data ? data.length : -1;
-  if (typeof length !== 'number' || !apply(isSafe, undefined, [length]) || length < 0) return items;
+  if (!isLength(length)) return items;
   /** @type {number[]} */ const at = [];
   const keys = apply(ownKeys, undefined, [data]);
   for (let i = 0; i < keys.length; i++) {
