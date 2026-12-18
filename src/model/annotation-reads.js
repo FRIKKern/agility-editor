@@ -39,6 +39,11 @@ export const newList = () => /** @type {T[]} */ (construct(SavedArray, []));
  * @param {unknown[]} list @param {unknown} value */
 export const append = (list, value) => put(list, list.length, value);
 
+/** The record's own `key`, by the saved hasOwn: a key it lacks is undefined, whatever Object.prototype holds.
+ * @param {object} record @param {string} key @returns {unknown} */
+export const ownValue = (record, key) =>
+  apply(hasOwn, undefined, [record, key]) ? record[/** @type {keyof object} */ (key)] : undefined;
+
 /** @returns {Map<unknown, unknown>} */
 export const newMap = () => construct(SavedMap, []);
 /** @param {Map<unknown, unknown>} map @param {unknown} key */
@@ -116,8 +121,8 @@ export function readsOnce() {
       const got = read(value);
       if (got !== null && !got.list) return undefined;
       const length = got === null ? -1 : got.length;
-      // Fewer index keys than the length means a hole, so a length no keys back never drives the loop.
-      if (!apply(isSafeInteger, undefined, [length]) || length < 0 || got.items < length) return null;
+      // As many index keys as the length, no fewer (a hole) and no more (a length that hides an item).
+      if (!apply(isSafeInteger, undefined, [length]) || length < 0 || got.items !== length) return null;
       /** @type {unknown[]} */ const items = construct(SavedArray, [length]);
       for (let i = 0; i < length; i++) {
         if (!apply(hasOwn, undefined, [got.data, `${i}`])) return null;

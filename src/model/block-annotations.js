@@ -3,7 +3,8 @@
 // a trap that throws or a revoked proxy supplies nothing, so the checks below refuse it with their own TypeError.
 import { fieldPath } from './binding.js';
 import {
-  Refusal, append, freeze, hasText, mapHolds, mapLookup, mapPut, newList, newMap, newSet, readsOnce, setHolds, setPut,
+  Refusal, append, freeze, hasText, mapHolds, mapLookup, mapPut, newList, newMap, newSet, ownValue, readsOnce, setHolds,
+  setPut,
 } from './annotation-reads.js';
 
 /** @typedef {'web' | 'email' | 'tui'} Surface */
@@ -181,7 +182,9 @@ function referencesField(r, block, field) {
  * @param {Set<unknown> | undefined} fields @returns {Location}
  */
 function locate(r, anchor, rev, block, fields) {
-  const slot = anchor.target.slot, field = anchor.target.fieldPath;
+  // A target without a slot or field path has no own key for it, so read neither through Object.prototype.
+  const slot = /** @type {string | undefined} */ (ownValue(anchor.target, 'slot'));
+  const field = /** @type {string | undefined} */ (ownValue(anchor.target, 'fieldPath'));
   if (!block) return freeze({ state: 'orphaned', reason: 'block-missing' });
   if (slot !== undefined && r.record(block.slots)[slot] === undefined)
     return freeze({ state: 'orphaned', reason: 'slot-missing' });
