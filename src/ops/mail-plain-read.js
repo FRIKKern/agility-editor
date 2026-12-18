@@ -1,0 +1,137 @@
+// What mail-plain-text.js reads from a document, its fields and field titles, as own data with every built-in taken
+// at module load. `snapshot()` gives a reader for one call that describes each object once, however often it is met:
+// one key list, one descriptor per string key. No getter, setter or prototype member runs or supplies a value, and a
+// revoked or throwing proxy is no data. A record comes back with no prototype; a list is an array whose own index
+// keys are exactly 0 to length - 1 (an accessor keeps its place, holding nothing), so a hole or a length that
+// disagrees with its keys is no list. A cycle is cut where it closes. The text helpers use saved String and RegExp
+// members only, never a live replace, trim, join, repeat or test.
+
+export const apply = Reflect.apply, construct = Reflect.construct;
+const ownKeys = Reflect.ownKeys, describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty;
+const create = Object.create, hasOwn = Object.hasOwn, keysOf = Object.keys, isArray = Array.isArray;
+const isSafeInteger = Number.isSafeInteger, SavedArray = Array, SavedMap = Map, SavedSet = Set;
+const mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has;
+const setHas = Set.prototype.has, setAdd = Set.prototype.add, setDelete = Set.prototype.delete;
+const exec = RegExp.prototype.exec, slice = String.prototype.slice, trim = String.prototype.trim;
+const trimEnd = String.prototype.trimEnd, charCodeAt = String.prototype.charCodeAt;
+
+/** Defines `value` at `key` as plain data, so no prototype setter runs. @param {object} target
+ * @param {string | number} key @param {unknown} value */
+export function put(target, key, value) {
+  apply(define, undefined, [target, key, { __proto__: null, value, writable: true, enumerable: true,
+    configurable: true }]);
+}
+
+/** Appends `value` to a list this module or its caller made. @param {unknown[]} list @param {unknown} value */
+export const append = (list, value) => put(list, list.length, value);
+/** A fresh record with no prototype. @returns {Record<string, unknown>} */
+export const blank = () => apply(create, undefined, [null]);
+/** Whether `value` is an array, by the saved isArray; a revoked proxy is none. @param {unknown} value
+ * @returns {value is unknown[]} */
+export function isList(value) {
+  try { return apply(isArray, undefined, [value]); } catch { return false; }
+}
+/** A record's own keys, by the saved Object.keys. @param {object} value @returns {string[]} */
+export const keys = (value) => apply(keysOf, undefined, [value]);
+/** Whether `pattern` matches `text`, by the saved exec. @param {RegExp} pattern @param {string} text */
+export const matches = (pattern, text) => apply(exec, pattern, [text]) !== null;
+/** @param {string} text @param {number} start @param {number} [end] */
+export const cut = (text, start, end = text.length) => apply(slice, text, [start, end]);
+/** @param {string} text */
+export const trimmed = (text) => apply(trim, text, []);
+/** @param {string} text */
+export const trimmedEnd = (text) => apply(trimEnd, text, []);
+/** Whether `text` starts with `head`. @param {string} text @param {string} head */
+export const startsWith = (text, head) => cut(text, 0, head.length) === head;
+/** `count` copies of `text`. @param {string} text @param {number} count */
+export function repeat(text, count) {
+  let out = '';
+  for (let i = 0; i < count; i++) out += text;
+  return out;
+}
+/** The text with each CR LF or lone CR as LF, then each LF followed by `indent`. @param {string} text
+ * @param {string} [indent] */
+export function lines(text, indent = '') {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = apply(charCodeAt, text, [i]);
+    if (code === 13 && i + 1 < text.length && apply(charCodeAt, text, [i + 1]) === 10) continue;
+    out += code === 13 || code === 10 ? `\n${indent}` : cut(text, i, i + 1);
+  }
+  return out;
+}
+/** Whether a set holds `value`, by the saved has. @param {Set<unknown>} set @param {unknown} value */
+export const holds = (set, value) => apply(setHas, set, [value]);
+/** @param {Set<unknown>} set @param {unknown} value */
+export const enter = (set, value) => apply(setAdd, set, [value]);
+/** @param {Set<unknown>} set @param {unknown} value */
+export const leave = (set, value) => apply(setDelete, set, [value]);
+/** A set of `values`, filled by the saved add. @param {unknown[]} values @returns {Set<unknown>} */
+export function setOf(values) {
+  const set = construct(SavedSet, []);
+  for (let i = 0; i < values.length; i++) enter(set, values[i]);
+  return set;
+}
+
+/** An array index, written the one way String writes it, else -1. @param {string} key */
+function indexOf(key) {
+  const index = +key;
+  return apply(isSafeInteger, undefined, [index]) && index >= 0 && '' + index === key ? index : -1;
+}
+
+/** A reader for one call: each object is described and copied once, however often it is met; what a trap throws,
+ * a function or a symbol is undefined. @returns {(value: unknown) => unknown} */
+export function snapshot() {
+  const done = construct(SavedMap, []), open = construct(SavedSet, []);
+  /** @param {unknown} value @returns {unknown} */
+  function own(value) {
+    if (typeof value === 'function' || typeof value === 'symbol') return undefined;
+    if (value === null || typeof value !== 'object') return value;
+    if (apply(mapHas, done, [value])) return apply(mapGet, done, [value]);
+    if (holds(open, value)) return undefined;
+    enter(open, value);
+    try {
+      const copy = read(value);
+      apply(mapSet, done, [value, copy]);
+      return copy;
+    } finally { leave(open, value); }
+  }
+  /** One pass over the value's own string keys, each described once. @param {object} value */
+  function read(value) {
+    const data = blank();
+    let list = false, length = -1, count = 0;
+    try {
+      list = apply(isArray, undefined, [value]);
+      const names = apply(ownKeys, undefined, [value]);
+      for (let i = 0; i < names.length; i++) {
+        const key = names[i];
+        if (typeof key !== 'string') continue;
+        const field = apply(describe, undefined, [value, key]);
+        if (field === undefined) continue;
+        const plain = apply(hasOwn, undefined, [field, 'value']);
+        if (list && key === 'length') length = plain ? field.value : -1;
+        else if (list && indexOf(key) < 0) continue;
+        else {
+          if (list) count += 1;
+          if (plain && field.enumerable === true) put(data, key, field.value);
+          else if (list) put(data, key, undefined);
+        }
+      }
+    } catch {
+      return undefined;
+    }
+    if (!list) {
+      const names = keys(data);
+      for (let i = 0; i < names.length; i++) put(data, names[i], own(data[names[i]]));
+      return data;
+    }
+    if (!apply(isSafeInteger, undefined, [length]) || length < 0 || count !== length) return undefined;
+    /** @type {unknown[]} */ const items = construct(SavedArray, [length]);
+    for (let i = 0; i < length; i++) {
+      if (!apply(hasOwn, undefined, [data, '' + i])) return undefined;
+      put(items, i, own(data['' + i]));
+    }
+    return items;
+  }
+  return own;
+}
