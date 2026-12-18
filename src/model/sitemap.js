@@ -12,7 +12,10 @@ const { defineProperty, getOwnPropertyDescriptor, getPrototypeOf, hasOwn, protot
 const { apply } = Reflect;
 const { sort } = Array.prototype;
 const { slice } = String.prototype;
-const SafeURL = URL, toText = String;
+const SafeURL = URL, SafeError = Error, toText = String;
+/** @param {string} key */
+const urlGetter = (key) => /** @type {() => string} */ (getOwnPropertyDescriptor(URL.prototype, key)?.get);
+const hrefOf = urlGetter('href'), pathnameOf = urlGetter('pathname');
 
 /** @typedef {import('./site.js').SitePage} SitePage */
 
@@ -92,7 +95,7 @@ export function sitemapPages(site) {
 
 /** @param {string} code @param {string} path @param {string} message @returns {never} */
 function refuse(code, path, message) {
-  throw new Error(`${path || 'site'}: ${message}`, { cause: { code, path, message } });
+  throw new SafeError(`${path || 'site'}: ${message}`, { cause: { code, path, message } });
 }
 
 // The keys site.js reads by name on a site, a page and a section. readSite's copy keeps Object.prototype, so a key
@@ -141,26 +144,29 @@ function snapshot(site) {
 export function buildSitemap(site) {
   const copy = snapshot(site);
   refuseUnsafePrototype();
-  const { site: valid, findings: [finding] } = readSite(copy);
-  if (!valid) throw new Error(`${finding.path || 'site'}: ${finding.message}`, { cause: finding });
+  // Read by index, not destructured: an array pattern would call Array.prototype[Symbol.iterator].
+  const read = readSite(copy), valid = read.site, finding = read.findings[0];
+  if (!valid) throw new SafeError(`${finding.path || 'site'}: ${finding.message}`, { cause: finding });
   const origin = siteOrigin(own(valid, 'baseUrl'));
   if (!origin) refuse('base-url', 'baseUrl', 'baseUrl is an HTTPS origin without a trailing slash');
   const pages = listed(valid);
   if (!pages) refuse('pages', 'pages', 'a site needs at least one page');
-  /** @type {{ url: URL, lastmod: string | undefined }[]} */ const entries = [];
+  /** @type {{ href: string, pathname: string, lastmod: string | undefined }[]} */ const entries = [];
   for (let at = 0; at < pages.length; at++) {
     const { index, path, lastmod } = pages[at], to = sitePath(path);
     const message = 'a page path starts with one / and has no query, fragment or space';
     if (!to) refuse('page-path', `pages.${index}.path`, message);
     const date = typeof lastmod === 'string' ? lastmod : undefined;
-    append(entries, { __proto__: null, url: new SafeURL(to, origin), lastmod: date });
+    const url = new SafeURL(to, origin);
+    const href = apply(hrefOf, url, []), pathname = apply(pathnameOf, url, []);
+    append(entries, { __proto__: null, href, pathname, lastmod: date });
   }
-  apply(sort, entries, [({ url: a }, { url: b }) => a.pathname < b.pathname ? -1 : a.pathname > b.pathname ? 1 : 0]);
+  apply(sort, entries, [({ pathname: a }, { pathname: b }) => a < b ? -1 : a > b ? 1 : 0]);
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
   for (let at = 0; at < entries.length; at++) {
-    const { url, lastmod } = entries[at];
+    const { href, lastmod } = entries[at];
     const modified = lastmod === undefined ? '' : `<lastmod>${escapeXml(lastmod)}</lastmod>`;
-    xml += `  <url><loc>${escapeXml(url.href)}</loc>${modified}</url>\n`;
+    xml += `  <url><loc>${escapeXml(href)}</loc>${modified}</url>\n`;
   }
   return `${xml}</urlset>\n`;
 }

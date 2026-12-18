@@ -2,9 +2,11 @@
 // and a list that is not dense, or that a trap makes unreadable, is a finding, never a throw.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { validateSite } from './site.js';
+import { readSite, validateSite } from './site.js';
 import { checkRedirects } from './site-redirects.js';
-import { sitemapPages } from './sitemap.js';
+import { buildSitemap, sitemapPages } from './sitemap.js';
+import { copyData } from './intent.js';
+import { sitePath, siteOrigin } from './site-paths.js';
 
 /** @returns {any} */
 const site = (redirects) => ({
@@ -119,4 +121,61 @@ test('built-ins changed after the module loads are never called while redirects 
   assert.deepEqual(found, [['redirect-to', 'redirects.2.to'], ['redirect-status', 'redirects.2.status'],
     ['redirect-chain', 'redirects.0.to']]);
   assert.deepEqual(listed, [pages[0]]);
+});
+
+test('Error changed after load is never called while a sitemap is built or refused', () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'Error');
+  const Failure = Error, boom = () => { throw new Failure('a built-in changed after load ran'); };
+  const base = { type: 'site', id: 'site', baseUrl: 'https://example.test' };
+  const pages = [{ id: 'b', path: '/b', title: 'B' }, { id: 'a', path: '/a', title: 'A' }];
+  /** @type {any[]} */ const out = [];
+  try {
+    Object.defineProperty(globalThis, 'Error', { value: boom, configurable: true });
+    out[0] = buildSitemap({ ...base, pages });
+    try {
+      buildSitemap({ ...base, baseUrl: 'http://example.test', pages });
+    } catch (error) {
+      out[1] = error;
+    }
+  } finally {
+    Reflect.defineProperty(globalThis, 'Error', /** @type {PropertyDescriptor} */ (saved));
+  }
+  assert.match(out[0], /example\.test\/a<\/loc><\/url>\n {2}<url><loc>https:\/\/example\.test\/b</);
+  assert.ok(out[1] instanceof Error);
+  assert.match(out[1].message, /baseUrl/);
+});
+
+// copyData, readSite and site-paths.js call these too, so they count, pass through, and the sitemap adds no call.
+test('the array iterator and URL href and pathname changed after load are never called by the sitemap itself', () => {
+  const { prototype: url } = URL, counts = { all: 0 };
+  /** @type {[object, string | symbol, 'get' | 'value'][]} */
+  const swaps = [[Array.prototype, Symbol.iterator, 'value'], [url, 'href', 'get'], [url, 'pathname', 'get']];
+  const saved = swaps.map(([owner, key]) => /** @type {PropertyDescriptor} */ (
+    Object.getOwnPropertyDescriptor(owner, key)));
+  const pages = [{ id: 'c', path: '/c', title: 'C' }, { id: 'a', path: '/a', title: 'A' },
+    { id: 'b', path: '/b', title: 'B' }];
+  const site = { type: 'site', id: 'site', baseUrl: 'https://example.test', pages };
+  const counted = (/** @type {() => void} */ body) => {
+    const before = counts.all;
+    try {
+      for (let at = 0; at < swaps.length; at++) {
+        const kind = swaps[at][2], real = saved[at][kind];
+        const pass = function () { counts.all++; return Reflect.apply(real, this, []); };
+        Object.defineProperty(swaps[at][0], swaps[at][1], { [kind]: pass, configurable: true });
+      }
+      body();
+    } finally {
+      for (let at = 0; at < swaps.length; at++) Reflect.defineProperty(swaps[at][0], swaps[at][1], saved[at]);
+    }
+    return counts.all - before;
+  };
+  let xml = '';
+  const built = counted(() => { xml = buildSitemap(site); });
+  const others = counted(() => {
+    readSite(copyData(site, '', () => { throw new Error('copy'); }));
+    siteOrigin('https://example.test');
+    for (let at = 0; at < pages.length; at++) sitePath(pages[at].path);
+  });
+  assert.equal(built, others);
+  assert.match(xml, /test\/a<\/loc><\/url>\n {2}<url><loc>https:\/\/example\.test\/b<\/loc><\/url>\n {2}<url><loc>h/);
 });
