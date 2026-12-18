@@ -53,7 +53,8 @@ export function linkFragment(url) {
   return /** @type {string} */ (apply(slice, apply(hashOf, parsed, []), [1]));
 }
 
-/** A lookup over a Map's own entries, or over an own data `get` function; anything else is refused.
+/** A lookup over a Map's own entries, or over an own data `get` function; anything else, or a `get` that throws, is
+ * refused with a fresh error.
  * @param {unknown} targets @returns {(key: string) => unknown} */
 function lookup(targets) {
   if ((typeof targets !== 'object' && typeof targets !== 'function') || targets === null) {
@@ -73,7 +74,13 @@ function lookup(targets) {
   }
   const get = slot !== undefined && apply(hasOwn, undefined, [slot, 'value']) ? slot.value : undefined;
   if (typeof get !== 'function') throw typeError('anchor targets must be a Map or own data get');
-  return (key) => apply(get, targets, [key]);
+  return (key) => {
+    try {
+      return apply(get, targets, [key]);
+    } catch {
+      throw typeError('anchor targets get must not throw');
+    }
+  };
 }
 
 /** HTML tries the URL spelling before the percent-decoded one. A count that is not a number is no count.

@@ -97,6 +97,9 @@ test('hostile proxies and values are refused as data with fresh errors, and no c
   refused(() => anchorCount(throwing(new Map([['a', 1]])), 'a'), /anchor targets/u);
   refused(() => anchorCount(throwing({ get: () => 1 }), 'a'), /anchor targets/u);
   refused(() => anchorCount(proxy, 'a'), /anchor targets/u);
+  const get = new Proxy(() => 1, { apply() { throw trap; }, get() { throw trap; } });
+  refused(() => anchorCount(/** @type {any} */ ({ get }), 'a'), /anchor targets get must not throw/u);
+  refused(() => anchorCount(/** @type {any} */ ({ get() { throw trap; } }), 'a'), /must not throw/u);
   const coerced = /** @type {any} */ ({
     [Symbol.toPrimitive]() { throw trap; }, valueOf() { throw trap; }, toString() { throw trap; },
   });
