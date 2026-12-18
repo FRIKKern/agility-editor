@@ -11,10 +11,10 @@ pick a task ─► write the check first ─► plant its defect: the check must
 ## Words we use
 
 - **Law:** a numbered rule for how the editor must behave or look, with a metric, a threshold, a check and a planted defect.
-- **Judge** (planned): the separate grader that will render a page and decide whether it may publish. It returns a **proof bundle** for one exact revision.
+- **Judge:** the separate grader that renders a page and decides whether it may publish. It returns a **proof bundle** for one exact revision.
 - **Publish wall** (planned): a fail-closed gate in Barkpark's core that will refuse to publish without that proof.
 - **Journey:** a task a person does in the editor, from start to finish, signed off by someone who did not build it.
-- **Seams:** the four shapes other work depends on (the layout format, the edit operations, the proof bundle and the editor's embed contract). They change only by adding.
+- **Seams:** the five shapes other work depends on (the layout format, the edit operations, the proof bundle, the editor's embed contract and the chrome contract agents drive). They change only by adding.
 - **Known-miss row:** a written, measured exception that lets a number drop on purpose, with its size.
 
 ## The verification core
@@ -77,7 +77,7 @@ and `/live` under the published stylesheet at five widths, not pixels on the ori
 
 ## Decisions
 
-A decision that changes the format, the four seams or a law gets its own page, numbered and dated. A decision is superseded by a new page, never edited.
+A decision that changes the format, the five seams or a law gets its own page, numbered and dated. A decision is superseded by a new page, never edited.
 
 ## Reporting problems
 

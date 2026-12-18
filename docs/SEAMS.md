@@ -130,7 +130,7 @@ stylesheet for both.
 
 ## Seam 4: the element's embed contract
 
-Owner: this repository (`element/`), served by Barkpark under `/v1/embed/agility` from M1. The frozen `bp-paper-*` names and `/v1/embed/canvas` are not
+Owner: this repository (`src/element/`), served by Barkpark under `/v1/embed/agility` from M1. The frozen `bp-paper-*` names and `/v1/embed/canvas` are not
 touched.
 
 ```html
