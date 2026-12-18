@@ -3,9 +3,10 @@
 // a record keeps its own enumerable data, so no getter, setter or Object.prototype member runs or supplies a value; a
 // list counts only when its own data `length` is a whole number up to 2^32 - 1 and it holds exactly that many own
 // data indexes and nothing else, Symbol keys and accessors included. A revoked or throwing proxy reads as no object.
-// The memo keeps the raw read; every value a read visits counts against MAX_STEPS, a shared object once per path,
-// so a chain of shared objects costs what it expands to, and a copy cuts a cycle to null. A read past MAX_STEPS, or
-// a copy past MAX_DEPTH, stops the call with a RelationsReadError that names it. Every built-in is taken at load.
+// The memo keeps the raw read; each own key it lists and every value a read visits count against MAX_STEPS, a shared
+// object once per path, so a chain of shared objects costs what it expands to, and a copy cuts a cycle to null. A
+// read past MAX_STEPS, even inside one object's keys, or a copy past MAX_DEPTH, stops the call with a
+// RelationsReadError that names it. Every built-in is taken at load.
 
 const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys;
 const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, hasOwn = Object.hasOwn;
@@ -80,14 +81,15 @@ function indexOf(key) {
   return apply(isInteger, undefined, [index]) && index >= 0 && index < MAX_LENGTH && '' + index === key ? index : -1;
 }
 
-/** A list's items by index, each own key described once; null unless every key is an index below `length` or
- * `length` itself, and the indexes number exactly `length`. @param {object} value @param {(string | symbol)[]} keys
- * @returns {Own | null} */
-function listOf(value, keys) {
+/** A list's items by index, each own key described once and counted as a visit; null unless every key is an index
+ * below `length` or `length` itself, and the indexes number exactly `length`. @param {Reads} reads
+ * @param {object} value @param {(string | symbol)[]} keys @returns {Own | null} */
+function listOf(reads, value, keys) {
   /** @type {unknown[]} */ const values = [];
   /** @type {unknown} */ let length;
   let sawLength = false, indexes = 0;
   for (let i = 0; i < keys.length; i += 1) {
+    step(reads);
     const key = keys[i];
     if (typeof key !== 'string') return null;
     const entry = apply(describe, undefined, [value, key]);
@@ -108,15 +110,17 @@ function listOf(value, keys) {
   return { __proto__: null, list: true, names: [], values };
 }
 
-/** One pass over an object's own keys, each described once. A trap's throw, a revoked proxy or a lying list is null.
- * @param {object} value @returns {Own | null} */
-function ownOf(value) {
+/** One pass over an object's own keys, each described once and counted as a visit, so a read past MAX_STEPS stops
+ * before it ends. A trap's throw, a revoked proxy or a lying list is null. @param {Reads} reads @param {object} value
+ * @returns {Own | null} */
+function ownOf(reads, value) {
   try {
     const list = apply(isArray, undefined, [value]), keys = apply(ownKeys, undefined, [value]);
-    if (list) return listOf(value, keys);
+    if (list) return listOf(reads, value, keys);
     /** @type {string[]} */ const names = [];
     /** @type {unknown[]} */ const values = [];
     for (let i = 0; i < keys.length; i += 1) {
+      step(reads);
       const key = keys[i];
       if (typeof key !== 'string') continue;
       const entry = apply(describe, undefined, [value, key]);
@@ -126,7 +130,9 @@ function ownOf(value) {
       }
     }
     return { __proto__: null, list: false, names, values };
-  } catch {
+  } catch (error) {
+    // Our own stop passes through; anything a caller's trap throws reads as no object.
+    if (error === STOP) throw error;
     return null;
   }
 }
@@ -136,7 +142,7 @@ function ownOf(value) {
 function rawOf(reads, value) {
   if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
   if (apply(mapHas, reads.raw, [value])) return apply(mapGet, reads.raw, [value]);
-  const own = ownOf(value);
+  const own = ownOf(reads, value);
   apply(mapSet, reads.raw, [value, own]);
   return own;
 }

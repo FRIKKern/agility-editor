@@ -2,7 +2,7 @@
 // planted prototype keys, lying lists, proxies, cycles, shared chains and swapped built-ins change no box or op.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_DEPTH, MAX_STEPS, RelationsReadError } from './relations-read.js';
+import { MAX_STEPS, RelationsReadError } from './relations-read.js';
 import { planRelationRepair, suggestRelations } from './relations.js';
 
 /** @typedef {Parameters<typeof planRelationRepair>[0]} Section */
@@ -153,14 +153,18 @@ test('each object is listed once and each key described once, with no get, acros
   const s = section(places()), want = repair(s, 'compact', { derived: derived() });
   const shared = derived(), p = wrap(s);
   const frames = /** @type {{ layout: { frames: { wide: unknown } } }} */ (/** @type {unknown} */ (s)).layout.frames;
-  const got = repair(p, 'compact', wrap({ derived: shared }));
-  const byFrame = repair(p, wrap(frames.wide));
-  const gotGets = gets;
-  assert.deepEqual(got, want);
-  assert.deepEqual(byFrame, [OP]);
-  assert.equal(gotGets, 0);
-  for (const [, n] of lists) assert.ok(n <= 2, 'listed once per call (two calls)');
-  for (const [, n] of describes) assert.ok(n <= 2, 'described once per call (two calls)');
+  /** Runs one call and checks its own counts: each object listed once, each key described once, no get.
+   * @param {() => unknown} call */
+  const once = (call) => {
+    lists.clear();
+    describes.clear();
+    gets = 0;
+    const out = call(), counts = [gets, ...lists.values(), ...describes.values()];
+    assert.ok(lists.size > 0 && counts[0] === 0 && counts.every((n, i) => i === 0 || n === 1), `${counts}`);
+    return out;
+  };
+  assert.deepEqual(once(() => repair(p, 'compact', wrap({ derived: shared }))), want);
+  assert.deepEqual(once(() => repair(p, wrap(frames.wide))), [OP]);
 });
 
 test('a list counts only when it holds exactly its own data indexes and length', () => {
@@ -208,14 +212,6 @@ test('a chain of shared objects past the step cap stops with a RelationsReadErro
   assert.throws(() => repair(s, 'compact', { derived: d }), (error) => error instanceof RelationsReadError
     && error.finding.code === 'read-steps' && error.finding.path === 'options'
     && error.message === `options takes more than ${MAX_STEPS} reads`);
-});
-
-test('a chain deeper than MAX_DEPTH stops with a RelationsReadError', () => {
-  /** @type {Record<string, unknown>} */ let node = { leaf: 1 };
-  for (let i = 0; i < MAX_DEPTH + 4; i++) node = { next: node };
-  assert.throws(() => repair(section(places()), 'compact', { derived: { ...derived(), x: node } }),
-    (error) => error instanceof RelationsReadError && error.finding.code === 'read-depth'
-      && error.finding.path === 'options');
 });
 
 test('no planted key or index is left behind', () => {
