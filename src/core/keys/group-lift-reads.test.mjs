@@ -131,3 +131,30 @@ test('boxes are copied as plain data: a cycle or a function refuses the lift, a 
     .handled, false);
   assert.deepEqual(space({ boxes: derived }, { ...compact, ids: [...compact.ids, 'first'] }).lifted, compact);
 });
+
+test('a key comes from a class prototype only, never a plain one; a history member is its own', () => {
+  let hits = 0;
+  const getter = Object.create({ get key() { hits += 1; return 'ArrowRight'; } });
+  assert.deepEqual(placeOps(fresh(), wide, getter), []);
+  assert.deepEqual(placeOps(fresh(), wide, Object.create({ key: 'ArrowRight' })), []);
+  const history = Object.create(createStack());
+  assert.throws(() => keyLift({ history }).press(fresh(), wide, key('ArrowDown')), fresh_);
+  assert.equal(hits, 0);
+});
+
+test('a list with a hidden index is no list', () => {
+  const ids = ['first', 'second'], s = fresh(), area = s.layout.frames.wide.places.first.area;
+  define(ids, 1, { enumerable: false });
+  define(area, 2, { enumerable: false });
+  assert.deepEqual(placeOps(fresh(), { frame: 'wide', ids }, key('ArrowRight')), []);
+  assert.deepEqual(placeOps(s, wide, key('ArrowRight')), []);
+});
+
+test('a shared object in the boxes is read once, as is an acyclic web of them', () => {
+  let reads = 0, web = new Proxy({}, { ownKeys: (t) => (reads += 1, Reflect.ownKeys(t)) });
+  for (let i = 0; i < 16; i += 1) web = { a: web, b: web };
+  const boxes = () => ({ ...derived(), spare: { area: [9, 1, 10, 6], web } });
+  assert.equal(placeOps(fresh(), compact, key('ArrowDown'), boxes).length, 2);
+  assert.equal(reads, 1);
+  assert.equal(space({ boxes }, compact).handled, true);
+});
