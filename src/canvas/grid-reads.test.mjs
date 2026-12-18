@@ -158,3 +158,33 @@ test('a built-in replaced after load decides nothing', (t) => {
     Object.values = saved.values;
   }
 });
+
+test('a record where text or a number belongs draws as it does on main, and never throws', (t) => {
+  const canvas = canvasFor(t);
+  const state = asState({ selected: [{}], lifted: { frame: {}, ids: [{}] }, fields: [{ name: {}, title: {} }] });
+  const fields = ['id', 'type', 'text', 'heading', 'label', 'caption', 'alt', 'href', 'level'];
+  for (const type of ['paragraph', 'heading', 'figure', 'form', 'action', 'link', 'divider', 'list']) {
+    for (const key of fields) {
+      const section = twoBlocks();
+      section.blocks[0] = { type, id: 'p1', text: 'One', [key]: {} };
+      assert.doesNotThrow(() => renderCanvas(canvas, asSection(section), 'wide', state), `${type}.${key}`);
+    }
+  }
+  const objectId = twoBlocks();
+  objectId.blocks[0] = { type: 'paragraph', id: as({}), text: 'One' };
+  objectId.id = as({});
+  assert.ok(renderCanvas(canvas, asSection(objectId), 'wide', state));
+  assert.equal(canvas.dataset.section, '', 'a record is no section id');
+  assert.equal(drawn(canvas), ':false b2:false', 'a record is no block id');
+  const objectCols = twoBlocks();
+  objectCols.layout.frames.wide.cols = as({});
+  assert.ok(renderCanvas(canvas, asSection(objectCols), 'wide', state));
+  assert.equal(canvas.dataset.cols, undefined, 'a frame with no whole column count draws nothing');
+  assert.equal(drawn(canvas), '');
+  const area = twoBlocks(), places = Object.values(area.layout.frames.wide.places ?? {});
+  for (const place of places) place.area = as([{}, {}, {}, {}]);
+  assert.doesNotThrow(() => renderCanvas(canvas, asSection(area), 'wide', state));
+  const node = canvas.ownerDocument.createElement('div');
+  paintArea(node, [as({}), 2, as({}), 3]);
+  assert.equal(node.dataset.area, ',2,,3');
+});

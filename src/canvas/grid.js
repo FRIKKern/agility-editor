@@ -9,7 +9,9 @@ import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import { effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
-import { copyOf, field, idsOf, isAction, larger, lengthOf, listHas, put, saved } from './grid-read.js';
+import {
+  colsOf, copyOf, field, idsOf, isAction, larger, lengthOf, listHas, put, saved, textOf,
+} from './grid-read.js';
 export { EMPTY_BOX_STYLE } from './empty-page.js';
 export { availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
@@ -128,17 +130,16 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   const typeNames = field(copiedState, 'showTypeNames'), showTypeNames = typeNames === undefined || truthy(typeNames);
   const fields = /** @type {FieldTitles | undefined} */ (field(copiedState, 'fields'));
   const active = effectiveFrame(section, frameName);
-  const frame = frameAt(section, active);
-  if (!section || !frame) {
+  const frame = frameAt(section, active), cols = colsOf(frame);
+  if (!section || !cols) {
     if (!clearOld(canvas, gen)) return false;
     canvas.style.paddingInline = '';
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
-    if (section) canvas.dataset.section = /** @type {string} */ (field(section, 'id') ?? '');
+    if (section) canvas.dataset.section = textOf(field(section, 'id'));
     else delete canvas.dataset.section;
     return true;
   }
-  const cols = /** @type {number} */ (field(frame, 'cols'));
   const places = resolvePlaces(section, active), placed = apply(valuesOf, undefined, [places]);
   let nextRow = 1;
   for (let i = 0; i < placed.length; i++) {
@@ -152,8 +153,8 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   for (let b = 0; b < count; b++) {
     const block = /** @type {Block} */ (field(blocks, `${b}`));
     if (block === null || typeof block !== 'object') continue;
-    const id = /** @type {string} */ (field(block, 'id'));
-    const place = typeof id === 'string' ? placeOf(places, id) : undefined;
+    const id = textOf(field(block, 'id'));
+    const place = id ? placeOf(places, id) : undefined;
     const area = /** @type {number[]} */ (field(place, 'area') ?? [nextRow, 1, nextRow + 1, cols + 1]);
     if (!place) nextRow += 1;
     const node = doc.createElement('div');
@@ -178,7 +179,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   }
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
-  canvas.dataset.section = /** @type {string} */ (field(section, 'id') ?? '');
+  canvas.dataset.section = textOf(field(section, 'id'));
   canvas.style.paddingInline = sectionPadding(section);
   canvas.dataset.frame = active;
   canvas.dataset.cols = toText(cols);

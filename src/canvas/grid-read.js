@@ -1,7 +1,9 @@
 // What grid.js reads from a section and a render state, as own data with every built-in taken at load. A value is
 // copied once per call: each object's own keys are listed once and each key described once, so no getter, prototype
 // member or trap supplies a value, a list's own length is read once, and a shared or cyclic object stays one copy.
-// Records are copied with no prototype; lists stay lists with an own value at every index (a hole is undefined).
+// Records are copied onto RECORD, a frozen prototype with no string key that converts to text as a plain object does,
+// so no polluted member is reached and a record used as text never throws. Lists stay lists with an own value at every
+// index (a hole is undefined).
 // An object a trap makes unreadable, or a list with no own whole length, copies as no value.
 const SavedReflect = Reflect, SavedObject = Object, SavedArray = Array, SavedNumber = Number;
 const SavedString = String, SavedBoolean = Boolean, SavedMap = Map, SavedSet = Set, SavedWeakMap = WeakMap;
@@ -10,6 +12,9 @@ const { create, hasOwn, values: valuesOf } = SavedObject, isArray = SavedArray.i
 const { isInteger, isSafeInteger } = SavedNumber, most = Math.max;
 const { get: mapGet, set: mapSet, has: mapHas } = SavedMap.prototype, { has: setHas, add: setAdd } = SavedSet.prototype;
 const { get: weakGet, set: weakSet } = SavedWeakMap.prototype;
+
+/** The prototype of every copied record: no string key, and '[object Object]' as text, as Object.prototype gives. */
+const RECORD = SavedObject.freeze(create(null, { [Symbol.toPrimitive]: { value: () => '[object Object]' } }));
 
 /** Saved built-ins grid.js calls, so a page that replaces one later changes nothing it draws. */
 export const saved = SavedObject.freeze({ __proto__: null, apply, valuesOf, isInteger, most, toText: SavedString,
@@ -84,7 +89,7 @@ export function copyOf(value) {
         keys = null;
       }
     }
-    const to = list && length >= 0 ? [] : !list && keys !== null ? apply(create, undefined, [null]) : undefined;
+    const to = list && length >= 0 ? [] : !list && keys !== null ? apply(create, undefined, [RECORD]) : undefined;
     apply(mapSet, copies, [item, to]);
     if (to !== undefined) put(queue, queue.length, { from: item, to, keys, length });
     return to;
@@ -132,4 +137,16 @@ export const larger = (a, b) => apply(most, undefined, [a, b]);
 export function isAction(block) {
   const type = field(block, 'type');
   return type === 'action' || type === 'button' || type === 'link';
+}
+
+/** A key or id read as text: a string as it is, a number as String writes it, anything else as ''.
+ * @param {unknown} value */
+export const textOf = (value) => typeof value === 'string' ? value
+  : typeof value === 'number' ? SavedString(value) : '';
+
+/** A frame's column count when it is a whole number from 1, else 0. @param {unknown} frame */
+export function colsOf(frame) {
+  const cols = field(frame, 'cols');
+  const whole = apply(isSafeInteger, undefined, [cols]) && /** @type {number} */ (cols) >= 1;
+  return whole ? /** @type {number} */ (cols) : 0;
 }
