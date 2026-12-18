@@ -180,3 +180,38 @@ test('the field checks are frozen tables with no prototype', () => {
   equal(COLLECTION_FIELDS.list.start(2 ** 60), false);
   equal(COLLECTION_FIELDS.list.ordered('yes'), false);
 });
+
+test('review repros: live Boolean and String members, getters behind boundSlots, identity, holes, a bad length', () => {
+  equal(swapped(globalThis, 'Boolean', () => true, () => submit('', {})), false);
+  equal(swapped(String.prototype, 'replace', function () {
+    return this;
+  }, () => items(['a  b'], LIST)), false);
+  let hits = 0;
+  const title = { get() {
+    hits++;
+    return 'X';
+  }, enumerable: true };
+  const form = (binding) => Object.defineProperty({ type: 'form', binding }, 'title', title);
+  equal(boundCollectionEdit(form({ field: 'intro' }), ['intro']), false);
+  equal(boundCollectionEdit({ type: 'form', binding: Object.defineProperty({}, 'field', title) }, ['intro']), false);
+  equal(hits, 0);
+  const a = { id: 'a' }, { proxy: revoked, revoke } = Proxy.revocable({}, {});
+  a.self = a;
+  revoke();
+  refuses(() => sameData(a, a));
+  refuses(() => sameData(revoked, revoked));
+  refuses(() => sameData([revoked], [revoked]));
+  equal(sameData(Array(1), []), false);
+  // eslint-disable-next-line no-sparse-arrays
+  equal(sameData([, 1], [, 1]), false);
+  const shared = { list: [1, { b: 2 }] };
+  equal(sameData(shared, shared), true);
+  const liar = (value) => new Proxy([''], { getOwnPropertyDescriptor(target, key) {
+    const entry = Reflect.getOwnPropertyDescriptor(target, key);
+    return key === 'length' ? { ...entry, value } : entry;
+  } });
+  for (const length of [-1, 0.5, 2 ** 53]) {
+    refuses(() => items(liar(length), { items: [] }));
+    refuses(() => sameData(liar(length), ['']));
+  }
+});

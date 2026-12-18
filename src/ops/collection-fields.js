@@ -1,51 +1,45 @@
 // A list's and a form's patchable fields (patch-block.js). Values may be proxies beside page code that replaced
-// built-ins or polluted a prototype, so checks read own data only, with built-ins taken at load: no accessor,
-// prototype, iterator or array method runs. An accessor, hole, cycle or throwing trap fails the check, and what the
-// trap threw is never passed on.
-import { cleanWords } from '../model/block-words.js';
+// built-ins or polluted a prototype, so checks read own data with built-ins taken at load. An accessor, hole, cycle
+// or throwing trap fails the check; the trap's throw is never passed on.
 import { boundField } from '../model/bound-display.js';
 import { FORM_INTRO_KEYS, FORM_LABEL_KEYS, formIntroBound } from '../model/form-words.js';
 import { listItem } from '../model/list-items.js';
 
-const { construct, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys } = Reflect;
+const { apply, construct, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys } = Reflect;
 const { create, freeze, hasOwn, is } = Object;
 const { isFinite, isSafeInteger } = Number;
-const OBJECT = Object.prototype, isArray = Array.isArray, Unreadable = TypeError;
+const OBJECT = Object.prototype, isArray = Array.isArray, Unreadable = TypeError, exec = RegExp.prototype.exec;
 
 /** A fresh TypeError, never what a trap threw. @returns {never} */
 function fault() {
   throw construct(Unreadable, ['expected own data properties']);
 }
 
-/** Defines data, so no prototype setter runs. @param {object} on @param {PropertyKey} key */
-const put = (on, key, value) =>
-  defineProperty(on, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, enumerable: true,
-    writable: true, configurable: true }));
-
-/** @param {any} value @param {PropertyKey} key */
-function slot(value, key) {
+/** Calls a saved built-in; a trap's throw faults. */
+function read(fn, value, key) {
   try {
-    return getOwnPropertyDescriptor(value, key);
+    return apply(fn, undefined, [value, key]);
   } catch {
     return fault();
   }
 }
+const slot = (value, key) => read(getOwnPropertyDescriptor, value, key);
 
-/** An own data property; an accessor faults. @param {unknown} value @param {string} key */
+/** Defines data: no prototype setter runs. */
+const put = (on, key, value) =>
+  defineProperty(on, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, enumerable: true,
+    writable: true, configurable: true }));
+
+/** An own data property; an accessor faults. */
 function own(value, key) {
   const entry = slot(value, key);
   return entry === undefined ? undefined : hasOwn(entry, 'value') ? entry.value : fault();
 }
 
-/** Own enumerable data, read once into a record with no prototype. @param {object} value */
+/** Own enumerable data, read once, with no prototype. */
 function data(value) {
-  const bag = create(null);
-  let keys, size = 0;
-  try {
-    keys = ownKeys(value);
-  } catch {
-    return fault();
-  }
+  const bag = create(null), keys = read(ownKeys, value);
+  let size = 0;
   for (let i = 0; i < keys.length; i++) {
     const entry = typeof keys[i] === 'string' ? slot(value, keys[i]) : undefined;
     if (!entry?.enumerable) continue;
@@ -55,68 +49,62 @@ function data(value) {
   return { bag, size };
 }
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
 function record(value) {
-  if (value === null || typeof value !== 'object') return false;
-  try {
-    const proto = isArray(value) ? undefined : getPrototypeOf(value);
-    return proto === OBJECT || proto === null;
-  } catch {
-    return fault();
-  }
+  if (value === null || typeof value !== 'object' || read(isArray, value)) return false;
+  const proto = read(getPrototypeOf, value);
+  return proto === OBJECT || proto === null;
 }
 
-/** A dense array's items, fresh; else null. @param {unknown} value @returns {any[] | null} */
+/** A dense array's items, fresh; else null. @returns {any[] | null} */
 function list(value) {
-  try {
-    if (!isArray(value)) return null;
-  } catch {
-    return fault();
-  }
+  if (!read(isArray, value)) return null;
   const length = own(value, 'length'), items = [];
+  if (typeof length !== 'number' || !isSafeInteger(length) || length < 0 || length > 0xffffffff) fault();
   for (let i = 0; i < length; i++) {
     const entry = slot(value, i);
-    put(items, i, entry !== undefined && hasOwn(entry, 'value') ? entry.value : fault());
+    put(items, i, entry && hasOwn(entry, 'value') ? entry.value : fault());
   }
   return items;
 }
 
-/** @param {readonly string[]} keys */
-function keysOf(keys) {
-  const copy = [];
-  for (let i = 0; i < keys.length; i++) put(copy, i, keys[i]);
-  return freeze(copy);
-}
-const LABEL_KEYS = keysOf(FORM_LABEL_KEYS), INTRO_KEYS = keysOf(FORM_INTRO_KEYS);
-const WORD_KEYS = keysOf(['text', 'content']);
+const LABEL_KEYS = freeze([...FORM_LABEL_KEYS]), INTRO_KEYS = freeze([...FORM_INTRO_KEYS]);
+const WORD_KEYS = freeze(['text', 'content']);
 
-const visible = (value) => Boolean(cleanWords(value));
+// block-words.js: `visible` is hasText; `itemWords` holds when cleanWords keeps a string as is.
+const WORD = /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}\u2800]/u;
+const UNCLEAN = /\p{Bidi_Control}|[\s\p{Cc}]{2}|(?! )[\s\p{Cc}]|^ | $/u;
+const visible = (value) => typeof value === 'string' && apply(exec, WORD, [value]) !== null;
+const itemWords = (value) => isFinite(value) || value === '' || (visible(value) && !apply(exec, UNCLEAN, [value]));
+
+/** A deep copy of own data, records with no prototype. */
+function plain(value, path = [], depth = 0) {
+  if (value === null || typeof value !== 'object') return value;
+  for (let i = 0; i < depth; i++) if (path[i] === value) fault();
+  put(path, depth, value);
+  const out = list(value) ?? data(value).bag, keys = ownKeys(out);
+  for (let i = 0; i < keys.length; i++) if (keys[i] !== 'length') out[keys[i]] = plain(out[keys[i]], path, depth + 1);
+  return out;
+}
 const optional = (value) => typeof value === 'string';
 
-/** @param {any} block @param {unknown} fields */
 export function boundCollectionEdit(block, fields) {
   try {
-    const type = own(block, 'type');
-    if (type === 'list') return Boolean(boundField(block));
+    const copy = plain(block), type = record(copy) ? copy.type : undefined;
+    if (type === 'list') return !!boundField(copy);
     const keys = type === 'form' ? list(fields) : null;
     for (let i = 0; keys && i < keys.length; i++) {
-      for (let j = 0; j < INTRO_KEYS.length; j++) if (keys[i] === INTRO_KEYS[j]) return formIntroBound(block);
+      for (let j = 0; j < INTRO_KEYS.length; j++) if (keys[i] === INTRO_KEYS[j]) return formIntroBound(copy);
     }
   } catch {}
   return false;
 }
 
-/** @param {any} a @param {any} b @param {unknown[]} path @param {number} depth @returns {boolean} */
 function same(a, b, path = [], depth = 0) {
-  if (is(a, b)) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return is(a, b);
   for (let i = 0; i < depth; i++) if (path[i] === a) return fault();
-  let proto;
-  try {
-    proto = getPrototypeOf(a) === getPrototypeOf(b);
-  } catch {
-    return fault();
-  }
+  const xs = list(a), ys = list(b);
+  if (!xs !== !ys || (xs && xs.length !== ys.length)) return false;
+  const proto = read(getPrototypeOf, a) === read(getPrototypeOf, b);
   const x = data(a), y = data(b), keys = ownKeys(x.bag);
   if (!proto || x.size !== y.size) return false;
   put(path, depth, a);
@@ -126,7 +114,7 @@ function same(a, b, path = [], depth = 0) {
   return true;
 }
 
-/** Both arguments have passed the patch's data checks. @param {unknown} stored @param {unknown} proposed */
+/** Both have passed the patch's data checks. */
 export function sameData(stored, proposed) {
   try {
     return same(stored, proposed);
@@ -177,8 +165,6 @@ function submit(value, block) {
   return (!hasOwn(a, 'label') || hasOwn(b, 'label')) && onlyTextChanges(a, b, SUBMIT_WORDS);
 }
 
-const itemWords = (value) => isFinite(value) || (typeof value === 'string' && value === cleanWords(value));
-
 /** Keys of `from` outside ITEM_KEYS; -1 when `match` and one differs in `to`. */
 function extras(from, to, match) {
   const keys = ownKeys(from);
@@ -192,7 +178,7 @@ function extras(from, to, match) {
 }
 
 function validItem(value, old) {
-  if (!record(value)) return itemWords(value) && Boolean(listItem(value).text);
+  if (!record(value)) return itemWords(value) && !!listItem(value).text;
   const next = data(value).bag;
   if (hasOwn(next, 'checked') && typeof next.checked !== 'boolean') return false;
   const previous = record(old) ? data(old).bag : create(null);
@@ -204,14 +190,14 @@ function validItem(value, old) {
     if (hasOwn(next, key) && !itemWords(next[key]) && !(hasOwn(previous, key) && same(previous[key], next[key])))
       return false;
   }
-  const { text, lists } = listItem(next);
-  return Boolean(text || lists.length);
+  const { text, lists } = listItem(plain(next));
+  return !!(text || lists.length);
 }
 
 function items(value, block) {
   const next = list(value), previous = list(own(block, 'items')) ?? [];
   if (!next) return false;
-  // Each carried-over structure or legacy row needs its own source. Reassign a source if two rows could use it.
+  // Each carried-over structure or legacy row needs a source of its own.
   const candidates = [];
   for (let i = 0; i < next.length; i++) {
     if (validItem(next[i])) continue;
@@ -238,7 +224,7 @@ function items(value, block) {
   return true;
 }
 
-/** Frozen checks with no prototype; a fault answers false. @param {Record<string, Function>} checks */
+/** Frozen checks with no prototype; a fault answers false. */
 function guarded(checks) {
   const out = create(null), keys = /** @type {string[]} */ (ownKeys(checks));
   for (let i = 0; i < keys.length; i++) {
