@@ -7,7 +7,10 @@
 // ghost table in conditional comments holds the same columns there (as mail-vml.js does for its boxes), top-aligned.
 import { columnWidths } from './side-by-side.js';
 import { webColumns, webPlacementLoss } from './web-placement-loss.js';
+import { bandOf, budget, listed, listOf, put } from './mail-columns-read.js';
 
+/** @typedef {import('./mail-columns-read.js').Budget} Budget */
+const SavedTypeError = TypeError;
 /** @typedef {{ columns: string[][], widths: number[] }} MailBand */
 
 export const MAIL_BAND_PX = 552;
@@ -56,41 +59,70 @@ export function mailLayout(section, chunks) {
   return { bands, columns: Math.max(1, ...bands.map(({ columns }) => columns.length)), losses: loss ? [loss] : [] };
 }
 
-/** The bands whose blocks run in order in `ids`, each with the index of its first block.
- * @param {readonly string[]} ids @param {readonly MailBand[]} bands */
-const placed = (ids, bands) => bands.flatMap((band) => {
-  const at = ids.indexOf(band.columns[0]?.[0]);
-  return at < 0 || band.columns.flat().some((id, i) => ids[at + i] !== id) ? [] : [{ ...band, at }];
-});
+// columnStacks and joinColumnRows read their caller's ids, rows and bands once per call as own data
+// (mail-columns-read.js), by indexed loops: no Array member is looked up live, so a replaced one decides nothing.
+/** The bands whose blocks run in order in `ids`, each with the index of its first block; a band that is not data
+ * is left out. @param {Budget} b @param {readonly unknown[]} ids @param {unknown} bands */
+function placed(b, ids, bands) {
+  /** @type {(MailBand & { at: number })[]} */ const out = [];
+  const list = bands === undefined ? [] : listOf(b, bands) ?? [];
+  for (let i = 0; i < list.length; i += 1) {
+    const band = bandOf(b, list[i]);
+    if (!band) continue;
+    let at = -1;
+    for (let k = 0; at < 0 && k < ids.length; k += 1) if (ids[k] === band.columns[0][0]) at = k;
+    let next = at, fits = at >= 0;
+    for (let c = 0; fits && c < band.columns.length; c += 1) {
+      const column = band.columns[c];
+      for (let r = 0; fits && r < column.length; r += 1) fits = next < ids.length && ids[next++] === column[r];
+    }
+    if (fits) put(out, out.length, { columns: band.columns, widths: band.widths, at });
+  }
+  return out;
+}
 
 /** Each row's stack: `band/column` for a row in a column, '' outside any band. A callout gap spaces two callouts
  * only within one stack, so a column's first row stays level with its neighbours' (mail-render.js).
- * @param {readonly string[]} ids @param {readonly MailBand[]} [bands] */
-export function columnStacks(ids, bands = []) {
-  const out = ids.map(() => '');
-  placed(ids, bands).forEach(({ columns, at: first }, band) => {
-    let at = first;
-    columns.forEach((column, index) => column.forEach(() => { out[at++] = `${band}/${index}`; }));
-  });
+ * @param {unknown} ids @param {unknown} [bands] the transform's MailBand list */
+export function columnStacks(ids, bands) {
+  const b = budget(), list = listed(b, ids, 'the block ids');
+  /** @type {string[]} */ const out = [];
+  for (let i = 0; i < list.length; i += 1) put(out, i, '');
+  const found = placed(b, list, bands);
+  for (let band = 0; band < found.length; band += 1) {
+    const { columns } = found[band];
+    let at = found[band].at;
+    for (let c = 0; c < columns.length; c += 1) {
+      for (let r = 0; r < columns[c].length; r += 1) put(out, at++, `${band}/${c}`);
+    }
+  }
   return out;
 }
 
 /** Join rendered block rows, wrapping each band's rows in its column markup.
- * @param {readonly string[]} ids @param {readonly string[]} rows @param {readonly MailBand[]} [bands] */
-export function joinColumnRows(ids, rows, bands = []) {
-  const out = [...rows];
-  for (const { columns, widths, at: first } of placed(ids, bands)) {
-    let at = first;
-    columns.forEach((column, index) => {
-      const last = index === columns.length - 1;
-      const width = widths[index];
-      out[at] = (index ? '' : bandOpen(columns.length)) + columnOpen(width, width + (last ? 0 : GUTTER_PX), last) +
-        out[at];
-      at += column.length;
-      out[at - 1] += columnClose(last) + (last ? BAND_CLOSE : '');
-    });
+ * @param {unknown} ids @param {unknown} rows @param {unknown} [bands] the transform's MailBand list */
+export function joinColumnRows(ids, rows, bands) {
+  const b = budget(), list = listed(b, ids, 'the block ids'), out = listed(b, rows, 'the rows');
+  // A row per id, so a band placed by the ids never reaches past the rows to an inherited index.
+  if (out.length !== list.length) throw new SavedTypeError('expected a row for each block id');
+  for (let i = 0; i < out.length; i += 1) {
+    if (typeof out[i] !== 'string') throw new SavedTypeError('expected each row as a string');
   }
-  return out.join('');
+  const found = placed(b, list, bands);
+  for (let f = 0; f < found.length; f += 1) {
+    const { columns, widths } = found[f];
+    let at = found[f].at;
+    for (let index = 0; index < columns.length; index += 1) {
+      const last = index === columns.length - 1, width = widths[index];
+      put(out, at, (index ? '' : bandOpen(columns.length)) + columnOpen(width, width + (last ? 0 : GUTTER_PX), last) +
+        out[at]);
+      at += columns[index].length;
+      put(out, at - 1, out[at - 1] + columnClose(last) + (last ? BAND_CLOSE : ''));
+    }
+  }
+  let html = '';
+  for (let i = 0; i < out.length; i += 1) html += out[i];
+  return html;
 }
 
 const WIDTH = '([1-9]\\d{0,2})';
