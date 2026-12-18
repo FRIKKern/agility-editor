@@ -37,7 +37,8 @@ const NOT_DROPS = 'the drops must be a list of own path strings';
 export const LEDGER_VERSION = 1;
 
 /** Who must sign and that nobody has yet. A signed ledger needs the owner's recorded sign-off, never this code. */
-export const SIGNOFF = /** @type {Signoff} */ (freeze({ status: 'unsigned', signer: 'owner' }));
+// Frozen at load, when the built-ins are taken, so a page that replaces Object.freeze later changes no sign-off.
+export const SIGNOFF = /** @type {Signoff} */ (Object.freeze({ status: 'unsigned', signer: 'owner' }));
 
 /** Defines `value` at `key` as plain data. The descriptor has no prototype, so a planted Object.prototype.get cannot
  * make it an accessor, and no setter runs. @param {object} target @param {PropertyKey} key @param {unknown} value */
@@ -55,6 +56,22 @@ function insert(list, value, rank) {
 }
 
 const self = (/** @type {string} */ item) => item;
+
+// The built-ins blockLedger names as Object, so its ledger reads as the plain code it replaces.
+const SAVED_OBJECT = freeze({ __proto__: null, freeze });
+
+/** `list` with its own iterator, so spreading it reads its items and never Array.prototype's iterator or a planted
+ * next. @param {string[]} list @returns {string[]} */
+function listed(list) {
+  const iterate = () => {
+    let at = 0;
+    const step = () => at < list.length
+      ? { __proto__: null, value: list[at++], done: false } : { __proto__: null, value: undefined, done: true };
+    return { __proto__: null, next: step };
+  };
+  defineProperty(list, Symbol.iterator, /** @type {PropertyDescriptor} */ ({ __proto__: null, value: iterate }));
+  return list;
+}
 
 /** @param {readonly string[]} list @param {string} item */
 function includes(list, item) {
@@ -137,10 +154,10 @@ export function lossLedger(from, to) {
  * own enumerable string keys and the drops' own items are read once each; an accessor, a hole, a value that is not a
  * string or a trap's throw refuses with a TypeError.
  * @param {string} from @param {string} to @param {Readonly<Record<string, string>>} map
- * @param {boolean} bound whether the plan carries the block's binding @param {readonly string[]} drops
+ * @param {boolean} bound whether the plan carries the block's binding @param {readonly string[]} given
  * @returns {BlockLedger}
  */
-export function blockLedger(from, to, map, bound, drops) {
+export function blockLedger(from, to, map, bound, given) {
   const declared = lossLedger(from, to);
   const read = reader();
   if (map === null || (typeof map !== 'object' && typeof map !== 'function')) throw new SavedTypeError(NOT_A_MAP);
@@ -163,18 +180,20 @@ export function blockLedger(from, to, map, bound, drops) {
   if (bound) insert(kept, 'binding', self);
   let list = false;
   try {
-    list = isArray(drops);
+    list = isArray(given);
   } catch {
     list = false;
   }
-  const length = list ? read(drops, 'length') : undefined;
+  const length = list ? read(given, 'length') : undefined;
   const size = length !== undefined && length !== FAILED && hasOwn(length, 'value') ? length.value : -1;
   if (!isSafeInteger(size) || size < 0) throw new SavedTypeError(NOT_DROPS);
-  /** @type {string[]} */ const dropped = [];
-  for (let i = 0; i < size; i += 1) place(dropped, i, text(read(drops, i), NOT_DROPS));
+  /** @type {string[]} */ const items = [];
+  for (let i = 0; i < size; i += 1) place(items, i, text(read(given, i), NOT_DROPS));
+  const Object = SAVED_OBJECT, drops = listed(items);
   return freeze({
-    version: LEDGER_VERSION, from: declared.from, to: declared.to, mapped: freeze(mapped),
-    kept: freeze(kept), dropped: freeze(dropped), declared, signoff: SIGNOFF,
+    version: LEDGER_VERSION, from: declared.from, to: declared.to, mapped: freeze(mapped), kept: freeze(kept),
+    dropped: Object.freeze([...drops]),
+    declared, signoff: SIGNOFF,
   });
 }
 
