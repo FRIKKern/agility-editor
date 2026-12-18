@@ -15,6 +15,8 @@ export const ASPECT_KINSHIP = Object.freeze({
 });
 const GROUPS = Object.freeze(Object.entries(ASPECT_KINSHIP));
 
+/** A viewport id for a message; what is no string is never coerced. @param {unknown} id */
+const named = (id) => (typeof id === 'string' ? id : 'the reference');
 const EPSILON = 1e-7; // Fractional track boundaries in pixels.
 
 /** @param {string} viewportId @param {unknown} bounds @param {unknown} boxes */
@@ -34,7 +36,7 @@ export function frameIssues(viewportId, bounds, boxes) {
       add('column-starvation', 'allocated tracks are too narrow', max(0, minWidth - width));
     }
     const spill = max(by - y, num(box, 'requiredHeight') - num(box, 'height'),
-      bh === null ? 0 : y + num(box, 'height') - (by + /** @type {number} */ (bh)));
+      bh === null ? 0 : y + num(box, 'height') - (by + num(bounds, 'height')));
     if (spill > EPSILON) add('vertical-spill', 'box or text exceeds its vertical bounds', spill);
   }
   return issues;
@@ -96,7 +98,7 @@ export function kinship(frames) {
         for (let i = 0; i < found.length; i++) push(issues, found[i]);
         if (reference && frame !== reference && !sameStructure(reference, frame, id)) {
           push(issues, { code: 'kinship-divergence', path, viewportId, message:
-            `block order, width or placement differs from ${at(at(reference, 'viewport'), 'id')}` });
+            `block order, width or placement differs from ${named(at(at(reference, 'viewport'), 'id'))}` });
         }
       }
     }

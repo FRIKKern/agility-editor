@@ -41,7 +41,7 @@ const revoked = () => {
 /** @param {ReturnType<typeof packBreakpoints>['frames']} frames */
 const ids = (frames) => frames.map((f) => f.boxes.map((b) => b.id));
 
-test('Object.prototype supplies no focal point, layer, insets or frame', () => {
+test('Object.prototype supplies no focal point, layer, insets, height or frame', () => {
   const clean = packBreakpoints(createM1Page());
   const one = packBreakpoint(createM1Page(), MAIL);
   const got = [
@@ -50,7 +50,10 @@ test('Object.prototype supplies no focal point, layer, insets or frame', () => {
     planted(Object.prototype, 'insets', { left: 50 }, () => packBreakpoint(createM1Page(), MAIL)),
     planted(Object.prototype, 'compact', { cols: 8, places: {} }, () => packBreakpoints(createM1Page())),
   ];
+  const tall = planted(Object.prototype, 'height', 100, () => [packBreakpoints(createM1Page()),
+    packBreakpoint(createM1Page(), MAIL)]);
   assert.deepEqual(got, [clean, clean, one, clean]);
+  assert.deepEqual(tall, [clean, one]);
 });
 
 test('a hole in the block list is no block, whatever Array.prototype holds', () => {
@@ -122,6 +125,12 @@ test('packed frames given back are read as own data: an accessor box or a lying 
   const codes = got.flatMap(({ issues }) => issues.map(({ code }) => code));
   assert.ok(!codes.includes('missing-viewport'), codes.join());
   assert.deepEqual(evaluateKinship(structuredClone(frames)), kinship);
+  const odd = structuredClone(frames);
+  Reflect.set(odd[0].boxes[1], 'x', [5]);
+  Reflect.set(odd[0].bounds, 'height', { n: 1 });
+  Reflect.set(odd[5], 'cols', {});
+  const marked = evaluateKinship(odd);
+  assert.equal(marked.length, 3, 'a list or record in a number field is no number, and nothing throws');
 });
 
 test('no page-replaceable member this module calls runs', () => {
@@ -139,4 +148,11 @@ test('no page-replaceable member this module calls runs', () => {
         evaluateKinship(all.frames)]);
     assert.deepEqual(got, [all, one, kin], String(key));
   }
+  // A callable stand-in, since place.js still calls the live Number(); only its MAX_SAFE_INTEGER differs.
+  const real = Number;
+  const number = Object.setPrototypeOf((/** @type {unknown} */ value) => real(value), real);
+  Object.defineProperty(number, 'MAX_SAFE_INTEGER', { value: -1 });
+  const got = planted(globalThis, 'Number', number, () => [packBreakpoints(page),
+    packBreakpoint(page, { ...MAIL, insets: { left: 4 } }), evaluateKinship(all.frames)]);
+  assert.deepEqual(got, [all, one, kin], 'Number');
 });

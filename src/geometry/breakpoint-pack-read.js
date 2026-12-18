@@ -9,6 +9,7 @@ const toSorted = Array.prototype.toSorted, trimString = String.prototype.trim;
 const SavedMap = Map, { get: mapGet, set: mapSet, has: mapHas } = Map.prototype;
 const SavedSet = Set, { has: setHas, add: setAdd } = Set.prototype;
 export const SavedTypeError = TypeError, SavedRangeError = RangeError, isSafeInteger = Number.isSafeInteger;
+export const MAX_SAFE = Number.MAX_SAFE_INTEGER;
 export const { abs, max, min, round } = Math;
 
 /** @param {unknown} value @returns {value is object} */
@@ -22,8 +23,12 @@ export const push = (list, value) => put(list, list.length, value);
  * @param {unknown} value @param {PropertyKey} key @returns {unknown} */
 export const at = (value, key) => (isObject(value) && hasOwn(value, key)
   ? /** @type {Record<PropertyKey, unknown>} */ (value)[key] : undefined);
-/** `at`, for a line, a width or a count. @param {unknown} value @param {PropertyKey} key */
-export const num = (value, key) => /** @type {number} */ (at(value, key));
+/** `at`, for a line, a width or a count: what is no number is NaN, never coerced. @param {unknown} value
+ * @param {PropertyKey} key @returns {number} */
+export const num = (value, key) => {
+  const found = at(value, key);
+  return typeof found === 'number' ? found : NaN;
+};
 /** A copied list, or an empty one. @param {unknown} value @returns {readonly unknown[]} */
 export const listAt = (value) => (isArray(value) ? value : []);
 /** @param {string} text @returns {string} */

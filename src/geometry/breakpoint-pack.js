@@ -2,8 +2,9 @@
 // Inputs are read once per call as own data (breakpoint-pack-read.js), with built-ins taken at load.
 import { validateSection } from '../model/place.js';
 import {
-  among, at, isSafeInteger, keysOf, listAt, listCopy, mapGetValue, mapHasValue, mapSetValue, max, min, newMap, newSet,
-  num, ownCopy, push, round, SavedRangeError, SavedTypeError, setAddValue, setHasValue, sortedLines, trim,
+  among, at, isSafeInteger, keysOf, listAt, listCopy, mapGetValue, mapHasValue, mapSetValue, MAX_SAFE, max, min,
+  newMap, newSet, num, ownCopy, push, round, SavedRangeError, SavedTypeError, setAddValue, setHasValue, sortedLines,
+  trim,
 } from './breakpoint-pack-read.js';
 import { ASPECT_KINSHIP, frameIssues, kinship } from './breakpoint-kinship.js';
 import { areaToRect, gridSnapshot, selectFrame } from './breakpoints.js';
@@ -62,6 +63,9 @@ function referenceFrame(section) {
   return undefined;
 }
 
+/** A viewport's own height budget; Object.prototype gives none. @param {Tier1Viewport} viewport */
+const heightOf = (viewport) => /** @type {number | undefined} */ (at(viewport, 'height'));
+
 /** @param {unknown} request a copy */
 function resolveViewport(request) {
   const requested = at(request, 'surface'), width = at(request, 'width'), height = at(request, 'height');
@@ -71,13 +75,13 @@ function resolveViewport(request) {
     const item = TIER1_VIEWPORTS[i];
     if (item.surface === surface && item.width === width) canonical = item;
   }
-  if (!canonical || (surface === 'tui' && height !== undefined && height !== canonical.height)) {
+  if (!canonical || (surface === 'tui' && height !== undefined && height !== at(canonical, 'height'))) {
     throw new SavedRangeError('expected a Tier-1 viewport');
   }
   /** @type {Tier1Viewport} */
   const viewport = { ...canonical, ...(height === undefined ? {} : { height: /** @type {number} */ (height) }) };
   const grid = computeSurfaceGrid({ surface: viewport.surface === 'email' ? 'mail' : viewport.surface,
-    width: viewport.width, height: viewport.height, insets: /** @type {Insets} */ (at(request, 'insets')) });
+    width: viewport.width, height: heightOf(viewport), insets: /** @type {Insets} */ (at(request, 'insets')) });
   return { viewport, grid };
 }
 
@@ -99,10 +103,10 @@ function packFrame(section, reference, request) {
   const layout = at(section, 'layout'), source = at(at(layout, 'frames'), preferred);
   const frame = at(source, 'places') ? source : reference;
   const bounds = /** @type {Bounds} */ (viewport.id === 'web-768'
-    ? at(computeSurfaceGrid({ surface: 'mail', width: viewport.width, height: viewport.height,
+    ? at(computeSurfaceGrid({ surface: 'mail', width: viewport.width, height: heightOf(viewport),
       insets: /** @type {Insets} */ (at(request, 'insets')) }), 'sheet')
     : at(grid, 'sheet') ?? at(grid, 'safeArea'));
-  const cols = num(grid, 'cols'), minTouchSize = num(grid, 'minTouchSize'), tui = viewport.surface === 'tui';
+  const cols = num(grid, 'cols'), touchSize = at(grid, 'minTouchSize'), tui = viewport.surface === 'tui';
   const row = at(at(layout, 'grid'), 'row');
   const rowHeight = tui ? 1 : (typeof row === 'string' && ROW_HEIGHTS[row]) || 48;
   const tracks = gridSnapshot({ width: num(bounds, 'width'), cols, rowHeight, left: num(bounds, 'x') });
@@ -126,7 +130,7 @@ function packFrame(section, reference, request) {
     const rect = areaToRect(tracks, area), width = num(rect, 'width');
     const measured = measureTextBlock(textFields(block), { surface: tui ? 'tui' : 'web', width });
     const type = at(block, 'type');
-    const touch = typeof type === 'string' && INTERACTIVE[type] ? minTouchSize ?? 0 : 0;
+    const touch = typeof type === 'string' && INTERACTIVE[type] && typeof touchSize === 'number' ? touchSize : 0;
     /** @type {Omit<Box, 'y' | 'height'>} */
     const plan = { id, area, x: num(rect, 'x'), width, collapsedSpan: keepPosition && edge(start) === targetEnd,
       requiredWidth: num(measured, 'maxTokenWidth'), requiredHeight: max(num(measured, 'requiredHeight'), touch),
@@ -155,7 +159,7 @@ function packFrame(section, reference, request) {
     for (let j = 0; j < ending.length; j++) {
       y = max(y, /** @type {number} */ (mapGetValue(offsets, ending[j].area[0])) + ending[j].requiredHeight);
     }
-    if (y > Number.MAX_SAFE_INTEGER) throw new SavedRangeError('block rows exceed the coordinate range');
+    if (y > MAX_SAFE) throw new SavedRangeError('block rows exceed the coordinate range');
     mapSetValue(offsets, line, y);
     previous = line;
   }
