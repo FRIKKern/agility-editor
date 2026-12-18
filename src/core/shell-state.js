@@ -128,7 +128,7 @@ function stateOf(read, state) {
   try {
     for (let at = 0; at < KEYS.length; at += 1) s[KEYS[at]] = read(state, KEYS[at]);
     const panels = read(state, 'collapsedPanels');
-    if (!isObject(panels)) throw BROKEN;
+    if (!isObject(panels) || typeof (s.width ?? 0) !== 'number') throw BROKEN;
     for (let at = 0; at < PANELS.length; at += 1) s.collapsed[PANELS[at]] = read(panels, PANELS[at]);
   } catch {
     throw new TypeErr('Expected a shell state');

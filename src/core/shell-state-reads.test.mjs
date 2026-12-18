@@ -105,6 +105,20 @@ test('a hostile or revoked proxy is refused with our own error, and an action is
   throws(() => createShell('page-builder', null), ours(/shell options/));
 });
 
+test('a width that is no number is refused before any comparison converts it', () => {
+  let ran = 0;
+  const start = createShell('page-builder', { width: 1280 });
+  const counted = { valueOf() { ran += 1; return 320; } };
+  for (const width of [new Proxy({}, { get: trap }), revoked(), counted, Symbol('width'), '320']) {
+    const state = /** @type {any} */ ({ ...start, width });
+    throws(() => layoutOf(state), ours(/^Expected a shell state$/));
+    throws(() => reduce(state, { type: 'set-mode', mode: 'compact-focus' }), ours(/^Expected a shell state$/));
+  }
+  equal(ran, 0);
+  deepEqual(layoutOf({ ...start, width: null }), layoutOf(createShell()));
+  equal(layoutOf({ ...start, width: 320 }).narrow, true);
+});
+
 test('each (object, key) is described once per call, even when the state is the action, and never read by get', () => {
   /** @type {string[]} */ const seen = [];
   /** @type {string[]} */ const got = [];
