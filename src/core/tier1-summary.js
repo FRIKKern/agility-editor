@@ -1,6 +1,6 @@
 // The plain-text summary of a Tier 1 report, beside page code that may replace an Array, String or RegExp member:
 // each of the report's objects is read once as own data (tier1-report-read.js), and no built-in is looked up live.
-import { append, itemAt, oneLine, readList, readOwn, text } from './tier1-report-read.js';
+import { append, itemAt, oneCall, oneLine, readList, readOwn, text } from './tier1-report-read.js';
 
 /** @typedef {import('./tier1-report.js').Summary} Summary */
 
@@ -13,6 +13,11 @@ const title = (id) => typeof id === 'string' ? TITLES[id] : undefined;
 
 /** Format a report for plain-text output, each of its objects read once as own data. @param {Summary} report */
 export function formatTier1Summary(report) {
+  return oneCall(() => summary(report));
+}
+
+/** @param {Summary} report */
+function summary(report) {
   const r = readOwn(report).data, stage1 = readOwn(r.stage1).data, stage2 = readOwn(r.stage2).data;
   const surfaces = readOwn(r.surfaces).data, fallbacks = readList(stage2.fallbackSurfaces);
   let fallback = '';

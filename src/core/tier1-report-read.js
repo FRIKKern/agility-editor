@@ -1,13 +1,15 @@
 // The one read of the evidence a Tier 1 report is built from. It runs beside page code that may replace a Reflect,
 // Object, Array, Number, String or RegExp member, or plant a getter, setter or key on Object.prototype or
 // Array.prototype, so every built-in it uses is taken here, at load, and called through the saved Reflect.apply.
-// Each object's keys are read once and each key's descriptor once: no getter runs, no prototype supplies a value and
-// a proxy cannot answer twice. A list's own `length` must be a whole number from 0 to 2^32 - 1, and an index at or
-// past it refuses the list, so a proxy cannot hide items behind a short length. A trap that throws makes that value
-// unreadable, and what it threw is never touched.
+// Each object's keys are read once per call and each key's descriptor once: no getter runs, no prototype supplies
+// a value and a proxy cannot answer twice. A list's own `length` must be a whole number from 0 to 2^32 - 1 and its
+// own indices exactly 0 to length - 1, so a proxy cannot hide items behind a short length. A trap that throws makes
+// that value unreadable, and what it threw is never touched.
 import { auditTuiFocus } from './tui-flow.js';
 
-const apply = Reflect.apply, define = Reflect.defineProperty, ownKeys = Reflect.ownKeys;
+const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.defineProperty;
+const ownKeys = Reflect.ownKeys, SavedWeakMap = WeakMap;
+const weakGet = WeakMap.prototype.get, weakSet = WeakMap.prototype.set;
 const describe = Reflect.getOwnPropertyDescriptor, hasOwn = Object.hasOwn, isArray = Array.isArray;
 const isInteger = Number.isInteger, toText = String, exec = RegExp.prototype.exec;
 const slice = String.prototype.slice, trim = String.prototype.trim;
@@ -28,30 +30,71 @@ export const append = (list, value) => put(list, list.length, value);
 /** The own data of a value read once: `data` holds every own string-keyed data property (no prototype), `keys` the
  * enumerable ones in order, as a spread copies them.
  * @typedef {{ data: Record<string, unknown>, keys: string[] }} Own */
+/** A list read once: its length and its items, every index below it, in a record with no prototype.
+ * @typedef {{ length: number, items: Record<string, unknown> }} List */
+/** One object read once. @typedef {Own & { list: boolean, readable: boolean, accessorIndex: boolean }} Snapshot */
 
-/** `value` read once as own data; a value that is no object, or one a trap makes unreadable, has none.
- * @param {unknown} value @returns {Own} */
-export function readOwn(value) {
-  /** @type {Record<string, unknown>} */ const data = { __proto__: null };
-  /** @type {string[]} */ const keys = [];
-  const own = { data, keys };
-  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return own;
-  /** @type {Record<string, unknown>} */ const read = { __proto__: null };
-  /** @type {string[]} */ const shown = [];
+// The objects one call has read, so an object or proxy met twice (an alias, a repeated finding) is read at most once.
+/** @type {WeakMap<object, Snapshot> | null} */ let memo = null;
+let depth = 0;
+
+/** Runs `read` with one memo for the whole call, nested calls included. @template T @param {() => T} read
+ * @returns {T} */
+export function oneCall(read) {
+  if (depth++ === 0) memo = construct(SavedWeakMap, []);
   try {
-    const all = apply(ownKeys, undefined, [value]);
+    return read();
+  } finally {
+    if (--depth === 0) memo = null;
+  }
+}
+
+/** An array index written the one way String writes it. @param {string} key */
+function isIndex(key) {
+  const index = +key;
+  return apply(isInteger, undefined, [index]) && index >= 0 && index < MAX_LENGTH && `${index}` === key;
+}
+
+/** `value` read once: whether it is a list, then its keys, then each key's descriptor. @param {object} value
+ * @returns {Snapshot} */
+function snapshot(value) {
+  const known = memo === null ? undefined : apply(weakGet, memo, [value]);
+  if (known !== undefined) return known;
+  /** @type {Snapshot} */
+  let read = { data: { __proto__: null }, keys: [], list: false, readable: false, accessorIndex: false };
+  try {
+    const list = apply(isArray, undefined, [value]), all = apply(ownKeys, undefined, [value]);
+    /** @type {Record<string, unknown>} */ const data = { __proto__: null };
+    /** @type {string[]} */ const keys = [];
+    let accessorIndex = false;
     for (let i = 0; i < all.length; i++) {
       const key = all[i];
       if (typeof key !== 'string') continue;
       const slot = apply(describe, undefined, [value, key]);
-      if (slot === undefined || !apply(hasOwn, undefined, [slot, 'value'])) continue;
-      put(read, key, slot.value);
-      if (slot.enumerable === true) append(shown, key);
+      if (slot === undefined) continue;
+      if (!apply(hasOwn, undefined, [slot, 'value'])) {
+        accessorIndex = accessorIndex || isIndex(key);
+        continue;
+      }
+      put(data, key, slot.value);
+      if (slot.enumerable === true) append(keys, key);
     }
+    read = { data, keys, list, readable: true, accessorIndex };
   } catch {
-    return own;
+    // Unreadable: no data, and no list.
   }
-  return { data: read, keys: shown };
+  if (memo !== null) apply(weakSet, memo, [value, read]);
+  return read;
+}
+
+/** `value` read once as own data; a value that is no object, or one a trap makes unreadable, has none.
+ * @param {unknown} value @returns {Own} */
+export function readOwn(value) {
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+    return { data: { __proto__: null }, keys: [] };
+  }
+  const read = snapshot(value);
+  return { data: read.data, keys: read.keys };
 }
 
 /** A plain object holding the enumerable own data read, as `{ ...value }` gives without running a getter.
@@ -62,43 +105,27 @@ export function plain(own) {
   return copy;
 }
 
-/** A list read once: its length, how many indices it holds, and those items in a record with no prototype, so a
- * hole reads undefined and never Array.prototype's item. @typedef {{ length: number, count: number,
- *   items: Record<string, unknown> }} List */
-
-/** An array index written the one way String writes it. @param {string} key */
-function isIndex(key) {
-  const index = +key;
-  return apply(isInteger, undefined, [index]) && index >= 0 && index < MAX_LENGTH && `${index}` === key;
-}
-
-/** `value` read once as a list, or null when it is no list, its length is no whole number from 0 to 2^32 - 1, an
- * index sits at or past that length, an item is an accessor, or a trap throws. @param {unknown} value
- * @returns {List | null} */
+/** `value` read once as a dense list, or null when it is no list, its own length is no whole number from 0 to
+ * 2^32 - 1, an index is missing, an accessor, or at or past that length, or a trap throws. Only a list whose own
+ * indices are exactly 0 to length - 1 is read, so a huge sparse length never runs a long loop.
+ * @param {unknown} value @returns {List | null} */
 export function readList(value) {
   if (value === null || typeof value !== 'object') return null;
-  try {
-    if (!apply(isArray, undefined, [value])) return null;
-    const slot = apply(describe, undefined, [value, 'length']);
-    const length = slot !== undefined && apply(hasOwn, undefined, [slot, 'value']) ? slot.value : -1;
-    if (typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH)
-      return null;
-    const keys = apply(ownKeys, undefined, [value]);
-    /** @type {Record<string, unknown>} */ const items = { __proto__: null };
-    let count = 0;
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      if (typeof key !== 'string' || !isIndex(key)) continue;
-      if (+key >= length) return null;
-      const entry = apply(describe, undefined, [value, key]);
-      if (entry === undefined || !apply(hasOwn, undefined, [entry, 'value'])) return null;
-      put(items, key, entry.value);
-      count++;
-    }
-    return { length, count, items };
-  } catch {
+  const read = snapshot(value);
+  if (!read.readable || !read.list || read.accessorIndex || !apply(hasOwn, undefined, [read.data, 'length']))
     return null;
+  const length = read.data.length;
+  if (typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH)
+    return null;
+  const keys = apply(ownKeys, undefined, [read.data]);
+  let count = 0;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (typeof key !== 'string' || !isIndex(key)) continue;
+    if (+key >= length) return null;
+    count++;
   }
+  return count === length ? { length, items: read.data } : null;
 }
 
 /** The list's item at `index`; a hole is undefined. @param {List} list @param {number} index */
@@ -144,7 +171,6 @@ export function oneLine(line) {
 /** The terminal's own focus findings for a focus order read once, or null when the plan cannot be audited.
  * @param {List} order @param {unknown} links */
 export function focusFindings(order, links) {
-  if (order.count !== order.length) return null;
   /** @type {unknown[]} */ const stops = [];
   for (let i = 0; i < order.length; i++) append(stops, itemAt(order, i));
   try {

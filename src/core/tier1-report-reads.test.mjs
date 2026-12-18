@@ -52,14 +52,14 @@ test('keys planted on Object.prototype and Array.prototype supply nothing', () =
     assert.equal(report.blockers[0].code, 'missing-release-revision');
     const input = fixture();
     input.surfaces.web.stage1.a11y = { surface: 'web', ok: false, issues: [, ] };
-    const holes = build(input);
-    assert.deepEqual(codes(holes), ['web/a11y/undefined']);
-    assert.equal(Object.hasOwn(holes.blockers[0], 'code'), false);
+    assert.deepEqual(codes(build(input)), ['web/a11y/missing-report']);
   } finally {
     if (saved) Object.defineProperty(Object.prototype, 'revision', saved);
     else Reflect.deleteProperty(Object.prototype, 'revision');
     delete Array.prototype[0];
+    Array.prototype.length = 0;
   }
+  assert.equal(Array.prototype.length, 0);
   assert.equal(Object.hasOwn(Object.prototype, 'revision'), false);
   assert.equal(Object.hasOwn(Array.prototype, '0'), false);
 });
@@ -144,4 +144,47 @@ test('replaced built-ins and a planted Array.prototype.length change nothing', (
   assert.equal(again.ready, false);
   assert.equal(again.summaryText, blockedText);
   assert.equal([1, 2].join('-'), '1-2');
+});
+
+test('an object met twice in one call is read once', () => {
+  const input = fixture();
+  let keys = 0, slots = 0;
+  const finding = new Proxy({ code: 'contrast', message: 'Low' }, {
+    ownKeys: (target) => { keys++; return Reflect.ownKeys(target); },
+    getOwnPropertyDescriptor: (target, key) => { slots++; return Reflect.getOwnPropertyDescriptor(target, key); },
+  });
+  input.surfaces.web.stage1.a11y = { surface: 'web', ok: false, issues: [finding, finding] };
+  input.surfaces.email.stage1.a11y = { surface: 'mail', ok: false, issues: [finding] };
+  const report = build(input);
+  assert.deepEqual([keys, slots], [1, 2]);
+  assert.deepEqual(codes(report), ['web/a11y/contrast', 'web/a11y/contrast', 'email/a11y/contrast']);
+});
+
+test('a getter planted on Object.prototype never runs when Web evidence is missing', () => {
+  let calls = 0, report;
+  Object.defineProperty(Object.prototype, 'stats', { configurable: true, get: () => { calls++; return true; } });
+  try {
+    const input = fixture();
+    delete input.surfaces.web;
+    report = build(input);
+  } finally {
+    Reflect.deleteProperty(Object.prototype, 'stats');
+  }
+  assert.equal(Object.hasOwn(Object.prototype, 'stats'), false);
+  assert.equal(calls, 0);
+  assert.equal(report.surfaces.web.metrics, null);
+  assert.deepEqual(codes(report), ['web/revision/missing-evidence']);
+});
+
+test('a huge sparse list is refused without walking its length', () => {
+  const sparse = [];
+  sparse.length = 0xffffffff;
+  const huge = new Proxy(sparse, {});
+  const report = build(fixture());
+  const summary = formatTier1Summary(/** @type {never} */ ({ ...report,
+    stage2: { status: 'pending', fallbackSurfaces: huge } }));
+  assert.equal(summary.split('\n')[2], 'Stage 2 Visual Taste - pending');
+  const input = fixture();
+  input.surfaces.web.stage1.a11y = { surface: 'web', ok: true, issues: /** @type {never} */ (huge) };
+  assert.deepEqual(codes(build(input)), ['web/a11y/missing-report']);
 });

@@ -1,4 +1,4 @@
-import { append, focusFindings, itemAt, plain, put, readList, readOwn, readStats, revisionId, text }
+import { append, focusFindings, itemAt, oneCall, plain, put, readList, readOwn, readStats, revisionId, text }
   from './tier1-report-read.js';
 import { formatTier1Summary } from './tier1-summary.js';
 
@@ -119,7 +119,7 @@ function inspect(surface, stage, revision, present, given, blockers, found) {
   if (surface === 'web') {
     found.stats = readStats(evidence.stats);
     put(checks, 'stats', found.stats.ok);
-    if (!checks.stats) mark('stats', 'missing-report', 'Measure document and field health for the Web source.');
+    if (!found.stats.ok) mark('stats', 'missing-report', 'Measure document and field health for the Web source.');
   }
   view.ready = blockers.length === start;
   return view;
@@ -172,6 +172,11 @@ function documentWarnings(stats, warnings) {
  * @param {Input} [input]
  */
 export function buildTier1ReadinessReport(input) {
+  return oneCall(() => build(input));
+}
+
+/** @param {Input} [input] */
+function build(input) {
   const given = readOwn(input).data, revision = revisionId(given.revision);
   /** @type {Issue[]} */
   const blockers = [];
@@ -184,12 +189,12 @@ export function buildTier1ReadinessReport(input) {
   if (duplicateEmail) append(blockers, { surface: 'email', stage: 'stage1', check: 'revision',
     code: 'duplicate-email', message: 'Provide a single Email report under email or mail.' });
 
-  /** @type {{ stats?: Read }} */ const found = {};
+  const found = /** @type {{ stats?: Read }} */ ({ __proto__: null });
   const web = score('web', reports.web, revision, blockers, warnings, found);
   const email = score('email', duplicateEmail ? undefined : reports.email ?? reports.mail,
     revision, blockers, warnings, found);
   const tui = score('tui', reports.tui, revision, blockers, warnings, found);
-  const doc = web.stage1.checks.stats ? found.stats : null;
+  const doc = found.stats && found.stats.ok ? found.stats : null;
   if (doc) documentWarnings(doc, warnings);
   let webMetrics = null;
   if (doc) {
