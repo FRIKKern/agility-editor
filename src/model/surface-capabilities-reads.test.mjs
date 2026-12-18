@@ -111,25 +111,30 @@ test('built-ins replaced after load pick no surface, feature or comparison row',
 test('an Array.prototype index setter or Object.prototype get and set cannot take a comparison row', () => {
   const report = compareSurfaceSupport('email', 'markdown-svg');
   const length = Object.getOwnPropertyDescriptor(Array.prototype, 'length');
+  /** @type {[object, string, PropertyDescriptor | undefined][]} */ const saved = [
+    [Object.prototype, 'get', Object.getOwnPropertyDescriptor(Object.prototype, 'get')],
+    [Object.prototype, 'set', Object.getOwnPropertyDescriptor(Object.prototype, 'set')],
+    [Array.prototype, '0', Object.getOwnPropertyDescriptor(Array.prototype, '0')],
+  ];
   /** @type {unknown[]} */ const taken = [];
   /** @param {unknown} value */
   const data = (value) => /** @type {PropertyDescriptor} */ ({ __proto__: null, value, writable: true,
     configurable: true });
-  Object.defineProperty(Array.prototype, '0', {
-    get: () => 'planted', set: (value) => { taken.push(value); }, configurable: true,
-  });
-  Object.defineProperty(Object.prototype, 'get', data(() => 'planted'));
-  Object.defineProperty(Object.prototype, 'set', data(() => {}));
   /** @type {unknown} */ let rows, first, tui;
   try {
+    Object.defineProperty(Array.prototype, '0', /** @type {PropertyDescriptor} */ ({ __proto__: null,
+      get: () => 'planted', set: (/** @type {unknown} */ value) => { taken.push(value); }, configurable: true }));
+    Object.defineProperty(Object.prototype, 'get', data(() => 'planted'));
+    Object.defineProperty(Object.prototype, 'set', data(() => {}));
     rows = compareSurfaceSupport('email', 'markdown-svg');
     first = Reflect.getOwnPropertyDescriptor(/** @type {any} */ (rows).changes, '0');
     tui = getSurfaceCapabilities({ id: 'tui' }).id;
   } finally {
-    Reflect.deleteProperty(Object.prototype, 'get');
-    Reflect.deleteProperty(Object.prototype, 'set');
-    delete Array.prototype[0];
-    if (length) Object.defineProperty(Array.prototype, 'length', length);
+    for (const [owner, key, entry] of saved) {
+      Reflect.deleteProperty(owner, key);
+      if (entry) Reflect.defineProperty(owner, key, entry);
+    }
+    if (length) Reflect.defineProperty(Array.prototype, 'length', length);
   }
   assert.equal(Array.prototype.length, 0);
   assert.equal(Object.hasOwn(Array.prototype, '0'), false);
@@ -137,4 +142,37 @@ test('an Array.prototype index setter or Object.prototype get and set cannot tak
   assert.ok(first && Object.hasOwn(first, 'value'), 'the first row is the list\'s own data');
   assert.deepEqual(rows, report);
   assert.equal(tui, 'tui');
+});
+
+test('a trap that replaces RangeError or TypeError still gets the real error, never its own value', () => {
+  const real = { RangeError, TypeError };
+  const leaked = { leaked: true };
+  /** @param {'RangeError' | 'TypeError'} name @param {PropertyDescriptor | null} answer */
+  const swapping = (name, answer) => new Proxy({ id: 'web' }, {
+    getOwnPropertyDescriptor() {
+      globalThis[name] = /** @type {any} */ (function Forged() { return leaked; });
+      if (answer) return answer;
+      throw leaked;
+    },
+  });
+  const accessor = { get() { return 'web'; }, enumerable: true, configurable: true };
+  /** @type {[() => unknown, ErrorConstructor, 'RangeError' | 'TypeError'][]} */ const cases = [
+    [() => getSurfaceCapabilities(swapping('RangeError', null)), real.RangeError, 'RangeError'],
+    [() => compareSurfaceSupport('web', swapping('RangeError', null)), real.RangeError, 'RangeError'],
+    [() => supportsSurfaceFeature(swapping('TypeError', accessor), 'layout.grid'), real.TypeError, 'TypeError'],
+    [() => getSurfaceCapabilities(swapping('TypeError', accessor)), real.TypeError, 'TypeError'],
+  ];
+  for (const [call, kind, name] of cases) {
+    /** @type {unknown} */ let caught;
+    try {
+      call();
+    } catch (error) {
+      caught = error;
+    } finally {
+      globalThis.RangeError = real.RangeError;
+      globalThis.TypeError = real.TypeError;
+    }
+    assert.notEqual(caught, leaked, name);
+    assert.ok(caught instanceof kind, name);
+  }
 });

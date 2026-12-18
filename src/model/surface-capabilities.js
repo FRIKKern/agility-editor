@@ -122,9 +122,10 @@ const SURFACES = Object.freeze({
   }, { nativeProse: true }),
 });
 
-// Taken once, so a page that replaces one later cannot pick a surface, a feature or a comparison row.
+// Taken once, so a page (or a trap) that replaces one later cannot pick a surface, a feature, a row or an error.
 const getOwn = Object.getOwnPropertyDescriptor, hasOwn = Object.hasOwn, define = Object.defineProperty;
 const freeze = Object.freeze, apply = Reflect.apply, sliceText = String.prototype.slice;
+const SavedRangeError = RangeError, SavedTypeError = TypeError;
 const SavedMap = Map, mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has;
 
 const GROUPS = /** @type {const} */ (['layout', 'breakpoints', 'media', 'actions', 'darkMode', 'stage1', 'stage2']);
@@ -173,9 +174,9 @@ function idReader() {
 function profileOf(surface, readId) {
   const token = typeof surface === 'string' ? surface
     : surface !== null && typeof surface === 'object' ? readId(surface) : undefined;
-  if (token === ACCESSOR) throw new TypeError('id must be an own data property');
+  if (token === ACCESSOR) throw new SavedTypeError('id must be an own data property');
   const id = token === 'mail' ? 'email' : token;
-  if (typeof id !== 'string' || !hasOwn(SURFACES, id)) throw new RangeError('Unsupported surface');
+  if (typeof id !== 'string' || !hasOwn(SURFACES, id)) throw new SavedRangeError('Unsupported surface');
   return SURFACES[/** @type {SurfaceId} */ (id)];
 }
 
