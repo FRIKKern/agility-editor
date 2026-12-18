@@ -206,8 +206,9 @@ export function previewTurnInto(block, targetType, map = {}) {
   apply(sort, entries, [(/** @type {{ from: string }} */ a, /** @type {{ from: string }} */ b) => a.from < b.from
     ? -1 : 1]);
   // The drops are laid out by loss-ledger.js's blockLedger, so the preview and the ledger cannot disagree on them.
-  // It gets no map and its own iterator on the list. It still looks up built-ins at call time, so what it lays out
-  // must be exactly the plan's drops, and anything it throws, or any other list, is refused as a plan error.
+  // It gets no map and its own iterator on the list, and takes its built-ins at load, so a page that replaces one
+  // later neither forges nor breaks it. What it lays out must still be exactly the plan's drops: anything it throws,
+  // or any other list, is refused as a plan error.
   /** @type {string[]} */ const listed = [];
   for (let at = 0; at < drops.length; at += 1) put(listed, at, drops[at]);
   define(listed, Symbol.iterator, /** @type {PropertyDescriptor} */ (
