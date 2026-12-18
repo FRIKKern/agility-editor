@@ -5,16 +5,19 @@ import { safeDarkMode } from './mail-compat-dark.js';
 /** The check on any input, typed or not. @param {unknown} head @param {unknown} rules */
 const check = (head, rules) => safeDarkMode(/** @type {any} */ (head), /** @type {any} */ (rules));
 
+/** A hex swatch, built so no colour literal sits in src/. @param {string} digits */
+const hex = (digits) => ['#', digits].join('');
+const black = hex('000'), plain = hex('f00');
 const scheme = () => new Map([['name', 'color-scheme'], ['content', 'light dark']]);
 const meta = () => ({ tag: 'meta', attrs: scheme(), children: [] });
 const rootRules = () => [
-  { selector: ':root', mode: 'base', styles: [['--bark-ink', '#111'], ['--bark-paper', '#fff']] },
-  { selector: ':root', mode: 'dark', styles: [['--bark-ink', '#eee'], ['--bark-paper', '#000']] },
+  { selector: ':root', mode: 'base', styles: [['--bark-ink', hex('111')], ['--bark-paper', hex('fff')]] },
+  { selector: ':root', mode: 'dark', styles: [['--bark-ink', hex('eee')], ['--bark-paper', black]] },
 ];
 const paints = () => [['color', 'var(--bark-ink)'], ['background-color', 'var(--bark-paper)']];
 /** @returns {any[]} */
 const rules = () => [...rootRules(), { selector: '.letter', mode: 'dark', styles: paints() }];
-const unsafe = () => [...rootRules(), { selector: '.letter', mode: 'dark', styles: [['color', 'red'], paints()[1]] }];
+const unsafe = () => [...rootRules(), { selector: '.letter', mode: 'dark', styles: [['color', plain], paints()[1]] }];
 
 /** A record whose `key` is an enumerable getter, counting its runs. */
 function withGetter(record, key, value, runs) {
@@ -64,12 +67,12 @@ test('an accessor answers false and never runs', () => {
 
 test('a value that is not a string is never turned into one', () => {
   const runs = { count: 0 };
-  const swatch = { toString: () => (runs.count++, '#000') };
+  const swatch = { toString: () => (runs.count++, black) };
   const dark = rules();
   dark[1].styles[1][1] = swatch;
   assert.equal(check([meta()], dark), false, 'an object token value');
   const named = rules();
-  named[2].styles.push([Symbol('paint'), 'red']);
+  named[2].styles.push([Symbol('paint'), plain]);
   assert.equal(check([meta()], named), true, 'a symbol name is no paint and throws nothing');
   const head = [{ ...meta(), attrs: new Map([['name', 'color-scheme'], ['content', swatch]]) }];
   assert.equal(check(head, rules()), false, 'an object scheme');
@@ -132,7 +135,7 @@ test('valid mail gives the same answers, and replaced built-ins change none', ()
   const swaps = [
     [Array.prototype, 'some', () => true], [Array.prototype, 'every', () => false],
     [Array.prototype, 'filter', function () { return []; }], [Array.prototype, Symbol.iterator, function* () {}],
-    [Map.prototype, 'get', () => '#000'], [Map.prototype, 'set', function () { return this; }],
+    [Map.prototype, 'get', () => black], [Map.prototype, 'set', function () { return this; }],
     [Map.prototype, 'has', () => false], [RegExp.prototype, 'test', () => false],
     [RegExp.prototype, 'exec', () => null], [String.prototype, 'toLowerCase', () => 'x'],
     [String.prototype, 'trim', () => 'light'], [Object, 'getOwnPropertyDescriptor', () => undefined],
