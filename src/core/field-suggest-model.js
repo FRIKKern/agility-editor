@@ -54,15 +54,16 @@ export function accepts(type, value) {
   }
 }
 
-/** The copied doc's value at a field path, own data only. @param {Rec} doc @param {unknown} name */
-function live(doc, name) {
+/** The copied doc's value at a field path, own data only; null reads as none, as `??` does in boundValue.
+ * @param {Rec} doc @param {unknown} name */
+export function live(doc, name) {
   const parts = fieldPath(name);
   if (!parts) return;
   /** @type {unknown} */ let value = doc;
   for (let i = 0; i < parts.length; i++) {
     value = isRecord(value) && owns(value, parts[i]) ? value[parts[i]] : undefined;
   }
-  return value;
+  return value ?? undefined;
 }
 
 /** What a copied block bound to `name` in `mode` would show, as resolveBlockValue says: the live value unless it is
@@ -70,7 +71,7 @@ function live(doc, name) {
  * @param {Rec} block @param {unknown} name @param {unknown} mode @param {Rec} doc */
 export function resolved(block, name, mode, doc) {
   const value = live(doc, name);
-  if (value != null) return value; // A null live value shows the block's own, as `??` does there.
+  if (value !== undefined) return value;
   if (block.type === 'heading') return block.heading ?? block.text ?? block.content;
   if (mode === 'media') return block.content ?? block.src ?? block.caption ?? block.text;
   if (mode === 'link') return block.href ?? block.content ?? block.text;

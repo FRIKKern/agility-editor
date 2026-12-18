@@ -2,7 +2,7 @@
 // member or plant an Object.prototype getter: a call copies the caller's state, block or field once as own data
 // (field-suggest-read.js), within a step budget, and every built-in it calls was taken at load.
 import { fieldPath } from '../model/binding.js';
-import { accepts, localCopy, resolved } from './field-suggest-model.js';
+import { accepts, live, localCopy } from './field-suggest-model.js';
 import { isList, isRecord, owns, push, reader, record, refuse } from './field-suggest-read.js';
 import { indexIn, modeOf, SHARED, slotOf } from './field-suggest-slot.js';
 import {
@@ -152,7 +152,8 @@ export function suggestFieldBindings(state, blockId) {
     const order = indexIn(slot.types, field.type);
     const mode = order < 0 ? undefined : modeOf(slot, field);
     if (!mode) continue;
-    const value = resolved(block, field.name, mode, view.doc);
+    // Only the live value counts here, as resolveBlockValue gave for a block of just id, type and binding.
+    const value = live(view.doc, field.name);
     if (value !== undefined && !accepts(field.type, value)) continue;
 
     const path = words(field.name), leaf = words(lastSegment(field.name)), title = words(field.title);

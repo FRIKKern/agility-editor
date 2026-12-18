@@ -12,9 +12,8 @@ const promote = (state) => suggestFieldPromotions(as(state));
 /** @type {Record<PropertyKey, unknown>} */ const objectProto = as(Object.prototype);
 /** @type {Record<string, unknown>} */ const global = as(globalThis);
 
-// field-suggest.js reads its state, block and field once per call as own data: no getter, Object.prototype member,
-// lying list or trap decides a suggestion, a page that replaces a built-in changes nothing, and a state past the
-// step budget or the depth is refused with a RangeError, never a partial answer.
+// One own-data read per object per call: no getter, prototype member, lying list, trap or swapped built-in decides a
+// suggestion, and a state past the budget or depth is a RangeError.
 
 const target = () => ({ id: 'target', type: 'heading', label: 'Press Title', heading: 'Local' });
 const fields = () => [{ name: 'press_title', type: 'string', title: 'Press title' }, { name: 'other', type: 'text' }];
@@ -187,6 +186,34 @@ test('every value and key counts against the budget, and only the caller\'s', ()
   const aliased = { section: { blocks: [] }, schema: { type: 'page', fields: [] },
     doc: { big: Array(fit + 1).fill(shared) } };
   assert.throws(() => promote(aliased), { name: 'RangeError', message: /over 250000 reads/ });
+});
+
+test('only the live value filters a field, not the block content', () => {
+  /** @param {unknown} state */
+  const kinds = (state) => suggest(state).map((row) => [row.kind, row.field.name]);
+  const text = { id: 'target', type: 'text', text: 'Hello' };
+  assert.deepEqual(kinds(stateOf([text], [{ name: 'body', type: 'portableDoc', title: 'Body' }], {})),
+    [['field', 'body'], ['new', 'body_2']]);
+  const link = { id: 'target', type: 'link', href: 'example.com' }, url = [{ name: 'dest', type: 'url' }];
+  assert.deepEqual(kinds(stateOf([link], url, {}))[0], ['field', 'dest']);
+  assert.deepEqual(kinds(stateOf([link], url, { dest: 'no url' })), [['new', 'link']]);
+});
+
+test('a binding the copy cannot hold keeps a block out', () => {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  /** @type {Record<string, unknown>} */ const cyclic = { id: 'b', type: 'paragraph', text: 'Join us' };
+  cyclic.binding = cyclic;
+  const lying = Object.assign([], { extra: 1 });
+  for (const binding of [proxy, () => 'copy', lying]) {
+    assert.deepEqual(suggest(stateOf([{ ...target(), binding }])), []);
+    assert.deepEqual(promote(stateOf([repeats()[0], { ...repeats()[1], binding }])), []);
+  }
+  /** @type {Record<string, unknown>} */ const self = target();
+  self.binding = self;
+  assert.deepEqual(suggest(stateOf([self])), []);
+  assert.deepEqual(promote(stateOf([repeats()[0], cyclic])), []);
+  assert.deepEqual(promote(stateOf([repeats()[0], { ...repeats()[1], binding: undefined }])), PROMOTIONS);
 });
 
 test('no test leaves a global changed', () => {

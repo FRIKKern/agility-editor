@@ -143,7 +143,10 @@ export function reader() {
         if (typeof key !== 'string') continue;
         push(own, key);
         if (!isData(entry) || /** @type {PropertyDescriptor} */ (entry).enumerable !== true) continue;
-        put(to, key, copy(/** @type {PropertyDescriptor} */ (entry).value, depth + 1));
+        const from = /** @type {PropertyDescriptor} */ (entry).value, item = copy(from, depth + 1);
+        // A value the copy cannot hold (a function, a cut cycle, an unreadable object) leaves its key out: named, not
+        // own, so no reader takes it for an own undefined.
+        if (item !== undefined || from === undefined) put(to, key, item);
         if (height > tallest) tallest = height;
       }
       apply(weakSet, names, [to, own]);
