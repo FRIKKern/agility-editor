@@ -127,3 +127,20 @@ test('a schema and its fields must hold their own fields, name, type and title',
     'schema.fields'));
   polluted('required', 'yes', () => assert.equal(transformWebToMail(section(), context()).id, 'main'));
 });
+
+test('a block without its own intent, id or type never runs a getter Object.prototype holds for one', () => {
+  const unbound = { ...section(), blocks: section().blocks.slice(1) };
+  const clean = transformWebToMail(unbound, context());
+  /** @type {string[]} */ const ran = [];
+  for (const key of ['intent', 'id', 'type']) {
+    Object.defineProperty(Object.prototype, key, { configurable: true, get: () => { ran.push(key); return 'x'; } });
+  }
+  let mail;
+  try {
+    mail = transformWebToMail(unbound, context());
+  } finally {
+    for (const key of ['intent', 'id', 'type']) delete /** @type {any} */ (Object.prototype)[key];
+  }
+  assert.deepEqual(ran, [], 'no inherited getter runs');
+  assert.deepEqual(mail, clean);
+});

@@ -132,7 +132,8 @@ export function closeGestureRows(base, ops) {
 /** @param {Section} section @param {RestoreOp} op */
 export function restoreRemovedBlock(section, op) {
   checkTarget(section, op, 'restore-removed-block');
-  const [index, block, places, rows = {}] = ['index', 'block', 'places', 'rows'].map((name) => opField(op, name));
+  const index = opField(op, 'index'), block = opField(op, 'block'), places = opField(op, 'places');
+  const given = opField(op, 'rows'), rows = given === undefined ? {} : given;
   if (index > section.blocks.length || section.blocks.some(({ id }) => id === block.id))
     throw new OpRefused('block', 'The removed block no longer fits at its original position.');
   const next = structuredClone(section);

@@ -16,8 +16,15 @@ import { OpRefused } from './place.js';
 export const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isId = (/** @type {unknown} */ v) => typeof v === 'string' && v !== '';
 const key = (/** @type {{ code: string, path: string }} */ f) => `${f.code} ${f.path}`;
-/** `op`'s own `key`, never one only Object.prototype holds. @param {Record<string, any>} op @param {string} key */
-export const opField = (op, key) => Object.hasOwn(op, key) ? op[key] : undefined;
+/** `op`'s own `key`, never one only Object.prototype holds.
+ * @template {object} R
+ * @template {string} K
+ * @param {R} op @param {K} key
+ * @returns {(K extends keyof R ? R[K] : unknown) | undefined} */
+export function opField(op, key) {
+  if (!Object.hasOwn(/** @type {object} */ (op), key)) return undefined;
+  return /** @type {K extends keyof R ? R[K] : unknown} */ (/** @type {Record<string, unknown>} */ (op)[key]);
+}
 
 /**
  * Checks an op names `verb` and this section, and that the section has a block list.

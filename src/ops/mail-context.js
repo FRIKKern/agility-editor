@@ -34,9 +34,20 @@ export function snapshot(value, path) {
   }
 }
 
-/** `record`'s own value at `key`, never one Object.prototype holds. Records here are copies made by snapshot or
- * normalizeIntent, so every own property is data. @param {object} record @param {string} key @returns {any} */
-export const field = (record, key) => Object.hasOwn(record, key) ? /** @type {any} */ (record)[key] : undefined;
+// Taken at load, so a built-in replaced later cannot change what an own data read returns.
+const { getOwnPropertyDescriptor: ownDescriptor, hasOwn } = Object;
+
+/** `record`'s own data property `key`, read from its descriptor, so no getter runs. A key only Object.prototype
+ * holds, a getter, a value that is not an object, or a proxy that throws reads as undefined.
+ * @template R @template {string} K @param {R} record @param {K} key
+ * @returns {(K extends keyof R ? R[K] : unknown) | undefined} */
+export function field(record, key) {
+  if (record === null || typeof record !== 'object') return undefined;
+  try {
+    const entry = ownDescriptor(record, key);
+    return entry && hasOwn(entry, 'value') ? entry.value : undefined;
+  } catch { return undefined; }
+}
 
 /** The context's `doc` and `schema`, each read once as an own data property. Null or no context reads as none; a key
  * only Object.prototype holds is unset; a getter, or a proxy that throws or is revoked, is refused at `context`.
@@ -69,7 +80,7 @@ export function bindingContext(context) {
     // Each entry's own name, type, title and required, never one Object.prototype holds.
     const [name, type, title, required] = ['name', 'type', 'title', 'required']
       .map((key) => isDataRecord(entry) ? field(entry, key) : undefined);
-    if (!fieldPath(name) || !isFieldType(type) || typeof title !== 'string' ||
+    if (typeof name !== 'string' || !fieldPath(name) || !isFieldType(type) || typeof title !== 'string' ||
       (required !== undefined && typeof required !== 'boolean') || fields.has(name))
       refuse('mail-schema', 'schema.fields', 'expected unique safe field names, types, titles and required flags');
     fields.set(name, entry);

@@ -61,7 +61,10 @@ function collectNestedRefs(value, schema, refs, path) {
 
 /** @param {BindingBlock} block @param {ReturnType<typeof bindingContext>} context @returns {MailNode | string} */
 function mailNode(block, { doc, schema, fields }, path) {
-  const { id, type: sourceType, intent: _intent, ...content } = block;
+  // Own data only: destructuring would read an `intent`, `id` or `type` that only Object.prototype holds.
+  const id = field(block, 'id'), sourceType = field(block, 'type'), content = /** @type {DocValues} */ ({});
+  for (const key of Object.keys(block)) if (key !== 'id' && key !== 'type' && key !== 'intent')
+    content[key] = field(block, key);
   const refs = new Set();
   const intent = collectIntent(block, schema, refs, path);
   collectNestedRefs(content, schema, refs, path);
