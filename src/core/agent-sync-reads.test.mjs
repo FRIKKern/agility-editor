@@ -1,6 +1,5 @@
-// Agent sync reads its snapshots, edits and writes as own data: no prototype, getter or hostile proxy supplies a value
-// or throws, each (object, key) is read once per call even when shared, deep, cyclic and diamond-shaped snapshots are
-// refused without a throw, and built-ins replaced after load change nothing. Drafts as in agent-sync.test.mjs.
+// Agent sync reads snapshots, edits and writes as own data, each (object, key) once per call. Drafts as in
+// agent-sync.test.mjs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PERSON } from '../history/stack.js';
@@ -22,20 +21,20 @@ const edit = (before, after, actor = 'copy-agent', label = 'Edited heading', fie
 const STALE = { ok: false, reason: 'stale-revision' }, INVALID = { ok: false, reason: 'invalid-edit' };
 const NO_REV = { name: 'TypeError', message: 'The starting snapshot needs a revision' };
 
-/** Runs `fn` with `target[key]` set to `value` (enumerable, as an assignment makes it), then puts back what was there.
- * @param {any} target @param {PropertyKey} key @param {unknown} value @param {() => any} fn */
+// Runs `fn` with `target[key]` set to `value`, enumerable, then puts back what was there and an array's length.
 function patched(target, key, value, fn) {
-  const was = describe(target, key);
+  const was = describe(target, key), length = Array.isArray(target) ? describe(target, 'length') : undefined;
   define(target, key, { value, writable: true, enumerable: true, configurable: true });
   try {
     return fn();
   } finally {
     if (was) define(target, key, was);
     else delete target[key];
+    if (length) define(target, 'length', length);
   }
 }
 
-/** What `fn` returns, or the name and message of what it throws. @param {() => any} fn */
+// What `fn` returns, or what it throws.
 function outcome(fn) {
   try {
     return fn();
@@ -44,7 +43,7 @@ function outcome(fn) {
   }
 }
 
-/** A proxy that counts every get and own-property read per key. @param {object} target */
+// A proxy that counts every get and own-property read per key.
 function counted(target) {
   const n = Object.create(null);
   const bump = (/** @type {PropertyKey} */ k) => { n[String(k)] = (n[String(k)] || 0) + 1; };
@@ -63,8 +62,7 @@ const thrower = (target = {}) => /** @type {any} */ (new Proxy(target, {
 }));
 const revoked = (target = {}) => {
   const r = Proxy.revocable(target, {});
-  r.revoke();
-  return /** @type {any} */ (r.proxy);
+  return r.revoke(), /** @type {any} */ (r.proxy);
 };
 /** A sync that has taken the agent's 'Hello' over 'start'. */
 function agentSync() {
@@ -96,6 +94,30 @@ test('Object.prototype and Array.prototype never supply a revision, an edit, a w
   mixed.record(edit(agent, { ...draft('human'), tags: ['b'] }, PERSON));
   const preview = patched(Array.prototype, 0, 'Polluted', () => mixed.previewUndo());
   assert.deepEqual(preview.restoreOffer.lostHumanEdits, [{ path: ['tags', 0], current: 'b' }]);
+  assert.equal(Array.prototype.length, 0);
+});
+
+test('a revision ownKeys hides is none, a read that throws refuses the snapshot, and records may be wide', () => {
+  const hidden = (/** @type {any} */ snapshot) => new Proxy(snapshot, {
+    ownKeys: (t) => Reflect.ownKeys(t).filter((k) => k !== '_rev'),
+  });
+  assert.throws(() => createAgentSync(hidden(draft('start'))), NO_REV);
+  const sync = agentSync();
+  const next = (/** @type {any} */ after) => outcome(() => sync.record(edit(draft('agent', 'Hello'), after)));
+  assert.deepEqual(next(hidden(draft('next', 'Hi'))), INVALID);
+  assert.deepEqual(next(new Proxy(draft('next', 'Hi'), {
+    getOwnPropertyDescriptor: (t, k) => {
+      if (k === 'summary') throw new SavedError('describe');
+      return Reflect.getOwnPropertyDescriptor(t, k);
+    },
+  })), INVALID);
+  assert.equal(sync.rev, 'agent');
+
+  const wide = /** @type {Record<string, number>} */ ({});
+  for (let i = 0; i < 70000; i++) wide[`k${i}`] = i;
+  assert.deepEqual(next({ ...draft('next', 'Hi'), wide }), { ok: true });
+  assert.equal(sync.rev, 'next');
+  assert.equal(Object.keys(sync.snapshot.wide).length, 70000);
 });
 
 test('a getter is no value and never runs, at the root, on an edit or inside a snapshot', () => {

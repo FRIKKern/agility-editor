@@ -1,7 +1,7 @@
 // Seam 5 point 5. Reconcile accepted draft revisions and keep the newest attributed agent steps.
 // The host supplies revisions from the draft history and uses the current revision as its write fence.
-// Inputs are own enumerable data, each (object, key) read once per call; a getter, inherited key, hole or hostile
-// proxy gives nothing. A snapshot past DEPTH or SIZE values, or with a function, symbol or unreadable part, is refused.
+// Inputs are own enumerable data, each (object, key) read once per call. A snapshot past DEPTH or SIZE values, or
+// with a function, symbol or unreadable part, is refused.
 
 import { titleOf, UNDO_LIMIT } from '../history/labels.js';
 import { PERSON } from '../history/stack.js';
@@ -23,12 +23,10 @@ const SavedMap = Map, SavedSet = Set, apply = Reflect.apply, ownKeys = Reflect.o
 const { get: mapGet, set: mapSet, has: mapHas } = Map.prototype, { has: setHas, add: setAdd } = Set.prototype;
 const { pop, shift } = Array.prototype, trim = String.prototype.trim, isArray = Array.isArray;
 const { getOwnPropertyDescriptor: describe, defineProperty, hasOwn, create, assign, keys: keysOf } = Object;
-const isInteger = Number.isInteger, NONE = Symbol('none'), KEYS = Symbol('keys'), DEPTH = 512, SIZE = 1 << 20;
+const isInteger = Number.isInteger, NONE = Symbol(), THREW = Symbol(), KEYS = Symbol(), DEPTH = 512, SIZE = 1 << 20;
 
-/** @param {unknown} value @returns {value is string} */
 const named = (value) => typeof value === 'string' && apply(trim, value, []) !== '';
 const isObject = (value) => value !== null && typeof value === 'object';
-// A record among the copies.
 const object = (value) => isObject(value) && !isArray(value);
 const own = (value, key) => object(value) && hasOwn(value, key) ? value[key] : undefined;
 
@@ -36,13 +34,14 @@ const own = (value, key) => object(value) && hasOwn(value, key) ? value[key] : u
 function isList(value) { try { return isArray(value); } catch { return false; } }
 function keysIn(value) { try { return ownKeys(value); } catch { return null; } }
 
-// Defines a key past any setter, with a null-prototype descriptor.
+// Defines a key past any setter.
 function put(on, key, value) {
   defineProperty(on, key, assign(create(null), { value, enumerable: true, writable: true, configurable: true }));
 }
 
-// One call's reads: `field` an own enumerable data value (a list's with `list`), `data` a copy of a record (a list
-// with `list`) or null, a value shared at one depth copied once and counted in SIZE each time it is met.
+// One call's reads: `field` a record's own enumerable data value, `data` a copy of a record (a list with `list`) or
+// null, a value shared at one depth copied once but counted in SIZE each time. A read that throws refuses the copy;
+// a getter or a key ownKeys hides is left out.
 function reader() {
   const reads = new SavedMap(), copies = new SavedMap();
   function once(map, value, key, take) {
@@ -55,23 +54,26 @@ function reader() {
     try {
       const entry = describe(value, key);
       if (entry !== undefined && (any || entry.enumerable === true) && hasOwn(entry, 'value')) return entry.value;
-    } catch {}
+    } catch {
+      return THREW;
+    }
     return NONE;
   });
-  function field(value, key, list = false) {
-    const found = isObject(value) && (list || !isList(value)) ? read(value, key) : NONE;
-    return found === NONE ? undefined : found;
+  function field(value, key) {
+    const found = isObject(value) && !isList(value) ? read(value, key) : NONE;
+    return found === NONE || found === THREW ? undefined : found;
   }
   const copy = (value, depth) => typeof value === 'function' || typeof value === 'symbol' ? null
     : !isObject(value) ? [value, 1] : once(copies, value, depth, () => {
       const list = isList(value), names = list ? null : once(reads, value, KEYS, () => keysIn(value));
       const n = list ? read(value, 'length', true) : names ? names.length : NONE;
-      let out = depth < DEPTH && typeof n === 'number' && isInteger(n) && n >= 0 && n <= 65535 ? list ? [] : {} : null;
+      let out = depth < DEPTH && typeof n === 'number' && isInteger(n) && n >= 0 && (!list || n <= 65535)
+        ? list ? [] : {} : null;
       let size = 1;
       for (let i = 0; out && i < n; i++) {
         const key = list ? '' + i : names[i], found = typeof key === 'string' ? read(value, key) : NONE;
         if (!list && found === NONE) continue;
-        const item = copy(found === NONE ? undefined : found, depth + 1);
+        const item = found === THREW ? null : copy(found === NONE ? undefined : found, depth + 1);
         if (!item || (size += item[1]) > SIZE) out = null;
         else put(out, list ? i : key, item[0]);
       }
@@ -86,7 +88,7 @@ function reader() {
   return { field, data, pick };
 }
 
-// Compare JSON values (copies, so no holes) independently of the order in which object keys arrived.
+// Whether two copies (no holes) are equal, whatever order their keys arrived in.
 function equal(a, b) {
   if (a === b) return true;
   if (!isObject(a) || !isObject(b) || isArray(a) !== isArray(b)) return false;
@@ -107,9 +109,8 @@ function collectLosses(target, agent, current, losses, path = []) {
     const keys = keysOf(current), more = keysOf(agent);
     for (let i = 0; i < more.length; i++) if (!hasOwn(current, more[i])) put(keys, keys.length, more[i]);
     for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      if (path.length || key !== '_rev') collectLosses(own(target, key), own(agent, key), own(current, key), losses,
-        at(key));
+      const k = keys[i];
+      if (path.length || k !== '_rev') collectLosses(own(target, k), own(agent, k), own(current, k), losses, at(k));
     }
   } else if (isArray(agent) && isArray(current) && agent.length === current.length
     && (!isArray(target) || target.length === current.length)) {
@@ -128,15 +129,14 @@ function collectLosses(target, agent, current, losses, path = []) {
  * @param {Snapshot} initial A JSON snapshot carrying a nonempty _rev.
  */
 export function createAgentSync(initial) {
-  const root = reader(), start = named(root.field(initial, '_rev')) ? root.data(initial) : null;
-  if (!object(start)) throw new TypeError('The starting snapshot needs a revision');
+  const start = reader().data(initial);
+  if (!named(own(start, '_rev'))) throw new TypeError('The starting snapshot needs a revision');
 
   let current = start;
   const seenRevs = new SavedSet();
   apply(setAdd, seenRevs, [current._rev]);
   /** @type {Entry[]} */ const entries = [];
-  /** The last human revision still represented in the current contents. @type {string | null} */
-  let humanRev = null;
+  let humanRev = null; // The last human revision still in the current contents.
 
   const fresh = (rev) => named(rev) && !apply(setHas, seenRevs, [rev]);
   const stale = () => /** @type {StaleRevision} */ ({ ok: false, reason: 'stale-revision' });
@@ -149,12 +149,9 @@ export function createAgentSync(initial) {
     const fence = { targetRev: entry.prevRev, ifRev: current._rev };
     if (entry.humanRev === humanRev) return { ok: true, ...fence };
 
-    /** @type {Loss[]} */ const losses = [];
+    const losses = [];
     collectLosses(entry.before, entry.after, current, losses);
-    return {
-      ok: false, reason: 'human-edit-after-agent',
-      restoreOffer: { ...fence, lostHumanEdits: clone(losses) },
-    };
+    return { ok: false, reason: 'human-edit-after-agent', restoreOffer: { ...fence, lostHumanEdits: clone(losses) } };
   }
 
   /** @param {Entry} entry @param {string} rev @returns {{ ok: true }} */
@@ -188,10 +185,12 @@ export function createAgentSync(initial) {
       if (!edit) return { ok: false, reason: 'invalid-edit' };
       const r = reader(), { rev, prevRev, actor, label, before, after, fields } =
         r.pick(edit, 'rev', 'prevRev', 'actor', 'label', 'before', 'after', 'fields');
-      if (prevRev !== current._rev || !fresh(rev) || r.field(before, '_rev', true) !== prevRev
-        || r.field(after, '_rev', true) !== rev) return stale();
+      if (prevRev !== current._rev || !fresh(rev) || r.field(before, '_rev') !== prevRev
+        || r.field(after, '_rev') !== rev) return stale();
       const old = r.data(before), next = r.data(after), names = r.data(fields, true);
-      let valid = object(old) && object(next) && named(actor) && typeof label === 'string' && isArray(names);
+      // The copies must hold those revisions as their own.
+      let valid = own(old, '_rev') === prevRev && own(next, '_rev') === rev && named(actor)
+        && typeof label === 'string' && isArray(names);
       for (let i = 0; valid && i < names.length; i++) valid = named(names[i]);
       if (!valid || !equal(old, current)) return { ok: false, reason: 'invalid-edit' };
 
