@@ -51,7 +51,8 @@ function recorder() {
   return { seen, fetch };
 }
 
-/** fetchSite with `plants` in place for its synchronous part only. @returns {Promise<any>} */
+/** fetchSite with `plants` in place for its synchronous part only.
+ * @returns {Promise<import('./site-fetch.js').FetchedSite>} */
 const fetchPlanted = (plants, id, options) => planted(plants, () => fetchSite(id, options));
 
 test('a replaced RegExp test or exec cannot pass an id that is no Barkpark document id', async () => {
@@ -135,7 +136,8 @@ test('siteQueryUrl runs no getter and throws only its own TypeError for settings
   const { apiUrl, ...noUrl } = CONFIG;
   for (const config of [getter, trap, revocable.proxy]) assert.throws(() => siteQueryUrl(config, 'main'), URL_ERROR);
   const inherited = planted([[Object.prototype, 'apiUrl', { writable: true, value: apiUrl }]], () => {
-    try { return siteQueryUrl(/** @type {any} */ (noUrl), 'main'); } catch (error) { return error; }
+    const settings = /** @type {import('./page-fetch.js').SiteConfig} */ (/** @type {unknown} */ (noUrl));
+    try { return siteQueryUrl(settings, 'main'); } catch (error) { return error; }
   });
   assert.equal(inherited instanceof TypeError, true);
   assert.equal(inherited.message, URL_ERROR.message);

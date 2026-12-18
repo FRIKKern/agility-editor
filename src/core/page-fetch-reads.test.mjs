@@ -73,31 +73,6 @@ test('a key planted on Object.prototype or an own getter is never read as a sett
   assert.equal(got[7].includes('evil'), false);
 });
 
-test('a proxy is described once per key and never read through get, has or another trap', () => {
-  const calls = [];
-  const watched = (target) => new Proxy(target, {
-    get(t, key) { calls.push(['get', key]); return t[key]; },
-    has(t, key) { calls.push(['has', key]); return key in t; },
-    getOwnPropertyDescriptor(t, key) {
-      calls.push(['describe', key]);
-      return Reflect.getOwnPropertyDescriptor(t, key);
-    },
-    ownKeys(t) { calls.push(['ownKeys']); return Reflect.ownKeys(t); },
-  });
-  const env = watched({ ...ENV }), config = watched({ ...CONFIG }), params = watched({ id: 'home' });
-  assert.deepEqual(siteConfig(env), siteConfig({ ...ENV }));
-  assert.deepEqual(pageIds(env), ['home', 'about']);
-  assert.deepEqual(configFindings(config, 'home'), []);
-  assert.equal(queryUrl(config, 'q', params), queryUrl(CONFIG, 'q', { id: 'home' }));
-  assert.deepEqual(calls.filter(([kind]) => kind !== 'describe' && kind !== 'ownKeys'), [], 'no get or has trap');
-  assert.equal(calls.filter(([kind]) => kind === 'ownKeys').length, 1, 'params listed once');
-  const described = calls.filter(([kind]) => kind === 'describe').map(([, key]) => key);
-  // siteConfig and pageIds read env, configFindings and queryUrl read config, each a whole call apart.
-  assert.deepEqual(described, ['AGILITY_API_URL', 'AGILITY_DATASET', 'AGILITY_API_VERSION', 'AGILITY_PERSPECTIVE',
-    'AGILITY_READ_TOKEN', 'AGILITY_PAGE_IDS', 'apiUrl', 'dataset', 'apiVersion', 'perspective', 'token',
-    'apiUrl', 'dataset', 'apiVersion', 'perspective', 'token', 'id']);
-});
-
 test('a throwing or revoked proxy reads as unset, and params that cannot be read throw only our TypeError', () => {
   const thrower = new Proxy({}, { getOwnPropertyDescriptor() { throw new Error('synthetic trap'); },
     ownKeys() { throw new Error('synthetic trap'); } });

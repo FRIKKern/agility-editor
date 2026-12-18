@@ -4,7 +4,8 @@
 // settings, env, params and options are read as own data, once per key (page-fetch-read.js): no getter of theirs runs.
 import { PAGE_QUERY } from './page-shape.js';
 import {
-  apply, commaList, construct, exec, formEncode, noTrailingSlash, ownEntry, ownItems, ownParams, ownText, put, trim,
+  apply, commaList, construct, exec, formEncode, newMemo, noTrailingSlash, ownEntry, ownItems, ownParams, ownText,
+  paramsSearch, put, trim,
 } from './page-fetch-read.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -26,7 +27,7 @@ const VERSION = /^\d{4}-\d{2}-\d{2}$/;
 // No prototype, so a host named like an Object.prototype member is never local.
 const LOCAL = { __proto__: null, localhost: true, '127.0.0.1': true, '[::1]': true };
 const SavedURL = URL, canParse = URL.canParse, SavedNumber = Number;
-const stringify = JSON.stringify, describe = Reflect.getOwnPropertyDescriptor, GLOBAL = globalThis;
+const describe = Reflect.getOwnPropertyDescriptor, GLOBAL = globalThis;
 /** URL.prototype's getter for `key`, taken once. @param {string} key @returns {Function} */
 const urlGetter = (key) => describe(URL.prototype, key).get;
 const PROTOCOL = urlGetter('protocol'), HOSTNAME = urlGetter('hostname'), USERNAME = urlGetter('username');
@@ -37,9 +38,10 @@ const finding = (/** @type {string} */ code, /** @type {string} */ path, /** @ty
 const PERSPECTIVE_LIST = 'published, drafts, previewDrafts, raw';
 
 /** `value`'s own data property `key`, or undefined. It reads the property descriptor once, so no getter runs. A
- * proxy's traps do run; one that throws is caught and reads as none. @param {unknown} value @param {string} key */
-export function ownValue(value, key) {
-  const entry = ownEntry(value, key);
+ * proxy's traps do run; one that throws is caught and reads as none. @param {unknown} value @param {string} key
+ * @param {import('./page-fetch-read.js').Memo} [memo] */
+export function ownValue(value, key, memo = newMemo()) {
+  const entry = ownEntry(value, key, memo);
   return entry === null ? undefined : entry.value;
 }
 
@@ -48,11 +50,11 @@ export function ownValue(value, key) {
 export { ownItems };
 
 /** The settings as plain strings: a key that is missing, inherited, a getter or not a string reads as unset.
- * @param {unknown} config @returns {SiteConfig} */
-export function readConfig(config) {
-  const apiUrl = ownText(config, 'apiUrl'), dataset = ownText(config, 'dataset');
-  const apiVersion = ownText(config, 'apiVersion'), perspective = ownText(config, 'perspective');
-  const token = ownText(config, 'token');
+ * @param {unknown} config @param {import('./page-fetch-read.js').Memo} [memo] @returns {SiteConfig} */
+export function readConfig(config, memo = newMemo()) {
+  const apiUrl = ownText(config, 'apiUrl', memo), dataset = ownText(config, 'dataset', memo);
+  const apiVersion = ownText(config, 'apiVersion', memo), perspective = ownText(config, 'perspective', memo);
+  const token = ownText(config, 'token', memo);
   return token ? { apiUrl, dataset, apiVersion, perspective, token } : { apiUrl, dataset, apiVersion, perspective };
 }
 
@@ -60,8 +62,9 @@ export function readConfig(config) {
  * @param {unknown} env @returns {SiteConfig} */
 export const envConfig = (env) => siteConfig(/** @type {Record<string, string | undefined>} */ (env));
 
-/** `env`'s own string value at `key`, trimmed, or ''. @param {unknown} env @param {string} key */
-const envText = (env, key) => trim(ownText(env, key));
+/** `env`'s own string value at `key`, trimmed, or ''. @param {unknown} env @param {string} key
+ * @param {import('./page-fetch-read.js').Memo} memo */
+const envText = (env, key, memo) => trim(ownText(env, key, memo));
 
 /**
  * The site's Barkpark settings from its environment (AGILITY_API_URL, AGILITY_DATASET, AGILITY_API_VERSION,
@@ -70,9 +73,11 @@ const envText = (env, key) => trim(ownText(env, key));
  * @param {Record<string, string | undefined>} env @returns {SiteConfig}
  */
 export function siteConfig(env) {
-  const apiUrl = envText(env, 'AGILITY_API_URL'), dataset = envText(env, 'AGILITY_DATASET');
-  const apiVersion = envText(env, 'AGILITY_API_VERSION') || API_VERSION;
-  const perspective = envText(env, 'AGILITY_PERSPECTIVE') || 'published', token = envText(env, 'AGILITY_READ_TOKEN');
+  const memo = newMemo(), apiUrl = envText(env, 'AGILITY_API_URL', memo);
+  const dataset = envText(env, 'AGILITY_DATASET', memo);
+  const apiVersion = envText(env, 'AGILITY_API_VERSION', memo) || API_VERSION;
+  const perspective = envText(env, 'AGILITY_PERSPECTIVE', memo) || 'published';
+  const token = envText(env, 'AGILITY_READ_TOKEN', memo);
   return token ? { apiUrl, dataset, apiVersion, perspective, token } : { apiUrl, dataset, apiVersion, perspective };
 }
 
@@ -114,11 +119,9 @@ export function configFindings(config, id) {
  * then the perspective. The settings are read as `readConfig` reads them, and `params` as `ownParams` reads them.
  * @param {SiteConfig} config @param {string} query @param {Record<string, unknown>} params */
 export function queryUrl(config, query, params) {
-  const { apiUrl, dataset, apiVersion, perspective } = readConfig(config), pairs = ownParams(params);
-  let search = `query=${formEncode(typeof query === 'string' ? query : '')}`;
-  for (let i = 0; i < pairs.length; i++) {
-    search += `&${formEncode(`$${pairs[i][0]}`)}=${formEncode(stringify(pairs[i][1]))}`;
-  }
+  // One memo for both, so settings and params that are the same proxy are read once.
+  const memo = newMemo(), { apiUrl, dataset, apiVersion, perspective } = readConfig(config, memo);
+  const search = `query=${formEncode(typeof query === 'string' ? query : '')}${paramsSearch(ownParams(params, memo))}`;
   return `${noTrailingSlash(apiUrl)}/v${apiVersion}/data/query/${dataset}?${search}&perspective=${
     formEncode(perspective)}`;
 }
@@ -171,10 +174,12 @@ export async function askBarkpark(config, url, fetch) {
  * @returns {Promise<Fetched>}
  */
 export async function fetchPage(config, id, options = {}) {
-  const settings = readConfig(config);
+  // One memo, so settings and options that are the same proxy are read once. The default fetch is the global one at
+  // call time, as hosts (Next, tests) put theirs there after this module loads.
+  const memo = newMemo(), settings = readConfig(config, memo);
   const wrong = configFindings(settings, id);
   if (wrong.length) return { status: 500, findings: wrong };
-  const fetch = /** @type {Fetch} */ (ownValue(options, 'fetch') ?? ownValue(GLOBAL, 'fetch'));
+  const fetch = /** @type {Fetch} */ (ownValue(options, 'fetch', memo) ?? ownValue(GLOBAL, 'fetch'));
   const got = await askBarkpark(settings, pageQueryUrl(settings, id), fetch);
   return got.status === 200 ? { status: 200, page: got.result, findings: [] } : got;
 }
