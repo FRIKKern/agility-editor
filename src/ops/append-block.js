@@ -49,10 +49,14 @@ function ownValue(record, key) {
   } catch { return NONE; }
 }
 
-/** Text for a refusal: a primitive as String writes it, anything else by its kind. @param {unknown} v */
+/** Text for a refusal: a primitive as String writes it, anything else by its kind. Only listed primitives reach
+ * String, so an object whose typeof is 'undefined' (a browser's legacy all-collection) is shown as an object.
+ * @param {unknown} v */
 function shown(v) {
-  if (v !== null && typeof v === 'object') return 'an object';
-  return typeof v === 'function' ? 'a function' : apply(StringCtor, undefined, [v]);
+  const kind = typeof v;
+  if (v === undefined || v === null || kind === 'string' || kind === 'number' || kind === 'boolean'
+    || kind === 'bigint' || kind === 'symbol') return apply(StringCtor, undefined, [v]);
+  return kind === 'function' ? 'a function' : 'an object';
 }
 
 /** Always refuses: see the note at the top. @param {Section} section @param {unknown} op @returns {never} */
