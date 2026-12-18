@@ -1,6 +1,6 @@
-// Translate a selection as one rectangle on the grid, then drop it as one Seam 2 batch.
+// Translate a selection as one rectangle on the grid, then drop it as one Seam 2 batch, reading own data only.
 import { snapColumn, snapRow } from '../../geometry/snap.js';
-import { frameAt, isPinned, readingOrder, validateSection } from '../../model/place.js';
+import { frameAt, isPinned, validateSection } from '../../model/place.js';
 import { dragAxis } from './drag-axis.js';
 import { boxOf } from './drop.js';
 
@@ -17,24 +17,81 @@ import { boxOf } from './drop.js';
  *   GroupMoveState
  */
 
-/** Freezes a detached snapshot and skips any already frozen parts shared by the next gesture state. */
+const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.defineProperty;
+const describe = Reflect.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys, isArray = Array.isArray;
+const hasOwn = Object.hasOwn, freezeOne = Object.freeze, isFrozen = Object.isFrozen, isFinite = Number.isFinite;
+const isSafe = Number.isSafeInteger, min = Math.min, max = Math.max, startsWith = String.prototype.startsWith;
+const SetC = Set, setAdd = Set.prototype.add, setHas = Set.prototype.has, setDelete = Set.prototype.delete;
+const TypeErr = TypeError, weakAdd = WeakSet.prototype.add, weakHas = WeakSet.prototype.has;
+const made = construct(WeakSet, []);
+
+const call = (/** @type {Function} */ fn, /** @type {unknown[]} */ ...args) => apply(fn, undefined, args);
+/** A fresh error, never a trap's own. */
+const fail = () => { throw construct(TypeErr, ['not a group move state']); };
+const isList = (/** @type {unknown} */ value) => call(isArray, value);
+/** Defines data; no setter runs. @param {any} on @param {PropertyKey} key @param {unknown} value */
+const set = (on, key, value) =>
+  call(define, on, key, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
+const put = (/** @type {any[]} */ list, /** @type {unknown} */ value) => set(list, list.length, value);
+
+/** Own data at `key`; an accessor throws. @param {unknown} value @param {PropertyKey} key */
+function own(value, key) {
+  if (value === null || typeof value !== 'object') return undefined;
+  const entry = call(describe, value, key);
+  return entry === undefined ? undefined : call(hasOwn, entry, 'value') ? entry.value : fail();
+}
+
+/** A copy of plain own data; a getter, hole, extra key, cycle or trap throws. @param {unknown} value
+ * @param {Set<unknown>} [path] @returns {any} */
+function copy(value, path = construct(SetC, [])) {
+  const type = typeof value;
+  if (value == null || type === 'string' || type === 'number' || type === 'boolean') return value;
+  if (type !== 'object' || apply(setHas, path, [value])) fail();
+  apply(setAdd, path, [value]);
+  const keys = call(ownKeys, value), list = isList(value), length = list ? own(value, 'length') : 0;
+  if (!call(isSafe, length) || length < 0 || length > 0xffffffff) fail();
+  /** @type {any} */ const out = list ? [] : {};
+  let count = 0;
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i], index = typeof key === 'string' ? +key : -1;
+    if (list && key === 'length') continue;
+    if (list && !(`${index}` === key && index >= 0 && index < length)) fail();
+    const entry = call(describe, value, key);
+    if (entry === undefined) continue;
+    if (!call(hasOwn, entry, 'value')) fail();
+    if (typeof key === 'string' && entry.enumerable) count += 1, set(out, key, copy(entry.value, path));
+  }
+  if (list && count !== length) fail();
+  apply(setDelete, path, [value]);
+  return out;
+}
+
+/** Deep-freezes; frozen parts are shared. */
 function freeze(/** @type {object} */ value) {
-  Object.freeze(value);
-  for (const part of Object.values(value)) {
-    if (part && typeof part === 'object' && !Object.isFrozen(part)) freeze(part);
+  call(freezeOne, value);
+  const keys = call(ownKeys, value);
+  for (let i = 0; i < keys.length; i += 1) {
+    const part = own(value, keys[i]);
+    if (part && typeof part === 'object' && !call(isFrozen, part)) freeze(part);
   }
 }
 
-/** @param {Area} area @param {number} rows @param {number} cols @returns {Area} */
-const translate = ([r0, c0, r1, c1], rows, cols) => [r0 + rows, c0 + cols, r1 + rows, c1 + cols];
+/** @template {object} T @param {T} state @returns {T} */
+const mint = (state) => (freeze(state), apply(weakAdd, made, [state]), state);
+/** @param {unknown} state @returns {GroupMoveState} */
+const mine = (state) => (apply(weakHas, made, [state]) ? /** @type {any} */ (state) : fail());
 
-/** @param {Snapshot} grid @param {Area} target @param {Member[]} members */
+/** @param {Area} a @param {number} rows @param {number} cols @returns {Area} */
+const translate = (a, rows, cols) => [a[0] + rows, a[1] + cols, a[2] + rows, a[3] + cols];
+
+/** @param {Snapshot} grid @param {Area} target @param {readonly Member[]} members */
 function preview(grid, target, members) {
-  const [top, left] = target;
-  return { target, ghost: boxOf(grid, target), members: members.map(({ id, offset }) => {
-    const target = translate(offset, top, left);
-    return { id, offset, target, ghost: boxOf(grid, target) };
-  }) };
+  /** @type {(Member & { target: Area, ghost: import('./drop.js').Box })[]} */ const out = [];
+  for (let i = 0; i < members.length; i += 1) {
+    const { id, offset } = members[i], at = translate(offset, target[0], target[1]);
+    put(out, { id, offset, target: at, ghost: boxOf(grid, at) });
+  }
+  return { target, ghost: boxOf(grid, target), members: out };
 }
 
 /**
@@ -44,69 +101,87 @@ function preview(grid, target, members) {
  * @param {Pointer} point @param {Snapshot} grid @param {{ derived?: Record<string, Place> }} [options]
  * @returns {GroupMoveState | null}
  */
-export function startGroupMove(section, frameName, ids, point, grid, { derived } = {}) {
-  const frame = frameAt(section, frameName);
-  const pending = new Set(ids);
-  if (!frame || !pending.size || pending.size !== ids.length || !Array.isArray(section.blocks)) return null;
-  const { cols } = frame;
-  if (!Number.isInteger(cols) || cols < 1 || cols > grid.colStart.length || cols > grid.colEnd.length
-    || !Number.isFinite(grid.pitch) || grid.pitch <= 0 || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+export function startGroupMove(section, frameName, ids, point, grid, options) {
+  if (typeof frameName !== 'string') return null;
+  try {
+    return start(copy(section), frameName, copy(ids), copy(point), copy(grid), own(copy(options), 'derived'));
+  } catch {
     return null;
   }
-  const pinned = isPinned(frame);
-  const places = pinned ? frame.places : derived;
-  if (!places || typeof places !== 'object' || Array.isArray(places)) return null;
-  /** @type {[string, Place][]} */
-  const entries = readingOrder(section).filter((id) => pending.delete(id))
-    .map((id) => [id, Object.hasOwn(places, id) ? places[id] : undefined]);
-  if (pending.size || entries.some(([, place]) => !Array.isArray(place?.area) || [...place.area].includes(undefined))) {
-    return null;
-  }
-  // Pinning writes the entire derived map, so validate it as well as the selected places used for a pinned frame.
-  const nextFrame = { ...frame, places: pinned ? Object.fromEntries(entries) : places };
-  const layout = { ...section.layout, frames: { [frameName]: nextFrame } };
-  const placePath = `layout.frames.${frameName}.places`;
-  if (validateSection({ ...section, layout }).some(({ path }) => path.startsWith(placePath))) return null;
-  /** @type {Area} */
-  const orig = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [, { area: [top, left, bottom, right] }] of entries) {
-    orig[0] = Math.min(orig[0], top);
-    orig[1] = Math.min(orig[1], left);
-    orig[2] = Math.max(orig[2], bottom);
-    orig[3] = Math.max(orig[3], right);
-  }
-  const members = entries.map(([id, { area }]) => ({ id, offset: translate(area, -orig[0], -orig[1]) }));
-  const m = structuredClone(grid);
-  /** @type {GroupMoveState} */
-  const state = { section: section.id, frame: frameName, cols, grid: m, orig, x0: point.x, y0: point.y, axis: null,
-    ...preview(m, orig, members), ...(!pinned && { derived: structuredClone(places) }) };
-  freeze(state);
-  return state;
 }
 
-/** @param {GroupMoveState} state @param {Pointer} point @returns {GroupMoveState} */
+/** @param {any} section @param {string} name @param {any} ids @param {any} point @param {any} grid
+ * @param {any} derived */
+function start(section, name, ids, point, grid, derived) {
+  const frame = frameAt(section, name), blocks = own(section, 'blocks'), pending = construct(SetC, []);
+  if (!frame || !isList(ids) || !ids.length || !isList(blocks)) return null;
+  for (let i = 0; i < ids.length; i += 1) {
+    if (typeof ids[i] !== 'string' || apply(setHas, pending, [ids[i]])) return null;
+    apply(setAdd, pending, [ids[i]]);
+  }
+  const cols = own(frame, 'cols'), x0 = own(point, 'x'), y0 = own(point, 'y'), pitch = own(grid, 'pitch');
+  const colStart = own(grid, 'colStart'), colEnd = own(grid, 'colEnd');
+  if (!call(isSafe, cols) || cols < 1 || !isList(colStart) || !isList(colEnd) || cols > colStart.length
+    || cols > colEnd.length || !call(isFinite, pitch) || pitch <= 0 || !call(isFinite, x0) || !call(isFinite, y0)) {
+    return null;
+  }
+  const pinned = isPinned(frame), places = pinned ? own(frame, 'places') : derived;
+  if (!places || typeof places !== 'object' || isList(places)) return null;
+  /** @type {Member[]} */ const members = [];
+  /** @type {Area} */ const orig = [Infinity, Infinity, -Infinity, -Infinity];
+  /** @type {Record<string, Place>} */ const chosen = {};
+  for (let i = 0; i < blocks.length; i += 1) {
+    const id = own(blocks[i], 'id');
+    if (!apply(setDelete, pending, [id])) continue;
+    const place = own(places, id), area = own(place, 'area');
+    if (!isList(area) || area.length !== 4) return null;
+    for (let k = 0; k < 4; k += 1) {
+      if (typeof area[k] !== 'number') return null;
+      orig[k] = call(k < 2 ? min : max, orig[k], area[k]);
+    }
+    put(members, { id, offset: area });
+    set(chosen, id, place);
+  }
+  if (members.length !== ids.length) return null;
+  // Pinning writes the whole derived map, so validate it too.
+  const layout = { ...own(section, 'layout'), frames: { [name]: { ...frame, places: pinned ? chosen : places } } };
+  const findings = validateSection({ ...section, layout });
+  for (let i = 0; i < findings.length; i += 1) {
+    const path = own(findings[i], 'path');
+    if (typeof path === 'string' && apply(startsWith, path, [`layout.frames.${name}.places`])) return null;
+  }
+  for (let i = 0; i < members.length; i += 1) members[i].offset = translate(members[i].offset, -orig[0], -orig[1]);
+  return mint({ section: own(section, 'id'), frame: name, cols, grid, orig, x0, y0, axis: null,
+    ...preview(grid, orig, members), ...(!pinned && { derived: places }) });
+}
+
+/** A pointer whose x or y is no own number leaves the state as it was.
+ * @param {GroupMoveState} state @param {Pointer} point @returns {GroupMoveState} */
 export function updateGroupMove(state, point) {
-  const { cols, grid, orig, members, x0, y0 } = state;
-  const dx = point.x - x0, dy = point.y - y0;
-  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return state;
-  const axis = dragAxis(dx, dy, !!point.shift);
-  const [top, left, , right] = orig;
-  const width = right - left;
+  const { cols, grid, orig, members, x0, y0 } = mine(state);
+  let x, y, shift;
+  try { x = own(point, 'x'), y = own(point, 'y'), shift = own(point, 'shift'); } catch { return state; }
+  const dx = typeof x === 'number' ? x - x0 : NaN, dy = typeof y === 'number' ? y - y0 : NaN;
+  if (!call(isFinite, dx) || !call(isFinite, dy)) return state;
+  const axis = dragAxis(dx, dy, !!shift);
+  const top = orig[0], left = orig[1], right = orig[3], width = right - left;
   // The leading edge snaps, with both edges bounded by the span of the original selection.
   let col = left;
   if (axis !== 'cols' && dx > 0) col = snapColumn(grid, right, dx, 1 + width, cols + 1) - width;
   if (axis !== 'cols' && dx < 0) col = snapColumn(grid, left, dx, 1, cols + 1 - width);
-  const row = axis === 'rows' ? top : Math.max(1, snapRow(grid, top, dy));
-  const next = { ...state, ...preview(grid, translate(orig, row - top, col - left), members), axis };
-  freeze(next);
-  return next;
+  const row = axis === 'rows' ? top : call(max, 1, snapRow(grid, top, dy));
+  return mint({ ...state, ...preview(grid, translate(orig, row - top, col - left), members), axis });
 }
 
 /** @param {GroupMoveState} state @returns {PlaceOp[]} */
-export function dropGroupOps({ section, frame, orig, target, members, derived }) {
+export function dropGroupOps(state) {
+  const { section, frame, orig, target, members } = mine(state), derived = own(state, 'derived');
   if (orig[0] === target[0] && orig[1] === target[1]) return [];
-  /** @type {PlaceOp[]} */
-  const ops = members.map(({ id, target }) => ({ op: 'place', section, frame, id, area: [...target] }));
-  if (derived) ops[0].derived = structuredClone(derived);
+  /** @type {PlaceOp[]} */ const ops = [];
+  for (let i = 0; i < members.length; i += 1) {
+    const { id, target: at } = members[i];
+    const op = { op: 'place', section, frame, id, area: translate(at, 0, 0) };
+    put(ops, i === 0 && derived ? { ...op, derived: copy(derived) } : op);
+  }
   return ops;
 }
