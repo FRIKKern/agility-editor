@@ -162,3 +162,18 @@ test('a list is read by index, so a proxy that lists its 65,535 keys backwards i
   ok(performance.now() - started < 2000, 'one pass over the indexes');
   equal(listed, 0, 'no key list is asked for');
 });
+
+test('a list whose own length is negative has no items and gives back no budget to a cycle after it', () => {
+  const negative = new Proxy([], { getOwnPropertyDescriptor(t, key) {
+    const own = /** @type {PropertyDescriptor} */ (Reflect.getOwnPropertyDescriptor(t, key));
+    return key === 'length' ? { ...own, value: -Number.MAX_SAFE_INTEGER } : own;
+  } });
+  equal(mailList({ items: negative }), EMPTY);
+  /** @type {any} */ let runs = '';
+  for (let i = 0; i < 8; i += 1) runs = Array(10).fill(runs);
+  /** @type {any} */ const item = { text: 'Loop' };
+  item.children = Array(10).fill({ type: 'list', items: [item] });
+  const started = performance.now();
+  ok(mailList({ items: [{ text: negative }, { text: runs }, item] }) === EMPTY, 'no markup');
+  ok(performance.now() - started < 2000, 'refused while reading');
+});

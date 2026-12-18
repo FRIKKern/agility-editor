@@ -100,7 +100,7 @@ function reading() {
     const seen = about(/** @type {object} */ (value));
     if (seen.items !== undefined) return seen.items;
     const length = own(value, 'length');
-    const last = isSafeInteger(length) && /** @type {number} */ (length) <= MAX_LENGTH ? length : 0;
+    const n = /** @type {number} */ (length), last = isSafeInteger(n) && n >= 0 && n <= MAX_LENGTH ? n : 0;
     spend(/** @type {number} */ (last));
     /** @type {Places} */ let items = [];
     try {
