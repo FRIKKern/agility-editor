@@ -73,6 +73,9 @@ export const setHasValue = (set, value) => apply(setHas, set, [value]);
 /** @param {Set<unknown>} set @param {unknown} value */
 export const setAddValue = (set, value) => apply(setAdd, set, [value]);
 
+/** A length an array can hold: a whole number from 0 to 2^32 - 1. @param {unknown} n @returns {n is number} */
+const isLength = (n) => isSafeInteger(n) && /** @type {number} */ (n) >= 0 && /** @type {number} */ (n) <= 0xffffffff;
+
 /** `value`'s own enumerable data, copied once per `memo` into records and lists with no prototype. A list keeps its
  * own length and an index it does not hold reads as undefined. A function, an accessor or what a trap refuses is left
  * out; a value a trap makes unreadable is undefined. A cycle is kept as a cycle of copies.
@@ -84,16 +87,16 @@ export function ownCopy(value, memo) {
   /** @type {(string | symbol)[]} */ let keys;
   /** @type {object} */ let copy;
   /** @type {PropertyDescriptor[]} */ const entries = [];
-  let length = 0;
+  let length = 0, list = false;
   try {
-    const list = isArray(value);
+    list = isArray(value);
     keys = ownKeys(value);
     copy = list ? [] : { __proto__: null };
     if (list) setPrototypeOf(copy, null);
     for (let i = 0; i < keys.length; i++) {
       const entry = typeof keys[i] === 'string' ? describe(value, keys[i]) : undefined;
       put(entries, i, entry);
-      if (list && keys[i] === 'length' && entry !== undefined && isSafeInteger(entry.value)) length = entry.value;
+      if (list && keys[i] === 'length' && entry !== undefined && isLength(entry.value)) length = entry.value;
     }
   } catch {
     mapSetValue(memo, value, undefined);
@@ -103,7 +106,8 @@ export function ownCopy(value, memo) {
   if (isArray(copy)) copy.length = length;
   for (let i = 0; i < keys.length; i++) {
     const entry = entries[i];
-    if (entry === undefined || entry.enumerable !== true || !hasOwn(entry, 'value') || keys[i] === 'length') continue;
+    if (entry === undefined || entry.enumerable !== true || !hasOwn(entry, 'value')) continue;
+    if (list && keys[i] === 'length') continue;
     const kept = ownCopy(entry.value, memo);
     if (kept !== undefined || entry.value === undefined) put(copy, keys[i], kept);
   }

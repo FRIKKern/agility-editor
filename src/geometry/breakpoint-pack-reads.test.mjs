@@ -98,6 +98,23 @@ test('a get trap never supplies a list length or an id, and each key is asked on
   for (const [key, n] of asked) assert.equal(n, 1, String(key));
 });
 
+test('a block called length keeps its place', () => {
+  const page = createM1Page();
+  const renamed = JSON.parse(JSON.stringify(page).replaceAll('"p1"', '"length"'));
+  const want = JSON.parse(JSON.stringify(packBreakpoints(page)).replaceAll('"p1"', '"length"'));
+  assert.deepEqual(packBreakpoints(renamed), want);
+});
+
+test('a list length no array can hold is ignored, never thrown', () => {
+  const page = createM1Page();
+  for (const length of [-1, 2 ** 32, 1.5]) {
+    const blocks = new Proxy(page.blocks.slice(), { getOwnPropertyDescriptor: (t, k) => (k === 'length'
+      ? { value: length, writable: true, enumerable: false, configurable: false }
+      : Reflect.getOwnPropertyDescriptor(t, k)) });
+    assert.deepEqual(packBreakpoints({ ...page, blocks }), packBreakpoints(page), String(length));
+  }
+});
+
 test('a hostile or revoked proxy is refused with this module\'s own error, never the trap\'s', () => {
   for (const bad of [throwing({}), revoked(), { ...createM1Page(), blocks: throwing([]) }]) {
     assert.throws(() => packBreakpoints(/** @type {never} */ (bad)), (error) =>
@@ -129,6 +146,7 @@ test('packed frames given back are read as own data: an accessor box or a lying 
   Reflect.set(odd[0].boxes[1], 'x', [5]);
   Reflect.set(odd[0].bounds, 'height', { n: 1 });
   Reflect.set(odd[5], 'cols', {});
+  Reflect.set(odd[1].viewport, 'id', {});
   const marked = evaluateKinship(odd);
   assert.equal(marked.length, 3, 'a list or record in a number field is no number, and nothing throws');
 });
