@@ -89,6 +89,15 @@ test('a proxy\'s get trap supplies nothing; a throwing or revoked one is refused
 test('a hole, a cycle, a list whose keys miss its length, a deep nest or no object refuses the block', () => {
   const keyless = new Proxy(['a', 'b'], { ownKeys: () => ['length'] });
   assert.throws(() => blockSaid({ type: 'list', id: 'l', items: keyless }), ours('a list has a hole'));
+  const short = new Proxy(['a', 'b'], { getOwnPropertyDescriptor(target, key) {
+    const d = /** @type {PropertyDescriptor} */ (Reflect.getOwnPropertyDescriptor(target, key));
+    return key === 'length' ? { ...d, value: 1 } : d;
+  } });
+  const keyed = Object.assign(['a'], { extra: 'b' });
+  for (const items of [short, keyed]) {
+    assert.throws(() => blockSaid({ type: 'list', id: 'l', items }), ours('a list has a key that is not an item'));
+  }
+  assert.equal(stepName({ type: 'list', id: 'l', items: short }), 'List');
   const self = /** @type {any} */ ({ type: 'heading', id: 'h', heading: 'Hi' });
   self.self = self;
   const looped = /** @type {any} */ ({ type: 'list', id: 'l', items: ['a'] });

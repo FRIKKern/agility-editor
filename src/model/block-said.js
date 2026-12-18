@@ -21,6 +21,12 @@ const hasOwn = Object.hasOwn, trimText = String.prototype.trim, SavedWeakSet = W
 const weakAdd = WeakSet.prototype.add, weakHas = WeakSet.prototype.has;
 const MAX_LENGTH = 2 ** 32 - 1, MAX_DEPTH = 64, MAX_NODES = 100000;
 
+// Every saved built-in is called through the saved Reflect.apply, so no later Function.prototype change reaches it.
+const keysOf = (/** @type {object} */ v) => apply(ownKeys, undefined, [v]);
+const entryOf = (/** @type {object} */ v, /** @type {PropertyKey} */ k) => apply(describe, undefined, [v, k]);
+const listy = (/** @type {unknown} */ v) => apply(isArray, undefined, [v]);
+const safe = (/** @type {unknown} */ n) => apply(isSafeInteger, undefined, [n]);
+
 /** Said in place of "group" for every canvas block; the type is in the name. */
 export const BLOCK_ROLE = 'block';
 
@@ -43,13 +49,13 @@ const isData = (entry) => entry !== undefined && entry.enumerable === true
 /** Sets key on out past any setter on a prototype. @param {object} out @param {PropertyKey} key
  * @param {unknown} value */
 function put(out, key, value) {
-  define(out, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, writable: true, enumerable: true,
-    configurable: true }));
+  apply(define, undefined, [out, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value, writable: true,
+    enumerable: true, configurable: true })]);
 }
 
 /** An own enumerable data value, else undefined; a getter never runs. @param {object} from @param {PropertyKey} key */
 function own(from, key) {
-  const entry = describe(from, key);
+  const entry = entryOf(from, key);
   return isData(entry) ? /** @type {PropertyDescriptor} */ (entry).value : undefined;
 }
 
@@ -62,22 +68,25 @@ function copy(value, walk, depth) {
   if (depth > MAX_DEPTH || ++walk.nodes > MAX_NODES) throw refused('a block nests too deep or holds too much');
   if (apply(mapHas, walk.open, [value])) throw refused('a block holds itself');
   apply(mapSet, walk.open, [value, true]);
-  const list = isArray(value), keys = ownKeys(value);
+  const list = listy(value), keys = keysOf(value);
   /** @type {any} */ let out;
   if (list) {
-    const length = describe(value, 'length')?.value;
-    if (typeof length !== 'number' || !isSafeInteger(length) || length < 0 || length > MAX_LENGTH) {
+    const length = entryOf(value, 'length')?.value;
+    if (typeof length !== 'number' || !safe(length) || length < 0 || length > MAX_LENGTH) {
       throw refused('a list has no length');
     }
+    // Every own key is `length` or an item below it: a key past the length a proxy reports is refused, not dropped.
     let count = 0;
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i], n = typeof key === 'string' ? +key : -1;
-      if (isSafeInteger(n) && n >= 0 && n < length && '' + n === key) count++;
+      if (key === 'length') continue;
+      if (!safe(n) || n < 0 || n >= length || '' + n !== key) throw refused('a list has a key that is not an item');
+      count++;
     }
-    if (count !== length) throw refused('a list has a hole');
+    if (count !== length || keys.length !== length + 1) throw refused('a list has a hole');
     out = [];
     for (let i = 0; i < length; i++) {
-      const entry = describe(value, '' + i);
+      const entry = entryOf(value, '' + i);
       if (!isData(entry)) throw refused('a list item is not data');
       put(out, i, copy(/** @type {PropertyDescriptor} */ (entry).value, walk, depth + 1));
     }
@@ -101,14 +110,14 @@ function read(value) {
     return copy(value, walk, 0);
   } catch (error) {
     throw refused(`a block is read as plain data: ${apply(weakHas, OURS, [error])
-      ? describe(error, 'message')?.value : 'it cannot be read'}`);
+      ? entryOf(error, 'message')?.value : 'it cannot be read'}`);
   }
 }
 
 /** A copy of block that is an object, else a fresh TypeError. @param {unknown} block @returns {any} */
 function blockOf(block) {
   const out = read(block);
-  if (out === null || typeof out !== 'object' || isArray(out)) throw refused('a block is an object');
+  if (out === null || typeof out !== 'object' || listy(out)) throw refused('a block is an object');
   return out;
 }
 
