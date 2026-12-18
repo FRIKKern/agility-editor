@@ -68,6 +68,20 @@ test('grid measurement refuses a grid with no usable row step or no columns the 
   assert.equal(measureGrid(f.canvas), null);
 });
 
+test('a Number.isFinite replaced after load does not let an Infinity row step through', () => {
+  const f = setup();
+  f.style.gridTemplateRows = '0px 30px';
+  f.style.rowGap = '0px';
+  const isFinite = Number.isFinite;
+  Number.isFinite = () => true;
+  try {
+    assert.equal(measureGrid(f.canvas), null);
+  } finally {
+    Number.isFinite = isFinite;
+  }
+  assert.equal(Number.isFinite, isFinite);
+});
+
 test('a press waits for the threshold and tracks only its captured pointer', () => {
   const f = setup();
   f.start('', { isPrimary: false });

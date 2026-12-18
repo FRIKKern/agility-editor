@@ -110,6 +110,17 @@ test('edges that overflow to Infinity give no columns', () => {
   assert.equal(snapshot({ left: 0, cols: [], rows: [max], rowGap: max }).pitch, Infinity);
 });
 
+test('a gap after the last column is never added, so it cannot overflow the edges', () => {
+  const max = Number.MAX_VALUE;
+  const m = snapshot({ left: 0, cols: [max], rows: [20], columnGap: max });
+  assert.deepEqual(m.cols, [max]);
+  assert.deepEqual(m.colStart, [0]);
+  assert.deepEqual(m.colEnd, [max]);
+  const two = snapshot({ left: 0, cols: [40, 40], rows: [20], columnGap: 10 });
+  assert.deepEqual(two.colStart, [0, 50]);
+  assert.deepEqual(two.colEnd, [40, 90]);
+});
+
 test('a long row list is measured without spreading it into a call', () => {
   const rows = new Array(1_000_000).fill(30);
   rows[500_000] = 12;

@@ -101,7 +101,8 @@ export function snapshot(grid) {
   /** @type {number[]} */ let colEnd = [];
   let x = left;
   for (let i = 0; i < cols.length; i += 1) {
-    const w = cols[i], end = x + w, next = x + (w + cg);
+    // The gap is added only on the way to a next column: the space after the last one is never an edge.
+    const w = cols[i], end = x + w, next = i + 1 < cols.length ? x + (w + cg) : end;
     if (!isFinite(end) || !isFinite(next)) {
       cols = [];
       colStart = [];
