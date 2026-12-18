@@ -1,6 +1,6 @@
 # Security
 
-Agility has no released code yet, so there is no supported version. Reports are still welcome, about anything in this repository, including the plans for the publish wall and the judge.
+Agility has no released code yet, so there is no supported version. Reports are still welcome, about anything in this repository, including the judge, and the plans for the publish wall.
 
 ## Reporting a problem
 

@@ -49,9 +49,10 @@ No usage numbers exist yet, so "most-used" is not measured. The list is:
 Fields follow the editor's own blocks and PortableDoc's `spec/blocks.schema.json`. The eight palette types keep their
 M1 fields unchanged.
 
-## How a site page draws the seven PortableDoc types
+## How a site page draws six PortableDoc types and gallery
 
-`src/canvas/page-render-catalog.js` draws them for `blockHtml` (page-render.js), which stays the one block renderer:
+`src/canvas/page-render-catalog.js` draws them for `blockHtml` (page-render.js), which stays the one block renderer.
+`columns`, the seventh PortableDoc type, is not drawn yet:
 
 | Type | Markup |
 |---|---|
