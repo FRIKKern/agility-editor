@@ -2,10 +2,12 @@ import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import * as typed from './tui-form.js';
 import * as detail from './tui-detail.js';
+import * as words from '../model/form-words.js';
 
 // Hostile input is the point, so the declared types do not apply here.
 const { formDetail } = /** @type {any} */ (typed);
 const { paneDetail } = /** @type {any} */ (detail);
+const { FORM_INTRO_KEYS, FORM_LABEL_KEYS, formWords } = /** @type {any} */ (words);
 
 const OPEN = 'Open the page to see this form.';
 const hostile = () => new Proxy({}, {
@@ -70,7 +72,7 @@ const all = () => {
 
 test('a form pane keeps its intro, rows, submit and link', () => {
   deepEqual(all(), WANT);
-  deepEqual(formDetail({ ...join, submit: { label: 'Go', href: '/a​b' } })?.at(-1), '[ Go ]');
+  deepEqual(formDetail({ ...join, submit: { label: 'Go', href: '/a\u200bb' } })?.at(-1), '[ Go ]');
 });
 
 test('replaced Array members change no row and no list', () => {
@@ -141,4 +143,85 @@ test('a Terminal pane of a form keeps its rows when Array members are replaced',
   deepEqual(want, WANT[0]);
   deepEqual(planted(Array.prototype, { filter() { return ['planted']; }, map() { return ['planted']; },
     join() { return 'planted'; } }, () => paneDetail(node)), want);
+});
+
+/** The pane as it was made from formWords before it read forms itself, for parity on valid forms.
+ * @param {unknown} block */
+function before(block) {
+  const form = formWords(block);
+  if (!form) return null;
+  const { intro, fields, submit, href } = form;
+  if (!fields.length) return [intro, OPEN].filter(Boolean);
+  const shown = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(href) || /[\s\p{Cf}]/u.test(href) ? '' : href;
+  return [intro, fields.map(({ label, value }) => `${label}${/[?:]$/.test(label) ? '' : ':'} [ ${value} ]`)
+    .join('\n'), `[ ${submit} ]${shown ? ` → ${shown}` : ''}`].filter(Boolean);
+}
+
+test('every valid form reads as it did through formWords', () => {
+  const asks = [{ prompt: ' Your\n\tname ', label: 'Name' }, { label: '\u202eEmail' }, { question: 'Age', value: 42 },
+    { label: 'Agree', value: false }, { label: 'NaN', value: Number.NaN, placeholder: 'e.g. 3' },
+    { label: 'Size', options: ['S', { label: 'M' }, { value: 'L' }, { label: null, value: 7 }, , '', true] },
+    { label: 'Ok', type: 'yesno', options: ['x'] }, 'not a question', null, , { prompt: '\u200b', label: ' ' }];
+  const hrefs = [undefined, '#', '#top', '/thanks', '//evil.example', 'https://example.com/join', 'http://x.test',
+    'https:///nohost', 'mailto:a@b.test', 'tel:12345', 'javascript:alert(1)', '/a b', 'https://exa\u200bmple.com',
+    'https://example.com/\u2028', 'HTTPS://EXAMPLE.COM'];
+  /** @type {any[]} */ const forms = [{ type: 'form' }, { type: 'form', questions: [] },
+    { type: 'form', questions: asks },
+    { type: 'form', text: 'Hello', description: 'No', questions: [{}] }, { type: 'form', description: ' Desc ' },
+    { type: 'form', intro: '\u200b', text: 'Text', questions: asks.slice(0, 3), submit: { label: ' ' } },
+    { type: 'form', questions: {}, submit: 7 }, { type: 'quote' }, [], 'form', { type: 'form', questions: 'abc' }];
+  for (const href of hrefs) {
+    forms.push({ type: 'form', questions: [{}], href }, { type: 'form', questions: [{}], submit: { href } },
+      { type: 'form', questions: [{}], submit: 'Go', href }, { type: 'form', questions: [{}], href: '/no',
+        submit: { label: 'Go', href } });
+  }
+  for (const form of forms) deepEqual(formDetail(form), before(form), JSON.stringify(form));
+});
+
+test('replaced RegExp test or URL.canParse keep a valid link', () => {
+  const page = { type: 'form', questions: [{ label: 'Name' }], submit: { label: 'Join', href: '/thanks' } };
+  const web = { type: 'form', questions: [{ label: 'Name' }], href: 'https://example.com/join' };
+  const want = [['Name: [ — ]', '[ Join ] → /thanks'],
+    ['Name: [ — ]', '[ Submit ] → https://example.com/join']];
+  deepEqual([formDetail(page), formDetail(web)], want);
+  const both = () => [formDetail(page), formDetail(web)];
+  deepEqual(planted(RegExp.prototype, { test() { return false; } }, both), want);
+  deepEqual(planted(RegExp.prototype, { test() { return true; } }, both), want);
+  deepEqual(planted(URL, { canParse() { return false; } }, both), want);
+});
+
+test('an edited exported key list changes no label and no intro', () => {
+  const form = { type: 'form', text: 'Hello', questions: [{ prompt: 'Name', value: 'Ada' }] };
+  const want = ['Hello', 'Name: [ Ada ]', '[ Submit ]'];
+  deepEqual(formDetail(form), want);
+  const label = FORM_LABEL_KEYS[0], intro = FORM_INTRO_KEYS[0];
+  let got;
+  try {
+    FORM_LABEL_KEYS[0] = 'value';
+    FORM_INTRO_KEYS[0] = 'value';
+    got = attempt(() => formDetail(form));
+  } finally {
+    FORM_LABEL_KEYS[0] = label;
+    FORM_INTRO_KEYS[0] = intro;
+  }
+  deepEqual(got, want);
+});
+
+test('a list longer than 65535 is refused before any entry is read', () => {
+  /** @param {any} list */
+  const sparse = (list) => Object.assign(list, { 0: { label: 'Q' } });
+  deepEqual(formDetail({ type: 'form', questions: sparse(new Array(65536)) }), [OPEN]);
+  const options = sparse(new Array(65536));
+  deepEqual(formDetail({ type: 'form', intro: 'Hi', questions: [{ label: 'Size', options }] }), ['Hi', OPEN]);
+  deepEqual(formDetail({ type: 'form', questions: sparse(new Array(65535)) }), ['Q: [ — ]', '[ Submit ]']);
+});
+
+test('the budget stops a form while it is read, before later questions are touched', () => {
+  /** @type {Record<string, number>} */ const counts = {};
+  const later = new Proxy({ label: 'Later' }, {
+    getOwnPropertyDescriptor(t, key) { counts[String(key)] = (counts[String(key)] ?? 0) + 1;
+      return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+  deepEqual(formDetail({ type: 'form', questions: [{ label: 'x'.repeat(1_000_000) }, later] }), [OPEN]);
+  deepEqual(counts, {});
 });
