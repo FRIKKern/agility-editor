@@ -128,7 +128,8 @@ export function createTuiKeyRouter(section, options) {
   const whole = record(read(section)), copied = whole === EMPTY ? newRecord() : whole;
   const id = set.profile === undefined ? 'tui-workspace' : set.profile;
   if (typeof id !== 'string' || !hasOwn(SHELL_PROFILES, id)) throw rangeError('Unknown shell profile');
-  const profile = record(read(SHELL_PROFILES[id]));
+  // Our own profile, read with its own budget: a caller's large section cannot cut it short.
+  const profile = record(copier()(SHELL_PROFILES[id]));
   // planTuiFlow reads only its own options from the copy.
   const flow = planTuiFlow(/** @type {WebSection} */ (copied), /** @type {FlowOptions} */ (set));
   /** @type {string[]} */ const landmarks = [];

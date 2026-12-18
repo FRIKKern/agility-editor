@@ -73,6 +73,11 @@ test('an acyclic shared chain in a section reaches the transform as a bounded tr
   const router = routerFor(guide({ extra: sharedChain(40) }));
   assert.equal(router.dispatch('Tab').state.blockId, 'title');
   assert.ok(Date.now() - started < 20000);
+  // The section spends the caller's copy budget; the router's own profile is read apart and keeps every shortcut.
+  assert.deepEqual(router.findings, []);
+  assert.equal(router.dispatch('Ctrl+P').effect?.type, 'toggle-preview');
+  assert.deepEqual(router.dispatch('+').findings.map((f) => f.message),
+    ['Focus an editable block supported by this profile to add a field.']);
 });
 
 test('an acyclic shared chain in a state copies as a tree of at most the per-call budget', () => {
