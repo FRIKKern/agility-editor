@@ -1,18 +1,29 @@
+// Tier-1 responsive geometry: a section packed at eight canonical viewports, and aspect-ratio kinship among them.
+// Inputs are read once per call as own data (breakpoint-pack-read.js), with built-ins taken at load.
 import { validateSection } from '../model/place.js';
+import {
+  among, at, isSafeInteger, keysOf, listAt, listCopy, mapGetValue, mapHasValue, mapSetValue, max, min, newMap, newSet,
+  num, ownCopy, push, round, SavedRangeError, SavedTypeError, setAddValue, setHasValue, sortedLines, trim,
+} from './breakpoint-pack-read.js';
+import { ASPECT_KINSHIP, frameIssues, kinship } from './breakpoint-kinship.js';
 import { areaToRect, gridSnapshot, selectFrame } from './breakpoints.js';
-import { readingOrder as visualReadingOrder } from './derive.js';
 import { computeSurfaceGrid } from './surface-grid.js';
 import { measureTextBlock } from './text-fit.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
-/** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Section} Section */
-/** @typedef {import('../model/types.js').Finding & { viewportId: string, blockId?: string, delta?: number }} Issue */
+/** @typedef {import('./breakpoint-kinship.js').Issue} Issue */
 /** @typedef {import('./surface-grid.js').Bounds} Bounds */
 /** @typedef {import('./surface-grid.js').Insets} Insets */
 /** @typedef {'web' | 'email' | 'tui'} Surface */
 /** @typedef {{ id: string, surface: Surface, width: number, height?: number }} Tier1Viewport */
 /** @typedef {{ surface: Surface | 'mail', width: number, height?: number, insets?: Readonly<Insets> }} Viewport */
+/** @typedef {{ id: string, area: Area, x: number, width: number, collapsedSpan: boolean, requiredWidth: number,
+ *   requiredHeight: number, touch: number, focal?: [number, number], z?: number, y: number, height: number }} Box */
+/** @typedef {{ viewport: Tier1Viewport, bounds: Bounds, cols: number, unit: string, boxes: Box[],
+ *   contentHeight: number, readingOrder: string[], issues: Issue[], ok: boolean }} PackedFrame */
+
+export { ASPECT_KINSHIP };
 
 /** @type {readonly Readonly<Tier1Viewport>[]} */
 export const TIER1_VIEWPORTS = Object.freeze([
@@ -26,207 +37,170 @@ export const TIER1_VIEWPORTS = Object.freeze([
   { id: 'tui-80x24', surface: 'tui', width: 80, height: 24 },
 ].map((viewport) => Object.freeze(/** @type {Tier1Viewport} */ (viewport))));
 
-export const ASPECT_KINSHIP = Object.freeze({
-  wide: Object.freeze(['web-1280', 'tui-160x48']),
-  sheet: Object.freeze(['email-600', 'web-768']),
-  compact: Object.freeze(['web-360', 'email-375', 'tui-80x24']),
-});
+/** @type {Readonly<Record<string, number>>} */
+const ROW_HEIGHTS = { __proto__: null, 'token:row.s': 32, 'token:row.m': 48, 'token:row.l': 64 };
+/** @type {Readonly<Record<string, boolean>>} */
+const INTERACTIVE = { __proto__: null, action: true, button: true, link: true };
+const TEXT_KEYS = Object.freeze(['text', 'content', 'caption', 'alt', 'label']);
 
-const ROW_HEIGHTS = new Map([['token:row.s', 32], ['token:row.m', 48], ['token:row.l', 64]]);
-const INTERACTIVE = new Set(['action', 'button', 'link']);
-const EPSILON = 1e-7; // Fractional track boundaries in pixels.
-
-/** @param {Section} section */
+/** @param {unknown} section a copy */
 function referenceFrame(section) {
-  if (!Array.isArray(section?.blocks) || !section.blocks.length) throw new TypeError('expected section blocks');
-  const ids = new Set();
-  for (const block of section.blocks) {
-    if (typeof block?.id !== 'string' || !block.id.trim() || ids.has(block.id)) {
-      throw new TypeError('blocks need unique, nonempty ids');
+  const blocks = listAt(at(section, 'blocks'));
+  if (!blocks.length) throw new SavedTypeError('expected section blocks');
+  const ids = newSet();
+  for (let i = 0; i < blocks.length; i++) {
+    const id = at(blocks[i], 'id');
+    if (typeof id !== 'string' || !trim(id) || setHasValue(ids, id)) {
+      throw new SavedTypeError('blocks need unique, nonempty ids');
     }
-    ids.add(block.id);
+    setAddValue(ids, id);
   }
-  const [finding] = validateSection(section);
-  if (finding) throw new TypeError(`${finding.path}: ${finding.message}`);
-  return Object.values(section.layout.frames).find(({ ref }) => ref);
+  const findings = validateSection(/** @type {Section} */ (section));
+  if (findings.length) throw new SavedTypeError(`${findings[0].path}: ${findings[0].message}`);
+  const frames = at(at(section, 'layout'), 'frames'), names = keysOf(frames);
+  for (let i = 0; i < names.length; i++) if (at(at(frames, names[i]), 'ref')) return at(frames, names[i]);
+  return undefined;
 }
 
-/** @param {Readonly<Viewport>} viewport */
-function resolveViewport({ surface: requested, width, height, insets }) {
+/** @param {unknown} request a copy */
+function resolveViewport(request) {
+  const requested = at(request, 'surface'), width = at(request, 'width'), height = at(request, 'height');
   const surface = requested === 'mail' ? 'email' : requested;
-  const canonical = TIER1_VIEWPORTS.find((item) => item.surface === surface && item.width === width);
-  if (!canonical || (surface === 'tui' && height !== undefined && height !== canonical.height)) {
-    throw new RangeError('expected a Tier-1 viewport');
+  /** @type {Readonly<Tier1Viewport> | undefined} */ let canonical;
+  for (let i = 0; i < TIER1_VIEWPORTS.length && !canonical; i++) {
+    const item = TIER1_VIEWPORTS[i];
+    if (item.surface === surface && item.width === width) canonical = item;
   }
-  const viewport = { ...canonical, ...(height === undefined ? {} : { height }) };
-  const grid = computeSurfaceGrid({ surface: surface === 'email' ? 'mail' : surface,
-    width, height: viewport.height, insets });
+  if (!canonical || (surface === 'tui' && height !== undefined && height !== canonical.height)) {
+    throw new SavedRangeError('expected a Tier-1 viewport');
+  }
+  /** @type {Tier1Viewport} */
+  const viewport = { ...canonical, ...(height === undefined ? {} : { height: /** @type {number} */ (height) }) };
+  const grid = computeSurfaceGrid({ surface: viewport.surface === 'email' ? 'mail' : viewport.surface,
+    width: viewport.width, height: viewport.height, insets: /** @type {Insets} */ (at(request, 'insets')) });
   return { viewport, grid };
 }
 
-/** @param {Block} block */
+/** @param {unknown} block a copy */
 function textFields(block) {
-  return { type: block.type, heading: block.heading,
-    text: [block.text, block.content, block.caption, block.alt, block.label].find((s) => typeof s === 'string') };
+  let text;
+  for (let i = 0; i < TEXT_KEYS.length && text === undefined; i++) {
+    if (typeof at(block, TEXT_KEYS[i]) === 'string') text = at(block, TEXT_KEYS[i]);
+  }
+  return /** @type {Parameters<typeof measureTextBlock>[0]} */ ({ type: at(block, 'type'),
+    heading: at(block, 'heading'), text });
 }
 
-/** @param {Section} section @param {ReturnType<typeof referenceFrame>} reference
- * @param {Readonly<Viewport>} request */
+/** @param {unknown} section @param {unknown} reference @param {unknown} request copies @returns {PackedFrame} */
 function packFrame(section, reference, request) {
   const { viewport, grid } = resolveViewport(request);
-  const wide = ASPECT_KINSHIP.wide.includes(viewport.id);
-  const compact = ASPECT_KINSHIP.compact.includes(viewport.id);
+  const wide = among(ASPECT_KINSHIP.wide, viewport.id), compact = among(ASPECT_KINSHIP.compact, viewport.id);
   const preferred = viewport.surface === 'web' ? selectFrame(viewport.width) : compact ? 'compact' : 'wide';
-  const source = section.layout.frames[preferred];
-  const frame = source?.places ? source : reference;
-  const bounds = viewport.id === 'web-768'
-    ? computeSurfaceGrid({ surface: 'mail', width: viewport.width, height: viewport.height, insets: request.insets })
-      .sheet : grid.sheet ?? grid.safeArea;
-  const { cols, minTouchSize } = grid;
-  const tui = viewport.surface === 'tui';
-  const rowHeight = tui ? 1 : ROW_HEIGHTS.get(section.layout.grid.row) ?? 48;
-  const tracks = gridSnapshot({ width: bounds.width, cols, rowHeight, left: bounds.x });
-  const places = new Map(Object.entries(frame.places ?? {}));
-  const edge = (/** @type {number} */ line) => Math.round((line - 1) / frame.cols * cols) + 1;
+  const layout = at(section, 'layout'), source = at(at(layout, 'frames'), preferred);
+  const frame = at(source, 'places') ? source : reference;
+  const bounds = /** @type {Bounds} */ (viewport.id === 'web-768'
+    ? at(computeSurfaceGrid({ surface: 'mail', width: viewport.width, height: viewport.height,
+      insets: /** @type {Insets} */ (at(request, 'insets')) }), 'sheet')
+    : at(grid, 'sheet') ?? at(grid, 'safeArea'));
+  const cols = num(grid, 'cols'), minTouchSize = num(grid, 'minTouchSize'), tui = viewport.surface === 'tui';
+  const row = at(at(layout, 'grid'), 'row');
+  const rowHeight = tui ? 1 : (typeof row === 'string' && ROW_HEIGHTS[row]) || 48;
+  const tracks = gridSnapshot({ width: num(bounds, 'width'), cols, rowHeight, left: num(bounds, 'x') });
+  const places = at(frame, 'places'), frameCols = num(frame, 'cols'), names = keysOf(places);
+  const edge = (/** @type {number} */ line) => round((line - 1) / frameCols * cols) + 1;
   let nextRow = 1;
-  if (wide) for (const { area } of places.values()) nextRow = Math.max(nextRow, area[2]);
-  const plans = section.blocks.map((block) => {
-    const place = places.get(block.id);
-    const [top, start, bottom, end] = place?.area ?? [1, 1, 2, frame.cols + 1];
+  if (wide) for (let i = 0; i < names.length; i++) nextRow = max(nextRow, num(at(at(places, names[i]), 'area'), 2));
+  const blocks = listAt(at(section, 'blocks'));
+  /** @type {Omit<Box, 'y' | 'height'>[]} */ const plans = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i], id = /** @type {string} */ (at(block, 'id')), place = at(places, id);
+    const given = at(place, 'area') ?? [1, 1, 2, frameCols + 1];
+    const top = num(given, 0), start = num(given, 1), bottom = num(given, 2), end = num(given, 3);
     const keepPosition = wide && place !== undefined;
     const rowStart = keepPosition ? top : nextRow;
     const rowEnd = keepPosition ? bottom : (nextRow += bottom - top);
-    if (!Number.isSafeInteger(rowEnd)) throw new RangeError('block rows exceed the grid line range');
-    const colStart = keepPosition ? Math.min(cols, edge(start)) : 1;
+    if (!isSafeInteger(rowEnd)) throw new SavedRangeError('block rows exceed the grid line range');
+    const colStart = keepPosition ? min(cols, edge(start)) : 1;
     const targetEnd = keepPosition ? edge(end) : cols + 1;
-    /** @type {Area} */ const area = [rowStart, colStart, rowEnd, Math.max(colStart + 1, targetEnd)];
-    const { x, width } = areaToRect(tracks, area);
+    /** @type {Area} */ const area = [rowStart, colStart, rowEnd, max(colStart + 1, targetEnd)];
+    const rect = areaToRect(tracks, area), width = num(rect, 'width');
     const measured = measureTextBlock(textFields(block), { surface: tui ? 'tui' : 'web', width });
-    const touch = INTERACTIVE.has(block.type) ? minTouchSize ?? 0 : 0;
-    return { id: block.id, area, x, width, collapsedSpan: keepPosition && edge(start) === targetEnd,
-      requiredWidth: measured.maxTokenWidth, requiredHeight: Math.max(measured.requiredHeight, touch), touch,
-      ...(place?.focal && { focal: /** @type {[number, number]} */ ([...place.focal]) }),
-      ...(place?.z !== undefined && { z: place.z }) };
-  });
+    const type = at(block, 'type');
+    const touch = typeof type === 'string' && INTERACTIVE[type] ? minTouchSize ?? 0 : 0;
+    /** @type {Omit<Box, 'y' | 'height'>} */
+    const plan = { id, area, x: num(rect, 'x'), width, collapsedSpan: keepPosition && edge(start) === targetEnd,
+      requiredWidth: num(measured, 'maxTokenWidth'), requiredHeight: max(num(measured, 'requiredHeight'), touch),
+      touch };
+    const focal = at(place, 'focal'), z = at(place, 'z');
+    if (focal) plan.focal = /** @type {[number, number]} */ (listCopy(listAt(focal)));
+    if (z !== undefined) plan.z = /** @type {number} */ (z);
+    push(plans, plan);
+  }
 
   // Extend the final track of a span to fit its content, moving subsequent lines together.
-  /** @type {Map<number, typeof plans>} */ const lines = new Map();
-  for (const plan of plans) {
-    const [start, , end] = plan.area;
-    if (!lines.has(start)) lines.set(start, []);
-    if (!lines.has(end)) lines.set(end, []);
-    lines.get(end).push(plan);
+  const lines = newMap(), offsets = newMap();
+  /** @type {number[]} */ const order = [];
+  for (let i = 0; i < plans.length; i++) {
+    for (let k = 0; k < 4; k += 2) {
+      const line = plans[i].area[k];
+      if (!mapHasValue(lines, line)) (mapSetValue(lines, line, []), push(order, line));
+    }
+    push(/** @type {typeof plans} */ (mapGetValue(lines, plans[i].area[2])), plans[i]);
   }
-  /** @type {Map<number, number>} */ const offsets = new Map();
-  let previous = 1, y = bounds.y;
-  for (const line of [...lines.keys()].sort((a, b) => a - b)) {
+  const sorted = sortedLines(order);
+  let previous = 1, y = num(bounds, 'y');
+  for (let i = 0; i < sorted.length; i++) {
+    const line = sorted[i], ending = /** @type {typeof plans} */ (mapGetValue(lines, line));
     y += (line - previous) * rowHeight;
-    for (const { area, requiredHeight } of lines.get(line)) y = Math.max(y, offsets.get(area[0]) + requiredHeight);
-    if (y > Number.MAX_SAFE_INTEGER) throw new RangeError('block rows exceed the coordinate range');
-    offsets.set(line, y);
+    for (let j = 0; j < ending.length; j++) {
+      y = max(y, /** @type {number} */ (mapGetValue(offsets, ending[j].area[0])) + ending[j].requiredHeight);
+    }
+    if (y > Number.MAX_SAFE_INTEGER) throw new SavedRangeError('block rows exceed the coordinate range');
+    mapSetValue(offsets, line, y);
     previous = line;
   }
 
-  const boxes = plans.map((plan) => {
-    const y = offsets.get(plan.area[0]);
-    return { ...plan, y, height: offsets.get(plan.area[2]) - y };
-  });
+  /** @type {Box[]} */ const boxes = [];
+  /** @type {string[]} */ const readingOrder = [];
+  for (let i = 0; i < plans.length; i++) {
+    const top = /** @type {number} */ (mapGetValue(offsets, plans[i].area[0]));
+    push(boxes, { ...plans[i], y: top, height: /** @type {number} */ (mapGetValue(offsets, plans[i].area[2])) - top });
+    push(readingOrder, plans[i].id);
+  }
   const issues = frameIssues(viewport.id, bounds, boxes);
-  return { viewport, bounds, cols, unit: grid.unit, boxes, contentHeight: y - bounds.y,
-    readingOrder: boxes.map(({ id }) => id), issues, ok: issues.length === 0 };
-}
-
-/** @typedef {ReturnType<typeof packFrame>} PackedFrame */
-
-/** @param {string} viewportId @param {Bounds} bounds @param {readonly PackedFrame['boxes'][number][]} boxes */
-function frameIssues(viewportId, bounds, boxes) {
-  /** @type {Issue[]} */ const issues = [];
-  for (const [index, box] of boxes.entries()) {
-    const add = (code, message, delta) => issues.push({ code, message, delta, viewportId,
-      blockId: box.id, path: `boxes[${index}]` });
-    const right = box.x + Math.max(box.width, box.requiredWidth);
-    const overflow = Math.max(bounds.x - box.x, right - (bounds.x + bounds.width), box.requiredWidth - box.width);
-    if (overflow > EPSILON) add('horizontal-overflow', 'box or text exceeds its horizontal bounds', overflow);
-    const minWidth = Math.max(box.touch, Math.min(bounds.width, box.requiredWidth));
-    if (box.collapsedSpan || box.width <= EPSILON || box.width + EPSILON < minWidth) {
-      add('column-starvation', 'allocated tracks are too narrow', Math.max(0, minWidth - box.width));
-    }
-    const spill = Math.max(bounds.y - box.y, box.requiredHeight - box.height,
-      bounds.height === null ? 0 : box.y + box.height - (bounds.y + bounds.height));
-    if (spill > EPSILON) add('vertical-spill', 'box or text exceeds its vertical bounds', spill);
-  }
-  return issues;
-}
-
-/** @param {PackedFrame['boxes'][number]} box @returns {[string, Area]} */
-const placed = (box) => [box.id, [box.y, box.x, box.y + box.height, box.x + box.width]];
-
-/** @param {Area} a @param {Area} b */
-function relation(a, b) {
-  if (a[2] <= b[0] + EPSILON) return 'above';
-  if (b[2] <= a[0] + EPSILON) return 'below';
-  if (a[3] <= b[1] + EPSILON) return 'left';
-  if (b[3] <= a[1] + EPSILON) return 'right';
-  return 'overlap';
-}
-
-/** @param {PackedFrame} reference @param {PackedFrame} peer @param {string} group */
-function sameStructure(reference, peer, group) {
-  if (reference.boxes.length !== peer.boxes.length || reference.boxes.some(({ id }, i) => id !== peer.boxes[i].id)) {
-    return false;
-  }
-  const slack = group === 'wide' ? 1 / reference.cols + 1 / peer.cols : 0;
-  if (reference.boxes.some(({ width }, i) =>
-    Math.abs(width / reference.bounds.width - peer.boxes[i].width / peer.bounds.width) > slack + EPSILON)) return false;
-  const first = reference.boxes.map(placed), second = peer.boxes.map(placed);
-  const visual = visualReadingOrder(second);
-  if (visualReadingOrder(first).some(([id], i) => id !== visual[i][0])) return false;
-  for (let i = 0; i < first.length; i++) {
-    for (let j = i + 1; j < first.length; j++) {
-      if (relation(first[i][1], first[j][1]) !== relation(second[i][1], second[j][1])) return false;
-    }
-  }
-  return true;
+  return { viewport, bounds, cols, unit: /** @type {string} */ (at(grid, 'unit')), boxes,
+    contentHeight: y - num(bounds, 'y'), readingOrder, issues, ok: issues.length === 0 };
 }
 
 /** Compare block order, width shares and pairwise placement among the named kin.
  * @param {readonly PackedFrame[]} frames */
 export function evaluateKinship(frames) {
-  const byId = new Map(frames.map((frame) => [frame.viewport.id, frame]));
-  return Object.entries(ASPECT_KINSHIP).map(([id, members]) => {
-    const reference = byId.get(members[0]);
-    /** @type {Issue[]} */ const issues = [];
-    for (const viewportId of members) {
-      const frame = byId.get(viewportId);
-      const path = `kinship.${id}.${viewportId}`;
-      if (!frame) issues.push({ code: 'missing-viewport', path, viewportId, message: 'kinship needs this viewport' });
-      else {
-        issues.push(...frameIssues(viewportId, frame.bounds, frame.boxes));
-        if (reference && frame !== reference && !sameStructure(reference, frame, id)) {
-          issues.push({ code: 'kinship-divergence', path, viewportId,
-            message: `block order, width or placement differs from ${reference.viewport.id}` });
-        }
-      }
-    }
-    return { id, members: [...members], issues, ok: issues.length === 0 };
-  });
+  return kinship(listAt(ownCopy(frames, newMap())));
 }
 
 /** Pack a canonical Tier-1 width. Web and Email can supply a height budget. Email defaults to continuous flow.
  * @param {Section} section @param {Readonly<Viewport>} viewport */
 export function packBreakpoint(section, viewport) {
-  return packFrame(section, referenceFrame(section), viewport);
+  const memo = newMap(), copy = ownCopy(section, memo);
+  return packFrame(copy, referenceFrame(copy), ownCopy(viewport, memo));
 }
 
 /** Pack the Stage 1 checkpoint and evaluate all aspect-ratio kinship groups.
  * The middle TUI viewport has its own fit checks.
  * @param {Section} section */
 export function packBreakpoints(section) {
-  const reference = referenceFrame(section);
-  const frames = TIER1_VIEWPORTS.map((viewport) => packFrame(section, reference, viewport));
-  const kinship = evaluateKinship(frames);
-  const members = new Set(kinship.flatMap((group) => group.members));
-  const issues = [...kinship.flatMap((group) => group.issues),
-    ...frames.filter(({ viewport }) => !members.has(viewport.id)).flatMap((frame) => frame.issues)];
-  return { stage: 1, frames, kinship, issues, ok: issues.length === 0 };
+  const copy = ownCopy(section, newMap()), reference = referenceFrame(copy);
+  /** @type {PackedFrame[]} */ const frames = [];
+  for (let i = 0; i < TIER1_VIEWPORTS.length; i++) push(frames, packFrame(copy, reference, TIER1_VIEWPORTS[i]));
+  const groups = kinship(frames), members = newSet();
+  /** @type {Issue[]} */ const issues = [];
+  for (let g = 0; g < groups.length; g++) {
+    for (let m = 0; m < groups[g].members.length; m++) setAddValue(members, groups[g].members[m]);
+    for (let i = 0; i < groups[g].issues.length; i++) push(issues, groups[g].issues[i]);
+  }
+  for (let f = 0; f < frames.length; f++) {
+    if (setHasValue(members, frames[f].viewport.id)) continue;
+    for (let i = 0; i < frames[f].issues.length; i++) push(issues, frames[f].issues[i]);
+  }
+  return { stage: 1, frames, kinship: groups, issues, ok: issues.length === 0 };
 }
