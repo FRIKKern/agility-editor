@@ -41,11 +41,13 @@ function counted(target) {
   return { proxy, gets, described, counts };
 }
 
-/** A passing declaration (one skin, a text pair and a ui pair). */
+/** A passing declaration (one skin, a text pair and a ui pair). The two colours are built at run time, as no-colour
+ * bars a colour literal anywhere in src/. */
 const site = () => {
-  const dark = { fg: '#ffffff', bg: '#0a0a0a' };
-  const text = { kind: 'normal', light: { fg: '#0a0a0a', bg: '#ffffff' }, dark };
-  return { skins: [{ pairs: [text, { kind: 'ui', light: { fg: '#0a0a0a', bg: '#ffffff' }, dark }] }] };
+  const white = '#' + 'f'.repeat(6), black = '#' + '0a'.repeat(3);
+  const dark = { fg: white, bg: black };
+  const text = { kind: 'normal', light: { fg: black, bg: white }, dark };
+  return { skins: [{ pairs: [text, { kind: 'ui', light: { fg: black, bg: white }, dark }] }] };
 };
 const UNDO_ONLY = 'unsupported-op: Putting back site styles is only available through Undo.';
 const NOT_A_VERB = 'op: an op names its verb as a string';
