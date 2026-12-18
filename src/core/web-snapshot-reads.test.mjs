@@ -181,3 +181,33 @@ test('swapped WeakMap and WeakSet members change nothing', () => {
   }
   assert.deepEqual(shot, expected);
 });
+
+test('a list whose keys outnumber its length is refused before any item is described', () => {
+  /** @type {(string | symbol)[]} */ const described = [];
+  const lying = new Proxy([], {
+    ownKeys() { return ['0', 'length']; },
+    getOwnPropertyDescriptor(t, k) {
+      described.push(k);
+      return k === '0' ? { value: { id: 'ghost', type: 'text' }, writable: true, enumerable: true,
+        configurable: true } : Reflect.getOwnPropertyDescriptor(t, k);
+    },
+  });
+  const s = section();
+  s.blocks = /** @type {typeof s.blocks} */ (lying);
+  assert.throws(() => snap(s), /list of named blocks/);
+  assert.deepEqual(described, ['length']);
+});
+
+test('a list counts all its keys before a Symbol key refuses it', () => {
+  /** @type {(string | symbol)[]} */ const keys = [Symbol('first')];
+  for (let i = 0; i <= MAX_STEPS; i += 1) keys.push(`${i}`);
+  keys.push('length');
+  let described = 0;
+  const wide = new Proxy([], {
+    ownKeys() { return keys; },
+    getOwnPropertyDescriptor(t, k) { described += 1; return Reflect.getOwnPropertyDescriptor(t, k); },
+  });
+  assert.throws(() => snap(section({ extra: wide })), (e) => e instanceof WebSnapshotReadError
+    && e.finding.code === 'read-steps' && e.finding.path === 'section');
+  assert.equal(described, 0);
+});

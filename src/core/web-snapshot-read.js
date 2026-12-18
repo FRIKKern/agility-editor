@@ -20,7 +20,7 @@ const MAX_LENGTH = 0xffffffff;
 /** @typedef {{ __proto__?: null, list: boolean, names: string[], values: unknown[] }} Own */
 /** @typedef {'read-steps' | 'read-depth'} StopCode */
 /** @typedef {{ __proto__?: null, raw: WeakMap<object, Own | null>, active: WeakSet<object>, steps: number,
- *   stop: StopCode | null, at: string }} Reads */
+ *   stop: StopCode | null, token: object, at: string }} Reads */
 /** @typedef {{ code: StopCode, path: string, message: string }} ReadFinding */
 
 /** Defines `value` at `key` as plain data: the descriptor has no prototype, and no setter runs.
@@ -42,15 +42,17 @@ export class WebSnapshotReadError extends SavedRangeError {
   }
 }
 
-// Thrown by our own reads alone and caught by identity in `readArguments`; a caller's trap never throws past `ownOf`.
-const STOP = { __proto__: null };
+/** Stops the call: throws the call's own token, which only `readArguments` catches, by identity, and a caller's
+ * trap never throws past `ownOf`. @param {Reads} reads @param {StopCode} code @returns {never} */
+function stop(reads, code) {
+  reads.stop = code;
+  throw reads.token;
+}
 
-/** Counts one visit or key of the caller's. @param {Reads} reads */
-function step(reads) {
-  reads.steps += 1;
-  if (reads.steps <= MAX_STEPS) return;
-  reads.stop = 'read-steps';
-  throw STOP;
+/** Counts `count` visits or keys of the caller's. @param {Reads} reads @param {number} [count] */
+function step(reads, count = 1) {
+  reads.steps += count;
+  if (reads.steps > MAX_STEPS) stop(reads, 'read-steps');
 }
 
 /** An own key's index when it is one written the way String writes it, else -1. @param {string} key */
@@ -59,32 +61,36 @@ function indexOf(key) {
   return apply(isInteger, undefined, [index]) && index >= 0 && index < MAX_LENGTH && '' + index === key ? index : -1;
 }
 
-/** A list's items by index, each own key counted before it is described; null unless every key is an index below
- * `length` or `length` itself, and the indexes number exactly `length`. @param {Reads} reads @param {object} value
- * @param {(string | symbol)[]} keys @returns {Own | null} */
+/** A list's items by index. Every key is counted first and checked to be `length` or an index below it, and
+ * `length` is described and checked before any item is: null unless the keys are `length` and exactly `length`
+ * indexes, each own data. @param {Reads} reads @param {object} value @param {(string | symbol)[]} keys
+ * @returns {Own | null} */
 function listOf(reads, value, keys) {
-  /** @type {unknown[]} */ const values = [];
-  /** @type {unknown} */ let length;
-  let sawLength = false, indexes = 0;
+  step(reads, keys.length);
+  let sawLength = false;
   for (let i = 0; i < keys.length; i += 1) {
-    step(reads);
     const key = keys[i];
     if (typeof key !== 'string') return null;
-    const entry = apply(describe, undefined, [value, key]);
-    if (entry === undefined || !apply(hasOwn, undefined, [entry, 'value'])) return null;
-    if (key === 'length') {
-      length = entry.value;
-      sawLength = true;
-      continue;
-    }
-    const index = indexOf(key);
-    if (index < 0) return null;
-    put(values, index, entry.value);
-    indexes += 1;
+    if (key === 'length') sawLength = true;
+    else if (indexOf(key) < 0) return null;
   }
-  if (!sawLength || typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0
-    || length > MAX_LENGTH || keys.length !== length + 1 || indexes !== length) return null;
-  for (let i = 0; i < length; i += 1) if (!apply(hasOwn, undefined, [values, i])) return null;
+  if (!sawLength) return null;
+  const entry = apply(describe, undefined, [value, 'length']);
+  if (entry === undefined || !apply(hasOwn, undefined, [entry, 'value'])) return null;
+  const length = entry.value;
+  if (typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH
+    || keys.length !== length + 1) return null;
+  // Every key is a string by now; own keys are distinct, so `length` indexes below `length` are each index once.
+  const names = /** @type {string[]} */ (keys);
+  for (let i = 0; i < names.length; i += 1) if (names[i] !== 'length' && indexOf(names[i]) >= length) return null;
+  /** @type {unknown[]} */ const values = [];
+  for (let i = 0; i < names.length; i += 1) {
+    const key = names[i];
+    if (key === 'length') continue;
+    const item = apply(describe, undefined, [value, key]);
+    if (item === undefined || !apply(hasOwn, undefined, [item, 'value'])) return null;
+    put(values, indexOf(key), item.value);
+  }
   return { __proto__: null, list: true, names: [], values };
 }
 
@@ -110,7 +116,7 @@ function ownOf(reads, value) {
     return { __proto__: null, list: false, names, values };
   } catch (error) {
     // Our own stop passes through; anything a caller's trap throws reads as no object.
-    if (error === STOP) throw error;
+    if (error === reads.token) throw error;
     return null;
   }
 }
@@ -129,10 +135,7 @@ function rawOf(reads, value) {
  * @param {unknown} value @param {number} depth @returns {unknown} */
 function copyOf(reads, value, depth) {
   if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
-  if (depth >= MAX_DEPTH) {
-    reads.stop = 'read-depth';
-    throw STOP;
-  }
+  if (depth >= MAX_DEPTH) stop(reads, 'read-depth');
   if (apply(setHas, reads.active, [value])) return null;
   const own = rawOf(reads, value);
   if (own === null) return null;
@@ -151,7 +154,7 @@ function copyOf(reads, value, depth) {
  * @returns {{ __proto__?: null, section: unknown, metrics: unknown }} */
 export function readArguments(section, metrics) {
   const reads = /** @type {Reads} */ (/** @type {unknown} */ ({ __proto__: null, raw: construct(SavedWeakMap, []),
-    active: construct(SavedWeakSet, []), steps: 0, stop: null, at: 'section' }));
+    active: construct(SavedWeakSet, []), steps: 0, stop: null, token: { __proto__: null }, at: 'section' }));
   try {
     step(reads);
     const ownSection = copyOf(reads, section, 0);
@@ -159,7 +162,7 @@ export function readArguments(section, metrics) {
     step(reads);
     return { __proto__: null, section: ownSection, metrics: copyOf(reads, metrics, 0) };
   } catch (error) {
-    if (error !== STOP || reads.stop === null) throw error;
+    if (error !== reads.token || reads.stop === null) throw error;
     const code = reads.stop, path = reads.at, message = code === 'read-depth'
       ? `${path} nests deeper than ${MAX_DEPTH} levels` : `${path} takes more than ${MAX_STEPS} reads`;
     throw new WebSnapshotReadError({ code, path, message });
