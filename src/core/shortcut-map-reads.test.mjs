@@ -122,7 +122,7 @@ test('a throwing or revoked proxy is refused as data with the module\'s own erro
     'Expected an own data property for profileId');
 });
 
-test('a binding list needs every index below its length as an own enumerable key', () => {
+test('a binding list has only its length and each index below it, as own enumerable keys', () => {
   const hidden = [row('a'), row('b', 'Ctrl+K')];
   define(hidden, '1', { enumerable: false });
   refuses(() => detectShortcutConflicts(hidden), SavedTypeError, 'Expected an own shortcut binding');
@@ -132,7 +132,16 @@ test('a binding list needs every index below its length as an own enumerable key
   long.length = 2 ** 32 - 1;
   refuses(() => detectShortcutConflicts(long), SavedTypeError, 'Expected an own shortcut binding');
 
-  const marked = Object.assign([row('a'), row('b', 'Ctrl+K')], { note: 1, [Symbol('mark')]: 2 });
-  assert.deepEqual(detectShortcutConflicts(marked),
+  // A proxy may report a writable length of 0 over two rows; the indices past it are not hidden.
+  const short = new Proxy([row('a'), row('b', 'Ctrl+K')], {
+    getOwnPropertyDescriptor: (target, key) => key === 'length'
+      ? { value: 0, writable: true, enumerable: false, configurable: false } : describe(target, key),
+  });
+  refuses(() => detectShortcutConflicts(short), SavedTypeError, 'Expected a shortcut binding list');
+  for (const extra of [{ note: 1 }, { [Symbol('mark')]: 2 }]) {
+    const marked = Object.assign([row('a'), row('b', 'Ctrl+K')], extra);
+    refuses(() => detectShortcutConflicts(marked), SavedTypeError, 'Expected a shortcut binding list');
+  }
+  assert.deepEqual(detectShortcutConflicts([row('a'), row('b', 'Ctrl+K')]),
     [{ profileId: PAGE, scope: 'shell', shortcut: 'Ctrl+K', commandIds: ['a', 'b'] }]);
 });

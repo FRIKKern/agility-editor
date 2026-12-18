@@ -1,4 +1,4 @@
-// Shortcuts per shell profile, read as own data. Built-ins are taken at load, called through the saved Reflect.apply.
+// Shortcuts per shell profile, read as own data. Built-ins are taken at load and called via Reflect.apply.
 import { SHELL_PROFILES } from './shell-profile.js';
 
 /** @typedef {import('./shell-profile.js').ShellId} ShellId */
@@ -33,12 +33,11 @@ const NAMES = 'Escape Enter Tab Space Backspace Delete Insert Home End PageUp Pa
 for (const key of `${NAMES} ArrowRight Plus`.split(' ')) KEYS[clean(key)] = key;
 const LETTER = /^(?:[a-z]|f(?:[1-9]|1\d|2[0-4]))$/, SINGLE = /^[^\s\p{C}]$/u;
 
-// A non-list object; a revoked proxy is none.
 function isRecord(value) {
   try { return value !== null && typeof value === 'object' && !run(isArray, value); } catch { return false; }
 }
 
-// Own data or undefined (with `listed`, enumerable only); a getter or a throwing trap is refused.
+// Own data or undefined (`listed`: enumerable only); a getter or throwing trap is refused.
 function ownData(record, key, listed = false) {
   let entry = null;
   try { entry = run(describe, record, key); } catch {}
@@ -152,7 +151,7 @@ export function resolveShortcut(profileId, trigger, options = {}) {
     }
     shortcut = given === undefined ? snapshotShortcut(trigger, key) : canonicalShortcut(given, primary);
   }
-  // null: none yet, false: several.
+  // null: none, false: many.
   let local = null, shell = null;
   for (let at = 0; shortcut && at < bindings.length; at++) {
     const row = bindings[at];
@@ -163,21 +162,21 @@ export function resolveShortcut(profileId, trigger, options = {}) {
   return (local === null ? shell : local) || null;
 }
 
-// The own length, once every index below it is an own key.
+// Own length, when the only own keys are `length` and the indices below it.
 function listLength(list) {
   let length, keys;
   try { if (run(isArray, list)) length = run(describe, list, 'length').value, keys = run(ownKeys, list); } catch {}
-  const ok = keys && run(isSafe, length) && length >= 0 && length <= 2 ** 32 - 1;
-  if (!ok) fail(TypeErr, 'Expected a shortcut binding list');
-  let count = 0;
+  const no = 'Expected a shortcut binding list';
+  if (!keys || !run(isSafe, length) || length < 0 || length > 2 ** 32 - 1) fail(TypeErr, no);
   for (let at = 0; at < keys.length; at++) {
     const key = keys[at], index = typeof key === 'string' ? run(toNumber, key) : -1;
-    if (run(isSafe, index) && index >= 0 && index < length && `${index}` === key) count++;
+    if (key === 'length' || run(isSafe, index) && index >= 0 && index < length && `${index}` === key) continue;
+    fail(TypeErr, no);
   }
-  return count === length ? length : fail(TypeErr, 'Expected an own shortcut binding');
+  return keys.length === length + 1 ? length : fail(TypeErr, 'Expected an own shortcut binding');
 }
 
-/** Distinct commands on one chord in one profile and scope, in input order.
+/** Distinct commands on one chord per profile and scope, in input order.
  * @param {readonly Binding[]} bindings @param {PlatformOptions} [options] @returns {readonly Conflict[]} */
 export function detectShortcutConflicts(bindings, options = {}) {
   const primary = primaryModifier(options), length = listLength(bindings);
