@@ -1,75 +1,76 @@
-import { bindingFinding, fieldPath, isRecord } from '../model/binding.js';
-import { BLOCK_CONTRACTS } from '../model/contracts.js';
+// Mail or TUI block data audited against the Web document it projects, beside page code that may replace an Array,
+// String, Set, Map or Object member. The document, the projection, the options and the schema are read as own data
+// once per call through one shared reader (surface-parity-read.js): a getter never runs, no prototype supplies a value,
+// and an unreadable object is a finding, never a raw TypeError. Every built-in is taken at load; loops are indexed and
+// nothing is spread, destructured from caller data or iterated, so a replaced Symbol.iterator decides nothing.
+import { fieldPath } from '../model/binding.js';
+import { bindingModes, holds } from './surface-parity-modes.js';
+import {
+  ancestors, append, apply, EMPTY, isInteger, max, newRecord, nonEmpty, put, reader,
+} from './surface-parity-read.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
-/** @typedef {import('../model/binding.js').FieldBinding} FieldBinding */
-/** @typedef {import('../model/binding.js').FieldSchema} FieldSchema */
 /** @typedef {import('../model/types.js').Finding} Finding */
-/** @typedef {{ block: BindingBlock, path: string }} Entry */
+/** @typedef {import('./surface-parity-read.js').Data} Data */
+/** @typedef {import('./surface-parity-read.js').Reader} Reader */
+/** @typedef {{ block: Data, path: string }} Entry */
+/** @typedef {{ order: Entry[], ids: Record<string, Entry> }} Index */
 /** @typedef {(code: string, path: string, message: string) => void} Report */
+/** @typedef {{ read: Reader, steps: number }} Walk */
 
-// Each mode has a representative field type for validation when the caller has no schema.
-/** @type {[NonNullable<FieldBinding['mode']>, FieldSchema['type']][]} */
-const MODE_TYPES = [
-  ['text', 'string'], ['rich', 'portableDoc'], ['media', 'image'], ['link', 'url'], ['value', 'number'],
-];
-const MEDIA = new Set(['figure', 'image', 'media', 'video', 'audio', 'embed']);
+/** @type {Record<string, true>} */
+const MEDIA = { __proto__: null, figure: true, image: true, media: true, video: true, audio: true, embed: true };
+// How deep sections and text may nest, and how many steps one call may walk, so shared chains always end.
+const DEPTH = 256, STEPS = 100000;
 
-/** @param {unknown} value @returns {value is string} */
-function nonEmpty(value) {
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-/** @param {unknown} input @param {string} root @param {Report} report @returns {Map<string, Entry>} */
-function indexBlocks(input, root, report) {
-  /** @type {Map<string, Entry>} */
-  const entries = new Map();
-
-  /** @param {unknown} blocks @param {string} path */
-  function visit(blocks, path) {
-    if (!Array.isArray(blocks)) {
+/** @param {Walk} walk @param {unknown} input @param {string} root @param {Report} report @returns {Index} */
+function indexBlocks(walk, input, root, report) {
+  /** @type {Index} */ const index = { order: [], ids: newRecord() };
+  const open = ancestors();
+  /** @param {unknown} list @param {string} path @param {number} depth */
+  function visit(list, path, depth) {
+    const blocks = walk.read.list(list);
+    if (blocks === null) {
       report('block-list', path, 'An ordered block list is required');
       return;
     }
-    for (const [index, block] of blocks.entries()) {
-      const at = `${path}[${index}]`;
-      if (!isRecord(block) || !nonEmpty(block.type)) {
+    const shared = /** @type {object} */ (list);
+    if (open.has(shared) || depth > DEPTH) {
+      report('block-nesting', path, 'The block list nests inside itself or too deep');
+      return;
+    }
+    open.add(shared);
+    for (let i = 0; i < blocks.length; i++) {
+      const at = `${path}[${i}]`, block = walk.read.data(blocks[i]);
+      if (++walk.steps > STEPS) {
+        report('block-nesting', at, 'The block lists hold too many blocks to check');
+        break;
+      }
+      if (block === null || !nonEmpty(block.type)) {
         report('block-shape', at, 'A block needs a type');
       } else if (block.type === 'section') {
-        visit(block.blocks, `${at}.blocks`);
+        visit(block.blocks, `${at}.blocks`, depth + 1);
       } else if (!nonEmpty(block.id)) {
         report('block-id', at, 'A block needs a stable ID');
-      } else if (entries.has(block.id)) {
+      } else if (index.ids[block.id] !== undefined) {
         report('duplicate-block', at, 'The block ID already appears in this list');
       } else {
-        entries.set(block.id, { block: /** @type {BindingBlock} */ (block), path: at });
+        const entry = { block, path: at };
+        put(index.ids, block.id, entry);
+        append(index.order, entry);
       }
     }
+    open.drop(shared);
   }
-
-  visit(isRecord(input) ? input.blocks : undefined, `${root}.blocks`);
-  return entries;
+  visit((walk.read.data(input) ?? EMPTY).blocks, `${root}.blocks`, 0);
+  return index;
 }
 
-/** @param {BindingBlock} block @param {DocSchema | undefined} schema */
-function bindingModes(block, schema) {
-  const { binding, type } = block;
-  const contract = Object.hasOwn(BLOCK_CONTRACTS, type) ? BLOCK_CONTRACTS[type] : undefined;
-  return MODE_TYPES.flatMap(([mode, fieldType]) => {
-    if (binding.mode !== undefined && binding.mode !== mode) return [];
-    if (contract?.bindingModes.length && !contract.bindingModes.includes(mode)) return [];
-    const fields = schema ?? { type: '', fields: [{ name: binding.field, type: fieldType, title: '' }] };
-    const candidate = { ...block, binding: { ...binding, mode } };
-    return bindingFinding(candidate, fields, 'binding') ? [] : [mode];
-  });
-}
-
-/** @param {Entry} source @param {Entry | undefined} target
- * @param {DocSchema | undefined} schema @param {Report} report
- */
-function checkBinding(source, target, schema, report) {
-  const field = source.block.binding?.field;
+/** @param {Walk} walk @param {Entry} source @param {Entry | undefined} target @param {unknown} schema
+ * @param {Report} report */
+function checkBinding(walk, source, target, schema, report) {
+  const field = (walk.read.data(source.block.binding) ?? EMPTY).field;
   if (!fieldPath(field)) {
     report('binding-path', `${source.path}.binding.field`, 'The Web binding needs a safe field path');
     return false;
@@ -79,58 +80,69 @@ function checkBinding(source, target, schema, report) {
       `The projection is missing the binding for ${field}`);
     return false;
   }
-  if (target.block.binding.field !== field) {
+  if ((walk.read.data(target.block.binding) ?? EMPTY).field !== field) {
     report('binding-field', `${target.path}.binding.field`, `The projection must retain the field name ${field}`);
     return false;
   }
-  const webModes = bindingModes(source.block, schema);
-  const targetModes = bindingModes(target.block, schema);
-  if (webModes.length === 0 || !webModes.every((mode) => targetModes.includes(mode))) {
+  const webModes = bindingModes(walk.read, source.block, schema);
+  const targetModes = bindingModes(walk.read, target.block, schema);
+  let kept = webModes.length > 0;
+  for (let i = 0; kept && i < webModes.length; i++) kept = holds(targetModes, webModes[i]);
+  if (!kept) {
     report('binding-mode', `${target.path}.binding`, `The projection needs a compatible binding mode for ${field}`);
     return false;
   }
   return true;
 }
 
-/** @param {BindingBlock} block */
-function isMedia(block) {
-  return MEDIA.has(block.type) || block.binding?.mode === 'media';
+/** @param {Walk} walk @param {Data} block */
+function isMedia(walk, block) {
+  return (typeof block.type === 'string' && MEDIA[block.type] === true)
+    || (walk.read.data(block.binding) ?? EMPTY).mode === 'media';
 }
 
-/** @param {BindingBlock} block @returns {unknown} */
-function blockText(block) {
+/** @param {Walk} walk @param {Data} block @returns {unknown} */
+function blockText(walk, block) {
   if (block.type === 'heading') return block.heading ?? block.text ?? block.content;
-  if (isMedia(block)) return block.caption ?? block.text;
-  if (block.type === 'action' || block.type === 'link' || block.type === 'button') {
-    return block.text ?? block.label;
-  }
+  if (isMedia(walk, block)) return block.caption ?? block.text;
+  if (block.type === 'action' || block.type === 'link' || block.type === 'button') return block.text ?? block.label;
   return block.text ?? block.content;
 }
 
-/** PortableDoc text can be stored as nested blocks or inline content. @param {unknown} value @returns {boolean} */
-function hasText(value) {
-  if (Array.isArray(value)) return value.some(hasText);
-  if (isRecord(value)) return hasText(value.text ?? value.content ?? value.blocks);
-  return nonEmpty(value);
+/** PortableDoc text can be stored as nested blocks or inline content. A value met inside itself, deeper than DEPTH or
+ * past the call's steps has none. @param {Walk} walk @param {unknown} value @returns {boolean} */
+function hasText(walk, value) {
+  const open = ancestors();
+  /** @param {unknown} at @param {number} depth @returns {boolean} */
+  function visit(at, depth) {
+    if (at === null || typeof at !== 'object') return nonEmpty(at);
+    if (open.has(at) || depth > DEPTH || ++walk.steps > STEPS) return false;
+    const items = walk.read.list(at), data = walk.read.data(at);
+    open.add(at);
+    let found = false;
+    for (let i = 0; items && !found && i < items.length; i++) found = visit(items[i], depth + 1);
+    if (data) found = visit(data.text ?? data.content ?? data.blocks, depth + 1);
+    open.drop(at);
+    return found;
+  }
+  return visit(value, 0);
 }
 
-/** @param {BindingBlock} block */
-function hasMediaFallback(block) {
-  const childAlt = isRecord(block.child) ? block.child.alt : undefined;
-  const contentAlt = isRecord(block.content) ? block.content.alt : undefined;
-  return nonEmpty(block.alt ?? childAlt ?? contentAlt) || nonEmpty(block.fallback);
+/** @param {Walk} walk @param {Data} block */
+function hasMediaFallback(walk, block) {
+  const child = walk.read.data(block.child) ?? EMPTY, content = walk.read.data(block.content) ?? EMPTY;
+  return nonEmpty(block.alt ?? child.alt ?? content.alt) || nonEmpty(block.fallback);
 }
 
-/** @param {Entry | undefined} source @param {Entry} target @param {Report} report */
-function checkContent(source, target, report) {
-  const { block, path } = target;
+/** @param {Walk} walk @param {Entry | undefined} source @param {Entry} target @param {Report} report */
+function checkContent(walk, source, target, report) {
+  const block = target.block, path = target.path;
   if (source?.block.type === 'heading' && block.type !== 'heading') {
     report('heading-missing', path, 'The Web heading must remain a heading in the projection');
   }
-  if (source && hasText(blockText(source.block)) && !hasText(blockText(block)) && !nonEmpty(block.fallback)) {
-    report('text-erased', path, 'The projection erased the Web block text');
-  }
-  if ((isMedia(block) || (source && isMedia(source.block))) && !hasMediaFallback(block)) {
+  if (source && hasText(walk, blockText(walk, source.block)) && !hasText(walk, blockText(walk, block))
+    && !nonEmpty(block.fallback)) report('text-erased', path, 'The projection erased the Web block text');
+  if ((isMedia(walk, block) || (source && isMedia(walk, source.block))) && !hasMediaFallback(walk, block)) {
     report('media-fallback', path, 'The projection needs a non-empty alt or fallback descriptor');
   }
 }
@@ -139,45 +151,45 @@ function checkContent(source, target, report) {
  * Audit Mail or TUI block data in emitted reading order. Each renderable block keeps its Web ID.
  * Section wrappers contribute their children in order. A projected fallback is an explicit display string.
  * A supplied schema resolves implicit modes; otherwise the projection must accept every possible Web mode.
+ * Every argument is read as own data once per call; an unreadable one is a finding.
  * @param {unknown} webDoc A PortableDoc or section with a blocks array.
  * @param {string} targetSurface mail or tui.
  * @param {unknown} targetProjection An ordered blocks array on the projection object.
  * @param {{ schema?: DocSchema }} [opts]
  */
-export function auditSurfaceParity(webDoc, targetSurface, targetProjection, { schema } = {}) {
-  /** @type {Finding[]} */
-  const issues = [];
+export function auditSurfaceParity(webDoc, targetSurface, targetProjection, opts) {
+  /** @type {Walk} */ const walk = { read: reader(), steps: 0 };
+  const schema = (walk.read.data(opts) ?? EMPTY).schema;
+  /** @type {Finding[]} */ const issues = [];
   /** @type {Report} */
-  const report = (code, path, message) => { issues.push({ code, path, message }); };
+  const report = (code, path, message) => { append(issues, { code, path, message }); };
   if (targetSurface !== 'mail' && targetSurface !== 'tui') {
     report('surface', 'surface', 'The target surface must be mail or tui');
   }
 
-  const web = indexBlocks(webDoc, 'web', report);
-  const target = indexBlocks(targetProjection, 'target', report);
-  if (!web.size) report('empty-web', 'web.blocks', 'The Web input must have at least one renderable block');
-  const positions = new Map(Array.from(web.keys(), (id, index) => [id, index]));
-  let greatestPosition = -1;
-  let previousHeading = 0;
-  let matchedBlocks = 0;
-  let headings = 0;
+  const web = indexBlocks(walk, webDoc, 'web', report);
+  const target = indexBlocks(walk, targetProjection, 'target', report);
+  if (!web.order.length) report('empty-web', 'web.blocks', 'The Web input must have at least one renderable block');
+  /** @type {Record<string, number>} */ const positions = newRecord();
+  for (let i = 0; i < web.order.length; i++) put(positions, /** @type {string} */ (web.order[i].block.id), i);
+  let greatestPosition = -1, previousHeading = 0, matchedBlocks = 0, headings = 0;
 
-  for (const [id, entry] of target) {
-    const { block, path } = entry;
-    const position = positions.get(id);
+  for (let i = 0; i < target.order.length; i++) {
+    const entry = target.order[i], block = entry.block, path = entry.path, id = /** @type {string} */ (block.id);
+    const position = positions[id];
     if (position === undefined) {
       report('orphan-block', path, 'The projection block has no Web counterpart');
     } else {
       matchedBlocks += 1;
       if (position < greatestPosition) report('reading-order', path, 'This block follows a later Web block');
-      greatestPosition = Math.max(greatestPosition, position);
+      greatestPosition = apply(max, undefined, [greatestPosition, position]);
     }
 
     if (block.type === 'heading') {
       headings += 1;
-      if (!hasText(blockText(block))) report('heading-empty', path, 'A projected heading needs text');
+      if (!hasText(walk, blockText(walk, block))) report('heading-empty', path, 'A projected heading needs text');
       const level = block.level ?? 2;
-      if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 6) {
+      if (typeof level !== 'number' || !apply(isInteger, undefined, [level]) || level < 1 || level > 6) {
         report('heading-level', `${path}.level`, 'A heading level must be an integer from 1 to 6');
       } else {
         if (previousHeading && level > previousHeading + 1) {
@@ -186,27 +198,30 @@ export function auditSurfaceParity(webDoc, targetSurface, targetProjection, { sc
         previousHeading = level;
       }
     }
-    checkContent(web.get(id), entry, report);
+    checkContent(walk, web.ids[id], entry, report);
   }
 
-  const boundFields = new Set();
-  const lostFields = new Set();
-  for (const [id, source] of web) {
-    const entry = target.get(id);
+  /** @type {Record<string, number>} */ const fields = newRecord();
+  let boundFields = 0, lostFields = 0;
+  for (let i = 0; i < web.order.length; i++) {
+    const source = web.order[i], entry = target.ids[/** @type {string} */ (source.block.id)];
     if (!entry) report('missing-block', source.path, 'The Web block is missing from the projection');
     if (source.block.binding === undefined) continue;
-    const field = source.block.binding?.field;
-    if (fieldPath(field)) boundFields.add(field);
-    if (!checkBinding(source, entry, schema, report) && fieldPath(field)) lostFields.add(field);
+    const field = (walk.read.data(source.block.binding) ?? EMPTY).field;
+    const safe = fieldPath(field) ? /** @type {string} */ (field) : null;
+    if (safe !== null && fields[safe] === undefined) {
+      put(fields, safe, 0);
+      boundFields += 1;
+    }
+    if (!checkBinding(walk, source, entry, schema, report) && safe !== null && fields[safe] === 0) {
+      put(fields, safe, 1);
+      lostFields += 1;
+    }
   }
 
   const metrics = {
-    webBlocks: web.size,
-    targetBlocks: target.size,
-    matchedBlocks,
-    boundFields: boundFields.size,
-    preservedFields: boundFields.size - lostFields.size,
-    headings,
+    webBlocks: web.order.length, targetBlocks: target.order.length, matchedBlocks, boundFields,
+    preservedFields: boundFields - lostFields, headings,
   };
   return { ok: issues.length === 0, surface: targetSurface, issues, metrics };
 }
