@@ -1,4 +1,4 @@
-import { fieldPath, isRecord } from '../model/binding.js';
+import { fieldPath } from '../model/binding.js';
 import { isList, ownLength } from '../model/own-data.js';
 import { OpRefused } from './place.js';
 
@@ -11,27 +11,48 @@ import { OpRefused } from './place.js';
 const MODES = new Set(['text', 'rich', 'media', 'link', 'value']);
 const SLOTS = new Set(['field', 'mode', 'fallback']);
 const VERBS = new Set(['set-block-binding', 'clear-block-binding']);
+// Built-ins taken once at load and called through the saved Reflect.apply, so a page that later replaces one, or a
+// member of Set.prototype or Array.prototype, never takes part in a read.
+const apply = Reflect.apply, defineProperty = Reflect.defineProperty, ownKeys = Reflect.ownKeys;
+const describe = Object.getOwnPropertyDescriptor, hasOwn = Object.hasOwn, create = Object.create;
+const keysOf = Object.keys, setHas = Set.prototype.has;
 
 // Ops, sections and stored bindings arrive as runtime data that may be a proxy, carry accessors, or meet a polluted
 // Object.prototype or Array.prototype. Each is read through its own data properties into a record the result is
 // built from, so no getter runs and only an OpRefused leaves applyBlockBinding. Lists are filled by definition, never
-// by assignment or Array methods, so an index or `constructor` on Array.prototype never takes part.
+// by assignment or Array methods, so an index or `constructor` on Array.prototype never takes part. Descriptors have
+// no prototype, so a `get` or `set` on Object.prototype never makes one an accessor.
+
+/** `value` is in `set`, asked through the Set.prototype.has taken at load. @param {Set<unknown>} set
+ * @param {unknown} value */
+const has = (set, value) => apply(setHas, set, [value]);
+
+/** An object that is no list; a revoked proxy is none. @param {unknown} value @returns {value is object} */
+const isRecord = (value) => value !== null && typeof value === 'object' && !isList(value);
+
+/** `target[key]`, defined as its own plain data: an index or setter on a prototype is never assigned through, and a
+ * descriptor with no prototype never inherits a `get` or `set`. @param {object} target @param {string | number} key
+ * @param {unknown} value */
+function put(target, key, value) {
+  const entry = { __proto__: null, value, writable: true, enumerable: true, configurable: true };
+  apply(defineProperty, undefined, [target, key, entry]);
+}
 
 /** `value`'s own enumerable string-keyed data, read once into a record with no prototype. Null when it is no object,
  * holds an accessor, or a trap throws. @param {unknown} value @returns {Record<string, any> | null} */
 function plain(value) {
   if (value === null || typeof value !== 'object') return null;
   try {
-    /** @type {Record<string, any>} */ const data = Object.create(null);
+    /** @type {Record<string, any>} */ const data = apply(create, undefined, [null]);
     // By index, not for...of, so Array.prototype[Symbol.iterator] never runs.
-    const keys = Reflect.ownKeys(value);
+    const keys = apply(ownKeys, undefined, [value]);
     for (let at = 0; at < keys.length; at++) {
       const key = keys[at];
       if (typeof key !== 'string') continue;
-      const entry = Object.getOwnPropertyDescriptor(value, key);
+      const entry = apply(describe, undefined, [value, key]);
       if (!entry?.enumerable) continue;
-      if (!Object.hasOwn(entry, 'value')) return null;
-      data[key] = entry.value;
+      if (!apply(hasOwn, undefined, [entry, 'value'])) return null;
+      put(data, key, entry.value);
     }
     return data;
   } catch {
@@ -42,7 +63,7 @@ function plain(value) {
 /** The op's own data when it is a record naming one of the two verbs. @param {unknown} op */
 const opData = (op) => {
   const data = isRecord(op) ? plain(op) : null;
-  return data && VERBS.has(data.op) ? data : null;
+  return data && has(VERBS, data.op) ? data : null;
 };
 
 /** A section id for a message; a symbol or an object whose toString throws is never formatted. @param {unknown} id */
@@ -52,17 +73,12 @@ const named = (id) => (typeof id === 'string' ? id : `a ${typeof id}`);
 function ownId(value) {
   try {
     const object = value !== null && typeof value === 'object';
-    const entry = object ? Object.getOwnPropertyDescriptor(value, 'id') : undefined;
-    return entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
+    const entry = object ? apply(describe, undefined, [value, 'id']) : undefined;
+    return entry && apply(hasOwn, undefined, [entry, 'value']) ? entry.value : undefined;
   } catch {
     return undefined;
   }
 }
-
-/** `values[at]`, defined as an own element: an index on Array.prototype is never assigned through.
- * @param {unknown[]} values @param {number} at @param {unknown} value */
-const put = (values, at, value) =>
-  Object.defineProperty(values, at, { value, writable: true, enumerable: true, configurable: true });
 
 /** A block list's items, each its own data property below its own length. A list with a hole, an accessor, a length
  * no array has, or a trap that throws is refused; a value that is no list holds no blocks. @param {unknown} blocks */
@@ -73,7 +89,7 @@ function blockList(blocks) {
   const length = list ? ownLength(blocks) : -1, data = length < 0 ? null : plain(blocks);
   /** @type {unknown[]} */ const items = [];
   for (let index = 0; data && index < length; index++) {
-    if (!Object.hasOwn(data, index)) break;
+    if (!apply(hasOwn, undefined, [data, index])) break;
     put(items, index, data[index]);
   }
   if (!data || items.length !== length)
@@ -96,7 +112,7 @@ export function isBlockBindingOp(op) {
  */
 function bindingOf({ field, mode, fallback }) {
   if (!fieldPath(field)) throw new OpRefused('binding-path', 'a binding needs a safe field path');
-  if (mode !== undefined && !MODES.has(/** @type {string} */ (mode)))
+  if (mode !== undefined && !has(MODES, mode))
     throw new OpRefused('binding-type', 'the binding mode is not one of text, rich, media, link or value');
   if (fallback !== undefined && typeof fallback !== 'string')
     throw new OpRefused('binding-fallback', 'the binding fallback must be a string');
@@ -107,7 +123,10 @@ function bindingOf({ field, mode, fallback }) {
 /** A block's stored binding, refused unless it is exactly `{ field, mode?, fallback? }`. @param {unknown} prior */
 function storedBinding(prior) {
   const data = isRecord(prior) ? plain(prior) : null;
-  if (!data || Object.keys(data).some((key) => !SLOTS.has(key)))
+  const keys = data ? apply(keysOf, undefined, [data]) : [];
+  let slots = data !== null;
+  for (let at = 0; slots && at < keys.length; at++) slots = has(SLOTS, keys[at]);
+  if (!slots)
     throw new OpRefused('binding', 'the block binding holds only field, mode and fallback');
   return bindingOf(data);
 }
@@ -121,7 +140,7 @@ function storedBinding(prior) {
 export function applyBlockBinding(section, op) {
   const data = opData(op);
   if (!data) throw new OpRefused('op', 'expected a set-block-binding or clear-block-binding op');
-  const shell = section !== null && typeof section === 'object' ? plain(section) : Object.create(null);
+  const shell = section !== null && typeof section === 'object' ? plain(section) : apply(create, undefined, [null]);
   if (!shell) throw new OpRefused('section', 'the section must hold its fields as plain data');
   if (data.section !== undefined && (typeof data.section !== 'string' || data.section !== shell.id))
     throw new OpRefused('section', `the op is for section ${named(data.section)}, not ${named(shell.id)}`);
