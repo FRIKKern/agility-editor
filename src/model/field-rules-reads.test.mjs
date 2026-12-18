@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { validateFieldRules } from './field-rules.js';
 
-// A synthetic schema that validates cleanly: one required string field with simple constraints.
 function fixture() {
   return {
     schema: { type: 'post', fields: [{ name: 'title', type: 'string', title: 'Title', required: true,
@@ -65,7 +64,6 @@ test('a throwing getter on a field is read as no data, never run', () => {
   const schema = { type: 'post', fields: [hostileField] };
   const result = validateFieldRules(schema, {});
   assert.equal(calls, 0);
-  // Missing name: the field refuses as `field-schema` once per surface.
   assert.deepEqual(codes(result).sort(), ['email:field-schema@schema.fields[0]',
     'tui:field-schema@schema.fields[0]', 'web:field-schema@schema.fields[0]']);
 });
@@ -93,9 +91,6 @@ test('a fields list whose keys mismatch its length is refused', () => {
 });
 
 test('replaced built-ins change no finding', () => {
-  // A schema missing the required title: the hardened reader must report the same findings even when every
-  // built-in it uses is replaced beforehand. Main uses `Array.isArray` and `Reflect.ownKeys` live, so the
-  // fields list is read as not-a-list and the findings differ.
   const missing = { type: 'post', fields: [{ name: 'title', type: 'string', title: 'Title', required: true,
     constraints: { minLength: 1, maxLength: 60 } }] };
   const expected = validateFieldRules(missing, {});
@@ -147,7 +142,6 @@ test('a media value whose alt getter throws is read as missing alt, never as a t
     get: () => { altCalls++; throw new Error('boom'); } });
   const result = validateFieldRules(schema, { photo: media });
   const paths = codes(result).sort();
-  // The `alt` getter never runs: altRequired fires because alt reads as missing.
   assert.equal(altCalls, 0);
   assert.equal(paths.includes('web:field-alt-required@values.photo.alt'), true);
 });
@@ -159,9 +153,82 @@ test('an object met twice in one call is read once by descriptor', () => {
     ownKeys: Reflect.ownKeys, getPrototypeOf: () => Object.prototype,
   });
   validateFieldRules(shared, {});
-  const first = descriptors;
-  // Each field access (`type`, `fields`) happens through the memo: the proxy sees at most one descriptor read per key.
-  assert.equal(first > 0 && first <= 4, true);
+  assert.equal(descriptors > 0 && descriptors <= 4, true);
+});
+
+test('getPrototypeOf is read once per object per call for an alternating Proxy', () => {
+  let protoCalls = 0;
+  const flip = /** @type {Record<string, unknown>} */ ({ minLength: 1 });
+  const alternating = new Proxy(flip, {
+    getPrototypeOf: () => { protoCalls++; return protoCalls % 2 === 1 ? Object.prototype : Array.prototype; },
+  });
+  const schema = { type: 'post', fields: [{ name: 'title', type: 'string', title: 'T',
+    constraints: alternating }] };
+  validateFieldRules(schema, {});
+  assert.equal(protoCalls, 1);
+});
+
+test('the same Proxy passed as schema and as values reads its prototype once total', () => {
+  let protoCalls = 0;
+  const shared = new Proxy({ type: 'post', fields: [] }, {
+    getPrototypeOf: () => { protoCalls++; return Object.prototype; },
+    ownKeys: Reflect.ownKeys, getOwnPropertyDescriptor: Reflect.getOwnPropertyDescriptor,
+  });
+  validateFieldRules(shared, shared);
+  assert.equal(protoCalls, 1);
+});
+
+test('replaced hasOwn, keys, isSafeInteger and isFinite change no finding', () => {
+  const bad = { type: 'post', fields: [{ name: 'title', type: 'string', title: 'T', constraints: { enum: 5 },
+    severity: { web: { minLength: 'warning' } } }] };
+  const expected = validateFieldRules(bad, {});
+  const O = Object, N = Number;
+  const saved = { hasOwn: O.hasOwn, keys: O.keys, isSafeInteger: N.isSafeInteger, isFinite: N.isFinite };
+  let actual;
+  try {
+    O.hasOwn = () => false;
+    O.keys = () => [];
+    N.isSafeInteger = () => false;
+    N.isFinite = () => false;
+    actual = validateFieldRules(bad, {});
+  } finally {
+    O.hasOwn = saved.hasOwn;
+    O.keys = saved.keys;
+    N.isSafeInteger = saved.isSafeInteger;
+    N.isFinite = saved.isFinite;
+  }
+  assert.equal(Object.hasOwn, saved.hasOwn);
+  assert.deepEqual(actual, expected);
+});
+
+test('a list with an extra Symbol key is refused instead of read as the length', () => {
+  const sym = Symbol('ghost');
+  const fields = [{ name: 'title', type: 'string', title: 'T' }];
+  Object.defineProperty(fields, sym, { enumerable: true, value: 'extra', writable: true, configurable: true });
+  const result = validateFieldRules({ type: 'post', fields }, { title: 'x' });
+  assert.deepEqual(codes(result).sort(), ['email:field-schema@schema', 'tui:field-schema@schema',
+    'web:field-schema@schema']);
+});
+
+test('a list whose ownKeys reports a phantom index without a descriptor is refused', () => {
+  const phantom = new Proxy([{ name: 'x', type: 'string', title: 'T' }], {
+    ownKeys: () => ['0', '1', 'length'],
+    getOwnPropertyDescriptor: (target, key) => key === '1' ? undefined : Reflect.getOwnPropertyDescriptor(target, key),
+  });
+  const result = validateFieldRules({ type: 'post', fields: phantom }, {});
+  assert.deepEqual(codes(result).sort(), ['email:field-schema@schema', 'tui:field-schema@schema',
+    'web:field-schema@schema']);
+});
+
+test('a real Proxy with a short length cannot hide a field behind the length', () => {
+  const hidden = new Proxy([{ name: 'x', type: 'string', title: 'T' }], {
+    getOwnPropertyDescriptor: (target, key) => key === 'length'
+      ? { value: 0, writable: true, enumerable: false, configurable: false }
+      : Reflect.getOwnPropertyDescriptor(target, key),
+  });
+  const result = validateFieldRules({ type: 'post', fields: hidden }, {});
+  assert.deepEqual(codes(result).sort(), ['email:field-schema@schema', 'tui:field-schema@schema',
+    'web:field-schema@schema']);
 });
 
 test('a plain policy never runs a getter planted on Object.prototype for severity keys', () => {
@@ -171,7 +238,6 @@ test('a plain policy never runs a getter planted on Object.prototype for severit
     Object.defineProperty(Object.prototype, 'web', { configurable: true,
       get: () => { calls++; return { minLength: 'warning' }; } });
     const { schema, values } = fixture();
-    // No `severity` key at all: the planted key must not sneak in through policy = undefined.
     const result = validateFieldRules(schema, values);
     assert.deepEqual(result, []);
     assert.equal(calls, 0);
