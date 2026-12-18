@@ -8,6 +8,10 @@
 const setHas = Set.prototype.has;
 const setAdd = Set.prototype.add;
 const setDelete = Set.prototype.delete;
+// Every other built-in it calls, taken at load too, so replacing one later changes no words.
+const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys, create = Object.create;
+const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, hasOwn = Object.hasOwn;
+const isArray = Array.isArray, isSafeInteger = Number.isSafeInteger, SavedSet = Set;
 
 // What `read` returns when a key holds no own data; distinct from an own `undefined`.
 const NONE = Symbol('none');
@@ -17,12 +21,12 @@ const NODE = 0, BLOCKS = 1, LEAVE = 2;
 /** Puts `value` at `index` as data: no setter or read-only index on Array.prototype can intercept it.
  * @param {object} list @param {number} index @param {unknown} value */
 function put(list, index, value) {
-  const prop = Object.create(null);
+  const prop = apply(create, undefined, [null]);
   prop.value = value;
   prop.writable = true;
   prop.enumerable = true;
   prop.configurable = true;
-  Object.defineProperty(list, index, prop);
+  apply(define, undefined, [list, index, prop]);
 }
 
 /** The own data value at `key`, read once, or NONE: a getter, a prototype or a trap that throws supplies none.
@@ -30,8 +34,8 @@ function put(list, index, value) {
 function read(input, key, enumerable = true) {
   if (input === null || typeof input !== 'object') return NONE;
   try {
-    const prop = Object.getOwnPropertyDescriptor(input, key);
-    if (prop === undefined || !Object.hasOwn(prop, 'value')) return NONE;
+    const prop = apply(describe, undefined, [input, key]);
+    if (prop === undefined || !apply(hasOwn, undefined, [prop, 'value'])) return NONE;
     return !enumerable || prop.enumerable === true ? prop.value : NONE;
   } catch {
     return NONE;
@@ -49,12 +53,12 @@ function own(input, key) {
  * safe integer from 0 to 2^32 - 1 or cannot be read. @param {unknown} node @returns {number} */
 function lengthOf(node) {
   try {
-    if (!Array.isArray(node)) return -2;
+    if (!apply(isArray, undefined, [node])) return -2;
   } catch {
     return -2;
   }
   const length = read(node, 'length', false);
-  return Number.isSafeInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
+  return apply(isSafeInteger, undefined, [length]) && length >= 0 && length <= 0xffffffff ? length : -1;
 }
 
 /** A list's own index keys below `length`, ascending, so a sparse list is not walked hole by hole; none when a trap
@@ -62,7 +66,7 @@ function lengthOf(node) {
 function indexesOf(list, length) {
   /** @type {PropertyKey[]} */ let keys;
   try {
-    keys = Reflect.ownKeys(list);
+    keys = apply(ownKeys, undefined, [list]);
   } catch {
     return [];
   }
@@ -70,10 +74,10 @@ function indexesOf(list, length) {
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i];
     if (typeof key !== 'string') continue;
-    const index = Number(key);
-    if (!Number.isSafeInteger(index) || index < 0 || index >= length || String(index) !== key) continue;
+    const index = +key;
+    if (!apply(isSafeInteger, undefined, [index]) || index < 0 || index >= length || '' + index !== key) continue;
     let at = out.length;
-    for (; at > 0 && Number(out[at - 1]) > index; at -= 1) put(out, at, out[at - 1]);
+    for (; at > 0 && +out[at - 1] > index; at -= 1) put(out, at, out[at - 1]);
     put(out, at, key);
   }
   return out;
@@ -104,16 +108,16 @@ export function richText(value) {
     put(lengths, top, length);
     top += 1;
   };
-  const ancestors = new Set();
+  const ancestors = construct(SavedSet, []);
   let words = '';
   push(value, NODE);
   while (top > 0) {
     top -= 1;
     const node = nodes[top], kind = kinds[top], carried = lengths[top];
     if (typeof node === 'string') words += node;
-    else if (kind === LEAVE) Reflect.apply(setDelete, ancestors, [node]);
-    else if (node !== null && typeof node === 'object' && !Reflect.apply(setHas, ancestors, [node])) {
-      Reflect.apply(setAdd, ancestors, [node]);
+    else if (kind === LEAVE) apply(setDelete, ancestors, [node]);
+    else if (node !== null && typeof node === 'object' && !apply(setHas, ancestors, [node])) {
+      apply(setAdd, ancestors, [node]);
       const length = kind === BLOCKS ? carried : lengthOf(node);
       push(node, LEAVE);
       if (length >= 0) {
