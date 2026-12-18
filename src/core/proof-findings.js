@@ -157,9 +157,10 @@ export function proofFindings(snapshot) {
   for (let f = 0; frames && f < frames.keys.length; f += 1) {
     const sizes = read(frames.data[frames.keys[f]]);
     if (!sizes) continue;
-    if (sizes.data['320']) wide = true;
     for (let k = 0; k < sizes.keys.length; k += 1) {
-      const key = sizes.keys[k], own = sizes.data[key] ? read(sizes.data[key]) : null;
+      const key = sizes.keys[k], value = sizes.data[key], own = value ? read(value) : null;
+      // A 320 measurement counts once it reads; a hostile or revoked one is none.
+      if (key === '320' && value && (own || typeof value !== 'object')) wide = true;
       if (!own) continue;
       const m = own.data, width = toNumber(key), boxes = records(read, m.boxes), areas = [];
       for (let i = 0; i < boxes.length; i += 1) put(areas, i, area(boxes[i]));
